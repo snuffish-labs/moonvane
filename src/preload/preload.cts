@@ -7,6 +7,7 @@ import type { AppPage } from "../shared/app-pane.js";
 import type { DrawingEnd, MoonVaneBridge } from "../shared/ipc.js";
 import type { Landing } from "../shared/landing.js";
 import type { FolderNotes } from "../shared/notes.js";
+import type { OtherAppShown } from "../shared/other-app.js";
 import type { Rules } from "../shared/rules.js";
 import type { Terminal } from "../shared/terminal.js";
 
@@ -106,6 +107,17 @@ const bridge: MoonVaneBridge = {
     focus: (session) => ipcRenderer.invoke("app:focus", session),
     picture: (session) => ipcRenderer.invoke("app:picture", session),
     close: (session) => ipcRenderer.invoke("app:close", session),
+  },
+  otherApp: {
+    shown: (session, fn) =>
+      subscribe("other-app:changed", "other-app:shown", {
+        args: [session],
+        filter: (id: string) => id === session,
+        onPush: (_id: string, shown: OtherAppShown | null) => fn(shown),
+        onInitial: fn,
+      }),
+    stop: (session) => ipcRenderer.invoke("other-app:stop", session),
+    close: (session) => ipcRenderer.invoke("other-app:close", session),
   },
   terminal: {
     list: (session, fn) =>
@@ -557,6 +569,19 @@ const bridge: MoonVaneBridge = {
     copyDiagnostics: () => ipcRenderer.invoke("settings:copy-diagnostics"),
     projects: () => ipcRenderer.invoke("settings:projects"),
     setProject: (path, key, value) => ipcRenderer.invoke("settings:set-project", { path, key, value }),
+    servers: {
+      list: () => ipcRenderer.invoke("servers:list"),
+      add: (server) => ipcRenderer.invoke("servers:add", server),
+      remove: (server) => ipcRenderer.invoke("servers:remove", server),
+    },
+    plugins: {
+      list: () => ipcRenderer.invoke("plugins:list"),
+      find: (words) => ipcRenderer.invoke("plugins:find", words),
+      add: (id) => ipcRenderer.invoke("plugins:add", id),
+      turn: (plugin, on) => ipcRenderer.invoke("plugins:turn", plugin, on),
+      remove: (plugin) => ipcRenderer.invoke("plugins:remove", plugin),
+      addMarketplace: (source) => ipcRenderer.invoke("plugins:add-marketplace", source),
+    },
     claude: {
       account: () => ipcRenderer.invoke("claude:account"),
       setToken: (token) => ipcRenderer.invoke("claude:set-token", token),

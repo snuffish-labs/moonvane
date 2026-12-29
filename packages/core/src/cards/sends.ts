@@ -3,8 +3,16 @@
 // else goes on; one that can't be read plainly and names a push, `gh`, `az` or a write to one of their hosts counts as
 // sending. What a script does that a command starts can't be seen here.
 
-import type { HookCallback, HookCallbackMatcher, HookInput, Options } from "@anthropic-ai/claude-agent-sdk";
-import { type CardBroker, SENDS_REASON } from "./cards.js";
+import type {
+  HookCallback,
+  HookCallbackMatcher,
+  HookInput,
+  HookJSONOutput,
+  Options,
+  PreToolUseHookInput,
+} from "@anthropic-ai/claude-agent-sdk";
+import { OPEN_OTHER_APP_TOOL } from "../protocol.js";
+import { type CardBroker, OPENS_REASON, SENDS_REASON } from "./cards.js";
 import { commandsIn, type ShellCommand, UNKNOWN } from "./shell-commands.js";
 
 /** Git's own commands that send nothing. An alias can't replace one, so any other name may be an alias that pushes. */
@@ -250,6 +258,35 @@ export function seeCalls(cards: Pick<CardBroker, "note">): HookCallbackMatcher[]
   return [{ hooks: [see] }];
 }
 
+/** Puts up a card for a call before Claude Code decides on it, whatever the permission mode. */
+async function askedFirst(
+  cards: Pick<CardBroker, "askFirst">,
+  { tool_name: tool, tool_use_id: id, tool_input, agent_id: agent, cwd }: PreToolUseHookInput,
+  signal: AbortSignal,
+  reason: string,
+): Promise<HookJSONOutput> {
+  const given = (tool_input ?? {}) as Record<string, unknown>;
+  const refused = await cards.askFirst(id, tool, given, signal, { cwd, ...(agent === undefined ? {} : { agent }) });
+  return {
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      // Not "allow", which Claude Code ignores in plan mode: "ask" comes to `canUseTool`, which knows the answer.
+      ...(refused === null
+        ? { permissionDecision: "ask", permissionDecisionReason: reason }
+        : { permissionDecision: "deny", permissionDecisionReason: refused }),
+    },
+  };
+}
+
+/** Another app on the computer opens only once you allowed it, also in a mode that asks for nothing. */
+export function askBeforeOpening(cards: Pick<CardBroker, "askFirst">): HookCallbackMatcher[] {
+  const opens: HookCallback = async (input, _id, { signal }) =>
+    input.hook_event_name === "PreToolUse" && input.tool_name === OPEN_OTHER_APP_TOOL
+      ? askedFirst(cards, input, signal, OPENS_REASON)
+      : {};
+  return [{ hooks: [opens], timeout: ASK_SECONDS }];
+}
+
 /**
  * The hooks of a session a coordinator started. MoonVane opens the card itself rather than answer "ask", since a
  * `PermissionRequest` hook in the user's or the folder's settings may answer that in their place.
@@ -258,20 +295,9 @@ export function askBeforeSending(cards: Pick<CardBroker, "askFirst" | "note">): 
   const beforeTool: HookCallback = async (input, _id, { signal }) => {
     if (input.hook_event_name !== "PreToolUse") return {};
     noteCall(cards, input);
-    const { tool_name: tool, tool_use_id: id, agent_id: agent, cwd } = input;
     // MoonVane's own tools, which only this process can serve.
-    if (input.mcp_server?.source === "sdk" || !callSends(tool, input.tool_input)) return {};
-    const given = (input.tool_input ?? {}) as Record<string, unknown>;
-    const refused = await cards.askFirst(id, tool, given, signal, { cwd, ...(agent === undefined ? {} : { agent }) });
-    return {
-      hookSpecificOutput: {
-        hookEventName: "PreToolUse",
-        // Not "allow", which Claude Code ignores in plan mode: "ask" comes to `canUseTool`, which knows the answer.
-        ...(refused === null
-          ? { permissionDecision: "ask", permissionDecisionReason: SENDS_REASON }
-          : { permissionDecision: "deny", permissionDecisionReason: refused }),
-      },
-    };
+    if (input.mcp_server?.source === "sdk" || !callSends(input.tool_name, input.tool_input)) return {};
+    return askedFirst(cards, input, signal, SENDS_REASON);
   };
   // A command that runs while a skill loads is no tool call, and Claude Code lets a hook only refuse it.
   const beforeSkill: HookCallback = async (input) => {

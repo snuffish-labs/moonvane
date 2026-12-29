@@ -129,6 +129,8 @@ import { bothItems, pageOf, withinOf } from "./github/issues.js";
 import { serveGitHub } from "./github/serve-github.js";
 import { Alerts, dockIconFile, type TrayEntry } from "./needs-you/alerts.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
+import { AppGuard } from "./other-apps/guard.js";
+import { OtherApps } from "./other-apps/other-apps.js";
 import { KeepAwake } from "./phone/keep-awake.js";
 import { PhoneFollows } from "./phone/phone-follows.js";
 import { PHONE_PORT, PhoneLink } from "./phone/phone-link.js";
@@ -173,8 +175,12 @@ import { WaitingMessages } from "./sessions/waiting-messages.js";
 import { branchIn, WorkLeft, workLeftIn } from "./sessions/work-left.js";
 import { allowedIn } from "./settings/allowed-in.js";
 import { Always, byKeychain } from "./settings/always.js";
+import { ClaudePlugins } from "./settings/claude-plugins.js";
+import { ClaudeServers } from "./settings/claude-servers.js";
 import { ClaudeAccountStore, claudeTokenFile } from "./settings/claude-token.js";
 import { MainSettings } from "./settings/main-settings.js";
+import { runClaude } from "./settings/run-claude.js";
+import { serveServers } from "./settings/serve-servers.js";
 import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
@@ -232,6 +238,10 @@ const QUIT_CHANGED = "quit:changed";
 const SETUP_CHECKS_CHANGED = "setup:checks-changed";
 const APP_CHANGED = "app:changed";
 const APP_PAGE_CHANGED = "app:page-changed";
+const OTHER_APP_CHANGED = "other-app:changed";
+const OTHER_APP = "other-app:shown";
+const OTHER_APP_CLOSE = "other-app:close";
+const OTHER_APP_STOP = "other-app:stop";
 const TERMINALS_CHANGED = "terminal:changed";
 const TERMINAL_WROTE = "terminal:wrote";
 
@@ -809,6 +819,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           void claudesApp.answer(id, call).then((said) => all.send(id, { type: "app-answered", ask, ...said }));
         }
         if (msg.type === "app-stop") claudesApp.stop(id);
+        otherApps.heard(id, msg);
         if (msg.type === "card-closed") coordinators.drop(id, msg.id);
         coordinators.heard(id, msg);
         wakes.heard(id, msg);
@@ -826,6 +837,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         log.warn(`ignored a message from the session in ${id}: ${JSON.stringify(data).slice(0, 200)}`);
       },
       exited(id, unexpected) {
+        otherApps.rest(id);
         plans.sessionExited(id, unexpected);
         needsYou.onSessionEnded(id);
         coordinators.drop(id);
@@ -864,6 +876,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         doneChecks.look();
         looked.track(list);
         leaveApps(activeIds);
+        otherApps.prune(activeIds);
         editors.track();
         forecasts.track(list);
         win?.webContents.send(SESSIONS_CHANGED, list);
@@ -1517,6 +1530,11 @@ const appFolderOf = (id: string): string | null => {
   return its && !its.coordinator && !its.readOnly && its.state !== "queued" ? its.cwd : null;
 };
 const claudesApp = new ClaudesApp(appServers, () => appPages, appFolderOf);
+/** What sessions do in the other apps on the computer (plan CU2), and the guard it all goes through. */
+const otherApps = new OtherApps(
+  new AppGuard(globalShortcut, (id) => sessions?.send(id, { type: "stop-turn" })),
+  (id, shown) => win?.webContents.send(OTHER_APP_CHANGED, id, shown),
+);
 /** Stops and closes the app and the terminals of each session that is gone. */
 function leaveApps(sessions: ReadonlySet<string>): void {
   for (const id of terminals.sessions()) if (!sessions.has(id)) terminals.endSession(id);
@@ -2098,6 +2116,13 @@ app.whenReady().then(async () => {
     checkLogin: () => checkClaudeAccount(buildSdkEnv(process.env, ownClaude())),
     connectors: () => countConnectors(buildSdkEnv(process.env, ownClaude())),
   });
+  const run = runClaude(() => buildSdkEnv(process.env, ownClaude()));
+  serveServers({
+    ipcMain: ipc,
+    fromSettings,
+    servers: new ClaudeServers({ run, folders: () => settingsStore.projects() }),
+    plugins: new ClaudePlugins(run),
+  });
   servePhone({ ipcMain: ipc, fromSettings, link: phoneLink, openExternal: (url) => shell.openExternal(url) });
   setMenu();
   servePage(join(root, "dist", "renderer"));
@@ -2391,6 +2416,9 @@ app.whenReady().then(async () => {
       pages: appPages,
       folderOf: appFolderOf,
     });
+    handle(OTHER_APP, (id) => otherApps.of(String(id)));
+    handle(OTHER_APP_STOP, (id) => otherApps.end(String(id)));
+    handle(OTHER_APP_CLOSE, (id) => otherApps.close(String(id)));
     serveTerminal({ handle, terminals, folderOf: appFolderOf });
     handle(SETUP_WELCOME, () => firstRun.welcome());
     handle(SETUP_DONE, () => firstRun.done());

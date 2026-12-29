@@ -1086,6 +1086,15 @@ foot, and `use-place.ts` follows where the page goes and what lies over it. `use
 (`src/renderer/session/app-tab.ts`) says whether the tab is there and whether it stands before the surfaces. The page
 loads with the first App tab, not with the window.
 
+**Other apps on the computer.** What guards you while Claude uses one is in `src/main/other-apps/`
+([decision 2405](decisions/2405-you-allow-each-app-claude-uses.md)). `AppGuard` knows which apps each session may use and which
+none may. It holds the stop key through Electron's `globalShortcut`, from a turn's first use of an app until the session's
+host says `idle`; between turns no app can be used. The key, and Stop beside the app (`other-app:stop`), ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
+passes each call through the guard and keeps what shows of it: the app, its window as a picture, what Claude does and where.
+The window hears of that on `other-app:changed`; `OtherAppPane` draws it, and `useOtherAppTab`
+(`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. Nothing calls `OtherApps` yet: the helper that
+sees and clicks (CU3) and Claude's tools (CU4) come next.
+
 **A session's terminals.** `src/main/terminal/` runs your own shell in the session's folder
 ([decision 2410](decisions/2410-terminals-run-in-a-process-of-their-own.md)). `terminal-host.ts` is a `utilityProcess` of
 its own that main forks with the first terminal: `Shells` starts each in a terminal of the system's own with `node-pty`,
@@ -1533,6 +1542,14 @@ host asks the same before its one prompt goes out. Read-only sessions, coordinat
 server of yours (`strictMcpConfig`), so they get no connectors either. Settings › Accounts asks whether the login works
 (`checkClaudeAccount`) and how many connectors come with it (`countConnectors`), each of a Claude Code that is sent
 nothing.
+
+**Servers and plugins.** Claude Code keeps the MCP servers and plugins, and its own command changes them
+([decision 2430](decisions/2430-claude-code-adds-its-servers-and-plugins.md)). `ClaudeServers`
+(`src/main/settings/claude-servers.ts`) reads the servers from `~/.claude.json` and each project's `.mcp.json`, and gives
+the window what each runs without its keys. It adds and removes one with `claude mcp`. `pastedServer`
+(`src/shared/pasted-server.ts`) reads the text you paste: the window to say what it would add, and main once more before
+it does. `ClaudePlugins` (`claude-plugins.ts`) lists, installs, turns and removes plugins with `claude plugin`. The
+marketplaces offer thousands, so main keeps that list and searches it for the window. Both go through `run-claude.ts`.
 
 ## Phone
 

@@ -116,6 +116,10 @@ sending to the page, which listens with `on`.
 | `app:focus` | ask | `app.focus(session)` | Gives the page the keyboard. |
 | `app:picture` | ask | `app.picture(session)` | The page as a PNG in a `data:` address, to stand in for it while a menu or a dialog lies there. |
 | `app:close` | ask | `app.close(session)` | Closes the session's page. Its servers go on. |
+| `other-app:shown` | ask | `otherApp.shown(session, fn)` | The app of the computer's that Claude used last in the session: its window as a picture, what Claude does there right now and where, and whether the turn still uses it ([decision 2405](../decisions/2405-you-allow-each-app-claude-uses.md)). Null while there is none. |
+| `other-app:changed` | push | `otherApp.shown(session, fn)` | The same again after each change. |
+| `other-app:stop` | ask | `otherApp.stop(session)` | You pressed Stop beside it: nothing more is done in the app, and Claude's turn ends, as by the stop key. |
+| `other-app:close` | ask | `otherApp.close(session)` | Closes what shows of it. The app itself stays open. Rejects while Claude uses it. |
 | `terminal:list` | ask | `terminal.list(session, fn)` | The session's terminals, each with the command that runs in it and why it is over, once, as `fn` subscribes. |
 | `terminal:changed` | push | `terminal.list(session, fn)` | The same again after each change. |
 | `terminal:start` | ask | `terminal.start(session, size)` | Opens a terminal with your shell in the session's folder, and answers with its id. Main has the folder and the shell. |
@@ -350,6 +354,15 @@ sending to the page, which listens with `on`.
 | `settings:reveal-logs` | ask | `settings.revealLogs()` | Shows the log folder. |
 | `settings:copy-diagnostics` | ask | `settings.copyDiagnostics()` | Copies the diagnostics. |
 | `settings:about` | ask | `settings.about()` | The system's About panel. |
+| `servers:list` | ask | `settings.servers.list()` | The MCP servers in Claude Code's files, without their keys, and the files that can't be read. |
+| `servers:add` | ask | `settings.servers.add(server)` | Has Claude Code add the server a pasted text names. Main reads the text again, and takes only one of your projects as its folder. |
+| `servers:remove` | ask | `settings.servers.remove(server)` | Has Claude Code remove one that is there. |
+| `plugins:list` | ask | `settings.plugins.list()` | The plugins Claude Code has, its marketplaces and how many more they offer. |
+| `plugins:find` | ask | `settings.plugins.find(words)` | The best few of those for some words. |
+| `plugins:add` | ask | `settings.plugins.add(id)` | Has Claude Code install one a marketplace offers, in every folder. |
+| `plugins:turn` | ask | `settings.plugins.turn(plugin, on)` | Turns one on or off where it is. |
+| `plugins:remove` | ask | `settings.plugins.remove(plugin)` | Uninstalls one where it is, and keeps what it saved. |
+| `plugins:add-marketplace` | ask | `settings.plugins.addMarketplace(source)` | Adds a marketplace by its `owner/repo` or address. |
 | `claude:account` | ask | `settings.claude.account()` | Who the active Claude subscription token signs in as, asked of Claude Code. |
 | `claude:set-token` | ask | `settings.claude.setToken(token)` | Checks a pasted `claude setup-token` live with Claude Code, then encrypts and keeps it in `claude-token.json`. |
 | `claude:clear-token` | ask | `settings.claude.clearToken()` | Removes `claude-token.json`, falling back to `~/.claude/settings.api-key.json` when present. |
@@ -363,7 +376,7 @@ sending to the page, which listens with `on`.
 | `github:changed` | push | `settings.gitHub.onChange(fn)` | The same again after each change. |
 | `github:use` | ask | `settings.gitHub.use()` | Uses the GitHub CLI's sign-in from now on, or reads again with it. Refused, with what to do, when GitHub doesn't take it. |
 | `github:repositories` | ask | `settings.gitHub.repositories()` | The repositories you can track, the last pushed to first. |
-| `phone:get` | ask | `settings.phone.onChange(fn)` | Settings › Phone's steps, the code that is shown and the paired phones, once. Only for the main window's page, as are all `phone:`, `settings:`, `claude:` account and `github:` channels, and the `devops:` account ones. |
+| `phone:get` | ask | `settings.phone.onChange(fn)` | Settings › Phone's steps, the code that is shown and the paired phones, once. Only for the main window's page, as are all `phone:`, `settings:`, `servers:`, `plugins:`, `claude:` account and `github:` channels, and the `devops:` account ones. |
 | `phone:changed` | push | `settings.phone.onChange(fn)` | The same again after each change. |
 | `phone:look` | ask | `settings.phone.look()` | Looks at Tailscale and the address again. |
 | `phone:offer` | ask | `settings.phone.offer()` | Shows a new code that pairs one phone within two minutes; rejects while the address doesn't work. |

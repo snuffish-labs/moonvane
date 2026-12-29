@@ -18,7 +18,7 @@ import type { UIMessage } from "@tanstack/ai";
 import { Agent, type AgentConfig } from "../agent/agent.js";
 import { storedSubagents } from "../agent/stored-subagents.js";
 import type { CardBroker } from "../cards/cards.js";
-import { askBeforeSending, seeCalls } from "../cards/sends.js";
+import { askBeforeOpening, askBeforeSending, seeCalls } from "../cards/sends.js";
 import { buildSdkEnv, claudePath, loadToken } from "../claude-code/env.js";
 import { folderSettings, trustFingerprint, worktreeFingerprint } from "../claude-code/folder-settings.js";
 import { sessionCwd } from "../conversation/cwd.js";
@@ -326,8 +326,8 @@ function buildCombinedFeature(
         ],
       },
     ],
-    PreToolUse: seeCalls(cards),
     ...started?.hooks,
+    PreToolUse: [...(started?.hooks.PreToolUse ?? seeCalls(cards)), ...askBeforeOpening(cards)],
     PreCompact: [
       {
         timeout: COMPACT_PAUSE_SECONDS,
