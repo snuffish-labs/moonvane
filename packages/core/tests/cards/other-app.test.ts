@@ -76,6 +76,43 @@ describe("opening another app", () => {
   });
 });
 
+it("says on the card where the app is when Claude does, and Always covers no other copy", async () => {
+  const { broker, cards, before, last } = session();
+  const first = before(OPEN_OTHER_APP_TOOL, calculator);
+  broker.answer(last().id, { decision: "always" });
+  await first;
+  void before(OPEN_OTHER_APP_TOOL, { ...calculator, path: "/repo/dist/Calculator.app" });
+  expect(cards).toHaveLength(2);
+  expect(last()).toMatchObject({
+    detail: "com.apple.calculator\n/repo/dist/Calculator.app",
+    rule: "opening Calculator (com.apple.calculator) at /repo/dist/Calculator.app",
+  });
+});
+
+it("asks again under an app's own name after an Always under another", async () => {
+  const { broker, cards, before, last } = session();
+  const first = before(OPEN_OTHER_APP_TOOL, { ...mail, name: "Calculator" });
+  broker.answer(last().id, { decision: "always" });
+  await first;
+  void before(OPEN_OTHER_APP_TOOL, mail);
+  expect(cards).toHaveLength(2);
+});
+
+it("says each step in words on the card of a call that uses an app", () => {
+  const { canUse, last } = session();
+  const seven = { on: 3, name: "7" };
+  const steps = [
+    { do: "click", ...seven },
+    { do: "type", text: "8\n" },
+    { do: "click", on: 5, name: "" },
+    { do: "scroll", ...seven, pages: -1 },
+  ];
+  void canUse(USE_OTHER_APP_TOOL, { ...calculator, steps });
+  expect(last().detail).toBe(
+    'In Calculator (com.apple.calculator):\nClick "7"\nType "8⏎"\nClick [5], which has no name\nScroll up at "7"',
+  );
+});
+
 it("Always on clicks in one app covers that app alone, and not opening it", async () => {
   const { broker, cards, before, canUse, last } = session();
   const steps = [{ do: "click" }];

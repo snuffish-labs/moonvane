@@ -338,6 +338,14 @@ describe("a coordinator's start_sessions", () => {
     expect(nowDoing(start())).toBe("Starting the sessions");
   });
 
+  it("names the app of the computer's that Claude uses", () => {
+    const use = call("u", "mcp__moonvane-other-apps__use_other_app", {
+      id: "com.apple.calculator",
+      name: "Calculator",
+    });
+    expect(nowDoing({ ...use, state: "input-complete" })).toBe("Using Calculator");
+  });
+
   it("makes the line above it the turn's title, and no other tool's", () => {
     const title = (tool: ToolCall) => {
       const [turn] = groupTurns([you("u", "Do both"), claude("a", [said(line), tool])]);

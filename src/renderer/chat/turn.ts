@@ -98,6 +98,13 @@ const text = (value: unknown) => (typeof value === "string" && value ? value : u
 /** Whether a call's input is still coming in. */
 const isWriting = (call: ToolCall) => call.state === "awaiting-input" || call.state === "input-streaming";
 
+/** `Using Calculator`, for a call that is about one app of the computer's. */
+function usingApp(call: ToolCall): string | undefined {
+  if (isWriting(call) || !call.name.startsWith("mcp__moonvane-other-apps__")) return undefined;
+  const app = text(toolInput(call).name);
+  return app && `Using ${app}`;
+}
+
 /** What a running call does, in Claude's own words where it gave some: `Running the tests`, else `Running Bash`. */
 export function nowDoing(call: ToolCall): string {
   if (isProposal(call.name)) return isWriting(call) ? "Writing the briefs" : "Starting the sessions";
@@ -109,7 +116,7 @@ export function nowDoing(call: ToolCall): string {
   if (call.name === CHECKLIST_TOOL) return "Updating the checklist";
   if (call.name === CHOICE_TOOL) return "Noting a choice";
   // Only these tools' description says what the call does; an issue tracker's is the whole issue.
-  const own = call.name === "Bash" || AGENT_TOOLS.has(call.name) ? text(toolInput(call).description) : undefined;
+  const own = call.name === "Bash" || AGENT_TOOLS.has(call.name) ? text(toolInput(call).description) : usingApp(call);
   return own ? cut(own) : `Running ${shortName(call.name)}`;
 }
 

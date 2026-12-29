@@ -13,6 +13,7 @@ import {
   type AppCall,
   type AppStep,
   type HostMsg,
+  type OtherAppCall,
 } from "../protocol.js";
 
 export const APP_PROMPT = `## The app beside the chat
@@ -29,7 +30,7 @@ export class AppCalls {
 
   constructor(private post: (msg: HostMsg) => void) {}
 
-  ask(call: AppCall): Promise<AppAnsweredMsg> {
+  ask(call: AppCall | OtherAppCall): Promise<AppAnsweredMsg> {
     const ask = randomUUID();
     return new Promise((resolve) => {
       this.waiting.set(ask, resolve);
@@ -52,7 +53,7 @@ export class AppCalls {
 }
 
 /** An element, as both steps that take one name it. */
-const element = {
+export const element = {
   on: z.number().int().describe("The element's number in the page's text, without its brackets"),
   name: z.string().describe("Its name there, letter for letter; empty when it has none. The user reads it on the card"),
 };
@@ -70,15 +71,18 @@ const step = z.discriminatedUnion("do", [
   z.object({ do: z.literal("reload") }),
 ]);
 
+/** What a tool gives Claude of main's answer. */
+export async function answered(calls: AppCalls, call: AppCall | OtherAppCall) {
+  const answer = await calls.ask(call);
+  if ("error" in answer) return { content: [{ type: "text" as const, text: answer.error }], isError: true };
+  const { text, picture } = answer;
+  const seen = picture ? [{ type: "image" as const, data: picture, mimeType: "image/png" }] : [];
+  return { content: [{ type: "text" as const, text }, ...seen] };
+}
+
 /** Claude's tools for the app. One for each agent, as an MCP server serves one connection. */
 export function appServer(calls: AppCalls): McpSdkServerConfigWithInstance {
-  const answered = async (call: AppCall) => {
-    const answer = await calls.ask(call);
-    if ("error" in answer) return { content: [{ type: "text" as const, text: answer.error }], isError: true };
-    const { text, picture } = answer;
-    const seen = picture ? [{ type: "image" as const, data: picture, mimeType: "image/png" }] : [];
-    return { content: [{ type: "text" as const, text }, ...seen] };
-  };
+  const ask = (call: AppCall) => answered(calls, call);
   const look = tool(
     "look_at_app",
     "Look at the app beside the chat: its servers, which page is open, and what you ask to see of it.",
@@ -95,7 +99,7 @@ export function appServer(calls: AppCalls): McpSdkServerConfigWithInstance {
       server: z.string().optional().describe("Whose output; leave it out for all that have run"),
     },
     ({ show, size, server }) =>
-      answered({
+      ask({
         ...{ tool: "look_at_app", show },
         ...(size && { size }),
         ...(server !== undefined && { server }),
@@ -106,7 +110,7 @@ export function appServer(calls: AppCalls): McpSdkServerConfigWithInstance {
     "Use the app beside the chat as a person would: the steps in order, until one can't be done. Returns the page's text after them, and new errors in its console.",
     { steps: z.array(step).min(1).max(20) },
     // Zod's own type has each key that can be left out as undefined too.
-    ({ steps }) => answered({ tool: "use_app", steps: steps as AppStep[] }),
+    ({ steps }) => ask({ tool: "use_app", steps: steps as AppStep[] }),
   );
   const start = tool(
     "start_app",
@@ -115,13 +119,13 @@ export function appServer(calls: AppCalls): McpSdkServerConfigWithInstance {
       server: z.string().describe("Its name, from look_at_app"),
       command: z.string().describe("Its command, letter for letter as look_at_app gives it. MoonVane starts no other"),
     },
-    ({ server, command }) => answered({ tool: "start_app", server, command }),
+    ({ server, command }) => ask({ tool: "start_app", server, command }),
   );
   const stop = tool(
     "stop_app",
     "Stop a server that MoonVane runs for this session, such as to start it again after a change to its settings.",
     { server: z.string().describe("Its name, from look_at_app") },
-    ({ server }) => answered({ tool: "stop_app", server }),
+    ({ server }) => ask({ tool: "stop_app", server }),
   );
   return createSdkMcpServer({
     name: APP_SERVER,

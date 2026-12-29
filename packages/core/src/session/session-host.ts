@@ -42,6 +42,7 @@ import {
   type ContextMsg,
   type HostMsg,
   type Noted,
+  OTHER_APPS_SERVER,
   PERMISSION_MODES,
   type PermissionMode,
   type PhaseDoneReplyMsg,
@@ -75,6 +76,7 @@ import { keepChecklist, readChecklist } from "./checklist-store.js";
 import { coordinatorFeature, STARTED_PROMPT, startedTools } from "./coordinator.js";
 import { connectHostPort, isRemembered, rememberedTrustOf } from "./host-port.js";
 import { SessionHub } from "./hub.js";
+import { OTHER_APPS_PROMPT, otherAppsServer } from "./other-app-tools.js";
 import { isMarkedReadOnly, markReadOnly } from "./read-only-mark.js";
 import { nextSession } from "./switch.js";
 
@@ -87,6 +89,8 @@ type ParsedArgs = {
   coordinator: boolean;
   startedByCoordinator: boolean;
   codeDrawings: boolean;
+  /** This computer has what sees and uses other apps. */
+  otherApps: boolean;
   /** The repository whose worktree MoonVane made the folder as; null for any other folder. */
   worktreeOf: string | null;
   /** What your own pull requests in its repository are remembered under, ending in its name, with a fingerprint for each settings you trusted; null for any other folder. */
@@ -145,6 +149,7 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     coordinator: hasFlag(argv, "--coordinator"),
     startedByCoordinator: hasFlag(argv, "--started-by-coordinator"),
     codeDrawings: hasFlag(argv, "--code-drawings"),
+    otherApps: hasFlag(argv, "--other-apps"),
     worktreeOf: null,
     trustFor: null,
     trustedBefore: null,
@@ -289,6 +294,8 @@ function buildCombinedFeature(
   compact: ReturnType<typeof createCompactHold>,
   checklist: ReturnType<typeof checklistServer>,
   app: ReturnType<typeof appServer>,
+  /** Null where nothing can use other apps. */
+  otherApps: ReturnType<typeof otherAppsServer> | null,
   cards: CardBroker,
   readAskRules: () => Promise<void>,
   /** Null for a session no coordinator started: it has nobody to report to, no notes, and sends as its mode says. */
@@ -359,6 +366,7 @@ function buildCombinedFeature(
       surfaceFeature.prompt,
       CHECKLIST_PROMPT,
       APP_PROMPT,
+      ...(otherApps ? [OTHER_APPS_PROMPT] : []),
       WORK_DONE_PROMPT,
       ...(started ? [STARTED_PROMPT] : []),
     ].join("\n\n"),
@@ -367,6 +375,7 @@ function buildCombinedFeature(
       "kladler-phase": phaseServer,
       [CHECKLIST_SERVER]: checklist,
       [APP_SERVER]: app,
+      ...(otherApps && { [OTHER_APPS_SERVER]: otherApps }),
     },
     hooks,
   };
@@ -1226,6 +1235,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
           compact,
           checklistServer(hub.checklist, (toolUseId) => hub.askerFor(toolUseId)),
           appServer(hub.appCalls),
+          args.otherApps ? otherAppsServer(hub.appCalls) : null,
           hub.cards,
           readAskRules,
           args.startedByCoordinator

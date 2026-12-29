@@ -40,6 +40,18 @@ function otherAppIn(tool: string, { id, name }: Record<string, unknown>): OtherA
   return typeof id === "string" && typeof name === "string" && id && name ? { id, name } : null;
 }
 
+/** Where the app is, when a call that opens it says so: another copy can have the same id and name. */
+const pathIn = (tool: string, { path }: Record<string, unknown>): string | null =>
+  tool === OPEN_OTHER_APP_TOOL && typeof path === "string" ? path : null;
+
+/** What the card says of the app that a call is about, over anything else; null for any other call. */
+export function otherAppLine(tool: string, input: Record<string, unknown>): string | null {
+  const app = otherAppIn(tool, input);
+  if (!app) return null;
+  if (tool === USE_OTHER_APP_TOOL) return `In ${app.name} (${app.id}):`;
+  return [app.id, pathIn(tool, input)].filter((line) => line !== null).join("\n");
+}
+
 /** What the card of a call that opens an app says beside its buttons; null for any other call. */
 export function openingOf(tool: string, input: Record<string, unknown>): (OtherApp & { runsCommands?: true }) | null {
   const app = tool === OPEN_OTHER_APP_TOOL ? otherAppIn(tool, input) : null;
@@ -51,6 +63,8 @@ export function otherAppKind(tool: string, input: Record<string, unknown>): Kind
   const app = otherAppIn(tool, input);
   if (!app) return null;
   const what = tool === OPEN_OTHER_APP_TOOL ? "opening" : "clicks and keys in";
-  // By the id, since an app can give itself any name.
-  return { key: JSON.stringify(["other-app", tool, app.id.toLowerCase()]), text: `${what} ${app.name} (${app.id})` };
+  const path = pathIn(tool, input);
+  // By all that the card said: main does nothing in an app whose own name is another.
+  const key = JSON.stringify(["other-app", tool, app.id.toLowerCase(), app.name, ...(path === null ? [] : [path])]);
+  return { key, text: `${what} ${app.name} (${app.id})${path === null ? "" : ` at ${path}`}` };
 }
