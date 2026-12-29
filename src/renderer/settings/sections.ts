@@ -455,7 +455,7 @@ export const SECTIONS: Section[] = [
           {
             key: "statusRing",
             label: "Status ring in the menu bar",
-            note: "The Crescent Vane, with a dot while something waits, a menu to answer cards and the answer panel.",
+            note: "The Crescent Vane, an orange tile while something waits, with a menu to answer cards and the answer panel.",
             options: ON_OFF,
           },
           {

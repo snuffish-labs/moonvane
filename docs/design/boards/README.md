@@ -16,6 +16,11 @@ hasn't said how its app starts. `AP-button` is the button that opens it
 The `TE-*` boards are a session's terminals under its conversation (LD6), taken from the build in Mocha and Latte on
 2026-12-29, after Snuffish picked *A · Under the conversation*.
 
+`MB-waiting` is the menu bar's icon with nothing waiting and with something, on a tinted, a dark and a light Mac bar and a Linux
+panel, and enlarged. It is drawn from the icon's own paths on 2026-12-29, after direction *C · An orange tile* that Snuffish
+picked for [#2406](https://github.com/snuffish-labs/moonvane/issues/2406). The icons beside it are drawn in. The bar has no
+Mocha or Latte, so there is one file.
+
 The `NB-*` boards are a newer build at the sidebar's foot with what is new in it, in the full sidebar and on the rail. They are
 the left 400px of the window, taken from the build in Mocha and Latte on 2026-12-29, after Snuffish picked direction A, *At the foot
 of the sidebar*, that day ([#2377](https://github.com/snuffish-labs/moonvane/issues/2377)). The changes are made up.
@@ -310,7 +315,8 @@ that Snuffish picked. `SE-settings` is Settings › Appearance. `SE-entry` is fo
 the session beside it is filler. They win over the older Settings boards on where the sections and rows stand.
 `SE-code` is the section Code and diffs, direction 2 of [*Settings for the code and diff
 view*](https://claude.ai/artifact/Gwzg3V9PCibWUxvCxNVUQp), picked on 2026-12-25. Its preview has no line with tabs yet; the
-build's has one.
+build's has one. `SE-login` is Accounts with Claude Code's login picked, direction *In Settings, Accounts* of
+[the picks of 2026-12-29](https://claude.ai/artifact/LRKAAaQkqsTCWVN6G2ihwD), drawn over the build that day.
 
 The `SM-*` boards are the sidebar with its rare entries in a menu, More, at the foot
 ([#1787](https://github.com/snuffish-labs/moonvane/issues/1787)): the left 400px of a window 800px tall, at twice the pixels,
