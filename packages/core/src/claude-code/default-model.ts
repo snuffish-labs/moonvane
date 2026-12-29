@@ -5,8 +5,10 @@ import { homedir } from "node:os";
 import type { ModelInfo, Options, Settings } from "@anthropic-ai/claude-agent-sdk";
 import { EFFORT_LEVELS, type EffortLevel } from "../protocol.js";
 import { claudePath } from "./env.js";
+import { modelKey, modelName } from "./model-name.js";
 
 export type { ModelInfo };
+export { modelKey, modelName };
 
 export type DefaultModelSources = {
   /** The environment sessions get: `ANTHROPIC_MODEL` and `CLAUDE_CODE_EFFORT_LEVEL` outrank the settings. */
@@ -16,17 +18,6 @@ export type DefaultModelSources = {
   /** Claude Code's model list, with what each alias resolves to now. */
   models: () => Promise<ModelInfo[]>;
 };
-
-/** `claude-opus-5-5` → `Opus 5.5`; null for an id not shaped like Claude's. */
-export function modelName(id: string): string | null {
-  const m = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?!\d)/.exec(id);
-  if (!m?.[1] || !m[2]) return null;
-  const family = m[1].charAt(0).toUpperCase() + m[1].slice(1);
-  return m[3] ? `${family} ${m[2]}.${m[3]}` : `${family} ${m[2]}`;
-}
-
-/** `claude-opus-5-5[1m]` or a dated id → `claude-opus-5-5`, the key Claude Code saves a model's settings under. */
-export const modelKey = (id: string) => id.replace(/\[[^\]]*\]$/, "").replace(/-\d{8}$/, "");
 
 /** The models from Opus 5.5 on: they start only on an effort saved for them, not on the settings' one `effortLevel`. */
 const IGNORES_SHARED_EFFORT = /claude-(?:(?:opus|sonnet|haiku)-5-[5-9]|(?:fable|mythos)-5-[2-9])(?!\d)/;

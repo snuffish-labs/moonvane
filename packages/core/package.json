@@ -73,6 +73,10 @@
       "@moonvane/source": "./src/runtime/lock.ts",
       "default": "./dist/runtime/lock.js"
     },
+    "./model-name": {
+      "@moonvane/source": "./src/claude-code/model-name.ts",
+      "default": "./dist/claude-code/model-name.js"
+    },
     "./plan": {
       "@moonvane/source": "./src/plans/plan.ts",
       "default": "./dist/plans/plan.js"
