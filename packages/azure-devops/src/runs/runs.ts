@@ -10,6 +10,8 @@ import { listed, text } from "../pulls/pulls.js";
 const API = "api-version=7.1";
 /** The builds read of each project, and of each branch its repositories start from. */
 const LAST = 50;
+/** The builds of one pipeline among those. */
+const LAST_OF_EACH = 5;
 /** Projects, and builds' jobs, read at the same time. */
 const TOGETHER = 5;
 /** A project where nothing was asked for in the last day is read this often, and the others at each read. */
@@ -19,7 +21,7 @@ const HEADS = "refs/heads/";
 
 const at = encodeURIComponent;
 const reason = (err: unknown) => (err instanceof Error ? err.message : String(err));
-const timeOf = (v: unknown) => (typeof v === "string" ? v : null);
+const wordOf = (v: unknown) => (typeof v === "string" ? v : null);
 const inside = (v: unknown): Json => (isObject(v) ? v : {});
 const orgUrl = (organization: string) => `https://dev.azure.com/${at(organization)}`;
 const buildUrl = ({ organization, project, id }: RunKey) =>
@@ -69,23 +71,23 @@ function runOf(b: Json, organization: string, project: string, defaults: Default
   const number = text(b.buildNumber, "a build's name");
   const about = inside(b.triggerInfo);
   const pull = /^refs\/pull\/(\d+)\//.exec(ref)?.[1];
-  const source = pull === undefined ? ref : timeOf(about["pr.sourceBranch"]);
+  const source = pull === undefined ? ref : wordOf(about["pr.sourceBranch"]);
   return {
-    ...{ organization, project, repositoryId, repository: timeOf(name) ?? repositoryId },
+    ...{ organization, project, repositoryId, repository: wordOf(name) ?? repositoryId },
     ...{ id: b.id, pipelineId, number },
     pipeline: text(pipeline, "a pipeline"),
-    title: timeOf(about["ci.message"]) || timeOf(about["pr.title"]) || number,
+    title: wordOf(about["ci.message"]) || wordOf(about["pr.title"]) || number,
     branch: source && source.replace(HEADS, ""),
     onDefault: defaults.get(repositoryId) === ref,
     pull: pull === undefined ? null : Number(pull),
-    by: timeOf(inside(b.requestedFor).displayName) ?? "Azure Pipelines",
+    by: wordOf(inside(b.requestedFor).displayName) ?? "Azure Pipelines",
     scheduled: b.reason === "schedule",
-    commit: text(b.sourceVersion, "a build's commit"),
+    commit: wordOf(b.sourceVersion),
     state,
     jobs: null,
     queued: text(b.queueTime, "when a build was asked for"),
-    started: timeOf(b.startTime),
-    finished: timeOf(b.finishTime),
+    started: wordOf(b.startTime),
+    finished: wordOf(b.finishTime),
     url: `${orgUrl(organization)}/${at(project)}/_build/results?buildId=${b.id}`,
   };
 }
@@ -107,7 +109,7 @@ function jobsOf(records: readonly Json[]): RunJob[] {
   const ofType = (type: string) => records.filter((r) => r.type === type).sort((a, b) => orderOf(a) - orderOf(b));
   const partOf = (r: Json, what: string) => ({
     ...{ id: text(r.id, what), name: text(r.name, what), state: stateOf(r) },
-    ...{ started: timeOf(r.startTime), finished: timeOf(r.finishTime), log: isObject(r.log) },
+    ...{ started: wordOf(r.startTime), finished: wordOf(r.finishTime), log: isObject(r.log) },
   });
   const stages = ofType("Stage");
   const tasks = ofType("Task");
@@ -131,12 +133,14 @@ async function together<T, R>(all: readonly T[], each: (one: T) => Promise<R>): 
   return brought;
 }
 
-/** Every other read would fail the same way. */
-const isEveryones = (err: unknown) =>
-  err instanceof SignInRefused || err instanceof Unreachable || err instanceof AskedToWait;
-const isRefusal = (err: unknown) => err instanceof DevOpsRefused && (err.status === 401 || err.status === 403);
+/** Takes what couldn't be read, and why. */
+type Say = (missing: string) => void;
+const isForbidden = (err: unknown) => err instanceof DevOpsRefused && err.status === 403;
+/** That `what` couldn't be read. A wait is the same for all, so it is said once. */
+const whyNot = (what: string, err: unknown) =>
+  err instanceof AskedToWait ? err.message : `${what} couldn't be read: ${reason(err)}`;
 
-async function projectRuns(organization: string, project: string, auth: string, get: typeof fetch) {
+async function projectRuns(organization: string, project: string, auth: string, get: typeof fetch, say: Say) {
   const url = `${orgUrl(organization)}/${at(project)}/_apis`;
   const builds = (more: string) =>
     listed(`${url}/build/builds?$top=${LAST}&queryOrder=queueTimeDescending${more}&${API}`, auth, get);
@@ -145,55 +149,86 @@ async function projectRuns(organization: string, project: string, auth: string, 
   const defaults: Defaults = new Map();
   for (const { id, defaultBranch } of await listed(`${url}/git/repositories?${API}`, auth, get))
     if (typeof id === "string" && typeof defaultBranch === "string") defaults.set(id, defaultBranch);
-  // A busy project's last builds may not reach the ones on its main branch.
+  // A busy project's last builds may not reach the ones on its main branch, nor a busy pipeline's the others' there.
   const branches = [...new Set(defaults.values())];
-  const onMain = await Promise.all(branches.map((branch) => builds(`&branchName=${at(branch)}`)));
-  return mergeRuns([...last, ...onMain.flat()].map((b) => runOf(b, organization, project, defaults)));
+  const onMain = await Promise.all(
+    branches.map((branch) => builds(`&branchName=${at(branch)}&maxBuildsPerDefinition=${LAST_OF_EACH}`)),
+  );
+  return mergeRuns(
+    [...last, ...onMain.flat()].flatMap((b) => {
+      try {
+        return [runOf(b, organization, project, defaults)];
+      } catch (err) {
+        // One that MoonVane can't read doesn't hide the others.
+        say(whyNot(`A build in ${project}`, err));
+        return [];
+      }
+    }),
+  );
 }
 
-/** The names of an organization's projects, asked for again once in a while. */
-async function projectsOf(organization: string, auth: string, get: typeof fetch, known: KnownRuns, now: number) {
-  const kept = known.projects.get(organization);
-  if (kept && now - kept.at < QUIET_EVERY) return kept.names;
+/** The names of an organization's projects. */
+async function projectsOf(organization: string, auth: string, get: typeof fetch): Promise<string[]> {
   const url = `${orgUrl(organization)}/_apis/projects?stateFilter=wellFormed&$top=1000&${API}`;
-  const names = (await listed(url, auth, get)).map((p) => text(p.name, "a project"));
-  known.projects.set(organization, { at: now, names });
-  return names;
+  return (await listed(url, auth, get)).map((p) => text(p.name, "a project"));
 }
 
 /** Whether a project is asked again: at each read while it is busy, and once in a while when it is quiet. */
 const isDue = ({ at: read, runs }: KnownProject, now: number) =>
   now - read >= QUIET_EVERY || runs.some((r) => isGoing(r) || now - Date.parse(r.queued) < DAY);
 
-/** The last builds in each project of one organization. What can't be read is added to `missing`. */
-async function organizationRuns(
-  organization: string,
-  auth: string,
-  get: typeof fetch,
-  known: KnownRuns,
-  now: number,
-  missing: string[],
-): Promise<PipelineRun[]> {
-  const projects = await projectsOf(organization, auth, get, known, now);
+/** What is read with, by whom, and what is kept of it. */
+type Reading = { auth: string; get: typeof fetch; known: KnownRuns; now: number; say: Say };
+
+/** An organization's projects, asked for once in a while, and the ones known when that fails. */
+async function namesOf(organization: string, ask: () => Promise<string[]>, { known, now, say }: Reading) {
+  const kept = known.projects.get(organization);
+  if (kept && now - kept.at < QUIET_EVERY) return kept.names;
+  try {
+    const names = await ask();
+    known.projects.set(organization, { at: now, names });
+    return names;
+  } catch (err) {
+    if (!kept || err instanceof SignInRefused || err instanceof Unreachable) throw err;
+    say(whyNot(`The projects in ${organization}`, err));
+    return kept.names;
+  }
+}
+
+/** The last builds in each project of one organization. Rejects when none could be had, now or before. */
+async function organizationRuns(organization: string, reading: Reading): Promise<PipelineRun[]> {
+  const { auth, get, known, now, say } = reading;
+  let asked: Promise<string[]> | undefined;
+  const askProjects = () => {
+    asked ??= projectsOf(organization, auth, get);
+    return asked;
+  };
+  const names = await namesOf(organization, askProjects, reading);
   const refused: string[] = [];
-  const read = await together(projects, async (project) => {
+  const failed = async (project: string, err: unknown) => {
+    if (err instanceof Unreachable) throw err;
+    // Azure DevOps says the same of a sign-in that ran out and of one without the right to builds. The first can't read
+    // the projects either, and then this rejects.
+    if (err instanceof SignInRefused) await askProjects();
+    if (err instanceof SignInRefused || isForbidden(err)) refused.push(project);
+    else say(whyNot(`Builds in ${project}`, err));
+  };
+  const read = await together(names, async (project) => {
     const key = `${organization}/${project}`;
-    const kept = known.runs.get(key);
-    if (kept && !isDue(kept, now)) return kept.runs;
+    const before = known.runs.get(key);
+    if (before && !isDue(before, now)) return before.runs;
     try {
-      const its = await projectRuns(organization, project, auth, get);
+      const its = await projectRuns(organization, project, auth, get, say);
       known.runs.set(key, { at: now, runs: its });
       return its;
     } catch (err) {
-      if (isEveryones(err)) throw err;
-      if (isRefusal(err)) refused.push(project);
-      else missing.push(`Builds in ${project} couldn't be read: ${reason(err)}`);
-      return kept?.runs ?? [];
+      await failed(project, err);
+      return before?.runs ?? [];
     }
   });
-  if (refused.length > 0 && refused.length === projects.length)
-    missing.push(`The sign-in can't read the builds in ${organization}. A token needs Build (Read).`);
-  else if (refused.length > 0) missing.push(`You may not see the builds in ${refused.join(", ")}.`);
+  if (refused.length > 0 && refused.length === names.length)
+    say(`The sign-in can't read the builds in ${organization}. A token needs Build (Read).`);
+  else if (refused.length > 0) say(`You may not see the builds in ${refused.join(", ")}.`);
   return read.flat();
 }
 
@@ -208,17 +243,18 @@ export async function readRuns(
   known: KnownRuns,
   now = Date.now(),
 ): Promise<RunsRead> {
-  const missing: string[] = [];
+  const missing = new Set<string>();
+  const say: Say = (what) => missing.add(what);
   const runs: PipelineRun[] = [];
   let refusals = 0;
   for (const organization of organizations) {
     try {
-      runs.push(...(await organizationRuns(organization, auth, get, known, now, missing)));
+      runs.push(...(await organizationRuns(organization, { auth, get, known, now, say })));
     } catch (err) {
-      // One organization can refuse a sign-in that the next takes. When all do, it has run out.
       if (err instanceof SignInRefused) refusals += 1;
-      if (isEveryones(err) && (!(err instanceof SignInRefused) || refusals === organizations.length)) throw err;
-      missing.push(`Builds in ${organization} couldn't be read: ${reason(err)}`);
+      // One organization can refuse a sign-in that the next takes. When all do, it has run out.
+      if (err instanceof Unreachable || refusals === organizations.length) throw err;
+      say(whyNot(`Builds in ${organization}`, err));
     }
   }
   const counted = await together(mergeRuns(runs), async (run) => {
@@ -226,12 +262,12 @@ export async function readRuns(
     try {
       return { ...run, jobs: jobsDone(jobsOf(await recordsOf(run, auth, get))) };
     } catch (err) {
-      if (isEveryones(err)) throw err;
-      missing.push(`The jobs of ${run.pipeline} in ${run.project} couldn't be read: ${reason(err)}`);
+      if (err instanceof Unreachable) throw err;
+      say(whyNot(`The jobs of ${run.pipeline} in ${run.project}`, err));
       return run;
     }
   });
-  return { runs: counted, missing };
+  return { runs: counted, missing: [...missing] };
 }
 
 /** The build's jobs by stage, in the order they run. */

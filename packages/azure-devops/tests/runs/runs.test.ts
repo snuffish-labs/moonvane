@@ -151,6 +151,46 @@ it("says which builds it may not see, and brings the rest", async () => {
   ]);
 });
 
+it("tells a token without the right to builds from one that ran out", async () => {
+  // Azure DevOps answers both with 401.
+  const no = () => new Response("", { status: 401 });
+  let projects: Answer = () => ({ value: [{ name: "Payments" }] });
+  const { get } = azure({ "/build/builds": no, "/_apis/projects": (url) => projects(url) });
+  const known = noRunsKnown();
+  expect((await reading(get, known)).missing).toEqual([
+    "The sign-in can't read the builds in shop. A token needs Build (Read).",
+  ]);
+  projects = no;
+  await expect(reading(get, known)).rejects.toBeInstanceOf(SignInRefused);
+});
+
+it("shows a build whose commit isn't settled, and names one it can't read", async () => {
+  const { get } = azure({
+    "/build/builds": builds(() => [
+      build(1, { status: "notStarted", sourceVersion: null }),
+      build(2, { repository: null }),
+    ]),
+  });
+  const { runs, missing } = await reading(get);
+  expect(runs).toMatchObject([{ id: 1, commit: null, state: "queued" }]);
+  expect(missing).toHaveLength(1);
+  expect(missing[0]).toMatch(/^A build in Payments couldn't be read/);
+});
+
+it("goes on with the projects it knows when they can't be listed again", async () => {
+  let fails = false;
+  const { get } = azure({
+    "/build/builds": builds(() => [build(1)]),
+    "/_apis/projects": () => (fails ? new Response("", { status: 500 }) : { value: [{ name: "Payments" }] }),
+  });
+  const known = noRunsKnown();
+  await reading(get, known);
+  fails = true;
+  const { runs, missing } = await reading(get, known, NOW + 6 * 60_000);
+  expect(runs.map((r) => r.id)).toEqual([1]);
+  expect(missing[0]).toMatch(/^The projects in shop couldn't be read/);
+});
+
 it("keeps a project's last builds when a later read of it fails", async () => {
   let fails = false;
   const answer = builds(() => [build(1)]);

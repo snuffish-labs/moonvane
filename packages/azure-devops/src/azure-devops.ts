@@ -537,27 +537,30 @@ export class AzureDevOps {
   async runs(): Promise<RunsRead | null> {
     if (!(await this.deps.signIns.read())) return null;
     const { person } = this;
-    const heed = this.heedingRuns(person);
-    return person.read(
-      () =>
-        this.withAuth(async (auth) => {
-          const reached = person.reached ?? (await whoAmI(await this.keptSignIn(), auth, heed)).organizations;
-          return readRuns(reached, auth, heed, person.runs);
-        }),
-      "The Azure DevOps sign-in changed while the builds were read.",
-    );
+    return this.ofRuns(async (auth, get) => {
+      const reached = person.reached ?? (await whoAmI(await this.keptSignIn(), auth, get)).organizations;
+      return readRuns(reached, auth, get, person.runs);
+    });
   }
 
   /** A build's jobs and their steps, as they stand now. */
   jobs(run: RunKey): Promise<RunJob[]> {
-    const get = this.heedingRuns(this.person);
-    return this.withAuth((auth) => readJobs(this.known(run), auth, get));
+    return this.ofRuns((auth, get) => readJobs(this.known(run), auth, get));
   }
 
   /** The log of a job, or of one step of it. */
   runLog(run: RunKey, job: string, step: string | null): Promise<RunLog> {
-    const get = this.heedingRuns(this.person);
-    return this.withAuth((auth) => readLog(this.known(run), step ?? job, auth, get));
+    return this.ofRuns((auth, get) => readLog(this.known(run), step ?? job, auth, get));
+  }
+
+  /** What `read` brings about builds, for whoever is signed in now and nobody after them. */
+  private ofRuns<T>(read: (auth: string, get: typeof fetch) => Promise<T>): Promise<T> {
+    const { person } = this;
+    const get = this.heedingRuns(person);
+    return person.read(
+      () => this.withAuth((auth) => read(auth, get)),
+      "The Azure DevOps sign-in changed while the builds were read.",
+    );
   }
 
   /** The same key, unless no read of the builds has brought its project: the window's words go into an address. */

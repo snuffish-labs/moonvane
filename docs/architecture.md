@@ -1615,13 +1615,14 @@ alone: it gets no tools, as anyone who can push to the branch can write to its l
 branches* and *Per-repo opt out* keep a log from it, and the build still shows.
 
 **Pipelines.** `runs/runs.ts` in main reads the last 50 builds of each project the sign-in reaches, whoever asked for
-them, and the last 50 on each repository's main branch, which a busy project's last ones may not reach. It takes no part
+them, and the last 50 on its repositories' main branches, at most 5 of each pipeline. It takes no part
 in the sync: it answers only when it is asked. A project where nothing was asked for in the last day is read at most every
 5 minutes, since most projects of a large organization are quiet. A project that can't be read is named in `missing` and
 keeps what was read before; without the Build (Read) scope the answer says so. While Azure DevOps wants to be left alone
 (`Retry-After`) nothing more is asked. A build's jobs and steps come from its timeline, and its logs are cut as a failed
 build's are. Only a build in a project that a read has brought can be opened. GitHub's are in the same shape
-(`packages/pulls/src/runs/runs.ts`), under [GitHub](#github).
+(`packages/pulls/src/runs/runs.ts`), under [GitHub](#github). A pipeline that builds a repository outside Azure Repos has its
+builds listed too, but MoonVane doesn't know which of its branches is the main one.
 
 **Item history.** `history.ts` in main reads an item's updates only when its page asks for them: the last 200 or so, and
 200 before those each time after. Fields that Azure DevOps keeps for itself are left out, and so is an update with

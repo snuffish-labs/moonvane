@@ -55,7 +55,7 @@ const web = (runs: () => object[], onMain: () => object[] = () => []) => ({
   [WEB]: () => ({ default_branch: "main" }),
   [`${WEB}/actions/runs?per_page=50`]: () => ({ workflow_runs: runs() }),
   [`${WEB}/actions/runs?branch=main&per_page=50`]: () => ({ workflow_runs: onMain() }),
-  [`${WEB}/actions/runs/7/jobs`]: () => ({ jobs: [FAILED_JOB, GOING_JOB] }),
+  [`${WEB}/actions/runs/7/jobs`]: () => ({ total_count: 2, jobs: [FAILED_JOB, GOING_JOB] }),
 });
 const reading = (
   get: typeof fetch,
@@ -100,7 +100,7 @@ it("follows a run from queued to running to failed, and asks again only for what
     `same ${WEB}`,
     `${WEB}/actions/runs?per_page=50`,
     `same ${WEB}/actions/runs?branch=main&per_page=50`,
-    `${WEB}/actions/runs/7/jobs?filter=latest&per_page=100`,
+    `${WEB}/actions/runs/7/jobs?filter=latest&per_page=100&page=1`,
   ]);
   now = { status: "completed", conclusion: "failure" };
   const [failed] = (await reading(get, undefined, known)).runs;
@@ -128,6 +128,15 @@ it("tells how a run ended, and a fork's main from the repository's own", async (
   expect(runs[0]?.onDefault).toBe(false);
 });
 
+it("names a run it can't read, and goes by a workflow's file when it has no name", async () => {
+  const file = ".github/workflows/ci.yml";
+  const { get } = github(web(() => [run(1, { name: null, path: file }), run(2, { head_sha: "" })]));
+  const { runs, missing } = await reading(get);
+  expect(runs.map((r) => [r.id, r.pipeline])).toEqual([[1, file]]);
+  expect(missing).toHaveLength(1);
+  expect(missing[0]).toMatch(/^A run in harbor\/web couldn't be read/);
+});
+
 it("names a repository it can't read, and still brings the others", async () => {
   const { get } = github(web(() => [run(1)]));
   const { runs, missing } = await reading(get, { "501": "harbor/web", "502": "harbor/gone" });
@@ -135,7 +144,10 @@ it("names a repository it can't read, and still brings the others", async () => 
   expect(missing).toEqual(["Runs in harbor/gone couldn't be read: GitHub answered 404"]);
 });
 
-it("gives up at once when GitHub wants to be left alone or can't be reached", async () => {
+it("gives up at once when GitHub refuses the sign-in, wants to be left alone or can't be reached", async () => {
+  await expect(reading(github({ [WEB]: () => new Response(null, { status: 401 }) }).get)).rejects.toThrow(
+    "refused the sign-in",
+  );
   const { get } = github({ [WEB]: () => new Response(null, { status: 429, headers: { "retry-after": "60" } }) });
   await expect(reading(get)).rejects.toBeInstanceOf(RateLimited);
   const cause = Object.assign(new Error("no"), { code: "ENOTFOUND" });
@@ -156,6 +168,39 @@ it("has a job's log once the job ended, and not for a part that was skipped", as
     ["3", "skipped", false],
   ]);
   expect(jobs[1]?.steps.map((s) => [s.state, s.log])).toEqual([["passed", false]]);
+});
+
+it("reads every job of a big matrix", async () => {
+  const many = (from: number, n: number) => Array.from({ length: n }, (_, i) => ({ ...FAILED_JOB, id: from + i }));
+  const path = `${WEB}/actions/runs/7/jobs?filter=latest&per_page=100`;
+  const { get } = github({
+    [`${path}&page=1`]: () => ({ total_count: 130, jobs: many(1, 100) }),
+    [`${path}&page=2`]: () => ({ total_count: 130, jobs: many(101, 30) }),
+  });
+  expect(await readJobs(KEY, "made-up", get, new Map())).toHaveLength(130);
+});
+
+it("offers no log of a job that was cancelled before it got a machine", async () => {
+  const never = { ...FAILED_JOB, conclusion: "cancelled", steps: [] };
+  const { get } = github({ [`${WEB}/actions/runs/7/jobs`]: () => ({ total_count: 1, jobs: [never] }) });
+  expect(await readJobs(KEY, "made-up", get, new Map())).toMatchObject([{ state: "cancelled", log: false }]);
+});
+
+it("keeps the next step's error out of a step's log, and says nothing for one that wrote nothing", async () => {
+  const steps = [
+    step(1, "Set up", "success", "2026-12-20T09:00:00Z", "2026-12-20T09:00:59Z"),
+    step(2, "Check", "failure", "2026-12-20T09:00:59Z", "2026-12-20T09:01:05Z"),
+    step(3, "Clean up", "success", "2026-12-20T09:01:30Z", "2026-12-20T09:01:31Z"),
+  ];
+  const log = "2026-12-20T09:00:10.1Z Machine is ready\n2026-12-20T09:00:59.6Z ##[error]No such file";
+  const { get } = github({
+    [`${WEB}/actions/jobs/61`]: () => ({ ...FAILED_JOB, steps }),
+    [`${WEB}/actions/jobs/61/logs`]: () => new Response(log),
+  });
+  const read = async (at: string) => (await readLog(KEY, "61", at, "made-up", get)).log;
+  expect(await read("1")).toBe("Machine is ready");
+  expect(await read("2")).toBe("##[error]No such file");
+  expect(await read("3")).toBe("");
 });
 
 it("reads the log of one step, or of its whole job", async () => {

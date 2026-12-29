@@ -169,17 +169,22 @@ async function isYours(run: Json, { id, name: full, token, get, me }: Repository
   return nodes(ref.associatedPullRequests).every(({ author }) => loginOf(author) === me);
 }
 
-/** Lines from the time a step ran; the log is its whole job's, and each line starts with when it was written. */
-export function linesOf(log: string, step: Json): string {
-  const from = Date.parse(String(step.started_at));
+/** A job's log written from `from` until `to`, in milliseconds: each line starts with when it was written. */
+export const linesBetween = (log: string, from: number, to: number): string =>
+  log
+    .split("\n")
+    .filter((line) => {
+      const written = Date.parse(line.replace(/^\uFEFF/, "").slice(0, 19) + "Z");
+      return written >= from && written < to;
+    })
+    .join("\n");
+
+/** The failed step's part of its job's log. */
+function linesOf(log: string, step: Json): string {
   // GitHub gives whole seconds, and the step's error is its last line.
   const to = Date.parse(String(step.completed_at)) + 1000;
-  const lines = log.split("\n").filter((line) => {
-    const written = Date.parse(line.replace(/^\uFEFF/, "").slice(0, 19) + "Z");
-    return written >= from && written < to;
-  });
   // Without the times the whole log is better than none of it.
-  return lines.length > 0 ? lines.join("\n") : log;
+  return linesBetween(log, Date.parse(String(step.started_at)), to) || log;
 }
 
 /** The step that failed first, with its log; null when no job ran, as for a workflow file GitHub can't read. */

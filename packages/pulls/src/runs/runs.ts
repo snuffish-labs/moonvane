@@ -25,7 +25,8 @@ export type PipelineRun = RunKey & {
   /** Who started it, or whose push did. */
   by: string;
   scheduled: boolean;
-  commit: string;
+  /** Null when it hasn't been settled yet, as for a build that waits. */
+  commit: string | null;
   state: RunState;
   /** How many of its jobs have ended, while it runs. */
   jobs: { done: number; of: number } | null;
