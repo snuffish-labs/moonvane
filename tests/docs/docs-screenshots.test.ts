@@ -12,6 +12,7 @@ const PICTURES = [
   ["tour", "compare/build/TR-play"],
   ["tour-marks", "compare/build/TR-marks"],
   ["connectors", "compare/build/SE-login"],
+  ["servers-and-plugins", "compare/build/SE-servers"],
   ["more-folders", "compare/build/New-session-folders"],
   ["worktree", "compare/build/WT-on"],
   ["cloud-new", "compare/build/CL-new"],

@@ -22,6 +22,8 @@ const SHOTS = {
   "tour-marks-latte.png": "compare/build/TR-marks-latte.png",
   "connectors.png": "compare/build/SE-login-mocha.png",
   "connectors-latte.png": "compare/build/SE-login-latte.png",
+  "servers-and-plugins.png": "compare/build/SE-servers-mocha.png",
+  "servers-and-plugins-latte.png": "compare/build/SE-servers-latte.png",
   "more-folders.png": "compare/build/New-session-folders-mocha.png",
   "more-folders-latte.png": "compare/build/New-session-folders-latte.png",
   "worktree.png": "compare/build/WT-on-mocha.png",
