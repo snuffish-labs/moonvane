@@ -40,8 +40,16 @@ function open(
   const listed: ListedPulls = { azure: at([AZURE]), github: at([ON_GITHUB]) };
   const onChange = vi.fn<(reports: ReviewReports) => void>();
   const folder = clone(...[remotes].flat());
-  const skillOf = (session: string) => (session === "started" ? "team-review" : null);
-  const findings = new PullFindings({ file, folderOf: () => folder, skillOf, listed: () => listed, onChange });
+  const skillOf = (session: string) => (session === "started" ? { name: "team-review", pull: AZURE } : null);
+  const hasSkill = (_: string, name: string) => ["team-review", "security-review"].includes(name);
+  const findings = new PullFindings({
+    file,
+    folderOf: () => folder,
+    skillOf,
+    hasSkill,
+    listed: () => listed,
+    onChange,
+  });
   return { file, listed, onChange, findings };
 }
 
@@ -79,6 +87,13 @@ it("knows a report by the skill you started, whatever Claude calls it", async ()
   const { findings } = open();
   await findings.handIn("started", call({ by: "review" }));
   expect((await findings.all())["contoso/r-1/7"]?.map((r) => r.by)).toEqual(["team-review"]);
+});
+
+it("keeps the reports of two skills apart that one session ran", async () => {
+  const { findings } = open();
+  await findings.handIn("started", call({ by: "team-review" }));
+  await findings.handIn("started", call({ by: "security-review" }));
+  expect((await findings.all())["contoso/r-1/7"]?.map((r) => r.by)).toEqual(["security-review", "team-review"]);
 });
 
 it("tells Claude when the pull request has moved on, and when MoonVane has no such pull request", async () => {

@@ -1,6 +1,7 @@
 // The review skills you started on the pull requests (plan RV3), as the window's sessions have them.
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import type { TurnInfo } from "@moonvane/core/protocol";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReviewSkills } from "../../shared/review-skills.js";
 import { groupTurns } from "../chat/turn.js";
@@ -11,13 +12,15 @@ import { samePull } from "./same-pull.js";
 
 type PullKey = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 
-/** How a run goes: at work, waiting for your answer, over, or stopped before it was. */
+/** How a run goes: at work, waiting for your answer, over, or stopped before it was done. */
 type RunState = "works" | "waits" | "over" | "stopped";
 
 export type Run = {
   id: string;
   skill: string;
   state: RunState;
+  /** Its session runs, so it takes a message. */
+  isRunning: boolean;
   /** Since when it is so, in ms since the epoch. */
   since: number;
   /** Why it stopped, where that is known. */
@@ -44,18 +47,20 @@ export const SkillRuns = createContext<{
   calls: SkillCalls;
 } | null>(null);
 
-function stateOf({ info, ring }: Started): RunState {
-  if (info.state === "stopped" || info.stoppedAt !== undefined) return "stopped";
-  if (ring === "waiting") return "waits";
-  // One that runs has yet to get its first message.
-  return info.state === "starting" || ring === "working" || info.turns === undefined ? "works" : "over";
-}
+/** The last turn of its session, whose times `since` doesn't know after a restart. */
+const lastTurn = (claude: SessionClient) => groupTurns(claude.getSnapshot().messages).at(-1)?.info ?? undefined;
 
-/** When its turn at work began, which `since` doesn't know after a restart. */
-const begunAt = (claude: SessionClient) => {
-  const info = groupTurns(claude.getSnapshot().messages).at(-1)?.info;
-  return info?.endedAt === undefined ? info?.startedAt : info.endedAt;
-};
+const isRunning = ({ info }: Started) => info.state !== "stopped" && info.stoppedAt === undefined;
+
+function stateOf(started: Started, turn: TurnInfo | undefined): RunState {
+  const { info, ring } = started;
+  if (!isRunning(started)) return "stopped";
+  if (ring === "waiting") return "waits";
+  // One that has run no turn has yet to get its command.
+  if (info.state === "starting" || ring === "working" || (info.turns === undefined && !turn?.end)) return "works";
+  // You stopped it, it ended in an error, or MoonVane quit under it.
+  return info.cut !== undefined || (turn?.end ?? "done") !== "done" ? "stopped" : "over";
+}
 
 /** The runs on one pull request, the last started of each skill. */
 export function useRuns(pull: PullKey): { runs: readonly Run[]; calls: SkillCalls | null } {
@@ -66,8 +71,10 @@ export function useRuns(pull: PullKey): { runs: readonly Run[]; calls: SkillCall
     const { id, skill, error } = s.info;
     if (!skill || !samePull(skill.pull, pull)) continue;
     const claude = all.client(id);
-    const run = { id, skill: skill.name, state: stateOf(s), since: begunAt(claude) ?? s.since, error, claude };
-    runs.set(skill.name, run);
+    const turn = lastTurn(claude);
+    const state = stateOf(s, turn);
+    const since = (state === "works" ? turn?.startedAt : turn?.endedAt) ?? s.since;
+    runs.set(skill.name, { id, skill: skill.name, state, isRunning: isRunning(s), since, error, claude });
   }
   return { runs: [...runs.values()], calls: all.calls };
 }

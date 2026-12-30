@@ -337,7 +337,8 @@ Right-click a skill for the rest, such as its session. To give a skill flags, wr
 list, such as `/team-review --strict`. That box is there once you have pressed **Start review**.
 
 The list has the skills in `.claude/skills` in your folder, and yours in `~/.claude/skills`, whose name or description
-says that they review. A skill that the pull request itself adds or changes isn't used until you have it in your folder.
+says that they review. A skill that the pull request itself adds or changes isn't used until you have it in your folder,
+and none starts while your folder has that pull request checked out: switch it to another branch first.
 When MoonVane knows no folder of the repository, open a session in it once, or pick it in **Settings › Accounts**. You
 can also start the skill yourself in a session there: what it finds shows in the review too.
 

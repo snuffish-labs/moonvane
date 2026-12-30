@@ -7,6 +7,7 @@ import type { ReviewReport } from "../../shared/findings.js";
 import { boundKeys, isBound, isKey } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { typing } from "../keys.js";
+import { useLeft, useStays } from "./left.js";
 import { useQuestion } from "./ReviewChat.js";
 import { type Run, useRuns, useSkills } from "./runs.js";
 import type { ReviewTab } from "./Threads.js";
@@ -32,9 +33,11 @@ export function useReviewsPanel(props: {
   narrow: { narrow: boolean; cramped: boolean };
 }) {
   const { pull, reports, onTab, zen, narrow } = props;
-  const [isOpen, setOpen] = useState(false);
-  const [at, setAt] = useState<string | null>(null);
-  const question = useQuestion({ text: "", about: null });
+  const left = useLeft().reviews;
+  const [isOpen, setOpen] = useState(left !== null);
+  const [at, setAt] = useState(left?.at ?? null);
+  const question = useQuestion({ text: left?.text ?? "", about: null });
+  useStays({ reviews: isOpen ? { at, text: question.text } : null });
   const [isStarting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { runs, calls } = useRuns(pull);
@@ -47,47 +50,55 @@ export function useReviewsPanel(props: {
     if (name !== at) question.setText("");
     setAt(name);
   };
-  const goTo = (tab: ReviewTab) => () => {
-    if (narrow.cramped) setOpen(false);
-    onTab(tab);
-  };
-
   const toggle = () => {
     if (zen.on) zen.leave();
     setOpen(!isShown);
   };
 
-  const start = async (name: string, more: string) => {
-    if (!calls || isStarting) return;
+  /** Whether it started. */
+  const start = async (name: string, more: string): Promise<boolean> => {
+    if (!calls || isStarting) return false;
     setStarting(true);
     setError(null);
     const { organization, repositoryId, id } = pull;
     try {
       await calls.start({ organization, repositoryId, id }, name, more);
       follow(name);
+      return true;
     } catch (err) {
       setError(`Couldn't start ${name}: ${errorText(err)}`);
+      return false;
+    } finally {
+      setStarting(false);
     }
-    setStarting(false);
   };
-  const again = async (run: Run, more = "") => {
+  const again = async (run: Run, more = ""): Promise<boolean> => {
     setError(null);
     try {
       await calls?.again(run, `/${run.skill} ${pull.id} ${more}`.trim());
       follow(run.skill);
+      return true;
     } catch (err) {
       setError(`Couldn't have ${run.skill} review again: ${errorText(err)}`);
+      return false;
     }
   };
-  /** Starts the skill a line such as `/team-review --strict` names; false for one that names none, such as a path. */
-  const command = (text: string): boolean => {
+  /**
+   * Starts the skill a line such as `/team-review --strict` names, and says whether it did; null for a line that names
+   * none, such as a path.
+   */
+  const command = (text: string): Promise<boolean> | null => {
     const [, name, more = ""] = /^\/([\w-]+)(?:\s+([\s\S]*))?$/.exec(text) ?? [];
-    if (name === undefined) return false;
+    if (name === undefined) return null;
     const run = runs.find((r) => r.skill === name);
-    if (run) void again(run, more);
-    else if (skills.some((s) => s.name === name)) void start(name, more);
-    else setError(`There is no review skill named ${name} here.`);
-    return true;
+    if (run) return again(run, more);
+    if (skills.some((s) => s.name === name)) return start(name, more);
+    setError(
+      read === null
+        ? "Your review skills are still being read. Try again in a moment."
+        : `There is no review skill named ${name} here.`,
+    );
+    return Promise.resolve(false);
   };
   return {
     /** Whether skills can start here at all: not where no sessions are, as in a review drawn alone. */
@@ -96,6 +107,10 @@ export function useReviewsPanel(props: {
     /** It lies over the tab, for want of room beside it. */
     isOver: isShown && narrow.cramped,
     toggle,
+    /** Closes where it would lie over what you go to. */
+    makeWay: () => {
+      if (narrow.cramped) setOpen(false);
+    },
     read,
     runs,
     reports,
@@ -123,7 +138,7 @@ export function useReviewsPanel(props: {
     follow,
     back: () => follow(null),
     openSession: (run: Run) => calls?.open(run.id),
-    seeFindings: goTo("findings"),
-    seeSuggestions: goTo("files"),
+    seeFindings: () => onTab("findings"),
+    seeSuggestions: () => onTab("files"),
   };
 }

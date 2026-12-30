@@ -1907,6 +1907,11 @@ export class Sessions {
     return entry.ready;
   }
 
+  /** Whether session `id` has yet to get its first message, which it then does each time it starts. */
+  saysFirst(id: string): boolean {
+    return this.entry(id).firstMessage !== null;
+  }
+
   /** Starts a session on the first phase of `plan`: linked before its process runs, so a Restart goes on with it. */
   private async onPlan(entry: Entry, plan: PlanToRun): Promise<void> {
     const { error: _, ...info } = entry.info;

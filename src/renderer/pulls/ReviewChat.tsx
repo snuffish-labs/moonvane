@@ -69,7 +69,7 @@ export function useAskPlaces(props: {
   // Without a file in view the rail shows nothing, so the conversation needs its sheet there too.
   const railShown = rail.file !== undefined;
   const open = () => {
-    const lines = selectedLines(root.current) ?? change();
+    const lines = claude ? (selectedLines(root.current) ?? change()) : null;
     if (lines) return onLines(lines);
     if (inPanel) return root.current?.querySelector<HTMLInputElement>(".kd-reviews .kd-ask-input")?.focus();
     showFiles();
@@ -79,7 +79,7 @@ export function useAskPlaces(props: {
     inSheet: claude !== undefined && !inPanel && narrow.askOpen && (narrow.narrow || !railShown),
     open: claude && open,
     /** Asks about the lines picked, else about the pull request, while there is a session to ask. */
-    keys: claude ? [{ is: (e: KeyboardEvent) => isKey(e.nativeEvent, "pull.ask"), act: open }] : [],
+    keys: claude || inPanel ? [{ is: (e: KeyboardEvent) => isKey(e.nativeEvent, "pull.ask"), act: open }] : [],
     /** At the walkthrough's foot, while no rail shows the conversation: a way to it. */
     atFoot: claude && !railShown && !inPanel && (
       <span>
@@ -228,8 +228,8 @@ type ReviewChatProps = {
   /** Draws a turn another way than as a question and its answer. */
   Turn?: ComponentType<AskedTurnProps>;
   placeholder?: string;
-  /** Takes what you wrote when it starts with a slash: false when it is a question all the same. */
-  onCommand?: ((text: string) => boolean) | undefined;
+  /** Takes what starts with a slash, and answers whether it could; null when it is a question all the same. */
+  onCommand?: ((text: string) => Promise<boolean> | null) | undefined;
 };
 
 /** Ask Claude: the session's conversation, then the box, whose question carries the lines selected. */
@@ -256,9 +256,14 @@ function ReviewChat(props: ReviewChatProps) {
   const send = () => {
     const question = written.trim();
     if (!question || stopped) return;
-    if (!(question.startsWith("/") && onCommand?.(question))) claude.sendChat(questionText(question, about));
-    setText("");
-    setAbout(null);
+    const clear = () => {
+      setText((now) => (now === written ? "" : now));
+      setAbout(null);
+    };
+    const ran = onCommand?.(question) ?? null;
+    if (ran !== null) return void ran.then((did) => did && clear());
+    claude.sendChat(questionText(question, about));
+    clear();
   };
 
   return (

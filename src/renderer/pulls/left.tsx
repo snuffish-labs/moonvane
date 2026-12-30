@@ -17,7 +17,8 @@ import type { Filter, ReviewTab } from "./Threads.js";
 /**
  * What a review is left with. `replyTo`: the thread a reply is being written to, with its words. `tab` and `thread`: the
  * tab shown and the thread shown in Threads. `filter` and `mine`: which threads its list shows. `range`: the pushes
- * compared in Files. `question`: what you were asking Claude. `yours`: the tab and the picked card of your own page.
+ * compared in Files. `question`: what you were asking Claude. `reviews`: the review skill followed in the Reviews panel,
+ * null for its list, and what you were writing there; null while it is closed. `yours`: the tab and the picked card of your own page.
  */
 export type Left = {
   replyTo: number | null;
@@ -32,6 +33,7 @@ export type Left = {
   range: PushRange | null;
   question: { text: string; about: Spot | null };
   yours: { tab: YourTab | null; picked: number | null };
+  reviews: { at: string | null; text: string } | null;
 };
 /** `back`: the link you followed: an item or a pull request by its number, or a written one's address. */
 type LeftOver = Left & { back: number | string | null };
@@ -49,12 +51,18 @@ const EMPTY: Left = {
   ...{ filter: "all", mine: false },
   question: { text: "", about: null },
   yours: { tab: null, picked: null },
+  reviews: null,
 };
 const FRESH: LeftOver = { ...EMPTY, back: null };
 
 /** Once the way back is forgotten, only what you were writing is still there. */
-function wordsOf({ replyTo, replyText, pushBack, resolve, question }: Left): LeftOver {
-  return { ...FRESH, ...(replyText.trim() && { replyTo, replyText, pushBack, resolve }), question };
+function wordsOf({ replyTo, replyText, pushBack, resolve, question, reviews }: Left): LeftOver {
+  return {
+    ...FRESH,
+    ...(replyText.trim() && { replyTo, replyText, pushBack, resolve }),
+    question,
+    ...(reviews?.text.trim() && { reviews }),
+  };
 }
 
 type Keeps = {

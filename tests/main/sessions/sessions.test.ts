@@ -2177,6 +2177,20 @@ describe("starting from a handoff", () => {
     expect(next.sessions.list()).toMatchObject([{ cwd: "/work/a", title: "team-review !7", skill }]);
   });
 
+  it("knows whether a session it starts again gets its first message then", async () => {
+    const { sessions, last } = setup();
+    const pull = {
+      ...{ organization: "contoso", project: "Shop", repositoryId: "r-1", id: 7, title: "Retry payments" },
+      ...{ repository: "web-shop", source: "retry", me: "me" },
+    };
+    const run = sessions.startSkill("/work/a", { name: "team-review", pull }, "/team-review 7");
+    last().ready();
+    await run.ready;
+    expect(sessions.saysFirst(run.id)).toBe(true);
+    last().emit("message", { type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    expect(sessions.saysFirst(run.id)).toBe(false);
+  });
+
   it("says a session its coordinator's brief at each start until Claude Code keeps its conversation", async () => {
     const { sessions, last } = setup();
     const coordinator = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });

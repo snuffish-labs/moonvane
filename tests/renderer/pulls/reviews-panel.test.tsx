@@ -182,6 +182,36 @@ it("leads from a skill's row to what there is to do about its run", async () => 
   );
 });
 
+it("doesn't take a review that broke off for one that is over", async () => {
+  const { run, calls, shows } = await open();
+  run.claude.sendChat("/team-review 1");
+  run.starts();
+  run.writes("I read the rules.");
+  run.say({ type: "RUN_ERROR", message: "Overloaded" });
+  shows();
+  pressKey("Shift+R");
+  expect((await row("team-review")).textContent).toContain("Stopped");
+  fireEvent.click(inPanel().getByRole("button", { name: "Review again, team-review" }));
+  expect(calls.again).toHaveBeenCalledWith(expect.objectContaining({ isRunning: true }), expect.anything());
+});
+
+it("shows a review that waits for you also when its skill isn't listed", async () => {
+  const { calls, shows } = await open({ has: { folder: null, skills: [] } });
+  shows({ ring: "waiting", status: "Needs you" });
+  pressKey("Shift+R");
+  fireEvent.click(await inPanel().findByRole("button", { name: "Answer, team-review" }));
+  expect(calls.open).toHaveBeenCalledWith("7");
+});
+
+it("makes way for what you go to where it lies over the tab", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ ...windowOf(false)(query), matches: query.includes("1279") }));
+  await open();
+  pressKey("Shift+R");
+  await row("team-review");
+  fireEvent.click(screen.getByRole("tab", { name: "Threads · 0" }));
+  expect(screen.queryByRole("complementary", { name: /^Reviews of !/ })).toBeNull();
+});
+
 it("offers to review again once more was pushed", async () => {
   const { shows } = await open({ reports: [{ commit: "older" }] });
   shows();
@@ -201,9 +231,12 @@ it("starts the skill a slash names from Ask Claude's box, with its flags, and as
   };
   say("/security-review --strict src");
   await waitFor(() => expect(calls.start).toHaveBeenCalledWith(expect.anything(), "security-review", "--strict src"));
+  await waitFor(() => expect(box).toHaveProperty("value", ""));
   say("/nobody");
   expect((await inPanel().findByRole("alert")).textContent).toBe("There is no review skill named nobody here.");
   expect(asked.agent.send).not.toHaveBeenCalled();
+  // What didn't start is still there to change.
+  expect(box).toHaveProperty("value", "/nobody");
   say("/src/pay.ts charges twice?");
   await waitFor(() => expect(asked.agent.send).toHaveBeenCalled());
 });
@@ -212,6 +245,10 @@ it("says why there is no skill to start, and why one didn't start", async () => 
   await open({ has: { folder: null, skills: [] } });
   pressKey("Shift+R");
   expect(await inPanel().findByText(/knows no folder of web-shop on this computer/)).toBeTruthy();
+  cleanup();
+  await open({ has: { folder: "/w", skills: [], onPull: true } });
+  pressKey("Shift+R");
+  expect(await inPanel().findByText(/has this pull request checked out/)).toBeTruthy();
   cleanup();
   await open({ has: { folder: null, skills: [], off: true } });
   pressKey("Shift+R");
@@ -246,7 +283,14 @@ it.each(NEW_KEYS)("opens on %s once that is its key, which its button shows", as
   expect(document.querySelector(".kd-reviews-button")?.textContent).not.toContain("⇧R");
 });
 
-it("has the box ⌘L goes to while it is open", async () => {
+it("has the box ⌘L goes to while it is open, also of a run where the review has no session", async () => {
+  const { shows } = await open();
+  shows({ ring: "working", status: "Working" });
+  pressKey("Shift+R");
+  fireEvent.click(await inPanel().findByRole("button", { name: "Follow, team-review" }));
+  pressKey("Mod+L", panel(), { mac: false });
+  expect(document.activeElement).toBe(inPanel().getByRole("textbox", { name: "Message team-review" }));
+  cleanup();
   await open({ asks: true });
   pressKey("Shift+R");
   await row("team-review");

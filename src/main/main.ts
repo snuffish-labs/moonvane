@@ -183,7 +183,7 @@ import {
 } from "./pulls/main-pulls.js";
 import { servePipelines } from "./pulls/pipelines.js";
 import { pullChecks } from "./pulls/pull-checks.js";
-import { SkillReviews } from "./pulls/review-skills.js";
+import { hasSkill, SkillReviews } from "./pulls/review-skills.js";
 import { LOOK_EVERY_MS, Scheduler } from "./schedule/schedules.js";
 import { serveSchedules } from "./schedule/serve-schedules.js";
 import { askSpendFile, countingAsks } from "./sessions/ask-spend.js";
@@ -2170,7 +2170,8 @@ const issueWrites = new IssueWrites({
 const pullFindings = new PullFindings({
   file: join(app.getPath("userData"), "pull-findings.json"),
   folderOf: appFolderOf,
-  skillOf: (id) => sessions?.list().find((s) => s.id === id)?.skill?.name ?? null,
+  skillOf: (id) => sessions?.list().find((s) => s.id === id)?.skill ?? null,
+  hasSkill: (folder, name) => hasSkill(homedir(), folder, name),
   listed: () => {
     const [azure, onGitHub] = [devOps.state(), gitHub.state()];
     const read = onGitHub.state === "on" ? onGitHub.read : null;
@@ -2755,7 +2756,10 @@ app.whenReady().then(async () => {
           ];
         },
         checkoutOf: checkoutIn,
-        workedIn,
+        workedIn: async () => {
+          const list = (sessions?.list() ?? []).toSorted((a, b) => (b.activeAt ?? 0) - (a.activeAt ?? 0));
+          return [...new Set([...list.map((s) => s.cwd), ...(await workedIn())])];
+        },
         isTeammates: hosts.isTeammates,
         mayRead: hosts.mayRead,
         start: (folder, skill, message) => showStart(all.startSkill(folder, skill, message), skill.name),

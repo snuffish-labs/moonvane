@@ -2520,8 +2520,10 @@ function App({ views }: { views: SessionViews }) {
       calls: {
         skills: bridge().pulls.skills,
         start: bridge().pulls.startSkill,
-        again: ({ id, state }: Run, text: string) =>
-          state === "stopped" ? views.startAgain(id, { text, images: [] }) : views.sendWhenRunning(id, text),
+        again: async ({ id, isRunning }: Run, text: string) => {
+          // One that never got its command gets it from main as it starts.
+          if (isRunning || !(await bridge().restart(id))) await views.sendWhenRunning(id, text);
+        },
         open: goToSession,
       },
     }),

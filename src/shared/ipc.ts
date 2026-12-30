@@ -847,8 +847,11 @@ export type MoonVaneBridge = {
   filePath(file: File): string;
   /** Ends a session's process; it stays listed as stopped. */
   stop(id: string): Promise<void>;
-  /** Stops a session if it runs and starts it again in the same folder, under the same id. */
-  restart(id: string): Promise<void>;
+  /**
+   * Stops a session if it runs and starts it again in the same folder, under the same id. Answers whether main tells it
+   * its first message then, which it never got.
+   */
+  restart(id: string): Promise<boolean>;
   /** What a session that can't start was about, as it was kept: its process, which would tell, never ran. */
   conversationOf(id: string): Promise<PastConversation>;
   /**

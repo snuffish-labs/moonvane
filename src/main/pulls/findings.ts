@@ -9,6 +9,7 @@ import { hostOfKey, numberOfKey, viewedKey } from "@moonvane/pulls";
 import type { ReviewReport, ReviewReports } from "../../shared/findings.js";
 import { azureRepoOf } from "../plans/phase-checks.js";
 import { gitHubName, remotesOf, repositoryOf } from "../sessions/repository.js";
+import type { SkillRun } from "../sessions/sessions.js";
 import { isRepositoryOf } from "./review-skills.js";
 
 /** What a host lists now, and whether one with `key` that isn't there may be open all the same, as when a read failed. */
@@ -22,7 +23,9 @@ interface FindingsDeps {
   /** The session's working folder; null when MoonVane no longer has it. */
   folderOf: (session: string) => string | null;
   /** The review skill you started it with; null for one you had review in the chat. */
-  skillOf: (session: string) => string | null;
+  skillOf: (session: string) => SkillRun | null;
+  /** Whether a session in `folder` has a skill named so. */
+  hasSkill: (folder: string, name: string) => boolean;
   listed: () => ListedPulls;
   onChange: (reports: ReviewReports) => void;
 }
@@ -67,8 +70,7 @@ export class PullFindings {
       await this.#load();
       const key = viewedKey(pull);
       const { commit, findings } = call;
-      // So the Reviews panel finds the report of the skill it started, whatever Claude calls it.
-      const by = this.deps.skillOf(session) ?? call.by;
+      const by = this.#byOf(session, pull, call.by);
       const others = (this.#reports[key] ?? []).filter((r) => r.by !== by);
       const report = { by, commit, at: new Date().toISOString(), findings };
       this.#reports = { ...this.#open(), [key]: [report, ...others] };
@@ -78,6 +80,17 @@ export class PullFindings {
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
     }
+  }
+
+  /**
+   * Whose report it is. The skill the session was started with, whatever Claude calls it, so the Reviews panel finds it;
+   * but you can have the same session run another skill, or review another pull request.
+   */
+  #byOf(session: string, pull: InboxPull, by: string): string {
+    const run = this.deps.skillOf(session);
+    const folder = this.deps.folderOf(session);
+    if (run === null || viewedKey(run.pull) !== viewedKey(pull)) return by;
+    return folder !== null && this.deps.hasSkill(folder, by) ? by : run.name;
   }
 
   /**

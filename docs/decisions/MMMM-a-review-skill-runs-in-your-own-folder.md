@@ -14,7 +14,8 @@ only read, and load no settings.
 
 - **The skill comes from your own folder of the repository, or from `~/.claude`.** The pull request's version is never read
   or run. Settings › Accounts says which folder is yours; without that, it is the last one you worked in whose remote is
-  the repository. A folder that holds a teammate's branch doesn't count.
+  the repository. A folder that holds a teammate's branch doesn't count, and none starts while yours has a teammate's
+  pull request checked out, by its branch or its commit.
 - **It runs as an ordinary session in that folder**, started with `/team-review 1482`, as you would start it yourself. It has
   your settings and asks for approval as any session does.
 - **The panel lists the skills that review**, by the name or by what the description says of it.
