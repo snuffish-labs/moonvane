@@ -89,6 +89,7 @@ function setup() {
       lostFrom: ({ id, cwd }) =>
         worktrees.lostFrom(cwd, { checkout: sessions.checkoutOf(id), folders: async () => [] }),
       worktreeOf: (cwd) => worktreeOf(join(root, "worktrees"), cwd),
+      makeAgain: (id, cwd) => worktrees.makeAgain(cwd, { checkout: sessions.checkoutOf(id), folders: async () => [] }),
     },
     {
       isTeammates: () => false,
@@ -1212,6 +1213,97 @@ describe("a coordinator's tools", () => {
     );
     expect(sessions.list().find((s) => s.cwd === cwd)).not.toHaveProperty("folderGone");
     expect(String(git(cwd, "log", "-1", "--format=%s")).trim()).toBe("Add the export");
+  });
+
+  describe("at a launch after its sessions' worktrees were removed", () => {
+    const CLEAN = { commits: 1, files: 0 };
+
+    /** Two sessions with a commit each, whose worktrees were removed as MoonVane closed; `last` is done before that. */
+    async function removed(last: (h: Awaited<ReturnType<typeof working>>, ids: string[], cwds: string[]) => void) {
+      const h = await working();
+      const { sessions, worktrees, web, id, forked } = h;
+      const wanted = ["4211", "4215"].map((n) => ({ name: `#${n}`, branch: `lanes/${n}`, folder: web }));
+      const cwds = (await worktrees.make(wanted, () => undefined)).map((m) => m.folder);
+      const ids: string[] = [];
+      for (const cwd of cwds) {
+        const one = await sessions.startFor(id, cwd, basename(cwd), "Build it.");
+        ids.push(one);
+        for (const msg of [
+          { type: "session", id: CLAUDE },
+          { type: "work" },
+          { type: "turn" },
+          { type: "idle" },
+        ] as const)
+          forked.get(one)?.say(msg);
+        git(cwd, "commit", "-q", "--allow-empty", "-m", "Add the export");
+        sessions.noteWorkLeft(cwd, CLEAN);
+      }
+      last(h, ids, cwds);
+      const saved = sessions.open();
+      for (const s of sessions.list()) await sessions.archive(s.id);
+      for (const cwd of cwds) git(web, "worktree", "remove", "--force", cwd);
+      const back = sessions.bringBack(saved).filter((s) => cwds.includes(s.cwd));
+      // Each test looks at them when it gets there.
+      for (const { ready } of back) ready.catch(() => undefined);
+      const now = (cwd: string | undefined) => sessions.list().find((s) => s.cwd === cwd);
+      return { ...h, cwds, back, now };
+    }
+
+    it("makes each again from its branch, starts the session there, and says that nothing was lost", async () => {
+      const { cwds, back, now, forked } = await removed(() => undefined);
+      await vi.waitFor(() => expect(back.every((s) => forked.has(s.id))).toBe(true));
+      for (const { id } of back) forked.get(id)?.say({ type: "ready" });
+      await Promise.all(back.map((s) => s.ready));
+      for (const cwd of cwds) {
+        expect(now(cwd)).toMatchObject({ state: "running", folderBack: true });
+        expect(now(cwd)).not.toHaveProperty("folderGone");
+        expect(String(git(cwd, "log", "-1", "--format=%s")).trim()).toBe("Add the export");
+      }
+      const first = forked.get(back[0]?.id ?? "");
+      const told = first?.posted.flatMap((m) => (m.type === "context" && m.id === "folder" ? [m.text] : []));
+      expect(told).toEqual([expect.stringContaining("Your commits are there.")]);
+      first?.say({ type: "work" });
+      expect(now(back[0]?.cwd)).not.toHaveProperty("folderBack");
+    });
+
+    it("leaves one to you that had something uncommitted, or that Claude worked in since that was read", async () => {
+      const { back, now, forked } = await removed(({ sessions, forked: its }, [, second = ""], [first = ""]) => {
+        sessions.noteWorkLeft(first, { commits: 1, files: 2 });
+        its.get(second)?.say({ type: "work" });
+        its.get(second)?.say({ type: "turn" });
+      });
+      for (const { ready, cwd, id } of back) {
+        await expect(ready).rejects.toThrow("The session's folder is gone.");
+        expect(forked.has(id)).toBe(false);
+        await vi.waitFor(() =>
+          expect(now(cwd)).toMatchObject({ folderGone: { atLaunch: true, lost: { commits: 1 } } }),
+        );
+      }
+    });
+
+    it("says that the folder is gone of one whose branch is gone too, and brings the other back", async () => {
+      const { sessions, worktrees, web, cwds, forked } = await removed(() => undefined);
+      // As the launch after that one finds them.
+      await vi.waitFor(() => expect(cwds.every((cwd) => existsSync(join(cwd, "README.md")))).toBe(true));
+      await worktrees.bringBack(cwds[0] ?? "");
+      const saved = sessions.open();
+      expect(saved.filter((s) => s.clean)).toHaveLength(2);
+      for (const s of sessions.list()) await sessions.archive(s.id);
+      for (const cwd of cwds) git(web, "worktree", "remove", "--force", cwd);
+      git(web, "branch", "-D", "lanes/4211");
+      const [one, two] = sessions.bringBack(saved).filter((s) => cwds.includes(s.cwd));
+      await expect(one?.ready).rejects.toThrow("The session's folder is gone.");
+      expect(sessions.list().find((s) => s.id === one?.id)).toMatchObject({ folderGone: { atLaunch: true } });
+      await vi.waitFor(() => expect(forked.has(two?.id ?? "")).toBe(true));
+    });
+
+    it("starts none that you archived while its folder was being made", async () => {
+      const { sessions, back, forked } = await removed(() => undefined);
+      const [one] = back;
+      await sessions.archive(one?.id ?? "");
+      await expect(one?.ready).rejects.toThrow();
+      expect(forked.has(one?.id ?? "")).toBe(false);
+    });
   });
 
   it("starts, restarts and stops no session, whatever the coordinator calls and whatever the session says", async () => {

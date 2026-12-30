@@ -2,7 +2,7 @@
 // 0089): real sessions, words, rules and files, with the process each session runs in faked.
 
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -95,6 +95,8 @@ async function launch() {
         wakes.heard(id, msg);
       },
       exited: (id) => wakes.exited(id),
+      isGone: (cwd) => cwd.endsWith("tree") && !existsSync(cwd),
+      makeAgain: async (_id, cwd) => void mkdirSync(cwd),
     },
     {
       ...{ isTeammates: () => false, mayRead: () => true, reviewContext: () => null },
@@ -376,6 +378,25 @@ describe("the wake at a launch", () => {
     expect(wake?.text).toContain(
       "couldn't start again: “no such folder”. Only the person can start it again. It was cut off in the middle of a turn when MoonVane closed.",
     );
+  });
+
+  it("says that a session is back whose folder was removed and made again", async () => {
+    const before = await launch();
+    const by = await before.coordinate("shop-web");
+    const tree = join(root, "tree");
+    mkdirSync(tree);
+    await before.start(by, FILTER, "tree");
+    before.ends(FILTER);
+    before.sessions.noteWorkLeft(tree, { commits: 0, files: 0 });
+    vi.setSystemTime(new Date(2026, 11, 23, 17, 40));
+    await before.quit();
+    rmSync(tree, { recursive: true });
+    const after = await launch();
+    await after.back();
+    const [wake, ...more] = after.said(WEB);
+    expect(more).toEqual([]);
+    expect(wake?.text).toContain("runs again. Its folder was removed while MoonVane was closed");
+    expect(wake?.text).not.toContain("Only the person can start it again");
   });
 
   it("has one that couldn't start again go on once you start it, as any you start again does", async () => {

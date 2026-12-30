@@ -911,6 +911,14 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           log.error(`looking for the branch of ${cwd}, which is gone`, err);
           return null;
         }),
+      async makeAgain(id, cwd) {
+        try {
+          await worktrees.makeAgain(cwd, { checkout: sessions?.checkoutOf(id), folders: workedIn });
+        } catch (err) {
+          log.error(`making ${cwd} again, which is gone`, err);
+          throw err;
+        }
+      },
       async startPlan(id, cwd, { draft, commits, file: saved }) {
         const file = saved !== undefined && existsSync(saved) ? saved : await savedPlans.saveIn(cwd, draft);
         return { file, message: await plans.begin(id, file, cwd, commits) };

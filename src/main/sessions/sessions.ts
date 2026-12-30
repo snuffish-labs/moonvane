@@ -139,6 +139,8 @@ export type OpenSession = {
   cutBeside: boolean;
   /** The checkout that MoonVane made its worktree from, to make that again should it go; absent for any other folder. */
   checkout?: string;
+  /** Nothing in its folder was uncommitted since its last turn, so a launch can make that folder again (decision NNNN). */
+  clean?: true;
   /** The plan it runs the first phase of, kept as long as its brief is; absent for one that runs none. */
   plan?: PlanToRun;
   /** The files of the pictures its brief comes with, kept as long as that is; absent for none. */
@@ -255,6 +257,8 @@ export type SessionInfo = {
   gone?: true;
   /** It stopped because its folder is gone, and can't start until that is there again (CT5). */
   folderGone?: FolderGone;
+  /** This launch made its folder again from its branch, and Claude has had no work since. */
+  folderBack?: true;
   /** The handoff it started from (plan M4, HO1d), kept across restarts and launches. */
   handoff?: HandoffLink;
   /** How MoonVane closed in the middle of a turn of Claude's here, until it has another; absent when it didn't. */
@@ -427,6 +431,8 @@ export type SessionEvents = {
   isGone?(cwd: string): boolean;
   /** What is left of the worktree of a session whose folder is gone; null when it can't be made again. */
   lostFrom?(info: SessionInfo): Promise<LostTree | null>;
+  /** Puts back the worktree of session `id` that is gone from `cwd`, on its branch. Rejects with why when it can't. */
+  makeAgain?(id: string, cwd: string): Promise<void>;
   /** What a session gets to know right before its brief; null for nothing. */
   beforeBrief?(id: string): string | null;
   /**
@@ -504,8 +510,10 @@ type Entry = {
   passedOn: PassedOn | null;
   /** The checkout its worktree was made from, where MoonVane made one: kept, since a worktree that is gone doesn't tell. */
   checkout: string | undefined;
-  /** Its folder was gone since Claude last ran in it, so Claude is to hear that what wasn't committed is lost. */
-  lostFiles: boolean;
+  /** What Claude is to hear of its folder, which was gone since Claude last ran in it; null for nothing. */
+  folderNews: string | null;
+  /** When its folder was last read with nothing uncommitted in it; null when something was, and before a read. */
+  cleanAt: number | null;
   /** The branch its conversation knows its folder on (null: none), while others work there; undefined until one is read. */
   knows: string | null | undefined;
   /** When its folder was last read with something not committed or not pushed in it; when the session came, before that. */
@@ -601,6 +609,14 @@ const byMoonVane = (label: string): SaidBy => ({ who: "moonvane", label });
 /** What Claude is told once it works again after that: its conversation still says that it made those edits. */
 const FOLDER_BACK =
   "Your working folder was removed while you were stopped, and is there again now. Changes you hadn't committed are most likely lost, so check with git what is there before you go on.";
+
+/** What Claude is told once a launch made its folder again, with nothing in it lost. */
+const FOLDER_MADE =
+  "Your working folder was removed while MoonVane was closed, and MoonVane made it again from your branch. Your commits are there. What git ignores is not, such as installed packages.";
+
+/** Whether the folder of a session held nothing uncommitted when it was last read, and Claude did nothing there since. */
+const isClean = ({ cleanAt, busy, turning, info }: Entry) =>
+  cleanAt !== null && cleanAt >= (info.activeAt ?? 0) && !busy && !turning;
 
 /** What Claude is told when another branch comes to the folder it works in. */
 function switchedText({ from, to, by }: Switched): string {
@@ -1072,12 +1088,41 @@ export class Sessions {
       return batch.map((entry) => ({
         id: entry.info.id,
         cwd: entry.info.cwd,
-        ready: (entry.info.state === "queued" ? entry.ready : this.spawn(entry)).then(() => entry.info.id),
+        ready: (entry.info.state === "queued" ? entry.ready : this.comeBack(entry)).then(() => entry.info.id),
       }));
     } finally {
       this.batching = false;
       this.changed();
     }
+  }
+
+  /** Starts a session again as MoonVane opens, in its folder made again where that is gone and nothing in it was lost. */
+  private comeBack(entry: Entry): Promise<void> {
+    const { makeAgain, isGone } = this.events;
+    if (!makeAgain || !isGone?.(entry.info.cwd) || !isClean(entry)) return this.spawn(entry);
+    entry.ready = this.madeAgain(entry, makeAgain);
+    return entry.ready;
+  }
+
+  private async madeAgain(entry: Entry, makeAgain: NonNullable<SessionEvents["makeAgain"]>): Promise<void> {
+    const { id, cwd } = entry.info;
+    let made = true;
+    try {
+      await makeAgain(id, cwd);
+    } catch {
+      // Such as with its branch gone too. It then stops as one whose folder is gone, which says what you can do.
+      made = false;
+    }
+    if (entry.stopping || this.entries.get(id) !== entry) {
+      entry.info = ended(entry.info);
+      this.changed();
+      throw notReady(id, true, "", 0);
+    }
+    if (made) {
+      entry.folderNews = FOLDER_MADE;
+      entry.info = { ...entry.info, folderBack: true };
+    } else entry.info = { ...entry.info, folderGone: { atLaunch: true } };
+    await this.spawn(entry);
   }
 
   /**
@@ -1173,7 +1218,9 @@ export class Sessions {
       turning: false,
       busy: false,
       checkout,
-      lostFiles: false,
+      folderNews: null,
+      // As of then, whatever was read last.
+      cleanAt: start.clean ? (activeAt ?? 0) : null,
       knows: undefined,
       hadWorkAt: Date.now(),
       ready: Promise.resolve(),
@@ -1345,6 +1392,7 @@ export class Sessions {
       cutBeside: besideNow(e),
       ...(e.info.workLink !== undefined && { workLink: e.info.workLink }),
       ...(e.checkout !== undefined && { checkout: e.checkout }),
+      ...(isClean(e) && { clean: true }),
       ...(e.pushUntold !== null && { pushUntold: e.pushUntold }),
       ...(e.trusted !== null && { trusted: e.trusted }),
     }));
@@ -1629,7 +1677,8 @@ export class Sessions {
       entry.again = { ...entry.again, wasDone: true };
     entry.claimed = false;
     entry.busy = true;
-    entry.info = notCut(entry.info);
+    const { folderBack: _, ...info } = notCut(entry.info);
+    entry.info = info;
     this.goesOn(entry);
     if (entry.info.doneByClaude !== undefined) entry.info = notDone(entry.info);
     // Also with the list as it was: main saves that Claude is in a turn, which a crash can't tell it.
@@ -1650,8 +1699,13 @@ export class Sessions {
     let changed = false;
     for (const entry of this.entries.values()) {
       const { info } = entry;
-      if (info.cwd === cwd && left && left.files + left.commits > 0) entry.hadWorkAt = at;
-      if (info.cwd !== cwd || !hasWork(info) || JSON.stringify(info.workLeft) === JSON.stringify(left)) continue;
+      if (info.cwd !== cwd) continue;
+      if (left && left.files + left.commits > 0) entry.hadWorkAt = at;
+      const wasClean = isClean(entry);
+      entry.cleanAt = left?.files === 0 ? at : null;
+      // Saved with the list, and a crash saves nothing.
+      if (isClean(entry) !== wasClean) changed = true;
+      if (!hasWork(info) || JSON.stringify(info.workLeft) === JSON.stringify(left)) continue;
       entry.info = { ...info, workLeft: left };
       changed = true;
     }
@@ -1687,7 +1741,7 @@ export class Sessions {
     const { workLeft: _left, sinceLooked: _since, wouldConflict: _clashes, landsOn: _lands, ...info } = entry.info;
     const folderGone: FolderGone = atLaunch ? { atLaunch: true } : {};
     entry.info = { ...info, folderGone };
-    entry.lostFiles = true;
+    entry.folderNews = FOLDER_BACK;
     void (this.events.lostFrom?.({ ...entry.info }) ?? Promise.resolve(null)).then((found) => {
       // Started again meanwhile.
       if (entry.info.folderGone !== folderGone) return;
@@ -1998,9 +2052,9 @@ export class Sessions {
   private tellStart(entry: Entry): void {
     const { id, folders, coordinator } = entry.info;
     if (folders && !coordinator) this.send(id, { type: "folders", folders });
-    if (entry.lostFiles && entry.resume !== null)
-      this.send(id, { type: "context", id: "folder", text: FOLDER_BACK, by: byMoonVane("folder") });
-    entry.lostFiles = false;
+    if (entry.folderNews !== null && entry.resume !== null)
+      this.send(id, { type: "context", id: "folder", text: entry.folderNews, by: byMoonVane("folder") });
+    entry.folderNews = null;
     const { switched } = entry.info;
     if (switched)
       this.send(id, { type: "context", id: "branch", text: switchedText(switched), by: byMoonVane("branch") });
