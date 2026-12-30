@@ -197,6 +197,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2451. A helper of our own sees and uses apps on the Mac](2451-a-helper-of-our-own-uses-the-mac.md) | Accepted | 2026-12-29 |
 | [2485. Claude opens, sees and uses an app you allowed](2485-claude-uses-an-app-you-allowed.md) | Accepted | 2026-12-29 |
 | [2410. Terminals run in a process of their own, and are yours alone](2410-terminals-run-in-a-process-of-their-own.md) | Accepted | 2026-12-29 |
+| [2591. An answer from Needs you goes at your next press](2591-an-answer-goes-at-your-next-press.md) | Accepted | 2026-12-30 |
 | [2427. The terminal is xterm.js under the conversation, and most keys are its program's](2427-the-terminal-is-xterm-js-under-the-conversation.md) | Accepted | 2026-12-29 |
 | [2342. A turn's steps open in a dialog, which reads a long output when it is asked for](2342-a-turns-steps-open-in-a-dialog.md) | Accepted | 2026-12-29 |
 | [2340. Every interface change checks for a right-click option](2340-check-for-a-right-click-option.md) | Accepted | 2026-12-29 |
@@ -220,7 +221,6 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2563. A session gives its question with its report, and MoonVane asks it over the message box](2563-a-session-gives-its-question-with-its-report.md) | Accepted | 2026-12-30 |
 | [2561. Claude's first read goes by the target branch's rules](2561-the-first-read-goes-by-the-target-branchs-rules.md) | Accepted | 2026-12-30 |
 | [2539. MoonVane uses apps on Linux through the accessibility service, with code of its own](2539-linux-apps-through-the-accessibility-service.md) | Accepted | 2026-12-30 |
-| [2591. An answer from Needs you goes at your next press](2591-an-answer-goes-at-your-next-press.md) | Accepted | 2026-12-30 |
 | [2600. Claude's texts far from the view are left out of the chat's layout](2600-far-answers-are-left-out.md) | Accepted | 2026-12-30 |
 | [2559. On Wayland MoonVane asks the desktop's portal for the stop key itself](2559-linux-stop-key-through-the-portal.md) | Accepted | 2026-12-30 |
 
