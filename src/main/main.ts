@@ -2577,6 +2577,7 @@ app.whenReady().then(async () => {
       },
       controlWindow: (action) => windows.controlMainWindow(action),
       openExternal: (url) => shell.openExternal(url),
+      keepPageStorage: () => session.defaultSession.flushStorageData(),
       settings: {
         openAt: () => settingsStore.current.openAt,
         notifications: () => settingsStore.current.notifications,

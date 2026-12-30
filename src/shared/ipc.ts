@@ -224,6 +224,10 @@ export type ReviewBridge = {
   putBack(sessionId: string, messageId: string, paths: string[], seen: string): Promise<void>;
   /** Opens `path` in the session's folder in Antigravity, at `line` (null: the top); rejects for a path outside it. */
   open(sessionId: string, path: string, line: number | null): Promise<void>;
+  /** The same for a path as Review's changes and Claude's answers have it: from the repository's root. */
+  openChange(sessionId: string, path: string, line: number | null): Promise<void>;
+  /** Your drafts changed: writes the page's storage to disk, which else comes seconds later, after a crash too late. */
+  draftsKept(): Promise<void>;
 };
 
 /** Handoffs between phases (plan M4). */

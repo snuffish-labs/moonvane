@@ -31,10 +31,19 @@ export function isRepositoryOf(address: string, pull: Repo & Pick<InboxPull, "re
   );
 }
 
-/** Whether a skill reviews code: its name says so, or its description says it reviews a change. */
+/** What reviewing is called, but not what came of a review, which another skill can fix or post. */
+const REVIEWING =
+  /((code|PR|pull request) review|review(s|ing)?\b[^.]{0,40}\b(pull requests?|PRs?|code|changes?|diffs?|branch(es)?))\b/;
+const OF_ONE = /(?!.{0,30}\breview (comments?|findings?|feedback|notes?|threads?|results?)\b)/;
+/** "Use this skill when the user asks to", "Performs a thorough" or "Automated", but no other verb, such as "Fixes". */
+const OPENING =
+  /(use (this )?(skill )?(when|whenever|to|for) ([\w'-]+ ){0,4}|(runs?|does|performs?|gives?) an? )?([\w-]*[^\Ws] ){0,2}/;
+/** A description that starts with reviewing: many others name a review further on. */
+const REVIEWS = new RegExp(`^${OF_ONE.source}${OPENING.source}${REVIEWING.source}`, "i");
+
+/** Whether a skill reviews code: its name says so, or its description starts by saying it. */
 const reviews = ({ name, description }: Pick<ReviewSkill, "name" | "description">) =>
-  /(^|[^a-z])review/i.test(name) ||
-  /\breview(s|ing)?\b[^.]{0,40}\b(pull requests?|PRs?|code|changes?|diffs?|branch(es)?)\b/i.test(description);
+  /(^|[^a-z])review/i.test(name) || REVIEWS.test(description.trim());
 
 /** The skills `folder` holds for Claude Code. */
 const skillsOf = (folder: string) => skillsIn(join(folder, ".claude", "skills"));

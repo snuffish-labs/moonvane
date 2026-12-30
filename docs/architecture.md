@@ -1523,7 +1523,8 @@ names. One with no line in the changes stands over the files.
 
 Your drafts and the files you marked viewed stay in the page's `localStorage`, under the session's link
 (`src/renderer/review/session-kept.ts`): the drafts as `kladler.reviewDrafts`, and the marks of the 50 sessions you
-marked files in last as `moonvane.reviewViewed`, each file with the blob you saw.
+marked files in last as `moonvane.reviewViewed`, each file with the blob you saw. Chromium writes it to disk seconds
+later, so a change to the drafts has main write it at once (`review:drafts-kept`), and a crash doesn't lose them.
 
 ## Plans and handoffs
 

@@ -350,6 +350,13 @@ export class Reviews {
     return sessionEditorLink(session.cwd, path, line);
   }
 
+  /** The same for a path as the changes have it: from the root of the repository, whose folder below it can be `id`'s. */
+  async changeLink(id: string, path: string, line: number | null): Promise<string> {
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`No session ${id} to review`);
+    return sessionEditorLink(await repoRoot(realpathSync(session.cwd)), path, line);
+  }
+
   /** Takes one hunk of what Claude changed back out of `path` in session `id`'s folder. */
   revert(id: string, path: string, hunk: Hunk): Promise<void> {
     const session = this.sessions.get(id);

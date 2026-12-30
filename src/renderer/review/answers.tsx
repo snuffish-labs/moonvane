@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { commentWords } from "../../shared/plain-text.js";
 import { Button } from "../../ui/components/Button.js";
 import type { KeyHint } from "../../ui/components/KeysFooter.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
@@ -254,7 +255,8 @@ export function useAnswers(props: Props) {
     const settles: MenuAction[] = [{ label: settleWords(c), ...key, onSelect: () => settleIt(c) }];
     return {
       key: String(c.n),
-      title: c.text,
+      // A suggestion that only takes lines out has no words.
+      title: commentWords(c.text) || "Take these lines out",
       path: spot.path,
       place: `${nameOf(spot.path)}:${linesOf(spot)}`,
       ...(end && { end }),
@@ -285,6 +287,7 @@ export function useAnswers(props: Props) {
 
   return {
     error,
+    close: () => setOpenN(null),
     /** What the filter's key filters. */
     filters: isListed && sent.length > 0 ? "filter comments" : "filter files",
     /** Whether there is a list and something beside it: Claude can have answered without a change to show. */
@@ -393,7 +396,7 @@ function AnswersList(props: {
   const settled = sent.filter((c) => c.settled).length;
   const rows = sent
     .map((c) => ({ state: stateOf(c), row: rowOf(c), said: `${c.text} ${c.answer?.text ?? ""}` }))
-    .filter(({ row, said }) => `${said} ${row.place}`.toLowerCase().includes(query));
+    .filter(({ row, said }) => `${row.title} ${said} ${row.place}`.toLowerCase().includes(query));
   const groups = STATES.map(({ state }) => ({
     key: state,
     head: <StateTag of={state} />,
@@ -407,7 +410,7 @@ function AnswersList(props: {
           <span>
             {settled} of {sent.length} settled
           </span>
-          <span className="kd-listed-from">your last review</span>
+          <span className="kd-listed-from">your reviews</span>
         </p>
         <progress className="kd-review-progress" aria-label="Comments settled" value={settled} max={sent.length} />
         <ListFilter label="Filter comments" text={text} onText={setText} first=".kd-listed-row" box={box} />

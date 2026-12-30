@@ -251,6 +251,8 @@ sending to the page, which listens with `on`.
 | `review:since-message` | ask | `review.sinceMessage(sessionId, messageId)` | The files that changed since one of your messages, for Rewind to here, and which of them not only Claude changed; null when MoonVane doesn't have the folder from then. |
 | `review:put-back` | ask | `review.putBack(sessionId, messageId, paths, seen)` | Puts files back as they were at that message; rejects, and changes nothing, when one isn't as the window read it. |
 | `review:open` | ask | `review.open(sessionId, path, line)` | Opens a file in Antigravity, at a line: a relative path in the session's folder, refused when it leads outside it; an absolute path wherever it is, if it names a file ([decision 0034](../decisions/0034-claude-opens-absolute-paths.md)). |
+| `review:open-change` | ask | `review.openChange(sessionId, path, line)` | The same for a file of the changes, or one that Claude's answer names: a relative path is from the repository's root. |
+| `review:drafts-kept` | ask | `review.draftsKept()` | You added or changed a draft in a session's review: writes the page's storage to disk, so a crash doesn't lose it. |
 | `pulls:get` | ask | `pulls.onChange(fn, onError)` | The pull request inbox, once. |
 | `pulls:changed` | push | `pulls.onChange(fn, onError)` | The inbox again after each sync. |
 | `pulls:sync` | ask | `pulls.syncNow()` | Syncs now, or once more after the sync on its way, and reads GitHub again (Try again, R). |

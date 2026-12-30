@@ -153,8 +153,10 @@ type ReviewProps = {
   revert: (sessionId: string, path: string, hunk: Hunk) => Promise<void>;
   /** The bridge's `moonvane.review.edit`: writes your own edit of a file's lines, sent as a hunk; none where they can't be. */
   edit?: (sessionId: string, path: string, hunk: Hunk) => Promise<void>;
-  /** The bridge's `moonvane.review.open`: opens a file in Antigravity, at a line. */
+  /** The bridge's `moonvane.review.openChange`: opens a file in Antigravity, at a line. */
   open: (sessionId: string, path: string, line: number | null) => Promise<void>;
+  /** The bridge's `moonvane.review.draftsKept`: told after each change to the drafts. */
+  onDrafts?: () => void;
   /** The chat's approval card or a mockup asked for this; `onAskShown` says the view switched, so it asks only once. */
   ask?: ReviewAsk | null;
   onAskShown?: () => void;
@@ -377,6 +379,7 @@ export function ReviewView(props: ReviewProps) {
     revert,
     edit,
     open,
+    onDrafts,
     ask,
     onAskShown,
     approvalWaiting,
@@ -434,6 +437,7 @@ export function ReviewView(props: ReviewProps) {
     try {
       writeDrafts(link, next);
       setDraftError(null);
+      onDrafts?.();
     } catch (err) {
       // Shown, and the drafts stay on screen so their text can be copied out.
       setDraftError(`Couldn't keep your drafts: ${errorText(err)}`);
@@ -515,6 +519,7 @@ export function ReviewView(props: ReviewProps) {
     setWriting(null);
     setSendError(null);
     zen.leave();
+    answers.close();
     // What was just reviewed is settled: the next look is at what came after it.
     setScope("review");
     reviewed(sessionId, verdict === "changes" ? comments : []).then(

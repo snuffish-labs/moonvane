@@ -755,6 +755,8 @@ export function installBridge(data: BridgeData): void {
       sinceMessage: async () => data.sinceMessage ?? null,
       putBack: refused,
       open: refused,
+      openChange: refused,
+      draftsKept: async () => undefined,
     },
     handoff: {
       write: async () => data.handoff ?? refused(),

@@ -59,6 +59,26 @@ it("lists the review skills of your folder of the repository, then your own, whi
   });
 });
 
+it.each([
+  ["Use when reviewing a pull request or a branch", true],
+  ["Use this skill when reviewing a pull request", true],
+  ["Use when the user asks to review a PR", true],
+  ["Code review for the shop and its site", true],
+  ["Automated code review for the shop", true],
+  ["Performs a thorough code review", true],
+  // They only name a review, and could change the code or post.
+  ["Fixes what a review of a pull request found", false],
+  ["Fix code review findings in a pull request", false],
+  ["Use to answer PR review comments", false],
+  ["Builds a feature. To review the code, use /look instead", false],
+  ["Posts your answers after someone reviews your changes", false],
+])("lists a skill that says it reviews: %s", async (description, isListed) => {
+  const folder = clone(ORIGIN);
+  addSkill(folder, "look", `description: ${description}`);
+  const { skills } = await open({ workedIn: [folder] }).reviews.of(PULL);
+  expect(skills.length === 1).toBe(isListed);
+});
+
 it("takes the folder you picked for the repository before one you worked in", async () => {
   const [picked, other] = [clone(ORIGIN), clone(ORIGIN)];
   expect((await open({ picked, workedIn: [other] }).reviews.of(PULL)).folder).toBe(picked);
