@@ -220,8 +220,9 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
 - **Every demonstration.** `tests/visual/demonstrations-<group>.visual.test.ts` plays each one in a group of the Tour's
   list to its last step, in the example as the Tour frames it. A step does what a person would and names what must be on
   screen after it, so a key that was rebound or a button that was renamed fails there, by the feature's name. The last
-  step's picture is in `dist/screenshots/demonstrations/`. The steps stand with the feature in
-  `src/renderer/tour/features/`, and what they start from in `src/renderer/example/starts/`.
+  step's picture is in `dist/screenshots/demonstrations/`. When `queue-and-limits` gives no answer at all, as it has in
+  CI, the failure says whether its page is locked, where its script was and which errors the page had. The steps stand
+  with the feature in `src/renderer/tour/features/`, and what they start from in `src/renderer/example/starts/`.
 - **Settings.** At 1120×800, opened from the sidebar in the main window, with a stub of main's bridge: each section in Mocha and Latte, and
   axe over each.
 - **The main window.** At 1440×900, with a typed stub of main's bridge (`src/renderer/example/bridge.ts`, beside the example data): each view in Mocha and Latte, and axe over
