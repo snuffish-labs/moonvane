@@ -328,6 +328,8 @@ function buildCombinedFeature(
       ),
       ...(started ?? []),
     ],
+    // Behind tool search, saying that the work is finished takes a turn more, and each sends the whole conversation.
+    alwaysLoad: true,
   });
 
   const sending = asksToSend ? askBeforeSending(cards) : null;

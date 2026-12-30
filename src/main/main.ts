@@ -29,8 +29,8 @@ import {
 } from "@moonvane/azure-devops";
 import type { Builds, InboxPull, NamedRepo, NewComment } from "@moonvane/azure-devops/protocol";
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
-import { claudeSources, type ModelInfo } from "@moonvane/core/default-model";
-import { buildSdkEnv, checkClaudeAccount, countConnectors, ownLogin } from "@moonvane/core/env";
+import { claudeSources } from "@moonvane/core/default-model";
+import { buildSdkEnv, checkClaudeAccount, claudePath, countConnectors, ownLogin } from "@moonvane/core/env";
 import { historyMessages, lastCalls, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
 import {
@@ -202,6 +202,7 @@ import { Always } from "./settings/always.js";
 import { ClaudePlugins } from "./settings/claude-plugins.js";
 import { ClaudeServers } from "./settings/claude-servers.js";
 import { ClaudeAccountStore, claudeTokenFile } from "./settings/claude-token.js";
+import { installOf, keptModels } from "./settings/kept-models.js";
 import { MainSettings } from "./settings/main-settings.js";
 import { runClaude } from "./settings/run-claude.js";
 import { byKeychain } from "./settings/sealed-file.js";
@@ -1894,7 +1895,7 @@ const settingsStore = new MainSettings({
     sessions?.forgetTrust(place);
     plans.forgetTrust(place);
   },
-  claudeModels,
+  claudeModels: () => claudeModels.get(),
   env: process.env,
   repositories,
   loginItem: {
@@ -2022,21 +2023,18 @@ const ownClaude = () => ownLogin(join(app.getPath("userData"), "no-anthropic-pro
 /** Which models there are, and how full the plan is, follow the account that pays. */
 function signInChanged(): void {
   invalidateModelLabel();
-  modelList = null;
+  claudeModels.forget();
   limits.forget();
 }
 
-/** Claude Code's model list, asked for once while MoonVane runs: it takes a Claude Code process. */
-let modelList: Promise<ModelInfo[]> | null = null;
-function claudeModels(): Promise<ModelInfo[]> {
-  modelList ??= claudeSources(buildSdkEnv(process.env, signIn()))
-    .models()
-    .catch((err: unknown) => {
-      modelList = null;
-      throw err;
-    });
-  return modelList;
-}
+/** Claude Code's model list, kept over launches: it takes a Claude Code process. */
+const claudeModels = keptModels({
+  file: join(app.getPath("userData"), "models.json"),
+  // Claude Code's own login can become another account's in a terminal, where MoonVane doesn't see it.
+  install: () => (settingsStore.current.claudeLogin ? null : installOf(claudePath())),
+  ask: () => claudeSources(buildSdkEnv(process.env, signIn())).models(),
+  warn: (text) => log.warn(text),
+});
 
 /** What names a repository Claude may read from, for Settings › Accounts' Per-repo opt out. */
 function repositories(): NamedRepo[] {
@@ -2489,6 +2487,7 @@ app.whenReady().then(async () => {
       packaged: app.isPackaged,
       notificationsSupported: () => Notification.isSupported(),
       signIn,
+      claudeModels: () => claudeModels.get(),
       log,
     });
     pushSetupChecks = () => {
