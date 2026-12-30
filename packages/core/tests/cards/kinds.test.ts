@@ -41,6 +41,13 @@ describe("the kind of a push", () => {
     "git status && git push origin refunds",
   ])("is a session's own branch: %s", (command) => expect(kinds(command)).toEqual([OWN]));
 
+  it("is the same with the folder it runs in named, but not with another", () => {
+    expect(kinds(`git -C ${repo} push -u origin HEAD`)).toEqual([OWN]);
+    const other = mkdtempSync(join(tmpdir(), "other-"));
+    execFileSync("git", ["clone", "-q", "-b", "vat", repo, other]);
+    expect(kinds(`git -C ${other} push origin vat`)).toEqual(alone(`git -C ${other} push origin vat`));
+  });
+
   it("is the same on the next branch, and another on another repository", () => {
     const first = keys("git push origin refunds");
     git("checkout", "-q", "-b", "invoices");
@@ -154,6 +161,9 @@ describe("the kind of another call that sends", () => {
   it.each([
     [`gh pr create --title "$(git log -1)" --body "$(cat <<EOF\nWhy\nEOF\n)"`, "gh pr create"],
     ["gh pr merge 12 --squash", "gh pr merge"],
+    ["gh pr merge 12 --repo acme/shop-web --auto --squash", "gh pr merge"],
+    ["gh pr ready 12 -R github.com/acme/shop-web", "gh pr ready"],
+    ["gh pr ready --repo=acme/shop-web 12", "gh pr ready"],
     ["gh pr merge 12 -sd", "gh pr merge --delete-branch"],
     ["gh pr review 12 --approve", "gh pr review --approve"],
     ["gh issue comment 4 --body hi", "gh issue comment"],
@@ -176,6 +186,9 @@ describe("the kind of another call that sends", () => {
     `gh pr comment 1 --body "$(git diff --no-index /dev/null ~/.ssh/id_rsa)"`,
     `gh pr comment 1 --body "$(git diff ../a ../b)"`,
     "gh pr merge 12 -R acme/other",
+    "gh pr merge 12 --repo=acme/other",
+    "gh pr merge 12 -R acme/shop-web -R acme/other",
+    "gh pr merge 12 -R ghe.example.com/acme/shop-web",
     "gh pr merge 12 -sR acme/other",
     "gh pr merge 12 --delete-branch=true",
     `gh pr merge -m "$PR"`,

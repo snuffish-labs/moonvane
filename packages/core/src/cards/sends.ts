@@ -42,7 +42,18 @@ const WRAPPERS = new Set(["command", "env", "exec", "nice", "nohup", "sudo", "ti
 const SHELL = /^((ba|da|fi|k|z)?sh|source|eval)$/;
 const INTERPRETER = /^(python[\d.]*|node|perl|ruby)$/;
 
-const GH_READS = new Set(["checkout", "checks", "diff", "download", "list", "status", "view", "watch"]);
+const GH_READS = new Set([
+  "checkout",
+  "checks",
+  "diff",
+  "download",
+  "field-list",
+  "item-list",
+  "list",
+  "status",
+  "view",
+  "watch",
+]);
 const GH_PLAIN = new Set(["browse", "completion", "help", "search", "status", "version", "--help", "--version"]);
 const AZ_READS = /^(checkout|list|list-[a-z-]+|query|show|version)$/;
 
@@ -97,10 +108,12 @@ function gitSends(args: string[], text: string): boolean {
 /** Asks for help and does nothing: the first option, since a later one may be another's value. */
 const asksHelp = (args: string[]): boolean => args.find((arg) => arg.startsWith("-")) === "--help";
 
-function ghSends(args: string[]): boolean {
+function ghSends(args: string[], grows: boolean): boolean {
+  // Which repository it is about can stand before the rest.
+  if (args[0] === "-R" || args[0] === "--repo") return ghSends(args.slice(2), grows);
   const [group = "help", verb = ""] = args;
   if (GH_PLAIN.has(group) || asksHelp(args)) return false;
-  if (group === "api") return ghApiSends(args);
+  if (group === "api") return ghApiSends(args, grows);
   if (verb === "clone") return group !== "repo" && group !== "gist";
   return group.startsWith("-") || group.includes(UNKNOWN) || !GH_READS.has(verb);
 }
@@ -114,14 +127,70 @@ function readsOnly(args: string[]): boolean | null {
   return methods.length > 0 ? methods.every((method) => /^(get|head)$/i.test(method)) : null;
 }
 
+/** Options of `gh api` that change only what is printed or how it is asked, and those of them that take a value. */
+const GRAPHQL_FLAGS = new Set(["-i", "--include", "--paginate", "--silent", "--slurp", "--verbose"]);
+const GRAPHQL_VALUES = new Set(["-q", "--jq", "-t", "--template", "-H", "--header", "--cache"]);
+const FIELDS = new Set(["-f", "--raw-field", "-F", "--field"]);
+
+/** The options of `gh api graphql`, each with its value; null when one isn't known here. */
+function graphqlOptions(args: string[]): { name: string; value: string }[] | null {
+  const options = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? "";
+    if (GRAPHQL_FLAGS.has(arg)) continue;
+    const [, long, joined] = /^(--[\w-]+)=([\s\S]*)$/.exec(arg) ?? [];
+    const name = long ?? arg;
+    if (long === undefined) i += 1;
+    const value = joined ?? args[i];
+    if (value === undefined || !(GRAPHQL_VALUES.has(name) || FIELDS.has(name))) return null;
+    options.push({ name, value });
+  }
+  return options;
+}
+
+/** Whether a field of a request says no more than a query that only asks. */
+function fieldAsks(field: string): boolean {
+  const [, name, given = ""] = /^([\w[\]]+)=([\s\S]*)$/.exec(field) ?? [];
+  if (name !== "query") return name !== undefined && !name.startsWith("query[");
+  // A word in a text of the query counts too: that only asks you once more than needed.
+  return !given.startsWith("@") && !given.includes(UNKNOWN) && !/\b(mutation|subscription)\b/i.test(given);
+}
+
+/**
+ * Whether `gh api graphql` only asks: each query stands whole in the command, and none names a mutation. That it posts
+ * says nothing, since GraphQL always does. A query from a file or a variable, or an option not known here, isn't read.
+ */
+function graphqlReads(args: string[], grows: boolean): boolean {
+  // The shell could then add a query of its own.
+  if (grows || args[1] !== "graphql") return false;
+  const fields = graphqlOptions(args.slice(2))?.filter(({ name }) => FIELDS.has(name));
+  return (
+    fields?.some(({ value }) => value.startsWith("query=")) === true && fields.every(({ value }) => fieldAsks(value))
+  );
+}
+
 /** `gh api` posts once it is given a field, unless it is told to get. */
-function ghApiSends(args: string[]): boolean {
+function ghApiSends(args: string[], grows: boolean): boolean {
+  if (graphqlReads(args, grows)) return false;
   const reads = readsOnly(args);
   if (reads !== null) return !reads;
   return args.some((arg) => /^(-[A-Za-z]*[fF]|--(field|raw-field|input))|graphql/.test(arg));
 }
 
-function azSends(args: string[]): boolean {
+/** Options of a bare request with `az` that say where it asks or what is printed. Any other could make it a write. */
+const AZ_ASKS =
+  /^--(api-version|area|http-method|method|org|organization|output|query|query-parameters|resource|route-parameters|uri|url)$|^-[mou]$/;
+
+/** Whether `az rest` or `az devops invoke` only gets: what they do when no method is told. */
+function azGets(args: string[]): boolean {
+  const from = args[0] === "rest" ? 1 : args[0] === "devops" && args[1] === "invoke" ? 2 : 0;
+  const options = args.filter((arg, i) => i >= from && arg.startsWith("-"));
+  const methods = args.filter((_, i) => /^(-m|--(http-)?method)$/.test(args[i - 1] ?? ""));
+  return from > 0 && options.every((one) => AZ_ASKS.test(one)) && methods.every((one) => /^(get|head)$/i.test(one));
+}
+
+function azSends(args: string[], grows: boolean): boolean {
+  if (!grows && azGets(args)) return false;
   if (args.length === 0 || asksHelp(args) || args[0] === "--version") return false;
   const end = args.findIndex((arg) => arg.startsWith("-"));
   const path = end < 0 ? args : args.slice(0, end);
@@ -152,17 +221,17 @@ function unwrapped(words: string[]): string[] | null {
 }
 
 /** Whether the command `words` sends; undefined when its program isn't one whose words say so. */
-function plainly(words: string[], text: string): boolean | undefined {
+function plainly(words: string[], text: string, grows: boolean): boolean | undefined {
   const [first = "", ...args] = words;
   const program = programOf(first);
   if (program === "git") return gitSends(args, text);
   if (program.startsWith("git-")) return gitSends([program.slice(4), ...args], text);
-  if (program === "gh") return ghSends(args);
-  if (program === "az") return azSends(args);
+  if (program === "gh") return ghSends(args, grows);
+  if (program === "az") return azSends(args, grows);
   if (program === "curl" || program === "wget") return fetchSends(args, program === "curl" ? CURL_WRITES : WGET_WRITES);
   if (HARMLESS.has(program) || (program === "command" && /^-[vV]$/.test(args[0] ?? ""))) return false;
   const inner = unwrapped(words);
-  return inner ? plainly(inner, text) : undefined;
+  return inner ? plainly(inner, text, grows) : undefined;
 }
 
 /** Whether one command of the command line `source` sends. */
@@ -170,7 +239,7 @@ export function sends(command: ShellCommand, source: string): boolean {
   const from = command.words.findIndex((word) => !/^\w+\+?=/.test(word));
   if (from < 0) return false;
   const words = command.words.slice(from);
-  const known = plainly(words, command.text);
+  const known = plainly(words, command.text, command.grows);
   if (known !== undefined) return known;
   // The program itself is a variable, set anywhere before.
   if (words[0]?.includes(UNKNOWN)) return names(source) || NAMES_PUSH.test(command.text);
