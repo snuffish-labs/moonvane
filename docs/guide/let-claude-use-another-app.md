@@ -13,7 +13,7 @@ desktop that [gives MoonVane the key that stops Claude](#allow-it-on-linux), suc
 ## Try it
 
 1. Ask for it in your message, such as "Open Calculator and work out 12 × 34 there".
-2. Read the card. It names the app and its id. Press **Allow** to let Claude use that app until the session closes.
+2. Read the card. It names the app and its id. Press **Allow** (⌘↵) to let Claude use that app until the session closes.
 3. The first time, say yes to what your computer asks: [on a Mac](#allow-it-on-the-mac) two permissions for MoonVane's
    helper, then tell Claude that it is done, and [on Linux](#allow-it-on-linux) the key that stops Claude.
 4. Watch the app beside the chat. A ring shows where Claude clicks, and the foot says what it does. On Linux you see what

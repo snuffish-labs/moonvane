@@ -68,6 +68,8 @@ in Mocha and Latte on 2026-12-28, after direction *B · Write instead, in the me
 `CT-approval` is an approval and `CT-surface` a surface Claude waits for, both with what you want instead in the message box. They
 are drawn over the build in Mocha and Latte on 2026-12-29, after direction *A · The same as for a question* that Snuffish picked for
 [#2313](https://github.com/snuffish-labs/moonvane/issues/2313).
+`CT-approval` and `CT-app` got ⌘↵ on Allow on 2026-12-30, drawn over the build after direction *A · The same key as in Needs you*
+that Snuffish picked for [#2568](https://github.com/snuffish-labs/moonvane/issues/2568).
 
 `CT-app` is the card that lets Claude use another app on the computer (CU2), drawn over the build on 2026-12-29: an approval
 that names the app, with its id, what you allow, the key that stops Claude, and that this app can run commands.
