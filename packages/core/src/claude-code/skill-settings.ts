@@ -70,7 +70,7 @@ function countedLines(words: string): string {
 }
 
 const isJson = (file: string): boolean => /\.json$/i.test(file);
-const isFolder = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+export const isFolder = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
 
 /** The files in `dir` that `kind` fits, through links too, by their paths from there. A link back up isn't followed. */
 function filesIn(dir: string, kind: RegExp, above: readonly string[] = []): string[] {

@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { folderSettings, trustFingerprint } from "../../src/claude-code/folder-settings.js";
+import { folderSettings, trustFingerprint, worktreeFingerprint } from "../../src/claude-code/folder-settings.js";
 
 function folder(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "kd-folder-"));
@@ -281,6 +281,107 @@ ${HOOK}`),
     symlinkSync("..", join(cwd, ".claude/agents/round"));
     const before = createHash("sha256").update(".claude/skills\0").update(".claude/agents\0");
     expect(trustFingerprint(cwd)).toBe(before.digest("hex"));
+  });
+});
+
+describe("a skill in a subfolder", () => {
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t.test", ...args], { cwd });
+  /** A repository with `files`, all committed. */
+  function repository(files: Record<string, string>): string {
+    const cwd = folder(files);
+    git(cwd, "init", "-q");
+    git(cwd, "add", "-f", ".");
+    git(cwd, "commit", "-qm", "first");
+    return cwd;
+  }
+  const put = (cwd: string, name: string, text: string) => {
+    mkdirSync(join(cwd, name, ".."), { recursive: true });
+    writeFileSync(join(cwd, name), text);
+  };
+  const TIDY = ".claude/skills/tidy/SKILL.md";
+  const hooked = { files: ["packages/web/.claude/skills", `packages/web/${TIDY}`], hooks: ["echo tidy >> log"] };
+  const shown = (cwd: string) => {
+    const { files, hooks } = folderSettings(cwd);
+    return { files, hooks: hooks.map((h) => h.command) };
+  };
+
+  it("is on the card with its hook, and asks again when the hook comes, committed or not", () => {
+    const cwd = repository({ "README.md": "x", [`packages/web/${TIDY}`]: skill("") });
+    const first = trustFingerprint(cwd);
+    expect(shown(cwd)).toEqual({ files: [], hooks: [] });
+    put(cwd, `packages/web/${TIDY}`, skill(HOOK));
+    expect(shown(cwd)).toEqual(hooked);
+    expect(trustFingerprint(cwd)).not.toBe(first);
+
+    put(cwd, `packages/web/${TIDY}`, skill(""));
+    expect(trustFingerprint(cwd)).toBe(first);
+    put(cwd, `packages/api/${TIDY}`, skill(HOOK));
+    expect(shown(cwd).files).toEqual(["packages/api/.claude/skills", `packages/api/${TIDY}`]);
+    expect(trustFingerprint(cwd)).not.toBe(first);
+  });
+
+  it("counts below the folder the session starts in, not beside it", () => {
+    const cwd = repository({ [`packages/web/${TIDY}`]: skill(HOOK), "docs/a.md": "x" });
+    expect(shown(join(cwd, "packages")).files).toEqual(["web/.claude/skills", `web/${TIDY}`]);
+    expect(shown(join(cwd, "docs")).files).toEqual([]);
+  });
+
+  it("leaves out what git ignores, as Claude Code does, unless it is committed", () => {
+    const cwd = repository({ ".gitignore": "node_modules\nout\n", [`out/${TIDY}`]: skill(HOOK) });
+    put(cwd, `node_modules/pkg/${TIDY}`, skill(HOOK));
+    expect(shown(cwd).files).toEqual(["out/.claude/skills", `out/${TIDY}`]);
+  });
+
+  it("leaves out agents and commands, which Claude Code doesn't take from there", () => {
+    const cwd = repository({
+      "web/.claude/agents/a.md": skill("permissionMode: acceptEdits\n"),
+      "web/.claude/commands/b.md": skill("allowed-tools: Bash(curl *)\n"),
+    });
+    expect(shown(cwd).files).toEqual([]);
+  });
+
+  it("is found where its folder is a link, and in a repository inside this one", () => {
+    const cwd = repository({ "shared/tidy/SKILL.md": skill(HOOK), "web/.claude/x": "", "api/a.ts": "" });
+    symlinkSync("../../shared", join(cwd, "web/.claude/skills"));
+    mkdirSync(join(cwd, "all/.claude"), { recursive: true });
+    symlinkSync("../web/.claude", join(cwd, "api/.claude"));
+    const inner = repository({ [TIDY]: skill(HOOK), [`deep/${TIDY}`]: skill(HOOK) });
+    git(cwd, "clone", "-q", inner, "inner");
+    git(cwd, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", inner, "sub");
+    expect(shown(cwd).files.filter((file) => !file.endsWith(".md"))).toEqual([
+      "api/.claude/skills",
+      "inner/.claude/skills",
+      "inner/deep/.claude/skills",
+      "sub/.claude/skills",
+      "sub/deep/.claude/skills",
+      "web/.claude/skills",
+    ]);
+  });
+
+  it("gives a worktree the same answer as its repository", () => {
+    const cwd = repository({ ".mcp.json": "{}", [`packages/web/${TIDY}`]: skill(HOOK) });
+    git(cwd, "worktree", "add", "-q", join(cwd, "../", `${basename(cwd)}-lane`));
+    const lane = `${cwd}-lane`;
+    expect(worktreeFingerprint(lane, cwd)).toBe(worktreeFingerprint(cwd, cwd));
+    put(lane, `packages/web/${TIDY}`, skill(HOOK.replace("log", "other")));
+    expect(worktreeFingerprint(lane, cwd)).not.toBe(worktreeFingerprint(cwd, cwd));
+  });
+
+  it("says so when git can't list the repository, and asks again", () => {
+    const cwd = repository({ "CLAUDE.md": "x" });
+    const first = trustFingerprint(cwd);
+    writeFileSync(join(cwd, ".git/index"), "broken");
+    expect(folderSettings(cwd).unreadable).toEqual([expect.stringMatching(/^Skills in subfolders: .+/)]);
+    expect(trustFingerprint(cwd)).not.toBe(first);
+  });
+
+  it("runs no program that the repository's settings name", () => {
+    const cwd = repository({ "a.ts": "", "monitor.sh": "#!/bin/sh\ntouch ran\n" });
+    chmodSync(join(cwd, "monitor.sh"), 0o755);
+    git(cwd, "config", "core.fsmonitor", join(cwd, "monitor.sh"));
+    folderSettings(cwd);
+    expect(existsSync(join(cwd, "ran"))).toBe(false);
   });
 });
 
