@@ -76,8 +76,12 @@ export type StopPhaseResult =
   | { archived: true; files: string[]; reverted: boolean }
   | { archived: false; phase: number; fromPhase: number | null; files: string[] };
 
-/** A phase that finished while MoonVane was closed without writing its handoff (PL4). */
+/**
+ * A phase that finished before MoonVane was closed, with none after it (PL4). `handoff` is the one it saved, when only
+ * the next phase's session was lost.
+ */
 export type PausedPlan = {
+  handoff?: string;
   phase: number;
   name: string;
   nextPhase: number;
@@ -635,8 +639,8 @@ export class Plans {
   }
 
   /**
-   * Continues a plan paused on relaunch (`plan:continue`, PL4): writes the handoff from session `id` and starts the
-   * next undone phase in one press, refusing if the session is mid-turn or another session already runs that phase.
+   * Continues a plan paused on relaunch (`plan:continue`, PL4): writes the handoff from session `id`, unless it has
+   * one, and starts the next undone phase in one press, refusing if the session is mid-turn or another session already runs that phase.
    */
   async continuePaused(id: unknown): Promise<{ id: string; message: string }> {
     if (typeof id !== "string") throw new Error("A session id must be a string");
@@ -663,7 +667,7 @@ export class Plans {
     this.#continuing.add(id);
     let wroteHandoff = false;
     try {
-      const written = await this.writeHandoff(id);
+      const written = await this.#handoffOf(id, paused);
       wroteHandoff = true;
       if (this.#running.get(id) !== running) {
         throw new Error("This session moved on to another phase while the handoff was written. The handoff is kept.");
@@ -677,7 +681,9 @@ export class Plans {
       if (taken !== null) {
         throw new Error(`Phase ${next.phase} already runs in the session "${taken}". The handoff is kept.`);
       }
-      return await this.#goOn(written.file, running);
+      const started = await this.#goOn(written.file, running);
+      await this.#archiveLost(written.file, started.id);
+      return started;
     } finally {
       this.#continuing.delete(id);
       if (wroteHandoff && running.paused) {
@@ -685,6 +691,31 @@ export class Plans {
         this.#push(running.run.file);
       }
     }
+  }
+
+  /** What the phase after the `paused` one of session `id` starts from: the handoff it saved before this launch, or a new one. */
+  async #handoffOf(id: string, { handoff: file }: PausedPlan): Promise<WrittenHandoff> {
+    if (file === undefined) return this.writeHandoff(id);
+    const info = this.#sessions()
+      .list()
+      .find((s) => s.id === id);
+    const from = this.#sessions().claudeSession(id);
+    if (!info || !from) throw new Error(`No session ${id}`);
+    const saved = await this.readHandoff(file);
+    this.#files.set(file, {
+      ...{ cwd: info.cwd, from, item: info.item ?? null },
+      ...{ folders: info.folders ?? [], original: saved.outline },
+    });
+    return saved;
+  }
+
+  /** Archives the sessions started from handoff `file` that never got a conversation, now that `next` does their phase. */
+  async #archiveLost(file: string, next: string): Promise<void> {
+    const sessions = this.#sessions();
+    const lost = sessions
+      .list()
+      .filter((s) => s.id !== next && s.handoff?.file === file && sessions.claudeSession(s.id) === null);
+    for (const { id } of lost) await sessions.archive(id);
   }
 
   /** Dismisses the paused-on-relaunch prompt or Ask handoff need for session `id` (`plan:leave-paused`, PL4/PL8). */
@@ -1725,16 +1756,16 @@ export class Plans {
       );
   }
 
-  /** Computes paused-on-relaunch metadata when `running`'s phase finished without a handoff and another phase remains. */
+  /** Computes paused-on-relaunch metadata when `running`'s phase finished, none ran after it and another one remains. */
   #pausedFor(running: Running, ran: RanPhase, plan: Plan): PausedPlan | undefined {
-    if (ran.handoff !== undefined) return undefined;
     const own = locatePhase(running, null, plan.phases);
     if (!own || (!own.done && !ran.ended)) return undefined;
     const next = plan.phases.find((p) => p.number > own.number && !p.done);
     if (!next) return undefined;
     // If a later phase already ran in this run, the plan moved on already.
     if (running.run.phases.some((p) => p.phase > own.number)) return undefined;
-    return { phase: own.number, name: own.name, nextPhase: next.number, nextName: next.name };
+    const handoff = ran.handoff === undefined ? {} : { handoff: ran.handoff };
+    return { phase: own.number, name: own.name, nextPhase: next.number, nextName: next.name, ...handoff };
   }
 
   /** The run and phase of a session that came back after a launch, found by its Claude Code session; true when saved records updated. */
@@ -1763,7 +1794,9 @@ export class Plans {
         this.#setNeed(
           id,
           "stopped",
-          `${label} finished before MoonVane closed. Open the phase to write its handoff and continue.`,
+          paused.handoff
+            ? `${label} finished before MoonVane closed, and the next phase didn't start. Open the phase to continue.`
+            : `${label} finished before MoonVane closed. Open the phase to write its handoff and continue.`,
           { quiet: true },
         );
       }

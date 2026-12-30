@@ -58,6 +58,25 @@ describe("PlanPausedCard, sidebar paused row, and RunPhase warning (PL4)", () =>
     await act(async () => resolveContinue());
   });
 
+  it("offers to start the next phase when the handoff is saved already", async () => {
+    const onContinue = vi.fn(async () => undefined);
+    const paused = {
+      phase: 1,
+      name: "Payment API",
+      nextPhase: 2,
+      nextName: "Checkout screens",
+      handoff: "/w/1-to-2.md",
+    };
+    const does = { onContinue, onLeavePaused: vi.fn(async () => undefined) };
+    render(<PlanPausedCard mac title={null} file="docs/plan.md" paused={paused} {...does} />);
+
+    const card = screen.getByRole("region", { name: "Plan paused" });
+    expect(card.textContent).toContain("Its handoff is saved, but Phase 2 didn't get going.");
+    fireEvent.click(screen.getByRole("button", { name: /^Start Phase 2/ }));
+    await waitFor(() => expect(onContinue).toHaveBeenCalledOnce());
+    expect(screen.getByRole("status").textContent).toBe("Starting Phase 2…");
+  });
+
   it("shows an error alert and re-enables buttons if continuing fails", async () => {
     const onContinue = vi.fn(async () => {
       throw new Error("git repo missing");

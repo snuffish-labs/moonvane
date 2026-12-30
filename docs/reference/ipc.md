@@ -307,7 +307,7 @@ sending to the page, which listens with `on`.
 | `plan:get` | ask | `plan.watch(id, fn)` | A session's plan run as its plan strip shows it, once, as `fn` subscribes; null when it runs none. |
 | `plan:changed` | push | `plan.watch(id, fn)` | A session's plan run again after each edit to its plan file. |
 | `plan:stop` | ask | `plan.stop(id, action?)` | Stop on the banner of a phase started on its own: pauses and returns files changed since the phase started when `action` is omitted and files changed, or drops that session's phase from its plan run, putting back the record it took over, and archives the session (`"keep"` keeps files, `"revert"` reverts only that phase's edits). Refused when the phase was run in a session that was already open. |
-| `plan:continue` | ask | `plan.continuePaused(id)` | Continues a plan paused on relaunch: writes the handoff from session `id` and starts the next undone phase in one press, returning its id and first message. |
+| `plan:continue` | ask | `plan.continuePaused(id)` | Continues a plan paused on relaunch: writes the handoff from session `id`, unless it saved one, and starts the next undone phase in one press, returning its id and first message. |
 | `plan:leave-paused` | ask | `plan.leavePaused(id)` | Dismisses the paused-on-relaunch prompt for session `id` for this launch. |
 | `plan:unqueued` | ask | `plan.unqueued(id, text)` | The user deleted a message from a session's queue. When it was the message of the phase the session runs, `phase_done` counts once the next message goes to Claude. |
 | `phase:get` | ask | `plan.onPhaseDone(id, fn)` | The last phase a session ended with MoonVane's checks, once, as `fn` subscribes; null before any. |

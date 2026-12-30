@@ -2424,7 +2424,43 @@ describe("Plans", () => {
       await h.cleanup();
     });
 
-    it("supports leavePaused, and does not mark paused when a handoff exists, a later phase ran, or the plan is done", async () => {
+    it("goes on from the saved handoff when MoonVane died as the next phase's session appeared", async () => {
+      const h = makeHarness({ phaseEnd: "auto" });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      writeFileSync(h.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await h.untilPhaseNexts(1);
+      const file = h.started[1]?.handoff?.file;
+      expect(file).toMatch(/2-to-3\.md$/);
+      expect(h.started.map((s) => [s.id, s.handoff?.file])).toEqual([
+        ["1", undefined],
+        ["2", file],
+      ]);
+      // Session 2 never got a conversation, so nothing says that it ran phase 3.
+      const reloaded = h.makePlans();
+      await reloaded.load();
+      await reloaded.sync([
+        { id: "1", claude: CLAUDE },
+        { id: "2", claude: null },
+      ]);
+      expect(reloaded.view("1")).toMatchObject({ waits: true, paused: { phase: 2, nextPhase: 3, handoff: file } });
+      expect(reloaded.needs()).toMatchObject([{ sessionId: "1", state: "stopped" }]);
+
+      const asked = h.asked.length;
+      const next = await reloaded.continuePaused("1");
+      expect(next).toMatchObject({ id: "3", message: expect.stringContaining("Do phase 3 of docs/plan.md") });
+      expect(h.started.at(-1)?.handoff?.file).toBe(file);
+      expect(h.asked).toHaveLength(asked);
+      expect(reloaded.view("3")?.current).toBe(3);
+      expect(reloaded.view("1")?.paused).toBeUndefined();
+      // The empty one it takes the place of is gone.
+      expect(h.sessions.list().map((s) => s.id)).toEqual(["1", "3"]);
+
+      await reloaded.sync([]);
+      await h.cleanup();
+    });
+
+    it("supports leavePaused, and does not mark paused when a later phase ran or the plan is done", async () => {
       const h = makeHarness({ phaseEnd: "auto" });
       await h.plans.run({ cwd: h.cwd });
       await h.learn("1", CLAUDE);
@@ -2440,14 +2476,7 @@ describe("Plans", () => {
       expect(reloaded.view("1")?.paused).toBeUndefined();
       await expect(reloaded.continuePaused("1")).rejects.toThrow(/isn't paused/i);
 
-      // Once a handoff is written, a later relaunch does not mark it paused.
-      await reloaded.writeHandoff("1");
       await reloaded.sync([]);
-      const withHandoff = h.makePlans();
-      await withHandoff.load();
-      await withHandoff.sync([{ id: "1", claude: CLAUDE }]);
-      expect(withHandoff.view("1")?.paused).toBeUndefined();
-      await withHandoff.sync([]);
 
       // When all phases are ticked, relaunching the final phase does not mark it paused.
       const h2 = makeHarness({ phaseEnd: "auto" });
