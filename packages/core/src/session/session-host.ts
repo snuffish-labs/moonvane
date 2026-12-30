@@ -305,6 +305,7 @@ function buildCombinedFeature(
   started: ReturnType<typeof startedTools> | null,
   /** Whether it asks before it sends something, whatever its mode says. */
   asksToSend: boolean,
+  scheduled: boolean,
 ): Feature {
   const phaseServer = createSdkMcpServer({
     name: "kladler-phase",
@@ -342,7 +343,7 @@ function buildCombinedFeature(
       },
     ],
     ...sending,
-    PreToolUse: [...(sending?.PreToolUse ?? seeCalls(cards)), ...askBeforeOpening(cards)],
+    PreToolUse: [...(sending?.PreToolUse ?? seeCalls(cards)), ...askBeforeOpening(cards, scheduled)],
     PreCompact: [
       {
         timeout: COMPACT_PAUSE_SECONDS,
@@ -1253,6 +1254,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
               )
             : null,
           args.startedByCoordinator || args.scheduled,
+          args.scheduled,
         );
 
   const launch = launcher({

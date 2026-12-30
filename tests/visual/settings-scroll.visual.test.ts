@@ -52,16 +52,16 @@ it("marks the section at the page's top as you scroll, to the last one, and asks
   expect(await asked(page)).toEqual([]);
 
   await scroller(page).hover();
-  const passed: (string | null)[] = [];
-  const isLeft = () => scroller(page).evaluate((el) => el.scrollTop + el.clientHeight < el.scrollHeight - 1);
-  while (await isLeft()) {
-    // Less than the shortest section, so none is passed in one step.
-    await page.mouse.wheel(0, 150);
-    await page.waitForTimeout(50);
-    const name = await current(page).textContent();
-    if (name !== passed.at(-1)) passed.push(name);
+  const [first = "", ...rest] = await page.locator(".kd-settings-section").allTextContents();
+  const inset = await under(page, first);
+  for (const name of rest) {
+    // Again while it isn't marked: the page still fills in. On a slow computer the scroll comes late, and the mark later.
+    const scrollTo = async () => {
+      await page.mouse.wheel(0, (await under(page, name)) - inset);
+      return current(page).textContent();
+    };
+    await expect.poll(scrollTo, { interval: 200 }).toBe(name);
   }
-  expect(passed).toEqual(await page.locator(".kd-settings-section").allTextContents());
   expect(await asked(page)).toEqual(["Azure DevOps", "Claude Code", "GitHub", "phone", "plugins", "servers"]);
   await page.close();
 });

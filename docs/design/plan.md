@@ -2560,7 +2560,7 @@ title bar. It covers GitHub Actions and Azure Pipelines, and only reads. The tra
 
 - ✓ **PI4.** The panel in the title bar, a short list that leads to the tab ([#2416](https://github.com/snuffish-labs/moonvane/issues/2416)).
 
-- **PI5.** The guide, its pictures and the Tour ([#2417](https://github.com/snuffish-labs/moonvane/issues/2417)).
+- ✓ **PI5.** The guide, its pictures and the Tour ([#2417](https://github.com/snuffish-labs/moonvane/issues/2417)).
 
 ## MB · The menu bar icon
 

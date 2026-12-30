@@ -47,6 +47,8 @@ const PICTURES = [
   ["github-track", "compare/build/GH-track"],
   ["github-pulls", "compare/build/GH-pulls"],
   ["github-work", "compare/build/GH-work"],
+  ["pipelines", "compare/build/PI-runs"],
+  ["pipelines-short", "compare/build/PI-short"],
   ["github-merge", "compare/build/GH-merge"],
   ["your-pr", "compare/build/F-Author"],
   ["new-plan", "compare/build/PN-draft"],

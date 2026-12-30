@@ -1146,7 +1146,9 @@ two permissions this takes should be its alone ([decision 2451](decisions/2451-a
 folder. Claude has four tools for it ([decision 2485](decisions/2485-claude-uses-an-app-you-allowed.md)), which the session
 host offers when main starts it with `--other-apps`, so only where App Control is. They ask main with the same `app`
 message as the running app's, and `ClaudesOtherApps` answers: it checks that an app is what its card said, lets the guard
-allow it, and does each step through `OtherApps`.
+allow it, and does each step through `OtherApps`. A hook of the session host's asks before an app is opened
+(`askBeforeOpening` in `packages/core/src/cards/sends.ts`), and in a scheduled run also for one you always allow
+([decision 2507](decisions/2507-a-scheduled-run-asks-before-each-app.md)).
 
 **A session's terminals.** `src/main/terminal/` runs your own shell in the session's folder
 ([decision 2410](decisions/2410-terminals-run-in-a-process-of-their-own.md)). `terminal-host.ts` is a `utilityProcess` of
