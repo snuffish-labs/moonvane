@@ -807,6 +807,25 @@ describe("Plans", () => {
       await other.h.cleanup();
     });
 
+    it("goes on to a phase that was put first while the last one worked, by the number its heading has", async () => {
+      const h = makeHarness({ phaseEnd: "auto" });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const first = PLAN.replace("## 1.", "## 0. Readme\n- [ ] Write it\n\n## 1.");
+      writeFileSync(h.plan, first);
+      await vi.waitFor(() => expect(h.plans.view("1")).toMatchObject({ current: 3 }));
+      writeFileSync(h.plan, first.replaceAll("[ ]", "[x]").replace("[x] Write it", "[ ] Write it"));
+      await h.untilPhaseNexts(1);
+      expect(h.phaseNexts).toMatchObject([
+        {
+          step: "started",
+          message: expect.stringContaining("Do phase 1 of docs/plan.md (its heading there says 0): Readme."),
+        },
+      ]);
+      expect(h.plans.view("2")).toMatchObject({ current: 1 });
+      await h.cleanup();
+    });
+
     it("starts no second session from a handoff on a phase that MoonVane has started by itself", async () => {
       const h = await ranPhase2({ phaseEnd: "auto" });
       const { file } = await h.plans.writeHandoff("1");

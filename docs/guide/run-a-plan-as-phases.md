@@ -162,6 +162,8 @@ What happens next is Settings › Sessions' **At the end of a phase**:
   handoff** (⌘↵). Once you run another phase in that session both are gone, since ending it would end that work too. If
   another open session already runs the next phase, MoonVane keeps the handoff and starts none. **Start** in a handoff
   sheet you had open says so too.
+  Once the later phases are done, it goes on with the first one left before them, such as one you put at the top of
+  the plan meanwhile.
 - **Ask**: when you are looking at the phase, the handoff sheet opens as Write the handoff does. While you are in another view, the waiting handoff lands in Needs you under **Plans** with **Open handoff** (↵) instead of popping over what you are looking at.
 - **Off**: only the card.
 

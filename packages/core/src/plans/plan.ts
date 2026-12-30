@@ -1,8 +1,11 @@
 // A plan's phases from its plan.md (plan M4, HO2a; decision 0017): the headings that carry checkboxes are the phases,
 // at the heading level where most of them do.
 
-/** One phase: its place in the plan (from 1), its name, whether it is done, and its checkboxes still open. */
-export type PlanPhase = { number: number; name: string; done: boolean; open: string[] };
+/**
+ * One phase: its place in the plan (from 1), its name, whether it is done, and its checkboxes still open. `headed` is
+ * the number its heading has when that isn't its place, as after a phase is put in before it.
+ */
+export type PlanPhase = { number: number; name: string; done: boolean; open: string[]; headed?: number };
 /** The plan's `#` title, when it has one, and its phases in order. */
 export type Plan = { title: string | null; phases: PlanPhase[] };
 /** A plan being written, before it is a file: its name, what it is for, its phases in order, and an optional scope note. */
@@ -21,7 +24,7 @@ const FENCE = /^\s*(```|~~~)/;
 /** A heading's own tick: ✓ anywhere in it, or a checked box before it. */
 const TICKED = /✓|^\[[xX]\]/;
 /** A number before the name: `2.`, `2)`, `Phase 2:`, `Phase 2`. */
-const NUMBER = /^(?:phase\s+\d+\s*[.):·—-]?|\d+[.)])\s*/i;
+const NUMBER = /^(?:phase\s+(\d+)\s*[.):·—-]?|(\d+)[.)])\s*/i;
 
 type Heading = { level: number; text: string; boxes: { checked: boolean; text: string }[] };
 
@@ -57,17 +60,21 @@ export function readPlan(markdown: string): Plan {
   const title = headings.find((h) => h.level === 1)?.text.trim() || null;
   const phases = candidates
     .filter((h) => h.level === level)
-    .map((h, i) => ({
-      number: i + 1,
-      name: h.text
+    .map((h, i) => {
+      const text = h.text
         .replace(/✓/g, "")
         .trim()
-        .replace(/^\[[ xX]\]\s*/, "")
-        .replace(NUMBER, "")
-        .trim(),
-      done: TICKED.test(h.text) || (h.boxes.length > 0 && h.boxes.every((b) => b.checked)),
-      open: h.boxes.filter((b) => !b.checked).map((b) => b.text),
-    }));
+        .replace(/^\[[ xX]\]\s*/, "");
+      const own = NUMBER.exec(text);
+      const headed = Number(own?.[1] ?? own?.[2] ?? i + 1);
+      return {
+        number: i + 1,
+        name: text.replace(NUMBER, "").trim(),
+        done: TICKED.test(h.text) || (h.boxes.length > 0 && h.boxes.every((b) => b.checked)),
+        open: h.boxes.filter((b) => !b.checked).map((b) => b.text),
+        ...(headed === i + 1 ? {} : { headed }),
+      };
+    });
   return { title, phases };
 }
 
