@@ -38,15 +38,17 @@ export function saidBy(error: string): string {
   return why ? `${head} ${why}` : head;
 }
 
-type What = "items" | "discussions";
-const SOME: Record<What, string> = { items: "Some of your items", discussions: "Some discussions" };
+type What = "items" | "discussions" | "runs";
+const SOME: Record<What, string> = { items: "Some of your items", discussions: "Some discussions", runs: "Some runs" };
+
+const THEY: Record<What, string> = { items: "Items", discussions: "Discussions", runs: "Runs" };
 
 /** What the last good read itself left out, which its time doesn't hold for. */
 const leftOut = (failures: Synced["failures"], what: What) =>
   failures.map((f) =>
     f.partial
       ? ` ${SOME[what]} in ${f.organization} are left out.`
-      : ` ${what === "items" ? "Items" : "Discussions"} in ${f.organization} are from an earlier read, or missing.`,
+      : ` ${THEY[what]} in ${f.organization} are from an earlier read, or missing.`,
   );
 
 export function Band({

@@ -2,7 +2,7 @@
 // by main while the window shows them. No Electron import: callers pass `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
-import { aroundFailure, isGoing, jobsDone, mergeRuns } from "@moonvane/pulls";
+import { aroundFailure, failedName, isGoing, jobsDone, mergeRuns, runKey, worthAsking } from "@moonvane/pulls";
 import type { PipelineRun, RunJob, RunKey, RunLog, RunState, RunsRead } from "@moonvane/pulls/protocol";
 import { type Json, Offline, RateLimited, SignInRefused } from "../api/ask.js";
 import { commit, count, inside, text } from "../api/parts.js";
@@ -16,6 +16,11 @@ const TOGETHER = 5;
 
 const at = encodeURIComponent;
 const wordOf = (v: unknown) => (typeof v === "string" ? v : null);
+
+/** What is kept between reads: GitHub's answers, where each run failed, by when it did, and the last read that worked. */
+export type KnownRuns = { answers: KnownAnswers; failed: Map<string, string | null>; last: RunsRead | null };
+export const noRunsKnown = (): KnownRuns => ({ answers: new Map(), failed: new Map(), last: null });
+const failure = (run: PipelineRun) => `${runKey(run)} ${run.finished}`;
 
 /** How a run, a job or a step stands. */
 function stateOf({ status, conclusion }: Json): RunState {
@@ -34,6 +39,8 @@ function runOf(r: Json, repositoryId: string, name: string, main: string): Pipel
   const number = String(count(r.run_number, "a run's number"));
   const title = wordOf(r.display_title);
   const branch = wordOf(r.head_branch);
+  const { id: from = "gone" } = inside(r.head_repository);
+  const fork = String(from) === repositoryId ? null : String(from);
   return {
     ...{ organization: name, project: own, repositoryId, repository: own },
     id: count(r.id, "a run"),
@@ -42,15 +49,13 @@ function runOf(r: Json, repositoryId: string, name: string, main: string): Pipel
     pipeline: wordOf(r.name) ?? text(r.path, "a workflow"),
     number,
     title: title || `#${number}`,
-    branch,
-    // A fork's branch can have the same name.
-    onDefault: branch === main && String(inside(r.head_repository).id) === repositoryId,
+    ...{ branch, fork, onDefault: branch === main && fork === null },
     pull: isObject(pull) ? count(pull.number, "a pull request") : null,
-    by: isObject(r.actor) ? text(r.actor.login, "a login") : "ghost",
+    by: isObject(r.actor) ? text(r.actor.login, "a login").replace(/\[bot\]$/, "") : "ghost",
     scheduled: r.event === "schedule",
     commit: commit(r.head_sha),
     state,
-    jobs: null,
+    ...{ jobs: null, failedIn: null },
     queued: text(r.created_at, "when a run was asked for"),
     started: state === "queued" ? null : wordOf(r.run_started_at),
     finished: isGoing({ state }) ? null : wordOf(r.updated_at),
@@ -120,9 +125,9 @@ export async function readRuns(
   tracked: Record<string, string>,
   token: string,
   get: typeof fetch,
-  known: KnownAnswers,
+  known: KnownRuns,
 ): Promise<RunsRead> {
-  const again: Again = (path) => readAgain(path, token, get, known);
+  const again: Again = (path) => readAgain(path, token, get, known.answers);
   const missing: string[] = [];
   /** What `reading` brings, or nothing and why. */
   const orSay = async <T>(what: string, reading: () => Promise<T>): Promise<T | null> => {
@@ -150,22 +155,36 @@ export async function readRuns(
       return read.filter((r) => r !== null);
     }),
   );
-  const runs = mergeRuns(read.flatMap((r) => r ?? []));
+  // One that can't be read now keeps what it had, unless it is no longer tracked.
+  const names = Object.keys(tracked);
+  const before = (id: string | undefined) => known.last?.runs.filter((r) => r.repositoryId === id) ?? [];
+  const runs = mergeRuns(read.flatMap((r, i) => r ?? before(names[i])));
   // Else the jobs of every run that ever ran while the app was open would stay in memory.
   const listed = new Set(runs.map(jobsPath));
-  for (const path of known.keys())
-    if (path.includes("/jobs?") && !listed.has(path.replace(/&page=\d+$/, ""))) known.delete(path);
-  const counted = await together(runs, async (run) => {
-    if (run.state !== "running") return run;
+  for (const path of known.answers.keys())
+    if (path.includes("/jobs?") && !listed.has(path.replace(/&page=\d+$/, ""))) known.answers.delete(path);
+  const failures = new Set(runs.map(failure));
+  for (const key of known.failed.keys()) if (!failures.has(key)) known.failed.delete(key);
+  // Kept before the jobs are asked for, so the list shows when GitHub wants to be left alone halfway.
+  const last = runs.map((run) => ({ ...run, failedIn: known.failed.get(failure(run)) ?? null }));
+  known.last = { at: new Date().toISOString(), runs: last, missing };
+  const worth = worthAsking(last);
+  const told = await together(last, async (run) => {
+    if (!worth.has(run) || known.failed.has(failure(run))) return run;
     const jobs = await orSay(`The jobs of ${run.pipeline} in ${run.organization}`, () => jobsOf(run, again));
-    return { ...run, jobs: jobs && jobsDone(jobs) };
+    if (!jobs) return run;
+    if (run.state === "running") return { ...run, jobs: jobsDone(jobs) };
+    const failedIn = failedName(jobs);
+    known.failed.set(failure(run), failedIn);
+    return { ...run, failedIn };
   });
-  return { runs: counted, missing };
+  known.last = { ...known.last, runs: told };
+  return known.last;
 }
 
 /** The run's jobs, of its last try, in the order they started. */
-export const readJobs = (run: RunKey, token: string, get: typeof fetch, known: KnownAnswers): Promise<RunJob[]> =>
-  jobsOf(run, (path) => readAgain(path, token, get, known));
+export const readJobs = (run: RunKey, token: string, get: typeof fetch, { answers }: KnownRuns): Promise<RunJob[]> =>
+  jobsOf(run, (path) => readAgain(path, token, get, answers));
 
 /** When a step's lines end, in milliseconds. GitHub gives whole seconds, so its last one can be the next step's too. */
 function endOf(step: Json, steps: readonly Json[]): number {
@@ -190,9 +209,10 @@ export async function readLog(
     answerTo(`${path}/logs`, token, get).then((res) => res.text()),
     read(path, token, get),
   ]);
-  if (step === null) return aroundFailure(log);
+  if (step === null) return { name: text(inside(body).name, "a job"), ...aroundFailure(log) };
   const steps = listOf(body, "steps");
   const its = steps.find((s) => String(s.number) === step);
   if (!its) throw new Error("GitHub doesn't have that step any more");
-  return aroundFailure(linesBetween(log, Date.parse(String(its.started_at)), endOf(its, steps)));
+  const lines = linesBetween(log, Date.parse(String(its.started_at)), endOf(its, steps));
+  return { name: text(its.name, "a step"), ...aroundFailure(lines) };
 }

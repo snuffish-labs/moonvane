@@ -1,0 +1,160 @@
+// The Pipelines tab of Work (board PI-runs): the runs of the pipelines in both places by how they stand, with the
+// picked one beside them. It only reads.
+
+import { type PipelineRun, runKey } from "@moonvane/pulls/protocol";
+import { useEffect, useRef } from "react";
+import type { Place } from "../../../shared/place.js";
+import { EmptyState } from "../../../ui/components/EmptyState.js";
+import { useKeys } from "../../bound-keys.js";
+import { errorText } from "../../error-text.js";
+import { type Column, GroupedList, ListGroup, ListRow } from "../../list/ListGroup.js";
+import { Nowhere } from "../../places/Nowhere.js";
+import { hostOf, inPlace, onGitHub } from "../host.js";
+import type { RunsAt } from "../place.js";
+import { ageSince } from "../when.js";
+import { branchOf, groupRuns, lasted, runsHeadline } from "./groups.js";
+import { RunRing } from "./RunRing.js";
+import { RunPage, RunPanel, type RunProps } from "./RunSays.js";
+import "../item-panel.css";
+import "./pipelines.css";
+
+const COLUMNS: readonly Column[] = [
+  { name: "Took", width: "64px", narrow: "56px", numeric: true },
+  { name: "Ended", width: "48px", narrow: "40px", numeric: true },
+];
+
+/** What a run's second line says after its pipeline: where it ran, for whom, and how far it came or where it failed. */
+function Note({ run }: { run: PipelineRun }) {
+  const who = run.scheduled ? "on a schedule" : run.by;
+  const { jobs } = run;
+  const rest =
+    run.state === "queued"
+      ? ["waits to start"]
+      : run.state === "running"
+        ? [who, jobs && `${jobs.done} of ${jobs.of} jobs done`]
+        : [who, run.failedIn];
+  return (
+    <>
+      {run.state === "failed" && run.onDefault ? <span className="kd-work-bad">{branchOf(run)}</span> : branchOf(run)}
+      {rest.filter(Boolean).map((words) => ` · ${words}`)}
+    </>
+  );
+}
+
+export function Pipelines(
+  props: Omit<RunProps, "run"> & {
+    runs: readonly PipelineRun[];
+    /** Whether the read left something out. */
+    partly: boolean;
+    /** The place whose runs alone show, null for all of them. */
+    place: Place | null;
+    now: number;
+    /** Whether the list has room for the panel beside it. */
+    room: boolean;
+    at: RunsAt;
+    onAt: (change: Partial<RunsAt>) => void;
+    /** Gives the focus back to the picked row. */
+    onRest: () => void;
+    onError: (message: string) => void;
+  },
+) {
+  const { runs, partly, place, now, room, at, onAt, onRest, onError, ...run } = props;
+  const chips = useKeys();
+  const groups = groupRuns(inPlace(runs, place));
+  const rows = [...groups.going, ...groups.failed, ...groups.passed];
+  // A run that a newer one took the place of stays on its page.
+  const picked = runs.find((r) => runKey(r) === at.picked);
+  const shown = rows.find((r) => r === picked) ?? rows[0];
+  const shownKey = shown && runKey(shown);
+  // Picked from the start, so a later read that puts another row first doesn't change the run beside the list.
+  const { open } = at;
+  // The one on its page stays there when it is no longer among the last runs.
+  const opened = useRef<PipelineRun | null>(null);
+  if (picked) opened.current = picked;
+  const onPage = open && opened.current && runKey(opened.current) === at.picked ? opened.current : null;
+  useEffect(() => {
+    if (shownKey !== undefined && !onPage) onAt({ picked: shownKey, open: false });
+  }, [shownKey, onPage, onAt]);
+  if (onPage) return <RunPage key={runKey(onPage)} {...run} run={onPage} onBack={() => onAt({ open: false })} />;
+  if (rows.length === 0)
+    return place && runs.length > 0 ? (
+      <Nowhere line={`No pipeline has run in ${place.name} lately.`} />
+    ) : (
+      <EmptyState
+        scene="calm"
+        line={partly ? "No runs could be read." : "No pipeline has run lately in what you follow."}
+      />
+    );
+  const { lead, rest } = runsHeadline(groups);
+  const row = (r: PipelineRun) => {
+    const key = runKey(r);
+    const pick = () => onAt({ picked: key });
+    const openIt = () => onAt({ picked: key, open: true });
+    return (
+      <ListRow
+        key={key}
+        icon={<RunRing state={r.state} jobs={r.jobs} />}
+        title={r.title}
+        number={r.pipeline}
+        under={{ place: place && onGitHub(r) ? null : r.repository, note: <Note run={r} /> }}
+        picked={key === shownKey}
+        onFocus={pick}
+        onPick={room ? pick : undefined}
+        onOpen={openIt}
+        columns={COLUMNS}
+        cells={[
+          r.finished ? lasted(r.started, r.finished) : r.started ? ageSince(r.started, now) : null,
+          r.finished ? ageSince(r.finished, now) : null,
+        ]}
+        menu={{
+          top: { kind: "title", title: r.pipeline, at: branchOf(r) },
+          groups: [
+            [
+              { label: "Open", keys: "↵", onSelect: openIt },
+              {
+                label: `Open ${onGitHub(r) ? "on" : "in"} ${hostOf(r)}`,
+                keys: chips("devops.log"),
+                onSelect: () => window.open(r.url, "_blank", "noopener"),
+              },
+            ],
+            [
+              {
+                label: "Copy link",
+                onSelect: () =>
+                  void Promise.resolve()
+                    .then(() => navigator.clipboard.writeText(r.url))
+                    .catch((err: unknown) => onError(`Couldn't copy the link: ${errorText(err)}`)),
+              },
+            ],
+          ],
+        }}
+      />
+    );
+  };
+  const groupsShown = [
+    ["Running now", groups.going],
+    ["Failed last", groups.failed],
+    ["Passed last", groups.passed],
+  ] as const;
+  return (
+    <div className="kd-work-page kd-work-mine">
+      <div className="kd-work-sum">
+        <h2>{lead}</h2>
+        <p>{rest}</p>
+      </div>
+      <GroupedList columns={COLUMNS} roomy={!room}>
+        {groupsShown.map(
+          ([title, its]) =>
+            its.length > 0 && (
+              <ListGroup key={title} title={title} count={its.length}>
+                {its.map(row)}
+              </ListGroup>
+            ),
+        )}
+      </GroupedList>
+      {room && shown && (
+        <RunPanel {...run} run={shown} onRest={onRest} onOpen={() => onAt({ picked: runKey(shown), open: true })} />
+      )}
+    </div>
+  );
+}

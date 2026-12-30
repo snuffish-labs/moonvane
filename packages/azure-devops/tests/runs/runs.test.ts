@@ -107,7 +107,7 @@ it("reads everyone's builds, the last first, and main's own when the last ones d
 
 it("follows a build from queued to running to failed", async () => {
   let now: object = { status: "notStarted", result: undefined, startTime: undefined, finishTime: undefined };
-  const { get } = azure({ "/build/builds": builds(() => [build(7, now)]) });
+  const { asked, get } = azure({ "/build/builds": builds(() => [build(7, now)]) });
   const known = noRunsKnown();
   expect((await reading(get, known)).runs[0]).toMatchObject({ state: "queued", started: null, jobs: null });
   now = { status: "inProgress", result: undefined, finishTime: undefined };
@@ -115,7 +115,14 @@ it("follows a build from queued to running to failed", async () => {
     ...{ state: "running", finished: null, jobs: { done: 1, of: 2 } },
   });
   now = { result: "failed" };
-  expect((await reading(get, known)).runs[0]).toMatchObject({ state: "failed", jobs: null });
+  expect((await reading(get, known)).runs[0]).toMatchObject({
+    state: "failed",
+    jobs: null,
+    failedIn: "npm test",
+  });
+  asked.length = 0;
+  await reading(get, known);
+  expect(asked.filter((path) => path.endsWith("/timeline"))).toEqual([]);
 });
 
 it("asks a project where nothing ran for a day only once in a while", async () => {

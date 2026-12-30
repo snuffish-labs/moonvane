@@ -9,14 +9,17 @@ const MARK = /^##\[\w+\]/;
 /** The runner's own error, or the mark a test runner puts at a test that failed. */
 const ERROR = /^(##\[error\]|\s*[✗✕✖×] |\s*FAIL )/;
 
-function excerpt(log: string): { text: string; error: boolean }[] {
-  // The runner says where each step starts and ends, which the card says too.
-  const lines = log.split("\n").filter((l) => !l.startsWith("##[section]"));
+type Line = { text: string; error: boolean };
+const lineOf = (l: string): Line => ({ text: l.replace(MARK, ""), error: ERROR.test(l) });
+// The runner says where each step starts and ends, which the card says too.
+const saidIn = (log: string) => log.split("\n").filter((l) => !l.startsWith("##[section]"));
+const linesOf = (log: string) => saidIn(log).map(lineOf);
+
+function excerpt(log: string): Line[] {
+  const lines = saidIn(log);
   const marked = lines.findIndex((l) => l.startsWith("##[error]"));
   const first = marked === -1 ? lines.length : marked;
-  return lines
-    .slice(Math.max(0, first - BEFORE), first + AFTER)
-    .map((l) => ({ text: l.replace(MARK, ""), error: ERROR.test(l) }));
+  return lines.slice(Math.max(0, first - BEFORE), first + AFTER).map(lineOf);
 }
 
 /** Why it failed, or why that isn't known. */
@@ -43,10 +46,14 @@ export const fixable = ({ step, cause }: ExplainedBuild): FailedStep | null =>
 
 /** The log around the failure, or nothing when it couldn't be read. */
 export function BuildLog({ build: { step } }: { build: ExplainedBuild }) {
-  if (!step || !("log" in step)) return null;
+  return step && "log" in step ? <LogText log={step.log} /> : null;
+}
+
+/** A log around its first error, or its end without one; `whole` for all of it. */
+export function LogText({ log, whole = false }: { log: string; whole?: boolean }) {
   return (
     <pre className="kd-build-log">
-      {excerpt(step.log).map(({ text, error }, i) => (
+      {(whole ? linesOf(log) : excerpt(log)).map(({ text, error }, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the lines of a log never move.
         <span key={i} data-error={error || undefined}>
           {text}

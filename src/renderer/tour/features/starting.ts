@@ -266,7 +266,9 @@ export const STARTING: FeatureGroup = {
       wayIn: "{devops.start} on an item in Work or on its page, or ⌘↵ on an item in {window.palette}.",
       keys: "{devops.start} · ⌘↵ in {window.palette}",
       needs: "An Azure DevOps sign-in, or repositories you track on GitHub.",
-      shortcuts: ["Work: Start a session from the work item, fix its failed build, or go to the session that is open"],
+      shortcuts: [
+        "Work: Start a session from the work item, fix its failed build or run, or go to the session that is open",
+      ],
       place: "devops",
       demonstration: {
         from: "a work item",

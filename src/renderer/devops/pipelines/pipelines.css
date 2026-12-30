@@ -1,0 +1,99 @@
+/* Pipelines (board PI-runs): the jobs and the log of the picked run. */
+.kd-run .kd-run-jobs[aria-label],
+.kd-run .kd-run-jobs ul[aria-label] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  margin: 0 calc(-1 * var(--space-2));
+  padding: 0;
+  list-style: none;
+}
+.kd-run .kd-run-jobs ul[aria-label] {
+  margin: var(--space-half) 0 0;
+}
+.kd-run .kd-run-jobs[aria-label] li {
+  display: block;
+}
+.kd-run-part {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-half) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+}
+.kd-run-part > svg {
+  flex: none;
+}
+.kd-run-part[data-step] {
+  padding-left: calc(var(--ring-md) + var(--space-4));
+}
+.kd-run-part[data-step],
+.kd-run-part:is([data-state="skipped"], [data-state="queued"]) {
+  color: var(--fg-2);
+}
+.kd-run-part[data-state="failed"] {
+  color: var(--fg);
+}
+.kd-run-part[data-state="failed"]:not([data-step]) {
+  font-weight: 600;
+}
+.kd-run-part-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+button.kd-run-part:is(:hover, [aria-current]) {
+  background: var(--surface-high);
+}
+button.kd-run-part:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.kd-run .kd-build-log {
+  font-size: var(--text-xs);
+}
+/* On its own page, in place of the list. */
+.kd-run-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.kd-run-page:focus {
+  outline: none;
+}
+.kd-run-page > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-4) var(--space-6);
+  overflow-y: auto;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-run-page > div > * {
+  flex: none;
+}
+.kd-run-page :is(h2, p) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kd-run-page h2 {
+  font: 700 var(--text-xl) / var(--leading-xl) var(--font-ui);
+}
+.kd-run-page section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-run-page .kd-run-jobs {
+  max-width: var(--composer);
+}

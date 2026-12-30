@@ -13,6 +13,7 @@ import type {
   WorkItemKey,
   WorkItemRow,
 } from "@moonvane/azure-devops/protocol";
+import { isGoing } from "@moonvane/pulls/protocol";
 import {
   type ComponentProps,
   type CSSProperties,
@@ -69,6 +70,9 @@ import { type OpenItem, WorkItemBeside, WorkItemPage } from "./item/WorkItemPage
 import { useMoves } from "./moves.js";
 import { OldRow, useLetGo } from "./OldRow.js";
 import { OutboxBand, useOutbox } from "./Outbox.js";
+import { runsWords } from "./pipelines/groups.js";
+import { Pipelines } from "./pipelines/Pipelines.js";
+import type { PipelinesRead, Runs } from "./pipelines/usePipelines.js";
 import { type DevOpsAt, type DevOpsTab, TAB_NAMES, threadKey } from "./place.js";
 import { Reading } from "./Reading.js";
 import { useRowMenu } from "./row-menu.js";
@@ -107,7 +111,7 @@ const failedKey = ({ item, builds }: Failed) => (item ? keyOf(item) : buildId(bu
 const keysOf = (g: WorkGroup) => [...g.failed.map(failedKey), ...g.items.map(keyOf)];
 
 /** What a tab shows, as it was last read. */
-type Read = BothWork | Discussions;
+type Read = BothWork | Discussions | Runs;
 
 function readWhen(read: Read, now: number): string | null {
   if (read.state === "signed-out") return null;
@@ -116,6 +120,10 @@ function readWhen(read: Read, now: number): string | null {
   if ("reading" in read) return `reading ${read.reading}…`;
   return `${read.error ? "read" : "synced"} ${agoSince(read.at, now)}`;
 }
+
+/** The runs are read again and again while they show, unless a read failed. */
+const runsReadWhen = (read: Read, now: number) =>
+  read.state === "synced" && read.error === null ? `live · read ${agoSince(read.at, now)}` : readWhen(read, now);
 
 /** Where your own items are in Azure DevOps: in the project of the one that moved last. With GitHub's beside them, nowhere. */
 function yoursIn(work: BothWork): string | null {
@@ -126,6 +134,8 @@ function yoursIn(work: BothWork): string | null {
 
 /** When what shows was read and where it is in Azure DevOps: a team's sprint and items are in its own project. */
 function headOf(read: ReadAt | null, team: Team | null, page: string, synced: Read, work: BothWork, now: number) {
+  // Its runs are in many places, and each has a link of its own.
+  if (page === "") return { when: runsReadWhen(synced, now), href: null };
   if (!read) return { when: readWhen(synced, now), href: yoursIn(work) };
   return team ? { when: sprintReadWhen(read, now), href: teamPage(team, page) } : { when: null, href: null };
 }
@@ -172,7 +182,9 @@ function Head(props: {
           rel="noreferrer"
           aria-label="Open in Azure DevOps"
         >
-          Azure DevOps ↗
+          <span>
+            <span className="kd-work-away">Azure DevOps </span>↗
+          </span>
         </a>
       )}
     </header>
@@ -550,7 +562,7 @@ function Body(props: Actions & { read: Read; what: string; empty: ReactNode; chi
 }
 
 /** Whose keys the foot names: a tab's, those of the sprint's board, or those of My work with a row that opens in place. */
-type Keys = DevOpsTab | "board" | "opens";
+type Keys = DevOpsTab | "board" | "opens" | "runs" | "run";
 const NEXT: KeyHint = [["J", "K"], "next, previous"];
 const OPEN: KeyHint = [["↵"], "open"];
 const IN_PLACE: KeyHint = [["L", "H"], "open, close here"];
@@ -558,6 +570,11 @@ const IN_PLACE: KeyHint = [["L", "H"], "open, close here"];
 function hintsOf(chips: Chips): Record<Keys, readonly KeyHint[]> {
   const start: KeyHint = [[chips("devops.start")], "start with Claude"];
   const standUp: KeyHint = [[chips("devops.standUp")], "stand-up"];
+  const ofRun: KeyHint[] = [
+    [[chips("devops.start")], "fix in a session"],
+    [[chips("devops.why")], "why it failed"],
+    [[chips("devops.log")], "where it ran"],
+  ];
   return {
     work: [NEXT, OPEN, start, standUp],
     opens: [NEXT, IN_PLACE, OPEN, start, standUp],
@@ -570,11 +587,19 @@ function hintsOf(chips: Chips): Record<Keys, readonly KeyHint[]> {
       [[chips("devops.draft")], "draft with Claude"],
       [[chips("devops.notNow")], "not now, put back"],
     ],
+    pipelines: [NEXT, OPEN, ...ofRun],
+    // Without the panel beside it, a list has only what is done with a row.
+    runs: [NEXT, OPEN],
+    run: [[["Esc"], "back"], ...ofRun],
     all: [NEXT, [[chips("devops.find")], "find"], [[chips("devops.itemsView")], "order, done"], OPEN, start],
   };
 }
 
-function footOf(shown: DevOpsTab, { read }: SprintState, look: SprintLook, opens: boolean): Keys {
+/** The keys of Pipelines: of its list, with or without the run beside it, or of the run's own page. */
+const runKeys = (open: boolean, room: boolean): Keys => (open ? "run" : room ? "pipelines" : "runs");
+
+function footOf(shown: DevOpsTab, { read }: SprintState, look: SprintLook, opens: boolean, ofRuns: Keys): Keys {
+  if (shown === "pipelines") return ofRuns;
   if (shown === "work" && opens) return "opens";
   return shown === "sprint" && read?.sprint?.when === "current" && look.mode === "board" ? "board" : shown;
 }
@@ -615,9 +640,9 @@ function useStandUp(shown: DevOpsTab, work: Work, write: (since?: string) => Pro
   };
 }
 
-const TABS: readonly DevOpsTab[] = ["work", "sprint", "threads", "all"];
+const TABS: readonly DevOpsTab[] = ["work", "sprint", "threads", "all", "pipelines"];
 /** GitHub has no sprints. */
-const TABS_ALONE: readonly DevOpsTab[] = ["work", "threads", "all"];
+const TABS_ALONE: readonly DevOpsTab[] = ["work", "threads", "all", "pipelines"];
 const azureOf = (work: BothWork): Work => work.azure ?? work;
 const tabsOf = ({ gitHub }: BothWork) => (gitHub === "alone" ? TABS_ALONE : TABS);
 
@@ -706,19 +731,22 @@ function useWords(words: TabWords | null, onWords: (words: TabWords | null) => v
 function Tabs(props: {
   work: BothWork;
   discussions: Discussions;
+  runs: Runs;
   shown: DevOpsTab;
   onTab: (tab: DevOpsTab) => void;
   onArrowTab: () => void;
 }) {
-  const { work, discussions, shown, onTab, onArrowTab } = props;
+  const { work, discussions, runs, shown, onTab, onArrowTab } = props;
   const listRef = useRef<HTMLDivElement>(null);
   const tabs = tabsOf(work);
   const waits = waitingCount(discussions);
+  const goes = runs.state === "synced" ? runs.items.filter(isGoing).length : 0;
   const names: Record<DevOpsTab, string> = {
     work: work.state === "synced" ? `My work · ${work.items.length}` : "My work",
     sprint: "Sprint",
     threads: waits > 0 ? `Threads · ${waits}` : TAB_NAMES.threads,
     all: TAB_NAMES.all,
+    pipelines: goes > 0 ? `Pipelines · ${goes}` : TAB_NAMES.pipelines,
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
@@ -866,6 +894,25 @@ function ReadPage(
   );
 }
 
+/** The Pipelines tab once its runs are read, or why there are none. */
+function RunsPage(
+  props: Actions &
+    Omit<ComponentProps<typeof Pipelines>, "runs" | "partly" | "root"> & {
+      runs: Runs;
+      view: RefObject<HTMLElement | null>;
+    },
+) {
+  const { runs, view, onReadNow, onSignIn, ...rest } = props;
+  if (runs.state === "syncing") return <Reading what="the last runs" from="your pipelines" />;
+  return (
+    <Body read={runs} what="your pipelines" empty={null} onReadNow={onReadNow} onSignIn={onSignIn}>
+      {runs.state === "synced" && (
+        <Pipelines {...rest} root={view} runs={runs.items} partly={runs.failures.length > 0} />
+      )}
+    </Body>
+  );
+}
+
 /** Each tab's read, and for the one that shows: how it was read, how to read it again, and its words, null for My work. */
 function useReads(
   props: Actions & {
@@ -878,6 +925,7 @@ function useReads(
     discussions: Discussions;
     sprint: SprintBridge;
     search: SearchBridge;
+    pipelines: PipelinesRead;
     at: DevOpsAt;
     onError: (message: string) => void;
   },
@@ -898,6 +946,7 @@ function useReads(
     asked: at.all,
   });
   const { search } = all;
+  const { runs, readNow: readRuns } = props.pipelines;
   const tabs: Record<DevOpsTab, { read: ReadAt | null; words: TabWords | null; page: string; readNow: () => void }> = {
     work: { read: null, words: null, page: "_workitems/assignedtome", readNow: onReadNow },
     sprint: {
@@ -913,8 +962,9 @@ function useReads(
       readNow: onReadNow,
     },
     all: { read: readOf(search), words: allWords(search), page: "_workitems/recentlycreated", readNow: all.readNow },
+    pipelines: { read: null, words: runsWords(readInPlace(runs, props.place)), page: "", readNow: readRuns },
   };
-  return { shown, sprint, all, ...tabs[shown] };
+  return { shown, sprint, all, runs, ...tabs[shown] };
 }
 
 /** Your part in an item's discussion, when the sync read one. */
@@ -939,6 +989,18 @@ function forYou(
     thread: thread || null,
   };
 }
+
+/** Your changes that wait to go out, as a tab shows them: none is about a run, and W there asks why one failed. */
+const goingOut = (shown: DevOpsTab, waiting: readonly Unsent[]) => (shown === "pipelines" ? [] : waiting);
+
+/** What the tab that shows was read with. */
+function syncedOf(shown: DevOpsTab, work: BothWork, discussions: Discussions, runs: Runs): Read {
+  if (shown === "pipelines") return runs;
+  return shown === "threads" ? discussions : work;
+}
+
+/** What a tab's failed read leaves out, where that isn't items. */
+const SOME: Partial<Record<DevOpsTab, "discussions" | "runs">> = { threads: "discussions", pipelines: "runs" };
 
 /** What was wrong with the last read of your work. */
 const troubleOf = (work: Work | Discussions) => ({
@@ -1017,6 +1079,7 @@ export function DevOpsView(
     onFix: OnFix;
     sprint: SprintBridge;
     search: SearchBridge;
+    pipelines: PipelinesRead;
     /** What you approved while offline. */
     outbox: OutboxBridge;
     /** The words of the tab that shows; null for My work, and as the view goes. */
@@ -1075,10 +1138,11 @@ export function DevOpsView(
     onOpen: (next) => onOpen([next]),
   });
   const { list } = outbox;
-  const waits = outbox.waiting.length > 0;
   const { shown, read, words, page, readNow } = reads;
+  const waiting = goingOut(shown, outbox.waiting);
+  const waits = waiting.length > 0;
   const { state, team, signed, goTo } = reads.sprint;
-  const synced = shown === "threads" ? discussions : work;
+  const synced = syncedOf(shown, work, discussions, reads.runs);
   const crumb = useWords(words, onWords);
 
   const view = useRef<HTMLElement>(null);
@@ -1138,6 +1202,10 @@ export function DevOpsView(
     [],
   );
   const moves = useMoves({ items, onSent: readNow, onLate: onError }, toRow);
+  const onRun = useCallback(
+    (change: Partial<DevOpsAt["pipelines"]>) => onAt((was) => ({ ...was, pipelines: { ...was.pipelines, ...change } })),
+    [onAt],
+  );
   const beside: Beside = {
     ...{ items, now, root: view, move: moves.move, draftingTo, onRest: toRow, onSettings: () => onSignIn() },
     room: useRoom(view, !item),
@@ -1210,27 +1278,39 @@ export function DevOpsView(
           onSettings={() => onSignIn()}
         />
       )}
-      {!read && (
-        <ReadPage
-          {...{ shown, work, discussions, now, items, picked, onPick, thread, onPickThread, onSetAside }}
-          {...{
-            builds,
-            ...keep,
-            unfolded,
-            onUnfold,
-            place,
-            linked: at.linked,
-            onFix: props.onFix,
-            onLate: onError,
-            onMove: moves.moveNow,
-            unsent: outbox.waiting,
-          }}
-          draftingTo={draftingTo}
-          onOpen={(...next) => onOpen(next)}
-          onTab={setTab}
-          {...actions}
-        />
-      )}
+      {!read &&
+        (shown === "pipelines" ? (
+          <RunsPage
+            {...{ now, place, view, onRest: toRow, onError, onSignIn, onReadNow: readNow }}
+            runs={reads.runs}
+            reads={props.pipelines.reads}
+            bridge={props.pipelines.bridge}
+            room={beside.room}
+            at={at.pipelines}
+            onAt={onRun}
+            onFix={(build, step) => props.onFix(build, step, null)}
+          />
+        ) : (
+          <ReadPage
+            {...{ shown, work, discussions, now, items, picked, onPick, thread, onPickThread, onSetAside }}
+            {...{
+              builds,
+              ...keep,
+              unfolded,
+              onUnfold,
+              place,
+              linked: at.linked,
+              onFix: props.onFix,
+              onLate: onError,
+              onMove: moves.moveNow,
+              unsent: outbox.waiting,
+            }}
+            draftingTo={draftingTo}
+            onOpen={(...next) => onOpen(next)}
+            onTab={setTab}
+            {...actions}
+          />
+        ))}
     </div>
   );
   return (
@@ -1245,6 +1325,7 @@ export function DevOpsView(
         <Tabs
           work={readInPlace(work, place)}
           discussions={readInPlace(discussions, place)}
+          runs={readInPlace(reads.runs, place)}
           shown={shown}
           onTab={setTab}
           onArrowTab={() => {
@@ -1254,22 +1335,26 @@ export function DevOpsView(
       </Head>
       {read && <SprintBand state={read} now={now} onRetry={readNow} onSignIn={() => onSignIn()} />}
       {!read && synced.state === "synced" && (
-        <WorkBand
-          work={synced}
-          what={shown === "threads" ? "discussions" : "items"}
-          now={now}
-          onRetry={onReadNow}
-          onSignIn={onSignIn}
-        />
+        <WorkBand work={synced} what={SOME[shown] ?? "items"} now={now} onRetry={readNow} onSignIn={onSignIn} />
       )}
-      <OutboxBand waiting={outbox.waiting} signInRefused={signInRefused} now={now} onList={list} />
+      <OutboxBand waiting={waiting} signInRefused={signInRefused} now={now} onList={list} />
       <Claude value={props.claude}>
         <BesideContext value={beside}>{shown === "all" ? main : <Findable>{main}</Findable>}</BesideContext>
       </Claude>
       {moves.sheet}
       {standUp.sheet}
       {outbox.sheet}
-      {readable && <Foot on={footOf(shown, state, look, opensIn(work, props, keep.kept, place))} />}
+      {readable && (
+        <Foot
+          on={footOf(
+            shown,
+            state,
+            look,
+            opensIn(work, props, keep.kept, place),
+            runKeys(at.pipelines.open, beside.room),
+          )}
+        />
+      )}
     </section>
   );
 }

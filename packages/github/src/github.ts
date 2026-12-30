@@ -42,6 +42,7 @@ import {
   readyToSolve,
   reopenedContext,
   repairCheckouts,
+  runKey,
   type SeenComments,
   type SentReview,
   type Summary,
@@ -65,13 +66,14 @@ import {
   readable,
 } from "@moonvane/pulls/code-reads";
 import type {
+  BuildCause,
   Definitions,
   Discussion,
   InboxPull,
   PullIteration,
   PullThread,
   PushRange,
-  RunJob,
+  RunDetails,
   RunKey,
   RunLog,
   RunsRead,
@@ -80,7 +82,6 @@ import type {
 import { whoAmI } from "./account/account.js";
 import { readRepositories } from "./account/repositories.js";
 import { RateLimited } from "./api/ask.js";
-import type { KnownAnswers } from "./api/rest.js";
 import { readChanged } from "./issues/changed.js";
 import { readIssue } from "./issues/issue.js";
 import { linkablesFor, milestonesIn, peopleOf, teamOf } from "./issues/issue-names.js";
@@ -124,7 +125,7 @@ import {
 } from "./pulls/post.js";
 import { branchOf, gitOf, PullPushes, type ReadPull } from "./pulls/pushes.js";
 import { pullThreads } from "./pulls/threads.js";
-import { readJobs, readLog, readRuns } from "./runs/runs.js";
+import { type KnownRuns, noRunsKnown, readJobs, readLog, readRuns } from "./runs/runs.js";
 import { GitHubSync, type SyncChild } from "./sync-child.js";
 import { Waits } from "./waits/waits.js";
 
@@ -180,8 +181,10 @@ export class GitHub {
   private readonly blobs = new Map<string, string>();
   /** The search for a definition running now or last. */
   private search: AbortController | null = null;
-  /** GitHub's answers on runs, which are asked for again and again. */
-  private readonly runAnswers: KnownAnswers = new Map();
+  /** What is known of the runs, which are asked for again and again. */
+  private knownRuns: KnownRuns = noRunsKnown();
+  /** Why a step of a run failed, as you asked Claude, by the run, its job and the step. */
+  private readonly runCauses = new Map<string, Promise<BuildCause>>();
 
   constructor(
     private readonly deps: {
@@ -311,6 +314,9 @@ export class GitHub {
       this.firstReads.want([], []);
       this.firstReads.stop();
       this.setFresh([]);
+      // Turned on again, it may be with someone else's sign-in.
+      this.knownRuns = noRunsKnown();
+      this.runCauses.clear();
     }
     this.tell();
   }
@@ -487,24 +493,52 @@ export class GitHub {
   async runs(): Promise<RunsRead | null> {
     if (!this.on) return null;
     const { tracked } = this.deps.settings();
-    return this.whileOn((token) => readRuns(tracked, token, this.deps.fetch, this.runAnswers));
+    return this.whileOn((token) => readRuns(tracked, token, this.deps.fetch, this.knownRuns));
+  }
+
+  /** What the last read of the runs that worked brought; null before one did. */
+  lastRuns(): RunsRead | null {
+    return this.knownRuns.last;
+  }
+
+  /** The repositories those runs are of, for Settings to keep Claude out of. */
+  runRepositories() {
+    return (this.lastRuns()?.runs ?? []).map(({ organization, project, repositoryId, repository }) => ({
+      ...{ organization: organization.split("/")[0] ?? "", project, repositoryId, repository },
+      host: "github" as const,
+    }));
   }
 
   /** A run's jobs and their steps, as they stand now. */
-  jobs(run: RunKey): Promise<RunJob[]> {
-    return this.whileOn(async (token) => readJobs(this.tracked(run), token, this.deps.fetch, this.runAnswers));
+  async jobs(run: RunKey): Promise<RunDetails> {
+    const claudeReads = this.readsRun(run);
+    return { jobs: await this.whileOn((token) => readJobs(run, token, this.deps.fetch, this.knownRuns)), claudeReads };
   }
 
   /** The log of a job that ended, or of one step of it. */
-  runLog(run: RunKey, job: string, step: string | null): Promise<RunLog> {
-    return this.whileOn(async (token) => readLog(this.tracked(run), job, step, token, this.deps.fetch));
+  async runLog(run: RunKey, job: string, step: string | null): Promise<RunLog> {
+    this.readsRun(run);
+    return this.whileOn((token) => readLog(run, job, step, token, this.deps.fetch));
   }
 
-  /** The same key, unless its repository isn't one you track. */
-  private tracked(run: RunKey): RunKey {
-    if (!Object.values(this.deps.settings().tracked).includes(run.organization))
-      throw new Error("MoonVane doesn't follow that repository");
-    return run;
+  /** Why a step of a run failed, or its job when `step` is null: Claude reads its log, once and only when you ask. */
+  async explainRun(run: RunKey, job: string, step: string | null): Promise<BuildCause> {
+    if (!this.readsRun(run)) throw new Error(NO_READING);
+    const key = JSON.stringify([runKey(run), job, step]);
+    const before = this.runCauses.get(key);
+    if (before !== undefined) return before;
+    const cause = this.runLog(run, job, step).then((log) => this.waits.explain(log));
+    this.runCauses.set(key, cause);
+    // One that failed is asked again.
+    cause.catch(() => this.runCauses.delete(key));
+    return cause;
+  }
+
+  /** Whether Claude may read a run's logs. Throws for a repository you don't track: its name goes into an address. */
+  private readsRun({ organization }: RunKey): boolean {
+    const [repositoryId] = Object.entries(this.deps.settings().tracked).find(([, name]) => name === organization) ?? [];
+    if (repositoryId === undefined) throw new Error("MoonVane doesn't follow that repository");
+    return this.mayRead({ organization: organization.split("/")[0] ?? "", repositoryId });
   }
 
   /** What you did since `since` and have open, for the stand-up (plan GH9); null when MoonVane doesn't use GitHub. */
