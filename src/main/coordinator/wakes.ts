@@ -32,10 +32,11 @@ import {
 import { FOUND_CONFLICT } from "../../shared/forecast.js";
 import { firstsOf, goesOnIn, isCommitted, worksOf } from "../../shared/landing.js";
 import { atItsLimit, type Limits, pausedBy, spentUpBy } from "../../shared/limits.js";
+import { hasPhaseLeft } from "../../shared/plan-left.js";
 import { shortName } from "../../shared/session-name.js";
 import { awaited } from "../../shared/still-runs.js";
 import type { Checked } from "../../shared/test-runs.js";
-import { type AfterPhase, hasPhaseLeft, type PlanView } from "../plans/plans.js";
+import type { AfterPhase, PlanView } from "../plans/plans.js";
 import type { SessionInfo, Sessions, WouldConflict } from "../sessions/sessions.js";
 import { checkedWords, counted, lastAnswerOf, leftWords, timeOf } from "./coordinator.js";
 import type { TookBack, Words } from "./words.js";
@@ -565,8 +566,9 @@ export class Wakes {
   /**
    * The plans that wait for the user are `needs` now. The coordinator hears of one that is new, unless it reads that
    * already: the end of the phase says that the next one waits for the user, and a session that stopped is told as that.
+   * One that waits since before MoonVane opened (`isBack`) wakes nobody.
    */
-  plansWait(needs: readonly PlanNeed[]): void {
+  plansWait(needs: readonly PlanNeed[], isBack = false): void {
     const before = this.#plansWait;
     this.#plansWait = needs;
     for (const { sessionId, state, phase, phases, message, at } of needs) {
@@ -574,7 +576,10 @@ export class Wakes {
       if (session?.startedBy === undefined || session.state === "stopped" || session.stoppedAt !== undefined) continue;
       if (state === "handoff" || before.some((n) => n.sessionId === sessionId && n.at === at)) continue;
       const text = `has a plan that waits for the person, at phase ${phase} of ${phases}: ${quote(message)}`;
-      this.#note(session, session.startedBy, "waits with its plan", text, { planWaits: at });
+      this.#note(session, session.startedBy, "waits with its plan", text, {
+        planWaits: at,
+        ...(isBack ? { aside: true } : {}),
+      });
     }
   }
 
@@ -975,7 +980,7 @@ export class Wakes {
     const runs = awaited(background);
     // Its host says what it asks beside the turn's end, so only now is that known.
     const asks = !done && asked !== undefined;
-    if (asks) fact.headline += " with a question";
+    if (asks) this.#askedToo(by, fact);
     fact.text = [
       asks ? `${link} ${ENDED_ASKING}: ${quote(asked.question)}.` : `${link} ${what}.`,
       ...phase,
@@ -985,6 +990,14 @@ export class Wakes {
       answer,
     ].join(" ");
     this.#wake(by);
+  }
+
+  /** The turn `fact` tells of ended with a question, so it wakes coordinator `by` also when the next phase started. */
+  #askedToo(by: string, fact: Fact): void {
+    fact.headline += " with a question";
+    const held = this.#heldFor(by);
+    if (fact.aside && !held.facts.some(wakes)) this.#wakeInAMinute(by, held);
+    delete fact.aside;
   }
 
   async #workWords(claude: string | null, cwd: string): Promise<string> {

@@ -20,6 +20,7 @@ import { type Plan, type PlanPhase, readPlan } from "@moonvane/core/plan";
 import { isMarkedReadOnly, type ReadOnlyRequest } from "@moonvane/core/read-only";
 import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { PlanNeed } from "../../shared/cards.js";
+import { hasPhaseLeft } from "../../shared/plan-left.js";
 import { repositoryOfTrust } from "../../shared/pull-trust.js";
 import type { PhaseEnd } from "../../shared/settings.js";
 import type { Log } from "../app/log.js";
@@ -100,6 +101,8 @@ export type PlanView = {
   error: string | null;
   /** Set when the phase ended but MoonVane holds writing the handoff until queued user messages are answered. */
   holdingHandoff?: "queued";
+  /** Set when the phase ended and the next one starts only once the user goes on with the plan. */
+  waits?: true;
   /** Set when a relaunched session's phase finished while MoonVane was closed without writing a handoff. */
   paused?: PausedPlan;
 };
@@ -149,10 +152,6 @@ async function pastHandoff(file: string, cwd: string): Promise<PastHandoff> {
 }
 
 export type AfterPhase = "next" | "you" | "nothing";
-
-/** Whether a phase after the one its session runs is left to do. */
-export const hasPhaseLeft = ({ phases, current }: PlanView): boolean =>
-  phases.some((p) => p.number > current && !p.done);
 
 /** What the plan is called once every phase but `phase`, which just ended, is done; null while another one is left. */
 function finished(view: PlanView, phase: number): string | null {
@@ -479,6 +478,7 @@ type WaitingTurn = {
 
 type PlansSessions = Pick<Sessions, "list" | "claudeSession" | "start" | "archive" | "send"> & {
   stop?(id: string): Promise<void>;
+  pickedIn?: Sessions["pickedIn"];
 };
 
 export type PlansDeps = {
@@ -544,6 +544,8 @@ export class Plans {
   readonly #interrupted = new Set<string>();
   /** Ended phases waiting for their session's current turn to finish before running checks and writing a handoff. */
   readonly #waitingTurn = new Map<string, WaitingTurn>();
+  /** Sessions whose phase ended and whose next one MoonVane is starting. */
+  readonly #advancing = new Set<string>();
   /** Paused plan sessions currently running `continuePaused`, preventing duplicate handoffs on double-click. */
   readonly #continuing = new Set<string>();
   /**
@@ -675,7 +677,7 @@ export class Plans {
       if (taken !== null) {
         throw new Error(`Phase ${next.phase} already runs in the session "${taken}". The handoff is kept.`);
       }
-      return await this.startHandoff(written.file, null, null);
+      return await this.#goOn(written.file, running);
     } finally {
       this.#continuing.delete(id);
       if (wroteHandoff && running.paused) {
@@ -971,6 +973,7 @@ export class Plans {
     if (waiting.holding) this.#pushSession(id);
     if (this.#running.get(id) !== waiting.running || this.#lost(id, waiting.running)) return;
     if (interrupted) {
+      this.#pushSession(id);
       void this.#checkPhase(id).catch((err: unknown) =>
         this.#deps.log.error(`checking phase ${waiting.running.phase} of session ${id}`, err),
       );
@@ -1193,6 +1196,12 @@ export class Plans {
     });
   }
 
+  /** Starts the next phase from the handoff `file`, where the user picks nothing for it: a coordinator's has what they picked there. */
+  #goOn(file: string, { run }: Running): Promise<{ id: string; message: string }> {
+    const { mode, model } = this.#sessions().pickedIn?.(run.cwd) ?? { mode: null, model: null };
+    return this.startHandoff(file, mode, model);
+  }
+
   #isConversationBusy(sessions: PlansSessions, from: string): boolean {
     return sessions
       .list()
@@ -1280,6 +1289,7 @@ export class Plans {
     if (!running || !followed) return null;
     const phases = followed.plan?.phases ?? [];
     const holding = this.#waitingTurn.get(id)?.holding;
+    const isLeft = hasPhaseLeft({ phases, current: running.phase });
     return {
       file: relative(running.run.cwd, running.run.file),
       path: running.run.file,
@@ -1305,8 +1315,15 @@ export class Plans {
         }),
       error: followed.error,
       ...(holding ? { holdingHandoff: holding } : {}),
+      ...(isLeft && this.#waitsForYou(id, running) ? { waits: true as const } : {}),
       ...(running.paused ? { paused: running.paused } : {}),
     };
+  }
+
+  /** Whether the phase session `id` runs ended, no later one runs, and MoonVane starts none by itself. */
+  #waitsForYou(id: string, running: Running): boolean {
+    if (!this.#hasEnded(running) || this.#waitingTurn.has(id) || this.#advancing.has(id)) return false;
+    return ![...this.#running.values()].some((r) => r.run === running.run && r.phase > running.phase);
   }
 
   async #nextPhase(
@@ -2145,13 +2162,18 @@ export class Plans {
       this.#deps.log.error(`checking phase ${running.phase} of session ${id}`, err),
     );
     const done = view !== null && own !== null && finished(view, own.number) !== null;
-    void this.#advanceAfterPhase(id, running, state, { last, done });
+    this.#advancing.add(id);
+    void this.#advanceAfterPhase(id, running, state, { last, done }).finally(() => {
+      this.#advancing.delete(id);
+      this.#pushSession(id);
+    });
   }
 
   /** Handles a deferred phase whose turn failed, died, or timed out: shows checks and surfaces the failure if another phase remains. */
   #failWaitingTurn(id: string, waiting: WaitingTurn, error: string): void {
     const { running, state } = waiting;
     if (this.#running.get(id) !== running || this.#lost(id, running)) return;
+    this.#pushSession(id);
     void this.#checkPhase(id).catch((err: unknown) =>
       this.#deps.log.error(`checking phase ${running.phase} of session ${id}`, err),
     );
@@ -2263,7 +2285,7 @@ export class Plans {
         this.#deps.onPhaseNext({ from, step: "taken", phase: next.phase, session });
         return;
       }
-      const started = await this.startHandoff(file, null, null);
+      const started = await this.#goOn(file, running);
       this.#deps.onPhaseNext(startedPhaseNext(from, started, this.planTitleFor(from), next?.phase));
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);

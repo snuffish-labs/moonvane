@@ -20,6 +20,7 @@ import { clockTime } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { type StoppableViews, useStartAgain, useStopped } from "../session/SessionChat.js";
 import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
+import { usePlans } from "../session/use-plans.js";
 import { stoppedAlone } from "../window/coordinator-rows.js";
 import { nameOf } from "../window/sessions.js";
 import { type Asked, Decided, decidedIn } from "./Decided.js";
@@ -144,6 +145,7 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
     onRaise().catch((err: unknown) => setProblem(`Couldn't raise it for today: ${errorText(err)}`));
   };
   const its = startedBy(sessions, id);
+  const plans = usePlans(its.map((s) => s.info.id));
   const waits = queue.filter((w) => its.some((s) => s.info.id === w.sessionId)).toSorted((a, b) => a.since - b.since);
   // Of a session whose card waits, that is the ask to answer, as in Needs you.
   const questions = its
@@ -172,7 +174,7 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
     onStart: () => void start(oldest.info.id),
     onOpen: () => onOpen(oldest.info.id),
   };
-  const landed = allDone(its, sessions);
+  const landed = allDone(its, sessions, plans);
   const isAllDone = landed !== null;
   const find = useCallback(
     (link: string) => {

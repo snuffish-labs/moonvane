@@ -473,9 +473,11 @@ export function oneRowEach(entries: readonly SessionEntry[]): WorkspaceEntry[] {
 
 export const PLAN_PAUSED = "Plan paused";
 
-/** Whether `plan` waits for you to go on with its next phase, in a session that does nothing else. */
-export const isPaused = (plan: PlanView, status: string): boolean =>
-  plan.paused !== undefined && (/^Idle( · server runs)?$/.test(status) || status === "Done");
+/** Whether a session with this `status` does nothing, and waits for nothing of its own. */
+export const isAtRest = (status: string): boolean => /^Idle( · server runs)?$/.test(status) || status === "Done";
+
+/** Whether `plan` waits for you to go on with its next phase since before MoonVane was quit. */
+const isPaused = (plan: PlanView, status: string): boolean => plan.paused !== undefined && isAtRest(status);
 
 /**
  * The sidebar's rows with a plan's sessions as one (plan HO3a): each plan session named for the plan and saying which

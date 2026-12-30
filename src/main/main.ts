@@ -564,7 +564,7 @@ const plans = new Plans({
   },
   onNeedsChanged: (needs, quiet) => {
     entries.onPlans(needs, quiet);
-    wakes.plansWait(needs);
+    wakes.plansWait(needs, quiet);
   },
   onPhaseDone: (id, done) => win?.webContents.send(PHASE_DONE, id, done),
   onPhaseNext: (step) => win?.webContents.send(PHASE_NEXT, step),

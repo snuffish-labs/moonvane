@@ -1092,10 +1092,7 @@ describe("a coordinator's tools", () => {
     expect(await ask(id, { tool: "list_sessions" })).toMatchObject({
       value: { sessions: [{ phase: "2 of 2, Export button" }] },
     });
-    plans.set(report, {
-      ...{ ...plan, current: 1 },
-      paused: { phase: 1, name: "PDF service", nextPhase: 2, nextName: "Export button" },
-    });
+    plans.set(report, { ...plan, current: 1, waits: true });
     expect(await ask(id, { tool: "list_sessions" })).toMatchObject({
       value: {
         sessions: [{ phase: "1 of 2, PDF service. The next phase waits until the person goes on with it" }],

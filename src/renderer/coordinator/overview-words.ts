@@ -5,13 +5,14 @@ import type { PlanView } from "../../main/plans/plans.js";
 import { summaryOf } from "../../shared/cards.js";
 import { goesOnIn, isCommitted, isCounted, isToPush, worksOf } from "../../shared/landing.js";
 import { atItsLimit, type Limits, type Wait, waitsFor } from "../../shared/limits.js";
+import { hasPhaseLeft } from "../../shared/plan-left.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { whereIn } from "../chat/PlanRings.js";
 import { clockTime } from "../clock.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { dayStart } from "../usage/usage.js";
 import { cannotStart } from "../window/coordinator-rows.js";
-import { ASKED_YOU, counted, isPaused, PLAN_PAUSED } from "../window/sessions.js";
+import { ASKED_YOU, counted, isAtRest, PLAN_PAUSED } from "../window/sessions.js";
 
 /** The most of a session's task, or of what it asks in its chat, its line shows: a first prompt can be pages long. */
 const LINE_MAX = 80;
@@ -38,7 +39,7 @@ export function nowIn(session: SessionSnapshot, sessions: readonly SessionSnapsh
 
 /** `session` as it stands in its `plan`: one whose next phase waits for you to go on needs you, though it is done itself. */
 export const inPlan = (session: SessionSnapshot, plan: PlanView | undefined): SessionSnapshot =>
-  plan && isPaused(plan, session.status) ? { ...session, ring: "waiting", status: PLAN_PAUSED } : session;
+  plan?.waits && isAtRest(session.status) ? { ...session, ring: "waiting", status: PLAN_PAUSED } : session;
 
 export type Group = { title: string; members: SessionSnapshot[] };
 
@@ -118,10 +119,16 @@ function nextOut(its: readonly SessionSnapshot[], left: number): NextOut | null 
 export function allDone(
   its: readonly SessionSnapshot[],
   sessions: readonly SessionSnapshot[],
+  plans: ReadonlyMap<string, PlanView>,
 ): { words: string; next: NextOut | null } | null {
   // The one that goes on with its work has its state, and main has said to both where that is on its way out.
   const now = its.map((s) => nowIn(s, sessions));
   if (its.length === 0 || !now.every(isDone)) return null;
+  const goesOn = ({ info }: SessionSnapshot) => {
+    const plan = plans.get(info.id);
+    return plan !== undefined && hasPhaseLeft(plan);
+  };
+  if (now.some(goesOn)) return null;
   const goes = now.filter(({ info }) => isCounted(info.wayOut));
   const left = goes.filter(({ info }) => isToPush(info)).length;
   return { words: outWords(goes, left), next: nextOut(goes, left) };

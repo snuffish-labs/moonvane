@@ -788,14 +788,14 @@ export class Sessions {
     const led = handoff && ledIn(cwd, this.list());
     if (!led) return this.begin(start, null);
     const { startedBy, startedIn = null, workLink } = led;
-    // What you picked for the coordinator's sessions holds for the next phase too, unless you picked something else for it.
-    const picked = this.entries.get(startedBy)?.info.coordinator;
-    const runsOn = { mode: mode ?? picked?.mode ?? null, model: model ?? picked?.model ?? null };
-    return this.begin(
-      { ...start, ...runsOn, startedIn, ...(workLink && { workLink }), begunAt: Date.now() },
-      null,
-      startedBy,
-    );
+    return this.begin({ ...start, startedIn, ...(workLink && { workLink }), begunAt: Date.now() }, null, startedBy);
+  }
+
+  /** What you picked for the sessions of the coordinator whose work is in `cwd`, for one MoonVane starts there by itself. */
+  pickedIn(cwd: string): { mode: PermissionMode | null; model: string | null } {
+    const led = ledIn(cwd, this.list());
+    const picked = led && this.entries.get(led.startedBy)?.info.coordinator;
+    return { mode: picked?.mode ?? null, model: picked?.model ?? null };
   }
 
   /**

@@ -465,6 +465,8 @@ export class Coordinators {
       brief: texts[i] ?? s.brief,
       ...(s.phases && { phases: inPhases[i] ?? s.phases }),
     }));
+    // The window has no Start then either: with one phase it would be no plan.
+    if (sessions.some((s) => s.phases && s.phases.length < 2)) return false;
     proposal.card = { ...card, sessions, starting: true };
     this.#show(id, proposal);
     void this.#start(id, proposal);
@@ -1285,10 +1287,10 @@ export class Coordinators {
 /** Which phase of `plan` its session runs, and that the next one waits. */
 function phaseOf(plan: PlanView | null): Pick<SessionNow, "phase"> {
   if (!plan) return {};
-  const { phases, current, paused } = plan;
+  const { phases, current, waits } = plan;
   const name = phases.find((p) => p.number === current)?.name;
   const at = [`${current}${phases.length > 0 ? ` of ${phases.length}` : ""}`, name].filter(Boolean).join(", ");
-  return { phase: paused ? `${at}. The next phase waits until the person goes on with it` : at };
+  return { phase: waits ? `${at}. The next phase waits until the person goes on with it` : at };
 }
 
 /** The open pull request Landing knows of for a session. It can miss one, such as before the host's list is read. */

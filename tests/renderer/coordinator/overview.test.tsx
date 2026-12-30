@@ -341,8 +341,7 @@ describe("a session that runs a plan's phase", () => {
   });
 
   it("needs you while its next phase waits for you to go on", () => {
-    const paused = { phase: 1, name: "Map", nextPhase: 2, nextName: "Service" };
-    show([lane("3", { title: "Map" }, done)], {}, 0, 0, null, { "3": plan(1, { paused }) });
+    show([lane("3", { title: "Map" }, done)], {}, 0, 0, null, { "3": plan(1, { waits: true }) });
     expect(titles()[0]).toBe("Needs you · 1");
     expect(line("#4215 Report export")).toBe("Phase 1/3 · Map · Plan paused");
   });

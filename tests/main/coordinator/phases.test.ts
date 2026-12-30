@@ -168,7 +168,7 @@ async function coordinator(atATime?: number, phaseEnd?: "auto" | "ask" | "off") 
   const said = (session: string) => s.forked.get(session)?.posted.find((m) => m.type === "say")?.text ?? "";
   const say = (session: string, msg: HostMsg) => s.forked.get(session)?.emit("message", msg);
   /** A turn in which Claude finishes the phase `session` runs, and says so. */
-  const endPhase = async (session: string) => {
+  const endPhase = async (session: string, ...during: HostMsg[]) => {
     const claude = `11111111-1111-4111-8111-11111111111${session}`;
     mkdirSync(join(root, "projects", "-shop-web"), { recursive: true });
     writeFileSync(join(root, "projects", "-shop-web", `${claude}.jsonl`), "");
@@ -180,6 +180,7 @@ async function coordinator(atATime?: number, phaseEnd?: "auto" | "ask" | "off") 
     const [phase = "", ...rest] = own.split(/(?=\n## )/);
     writeFileSync(view?.path ?? "", [before, phase.replaceAll("- [ ]", "- [x]"), ...rest].join(""));
     expect(await s.plans.calledDone(session)).toEqual({ ok: true, ended: true });
+    for (const msg of during) say(session, msg);
     say(session, { type: "idle" });
   };
   const woken = () => heard().flatMap((m) => (m.type === "say" ? [m.text] : []));
@@ -288,18 +289,26 @@ describe("work a coordinator proposes in phases", () => {
     expect(c.plans.view("2")).toMatchObject({ current: 1 });
   });
 
-  it("has its next phase run in the mode and on the model you picked for the coordinator", async () => {
+  it("has its next phase run in the mode and on the model you picked for the coordinator, or as you start it", async () => {
     const c = await coordinator();
     await c.propose(EXPORT);
     await c.start();
-    const handoff = { file: "/h.md", phase: 1, tokens: 1, from: "claude-1", at: Date.now() };
-    const cwd = folderOf(c.sessions, "2");
-    await c.sessions.start(cwd, null, null, null, null, handoff);
-    await c.sessions.start(cwd, "plan", null, null, "haiku", { ...handoff, at: Date.now() + 1 });
-    expect(c.sessions.open().slice(2)).toMatchObject([
-      { mode: "auto", model: "opus", startedBy: 0 },
-      { mode: "plan", model: "haiku", startedBy: 0 },
-    ]);
+    await c.endPhase("2");
+    await vi.waitFor(() => expect(c.plans.view("3")).toMatchObject({ current: 2 }));
+    expect(c.sessions.open()[2]).toMatchObject({ mode: "auto", model: "opus", startedBy: 0 });
+    // The handoff sheet says Default mode, so that is what it starts in.
+    const { file } = c.sessions.list().at(-1)?.handoff ?? {};
+    c.sessions.archive("3");
+    await c.plans.startHandoff(file, null, null);
+    expect(c.sessions.open().at(-1)).toMatchObject({ mode: null, model: null, startedBy: 0 });
+  });
+
+  it("starts nothing with one phase left on the card", async () => {
+    const c = await coordinator();
+    await c.propose(EXPORT);
+    const [phase] = EXPORT.phases;
+    expect(c.coordinators.startProposal(c.id, c.card().id, ["Do it."], [], [[phase]])).toBe(false);
+    expect(c.sessions.list()).toHaveLength(1);
   });
 
   it("is refused with fewer than two phases, or with one that has steps and no name", async () => {
@@ -372,6 +381,30 @@ describe("what a coordinator hears of its plan", () => {
     await vi.waitFor(() => expect(c.woken()).toHaveLength(1));
     expect(c.woken()[0]).toContain("“PDF service”. The next one waits until the person starts it.");
     expect(c.woken()[0]?.split("\n")).toHaveLength(1);
+    expect(c.plans.view("2")).toMatchObject({ waits: true });
+  });
+
+  it("is woken by what a session asks as its phase ends, also when the next one starts by itself", async () => {
+    const c = await coordinator();
+    await c.propose(EXPORT);
+    await c.start();
+    await c.endPhase("2", { type: "asked", asked: { question: "Archived reports too?", at: Date.now() } });
+    // Its minute begins once what the turn left was read.
+    await vi.waitFor(async () => {
+      await aMinute();
+      expect(c.woken()).toHaveLength(1);
+    });
+    expect(c.woken()[0]).toContain("“Archived reports too?”");
+  });
+
+  it("isn't woken by a plan that waits since before MoonVane opened", async () => {
+    const c = await coordinator(3, "ask");
+    await c.propose(EXPORT);
+    await c.start();
+    const need = { sessionId: "2", plan: "Export", folder: "shop-web", phase: 1, phases: 2, at: 1 };
+    c.wakes.plansWait([{ ...need, state: "stopped", message: "Phase 1 finished before MoonVane closed." }], true);
+    await aMinute();
+    expect(c.woken()).toEqual([]);
   });
 
   it("isn't told that all are done while a phase is left, though Claude said that its work is", async () => {

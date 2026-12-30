@@ -238,10 +238,10 @@ describe("a coordinator's proposal", () => {
       });
     });
 
-    it("can't start once every phase is emptied", () => {
+    it("can't start with one phase left, which would be no plan", () => {
       const { answer } = chat(inPhases());
       press({ key: "e" });
-      for (const n of [1, 2, 3])
+      for (const n of [1, 3])
         fireEvent.change(screen.getByRole("textbox", { name: `Phase ${n}` }), { target: { value: "" } });
       expect(button(/^Start 2 sessions/).disabled).toBe(true);
       press(enter);

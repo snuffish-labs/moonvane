@@ -46,6 +46,8 @@ function usePictures(card: ProposalCard) {
 function Picture(props: {
   image: ProposedImage;
   session: string;
+  /** The work runs in phases, and the later ones don't get it. */
+  inPhases: boolean;
   fixed: boolean;
   kbd: string | undefined;
   button: Ref<HTMLButtonElement>;
@@ -53,11 +55,12 @@ function Picture(props: {
   onBlur: () => void;
   onLeave: () => void;
 }) {
-  const { image, session, fixed, kbd, button, onFocus, onBlur, onLeave } = props;
+  const { image, session, inPhases, fixed, kbd, button, onFocus, onBlur, onLeave } = props;
   return (
     <span className="kd-lines-picture">
       <img src={dataUrl(image)} alt="" />
       Gets image {image.number}
+      {inPhases && " in its first phase"}
       <Button
         ref={button}
         variant="quiet"
@@ -136,7 +139,7 @@ export function ProposedSessions(props: {
                     at === i && (
                       <Picture
                         key={image.number}
-                        {...{ image, fixed, session: s.name, kbd: chipOf(n) }}
+                        {...{ image, fixed, session: s.name, inPhases: s.phases !== undefined, kbd: chipOf(n) }}
                         button={(el) => {
                           buttons.current[n] = el;
                         }}
@@ -263,7 +266,8 @@ function Briefs(props: {
       </label>
       {s.phases && (
         <p className="kd-card-note">
-          Its phases: the name of each, then a step on each line. Empty one to leave it out.
+          Its phases: the name of each, then a step on each line. Empty one to leave it out. At least two have to be
+          left.
         </p>
       )}
       {texts[i]?.map((text, n) => (
@@ -350,7 +354,7 @@ export function Proposal(props: {
   const [editing, setEditing] = useState(false);
   const edit = useRef<HTMLButtonElement>(null);
   const going = card.starting === true || held;
-  const whole = card.sessions.every((s, i) => !s.phases || phases[i]?.length);
+  const whole = card.sessions.every((s, i) => !s.phases || (phases[i]?.length ?? 0) > 1);
   const ready = !going && whole && briefs.every((b) => b.trim() !== "");
   const start = () => {
     if (!ready) return;
