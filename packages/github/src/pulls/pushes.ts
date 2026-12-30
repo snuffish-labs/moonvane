@@ -13,7 +13,7 @@ export type ReadPull = PullCheckout & { me: string };
 
 const TIMELINE = `query ($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-    headRefOid baseRefOid
+    headRefOid baseRefOid author { login }
     timelineItems(first: 100, after: $after, itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT, PULL_REQUEST_REVIEW]) {
       pageInfo { hasNextPage endCursor }
       nodes {
@@ -86,7 +86,11 @@ async function timelineOf(pull: ReadPull, token: string, get: typeof fetch): Pro
     events.push(...nodes(read.timelineItems).filter((e) => e.state !== "PENDING"));
     after = nextOf(read.timelineItems);
     if (after) continue;
-    const yours = events.findLast((e) => e.__typename === "PullRequestReview" && loginOf(e.author) === pull.me);
+    // What you write on a line of your own is a review to GitHub, but you didn't review it.
+    const own = loginOf(read.author) === pull.me;
+    const yours = own
+      ? undefined
+      : events.findLast((e) => e.__typename === "PullRequestReview" && loginOf(e.author) === pull.me);
     return {
       told: events.flatMap(toldBy),
       head: commit(read.headRefOid),

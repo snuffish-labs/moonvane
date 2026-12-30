@@ -234,6 +234,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2639. Always can cover every command that starts the same way](2639-always-can-cover-a-pattern.md) | Accepted | 2026-12-30 |
 | [2619. `main` is checked in the merge queue, not again after the merge](2619-main-is-checked-in-the-merge-queue.md) | Accepted | 2026-12-30 |
 | [2626. CI's jobs take about the same time, and the unit tests run in two](2626-ci-jobs-of-about-the-same-length.md) | Accepted | 2026-12-30 |
+| [2658. A launch ends what a crash left running](2658-a-launch-ends-what-a-crash-left.md) | Accepted | 2026-12-30 |
 
 ## Adding a record
 

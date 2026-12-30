@@ -73,7 +73,7 @@ function startsFromHandoff(data: BridgeData, written: WrittenHandoff) {
   const files = written.outline.readFirst.map((f) => `- ${f}`).join("\n");
   return startsNext(
     data,
-    `Go on from the handoff the last phase wrote: read docs/handoffs/checkout-rewrite/2-to-3.md first. Then read the files it names:\n\n${files}`,
+    `Phase 3 of Checkout rewrite. Go on from the handoff the last phase wrote: read docs/handoffs/checkout-rewrite/2-to-3.md first. Then read the files it names:\n\n${files}`,
     { handoff: { file: written.file, phase: 2, tokens: 2100, from: planPast[1]?.sessionId ?? "", at: Date.now() } },
   );
 }

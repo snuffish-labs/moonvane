@@ -2742,6 +2742,38 @@ describe("Plans", () => {
   });
 
   describe("plan items in Needs you (PL8)", () => {
+    it("lists a phase that MoonVane closed in the middle of, until Claude works in it again (#2598)", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      await h.plans.sync([]);
+      const back = async (cut: Pick<SessionInfo, "cut" | "cutBeside">) => {
+        const { info, claude } = h.live.get("1") as FakeSession;
+        const { cut: _, cutBeside: __, ...before } = info;
+        h.live.set("1", { claude, info: { ...before, ...cut } });
+        const plans = h.makePlans();
+        await plans.load();
+        await plans.sync([{ id: "1", claude: CLAUDE }]);
+        // Its Claude Code is up again, which doesn't go on by itself.
+        plans.onHostReady("1");
+        return plans;
+      };
+      expect((await back({})).needs()).toEqual([]);
+      // Its turn was over, and only a server it had started was cut off.
+      expect((await back({ cut: "crash", cutBeside: true })).needs()).toEqual([]);
+
+      const plans = await back({ cut: "crash" });
+      expect(plans.needs()).toMatchObject([
+        {
+          ...{ sessionId: "1", plan: "Checkout rewrite", state: "stopped", phase: 2 },
+          message: "MoonVane closed while Claude worked on the phase. Open it to go on, or to hand off.",
+        },
+      ]);
+      plans.turnStarted("1");
+      expect(plans.needs()).toEqual([]);
+      await h.cleanup();
+    });
+
     it("surfaces Ask handoffs, turn failures, unexpected exits, relaunch pauses, and failed final tests in Needs you and names sessions after their plan", async () => {
       const updates: { needs: readonly import("../../../src/shared/cards.js").PlanNeed[]; quiet: boolean }[] = [];
       const h = makeHarness({

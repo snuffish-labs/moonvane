@@ -331,6 +331,9 @@ describe("what a coordinator hears of its plan", () => {
   afterEach(() => vi.useRealTimers());
   const aMinute = () => vi.advanceTimersByTimeAsync(WAKE_MS);
 
+  const PHASE_MESSAGE =
+    "Phase 2 of Export. Go on from the handoff the last phase wrote: read docs/handoffs/x.md first.";
+
   it("isn't woken by a phase the next one follows by itself, and hears of both once the plan is done", async () => {
     const c = await coordinator();
     await c.propose(EXPORT);
@@ -339,7 +342,7 @@ describe("what a coordinator hears of its plan", () => {
     await vi.waitFor(() => expect(c.plans.view("3")).toMatchObject({ current: 2 }));
     expect(c.sessions.list().at(-1)).toMatchObject({ startedBy: c.id });
     // The page sends the phase's own message, and Claude takes it up as yours.
-    c.say("3", { type: "sent", text: "Go on from the handoff the last phase wrote: read docs/handoffs/x.md first." });
+    c.say("3", { type: "sent", text: PHASE_MESSAGE });
     await aMinute();
     expect(c.woken()).toEqual([]);
 

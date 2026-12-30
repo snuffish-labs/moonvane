@@ -22,7 +22,7 @@ const reviewed = (by: string, commit: string, state = "COMMENTED") => ({
 
 /** What MoonVane reads of the pull request while GitHub has `head`, its target at `base` and these events. */
 function reading() {
-  const now = { head: "", base: "", events: [] as Event[] };
+  const now = { head: "", base: "", author: "mira", events: [] as Event[] };
   const get = (async () =>
     Response.json({
       data: {
@@ -30,6 +30,7 @@ function reading() {
           pullRequest: {
             headRefOid: now.head,
             baseRefOid: now.base,
+            author: { login: now.author },
             timelineItems: { pageInfo: { hasNextPage: false }, nodes: now.events },
           },
         },
@@ -59,6 +60,18 @@ it("shows what a pull request from a fork changes, without what its target got s
   now.head = push(base, "Pay by card", { "pay.ts": "two\n" });
   now.base = land({ "ship.ts": "two\n" });
   expect((await diff(null)).map((f) => [f.path, f.added, f.removed])).toEqual([["pay.ts", 1, 1]]);
+});
+
+it("says of none of your own pull request's pushes that you reviewed it, though you commented on a line (#2617)", async () => {
+  const { base, push } = origin();
+  const { now, list } = reading();
+  now.base = base;
+  now.head = push(base, "Pay by card", { "pay.ts": "two\n" });
+  now.events = [reviewed("sam-l", now.head)];
+  const marked = async () => (await list()).map((p) => p.reviewed === true);
+  expect(await marked()).toEqual([true]);
+  now.author = "sam-l";
+  expect(await marked()).toEqual([false]);
 });
 
 it("reads a file too large for GitHub to give", async () => {

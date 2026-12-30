@@ -113,6 +113,14 @@ export function pushReadRequest(cwd: string, ask: PushReadAsk): ReadOnlyRequest 
   };
 }
 
+/** Claude's words without the backslashes it sometimes puts before quotes, as in JSON; code keeps its own. */
+const plain = (text: string) =>
+  text
+    .split(/(`[^`]*`)/)
+    .map((part) => (part.startsWith("`") ? part : part.replaceAll('\\"', '"')))
+    .join("")
+    .trim();
+
 /** A push's read from the query's structured result, checked where it enters main: notes only on threads asked. */
 export function pushReadOf(output: unknown, ask: PushReadAsk): PushRead {
   const { summary, threads } = isObject(output) ? output : {};
@@ -128,8 +136,8 @@ export function pushReadOf(output: unknown, ask: PushReadAsk): PushRead {
         typeof n.note === "string" &&
         typeof n.reply === "string",
     )
-    .map(({ thread, answered, note, reply }) => ({ thread, answered, note: note.trim(), reply: reply.trim() }));
-  return { summary: summary.trim(), threads: notes };
+    .map(({ thread, answered, note, reply }) => ({ thread, answered, note: plain(note), reply: plain(reply) }));
+  return { summary: plain(summary), threads: notes };
 }
 
 const ANSWERED = { yes: "answered", partly: "partly answered", no: "not answered" } as const;

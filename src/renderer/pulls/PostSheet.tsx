@@ -64,7 +64,7 @@ function lacks(pull: Reviewed, vote: Vote | null, comments: Listed[], settles: n
   if (vote === "changes" && comments.every((c) => c.thread !== undefined))
     return "GitHub takes Request changes only with a comment on the code. Write one, or pick another verdict.";
   if (vote === "comment" && comments.length + settles === 0)
-    return "There is no comment to send. Pick another verdict.";
+    return `There is no comment to send.${votesOn(pull).length > 1 ? " Pick another verdict." : ""}`;
   return null;
 }
 
@@ -78,16 +78,20 @@ function whereOf(c: Listed): string {
   return line ? `reply in ${line}` : "reply on the pull request";
 }
 
-/** What goes to GitHub: one review with the verdict, then what stands in threads that are there already. */
-function toGitHub(comments: Listed[], settles: number): string {
+/** What goes to GitHub: one review with the verdict, if any, then what stands in threads that are there already. */
+function toGitHub(comments: Listed[], settles: number, vote: Vote | null): string {
   const replies = comments.filter((c) => c.thread !== undefined).length;
   const onLines = comments.length - replies;
   const after = [
     ...(replies > 0 ? [replies === 1 ? "1 reply" : `${replies} replies`] : []),
     ...(settles > 0 ? [settles === 1 ? "1 resolved thread" : `${settles} resolved threads`] : []),
   ].join(" and ");
+  const verdict = vote !== "comment";
+  if (onLines === 0 && !verdict) return after && `${after} ${replies + settles === 1 ? "goes" : "go"} to GitHub.`;
   const review =
-    onLines === 0 ? "Your verdict goes to GitHub" : `${going(onLines)} to GitHub with your verdict, as one review`;
+    onLines === 0
+      ? "Your verdict goes to GitHub"
+      : `${going(onLines)} to GitHub${verdict ? " with your verdict" : ""}, as one review`;
   return `${review}${after && `, then ${after}`}.`;
 }
 
@@ -123,8 +127,11 @@ export type SheetSettle = PostSettle & { where: string };
 /** Where a comment's lines are after a newer push; null when they changed or are gone. */
 type Landing = Newer["landings"][number];
 
-/** The vote a sheet opens with: none, but for what is left after a verdict that is in. */
-const voteFor = (voted: boolean, left: number): Vote | null => (voted && left > 0 ? "comment" : null);
+/** The vote a sheet opens with: none, but for the only one there is, and for what is left after a verdict that is in. */
+function voteFor(pull: Reviewed, voted: boolean, left: number): Vote | null {
+  const [first, ...others] = votesOn(pull);
+  return first && others.length === 0 ? first.vote : voted && left > 0 ? "comment" : null;
+}
 
 /** The push that stopped a Post, where each comment goes on it, and which go in the review's own text. */
 type Told<C> = { push: Newer; to: Map<C, Landing>; quoted: Set<C> };
@@ -142,10 +149,10 @@ export function Moved({ c, to }: { c: Listed; to: Landing }) {
   return to.line === c.line ? whereOf(c) : `${whereOf(c)} → ${linesOf(to)}`;
 }
 
-/** "vote, Approve": the one picked, by its label; null before one is. */
+/** "vote, Approve": the one picked, by its label; null before one is, and for a comment, which is none. */
 function named(pull: Reviewed, vote: Vote | null): string | null {
   const picked = votesOn(pull).find((v) => v.vote === vote);
-  return picked ? `${verdictWord(pull)}, ${picked.label}` : null;
+  return picked && vote !== "comment" ? `${verdictWord(pull)}, ${picked.label}` : null;
 }
 
 /** What was pushed while you reviewed, and what your vote, when one goes too, would mean then. */
@@ -191,10 +198,11 @@ export const whatGoes = (comments: number, threads: number) =>
     .filter(Boolean)
     .join(", ");
 
-/** What the send button does: "Post 2 comments and vote". */
-function sendLabel(comments: number, threads: number, vote: string): string {
+/** What the send button does: "Post 2 comments and vote", or "Post 2 comments" when they go without a verdict. */
+function sendLabel(pull: Reviewed, vote: Vote | null, comments: number, threads: number): string {
   const what = whatGoes(comments, threads);
-  return what ? `Post ${what} and ${vote}` : `Post your ${vote}`;
+  if (vote === "comment") return `Post ${what}`.trim();
+  return what ? `Post ${what} and ${verdictWord(pull)}` : `Post your ${verdictWord(pull)}`;
 }
 
 /**
@@ -278,7 +286,7 @@ export function PostSheet<C extends Listed>(props: {
 }) {
   const { pull, picked, comments, settles, older, unsure, voted, isOutside, post } = props;
   const { onPosted, onJump, onSeeChanges, onRemove, onRemoveSettle, onClose } = props;
-  const [vote, setVote] = useState<Vote | null>(picked ?? voteFor(voted, comments.length + settles.length));
+  const [vote, setVote] = useState<Vote | null>(picked ?? voteFor(pull, voted, comments.length + settles.length));
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState(unsure);
   // After a partial post, only the comments that didn't go out are left to send.
@@ -467,7 +475,7 @@ export function PostSheet<C extends Listed>(props: {
               kbd={modKey(isMac(), "↵")}
               disabled={vote === null || posting || lacking !== null}
             >
-              {posting ? "Posting…" : sendLabel(left.length, leftSettles.length, verdictWord(pull))}
+              {posting ? "Posting…" : sendLabel(pull, vote, left.length, leftSettles.length)}
             </Button>
           </footer>
         </form>
@@ -512,7 +520,7 @@ function ToPost(props: {
   return (
     <>
       <p className="kd-sheet-note">
-        {onGitHub(pull) ? toGitHub(comments, settles) : toAzure(comments, settles)}
+        {onGitHub(pull) ? toGitHub(comments, settles, vote) : toAzure(comments, settles)}
         {older > 0 && ` ${staying(older)}.`}
       </p>
       <span className="kd-sheet-label" id="kd-post-vote">

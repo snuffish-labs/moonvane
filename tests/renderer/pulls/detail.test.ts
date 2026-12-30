@@ -255,6 +255,10 @@ describe("how a pull request stands", () => {
     expect(branchLine(pull(), NOW)).toBe("feature/orders into main, 9 files, +312 −48, opened 2 days ago");
     const young = { created: "2026-12-22T09:30:00Z", stats: { error: "HTTP 500" } };
     expect(branchLine(pull(young), NOW)).toBe("feature/orders into main, opened 2 hours ago");
+    const opened = (seconds: number) =>
+      branchLine(pull({ ...young, created: new Date(NOW - seconds * 1000).toISOString() }), NOW);
+    expect(opened(20)).toBe("feature/orders into main, just opened");
+    expect(opened(5 * 60)).toBe("feature/orders into main, opened 5 minutes ago");
   });
 });
 

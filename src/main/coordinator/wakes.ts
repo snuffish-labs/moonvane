@@ -35,7 +35,7 @@ import { hasPhaseLeft } from "../../shared/plan-left.js";
 import { shortName } from "../../shared/session-name.js";
 import { awaited } from "../../shared/still-runs.js";
 import type { Checked } from "../../shared/test-runs.js";
-import { GOES_ON_FROM } from "../plans/handoffs.js";
+import { isFromHandoff } from "../plans/handoffs.js";
 import type { AfterPhase, PlanView } from "../plans/plans.js";
 import type { FolderLeft, SessionInfo, Sessions, WouldConflict } from "../sessions/sessions.js";
 import { checkedWords, counted, lastAnswerOf, leftWords, timeOf } from "./coordinator.js";
@@ -920,7 +920,7 @@ export class Wakes {
 
   #heardSent(session: SessionInfo, by: string, text: string): void {
     // The person wrote none of it, and that the work goes on in this session is told as that.
-    if (session.handoff && text.startsWith(GOES_ON_FROM)) return;
+    if (session.handoff && isFromHandoff(text)) return;
     this.#note(session, by, "took up your reply", `${GOT_MESSAGE}: ${quote(text)}`);
   }
 
