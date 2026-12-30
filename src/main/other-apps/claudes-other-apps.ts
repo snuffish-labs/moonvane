@@ -38,7 +38,8 @@ function partLine(part: AppPart, on: number): string {
       ? ""
       : ` holds ${JSON.stringify(part.value)}${part.more ? " and more" : ""}`;
   const name = part.name ? ` ${JSON.stringify(part.name)}` : "";
-  return `${"  ".repeat(part.depth)}[${on}] ${roleOf(part.role)}${name}${holds}${part.enabled ? "" : " (disabled)"}`;
+  const untold = part.untold ? " holds something, not told since it can be a password" : "";
+  return `${"  ".repeat(part.depth)}[${on}] ${roleOf(part.role)}${name}${holds}${untold}${part.enabled ? "" : " (disabled)"}`;
 }
 
 function inWords(what: string, { look, title, parts, cut }: AppLook): string {
@@ -80,7 +81,8 @@ interface Opened {
   looks: Map<number, AppLook>;
 }
 
-type Hands = Pick<
+/** What sees and uses the apps on this computer. */
+export type Hands = Pick<
   AppControl,
   "allows" | "askToBeAllowed" | "find" | "start" | "look" | "picture" | "click" | "fill" | "scroll" | "press" | "type"
 >;

@@ -214,3 +214,12 @@ it("shows what a step did that failed halfway", async () => {
   expect(await ask(click("7"))).toHaveProperty("error");
   expect(told.at(-1)?.picture).toBe("data:a-dialog");
 });
+
+it("tells Claude that a field holds something it isn't told", async () => {
+  const { ask, hands } = setUp();
+  hands.look.mockResolvedValue({
+    ...window,
+    parts: [{ role: "text box", name: "Who", untold: true, enabled: true, depth: 0 }],
+  });
+  expect(await ask(open)).toEqual({ text: expect.stringContaining('text box "Who" holds something, not told') });
+});
