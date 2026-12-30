@@ -380,6 +380,20 @@ describe("the outbox", () => {
     expect(q.earlier[0]).toMatchObject({ id: expect.anything(), outcome: "expired" });
   });
 
+  it("sends a held answer once when asked to before its undo window ends, and not one that was taken back", () => {
+    const { q, sent, sending } = held();
+    q.hold("s1", msg("x"));
+    q.hold("s1", msg("y"));
+    q.undo("y");
+    q.sendNow("s1", "x");
+    q.sendNow("s1", "x");
+    q.sendNow("s1", "y");
+    expect(sent).toEqual([["s1", msg("x")]]);
+    expect(sending()).toEqual([]);
+    vi.advanceTimersByTime(OUTBOX_MS);
+    expect(sent).toHaveLength(1);
+  });
+
   it("sends at once, with no undo, when the undo window is off", () => {
     const { q, sent, sending } = held(0);
     expect(q.hold("s1", msg("x"))).toBe(0);

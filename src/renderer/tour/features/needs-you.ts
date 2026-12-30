@@ -94,7 +94,7 @@ export const NEEDS_YOU: FeatureGroup = {
           {
             says: "⌘↵ sends it, and the next card opens.",
             does: [{ press: "⌘↵" }],
-            shows: "Sending · Retry failed webhooks",
+            shows: "Held · Retry failed webhooks",
           },
         ],
       },
@@ -110,9 +110,8 @@ export const NEEDS_YOU: FeatureGroup = {
     {
       id: "undo-an-answer",
       name: "Undo an answer",
-      does: "An answer from Needs you waits 8 seconds before it is sent. {queue.undo} takes it back.",
-      wayIn:
-        "Undo on the answered card, there and in its session's chat. Settings › Needs you & alerts sets how long it waits.",
+      does: "An answer from Needs you is sent at your next press, or after 8 seconds. {queue.undo} as that press takes it back.",
+      wayIn: "Undo on the answered card. Settings › Needs you & alerts sets how long it waits when you press nothing.",
       keys: "{queue.undo}",
       shortcuts: ["Needs you: Undo the last answer while it waits to send"],
       settings: ["undoWindow"],
@@ -126,9 +125,9 @@ export const NEEDS_YOU: FeatureGroup = {
           },
           { says: "2 picks an answer. Nothing is sent yet.", does: [{ press: "2" }], shows: { picked: "One day" } },
           {
-            says: "The answer waits at the top of the list, with Undo. Press {queue.undo}, or let it go.",
+            says: "The answer waits at the top of the list, with Undo. {queue.undo} takes it back, and any other press sends it.",
             does: [{ press: "⌘↵" }],
-            shows: "Sending · Retry failed webhooks",
+            shows: "Held · Retry failed webhooks",
           },
         ],
       },
@@ -330,7 +329,7 @@ export const NEEDS_YOU: FeatureGroup = {
           {
             says: "⌘↵ starts them, after the time you have to undo.",
             does: [{ press: "Esc ⌘↵" }],
-            shows: "Sending · Coordinator",
+            shows: "Held · Coordinator",
           },
         ],
       },
@@ -376,7 +375,7 @@ export const NEEDS_YOU: FeatureGroup = {
           {
             says: "Compact & continue lets it compact and go on here. Write handoff stops the turn and writes what the next phase needs.",
             does: [{ click: "Compact & continue" }],
-            shows: "Sending · Refund emails",
+            shows: "Held · Refund emails",
           },
         ],
       },

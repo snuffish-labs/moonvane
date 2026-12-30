@@ -7,6 +7,7 @@ export function coverage(thresholds: { lines: number; statements: number; functi
     // The example's made-up data and its page, which only run in a browser: the visual and smoke tests play them.
     exclude: ["src/renderer/example/**"],
     reporter: ["text-summary"],
-    thresholds,
+    // One part of a suite (`--shard`) reaches only some of the code. The parts' reports together are held to the floors.
+    thresholds: process.argv.some((arg) => arg.startsWith("--shard")) ? {} : thresholds,
   };
 }

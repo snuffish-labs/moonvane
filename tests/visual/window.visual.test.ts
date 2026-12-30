@@ -302,7 +302,8 @@ afterAll(async () => {
   await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
 });
 
-describe.each([
+// Side by side, each on a page of its own: one at a time they take a sixth of this file, the longest there is.
+describe.concurrent.each([
   ["mocha", "dark"],
   ["latte", "light"],
 ] as const)("the main window in %s", (mode, colorScheme) => {
