@@ -5,3 +5,4 @@ core-deps
 /app-control
 .claude/worktrees
 coverage
+.vitest

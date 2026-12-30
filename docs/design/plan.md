@@ -2642,9 +2642,9 @@ step's issue has its number before, its target and the command that checks it. T
 
 - **FM1.** An answer from Needs you goes at your next press ([#2565](https://github.com/snuffish-labs/moonvane/issues/2565)).
 
-- **FM2.** A long conversation stays fast ([#2566](https://github.com/snuffish-labs/moonvane/issues/2566)).
+- ✓ **FM2.** A long conversation stays fast ([#2566](https://github.com/snuffish-labs/moonvane/issues/2566)).
 
-- **FM3.** A view's first open doesn't wait 300 ms ([#2567](https://github.com/snuffish-labs/moonvane/issues/2567)).
+- ✓ **FM3.** A view's first open doesn't wait 300 ms ([#2567](https://github.com/snuffish-labs/moonvane/issues/2567)).
 
 - **FM4.** Allow a command in the session you look at with a key ([#2568](https://github.com/snuffish-labs/moonvane/issues/2568)).
 
@@ -2652,13 +2652,13 @@ step's issue has its number before, its target and the command that checks it. T
 
 - **FM6.** Write while Claude Code starts ([#2582](https://github.com/snuffish-labs/moonvane/issues/2582)).
 
-- **FM7.** The same work takes no more turns through MoonVane ([#2583](https://github.com/snuffish-labs/moonvane/issues/2583)).
+- ✓ **FM7.** The same work takes no more turns through MoonVane ([#2583](https://github.com/snuffish-labs/moonvane/issues/2583)).
 
 - ✓ **FM8.** A run with the real Claude Code that can be repeated ([#2584](https://github.com/snuffish-labs/moonvane/issues/2584)).
 
 - **FM9.** Count what MoonVane's own asks cost ([#2585](https://github.com/snuffish-labs/moonvane/issues/2585)).
 
-- **FM10.** No second Claude Code at launch ([#2586](https://github.com/snuffish-labs/moonvane/issues/2586)).
+- ✓ **FM10.** No second Claude Code at launch ([#2586](https://github.com/snuffish-labs/moonvane/issues/2586)).
 
 - **FM11.** The two surface cases that fail the eval ([#2587](https://github.com/snuffish-labs/moonvane/issues/2587)).
 

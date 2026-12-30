@@ -10,7 +10,7 @@ import { RuleDrafts } from "../coordinator/rule-drafts.js";
 import { errorText } from "../error-text.js";
 import type { LiveSurfaceEntry } from "../palette/items.js";
 import { ASKED_YOU, rowStatus, type SessionStatus } from "../window/sessions.js";
-import { bashCommand, createSession, type SessionClient } from "./session-client.js";
+import { asksTrust, bashCommand, createSession, type SessionClient } from "./session-client.js";
 import type { McpAsk, McpState, SessionSettings, SettingMsg } from "./types.js";
 
 type Session = SessionClient;
@@ -131,6 +131,8 @@ export class SessionViews {
   /** What coordinators' sessions are held to; null until main says. */
   limits: Limits | null = null;
   private snapshot: readonly SessionSnapshot[] = [];
+  /** Whether main has said which sessions there are; until then the window shows home for a moment. */
+  listed = false;
   /** First messages for started sessions this list doesn't show running yet (`sendFirst`). */
   private firsts: (First & { id: string; sent: () => void; failed: (err: Error) => void })[] = [];
   /** Sessions that left the list. Main never reuses an id, so a first message for one of them can only fail. */
@@ -138,6 +140,7 @@ export class SessionViews {
 
   /** Follows main's list of sessions. */
   sync(list: readonly SessionInfo[]): void {
+    this.listed = true;
     const ids = new Set(list.map((info) => info.id));
     for (const [id, view] of this.views) {
       if (ids.has(id)) continue;
@@ -256,7 +259,8 @@ export class SessionViews {
 
   /** Sends `text` to session `id` as `sendChat` does, or as its first message once it runs when it is starting. */
   async sendWhenRunning(id: string, text: string): Promise<void> {
-    if (this.views.get(id)?.snap.info.state === "running") this.sendChat(id, text);
+    const view = this.views.get(id);
+    if (view?.snap.info.state === "running" && view.session.settled) this.sendChat(id, text);
     else await this.sendFirst(id, text);
   }
 
@@ -272,22 +276,39 @@ export class SessionViews {
     if (first) await this.sendFirst(id, first.text, first.images);
   }
 
-  private sendFirsts(): void {
+  /** Whether any went, or failed. */
+  private sendFirsts(): boolean {
+    const goes = this.firsts.filter((first) => this.archived.has(first.id) || this.takes(first));
+    if (goes.length === 0) return false;
+    // Before any is sent: what a session says as it gets one comes back here.
+    this.firsts = this.firsts.filter((first) => !goes.includes(first));
     // The session says its turn runs only later, so a second message is told to wait for it.
     const begun = new Set<string>();
-    this.firsts = this.firsts.filter((first) => {
+    for (const first of goes) {
       const view = this.views.get(first.id);
       if (this.archived.has(first.id)) first.failed(new Error("The session was archived"));
-      else if (view?.snap.info.state === "stopped") first.failed(new Error("The session isn't running"));
-      else if (view?.snap.info.state === "running") {
+      else if (view?.snap.info.state !== "running") first.failed(new Error("The session isn't running"));
+      else {
         // One that ran already, as a repository's coordinator, may be in the middle of an answer.
-        const busy = view.session.getSnapshot().state.busy;
-        sendFirstTo(view.session, first, busy || begun.has(first.id));
+        const { state } = view.session.getSnapshot();
+        sendFirstTo(view.session, first, state.busy || asksTrust(state) || begun.has(first.id));
         begun.add(first.id);
         first.sent();
-      } else return true;
-      return false;
-    });
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Whether the session of `first` can have it now, or never will. It waits here until the session has read its folder's
+   * settings, or among the messages that wait while it asks you to trust them: the session would only hold it, and a quit
+   * lose it. A `!` line is no message, so it waits here for your answer too.
+   */
+  private takes(first: First & { id: string }): boolean {
+    const view = this.views.get(first.id);
+    if (view?.snap.info.state !== "running") return view?.snap.info.state === "stopped";
+    const command = first.images.length === 0 && bashCommand(first.text) !== null;
+    return view.session.settled || (!command && asksTrust(view.session.getSnapshot().state));
   }
 
   /**
@@ -410,8 +431,9 @@ export class SessionViews {
     this.views.set(info.id, view);
     // The session's state changes with every streamed chunk; the sidebar redraws only when what it shows changes.
     view.unsubscribe = session.subscribe(() => {
+      const sends = this.sendFirsts();
       const snap = this.snapOf(view, view.snap.info);
-      if (same(snap, view.snap)) return;
+      if (same(snap, view.snap) && !sends) return;
       view.snap = snap;
       this.emit();
     });

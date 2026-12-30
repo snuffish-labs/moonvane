@@ -94,6 +94,13 @@ jobs:
       # Typecheck, build and tests need Electron's types, not its binary.
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
+      # When a pull request ahead of it changes, the merge queue starts a new run and deletes the old one's branch, but the
+      # old run stays in line for machines. Its jobs stop here, so they don't test what can't merge. Only git's 2 says
+      # that the branch is gone; a network error doesn't stop a job.
+      - &still-queued
+        name: Stop if the merge queue started over
+        if: github.event_name == 'merge_group'
+        run: git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF" || [ $? != 2 ]
       - *checkout
       - *checkout-again
       - uses: actions/setup-node@v7
@@ -109,8 +116,7 @@ jobs:
         # An explicit bash adds pipefail, so the script's exit code fails the step through tee.
         shell: bash
         run: node --experimental-strip-types --no-warnings scripts/bundle-budget.ts | tee -a "$GITHUB_STEP_SUMMARY"
-      # Each suite runs with coverage and fails under its floors in its vitest config (decision 0036).
-      - run: npm test -- --coverage
+      # Each package's suite runs with coverage and fails under its floors in its vitest config (decision 0036).
       - name: DSL typecheck and tests
         run: npm run typecheck -w @moonvane/dsl && npm test -w @moonvane/dsl -- --coverage
       - name: Core typecheck, tests and build
@@ -162,10 +168,69 @@ jobs:
           path: dist/perf
           if-no-files-found: ignore
 
+  # MoonVane's own tests, more than half of what the job above did, in two halves. Each keeps what it covered.
+  unit:
+    name: Unit tests ${{ matrix.shard }}/2
+    needs: scope
+    if: ${{ !cancelled() && (github.event_name == 'merge_group' || needs.scope.outputs.build == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # As for the visual checks: one run shows every test that broke.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - *still-queued
+      - *checkout
+      - *checkout-again
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Some tests read the workspace packages' builds.
+      - run: npm run build
+      - run: npm test -- --coverage --reporter=default --reporter=blob --shard=${{ matrix.shard }}/2
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unit-${{ matrix.shard }}
+          path: .vitest/blob
+          include-hidden-files: true
+          retention-days: 1
+
+  # What the two halves covered together, against the floors in vitest.config.ts (decision 0036).
+  coverage:
+    name: Coverage
+    needs: unit
+    if: ${{ !cancelled() && needs.unit.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - *still-queued
+      - *checkout
+      - *checkout-again
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: unit-*
+          path: .vitest/blob
+          merge-multiple: true
+      - run: npm test -- --merge-reports --coverage
+
   # Screenshots of the component gallery, each Settings section and the main window's views in Mocha and Latte, and axe
-  # over them: serious or critical issues fail. They take more than 10 minutes on one machine, so four share the files.
+  # over them: serious or critical issues fail. They take about 20 minutes on one machine, so five share the files
+  # (tests/visual/deal.ts).
   visual:
-    name: Visual ${{ matrix.shard }}/4
+    name: Visual ${{ matrix.shard }}/5
     needs: scope
     if: ${{ !cancelled() && (github.event_name == 'merge_group' || needs.scope.outputs.build == 'true') }}
     runs-on: ubuntu-latest
@@ -174,10 +239,11 @@ jobs:
       # A failure in one leaves the others running, so one run shows every view that broke.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
+      - *still-queued
       - *checkout
       - *checkout-again
       - uses: actions/setup-node@v7
@@ -189,7 +255,7 @@ jobs:
       - run: npm run build
       - run: npm run gallery
       - name: Visual and accessibility checks
-        run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual -- --shard=${{ matrix.shard }}/4
+        run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual -- --shard=${{ matrix.shard }}/5
       # Whoever reviews the pull request looks at them. Nobody reviews a merge queue run, so it keeps only a failed one's.
       - name: Upload the screenshots
         if: ${{ failure() || (always() && github.event_name == 'pull_request') }}
@@ -199,7 +265,7 @@ jobs:
           path: dist/screenshots
           if-no-files-found: ignore
 
-  # The four jobs' pictures in one `screenshots` artifact, for whoever reviews the pull request. Not a check.
+  # The five jobs' pictures in one `screenshots` artifact, for whoever reviews the pull request. Not a check.
   screenshots:
     name: Gather the screenshots
     needs: visual
@@ -217,7 +283,7 @@ jobs:
   # and it fails when any job failed or was cancelled, or was skipped although the change needed it. A merge queue run
   # skips only `scope`.
   check:
-    needs: [scope, docs, kladler, visual]
+    needs: [scope, docs, kladler, unit, coverage, visual]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
