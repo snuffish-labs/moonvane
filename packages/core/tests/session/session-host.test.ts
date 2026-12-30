@@ -261,7 +261,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 
 /**
  * A Claude Code CLI that does what the message says: "auto" or "manual" is a compact of that kind and "compacted" its
- * end, each through the session's hooks, and "phase_done", "work_done", "report {…}" or "read_notes {…}" calls that tool. "run …" is that command, before it runs, and "open Calculator" the call for that. What it was told back lands in
+ * end, each through the session's hooks, and "phase_done", "work_done", "report {…}" or "read_notes {…}" calls that tool. "run …" is that command, before it runs, "open Calculator" the call for that, and "list" lists the tools of the server that has work_done. What it was told back lands in
  * the file `told`, a line each, and then the turn ends. Each user message lands in the file `got`.
  */
 const OBEDIENT_CLI = `import { appendFileSync } from "node:fs";
@@ -280,6 +280,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     done();
   } else if (m.type === "control_request") {
     if (m.request.subtype === "initialize") hooks = m.request.hooks;
+    if (m.request.subtype === "interrupt") appendFileSync("told", '"interrupt"\\n');
     const response = { commands: [], models: [], account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" } };
     say({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
   } else if (m.type === "user") {
@@ -288,7 +289,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     appendFileSync("got", JSON.stringify(text) + "\\n");
     if (m.shouldQuery === false) return;
     const [, name, input] = /^(phase_done|work_done|report|read_notes) ?(.*)$/.exec(text) ?? [];
-    if (text === "find Calculator") ask({ subtype: "mcp_message", server_name: "moonvane-other-apps", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "find_other_app", arguments: { what: "Calculator" } } } });
+    if (text === "list") ask({ subtype: "mcp_message", server_name: "kladler-phase", message: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} } });
+    else if (text === "find Calculator") ask({ subtype: "mcp_message", server_name: "moonvane-other-apps", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "find_other_app", arguments: { what: "Calculator" } } } });
     else if (name) ask({ subtype: "mcp_message", server_name: "kladler-phase", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: JSON.parse(input || "{}") } } });
     else if (text.startsWith("run ")) hook("PreToolUse", { tool_name: "Bash", tool_input: { command: text.slice(4) }, tool_use_id: "t1" });
     else if (text === "open Calculator") hook("PreToolUse", { tool_name: "mcp__moonvane-other-apps__open_other_app", tool_input: { id: "com.apple.calculator", name: "Calculator" }, tool_use_id: "t2" }, -1);
@@ -421,6 +423,9 @@ describe("a plan session's automatic compact", () => {
       id: secondCard,
       outcome: { answer: { compact: false } },
     });
+    // Before the hook's answer, on which Claude Code would work on.
+    expect(readFileSync(join(s.project, "told"), "utf8").trim().split("\n").at(-2)).toBe('"interrupt"');
+    expect(s.posted.filter((m) => m.type === "interrupted")).toHaveLength(1);
     await s.stop();
   }, 20_000);
 
@@ -514,6 +519,16 @@ describe("Claude's phase_done tool", () => {
 });
 
 describe("Claude's work_done tool", () => {
+  it("is in Claude's view from the start, so that calling it takes no search first", async () => {
+    const s = sessionOn(OBEDIENT_CLI, {}, ["--started-by-coordinator"]);
+    const { mcp_response } = (await s.turn("list")) as {
+      mcp_response: { result: { tools: { name: string; _meta?: Record<string, unknown> }[] } };
+    };
+    const loaded = mcp_response.result.tools.map((t) => [t.name, t._meta?.["anthropic/alwaysLoad"]]);
+    expect(loaded).toEqual(["phase_done", "work_done", "report", "read_notes"].map((name) => [name, true]));
+    await s.stop();
+  }, 20_000);
+
   it("tells main the session's work is finished, before the turn ends", async () => {
     const s = sessionOn(OBEDIENT_CLI);
     expect(JSON.stringify(await s.turn("work_done"))).toContain("Noted by MoonVane.");

@@ -30,6 +30,7 @@ import {
 import { clockAt, decidedInTurn, queuedSessions, windowFull } from "../../src/renderer/example/coordinator-data.js";
 import { file, line } from "../../src/renderer/example/diff-lines.js";
 import { pullList } from "../../src/renderer/example/pull-list-data.js";
+import { SLASH_COMMANDS } from "../../src/renderer/example/slash-commands.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
 import type { PastAsk, Waiting } from "../../src/shared/cards.js";
 import type { PastDecision, PastSession } from "../../src/shared/ipc.js";
@@ -2760,6 +2761,46 @@ async function stopInViewAfterLongAnswer(page: Page): Promise<boolean> {
 async function openOlder(page: Page) {
   for (const older of await page.locator(".kd-fold").all()) await older.click();
 }
+
+it("allows with ⌘↵ while the message box's / menu is open", async () => {
+  const card: Card = {
+    id: "c",
+    kind: "approval",
+    tool: "Bash",
+    detail: "npm run build",
+    rule: "Bash(npm run build:*)",
+  };
+  const page = await browser.newPage({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
+  await page.addInitScript(
+    installBridge,
+    withEntries({
+      past: [],
+      sessions: [{ id: "1", title: "Cart total rounding", cwd: "/Users/me/app", state: "running", startedAt: now }],
+      waiting: [{ sessionId: "1", since: now, card }],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [{ ...cartHello(now, true), cards: [card], commands: SLASH_COMMANDS }] },
+    }),
+  );
+  await page.goto(url);
+  await windowReady(page);
+  await page.keyboard.press("Meta+1");
+  const allow = page.getByRole("button", { name: /^Allow/ });
+  await allow.waitFor();
+  const box = page.getByRole("textbox", { name: "Message Claude" });
+  await box.fill("/");
+  await page.getByRole("option", { selected: true }).waitFor();
+  // A card stands half a second before it takes the key.
+  await page.waitForTimeout(600);
+  await box.press("Meta+Enter");
+  const answers = () =>
+    page.evaluate(() =>
+      (window as unknown as { heard: [string, { type: string }][] }).heard.filter(([, msg]) => msg.type === "answer"),
+    );
+  await expect.poll(answers).toEqual([["1", { type: "answer", id: "c", answer: { decision: "allow" } }]]);
+  expect(await box.inputValue()).toBe("/");
+  await page.close();
+});
 
 describe("Settings over what you were doing", () => {
   const session = { cwd: "/Users/me/app", state: "running", startedAt: now } as const;

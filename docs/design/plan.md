@@ -1648,8 +1648,8 @@ the design of CT1, CT2, CT3, CT5, CT7 and CT15 on 2026-12-26.
 - ✓ **CT16.** The coordinator has a session find out what it doesn't know, instead of asking you
   ([#2145](https://github.com/snuffish-labs/moonvane/issues/2145)).
 
-- **CT17.** A session's question stands over its message box with the answers, boards `CO-session-asks` and
-  `CO-session-asked`. Left: only one the work is stuck on counts and alerts
+- ✓ **CT17.** A session's question stands over its message box with the answers, and one the work is stuck on counts and
+  alerts, boards `CO-session-asks`, `CO-session-asked` and `CO-needs-stuck`
   ([#2558](https://github.com/snuffish-labs/moonvane/issues/2558)).
 
 ## WL · The workspaces list
@@ -2557,7 +2557,7 @@ guards it: you allow each app, and one key stops Claude. The tracking issue is [
 
 - ✓ **CU4.** Claude's tools for an app ([#2400](https://github.com/snuffish-labs/moonvane/issues/2400)).
 
-- **CU5.** The same on Linux ([#2401](https://github.com/snuffish-labs/moonvane/issues/2401)).
+- ✓ **CU5.** The same on Linux ([#2401](https://github.com/snuffish-labs/moonvane/issues/2401)).
 
 - ✓ **CU6.** The guide, its pictures and the Tour ([#2402](https://github.com/snuffish-labs/moonvane/issues/2402)).
 
@@ -2638,27 +2638,27 @@ side by side and never blended into one number, and a step is worth building onl
 step's issue has its number before, its target and the command that checks it. The tracking issue is
 [#2557](https://github.com/snuffish-labs/moonvane/issues/2557).
 
-- **FM0.** Time the things you do most, and count their presses ([#2564](https://github.com/snuffish-labs/moonvane/issues/2564)).
+- ✓ **FM0.** Time the things you do most, and count their presses ([#2564](https://github.com/snuffish-labs/moonvane/issues/2564)).
 
-- **FM1.** An answer from Needs you goes at your next press ([#2565](https://github.com/snuffish-labs/moonvane/issues/2565)).
+- ✓ **FM1.** An answer from Needs you goes at your next press ([#2565](https://github.com/snuffish-labs/moonvane/issues/2565)).
 
-- **FM2.** A long conversation stays fast ([#2566](https://github.com/snuffish-labs/moonvane/issues/2566)).
+- ✓ **FM2.** A long conversation stays fast ([#2566](https://github.com/snuffish-labs/moonvane/issues/2566)).
 
-- **FM3.** A view's first open doesn't wait 300 ms ([#2567](https://github.com/snuffish-labs/moonvane/issues/2567)).
+- ✓ **FM3.** A view's first open doesn't wait 300 ms ([#2567](https://github.com/snuffish-labs/moonvane/issues/2567)).
 
-- **FM4.** Allow a command in the session you look at with a key ([#2568](https://github.com/snuffish-labs/moonvane/issues/2568)).
+- ✓ **FM4.** Allow a command in the session you look at with a key ([#2568](https://github.com/snuffish-labs/moonvane/issues/2568)).
 
 - **FM5.** The session you just started has the focus in its message box ([#2569](https://github.com/snuffish-labs/moonvane/issues/2569)).
 
 - ✓ **FM6.** Write while Claude Code starts ([#2582](https://github.com/snuffish-labs/moonvane/issues/2582)).
 
-- **FM7.** The same work takes no more turns through MoonVane ([#2583](https://github.com/snuffish-labs/moonvane/issues/2583)).
+- ✓ **FM7.** The same work takes no more turns through MoonVane ([#2583](https://github.com/snuffish-labs/moonvane/issues/2583)).
 
 - ✓ **FM8.** A run with the real Claude Code that can be repeated ([#2584](https://github.com/snuffish-labs/moonvane/issues/2584)).
 
 - **FM9.** Count what MoonVane's own asks cost ([#2585](https://github.com/snuffish-labs/moonvane/issues/2585)).
 
-- **FM10.** No second Claude Code at launch ([#2586](https://github.com/snuffish-labs/moonvane/issues/2586)).
+- ✓ **FM10.** No second Claude Code at launch ([#2586](https://github.com/snuffish-labs/moonvane/issues/2586)).
 
 - **FM11.** The two surface cases that fail the eval ([#2587](https://github.com/snuffish-labs/moonvane/issues/2587)).
 

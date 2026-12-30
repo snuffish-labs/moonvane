@@ -295,6 +295,31 @@ describe("ChatColumn", () => {
     expect(screen.queryByText("Waiting for you")).toBeNull();
   });
 
+  it("allows with ⌘/Ctrl+Enter from the message box, which adds a line with it while you deny and once Needs you holds the answer", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const bash = { ...approval, tool: "Bash" };
+    const { answer, setDraft } = column({ cards: [bash] });
+    vi.setSystemTime(Date.now() + 1000);
+    fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
+    expect(answer).toHaveBeenCalledExactlyOnceWith(bash.id, { decision: "allow" });
+    expect(setDraft).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Deny…" }));
+    fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
+    expect(answer).toHaveBeenCalledOnce();
+    expect(setDraft).toHaveBeenCalledOnce();
+    cleanup();
+    const watchWaits: WatchWaits = (fn) => {
+      fn(new Map(), held(bash.id));
+      return () => {};
+    };
+    const later = column({ cards: [bash], watchWaits });
+    vi.setSystemTime(Date.now() + 1000);
+    fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
+    expect(later.answer).not.toHaveBeenCalled();
+    expect(later.setDraft).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+
   it("keeps the whole message box under a proposal, where you say what you want instead", () => {
     const line = () => box().closest("[data-line]");
     column({ cards: [approval], draft: "" });

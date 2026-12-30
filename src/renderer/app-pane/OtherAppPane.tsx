@@ -11,6 +11,7 @@ import { bridge } from "../bridge.js";
 import { errorText } from "../error-text.js";
 import { isMac, stopKey } from "../keys.js";
 import { AppWords } from "./AppWords.js";
+import { LivePicture } from "./LivePicture.js";
 import "./app-pane.css";
 
 const share = (part: number) => `${part * 100}%`;
@@ -23,6 +24,24 @@ function footOf({ act, using, app }: OtherAppShown): string {
   return using ? `uses ${app.name}` : `no longer uses ${app.name}`;
 }
 
+/** The app's window, by the best there is: a live picture, its words, or a picture of when it was last seen. */
+function Seen({ shown: { app, picture, read, live, at, on } }: { shown: OtherAppShown }) {
+  if (live)
+    return (
+      <div className="kd-app-seen">
+        <LivePicture src={live} alt={`The window of ${app.name}`} />
+      </div>
+    );
+  if (read) return <AppWords read={read} on={on ?? null} />;
+  if (picture === null) return <p className="kd-app-note">Nothing seen of its window yet</p>;
+  return (
+    <div className="kd-app-seen">
+      <img src={picture} alt={`The window of ${app.name}`} />
+      {at && <span className="kd-app-at" style={placed(at)} />}
+    </div>
+  );
+}
+
 export function OtherAppPane(props: {
   session: string;
   shown: OtherAppShown;
@@ -31,13 +50,23 @@ export function OtherAppPane(props: {
   mac?: boolean;
 }) {
   const { session, shown, head, mac = isMac() } = props;
-  const { app, picture, read, at, on, using } = shown;
+  const { app, read, live, using } = shown;
   const [error, setError] = useState<string | null>(null);
+  /** The desktop asks which window. */
+  const [asking, setAsking] = useState(false);
   const ask = (what: "stop" | "close") => () => {
     setError(null);
     bridge()
       .otherApp[what](session)
       .catch((err: unknown) => setError(errorText(err)));
+  };
+  const share = () => {
+    setAsking(true);
+    setError(null);
+    bridge()
+      .otherApp.share(session)
+      .catch((err: unknown) => setError(errorText(err)))
+      .finally(() => setAsking(false));
   };
   return (
     <section className="kd-app" aria-label={app.name}>
@@ -61,17 +90,24 @@ export function OtherAppPane(props: {
           {error}
         </p>
       )}
+      {live !== undefined && (
+        <div className="kd-app-bar kd-app-share">
+          <span className="kd-app-note">
+            {live === null ? (
+              "You see what Claude reads"
+            ) : (
+              <>
+                You share the window <b>{read?.title || app.name}</b>
+              </>
+            )}
+          </span>
+          <Button variant="secondary" disabled={asking} onClick={share}>
+            {live === null ? "Share its picture" : "Pick another window"}
+          </Button>
+        </div>
+      )}
       <div className="kd-app-page kd-app-window">
-        {read ? (
-          <AppWords read={read} on={on ?? null} />
-        ) : picture === null ? (
-          <p className="kd-app-note">Nothing seen of its window yet</p>
-        ) : (
-          <div className="kd-app-seen">
-            <img src={picture} alt={`The window of ${app.name}`} />
-            {at && <span className="kd-app-at" style={placed(at)} />}
-          </div>
-        )}
+        <Seen shown={shown} />
       </div>
       <div className="kd-app-foot">
         <StatusRing state={using ? "working" : "idle"} size={14} />

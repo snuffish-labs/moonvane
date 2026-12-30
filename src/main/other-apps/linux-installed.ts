@@ -15,6 +15,8 @@ export interface Installed {
   name: string;
   /** The entry's file, or the program's path. */
   path: string;
+  /** Its entry as the desktop calls it, such as `org.gnome.Calculator.desktop`; null for a program by itself. */
+  entry: string | null;
   /** What it runs, with links followed. */
   program: string;
   /** Whether it goes by its entry's id, so what the desktop started as that is it too. */
@@ -110,7 +112,7 @@ export class InstalledApps {
     const its = await this.programOf(first, isSystems);
     if (!its) return null;
     const entry = file.slice(0, -".desktop".length).replaceAll(sep, "-");
-    const base = { name, path, program: its.program };
+    const base = { name, path, entry: `${entry}.desktop`, program: its.program };
     const cwd = fields.get("Path") || this.home;
     const start = (command: string[]) => (fields.get("Terminal") === "true" ? null : { command, cwd });
     if (isSystems) return { ...base, id: entry, byEntry: true, start: start([its.found, ...args]) };
@@ -152,8 +154,9 @@ export class InstalledApps {
       const program = (await this.programOf(what))?.program;
       if (!program) return [];
       const its = all.filter((app) => app.program === program && !RUNS_ANOTHER.test(basename(program)));
-      const alone = { id: program, name: basename(program), path: program, program, byEntry: false, start: null };
-      return its.length > 0 ? its : [alone];
+      const alone = { id: program, name: basename(program), path: program, entry: null, program };
+      const byItself = { ...alone, byEntry: false, start: null };
+      return its.length > 0 ? its : [byItself];
     }
     const asked = what.toLowerCase().replace(/\.desktop$/, "");
     const byId = all.filter(({ id }) => id.toLowerCase() === asked);

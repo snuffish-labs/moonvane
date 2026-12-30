@@ -86,7 +86,7 @@ Type in the message box under the chat (⌘L puts you in it) and press **Send** 
   that closes the question, with all its parts, and Claude goes by what you wrote. A `/` command leaves the question
   open and goes in when Claude finishes.
 - The same goes for an approval and for a surface that waits for you. **Send instead** denies the command or closes the
-  surface without an answer, whatever you write: to let a command run, press **Allow**.
+  surface without an answer, whatever you write: to let a command run, press **Allow** (⌘↵, also while you write).
 
 ## Quote part of the conversation
 
@@ -215,6 +215,9 @@ settings change. New words in a skill don't ask again
 ([decision 2501](../decisions/2501-trust-covers-what-a-skill-can-run.md)).
 In a git repository that goes for skills in subfolders too, such as `packages/web/.claude/skills`, which Claude Code
 loads once Claude works there ([decision 2538](../decisions/2538-trust-covers-skills-in-subfolders.md)).
+It goes for a folder that isn't in one as well, such as one that holds several repositories. The card says so when it
+couldn't look everywhere: in your whole home folder, or below the nearest 10,000 folders
+([decision 2599](../decisions/2599-trust-looks-through-a-folder-outside-git.md)).
 
 The card also lists what Claude Code loads from the folders above, such as `../../CLAUDE.md` when you start in a
 subfolder of a repository. If one of them has an `.mcp.json`, its servers are listed with their

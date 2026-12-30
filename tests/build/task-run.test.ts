@@ -1,3 +1,8 @@
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { expect, it } from "vitest";
 import { type Timed, table } from "../../scripts/task-run.ts";
 
@@ -13,4 +18,25 @@ it("has each task's presses and clicks, and the middle, fastest and slowest of i
     ["Start a session", "2 and what you write", "455 ms", "430 ms", "480 ms"],
     ["Show another session", "1", "40 ms", "35 ms", "95 ms"],
   ]);
+});
+
+/** What the stand-in says after each message it is given, as Claude Code would in stream-json. */
+async function said(messages: string[]): Promise<{ type: string; total_cost_usd?: number }[]> {
+  const home = mkdtempSync(join(tmpdir(), "task-run-"));
+  const claude = spawn(process.execPath, ["scripts/task-run-claude.mjs", "--output-format", "stream-json"], {
+    env: { ...process.env, HOME: home },
+  });
+  for (const content of messages) claude.stdin.write(`${JSON.stringify({ type: "user", message: { content } })}\n`);
+  claude.stdin.end();
+  const lines: string[] = [];
+  for await (const line of createInterface({ input: claude.stdout })) lines.push(line);
+  rmSync(home, { recursive: true });
+  return lines.map((line) => JSON.parse(line));
+}
+
+// MoonVane reads a session's name when a turn has cost something. A stand-in that costs nothing left the row with
+// its folder's name whenever the app read the conversation before the stand-in had written it.
+it("has every turn of the stand-in cost something, as Claude Code's do", async () => {
+  const results = (await said(["First task", "Again"])).filter((message) => message.type === "result");
+  expect(results.map((result) => result.total_cost_usd)).toEqual([0.001, 0.002]);
 });

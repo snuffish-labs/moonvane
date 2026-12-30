@@ -2,7 +2,7 @@ import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { type ExampleApp, shop } from "../../src/renderer/example/app-data.js";
 import type { BridgeData } from "../../src/renderer/example/bridge.js";
-import { calculator, calculatorInWords } from "../../src/renderer/example/calculator-data.js";
+import { calculator, calculatorInWords, calculatorShared } from "../../src/renderer/example/calculator-data.js";
 import { cartHello } from "../../src/renderer/example/cart.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import { type AppPage, type AppServer, NEW_PAGE } from "../../src/shared/app-pane.js";
@@ -108,6 +108,14 @@ writesBesideBoards([
   {
     ...{ board: "CU-read", keys: ["Meta+1"], data: { ...data(shop()), otherApp: calculatorInWords } },
     open: (p) => p.getByRole("region", { name: "Calculator", exact: true }).getByText("clicks %").waitFor(),
+  },
+  {
+    ...{ board: "CU-shared", keys: ["Meta+1"], data: { ...data(shop()), otherApp: calculatorShared } },
+    open: async (p) => {
+      const pane = p.getByRole("region", { name: "Calculator", exact: true });
+      await pane.getByText("clicks %").waitFor();
+      await pane.getByRole("img", { name: "The window of Calculator" }).waitFor();
+    },
   },
   {
     ...{ board: "CU-app-done", keys: ["Meta+1"] },

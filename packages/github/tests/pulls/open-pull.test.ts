@@ -26,6 +26,7 @@ function repository(answers?: (open: () => void) => Response, branches = [ASK.so
   const posts: { url: string; body: Record<string, unknown> }[] = [];
   const told = ({ number, head, base }: Open) => ({
     number,
+    node_id: `P${number}`,
     head: { ref: head },
     base: { ref: base },
   });
@@ -57,7 +58,7 @@ const no =
 it("opens a draft from the branch into its target, with the name and the brief", async () => {
   const { get, posts } = repository();
   const pull = { organization: "harbor", repositoryId: "501", id: 518 };
-  expect(await openDraft(ASK, "good", get)).toEqual({ pull, already: false });
+  expect(await openDraft(ASK, "good", get)).toEqual({ pull, node: "P518", already: false });
   const body = { head: ASK.source, base: "main", draft: true, title: ASK.title, body: ASK.description };
   expect(posts).toEqual([{ url: PULLS, body }]);
 });
@@ -65,7 +66,7 @@ it("opens a draft from the branch into its target, with the name and the brief",
 it("opens no second one while one is open from that branch into that target", async () => {
   const { get, posts } = repository();
   const first = await openDraft(ASK, "good", get);
-  expect(await openDraft(ASK, "good", get)).toEqual({ pull: first.pull, already: true });
+  expect(await openDraft(ASK, "good", get)).toEqual({ ...first, already: true });
   expect(posts).toHaveLength(1);
   expect((await openDraft({ ...ASK, target: "release" }, "good", get)).pull.id).not.toBe(first.pull.id);
 });
@@ -73,7 +74,7 @@ it("opens no second one while one is open from that branch into that target", as
 it("finds it in a repository that moved, where the branch is under the new owner", async () => {
   const { get, posts } = repository();
   const { pull } = await openDraft(ASK, "good", get);
-  expect(await openDraft({ ...ASK, organization: "old-harbor" }, "good", get)).toEqual({ pull, already: true });
+  expect(await openDraft({ ...ASK, organization: "old-harbor" }, "good", get)).toMatchObject({ pull, already: true });
   expect(posts).toHaveLength(1);
 });
 

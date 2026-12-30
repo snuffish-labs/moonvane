@@ -9,7 +9,7 @@ import type { LinkPlace } from "../window/came-from.js";
 import type { Asked } from "./asked.js";
 import { onGitHub } from "./host.js";
 import { shortName } from "./next.js";
-import { asksYou, isOpen, isTalk } from "./open-threads.js";
+import { isOpen, isTalk } from "./open-threads.js";
 import type { OpenAt } from "./place.js";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -42,7 +42,7 @@ function saysOf(place: LinkPlace, thread: PullThread | undefined, me: string): R
 
 /** Your own opens as ↵ on it does, unless the comment is one its author view has no card for. */
 function openAt(pull: InboxPull, place: LinkPlace, thread: PullThread | undefined): OpenAt {
-  const hasCard = (t: PullThread) => isTalk(t) || (isOpen(t) && asksYou(pull, t));
+  const hasCard = (t: PullThread) => isTalk(t) || isOpen(t);
   const asReviewer = pull.group !== "yours" || (thread !== undefined && !hasCard(thread));
   return { asReviewer, thread: !asReviewer && "thread" in place ? (thread?.id ?? place.thread) : null, place };
 }
@@ -105,7 +105,7 @@ export function NoCard(props: {
     const has = (all: readonly PullThread[]) => threadWith(pull, all, place.thread) !== undefined;
     if (has(props.cards)) return null;
     return has(props.threads)
-      ? "The comment the link is to isn't here: it is settled, or your own. Threads in the review has it."
+      ? "The comment the link is to isn't here: it is settled. Threads in the review has it."
       : NO_COMMENT;
   });
   return (

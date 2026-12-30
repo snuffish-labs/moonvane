@@ -192,6 +192,12 @@ class Run {
     await this.wait(inSession(has));
   }
 
+  /** Presses a key outside any task. */
+  async press(key: string, shows: string): Promise<void> {
+    await this.act({ press: key });
+    await this.wait(shows);
+  }
+
   /** The key on a session's row, which changes as the rows move. */
   async keyOf(name: string): Promise<string> {
     return `Mod+${(await this.row(name).locator("kbd").first().innerText()).replace(/\D/g, "")}`;
@@ -241,6 +247,10 @@ async function cards(run: Run): Promise<void> {
   );
   const allow: Act[] = [{ read: READ }, { press: "Mod+Enter" }];
   await run.heardTask("Allow it from Needs you, until Claude has the answer", allow, "control_response");
+  await ask("Another approval", "Approve Bash?");
+  await run.press("Mod+j", sees(".kd-needs", "npm test"));
+  const allowAndGoOn: Act[] = [...allow, { press: "Mod+y" }];
+  await run.heardTask("Allow it and go on to something else, until Claude has it", allowAndGoOn, "control_response");
   await ask("Now a question", "Which store?");
   await run.task(
     "Go to a waiting question, until you can read it",
@@ -251,7 +261,7 @@ async function cards(run: Run): Promise<void> {
   await run.heardTask("Pick an option and send it, until Claude has the answer", pick, "control_response");
   await run.show("First task", "Answered: First task");
   await run.say("One more approval", "Approve Bash?");
-  const here: Act[] = [{ read: READ }, { click: "Allow" }];
+  const here: Act[] = [{ read: READ }, { press: "Mod+Enter" }];
   await run.heardTask("Allow a command in the session you look at, until Claude has it", here, "control_response");
   await run.wait(inSession("Answered: One more approval"));
 }

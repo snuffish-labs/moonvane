@@ -25,6 +25,17 @@ it("takes a turn that was compacted once it was over as one that got to its end"
   expect(gotToItsEnd([turn[0] as UIMessage, compact])).toBe(false);
 });
 
+it("takes a turn as cut off when a call in it waited for your yes as MoonVane closed", () => {
+  const [asked, said] = turn as [UIMessage, UIMessage];
+  // As Claude Code 2.1.358 stores it.
+  const content = "Tool permission request failed: AbortError: Tool permission stream closed before response received";
+  const refused = { type: "tool-result" as const, toolCallId: "c", content, state: "error" as const };
+  const waited: UIMessage = { ...said, parts: [refused, ...text("The connection was closed.")] };
+  expect(gotToItsEnd([asked, waited])).toBe(false);
+  // The turn after it is over like any other.
+  expect(gotToItsEnd([asked, waited, { ...asked, id: "u2" }, { ...said, id: "a2" }])).toBe(true);
+});
+
 it("takes a turn as one that got to its end when the turn after it was removed", () => {
   const removed: UIMessage = {
     ...{ id: "r", role: "system", parts: text("Turn removed") },

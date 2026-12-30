@@ -87,6 +87,15 @@ describe("readPlan", () => {
     });
   });
 
+  it("numbers phases by their place, and says which number a heading has when that is another", () => {
+    const { phases } = readPlan("## 0. Readme\n- [ ] a\n\n## Phase 2: Cart\n- [ ] b\n\n## Ship\n- [ ] c\n");
+    expect(phases.map((p) => [p.number, p.name, p.headed])).toEqual([
+      [1, "Readme", 0],
+      [2, "Cart", undefined],
+      [3, "Ship", undefined],
+    ]);
+  });
+
   it("reads a plan saved with Windows line endings", () => {
     expect(readPlan(checkout.replaceAll("\n", "\r\n"))).toEqual(readPlan(checkout));
   });

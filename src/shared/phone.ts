@@ -41,6 +41,8 @@ export type PhoneRow = {
   at: number | null;
   /** The card is answered, and Undo takes that back until then. */
   until?: number;
+  /** It is asked in the session's chat, so the row opens that and not a card. */
+  inChat?: true;
 };
 
 /** What a paired phone shows first: what needs you, in Needs you's order, then the other sessions, the latest first. */

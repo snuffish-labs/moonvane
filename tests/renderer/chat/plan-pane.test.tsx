@@ -129,6 +129,23 @@ describe("the Plan pane", () => {
     ]);
   });
 
+  it("says Next of the phase left before this one, once the later ones are done", () => {
+    const phases = plan.phases.map((p) => ({ ...p, done: p.number > 1 }));
+    render(
+      <PlanPane
+        split={false}
+        starting={false}
+        maximized={false}
+        onMaximize={vi.fn()}
+        plan={{ ...plan, phases }}
+        tokens={null}
+        onHide={vi.fn()}
+        onOpenHandoff={vi.fn()}
+      />,
+    );
+    expect(rows()[0]?.textContent).toBe("1Map the cartNext");
+  });
+
   it("shows the tokens and the handoff of a phase that wrote one, and opens it", () => {
     const file = "/Users/me/work/shop-web/docs/handoffs/checkout-rewrite/1-to-2.md";
     const onOpenHandoff = vi.fn();

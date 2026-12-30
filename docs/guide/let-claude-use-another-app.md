@@ -13,7 +13,7 @@ desktop that [gives MoonVane the key that stops Claude](#allow-it-on-linux), suc
 ## Try it
 
 1. Ask for it in your message, such as "Open Calculator and work out 12 × 34 there".
-2. Read the card. It names the app and its id. Press **Allow** to let Claude use that app until the session closes.
+2. Read the card. It names the app and its id. Press **Allow** (⌘↵) to let Claude use that app until the session closes.
 3. The first time, say yes to what your computer asks: [on a Mac](#allow-it-on-the-mac) two permissions for MoonVane's
    helper, then tell Claude that it is done, and [on Linux](#allow-it-on-linux) the key that stops Claude.
 4. Watch the app beside the chat. A ring shows where Claude clicks, and the foot says what it does. On Linux you see what
@@ -49,10 +49,24 @@ Claude does nothing in the app until you have, and stops if you take the key awa
 
 Claude reads and uses the app through the desktop's accessibility service, which can do less than a person at the keyboard:
 
-- It gives no pictures, so neither you nor Claude sees how the window looks.
+- It gives no pictures, so Claude doesn't see how the window looks. You can, when you [share it](#see-it-live-on-linux).
 - Claude can't scroll, and presses no other key than Enter.
 - An app made with Electron or Chromium tells what its pages hold only when it was started with
   `--force-renderer-accessibility`. Claude can click there, but not type.
+
+## See it live on Linux
+
+Press **Share its picture** above what Claude reads. Your desktop asks which window to share: pick the one Claude uses,
+and leave *Remember this selection* on. The live picture then takes the words' place.
+
+The picture shows only when MoonVane is sure that you picked that window. GNOME tells it which one you picked; other
+desktops don't, so there you keep the words. MoonVane says why when it can't show the picture. Claude doesn't get it.
+
+It needs GStreamer with its PipeWire part, which GNOME's own screen recorder uses too. On Arch and Manjaro that is
+`gst-plugin-pipewire` and `gst-plugins-good`, on Ubuntu `gstreamer1.0-tools`, `gstreamer1.0-pipewire` and
+`gstreamer1.0-plugins-good`.
+
+To stop, close the app's tab when Claude is done, or press the sharing sign in GNOME's top bar.
 
 ## Stop it
 

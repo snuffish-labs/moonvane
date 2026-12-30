@@ -17,8 +17,8 @@ export type DraftPull = Pick<Pull, "organization" | "repository" | "source" | "t
 /** The repository allows no drafts, so nothing was opened. */
 export class NoDrafts extends Error {}
 
-/** `already`: it was open before, with other words than these. */
-export type OpenedPull = { pull: PullKey; already: boolean };
+/** `already`: it was open before, with other words than these. `node`: its id in GraphQL. */
+export type OpenedPull = { pull: PullKey; already: boolean; node: string };
 
 /** The most GitHub takes of each. */
 const TITLE_CHARS = 256;
@@ -46,16 +46,17 @@ export async function openDraft(ask: DraftPull, token: string, get: typeof fetch
   const { organization, repository, repositoryId } = await placeOf(ask, token, get);
   const name = `${organization}/${repository}`;
   const url = urlOf({ organization, repository });
-  const keyOf = (data: unknown): PullKey => {
-    const { number: id } = inside(data);
-    if (typeof id !== "number") throw new Error("GitHub didn't say which pull request it opened");
-    return { organization, repositoryId, id };
+  const isIn = (data: unknown): Omit<OpenedPull, "already"> => {
+    const { number: id, node_id: node } = inside(data);
+    if (typeof id !== "number" || typeof node !== "string")
+      throw new Error("GitHub didn't say which pull request it opened");
+    return { pull: { organization, repositoryId, id }, node };
   };
-  const openNow = async (): Promise<PullKey | null> => {
+  const openNow = async (): Promise<Omit<OpenedPull, "already"> | null> => {
     const query = new URLSearchParams({ state: "open", head: `${organization}:${source}`, base: target });
     const found = await send(`${url}/pulls?${query}`, null, token, get);
     if (!Array.isArray(found)) throw new Error("GitHub sent no pull requests");
-    return found.length === 0 ? null : keyOf(found[0]);
+    return found.length === 0 ? null : isIn(found[0]);
   };
   const isThere = (branch: string): Promise<boolean> =>
     send(`${url}/branches/${encodeURIComponent(branch)}`, null, token, get).then(
@@ -70,17 +71,17 @@ export async function openDraft(ask: DraftPull, token: string, get: typeof fetch
     return `${said}. No pull request was opened in ${name}.`;
   };
   const there = await openNow();
-  if (there) return { pull: there, already: true };
+  if (there) return { ...there, already: true };
   const body = {
     ...{ head: source, base: target, draft: ready !== true },
     ...{ title: cut(title, TITLE_CHARS), body: cut(description, DESCRIPTION_CHARS) },
   };
   try {
-    return { pull: keyOf(await send(`${url}/pulls`, body, token, get)), already: false };
+    return { ...isIn(await send(`${url}/pulls`, body, token, get)), already: false };
   } catch (err) {
     // Its answer can have been lost on the way, or someone opened one meanwhile.
     const arrived = await openNow().catch(() => null);
-    if (arrived) return { pull: arrived, already: err instanceof Refused };
+    if (arrived) return { ...arrived, already: err instanceof Refused };
     if (err instanceof Refused && /draft pull requests are not supported/i.test(err.message))
       throw new NoDrafts(`${name} doesn't allow draft pull requests, so none was opened.`, { cause: err });
     if (err instanceof Refused) throw new Error(await whyNot(err.message), { cause: err });
