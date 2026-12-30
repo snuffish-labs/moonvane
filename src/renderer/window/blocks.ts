@@ -7,7 +7,8 @@ import { isLed } from "./sessions.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
 
 export interface Heading {
-  kind: "project" | "branch";
+  kind: "project" | "branch" | "idle";
+  /** None for the idle ones, whose line counts them. */
   name: string;
   /** What the branch's folder holds that isn't committed or pushed, once for all who work there. */
   workLeft?: WorkLeft | undefined;
@@ -54,6 +55,10 @@ function by(blocks: readonly Block[], key: (block: Block) => string | null | und
   return found;
 }
 
+/** Whether a workspace stands under `heading`, or would if it weren't idle. */
+export const belongs = (block: Block, heading: Block) =>
+  heading.id === at(block)?.repository.id || heading.id === branchOf(block);
+
 const rowsOf = (blocks: readonly Block[]) => blocks.flatMap((b) => b.rows);
 
 /** Those of one repository, with a heading over the ones that share a branch, where the first of them stands. */
@@ -90,6 +95,23 @@ export function byProject(blocks: readonly Block[], lifted: (block: Block) => bo
   });
   return [...blocks.filter(over), ...grouped];
 }
+
+/** The id of the block with the workspaces that are folded away while idle. */
+export const IDLE = "idle";
+
+/** The list with the blocks `away` under one line at its end, when there are any. */
+export const withIdle = (blocks: readonly Block[], away: readonly Block[]): readonly Block[] =>
+  away.length === 0
+    ? blocks
+    : [...blocks, { id: IDLE, rows: rowsOf(away), parts: away, heading: { kind: "idle", name: "" } }];
+
+/** The blocks with only the rows that `shows` says, and only the headings that then head some. */
+export const some = (blocks: readonly Block[], shows: (row: WorkspaceEntry) => boolean): Block[] =>
+  blocks.flatMap((b) => {
+    if (!b.parts) return b.rows.some(shows) ? [b] : [];
+    const parts = some(b.parts, shows);
+    return parts.length > 0 ? [{ ...b, parts, rows: rowsOf(parts) }] : [];
+  });
 
 /** The workspaces that no folded heading hides, which the keys go by. */
 export const listed = (blocks: readonly Block[], folded: ReadonlySet<string>): WorkspaceEntry[] =>

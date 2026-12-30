@@ -1273,6 +1273,10 @@ button.kd-session-clash:focus-visible {
 .kd-view {
   width: calc(var(--menu) + var(--space-8));
 }
+.kd-view-count {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
 .kd-view-title {
   padding: var(--space-1) var(--space-3);
   color: var(--fg-2);

@@ -283,6 +283,8 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   resize: [inside('[role="separator"]'), ...press("← · →", { at: '[role="separator"]' })],
   "sort-workspaces": [...click("Your order · Recent activity")],
+  "fold-idle-sessions": [...click("Fold away idle for a day"), inside('.kd-headed[data-kind="idle"]')],
+  "show-some-workspaces": [...click("Needs you · Working · Unsent changes", ".kd-view")],
   "group-workspaces": [...click("Nothing · Project"), inside(".kd-headed-line")],
   "order-workspaces": [
     drop('.kd-sidebar-list:has([data-dragged="gap"])'),

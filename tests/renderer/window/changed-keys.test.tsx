@@ -37,6 +37,7 @@ function Shown() {
       rows,
       { on: false, row: null },
       vi.fn(async () => true),
+      null,
     ),
   ];
   return (

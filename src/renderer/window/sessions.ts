@@ -131,6 +131,10 @@ function endedWords(info: Pick<SessionInfo, "ended" | "pull" | "own" | "unpushed
   return [info.ended === "completed" ? "Completed" : "Abandoned", left].filter((w) => w !== null).join(" · ");
 }
 
+/** Whether a session whose pull request ended is still here for what never went out: changes of your own, or a review's drafts. */
+export const neverSent = ({ ended, own, unpushed }: Pick<SessionInfo, "ended" | "own" | "unpushed">) =>
+  ended !== undefined && (!own || unpushedWords(unpushed ?? null) !== null);
+
 /** The reviewers' comments on your own pull request you haven't seen. */
 export const commentsOn = (own: ReviewPull, comments: readonly NewComment[]) =>
   comments.filter((c) => samePull({ ...c, id: c.pull }, own));
@@ -190,7 +194,7 @@ export function atOf(info: SessionInfo, inbox: Inbox): SessionEntry["at"] {
   const project = pull.project ?? listed?.project;
   const repository = project
     ? repositoryIn(placeOfPull({ organization, project, repository: name }), name)
-    : { id: `dev.azure.com/${organization}/${repositoryId}`, name };
+    : { id: `dev.azure.com/${organization}/${repositoryId}`.toLowerCase(), name };
   return { repository, ...there };
 }
 
