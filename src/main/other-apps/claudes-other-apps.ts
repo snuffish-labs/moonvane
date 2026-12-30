@@ -2,7 +2,7 @@
 // sees to; from then on each look, click and key goes through `OtherApps`, and so through the guard.
 
 import type { OtherApp, OtherAppCall, OtherAppStep } from "@moonvane/core/protocol";
-import type { PicturePart } from "../../shared/other-app.js";
+import type { AppRead, PicturePart } from "../../shared/other-app.js";
 import type { AppControl, AppLook, AppPart, FoundApp } from "./app-control.js";
 import type { AppGuard } from "./guard.js";
 import type { OtherApps } from "./other-apps.js";
@@ -74,18 +74,35 @@ function placeOf(look: AppLook, step: OtherAppStep): PicturePart | null {
   return inside ? place : null;
 }
 
+/** Which part of the window as it shows a step is about; null for one that isn't in it, such as a menu's. */
+function partOf(shown: AppRead | null, look: AppLook, step: OtherAppStep): number | null {
+  const its = "on" in step ? look.parts[step.on] : undefined;
+  if (!its || !shown || !("on" in step)) return null;
+  const same = shown.parts.flatMap(({ role, name }, on) => (role === its.role && name === its.name ? [on] : []));
+  // Two parts can have one name. Which it is is sure only while the window holds as much as Claude's look told.
+  if (same.length !== 1 && shown.parts.length !== look.parts.length) return null;
+  return same.length === 1 ? (same[0] ?? null) : (same.find((on) => on === step.on) ?? null);
+}
+
+type See = Parameters<Parameters<OtherApps["use"]>[3]>[1];
+
 interface Opened {
   name: string;
   path: string;
+  /** The window as you see it in words, where there are no pictures. */
+  shown: AppRead | null;
   /** What Claude was told of it, by the look's number. */
   looks: Map<number, AppLook>;
 }
 
-/** What sees and uses the apps on this computer. */
-export type Hands = Pick<
+type Uses = Pick<
   AppControl,
-  "allows" | "askToBeAllowed" | "find" | "start" | "look" | "picture" | "click" | "fill" | "scroll" | "press" | "type"
+  "allows" | "askToBeAllowed" | "find" | "start" | "look" | "click" | "fill" | "scroll" | "press" | "type"
 >;
+/** What uses the apps where the system gives no picture of a window: you see its words instead. */
+export type HandsByWords = Uses & { picture: null; read: (path: string) => Promise<AppRead> };
+/** What sees and uses the apps on this computer. */
+type Hands = HandsByWords | (Uses & Pick<AppControl, "picture">);
 
 export class ClaudesOtherApps {
   /** The apps you allowed in each session, by id: each is one place on the disk, since another can take its id. */
@@ -144,7 +161,7 @@ export class ClaudesOtherApps {
     await this.permitted();
     turn.throwIfAborted();
     this.guard.allow(session, { id, name });
-    const its: Opened = { name, path: app.path, looks: new Map() };
+    const its: Opened = { name, path: app.path, shown: null, looks: new Map() };
     this.opened.set(session, (this.opened.get(session) ?? new Map<string, Opened>()).set(id, its));
     return this.apps.use(session, { id, name }, { act: `opens ${name}` }, async (signal, see) => {
       // Also one that is open: macOS then has it show a window again, as a click in the Dock does. A program can't.
@@ -156,7 +173,7 @@ export class ClaudesOtherApps {
         const menus = await this.told(its, true).catch(() => Promise.reject(shown.why));
         return `${open} It shows no window.\n\n${inWords("Its menus", menus)}`;
       }
-      const unseen = await this.shows(its, see);
+      const unseen = await this.shows(its, see, shown);
       return [open, inWords("Its window", shown), ...unseen].join("\n\n");
     });
   }
@@ -206,10 +223,18 @@ export class ClaudesOtherApps {
     return look;
   }
 
-  /** Shows you the window as it is. What Claude reads goes on without it; the answer is what to tell Claude then. */
-  private async shows(its: Opened, see: (picture: string) => void): Promise<string[]> {
+  /**
+   * Shows you the window as it is, in words by `read` where there are no pictures. What Claude reads goes on without it;
+   * the answer is what to tell Claude then.
+   */
+  private async shows(its: Opened, see: See, read?: AppRead): Promise<string[]> {
     try {
-      see(await this.hands.picture(its.path));
+      if (this.hands.picture) see({ picture: await this.hands.picture(its.path) });
+      else {
+        const { title, parts, cut } = read ?? (await this.hands.read(its.path));
+        its.shown = { title, parts, cut };
+        see({ read: its.shown });
+      }
       return [];
     } catch (err) {
       return [`The user doesn't see the window now: ${whyOf(err)}`];
@@ -229,10 +254,14 @@ export class ClaudesOtherApps {
     return this.apps.use(session, { id, name }, { act: `looks at ${name}` }, async (_signal, see) => {
       const parts: string[] = [];
       if (show.includes("menus")) parts.push(inWords("Its menus", await this.told(its, true)));
-      if (show.includes("window")) parts.push(inWords("Its window", await this.told(its)));
-      if (!show.includes("picture")) return { text: [...parts, ...(await this.shows(its, see))].join("\n\n") };
+      const read = show.includes("window") ? await this.told(its) : undefined;
+      if (read) parts.push(inWords("Its window", read));
+      const asked = show.includes("picture");
+      if (!this.hands.picture && asked) parts.push("There are no pictures of windows on Linux: look at the window.");
+      if (!this.hands.picture || !asked)
+        return { text: [...parts, ...(await this.shows(its, see, read))].join("\n\n") };
       const picture = await this.hands.picture(its.path);
-      see(picture);
+      see({ picture });
       const text = parts.join("\n\n") || `The picture shows ${name}'s window.`;
       return { text, picture: picture.slice(picture.indexOf(",") + 1) };
     });
@@ -248,26 +277,34 @@ export class ClaudesOtherApps {
     for (const [done, step] of steps.entries()) {
       try {
         turn.throwIfAborted();
-        const at = placeOf(before, step);
-        await this.apps.use(session, app, { act: doing(step), ...(at && { at }) }, async (signal, see) => {
-          try {
-            await this.step(its.path, look, step, signal);
-          } finally {
-            // Also when it failed or you stopped Claude: a part of it can be done, and you see what that did.
-            await wait(SETTLE_MS);
-            unseen = await this.shows(its, see);
-          }
-        });
+        const [at, on] = [placeOf(before, step), partOf(its.shown, before, step)];
+        await this.apps.use(
+          session,
+          app,
+          { act: doing(step), ...(at && { at }), ...(on !== null && { on }) },
+          async (signal, see) => {
+            try {
+              await this.step(its.path, look, step, signal);
+            } finally {
+              // Also when it failed or you stopped Claude: a part of it can be done, and you see what that did.
+              await wait(SETTLE_MS);
+              unseen = await this.shows(its, see);
+            }
+          },
+        );
       } catch (err) {
         const named = "name" in step ? `${step.do} ${JSON.stringify(step.name)}` : step.do;
         const rest = done === 0 ? "" : " What came before it was done.";
         throw new Error(`Step ${done + 1} (${named}) failed: ${whyOf(err)}${rest} Look before you go on.`);
       }
     }
-    return this.apps.use(session, app, { act: `looks at ${name}` }, async () => {
+    return this.apps.use(session, app, { act: `looks at ${name}` }, async (_signal, see) => {
       // The steps were done also when the window can't be read after them, or Claude would do them again.
       const now = await this.told(its).then(
-        (shown) => inWords("Its window now", shown),
+        async (shown) => {
+          if (!this.hands.picture) await this.shows(its, see, shown);
+          return inWords("Its window now", shown);
+        },
         (err: unknown) => `The window can't be read now: ${whyOf(err)}`,
       );
       return ["Done.", now, ...unseen].join("\n\n");
