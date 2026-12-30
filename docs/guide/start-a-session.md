@@ -212,6 +212,9 @@ settings change. New words in a skill don't ask again
 ([decision 2501](../decisions/2501-trust-covers-what-a-skill-can-run.md)).
 In a git repository that goes for skills in subfolders too, such as `packages/web/.claude/skills`, which Claude Code
 loads once Claude works there ([decision 2538](../decisions/2538-trust-covers-skills-in-subfolders.md)).
+It goes for a folder that isn't in one as well, such as one that holds several repositories. The card says so when it
+couldn't look everywhere: in your whole home folder, or below the nearest 10,000 folders
+([decision NNNN](../decisions/NNNN-trust-looks-through-a-folder-outside-git.md)).
 
 The card also lists what Claude Code loads from the folders above, such as `../../CLAUDE.md` when you start in a
 subfolder of a repository. If one of them has an `.mcp.json`, its servers are listed with their

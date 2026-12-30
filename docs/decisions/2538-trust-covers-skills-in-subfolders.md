@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-30
 - **Amends:** [2501. Trust covers what a skill, an agent or a command can run](2501-trust-covers-what-a-skill-can-run.md)
+- **Amended by:** [NNNN. Trust looks through a folder outside git too](NNNN-trust-looks-through-a-folder-outside-git.md)
 
 ## Context
 
