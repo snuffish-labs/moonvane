@@ -2446,7 +2446,12 @@ describe("Plans", () => {
       expect(reloaded.view("1")).toMatchObject({ waits: true, paused: { phase: 2, nextPhase: 3, handoff: file } });
       expect(reloaded.needs()).toMatchObject([{ sessionId: "1", state: "stopped" }]);
 
+      // Not starting leaves the band there to try again.
       const asked = h.asked.length;
+      h.setFailStart(new Error("vc exited"));
+      await expect(reloaded.continuePaused("1")).rejects.toThrow("vc exited");
+      expect(reloaded.view("1")?.paused?.handoff).toBe(file);
+      h.setFailStart(null);
       const next = await reloaded.continuePaused("1");
       expect(next).toMatchObject({ id: "3", message: expect.stringContaining("Do phase 3 of docs/plan.md") });
       expect(h.started.at(-1)?.handoff?.file).toBe(file);
@@ -2454,9 +2459,56 @@ describe("Plans", () => {
       expect(reloaded.view("3")?.current).toBe(3);
       expect(reloaded.view("1")?.paused).toBeUndefined();
       // The empty one it takes the place of is gone.
-      expect(h.sessions.list().map((s) => s.id)).toEqual(["1", "3"]);
+      await vi.waitFor(() => expect(h.sessions.list().map((s) => s.id)).toEqual(["1", "3"]));
 
       await reloaded.sync([]);
+      await h.cleanup();
+    });
+
+    it("has the session a crash cut off run its phase when you go on in it yourself", async () => {
+      const h = makeHarness({ phaseEnd: "auto" });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      writeFileSync(h.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await h.untilPhaseNexts(1);
+      const reloaded = h.makePlans();
+      await reloaded.load();
+      const first = { id: "1", claude: CLAUDE };
+      await reloaded.sync([first, { id: "2", claude: null }]);
+      await reloaded.sync([first, { id: "2", claude: OTHER }]);
+      expect(reloaded.view("2")?.current).toBe(3);
+      expect(reloaded.view("1")?.paused).toBeUndefined();
+
+      await reloaded.sync([]);
+      await h.cleanup();
+    });
+
+    it("writes a new handoff when the saved one is from mid-phase, or its file is gone", async () => {
+      const h = makeHarness({ phaseEnd: "off" });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      await h.plans.writeHandoff("1");
+      await h.plans.sync([]);
+      writeFileSync(h.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      const mid = h.makePlans();
+      await mid.load();
+      await mid.sync([{ id: "1", claude: CLAUDE }]);
+      expect(mid.view("1")?.paused).toMatchObject({ phase: 2 });
+      expect(mid.view("1")?.paused?.handoff).toBeUndefined();
+
+      const { file } = await mid.writeHandoff("1");
+      await mid.sync([]);
+      const ended = h.makePlans();
+      await ended.load();
+      await ended.sync([{ id: "1", claude: CLAUDE }]);
+      expect(ended.view("1")?.paused?.handoff).toBe(file);
+      rmSync(file);
+      const asked = h.asked.length;
+      await ended.continuePaused("1");
+      expect(h.asked).toHaveLength(asked + 1);
+      expect(h.started).toHaveLength(2);
+
+      await ended.sync([]);
       await h.cleanup();
     });
 
@@ -2472,8 +2524,10 @@ describe("Plans", () => {
       await reloaded.sync([{ id: "1", claude: CLAUDE }]);
       expect(reloaded.view("1")?.paused?.phase).toBe(2);
 
+      expect(reloaded.view("1")?.waits).toBe(true);
       reloaded.leavePaused("1");
       expect(reloaded.view("1")?.paused).toBeUndefined();
+      expect(reloaded.view("1")?.waits).toBeUndefined();
       await expect(reloaded.continuePaused("1")).rejects.toThrow(/isn't paused/i);
 
       await reloaded.sync([]);
