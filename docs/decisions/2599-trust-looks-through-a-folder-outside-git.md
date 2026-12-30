@@ -1,4 +1,4 @@
-# NNNN. Trust looks through a folder outside git too
+# 2599. Trust looks through a folder outside git too
 
 - **Status:** Accepted
 - **Date:** 2026-12-30

@@ -1581,7 +1581,7 @@ Skills in the subfolders of where the session starts load once Claude works ther
 (`nested-skills.ts`) finds them with `git ls-files`, and those that run or allow something count too
 ([decision 2538](decisions/2538-trust-covers-skills-in-subfolders.md)). Outside one `skillFoldersWithoutGit` goes through the
 folders itself, nearest first and at most 10,000 of them, but not through the whole home folder, and the card says when it
-left some out ([decision NNNN](decisions/NNNN-trust-looks-through-a-folder-outside-git.md)).
+left some out ([decision 2599](decisions/2599-trust-looks-through-a-folder-outside-git.md)).
 
 A worktree MoonVane made has its repository's trust ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)).
 At each start main asks `worktreeRepository` whether the session's folder is one, and passes `--worktree-of` with the
