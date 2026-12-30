@@ -511,6 +511,9 @@ let dockMenuGen = 0;
 async function refreshDockMenu(): Promise<void> {
   if (process.platform !== "darwin" || !app.dock) return;
   const gen = ++dockMenuGen;
+  // The first read of the history loads the Agent SDK, which keeps main from answering the page.
+  await windowDrawn;
+  if (gen !== dockMenuGen) return;
   try {
     const own = (await listHistory()).filter((s) => !hosts.isTeammates(s.cwd));
     const recent = recentFolders(await worktrees.startedIn(own), existsSync, DOCK_RECENT_FOLDERS);
@@ -727,7 +730,7 @@ function sendAlways(all: Sessions, to: string): void {
 
 /** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
 function fromHost(all: Sessions, id: string, msg: HostMsg): void {
-  tellReviews(all, id, msg);
+  followReviews(all, id, msg);
   forwardPlanHostMsg(all, id, msg);
   tellAlerts(id, msg);
   // Another session's card may ask about the same settings, such as in a worktree or later phase of this plan.
@@ -1318,7 +1321,7 @@ function trackReviews(list: ReturnType<Sessions["list"]>): void {
   for (const s of list) if (hasStart(s)) void reviews.track(s.id, s.cwd);
 }
 
-function tellReviews(all: Sessions, id: string, msg: HostMsg): void {
+function followReviews(all: Sessions, id: string, msg: HostMsg): void {
   // One whose first turn begins before the window is drawn is followed from here.
   if (msg.type === "turn" || msg.type === "begins") trackReviews(all.list().filter((s) => s.id === id));
   reviews.heard(id, msg);
