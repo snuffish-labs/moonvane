@@ -51,10 +51,12 @@ interface HeadingProps {
   children: ReactNode;
 }
 
-/** A project's or a branch's heading (board WV-list), and what stands under it unless it is folded. */
+/** A project's or a branch's heading, or the line over the idle ones (board WV-list), and what stands under it unless it is folded. */
 function Headed(props: HeadingProps) {
   const { block, heading, open, holds, vimKeys, mac, drag, lands, nudge, onFold, children } = props;
-  const { kind, name, workLeft } = heading;
+  const { kind, workLeft } = heading;
+  const idle = `${block.rows.length} idle`;
+  const name = kind === "idle" ? `${idle} for over a day` : heading.name;
   const onKeyDown = (e: KeyboardEvent) => {
     if (nudges(nudge, e) || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     const folds = e.key === "ArrowLeft" || (vimKeys && e.key === "h");
@@ -99,11 +101,21 @@ function Headed(props: HeadingProps) {
           <svg viewBox="0 0 16 16" aria-hidden="true" className="kd-headed-chevron">
             <path d="m6 4 4 4-4 4" />
           </svg>
-          <span className="kd-headed-name">{name}</span>
-          <span className="kd-headed-end">
-            {open ? kind === "project" && block.rows.length : <Rings rows={block.rows} />}
-            <WorkLeftMarks workLeft={workLeft} />
+          <span className="kd-headed-name">
+            {kind === "idle" ? (
+              <>
+                <b>{idle}</b> <span>for over a day</span>
+              </>
+            ) : (
+              name
+            )}
           </span>
+          {kind !== "idle" && (
+            <span className="kd-headed-end">
+              {open ? kind === "project" && block.rows.length : <Rings rows={block.rows} />}
+              <WorkLeftMarks workLeft={workLeft} />
+            </span>
+          )}
         </button>
       </ContextMenu>
       {open && children}

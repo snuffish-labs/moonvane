@@ -61,7 +61,7 @@ import type { RowActions } from "./row-menu.js";
 import type { RowOrder } from "./row-order.js";
 import { canLeave, stageOf, waitsAloud, whyNotIn } from "./sessions.js";
 import { useSidebar } from "./sidebar.js";
-import { ViewMenu } from "./ViewMenu.js";
+import { OnlySome, ViewMenu } from "./ViewMenu.js";
 import { WorkspaceList } from "./WorkspaceList.js";
 import { WorkspaceRow } from "./WorkspaceRow.js";
 
@@ -95,6 +95,10 @@ export interface SessionEntry {
   asks?: boolean;
   /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent for nothing. */
   workLeft?: WorkLeft;
+  /** Its pull request ended with something in it that never went out, which its status says in place of `workLeft`. */
+  unsent?: boolean;
+  /** It stopped by itself or couldn't start, which its ring says only under a coordinator. */
+  failed?: boolean;
   /** What changed in its folder since you looked at it, and when that count began; absent for nothing. */
   since?: Since & { at: number };
   /** The sessions its work would conflict with if merged now; absent for none. */
@@ -1482,6 +1486,7 @@ export function Window(props: WindowProps) {
         <ListHead moved={props.moved} order={order}>
           <NewSessionEntry shown={view === "home"} rail={sidebar.rail} mac={mac} onNew={onNew} />
         </ListHead>
+        <OnlySome {...order} />
         <div className="kd-sidebar-list" {...order.hold}>
           {rows.length === 0 && <NoSessions onDropFolder={props.onDropFolder} />}
           <WorkspaceList

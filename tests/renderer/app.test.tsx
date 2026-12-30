@@ -2159,6 +2159,28 @@ describe("a row's menu", () => {
     await waitFor(() => expect(archive).toHaveBeenCalledExactlyOnceWith("a"));
   });
 
+  it("keeps in the list what was idle for days but failed, or never pushed all of its ended pull request", async () => {
+    const own = {
+      ...{ organization: "contoso", repositoryId: "r", id: 7 },
+      ...{ title: "Retry", repository: "web", source: "retry" },
+    };
+    const old = { activeAt: Date.now() - 3 * 24 * 60 * 60 * 1000 };
+    const ended = { ...old, own, ended: "completed" } as const;
+    const sessions = (b: Partial<SessionInfo>) => [
+      info("a", old),
+      info("b", { ...old, ...b }),
+      info("c", { ...ended, unpushed: { files: 3, commits: 0 } }),
+      info("d", { ...ended, unpushed: { files: 0, commits: 0 } }),
+    ];
+    const w = await open({ sessions: sessions({}) });
+    // The first is open, and the last holds nothing.
+    await screen.findByText("2 idle");
+    await w.list(sessions({ stoppedAt: Date.now(), error: "Killed" }));
+    await screen.findByText("1 idle");
+    expect(screen.getByText("Session b")).toBeTruthy();
+    expect(screen.getByText("Session c")).toBeTruthy();
+  });
+
   it("keeps the drafts on your ended pull request while its messages wait", async () => {
     const archive = vi.fn(async () => null);
     const own = {

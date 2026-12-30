@@ -27,7 +27,7 @@ import type { SettingsAt } from "../../../src/renderer/settings/place.js";
 import { onSurfaceCommand } from "../../../src/renderer/surface/surface-commands.js";
 import { useSessionDrag, zoneAt } from "../../../src/renderer/window/drag.js";
 import { Drops, Panes } from "../../../src/renderer/window/Panes.js";
-import { moved, type Route } from "../../../src/renderer/window/route.js";
+import { moved, type Route, rowOf } from "../../../src/renderer/window/route.js";
 import { useRowOrder } from "../../../src/renderer/window/row-order.js";
 import {
   atOf,
@@ -100,7 +100,7 @@ function Window({
 }: Omit<Parameters<typeof Bare>[0], "drag" | "order"> &
   Partial<Pick<Parameters<typeof Bare>[0], "order">> & { onMove?: (s: string, to: Target) => void }) {
   const drag = useSessionDrag(onMove ?? vi.fn());
-  return <Bare order={useRowOrder(props.rows, drag, async () => true)} {...props} drag={drag} />;
+  return <Bare order={useRowOrder(props.rows, drag, async () => true, rowOf(props.route))} {...props} drag={drag} />;
 }
 
 const idle: SessionState = {
@@ -328,6 +328,20 @@ describe("the workspaces under their projects' headings", () => {
     expect(rows()).toEqual(["api2", "a⌘1Idle · nowdates3", "c⌘2Idle · now#42113"]);
   });
 
+  it("have those idle for a day under a line of their own, which opens with a click or → and starts folded", () => {
+    const old = Date.now() - 2 * 24 * 60 * 60 * 1000;
+    const onPick = win(true, [on("c", api), { ...on("n", notes), workLeft: { files: 0, commits: 0 }, activeAt: old }]);
+    const line = heading("1 idle for over a day");
+    expect(rows()).toEqual(["api1", "c⌘1Idle · now3", "1 idle for over a day"]);
+    fireEvent.keyDown(line, { key: "ArrowRight" });
+    // No project's heading is over it here, so its row says where it is.
+    expect(rows().at(-1)).toBe("n⌘2Idle · now~/Projects/notes");
+    fireEvent.click(line);
+    expect(rows()).toHaveLength(3);
+    fireEvent.keyDown(document.body, { key: "2", metaKey: true });
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
   it("fold with a click and stay folded, with a ring for each kind of session, and the keys pass over what they hide", () => {
     const onPick = win(true, [{ ...on("a", api), ring: "working", status: "Working" }, on("c", api), on("n", notes)]);
     fireEvent.click(heading("api"));
@@ -454,7 +468,7 @@ describe("the window", () => {
 
   it("holds the rows still while hints label them", () => {
     const onHints = vi.fn();
-    const { result } = renderHook(() => useRowOrder([], { on: false, row: null }, async () => true));
+    const { result } = renderHook(() => useRowOrder([], { on: false, row: null }, async () => true, null));
     const held = { ...result.current, onHints };
     const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
     rect.mockReturnValue(new DOMRect(10, 10, 40, 20));
@@ -918,8 +932,8 @@ describe("a session row's right-click menu", () => {
     });
     return { onPick, onPanes, actions };
   }
-  const rowOf = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
-  const open = (name: string) => fireEvent.contextMenu(rowOf(name), { button: 2, clientX: 30, clientY: 40 });
+  const rowNamed = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+  const open = (name: string) => fireEvent.contextMenu(rowNamed(name), { button: 2, clientX: 30, clientY: 40 });
   const choose = (name: string) => fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${name}`) }));
 
   it("is headed by the row's own ring, name and folder, with each item's key", () => {
@@ -1065,10 +1079,10 @@ describe("a session row's right-click menu", () => {
   it("outlines the row it is open on and leaves it unselected", () => {
     menuWin();
     open("dotfiles");
-    expect(rowOf("dotfiles").parentElement?.hasAttribute("data-open")).toBe(true);
-    expect(rowOf("kladler").parentElement?.hasAttribute("data-open")).toBe(false);
-    expect(rowOf("kladler").getAttribute("aria-current")).toBe("true");
-    expect(rowOf("dotfiles").getAttribute("aria-current")).toBeNull();
+    expect(rowNamed("dotfiles").parentElement?.hasAttribute("data-open")).toBe(true);
+    expect(rowNamed("kladler").parentElement?.hasAttribute("data-open")).toBe(false);
+    expect(rowNamed("kladler").getAttribute("aria-current")).toBe("true");
+    expect(rowNamed("dotfiles").getAttribute("aria-current")).toBeNull();
   });
 
   it("offers Back to CLI with its key, and off while the session isn't running", () => {
@@ -1113,11 +1127,11 @@ describe("a session row's right-click menu", () => {
     expect(button.textContent).toBe("Diff since I lookedD");
     fireEvent.click(button);
     expect(actions.diffSince).toHaveBeenLastCalledWith("a");
-    fireEvent.keyDown(rowOf("dotfiles"), { key: "d" });
+    fireEvent.keyDown(rowNamed("dotfiles"), { key: "d" });
     expect(actions.diffSince).toHaveBeenLastCalledWith("b");
     // ⌘D marks done, and a row with nothing new has no diff to show.
-    fireEvent.keyDown(rowOf("dotfiles"), { key: "d", metaKey: true });
-    fireEvent.keyDown(rowOf("notes"), { key: "d" });
+    fireEvent.keyDown(rowNamed("dotfiles"), { key: "d", metaKey: true });
+    fireEvent.keyDown(rowNamed("notes"), { key: "d" });
     expect(actions.diffSince).toHaveBeenCalledTimes(2);
     expect(onPick).not.toHaveBeenCalled();
   });
@@ -1140,8 +1154,8 @@ describe("a session row's right-click menu", () => {
     // Under its row, not in it: a button can't hold another. The row keeps the words for the rail, which has no room
     // under a row.
     expect(line.closest(".kd-session")).toBeNull();
-    expect(line.closest(".kd-workspace")).toBe(rowOf("dotfiles").closest(".kd-workspace"));
-    expect(rowOf("dotfiles").querySelector(".kd-session-clash")?.textContent).toBe(line.textContent);
+    expect(line.closest(".kd-workspace")).toBe(rowNamed("dotfiles").closest(".kd-workspace"));
+    expect(rowNamed("dotfiles").querySelector(".kd-session-clash")?.textContent).toBe(line.textContent);
     fireEvent.click(line);
     expect(actions.reviewClash).toHaveBeenCalledExactlyOnceWith("b", clash("a", "kladler"));
     expect(onPick).not.toHaveBeenCalled();
@@ -1151,7 +1165,7 @@ describe("a session row's right-click menu", () => {
     const since = { added: 12, removed: 3, turns: 1, at: 0 };
     const rows = oneRowEach([{ ...entry("a", "kladler"), since, earlierPhases: [entry("a0", "kladler")] }]);
     menuWin({ rows, route: onSession("a0") });
-    expect(rowOf("kladler").getAttribute("aria-current")).toBe("true");
+    expect(rowNamed("kladler").getAttribute("aria-current")).toBe("true");
     expect(screen.queryByRole("button", { name: /^Diff since I looked/ })).toBeNull();
   });
 
@@ -1159,7 +1173,7 @@ describe("a session row's right-click menu", () => {
     const since = { added: 12, removed: 3, turns: 1, at: 0 };
     const rows = oneRowEach([{ ...entry("a", "kladler"), since }, entry("b", "dotfiles")]);
     const { actions } = menuWin({ rows, vim: { ...VIM, vimKeys: false } });
-    fireEvent.keyDown(rowOf("kladler"), { key: "d" });
+    fireEvent.keyDown(rowNamed("kladler"), { key: "d" });
     expect(actions.diffSince).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /^Diff since I looked/ }).textContent).toBe("Diff since I looked");
   });
