@@ -1427,13 +1427,17 @@ export class Sessions {
 
   /**
    * You sent a review of it: the comments you asked for changes with take the place of those you have settled, and of
-   * those you reply to. None once you approve, which settles them all.
+   * those you reply to. None once you approve, which settles them all; they stay, so that the next review's have other
+   * numbers than an answer that is still on its way.
    */
   commentsSent(id: string, sent: SentComment[]): void {
     const entry = this.entry(id);
     const { comments = [], ...info } = entry.info;
     const isOver = (c: SentComment) => c.settled || sent.some((s) => s.replyTo === c.n);
-    const open = sent.length > 0 ? [...comments.filter((c) => !isOver(c)), ...sent] : [];
+    const open =
+      sent.length > 0
+        ? [...comments.filter((c) => !isOver(c)), ...sent]
+        : comments.map((c) => ({ ...c, settled: true as const }));
     entry.info = { ...info, ...(open.length > 0 && { comments: open }) };
     this.changed();
   }

@@ -190,6 +190,67 @@ describe("Claude's answers in Review", () => {
     expect(reviewed).toHaveBeenCalledWith("1", [expect.objectContaining({ n: comment.n + 1, replyTo: comment.n })]);
   });
 
+  /** Presses Reply on the open answer and writes in its box. */
+  const writeReply = async (path: string, text: string) => {
+    fireEvent.click(within(await card(path)).getByRole("button", { name: "Reply" }));
+    writeIn(await screen.findByRole("textbox", { name: new RegExp(`^Comment on ${path}`) }), text);
+  };
+  const written = () => screen.getByRole("textbox", { name: /^Comment on/ }).textContent;
+
+  it("goes back to a reply you are writing over the files, rather than on without it", async () => {
+    const { settle } = view([DROP, ELSEWHERE]);
+    fireEvent.click(await row("Can this fail"));
+    await writeReply("src/pay.ts", "Catch it.");
+    fireEvent.click(await row("Drop this line"));
+    expect(written()).toBe("Catch it.");
+    fireEvent.click(within(await card("src/pay.ts")).getByRole("button", { name: /^Leave it/ }));
+    expect(written()).toBe("Catch it.");
+    expect(settle).not.toHaveBeenCalled();
+    // Without text there is nothing to go back to.
+    writeIn(screen.getByRole("textbox", { name: /^Comment on/ }), "");
+    fireEvent.click(await row("Drop this line"));
+    await card();
+    expect(screen.queryByRole("textbox", { name: /^Comment on/ })).toBeNull();
+  });
+
+  it("keeps a reply the one to its own comment when you press Reply on another", async () => {
+    const { send } = view([RENAME, DROP]);
+    fireEvent.click(await row("Call it new"));
+    await writeReply("src/a.ts", "Newer.");
+    fireEvent.click(await row("Drop this line"));
+    await waitFor(async () => expect((await card()).textContent).toContain("Drop this line."));
+    fireEvent.click(within(await card()).getByRole("button", { name: "Reply" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Request changes · 1/ }));
+    expect(send.mock.calls[0]?.[0]).toContain("(on your answer to comment 1)");
+  });
+
+  it("shows a reply with its comment also in a scope without its line", async () => {
+    const elsewhere = { ...FILE, path: "src/b.ts" };
+    const diff = async (_id: string, scope: unknown) => [scope === "session" ? elsewhere : FILE];
+    // It was written where the lines stand now, not where they were.
+    const moved = { ...DROP, line: 12 };
+    view([moved], { diff });
+    fireEvent.click(await row("Drop this line"));
+    await writeReply("src/a.ts", "Do drop it.");
+    fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Whole session" }));
+    await screen.findByRole("article", { name: "src/b.ts" });
+    expect(await screen.findByText(/not in these changes/)).toBeTruthy();
+    expect(screen.getByText("Do drop it.")).toBeTruthy();
+  });
+
+  it("keeps the review's keys working after the switch between Files and Answers", async () => {
+    view([RENAME]);
+    fireEvent.click(await row("Call it new"));
+    const files = screen.getByRole("button", { name: "Files 1" });
+    files.focus();
+    fireEvent.click(files);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Files 1" }));
+    press("x");
+    noCard();
+  });
+
   it("goes to a place Claude names, or opens its file when that isn't in the changes", async () => {
     const { open } = view([RENAME, DROP]);
     fireEvent.click(await row("Drop this line"));

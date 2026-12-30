@@ -21,7 +21,7 @@ const answer = z.object({
   changed: z
     .array(
       z.object({
-        path: filled.describe("The file, from the working folder, as in src/app.ts"),
+        path: filled.describe("The file, from the repository's root, as the review writes it"),
         line: z.number().int().min(1).describe("The line in the file now"),
       }),
     )

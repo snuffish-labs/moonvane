@@ -2214,10 +2214,18 @@ describe("starting from a handoff", () => {
     // Settled ones, and one you reply to, make room for the next review's.
     sessions.commentsSent(id, [{ ...at, n: 4, text: "Still why?", replyTo: 2 }]);
     expect(numbers()).toEqual([3, 4]);
+    // Approving settles them. An answer still on its way finds its own comment, and not one of the next review.
     sessions.commentsSent(id, []);
-    expect(comments()).toBeUndefined();
-    expect(sessions.answerComments(id, { tool: "answer_comments", answers: [{ comment: 3, ...answer }] })).toEqual({
-      error: "The review has no comment 3: there are none. Nothing was kept.",
+    expect(comments()).toMatchObject([
+      { n: 3, settled: true },
+      { n: 4, settled: true },
+    ]);
+    const late = { tool: "answer_comments" as const, answers: [{ comment: 3, ...answer }] };
+    expect(sessions.answerComments(id, late)).toEqual({ text: "The user sees them in Review." });
+    sessions.commentsSent(id, [{ ...at, n: 5, text: "One more." }]);
+    expect(numbers()).toEqual([5]);
+    expect(sessions.answerComments(id, late)).toEqual({
+      error: "The review has no comment 3: they are 5. Nothing was kept.",
     });
   });
 

@@ -3,7 +3,16 @@
 
 import type { FileDiff } from "@moonvane/core";
 import type { AnswerState } from "@moonvane/core/protocol";
-import { type KeyboardEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "../../ui/components/Button.js";
 import type { KeyHint } from "../../ui/components/KeysFooter.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
@@ -12,12 +21,13 @@ import { actOf, useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { typing } from "../keys.js";
 import { fileOf, placeIn } from "./answer-places.js";
-import { codeOf, type DraftComment, linesOf, type SentComment, type Spot } from "./comments.js";
+import { codeOf, type DraftComment, lastLine, linesOf, placeKey, type SentComment, type Spot } from "./comments.js";
 import type { Place } from "./Diffs.js";
 import { CommentText, DraftLook, Drafts, type FileComments } from "./Drafts.js";
 import { ListFilter } from "./FileFilter.js";
 import { type GroupedRow, GroupedRows } from "./GroupedRows.js";
 import { isGenerated } from "./generated.js";
+import { backToWriting } from "./range.js";
 import { lineWords } from "./Said.js";
 
 type State = AnswerState | "none";
@@ -114,25 +124,45 @@ function usePlaces(sent: readonly SentComment[], files: Props["files"], lines: P
   return places;
 }
 
-/** Which comment is open, what comes after it, and the ways to go on from one. */
-export function useAnswers(props: Props) {
-  const { sessionId, kept, files, drafts, shown, zen, root, go, refocus, open, closeList, writing, mac } = props;
-  const chips = useKeys(mac);
-  const sent = useSame(kept.sent ?? []);
-  const places = usePlaces(sent, files, props.lines);
-  const [isListed, setListed] = useState(false);
-  const [openN, setOpenN] = useState<number | null>(null);
-  const [replying, setReplying] = useState<{ n: number; spot: Spot } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  // Its card takes the focus only when you went to it, and only where it stands under no line that would.
-  const toCard = useRef(false);
+/** Whether `c` has no line among the files, which are read by then. */
+const isOff = (places: Places, c: SentComment | undefined) => c !== undefined && places !== null && !places.get(c.n);
 
+/** Whether the answers are the list that shows, and the switch to the other one. */
+function useListed(sent: readonly SentComment[], shown: boolean, root: Props["root"]) {
+  const [isListed, setListed] = useState(false);
   // You come to Review for the answers while there are any to settle; while it shows, the list stays as you have it.
   const toSettle = useRef(false);
   toSettle.current = sent.some((c) => c.answer && !c.settled);
   useEffect(() => {
     if (shown) setListed(toSettle.current);
   }, [shown]);
+
+  // The switch is drawn anew with the other list, and the review's keys go with the focus.
+  const toSwitch = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the other list is why there is a new switch.
+  useLayoutEffect(() => {
+    if (toSwitch.current) root.current?.querySelector<HTMLElement>(".kd-review-order [aria-pressed=true]")?.focus();
+    toSwitch.current = false;
+  }, [isListed]);
+  const switchTo = (toAnswers: boolean) => {
+    toSwitch.current = true;
+    setListed(toAnswers);
+  };
+  return { isListed, switchTo };
+}
+
+/** Which comment is open, what comes after it, and the ways to go on from one. */
+export function useAnswers(props: Props) {
+  const { sessionId, kept, files, drafts, shown, zen, root, go, refocus, open, closeList, writing, mac } = props;
+  const chips = useKeys(mac);
+  const sent = useSame(kept.sent ?? []);
+  const places = usePlaces(sent, files, props.lines);
+  const { isListed, switchTo } = useListed(sent, shown, root);
+  const [openN, setOpenN] = useState<number | null>(null);
+  const [replying, setReplying] = useState<{ n: number; spot: Spot } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Its card takes the focus only when you went to it, and only where it stands under no line that would.
+  const toCard = useRef(false);
 
   const current = sent.find((c) => c.n === openN);
   const placeOf = (c: SentComment) => places?.get(c.n) ?? null;
@@ -146,7 +176,27 @@ export function useAnswers(props: Props) {
     (c) => c.answer && !c.settled && !isReplied(c),
   );
 
+  /** Whether a draft replies to a comment that has no line here, so it stands with that over the files. */
+  const isOver = (d: DraftComment) =>
+    isOff(
+      places,
+      sent.find((c) => c.n === d.replyTo),
+    );
+  const isReply = replying !== null && writing === replying.spot;
+  const isAbove = isOff(places, current);
+  const writesOver = isAbove && isReply && openN === replying.n;
+  // Zen mode hides the card, but never a reply you are writing with it.
+  const over = isAbove && (writesOver || !zen) ? current : null;
+  /** Its box goes with the card over the files, so with text in it you go back to that instead of on; an empty one goes. */
+  const staysAtReply = () => {
+    if (!writesOver) return false;
+    if (backToWriting(root.current)) return true;
+    props.acts.onWrite(null);
+    return false;
+  };
+
   const pick = (c: SentComment) => {
+    if (c.n !== openN && staysAtReply()) return;
     closeList();
     setOpenN(c.n);
     const place = placeOf(c);
@@ -157,6 +207,7 @@ export function useAnswers(props: Props) {
   };
   const settleIt = (c: SentComment) => {
     if (c.n === openN) {
+      if (staysAtReply()) return;
       // Before its card goes, which can hold the focus.
       if (next) pick(next);
       else {
@@ -168,6 +219,8 @@ export function useAnswers(props: Props) {
     kept.settle(sessionId, c.n).catch((err: unknown) => setError(`Couldn't settle the comment: ${errorText(err)}`));
   };
   const reply = (c: SentComment) => {
+    // Another box with text in it stays the one you write in, and stays the reply it is.
+    if (backToWriting(root.current)) return;
     closeList();
     setOpenN(c.n);
     const spot = spotOf(c);
@@ -217,7 +270,7 @@ export function useAnswers(props: Props) {
       type="button"
       className="kd-review-scope"
       aria-pressed={isListed === toAnswers}
-      onClick={() => setListed(toAnswers)}
+      onClick={() => switchTo(toAnswers)}
     >
       {label}
     </button>
@@ -229,15 +282,6 @@ export function useAnswers(props: Props) {
       {scope(`Answers ${sent.length}`, true)}
     </fieldset>
   );
-
-  /** Whether the draft replies to a comment that has no line here, so it stands with that over the files. */
-  const isOver = (d: DraftComment) => {
-    const c = sent.find((one) => one.n === d.replyTo);
-    return c !== undefined && places !== null && placeOf(c) === null;
-  };
-  const isReply = replying !== null && writing === replying.spot;
-  const over = !zen && current && places && placeOf(current) === null ? current : null;
-  const writesOver = isReply && over?.n === replying.n;
 
   return {
     error,
@@ -258,13 +302,10 @@ export function useAnswers(props: Props) {
         {over && (
           <section className="kd-review-conversation" aria-label="Claude's answer">
             {card(over)}
-            <Drafts
-              comments={{
-                ...props.acts,
-                drafts: drafts.filter((d) => d.replyTo === over.n),
-                writing: writesOver ? writing : null,
-              }}
-              spot={spotOf(over)}
+            <OverReplies
+              acts={props.acts}
+              drafts={drafts.filter((d) => d.replyTo === over.n)}
+              writing={writesOver ? writing : null}
               picked={over.before ?? null}
               mac={mac}
             />
@@ -309,6 +350,32 @@ export function useAnswers(props: Props) {
       ...(current && !current.settled ? [[[chips("review.settle")], "settle it"] satisfies KeyHint] : []),
     ],
   };
+}
+
+/** Your replies to the comment that stands over the files, each at its own place, and the box you write one in. */
+function OverReplies(props: {
+  acts: Props["acts"];
+  drafts: DraftComment[];
+  writing: Props["writing"];
+  picked: string[] | null;
+  mac: boolean;
+}) {
+  const { acts, writing, picked, mac } = props;
+  const at = (spot: Spot) => ({ ...spot, line: lastLine(spot) });
+  return (
+    <>
+      {props.drafts.map((d) => (
+        <Drafts
+          key={`${placeKey(d)} ${d.text}`}
+          comments={{ ...acts, drafts: [d], writing: null }}
+          spot={at(d)}
+          picked={null}
+          mac={mac}
+        />
+      ))}
+      {writing && <Drafts comments={{ ...acts, drafts: [], writing }} spot={at(writing)} picked={picked} mac={mac} />}
+    </>
+  );
 }
 
 /** The answers in the file list's place: how many you have settled, a filter, and the rows (board RV-answers). */
