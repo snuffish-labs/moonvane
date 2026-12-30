@@ -273,6 +273,8 @@ sending to the page, which listens with `on`.
 | `pulls:comments-changed` | push | `pulls.onComments(fn, onError)` | The new comments again, after a sync or after you open one of your pull requests. |
 | `pulls:findings` | ask | `pulls.onFindings(fn, onError)` | What review skills found in the pull requests in your list, by pull request, the newest report first. Rejects when the file that keeps them can't be read. |
 | `pulls:findings-changed` | push | `pulls.onFindings(fn, onError)` | The same again, after a session hands findings in. |
+| `pulls:skills` | ask | `pulls.skills(pull)` | The review skills in your folder of the pull request's repository and in `~/.claude`, and that folder; none when MoonVane knows no folder, or has Claude read no code there. |
+| `pulls:start-skill` | ask | `pulls.startSkill(pull, name, more)` | Starts a review skill on the pull request as a session in that folder, with what you wrote after its number, and answers with the session's id. Rejects once the folder has no such skill, or the pull request left the list. |
 | `pulls:seen` | ask | `pulls.seen(pull)` | You opened your own pull request: its comments so far are seen, and Needs you stops listing them. |
 | `pulls:read` | ask | `pulls.read(pull)` | You opened the review of your own pull request: Claude's first read of it, with its chapters, comes next and again at each push; nothing is read when Settings has Claude read no code there. Refused for a pull request that isn't yours. |
 | `pulls:read-again` | ask | `pulls.readAgain(pull)` | Claude's first read of it again, next in line, after one that failed. Refused when Settings has Claude read no code there. |

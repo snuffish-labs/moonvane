@@ -86,6 +86,8 @@ const SHOTS = {
   "pr-zen-end-latte.png": "compare/build/ZM-end-latte.png",
   "pr-findings.png": "compare/build/RV-list-mocha.png",
   "pr-findings-latte.png": "compare/build/RV-list-latte.png",
+  "pr-reviews.png": "compare/build/RV-running-mocha.png",
+  "pr-reviews-latte.png": "compare/build/RV-running-latte.png",
   "pr-threads.png": "compare/build/PRD-Threads-mocha.png",
   "pr-threads-latte.png": "compare/build/PRD-Threads-latte.png",
   "pr-iterations.png": "compare/build/PRD-Iterations-mocha.png",

@@ -7,6 +7,7 @@ import { SUGGEST_COMMENT_TOOL } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import {
   type ComponentProps,
+  type ComponentType,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -60,24 +61,27 @@ export function useAskPlaces(props: {
   change: () => Spot | null;
   /** Shows the files with what stands beside them, out of zen mode and Chapters. */
   showFiles: () => void;
+  /** The Reviews panel is open, whose box it then is. */
+  inPanel: boolean;
 }) {
-  const { root, claude, rail, narrow, onLines, change, showFiles } = props;
+  const { root, claude, rail, narrow, onLines, change, showFiles, inPanel } = props;
   const chips = useKeys();
   // Without a file in view the rail shows nothing, so the conversation needs its sheet there too.
   const railShown = rail.file !== undefined;
   const open = () => {
     const lines = selectedLines(root.current) ?? change();
     if (lines) return onLines(lines);
+    if (inPanel) return root.current?.querySelector<HTMLInputElement>(".kd-reviews .kd-ask-input")?.focus();
     showFiles();
     narrow.ask(railShown);
   };
   return {
-    inSheet: claude !== undefined && narrow.askOpen && (narrow.narrow || !railShown),
+    inSheet: claude !== undefined && !inPanel && narrow.askOpen && (narrow.narrow || !railShown),
     open: claude && open,
     /** Asks about the lines picked, else about the pull request, while there is a session to ask. */
     keys: claude ? [{ is: (e: KeyboardEvent) => isKey(e.nativeEvent, "pull.ask"), act: open }] : [],
     /** At the walkthrough's foot, while no rail shows the conversation: a way to it. */
-    atFoot: claude && !railShown && (
+    atFoot: claude && !railShown && !inPanel && (
       <span>
         <Button variant="secondary" kbd={chips("pull.ask")} onClick={open}>
           Ask Claude
@@ -175,8 +179,14 @@ export function useChanged(files: readonly FileDiff[] | null, whole: boolean): R
   return last.current?.paths ?? null;
 }
 
+type TurnsProps = Pick<AskedTurnProps, "changed"> & {
+  turns: Turn[];
+  busy: boolean;
+  Turn: ComponentType<AskedTurnProps>;
+};
+
 /** The conversation, kept at its end as an answer streams in unless you scrolled up. */
-function Turns({ turns, busy, changed }: { turns: Turn[]; busy: boolean; changed: AskedTurnProps["changed"] }) {
+function Turns({ turns, busy, changed, Turn }: TurnsProps) {
   const list = useRef<HTMLOListElement>(null);
   const atEnd = useRef(true);
   useLayoutEffect(() => {
@@ -192,7 +202,7 @@ function Turns({ turns, busy, changed }: { turns: Turn[]; busy: boolean; changed
       }}
     >
       {turns.map((t, i) => (
-        <AskedTurn
+        <Turn
           key={t.user?.id ?? t.rest[0]?.id}
           turn={t}
           live={busy && i === turns.length - 1}
@@ -213,11 +223,19 @@ type ReviewChatProps = {
   onGo: OpenFileHandler;
   /** The files the pull request changes; null until they are read. */
   changed: ReadonlySet<string> | null;
+  /** The review skill whose session it is (plan RV3); absent for the one you ask about the pull request. */
+  skill?: string;
+  /** Draws a turn another way than as a question and its answer. */
+  Turn?: ComponentType<AskedTurnProps>;
+  placeholder?: string;
+  /** Takes what you wrote when it starts with a slash: false when it is a question all the same. */
+  onCommand?: ((text: string) => boolean) | undefined;
 };
 
 /** Ask Claude: the session's conversation, then the box, whose question carries the lines selected. */
 function ReviewChat(props: ReviewChatProps) {
-  const { claude, stopped, onGo } = props;
+  const { claude, stopped, onGo, skill, Turn = AskedTurn, onCommand } = props;
+  const { placeholder = skill ? `Message ${skill}` : "Ask Claude about this PR…" } = props;
   const chips = useKeys();
   const { text: written, setText, about, setAbout } = props.question;
   const { state, messages, queue } = useSyncExternalStore(claude.subscribe, claude.getSnapshot);
@@ -238,7 +256,7 @@ function ReviewChat(props: ReviewChatProps) {
   const send = () => {
     const question = written.trim();
     if (!question || stopped) return;
-    claude.sendChat(questionText(question, about));
+    if (!(question.startsWith("/") && onCommand?.(question))) claude.sendChat(questionText(question, about));
     setText("");
     setAbout(null);
   };
@@ -246,9 +264,9 @@ function ReviewChat(props: ReviewChatProps) {
   return (
     <FileLinkContext.Provider value={onGo}>
       <FilePlaceContext.Provider value="Files">
-        <section className="kd-ask" aria-label="Ask Claude">
+        <section className="kd-ask" aria-label={skill ?? "Ask Claude"}>
           <SurfaceTitles.Provider value={titles}>
-            <Turns turns={turns} busy={busy} changed={props.changed} />
+            <Turns turns={turns} busy={busy} changed={props.changed} Turn={Turn} />
           </SurfaceTitles.Provider>
           {queue.map((q) => (
             <QueuedQuestion
@@ -266,7 +284,7 @@ function ReviewChat(props: ReviewChatProps) {
               {error}
             </p>
           )}
-          {busy && (
+          {busy && !skill && (
             <span>
               <Button variant="secondary" onClick={then(() => claude.send({ type: "interrupt" }))}>
                 Stop
@@ -301,8 +319,8 @@ function ReviewChat(props: ReviewChatProps) {
             <input
               ref={box}
               className="kd-ask-input"
-              aria-label="Ask Claude about this PR"
-              placeholder="Ask Claude about this PR…"
+              aria-label={skill ? `Message ${skill}` : "Ask Claude about this PR"}
+              placeholder={placeholder}
               value={written}
               disabled={stopped}
               onChange={(e) => setText(e.target.value)}

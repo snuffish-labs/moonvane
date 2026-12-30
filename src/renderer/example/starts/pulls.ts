@@ -13,6 +13,7 @@ import { orderDiffs, pullList } from "../pull-list-data.js";
 import {
   placed,
   reviewSession,
+  reviewSkills,
   teamReview,
   yourFailedBuilds,
   yourFailedPull,
@@ -195,6 +196,7 @@ export const starts: Record<string, () => Start> = {
     data: {
       ...toReview(),
       inbox: synced([withoutSuggestions, ...others]),
+      reviewSkills,
       findings: {
         [keyOf(retryPull)]: [
           {

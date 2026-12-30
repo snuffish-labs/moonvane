@@ -83,6 +83,7 @@ do.
 | Receipt | What Claude did in a turn, in groups: Changed, Ran, Asked and Read, with results. The checklist and the choices stand over it. |
 | Report | What a session a coordinator started tells it in one tool call: what it did, what is left and what it learned. It marks nothing done. |
 | Result line | The title of a finished turn: the first paragraph of Claude's last reply, when it is short. |
+| Review skill | A skill of your team's or your own that reviews code, such as `/team-review`. The Reviews panel (⇧R) in a pull request's review lists those in your folder of the repository and in `~/.claude`, starts one as a session there, and shows how it goes ([decision MMMM](decisions/MMMM-a-review-skill-runs-in-your-own-folder.md)). |
 | Right-click menu | The menu a right-click (or ⇧F10, or the Menu key) opens on a row, a diff line or a code block: a Mocka menu with a header, a title line or nothing on top. Text fields, links and images get the native menu instead ([decision 0029](decisions/0029-right-click-menus.md)). |
 | Review | Reading what Claude changed, in the Review tab, or a teammate's pull request, in the PR inbox. |
 | Route | Where the window is: the view it shows, and where you are in each. A row, a key, a notification and ⌘K each go to one, and a view you come back to is as you left it. |

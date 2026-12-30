@@ -2693,8 +2693,8 @@ directions; those of RV2 and RV3 were made the same day.
 - ✓ **RV2.** A review skill's findings show in a pull request's review, on their lines, as a list and as a report
   ([#2554](https://github.com/snuffish-labs/moonvane/issues/2554)). A session's own Review shows none yet.
 
-- **RV3.** Pick a review skill per repository, and start it from a pull request or a session that is done
-  ([#2555](https://github.com/snuffish-labs/moonvane/issues/2555)).
+- ✓ **RV3.** Start a review skill from a pull request, and follow it there
+  ([#2555](https://github.com/snuffish-labs/moonvane/issues/2555)). A session that is done has no such panel yet.
 
 - **RV4.** An answer to each comment after Request changes
   ([#2556](https://github.com/snuffish-labs/moonvane/issues/2556)).

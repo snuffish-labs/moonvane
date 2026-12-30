@@ -150,6 +150,7 @@ import { keyOf, standingOf } from "./pulls/next.js";
 import type { OwnStep } from "./pulls/own-step.js";
 import { asEnter, askedOf, type OpenAt } from "./pulls/place.js";
 import { useRefused } from "./pulls/refused.js";
+import { type Run, SkillRuns } from "./pulls/runs.js";
 import { samePull } from "./pulls/same-pull.js";
 import { useTogether } from "./pulls/together.js";
 import { useSyncOnline } from "./pulls/use-sync-online.js";
@@ -2512,6 +2513,20 @@ function App({ views }: { views: SessionViews }) {
   // The session whose review stays open, with what you were writing in it, while Settings or the Tour shows.
   const kept = sessions.find((s) => s.info.id === sessionOf(behind));
   const goToSession = useCallback((id: string) => go({ view: "session", id }), [go]);
+  const skillRuns = useMemo(
+    () => ({
+      sessions,
+      client: (id: string) => views.client(id),
+      calls: {
+        skills: bridge().pulls.skills,
+        start: bridge().pulls.startSkill,
+        again: ({ id, state }: Run, text: string) =>
+          state === "stopped" ? views.startAgain(id, { text, images: [] }) : views.sendWhenRunning(id, text),
+        open: goToSession,
+      },
+    }),
+    [views, sessions, goToSession],
+  );
   const last = useLastSession(session, views, go);
   const visited = useVisited(session);
   const queue = useQueue();
@@ -3655,7 +3670,9 @@ function App({ views }: { views: SessionViews }) {
       <FolderDrop disabled={drag.on} onDropFolder={dropFolder}>
         <SignedIn value={organizations}>
           <Linked value={links}>
-            <Reports value={reports}>{content}</Reports>
+            <Reports value={reports}>
+              <SkillRuns value={skillRuns}>{content}</SkillRuns>
+            </Reports>
           </Linked>
         </SignedIn>
       </FolderDrop>

@@ -431,6 +431,7 @@ const pull: Row[] = [
     [...PULL, "answer"],
   ),
   change("pull.rail", "Hide or show the context rail", PULL),
+  change("pull.reviews", "Open or close the Reviews panel: your review skills, and how each goes", PULL),
   fixed("go", "⇧⌘↵", "Finish review: your drafts, your vote and Post (⌘↵ too)", PULL),
   fixed("go", "⌘↵", "Post your drafts as comments, on a pull request that is open and no longer asks you", PULL),
   fixed("app", "Esc", "Back to the pull requests; in zen mode, out of it first", PULL),

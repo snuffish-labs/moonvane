@@ -211,9 +211,11 @@ export function OverviewTab(props: {
   onFinish: () => void;
   /** Settings › Vim's Wrap at the ends. */
   wrap?: boolean;
+  /** The Reviews panel stands in its right column's place. */
+  isAlone?: boolean;
 }) {
   const { pull, active, files, viewed, drafts, older, now, step, onStep, lines, commentsOn, mac } = props;
-  const { onShow, onJump, readAgain, pushed, changed, onNew, onFinish, wrap = false } = props;
+  const { onShow, onJump, readAgain, pushed, changed, onNew, onFinish, wrap = false, isAlone = false } = props;
   const chips = useKeys(mac);
   const read = readOf(pull);
   const steps = read?.walk?.steps ?? null;
@@ -346,20 +348,22 @@ export function OverviewTab(props: {
           {!read && <BiggestFiles files={biggest} at={at} onShow={onShow} />}
         </div>
       </div>
-      {side.divider}
-      <OverviewSide
-        pull={pull}
-        files={files}
-        viewed={viewed}
-        drafts={drafts.length}
-        older={older}
-        startKey={read && !steps ? "↵" : chips("pull.start")}
-        mac={mac}
-        pushed={unread}
-        onNew={showNew}
-        onShow={onShow}
-        onFinish={onFinish}
-      />
+      {!isAlone && side.divider}
+      {!isAlone && (
+        <OverviewSide
+          pull={pull}
+          files={files}
+          viewed={viewed}
+          drafts={drafts.length}
+          older={older}
+          startKey={read && !steps ? "↵" : chips("pull.start")}
+          mac={mac}
+          pushed={unread}
+          onNew={showNew}
+          onShow={onShow}
+          onFinish={onFinish}
+        />
+      )}
     </section>
   );
 }

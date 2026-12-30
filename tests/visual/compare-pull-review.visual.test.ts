@@ -15,6 +15,9 @@ import {
   pullDiffs,
   reviewedPull,
   reviewSession,
+  reviewSkills,
+  skillMessages,
+  skillSession,
   teamReview,
   walkedDiffs,
   walkedPull,
@@ -177,6 +180,24 @@ const foundData: BridgeData = {
   findings: { [keyOf(foundPull)]: [teamReview] },
 };
 
+/** The RV-reviews and RV-running boards: the Reviews panel, before a skill ran and while one does (plan RV3). */
+const { id: runId } = skillSession;
+const skillsData: BridgeData = {
+  ...reviewData,
+  inbox: inboxOf([walkedPull, ...pulls.slice(1)]),
+  pullDiffs: walkedDiffs,
+  threads: [],
+  review: reviewSession,
+  said: { [reviewSession.id]: [{ ...phaseHello, messages: [] }] },
+  reviewSkills,
+};
+const runningData: BridgeData = {
+  ...reviewData,
+  sessions: [...sessions, skillSession],
+  said: { [runId]: [{ ...phaseHello, messages: skillMessages, busy: true }] },
+  reviewSkills,
+};
+
 const authorData: BridgeData = {
   past,
   sessions,
@@ -229,6 +250,30 @@ const BOARDS: Board[] = [
       await p.locator(".kd-finding-file .kd-code").first().waitFor();
     },
     data: foundData,
+  },
+  {
+    board: "RV-reviews",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await startReview(p);
+      await p.getByRole("tab", { name: "Overview" }).click();
+      await p.locator(".kd-tour-code .kd-code").first().waitFor();
+      await p.keyboard.press("Shift+r");
+      await p.getByRole("button", { name: "Start, team-review" }).waitFor();
+    },
+    data: skillsData,
+  },
+  {
+    board: "RV-running",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await startReview(p);
+      await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
+      await p.keyboard.press("Shift+r");
+      await p.getByRole("button", { name: "Follow, team-review" }).click();
+      await p.getByText("Two findings so far.").waitFor();
+    },
+    data: runningData,
   },
   {
     board: "PRD-Session",

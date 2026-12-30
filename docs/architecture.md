@@ -1939,6 +1939,13 @@ and pushes it to the window (`pulls:findings-changed`). Nothing is posted. In th
 review's suggestions (`Suggestions.tsx`), so N, A, E and X and what you handled work the same; `FindingsList.tsx` lists
 them in the file list's place and `FindingsTab.tsx` is the report.
 
+**The Reviews panel.** A review skill can also start from the review. `SkillReviews` (`src/main/pulls/review-skills.ts`)
+finds your folder of the repository and the skills in it and in `~/.claude` (`skills.ts` in `packages/core`), never the
+pull request's own version of one ([decision MMMM](decisions/MMMM-a-review-skill-runs-in-your-own-folder.md)), and starts it as an ordinary
+session there (`Sessions.startSkill`). The session keeps which skill and pull request it is for (`SessionInfo.skill`), so the
+window finds the run among its sessions (`src/renderer/pulls/runs.ts`) and the panel (`ReviewsPanel.tsx`) draws it from the
+session's own connection. The panel stands beside whichever tab shows, in the context rail's place in Files.
+
 **Changes that wait.** Without network, what you approve for a work item isn't refused but kept in `devops-outbox.json`
 (`outbox.ts`), and goes out in that order after the next read of your work that Azure DevOps answers. Online changes
 are written to `devops-outbox.json` as going before they leave and removed once Azure DevOps answers, so quitting before
