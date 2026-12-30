@@ -77,7 +77,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **More folders in a session.** `src/renderer/home/FolderMenu.tsx`, `src/renderer/session-menu/FoldersMenu.tsx`; `workIn` in `packages/core/src/session/session-host.ts`. The page sends the folders with `session:start` or `session:folders`, and main checks that it handed each one out. The session keeps them in `open-sessions.json` and tells its host once that is ready, before the first message, and at each change (`FoldersMsg`). The host gives them to Claude Code as the flag settings' `additionalDirectories`, which it can take back and which loads nothing of theirs ([decision 2412](decisions/2412-another-folder-gives-its-files-not-its-settings.md)).
 
-- **Sessions on a schedule.** `src/main/schedule/schedules.ts` (`Scheduler`), `serve-schedules.ts`, `src/shared/schedule.ts` (`nextOf`). Keep what you scheduled in the encrypted `schedules.json`, look every 20 s whether one is due, and start it. [Sessions on a schedule](#sessions-on-a-schedule)
+- **Sessions on a schedule.** `src/main/schedule/schedules.ts` (`Scheduler`), `serve-schedules.ts`, `src/shared/schedule.ts` (`nextOf`); `WhenMenu.tsx` and `Scheduled.tsx` in `src/renderer/schedule`. Keep what you scheduled in the encrypted `schedules.json`, look every 20 s whether one is due, and start it. [Sessions on a schedule](#sessions-on-a-schedule)
 
 - **Files for `@`.** `src/main/sessions/folder-files.ts` (`folderFiles`), `src/renderer/chat/file-names.ts`, `use-file-names.ts`. The message box asks main for the files of every folder the session works in each time you type an `@` (`session:files`, or `folders:files` on New session), and matches what you type on the page. Main runs `git ls-files` in a repository and walks a folder outside one. Claude Code reads a file that a message names with `@`; MoonVane only writes the path.
 
@@ -1369,6 +1369,11 @@ updating and "waits in this session" look at cards alone.
 Where an entry takes you is one module's to say, `src/renderer/needs-you/ways.ts`: `nextAt` for ⌘J, ⌥⌘J, a notification
 and a row in the menu bar, which all open an entry in Needs you, and `answeredAt` for its ↵, its button and Look, which
 go where it is answered. An entry the chip you picked hides opens under All.
+
+In a wide window `src/renderer/needs-you/About.tsx` says what the open entry is about. It has no channel of its own: a
+session's words and edits come from its conversation in the window (`SessionViews.client`), an item from `items.known`
+and `items.read`, and the lines a comment is on from the pull request's `diff`, or `lines` for one far from a change. It
+asks once the entry has stood open for 250 ms, so J and K don't read all they pass.
 
 A question Claude asks as plain text at the end of a turn is not in the queue. The host finds it in its transcript
 (core's `chat-question.ts`) and posts `asked` whenever it changes, `Sessions` keeps it on the session's `SessionInfo`,

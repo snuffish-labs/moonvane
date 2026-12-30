@@ -82,6 +82,10 @@ const sessions = [
     },
   }),
   s("p", "Release 2.4 checklist", "shop-web", 3 * 60 * MIN, { branch: { name: "main", pushed: true } }),
+  s("i1", "Try the new SDK", "shop-api", 2 * DAY),
+  s("i2", "Read the invoice spec", "notes", 3 * DAY),
+  s("i3", "Bump the linter", "shop-web", 4 * DAY),
+  s("i4", "Name the release", "notes", 6 * DAY),
   s("c", "Cart total rounding", "shop-web", 5 * 60 * MIN, { branch: { name: "main", pushed: true } }),
 ];
 const card = {
@@ -109,15 +113,18 @@ const dataOf = (ids: (id: string) => boolean) =>
     said: Object.fromEntries(sessions.map((x) => [x.id, [hello(x.id, x.cwd, x.title)]])),
     workspaces: [
       ...[row("a1"), row("r"), row("b"), row("a3"), row("a4"), row("q"), row("co", ["co", "m1", "m2"])],
-      ...[row("p", ["p"], { pinned: 1 }), row("c"), row("n")],
+      ...[row("p", ["p"], { pinned: 1 }), row("c"), row("n"), row("i1"), row("i2"), row("i3"), row("i4")],
     ].filter((w) => ids(w.focus)),
   }) as unknown as BridgeData;
 
-const NO_BRANCH = ["p", "q", "b", "co", "m1", "m2", "c", "n"];
-const BOARDS = ["WV-list", "WV-no-branch", "WV-menu", "WV-rail"] as const;
+const NO_BRANCH = ["p", "q", "b", "co", "m1", "m2", "c", "n", "i1", "i2", "i3", "i4"];
+const BOARDS = ["WV-list", "WV-no-branch", "WV-menu", "WV-place", "WV-filter", "WV-rail"] as const;
 const MODES = ["mocha", "latte"] as const;
 
-async function open(mode: "mocha" | "latte", { plain = false, rail = false }): Promise<Page> {
+async function open(
+  mode: "mocha" | "latte",
+  { plain = false, rail = false, folded = true, place = false },
+): Promise<Page> {
   const page = await browser.newPage({
     ...{ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2, reducedMotion: "reduce" },
     colorScheme: mode === "mocha" ? "dark" : "light",
@@ -129,13 +136,15 @@ async function open(mode: "mocha" | "latte", { plain = false, rail = false }): P
     dataOf((id) => !plain || NO_BRANCH.includes(id)),
   );
   await page.addInitScript(
-    ([rail, folded]) => {
+    ([rail, folded, place]) => {
       localStorage.setItem("moonvane.size.sidebar", "320");
       localStorage.setItem("moonvane.workspaceGrouping", "project");
       localStorage.setItem("moonvane.workspacesFolded", JSON.stringify(folded ? ["/Users/me/code/shop-web"] : []));
+      const shopApi = { id: "/Users/me/code/shop-api", name: "shop-api" };
+      if (place) localStorage.setItem("moonvane.place", JSON.stringify({ place: shopApi, repository: null }));
       if (rail) localStorage.setItem("moonvane.sidebar.rail", "true");
     },
-    [rail, !plain],
+    [rail, folded, place],
   );
   await page.goto(url);
   await windowReady(page);
@@ -146,12 +155,22 @@ it.each(MODES.flatMap((mode) => BOARDS.map((board) => [board, mode] as const)))(
   "looks as %s in %s",
   async (board, mode) => {
     const plain = board === "WV-no-branch";
-    const page = await open(mode, { plain, rail: board === "WV-rail" });
-    await page.locator(`[data-row="${plain ? "w-c" : "w-a3"}"] .kd-session`).click();
+    const only = board === "WV-filter";
+    const place = board === "WV-place";
+    const page = await open(mode, { plain, rail: board === "WV-rail", folded: !plain && !only && !place, place });
+    // The one you have open is listed too, so it is one that works where only those are.
+    await page.locator(`[data-row="${plain ? "w-c" : only ? "w-a4" : "w-a3"}"] .kd-session`).click();
     await page.mouse.move(1270, 5);
     if (board === "WV-menu") {
       await page.getByRole("button", { name: "List view" }).click();
       await page.getByRole("menuitemradio", { name: "Project" }).waitFor();
+    }
+    if (only) {
+      await page.getByRole("button", { name: "List view" }).click();
+      await page.getByRole("menuitemradio", { name: /^Working/ }).click();
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Only working" }).waitFor();
+      await page.mouse.move(1270, 5);
     }
     const name = `${board}-${mode}`;
     const width = board === "WV-menu" ? 560 : 400;
@@ -185,14 +204,14 @@ it("moves a project by its heading, and a session among those on its branch, wit
     await page.mouse.move(b.x + 60, b.y + y);
   };
   expect(await names()).toBe(
-    "Release Refund shop-api feature/4211_date-filter show try list Receipt Rate shop-web notes Plan",
+    "Release Refund shop-api feature/4211_date-filter show try list Receipt Rate shop-web notes Plan 4",
   );
   await drag(at("/Users/me/code/notes"), at("/Users/me/code/shop-api"), 4);
   await expect.poll(names).toMatch(/^Release Refund notes Plan shop-api /);
   await page.keyboard.press("Escape");
   await page.locator("[data-dragged]").waitFor({ state: "detached" });
   await page.mouse.up();
-  expect(await names()).toMatch(/shop-web notes Plan$/);
+  expect(await names()).toMatch(/shop-web notes Plan 4$/);
   await drag(at("w-a4"), at("w-a1"), 4);
   await expect.poll(names).toContain("feature/4211_date-filter list show try Receipt");
   await page.mouse.up();

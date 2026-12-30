@@ -181,6 +181,11 @@ twice the pixels: a sketch of the group alone, so the build beside it is the who
 after two picks of Snuffish's for [#2375](https://github.com/snuffish-labs/moonvane/issues/2375): *A · Tick them in the folder's
 menu*, then *A · The row starts there, its box adds it* from [three](https://claude.ai/artifact/WHwqL5QSBtTaQYrVkB7xMA).
 
+`New-session-when` is New session with the clock's menu open on Weekdays and a session on a schedule in the sidebar, taken
+from the build on 2026-12-29 after Snuffish picked *A · Pick when, on New session* from
+[three](https://claude.ai/artifact/LRKAAaQkqsTCWVN6G2ihwD) for [#2376](https://github.com/snuffish-labs/moonvane/issues/2376).
+Its clock before Send wins over the row without one on every older board of home.
+
 `New-session-mode` is New session with the mode's menu open, drawn from the build on 2026-12-27 after Snuffish asked for it
 in the layout of the model's.
 `New-session-model` is New session with the model's menu open, drawn from the build on 2026-12-26 after Snuffish asked for it
@@ -347,7 +352,8 @@ window behind the sheet is filler.
 The `NY-*` boards are the whole of Needs you (NY3), drawn over the built window on 2026-12-29 at 1440×900 in both themes, after
 direction *A · List with the open one beside it* of [three layouts](https://claude.ai/artifact/V3cGtL3je6CdoYkFvCdNCQ), which
 Snuffish picked that day ([#2440](https://github.com/snuffish-labs/moonvane/issues/2440)): a question, an edit that asks, a mention
-and the new comments on a pull request open. They win over the older boards that draw this view (`C-queue`, `F-Empty-Needs`,
+and the new comments on a pull request open. `NY-wide-question`, `NY-wide-mention` and `NY-wide-comments` are the same drawing in
+a window of 3440×1360, with what the open entry is about at the right. They win over the older boards that draw this view (`C-queue`, `F-Empty-Needs`,
 `G-Needs`, `AC-*`, `CL-asks`, `CO-needs-*`, `GH-needs-you`, `PL8-needs-you-plans`, `PW-needs-you`, *needs-you* and
 *needs-you-build*) on where the list, the open entry and its buttons stand; what the cards on those say holds.
 
@@ -361,6 +367,12 @@ build's has one. `SE-login` is Accounts with Claude Code's login picked, directi
 [the picks of 2026-12-29](https://claude.ai/artifact/LRKAAaQkqsTCWVN6G2ihwD), drawn over the build that day.
 `SE-servers` is Servers and plugins with a line pasted, direction *In Settings, a section of its own* of
 [three](https://claude.ai/artifact/MjfsVAqYxAVwyP1YS8QUmA), which Snuffish picked that day together with the session's menu.
+
+The `SF-*` boards are Settings as one page you scroll ([#2476](https://github.com/snuffish-labs/moonvane/issues/2476)), drawn
+over the build on 2026-12-29 at 1440×900 in both themes after direction *A · The list unfolds* of
+[three](https://claude.ai/artifact/JQSSK3KL9mQvpXthyTvsEd), which Snuffish picked that day. `SF-sessions` is a group of
+Sessions partly passed, with a row under the pointer, `SF-keyboard` the keys of every place on one page, and `SF-search` a search for "size". They win over
+the `SE-*` and `KB-*` boards on where the names stand, on the groups in the list and on what is over the keys.
 
 The `SM-*` boards are the sidebar with its rare entries in a menu, More, at the foot
 ([#1787](https://github.com/snuffish-labs/moonvane/issues/1787)): the left 400px of a window 800px tall, at twice the pixels,
@@ -434,7 +446,8 @@ the sidebar, drawn on 2026-12-26 after direction *A · The key is the button* of
 [the three directions](https://claude.ai/artifact/SdocaUmMDK9NxoFrdfnxRq), which Snuffish picked. `KB-everywhere` is the page
 as it opens, `KB-keys` another tab with a changed key, `KB-listening` a box that waits, `KB-taken` a key that another
 shortcut has, `KB-find` a search in every tab and `KB-vim` the three keys in Settings › Vim. They replace the key rows
-and *Your key map* of page J's *4 · Settings › Vim*.
+and *Your key map* of page J's *4 · Settings › Vim*. Since `SF-keyboard` the tabs are groups on one page and the find field is
+gone, so `KB-everywhere` and `KB-find` no longer hold, and of the others only the rows do.
 
 `PL7-plan-trust` shows the folder trust approval card inside a plan session, with the note explaining that trusting
 carries across all phases of the plan, drawn in Mocha and Latte after direction A that Snuffish picked for

@@ -73,6 +73,11 @@ export const USES: Record<string, readonly Use[]> = {
     inside('.kd-home-folders[aria-label="Works in"]'),
     ...press("Space", { at: '.kd-home-folders[aria-label="Folder"]' }),
   ],
+  "start-on-a-schedule": [
+    ...press("↵", { at: COMPOSER, in: ".kd-home:has(.kd-when[data-on])" }),
+    ...click("Schedule", HOME),
+    inside(".kd-scheduled"),
+  ],
   "resume-a-cli-session": [...press("{home.resume}", { in: HOME }), ...click("Resume a CLI session")],
   "start-in-the-same-folder": [...press("{window.sessionHere}"), ...click("New session in this folder")],
   "new-worktree": [...press("{home.worktree}", { in: HOME }), ...click("New worktree")],
@@ -146,6 +151,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("App", ".kd-stage-strip"),
     inside(".kd-app"),
   ],
+  "other-app": click("Allow · Always", '[aria-label^="Let Claude use"]'),
   aside: [...press("⌥↵", { at: COMPOSER }), ...click("Ask on the side"), inside(".kd-aside-card, .kd-aside-pane")],
   terminal: [...press("{session.shell} · {leader} {space.shell}", { in: SESSION }), inside(".kd-terminals")],
   "mcp-servers": [...press("{session.mcp}", { in: SESSION }), ...click("MCP"), inside(".kd-mcp")],
@@ -179,6 +185,7 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "filter-what-waits": [...press("{queue.filters}", { in: NEEDS }), inside(".kd-needs-chips")],
   "answer-with-keys": [...press("J · K · 1–9 · {question.recommended} · ⌘↵ · {queue.skip}", { in: NEEDS })],
+  "what-an-entry-is-about": [inside(".kd-needs-about")],
   "undo-an-answer": [
     ...press("{queue.undo}", { in: NEEDS }),
     ...click("Undo", NEEDS),
@@ -254,7 +261,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...press("⌘↵ · ⇧⌘↵", { in: REVIEW, alone: true }),
     ...click("Approve · Request changes", REVIEW),
   ],
-  workspaces: [...press("⌘1–9 · {leader} 1–9", { in: ".kd-workspace" }), inside(".kd-workspace")],
+  workspaces: [...press("⌘1–9 · {leader} 1–9", { in: ".kd-workspace" }), inside(".kd-workspace:not(.kd-scheduled *)")],
   "session-above-or-below": press("{window.sessionBelow} · {window.sessionAbove}"),
   panes: [drop(PANES)],
   "pane-keys": [
@@ -277,6 +284,8 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   resize: [inside('[role="separator"]'), ...press("← · →", { at: '[role="separator"]' })],
   "sort-workspaces": [...click("Your order · Recent activity")],
+  "fold-idle-sessions": [...click("Fold away idle for a day"), inside('.kd-headed[data-kind="idle"]')],
+  "show-some-workspaces": [...click("Needs you · Working · Unsent changes", ".kd-view")],
   "group-workspaces": [...click("Nothing · Project"), inside(".kd-headed-line")],
   "order-workspaces": [
     drop('.kd-sidebar-list:has([data-dragged="gap"])'),

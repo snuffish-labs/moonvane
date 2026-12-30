@@ -96,6 +96,7 @@ import type { Limits } from "../shared/limits.js";
 import type { NewerBuild } from "../shared/newer-build.js";
 import type { Place } from "../shared/place.js";
 import type { Quitting } from "../shared/quitting.js";
+import type { Schedules } from "../shared/schedule.js";
 import { type CodeLook, codeLookOf, DEFAULT_SETTINGS, type QueueOrder, vimOf, type Zoom } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
 import { layerOpen, underSheet } from "../ui/sheet-open.js";
@@ -177,7 +178,7 @@ import {
   warnsOfWaiting,
 } from "./window/actions.js";
 import { useCloses } from "./window/closes.js";
-import { coordinatorRows } from "./window/coordinator-rows.js";
+import { coordinatorRows, hasFailed } from "./window/coordinator-rows.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
 import { stageAvailable, stageShows, uncoverChat, useEscRestores } from "./window/maximize.js";
 import { type News, type Say, useStatusMessages } from "./window/messages.js";
@@ -213,6 +214,7 @@ import {
   isCloud,
   movedSince,
   nameOf,
+  neverSent,
   oneRowEach,
   ownRow,
   placeOf,
@@ -230,6 +232,7 @@ import {
 import { type SessionEntry, Window, type WorkspaceEntry } from "./window/Window.js";
 
 // Views and sheets the window doesn't show at first paint load on first use, so its main chunk stays small (PB5).
+const AboutEntry = lazyView(async () => (await import("./needs-you/About.js")).About);
 const OpenCloud = lazyView(async () => (await import("./cloud/OpenCloud.js")).OpenCloud);
 const ErrorBanner = lazyView(async () => (await import("./window/ErrorBanner.js")).ErrorBanner);
 const FeedbackView = lazyView(async () => (await import("./feedback/FeedbackView.js")).FeedbackView);
@@ -613,6 +616,31 @@ function useNewerBuild(now: number, onError: (message: string) => void): ReactNo
   );
 }
 
+const Scheduled = lazyView(async () => (await import("./schedule/Scheduled.js")).Scheduled);
+
+/** The sidebar's list of the sessions that start on a schedule; null while there is none. */
+function useScheduled(now: number, onError: (message: string) => void): ReactNode {
+  const [schedules, setSchedules] = useState<Schedules>({ list: [] });
+  useEffect(
+    () => bridge().schedules.on(setSchedules, (err) => onError(`Couldn't read what is scheduled: ${errorText(err)}`)),
+    [onError],
+  );
+  if (schedules.list.length === 0) return null;
+  const run = (id: string) =>
+    void bridge()
+      .schedules.run(id)
+      .catch((err: unknown) => onError(`Couldn't start it now: ${errorText(err)}`));
+  const remove = (id: string) =>
+    void bridge()
+      .schedules.remove(id)
+      .catch((err: unknown) => onError(`Couldn't remove it: ${errorText(err)}`));
+  return (
+    <Suspense fallback={null}>
+      <Scheduled schedules={schedules} now={now} onRun={run} onRemove={remove} />
+    </Suspense>
+  );
+}
+
 /** Home's setup checks, read when home shows and updated live if sign-in or alert settings change. */
 function useSetupChecks(
   home: boolean,
@@ -817,6 +845,10 @@ function HomeView(
           const its =
             where === "coordinate" && info?.folders ? (await bridge().folderAt(at.cwd)).coordinator?.folder : undefined;
           onStarted(id, its === undefined ? text : pickedFor(its, text), images);
+          home.draft.clear();
+        }}
+        onSchedule={async (ask) => {
+          await bridge().schedules.add(ask);
           home.draft.clear();
         }}
         onOpenCloud={async (cwd, task) => {
@@ -1164,6 +1196,8 @@ function useRows(
         ...(s.info.checked && s.status === "Done" && { checked: s.info.checked }),
         // Once its pull request ended, the status line says it in words.
         ...(s.info.workLeft !== undefined && !s.info.ended && { workLeft: s.info.workLeft }),
+        unsent: neverSent(s.info),
+        failed: hasFailed(s.info),
       };
       if (s.info.pull) return reviewRow(row, s.info.pull, reviews.get(s.info.id));
       return s.info.own ? ownRow(row, s.info.own, comments) : row;
@@ -2549,12 +2583,17 @@ function App({ views }: { views: SessionViews }) {
   useEffect(() => bridge().onOpenTour(() => queueMicrotask(openTour)), [openTour]);
   const newerBuild = useNewerBuild(now, setNotice);
   const runs = useRuns(entries, sessions);
+  const scheduled = useScheduled(now, setNotice);
   const setup = useSetupChecks(route.view === "home", setNotice, openSettings);
   const readDiscussions = useReadDiscussions();
   const sessionName = (id: string) => nameIn(sessions, id);
   const needsSessionName = (id: string) => {
     const p = plans.get(id);
     return p ? (p.title ?? p.file) : sessionName(id);
+  };
+  const withClient = (id: string) => {
+    const info = sessions.find((s) => s.info.id === id)?.info;
+    return info && views.has(id) ? { info, client: views.client(id) } : null;
   };
   const outbox = useOutbox(
     {
@@ -2721,16 +2760,20 @@ function App({ views }: { views: SessionViews }) {
     [goToSession, setNotice, pane.restore],
   );
   const drag = useSessionDrag(moveTo);
-  const order = useRowOrder(rows, drag, (ids) =>
-    bridge()
-      .workspaces.order(ids)
-      .then(
-        () => true,
-        (err: unknown) => {
-          setNotice(`Couldn't move the workspace: ${errorText(err)}`);
-          return false;
-        },
-      ),
+  const order = useRowOrder(
+    rows,
+    drag,
+    (ids) =>
+      bridge()
+        .workspaces.order(ids)
+        .then(
+          () => true,
+          (err: unknown) => {
+            setNotice(`Couldn't move the workspace: ${errorText(err)}`);
+            return false;
+          },
+        ),
+    rowOf(route),
   );
   useLooked(shown?.info, pages.onPage, setNotice);
   useEndedReviews(sessions, setNotice);
@@ -3133,6 +3176,7 @@ function App({ views }: { views: SessionViews }) {
         )
       }
       setup={setup}
+      scheduled={scheduled}
       newerBuild={newerBuild}
       performance={
         <Suspense fallback={null}>
@@ -3285,6 +3329,16 @@ function App({ views }: { views: SessionViews }) {
                 repositoryOf={(item) => repositoryIn(item, inbox, sessions)}
                 onOpenMentioned={openMentioned}
                 picture={bridge().items.picture}
+                about={(item, back) => (
+                  <Suspense fallback={null}>
+                    <AboutEntry
+                      key={item.card.id}
+                      {...{ item, back }}
+                      sessionName={needsSessionName}
+                      from={{ session: withClient, inbox, items: bridge().items, pulls: bridge().pulls }}
+                    />
+                  </Suspense>
+                )}
                 onFix={(build, step) => startFix(build, step, null)}
                 onNotNow={(d) => setAside(d, true)}
                 onOpenComment={(c) => openPullOf(keyOf({ ...c, id: c.pull }), c.thread)}

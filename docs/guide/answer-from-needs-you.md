@@ -3,8 +3,8 @@
 Needs you holds everything that waits on you, from every session: questions, approvals and surfaces to review. Open
 it with ⌘0, or **Needs you** at the top of the sidebar; the count beside it is how many of them wait.
 
-![Needs you: a question card open with three options, an approval folded below it, and the filter chips and keys around them](images/needs-you.png#gh-dark-mode-only)
-![Needs you: a question card open with three options, an approval folded below it, and the filter chips and keys around them](images/needs-you-latte.png#gh-light-mode-only)
+![Needs you: the list at the left with a question and an approval under the filter chips, the question open beside it with its three options, and its buttons in a bar at the foot](images/needs-you.png#gh-dark-mode-only)
+![Needs you: the list at the left with a question and an approval under the filter chips, the question open beside it with its three options, and its buttons in a bar at the foot](images/needs-you-latte.png#gh-light-mode-only)
 
 With nothing waiting, Needs you says so and offers **New session** (⌘N): cards come from the sessions you run.
 
@@ -26,6 +26,8 @@ places, and **Show them** brings them back.
 ## Answer a card
 
 1. Press ⌘0. The list of what waits is at the left, in groups, and the open card is beside it.
+   In a window from 2400 px wide, what it is about stands at the right: what led a session to its question, the work
+   item a mention is on, or the lines your reviewers commented on.
 2. For a question, pick an option with 1–9, or ⇧R for the one Claude recommends. No option is picked for you. You
    can also type your own answer.
 3. For an approval, read the command or the change it asks for. A long change shows its first lines; press E for the rest.
@@ -95,8 +97,8 @@ to open the session with the message box focused. The row goes once you send tha
 when Claude goes on by itself. When a coordinator left the question to you, the row says so, and its conversation has the
 same question with **Reply to** and **Make it a rule**, which starts a rule for the next time. These rows are quiet: they aren't in the count, and they never notify you.
 
-![Needs you: an approval, and under it two questions in the group Asked in the chat, the first one open with Answer](images/needs-you-asked.png#gh-dark-mode-only)
-![Needs you: an approval, and under it two questions in the group Asked in the chat, the first one open with Answer](images/needs-you-asked-latte.png#gh-light-mode-only)
+![Needs you: the list at the left with an approval and two questions in the group Asked in the chat, the first of them open beside it with Answer at the foot](images/needs-you-asked.png#gh-dark-mode-only)
+![Needs you: the list at the left with an approval and two questions in the group Asked in the chat, the first of them open beside it with Answer at the foot](images/needs-you-asked-latte.png#gh-light-mode-only)
 
 ## What a coordinator decided without you
 

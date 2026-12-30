@@ -65,7 +65,9 @@ describe.each([
         await page.screenshot({ path: resolve(shots, `settings-sign-out-${mode}.png`) });
       }
       // A string script: tests typecheck without the DOM lib's window.axe.
-      const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
+      // The others are on the page too, and get their own turn.
+      const parts = JSON.stringify([[".kd-settings-nav"], [`[data-section="${section.id}"]`]]);
+      const results = (await page.evaluate(`axe.run({ include: ${parts} })`)) as axe.AxeResults;
       issues.push(
         ...results.violations
           .filter((v) => v.impact === "serious" || v.impact === "critical")

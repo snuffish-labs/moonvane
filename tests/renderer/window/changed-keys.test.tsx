@@ -37,6 +37,7 @@ function Shown() {
       rows,
       { on: false, row: null },
       vi.fn(async () => true),
+      null,
     ),
   ];
   return (
@@ -49,6 +50,7 @@ function Shown() {
         notice: null,
         meters: null,
         setup: null,
+        scheduled: null,
         newerBuild: null,
       }}
       {...{ banner: null, messages: [], route: onSession("a"), behind: onSession("a") }}

@@ -159,6 +159,9 @@ describe("Settings", () => {
     ).toEqual([
       "Back to your sessionsEsc",
       "General",
+      // The section you are in has its groups under it.
+      "Start",
+      "Tour",
       "Appearance",
       "Code and diffs",
       "Sessions",
@@ -428,7 +431,7 @@ describe("Settings", () => {
       { onRemoveAlways },
     );
     fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
-    const titles = screen.getAllByText(/^Always allowed in/).map((e) => e.textContent);
+    const titles = screen.getAllByRole("heading", { name: /^Always allowed in/ }).map((e) => e.textContent);
     expect(titles).toEqual([
       "Always allowed in api",
       "Always allowed in shop",
@@ -487,6 +490,26 @@ describe("Settings", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "bnpm" } });
     expect(screen.getByText("Bash(npm test)")).toBeTruthy();
     expect(screen.queryByText("Read(./docs/**)")).toBeNull();
+  });
+
+  it("keeps in the list what a search finds, with how many rows are left in each group, section and in all", () => {
+    view(vi.fn(), { ...snapshot, trustedFolders: { "/work/shop": "ab", "/work/api": "cd" } });
+    const list = screen.getByRole("navigation", { name: "Settings sections" });
+    const search = (value: string) => {
+      fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value } });
+      const buttons = [...list.querySelectorAll(".kd-settings-section, .kd-settings-to-group")];
+      return [within(list).getByRole("status").textContent, ...buttons.map((b) => b.textContent)];
+    };
+    // Rows, and the keys beside them.
+    const theme = search("theme");
+    expect(theme).toContain("Appearance 2");
+    expect(theme[theme.indexOf("Appearance 2") + 1]).toBe("Theme 1");
+    expect(theme.some((b) => /^Keyboard \d+$/.test(b ?? ""))).toBe(true);
+    // Claude Code's rules, folders and projects.
+    expect(search("docs/**")).toEqual(["1 found", "Permissions 1", "Allowed without asking 1"]);
+    expect(search("work/")).toEqual(["2 found", "Permissions 2", "Trusted folders 2"]);
+    expect(search("telemetry")).toEqual([""]);
+    expect(search("").slice(0, 3)).toEqual(["", "General", "Start"]);
   });
 
   it("finds a remembered folder by a fuzzy search", () => {
@@ -715,11 +738,17 @@ describe("Settings", () => {
     expect(screen.getByText("Can't read its settings: settings.json is not an object")).toBeTruthy();
 
     fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "me/web" } });
-    expect(screen.getByText("Projects · 1")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Projects · 1" })).toBeTruthy();
     expect(screen.queryByText("shop-api")).toBeNull();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "shopapi" } });
-    expect(screen.getByText("Projects · 1")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Projects · 1" })).toBeTruthy();
     expect(screen.getByText("shop-api")).toBeTruthy();
+    // What it opens to isn't found too.
+    const found = () => screen.getByRole("status").textContent;
+    const before = found();
+    fireEvent.click(screen.getByRole("button", { name: "Change shop-api" }));
+    expect(screen.getByRole("radiogroup", { name: "Permission mode" })).toBeTruthy();
+    expect(found()).toBe(before);
   });
 
   it("says why the projects can't be listed", () => {
@@ -1073,7 +1102,6 @@ describe("CS5 keyboard, search, select, and project guards", () => {
     expect(screen.getByRole("combobox", { name: "Show what comes next after" }).closest(".kd-select")).not.toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Keyboard" }));
-    fireEvent.click(screen.getByRole("radio", { name: "Surface" }));
     expect(screen.getByText("Accept recommended option")).toBeTruthy();
     expect(screen.queryByText(/session's own shortcuts sheet/)).toBeNull();
   });

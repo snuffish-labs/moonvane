@@ -411,6 +411,12 @@
     padding-inline: max(var(--space-8), calc((100% - var(--needs-entry-wide)) / 2));
   }
 }
+/* Room for what the open entry is about too (ABOUT_ROOM). The entry keeps its place when there is nothing to say of it. */
+@media (min-width: 2400px) {
+  .kd-needs-parts {
+    grid-template-columns: var(--needs-list-wide) minmax(0, var(--needs-read-wide)) minmax(var(--needs-about), 1fr);
+  }
+}
 /* No room for both side by side: the list stands over the open entry. A container query can't read a token. */
 @container kd-needs (max-width: 719px) {
   .kd-needs-parts {
