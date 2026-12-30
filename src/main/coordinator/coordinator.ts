@@ -278,7 +278,7 @@ function lastReportOf(messages: readonly UIMessage[]): Report | null {
     .flatMap((input) => reportOf(input) ?? [])
     .at(-1);
   if (!report) return null;
-  return { done: cut(report.done), left: cut(report.left), learned: cut(report.learned) };
+  return { ...report, done: cut(report.done), left: cut(report.left), learned: cut(report.learned) };
 }
 
 /** After "It starts once": what a queued session waits for, and by which of the person's numbers. */

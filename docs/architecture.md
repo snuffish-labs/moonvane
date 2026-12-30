@@ -347,13 +347,15 @@ forgotten it. `session:make-folder` calls `Worktrees.makeAgain`, which leaves wh
 the session again. Claude then hears that what it hadn't committed is most likely lost. A session that never ran since the launch has no process to tell its conversation, so the window reads
 it with `session:conversation`, and the checklist that was kept with it.
 
-With `--started-by-coordinator` the host also gives the session a tool, `report({ done, left, learned })`, beside `work_done`
+With `--started-by-coordinator` the host also gives the session a tool, `report({ done, left, learned, asks })`, beside `work_done`
 (`reportTool` in core's `coordinator.ts`); no other session has it. It runs without a card, as it only tells. A `done`
 that says nothing is refused, and so is a subagent's call. The host posts `report`, which main parses with `reportOf` and hands to `Wakes`. A report
 marks nothing: `work_done` stays the one way a session says it is done. Main keeps no copy. `read_session` finds the last
 report (`lastReport`) in the stored conversation, as it does the last answer: a rewind to before it drops it, and so can
 a compact. The chat draws it from the call (`turnParts` in `src/renderer/chat/turn-steps.ts`), at the end of the
-turn's answer.
+turn's answer. `asks` is a question to the user with up to three answers
+([decision 2563](decisions/2563-a-session-gives-its-question-with-its-report.md)). It reaches main as `asked`, as a question the reply ends on does, and
+`AskedBand` in `src/renderer/chat` puts it over the message box.
 
 The same flag gives the session the hooks of core's `sends.ts`
 ([decision 0090](decisions/0090-a-coordinators-session-asks-before-it-sends.md)). Before each tool call `PreToolUse` reads whether it
@@ -1392,7 +1394,7 @@ session's words and edits come from its conversation in the window (`SessionView
 and `items.read`, and the lines a comment is on from the pull request's `diff`, or `lines` for one far from a change. It
 asks once the entry has stood open for 250 ms, so J and K don't read all they pass.
 
-A question Claude asks as plain text at the end of a turn is not in the queue. The host finds it in its transcript
+A question Claude ends a turn with, given with its report or as plain text, is not in the queue. The host finds it in its transcript
 (core's `chat-question.ts`) and posts `asked` whenever it changes, `Sessions` keeps it on the session's `SessionInfo`,
 and `Entries` takes it from there as a quiet entry, so no count or alert sees it ([decision 0064](decisions/0064-chat-questions-by-a-plain-rule.md)).
 
