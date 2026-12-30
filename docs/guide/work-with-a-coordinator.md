@@ -201,7 +201,9 @@ the session's name, and pushes nothing. Open the row first to see what they are.
 
 To leave a session out, such as one that only made something to try, untick it. It then says `stays here`: its work stays
 on your computer, unpushed and without a pull request, until you tick it again. MoonVane remembers that, and no longer says
-that its work waits to go. A session built on it waits for it, and its row says so.
+that its work waits to go. A session built on it waits for it, and its row says so. That holds too when the one you left out
+changed its commits since, or its folder is gone. MoonVane can't tell once another session took the work with
+`git merge --squash` or copied it by hand: untick that one too.
 
 ![The Landing page with #4211 unticked: it stays here, #4215 waits for it, and the button is Push and open 2 drafts](images/coordinator-left-out.png#gh-dark-mode-only)
 ![The Landing page with #4211 unticked: it stays here, #4215 waits for it, and the button is Push and open 2 drafts](images/coordinator-left-out-latte.png#gh-light-mode-only)

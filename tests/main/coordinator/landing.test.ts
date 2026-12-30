@@ -67,8 +67,10 @@ function change(cwd: string, files: Record<string, string>, commit = true): void
   }
   if (!commit) return;
   git(cwd, "add", "--all");
-  git(cwd, "commit", "-q", "-m", Object.keys(files).join(", "));
+  // Nobody writes two commits with one subject in the same second, as a test can.
+  git(cwd, "commit", "-q", `--date=${1_790_000_000 + written++} +0000`, "-m", Object.keys(files).join(", "));
 }
+let written = 0;
 
 const make = () =>
   new Sessions(
@@ -1317,6 +1319,121 @@ describe("a push in that order", () => {
       await expect(s.push()).rejects.toThrow("export is built on filter, which isn't pushed.");
       expect(remote(s.origin)).toEqual([]);
       git(s.at("filter"), "push", "-q", "origin", "filter");
+      await s.push();
+      expect(remote(s.origin)).toHaveLength(2);
+    });
+
+    /** `export` merged `filter`, which you left out and to which `happens` something then. */
+    const since: [string, (s: Awaited<ReturnType<typeof ready>>) => void][] = [
+      ["reworded its commit", (s) => git(s.at("filter"), "commit", "-q", "--amend", "-m", "Filter by date")],
+      [
+        "changed its commit",
+        (s) => {
+          change(s.at("filter"), { "src/filter.ts": "by date\n" }, false);
+          git(s.at("filter"), "commit", "-q", "-a", "--amend", "--no-edit");
+        },
+      ],
+      [
+        "was rebased on a newer main",
+        (s) => {
+          change(s.web, { "ci/test.yml": "test\n" });
+          git(s.web, "push", "-q", "origin", "main");
+          git(s.at("filter"), "rebase", "-q", "main");
+        },
+      ],
+      ["dropped its commit", (s) => git(s.at("filter"), "reset", "-q", "--hard", "main")],
+      ["lost its worktree", (s) => git(s.web, "worktree", "remove", "--force", s.at("filter"))],
+      [
+        "got its worktree again",
+        (s) => {
+          git(s.web, "worktree", "remove", "--force", s.at("filter"));
+          git(s.web, "worktree", "add", "-q", s.at("filter"), "filter");
+        },
+      ],
+      [
+        "went on, after the other one was rebased on a newer main",
+        (s) => {
+          change(s.web, { "ci/test.yml": "test\n" });
+          git(s.web, "push", "-q", "origin", "main");
+          git(s.at("export"), "rebase", "-q", "main");
+          change(s.at("filter"), { "src/more.ts": "more\n" });
+        },
+      ],
+    ];
+    it.each(since)("refuses one that holds its work from before it %s", async (_what, happens) => {
+      const s = await ready("filter", "export");
+      git(s.at("export"), "merge", "-q", "--no-edit", "filter");
+      await s.order();
+      await s.landings().leaveOut(s.coordinator, s.ids.filter ?? "", true);
+      happens(s);
+      const why = new Map((await s.says()) as [string, { on?: string[] }][]).get("export");
+      expect(why?.on).toEqual(["filter"]);
+      await expect(s.push()).rejects.toThrow("export is built on filter, which isn't pushed.");
+      expect(remote(s.origin)).toEqual([]);
+    });
+
+    it("refuses one that holds its rebased work, once its worktree was made again", async () => {
+      const s = await ready("filter", "export");
+      change(s.web, { "ci/test.yml": "test\n" });
+      git(s.web, "push", "-q", "origin", "main");
+      git(s.at("filter"), "rebase", "-q", "main");
+      git(s.at("export"), "merge", "-q", "--no-edit", "filter");
+      git(s.web, "worktree", "remove", "--force", s.at("filter"));
+      git(s.web, "worktree", "add", "-q", s.at("filter"), "filter");
+      await s.order();
+      await s.landings().leaveOut(s.coordinator, s.ids.filter ?? "", true);
+      await expect(s.push()).rejects.toThrow("export is built on filter, which isn't pushed.");
+    });
+
+    it("refuses one that only took its work and has none of its own", async () => {
+      const s = await ready("filter", "export");
+      git(s.at("export"), "reset", "-q", "--hard", "filter");
+      change(s.at("filter"), { "src/more.ts": "more\n" });
+      await s.order();
+      await s.landings().leaveOut(s.coordinator, s.ids.filter ?? "", true);
+      await expect(s.push()).rejects.toThrow("export is built on filter, which isn't pushed.");
+    });
+
+    it("refuses one that picked its commit", async () => {
+      const s = await ready("filter", "export");
+      git(s.at("export"), "cherry-pick", "filter");
+      await s.order();
+      await s.landings().leaveOut(s.coordinator, s.ids.filter ?? "", true);
+      await expect(s.push()).rejects.toThrow("export is built on filter, which isn't pushed.");
+    });
+
+    it("lets the one go whose work it took, and then rebased", async () => {
+      const s = await ready("filter", "export");
+      git(s.at("filter"), "merge", "-q", "--no-edit", "export");
+      change(s.web, { "ci/test.yml": "test\n" });
+      git(s.web, "push", "-q", "origin", "main");
+      git(s.at("filter"), "rebase", "-q", "main");
+      await s.order();
+      await s.landings().leaveOut(s.coordinator, s.ids.filter ?? "", true);
+      await s.push();
+      expect(remote(s.origin)).toEqual([`refs/heads/export ${tip(s.at("export"))}`]);
+    });
+
+    it("lets one go that holds only what was pushed of it, also when it changed or its worktree went", async () => {
+      const s = await ready("filter", "export");
+      git(s.at("export"), "merge", "-q", "--no-edit", "filter");
+      git(s.at("filter"), "push", "-q", "origin", "filter");
+      await s.order();
+      await s.landings().leaveOut(s.coordinator, s.ids.filter ?? "", true);
+      git(s.at("filter"), "commit", "-q", "--amend", "-m", "Filter by date");
+      expect((await s.order()).rows.find((row) => row.session === s.ids.export)?.holds).toBeUndefined();
+      git(s.web, "worktree", "remove", "--force", s.at("filter"));
+      await s.push();
+      expect(remote(s.origin)).toHaveLength(2);
+    });
+
+    it("lets one go that holds its work once that is pushed, also when its worktree went then", async () => {
+      const s = await ready("filter", "export");
+      git(s.at("export"), "merge", "-q", "--no-edit", "filter");
+      git(s.at("filter"), "push", "-q", "origin", "filter");
+      await s.order();
+      await s.landings().leaveOut(s.coordinator, s.ids.filter ?? "", true);
+      git(s.web, "worktree", "remove", "--force", s.at("filter"));
       await s.push();
       expect(remote(s.origin)).toHaveLength(2);
     });

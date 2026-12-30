@@ -491,6 +491,7 @@ describe("Push in this order", () => {
     tell(landingWith({ a: { ...pushed, pull: opened(7) }, b: out, c: { ...pushed, pull: opened(8) } }, GITHUB));
     expect(badges().map((b) => b.at(-1))).toEqual(["draft open ok", "stays here", "draft open ok"]);
     expect(button(/^Go to Pull requests/)).toBeTruthy();
+    expect(words()).toMatch(/^Opened 2 draft pull requests .*\. 1 stays here\. Next: check and publish them\.$/);
     tell(landingWith({ b: { ...out, ...pushed } }, GITHUB));
     expect(badges()[1]).toEqual(["pushed, no pull request"]);
     expect(words()).not.toContain("here");

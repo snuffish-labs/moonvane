@@ -364,14 +364,22 @@ async function withFilesOf(cwd: string, tree: string, source: string, paths: Set
 const MADE_HERE =
   /^(?!cherry-pick: fast-forward)(commit|cherry-pick|revert|am)\b|^[^:]*\((pick|reword|edit|squash|fixup|continue)\)|Merge made by the /;
 
-/** The commits made in this folder since `at`, without what came in. Undefined when HEAD has no reflog, which leaves no telling. */
-export async function madeIn(cwd: string, at = 0): Promise<Set<string> | undefined> {
-  const log = await git(cwd, ["reflog", "--no-show-signature", "--format=%H %gd %gs", "--date=unix", "HEAD"]);
+// How a branch's own reflog words a rebase: only where it ended, which is where it went on from when nothing was made.
+const REBASED = /^rebase \(finish\): \S+ onto (\w+)$/;
+
+/**
+ * The commits made in this folder since `at`, without what came in, and how the log words each. With a branch for `ref`
+ * those made on it in any folder, also one that is gone. Undefined when `ref` has no reflog, which leaves no telling.
+ */
+export async function madeIn(cwd: string, at = 0, ref = "HEAD"): Promise<Map<string, string> | undefined> {
+  const log = await git(cwd, ["reflog", "--no-show-signature", "--format=%H %gd %gs", "--date=unix", ref, "--"]);
   if (!log) return undefined;
-  const made = new Set<string>();
+  const made = new Map<string, string>();
   for (const line of log.split("\n")) {
     const [, commit, when, how] = /^(\w+) \S*@\{(\d+)\} (.*)$/.exec(line) ?? [];
-    if (commit && how && Number(when) >= at && MADE_HERE.test(how)) made.add(commit);
+    if (!commit || !how || Number(when) < at) continue;
+    const onto = REBASED.exec(how)?.[1];
+    if (onto === undefined ? MADE_HERE.test(how) : onto !== commit) made.set(commit, how);
   }
   return made;
 }
@@ -385,7 +393,7 @@ async function ownOnMain(cwd: string, from: string, to: string, at: number): Pro
   const made = await madeIn(cwd, at);
   if (!made) return undefined;
   const own = new Set<string>();
-  for (const commit of made) for (const l of await holding(cwd, commit, landed, to)) own.add(l);
+  for (const commit of made.keys()) for (const l of await holding(cwd, commit, landed, to)) own.add(l);
   return [...landed.keys()].filter((commit) => own.has(commit));
 }
 
