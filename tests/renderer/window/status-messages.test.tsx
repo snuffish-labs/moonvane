@@ -36,6 +36,7 @@ function Window(props: Omit<Parameters<typeof Bare>[0], "drag" | "order">) {
         props.rows,
         { on: false, row: null },
         vi.fn(async () => true),
+        null,
       )}
       drag={useSessionDrag(vi.fn())}
     />

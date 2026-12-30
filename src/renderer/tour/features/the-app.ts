@@ -7,7 +7,7 @@ export const THE_APP: FeatureGroup = {
     {
       id: "settings",
       name: "Settings",
-      does: "Every setting in one place, with a search over all of them. A change is saved as you make it.",
+      does: "Every setting on one page, with a list that follows as you scroll, and a search over all of them. A change is saved as you make it.",
       wayIn: "Settings in More, the menu at the foot of the sidebar.",
       keys: "{window.settings} · {leader} {space.settings}",
       shortcuts: ["Everywhere: Open Settings", "Space: Settings"],
@@ -19,12 +19,17 @@ export const THE_APP: FeatureGroup = {
         from: "your settings",
         steps: [
           {
-            says: "Settings, in the menu at the foot of the sidebar, opens every setting, in sections.",
+            says: "Settings, in the menu at the foot of the sidebar, opens every setting, on one page you scroll.",
             does: [{ click: "More" }, { click: "Settings", in: "More" }],
             shows: "Open at launch",
           },
           {
-            says: "{window.find} and a word leave the settings it fits, from every section.",
+            says: "The list says where you are, and shows that section's groups. A click in it goes there.",
+            does: [{ click: "Needs you", in: "Settings sections" }],
+            shows: { picked: "Needs you" },
+          },
+          {
+            says: "{window.find} and a word leave the settings it fits, and the list counts them.",
             does: [{ press: "{window.find}" }, { write: "quiet" }],
             shows: { gone: "Open at launch" },
           },

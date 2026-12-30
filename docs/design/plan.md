@@ -1678,13 +1678,13 @@ Asked for by Snuffish on 2026-12-29: more than the sort at the list's heading. T
 - ✓ **WL7.** Group the list by repository, and by a branch that sessions share, boards `WV-list`, `WV-no-branch`, `WV-menu`
   and `WV-rail` ([#2463](https://github.com/snuffish-labs/moonvane/issues/2463)).
 
-- **WL8.** The list follows the title bar's switch: the other repositories fold to their headings, board `WV-place`
+- ✓ **WL8.** The list follows the title bar's switch: the other repositories fold to their headings, board `WV-place`
   ([#2464](https://github.com/snuffish-labs/moonvane/issues/2464)).
 
-- **WL9.** Show only the sessions that need you, that work or that have unsent changes, board `WV-filter`
+- ✓ **WL9.** Show only the sessions that need you, that work or that have unsent changes, board `WV-filter`
   ([#2465](https://github.com/snuffish-labs/moonvane/issues/2465)).
 
-- **WL10.** Fold away the sessions that have been idle for a day
+- ✓ **WL10.** Fold away the sessions that have been idle for a day
   ([#2466](https://github.com/snuffish-labs/moonvane/issues/2466)).
 
 ## AR · After the architecture review
@@ -2543,7 +2543,7 @@ guards it: you allow each app, and one key stops Claude. The tracking issue is [
 
 - **CU5.** The same on Linux ([#2401](https://github.com/snuffish-labs/moonvane/issues/2401)).
 
-- **CU6.** The guide, its pictures and the Tour ([#2402](https://github.com/snuffish-labs/moonvane/issues/2402)).
+- ✓ **CU6.** The guide, its pictures and the Tour ([#2402](https://github.com/snuffish-labs/moonvane/issues/2402)).
 
 ## PI · Pipelines and their runs
 
@@ -2611,9 +2611,9 @@ search that filters both. The tracking issue is [#2476](https://github.com/snuff
 
 - ✓ **SF2.** The list unfolds the section you are in, and the headings stay over their rows ([#2473](https://github.com/snuffish-labs/moonvane/issues/2473)).
 
-- **SF3.** The search filters the page and the list in place, with counts ([#2474](https://github.com/snuffish-labs/moonvane/issues/2474)).
+- ✓ **SF3.** The search filters the page and the list in place, with counts ([#2474](https://github.com/snuffish-labs/moonvane/issues/2474)).
 
-- **SF4.** The guide, its pictures and the Tour, and how fast it is now ([#2475](https://github.com/snuffish-labs/moonvane/issues/2475)).
+- ✓ **SF4.** The guide, its pictures and the Tour, and how fast it is now ([#2475](https://github.com/snuffish-labs/moonvane/issues/2475)).
 
 ## Docs
 

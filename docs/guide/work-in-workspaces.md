@@ -31,8 +31,15 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
   each repository, and those that share a branch under its name. A session on the default branch, or in a folder outside
   git, stands right under its project. Click a heading to fold it, or press ← and → on it. Pinned workspaces and those
   that need you stay over all projects.
+- Pick a repository or project in the title bar (⇧F), and the projects elsewhere fold to their headings. Click one to
+  open it. **Everywhere** brings your own folds back.
 - **Sort**, in the same menu, puts the rows in **Your order**, or by **Recent activity**, the one where Claude last
   started or ended a turn first. ⌘1–9 follow the order you see. Rows keep still while you point at the list.
+- **Show**, in the same menu, lists only the sessions that work, that have unsent changes or that need you. Those that
+  need you and the one you have open are always listed. Press **Only working ×** under the heading to have all back.
+- Sessions where nothing happened for a day fold away under one line at the bottom, such as **4 idle for over a day**.
+  Click it to see them. Those you pinned, those with unsent changes and the one you have open stay in the list. To keep
+  them all there, turn off **Fold away idle for a day** in the same menu.
 - Drag a row up or down to put it where you want it, or a project's heading to move all under it. The other rows make room, and Esc puts it back. A row moves among
   the pinned ones, among those that need you or among the rest, and when they are grouped, within its project. In **Recent activity**, a drop switches to **Your order**,
   starting from the order you see.

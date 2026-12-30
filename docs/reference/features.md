@@ -60,6 +60,7 @@ claims.
 | Context meter | Says how full the conversation is, with a mark where Claude Code compacts by itself, and lists what fills it. | Click Context over the session. The session menu's button at the status bar has the percent too. | | |
 | Subagents | Each one Claude starts says what it does and what it came to, and can be stopped by itself. | The rows under Asked in a turn; the pane beside the chat lists them all. | ⇧⌘A · Space A · ⌘. stops all | |
 | The running app | Starts your project's own server and shows its page beside the chat, so you see what Claude changed. Claude can look at it, use it and read its console too. Only addresses on this computer open there. | App in the title bar, beside Review. | ⇧⌘L · Space V | |
+| Let Claude use another app | Claude opens, sees, clicks and types in an app on your computer, such as one you built and want tested. You allow each app by name, and its window shows beside the chat while Claude works in it. | Ask Claude for it in a message, such as "Try it in Calculator". | ⌃⌥⎋ stops Claude, from any program | MoonVane installed as an app on a Mac, and two permissions that macOS asks for the first time. |
 | Ask on the side | Ask about the session without a turn in it: the answer stays out of the conversation, and Claude goes on with its work. Ask more about it there, put it in your message, or move it beside the chat, where all you asked on the side stands. | Ask on the side in the message box, or /btw and your question. | ⌥↵ | |
 | The terminal | Your own shell in the session's folder, under the conversation, for what asks you for something: a sign-in, git add -p, a new project's questions. It goes on while it is folded. Claude can't type in it, and reads it only when you give it what it shows. | Its key, or Open the terminal in the palette. | ⇧⌘T · Space C | |
 | MCP servers | Says whether each of the session's MCP servers works, and why not. Try one again, sign in, turn it off, look through its tools, or add one. | MCP at the status bar, beside the model. | ⇧⌘M | |
@@ -148,6 +149,8 @@ claims.
 | Resize the sidebar and panels | Give any part more room. The sizes are kept. | Drag an edge; double-click it to put it back. | ← → on a focused edge | |
 | Sort workspaces | By where something last happened, or in your own order. | Sort, in the menu of the button at the WORKSPACES heading. | | |
 | Group workspaces by project | A heading for each repository, and one for a branch that several sessions share. They fold. | Group by, in the menu of the button at the WORKSPACES heading. | ← → on a heading | |
+| Show only some workspaces | Lists only the sessions that work, that have unsent changes or that need you. What needs you is always listed. | Show, in the menu of the button at the WORKSPACES heading. | | |
+| Fold away idle sessions | Those where nothing happened for a day stand under one line at the end of the list. Nothing is archived. | The line at the bottom of the sidebar's list, and Fold away idle for a day in the menu at WORKSPACES. | ← → on the line | |
 | Order workspaces by hand | Put the rows in the order you like, by dragging or with keys. The order is kept. | Drag a row up or down the list, or Move up and Move down in its right-click menu. | ⌥↑ · ⌥↓ on a row | |
 | Pin a workspace | A pinned row stays on top, so its number stays the same. | Pin workspace, in its row's right-click menu. | | |
 | Step into a workspace | Its sessions slide out beside the row, so you can open the one you want. | Point at a row that has several sessions. | L in · H out | A workspace with several sessions. |
@@ -277,7 +280,7 @@ claims.
 | All items | Every open item of your team's project, with a search that finds done ones too. | The All items tab in Work. | / · V | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Pipelines | What runs on GitHub and in Azure DevOps, whoever started it: the jobs, the log of each step, and why it failed. | The Pipelines tab in Work. | ↵ · W · S fixes · O opens it there | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Pipelines in the title bar | Says from every view how many pipelines failed last and how many run, with a short list that leads to them. | The button at the title bar's end, once a pipeline has run. | ⇧I · ↵ opens a run · A shows all | An Azure DevOps sign-in, or repositories you track on GitHub. |
-| One repository or project | Shows one repository or project in every list, until you pick everywhere again. | The first button in the title bar, once your work is in more than one place. | ⇧F | An Azure DevOps sign-in, or repositories you track on GitHub. |
+| One repository or project | Shows one repository or project in every list, and folds the others in the sidebar when it is grouped, until you pick everywhere again. | The first button in the title bar, once your work is in more than one place. | ⇧F | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Stand-up | Claude writes what you did, what you do today and what is in the way, for you to change and copy. | Stand-up, on My work. | U · E edits · C copies | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | A failed build on My work | Stands on top with why it failed. Open the log, or fix it in a session. | Under the Needs you group on My work. | L opens it · O the log · S fixes it | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Untouched for over a month | Asks whether an old item is still yours: keep it, move it to the backlog (on GitHub: take you off it) or close it. | The last group on My work; open a row. | L, then Y · B · X | An Azure DevOps sign-in, or repositories you track on GitHub. |
@@ -324,7 +327,7 @@ claims.
 
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
-| Settings | Every setting in one place, with a search over all of them. A change is saved as you make it. | Settings in More, the menu at the foot of the sidebar. | ⌘, · Space , | |
+| Settings | Every setting on one page, with a list that follows as you scroll, and a search over all of them. A change is saved as you make it. | Settings in More, the menu at the foot of the sidebar. | ⌘, · Space , | |
 | Set up MoonVane | Signs you in to Claude, GitHub and Azure DevOps, one step at a time. It opens by itself on a new computer. | “setup” in ⌘K. | | |
 | Accent, density and type | The colour of the buttons, how much fits on screen, how large the text is and which font code has. | Settings › Appearance. | | |
 | Light or dark | Switch at once, or have it follow your computer. | The moon in the title bar, or Settings › Appearance. | Space T | |

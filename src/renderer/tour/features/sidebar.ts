@@ -284,6 +284,52 @@ export const SIDEBAR: FeatureGroup = {
       },
     },
     {
+      id: "show-some-workspaces",
+      name: "Show only some workspaces",
+      does: "Lists only the sessions that work, that have unsent changes or that need you. What needs you is always listed.",
+      wayIn: "Show, in the menu of the button at the WORKSPACES heading.",
+      place: "session",
+      demonstration: {
+        from: "sessions in two projects",
+        steps: [
+          {
+            says: "The button at WORKSPACES picks what the list shows.",
+            does: [{ click: "List view" }],
+            shows: "Working",
+          },
+          {
+            says: "Only those that work, those that need you and the one you have open are listed.",
+            does: [{ click: "Working" }, { press: "Escape" }],
+            shows: "Only working",
+          },
+          { says: "Press what it says to have all back.", does: [{ click: "Only working" }], shows: "Cart totals⌘3" },
+        ],
+      },
+    },
+    {
+      id: "fold-idle-sessions",
+      name: "Fold away idle sessions",
+      does: "Those where nothing happened for a day stand under one line at the end of the list. Nothing is archived.",
+      wayIn: "The line at the bottom of the sidebar's list, and Fold away idle for a day in the menu at WORKSPACES.",
+      keys: "← → on the line",
+      place: "session",
+      demonstration: {
+        from: "a session idle for days",
+        steps: [
+          {
+            says: "One session has been idle for days, so it stands under a line.",
+            does: [],
+            shows: "1 idle for over a day",
+          },
+          {
+            says: "A click opens the line, and another folds it.",
+            does: [{ click: "1 idle for over a day" }],
+            shows: "Cart totals⌘3",
+          },
+        ],
+      },
+    },
+    {
       id: "order-workspaces",
       name: "Order workspaces by hand",
       does: "Put the rows in the order you like, by dragging or with keys. The order is kept.",

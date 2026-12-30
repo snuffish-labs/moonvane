@@ -28,6 +28,8 @@ const PICTURES = [
   ["running-app", "compare/build/AP-claude"],
   ["terminal", "compare/build/TE-terminal"],
   ["edit-lines", "compare/build/V-edit"],
+  ["other-app", "compare/build/CU-app"],
+  ["other-app-card", "compare/build/CT-app"],
   ["checklist", "compare/build/CK-working"],
   ["subagents", "compare/build/SG-agents"],
   ["subagent", "compare/build/SG-open"],

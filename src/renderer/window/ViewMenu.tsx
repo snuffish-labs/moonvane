@@ -1,5 +1,6 @@
 import {
   Menu,
+  MenuCheckboxItem,
   MenuContent,
   MenuGroup,
   MenuGroupLabel,
@@ -10,7 +11,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@ui-sdk/react/menu";
-import type { Grouping, RowOrder, Sort } from "./row-order.js";
+import type { Grouping, RowOrder, Show, Sort } from "./row-order.js";
 
 const GROUPINGS: readonly [Grouping, string][] = [
   ["none", "Nothing"],
@@ -20,28 +21,46 @@ const SORTS: readonly [Sort, string][] = [
   ["own", "Your order"],
   ["recent", "Recent activity"],
 ];
+const SHOWS: readonly [Show, string][] = [
+  ["all", "All"],
+  ["waiting", "Needs you"],
+  ["working", "Working"],
+  ["unsent", "Unsent changes"],
+];
+const ONLY: Record<Exclude<Show, "all">, string> = {
+  waiting: "Only what needs you",
+  working: "Only working",
+  unsent: "Only unsent changes",
+};
+
+const Tick = () => (
+  <span className="kd-view-tick">
+    <MenuItemIndicator>
+      <svg viewBox="0 0 24 24" aria-hidden="true" className="kd-sidebar-view-icon">
+        <path d="M20 6 9 17l-5-5" />
+      </svg>
+    </MenuItemIndicator>
+  </span>
+);
 
 function Choice<T extends string>(props: {
   title: string;
   choices: readonly (readonly [T, string])[];
   value: T;
+  /** How many each choice is for, at the end of its line. */
+  counts?: Record<T, number>;
   onChoose: (value: T) => void;
 }) {
-  const { title, choices, value, onChoose } = props;
+  const { title, choices, value, counts, onChoose } = props;
   return (
     <MenuGroup>
       <MenuGroupLabel className="kd-view-title">{title}</MenuGroupLabel>
       <MenuRadioGroup<T> value={value} onValueChange={onChoose}>
         {choices.map(([value, name]) => (
           <MenuRadioItem key={value} className="kd-ctx-item" value={value} label={name} closeOnSelect={false}>
-            <span className="kd-view-tick">
-              <MenuItemIndicator>
-                <svg viewBox="0 0 24 24" aria-hidden="true" className="kd-sidebar-view-icon">
-                  <path d="M20 6 9 17l-5-5" />
-                </svg>
-              </MenuItemIndicator>
-            </span>
+            <Tick />
             <span className="kd-ctx-label">{name}</span>
+            {counts && <span className="kd-view-count">{counts[value]}</span>}
           </MenuRadioItem>
         ))}
       </MenuRadioGroup>
@@ -49,13 +68,19 @@ function Choice<T extends string>(props: {
   );
 }
 
-type ViewProps = Pick<RowOrder, "sort" | "onSort" | "grouping" | "onGrouping">;
+type ViewProps = Pick<
+  RowOrder,
+  "sort" | "onSort" | "grouping" | "onGrouping" | "show" | "onShow" | "counts" | "foldIdle" | "onFoldIdle"
+>;
 
-/** The button at the heading of WORKSPACES that picks how its rows are grouped and sorted (board WV-menu). */
-export function ViewMenu({ sort, onSort, grouping, onGrouping }: ViewProps) {
+/** The button at the heading of WORKSPACES that picks how its rows are grouped and sorted, and which show (board WV-menu). */
+export function ViewMenu(props: ViewProps) {
+  const { sort, onSort, grouping, onGrouping, show, onShow, counts, foldIdle, onFoldIdle } = props;
   const reset = () => {
     onSort("own");
     onGrouping("none");
+    onShow("all");
+    onFoldIdle(true);
   };
   return (
     <Menu>
@@ -63,7 +88,7 @@ export function ViewMenu({ sort, onSort, grouping, onGrouping }: ViewProps) {
         className="kd-sidebar-view"
         aria-label="List view"
         title="List view"
-        data-changed={sort === "own" ? undefined : ""}
+        data-changed={sort === "own" && show === "all" ? undefined : ""}
       >
         {/* Drawn here as the sidebar's other icons are: lucide-react would add 3 kB to the window's first paint. */}
         <svg viewBox="0 0 24 24" aria-hidden="true" className="kd-sidebar-view-icon">
@@ -84,6 +109,18 @@ export function ViewMenu({ sort, onSort, grouping, onGrouping }: ViewProps) {
         <MenuSeparator className="kd-ctx-rule" />
         <Choice title="Sort" choices={SORTS} value={sort} onChoose={onSort} />
         <MenuSeparator className="kd-ctx-rule" />
+        <Choice title="Show" choices={SHOWS} value={show} counts={counts} onChoose={onShow} />
+        <MenuSeparator className="kd-ctx-rule" />
+        <MenuCheckboxItem
+          className="kd-ctx-item"
+          value="idle"
+          checked={foldIdle}
+          onCheckedChange={onFoldIdle}
+          closeOnSelect={false}
+        >
+          <Tick />
+          <span className="kd-ctx-label">Fold away idle for a day</span>
+        </MenuCheckboxItem>
         <MenuItem className="kd-ctx-item" value="reset" closeOnSelect={false} onSelect={reset}>
           <span className="kd-view-tick" />
           <span className="kd-ctx-label">Back to how it was</span>
@@ -91,5 +128,20 @@ export function ViewMenu({ sort, onSort, grouping, onGrouping }: ViewProps) {
         </MenuItem>
       </MenuContent>
     </Menu>
+  );
+}
+
+/** Says that the list leaves some out, and lists them all again (board WV-filter). */
+export function OnlySome({ show, onShow }: Pick<ViewProps, "show" | "onShow">) {
+  if (show === "all") return null;
+  return (
+    <div className="kd-sidebar-only">
+      <button type="button" title="Show all" onClick={() => onShow("all")}>
+        <span>{ONLY[show]}</span>
+        <svg viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-view-icon">
+          <path d="M3.500 3.500l7 7M10.500 3.500l-7 7" />
+        </svg>
+      </button>
+    </div>
   );
 }
