@@ -89,6 +89,7 @@ do.
 | Rail | The sidebar folded to a 52px strip of icons and status rings: with ⇧⌘B or its edge, and always in a window under 960px ([decision 0081](decisions/0081-the-rail-at-any-width.md)). The *context rail* is another thing. |
 | Run in cloud | The row in New session's menu of where it runs that opens claude.ai with the task filled in, in place of starting a session on this computer. Only for a folder whose origin is on GitHub or Azure DevOps. |
 | Running app | Your project's own app beside a session's chat, in the stage's App tab: the servers its `.claude/launch.json` names, and the page of one of them. |
+| Scheduled | A session that starts by itself at a time you picked, once or on some days of the week, while MoonVane is open. Each time it starts is a *run*, a session of its own ([decision 2434](decisions/2434-a-scheduled-run-asks-before-it-sends.md)). |
 | Screen | Legacy term for a view Claude opens beside the chat; now rendered natively as a Surface ([decision 0033](decisions/0033-agui-dsl-surfaces.md)). |
 | Session | Claude Code working in one folder. Sessions run in a shared host process apart from the window ([decision 0030](decisions/0030-shared-session-host.md)). |
 | Slow moment | 250 ms or more in which MoonVane, or only its window, stood still, so that nothing you did had an answer. |

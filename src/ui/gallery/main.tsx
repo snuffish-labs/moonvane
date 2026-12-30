@@ -413,6 +413,7 @@ function GalleryHome() {
       readFiles={async () => []}
       busy={[]}
       onStart={async () => undefined}
+      onSchedule={async () => undefined}
       onOpenCloud={async () => undefined}
       openPlans={async () => []}
       onRunPlan={async () => undefined}
@@ -761,6 +762,7 @@ function WindowSample() {
         onNotice={() => undefined}
         messages={[]}
         setup={null}
+        scheduled={null}
         newerBuild={null}
         meters={
           <UsageMeters

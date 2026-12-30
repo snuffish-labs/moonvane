@@ -70,6 +70,7 @@ function win(messages: readonly StatusMessage[] = said) {
       behind={routeTo({ view: "home" })}
       meters={null}
       setup={null}
+      scheduled={null}
       newerBuild={null}
       banner={null}
       onPick={vi.fn()}

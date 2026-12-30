@@ -270,6 +270,8 @@ interface WindowProps {
   performance?: ReactNode;
   /** Home's setup checks, above the meters; null on every other view. */
   setup: ReactNode;
+  /** The sessions that start on a schedule, under the workspaces; null while there is none. */
+  scheduled: ReactNode;
   /** A newer build of MoonVane, over the meters; null while there is none. */
   newerBuild: ReactNode;
   /** A banner across the window under the title bar, such as the plan's limit; usually nothing. */
@@ -1508,6 +1510,7 @@ export function Window(props: WindowProps) {
             )}
           />
           <OwnRow drag={drag} rows={rows} />
+          {props.scheduled}
         </div>
         {setup}
         {props.newerBuild}

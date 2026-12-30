@@ -73,6 +73,7 @@ import type { OtherAppShown } from "../../shared/other-app.js";
 import type { Timeline, UsedBy } from "../../shared/performance.js";
 import type { FilesSince } from "../../shared/rewind-files.js";
 import type { Rules } from "../../shared/rules.js";
+import type { Schedule } from "../../shared/schedule.js";
 import type { Settings } from "../../shared/settings.js";
 import type { Terminal } from "../../shared/terminal.js";
 import type { TourMarks } from "../../shared/tour-marks.js";
@@ -100,6 +101,8 @@ export type BridgeData = {
   /** What the Tour marks features by; off without it, as in the example. */
   tourMarks?: TourMarks;
   newerBuild?: NewerBuild;
+  /** The sessions that start on a schedule; none when left out. */
+  schedules?: Schedule[];
   /** The limits coordinators' sessions are held to; as at the first launch when left out. */
   limits?: Limits;
   /** All that waits on you, as main sends it; `withEntries` puts the rest of the data that waits in it. */
@@ -543,7 +546,7 @@ export function installBridge(data: BridgeData): void {
     },
     schedules: {
       on: (fn) => {
-        fn({ list: [] });
+        fn({ list: data.schedules ?? [] });
         return () => undefined;
       },
       add: refused,
