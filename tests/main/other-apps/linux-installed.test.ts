@@ -224,10 +224,10 @@ it.runIf(process.platform === "linux")("knows what it started, and what a script
 });
 
 it.runIf(process.platform === "linux").each([
-  ["another app", "notes", "exec ./notes 30", true],
-  ["one that Claude never may use", "keepassxc", "exec ./keepassxc 30", false],
-  ["one that was updated since", "keepassxc", "(/bin/sleep 0.1; /bin/rm keepassxc) & exec ./keepassxc 30", false],
-  ["one in a language of its own", "python3", "exec ./python3 30", true],
+  ["another app", "notes", "exec ./notes ./app", true],
+  ["one that Claude never may use", "keepassxc", "exec ./keepassxc ./app", false],
+  ["one that was updated since", "keepassxc", "(/bin/sleep 0.1; /bin/rm keepassxc) & exec ./keepassxc ./app", false],
+  ["one in a language of its own", "python3", "exec ./python3 ./app", true],
   ["a script that Claude never may use", "python3", "exec ./python3 ./gnome-secrets", false],
   ["a page that Claude never may use", "electron", "exec ./electron --norc ./bitwarden/app.asar", false],
 ])("tells what an app turns into: %s", async (_what, name, line, its) => {
@@ -235,11 +235,10 @@ it.runIf(process.platform === "linux").each([
   mkdirSync(home, { recursive: true });
   program("run", undefined, `#!/bin/sh\necho $$ > pid.new\n/bin/mv pid.new pid\n${line}\n`);
   entry("app", "Name=App\nExec=run");
-  // A shell reads a script's name from its arguments, as they do.
-  const shell = name === "python3" || name === "electron";
-  copyFileSync(realpathSync(shell ? "/bin/bash" : "/bin/sleep"), join(home, name));
+  // It runs under any name, and reads a script's from its arguments as Python and Electron do.
+  copyFileSync(realpathSync("/bin/bash"), join(home, name));
   mkdirSync(join(home, "bitwarden"));
-  for (const script of ["30", "gnome-secrets", "bitwarden/app.asar"])
+  for (const script of ["app", "gnome-secrets", "bitwarden/app.asar"])
     writeFileSync(join(home, script), "while :; do /bin/sleep 1; done\n");
   const [app] = await apps.find("app");
   if (!app) throw new Error("Not found.");
