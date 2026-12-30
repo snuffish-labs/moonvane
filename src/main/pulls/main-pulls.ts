@@ -86,6 +86,7 @@ const NEEDS_YOU_GET = "needs-you:get";
 const NEEDS_YOU_ANSWER = "needs-you:answer";
 const NEEDS_YOU_HOLD = "needs-you:hold";
 const NEEDS_YOU_UNDO = "needs-you:undo";
+const NEEDS_YOU_SEND = "needs-you:send";
 const NEEDS_YOU_OPEN = "needs-you:open";
 const NEEDS_YOU_EARLIER_GET = "needs-you:earlier-get";
 
@@ -637,7 +638,7 @@ export interface ServeNeedsYouDeps<HandleEvent extends FrameEvent> {
   fromPage: (e: HandleEvent) => boolean;
   fromPanel: (e: HandleEvent) => boolean;
   entries: Pick<Entries, "list">;
-  needsYou: Pick<NeedsYou, "sending" | "earlier" | "answer" | "hold" | "undo">;
+  needsYou: Pick<NeedsYou, "sending" | "earlier" | "answer" | "hold" | "undo" | "sendNow">;
   queueOrder: () => MainSettings["current"]["queueOrder"];
   hidePanel: () => void;
   jumpTo: (id: string | null) => void;
@@ -679,6 +680,12 @@ export function serveNeedsYou<HandleEvent extends FrameEvent>(deps: ServeNeedsYo
   ipcMain.handle(NEEDS_YOU_UNDO, (e, cardId: unknown) => {
     if (!fromPage(e)) return refuse(e, "an undo");
     return needsYou.undo(parseUndoCardId(cardId));
+  });
+  ipcMain.handle(NEEDS_YOU_SEND, (e, sessionId: unknown, cardId: unknown) => {
+    if (!fromPage(e)) return refuse(e, "a held answer to send");
+    if (typeof sessionId !== "string" || typeof cardId !== "string")
+      throw new Error("MoonVane got a held answer to send that it can't read.");
+    needsYou.sendNow(sessionId, cardId);
   });
 }
 

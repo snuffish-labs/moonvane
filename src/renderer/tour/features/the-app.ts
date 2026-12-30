@@ -529,7 +529,7 @@ export const THE_APP: FeatureGroup = {
           {
             says: "Answering still works meanwhile: {window.needsYou}, 2 and ⌘↵.",
             does: [{ press: "{window.needsYou} 2 ⌘↵" }],
-            shows: "Sending · Retry failed webhooks",
+            shows: "Held · Retry failed webhooks",
           },
         ],
       },

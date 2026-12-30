@@ -43,10 +43,13 @@ than one, **Skip** (S). Another row offers **Open**, which opens the card here, 
 
 ## Take an answer back
 
-An answer waits a few seconds before it goes, at the top of the list with **Undo**. Press U to take the last one back. How long it
-waits is **Undo window** in Settings › Needs you & alerts: off, 5, 8 or 15 seconds. Right-click its row for
-**Undo** (U on the newest) or **Show session**. The card in the session's own chat folds too, and shows what you
-answered, when it goes and **Undo**.
+An answer goes at your next press or click, such as the one that opens the next card. Until then it is at the top of the
+list with **Undo**: press U as the very next key to take it back. If you press nothing it goes by itself after the
+**Undo window** in Settings › Needs you & alerts: off, 5, 8 or 15 seconds. Right-click its row for **Undo** (U on the
+newest) or **Show session**.
+
+An answer from your iPhone waits the whole Undo window. The card in the session's own chat folds meanwhile, and shows
+what you answered, when it goes and **Undo**.
 
 ## See what you answered before
 
