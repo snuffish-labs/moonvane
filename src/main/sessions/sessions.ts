@@ -142,6 +142,9 @@ export type OpenSession = {
   trusted?: string;
 };
 
+/** What a folder holds that isn't committed or pushed; `noRemote` where its repository has nowhere to push to. */
+export type FolderLeft = Unpushed & { noRemote?: true };
+
 /**
  * What changed in a session's folder since you last looked at the session (plan AW3): lines added and removed, the
  * turns the session ended, and when the count began.
@@ -286,7 +289,7 @@ export type SessionInfo = {
   /** What its session never pushed, once your own pull request ended; null when that couldn't be read. */
   unpushed?: Unpushed | null;
   /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent until it is read. */
-  workLeft?: Unpushed | null;
+  workLeft?: FolderLeft | null;
   /** What changed in its folder since you last looked at it; absent for nothing. */
   sinceLooked?: SinceLooked;
   /** The sessions its work would conflict with; absent for none. */
@@ -1561,7 +1564,7 @@ export class Sessions {
   }
 
   /** Notes on every session in `cwd` that can write what the folder held, at `at`, that wasn't committed or pushed. */
-  noteWorkLeft(cwd: string, left: Unpushed | null, at = Date.now()): void {
+  noteWorkLeft(cwd: string, left: FolderLeft | null, at = Date.now()): void {
     // It reads as one with nothing left to commit.
     if (this.events.isGone?.(cwd)) return;
     let changed = false;

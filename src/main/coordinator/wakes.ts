@@ -2,7 +2,6 @@
 // started and says it in one message, once the coordinator is idle. Between two wakes the coordinator runs nothing. No
 // Electron import, so tests drive it directly.
 
-import type { Unpushed } from "@moonvane/azure-devops/protocol";
 import type { TurnCall } from "@moonvane/core/history";
 import { isObject } from "@moonvane/core/json-file";
 import {
@@ -38,7 +37,7 @@ import { awaited } from "../../shared/still-runs.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { GOES_ON_FROM } from "../plans/handoffs.js";
 import type { AfterPhase, PlanView } from "../plans/plans.js";
-import type { SessionInfo, Sessions, WouldConflict } from "../sessions/sessions.js";
+import type { FolderLeft, SessionInfo, Sessions, WouldConflict } from "../sessions/sessions.js";
 import { checkedWords, counted, lastAnswerOf, leftWords, timeOf } from "./coordinator.js";
 import type { TookBack, Words } from "./words.js";
 import { isMadeFor } from "./worktrees.js";
@@ -61,10 +60,10 @@ type WakesDeps = {
   conversation: (claudeSession: string) => Promise<UIMessage[]>;
   /** The calls made in the last turn of a Claude Code session, as stored on disk. */
   lastCalls: (claudeSession: string) => Promise<TurnCall[]>;
-  /** How the work in a Claude Code session in `cwd` was checked; null when it edited nothing. */
-  checked: (claudeSession: string, cwd: string) => Promise<Checked | null>;
+  /** How the work in a Claude Code session in `cwd` was checked, but for the file of its `plan`; null when no edit shows. */
+  checked: (claudeSession: string, cwd: string, plan: string | null) => Promise<Checked | null>;
   /** What a folder holds that isn't committed or pushed. */
-  workLeft: (cwd: string) => Promise<Unpushed>;
+  workLeft: (cwd: string) => Promise<FolderLeft>;
   /** What the user took back of what each coordinator decided, and whether it heard so. */
   words: Pick<Words, "tookBack" | "noteBack">;
   /** The plan session `id` runs a phase of, with all its phases; null without one. */
@@ -549,6 +548,13 @@ export class Wakes {
       branches === 0
         ? "Nothing waits"
         : `${counted(branches, "branch", "branches")} ${branches === 1 ? "waits" : "wait"}`;
+    const here = goes.filter((s) => s.workLeft?.noRemote).length;
+    const push =
+      here > 0 && here === goes.length
+        ? "None of it is pushed, as there is no remote to push to."
+        : `${waits} to be pushed, which is the person's to do or to ask for.`;
+    const local =
+      here > 0 && here < goes.length ? ` The work of ${counted(here, "session")} has no remote to push to.` : "";
     const done = `Every session you started is done, with all of ${goes.length < its.length ? "the work that goes out" : "its work"} committed.`;
     const left =
       stay > 0
@@ -556,7 +562,7 @@ export class Wakes {
         : "";
     const on =
       builtOn > 0 ? ` ${counted(builtOn, "session")} built on that ${builtOn === 1 ? "stays" : "stay"} too.` : "";
-    return `${done} ${waits} to be pushed, which is the person's to do or to ask for.${left}${on}`;
+    return `${done} ${push}${local}${left}${on}`;
   }
 
   /** Session `id` started on a later phase of its plan. That is as planned, so it goes with what comes next. */
@@ -713,12 +719,9 @@ export class Wakes {
     // Without a conversation it starts with its brief, by itself.
     if (claude === null || !waits()) return null;
     const tool = (await this.#read(id, this.#deps.lastCalls(claude)))?.at(-1)?.name;
-    // Read only now: what it is about is read at a launch too.
-    const task = this.#session(id)?.task;
     const text = [
       `${link} was cut off in the middle of a turn when MoonVane closed, and has done nothing since.`,
       ...(tool ? [`The last tool it called there is ${tool}.`] : []),
-      ...(task === undefined ? [] : [`Its task: ${quote(task)}.`]),
     ].join(" ");
     return { at, headline: `${name} was cut off`, text, session: id, found: waits };
   }
@@ -983,10 +986,10 @@ export class Wakes {
         return `${of} couldn't be read.`;
       });
     const [work, answer] = await Promise.all([
-      done ? read("How its work stands", this.#workWords(claude, cwd)) : null,
+      done ? read("How its work stands", this.#workWords(claude, cwd, plan?.path ?? null)) : null,
       read("Its last answer", this.#answerWords(claude, at)),
     ]);
-    const { task, asked, background } = this.#session(id) ?? {};
+    const { asked, background } = this.#session(id) ?? {};
     const runs = awaited(background);
     // Its host says what it asks beside the turn's end, so only now is that known.
     const asks = askedAt(done, asked);
@@ -996,7 +999,6 @@ export class Wakes {
       ...phase,
       ...(runs.length === 0 ? [] : [`${STILL_RUNS}: ${runs.map((t) => quote(t.description)).join(", ")}.`]),
       ...(work === null ? [] : [work]),
-      ...(task === undefined ? [] : [`Its task: ${quote(task)}.`]),
       answer,
     ].join(" ");
     this.#wake(by);
@@ -1010,10 +1012,10 @@ export class Wakes {
     delete fact.aside;
   }
 
-  async #workWords(claude: string | null, cwd: string): Promise<string> {
-    const checked = claude === null ? null : await this.#deps.checked(claude, cwd);
+  async #workWords(claude: string | null, cwd: string, plan: string | null): Promise<string> {
+    const checked = claude === null ? null : await this.#deps.checked(claude, cwd, plan);
     const left = leftWords(await this.#deps.workLeft(cwd));
-    return `MoonVane checked: ${checked === null ? "it edited nothing" : checkedWords(checked)}; ${left}.`;
+    return `MoonVane checked: ${checked === null ? "no edits seen, though a command can have made some" : checkedWords(checked)}; ${left}.`;
   }
 
   async #answerWords(claude: string | null, at: number): Promise<string> {

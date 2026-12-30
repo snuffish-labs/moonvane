@@ -610,3 +610,8 @@ for [#2505](https://github.com/snuffish-labs/moonvane/issues/2505). They are for
 2026-12-30, after direction A, *The box stays*, that Snuffish picked that day for
 [#2630](https://github.com/snuffish-labs/moonvane/issues/2630). The drawing's note named Claude; the build says only that the
 lines have changed, since you can change them too.
+
+`RV-list` and `RV-report` show what a review skill found in a teammate's pull request, beside the code and as a report. They
+are drawn over the build in Mocha and Latte on 2026-12-30, after directions *A list beside the code* and *A tab of its own*,
+which Snuffish picked together that day for [#2554](https://github.com/snuffish-labs/moonvane/issues/2554). The skill and what
+it found are made up.

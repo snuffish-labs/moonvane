@@ -167,6 +167,7 @@ import { PlanDrafts } from "./plans/drafts.js";
 import { Plans } from "./plans/plans.js";
 import { SavedPlans } from "./plans/saved-plans.js";
 import { bothHosts } from "./pulls/both-hosts.js";
+import { PullFindings } from "./pulls/findings.js";
 import { Follows, followAnswerOf, sessionBranch } from "./pulls/follows.js";
 import {
   serveClaudeAccount,
@@ -361,6 +362,7 @@ const PHASE_NEXT = "phase:next";
 const FEEDBACK_OPEN = "feedback:open";
 const PULLS_CHANGED = "pulls:changed";
 const PULLS_COMMENTS_CHANGED = "pulls:comments-changed";
+const PULLS_FINDINGS_CHANGED = "pulls:findings-changed";
 /** Your open work items (src/shared/ipc.ts's WorkBridge; written in src/preload/preload.cts too). */
 const WORK_GET = "work:get";
 const WORK_CHANGED = "work:changed";
@@ -925,7 +927,6 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         quitAsk.look();
         entries.onSessions(list);
         coordinators.follow(list);
-        doneChecks.look();
         looked.track(list);
         leaveApps(activeIds);
         otherApps.prune(activeIds);
@@ -938,7 +939,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         keepAwake.look();
         workspaceStore.syncSessions(all);
         const claudeSessions = list.map((s) => ({ id: s.id, claude: all.claudeSession(s.id) }));
-        void plans.sync(claudeSessions);
+        // How one was checked depends on the plan it runs, which at a launch is found first.
+        void plans.sync(claudeSessions).finally(() => doneChecks.look());
         void refreshDockMenu();
         // Last: when it finds something new, the list is sent again.
         countDecided();
@@ -1332,6 +1334,7 @@ const countDecided = () => sessions?.countDecided((coordinator, at) => words.dec
 const doneChecks = new DoneChecks({
   sessions: () => sessions?.list() ?? [],
   claudeSession: (id) => sessions?.claudeSession(id) ?? null,
+  planFile: (id) => plans.view(id)?.path ?? null,
   projects: PROJECTS_ROOT,
   note: (id, checked) => sessions?.noteChecked(id, checked),
   failed: (id, err) => log.error(`reading how session ${id}'s work was checked`, err),
@@ -1495,7 +1498,7 @@ const wakes = new Wakes({
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
   lastCalls,
-  checked: (claude, cwd) => checkedIn(claude, cwd, PROJECTS_ROOT),
+  checked: (claude, cwd, plan) => checkedIn(claude, cwd, plan, PROJECTS_ROOT),
   workLeft: workLeftIn,
   words,
   planOf: (id) => plans.view(id),
@@ -1633,9 +1636,11 @@ const claudesOtherApps = new ClaudesOtherApps(
   (id) => appFolderOf(id) !== null,
   process.platform === "linux" ? askToShare : null,
 );
-/** One message carries both kinds of call: to the session's own app, and to another on the computer. */
-const appAnswer = (id: string, call: Extract<HostMsg, { type: "app" }>["call"]) =>
-  isOtherAppCall(call) ? claudesOtherApps.answer(id, call) : claudesApp.answer(id, call);
+/** One message carries every kind of call: to the session's own app, to another on the computer, and a review's findings. */
+const appAnswer = (id: string, call: Extract<HostMsg, { type: "app" }>["call"]) => {
+  if (call.tool === "hand_in_findings") return pullFindings.handIn(id, call);
+  return isOtherAppCall(call) ? claudesOtherApps.answer(id, call) : claudesApp.answer(id, call);
+};
 /** Stops and closes the app and the terminals of each session that is gone. */
 function leaveApps(sessions: ReadonlySet<string>): void {
   for (const id of terminals.sessions()) if (!sessions.has(id)) terminals.endSession(id);
@@ -2176,6 +2181,27 @@ const issueWrites = new IssueWrites({
   gitHub,
   onWaiting: () => tellWaiting(),
   log: { info: (text) => log.info(text), warn: (text) => log.warn(text), error: withLoggedId },
+});
+/** What review skills found in the pull requests you review (plan RV2). */
+const pullFindings = new PullFindings({
+  file: join(app.getPath("userData"), "pull-findings.json"),
+  folderOf: appFolderOf,
+  listed: () => {
+    const [azure, onGitHub] = [devOps.state(), gitHub.state()];
+    const read = onGitHub.state === "on" ? onGitHub.read : null;
+    return {
+      azure:
+        azure.state === "synced"
+          ? {
+              pulls: azure.pulls,
+              mayMiss: (key) => azure.kept === true || azure.failures.some((f) => key.startsWith(`${f.organization}/`)),
+            }
+          : null,
+      // GitHub doesn't always say which repository it left out.
+      github: read && { pulls: read.open, mayMiss: () => read.missing.length > 0 },
+    };
+  },
+  onChange: (reports) => win?.webContents.send(PULLS_FINDINGS_CHANGED, reports),
 });
 const items = bothItems(devOps, gitHub, issueWrites);
 
@@ -2740,6 +2766,7 @@ app.whenReady().then(async () => {
       devOps,
       gitHub,
       comments: hosts.comments,
+      findings: () => pullFindings.all(),
       startReview: (found) => startReview(found, null),
       startOwn: (found) => {
         const started = all.own(found.cwd, reviewPullOf(found), found.checkout);

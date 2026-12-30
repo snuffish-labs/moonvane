@@ -55,6 +55,7 @@ import type { AppPage, AppPlace, AppServer } from "../../shared/app-pane.js";
 import type { Entry, PastAsk, Sending, Waiting } from "../../shared/cards.js";
 import type { PullText } from "../../shared/cloud-pull-text.js";
 import type { AtWork, DecidedBy } from "../../shared/decided.js";
+import type { ReviewReports } from "../../shared/findings.js";
 import type {
   AppBridge,
   BothRuns,
@@ -172,6 +173,8 @@ export type BridgeData = {
   linkables?: Linkable[];
   /** Reviewers' new comments on your own pull requests; none without it. */
   comments?: NewComment[];
+  /** What review skills found in the pull requests; none without it. */
+  findings?: ReviewReports;
   diffs: SessionDiff[];
   /** What Performance and the line at the sidebar's foot show, and what is used right now; neither shows without it. */
   performance?: { day: Timeline; hour: Timeline };
@@ -1068,6 +1071,10 @@ export function installBridge(data: BridgeData): void {
       suggest: async () => data.suggestions ?? [],
       onComments: (fn) => {
         fn(data.comments ?? []);
+        return () => undefined;
+      },
+      onFindings: (fn) => {
+        fn(data.findings ?? {});
         return () => undefined;
       },
       seen: async () => undefined,

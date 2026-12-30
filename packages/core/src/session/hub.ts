@@ -19,6 +19,7 @@ import {
   type ChatQuestion,
   type Doing,
   FIND_OTHER_APP_TOOL,
+  HAND_IN_FINDINGS_TOOL,
   type HostMsg,
   type ImageInput,
   LOOK_AT_APP_TOOL,
@@ -166,6 +167,7 @@ export const MOONVANE_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   LOOK_AT_APP_TOOL,
   STOP_APP_TOOL,
   FIND_OTHER_APP_TOOL,
+  HAND_IN_FINDINGS_TOOL,
   // Main shows only an app whose card you allowed.
   LOOK_AT_OTHER_APP_TOOL,
 ]);

@@ -75,7 +75,7 @@ describe("how a session's work was checked", () => {
     return JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
   };
   const record = (...lines: string[]) => lines.join("\n");
-  const checked = (transcript: string) => checkedOf(transcript, "/work");
+  const checked = (transcript: string, plan: string | null = null) => checkedOf(transcript, "/work", plan);
   const passed = "Tests  212 passed (212)";
 
   it("says tests passed, and how many, when a run started after the last edit", () => {
@@ -151,6 +151,14 @@ describe("how a session's work was checked", () => {
     expect(checked(record(edit("a", "Write", "/tmp/pr-body.md"), result("a", "File created")))).toBeNull();
     const inside = record(...tested, edit("c", "Write", "docs/notes.md"), result("c", "File created"));
     expect(checked(inside)).toEqual({ tests: "none" });
+  });
+
+  it("doesn't count the boxes a phase ticks in its plan once its tests passed", () => {
+    const tick = [edit("c", "Edit", "/work/docs/export.md"), result("c", "The file was updated")];
+    const phase = record(edit("a"), result("a", "Updated"), call("b", "npm test"), result("b", passed), ...tick);
+    expect(checked(phase, "/work/docs/export.md")).toEqual({ tests: "passed", count: 212 });
+    expect(checked(phase, "/work/docs/other.md")).toEqual({ tests: "none" });
+    expect(checked(record(...tick), "/work/docs/export.md")).toBeNull();
   });
 
   it("is nothing for a session that edited no file", () => {

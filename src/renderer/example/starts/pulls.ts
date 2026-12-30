@@ -4,6 +4,7 @@ import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { SessionInfo } from "../../../main/sessions/sessions.js";
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
+import { keyOf } from "../../pulls/next.js";
 import type { BridgeData } from "../bridge.js";
 import { hello, start } from "../demo-data.js";
 import { file, line } from "../diff-lines.js";
@@ -12,6 +13,7 @@ import { orderDiffs, pullList } from "../pull-list-data.js";
 import {
   placed,
   reviewSession,
+  teamReview,
   yourFailedBuilds,
   yourFailedPull,
   yourNextSteps,
@@ -187,6 +189,20 @@ export const starts: Record<string, () => Start> = {
           reviewSession.id,
           "No. It charges every order that is due and never reads its status. An order that was paid by the webhook meanwhile is charged again.",
         ),
+    },
+  }),
+  "one with findings": () => ({
+    data: {
+      ...toReview(),
+      inbox: synced([withoutSuggestions, ...others]),
+      findings: {
+        [keyOf(retryPull)]: [
+          {
+            ...{ ...teamReview, commit: retryPull.head ?? "" },
+            findings: teamReview.findings.filter((f) => f.path === "src/payments/PaymentRetryWorker.ts"),
+          },
+        ],
+      },
     },
   }),
   "one with threads": () => ({

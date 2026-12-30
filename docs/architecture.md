@@ -587,7 +587,7 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
 ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). It hears each `HostMsg` after `Sessions` and
 Needs you, and each process that ended, and holds a fact for:
 
-- a turn that ended: what the session is about and the first 500 characters of Claude's last answer in that turn, read
+- a turn that ended: the first 500 characters of Claude's last answer in that turn, read
   from the stored conversation;
 
 - a turn in which Claude called `work_done`: also how the work was checked (`checkedIn`) and what isn't pushed or
@@ -810,7 +810,7 @@ conversation is named when it is ready, since its host names it only at the next
 each session's folder, once for sessions that share one, and `Sessions.noteWorkLeft` puts them on the list for the row.
 It reads when a session is ready, when a turn ends, when a window comes to the front, and every 10 s while the main
 window is in front. It never fetches: a commit counts as pushed when a remote-tracking branch has it, or, in MoonVane's
-clones, a pull request's branch or target as it was fetched. A folder with no remote has no commits to push. Read-only sessions are left out,
+clones, a pull request's branch or target as it was fetched. A folder with no remote has no commits to push, which `noRemote` says to a coordinator. Read-only sessions are left out,
 and a folder git can't read is logged once and shown as `?`.
 
 What depends on the branches (the branch, whether it is pushed, the commits left) is asked of git again only once a
@@ -879,7 +879,8 @@ nothing it finds is saved.
 **How a done session was checked.** `DoneChecks` (`src/main/sessions/done-checks.ts`) reads a done session's transcript,
 when it is marked and again after each turn it ends while done, and `Sessions.noteChecked` puts the answer on the list
 for the row. `checkedOf` (`src/main/plans/phase-checks.ts`) says whether a test run started after the last edit that went
-through, and how it ended; only the session's own edit tools and Bash calls count, not a subagent's. The answer isn't
+through, and how it ended; only the session's own edit tools and Bash calls count, not a subagent's. The file of the plan it
+runs doesn't count, since a phase ticks its boxes there after its tests, and what a command wrote doesn't show. The answer isn't
 saved: a launch reads each done session again. A transcript that can't be read is logged, and the row says only Done.
 The Phase done card and a handoff tell how the last test run ended by the same rule (`lastTestRun`): it failed when its
 own count has failures, whatever its exit code, and passed only when that count says so.
@@ -1936,6 +1937,15 @@ the package reads the items and works out what to send (`follow.ts`): the link, 
 shows it on a card, and only its Send sends the ticked lines, one after the other. `pull-follows.json` keeps which offers
 you have answered. A draft waits until it is ready, and an abandoned pull request is forgotten. Settings can turn the
 offers off (`followPulls`).
+
+**Findings of a review skill.** A team's own review skill runs in an ordinary session, in your folder. Such a session has
+the tool `hand_in_findings` (`findings-tool.ts` in `packages/core`, not a coordinator or a session that only reads,
+[decision 2603](decisions/2603-a-review-skill-hands-its-findings-in.md)), and asks main with the same `app` message as its
+tools for the running app. `PullFindings` (`src/main/pulls/findings.ts`) finds the pull request by its number and the
+remotes of the session's folder, among those the two lists have, keeps the report in `pull-findings.json`
+and pushes it to the window (`pulls:findings-changed`). Nothing is posted. In the window each finding is one of the
+review's suggestions (`Suggestions.tsx`), so N, A, E and X and what you handled work the same; `FindingsList.tsx` lists
+them in the file list's place and `FindingsTab.tsx` is the report.
 
 **Changes that wait.** Without network, what you approve for a work item isn't refused but kept in `devops-outbox.json`
 (`outbox.ts`), and goes out in that order after the next read of your work that Azure DevOps answers. Online changes

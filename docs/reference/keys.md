@@ -298,11 +298,11 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | ⇧Z | Zen mode: read one change at a time, with nothing around it, or go back to all of them | `pull.zen` |
 | [ / ] | Step through the filters, in Threads | |
 | ↵ | Open the step or the file in Files, in Overview | |
-| J / K | Move through the threads, the pushes in Iterations, the steps or files in Overview, or the changes in zen mode | |
+| J / K | Move through the threads, the findings, the pushes in Iterations, the steps or files in Overview, or the changes in zen mode | |
 | N | Show only what was pushed since you looked, in Overview | `pull.onlyNew` |
 | S | Start with the riskiest file, or go on where you left off, in Overview | `pull.start` |
 | R | Reply to the thread, in Threads and in zen mode; have Claude read again, in Overview after its read failed and in Files where it missed a chapter | `pull.reply` |
-| ↵ | Show the thread in Files, in Threads; open the pushes in Files, in Iterations | |
+| ↵ | Show the thread in Files, in Threads, or the finding, in Findings; open the pushes in Files, in Iterations | |
 | F / T | Pick the pushes to compare from and to, in Iterations | |
 | A | Show every change again, in Iterations | `pull.everyChange` |
 | ⌘↵ | Start with Claude, on your own pull request without a session | |
