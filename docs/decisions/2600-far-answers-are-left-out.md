@@ -13,10 +13,12 @@ Drawing only the texts near the view would drop a selection, the find box's matc
 
 ## Decision
 
-A text of Claude's stays drawn. While it is more than two of the log's heights from the view it has
+A text of Claude's stays drawn. While it is more than four of the log's heights from the view it has
 `content-visibility: auto`, with its measured height in its place (`src/renderer/chat/far-replies.ts`), as a far file
 in a review has ([decision 2165](2165-far-files-are-left-out.md)). Chromium lays such a text out again by itself at one
-and a half heights, so the mark goes before that.
+and a half heights of the window, which is taller than the log, so the mark goes well before that. At two of the log's
+heights Chromium was often first, and what you read then moved
+([#2625](https://github.com/snuffish-labs/moonvane/issues/2625)).
 
 A log of another width lets go of every height at once. Whatever else changed a text's height, such as the density in
 Settings, shows when the text comes near, and the log then scrolls by the difference, so what you read stays in place.

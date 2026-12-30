@@ -305,3 +305,11 @@ it("shows what is picked, and a button, on the row under the pointer", async () 
   expect(await ground(button)).not.toBe(rest);
   await page.close();
 });
+
+it("shows a rule on its row's own ground", async () => {
+  const page = await open("Permissions");
+  const rules = page.locator(".kd-settings-rule");
+  const grounds = await rules.evaluateAll((all) => all.map((el) => getComputedStyle(el).backgroundColor));
+  expect(new Set(grounds)).toEqual(new Set(["rgba(0, 0, 0, 0)"]));
+  await page.close();
+});

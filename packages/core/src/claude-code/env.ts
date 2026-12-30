@@ -268,6 +268,8 @@ export type SubscriptionPromptOpts = {
   token?: string;
   timeoutMs?: number;
   claude?: string;
+  /** Told what the prompt cost at API prices, also when Claude Code stopped before it answered. */
+  onCost?: (usd: number) => void;
 };
 
 const PROMPT_TIMEOUT_MS = 90_000;
@@ -306,6 +308,7 @@ export async function promptWithSubscription(opts: SubscriptionPromptOpts): Prom
     for await (const msg of q) {
       if (msg.type === "system" && msg.subtype === "init") assertSubscription(msg);
       if (msg.type !== "result") continue;
+      opts.onCost?.(msg.total_cost_usd);
       if (msg.subtype !== "success") throw new Error(`Claude Code stopped: ${msg.subtype}`);
       return typeof msg.result === "string" ? msg.result : "";
     }
