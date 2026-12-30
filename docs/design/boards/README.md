@@ -134,7 +134,9 @@ the other `PRD-*` boards and `V-PR`, which are older; the rest of those boards h
 `F-Author` is the page on `--surface` with the cards and the reviewers raised on it, the tabs with their key, and the keys at
 the foot, after the picks of [#1730](https://github.com/snuffish-labs/moonvane/issues/1730). It was taken from the build again on
 2026-12-27, with the *Checks* and *Iterations* tabs of the pick below. The tabs' counts and the foot follow the same picks in
-the build of the `PRD-*` and `V-PR` boards, which are older.
+the build of the `PRD-*` and `V-PR` boards, which are older. On 2026-12-30 it was taken from the build once more, with *Your own
+open comments* under the reviewers', after direction *A · Under the others* that Snuffish picked from three for
+[#2616](https://github.com/snuffish-labs/moonvane/issues/2616). The other `F-Author-*` boards have none of your own.
 
 `F-Author-checks` is its Checks tab, drawn over the build on 2026-12-27 after direction *A · Two new tabs* that Snuffish picked
 from three for [#2077](https://github.com/snuffish-labs/moonvane/issues/2077). Its Needs you count leaves out the failed build,

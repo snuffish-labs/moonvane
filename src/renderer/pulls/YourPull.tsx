@@ -392,7 +392,7 @@ export function YourPull(props: {
   const all = loaded.state === "ready" ? loaded.threads : [];
   const talk = all.filter(isTalk).reverse();
   const isYours = (t: PullThread) => !asksYou(pull, t);
-  // A thread you started yourself is a note to the reviewers, not something they asked of you.
+  // A thread you started yourself isn't something the reviewers asked of you, so it has a part of its own and no count.
   const asked = all.filter((t) => !isTalk(t) && !isYours(t));
   const suggestionOf = (t: PullThread) => (suggesting.state === "ready" ? suggesting.by.get(t.id) : undefined);
   const rank = (t: PullThread) => {
@@ -401,7 +401,8 @@ export function YourPull(props: {
   };
   // Oldest first among equals: Array.prototype.sort is stable.
   const open = asked.filter(isOpen).sort((a, b) => rank(a) - rank(b));
-  const order = [...open, ...talk.filter((t) => !isYours(t))];
+  const own = all.filter((t) => isOpen(t) && isYours(t));
+  const order = [...open, ...own, ...talk.filter((t) => !isYours(t))];
   const current = order.find((t) => t.id === picked) ?? order[0];
   // With nothing left to work through, the pull request opens on its files.
   const shown = tab ?? (loaded.state === "ready" && open.length === 0 && start === null ? "files" : "comments");
@@ -500,7 +501,8 @@ export function YourPull(props: {
       fix={fixOf(t)}
       asks={Boolean(props.asks)}
       suggestion={suggestionOf(t) ?? null}
-      main={isYours(t) ? null : actOf(t)}
+      own={isYours(t)}
+      main={isYours(t) && isTalk(t) ? null : actOf(t)}
       now={now}
       onPick={() => setPicked(t.id)}
       picksBack={start === null}
@@ -611,9 +613,11 @@ export function YourPull(props: {
                 <>
                   <CommentsHead open={open.length} asked={asked.length} suggesting={suggesting} onNext={next} />
                   <YoursAlerts seenError={seenError} openError={openError} />
-                  <NoCard pull={pull} place={place} threads={loaded.threads} cards={[...open, ...talk]} />
+                  <NoCard pull={pull} place={place} threads={loaded.threads} cards={[...open, ...own, ...talk]} />
                   <ul className="kd-yours-list">{open.map(card)}</ul>
-                  <Talk>{talk.map(card)}</Talk>
+                  <Part name="Your own open comments">{own.map(card)}</Part>
+                  {/* What nobody can resolve, yours too, newest first (board GH-yours). */}
+                  <Part name="Comments on the whole pull request">{talk.map(card)}</Part>
                 </>
               )}
             </div>
@@ -632,12 +636,12 @@ export function YourPull(props: {
   );
 }
 
-/** What was said on the whole pull request and nobody can resolve, yours too, newest first (board GH-yours). */
-function Talk({ children }: { children: ReactNode[] }) {
+/** Cards under those to work through, with a name of their own; nothing without any. */
+function Part({ name, children }: { name: string; children: ReactNode[] }) {
   if (children.length === 0) return null;
   return (
     <>
-      <h3 className="kd-pulls-caps">Comments on the whole pull request</h3>
+      <h3 className="kd-pulls-caps">{name}</h3>
       <ul className="kd-yours-list">{children}</ul>
     </>
   );
@@ -894,7 +898,7 @@ function workLine(n: number): string {
 }
 
 /**
- * One reviewer's thread: who started it, where, what they said, and how many replies followed; beside it, Fix in a
+ * One thread: who started it, where, what they said, and how many replies followed; beside it, Fix in a
  * session and how that fix is going.
  */
 function Card(props: {
@@ -905,7 +909,9 @@ function Card(props: {
   asks: boolean;
   /** Claude's next step for this thread (YP5), if it gave one. */
   suggestion: ThreadSuggestion | null;
-  /** What the main button does: Claude's step, or Fix in a session without one. Null on what you wrote yourself. */
+  /** You started it. */
+  own: boolean;
+  /** What the main button does: Claude's step, or Fix in a session without one. Null on what you said yourself on the whole. */
   main: Act | null;
   now: number;
   onPick: () => void;
@@ -941,20 +947,21 @@ function Card(props: {
   const first = thread.comments[0];
   const replies = thread.comments.length - 1;
   if (!first) return null;
+  const who = props.own ? "You" : first.author;
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: J, K and N pick a card from the keyboard.
     <li
       id={`kd-yours-thread-${thread.id}`}
       className="kd-yours-card"
       aria-current={picked || undefined}
-      aria-label={`${first.author} on ${placeOf(thread)}`}
+      aria-label={`${who} on ${placeOf(thread)}`}
       onClick={onPick}
       onFocus={(e) => picksBack && e.target.matches("a[data-view-focus]") && onPick()}
     >
       <Avatar name={first.author} avatar={first.avatar} />
       <div className="kd-yours-said">
         <p className="kd-yours-who">
-          <b>{first.author}</b>
+          <b>{who}</b>
           {onOpenFile && thread.path ? (
             <button
               type="button"

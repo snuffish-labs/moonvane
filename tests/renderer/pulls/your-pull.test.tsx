@@ -201,14 +201,39 @@ describe("Your PR (plan M6, YP1)", () => {
     expect(threads).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r-web-shop", id: 1507 });
     expect(within(view).getByText("You · main ← feature/admin-col")).toBeTruthy();
     expect(await within(view).findByRole("heading", { name: "3 comments to work through" })).toBeTruthy();
-    // Settled threads count toward resolved; your own note to the reviewers is not something asked of you.
+    // Settled threads count toward resolved; what you wrote yourself is not something asked of you.
     expect(within(view).getByText("1 of 4 resolved")).toBeTruthy();
     const cards = within(view).getAllByRole("listitem", { name: /on / });
     expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual([
       "Jonas B on AdminTable.tsx:48",
       "Anna L on AdminTable.tsx:12",
       "Anna L on README.md",
+      "You on The pull request",
     ]);
+  });
+
+  it("has your own open comments under the reviewers', to fix in a session, and counts none of them", async () => {
+    const mine = (id: number, over: Partial<PullThread>) =>
+      thread(id, "Sam K", "", {
+        ...over,
+        comments: [{ id: 1, author: "Sam K", authorId: "me", text: "Misspelled.", published: "" }],
+      });
+    const fix = vi.fn(() => Promise.resolve("s1"));
+    const all = [mine(7, { line: 20 }), mine(8, { status: "fixed" }), ...THREADS.slice(0, 2)];
+    open(
+      synced([pull()]),
+      vi.fn(() => Promise.resolve(all)),
+      { fix },
+    );
+    const view = await screen.findByRole("region", { name: "Your PR !1507" });
+    expect(await within(view).findByRole("heading", { name: "2 comments to work through" })).toBeTruthy();
+    expect(within(view).getByText("0 of 2 resolved")).toBeTruthy();
+    const heading = within(view).getByRole("heading", { name: "Your own open comments" });
+    const cards = within(heading.nextElementSibling as HTMLElement).getAllByRole("listitem");
+    expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual(["You on AdminTable.tsx:20"]);
+    for (let i = 0; i < 2; i++) fireEvent.keyDown(view, { key: "j" });
+    fireEvent.keyDown(view, { key: "Enter" });
+    await waitFor(() => expect(fix).toHaveBeenCalledWith(expect.objectContaining({ id: 1507 }), all[0], false));
   });
 
   it("shows the comments of a reviewer with your display name (#1860)", async () => {
@@ -243,7 +268,7 @@ describe("Your PR (plan M6, YP1)", () => {
   it("walks the cards with the arrows, Home, End, gg and G, round the ends only with Wrap at the ends", async () => {
     for (const wrap of [false, true]) {
       const diff = () => Promise.resolve([CHANGED]);
-      render(view(synced([pull()]), () => Promise.resolve(THREADS), {}, diff, { wrap }));
+      render(view(synced([pull()]), () => Promise.resolve(THREADS.filter((t) => t.id !== 4)), {}, diff, { wrap }));
       fireEvent.click(screen.getByRole("button", { name: /^Work through comments/ }));
       const region = await screen.findByRole("region", { name: "Your PR !1507" });
       await within(region).findByRole("heading", { name: "3 comments to work through" });
@@ -1019,6 +1044,7 @@ describe("Claude's next step on each thread (plan M6, YP5)", () => {
       "Jonas B on AdminTable.tsx:48",
       "Anna L on AdminTable.tsx:12",
       "Anna L on README.md",
+      "You on The pull request",
     ]);
     const [fixCard, answerCard] = cards as [HTMLElement, HTMLElement];
     expect(fixCard.textContent).toContain("suggest: fix");
@@ -1032,7 +1058,7 @@ describe("Claude's next step on each thread (plan M6, YP5)", () => {
           .getAllByRole("button")
           .map((b) => b.textContent?.replace("↵", "")),
       ),
-    ).toEqual([["Fix in a session"], ["Reply"], ["Fix it"]]);
+    ).toEqual([["Fix in a session"], ["Reply"], ["Fix it"], ["Fix in a session"]]);
   });
 
   it("shows code in a next step as code, and leaves the backticks in the reply it drafts", async () => {
@@ -1236,6 +1262,13 @@ describe("a fix session's first message", () => {
     expect(message).toContain("Sam K replied:\n> Which browser?");
     expect(message).toContain("commit it");
     expect(message).toContain("Don't push and don't reply");
+  });
+
+  it("says that the comment is your own", () => {
+    const mine = thread(4, "Sam K", "");
+    mine.comments = [{ id: 1, author: "Sam K", authorId: "me", text: "Misspelled.", published: "" }];
+    expect(fixMessage(pull(), mine)).toMatch(/^Fix what my own comment says on my pull request !1507/);
+    expect(fixMessage(pull(), THREADS[0] as PullThread)).toMatch(/^Fix a reviewer's comment on my pull request/);
   });
 
   it("says when a thread is on the whole pull request", () => {

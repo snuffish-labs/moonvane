@@ -19,6 +19,7 @@ import {
   yourFailedBuilds,
   yourFailedPull,
   yourNextSteps,
+  yourNotes,
   yourPull,
   yourPushed,
   yourPushes,
@@ -400,7 +401,7 @@ const BOARDS: Board[] = [
       expect(await ground(".kd-yours-card")).toBe(await ground(".kd-yours-side"));
       expect(await ground(".kd-yours-card")).not.toBe(await ground(".kd-yours"));
     },
-    data: authorData,
+    data: { ...authorData, threads: [...yourThreads, ...yourNotes] },
   },
   {
     board: "F-Author-waiting",
