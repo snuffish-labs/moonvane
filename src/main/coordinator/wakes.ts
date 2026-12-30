@@ -906,12 +906,15 @@ export class Wakes {
     else if (msg.type === "idle" && seen.worked) {
       seen.worked = false;
       void this.#turnEnded(session, by, seen.done);
-    } else if (msg.type === "sent") {
-      // The person wrote none of it, and that the work goes on in this session is told as that.
-      if (session.handoff && msg.text.startsWith(GOES_ON_FROM)) return;
-      this.#note(session, by, "took up your reply", `${GOT_MESSAGE}: ${quote(msg.text)}`);
-    } else if (msg.type === "report") this.#note(session, by, "reported", `reported: ${reportWords(msg)}`);
+    } else if (msg.type === "sent") this.#heardSent(session, by, msg.text);
+    else if (msg.type === "report") this.#note(session, by, "reported", `reported: ${reportWords(msg)}`);
     else this.#heardAsk(session, by, seen, msg);
+  }
+
+  #heardSent(session: SessionInfo, by: string, text: string): void {
+    // The person wrote none of it, and that the work goes on in this session is told as that.
+    if (session.handoff && text.startsWith(GOES_ON_FROM)) return;
+    this.#note(session, by, "took up your reply", `${GOT_MESSAGE}: ${quote(text)}`);
   }
 
   #heardAsk(session: SessionInfo, by: string, seen: Seen, msg: HostMsg): void {
