@@ -567,9 +567,18 @@ function cutNow({ busy, again, info }: Entry): boolean | CutBy {
   return busy || helped({ again, info }) || (info.cut ?? false);
 }
 
-/** Whether something runs beside its turns. A coordinator hears of its sessions' turns, and not of that. */
+/** Whether something it started works beside its turns: a server it left on doesn't end by itself. */
+const worksBeside = ({ background }: Entry["info"]) => background?.some((task) => !task.server) === true;
+
+/**
+ * Whether something runs beside its turns. A coordinator hears of its sessions' turns, and not of that. A schedule waits
+ * for a run that was cut off, which one that only left a server on wasn't.
+ */
 const helped = ({ again, info }: Pick<Entry, "again" | "info">) =>
-  again.background && info.startedBy === undefined && info.coordinator === undefined;
+  again.background &&
+  info.startedBy === undefined &&
+  info.coordinator === undefined &&
+  (info.schedule === undefined || worksBeside(info));
 
 /** `OpenSession`'s `cutBeside` of a session, should MoonVane end now. */
 const besideNow = (e: Entry) => !e.busy && (cutNow(e) === true || e.info.cutBeside === true);
@@ -770,9 +779,8 @@ export class Sessions {
         (turning ||
           // Claude hasn't got the message of one that asks for trust in its folder, or that couldn't start.
           firstMessage !== null ||
-          // A server it left on doesn't end by itself.
-          info.background?.some((task) => !task.server) === true ||
-          (info.cut !== undefined && !info.cutBeside)),
+          worksBeside(info) ||
+          info.cut !== undefined),
     );
   }
 

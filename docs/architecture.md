@@ -929,11 +929,12 @@ MoonVane was closed or the computer slept is due as well, and `nextOf` then coun
 `startScheduled` makes a new worktree when you asked for one and calls `Sessions.startScheduled`. That is a session like any
 other, with the message as its `firstMessage` and the schedule's id as `schedule`. Each start of it passes `--scheduled`, with which
 the host asks before the session sends something, as for a coordinator's. `Sessions.scheduleGoes` says whether a run
-isn't over: Claude works in it or waits on a card, something it started still runs (but for a server), a quit cut it off,
-or Claude hasn't got its message. The next one is held until then.
+isn't over: Claude works in it or waits on a card, something it started still runs (but for a server), a quit or a crash
+cut either off, or Claude hasn't got its message. The next one is held until then. None starts while *Quit when it is done*
+waits: it is due at the next launch.
 
 A run whose folder is gone, or whose worktree can't be made, has no session. A banner says why, the schedule keeps it as `error`, and one
-for a single time stays, so you can run it again. Once the session is listed it is the run, also when its process fails:
+for a single time stays, so you can run it again. So does one for a single time that MoonVane closed on as it started. Once the session is listed it is the run, also when its process fails:
 its row says why, and it gets its message with a Restart or at the next launch.
 
 ### The session port

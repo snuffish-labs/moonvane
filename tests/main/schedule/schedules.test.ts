@@ -126,6 +126,20 @@ describe("sessions on a schedule", () => {
     expect(after.ran).toEqual([]);
   });
 
+  it("say that one for a single time was cut off by a crash as it started, and can run it again", async () => {
+    const { scheduler, ran } = await opened({ start: () => new Promise(() => undefined) });
+    await scheduler.add(ask({ at: at(MONDAY, 8) }));
+    vi.setSystemTime(at(MONDAY, 8));
+    void scheduler.look();
+    await vi.waitFor(() => expect(ran).toHaveLength(1));
+    const after = await opened();
+    await after.scheduler.look();
+    expect(after.ran).toEqual([]);
+    expect(after.first()).toMatchObject({ next: null, error: "MoonVane closed while it was starting." });
+    await after.scheduler.run(after.first()?.id ?? "");
+    expect(after.scheduler.all().list).toEqual([]);
+  });
+
   it("say why they couldn't start: one for a single time stays, and can be run again", async () => {
     let broken = true;
     const { scheduler, errors, first } = await opened({

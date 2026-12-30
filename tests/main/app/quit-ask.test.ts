@@ -46,6 +46,16 @@ describe("⌘Q", () => {
     expect([h.shown, log]).toEqual([null, ["takes back what you allowed"]]);
   });
 
+  it("says that it waits only from Quit when it is done until you stay, for what starts by itself", () => {
+    const { ask } = harness("a");
+    ask.mayQuit();
+    expect(ask.waits).toBe(false);
+    ask.answer("later");
+    expect(ask.waits).toBe(true);
+    ask.answer("stay");
+    expect(ask.waits).toBe(false);
+  });
+
   it("stays, and asks again the next time", () => {
     const { h, ask, log, finish } = harness("a");
     ask.mayQuit();

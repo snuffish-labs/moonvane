@@ -57,6 +57,11 @@ export class QuitAsk {
     } else this.become(to === "later" ? "waits" : "no");
   }
 
+  /** Whether it quits once nothing is busy: what starts by itself would keep it from that. */
+  get waits(): boolean {
+    return this.phase === "waits";
+  }
+
   /** What the window shows of it; null for nothing. */
   get quitting(): Quitting | null {
     return this.phase === "asks" || this.phase === "waits" ? { phase: this.phase, sessions: this.deps.busy() } : null;
