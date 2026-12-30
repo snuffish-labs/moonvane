@@ -139,6 +139,8 @@ import { NeedsYou } from "./needs-you/needs-you.js";
 import { AppControl } from "./other-apps/app-control.js";
 import { ClaudesOtherApps } from "./other-apps/claudes-other-apps.js";
 import { AppGuard } from "./other-apps/guard.js";
+import { LinuxApps } from "./other-apps/linux-apps.js";
+import { InstalledApps } from "./other-apps/linux-installed.js";
 import { OtherApps } from "./other-apps/other-apps.js";
 import { pagesOf } from "./performance/electron-processes.js";
 import { Performance } from "./performance/performance.js";
@@ -206,6 +208,7 @@ import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
 import { serveTerminal } from "./terminal/serve-terminal.js";
+import { shellEnv } from "./terminal/shell-env.js";
 import { Terminals } from "./terminal/terminals.js";
 import { builtFrom, NewerBuilds } from "./updates/newer-build.js";
 import {
@@ -1564,13 +1567,18 @@ const appFolderOf = (id: string): string | null => {
 const claudesApp = new ClaudesApp(appServers, () => appPages, appFolderOf);
 /** What sessions do in the other apps on the computer (plan CU2), and the guard it all goes through. */
 const appGuard = new AppGuard(globalShortcut, (id) => sessions?.send(id, { type: "stop-turn" }));
-/** What sees and uses them: only a packaged Mac app has it (decision 2451). */
+/** What sees and uses them on a Mac: only a packaged app has it (decision 2451). */
 const APP_CONTROL = join(process.resourcesPath, "..", "Helpers", "MoonVane App Control.app");
 const otherApps = new OtherApps(appGuard, (id, shown) => win?.webContents.send(OTHER_APP_CHANGED, id, shown));
 const claudesOtherApps = new ClaudesOtherApps(
   appGuard,
   otherApps,
-  new AppControl(APP_CONTROL, join(app.getPath("userData"), "app-control")),
+  process.platform === "linux"
+    ? new LinuxApps(
+        new InstalledApps(shellEnv(process.env, "linux")),
+        process.env.DBUS_SESSION_BUS_ADDRESS ?? `unix:path=${process.env.XDG_RUNTIME_DIR}/bus`,
+      )
+    : new AppControl(APP_CONTROL, join(app.getPath("userData"), "app-control")),
   (id) => appFolderOf(id) !== null,
 );
 /** One message carries both kinds of call: to the session's own app, and to another on the computer. */
