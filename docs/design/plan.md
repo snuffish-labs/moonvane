@@ -2680,6 +2680,24 @@ step's issue has its number before, its target and the command that checks it. T
 
 - ✓ **FM11.** The two surface cases that fail the eval ([#2587](https://github.com/snuffish-labs/moonvane/issues/2587)).
 
+Snuffish asked on 2026-12-30 for a second round on speed alone: "make it faster." It is the time you wait for MoonVane
+itself; CI's speed is [#2618](https://github.com/snuffish-labs/moonvane/issues/2618). A step is worth building when it
+saves 50 ms on something done many times a day, or 300 ms on something done a few times.
+
+- ✓ **FM12.** Time what the second round found, and count the processes a session starts ([#2666](https://github.com/snuffish-labs/moonvane/issues/2666)).
+
+- **FM13.** One git read for one question asked at the same moment ([#2667](https://github.com/snuffish-labs/moonvane/issues/2667)).
+
+- **FM14.** The window opens before the sessions are ready ([#2668](https://github.com/snuffish-labs/moonvane/issues/2668)).
+
+- **FM15.** Keep compiled script between launches ([#2669](https://github.com/snuffish-labs/moonvane/issues/2669)).
+
+- **FM16.** Review draws the files in sight first ([#2670](https://github.com/snuffish-labs/moonvane/issues/2670)).
+
+- **FM17.** A long session that came back shows at once ([#2671](https://github.com/snuffish-labs/moonvane/issues/2671)).
+
+- **FM18.** Claude Code starts before you send ([#2672](https://github.com/snuffish-labs/moonvane/issues/2672)). Waits for a pick from three drawn directions.
+
 ## RV · Your team's own review skills and rules
 
 A team's own review skills and rules know its code better than a recipe of MoonVane's could, and what they find should
