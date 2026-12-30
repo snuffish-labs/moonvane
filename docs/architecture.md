@@ -1569,7 +1569,8 @@ A session keeps its own yes too ([decision 2420](decisions/2420-a-session-keeps-
 the next worktree you remember takes that one's place. The host's `trust` message has the fingerprint (`own` with *Remember*), and `Sessions` saves it with the session in
 `open-sessions.json`. The next start of that session passes it as `--trusted-before`, and the host skips the card while
 the folder's fingerprint is that one. A card that opens in the session ends it, whatever you answer, and so does Forget
-for its folder or for the repository of its worktree (`Sessions.forgetTrust`).
+for its folder or for the repository of its worktree (`Sessions.forgetTrust`). A yes in a phase of a plan also holds for
+the plan's other phases while the plan runs (`Plans.trustFolder`), and the same Forget ends that (`Plans.forgetTrust`).
 
 The card and the fingerprint cover what Claude Code loads from other folders too (`folderSettings`): instructions,
 rules and `.mcp.json` from every folder above, skills, agents and commands up to the repository's folder, and
