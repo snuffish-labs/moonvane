@@ -2221,8 +2221,9 @@ when it is new, and only the program's name or script is kept.
 **What a session started.** The Agent SDK starts Claude Code and doesn't say so. Core listens to Node's `child_process`
 channel in the session host, and the session that is running at that moment tells main the pid (`started`). So does a
 command you run with `!`. What main itself starts, such as git, is `other`. The system adds what a process used to who
-started it once it ends, so "Ended commands" is a row of its own: main's under `other`, and the session host's under the
-session whose command ended (sessions that each had one share it alike).
+started it once it ends, so "Ended commands" is a row of its own in each part and session, and Claude Code isn't charged
+for the tests it ran. Main's is under `other`, and the session host's under the session whose command ended (sessions
+that each had one share it alike).
 
 **The record.** `Recorder` writes a line every 30 seconds to the profile's `performance` folder, with the slow moments
 since the last one. [Its fields](reference/profile.md#performance) are documented so that a session can read it. A
@@ -2238,6 +2239,10 @@ the most of it, so a short burst shows in a week too. The Performance view asks 
 and every two seconds for what is used now, with a reader of its own, so it takes nothing from the record. The line at
 the sidebar's foot gets the last hour with each reading. Main keeps that hour in memory; the rest is read from the files
 when it is asked for, 500 lines at a time, so that nothing else has to wait.
+
+**A session that improves MoonVane** starts on a press alone. Main finds the checkout among the folders you worked in, by
+its remote on GitHub, and writes the readings of that time beside the record (`performance:improve`). The window then
+starts a session there that may read the record's folder too, and sends it the task of `src/renderer/performance/task.ts`.
 
 ## Core and features
 

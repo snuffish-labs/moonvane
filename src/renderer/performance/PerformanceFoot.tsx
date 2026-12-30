@@ -3,7 +3,7 @@
 
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@ui-sdk/react/hover-card";
 import { AppWindow, TriangleAlert } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { PerformanceBridge, Lane as Steps, Timeline } from "../../shared/performance.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { clockTime } from "../clock.js";
@@ -28,6 +28,11 @@ export function PerformanceFoot(props: {
   const { performance, sessions, onOpen, onError } = props;
   const [hour, setHour] = useState<Timeline | null>(null);
   const [open, setOpen] = useState(false);
+  // The card would lie over the view that a press leads to, also when it was about to open as you pressed.
+  const pressed = useRef(false);
+  const again = () => {
+    pressed.current = false;
+  };
   useEffect(
     () => performance.hour(setHour, (err) => onError(`Couldn’t read what MoonVane uses: ${err.message}`)),
     [performance, onError],
@@ -37,14 +42,19 @@ export function PerformanceFoot(props: {
   const last = lane.findLast((its) => its !== null);
   if (!last) return null;
   return (
-    <HoverCard open={open} onOpenChange={setOpen}>
+    <HoverCard open={open} onOpenChange={(to) => setOpen(to && !pressed.current)}>
       <HoverCardTrigger
         render={<button type="button" />}
         className="kd-performance-foot"
         aria-label={`Performance: CPU ${percent(last.cpu)}, ${size(last.mb)}`}
-        onClick={() => {
-          // The card would lie over the view it leads to.
+        onPointerEnter={again}
+        onPointerLeave={again}
+        onFocus={again}
+        onClick={(e) => {
+          pressed.current = true;
           setOpen(false);
+          // The view's keys work at once, also when it was open already.
+          e.currentTarget.blur();
           onOpen();
         }}
       >
@@ -89,7 +99,7 @@ function Card({ hour, sessions }: { hour: Timeline; sessions: readonly (Runs & {
   return (
     <>
       <p className="kd-performance-card-title">
-        <b>Performance</b> <span>now, and the last hour</span>
+        <b>Performance</b> <span>the last 30 s, and the last hour</span>
       </p>
       <ul>
         {busy.map((row) =>

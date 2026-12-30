@@ -147,7 +147,7 @@ import { Performance } from "./performance/performance.js";
 import { processTable } from "./performance/process-table.js";
 import { PerformanceRecord } from "./performance/record.js";
 import { Recorder } from "./performance/recorder.js";
-import { servePerformance } from "./performance/serve-performance.js";
+import { MOONVANE, servePerformance } from "./performance/serve-performance.js";
 import { MainWatch, slowMomentOf } from "./performance/slow-moments.js";
 import { SUMMARY_MS, summary } from "./performance/summary.js";
 import { KeepAwake } from "./phone/keep-awake.js";
@@ -188,6 +188,7 @@ import { Forecasts } from "./sessions/forecast.js";
 import { LandsOnFile } from "./sessions/lands-on.js";
 import { Looked } from "./sessions/looked.js";
 import { serveSessions } from "./sessions/main-sessions.js";
+import { folderOnGitHub } from "./sessions/repository.js";
 import { hasStart, Reviews } from "./sessions/review.js";
 import { SessionNames } from "./sessions/session-names.js";
 import { KILL_MS, SessionPool } from "./sessions/session-pool.js";
@@ -1633,6 +1634,7 @@ const recorder = new Recorder({
     build ??= Promise.resolve(mine?.slice(0, 7) ?? checkoutCommit()).then((commit) => `${app.getVersion()} ${commit}`);
     return build;
   },
+  inFront: () => BrowserWindow.getFocusedWindow() !== null,
   recorded: (line) => performanceShown.recorded(line),
   failed: (err) => log.error("recording what MoonVane uses", err),
 });
@@ -1642,6 +1644,11 @@ const performanceShown = servePerformance({
   // One of its own, so what the view asks takes nothing from the record.
   read: usage.reader(),
   record: performanceRecord,
+  checkout: async () => {
+    const folder = folderOnGitHub(await workedIn(), MOONVANE, hosts.isTeammates);
+    if (folder) knownFolders.hand([folder, performanceRecord.folder]);
+    return folder;
+  },
 });
 const mainWatch = new MainWatch({
   onSlow: (moment) => recorder.slow(moment),
