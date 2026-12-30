@@ -471,6 +471,12 @@ export function oneRowEach(entries: readonly SessionEntry[]): WorkspaceEntry[] {
   }));
 }
 
+export const PLAN_PAUSED = "Plan paused";
+
+/** Whether `plan` waits for you to go on with its next phase, in a session that does nothing else. */
+export const isPaused = (plan: PlanView, status: string): boolean =>
+  plan.paused !== undefined && (/^Idle( · server runs)?$/.test(status) || status === "Done");
+
 /**
  * The sidebar's rows with a plan's sessions as one (plan HO3a): each plan session named for the plan and saying which
  * phase it runs, and the row of the newest phase holding the earlier phases' sessions, which leave the list for the
@@ -482,12 +488,12 @@ export function planRows(rows: readonly SessionEntry[], plans: ReadonlyMap<strin
     const plan = plans.get(row.id);
     if (!plan) return row;
     const of = plan.phases.length > 0 ? `/${plan.phases.length}` : "";
-    const paused = plan.paused && (/^Idle( · server runs)?$/.test(row.status) || row.status === "Done");
+    const paused = isPaused(plan, row.status);
     const phased = {
       ...row,
       name: plan.title ?? row.name,
       ...(paused ? { ring: "waiting" as const } : {}),
-      status: `Phase ${plan.current}${of} · ${paused ? "Plan paused" : row.status}`,
+      status: `Phase ${plan.current}${of} · ${paused ? PLAN_PAUSED : row.status}`,
     };
     runs.set(plan.path, [...(runs.get(plan.path) ?? []), { row: phased, phase: plan.current }]);
     return phased;

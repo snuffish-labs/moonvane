@@ -156,6 +156,7 @@ import type { YoursActions } from "./pulls/YourPull.js";
 import { SessionBoxes } from "./session/SessionBoxes.js";
 import { type SessionSnapshot, SessionViews } from "./session/session-views.js";
 import { keepUnsent } from "./session/unsent.js";
+import { usePlans } from "./session/use-plans.js";
 import type { SessionActs } from "./session/WindowSession.js";
 import { waitsOf } from "./session/waits-of.js";
 import { FoldersMenu } from "./session-menu/FoldersMenu.js";
@@ -1136,30 +1137,6 @@ function useVisited(session: string | null): readonly string[] {
     if (session !== null) setVisited((v) => [session, ...v.filter((id) => id !== session)]);
   }, [session]);
   return visited;
-}
-
-/** The plan each session runs a phase of, for the sidebar's one row per plan, kept up to date as plan files change. */
-function usePlans(ids: readonly string[]): ReadonlyMap<string, PlanView> {
-  const [plans, setPlans] = useState<ReadonlyMap<string, PlanView>>(new Map());
-  // Sorted, so the sidebar reordering its rows doesn't ask main again.
-  const key = [...ids].sort().join(" ");
-  useEffect(() => {
-    const watched = key === "" ? [] : key.split(" ");
-    const stops = watched.map((id) =>
-      bridge().plan.watch(id, (view) =>
-        setPlans((now) => {
-          const next = new Map(now);
-          if (view) next.set(id, view);
-          else next.delete(id);
-          return next;
-        }),
-      ),
-    );
-    return () => {
-      for (const stop of stops) stop();
-    };
-  }, [key]);
-  return plans;
 }
 
 /** The sidebar's rows: a session each, and one per plan for its phases' sessions. */

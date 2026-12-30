@@ -24,6 +24,7 @@ import {
   passesOn,
   proposesPictures,
   proposesSessions,
+  runsPlan,
   sessionAsks,
   sessionReports,
   sessionReportsAtLength,
@@ -214,6 +215,17 @@ const BOARDS: Board[] = [
       await p.getByText("since 08:58, until something happens").waitFor();
     },
     data: briefedSessions(),
+  },
+  {
+    board: "CO-plan",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("3 sessions · 3 working").first().waitFor();
+      await p.clock.fastForward("17:02");
+      await p.getByText("Phase 3/5 · Working · 17m").first().waitFor();
+      await p.getByText("since 08:58, until something happens").waitFor();
+    },
+    data: runsPlan(),
   },
   {
     board: "CO-two",

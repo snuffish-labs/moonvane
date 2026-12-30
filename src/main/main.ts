@@ -1420,6 +1420,7 @@ const THUMBNAIL = 96;
 const coordinators = new Coordinators({
   sessions: () => sessions,
   nameOf: (id) => sessionMeta(id).sessionName,
+  planOf: (id) => plans.view(id),
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
   limits: () => limits.now(),

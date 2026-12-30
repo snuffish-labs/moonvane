@@ -287,7 +287,7 @@ the `link` of the first one there, which Landing's files go by.
 `src/shared/landing.ts` has them as one piece of work: `worksOf` gives the last of each, which takes the place and is in the
 overview, and `firstsOf` the first, which has the place in Landing's order.
 `open-sessions.json` names it by its place in the list, since ids start again at 1 each launch. `list_sessions` and
-`read_session` say `startedByYou` from it, and each start passes `--started-by-coordinator`, with which the host adds a
+`read_session` say `startedByYou` from it and `phase` from the plan it runs (`Plans.view`) and `goesOnIn` when another went on with its work, and each start passes `--started-by-coordinator`, with which the host adds a
 paragraph to the system prompt: a coordinator may write to the session, and isn't the person it works for.
 
 **A coordinator in several repositories.** Beside its own folder a coordinator's session has `folders`, one per repository,

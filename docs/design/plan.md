@@ -2624,7 +2624,7 @@ on 2026-12-30. The tracking issue is [#2576](https://github.com/snuffish-labs/mo
 - ✓ **CP1.** The session that goes on from a coordinator's session stays the coordinator's
   ([#2577](https://github.com/snuffish-labs/moonvane/issues/2577)).
 
-- **CP2.** A coordinator's plan shows as one row, with its phases in the overview
+- ✓ **CP2.** A coordinator's plan shows as one row, with its phases in the overview
   ([#2578](https://github.com/snuffish-labs/moonvane/issues/2578)).
 
 - **CP3.** A coordinator proposes a plan of phases when the work suits one

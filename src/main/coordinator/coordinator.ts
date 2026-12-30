@@ -28,7 +28,7 @@ import { waitsForReply } from "../../shared/cards.js";
 import { ownPart } from "../../shared/copied.js";
 import type { AtWork } from "../../shared/decided.js";
 import { foldersOf } from "../../shared/folders.js";
-import { type WayOut, worksOf } from "../../shared/landing.js";
+import { goesOnIn, type WayOut, worksOf } from "../../shared/landing.js";
 import {
   atItsLimit,
   type Limits,
@@ -44,6 +44,7 @@ import type { FolderNotes } from "../../shared/notes.js";
 import type { Rules } from "../../shared/rules.js";
 import { awaited } from "../../shared/still-runs.js";
 import type { Checked } from "../../shared/test-runs.js";
+import type { PlanView } from "../plans/plans.js";
 import { onDisk, repositoryIn, repositoryOf } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
 import type { SessionInfo, SessionItem, Sessions, StartsWith } from "../sessions/sessions.js";
@@ -90,6 +91,8 @@ type CoordinatorsDeps = {
   limits: () => Limits;
   /** The name the window shows a session under. */
   nameOf: (id: string) => string;
+  /** Where a session is in the plan it runs a phase of; null when it runs none. */
+  planOf: (id: string) => PlanView | null;
   /** Whether a card or screen in the session waits for the user. */
   cardWaits: (id: string) => boolean;
   /** The messages of a Claude Code session, as stored on disk. */
@@ -153,6 +156,10 @@ type SessionNow = {
   cantStart?: string;
   /** Its folder is gone, with what follows from that; absent while it is there. */
   folderGone?: string;
+  /** The phase of a plan it runs: `3 of 5, Export button`. Absent for a session that runs none. */
+  phase?: string;
+  /** The id of the session that went on with its work, such as the next phase of its plan. Absent while it is the last. */
+  goesOnIn?: string;
   /** What it is about; null before its first turn. */
   task: string | null;
   /** What of it waits for the user. A card says only that it waits: what an approval would run is the user's to read. */
@@ -1202,6 +1209,8 @@ export class Coordinators {
       ...(s.folderGone && {
         folderGone: `${GONE} ${s.folderGone.lost ? "presses Make the folder again in it" : "puts it back and starts the session again"}.`,
       }),
+      ...phaseOf(this.#deps.planOf(s.id)),
+      ...this.#nextOf(s),
       task: s.task ?? null,
       waits: this.#waitsOf(s),
       done: s.done === true,
@@ -1215,6 +1224,11 @@ export class Coordinators {
     };
   }
 
+  #nextOf(s: SessionInfo): Pick<SessionNow, "goesOnIn"> {
+    const next = goesOnIn(s, this.#sessions().list());
+    return next.id === s.id ? {} : { goesOnIn: this.#sessions().linkOf(next.id) };
+  }
+
   #waitsOf({ id, asked }: SessionInfo): SessionNow["waits"] {
     return [...(this.#deps.cardWaits(id) ? ["card" as const] : []), ...(asked ? ["chat question" as const] : [])];
   }
@@ -1224,6 +1238,15 @@ export class Coordinators {
     if (!sessions) throw new Error("Sessions are not ready yet");
     return sessions;
   }
+}
+
+/** Which phase of `plan` its session runs, and that the next one waits. */
+function phaseOf(plan: PlanView | null): Pick<SessionNow, "phase"> {
+  if (!plan) return {};
+  const { phases, current, paused } = plan;
+  const name = phases.find((p) => p.number === current)?.name;
+  const at = [`${current}${phases.length > 0 ? ` of ${phases.length}` : ""}`, name].filter(Boolean).join(", ");
+  return { phase: paused ? `${at}. The next phase waits until the person goes on with it` : at };
 }
 
 /** The open pull request Landing knows of for a session. It can miss one, such as before the host's list is read. */

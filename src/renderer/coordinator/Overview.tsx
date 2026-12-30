@@ -7,12 +7,14 @@ import { planReading } from "../../shared/plan-window.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { PlanRings } from "../chat/PlanRings.js";
 import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
+import { usePlans } from "../session/use-plans.js";
 import { menuLabel } from "../session-menu/SessionMenu.js";
 import { ProgressBar, RowWords } from "../surface/primitives.js";
 import { counted, nameOf } from "../window/sessions.js";
 import { Card } from "./Card.js";
-import { emptyWords, groupsOf, lineOf, ringOf, sinceWords, startedBy, tokensWords } from "./overview-words.js";
+import { emptyWords, groupsOf, inPlan, lineOf, ringOf, sinceWords, startedBy, tokensWords } from "./overview-words.js";
 import "./overview.css";
 
 /** How often the title of the last card and the 5-hour window are read against the clock. */
@@ -35,9 +37,10 @@ export function CoordinatorOverview({ views, id, tools, onOpen }: CoordinatorOve
     const t = setInterval(() => setNow(Date.now()), TICK_MS);
     return () => clearInterval(t);
   }, []);
+  const plans = usePlans(sessions.filter((s) => s.info.startedBy === id).map((s) => s.info.id));
   const coordinator = sessions.find((s) => s.info.id === id);
   if (!coordinator) return null;
-  const members = startedBy(sessions, id);
+  const members = startedBy(sessions, id).map((s) => inPlan(s, plans.get(s.info.id)));
   return (
     <section className="kd-stage" aria-label="Overview">
       <div className="kd-stage-primary">
@@ -54,17 +57,22 @@ export function CoordinatorOverview({ views, id, tools, onOpen }: CoordinatorOve
           {members.length === 0 && <EmptyState scene="sessions" line={emptyWords(coordinator)} />}
           {groupsOf(members).map(({ title, members: its }) => (
             <Card key={title} title={`${title} · ${its.length}`}>
-              {its.map((s) => (
-                <div key={s.info.id} className="kd-surf-row" data-clicks>
-                  <button type="button" className="kd-surf-row-main" onClick={() => onOpen(s.info.id)}>
-                    <RowWords
-                      icon={ringOf(s) === "working" ? <Spark size={16} /> : <StatusRing state={ringOf(s)} size={16} />}
-                      title={nameOf(s.info)}
-                      subtitle={lineOf(s, sessions, views.limits)}
-                    />
-                  </button>
-                </div>
-              ))}
+              {its.map((s) => {
+                const ring = ringOf(s);
+                const plan = plans.get(s.info.id);
+                return (
+                  <div key={s.info.id} className="kd-surf-row" data-clicks>
+                    <button type="button" className="kd-surf-row-main" onClick={() => onOpen(s.info.id)}>
+                      <RowWords
+                        icon={ring === "working" ? <Spark size={16} /> : <StatusRing state={ring} size={16} />}
+                        title={plan?.title ?? nameOf(s.info)}
+                        subtitle={lineOf(s, sessions, views.limits, plan)}
+                        under={plan && <PlanRings plan={plan} now={ring} />}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
             </Card>
           ))}
           <PieceOfWork {...{ coordinator, members, now }} all={sessions} limits={views.limits} />

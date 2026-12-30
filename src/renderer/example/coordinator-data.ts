@@ -280,6 +280,33 @@ export function briefedSessions(): BridgeData {
   };
 }
 
+/** #4215 is on the third phase of its plan of five (board CO-plan). */
+export function runsPlan(): BridgeData {
+  const before = briefedSessions();
+  const wake = {
+    ...WAKES.ended,
+    answer: WAKES.ended.answer.replace(
+      "is choosing where the export button goes.",
+      "is on phase 3 of 5, the export button.",
+    ),
+  };
+  const names = ["Map the report list", "PDF service", "Export button", "Long reports", "Clean up"];
+  const file = "docs/plans/report-export.md";
+  return {
+    ...before,
+    sessions: before.sessions.map((s) => (s.link === "3b60ae15" ? { ...s, turns: 4 } : s)),
+    said: { ...before.said, "2": [{ ...loginHello, ...coordinatorHello(14), messages: conversation([wake]) }] },
+    plans: {
+      "4": {
+        ...{ file, path: `${WEB}-4215/${file}`, title: "#4215 Report export", error: null },
+        phases: names.map((name, i) => ({ number: i + 1, name, done: i < 2 })),
+        current: 3,
+        handoffs: [1, 2].map((number) => ({ number, file: `/handoffs/${number}.md`, tokens: number * 100_000 })),
+      },
+    },
+  };
+}
+
 type Hello = Omit<ReturnType<typeof workingHello>, "messages"> & { messages: UIMessage[] };
 
 /** #4211's tests and #4215's dev server run on after their turns, and #4220 is in a turn (board CO-still-runs). */
