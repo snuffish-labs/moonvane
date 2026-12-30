@@ -9,19 +9,17 @@ function reads() {
 }
 const moment = () => new Promise((resolve) => setImmediate(resolve));
 
-it("gives those who ask during a read the one after it, which they share", async () => {
+it("begins a read of their own for those who ask during one, which they share, and doesn't wait for it", async () => {
   const { begun, read } = reads();
   const first = read("a");
   await moment();
   const later = [read("a"), read("a")];
   await moment();
-  expect(begun).toHaveLength(1);
-  begun[0]?.end("old");
-  expect(await first).toBe("old");
-  await moment();
   expect(begun).toHaveLength(2);
   begun[1]?.end("new");
   expect(await Promise.all(later)).toEqual(["new", "new"]);
+  begun[0]?.end("old");
+  expect(await first).toBe("old");
 });
 
 it("reads each folder on its own", async () => {
@@ -33,13 +31,13 @@ it("reads each folder on its own", async () => {
   expect(await both).toEqual(["a", "b"]);
 });
 
-it("reads again after a read that failed, also for those who waited for it", async () => {
+it("reads again after a read that failed", async () => {
   const { begun, read } = reads();
   const first = read("a");
   await moment();
-  const second = read("a");
   begun[0]?.fail(new Error("no git"));
   await expect(first).rejects.toThrow("no git");
+  const second = read("a");
   await moment();
   begun[1]?.end("back");
   expect(await second).toBe("back");

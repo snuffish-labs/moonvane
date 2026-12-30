@@ -13,16 +13,19 @@ too old: a read that began before a commit doesn't have it.
 ## Decision
 
 - Those who ask the same of a folder at the same moment share one read (`sharedRead`).
-- A read under way is never joined. Those who ask meanwhile wait for it, and share the one after it.
+- A read under way is never joined, nor waited for. Those who ask meanwhile share one of their own, which begins at once.
 
 Not chosen:
 
 - **Join a read under way, and have each change say that it made it too old.** That starts fewer processes still. But a
   turn's end, a revert, a commit and a push would each have to say so, and one that is forgotten shows an old count that
   nothing explains.
+- **Wait for the read under way, and share the one after it.** One process at a time for each folder. But the folder as it was
+  when a turn began would then be kept late, with Claude's first edits in it, and Rewind couldn't take those back.
 - **Keep an answer for a short time.** The same fault, for longer.
 
 ## Consequences
 
 - An answer is never older than the question, whatever changed the folder.
-- A reader who asks during a slow read waits for that one first, up to twice as long as alone.
+- Readers who ask a few milliseconds apart each start a git, so code that asks several things of a folder should ask them
+  together.
