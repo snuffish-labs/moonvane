@@ -83,6 +83,15 @@ describe("what moves in the chat", () => {
     expect(moved).toEqual([]);
   });
 
+  it("asks the page how long a move lasts once, and not each time something moves", () => {
+    const { rerender } = render(receipt(ran("Running 1", row("a"))));
+    const asked = vi.spyOn(window, "getComputedStyle");
+    rerender(receipt(ran("Running 2", row("a"), row("b"))));
+    rerender(receipt(ran("Running 3", row("a"), row("b"), row("c"))));
+    expect(moved.length).toBeGreaterThan(4);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
   it("is nothing in a turn that is over, while a card waits, in a chat that just opened, or with reduced motion", () => {
     render(receipt(ran("Ran 1 command", row("a")), { live: false }));
     render(receipt(ran("Ran 1 command", row("a")), { waiting: true }));
