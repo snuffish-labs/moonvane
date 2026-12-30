@@ -134,7 +134,7 @@ describe("the Plan pane", () => {
     render(
       <PlanPane
         split={false}
-        starting={false}
+        covered={false}
         maximized={false}
         onMaximize={vi.fn()}
         plan={{ ...plan, phases }}
