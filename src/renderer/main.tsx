@@ -3599,6 +3599,7 @@ function App({ views }: { views: SessionViews }) {
               stage={stage}
               acts={acts}
               land={route.session.land}
+              onMessage={answerInChat}
               review={(info, pull) => (
                 <ReviewOf
                   {...calls}

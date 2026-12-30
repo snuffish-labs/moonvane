@@ -382,6 +382,25 @@ describe("starting a session", () => {
     expect(start).toHaveBeenCalledExactlyOnceWith("/work/a", undefined, undefined, undefined, false, "Round once", []);
   });
 
+  it("goes to the message box also when its key comes before the session's view has loaded, as right after launch", async () => {
+    const w = await open({});
+    await w.list([info("a")]);
+    act(() => void fireEvent.click(row("Session a")));
+    expect(document.querySelector(".kd-composer-box")).toBeNull();
+    act(() => void pressKey("Mod+L", document.body, { mac: false }));
+    await waitFor(() => expect(document.querySelector('[data-session="a"] .kd-composer-box')).not.toBeNull());
+    await waitFor(() => expect(document.activeElement?.className).toBe("kd-composer-box"));
+  });
+
+  it("leaves the message box's key to a pull request's review, also when no other session has been shown", async () => {
+    const w = await open({});
+    await w.list([info("a", { readOnly: true, pull: pullOf("waiting") })]);
+    act(() => void fireEvent.click(screen.getByRole("button", { name: new RegExp(pullOf("waiting").title) })));
+    // Before the review has drawn, so nothing of it hears the key.
+    const untouched = fireEvent.keyDown(document.body, { key: "l", code: "KeyL", ctrlKey: true });
+    expect(untouched).toBe(true);
+  });
+
   it("says which worktree a session works in, also over Review, and starts the next in the repository's folder", async () => {
     const cwd = "/home/me/profile/worktrees/shop-web-1a2b3c4d/round-once";
     const tree = info("a", {
