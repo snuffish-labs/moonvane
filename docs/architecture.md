@@ -1892,7 +1892,7 @@ offers off (`followPulls`).
 
 **Findings of a review skill.** A team's own review skill runs in an ordinary session, in your folder. Such a session has
 the tool `hand_in_findings` (`findings-tool.ts` in `packages/core`, not a coordinator or a session that only reads,
-[decision NNNN](decisions/NNNN-a-review-skill-hands-its-findings-in.md)), and asks main with the same `app` message as its
+[decision 2603](decisions/2603-a-review-skill-hands-its-findings-in.md)), and asks main with the same `app` message as its
 tools for the running app. `PullFindings` (`src/main/pulls/findings.ts`) finds the pull request by its number and the
 remotes of the session's folder, among those the two lists have, keeps the report in `pull-findings.json`
 and pushes it to the window (`pulls:findings-changed`). Nothing is posted. In the window each finding is one of the
