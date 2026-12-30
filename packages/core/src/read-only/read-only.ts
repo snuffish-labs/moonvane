@@ -4,15 +4,38 @@
 
 import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { assertSubscription } from "../claude-code/env.js";
+import { sumModelUsage } from "../conversation/stored-usage.js";
 import { isObject } from "../json-file.js";
-import type { SignIn } from "../protocol.js";
+import type { SignIn, UsageInfo } from "../protocol.js";
 
 export { isMarkedReadOnly } from "../session/read-only-mark.js";
 
 export type ReadQuery = (params: { prompt: string; options: Options }) => AsyncIterable<SDKMessage>;
 
+/** What an ask is for, which its cost is kept under. */
+export type AskKind =
+  | "handoff"
+  | "earlier-session"
+  | "plan-draft"
+  | "plan-change"
+  | "pull-request-text"
+  | "first-read"
+  | "push-read"
+  | "next-steps"
+  | "failed-build"
+  | "reply-draft"
+  | "discussion-summary"
+  | "stand-up"
+  | "tasks"
+  | "criteria"
+  | "sub-issues";
+
+/** What an ask cost, at API prices. */
+export type Spent = Pick<UsageInfo, "tokens"> & { usd: number };
+
 /** Main's message to the read-only host process for one query. */
 export type ReadOnlyRequest = {
+  kind: AskKind;
   cwd: string;
   prompt: string;
   schema?: Record<string, unknown>;
@@ -36,14 +59,18 @@ export type OpenedFile = { path: string; from: number; to: number; total: number
 /** What a query came to. `opened` comes from its tool calls, not from what Claude says; absent when it opened none. */
 export type ReadOnlyResult = { result: string; structuredOutput?: unknown; opened?: OpenedFile[] };
 
-/** The read-only host process's one answer. */
-export type ReadOnlyReply = ({ type: "done" } & ReadOnlyResult) | { type: "failed"; error: string };
+/** The read-only host process's one answer. `spent` is absent when Claude Code ended before it said what it cost. */
+export type ReadOnlyReply = (({ type: "done" } & ReadOnlyResult) | { type: "failed"; error: string }) & {
+  spent?: Spent;
+};
 
 /** Where Claude Code is, its environment and the SDK's query. */
 export type ReadOnlyConfig = {
   claudePath: string;
   env: Record<string, string | undefined>;
   query: ReadQuery;
+  /** Told what the query cost, also when it failed. */
+  onSpent?: (spent: Spent) => void;
 };
 
 /** Only tools that read: nothing in the folder runs and nothing changes. */
@@ -138,6 +165,7 @@ export async function runReadOnly(
     for await (const msg of cfg.query({ prompt: request.prompt, options: optionsFor(request, cfg, abortController) })) {
       if (msg.type === "system" && msg.subtype === "init") assertSubscription(msg);
       opened.note(msg);
+      if (msg.type === "result") cfg.onSpent?.({ usd: msg.total_cost_usd, tokens: sumModelUsage(msg.modelUsage) });
       if (msg.type === "result")
         return { ...resultOf(msg, request.what), ...(opened.files.length > 0 && { opened: opened.files }) };
     }
@@ -149,6 +177,15 @@ export async function runReadOnly(
   }
   if (abortController.signal.aborted) throw timeoutError();
   throw new Error(`${request.what} ended without a result`);
+}
+
+/** What a host's answer says its ask cost, checked where it enters main; null when it doesn't say. */
+export function spentIn(reply: unknown): Spent | null {
+  const spent = isObject(reply) ? reply.spent : undefined;
+  if (!isObject(spent) || !isObject(spent.tokens)) return null;
+  const { input, output, cacheRead, cacheWrite } = spent.tokens;
+  const all = [spent.usd, input, output, cacheRead, cacheWrite];
+  return all.every((n) => typeof n === "number" && Number.isFinite(n)) ? (spent as Spent) : null;
 }
 
 const isOpened = (v: unknown): v is OpenedFile =>

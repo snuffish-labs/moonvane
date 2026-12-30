@@ -20,11 +20,12 @@ import { clockTime } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { type StoppableViews, useStartAgain, useStopped } from "../session/SessionChat.js";
 import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
+import { usePlans } from "../session/use-plans.js";
 import { stoppedAlone } from "../window/coordinator-rows.js";
 import { nameOf } from "../window/sessions.js";
 import { type Asked, Decided, decidedIn } from "./Decided.js";
 import { limitNotice, wakesAt } from "./limit-words.js";
-import { allDone, nowIn, ringOf, startedBy } from "./overview-words.js";
+import { allDone, inPlan, nowIn, ringOf, startedBy } from "./overview-words.js";
 import { draftKey, type RuleDrafts } from "./rule-drafts.js";
 import { UnderTurn } from "./UnderTurn.js";
 import { WayOutLine } from "./WayOutLine.js";
@@ -144,6 +145,7 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
     onRaise().catch((err: unknown) => setProblem(`Couldn't raise it for today: ${errorText(err)}`));
   };
   const its = startedBy(sessions, id);
+  const plans = usePlans(its.map((s) => s.info.id));
   const waits = queue.filter((w) => its.some((s) => s.info.id === w.sessionId)).toSorted((a, b) => a.since - b.since);
   // Of a session whose card waits, that is the ask to answer, as in Needs you.
   const questions = its
@@ -172,20 +174,23 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
     onStart: () => void start(oldest.info.id),
     onOpen: () => onOpen(oldest.info.id),
   };
-  const landed = allDone(its, sessions);
+  const landed = allDone(its, sessions, plans);
   const isAllDone = landed !== null;
   const find = useCallback(
     (link: string) => {
-      const session = sessions.find((s) => s.info.link === link);
-      if (!session) return null;
-      const { wayOut } = session.info;
+      const named = sessions.find((s) => s.info.link === link);
+      if (!named) return null;
+      // Its work may go on in another session by now, such as its plan's next phase, unless it still waits for you itself.
+      const session = named.ring === "waiting" ? named : nowIn(named, sessions);
+      const { wayOut } = named.info;
       // While others still work, what it left to push is no news.
       const now = isAllDone && wayOut && (
-        <WayOutLine info={{ ...nowIn(session, sessions).info, wayOut }} onPull={onPull} />
+        <WayOutLine info={{ ...nowIn(named, sessions).info, wayOut }} onPull={onPull} />
       );
-      return { ring: ringOf(session), status: session.status, open: () => onOpen(session.info.id), now };
+      const shown = inPlan(session, plans.get(session.info.id));
+      return { ring: ringOf(shown), status: shown.status, open: () => onOpen(session.info.id), now };
     },
-    [sessions, onOpen, onPull, isAllDone],
+    [sessions, plans, onOpen, onPull, isAllDone],
   );
   const asleep = (endedAt: number): TurnWords =>
     again

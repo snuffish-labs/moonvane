@@ -63,6 +63,20 @@ export class Always {
     }
   }
 
+  /** Allows the kind `put` in `repository`, in place of the one with the key `was` when it names one. */
+  async put(repository: string, put: Kind, was?: string): Promise<void> {
+    const kinds = this.#allowed.get(repository) ?? [];
+    const at = was === undefined ? kinds.length : kinds.findIndex((kind) => kind.key === was);
+    // Removed meanwhile, in which case saving the edit would allow it again.
+    if (at < 0) throw new Error("That isn't allowed any more.");
+    const others = (from: number, to?: number) => kinds.slice(from, to).filter((kind) => kind.key !== put.key);
+    try {
+      await this.#set(repository, [...others(0, at), put, ...others(at + 1)]);
+    } catch (err) {
+      throw new Error(`It counts until you quit MoonVane, which couldn't save it. ${said(err)}`);
+    }
+  }
+
   /** Asks again for the kind with `key` in `repository`, from the next call on. */
   async remove(repository: string, key: string): Promise<void> {
     const kinds = this.#allowed.get(repository) ?? [];

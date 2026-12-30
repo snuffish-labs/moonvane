@@ -8,11 +8,13 @@
 export type PlanPhase = { number: number; name: string; done: boolean; open: string[]; headed?: number };
 /** The plan's `#` title, when it has one, and its phases in order. */
 export type Plan = { title: string | null; phases: PlanPhase[] };
+/** A phase of a plan being written: its name, and what is done in it, a line each. */
+export type DraftPhase = { name: string; steps: string[] };
 /** A plan being written, before it is a file: its name, what it is for, its phases in order, and an optional scope note. */
 export type PlanDraft = {
   name: string;
   goal: string | null;
-  phases: { name: string; steps: string[] }[];
+  phases: DraftPhase[];
   /** Present when Claude flags that the goal is too large for one plan (PL15). */
   note?: string;
 };

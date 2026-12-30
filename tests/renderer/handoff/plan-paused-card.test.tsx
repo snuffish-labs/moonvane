@@ -58,6 +58,25 @@ describe("PlanPausedCard, sidebar paused row, and RunPhase warning (PL4)", () =>
     await act(async () => resolveContinue());
   });
 
+  it("offers to start the next phase when the handoff is saved already", async () => {
+    const onContinue = vi.fn(async () => undefined);
+    const paused = {
+      phase: 1,
+      name: "Payment API",
+      nextPhase: 2,
+      nextName: "Checkout screens",
+      handoff: "/w/1-to-2.md",
+    };
+    const does = { onContinue, onLeavePaused: vi.fn(async () => undefined) };
+    render(<PlanPausedCard mac title={null} file="docs/plan.md" paused={paused} {...does} />);
+
+    const card = screen.getByRole("region", { name: "Plan paused" });
+    expect(card.textContent).toContain("Its handoff is saved, but Phase 2 didn't get going.");
+    fireEvent.click(screen.getByRole("button", { name: /^Start Phase 2/ }));
+    await waitFor(() => expect(onContinue).toHaveBeenCalledOnce());
+    expect(screen.getByRole("status").textContent).toBe("Starting Phase 2…");
+  });
+
   it("shows an error alert and re-enables buttons if continuing fails", async () => {
     const onContinue = vi.fn(async () => {
       throw new Error("git repo missing");
@@ -80,7 +99,7 @@ describe("PlanPausedCard, sidebar paused row, and RunPhase warning (PL4)", () =>
     expect((go as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("marks idle/done sidebar plan rows with waiting ring and Plan paused when plan.paused is set", () => {
+  it("marks idle/done sidebar plan rows with waiting ring and Plan paused when the plan waits for you", () => {
     const row: SessionEntry = {
       id: "1",
       name: "shop-web",
@@ -100,12 +119,18 @@ describe("PlanPausedCard, sidebar paused row, and RunPhase warning (PL4)", () =>
       current: 1,
       handoffs: [],
       error: null,
-      paused: { phase: 1, name: "Payment API", nextPhase: 2, nextName: "Checkout screens" },
+      waits: true,
     };
     const [pausedRow] = planRows([row], new Map([["1", view]]));
     expect(pausedRow?.name).toBe("Checkout rewrite");
     expect(pausedRow?.ring).toBe("waiting");
     expect(pausedRow?.status).toBe("Phase 1/2 · Plan paused");
+
+    // One MoonVane goes on with by itself only rests between two phases.
+    const { waits: _, ...goesOn } = view;
+    const [restingRow] = planRows([row], new Map([["1", goesOn]]));
+    expect(restingRow?.ring).toBe("idle");
+    expect(restingRow?.status).toBe("Phase 1/2 · Idle");
 
     // If the session is actively working or stopped, keep its status instead of overwriting with Plan paused.
     const [workingRow] = planRows([{ ...row, ring: "working", status: "Working" }], new Map([["1", view]]));

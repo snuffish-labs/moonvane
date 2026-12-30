@@ -1,6 +1,7 @@
 // Settings in the example: a change is kept in the example's own page and shows in it, as main would have it, and is
 // gone with the frame. Nothing of it reaches the settings you have.
 
+import { patternKind } from "@moonvane/core/patterns";
 import type { GitHubState } from "@moonvane/github/protocol";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import { DEFAULT_KEYS } from "../../shared/default-keys.js";
@@ -137,6 +138,15 @@ export function answerSettings(
       save({
         always: { ...now.always, [repository]: (now.always[repository] ?? []).filter((kind) => kind.key !== key) },
       }),
+    putAlways: async (repository, pattern, was) => {
+      const kind = patternKind(pattern);
+      if (!kind) throw new Error("Write a command's first words, then * for anything after them, such as gh pr *.");
+      const kept = (now.always[repository] ?? []).filter((one) => one.key !== kind.key);
+      const at = kept.findIndex((one) => one.key === was);
+      save({
+        always: { ...now.always, [repository]: at < 0 ? [...kept, kind] : kept.with(at, kind) },
+      });
+    },
     forgetFolder: async (cwd) => save({ trustedFolders: without(now.trustedFolders, cwd) }),
     bindKey: async (id, key) => save({ keyMap: { ...now.keyMap, [id]: key ?? DEFAULT_KEYS[id] } }),
     listenForKey: async () => undefined,

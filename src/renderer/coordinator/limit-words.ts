@@ -44,7 +44,7 @@ export function limitNotice(
   if (raisedAt === null || window === null) return null;
   const startedAt = ({ info }: SessionSnapshot) => (info.state === "queued" ? 0 : (info.begunAt ?? 0));
   const started = startedBy(sessions, id)
-    .filter((s) => startedAt(s) >= raisedAt)
+    .filter((s) => s.info.workLink === undefined && startedAt(s) >= raisedAt)
     .toSorted((a, b) => startedAt(a) - startedAt(b));
   const [first] = started;
   if (!first && queueOf(infos, id).length === 0) return null;

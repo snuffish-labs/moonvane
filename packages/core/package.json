@@ -132,6 +132,10 @@
     "./tabs": {
       "@moonvane/source": "./src/runtime/tabs.ts",
       "default": "./dist/runtime/tabs.js"
+    },
+    "./patterns": {
+      "@moonvane/source": "./src/cards/patterns.ts",
+      "default": "./dist/cards/patterns.js"
     }
   },
   "scripts": {

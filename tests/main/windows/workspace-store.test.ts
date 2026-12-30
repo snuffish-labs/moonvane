@@ -356,6 +356,8 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"startedBy":"1"}]', /startedBy is not a place/],
       ['[{"cwd":"/a","resume":null,"mode":null,"startedBy":0}]', /started by one that is no coordinator/],
       ['[{"cwd":"/a","resume":null,"mode":null,"startedIn":1}]', /startedIn is not a folder/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"workLink":1}]', /workLink is not a link/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"plan":{"draft":{}}}]', /plan is not one/],
       ['[{"cwd":"/a","resume":null,"mode":null,"folders":["/b",1]}]', /folders are not a list of folders/],
       ['[{"cwd":"/a","resume":null,"mode":null,"brief":1}]', /brief is not text/],
       ['[{"cwd":"/a","resume":null,"mode":null,"firstMessage":1}]', /firstMessage is not text/],

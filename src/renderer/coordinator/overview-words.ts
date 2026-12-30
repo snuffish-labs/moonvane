@@ -1,22 +1,32 @@
 // What a coordinator's overview says (plan CO3), from what main and each session already report: its sessions in groups,
 // a line for each, and the figures of the whole piece of work. No turn is spent on any of it.
 
+import type { PlanView } from "../../main/plans/plans.js";
 import { summaryOf } from "../../shared/cards.js";
-import { goesOnIn, isCommitted, isCounted, isToPush } from "../../shared/landing.js";
+import { goesOnIn, isCommitted, isCounted, isToPush, worksOf } from "../../shared/landing.js";
 import { atItsLimit, type Limits, type Wait, waitsFor } from "../../shared/limits.js";
+import { hasPhaseLeft } from "../../shared/plan-left.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
+import { whereIn } from "../chat/PlanRings.js";
 import { clockTime } from "../clock.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { dayStart } from "../usage/usage.js";
 import { cannotStart } from "../window/coordinator-rows.js";
-import { ASKED_YOU, counted } from "../window/sessions.js";
+import { ASKED_YOU, counted, isAtRest, PLAN_PAUSED } from "../window/sessions.js";
 
 /** The most of a session's task, or of what it asks in its chat, its line shows: a first prompt can be pages long. */
 const LINE_MAX = 80;
 
-/** The sessions the coordinator `id` started, in the order they started. */
-export const startedBy = (sessions: readonly SessionSnapshot[], id: string) =>
-  sessions.filter((s) => s.info.startedBy === id);
+/** The sessions the work of the coordinator `id` is in now, and those that handed theirs on but still wait for you. */
+export function startedBy(sessions: readonly SessionSnapshot[], id: string): SessionSnapshot[] {
+  const works = new Set(
+    worksOf(
+      sessions.map((s) => s.info),
+      id,
+    ),
+  );
+  return sessions.filter((s) => works.has(s.info) || (s.info.startedBy === id && s.ring === "waiting"));
+}
 
 /** The session that goes on with the work of `session`, such as with the next phase of its plan; else itself. */
 export function nowIn(session: SessionSnapshot, sessions: readonly SessionSnapshot[]): SessionSnapshot {
@@ -26,6 +36,10 @@ export function nowIn(session: SessionSnapshot, sessions: readonly SessionSnapsh
   );
   return sessions.find((s) => s.info === last) ?? session;
 }
+
+/** `session` as it stands in its `plan`: one whose next phase waits for you to go on needs you, though it is done itself. */
+export const inPlan = (session: SessionSnapshot, plan: PlanView | undefined): SessionSnapshot =>
+  plan?.waits && isAtRest(session.status) ? { ...session, ring: "waiting", status: PLAN_PAUSED } : session;
 
 export type Group = { title: string; members: SessionSnapshot[] };
 
@@ -105,10 +119,16 @@ function nextOut(its: readonly SessionSnapshot[], left: number): NextOut | null 
 export function allDone(
   its: readonly SessionSnapshot[],
   sessions: readonly SessionSnapshot[],
+  plans: ReadonlyMap<string, PlanView>,
 ): { words: string; next: NextOut | null } | null {
   // The one that goes on with its work has its state, and main has said to both where that is on its way out.
   const now = its.map((s) => nowIn(s, sessions));
   if (its.length === 0 || !now.every(isDone)) return null;
+  const goesOn = ({ info }: SessionSnapshot) => {
+    const plan = plans.get(info.id);
+    return plan !== undefined && hasPhaseLeft(plan);
+  };
+  if (now.some(goesOn)) return null;
   const goes = now.filter(({ info }) => isCounted(info.wayOut));
   const left = goes.filter(({ info }) => isToPush(info)).length;
   return { words: outWords(goes, left), next: nextOut(goes, left) };
@@ -162,13 +182,19 @@ export function startsWhen(
 }
 
 /** The line under the name of a session, one of `all`: what it does, asks or how it ended, then its counts. */
-export function lineOf(session: SessionSnapshot, all: readonly SessionSnapshot[], limits: Limits | null): string {
+export function lineOf(
+  session: SessionSnapshot,
+  all: readonly SessionSnapshot[],
+  limits: Limits | null,
+  plan?: PlanView,
+): string {
   const { info, card, status } = session;
   const { sinceLooked: since, workLeft: left } = info;
   const changed = since && since.added + since.removed > 0 ? `+${since.added} −${since.removed}` : null;
   const full = limits && info.startedBy !== undefined && atItsLimit(info, limits) ? " · at its limit" : "";
   const turns = info.turns ? `${counted(info.turns, "turn")}${full}` : null;
-  const task = taskOf(info);
+  // The phase says what it does.
+  const task = plan ? null : taskOf(info);
   const asks = status === ASKED_YOU && info.asked ? `Asks in its chat: ${cut(info.asked.question)}` : null;
   const done = () => [checkedWords(info), changed, left?.commits ? counted(left.commits, "commit") : null, turns];
   const parts = {
@@ -184,7 +210,7 @@ export function lineOf(session: SessionSnapshot, all: readonly SessionSnapshot[]
     Queued: () => [`Starts ${startsWhen(info, all, limits)}`, "not started"],
     Idle: () => [status === "Idle" ? null : status, task, changed && `${changed} since you looked`, turns],
   }[groupOf(session)]();
-  return parts.filter(Boolean).join(" · ");
+  return [plan && whereIn(plan), ...parts].filter(Boolean).join(" · ");
 }
 
 /** What the overview says without sessions; a proposal that waits is what will bring some. */

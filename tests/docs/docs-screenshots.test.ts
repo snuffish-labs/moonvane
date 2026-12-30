@@ -68,6 +68,7 @@ const PICTURES = [
   ["pane-keys", "compare/build/Workspace-keys"],
   ["coordinator-new", "compare/build/CO-new"],
   ["coordinator-proposal", "compare/build/CO-proposes"],
+  ["coordinator-plan", "compare/build/CO-proposes-plan"],
   ["coordinator-working", "compare/build/CO-working"],
   ["coordinator-passes-on", "compare/build/CO-passes-on"],
   ["coordinator-decided", "compare/build/CO-decided"],

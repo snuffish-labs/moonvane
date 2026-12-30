@@ -219,6 +219,14 @@ direction the user picked ([decision 1747](../../decisions/1747-a-new-pick-count
 `CO-session-report` are a session the coordinator started, and `CO-needs-card`, `CO-needs-asked`, `CO-needs-stuck` and `CO-needs-quiet` are Needs you. The others are the
 coordinator's own view; `CO-two` is `CO-working` with a second folder in *Works in*.
 
+`CO-proposes-plan` is `CO-proposes` with #4215 in five phases, and `CO-phases-edit` the same after Edit a brief. They are taken
+from the build in Mocha and Latte on 2026-12-30, after direction *A · One row per plan* that Snuffish picked from three for
+[#2579](https://github.com/snuffish-labs/moonvane/issues/2579).
+
+`CO-plan` is `CO-working` with #4215 on the third phase of its plan. It is taken from the build in Mocha and Latte on
+2026-12-30, after direction *A · One row per plan* that Snuffish picked from three for
+[#2578](https://github.com/snuffish-labs/moonvane/issues/2578).
+
 `CO-folded` and `CO-unfolded` are the sidebar's left 400px with a coordinator's sessions folded and not. They were drawn over
 the build on 2026-12-29, after direction *A · Arrow on the coordinator* that Snuffish picked from three for
 [#2459](https://github.com/snuffish-labs/moonvane/issues/2459). Its arrow is on every coordinator's row, which the older

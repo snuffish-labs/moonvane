@@ -231,6 +231,8 @@ function launch() {
     limits: () => ({ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null }),
   };
   const coordinators: Coordinators = new Coordinators({
+    phaseEnd: () => "auto",
+    planOf: () => null,
     pictures: new Pictures(join(root, "coordinator-pictures"), (err) => {
       throw err;
     }),
@@ -245,6 +247,7 @@ function launch() {
     failed,
   });
   const wakes: Wakes = new Wakes({
+    ...{ planOf: () => null, afterPhase: () => null },
     ...about,
     words,
     checked: async () => null,
@@ -1510,6 +1513,25 @@ describe("an answer to a question of the coordinator's own", () => {
     expect(coordinators.rules(by).words).toEqual([]);
     const next = await sessions.startFor(by, repo("shop-web"), "#4230 Slow search", "Own search.");
     for (const w of [word, kept]) expect((await tell(by, next, w)).error).toMatch(/^That word ended with the work/);
+  });
+
+  it("ends once the session that went on with the work is over, and not while Claude hasn't got a message to the first", async () => {
+    const { by, filter, report, coordinators, sessions, note, tell, type } = await atWork();
+    const { cwd } = sessions.list().find((s) => s.id === report) ?? { cwd: "" };
+    const handoff = { file: "/h.md", phase: 1, tokens: 1, from: "claude-1", at: Date.now() };
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+    sessions.markDone(filter, true);
+    sessions.markDone(report, true);
+    vi.setSystemTime(Date.now() + 1000);
+    type(by, "Have #4215 fix the conflict with main.");
+    const { word } = await note(by, "have #4215 fix the conflict");
+    expect(await tell(by, report, word)).toHaveProperty("decision");
+    const next = await sessions.start(cwd, null, null, "Phase 2", null, handoff);
+    sessions.markDone(next, true);
+    await sessions.stop(report);
+    coordinators.follow(sessions.list());
+    await sessions.restart(report);
+    expect(await tell(by, report, word)).toHaveProperty("decision");
   });
 
   it("ends when the user rewinds to before they gave it, and not when what goes is from after it", async () => {

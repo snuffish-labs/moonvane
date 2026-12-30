@@ -193,6 +193,64 @@ describe("a coordinator's proposal", () => {
     expect(answer.mock.calls).toEqual([[card.id, { start: ["Fix it, with a test.", "Add a PDF export."] }]]);
   });
 
+  describe("with a session in phases", () => {
+    const inPhases = (more: Partial<ProposalCard> = {}) => {
+      const card = proposal({ phaseEnd: "auto", ...more });
+      const phases = [
+        { name: "PDF service", steps: ["Make the PDF", "Test it"] },
+        { name: "Export button", steps: ["Put it in the toolbar"] },
+        { name: "Clean up", steps: [] },
+      ];
+      return { ...card, sessions: card.sessions.map((s, i) => (i === 1 ? { ...s, phases } : s)) };
+    };
+    const rows = () => screen.getAllByRole("listitem").map((li) => li.textContent);
+    const terms = () => document.querySelector(".kd-proposal-terms")?.textContent;
+
+    it("names its phases under its brief alone, and says how each next one starts", () => {
+      const { again } = chat(inPhases());
+      expect(rows()[0]).not.toContain("phase");
+      expect(rows()[1]).toContain("3 phases: 1 PDF service · 2 Export button · 3 Clean up");
+      expect(terms()).toContain(
+        "#4215 runs in 3 phases, one session after another. Each starts by itself when the one before is done.",
+      );
+      again(inPhases({ phaseEnd: "ask" }));
+      expect(terms()).toContain("When one is done, you start the next from its handoff.");
+      again(proposal());
+      expect(terms()).not.toContain("phase");
+    });
+
+    it("starts with the phases as you left them, without one you emptied", () => {
+      const { answer } = chat(inPhases());
+      press({ key: "e" });
+      const box = (name: string) => screen.getByRole<HTMLTextAreaElement>("textbox", { name });
+      expect(box("Phase 1 of #4215 Report export").value).toBe("PDF service\nMake the PDF\nTest it");
+      fireEvent.change(box("Phase 1 of #4215 Report export"), { target: { value: "PDF\n\n  Make it  " } });
+      fireEvent.change(box("Phase 2 of #4215 Report export"), { target: { value: " " } });
+      expect(rows()[1]).toContain("2 phases: 1 PDF · 2 Clean up");
+      expect(terms()).toContain("#4215 runs in 2 phases");
+      press(enter, box("Phase 3 of #4215 Report export"));
+      const phases = [
+        { name: "PDF", steps: ["Make it"] },
+        { name: "Clean up", steps: [] },
+      ];
+      expect(answer.mock.calls[0]?.[1]).toEqual({
+        ...{ start: ["Fix the date filter.", "Add a PDF export."], phases: [[], phases] },
+      });
+    });
+
+    it("can't start with one phase left, which would be no plan", () => {
+      const { answer } = chat(inPhases());
+      press({ key: "e" });
+      for (const n of [1, 3])
+        fireEvent.change(screen.getByRole("textbox", { name: `Phase ${n} of #4215 Report export` }), {
+          target: { value: "" },
+        });
+      expect(button(/^Start 2 sessions/).disabled).toBe(true);
+      press(enter);
+      expect(answer).not.toHaveBeenCalled();
+    });
+  });
+
   describe("with pictures", () => {
     const image = (number: number) => ({ number, mimeType: "image/png", data: `p${number}` });
     const pictured = (more: Partial<ProposalCard> = {}) => {

@@ -60,14 +60,20 @@ async function styled(page: Page, act: () => Promise<unknown>): Promise<number> 
 
 const height = (page: Page) => page.locator(".kd-review-diffs").evaluate((pane) => pane.scrollHeight);
 
-/** Goes past every file, so each is drawn. */
-const drawAll = (page: Page) =>
-  page.locator(".kd-review-diffs").evaluate(async (pane) => {
-    for (const file of pane.querySelectorAll(".kd-review-file")) {
+/** Goes past every file, or past each file `which` picks, so they are drawn. */
+const draw = (page: Page, which = ".kd-review-file") =>
+  page.locator(".kd-review-diffs").evaluate(async (pane, which) => {
+    for (const file of pane.querySelectorAll(which)) {
       file.scrollIntoView();
       while (file.querySelector(".kd-review-rows-later")) await new Promise((r) => requestAnimationFrame(r));
     }
-  });
+  }, which);
+
+/** One file in five: drawing all 12,000 lines takes a slow runner most of a test's minute (#2645). */
+const SOME = ".kd-review-file:nth-child(5n)";
+
+const heightOfSome = (page: Page) =>
+  page.locator(SOME).evaluateAll((all) => all.reduce((n, file) => n + file.getBoundingClientRect().height, 0));
 
 /** An added file with a change of each of these many lines. */
 const fileOf = (...sizes: number[]) => ({
@@ -121,12 +127,12 @@ describe("A review of 40 files and 12,000 lines", () => {
         await page.locator(".kd-review-diffs .kd-code").first().waitFor();
       });
       await page.getByRole("button", { name: look, exact: true }).click();
-      const [undrawn, before] = [await page.locator(".kd-review-rows-later").count(), await height(page)];
-      expect(undrawn).toBeGreaterThan(30);
+      expect(await page.locator(".kd-review-rows-later").count()).toBeGreaterThan(30);
       // A row for each line alone is far lower.
-      expect(before).toBeGreaterThan(1.15 * 20 * (look === "Split" ? 200 : 300) * files.length);
-      await drawAll(page);
-      const after = await height(page);
+      expect(await height(page)).toBeGreaterThan(1.15 * 20 * (look === "Split" ? 200 : 300) * files.length);
+      const before = await heightOfSome(page);
+      await draw(page, SOME);
+      const after = await heightOfSome(page);
       expect(Math.abs(after - before) / after).toBeLessThan(0.005);
       // Its stand-in lines alone are over 20,000 elements.
       expect(count).toBeLessThan(12_000);
@@ -144,7 +150,7 @@ describe("A review of 40 files and 12,000 lines", () => {
       document.documentElement.style.setProperty("--diff-row", "24px");
     });
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-    const before = await height(page);
+    const before = await heightOfSome(page);
     const last = page.locator(".kd-review-file").last();
     const wide = () => last.locator(".kd-review-lines").evaluate((lines) => lines.scrollWidth);
     // As its W does.
@@ -154,8 +160,8 @@ describe("A review of 40 files and 12,000 lines", () => {
     const undrawn = await wide();
     expect(await last.locator(".kd-review-rows-later").count()).toBe(1);
     await last.getByRole("button", { name: /^Wrap/ }).evaluate((wrap: HTMLElement) => wrap.click());
-    await drawAll(page);
-    const after = await height(page);
+    await draw(page, SOME);
+    const after = await heightOfSome(page);
     expect(Math.abs(after - before) / after).toBeLessThan(0.005);
     await last.getByRole("button", { name: /^Wrap/ }).evaluate((wrap: HTMLElement) => wrap.click());
     expect(Math.abs((await wide()) - undrawn)).toBeLessThan(10);
@@ -167,7 +173,7 @@ describe("A review of 40 files and 12,000 lines", () => {
     await page.getByRole("button", { name: "Start review" }).click();
     await page.getByRole("tab", { name: /^Files/ }).click();
     await page.locator(".kd-review-diffs .kd-code").first().waitFor();
-    await drawAll(page);
+    await draw(page);
     const frames = () =>
       page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r)))));
     const kept = () =>

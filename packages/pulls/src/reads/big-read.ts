@@ -70,6 +70,7 @@ function requestOf(cwd: string, prompt: string[], properties: Record<string, unk
     schema: { type: "object", properties, required: Object.keys(properties) },
     maxTurns: READ_MAX_TURNS,
     timeoutMs: READ_TIMEOUT_MS,
+    kind: "first-read",
     what: "Claude's first read",
   };
 }

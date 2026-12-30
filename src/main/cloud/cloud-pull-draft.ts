@@ -79,6 +79,7 @@ function requestOf(
     noTools: true,
     maxTurns: 4,
     timeoutMs: 180_000,
+    kind: "pull-request-text",
     what: "Claude's draft of the pull request",
   };
 }

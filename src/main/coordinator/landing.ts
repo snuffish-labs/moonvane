@@ -10,6 +10,7 @@ import { NoDrafts } from "@moonvane/github";
 import type { PullKey } from "@moonvane/pulls";
 import { foldersOf, startedInOf } from "../../shared/folders.js";
 import {
+  firstsOf,
   goesOnIn,
   isCommitted,
   type Landing,
@@ -94,6 +95,8 @@ type Where = Pick<Read, "onto"> & { to: string; pulls: boolean; ready?: true };
 
 /** An order as it was worked out, before what was pushed is put on it. */
 type Order = Pick<Landing, "onto" | "to" | "yours" | "rows" | "problem">;
+
+const workLinkOf = ({ link, workLink = link }: SessionInfo) => workLink;
 
 /** What no other coordinator's folder has: a session's id is a number. */
 const keyOf = (id: string, folder: string) => `${id} ${folder}`;
@@ -199,10 +202,10 @@ export class Landings {
     return [...this.#known.values()].flatMap((known) => (known.id === id && known.landing) || []);
   }
 
-  /** The sessions coordinator `id` started for `folder`. */
+  /** The sessions coordinator `id` started for `folder`, one for each worktree. */
   #itsIn({ id, folder }: Known, list = this.#list()): SessionInfo[] {
     const home = list.find((s) => s.id === id);
-    return list.filter((s) => home && s.startedBy === id && startedInOf(s, home) === folder);
+    return firstsOf(list, id).filter((s) => home && startedInOf(s, home) === folder);
   }
 
   /**
@@ -223,14 +226,16 @@ export class Landings {
     order[at] = other;
     const sessions = this.#sessions();
     const link = sessions.linkOf(id);
-    const links = order.map((one) => sessions.linkOf(one));
+    const links = order.map((one) => this.#workLinkOf(one) ?? sessions.linkOf(one));
     // Those of coordinators that are gone go too.
     const open = this.#links();
     const others = Object.entries(this.#kept).filter(([of]) => of !== link && open.has(of));
     // Your orders in its other folders stay as they are.
     const list = this.#list();
     const its = this.#itsIn(known, list);
-    const elsewhere = (this.#kept[link] ?? []).filter((one) => list.some((s) => s.link === one && !its.includes(s)));
+    const elsewhere = (this.#kept[link] ?? []).filter((one) =>
+      list.some((s) => workLinkOf(s) === one && !its.includes(s)),
+    );
     const kept = [...elsewhere, ...(same(order, known.own) ? [] : links)];
     this.#kept = Object.fromEntries(kept.length === 0 ? others : [...others, [link, kept]]);
     const looked = this.#look(known);
@@ -250,7 +255,7 @@ export class Landings {
     if (known.pushing !== null) throw new Error("MoonVane is pushing in this order now.");
     const sessions = this.#sessions();
     const link = sessions.linkOf(id);
-    const its = sessions.linkOf(session);
+    const its = this.#workLinkOf(session) ?? sessions.linkOf(session);
     const open = this.#links();
     const others = Object.entries(this.#out).filter(([of]) => of !== link && open.has(of));
     const left = [...(this.#out[link] ?? []).filter((one) => one !== its), ...(out ? [its] : [])];
@@ -262,7 +267,7 @@ export class Landings {
   }
 
   #isOut(coordinator: string, session: string): boolean {
-    const [link, its] = [this.#linkOf(coordinator), this.#linkOf(session)];
+    const [link, its] = [this.#linkOf(coordinator), this.#workLinkOf(session)];
     return link !== undefined && its !== undefined && (this.#out[link] ?? []).includes(its);
   }
 
@@ -289,7 +294,7 @@ export class Landings {
     if (!landing || !row || pushing !== null) return;
     const { to, onto } = landing;
     const { branch, tip, pushed } = row;
-    const [link, its] = [this.#linkOf(id), this.#linkOf(session)];
+    const [link, its] = [this.#linkOf(id), this.#workLinkOf(session)];
     if (!pushed || tip === null || to === null || branch === null || onto === null) return;
     const listed = this.#deps.pulls.listed({ to, source: branch, target: onto });
     if (!listed || link === undefined || its === undefined) return;
@@ -302,7 +307,7 @@ export class Landings {
 
   /** Keeps that the pull request of `session` is over, once `over` says so. */
   async #lookIfOver(known: Known, session: string, over: LandingPulls["isOver"]): Promise<void> {
-    const [link, its] = [this.#linkOf(known.id), this.#linkOf(session)];
+    const [link, its] = [this.#linkOf(known.id), this.#workLinkOf(session)];
     if (link === undefined || its === undefined) return;
     const { pull, to } = this.landed.of(link, its) ?? {};
     if (!pull || pull.ended || to === undefined || !(await over(pull, to))) return;
@@ -315,6 +320,12 @@ export class Landings {
 
   #linkOf(id: string): string | undefined {
     return this.#list().find((s) => s.id === id)?.link;
+  }
+
+  /** What the files have session `id` under: it can go on with the work of one that was archived. */
+  #workLinkOf(id: string): string | undefined {
+    const session = this.#list().find((s) => s.id === id);
+    return session && workLinkOf(session);
   }
 
   /** The links of the coordinators there are. */
@@ -458,7 +469,7 @@ export class Landings {
       if (left.push) await pushBranch({ cwd, branch, tip, onto, to });
       at = "keep";
       const sessions = this.#sessions();
-      const [link, its] = [sessions.linkOf(known.id), sessions.linkOf(session)];
+      const [link, its] = [sessions.linkOf(known.id), this.#workLinkOf(session) ?? sessions.linkOf(session)];
       const note = (landed: Landed) => this.landed.note(link, its, landed, this.#links());
       const before = this.landed.of(link, its);
       if (left.push) {
@@ -513,7 +524,7 @@ export class Landings {
     const its = this.#itsIn(known);
     const link = this.#linkOf(known.id);
     const kept = (link !== undefined && this.#kept[link]) || [];
-    const ids = kept.flatMap((one) => its.find((s) => s.link === one)?.id ?? []);
+    const ids = kept.flatMap((one) => its.find((s) => workLinkOf(s) === one)?.id ?? []);
     // One session has no order.
     return ids.length > 1 ? ids : [];
   }
@@ -605,7 +616,9 @@ export class Landings {
     for (const row of landing?.rows ?? []) {
       const session = list.find((s) => s.id === row.session);
       const out = landing && wayOutOf(row, landing);
-      if (session && out) for (const { id } of [session, goesOnIn(session, list)]) outs.set(id, out);
+      if (!session || !out) continue;
+      const between = list.filter((s) => s.startedBy === known.id && s.state !== "queued" && s.cwd === session.cwd);
+      for (const { id } of [session, ...between, goesOnIn(session, list)]) outs.set(id, out);
     }
     for (const id of known.told) if (!outs.has(id)) this.#deps.wayOut(id, undefined);
     for (const [id, out] of outs) this.#deps.wayOut(id, out);
@@ -615,7 +628,7 @@ export class Landings {
   #withPush({ id, stopped }: Known, row: LandingRow, where: Order & { pulls: boolean }): LandingRow {
     const { to } = where;
     const { pushed: there, pull: _, failed: __, noDrafts: ___, leftOut: ____, ...rest } = row;
-    const landed = this.landed.of(this.#linkOf(id), this.#linkOf(row.session));
+    const landed = this.landed.of(this.#linkOf(id), this.#workLinkOf(row.session));
     const kept = landed?.to === to ? landed : null;
     // Also once its branch is gone from `origin`, as after its pull request was completed. When that was another address,
     // what git last saw of `origin` can be of that one.

@@ -178,7 +178,12 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     onClaudeDefaultsChanged,
     onForgotFolder,
     env: {},
-    always: { all: () => ({ "/work/shop": [{ key: "p", text: "pushes" }] }), remove: vi.fn(async () => undefined) },
+    always: {
+      all: () => ({ "/work/shop": [{ key: "p", text: "pushes" }] }),
+      remove: vi.fn(async () => undefined),
+      put: vi.fn(),
+    },
+    placeOf: (folder) => folder,
     claudeModels: async () => [
       model("default", "claude-opus-5-6"),
       model("opus", "claude-opus-5-6"),
@@ -265,8 +270,27 @@ describe("MainSettings", () => {
     expect(h.themeSources).toEqual(["system", "light"]);
   });
 
+  it("always allows a pattern in a repository it lists, and nothing that isn't one", async () => {
+    const always = { all: () => ({ "/work/shop": [] }), remove: vi.fn(), put: vi.fn(async () => undefined) };
+    const cwd = tempDir("kladler-last-");
+    const listHistory = async () => [{ sessionId: "s", cwd, title: "x", lastModified: 1, gitBranch: null }];
+    const { store } = harness({ always, listHistory, placeOf: () => "/work/api" });
+    const put = (pattern: unknown, repository = "/work/shop") =>
+      store.set("putAlways", { repository, pattern, was: "p" });
+    await put("gh pr *");
+    const kind = { key: '["pattern",["gh","pr"],true]', text: "gh pr *" };
+    expect(always.put).toHaveBeenCalledExactlyOnceWith("/work/shop", kind, "p");
+    await expect(put("sudo *")).rejects.toThrow("Write a command's first words");
+    await expect(put(4)).rejects.toThrow("What to allow isn't clear");
+    await expect(put("gh pr *", "/elsewhere")).rejects.toThrow("doesn't list /elsewhere");
+    expect(always.put).toHaveBeenCalledTimes(1);
+    // One of your projects, with nothing allowed yet.
+    await put("gh pr *", "/work/api");
+    expect(always.put).toHaveBeenLastCalledWith("/work/api", kind, "p");
+  });
+
   it("takes back what Always allowed in the repository you name, and refuses a request that names none", async () => {
-    const always = { all: () => ({}), remove: vi.fn(async () => undefined) };
+    const always = { all: () => ({}), remove: vi.fn(async () => undefined), put: vi.fn() };
     const h = harness({ always });
     await h.store.set("removeAlways", { repository: "/work/shop", key: "p" });
     expect(always.remove).toHaveBeenCalledExactlyOnceWith("/work/shop", "p");

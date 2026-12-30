@@ -339,6 +339,14 @@ const buildApproval: Card = {
   rule: "Bash(npm run build:*)",
 };
 
+/** A call that Always would cover word for word, with the patterns to pick from. */
+const queueCommand = `gh api graphql -f query='mutation { enqueuePullRequest(input: { pullRequestId: "PR_kwDO214" }) { clientMutationId } }'`;
+const queueApproval: Card = {
+  ...{ id: "c", kind: "approval", tool: "Bash", detail: queueCommand, rule: `${queueCommand} (on cart-rounding)` },
+  exact: true,
+  wider: ["gh api graphql *", "gh api *"].map((text) => ({ key: text, text })),
+};
+
 const receiptsDone: PhaseDone = {
   phase: 2,
   name: "Receipts",
@@ -720,6 +728,19 @@ const BOARDS: Board[] = [
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [{ ...cartHello(now, true), cards: [buildApproval] }] },
+    },
+  },
+  {
+    board: "WR-card",
+    keys: ["Meta+1"],
+    open: async (p) => void (await p.getByRole("radiogroup", { name: "What Always allows" }).first().waitFor()),
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [{ sessionId: "1", since: now - 5 * 60_000, card: queueApproval }],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [{ ...cartHello(now, true), cards: [queueApproval] }] },
     },
   },
   {
