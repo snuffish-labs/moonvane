@@ -6,7 +6,7 @@ import { buildSdkEnv, checkClaudeAccount, claudePath, loadToken, onOwnLogin } fr
 import { isObject } from "./json-file.js";
 import { isSignIn } from "./protocol.js";
 import { STOP } from "./read-only/host-ask.js";
-import { type ReadOnlyReply, type ReadOnlyRequest, runReadOnly } from "./read-only/read-only.js";
+import { type ReadOnlyReply, type ReadOnlyRequest, runReadOnly, type Spent } from "./read-only/read-only.js";
 
 type ParentPort = {
   postMessage(msg: ReadOnlyReply): void;
@@ -20,6 +20,7 @@ if (!port) throw new Error("Claude's read-only host runs only as MoonVane's util
 function requestOf(data: unknown): ReadOnlyRequest {
   if (
     !isObject(data) ||
+    typeof data.kind !== "string" ||
     typeof data.cwd !== "string" ||
     typeof data.prompt !== "string" ||
     typeof data.timeoutMs !== "number" ||
@@ -55,19 +56,24 @@ port.on("message", ({ data }) => {
   }
   const abort = new AbortController();
   asked = abort;
+  let spent: Spent | undefined;
+  const reply = (msg: ReadOnlyReply) => port.postMessage(spent ? { ...msg, spent } : msg);
   const run = async (): Promise<ReadOnlyReply> => {
     const request = requestOf(data);
     const env = buildSdkEnv(process.env, request.signIn ?? { token: loadToken() });
     // A query of one prompt sends it at once, so who pays is asked first. A token needs no asking: nothing outranks it.
     if (onOwnLogin(env)) await checkClaudeAccount(env);
-    const cfg = { claudePath: claudePath(), env, query };
+    const onSpent = (cost: Spent) => {
+      spent = cost;
+    };
+    const cfg = { claudePath: claudePath(), env, query, onSpent };
     const done = await runReadOnly(request, cfg, abort);
     return { type: "done", ...done };
   };
   run()
     .then(
-      (reply) => port.postMessage(reply),
-      (err: unknown) => port.postMessage({ type: "failed", error: err instanceof Error ? err.message : String(err) }),
+      (done) => reply(done),
+      (err: unknown) => reply({ type: "failed", error: err instanceof Error ? err.message : String(err) }),
     )
     // One query per process: the port alone would keep it alive.
     .finally(() => process.exit(0));

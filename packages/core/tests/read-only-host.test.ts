@@ -50,7 +50,14 @@ function start({
     env: { ...process.env, HOME: home },
     stdio: ["ignore", "inherit", "inherit", "ipc"],
   });
-  const request: ReadOnlyRequest = { cwd: home, prompt: "Read", timeoutMs: 60_000, what: "A read", signIn };
+  const request: ReadOnlyRequest = {
+    kind: "first-read",
+    cwd: home,
+    prompt: "Read",
+    timeoutMs: 60_000,
+    what: "A read",
+    signIn,
+  };
   const ended = new Promise((resolve) => host.once("exit", resolve));
   const claude = async () => {
     await vi.waitFor(() => expect(readFileSync(pidFile, "utf8")).toMatch(/^\d+$/), 20_000);
@@ -79,6 +86,29 @@ describe.skipIf(process.platform === "win32")("the read-only host", () => {
     } finally {
       if (runs(pid)) process.kill(pid, "SIGKILL");
     }
+  });
+
+  it("says what an ask cost, also one that failed", { timeout: 30_000 }, async () => {
+    const outOfTurns = `
+      const say = (msg) => console.log(JSON.stringify(msg));
+      require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+        const { type, request_id } = JSON.parse(line);
+        if (type === "control_request")
+          return say({ type: "control_response", response: { subtype: "success", request_id, response: {} } });
+        if (type !== "user") return;
+        say({ type: "system", subtype: "init", apiKeySource: "none", session_id: "s" });
+        const modelUsage = { opus: { inputTokens: 3, outputTokens: 5, cacheReadInputTokens: 700, cacheCreationInputTokens: 90 } };
+        say({ type: "result", subtype: "error_max_turns", session_id: "s", total_cost_usd: 0.25, usage: {}, modelUsage });
+      });`;
+    const { host, request, ended } = start({ claude: outOfTurns });
+    const replied = new Promise((resolve) => host.once("message", resolve));
+    host.send(request);
+    expect(await replied).toEqual({
+      type: "failed",
+      error: "A read stopped: error_max_turns",
+      spent: { usd: 0.25, tokens: { input: 3, output: 5, cacheRead: 700, cacheWrite: 90 } },
+    });
+    await ended;
   });
 
   it("asks nothing of Claude on its own login when that is signed out", { timeout: 30_000 }, async () => {

@@ -2,7 +2,7 @@
 // MoonVane checks and the user edits. It resumes no session and keeps none.
 
 import { isObject } from "../json-file.js";
-import type { ReadOnlyRequest } from "../read-only/read-only.js";
+import type { AskKind, ReadOnlyRequest } from "../read-only/read-only.js";
 import type { PlanDraft } from "./plan.js";
 
 /** A draft that takes longer than this is stopped and shown as failed. */
@@ -126,7 +126,13 @@ export function changeOf(output: unknown, before: PlanDraft): PlanChange {
   return { plan, did };
 }
 
-const readRequest = (cwd: string, schema: Record<string, unknown>, prompt: string[]): ReadOnlyRequest => ({
+const readRequest = (
+  kind: AskKind,
+  cwd: string,
+  schema: Record<string, unknown>,
+  prompt: string[],
+): ReadOnlyRequest => ({
+  kind,
   cwd,
   prompt: prompt.join("\n"),
   schema,
@@ -138,7 +144,7 @@ const readRequest = (cwd: string, schema: Record<string, unknown>, prompt: strin
 
 /** Builds the read-only request that splits `goal` into phases for the repository in `cwd`. */
 export function draftReadRequest({ cwd, goal }: { cwd: string; goal: string }): ReadOnlyRequest {
-  return readRequest(cwd, DRAFT_SCHEMA, [
+  return readRequest("plan-draft", cwd, DRAFT_SCHEMA, [
     "Read this repository and split a goal into a plan of phases. The user edits the plan before anything runs, and",
     "then each phase runs in a session of its own.",
     ...RULES,
@@ -152,7 +158,7 @@ export function draftReadRequest({ cwd, goal }: { cwd: string; goal: string }): 
 /** Builds the read-only request that changes `draft` as the user `asked`. */
 export function changeReadRequest(ask: { cwd: string; draft: PlanDraft; asked: string }): ReadOnlyRequest {
   const { goal, name, phases } = ask.draft;
-  return readRequest(ask.cwd, CHANGE_SCHEMA, [
+  return readRequest("plan-change", ask.cwd, CHANGE_SCHEMA, [
     "Change a plan of phases for this repository as its user asks. Nothing of it has run yet; later each phase runs in a",
     "session of its own.",
     "Answer with the whole plan. Change only what the user asks for and what has to follow from it: copy every other",

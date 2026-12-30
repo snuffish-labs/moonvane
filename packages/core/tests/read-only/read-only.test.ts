@@ -26,6 +26,7 @@ const cfg = (query: ReadQuery) => ({
   query,
 });
 const baseRequest: ReadOnlyRequest = {
+  kind: "first-read",
   cwd: "/work/shop-web",
   prompt: "Summarize this repo.",
   timeoutMs: 60_000,

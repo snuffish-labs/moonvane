@@ -139,6 +139,7 @@ export function handoffReadRequest({ cwd, sessionId, inPlan = true }: HandoffReq
     forkSession: true,
     maxTurns: 20,
     timeoutMs: HANDOFF_TIMEOUT_MS,
+    kind: "handoff",
     what: "Claude's handoff",
   };
 }
@@ -158,6 +159,7 @@ export function askSessionReadRequest({ cwd, sessionId, question }: AskRequest):
     forkSession: true,
     maxTurns: 20,
     timeoutMs: HANDOFF_TIMEOUT_MS,
+    kind: "earlier-session",
     what: "The earlier session's answer",
   };
 }
