@@ -115,9 +115,10 @@ lines are now. While you write a comment, add or cancel it first.
    right-click it for **Ask Claude about this line**. A box opens under the lines, which stay marked.
 2. Write your question and press ↵. Claude gets the code along with it, and is told to change nothing unless you ask for
    it. While Claude works on something else the question waits, and **Send now** hands it over at once.
-3. Read the answer in the box, with the files Claude read for it. **Ask more** (⌘L) asks another question about the same
-   lines, and **Stop** ends an answer that is on its way.
-4. Press **Dismiss** (Esc) to close the box. Your drafts, your viewed marks and your place in the diff are as they were.
+3. Read the answer in the box, with the files Claude read for it. The diff moves up as the answer grows, so its end stays
+   in view, until you scroll yourself. **Ask more** (⌘L) asks another question about the same lines, and **Stop** ends an
+   answer that is on its way.
+4. Press **Dismiss** (Esc) to close the box. Your drafts, your viewed marks and your cursor are as they were.
    To keep the answer, press **Turn into comment** (C): it becomes a draft on those lines, which you can change before
    you send your review.
 

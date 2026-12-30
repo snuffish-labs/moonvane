@@ -31,6 +31,7 @@ import { linesOf, type Spot } from "../review/comments.js";
 import { questionOf, questionText } from "../review/question.js";
 import type { SessionClient } from "../session/session-client.js";
 import { AskedTurn, type AskedTurnProps, nameOf, QueuedQuestion, textOf, Waits } from "./AskedTurn.js";
+import { useFollowAnswer } from "./follow-answer.js";
 
 type AskUnderProps = AskBoxProps & {
   claude: SessionClient;
@@ -147,6 +148,7 @@ export function AskUnder(props: AskUnderProps) {
     if (now !== null) props.onRead();
   }, [now]);
   useFocusBack(box, props.refocus);
+  const followAnswer = useFollowAnswer(box, at, waits, `${turns.length} ${waiting.length}`);
 
   const send = () => {
     const question = text.trim();
@@ -154,6 +156,7 @@ export function AskUnder(props: AskUnderProps) {
     const message = questionText(question, at, code, onChat !== undefined);
     setTooLong(message.length > MESSAGE_CHARS);
     if (message.length > MESSAGE_CHARS) return;
+    followAnswer();
     claude.sendChat(message);
     onText("");
     onWriting(false);
