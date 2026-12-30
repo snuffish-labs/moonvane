@@ -791,6 +791,36 @@ describe("older turns", () => {
     expect(landings).toEqual([]);
   });
 
+  it("stop the log from following when you open one, also in a frame that has more to follow", async () => {
+    const { grow, landings } = layout({ u1: [-300, 0], u2: [0, 400] });
+    const frame = () => new Promise(requestAnimationFrame);
+    const more = (n: number) => ({ messages: [first, answer, second, claude("a2", [said("One. ".repeat(n))])] });
+    const again = chat({ ...more(1), working: true, busy: true });
+    await act(frame);
+    fireEvent.keyDown(document.body, { key: "Shift" });
+    for (const n of [2, 3]) again(more(n));
+    grow();
+    landings.length = 0;
+    fireEvent.click(folds()[0] as HTMLElement);
+    await act(frame);
+    expect(landings).toEqual([]);
+  });
+
+  it("aren't missed when the newest one ends in the frame the log follows it in", async () => {
+    const onMissed = vi.fn();
+    const { tops } = layout({ u1: [-300, 500] });
+    const frame = () => new Promise(requestAnimationFrame);
+    const again = chat({ messages: [first, answer], working: true, busy: true, onMissed });
+    await act(frame);
+    again({ messages: [first, answer, you("u2", "Fix it")], working: true, busy: true });
+    tops.u2 = [900, 1000];
+    again({ messages: [first, answer, second], working: true, busy: true });
+    const ended = asked("u2", "Fix it", { end: "error", error: "529" });
+    again({ messages: [first, answer, ended], working: false, busy: false });
+    await act(frame);
+    expect(onMissed).not.toHaveBeenCalledWith(true);
+  });
+
   it("leave the log to go to the message you send when they are out of view", () => {
     const { scrollTo, landings } = layout({ u1: [-900, -100] });
     const again = chat({ messages: [first, answer] });

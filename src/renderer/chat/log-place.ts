@@ -149,6 +149,12 @@ export function useLogPlace({ follows, inView, holds, messages, cards, working, 
     if (!isBelow(newest.current, log.current)) setMissed(false);
   }, [goOn, leave, settled]);
 
+  /** Looks where the log is after something other than a scroll of yours moved it, or what is in it. */
+  const look = useCallback(() => {
+    leave();
+    onScroll();
+  }, [leave, onScroll]);
+
   /** Goes to the newest turn's start, in a glide you can stop by scrolling, or at once where nothing may move. */
   const jump = useCallback(() => {
     if (!newest.current || !log.current) return;
@@ -170,8 +176,8 @@ export function useLogPlace({ follows, inView, holds, messages, cards, working, 
     // A short turn stops lower, at the log's end, with those rows or more over it already.
     const over = newest.current.getBoundingClientRect().top - log.current.getBoundingClientRect().top;
     log.current.scrollTop -= Math.max(0, rowsOver(newest.current, log.current) - over);
-    onScroll();
-  }, [onScroll, toEnd]);
+    look();
+  }, [look, toEnd]);
 
   /**
    * Goes to what `find` finds, then calls `then`. A turn that was opened for it isn't drawn yet, and the log goes to its
@@ -185,13 +191,13 @@ export function useLogPlace({ follows, inView, holds, messages, cards, working, 
           settled();
           find()?.scrollIntoView({ block: "center" });
           // The browser tells of it a frame later, and until then the log follows its end when anything is drawn again.
-          onScroll();
+          look();
           then();
         });
       });
       return () => cancelAnimationFrame(frame);
     },
-    [onScroll, settled],
+    [look, settled],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: new output or cards move the bottom.
@@ -254,8 +260,10 @@ export function useLogPlace({ follows, inView, holds, messages, cards, working, 
   useLayoutEffect(() => {
     if (was.current === news) return;
     was.current = news;
-    setMissed(news !== null && isBelow(newest.current, log.current));
+    // One that came in the frame the log is about to follow isn't missed.
+    const follows = following.current?.more === true && !now.current.holds;
+    setMissed(news !== null && !follows && isBelow(newest.current, log.current));
   }, [news]);
 
-  return { log, end, newest, pinned: pinned as RefObject<boolean>, missed, onScroll, jump, goTo };
+  return { log, end, newest, pinned: pinned as RefObject<boolean>, missed, onScroll, look, jump, goTo };
 }

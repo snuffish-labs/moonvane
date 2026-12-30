@@ -12,22 +12,37 @@ function near(reply: HTMLElement): void {
   reply.style.removeProperty("--tall");
 }
 
+/**
+ * Lays a text out again before you see it. Its height may have changed meanwhile, as with the density in Settings, and
+ * what you read then stays where it is: the browser's own scroll anchoring passes a size container, as the log is.
+ */
+function comeNear(reply: HTMLElement, log: Element): void {
+  const before = reply.getBoundingClientRect();
+  near(reply);
+  const more = reply.getBoundingClientRect().height - before.height;
+  if (Math.abs(more) >= 1 && before.bottom <= log.getBoundingClientRect().top) log.scrollTop += more;
+}
+
 function watchOf(log: Element): Watch {
   const known = watches.get(log);
   if (known) return known;
   const seen = new IntersectionObserver(
     (entries) => {
-      for (const { target, isIntersecting, boundingClientRect } of entries) {
-        const reply = target as HTMLElement;
-        if (isIntersecting) near(reply);
-        // A session you aren't at is hidden, and its texts have no height then.
-        else if (boundingClientRect.height > 0 && reply.dataset.far === undefined) {
-          reply.style.setProperty("--tall", `${boundingClientRect.height}px`);
-          reply.dataset.far = "";
-        }
-      }
+      const isFar = ({ dataset }: HTMLElement) => dataset.far !== undefined;
+      const all = entries.map((e) => ({ reply: e.target as HTMLElement, comes: e.isIntersecting }));
+      for (const { reply, comes } of all) if (comes && isFar(reply)) comeNear(reply, log);
+      // As they are now: Claude may have written more since the entry was made. All are asked before any is marked, or
+      // each would lay the log out again. In a session you aren't at they are hidden, and have no height.
+      const goes = all.filter(({ reply, comes }) => !comes && !isFar(reply));
+      const tall = goes.map(({ reply }) => reply.getBoundingClientRect().height);
+      goes.forEach(({ reply }, i) => {
+        if (!tall[i]) return;
+        reply.style.setProperty("--tall", `${tall[i]}px`);
+        reply.dataset.far = "";
+      });
     },
-    { root: log, rootMargin: "800px 0px" },
+    // Two of its heights away. Chromium lays a text out again by itself at one and a half, and this must come first.
+    { root: log, rootMargin: "200% 0px" },
   );
   // It says nothing of a text that was hidden and shows again far away, so it looks anew as one gets a size.
   const sized = new ResizeObserver((entries) => {
@@ -43,7 +58,7 @@ function watchOf(log: Element): Watch {
 }
 
 /**
- * Marks a text of Claude's with `data-far` and its height in `--tall` while it is more than a screen away. It is measured
+ * Marks a text of Claude's with `data-far` and its height in `--tall` while it is a few screens away. It is measured
  * again when its `text` changes, as Claude may still write what you have scrolled away from.
  */
 export function useFar(ref: RefObject<HTMLElement | null>, text: string): void {
