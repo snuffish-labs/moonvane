@@ -94,9 +94,14 @@ describe.each([
     })()`;
     await showSettings(page, url, "Appearance", [settingsStub, custom]);
     const row = page.locator(".kd-text-size");
-    const buttons = await row.locator(".kd-segmented").boundingBox();
-    const box = await row.locator(".kd-text-percent").boundingBox();
-    expect([box?.y, box?.height]).toEqual([buttons?.y, buttons?.height]);
+    // Read at once: a section further up can still move the page while it loads.
+    const [buttons, box] = await row.evaluate((el) =>
+      [".kd-segmented", ".kd-text-percent"].map((part) => {
+        const { y, height } = (el.querySelector(part) as Element).getBoundingClientRect();
+        return [y, height];
+      }),
+    );
+    expect(box).toEqual(buttons);
     const input = row.getByRole("spinbutton");
     expect(await input.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({ path: resolve(shots, `settings-text-size-custom-${mode}.png`) });
