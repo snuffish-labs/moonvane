@@ -162,9 +162,9 @@ export function folderSettings(folder: string): FolderSettings {
       return undefined;
     }
   });
-  const hooks = [...files.filter(isSettingsFile).map(read), ...fields].flatMap(hooksOf);
+  const hooks = [...loads.filter(isSettingsFile).map(read), ...fields].flatMap(hooksOf);
   // Of two servers with one name, the nearest folder's is the one that starts.
-  const mcpServers = files
+  const mcpServers = loads
     .filter(isMcpFile)
     .flatMap((f) => mcpServersOf(read(f)))
     .filter((server, i, all) => all.findIndex((s) => s.name === server.name) === i);

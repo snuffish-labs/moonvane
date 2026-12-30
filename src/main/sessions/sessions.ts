@@ -1938,7 +1938,7 @@ export class Sessions {
    */
   private onTrust(entry: Entry, msg: HostMsg): void {
     const asks = msg.type === "card" && msg.card.kind === "trust";
-    const own = msg.type === "trust" ? (msg.remember ? msg.own : msg) : undefined;
+    const own = msg.type === "trust" ? (msg.remember === false ? msg : msg.own) : undefined;
     const yes = own?.cwd === entry.info.cwd;
     if (!asks && !yes) return;
     const trusted = yes && own ? own.fingerprint : null;

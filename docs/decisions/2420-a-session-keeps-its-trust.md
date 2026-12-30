@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-29
 - **Amends:** [0011. "Remember for this folder" holds to a fingerprint of what the folder can run](0011-remembered-trust.md)
+- **Amended by:** [2501. Trust covers what a skill, an agent or a command can run](2501-trust-covers-what-a-skill-can-run.md)
 
 ## Context
 

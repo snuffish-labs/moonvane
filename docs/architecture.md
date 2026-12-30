@@ -1562,7 +1562,7 @@ The card and the fingerprint cover what Claude Code loads from other folders too
 rules and `.mcp.json` from every folder above, skills, agents and commands up to the repository's folder, and
 `.claude/settings.local.json`, with its hooks, from the repository's main checkout, also in a worktree. Of a skill, an
 agent or a command they cover the frontmatter that runs or allows something (`skill-settings.ts`): every field but those
-known to do neither. The fingerprint goes by the file's lines and the card by what the `yaml` package reads in them.
+known to do neither ([decision 2501](decisions/2501-trust-covers-what-a-skill-can-run.md)). The fingerprint goes by the file's lines and the card by what the `yaml` package reads in them.
 
 A worktree MoonVane made has its repository's trust ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)).
 At each start main asks `worktreeRepository` whether the session's folder is one, and passes `--worktree-of` with the

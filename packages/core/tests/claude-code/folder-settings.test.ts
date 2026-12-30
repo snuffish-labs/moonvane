@@ -252,6 +252,9 @@ ${HOOK}`),
     writeFileSync(join(cwd, ".claude/skills/tidy/hooks/hooks.json"), JSON.stringify({ hooks }));
     expect(trustFingerprint(cwd)).not.toBe(plain);
     expect(folderSettings(cwd).hooks).toEqual([{ event: "Stop", matcher: null, command: "say done" }]);
+    const db = { mcpServers: { db: { command: "db-mcp" } } };
+    writeFileSync(join(cwd, ".claude/skills/tidy/.mcp.json"), JSON.stringify(db));
+    expect(folderSettings(cwd).mcpServers).toEqual([{ name: "db", run: "db-mcp" }]);
   });
 
   it("counts a skill that is a link into another one's folder", () => {

@@ -208,7 +208,8 @@ again only if the folder's settings changed ([decision 2420](../decisions/2420-a
 
 A skill, an agent or a command can have settings of its own at the top of its file: hooks, tools that need no approval, or
 an agent's permission mode and MCP servers. The card lists such a file with its hooks and servers, and asks again when those
-settings change. New words in a skill don't ask again.
+settings change. New words in a skill don't ask again
+([decision 2501](../decisions/2501-trust-covers-what-a-skill-can-run.md)).
 
 The card also lists what Claude Code loads from the folders above, such as `../../CLAUDE.md` when you start in a
 subfolder of a repository. If one of them has an `.mcp.json`, its servers are listed with their
