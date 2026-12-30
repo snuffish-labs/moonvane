@@ -1,6 +1,7 @@
 # 0043. The pages every PR edits are shaped so parallel PRs merge cleanly
 
-- **Status:** Accepted
+- **Status:** Accepted; its way of numbering records superseded by [1529](1529-records-take-the-pull-requests-number.md),
+  and its union merge of the decisions index by [2489](2489-a-record-is-listed-nowhere-else.md)
 - **Date:** 2026-12-21
 
 ## Context

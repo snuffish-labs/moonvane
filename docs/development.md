@@ -353,7 +353,9 @@ and `scripts/check-docs.ts`. It runs in a job of its own on every pull request, 
 - Markdown that breaks the [style](style.md) rules.
 - A relative link or `#heading` that doesn't exist.
 - An `npm run` script no `package.json` defines.
-- A page under `docs/` its folder's `README.md` doesn't link.
+- A page under `docs/` its folder's `README.md` doesn't link, other than a decision record.
+- Two decision records with one number, one that doesn't start with its number, title, Status and Date, or a table in
+  `decisions/README.md` that lists one ([decision 2489](decisions/2489-a-record-is-listed-nowhere-else.md)).
 - An em-dash, or a filler word the style guide rules out.
 
 When the check is wrong about a line, see [When the docs check is wrong](#when-the-docs-check-is-wrong).
