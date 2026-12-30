@@ -131,16 +131,22 @@ const addressOf = (url: string): string =>
     .replace(/^[^/@:]+@([^:/]+):/, "$1/")
     .replace(/\.git$/, "");
 
-/** The repositories that the remotes in `cwd` are, and which of them `gh` was told to use; null when there is none. */
-export function remotesIn(cwd: string): Kind | null {
+/**
+ * The repositories that the remotes in `cwd` are, and which of them `gh` was told to use; null when there is none. `only`
+ * is the one that `gh` works in there, when that is plain.
+ */
+export function remotesIn(cwd: string): (Kind & { only: string | null }) | null {
   const said = git(cwd, "config", "--get-regexp", "^remote\\..*\\.(url|gh-resolved)$");
   if (!said) return null;
   const rows = said.split("\n").map((row) => {
     const [name = "", ...value] = row.split(" ");
     return { name, at: addressOf(value.join(" ")) };
   });
-  const urls = rows.filter(({ name }) => name.endsWith(".url")).map(({ at }) => at);
-  return { key: JSON.stringify(rows.map(({ name, at }) => [name, at])), text: [...new Set(urls)].join(" or ") };
+  const urls = [...new Set(rows.filter(({ name }) => name.endsWith(".url")).map(({ at }) => at))];
+  // `base` is what `gh` writes for the remote itself; anything else names another repository.
+  const elsewhere = rows.some(({ name, at }) => name.endsWith(".gh-resolved") && at !== "base");
+  const only = urls.length === 1 && !elsewhere ? (urls[0] ?? null) : null;
+  return { key: JSON.stringify(rows.map(({ name, at }) => [name, at])), text: urls.join(" or "), only };
 }
 
 const WORDS = {

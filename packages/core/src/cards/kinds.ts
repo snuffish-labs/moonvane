@@ -198,22 +198,50 @@ function moreOf(args: string[], line: Line): string[] | null {
   return [...new Set(options.map((one) => more[one] ?? one))].sort();
 }
 
+/** Whether `named`, given to `gh` as the repository, is `only`, which it works in here anyway. */
+function isHere(named: string, only: string | null): boolean {
+  if (only === null) return false;
+  // Without a host `gh` takes its default one, which is GitHub's own unless it was told otherwise.
+  const whole = named.split("/").length === 2 && !process.env.GH_HOST ? `github.com/${named}` : named;
+  return whole.toLowerCase() === only.toLowerCase();
+}
+
+/** `args` without the options that name the repository `gh` works in anyway. What follows an option of text is its text. */
+function withoutHere(args: string[], line: Line, only: string | null): string[] {
+  const left: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const word = args[i] ?? "";
+    const next = args[i + 1] ?? "";
+    if (takes(word, next, line)) {
+      left.push(word, next);
+      i += 1;
+    } else if (/^(-R|--repo)$/.test(word) && isHere(next, only)) i += 1;
+    else if (!(word.startsWith("--repo=") && isHere(word.slice("--repo=".length), only))) left.push(word);
+  }
+  return left;
+}
+
 /** What a command of `gh` or `az` does, for those whose words say it whole; null for any other. */
 function toolLine(words: string[], cwd: string): Kind | null {
   const length = [3, 4].find((count) => Object.hasOwn(LINES, words.slice(0, count).join(" ")));
   const named = words.slice(0, length).join(" ");
   const line = length === undefined ? undefined : LINES[named];
-  const more = line && moreOf(words.slice(length), line);
   // They work in the repository that the folder's remotes say.
-  const at = more && remotesIn(cwd);
-  if (!at) return null;
+  const at = line && remotesIn(cwd);
+  if (!line || !at) return null;
+  const args = words.slice(length);
+  const more = moreOf(words[0] === "gh" ? withoutHere(args, line, at.only) : args, line);
+  if (!more) return null;
   const text = [named, ...more].join(" ");
   return { key: JSON.stringify([text, at.key]), text: `${text} on ${at.text}` };
 }
 
 function sendKinds({ words, grows }: ShellCommand, cwd: string): Kind[] | null {
   if (grows) return null;
-  if (words[0] === "git" && words[1] === "push") return pushKinds(words.slice(2), cwd);
+  const [program, option, folder = ""] = words;
+  // `-C` with the folder it runs in changes nothing. Another folder's branch isn't this session's own.
+  const from = option === "-C" && staysIn({ words: ["cd", folder] }, cwd) ? 3 : 1;
+  if (program === "git" && words[from] === "push") return pushKinds(words.slice(from + 1), cwd);
   const kind = toolLine(words, cwd);
   return kind && [kind];
 }
@@ -241,7 +269,7 @@ function besides({ words, grows }: ShellCommand): Kind[] | null {
   return LOOKS.test(named) && args.every((arg) => LOOKS_AT.test(arg)) ? [] : null;
 }
 
-const staysIn = ({ words }: ShellCommand, cwd: string): boolean =>
+const staysIn = ({ words }: Pick<ShellCommand, "words">, cwd: string): boolean =>
   words.length === 2 && words[0] === "cd" && realOf(resolve(cwd, words[1] ?? "")) === realOf(cwd);
 
 /** The kinds of a command line that sends; null when one of its commands can't be told. */

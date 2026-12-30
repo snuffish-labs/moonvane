@@ -2481,6 +2481,18 @@ every approval card that counts in future sessions too. The tracking issue is
 
 - ✓ **AL3.** The card says how long it holds, and Settings › Permissions lists and removes each one.
 
+## WR · Always for a whole group of commands
+
+Always often covers one command word for word, so the next one like it asks again, and Settings can only remove what was
+allowed. The tracking issue is [#2622](https://github.com/snuffish-labs/moonvane/issues/2622).
+
+- ✓ **WR1.** Commands of `gh` and `az` that only read don't ask, and naming the repository or folder a command runs in
+  anyway doesn't make it another kind.
+
+- **WR2.** How wide Always goes, on the card, for any command. Waits for a pick from three directions.
+
+- **WR3.** Add and edit what is allowed, in Settings › Permissions. The same pick.
+
 ## GS · The guided start
 
 A new computer has no Claude token, no GitHub and no Azure DevOps, and nothing said what to do about it. Snuffish asked on
