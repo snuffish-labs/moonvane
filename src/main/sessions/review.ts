@@ -146,6 +146,8 @@ export class Reviews {
     {
       cwd: string;
       start: Promise<Kept>;
+      /** Whether its start is there, and with it the points the last launch kept. */
+      isKept: boolean;
       turn?: Promise<Kept>;
       /** Where the last turn before it that changed anything started: a question to Claude is a turn that doesn't. */
       changedTurn?: Point;
@@ -174,8 +176,10 @@ export class Reviews {
     if (this.sessions.has(id)) return;
     const before = this.launches.of(id);
     const start = before ? this.fromBefore(id, cwd, before) : keptNow(cwd);
-    this.sessions.set(id, { cwd, start, reads: 0, turns: new TurnFiles() });
+    const session = { cwd, start, isKept: false, reads: 0, turns: new TurnFiles() };
+    this.sessions.set(id, session);
     await start;
+    session.isKept = true;
     await this.keepPoints(id);
   }
 
@@ -366,11 +370,11 @@ export class Reviews {
     if (!session) throw new Error(`No session ${id} to review`);
     session.reads += 1;
     const { reads } = session;
-    // With it come the later points the last launch kept.
-    const start = await session.start;
+    // With its start come the later points the last launch kept.
+    if (!session.isKept) await session.start;
     // Before the folder is read: a turn that starts meanwhile would start after it, and show its edits backwards.
     const { changedTurn, review } = session;
-    const [turn, counted] = await Promise.all([session.turn, session.counted]);
+    const [start, turn, counted] = await Promise.all([session.start, session.turn, session.counted]);
     const starts: Starts = { start, turn, changedTurn, counted, review };
     // The diff goes up to this, so an edit that lands meanwhile shows again rather than counting as reviewed.
     const read = await pointNow(session.cwd);
