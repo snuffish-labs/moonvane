@@ -43,6 +43,7 @@ export function causeRequest(cwd: string, { name, log, cut }: { name: string; lo
     // Anyone who can push to the branch can write to its log: it must not get Claude to read a file.
     noTools: true,
     timeoutMs: TIMEOUT_MS,
+    kind: "failed-build",
     what: "Claude's read of a failed build",
   } satisfies ReadOnlyRequest;
 }

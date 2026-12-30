@@ -6,6 +6,7 @@ import { Fragment, type ReactNode, useCallback, useDeferredValue, useEffect, use
 import type { Holder } from "../../shared/shortcut-list.js";
 import { ageOf } from "../clock.js";
 import "./settings.css";
+import { patternOf } from "@moonvane/core/patterns";
 import type { Kind } from "@moonvane/core/protocol";
 import type { RuleList } from "../../main/settings/claude-settings.js";
 import type { DefaultEffort, PhoneBridge, Project, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
@@ -266,6 +267,8 @@ type Props = {
   onChange: (key: SettingKey, value: string | null) => Promise<void>;
   onRemoveRule: (list: RuleList, rule: string) => Promise<void>;
   onRemoveAlways: (repository: string, key: string) => Promise<void>;
+  /** Always allows what a pattern covers in a repository, in place of the one with the key `was`. */
+  onPutAlways: (repository: string, pattern: string, was?: string) => Promise<void>;
   onForgetFolder: (cwd: string) => Promise<void>;
   onAction: (action: Action) => Promise<void>;
   /** Forgets what you have tried, as the Tour marks it. */
@@ -312,14 +315,20 @@ function allowedPlace(key: string): string {
   return name === key ? folderName(key) : name.replace(/^Y/, "y");
 }
 
+/** Where the project you worked in last counts, which stands under Always allowed to add to before it has any. */
+function lastPlace(projects: Projects): string | null {
+  if (!projects || "error" in projects) return null;
+  return projects.find(({ place }) => place !== null)?.place ?? null;
+}
+
 /** What Always allowed in each repository, by its path from A to Z, that matches a search. */
-const alwaysFor = (settings: SettingsSnapshot, query: string): [string, Kind[]][] =>
-  Object.entries(settings.always)
+const alwaysFor = (settings: SettingsSnapshot, last: string | null, query: string): [string, Kind[]][] =>
+  Object.entries({ ...(last !== null && { [last]: [] }), ...settings.always })
     .map(([repository, kinds]): [string, Kind[]] => [
       repository,
       kinds.filter((kind) => fuzzyMatches(query, `${allowedPlace(repository)} ${kind.text}`)),
     ])
-    .filter(([, kinds]) => kinds.length > 0)
+    .filter(([, kinds]) => query === "" || kinds.length > 0)
     .sort(([a], [b]) => (a < b ? -1 : 1));
 
 const anyRule = (rules: Record<RuleList, string[]> | { error: string }) =>
@@ -331,6 +340,7 @@ export function SettingsView({
   onChange,
   onRemoveRule,
   onRemoveAlways,
+  onPutAlways,
   onForgetFolder,
   onAction,
   onForgetTour,
@@ -398,7 +408,9 @@ export function SettingsView({
     !q ||
     s.groups.length > 0 ||
     (s.rules &&
-      (anyRule(rulesFor(settings, q)) || alwaysFor(settings, q).length > 0 || foldersFor(settings, q).length > 0)) ||
+      (anyRule(rulesFor(settings, q)) ||
+        alwaysFor(settings, null, q).length > 0 ||
+        foldersFor(settings, q).length > 0)) ||
     (s.keys && (findShortcuts(keys, q).length > 0 || fuzzyMatches(q, KEY_MAP_WORDS))) ||
     (s.advanced && actionsFor(q).length > 0) ||
     (s.accounts && matchesAccounts) ||
@@ -591,9 +603,10 @@ export function SettingsView({
                     onRemove={(list, rule) => shownError(onRemoveRule(list, rule))}
                   />
                   <AlwaysAllowed
-                    always={alwaysFor(settings, q)}
+                    always={alwaysFor(settings, lastPlace(projects), q)}
                     searching={q !== ""}
                     onRemove={(repository, key) => shownError(onRemoveAlways(repository, key))}
+                    onPut={(repository, pattern, was) => shownError(onPutAlways(repository, pattern, was))}
                   />
                   {(!q || foldersFor(settings, q).length > 0) && (
                     <TrustedFolders
@@ -850,16 +863,74 @@ function Rules({
 const shortCall = (text: string): string =>
   text.length > 200 || text.includes("\n") ? `${text.split("\n")[0]?.slice(0, 200)}…` : text;
 
-/** What Always on an approval card allowed: a group for each repository, in the look of Claude Code's own rules. */
+/** A pattern of commands to allow, typed: a new one, or `kind` changed. What is no pattern says why under the field. */
+function PatternField(props: {
+  place: string;
+  kind?: Kind;
+  onPut: (pattern: string) => Promise<boolean>;
+  onEnd?: () => void;
+}) {
+  const { place, kind, onPut, onEnd } = props;
+  const [text, setText] = useState(kind?.text ?? "");
+  const put = async () => {
+    if (!(await onPut(text))) return;
+    setText("");
+    onEnd?.();
+  };
+  return (
+    <form
+      className="kd-settings-row kd-server-add"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void put();
+      }}
+    >
+      <div className="kd-server-line">
+        <input
+          className="kd-settings-token"
+          aria-label={kind ? `Change ${kind.text}` : `Always allow a command in ${place}`}
+          placeholder="Add a command, such as gh pr * or npm run *"
+          autoComplete="off"
+          spellCheck={false}
+          // biome-ignore lint/a11y/noAutofocus: the user just pressed Edit to change this.
+          autoFocus={kind !== undefined}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || !onEnd) return;
+            e.stopPropagation();
+            onEnd();
+          }}
+        />
+        {onEnd && (
+          <Button variant="quiet" onClick={onEnd}>
+            Cancel
+          </Button>
+        )}
+        <Button variant="primary" type="submit" kbd="↵" disabled={text.trim() === ""}>
+          {kind ? "Save" : "Add"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * What is always allowed, by an approval card or from here: a group for each repository, in the look of Claude Code's own
+ * rules. Only a pattern can be edited: any other kind says what a call does, not how it is written.
+ */
 function AlwaysAllowed({
   always,
   searching,
   onRemove,
+  onPut,
 }: {
   always: [string, Kind[]][];
   searching: boolean;
   onRemove: (repository: string, key: string) => void;
+  onPut: (repository: string, pattern: string, was?: string) => Promise<boolean>;
 }) {
+  const [editing, setEditing] = useState<{ repository: string; key: string } | null>(null);
   if (always.length === 0) {
     return searching ? null : (
       <div className="kd-settings-group">
@@ -875,6 +946,30 @@ function AlwaysAllowed({
   const names = always.map(([repository]) => allowedPlace(repository));
   return always.map(([repository, kinds]) => {
     const name = allowedPlace(repository);
+    const row = (kind: Kind) => {
+      const { key, text } = kind;
+      if (editing?.repository === repository && editing.key === key) {
+        const put = (pattern: string) => onPut(repository, pattern, key);
+        return <PatternField key={key} place={name} kind={kind} onPut={put} onEnd={() => setEditing(null)} />;
+      }
+      return (
+        <div key={key} className="kd-settings-row">
+          <code className="kd-settings-rule">{shortCall(text)}</code>
+          {patternOf(kind) && (
+            <Button variant="secondary" aria-label={`Edit ${text}`} onClick={() => setEditing({ repository, key })}>
+              Edit
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            aria-label={`Remove ${shortCall(text)}`}
+            onClick={() => onRemove(repository, key)}
+          >
+            Remove
+          </Button>
+        </div>
+      );
+    };
     return (
       <div key={repository} className="kd-settings-group">
         <h2 className="kd-settings-caps">
@@ -883,21 +978,12 @@ function AlwaysAllowed({
         <div className="kd-settings-rows">
           <div className="kd-settings-row">
             <span className="kd-settings-note">
-              Kept by MoonVane. A session there makes these calls without asking, until you remove them.
+              Kept by MoonVane. A session there makes these calls without asking, until you remove them. A * stands for
+              anything, also what changes something.
             </span>
           </div>
-          {kinds.map(({ key, text }) => (
-            <div key={key} className="kd-settings-row">
-              <code className="kd-settings-rule">{shortCall(text)}</code>
-              <Button
-                variant="secondary"
-                aria-label={`Remove ${shortCall(text)}`}
-                onClick={() => onRemove(repository, key)}
-              >
-                Remove
-              </Button>
-            </div>
-          ))}
+          {!searching && <PatternField place={name} onPut={(pattern) => onPut(repository, pattern)} />}
+          {kinds.map(row)}
         </div>
       </div>
     );

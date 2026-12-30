@@ -160,6 +160,7 @@ export function standUpRequest(cwd: string, facts: StandUpFacts): ReadOnlyReques
     // The titles are other people's words, and what Claude writes is pasted in a chat: it must not read a file for them.
     noTools: true,
     timeoutMs: TIMEOUT_MS,
+    kind: "stand-up",
     what: "Claude's stand-up",
   };
 }

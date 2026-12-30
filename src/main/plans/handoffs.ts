@@ -40,6 +40,9 @@ export type PhaseNext =
   | { from: string; step: "taken"; phase: number; session: string }
   | { from: string; step: "failed"; error: string; file: string | null };
 
+/** How the first message of a session begins that starts from a handoff you didn't edit: MoonVane's words, sent as yours. */
+export const GOES_ON_FROM = "Go on from the handoff the";
+
 /** Where handoffs go in a repository, and the line that keeps git from seeing them. */
 const FOLDER = join("docs", "handoffs");
 const EXCLUDE = "/docs/handoffs/";
@@ -501,8 +504,8 @@ function handoffMessage(handoff: Handoff, file: string, cwd: string, edits: User
   const inPlan = handoff.from !== null;
   if (!edits) {
     const intro = inPlan
-      ? `Go on from the handoff the last phase wrote: read ${rel} first.`
-      : `Go on from the handoff the earlier session wrote: read ${rel} first, and follow any constraints or wait instructions in it before changing files.`;
+      ? `${GOES_ON_FROM} last phase wrote: read ${rel} first.`
+      : `${GOES_ON_FROM} earlier session wrote: read ${rel} first, and follow any constraints or wait instructions in it before changing files.`;
     return files ? `${intro} Then read the files it names:\n\n${files}` : intro;
   }
   const override = inPlan

@@ -23,8 +23,8 @@ import { bridge } from "../bridge.js";
 import { clockTime } from "../clock.js";
 import { MODELS, MODES } from "../home/choices.js";
 import { isMac, modKey, windowKey } from "../keys.js";
-import { shortPath } from "../window/sessions.js";
-import { useBriefs, useLeftOut } from "./briefs.js";
+import { counted, shortPath } from "../window/sessions.js";
+import { useBriefs, useLeftOut, usePhases } from "./briefs.js";
 import { dataUrl } from "./images.js";
 
 /** The folders its sessions go to, each once. */
@@ -46,6 +46,8 @@ function usePictures(card: ProposalCard) {
 function Picture(props: {
   image: ProposedImage;
   session: string;
+  /** The work runs in phases, and the later ones don't get it. */
+  inPhases: boolean;
   fixed: boolean;
   kbd: string | undefined;
   button: Ref<HTMLButtonElement>;
@@ -53,11 +55,12 @@ function Picture(props: {
   onBlur: () => void;
   onLeave: () => void;
 }) {
-  const { image, session, fixed, kbd, button, onFocus, onBlur, onLeave } = props;
+  const { image, session, inPhases, fixed, kbd, button, onFocus, onBlur, onLeave } = props;
   return (
     <span className="kd-lines-picture">
       <img src={dataUrl(image)} alt="" />
       Gets image {image.number}
+      {inPhases && " in its first phase"}
       <Button
         ref={button}
         variant="quiet"
@@ -85,6 +88,7 @@ export function ProposedSessions(props: {
 }) {
   const { card, keys, held, mac = isMac() } = props;
   const [briefs] = useBriefs(card);
+  const { phases } = usePhases(card);
   const { pictures, leave } = usePictures(card);
   const chips = useKeys(mac);
   const list = useRef<HTMLUListElement>(null);
@@ -119,6 +123,11 @@ export function ProposedSessions(props: {
             <p className="kd-lines-text">
               <strong>{s.name}</strong> {briefs[i]}
             </p>
+            {s.phases && (
+              <p className="kd-lines-meta kd-lines-phases">
+                {counted(phases[i]?.length ?? 0, "phase")}: {phases[i]?.map((p, n) => `${n + 1} ${p.name}`).join(" · ")}
+              </p>
+            )}
             <p className="kd-lines-meta">
               owns {s.owns} · branch {s.branch}
               {folders.length > 1 && ` · in ${shortPath(s.folder)}`}
@@ -130,7 +139,7 @@ export function ProposedSessions(props: {
                     at === i && (
                       <Picture
                         key={image.number}
-                        {...{ image, fixed, session: s.name, kbd: chipOf(n) }}
+                        {...{ image, fixed, session: s.name, inPhases: s.phases !== undefined, kbd: chipOf(n) }}
                         button={(el) => {
                           buttons.current[n] = el;
                         }}
@@ -175,9 +184,26 @@ function commitWords({ sessions }: ProposalCard): string {
   return `${each} commits its work on its own branch${but}. Nothing is pushed until you say so.`;
 }
 
+/** How the next phase starts, by Settings' At the end of a phase. */
+const NEXT_PHASE: Record<NonNullable<ProposalCard["phaseEnd"]>, string> = {
+  auto: "Each starts by itself when the one before is done.",
+  ask: "When one is done, you start the next from its handoff.",
+  off: "When one is done, you write a handoff and start the next from it.",
+};
+
+/** Which of them run in phases, and what comes after each; null when none does. */
+function phaseWords(card: ProposalCard, phases: readonly (readonly unknown[])[]): string | null {
+  const plans = card.sessions.flatMap(({ name, phases: own }, i) =>
+    own ? [`${shortName(name)} runs in ${counted(phases[i]?.length ?? 0, "phase")}`] : [],
+  );
+  if (plans.length === 0 || !card.phaseEnd) return null;
+  return `${new Intl.ListFormat("en-GB").format(plans)}, one session after another. ${NEXT_PHASE[card.phaseEnd]}`;
+}
+
 /** What the sessions get and run with, as you picked it for the coordinator last. */
 function Terms({ card }: { card: ProposalCard }) {
   const own = useOwnModel(card.model === null);
+  const inPhases = phaseWords(card, usePhases(card).phases);
   const mode = MODES.find((m) => m.value === card.mode)?.label ?? "Default";
   const model = card.model === null ? own : (MODELS.find((m) => m.value === card.model)?.label ?? card.model);
   const held = [
@@ -194,6 +220,7 @@ function Terms({ card }: { card: ProposalCard }) {
         </Fragment>
       ))}
       , in {mode} mode on {model ?? "your default model"}, as you picked. {commitWords(card)}
+      {inPhases && ` ${inPhases}`}
       {card.atATime !== undefined &&
         ` ${card.atATime === 1 ? "One session runs" : `${card.atATime} sessions run`} at a time. One without a free place waits in a queue.`}
       {held.length > 0 &&
@@ -213,6 +240,7 @@ function Briefs(props: {
 }) {
   const { card, mac, going } = props;
   const [briefs, setBrief] = useBriefs(card);
+  const { texts, set: setPhase } = usePhases(card);
   const onKeyDown = (e: ReactKeyboardEvent) => {
     const starts = windowKey(e.nativeEvent, mac) === "enter";
     if (!starts && e.key !== "Escape") return;
@@ -224,17 +252,39 @@ function Briefs(props: {
   };
   return card.sessions.map((s, i) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: as in the list above.
-    <label key={i} className="kd-brief">
-      {s.name}
-      <textarea
-        // biome-ignore lint/a11y/noAutofocus: you just pressed Edit a brief to write in it.
-        autoFocus={i === 0}
-        readOnly={going}
-        value={briefs[i] ?? ""}
-        onChange={(e) => setBrief(i, e.target.value)}
-        onKeyDown={onKeyDown}
-      />
-    </label>
+    <Fragment key={i}>
+      <label className="kd-brief">
+        {s.name}
+        <textarea
+          // biome-ignore lint/a11y/noAutofocus: you just pressed Edit a brief to write in it.
+          autoFocus={i === 0}
+          readOnly={going}
+          value={briefs[i] ?? ""}
+          onChange={(e) => setBrief(i, e.target.value)}
+          onKeyDown={onKeyDown}
+        />
+      </label>
+      {s.phases && (
+        <p className="kd-card-note">
+          Its phases: the name of each, then a step on each line. Empty one to leave it out. At least two have to be
+          left.
+        </p>
+      )}
+      {texts[i]?.map((text, n) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a phase you empty keeps its place until you start.
+        <label key={n} className="kd-brief kd-brief-phase">
+          Phase {n + 1}
+          <textarea
+            // Two of the sessions can run in phases.
+            aria-label={`Phase ${n + 1} of ${s.name}`}
+            readOnly={going}
+            value={text}
+            onChange={(e) => setPhase(i, n, e.target.value)}
+            onKeyDown={onKeyDown}
+          />
+        </label>
+      ))}
+    </Fragment>
   ));
 }
 
@@ -302,14 +352,20 @@ export function Proposal(props: {
   const { card, keys, held, band, mac = isMac() } = props;
   const [briefs] = useBriefs(card);
   const [leftOut] = useLeftOut(card);
+  const { phases } = usePhases(card);
   const [editing, setEditing] = useState(false);
   const edit = useRef<HTMLButtonElement>(null);
   const going = card.starting === true || held;
-  const ready = !going && briefs.every((b) => b.trim() !== "");
+  const whole = card.sessions.every((s, i) => !s.phases || (phases[i]?.length ?? 0) > 1);
+  const ready = !going && whole && briefs.every((b) => b.trim() !== "");
   const start = () => {
     if (!ready) return;
     const left = leftOut.map((images) => [...images]);
-    props.onStart({ start: [...briefs], ...(left.some((images) => images.length > 0) ? { leftOut: left } : {}) });
+    props.onStart({
+      start: [...briefs],
+      ...(left.some((images) => images.length > 0) && { leftOut: left }),
+      ...(card.sessions.some((s) => s.phases) && { phases }),
+    });
   };
   const done = () => {
     setEditing(false);

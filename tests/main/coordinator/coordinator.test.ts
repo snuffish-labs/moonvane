@@ -21,6 +21,7 @@ import { Notes } from "../../../src/main/coordinator/notes.js";
 import { Pictures } from "../../../src/main/coordinator/pictures.js";
 import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees, worktreeOf } from "../../../src/main/coordinator/worktrees.js";
+import type { PlanView } from "../../../src/main/plans/plans.js";
 import { GONE_MS, type SessionProcess, Sessions, type StartsWith } from "../../../src/main/sessions/sessions.js";
 import { withFiles } from "../../../src/renderer/chat/files.js";
 
@@ -71,6 +72,7 @@ function setup() {
   const forked = new Map<string, FakeProcess>();
   const said: UIMessage[] = [];
   const cards = new Set<string>();
+  const plans = new Map<string, PlanView>();
   /** Names of the folders no session can start in. */
   const broken = new Set<string>();
   const sessions: Sessions = new Sessions(
@@ -100,6 +102,8 @@ function setup() {
   const worktrees = new Worktrees(join(root, "worktrees"));
   const notes = new Notes(join(root, "coordinator-notes"), () => undefined);
   const coordinators: Coordinators = new Coordinators({
+    phaseEnd: () => "auto",
+    planOf: (id) => plans.get(id) ?? null,
     pictures: new Pictures(join(root, "coordinator-pictures"), (err) => {
       throw err;
     }),
@@ -137,7 +141,21 @@ function setup() {
     await coordinators.answer(id, 3, call);
     return forked.get(id)?.posted.at(-1);
   };
-  return { sessions, coordinators, alsoIn, notes, worktrees, forked, said, cards, broken, conversation, say, ask };
+  return {
+    sessions,
+    coordinators,
+    alsoIn,
+    notes,
+    worktrees,
+    forked,
+    said,
+    cards,
+    plans,
+    broken,
+    conversation,
+    say,
+    ask,
+  };
 }
 
 const message = (role: "user" | "assistant", ...texts: string[]): UIMessage => ({
@@ -767,6 +785,9 @@ describe("a coordinator's notes", () => {
     expect(s.forked.get(s.own)?.posted).toMatchObject([{ type: "say", text: "Upgrade." }]);
     s.notes.add(s.web, { subject: "Reports", text: "It takes 4 minutes.", from: null });
     const next = await s.sessions.startFor(s.id, s.web, "#4215 CSV export", "Export.");
+    const handoff = { file: "/h.md", phase: 1, tokens: 1, from: "claude-1", at: 1 };
+    const phase = await s.sessions.start(s.web, null, null, "Phase 2", null, handoff);
+    expect(s.forked.get(phase)?.posted).toMatchObject([{ type: "context", id: "notes" }]);
     expect(s.forked.get(next)?.posted).toEqual([
       {
         ...{ type: "context", id: "notes", by: { who: "moonvane", label: "notes" } },
@@ -1058,6 +1079,37 @@ describe("a coordinator's tools", () => {
     expect(await ask(id, { tool: "list_sessions" })).toMatchObject({
       value: { sessions: [{ id: sessions.linkOf(timeouts) }, { id: sessions.linkOf(upgrade), state: "stopped" }] },
     });
+  });
+
+  it("says which phase of its plan a session runs, and that the next one waits for the person", async () => {
+    const { sessions, plans, web, id, ask } = await working();
+    const report = await sessions.start(web, null);
+    const plan: PlanView = {
+      ...{ file: "docs/plan.md", path: "/docs/plan.md", title: "Report export", handoffs: [], error: null, current: 2 },
+      phases: ["PDF service", "Export button"].map((name, i) => ({ number: i + 1, name, done: i === 0 })),
+    };
+    plans.set(report, plan);
+    expect(await ask(id, { tool: "list_sessions" })).toMatchObject({
+      value: { sessions: [{ phase: "2 of 2, Export button" }] },
+    });
+    plans.set(report, { ...plan, current: 1, waits: true });
+    expect(await ask(id, { tool: "list_sessions" })).toMatchObject({
+      value: {
+        sessions: [{ phase: "1 of 2, PDF service. The next phase waits until the person goes on with it" }],
+      },
+    });
+  });
+
+  it("says which session went on with the work of another, and nothing for the last one", async () => {
+    const { sessions, web, id, ask } = await working();
+    const first = await sessions.start(web, null);
+    const handoff = { file: "/h.md", phase: 1, tokens: 1, from: "claude-1", at: 5 };
+    const next = await sessions.start(web, null, null, "Phase 2", null, handoff);
+    const said = await ask(id, { tool: "list_sessions" });
+    expect(said).toMatchObject({
+      value: { sessions: [{ id: sessions.linkOf(first), goesOnIn: sessions.linkOf(next) }, { name: "Phase 2" }] },
+    });
+    expect(JSON.stringify(said).match(/goesOnIn/g)).toHaveLength(1);
   });
 
   it("says which pull request a session has open, and nothing when it knows of none", async () => {

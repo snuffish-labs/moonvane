@@ -7,6 +7,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import type { PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
 import { type Kind, START_APP_TOOL } from "../protocol.js";
 import { otherAppKind } from "./other-app.js";
+import { patternOf, patternsCover, patternsFor } from "./patterns.js";
 import { branchIn, NoAnswer, pushKinds, remotesIn } from "./push-kinds.js";
 import { callSends, sends, toolNamesHost } from "./sends.js";
 import { commandsIn, hasVariable, type ShellCommand, UNKNOWN } from "./shell-commands.js";
@@ -271,6 +272,51 @@ function besides({ words, grows }: ShellCommand): Kind[] | null {
 
 const staysIn = ({ words }: Pick<ShellCommand, "words">, cwd: string): boolean =>
   words.length === 2 && words[0] === "cd" && realOf(resolve(cwd, words[1] ?? "")) === realOf(cwd);
+
+/** The options of a filter that name no file, neither to read nor to write. */
+const FILTERS: Record<string, RegExp> = {
+  grep: /^-[EFPchinoqsvwx]*([ABCm]?\d+)?$/,
+  jq: /^-[CMSRcejnrs]+$/,
+  sort: /^-[Vbdfghnru]*(k[\d.,]+)?$/,
+  uniq: /^-[cdiu]+$/,
+};
+
+/** Whether a command only filters what a pipe gives it: one pattern at most and plain options, so no file to read. */
+function isFilter({ words: [program = "", ...args], grows }: ShellCommand): boolean {
+  const options = Object.hasOwn(FILTERS, program) ? FILTERS[program] : undefined;
+  if (!options || grows) return false;
+  const others = args.filter((arg) => !options.test(arg));
+  if (others.length === 0) return true;
+  // jq can load a file from within its filter.
+  return (
+    others.length === 1 && (program === "grep" || (program === "jq" && !/\b(import|include)\b/.test(others[0] ?? "")))
+  );
+}
+
+/** Whether a command beside one that a pattern covers changes nothing. */
+const isHarmless =
+  (cwd: string) =>
+  (command: ShellCommand): boolean =>
+    noFiles(command) && (staysIn(command, cwd) || isFilter(command) || besides(command)?.length === 0);
+
+/** The command line a call runs, unless something other than what it says made Claude Code ask. */
+const plainLine = ({ tool, input, odd, alone }: Asked): string | null =>
+  tool === "Bash" && !odd && !alone && input.dangerouslyDisableSandbox !== true && typeof input.command === "string"
+    ? input.command
+    : null;
+
+/** The patterns that Always could cover on the card of `asked`, the narrowest first. */
+export function widerOf(asked: Asked): Kind[] {
+  const line = plainLine(asked);
+  return line === null ? [] : patternsFor(line, isHarmless(asked.cwd));
+}
+
+/** Whether patterns among the `allowed` kinds cover all that `asked` runs. */
+export function byPattern(allowed: Iterable<Kind>, asked: Asked): boolean {
+  const line = plainLine(asked);
+  const patterns = [...allowed].flatMap((kind) => patternOf(kind) ?? []);
+  return line !== null && patternsCover(patterns, line, isHarmless(asked.cwd));
+}
 
 /** The kinds of a command line that sends; null when one of its commands can't be told. */
 function lineKinds({ input, cwd }: Asked): Kind[] | null {

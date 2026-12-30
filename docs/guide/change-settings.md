@@ -98,10 +98,18 @@ trusted is listed as **Your pull requests in** it, and what you remembered on a 
 folder **and its worktrees**. Forgetting the folder forgets that too. The same section lists Claude Code's allow,
 ask and deny rules; you can remove a rule here, not add one.
 
-## Take back an Always
+## Change what you always allow
 
 **Settings › Permissions** also lists what you pressed **Always** for on approval cards, under the repository it counts
-in. Press **Remove**, and the next such call asks again, in sessions that run too.
+in.
+
+- **Remove** makes the next such call ask again, in sessions that run too.
+- **Add** allows a group of commands before anything asks. Write a command's first words and then `*` for anything after
+  them, such as `gh pr *`. Without the `*` it covers that command alone.
+- **Edit**, on a row with such a pattern, changes it.
+
+The project you worked in last is listed too, so you can add to it before you allowed anything there. A pattern covers
+commands that change something as well: `gh api *` can also delete.
 
 ## Sign in to Azure DevOps
 

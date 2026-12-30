@@ -62,6 +62,7 @@ export function suggestRequest(cwd: string, issue: IssueDetails, discussion: boo
     // The text is other people's words, and what comes of it is read by the repository: it must not read a file for them.
     noTools: true,
     timeoutMs: TIMEOUT_MS,
+    kind: "sub-issues",
     what: "Claude's suggestion of sub-issues",
   };
 }

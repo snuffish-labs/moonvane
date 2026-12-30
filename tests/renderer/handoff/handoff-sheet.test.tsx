@@ -46,6 +46,7 @@ function sheet(pending: Promise<WrittenHandoff>, over: Partial<Parameters<typeof
     save: vi.fn(async (file: string, outline: HandoffOutline) => ({ ...written, file, outline })),
     onSaved: vi.fn(),
     defaultModel: "Opus 5.5 · high" as string | null,
+    begins: { mode: null, model: null },
     start: vi.fn(async () => ({ id: "4", message: "Go on from the handoff" })),
     onStarted: vi.fn(),
     onClose: vi.fn(),
@@ -178,6 +179,15 @@ describe("HandoffSheet", () => {
     expect(props.start).toHaveBeenCalledTimes(1);
     expect(props.start).toHaveBeenCalledWith(written.file, "acceptEdits", "sonnet");
     expect(props.onClose).toHaveBeenCalled();
+  });
+
+  it("begins with what was picked for the coordinator's sessions, and starts that", async () => {
+    const props = sheet(Promise.resolve(written), { begins: { mode: "acceptEdits", model: "haiku" } });
+    const next = await screen.findByRole("textbox", { name: "Next steps" });
+    expect(screen.getByRole("combobox", { name: "Model" })).toHaveProperty("value", "haiku");
+    expect(screen.getByRole("combobox", { name: "Mode" })).toHaveProperty("value", "acceptEdits");
+    fireEvent.keyDown(next, { key: "Enter", metaKey: true });
+    await vi.waitFor(() => expect(props.start).toHaveBeenCalledWith(written.file, "acceptEdits", "haiku"));
   });
 
   it("shows why the next session didn't start and stays open", async () => {

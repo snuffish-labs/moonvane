@@ -188,7 +188,9 @@ status bar then shows both, such as `Haiku 5.5 → Sonnet 5.6`, and a line over 
 | Auto | A classifier approves most tools. Only risky ones still ask. |
 
 **Always** on an approval card lets later calls of the same kind go without one, in every session in that repository and
-after a restart. The card says what it covers. [Settings › Permissions takes it back](change-settings.md#take-back-an-always).
+after a restart. The card says what it covers. For a command you can pick how much: only this one, or every command that
+starts the same way, such as `gh api graphql *` or `gh api *`.
+[Settings › Permissions changes it or takes it back](change-settings.md#change-what-you-always-allow).
 In a session that works in a folder of a repository, it counts in that folder only.
 On a computer without a keychain it counts until you quit MoonVane, and the card says so.
 

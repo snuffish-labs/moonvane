@@ -334,6 +334,33 @@ export const THE_APP: FeatureGroup = {
       },
     },
     {
+      id: "allow-a-group",
+      name: "Allow a group of commands",
+      does: "A command's first words and a * let every command that starts so run without asking, in one repository.",
+      wayIn: "The field under Always allowed, in Settings › Permissions.",
+      place: "settings:permissions",
+      demonstration: {
+        from: "your settings",
+        steps: [
+          {
+            says: "Edit changes a pattern in its row.",
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Permissions", in: "Settings sections" },
+              { click: "Edit npm run *" },
+            ],
+            shows: "Cancel",
+          },
+          {
+            says: "Without the *, npm run build is all it covers.",
+            does: [{ write: "npm run build" }, { click: "Save" }],
+            shows: "npm run build",
+          },
+        ],
+      },
+    },
+    {
       id: "projects",
       name: "Projects",
       does: "The folders Claude Code worked in, each with a model and a mode of its own if you want.",

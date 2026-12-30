@@ -91,8 +91,8 @@ import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
 import { waitsOnGitHub } from "../shared/github-waits.js";
 import type { KeyMap, VimKeys } from "../shared/key-map.js";
-import type { OpenPull, WayOut } from "../shared/landing.js";
-import type { Limits } from "../shared/limits.js";
+import { type OpenPull, type WayOut, worksOf } from "../shared/landing.js";
+import { type Limits, startedAt } from "../shared/limits.js";
 import type { NewerBuild } from "../shared/newer-build.js";
 import type { Place } from "../shared/place.js";
 import type { Quitting } from "../shared/quitting.js";
@@ -156,6 +156,7 @@ import type { YoursActions } from "./pulls/YourPull.js";
 import { SessionBoxes } from "./session/SessionBoxes.js";
 import { type SessionSnapshot, SessionViews } from "./session/session-views.js";
 import { keepUnsent } from "./session/unsent.js";
+import { usePlans } from "./session/use-plans.js";
 import type { SessionActs } from "./session/WindowSession.js";
 import { waitsOf } from "./session/waits-of.js";
 import { FoldersMenu } from "./session-menu/FoldersMenu.js";
@@ -1141,30 +1142,6 @@ function useVisited(session: string | null): readonly string[] {
   return visited;
 }
 
-/** The plan each session runs a phase of, for the sidebar's one row per plan, kept up to date as plan files change. */
-function usePlans(ids: readonly string[]): ReadonlyMap<string, PlanView> {
-  const [plans, setPlans] = useState<ReadonlyMap<string, PlanView>>(new Map());
-  // Sorted, so the sidebar reordering its rows doesn't ask main again.
-  const key = [...ids].sort().join(" ");
-  useEffect(() => {
-    const watched = key === "" ? [] : key.split(" ");
-    const stops = watched.map((id) =>
-      bridge().plan.watch(id, (view) =>
-        setPlans((now) => {
-          const next = new Map(now);
-          if (view) next.set(id, view);
-          else next.delete(id);
-          return next;
-        }),
-      ),
-    );
-    return () => {
-      for (const stop of stops) stop();
-    };
-  }, [key]);
-  return plans;
-}
-
 /** The sidebar's rows: a session each, and one per plan for its phases' sessions. */
 function useRows(
   sessions: readonly SessionSnapshot[],
@@ -1355,10 +1332,11 @@ function StageStrip({
 } & ComponentProps<typeof PlanStrip>) {
   if (shown?.info.coordinator) {
     const { id } = shown.info;
-    const its = sessions.filter(({ info }) => info.startedBy === id && info.state !== "queued");
+    const infos = sessions.map((s) => s.info);
+    const its = worksOf(infos, id).filter((info) => info.state !== "queued");
     const folders = foldersOf(shown.info).map((folder) => ({
       folder,
-      worktrees: its.filter(({ info }) => startedInOf(info, shown.info) === folder).length,
+      worktrees: its.filter((info) => startedInOf(info, shown.info) === folder).length,
     }));
     return (
       <Suspense fallback={<div className="kd-plan-strip" />}>
@@ -1551,15 +1529,24 @@ function RunningHandOff(props: {
   );
 }
 
+/** What you picked for the sessions of the coordinator whose work is in `cwd`, as main has it for a phase it starts itself. */
+function pickedAt(views: SessionViews, cwd: string | undefined): Next {
+  const list = views.getSnapshot().map((s) => s.info);
+  const by = cwd === undefined ? undefined : startedAt(list, cwd)?.startedBy;
+  return list.find((s) => s.id === by)?.coordinator ?? { mode: null, model: null };
+}
+
 /** The open sheet, with the folder's effective default model read as it opens for Next session's model chip. */
 function OpenHandOff(props: {
   open: HandingOff;
+  views: SessionViews;
   retry: () => void;
   close: () => void;
   notice: Say;
   onStarted: (id: string, message: string) => void;
 }) {
   const defaultModel = useDefaultModel(props.notice, props.open.cwd);
+  const [begins] = useState(() => pickedAt(props.views, props.open.cwd));
   return (
     <Suspense fallback={null}>
       <HandoffSheet
@@ -1570,6 +1557,7 @@ function OpenHandOff(props: {
         save={(file, outline) => bridge().handoff.save(file, outline)}
         onSaved={props.notice}
         defaultModel={defaultModel}
+        begins={begins}
         start={(file, mode, model) => bridge().handoff.start(file, mode ?? undefined, model ?? undefined)}
         onStarted={props.onStarted}
         onClose={props.close}

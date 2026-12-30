@@ -94,6 +94,7 @@ export function criteriaRequest(cwd: string, ask: CriteriaAsk): ReadOnlyRequest 
     schema: SCHEMA,
     maxTurns: READ_MAX_TURNS,
     timeoutMs: READ_TIMEOUT_MS,
+    kind: "criteria",
     what: "Claude's check of the acceptance criteria",
   };
 }

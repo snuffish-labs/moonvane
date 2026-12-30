@@ -8,6 +8,7 @@ import type { NamedRepo, Team } from "@moonvane/azure-devops/protocol";
 import { type ModelInfo, modelKey, resolveModel } from "@moonvane/core/default-model";
 import { recentFolders } from "@moonvane/core/history";
 import { isObject } from "@moonvane/core/json-file";
+import { patternKind } from "@moonvane/core/patterns";
 import { type StoredSession, worktreesOf } from "@moonvane/core/protocol";
 import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
 import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.js";
@@ -123,7 +124,9 @@ export interface MainSettingsDeps {
   /** Claude Code's model list, with what each alias resolves to now. */
   claudeModels: () => Promise<ModelInfo[]>;
   /** What the user pressed Always for, by repository. */
-  always: Pick<Always, "all" | "remove">;
+  always: Pick<Always, "all" | "remove" | "put">;
+  /** Where an Always in this folder counts, as its repository's path; null in a clone made for a pull request. */
+  placeOf: (folder: string) => string | null;
   /** The environment sessions get, whose model and effort go before Claude Code's settings. */
   env: Record<string, string | undefined>;
   repositories: () => NamedRepo[];
@@ -665,6 +668,7 @@ export class MainSettings {
           this.deps.log.error(`reading ${f.path}'s Claude Code settings`, err);
           return { error: err instanceof Error ? err.message : String(err) };
         }),
+        place: this.deps.placeOf(f.path),
         ...(inGit(f.path) && { newWorktree: this.startsInWorktree(f.path) }),
       })),
     );
@@ -749,6 +753,25 @@ export class MainSettings {
     return editorLink(checkout, path, line);
   }
 
+  /** Always allows the commands a pattern from Settings covers. */
+  private async putAlways(value: unknown): Promise<void> {
+    const { repository, pattern, was } =
+      typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+    if (
+      typeof repository !== "string" ||
+      typeof pattern !== "string" ||
+      !(was === undefined || typeof was === "string")
+    )
+      throw new Error("What to allow isn't clear");
+    const kind = patternKind(pattern);
+    if (!kind) throw new Error("Write a command's first words, then * for anything after them, such as gh pr *.");
+    const isListed =
+      Object.hasOwn(this.deps.always.all(), repository) ||
+      (await this.projects()).some(({ place }) => place === repository);
+    if (!isListed) throw new Error(`MoonVane doesn't list ${repository}.`);
+    await this.deps.always.put(repository, kind, was);
+  }
+
   /** Asks again for a kind of call that Always on an approval card allowed. */
   private async removeAlways(value: unknown): Promise<void> {
     const { repository, key } = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
@@ -759,6 +782,7 @@ export class MainSettings {
   /** Applies one setting change from Settings, serialized with other writes. */
   set(key: unknown, value: unknown): Promise<void> {
     if (key === "removeAlways") return this.removeAlways(value);
+    if (key === "putAlways") return this.putAlways(value);
     const claude = claudeChangeOf(key, value);
     return this.inTurn(async () => {
       // Against the settings when its turn comes, so two quick changes don't undo each other.

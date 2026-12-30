@@ -32,6 +32,8 @@ const SETTINGS_BOARDS = [
   { board: "K-settings", section: "Vim", mode: "latte" },
   // The canvas draws Sessions in Latte only.
   { board: "F-Set-Sessions", section: "Sessions", mode: "latte" },
+  { board: "WR-settings", section: "Permissions", mode: "mocha" },
+  { board: "WR-settings", section: "Permissions", mode: "latte" },
   { board: "GH-track", section: "Accounts", mode: "mocha" },
   { board: "GH-track", section: "Accounts", mode: "latte" },
   { board: "SE-login", section: "Accounts", mode: "mocha" },
@@ -77,6 +79,10 @@ describe("the Settings boards beside the build", () => {
       }
       await arrange(page, board);
       if (section === "Code and diffs") await page.locator(".kd-settings-code .kd-code").first().waitFor();
+      if (board === "WR-settings") {
+        await page.getByRole("button", { name: "Edit gh api graphql *" }).click();
+        await page.getByRole("textbox", { name: "Change gh api graphql *" }).waitFor();
+      }
       if (board === "GH-track") {
         const find = page.getByRole("combobox", { name: "Find a repository to track" });
         await find.waitFor();

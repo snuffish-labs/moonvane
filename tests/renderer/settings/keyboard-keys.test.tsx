@@ -55,6 +55,7 @@ function settings(section: "Keyboard" | "Vim", first: KeysFile = {}) {
         onChange={spies.onChange}
         onRemoveRule={none}
         onRemoveAlways={none}
+        onPutAlways={none}
         onForgetFolder={none}
         onAction={spies.onAction}
         onForgetTour={none}

@@ -50,7 +50,14 @@ function start({
     env: { ...process.env, HOME: home },
     stdio: ["ignore", "inherit", "inherit", "ipc"],
   });
-  const request: ReadOnlyRequest = { cwd: home, prompt: "Read", timeoutMs: 60_000, what: "A read", signIn };
+  const request: ReadOnlyRequest = {
+    kind: "first-read",
+    cwd: home,
+    prompt: "Read",
+    timeoutMs: 60_000,
+    what: "A read",
+    signIn,
+  };
   const ended = new Promise((resolve) => host.once("exit", resolve));
   const claude = async () => {
     await vi.waitFor(() => expect(readFileSync(pidFile, "utf8")).toMatch(/^\d+$/), 20_000);
@@ -79,6 +86,37 @@ describe.skipIf(process.platform === "win32")("the read-only host", () => {
     } finally {
       if (runs(pid)) process.kill(pid, "SIGKILL");
     }
+  });
+
+  it.each([
+    ["says what an ask cost, also one that failed", undefined, 0.25, 700],
+    ["leaves out what the session it goes on from had cost", "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", 0.05, 100],
+  ])("%s", { timeout: 30_000 }, async (_what, resume, usd, cacheRead) => {
+    const outOfTurns = `
+      const say = (msg) => console.log(JSON.stringify(msg));
+      require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+        const { type, request_id } = JSON.parse(line);
+        if (type === "control_request")
+          return say({ type: "control_response", response: { subtype: "success", request_id, response: {} } });
+        if (type !== "user") return;
+        say({ type: "system", subtype: "init", apiKeySource: "none", session_id: "s" });
+        const modelUsage = { opus: { inputTokens: 3, outputTokens: 5, cacheReadInputTokens: 700, cacheCreationInputTokens: 90 } };
+        say({ type: "result", subtype: "error_max_turns", session_id: "s", total_cost_usd: 0.25, usage: {}, modelUsage });
+      });`;
+    const { host, request, ended } = start({ claude: outOfTurns });
+    const project = join(request.cwd, ".claude", "projects", "p");
+    mkdirSync(project, { recursive: true });
+    const modelUsage = { opus: { cacheReadInputTokens: 600 } };
+    const costState = JSON.stringify({ type: "cost-state", totalCostUSD: 0.2, modelUsage });
+    if (resume) writeFileSync(join(project, `${resume}.jsonl`), `${costState}\n`);
+    const replied = new Promise((resolve) => host.once("message", resolve));
+    host.send({ ...request, resume });
+    expect(await replied).toEqual({
+      type: "failed",
+      error: "A read stopped: error_max_turns",
+      spent: { usd: expect.closeTo(usd), tokens: { input: 3, output: 5, cacheRead, cacheWrite: 90 } },
+    });
+    await ended;
   });
 
   it("asks nothing of Claude on its own login when that is signed out", { timeout: 30_000 }, async () => {

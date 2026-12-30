@@ -28,6 +28,7 @@ import {
 } from "../../shared/workspaces.js";
 import { modelOf, modeOf, projectFolder } from "../app/shell.js";
 import type { HandoffLink } from "../plans/handoffs.js";
+import { planDraftOf } from "../plans/saved-plans.js";
 import type { OpenSession, ReviewPull, Sessions, StartsWith } from "../sessions/sessions.js";
 import type { LaunchFailure } from "./launch-failures.js";
 
@@ -357,6 +358,8 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     cut = false,
     cutBeside = false,
     checkout,
+    workLink,
+    plan,
     pictures,
     pushUntold,
     trusted,
@@ -410,10 +413,18 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     cut,
     cutBeside,
     ...checkoutIn(checkout, file),
+    ...workLinkIn(workLink, file),
+    ...planIn(plan, file),
     ...picturesIn(pictures, file),
     ...pushUntoldIn(pushUntold, file),
     ...trustedIn(trusted, file),
   };
+}
+
+function workLinkIn(workLink: unknown, file: string): Pick<OpenSession, "workLink"> {
+  if (workLink === undefined) return {};
+  if (typeof workLink !== "string") throw new Error(`${file}: a session's workLink is not a link`);
+  return { workLink };
 }
 
 /** The checkout a session's worktree was made from; none for any other folder, and in files from before it was kept. */
@@ -442,6 +453,15 @@ function trustedIn(trusted: unknown, file: string): Pick<OpenSession, "trusted">
   if (trusted === undefined) return {};
   if (typeof trusted !== "string") throw new Error(`${file}: a session's trusted is not a fingerprint`);
   return { trusted };
+}
+
+/** The plan a session is to run from its first phase; not there for most. */
+function planIn(plan: unknown, file: string): Pick<OpenSession, "plan"> {
+  if (plan === undefined) return {};
+  const { draft, commits, file: saved } = isObject(plan) ? plan : {};
+  if (typeof commits !== "boolean" || (saved !== undefined && typeof saved !== "string"))
+    throw new Error(`${file}: a session's plan is not one`);
+  return { plan: { draft: planDraftOf(draft), commits, ...(saved !== undefined && { file: saved }) } };
 }
 
 /** The pictures a session's brief comes with; none for most, and in files from before a brief could. */

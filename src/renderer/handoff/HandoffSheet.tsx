@@ -144,15 +144,17 @@ export function HandoffSheet(props: {
   onSaved: (said: News) => void;
   /** The model a session starts on without a pick, in words; null while unknown. */
   defaultModel: string | null;
+  /** What the next session starts with until you pick something else. */
+  begins: Next;
   start: (file: string, mode: PermissionMode | null, model: string | null) => Promise<{ id: string; message: string }>;
   onStarted: (id: string, message: string) => void;
   onClose: () => void;
 }) {
-  const { mac, pending, readOnly, retry, save, onSaved, defaultModel, start, onStarted, onClose } = props;
+  const { mac, pending, readOnly, retry, save, onSaved, defaultModel, begins, start, onStarted, onClose } = props;
   const [handoff, setHandoff] = useState<WrittenHandoff | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [next, setNext] = useState<Next>({ model: null, mode: null });
+  const [next, setNext] = useState(begins);
   // A second ⌘↵ or ⌘S while the first runs would start a second session or save twice.
   const [starting, setStarting] = useState(false);
   const [saving, setSaving] = useState(false);

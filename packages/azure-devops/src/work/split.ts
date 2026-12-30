@@ -134,6 +134,7 @@ export function splitRequest(cwd: string, item: WorkItemDetails, examples: reado
     // The text is other people's words, and the tasks are read by the team: it must not read a file for them.
     noTools: true,
     timeoutMs: TIMEOUT_MS,
+    kind: "tasks",
     what: "Claude's suggestion of tasks",
   };
 }
