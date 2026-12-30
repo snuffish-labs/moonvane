@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { type Browser, chromium } from "playwright-core";
+import { type Browser, type CDPSession, chromium, type Frame } from "playwright-core";
 import { build, preview } from "vite";
 import { afterAll, beforeAll, it } from "vitest";
 import { railData } from "../../src/renderer/example/rail-data.js";
@@ -49,6 +49,49 @@ async function noticing(): Promise<string> {
   return `${out.output[0].code};
     if (location.protocol === "example:" || window !== top)
       tour.notice({ mac: navigator.userAgent.includes("Mac"), keys: () => (${JSON.stringify(DEFAULT_KEYS)}), used: (id) => console.info("used " + id) });`;
+}
+
+/** What `work` gives, or null when that takes longer than `ms`. */
+const within = <T>(ms: number, work: Promise<T>): Promise<T | null> =>
+  Promise.race([work, new Promise<null>((done) => setTimeout(done, ms, null))]);
+
+/**
+ * What an example does that gives no answer, for the log of a run that nobody can look into (issue 2436). `debug` is a
+ * debugger that was on before: a script that never ends lets no new one in. It named the `scripts` as they loaded.
+ */
+async function whySilent(
+  example: Frame,
+  { debug, scripts }: { debug: CDPSession; scripts: Map<string, string> },
+  picture: string,
+  errors: string[],
+): Promise<string> {
+  // First, as nothing is drawn while the script is paused.
+  const drawn = await example
+    .page()
+    .screenshot({ path: picture, timeout: 5000 })
+    .then(
+      () => `Its picture is ${picture}.`,
+      (err: Error) => `It gave no picture: ${err.message.split("\n")[0]}`,
+    );
+  // The app has timers of its own, so where the script is next says little unless it is known to be stuck there.
+  const replies = await within(
+    2000,
+    example.evaluate(() => true),
+  );
+  type Paused = {
+    callFrames: { functionName: string; location: { scriptId: string; lineNumber: number; columnNumber?: number } }[];
+  };
+  const paused = new Promise<Paused>((done) => debug.once("Debugger.paused", done));
+  const found = await within(5000, Promise.all([paused, debug.send("Debugger.pause")]));
+  const stack = found?.[0].callFrames.map(
+    ({ functionName, location: { scriptId, lineNumber, columnNumber = 0 } }) =>
+      `  ${functionName || "(no name)"} ${scripts.get(scriptId) || "(no file)"}:${lineNumber + 1}:${columnNumber + 1}`,
+  );
+  const script = [
+    replies ? "Its page still replies." : "Its page is locked: it gave no reply in 2 s.",
+    ...(stack ? ["Its script was at:", ...stack] : ["Its script did nothing for 5 s."]),
+  ];
+  return [drawn, ...script, `Errors on the page: ${errors.join("; ") || "none"}`].join("\n");
 }
 
 /**
@@ -120,6 +163,12 @@ export function playsAll(group: FeatureGroup): void {
       { src: place.src },
     );
     await page.evaluate("loaded");
+    const example = page.frames().find((frame) => frame.parentFrame());
+    if (!example) throw new Error("The page has no example");
+    const debug = await page.context().newCDPSession(example);
+    const scripts = new Map<string, string>();
+    debug.on("Debugger.scriptParsed", ({ scriptId, url }) => scripts.set(scriptId, url.split("/").at(-1) ?? ""));
+    await debug.send("Debugger.enable");
     for (let step = 1; step <= steps; step++) {
       const show: Show = { type: "show", feature: id, step, pace: "skip", look, keys: DEFAULT_KEYS };
       await page.evaluate(
@@ -128,10 +177,18 @@ export function playsAll(group: FeatureGroup): void {
         { show, origin: place.origin },
       );
       const answers = () => page.evaluate<unknown[]>("answers");
-      await expect.poll(answers, { timeout: 25_000 }).toHaveLength(step);
+      const picture = resolve(shots, `${id}-${step}-failed-on-${on}.png`);
+      try {
+        await expect.poll(answers, { timeout: 25_000 }).toHaveLength(step);
+      } catch (cause) {
+        const why = await whySilent(example, { debug, scripts }, picture, errors).catch(
+          (err) => `It couldn't be looked into: ${err}`,
+        );
+        throw new Error(`${id} gave no answer to step ${step}.\n${why}`, { cause });
+      }
       const said = (await answers()).at(-1);
       const failed = (said as { type?: string }).type !== "there";
-      if (failed) await page.screenshot({ path: resolve(shots, `${id}-${step}-failed-on-${on}.png`) });
+      if (failed) await page.screenshot({ path: picture });
       expect(said).toEqual({ type: "there", feature: id, step });
     }
     // It never had the keyboard, as in the Tour. A picture counts as the user being in every frame, so it comes last.
