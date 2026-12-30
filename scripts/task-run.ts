@@ -397,6 +397,11 @@ async function comeBack(): Promise<Timed[]> {
       // With the launch folder's own session, ten.
       for (let n = 1; n <= 8; n++) await before.run.start(`Task number ${n}`, `Answered: Task number ${n}`);
       await before.run.start("A long one", "Turn 150 of the long one");
+      // Its row has its name and its turn has ended: the next launch finds it by the name, and quitting asks first
+      // while a session works.
+      await before.run.wait(
+        `[...document.querySelectorAll(".kd-sidebar .kd-session")].some((el) => /A long one.*Idle/.test(el.textContent))`,
+      );
     } catch (err) {
       await before.end("exit");
       throw err;
@@ -411,6 +416,8 @@ async function comeBack(): Promise<Timed[]> {
         ms,
       });
       const long = inSession("Turn 150 of the long one");
+      // Whichever session the launch shows, the long one is then not it.
+      await run.show("Task number 1", "Answered: Task number 1");
       // Read first: the sessions are still coming back, and this is the time to show one, not the rest of the launch.
       const show: Act[] = [{ read: 3000 }, { row: "A long one" }];
       await run.task("Show a session with 150 turns that came back", show, long);
