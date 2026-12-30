@@ -2080,7 +2080,8 @@ the log or the window. A repository is known by GitHub's number for it, so one t
 
 One read asks who the sign-in is and which of the tracked repositories it still reaches, then searches for the open
 pull requests you wrote, that ask you or a team of yours, or that you reviewed (`pulls.ts`). GitHub answers for every
-repository you reach, so the ones you don't track are dropped before the details are read. GitHub says itself who is
+repository you reach, so the ones you don't track are dropped before the details are read. The search finds a new pull
+request only after some minutes, so main names those MoonVane opened in the last half hour. GitHub says itself who is
 waited for: a request goes away once you review, and a review names its commit. So the group each pull request is in
 comes from GitHub, with no file of MoonVane's own.
 

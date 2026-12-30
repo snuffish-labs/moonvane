@@ -831,6 +831,16 @@ describe("Waiting for Reviewer on your own pull request (#2246)", () => {
   };
   const button = (own: HTMLElement, name: RegExp) => within(own).findByRole("button", { name });
 
+  it("isn't set by the second click of a double click, which began on Push", async () => {
+    const setWaiting = vi.fn(() => Promise.resolve());
+    const { own } = await shown(synced([pull({ id: 1800 })]), { setWaiting });
+    const set = await button(own, /^Set Waiting for Reviewer/);
+    fireEvent.click(set, { detail: 2 });
+    expect(setWaiting).not.toHaveBeenCalled();
+    fireEvent.click(set, { detail: 1 });
+    expect(setWaiting).toHaveBeenCalledTimes(1);
+  });
+
   it("is set by its key at once, stands there, and is taken off again", async () => {
     const setWaiting = vi.fn(() => Promise.resolve());
     const mine = pull({ id: 1801, tags: ["payments"] });

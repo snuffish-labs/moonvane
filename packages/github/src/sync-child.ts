@@ -9,8 +9,11 @@ import type { GitHubAccount, IssueRow } from "./protocol.js";
 import type { BuildsRead } from "./waits/builds.js";
 import type { DiscussionsRead } from "./waits/discussions.js";
 
-/** `tracked`: the repositories you ticked, their names by id. */
-export type SyncRequest = { token: string; tracked: Record<string, string> };
+/**
+ * `tracked`: the repositories you ticked, their names by id. `opened`: the pull requests MoonVane opened a moment ago, by
+ * their ids in GraphQL.
+ */
+export type SyncRequest = { token: string; tracked: Record<string, string>; opened: string[] };
 /** `tracked`: the ids of those it read, since you may have ticked more meanwhile, and lost some. */
 type Read = {
   account: GitHubAccount;
