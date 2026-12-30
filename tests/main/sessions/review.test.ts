@@ -151,6 +151,47 @@ describe("Reviews", { timeout: 20_000 }, () => {
     expect(await reviews.newer("1")).toBe(0);
   });
 
+  it("shows the folder as it was when Review began to read it, and counts an edit that lands meanwhile as newer", async () => {
+    const cwd = repo();
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "a.txt"), "read\n");
+    writeFileSync(join(cwd, "z.txt"), "z\n");
+    // git reads the files in order, so a filter on the last one can add a file that this read has already passed.
+    writeFileSync(join(cwd, ".git", "info", "attributes"), "z.txt filter=late\n");
+    git(cwd, "config", "filter.late.clean", "echo later > late.txt; cat");
+    const files = await reviews.diff("1", "session");
+    expect(existsSync(join(cwd, "late.txt"))).toBe(true);
+    expect(paths(files)).toEqual(["a.txt", "z.txt"]);
+    expect(await reviews.newer("1")).toBe(1);
+  });
+
+  it("shows an edit committed while Review reads the folder as added, not as removed", async () => {
+    const cwd = repo();
+    git(cwd, "checkout", "-q", "-b", "work");
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "z.txt"), "z\n");
+    // git reads z.txt last, and the commit lands before the tree is written.
+    writeFileSync(join(cwd, ".git", "info", "attributes"), "z.txt filter=late\n");
+    const commit = "git -c user.name=t -c user.email=t@t commit -q --allow-empty -m late";
+    const late = `echo late > late.txt; unset GIT_INDEX_FILE; git -c filter.late.clean=cat add late.txt; ${commit}`;
+    git(cwd, "config", "filter.late.clean", `if [ ! -e late.txt ]; then ${late}; fi; cat`);
+    expect(paths(await reviews.diff("1", "uncommitted"))).toEqual(["z.txt"]);
+    expect(git(cwd, "log", "-1", "--format=%s").trim()).toBe("late");
+  });
+
+  it("shows This turn from the turn that ran when Review began to read, though another starts meanwhile", async () => {
+    const cwd = repo();
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    await reviews.turnStarted("1");
+    writeFileSync(join(cwd, "a.txt"), "first\n");
+    const reading = reviews.diff("1", "turn");
+    await reviews.turnStarted("1");
+    expect(paths(await reading)).toEqual(["a.txt"]);
+  });
+
   it("counts the lines added and removed since you looked, or since the session started", async () => {
     const cwd = repo();
     writeFileSync(join(cwd, ".gitignore"), "dist/\n");

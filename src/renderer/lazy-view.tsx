@@ -1,4 +1,4 @@
-import { type ComponentType, lazy } from "react";
+import { type ComponentType, lazy, useState } from "react";
 
 /** The views whose code couldn't be read, each with how to ask for it once more. */
 const failed = new Set<() => void>();
@@ -9,8 +9,11 @@ export function forgetFailedLoads(): void {
   failed.clear();
 }
 
+/** A view whose code is read when it is first drawn, or before that with `read`. */
+export type LazyView<P extends object> = ComponentType<P> & { read: () => Promise<void> };
+
 /** A view whose code is read when it is first drawn. React's `lazy` alone keeps a failed read for good. */
-export function lazyView<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
+export function lazyView<P extends object>(load: () => Promise<ComponentType<P>>): LazyView<P> {
   const ask = () =>
     lazy(async () => {
       try {
@@ -23,9 +26,16 @@ export function lazyView<P extends object>(load: () => Promise<ComponentType<P>>
         throw err;
       }
     });
-  let View = ask();
+  let View: ComponentType<P> = ask();
   // biome-ignore lint/correctness/noComponentHookFactories: called once per view, as its module loads, like `lazy`
-  return function LazyView(props: P) {
-    return <View {...props} />;
+  function LazyView(props: P) {
+    // The same as long as it stands: code that is read meanwhile would else draw the view anew.
+    const [Own] = useState(() => View);
+    return <Own {...props} />;
+  }
+  /** Reads the code ahead, so the first draw has the view itself: React holds back what follows a `lazy` for 300 ms. */
+  const read = async () => {
+    View = await load();
   };
+  return Object.assign(LazyView, { read });
 }

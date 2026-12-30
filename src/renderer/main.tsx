@@ -3699,3 +3699,8 @@ async function draw(at: HTMLElement): Promise<void> {
 void draw(root);
 // The Tour marks what you have used, which the first paint needn't wait for.
 requestIdleCallback(() => void import("./tour/noticing.js"));
+// The views you go to by a key, so the first time is as quick as the next.
+for (const view of [HistoryView, PullsView, DevOpsView, SettingsPage, SessionReview]) {
+  // One that can't be read is asked for again when it is drawn, which then says why.
+  requestIdleCallback(() => void view.read().catch(() => undefined));
+}
