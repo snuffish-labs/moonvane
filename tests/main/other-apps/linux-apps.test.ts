@@ -168,6 +168,13 @@ it("names a part by its label, or by what stands in the empty field", async () =
   expect((await apps.look(at)).parts.map(({ name }) => name)).toEqual(["About", "Name"]);
 });
 
+it("shows you the window without a number that would push out one Claude goes by", async () => {
+  const { apps, at, part } = await setUp(inWindow({ seven: { role: "button", name: "7", can: ["click"] } }));
+  const seven = await part("7");
+  for (let i = 0; i < 25; i++) expect((await apps.read(at)).parts).toMatchObject([{ role: "button", name: "7" }]);
+  await expect(apps.click(at, seven)).resolves.toBeUndefined();
+});
+
 it("never tells what a password field holds, nor a GTK 4 field that can be one", async () => {
   const gtk: [string, string][] = [["toolkit", "GTK"]];
   const { apps, at, part, done } = await setUp(
@@ -180,6 +187,7 @@ it("never tells what a password field holds, nor a GTK 4 field that can be one",
   );
   const { parts } = await apps.look(at);
   expect(JSON.stringify(parts)).not.toContain("hunter2");
+  expect(parts[0]).toHaveProperty("untold", true);
   expect(parts[1]).toHaveProperty("untold", true);
   expect(parts[2]).toHaveProperty("untold", true);
   expect(parts[3]).toHaveProperty("value", "one\ntwo");

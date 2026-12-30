@@ -656,6 +656,10 @@ Lists that share a view with what is picked in them, in percent of that view, wh
 - **Foot.** A 14px [status ring](#the-status-ring), the server's name in weight 600 and how it does in `--text-sm` `--fg-2`, and a quiet Servers at the right. While Claude does something on the page, the ring works and the words are "Claude" in weight 600 and what it does. Errors in the page's console stand before Servers, a `✗` in `--error` and their number in mono `--text-xs` `--fg-2`.
 - **Servers.** One [tile](#surfaces), a row for each with a `--rule` `--line` hairline between them: the ring, the name in weight 600 over how it does (`--error` when it ended) and its command in mono `--text-xs`, the buttons at the right. What it wrote stands under them, mono `--text-xs` on `--surface-sunken`, scrolled to its newest line.
 
+### Another app in words
+
+- What another app's window holds, where the system gives no picture of it (board `CU-read`, `src/renderer/app-pane/AppWords.tsx`, `app-pane.css`), on `--surface-sunken` in the page's edge, inset `--space-4`, all `--text-sm`. Two columns `--space-12` apart, `--space-4` between rows: what kind of part in `--fg-3`, then the parts in `--fg`, the window's title in weight 600. What a field holds is mono. A button is drawn as one, `--control-md` with a `--rule` `--line-control` edge on `--surface-raised`, but takes no click. The part Claude uses has the picture's ring, `--focus-width` `--primary`. A disabled part is `--fg-3`.
+
 ### Terminal
 
 - A session's own shells under its conversation and stage (boards `TE-*`, `src/renderer/terminal/TerminalPane.tsx`, `terminal.css`), on `--surface` over a `--rule` `--line` hairline that carries the [Divider](#divider), inset `--space-2` above, `--space-4` at the sides and `--space-3` below, `--space-2` between its parts. 270px tall until you drag it, at least 130px, and the conversation keeps 240px.

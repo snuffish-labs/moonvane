@@ -7,9 +7,10 @@ import type { SessionInfo } from "../../../main/sessions/sessions.js";
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
 import type { OtherAppShown } from "../../../shared/other-app.js";
 import type { FilesSince } from "../../../shared/rewind-files.js";
+import { isMac } from "../../keys.js";
 import { shop } from "../app-data.js";
 import type { BridgeData } from "../bridge.js";
-import { calculator } from "../calculator-data.js";
+import { calculatorInWords, calculator as onMac } from "../calculator-data.js";
 import {
   cartChecklist,
   cartHello,
@@ -106,6 +107,7 @@ const push: Card = {
   rule: "pushes of a session's own branch to github.com/acme/shop-web",
 };
 
+const calculator = isMac() ? onMac : calculatorInWords;
 const openCalculator: Card = {
   ...{ id: "calculator", kind: "approval", tool: "mcp__moonvane-other-apps__open_other_app" },
   ...{ detail: calculator.app.id, app: calculator.app },
@@ -385,7 +387,7 @@ export const starts: Record<string, () => Start> = {
           return () => undefined;
         };
         bridge.otherApp.stop = async () => {
-          show({ ...calculator, act: null, at: null, using: false });
+          show({ ...calculator, act: null, at: null, on: null, using: false });
           session.ends("stopped");
         };
       },
