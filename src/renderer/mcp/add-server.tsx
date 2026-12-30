@@ -27,11 +27,13 @@ function mayHaveKeys(config: PastedServer["config"]): boolean {
   return Object.keys(config.headers ?? {}).length > 0 || search !== "" || username !== "";
 }
 
+const isHere = (url: string) => /^(localhost|127(\.\d+){3}|\[::1\])$/.test(new URL(url).hostname);
+
 /** What adding the server means, said before it is added. */
 export function meaning({ config }: PastedServer, scope: ServerScope): string {
   const shares = mayHaveKeys(config) && scope === "project" ? " Everyone who has the project gets the keys in it." : "";
   if (config.type !== "stdio")
-    return `on the web, at ${new URL(config.url).host}. It gets what Claude sends it.${shares}`;
+    return `${isHere(config.url) ? "on this computer" : "on the web"}, at ${new URL(config.url).host}. It gets what Claude sends it.${shares}`;
   return `runs ${[config.command, ...config.args].join(" ")} on this computer, as you.${shares}`;
 }
 
@@ -67,13 +69,14 @@ export function Where(props: {
 /** The field's text and what it names, where that holds, and adding it in `folder`. */
 export function useAddServer(folder: string | null, onAdd: AddsServer) {
   const [text, setText] = useState("");
-  const [picked, setPicked] = useState<ServerScope | null>(null);
+  /** Your pick holds only for the server it was made for, so the next one can't end up in a shared file by itself. */
+  const [picked, setPicked] = useState<{ name: string; scope: ServerScope } | null>(null);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const now = read(text);
   const server = "server" in now ? now.server : null;
   // The line from a server's page can say where it holds; your own pick wins.
-  const scope = folder === null ? "user" : (picked ?? server?.scope ?? "user");
+  const scope = folder === null ? "user" : (picked?.name === server?.name && picked?.scope) || server?.scope || "user";
   const add = () => {
     if (!server || busy) return;
     setBusy(true);
@@ -91,7 +94,12 @@ export function useAddServer(folder: string | null, onAdd: AddsServer) {
   const write = (to: string) => {
     setText(to);
     setRefused(null);
+    if (!to.trim()) setPicked(null);
+  };
+  const pick = (to: ServerScope) => {
+    if (server) setPicked({ name: server.name, scope: to });
+    setRefused(null);
   };
   const error = refused ?? ("error" in now ? now.error : null);
-  return { text, write, server, scope, pick: setPicked, error, busy, add };
+  return { text, write, server, scope, pick, error, busy, add };
 }

@@ -22,9 +22,9 @@ export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 /** What Claude does until it writes: a review session only reads, the others also edit and run commands. */
-function doingNow(turn: Turn, reads: "branch" | "code"): string {
-  const results = toolResults(turn.rest);
-  const calls = turn.rest.flatMap((m) => m.parts.filter((p) => p.type === "tool-call"));
+function doingNow(rest: readonly UIMessage[], reads: "branch" | "code"): string {
+  const results = toolResults(rest);
+  const calls = rest.flatMap((m) => m.parts.filter((p) => p.type === "tool-call"));
   const call = calls.findLast((c) => toolStatus(c, results, true) === "running");
   const { file_path, pattern } = call ? toolInput(call) : {};
   if (call?.name === "Read" && text(file_path)) return `Claude is reading ${nameOf(text(file_path))}.`;
@@ -73,6 +73,8 @@ function Question({ message, here }: { message: UIMessage; here: boolean }) {
 export type AskedTurnProps = {
   turn: Turn;
   live: boolean;
+  /** All that was said in the running turn, when `turn` is only the end of it: a command from before it can still run. */
+  during?: readonly UIMessage[] | undefined;
   changed: ReadonlySet<string> | null;
   /** Shows the comments Claude suggested in the turn, where a pull request's review can take them. */
   Suggested?: ComponentType<{ rest: readonly UIMessage[]; changed: ReadonlySet<string> | null }> | undefined;
@@ -85,6 +87,7 @@ export type AskedTurnProps = {
 /** One turn: the question, then what Claude wrote, what it is doing, or why it ended early. */
 export const AskedTurn = memo(function AskedTurn(props: AskedTurnProps) {
   const { turn, live, changed, Suggested, here = false, reads = "branch" } = props;
+  const { during = turn.rest } = props;
   const { shown } = turnParts(turn.rest, turn.info?.error);
   const last = turn.rest.at(-1)?.parts.at(-1);
   return (
@@ -98,7 +101,7 @@ export const AskedTurn = memo(function AskedTurn(props: AskedTurnProps) {
         return <SessionNote key={s.key} message={s.message} />;
       })}
       {Suggested && <Suggested rest={turn.rest} changed={changed} />}
-      {live && last?.type !== "text" && <p className="kd-ask-note">{doingNow(turn, reads)}</p>}
+      {live && last?.type !== "text" && <p className="kd-ask-note">{doingNow(during, reads)}</p>}
       {turn.info?.end === "stopped" && <p className="kd-ask-note">{stoppedWords(turn.info)}.</p>}
       {turn.info?.error !== undefined && (
         <p className="kd-ask-error" role="alert">
@@ -116,10 +119,13 @@ function sameAsked(prev: AskedTurnProps, next: AskedTurnProps): boolean {
     prev.changed === next.changed &&
     prev.turn.user === next.turn.user &&
     prev.turn.info === next.turn.info &&
-    prev.turn.rest.length === next.turn.rest.length &&
-    prev.turn.rest.every((m, i) => m === next.turn.rest[i])
+    sameMessages(prev.turn.rest, next.turn.rest) &&
+    sameMessages(prev.during ?? [], next.during ?? [])
   );
 }
+
+const sameMessages = (a: readonly UIMessage[], b: readonly UIMessage[]) =>
+  a.length === b.length && a.every((m, i) => m === b[i]);
 
 /** A question that waits for the turn Claude is in, unless you send it now; `held`, one from before MoonVane closed. */
 export function QueuedQuestion(props: {

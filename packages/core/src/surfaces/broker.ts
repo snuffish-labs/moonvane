@@ -182,6 +182,8 @@ export class SurfaceBroker {
   private macros: MacroSet = NO_MACROS;
   /** Whether a surface may hold a `sandbox`: the setting for drawings with code is on (decision 0095). */
   codeAllowed = false;
+  /** The surfaces that Claude was told are kept while drawings with code are off. */
+  private toldKept = new Set<string>();
 
   constructor(
     private events: SurfaceBrokerEvents,
@@ -544,6 +546,17 @@ export class SurfaceBroker {
     this.events.onChunk(
       surfaceStateDeltaChunk([{ op: "add", path: `/surfaces/${surfaceKey}${path}`, value }], this.now()),
     );
+  }
+
+  /**
+   * Whether closing `id` would lose a drawing with code that the user has stopped by turning them off, true only the
+   * first time: Claude closes one to put a new version in its place, which is refused then.
+   */
+  losesStopped(id: string): boolean {
+    const entry = this.live.get(id);
+    if (!entry || this.codeAllowed || this.toldKept.has(id) || codeIn(entry.surface).length === 0) return false;
+    this.toldKept.add(id);
+    return true;
   }
 
   /** Closes an open surface explicitly (`surface_close` tool or user dismiss). */

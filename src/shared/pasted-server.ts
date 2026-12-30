@@ -1,4 +1,5 @@
-// What you paste to add an MCP server (plan LD12): its address, its command or the `claude mcp add` line from its page.
+// What you paste to add an MCP server (plan LD12): its address, its command, or the `claude mcp add` line or JSON block
+// from its page.
 // The window reads it to say what it would add, and main reads the same text again before it adds anything.
 
 /** Where a server holds: in every folder, for you in one folder, or in that folder's .mcp.json for everyone. */
@@ -134,8 +135,65 @@ function configOf(
   return { type, url: target, ...(Object.keys(headers).length > 0 && { headers }) };
 }
 
+const isObject = (read: unknown): read is Record<string, unknown> =>
+  typeof read === "object" && read !== null && !Array.isArray(read);
+
+const isText = (read: unknown): read is string => typeof read === "string";
+
+/** A block's `env` or `headers`. */
+function textsOf(read: unknown, what: string): Record<string, string> {
+  if (read === undefined) return {};
+  if (isObject(read) && Object.values(read).every(isText)) return read as Record<string, string>;
+  throw new Error(`The ${what} in that block has something that isn't text.`);
+}
+
+/** The names a page gives each kind of server. */
+const TYPES: Record<string, "http" | "sse"> = { http: "http", "streamable-http": "http", sse: "sse" };
+
+/** Reads one server of a block. What MoonVane doesn't know could run something, so it says so and adds nothing. */
+function fromConfig(read: Record<string, unknown>): ServerConfig {
+  const { type, command, args = [], env, url, headers, ...others } = read;
+  const [other] = Object.keys(others);
+  if (other) throw new Error(`MoonVane can't add one with "${other}". Take it out, or add it in a terminal.`);
+  if (isText(command) && command !== "" && url === undefined && (type === undefined || type === "stdio")) {
+    if (!Array.isArray(args) || !args.every(isText)) throw new Error("The args in that block aren't a list of texts.");
+    const its = textsOf(env, "env");
+    return { type: "stdio", command, args, ...(Object.keys(its).length > 0 && { env: its }) };
+  }
+  if (!isText(url) || !isAddress(url) || command !== undefined) {
+    throw new Error("That block names no server. It needs a command or an address.");
+  }
+  if (type !== undefined && !TYPES[String(type)]) throw new Error(`MoonVane can't add one of type ${String(type)}.`);
+  return configOf(url, [], {}, textsOf(headers, "headers"), TYPES[String(type)]);
+}
+
+/** Reads the JSON block of a server's page: `{"mcpServers": {"name": {…}}}`, or only a part of it. */
+function fromBlock(text: string): PastedServer {
+  let read: unknown;
+  try {
+    // A page can show only the server's own lines, without the { } around them.
+    read = JSON.parse(text.startsWith("{") ? text : `{${text.replace(/,$/, "")}}`);
+  } catch {
+    throw new Error("That JSON can't be read. Paste the whole block, from its first { to its last }.");
+  }
+  const all = isObject(read) ? (read.mcpServers ?? read.servers ?? read) : null;
+  if (!isObject(all)) throw new Error("That block names no server.");
+  if (isText(all.command) || isText(all.url)) {
+    const config = fromConfig(all);
+    return {
+      name: config.type === "stdio" ? nameOfCommand(config.command, config.args) : nameOfAddress(config.url),
+      config,
+    };
+  }
+  const [first, ...others] = Object.entries(all);
+  if (!first || !isObject(first[1])) throw new Error("That block names no server.");
+  if (others.length > 0) throw new Error(`That block has ${others.length + 1} servers. Paste one at a time.`);
+  return { name: asName(first[0]), config: fromConfig(first[1]) };
+}
+
 /** The server that `text` names; null for no text. Throws with what is wrong with it. */
 export function pastedServer(text: string): PastedServer | null {
+  if (/^(\{|"[^"]*"\s*:)/.test(text.trim())) return fromBlock(text.trim());
   const words = wordsOf(text.trim().replace(/^[$>]\s+/, ""));
   const [first, ...rest] = words;
   if (first === undefined) return null;

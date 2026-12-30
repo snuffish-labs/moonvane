@@ -9,6 +9,9 @@ const root = resolve(import.meta.dirname, "..", "..");
 const { home, env, profileDir } = smokeHome();
 let app: ElectronApplication;
 
+/** Enough of them to take more than 50 ms a frame. A Mac's graphics card draws 80 in 22 ms. */
+const LAYERS = isMac ? 320 : 80;
+
 /** Has a machine without a graphics card draw as one with it does, so that a canvas may stand in the graphics process. */
 const AS_WITH_A_CARD = ["gl=angle", "angle=swiftshader"]
   .map((use) => `--use-${use}`)
@@ -45,7 +48,7 @@ setInterval(() => {
 }, 200)</script>`;
   const blur = `<style>i { position: absolute; inset: 0; backdrop-filter: blur(30px); animation: a 1s infinite alternate }
 @keyframes a { to { transform: translateX(9px) } }</style><p style="height:600px">Blur</p>
-<script>for (let i = 0; i < 80; i++) document.body.append(document.createElement("i"))</script>`;
+<script>for (let i = 0; i < ${LAYERS}; i++) document.body.append(document.createElement("i"))</script>`;
   const moves = `<style>p { animation: a 1s infinite alternate } @keyframes a { to { transform: translateX(9px) } }</style><p>Moves</p>`;
   const surfaces = Object.entries({ Canvases: canvases, Blur: blur, Moves: moves }).map(
     ([label, html]) => `sandbox label="${label}" """\n${html}\n"""`,

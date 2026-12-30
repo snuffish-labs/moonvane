@@ -70,6 +70,30 @@ describe("pastedServer", () => {
     expect(pastedServer("/my\\ tools/notes-mcp x")?.config).toMatchObject({ command: "/my tools/notes-mcp" });
   });
 
+  it("reads the JSON block of a server's page, whole or in part", () => {
+    const db = { command: "npx", args: ["-y", "db-mcp"], env: { KEY: "1" } };
+    const added = { name: "my-db", config: { type: "stdio", ...db } };
+    const one = JSON.stringify({ "my db": db }, null, 2);
+    expect(pastedServer(`{"mcpServers": ${one}}`)).toEqual(added);
+    expect(pastedServer(one)).toEqual(added);
+    expect(pastedServer(`${one.slice(1, -1)},`)).toEqual(added);
+    expect(pastedServer(JSON.stringify(db))).toEqual({ ...added, name: "db" });
+    expect(
+      pastedServer('{"servers":{"docs":{"type":"streamable-http","url":"https://a.dev/mcp","headers":{"A":"b"}}}}'),
+    ).toEqual({ name: "docs", config: { type: "http", url: "https://a.dev/mcp", headers: { A: "b" } } });
+    const wrong = {
+      '{"mcpServers": {"a"': "can't be read",
+      '{"mcpServers":{}}': "names no server",
+      '{"a":{"args":[]}}': "names no server",
+      '{"a":{"command":"a"},"b":{"command":"b"}}': "has 2 servers",
+      '{"a":{"command":"a","args":[1]}}': "aren't a list of texts",
+      '{"a":{"command":"a","env":{"B":1}}}': "env in that block",
+      '{"a":{"url":"https://a.dev","type":"ws"}}': "of type ws",
+      '{"a":{"url":"https://a.dev","headersHelper":"./run"}}': 'with "headersHelper"',
+    };
+    for (const [block, why] of Object.entries(wrong)) expect(() => pastedServer(block), block).toThrow(why);
+  });
+
   it("is nothing for no text, and says what is wrong with what it can't take", () => {
     expect(pastedServer("  ")).toBeNull();
     const wrong = {

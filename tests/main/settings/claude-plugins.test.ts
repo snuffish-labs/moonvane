@@ -37,6 +37,7 @@ beforeEach(() => {
       installPath: join(home, "ts"),
       projectPath: join(home, "shop"),
     },
+    { id: "(suppressed)", scope: "user", enabled: false },
     { id: "old@official", scope: "local", enabled: true, projectPath: join(home, "gone") },
   ];
   const available = [
@@ -103,11 +104,23 @@ describe("ClaudePlugins", () => {
     await expect(plugins.remove({ ...ts, folder: "/etc" })).rejects.toThrow("no longer there");
   });
 
-  it("adds a marketplace by its repository or address, and nothing else", async () => {
+  it("adds a marketplace by its repository, address or folder, and nothing else", async () => {
     await plugins.addMarketplace("acme/plugins");
     await plugins.addMarketplace("https://git.acme.dev/plugins.git");
-    expect(changes().map(([args]) => args.at(-1))).toEqual(["acme/plugins", "https://git.acme.dev/plugins.git"]);
-    for (const source of ["--scope", "/etc", "../up", "two words", "a/b/c", 4])
+    await plugins.addMarketplace("/work/my plugins");
+    expect(changes().map(([args]) => args.at(-1))).toEqual([
+      "acme/plugins",
+      "https://git.acme.dev/plugins.git",
+      "/work/my plugins",
+    ]);
+    for (const source of ["--scope", "/", "../up", "two words", "a/b/c", 4])
       await expect(plugins.addMarketplace(source), String(source)).rejects.toThrow("A marketplace is");
+  });
+
+  it("says in one line that a marketplace isn't there, and gives any other reason as it is", async () => {
+    run.mockRejectedValueOnce(new Error("SSH authentication failed. Add a key.\nremote: Repository not found.\nfatal"));
+    await expect(plugins.addMarketplace("acme/none")).rejects.toThrow(/^There is no repository at acme\/none, or git/);
+    run.mockRejectedValueOnce(new Error("Path does not exist: /none"));
+    await expect(plugins.addMarketplace("/none")).rejects.toThrow("Path does not exist: /none");
   });
 });

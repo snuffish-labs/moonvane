@@ -389,7 +389,7 @@ sending to the page, which listens with `on`.
 | `plugins:add` | ask | `settings.plugins.add(id)` | Has Claude Code install one a marketplace offers, in every folder. |
 | `plugins:turn` | ask | `settings.plugins.turn(plugin, on)` | Turns one on or off where it is. |
 | `plugins:remove` | ask | `settings.plugins.remove(plugin)` | Uninstalls one where it is, and keeps what it saved. |
-| `plugins:add-marketplace` | ask | `settings.plugins.addMarketplace(source)` | Adds a marketplace by its `owner/repo` or address. |
+| `plugins:add-marketplace` | ask | `settings.plugins.addMarketplace(source)` | Adds a marketplace by its `owner/repo`, address or folder. |
 | `claude:account` | ask | `settings.claude.account()` | Who the active Claude subscription token signs in as, asked of Claude Code. |
 | `claude:set-token` | ask | `settings.claude.setToken(token)` | Checks a pasted `claude setup-token` live with Claude Code, then encrypts and keeps it in `claude-token.json`. |
 | `claude:clear-token` | ask | `settings.claude.clearToken()` | Removes `claude-token.json`, falling back to `~/.claude/settings.api-key.json` when present. |

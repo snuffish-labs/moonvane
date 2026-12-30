@@ -29,6 +29,7 @@ import type { Editors, SessionDiff } from "../../shared/ipc.js";
 import type { FilesSince } from "../../shared/rewind-files.js";
 import { sessionEditorLink } from "../settings/editor.js";
 import { checkoutOf } from "./repository.js";
+import type { ReviewStarts } from "./review-points.js";
 import { hasWork, type SessionInfo } from "./sessions.js";
 import { type Kept, TurnFiles } from "./turn-files.js";
 
@@ -115,14 +116,38 @@ async function pointOf(
   return { turn, looked: counted, review, session: undefined }[scope] ?? start;
 }
 
+/** Where a session's points are kept from one launch to the next, by its id in this one. */
+type Launches = { of: (id: string) => ReviewStarts | undefined; keep: (id: string, starts: ReviewStarts) => void };
+
+/** Whether git still has the point: it clears out what no branch leads to after some weeks. */
+async function hasPoint(cwd: string, { tree, head }: Point): Promise<boolean> {
+  const has = (what: string) =>
+    git(cwd, ["cat-file", "-e", what]).then(
+      () => true,
+      () => false,
+    );
+  return (await has(tree)) && (head === undefined || (await has(head)));
+}
+
+/** The point, or undefined for none and for a folder that couldn't be kept. */
+const settled = async (kept: Promise<Kept> | Point | undefined): Promise<Point | undefined> => {
+  const point = await kept;
+  return point && !("error" in point) ? point : undefined;
+};
+
 export class Reviews {
-  constructor(private whoEdited: WhoEdited = async () => null) {}
+  constructor(
+    private whoEdited: WhoEdited = async () => null,
+    private launches: Launches = { of: () => undefined, keep: () => undefined },
+  ) {}
 
   private sessions = new Map<
     string,
     {
       cwd: string;
       start: Promise<Kept>;
+      /** Whether its start is there, and with it the points the last launch kept. */
+      isKept: boolean;
       turn?: Promise<Kept>;
       /** Where the last turn before it that changed anything started: a question to Claude is a turn that doesn't. */
       changedTurn?: Point;
@@ -144,14 +169,55 @@ export class Reviews {
   >();
 
   /**
-   * Keeps the folder as it is when a session first appears; a restart under the same id keeps the first one. Resolves
-   * once it is kept, and never rejects.
+   * Keeps the folder as it is when a session first appears; a restart under the same id keeps the first one, and so
+   * does one that was open at the last launch. Resolves once it is kept, and never rejects.
    */
   async track(id: string, cwd: string): Promise<void> {
     if (this.sessions.has(id)) return;
-    const start = keptNow(cwd);
-    this.sessions.set(id, { cwd, start, reads: 0, turns: new TurnFiles() });
+    const before = this.launches.of(id);
+    const start = before ? this.fromBefore(id, cwd, before) : keptNow(cwd);
+    const session = { cwd, start, isKept: false, reads: 0, turns: new TurnFiles() };
+    this.sessions.set(id, session);
     await start;
+    session.isKept = true;
+    await this.keepPoints(id);
+  }
+
+  /** The start that the last launch kept, with the session's later points set. The folder as it is once git lost it. */
+  private async fromBefore(id: string, cwd: string, before: ReviewStarts): Promise<Kept> {
+    const still = async (point: Point | undefined) => (point && (await hasPoint(cwd, point)) ? point : undefined);
+    const start = await still(before.start);
+    if (!start) return keptNow(cwd);
+    const later = [before.turn, before.changedTurn, before.review, before.looked, before.counted].map(still);
+    const [turn, changedTurn, review, looked, counted] = await Promise.all(later);
+    const session = this.sessions.get(id);
+    if (!session) return start;
+    // What came in the meantime is newer.
+    if (turn) session.turn ??= Promise.resolve(turn);
+    if (changedTurn) session.changedTurn ??= changedTurn;
+    if (review) session.review ??= review;
+    if (looked) session.looked ??= looked;
+    if (counted) session.counted ??= counted;
+    return start;
+  }
+
+  /** Has the next launch know where session `id`'s scopes start. */
+  private async keepPoints(id: string): Promise<void> {
+    const session = this.sessions.get(id);
+    if (!session) return;
+    const start = await settled(session.start);
+    if (!start) return;
+    const [turn, looked, counted] = await Promise.all([session.turn, session.looked, session.counted].map(settled));
+    const { changedTurn, review } = session;
+    if (this.sessions.get(id) !== session) return;
+    this.launches.keep(id, {
+      start,
+      ...(turn && { turn }),
+      ...(changedTurn && { changedTurn }),
+      ...(review && { review }),
+      ...(looked && { looked }),
+      ...(counted && { counted }),
+    });
   }
 
   /** Drops snapshots for sessions no longer in `activeIds` (archived or removed) so they do not accumulate in memory. */
@@ -168,8 +234,9 @@ export class Reviews {
     const last = session.turn;
     session.turn = keptNow(session.cwd);
     const [was, now] = await Promise.all([last, session.turn]);
-    if (!was || "error" in was || "error" in now) return;
-    if (await isChanged(session.cwd, was, now)) session.changedTurn = was;
+    if (was && !("error" in was) && !("error" in now) && (await isChanged(session.cwd, was, now)))
+      session.changedTurn = was;
+    await this.keepPoints(id);
   }
 
   /** What session `id` says of itself: the folder is kept as Claude begins on a message, and as it is done. */
@@ -224,6 +291,7 @@ export class Reviews {
     session.review = point;
     session.looked = point;
     session.counted = point;
+    await this.keepPoints(id);
   }
 
   /** Keeps the folder as it is when the user stops looking at a session, for what changed since. Never rejects. */
@@ -232,6 +300,7 @@ export class Reviews {
     if (!session) throw new Error(`No session ${id} to review`);
     session.looked = keptNow(session.cwd);
     await session.looked;
+    await this.keepPoints(id);
   }
 
   /**
@@ -242,6 +311,7 @@ export class Reviews {
   async sinceLooked(id: string): Promise<{ added: number; removed: number }> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
+    await session.start;
     const { counted } = session;
     const from = session.looked ?? session.start;
     const point = await from;
@@ -252,7 +322,10 @@ export class Reviews {
     const count = { added: read.reduce((n, f) => n + f.added, 0), removed: read.reduce((n, f) => n + f.removed, 0) };
     // Since I looked stays on what was counted while you read it, though looking away moves the mark.
     // A review sent while this counted has settled it.
-    if (count.added + count.removed > 0 && session.counted === counted) session.counted = from;
+    if (count.added + count.removed > 0 && session.counted === counted && counted !== from) {
+      session.counted = from;
+      await this.keepPoints(id);
+    }
     return count;
   }
 
@@ -297,6 +370,8 @@ export class Reviews {
     if (!session) throw new Error(`No session ${id} to review`);
     session.reads += 1;
     const { reads } = session;
+    // With its start come the later points the last launch kept.
+    if (!session.isKept) await session.start;
     // Before the folder is read: a turn that starts meanwhile would start after it, and show its edits backwards.
     const { changedTurn, review } = session;
     const [start, turn, counted] = await Promise.all([session.start, session.turn, session.counted]);

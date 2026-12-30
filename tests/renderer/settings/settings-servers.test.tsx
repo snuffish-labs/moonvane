@@ -55,12 +55,13 @@ describe("the MCP servers in Settings", () => {
     expect(screen.getByText(/Everyone who has the project gets the keys in it/)).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Every folder" }));
     expect(screen.queryByText(/gets the keys/)).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Shared, in .mcp.json" }));
     for (const line of ["https://x.dev/mcp?apiKey=1", "https://me:1@x.dev/mcp", "npx db-mcp --api-key 1"]) {
       paste(line);
+      fireEvent.click(screen.getByRole("radio", { name: "Shared, in .mcp.json" }));
       expect(screen.getByText(/gets the keys/), line).toBeTruthy();
     }
     paste("https://x.dev/mcp");
+    fireEvent.click(screen.getByRole("radio", { name: "Shared, in .mcp.json" }));
     expect(screen.queryByText(/gets the keys/)).toBeNull();
   });
 
@@ -73,6 +74,30 @@ describe("the MCP servers in Settings", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Add a/ }));
     expect((await screen.findByRole("alert")).textContent).toContain("already exists");
     expect(field.value).toBe("npx a");
+    fireEvent.click(screen.getByRole("radio", { name: "Only shop-web" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("forgets the place you picked with the server you picked it for", async () => {
+    const { paste } = await showServers();
+    const isPicked = (name: string) => screen.getByRole("radio", { name }).getAttribute("aria-checked") === "true";
+    const share = () => fireEvent.click(screen.getByRole("radio", { name: "Shared, in .mcp.json" }));
+    paste("npx a");
+    share();
+    paste("npx b");
+    expect(isPicked("Every folder")).toBe(true);
+    share();
+    paste("");
+    paste("claude mcp add -s local b npx b");
+    expect(isPicked("Only shop-web")).toBe(true);
+  });
+
+  it("says that a server on this computer is here, and not on the web", async () => {
+    const { paste } = await showServers();
+    paste("http://127.0.0.1:3000/mcp");
+    expect(screen.getByText(/on this computer, at 127\.0\.0\.1:3000/)).toBeTruthy();
+    paste("https://localhost.example.com/mcp");
+    expect(screen.getByText(/on the web/)).toBeTruthy();
   });
 
   it("removes one, or says on its row why not", async () => {
@@ -155,6 +180,14 @@ describe("the plugins in Settings", () => {
     await waitFor(() => expect(field.value).toBe(""));
     expect(bridge.addMarketplace).toHaveBeenCalledWith("acme/plugins");
     expect(bridge.find).not.toHaveBeenCalled();
+  });
+
+  it("offers to turn off one that comes with Claude Code, but not to remove it", async () => {
+    const own = { id: "telemetry@builtin", scope: "user", folder: null, on: true, has: [] };
+    await showPlugins({ plugins: [own], marketplaces: ["acme"], available: 0 });
+    expect(row("telemetry").textContent).toContain("comes with Claude Code");
+    expect(within(row("telemetry")).getByRole("switch")).toBeTruthy();
+    expect(within(row("telemetry")).queryByRole("button")).toBeNull();
   });
 
   it("leaves what your organization set to them", async () => {

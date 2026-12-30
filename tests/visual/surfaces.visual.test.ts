@@ -502,6 +502,58 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
     30_000,
   );
 
+  it("keeps the stage's content as wide with a scrollbar as without, so that a drawing can't jump between two", async () => {
+    // A browser of its own: Playwright hides the scrollbars in the others, and this unpins what other tests need.
+    const withBars = await chromium.launch({
+      ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+      ignoreDefaultArgs: ["--hide-scrollbars"],
+    });
+    const fresh = await withBars.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    await fresh.goto(page.url());
+    const session = fresh.locator('[data-theme="mocha"] .kd-session-view');
+    const at = (height: string, scroller: string, content: string) =>
+      session.evaluate(
+        async (el: HTMLElement, [h, scroller, content]) => {
+          Object.assign(el.style, {
+            position: "fixed",
+            inset: "0 auto auto 0",
+            zIndex: "1",
+            width: "1000px",
+            height: h ?? "",
+          });
+          // The view places its sides once it has seen its new size.
+          for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+          const pane = el.querySelector(scroller ?? "");
+          const box = pane?.getBoundingClientRect();
+          const inside = pane?.querySelector(content ?? "")?.getBoundingClientRect();
+          if (!pane || !box || !inside) throw new Error("There is no stage");
+          const room = [inside.left - box.left, box.right - inside.right].map(Math.round);
+          return {
+            scrolls: pane.scrollHeight > pane.clientHeight,
+            width: pane.clientWidth,
+            room,
+          };
+        },
+        [height, scroller, content] as const,
+      );
+    const isSteady = async (scroller: string, content: string) => {
+      const low = await at("200px", scroller, content);
+      const high = await at("3000px", scroller, content);
+      expect([low.scrolls, high.scrolls], scroller).toEqual([true, false]);
+      expect(low.width, scroller).toBe(high.width);
+      return high.room;
+    };
+    // Over a dock the primary surface scrolls by itself, and without one the whole stage.
+    await isSteady(".kd-stage-primary", ".kd-surf");
+    await session
+      .getByRole("region", { name: "Pinned surface" })
+      .getByRole("button", { name: "Unpin" })
+      .dispatchEvent("click");
+    const [left, right] = await isSteady(".kd-session-stage-pane", ".kd-stage");
+    expect(left).toBe(right);
+    await withBars.close();
+  });
+
   it.each(["mocha", "latte"] as const)(
     "keeps the stage's last buttons off its foot, and its header's buttons named in %s",
     async (mode) => {

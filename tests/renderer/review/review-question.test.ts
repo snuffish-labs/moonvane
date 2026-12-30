@@ -14,7 +14,7 @@ describe("a question about lines", () => {
   it("says that it is only a question to a session that works on the code, which isn't among the words asked", () => {
     const text = questionText("Why?", { path: "a.ts", line: 1, removed: false }, ["a"], true);
     expect(text).toBe(
-      "About `a.ts`, line 1, which reads:\n\n```\na\n```\n\nThis is a question: answer it, and change nothing unless I ask you to.\n\nWhy?",
+      "About `a.ts`, line 1, which reads:\n\n```\na\n```\n\nIf this is a question, just answer it. Change something only if I ask for a change here.\n\nWhy?",
     );
     expect(questionOf(text).question).toBe("Why?");
   });

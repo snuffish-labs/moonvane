@@ -1089,6 +1089,11 @@ surface can name feeds, such as `git.status`, that the session host reads on a t
 turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)). For `azdo.prChecks` it asks main, which answers from
 the PR inbox. `process.task` shows the background tasks Claude Code reports to the session host.
 
+**Context meter.** Claude Code says how full a session's context is, and after its first answer how large the model's
+window is. Before that answer it can name a larger one, so `AgentStatus` keeps to the window from before a rewind, and
+after a restart to the one in `~/.moonvane/model-windows.json` (`packages/core/src/session/model-windows.ts`), which
+holds each model's as last said after an answer.
+
 **Checklist.** Claude keeps the session's checklist and says which choices it made for the user with two tools of
 MoonVane's own, `checklist` and `note_choice` (`packages/core/src/session/checklist.ts`,
 [decision 2160](decisions/2160-claude-keeps-the-checklist-with-moonvanes-tools.md)). The server is always loaded,
@@ -1468,8 +1473,10 @@ from main:
 
 A session's Review tab diffs the folder with git. A point in time is a git tree written from a copy of the index, so
 untracked files count and the user's own staging is untouched
-([decision 0009](decisions/0009-diff-snapshots.md)). `Reviews` keeps each session's first snapshot, which survives a
-restart, and a snapshot as each turn starts (the host posts `turn`):
+([decision 0009](decisions/0009-diff-snapshots.md)). `Reviews` keeps each session's first snapshot, and one as each
+turn starts (the host posts `turn`). Where each scope starts is in `review-points.json` (`ReviewPoints`) by the session's
+link, so it survives a restart of the session and of MoonVane. The trees are objects that no branch leads to, which git
+clears out after some weeks: a scope whose tree is gone starts from the folder as the launch found it.
 
 | Scope | Diffs from |
 | --- | --- |

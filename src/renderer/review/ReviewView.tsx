@@ -25,7 +25,7 @@ import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { cursorRow, isSelecting, letGo, useCursor } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
-import { type AskBoxProps, type AskKey, useAskLines } from "./ask-lines.js";
+import { type AskBoxProps, type AskKey, standsIn, useAskLines } from "./ask-lines.js";
 import { useSplit } from "./code-look.js";
 import { commentsByFile, type DraftComment, movedTo, reviewMessage, type Spot, type Verdict } from "./comments.js";
 import { Diffs, type Place, useDiffs } from "./Diffs.js";
@@ -160,7 +160,7 @@ type Latest = {
   drafts: DraftComment[];
   lines: ReviewProps["lines"];
   setDrafts: (next: DraftComment[]) => void;
-  asking: Pick<ReturnType<typeof useAskLines>, "asked" | "isAt" | "moveTo">;
+  asking: Pick<ReturnType<typeof useAskLines>, "asked" | "isAt" | "moveTo" | "rewrittenIn">;
 };
 
 /**
@@ -173,20 +173,23 @@ async function followLines(latest: { current: Latest }, files: readonly FileDiff
   const inBox: DraftComment | null = asked && { ...asked, text: "" };
   const kept = inBox ? [...drafts, inBox] : drafts;
   const moves = new Map<DraftComment, DraftComment>();
+  let isRewritten = false;
   await Promise.all(
     files.map(async ({ path, blob, binary }) => {
       const here = kept.filter((d) => d.path === path && !d.removed);
       if (!blob || binary || here.length === 0) return;
       // Unread, a draft keeps its number, and its lines still tell Claude where it belongs.
       const now = await lines(id, blob).catch(() => null);
-      if (now) for (const d of here) moves.set(d, movedTo(d, now));
+      if (!now) return;
+      for (const d of here) moves.set(d, movedTo(d, now));
+      if (inBox && here.includes(inBox)) isRewritten = standsIn(now, inBox, inBox.before?.join("\n") ?? "") === null;
     }),
   );
   return () => {
     const { drafts, setDrafts, asking } = latest.current;
     const moved = inBox && moves.get(inBox);
     // Unless the box has gone to other lines meanwhile.
-    if (moved && asking.isAt(inBox)) asking.moveTo(moved);
+    if (moved && asking.isAt(inBox)) isRewritten ? asking.rewrittenIn(files) : asking.moveTo(moved);
     const next = drafts.map((d) => moves.get(d) ?? d);
     if (next.some((d, i) => d !== drafts[i])) setDrafts(next);
   };

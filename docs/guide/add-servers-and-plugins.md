@@ -10,7 +10,8 @@ Open Settings (⌘,), then **Servers and plugins**.
 
 ## Add a server
 
-1. Paste what the server's page gives you: its address, its command, or its whole `claude mcp add` line.
+1. Paste what the server's page gives you: its address, its command, its whole `claude mcp add` line,
+   or its JSON block with one server in it.
 2. Read the line under the field. It says where the server is, or what it runs on this computer.
 3. Pick where it holds: **Every folder**, only the folder of your session, or **Shared, in .mcp.json**, which everyone who
    has the project gets. A key in a shared one goes to them too.
@@ -26,12 +27,13 @@ server**.
 1. Type what you want it to do, such as `review`.
 2. Press **Add** beside the one you want.
 
-The search covers the marketplaces you have. To add another, paste its address, or a repository such as `owner/repo`, in the
-same field.
+The search covers the marketplaces you have. To add another, paste its address, a repository such as `owner/repo`, or the
+path of a folder on this computer in the same field.
 
 ## Turn off or remove
 
 A plugin has a switch, which keeps it for later. **Remove** takes a plugin or a server away. A plugin from your
-organization has neither.
+organization has neither, and one that comes with Claude Code has only the switch.
 
-To turn a server off in one session only, press ⇧⌘M there and use its switch.
+To turn a server off without removing it, press ⇧⌘M in a session and use its switch. It is then off for the session's
+whole folder, also in the terminal.

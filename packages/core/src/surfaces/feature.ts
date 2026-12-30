@@ -144,6 +144,12 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
       if (broker.sharedWith(args.id, opts.askerFor?.(extractToolUseId(extra)))) {
         return textResult(`"${args.id}" is a surface you share, so only the agent that opened it can close it.`, true);
       }
+      if (broker.losesStopped(args.id)) {
+        return textResult(
+          `"${args.id}" is still open. The user has drawings with code off, and its drawing comes back when they turn them on, but not once it is closed. Close it again only if they asked you to.`,
+          true,
+        );
+      }
       const closed = broker.close(args.id, "cancelled", "Closed by agent");
       return closed ? textResult(`Closed surface "${args.id}".`) : textResult(`No open surface "${args.id}".`, true);
     },

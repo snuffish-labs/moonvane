@@ -1855,6 +1855,33 @@ describe("SessionHub control messages", () => {
     expect(reads(48_000, 1_000_000, { early: true, model: "claude-opus-5-6" })).toEqual([1_000_000, 5, 967_000]);
   });
 
+  it("starts after a restart with the window a session before it had with that model", () => {
+    const kept = new Map<string, { max: number; autoCompact: number | null }>([
+      ["claude-haiku-5-5", { max: 400_000, autoCompact: 367_000 }],
+    ]);
+    const windows = {
+      of: (model: string) => kept.get(model) ?? null,
+      keep: (model: string, { max, autoCompact }: { max: number; autoCompact: number | null }) =>
+        void kept.set(model, { max, autoCompact }),
+    };
+    const { hub, sent } = setup({ windows });
+    const reads = (model: string, max: number, early?: true) => {
+      const context = { tokens: 68_000, max, percent: 7, autoCompact: null, parts: { error: "" } };
+      hub.setUsage({ fields: { model, context }, ...(early && { early }) });
+      const said = sent.findLast((m) => m.type === "usage");
+      return said?.type === "usage" ? said.usage.context : null;
+    };
+    expect(reads("claude-haiku-5-5", 1_000_000, true)).toMatchObject({
+      max: 400_000,
+      percent: 17,
+      autoCompact: 367_000,
+    });
+    expect(reads("claude-opus-5-6", 1_000_000, true)).toMatchObject({ max: 1_000_000, percent: 7 });
+    expect([...kept.keys()]).toEqual(["claude-haiku-5-5"]);
+    reads("claude-opus-5-6", 500_000);
+    expect(kept.get("claude-opus-5-6")).toEqual({ max: 500_000, autoCompact: null });
+  });
+
   it("takes a `/model` that is typed for a pick, and leaves the change to Claude Code", async () => {
     const { hub, tab } = setup();
     const { agent, calls } = fakeAgent();

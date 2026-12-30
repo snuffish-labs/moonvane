@@ -448,7 +448,7 @@ export const THE_APP: FeatureGroup = {
     {
       id: "add-servers-and-plugins",
       name: "Add MCP servers and plugins",
-      does: "Paste a server's address, command or claude mcp add line, or find a plugin. See each you have, turn a plugin off or remove one.",
+      does: "Paste a server's address, command, claude mcp add line or JSON block, or find a plugin. See each you have, turn a plugin off or remove one.",
       wayIn: "Settings › Servers and plugins.",
       settings: ["servers"],
       place: "settings:servers",

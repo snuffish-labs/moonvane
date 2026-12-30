@@ -15,7 +15,9 @@ export interface AskedLines {
 }
 
 /** For a session that works on the code: a question is no order to change it. */
-export const JUST_ASKING = "This is a question: answer it, and change nothing unless I ask you to.";
+export const JUST_ASKING = "If this is a question, just answer it. Change something only if I ask for a change here.";
+/** It, and what it was until 2026-12-30, which stands in conversations from before. */
+const ASKINGS = [JUST_ASKING, "This is a question: answer it, and change nothing unless I ask you to."];
 
 const HEAD =
   "^About (?:`(?<path>[^`\\n]+)`|(?<ticks>``+) (?<ticked>[^\\n]+?) \\k<ticks>), (?<removed>removed )?lines? (?<line>\\d+)(?:–(?<end>\\d+))?";
@@ -40,22 +42,23 @@ export function askedLines(text: string): AskedLines | null {
   if (!match?.groups) return null;
   const { path, ticked, removed, line, end, code } = match.groups;
   const rest = text.slice(match[0].length);
+  const asking = ASKINGS.find((line) => rest.startsWith(`${line}\n\n`));
   return {
     path: path ?? ticked ?? "",
     line: Number(line),
     ...(end ? { end: Number(end) } : {}),
     removed: removed !== undefined,
     code: code ?? null,
-    question: rest.startsWith(`${JUST_ASKING}\n\n`) ? rest.slice(JUST_ASKING.length + 2) : rest,
+    question: asking ? rest.slice(asking.length + 2) : rest,
   };
 }
 
 /** A session's name without the lines its first message asks about: the question, or where Claude Code cut it, the place. */
 export function withoutLines(name: string): string {
   const said = name.replace(NAMED, "").trim();
-  const question = said.replace(JUST_ASKING, "").trim();
+  const question = ASKINGS.reduce((words, line) => words.replace(line, ""), said).trim();
   // Cut within that line, it holds no word of the question.
-  const isCut = question === "" || JUST_ASKING.startsWith(question.replace(/(?:…|\.{3})$/, ""));
+  const isCut = question === "" || ASKINGS.some((line) => line.startsWith(question.replace(/(?:…|\.{3})$/, "")));
   if (said !== name.trim() && !isCut) return question;
   const cut = CUT.exec(name)?.groups;
   if (!cut) return name;

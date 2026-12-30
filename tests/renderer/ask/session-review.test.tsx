@@ -54,7 +54,7 @@ const vat = (above: string[] = [], code = CODE): FileDiff => {
     ],
   };
 };
-const JUST_ASKING = "This is a question: answer it, and change nothing unless I ask you to.\n\n";
+const JUST_ASKING = "If this is a question, just answer it. Change something only if I ask for a change here.\n\n";
 const about = (which: string, ...code: string[]) =>
   `About \`src/vat.ts\`, ${which}:\n\n\`\`\`\n${code.join("\n")}\n\`\`\`\n\n${JUST_ASKING}`;
 const LINES = about("lines 2–3, which read", "  const vat = sum(lines);", "  return vat;");
@@ -252,6 +252,27 @@ describe("⌘L in a session's Review", () => {
     expect(session.agent.steer.mock.calls[0]?.[0]).toContain("Why?");
   });
 
+  it("says what Claude does while the question waits: a card for you, or a command from before it", async () => {
+    const session = running();
+    await open(session);
+    act(() => session.claude.sendChat("Go on"));
+    session.starts();
+    session.say(
+      { type: "TOOL_CALL_START", toolCallId: "c", toolCallName: "Bash", parentMessageId: "a0" },
+      { type: "TOOL_CALL_ARGS", toolCallId: "c", delta: '{"command":"npm test"}' },
+      { type: "TOOL_CALL_END", toolCallId: "c" },
+    );
+    clickInLine(3);
+    cmdL();
+    ask("Why?");
+    const shown = within(under("line 3"));
+    expect(shown.queryByText(/^Claude waits for your answer/)).toBeNull();
+    session.card("approval");
+    expect(shown.getByText("Claude waits for your answer in the session.")).toBeTruthy();
+    act(() => fireEvent.click(shown.getByRole("button", { name: "Send now" })));
+    expect(shown.getByText("Claude is working on the code.")).toBeTruthy();
+  });
+
   it("waits for Claude Code to be ready, with nobody to send it to before", async () => {
     await open({ claude: new SessionClient(() => ({}) as SessionSocket) });
     clickInLine(3);
@@ -373,11 +394,25 @@ describe("what was said of lines in a session's Review", () => {
     vi.useRealTimers();
   });
 
-  it("closes when its code is gone, and what was said stays in the chat", async () => {
-    const { edit, claude } = await answered();
+  it("stays when Claude has changed its lines, says so, and asks about them as they are now", async () => {
+    const { edit, agent } = await answered();
+    expect(screen.queryByText("These lines have changed since")).toBeNull();
+    edit(vat(["// VAT"], [CODE[0] ?? "", "  const vat = round(sum(lines));", "  return vat;", "}"]));
+    await screen.findByText("These lines have changed since");
+    expect(lineOver()).toBe("4");
+    expect(within(under("lines 3–4")).getByText("The lines are whole.")).toBeTruthy();
+    expect(document.activeElement).toBe(under("lines 3–4"));
+    cmdL();
+    ask("And now?");
+    expect(agent.send.mock.calls.at(-1)?.[0]).toContain("  const vat = round(sum(lines));");
+    expect(within(under("lines 3–4")).getByText("Why not round it?")).toBeTruthy();
+    expect(within(under("lines 3–4")).getByText("And now?")).toBeTruthy();
     edit(vat([], ["export const orderVat = sum;"]));
-    await waitFor(noBox);
-    expect(claude.getSnapshot().messages).toHaveLength(2);
+    await waitFor(() => expect(lineOver()).toBe("1"));
+    expect(within(under("line 1")).getByText("The lines are whole.")).toBeTruthy();
+    expect(within(under("line 1")).getByText("And now?")).toBeTruthy();
+    press("Escape");
+    noBox();
   });
 
   it("comes back on the same lines after a restart, and isn't shown on the same code elsewhere", async () => {

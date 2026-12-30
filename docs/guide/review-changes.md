@@ -121,6 +121,9 @@ lines are now. While you write a comment, add or cancel it first.
    To keep the answer, press **Turn into comment** (C): it becomes a draft on those lines, which you can change before
    you send your review.
 
+If the lines change while the box is open, it stays under them and says so, with what was said. A question you ask then is
+about the lines as they read now.
+
 Your questions are part of the session's chat, so Claude remembers them. There each one stands under its place, such as
 `vat.ts:25–27`: press the place to go to those lines in Review, with the answers under them. Asking about the same lines
 again brings the answers back too, also after a restart, for as long as the code is in the changes.

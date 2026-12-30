@@ -61,6 +61,30 @@ function nearest(side: ReadonlyMap<number, string>, about: Spot, then: string, k
 }
 
 /**
+ * Where the box about `at` goes once Claude has changed its lines: as far under the nearest line above that is still in
+ * the diff as it was, and at a line the diff shows. `then` is the file's diff before, `now` the one after.
+ */
+export function rewrittenAt(then: FileDiff | undefined, now: FileDiff | undefined, at: Spot): Spot {
+  const was = sideOf(then, at.removed);
+  const side = sideOf(now, at.removed);
+  let line = at.line;
+  for (let above = at.line - 1; was.has(above); above--) {
+    const text = was.get(above);
+    const [same, ...more] = [...side].filter(([, t]) => t === text);
+    // A line such as a brace says nothing of where it was.
+    if (!same || more.length > 0) continue;
+    line = same[0] + at.line - above;
+    break;
+  }
+  const [first, ...rest] = side.keys();
+  if (first === undefined) return at;
+  const start = rest.reduce((best, no) => (Math.abs(no - line) < Math.abs(best - line) ? no : best), first);
+  let end = start;
+  while (end - start < lastLine(at) - at.line && side.has(end + 1)) end++;
+  return { path: at.path, removed: at.removed, line: start, ...(end > start && { end }) };
+}
+
+/**
  * Whether a question about `about`, whose lines read `then` when it was asked, is about the lines at `at`, which read
  * `now`. Lines that read otherwise are other ones, whatever their numbers. Until both are known, the numbers say it.
  */
@@ -77,6 +101,8 @@ const sameLines = (a: Spot, b: Spot) =>
 export type AskBoxProps = {
   at: Spot;
   code: string[] | null;
+  /** The lines read otherwise when the box opened. */
+  rewritten: boolean;
   /** Whether a question about these lines, which read that when it was asked, is one about the box's. */
   isHere: (about: Spot, then: string | null) => boolean;
   text: string;
@@ -113,6 +139,9 @@ export function useAskLines(props: {
   const focused = useRef(0);
   // What the lines read when the box opened; null until the diff holds them all.
   const read = useRef<string[] | null>(null);
+  // A session's box stays when its lines are changed, for what they read before too; a push closes a pull request's.
+  const stays = key === "session.message";
+  const [before, setBefore] = useState<readonly { at: Spot; code: string }[]>([]);
   const write = (on: boolean) => {
     setWriting(on);
     setAsks((n) => n + 1);
@@ -120,6 +149,7 @@ export function useAskLines(props: {
   const open = (lines: Spot) => {
     window.getSelection()?.removeAllRanges();
     read.current = null;
+    setBefore([]);
     setAt(lines);
     write(true);
   };
@@ -128,17 +158,16 @@ export function useAskLines(props: {
     if (!box || !at || !sameLines({ path: at.path, line: lastLine(at), removed: at.removed }, spot)) return null;
     const code = codeAt(at, files, linesAt);
     const now = code?.join("\n") ?? null;
+    const last = read.current?.join("\n") ?? null;
+    const isOther = last !== null && last !== now;
+    const were = stays && isOther ? [...before, { at, code: last }] : before;
+    const file = files.find((f) => f.path === at.path);
     return box({
       at,
       code,
+      rewritten: were.length > 0,
       isHere: (about, then) =>
-        isAbout(
-          about,
-          then,
-          at,
-          now,
-          files.find((f) => f.path === at.path),
-        ),
+        isAbout(about, then, at, now, file) || were.some((w) => isAbout(about, then, w.at, w.code, file)),
       text,
       onText: setText,
       writing,
@@ -156,7 +185,8 @@ export function useAskLines(props: {
       onClose: () => setAt(null),
       onRead: () => {
         // A push or an edit put other code at these numbers, which nobody picked.
-        if (read.current !== null && read.current.join("\n") !== now) setAt(null);
+        if (isOther && !stays) setAt(null);
+        setBefore(were);
         read.current = code;
       },
       refocus,
@@ -173,14 +203,22 @@ export function useAskLines(props: {
       // Drawn anew under another line, it takes back the focus it had.
       if (document.activeElement?.closest(".kd-ask-under")) setAsks((n) => n + 1);
     },
+    /** Claude has changed them in the file, whose diff was read again. */
+    rewrittenIn: (now: readonly FileDiff[]) => {
+      if (!at) return;
+      const fileIn = (all: readonly FileDiff[]) => all.find((f) => f.path === at.path);
+      setAt(rewrittenAt(fileIn(files), fileIn(now), at));
+      if (document.activeElement?.closest(".kd-ask-under")) setAsks((n) => n + 1);
+    },
     /** Gives the focus to the open box, whose keys then work, else back to the code. */
     refocus: () => (at ? setAsks((n) => n + 1) : refocus()),
     open,
     /** `open`, where there is a session to ask. */
     ask: box && { open, key },
-    /** Opens it on what was said of lines that read `code` then; it closes again when they turn out to read otherwise. */
+    /** Opens it on what was said of lines that read `code` then. */
     openAgain: (lines: Spot, code: string | null) => {
       read.current = code?.split("\n") ?? null;
+      setBefore([]);
       setAt(lines);
       write(false);
     },

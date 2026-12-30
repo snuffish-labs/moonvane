@@ -13,8 +13,13 @@ function partsOf(id: string): { name: string; from: string } {
   return at > 0 ? { name: id.slice(0, at), from: ` · from ${id.slice(at + 1)}` } : { name: id, from: "" };
 }
 
+/** Those that come with Claude Code can be turned off, but not removed. */
+const isBuiltIn = ({ id }: KeptPlugin) => id.endsWith("@builtin");
+
 /** Where a plugin holds, in words. */
-function whereOf({ scope, folder }: KeptPlugin): string {
+function whereOf(plugin: KeptPlugin): string {
+  const { scope, folder } = plugin;
+  if (isBuiltIn(plugin)) return "comes with Claude Code";
   if (scope === "managed") return "from your organization";
   if (folder === null) return "every folder";
   const name = folder.split("/").at(-1);
@@ -46,15 +51,17 @@ function PluginRow(props: { plugin: KeptPlugin; change: Change; onTurn: (on: boo
         <span className="kd-settings-label">{name}</span>
         <span className="kd-settings-note">
           {has}
-          {from} · {whereOf(plugin)}
+          {!isBuiltIn(plugin) && from} · {whereOf(plugin)}
         </span>
         <Why change={change} row={keyOf(plugin)} />
       </div>
       {plugin.scope !== "managed" && (
         <span className="kd-settings-buttons">
-          <Button variant="quiet" disabled={busy} onClick={onRemove}>
-            Remove<span className="kd-sr-only">: {name}</span>
-          </Button>
+          {!isBuiltIn(plugin) && (
+            <Button variant="quiet" disabled={busy} onClick={onRemove}>
+              Remove<span className="kd-sr-only">: {name}</span>
+            </Button>
+          )}
           <button
             type="button"
             role="switch"
