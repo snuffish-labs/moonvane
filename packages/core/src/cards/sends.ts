@@ -269,9 +269,11 @@ async function askedFirst(
   { tool_name: tool, tool_use_id: id, tool_input, agent_id: agent, cwd }: PreToolUseHookInput,
   signal: AbortSignal,
   reason: string,
+  everyTime = false,
 ): Promise<HookJSONOutput> {
   const given = (tool_input ?? {}) as Record<string, unknown>;
-  const refused = await cards.askFirst(id, tool, given, signal, { cwd, ...(agent === undefined ? {} : { agent }) });
+  const about = { cwd, everyTime, ...(agent === undefined ? {} : { agent }) };
+  const refused = await cards.askFirst(id, tool, given, signal, about);
   return {
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
@@ -283,11 +285,14 @@ async function askedFirst(
   };
 }
 
-/** Another app on the computer opens only once you allowed it, also in a mode that asks for nothing. */
-export function askBeforeOpening(cards: Pick<CardBroker, "askFirst">): HookCallbackMatcher[] {
+/**
+ * Another app on the computer opens only once you allowed it, also in a mode that asks for nothing. In a scheduled run your
+ * Always doesn't count: nobody may be there to press the key that stops Claude.
+ */
+export function askBeforeOpening(cards: Pick<CardBroker, "askFirst">, scheduled: boolean): HookCallbackMatcher[] {
   const opens: HookCallback = async (input, _id, { signal }) =>
     input.hook_event_name === "PreToolUse" && input.tool_name === OPEN_OTHER_APP_TOOL
-      ? askedFirst(cards, input, signal, OPENS_REASON)
+      ? askedFirst(cards, input, signal, OPENS_REASON, scheduled)
       : {};
   return [{ hooks: [opens], timeout: ASK_SECONDS }];
 }

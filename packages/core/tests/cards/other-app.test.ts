@@ -1,6 +1,7 @@
 import type { CanUseTool, HookCallback } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
 import { CardBroker } from "../../src/cards/cards.js";
+import { otherAppKind } from "../../src/cards/other-app.js";
 import { askBeforeOpening } from "../../src/cards/sends.js";
 import { type ApprovalCard, type Card, OPEN_OTHER_APP_TOOL, USE_OTHER_APP_TOOL } from "../../src/protocol.js";
 
@@ -8,11 +9,11 @@ const calculator = { id: "com.apple.calculator", name: "Calculator" };
 const mail = { id: "com.apple.mail", name: "Mail" };
 
 /** A session's hook and the broker its cards go to. */
-function session() {
+function session({ scheduled = false } = {}) {
   const cards: Card[] = [];
   const events = { onAlways: () => undefined, onCard: (c: Card) => void cards.push(c), onClosed: () => undefined };
   const broker = new CardBroker(events, new Set(), "/repo", () => []);
-  const hook = askBeforeOpening(broker)[0]?.hooks[0] as HookCallback;
+  const hook = askBeforeOpening(broker, scheduled)[0]?.hooks[0] as HookCallback;
   const { signal } = new AbortController();
   let calls = 0;
   const before = (tool: string, given: object) => {
@@ -74,6 +75,26 @@ describe("opening another app", () => {
     void before(OPEN_OTHER_APP_TOOL, { ...mail, name: "Calculator" });
     expect(cards).toHaveLength(2);
   });
+});
+
+it("asks in a scheduled run also for an app you always allow, on a card without Always", async () => {
+  const { broker, cards, before, canUse, last } = session({ scheduled: true });
+  const kinds = [otherAppKind(OPEN_OTHER_APP_TOOL, calculator)].filter((kind) => kind !== null);
+  expect(kinds).toHaveLength(1);
+  broker.allow({ kinds });
+  for (const asked of [1, 2]) {
+    const said = before(OPEN_OTHER_APP_TOOL, calculator);
+    expect(cards).toHaveLength(asked);
+    expect(last()).toMatchObject({ app: calculator, rule: null });
+    expect(broker.answer(last().id, { decision: "always" })).toBe(false);
+    broker.answer(last().id, { decision: "allow" });
+    const { hookSpecificOutput } = (await said) as { hookSpecificOutput: Record<string, string> };
+    const decisionReason = hookSpecificOutput.permissionDecisionReason;
+    await expect(canUse(OPEN_OTHER_APP_TOOL, calculator, { decisionReason })).resolves.toMatchObject({
+      behavior: "allow",
+    });
+  }
+  expect(cards).toHaveLength(2);
 });
 
 it("says on the card where the app is when Claude does, and Always covers no other copy", async () => {
