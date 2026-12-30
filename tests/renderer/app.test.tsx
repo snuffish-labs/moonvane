@@ -2449,6 +2449,11 @@ describe("the session menu", () => {
   });
 
   it("tells main that it is drawn only once it knows the sessions and shows them", async () => {
+    // The setup's own never calls back.
+    const idle = vi.spyOn(window, "requestIdleCallback").mockImplementation((fn) => {
+      fn({ didTimeout: false, timeRemaining: () => 0 });
+      return 0;
+    });
     const drawn = vi.fn();
     let list: (sessions: SessionInfo[]) => void = () => undefined;
     const sessions: MoonVaneBridge["sessions"] = (fn) => {
@@ -2462,6 +2467,7 @@ describe("the session menu", () => {
     await act(async () => list([]));
     expect(await screen.findByRole("region", { name: "New session" })).toBeTruthy();
     await waitFor(() => expect(drawn).toHaveBeenCalledTimes(1));
+    idle.mockRestore();
   });
 
   it("still draws the window when main can't say which sessions there are, and logs why", async () => {
