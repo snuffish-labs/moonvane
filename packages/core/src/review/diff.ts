@@ -233,8 +233,9 @@ export type Point = { tree: string; head: string | undefined; at: number };
 /** The folder as it is now, as a point to compare with later. */
 export async function pointNow(cwd: string): Promise<Point> {
   const at = Math.floor(Date.now() / 1000);
-  const [{ head }, tree] = await Promise.all([refsOf(cwd), snapshot(cwd)]);
-  return { tree, head, at };
+  // Before the tree: one that is older than its commit would show what a pull in between brought in as work done here.
+  const { head } = await refsOf(cwd);
+  return { tree: await snapshot(cwd), head, at };
 }
 
 /**
@@ -449,8 +450,9 @@ export async function landsOn(
  */
 export async function hasLanded(cwd: string, refs: Refs): Promise<boolean> {
   const main = firstOf(refs, ORIGINS_MAIN)?.commit;
-  if (!main || !refs.head) return false;
-  const { tree, conflicts } = await mergeTree(cwd, main, refs.head);
+  if (!main) return false;
+  // HEAD as it is now: a commit made since `refs` were read hasn't landed.
+  const { tree, conflicts } = await mergeTree(cwd, main, "HEAD");
   return conflicts.length === 0 && tree === (await git(cwd, ["rev-parse", `${main}^{tree}`])).trim();
 }
 

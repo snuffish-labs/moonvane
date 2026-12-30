@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { landingBranchOf } from "../../src/review/diff.js";
+import { hasLanded, landingBranchOf, pointNow } from "../../src/review/diff.js";
 import { refsOf } from "../../src/review/refs.js";
 
 let root: string;
@@ -22,13 +22,21 @@ const commit = (name: string) => {
   return git("rev-parse", "HEAD");
 };
 
-/** Has each git that MoonVane starts from here on noted, and says how many there were. */
-function countStarts(): () => number {
+/** Puts a git first on the PATH that runs `first`, a line of shell with the real one as `$real`, before it is git. */
+function gitThat(first: (bin: string) => string): string {
   const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
   const bin = mkdtempSync(join(root, "bin-"));
-  const starts = join(bin, "starts");
-  writeFileSync(join(bin, "git"), `#!/bin/sh\necho >> "${starts}"\nexec "${real}" "$@"\n`, { mode: 0o755 });
+  writeFileSync(join(bin, "git"), `#!/bin/sh\nreal="${real}"\n${first(bin)}\nexec "$real" "$@"\n`, { mode: 0o755 });
   vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+  return bin;
+}
+
+/** Has each git that MoonVane starts from here on noted, and says how many there were. */
+function countStarts(): () => number {
+  const starts = join(
+    gitThat((bin) => `echo >> "${bin}/starts"`),
+    "starts",
+  );
   return () => (existsSync(starts) ? readFileSync(starts, "utf8").length : 0);
 }
 
@@ -89,5 +97,29 @@ describe("landingBranchOf", () => {
     // The branch it names is gone, as after a prune.
     git("update-ref", "-d", "refs/remotes/origin/release/2");
     expect(await lands()).toEqual({ branch: "master", commit: first });
+  });
+});
+
+describe("pointNow", () => {
+  it("never keeps a tree that is older than its commit", async () => {
+    git("init", "-q", "-b", "main");
+    const first = commit("first");
+    // Someone commits once the tree is written, and reading the refs takes longer than that.
+    const pull = `"$real" -C "${root}" -c user.name=t -c user.email=t@t commit -q --allow-empty -m pulled`;
+    gitThat(() => `case "$*" in *for-each-ref*) sleep 0.5;; *write-tree*) "$real" "$@"; ${pull}; exit;; esac`);
+    expect((await pointNow(root)).head).toBe(first);
+  });
+});
+
+describe("hasLanded", () => {
+  it("counts a commit made after the refs were read as not landed", async () => {
+    git("init", "-q", "-b", "main");
+    git("update-ref", "refs/remotes/origin/main", commit("first"));
+    const refs = await refsOf(root);
+    expect(await hasLanded(root, refs)).toBe(true);
+    writeFileSync(join(root, "new.txt"), "new");
+    git("add", "new.txt");
+    commit("second");
+    expect(await hasLanded(root, refs)).toBe(false);
   });
 });
