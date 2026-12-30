@@ -193,6 +193,8 @@ export class Alerts {
   private failed = new Set<string>();
   /** Those with a message of yours that waits for Claude Code to start, or for the turn to end. */
   private queued = new Set<string>();
+  /** Those whose Claude Code ended or didn't start, which take no message until they start again. */
+  private ended = new Set<string>();
   private doneUnseen = false;
   private dockShown = "";
 
@@ -203,9 +205,13 @@ export class Alerts {
    * those about to begin on a message of yours. One that waits for your answer first isn't: it may never begin.
    */
   get atWork(): string[] {
+    return [...new Set([...this.working, ...this.background, ...this.beginning])];
+  }
+
+  /** The sessions about to begin on a message of yours, as while Claude Code starts. */
+  get beginning(): string[] {
     const { asking } = this;
-    const begins = [...this.queued].filter((id) => !asking.includes(id));
-    return [...new Set([...this.working, ...this.background, ...begins])];
+    return [...this.queued].filter((id) => !this.ended.has(id) && !asking.includes(id));
   }
 
   /** How many sessions are busy: those at work, or with a card that waits. */
@@ -259,6 +265,7 @@ export class Alerts {
   onQueued(sessionId: string, count: number): void {
     if (count > 0) this.queued.add(sessionId);
     else this.queued.delete(sessionId);
+    this.applyDock();
   }
 
   /** Says that a session is done with its turn, when Settings › Needs you & alerts asks for it. */
@@ -287,7 +294,8 @@ export class Alerts {
   }
 
   /** Drops sessions that no longer run from those at work, and names each by its name of now in the menu bar. */
-  onSessionsChanged(list: readonly Pick<SessionInfo, "id" | "state">[]): void {
+  onSessionsChanged(list: readonly Pick<SessionInfo, "id" | "state" | "stoppedAt">[]): void {
+    this.ended = new Set(list.flatMap((s) => (s.stoppedAt === undefined ? [] : [s.id])));
     for (const ids of [this.working, this.background, this.awaiting, this.failed, this.queued]) {
       for (const id of [...ids]) if (!list.some((s) => s.id === id && s.state === "running")) ids.delete(id);
     }
@@ -424,7 +432,11 @@ export class Alerts {
   }
 
   private applyDock(): void {
-    const state = dockState(this.entries.length, this.doneUnseen, this.working.size + this.awaiting.size);
+    const state = dockState(
+      this.entries.length,
+      this.doneUnseen,
+      this.working.size + this.awaiting.size + this.beginning.length,
+    );
     const file = dockIconFile(state, this.host.readSettings().dockIcon, this.host.isDark());
     if (file === this.dockShown) return;
     this.dockShown = file;

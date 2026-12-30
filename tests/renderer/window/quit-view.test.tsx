@@ -40,6 +40,9 @@ it("says what a session does, what an Allow that hasn't left comes to, and that 
   expect(cutWords({}, snap({ busy: true }, 2))).toBe(
     "Starting. Your 2 messages that wait become a draft if you quit now.",
   );
+  expect(cutWords({}, snap({ busy: false, started: false }, 1))).toBe(
+    "Starting. Your message that waits becomes a draft if you quit now.",
+  );
   expect(cutWords({ allowed: { runs: "npm run migrate" }, asks: true }, snap({ busy: true }))).toBe(
     "You just allowed npm run migrate. It runs to its end if you wait, and not at all if you quit now.",
   );

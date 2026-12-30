@@ -691,7 +691,8 @@ message box as a draft, which is kept the same way until you send or delete it. 
 wait among its lines again, `held` so that no turn's end sends them. The first message of a session that is still
 starting is kept too, and joins those in its chat once the session has read its folder's settings
 (`SessionClient.settled`). All of them wait there until Claude Code is ready (`started`), so they also outlive a start
-that fails or a trust card you haven't answered: the session host would only hold them, and lose them. The file is frozen as MoonVane quits: stopping a
+that fails or a trust card you haven't answered: the session host would only hold them, and lose them.
+Meanwhile the row, the Dock icon and a phone show the session at work (`Alerts.beginning`). The file is frozen as MoonVane quits: stopping a
 session ends its turn, and the window would then send what waited to a session that is about to go.
 
 **When a coordinator or its session stops.** A host that lives on says so with `failed`, before the `idle` that ends the

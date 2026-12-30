@@ -1114,6 +1114,16 @@ describe("Alerts Dock state machine and Status ring entries", () => {
     expect(h.alerts.atWork).toEqual([]);
   });
 
+  it("counts a message that waits as work, but not once Claude Code has ended, until it starts again", () => {
+    const h = harness();
+    h.alerts.onQueued("1", 1);
+    expect([h.alerts.atWork, h.dockIcons.at(-1)]).toEqual([["1"], "dock-working.png"]);
+    h.alerts.onSessionsChanged([{ id: "1", state: "running", stoppedAt: 5 }]);
+    expect([h.alerts.atWork, h.dockIcons.at(-1)]).toEqual([[], "dock-idle.png"]);
+    h.alerts.onSessionsChanged([{ id: "1", state: "running" }]);
+    expect(h.alerts.atWork).toEqual(["1"]);
+  });
+
   it("shows a session at work, and not done, until what it started ends and Claude has read it", () => {
     const h = harness({ finishNotices: true });
     h.alerts.onTurn("1", true);
