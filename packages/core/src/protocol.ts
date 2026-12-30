@@ -376,7 +376,7 @@ export type FindingsCall = {
 export const ANSWERS_SERVER = "moonvane-review";
 export const ANSWER_COMMENTS_TOOL = `mcp__${ANSWERS_SERVER}__answer_comments`;
 
-export const ANSWER_STATES = ["fixed", "not-fixed", "disagrees"] as const;
+export const ANSWER_STATES = ["fixed", "not-fixed", "disagrees", "answered"] as const;
 export type AnswerState = (typeof ANSWER_STATES)[number];
 
 /** Claude's answer to a comment, and where to look: the change that did it, or the code that shows why not. */

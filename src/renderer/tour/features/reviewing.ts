@@ -543,7 +543,7 @@ export const REVIEWING: FeatureGroup = {
     {
       id: "claudes-answers-to-your-review",
       name: "Claude's answer to each comment",
-      does: "Says for each comment whether Claude fixed it, didn't or disagrees. You settle it or reply.",
+      does: "Says for each comment whether Claude fixed it, didn't or disagrees, or answers it. You settle it or reply.",
       wayIn: "Answers, over the file list in Review, once you have asked for changes.",
       keys: "{review.nextAnswer} · {review.settle}",
       shortcuts: [

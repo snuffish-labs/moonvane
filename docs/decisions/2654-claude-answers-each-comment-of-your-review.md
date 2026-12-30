@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-30
+- **Amended by:** [2663. An unchanged file shows for the answers on it](2663-an-unchanged-file-shows-for-its-answers.md)
 
 ## Context
 

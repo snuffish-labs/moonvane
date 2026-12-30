@@ -156,14 +156,18 @@ committed and pushed, a line over the files says so.
 
 Claude answers each comment of a review where you asked for changes. Open Review again when it is done:
 
-![Claude's answers beside the changes: Disagrees, Not fixed and Fixed, each with your comments, and the open one under its line with Claude's answer, Leave it and Reply](images/review-answers.png#gh-dark-mode-only)
-![Claude's answers beside the changes: Disagrees, Not fixed and Fixed, each with your comments, and the open one under its line with Claude's answer, Leave it and Reply](images/review-answers-latte.png#gh-light-mode-only)
+![Claude's answers beside the changes: Disagrees, Not fixed, Answered and Fixed, each with your comments, and the open one under its line in a file that didn't change, with Claude's answer, Leave it and Reply](images/review-answers.png#gh-dark-mode-only)
+![Claude's answers beside the changes: Disagrees, Not fixed, Answered and Fixed, each with your comments, and the open one under its line in a file that didn't change, with Claude's answer, Leave it and Reply](images/review-answers-latte.png#gh-light-mode-only)
 
 1. **Answers** stands where the file list was, with what Claude disagrees with or didn't fix first. **Files** has the
    list back.
 2. Press N, or a comment in the list, to see Claude's answer under the line. The links after it go to the change.
-3. Press X when you are done with it: **Done** when Claude fixed it, **Leave it** when you let it be. The next one opens.
+3. Press X when you are done with it: **Done** when Claude fixed it or answered your question, **Leave it** when you let it
+   be. The next one opens.
 4. Or press **Reply** and write what you still want. It goes to Claude with your next **Request changes**.
+
+A file that Claude left as it was, as when it disagrees, stands first among the changes until you have settled the
+answers on it. It says **unchanged since your review** and doesn't count as a change.
 
 What you haven't settled stays for your next review. **Approve** settles everything.
 

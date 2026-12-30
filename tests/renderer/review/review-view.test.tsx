@@ -1110,7 +1110,7 @@ describe("ReviewView", () => {
       shiftKey: true,
     });
     expect(send).toHaveBeenCalledWith(
-      "I reviewed your changes (Since my review). Please make these changes:\n\n1. `src/a.ts:5`, on `new line`: Keep the old name.\n\nThe line numbers are from the diff I read. Where the code has moved since, go by the code.\n\nWhen you are done, answer each comment by its number with MoonVane's answer_comments tool: whether you fixed it, and what you did or why not.",
+      "I reviewed your changes (Since my review). Please make these changes:\n\n1. `src/a.ts:5`, on `new line`: Keep the old name.\n\nThe line numbers are from the diff I read. Where the code has moved since, go by the code.\n\nWhen you are done, answer each comment by its number with MoonVane's answer_comments tool: whether you fixed it, and what you did or why not, or the answer to what it asks.",
     );
     expect(reviewed).toHaveBeenCalledWith(sid, [
       { path: "src/a.ts", line: 5, removed: false, text: "Keep the old name.", before: ["new line"], n: 1 },

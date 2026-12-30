@@ -13,11 +13,11 @@ const answer = z.object({
   state: z
     .enum(ANSWER_STATES)
     .describe(
-      "fixed: you did what it asks. not-fixed: you didn't, or only in part. disagrees: you think it would be wrong, and left it for the user to say",
+      "fixed: you did what it asks. not-fixed: you didn't, or only in part. disagrees: you think it would be wrong, and left it for the user to say. answered: it only asks something, your text is the answer, and nothing is left to do",
     ),
   text: filled
     .max(600)
-    .describe("What you did, why not, or why you disagree, in a sentence or two. A question gets its answer"),
+    .describe("What you did, why not, why you disagree, or the answer to what it asks, in a sentence or two"),
   changed: z
     .array(
       z.object({

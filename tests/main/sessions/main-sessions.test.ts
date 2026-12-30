@@ -229,6 +229,7 @@ function createHarness(
     changed: vi.fn(async () => []),
     newer: vi.fn(async () => 0),
     reviewed: vi.fn(async () => {}),
+    blobs: vi.fn(async () => ["abc", null]),
     lines: vi.fn(async () => ["a"]),
     image: vi.fn(async () => "iVBO"),
     revert: vi.fn(async () => {}),
@@ -1742,6 +1743,16 @@ describe("serveSessions Review channels", () => {
     expect(() => h.invoke("review:lines", 1, "abc")).toThrow(/lines request/);
     expect(() => h.invoke("review:lines", "1", null)).toThrow(/lines request/);
     expect(h.reviews.lines).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads which files are there now only for a session id and paths that are strings", async () => {
+    const h = createHarness();
+    expect(await h.invoke("review:blobs", "1", ["a.ts", "b.ts"])).toEqual(["abc", null]);
+    expect(h.reviews.blobs).toHaveBeenCalledWith("1", ["a.ts", "b.ts"]);
+    expect(() => h.invoke("review:blobs", 1, ["a.ts"])).toThrow(/list of files/);
+    expect(() => h.invoke("review:blobs", "1", ["a.ts", 2])).toThrow(/list of files/);
+    expect(() => h.invoke("review:blobs", "1", "a.ts")).toThrow(/list of files/);
+    expect(h.reviews.blobs).toHaveBeenCalledTimes(1);
   });
 
   it("reads a picture only for a session id and a blob id that are strings", async () => {

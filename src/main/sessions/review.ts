@@ -329,6 +329,21 @@ export class Reviews {
     return count;
   }
 
+  /** The blob id of each of `paths`, from the repository's root, as Review last read session `id`'s folder; null for one not there. */
+  async blobs(id: string, paths: readonly string[]): Promise<(string | null)[]> {
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`No session ${id} to review`);
+    const { tree } = session.readWhole?.point ?? session.read ?? (await pointNow(session.cwd));
+    const listed = await git(session.cwd, ["ls-tree", "-z", "--full-tree", tree, "--", ...paths]);
+    const found = new Map(
+      listed.split("\0").flatMap((entry) => {
+        const [, blob, path] = /^\d+ blob ([0-9a-f]+)\t(.+)$/s.exec(entry) ?? [];
+        return blob && path ? [[path, blob] as const] : [];
+      }),
+    );
+    return paths.map((path) => found.get(path) ?? null);
+  }
+
   /** A file's lines in session `id`'s repository, by its blob id, for "show more lines". */
   lines(id: string, blob: string): Promise<string[]> {
     const session = this.sessions.get(id);

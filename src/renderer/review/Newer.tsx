@@ -18,14 +18,15 @@ type Read = { state: "ready"; files: FileDiff[]; at: number };
 type Since = { at: number; files: number } | { error: string };
 
 /**
- * Looks again and again at how many files have changed since `loaded`; null while it isn't shown. A read with
- * nothing in it calls `onEmpty` instead of asking: nobody was reading it.
+ * Looks again and again at how many files have changed since `loaded`; null while it isn't shown. With no
+ * file in the review (`isEmpty`) it calls `onNewer` instead of asking: nobody was reading it.
  */
 export function useNewer(
   shown: boolean,
   loaded: Read | { state: "loading" | "error" },
   count: () => Promise<number>,
-  onEmpty: () => void,
+  isEmpty: boolean,
+  onNewer: () => void,
 ): Since | null {
   const read = shown && loaded.state === "ready" ? loaded : null;
   const [seen, setSeen] = useState<{ read: Read; since: Since } | null>(null);
@@ -37,7 +38,7 @@ export function useNewer(
       count().then(
         (files) => {
           if (!current) return;
-          if (files > 0 && read.files.length === 0) return onEmpty();
+          if (files > 0 && isEmpty) return onNewer();
           setSeen({ read, since: { at: read.at, files } });
           timer = setTimeout(look, NEWER_MS);
         },
@@ -53,7 +54,7 @@ export function useNewer(
       current = false;
       clearTimeout(timer);
     };
-  }, [read, count, onEmpty]);
+  }, [read, count, isEmpty, onNewer]);
   return seen && seen.read === read ? seen.since : null;
 }
 

@@ -1519,7 +1519,10 @@ with the session (`SessionInfo.comments`, `src/shared/sent-comments.ts`), so the
 ([decision 2654](decisions/2654-claude-answers-each-comment-of-your-review.md)). In the window `useAnswers`
 (`src/renderer/review/answers.tsx`) lists them in the file list's place and draws the open one under its line.
 `answer-places.ts` finds that line: the one the comment was on, also when Claude took it out, else the change the answer
-names. One with no line in the changes stands over the files.
+names. `useTold` (`told.ts`) looks for the files that aren't among the changes too: main says what they are as Review
+last read the folder (`review:blobs`), and `unchanged.ts` makes each a file of the diffs with the lines around its
+comments ([decision 2663](decisions/2663-an-unchanged-file-shows-for-its-answers.md)). `useLeft` keeps it there until you
+have settled the answers on it. An answer with no line in either stands over the files.
 
 Your drafts and the files you marked viewed stay in the page's `localStorage`, under the session's link
 (`src/renderer/review/session-kept.ts`): the drafts as `kladler.reviewDrafts`, and the marks of the 50 sessions you

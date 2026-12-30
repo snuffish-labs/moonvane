@@ -274,7 +274,10 @@ export function ShellBody(props: {
 }) {
   const { shell, of, list, alone = false, children } = props;
   const { narrow, hidden, open, setOpen } = shell;
-  const { seen, all } = viewedOf(of.files, of.viewed);
+  const { seen, all } = viewedOf(
+    of.files.filter((f) => !f.unchanged),
+    of.viewed,
+  );
   return (
     <ReviewBody
       files={

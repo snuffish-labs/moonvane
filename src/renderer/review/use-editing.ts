@@ -7,6 +7,7 @@ import { typing } from "../keys.js";
 import { rowAt } from "./Diffs.js";
 import { type Caret, type Editing, linesToEdit } from "./edit-lines.js";
 import { linesToAsk, selectedLines } from "./range.js";
+import type { ShownFile } from "./unchanged.js";
 import { whoseOf } from "./whose.js";
 
 /**
@@ -48,8 +49,8 @@ export function useEditing(p: {
     if (!row || !putCursor(row, caret.column)) refocus();
   });
   /** The lines being changed in `file`, null for none; undefined where its lines aren't yours to change. */
-  const editsOf = (file: SessionDiff): Editing | null | undefined => {
-    if (!edit || whoseOf(file) === "others") return undefined;
+  const editsOf = (file: SessionDiff & ShownFile): Editing | null | undefined => {
+    if (!edit || file.unchanged || whoseOf(file) === "others") return undefined;
     return file.path === at?.path ? at : null;
   };
   return {

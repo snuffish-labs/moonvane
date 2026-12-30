@@ -623,4 +623,7 @@ the skills are made up. The panel's key is ⇧R, as R is Reply's in Threads.
 
 `RV-answers` shows Claude's answer to each comment of your last review of a session, in the files' place, with the open one
 under its line. It is drawn over the build in Mocha and Latte on 2026-12-30, after direction *A list beside the code*, which
-Snuffish picked that day for [#2556](https://github.com/snuffish-labs/moonvane/issues/2556). The comments and answers are made up.
+Snuffish picked that day for [#2556](https://github.com/snuffish-labs/moonvane/issues/2556). It was drawn again the same day after *Its file among
+the changes* and *Answered, a tag of its own*, both picked for [#2662](https://github.com/snuffish-labs/moonvane/issues/2662): the
+open answer is on a file that Claude left as it was, and an answered question has a group of its own. The comments and
+answers are made up.

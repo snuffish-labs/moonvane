@@ -46,6 +46,7 @@ import { useNameUses } from "./name-uses.js";
 import { useNear } from "./near.js";
 import { copyCode, selectFrom, usePickRange } from "./range.js";
 import { splitRows } from "./split.js";
+import type { ShownFile } from "./unchanged.js";
 import { marked, marksOf, runsOf } from "./word-diff.js";
 
 /** What a review asks of a file's diff: `goTo` a line of the file now, opening the gap that hides it. */
@@ -53,7 +54,7 @@ export type FileDiffHandle = { goTo: (line: number, land: (row: HTMLElement) => 
 
 type FileDiffProps = {
   ref?: Ref<FileDiffHandle>;
-  file: FileDiff;
+  file: ShownFile;
   folded: boolean;
   comments?: FileComments;
   /**
@@ -156,7 +157,7 @@ export const ReviewedFile = memo(function ReviewedFile(props: ReviewedFileProps)
         if (view) views?.current.set(file.path, view);
         else views?.current.delete(file.path);
       }}
-      viewed={{ on: viewed, changed, onToggle: () => acts.current.onToggle(file) }}
+      {...(!file.unchanged && { viewed: { on: viewed, changed, onToggle: () => acts.current.onToggle(file) } })}
       {...(acts.current.onWrite && {
         comments: {
           ...{ drafts, writing, asked },
@@ -843,13 +844,17 @@ export function FileDiffView(props: FileDiffProps) {
                 data-line={file.status === "deleted" ? h.oldStart : h.newStart}
               >
                 <span className="kd-review-hunk-range">
-                  @@ −{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@ {h.section}
+                  {file.unchanged
+                    ? linesWords(h)
+                    : `@@ −${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines} @@ ${h.section}`}
                 </span>
                 {revert && <RevertHunk hunk={h} reverting={reverting} onChange={setReverting} revert={revert} />}
-                <span className="kd-review-hunk-count">
-                  hunk {i + 1} of {file.hunks.length}
-                  {shut?.has(i) && " · folded"}
-                </span>
+                {!file.unchanged && (
+                  <span className="kd-review-hunk-count">
+                    hunk {i + 1} of {file.hunks.length}
+                    {shut?.has(i) && " · folded"}
+                  </span>
+                )}
               </div>
               {reverting?.hunk === h && reverting.state === "error" && (
                 <p className="kd-review-error" role="alert" contentEditable={false}>
@@ -893,7 +898,7 @@ export function FileDiffView(props: FileDiffProps) {
  * much, Open in Antigravity, Wrap, and Viewed. Its name goes to the file's top.
  */
 function FileHeader(props: {
-  file: FileDiff;
+  file: ShownFile;
   onTop: () => void;
   onOpen?: () => void;
   wrap: { on: boolean; toggle: () => void } | null;
@@ -1042,8 +1047,8 @@ function ZenFileHead({ file, hunk, declared, why }: ZenHead & { file: FileDiff }
 }
 
 /** What happened to a file and how many lines it adds and takes away. */
-function FileState({ file }: { file: FileDiff }) {
-  const [word, state] = STATES[file.status];
+function FileState({ file }: { file: ShownFile }) {
+  const [word, state] = file.unchanged ? [file.unchanged] : STATES[file.status];
   return (
     <span className="kd-pill kd-review-file-state" data-state={state}>
       {word}

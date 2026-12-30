@@ -736,6 +736,22 @@ describe("Reviews", { timeout: 20_000 }, () => {
     expect(() => reviews.lines("9", file?.blob ?? "")).toThrow("No session 9 to review");
   });
 
+  it("finds the files that didn't change as Review read the folder, also from a folder inside the repository", async () => {
+    const root = repo();
+    const cwd = join(root, "app");
+    mkdirSync(cwd);
+    writeFileSync(join(cwd, "å b.txt"), "same\n");
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    await reviews.diff("1", "session");
+    // Claude goes on after that.
+    writeFileSync(join(cwd, "å b.txt"), "other\n");
+    const [same, folder, none] = await reviews.blobs("1", ["app/å b.txt", "app", "app/none.txt"]);
+    expect(await reviews.lines("1", same ?? "")).toEqual(["same"]);
+    expect([folder, none]).toEqual([null, null]);
+    await expect(reviews.blobs("9", ["a.txt"])).rejects.toThrow("No session 9 to review");
+  });
+
   it("errors on a session it doesn't track", async () => {
     await expect(new Reviews().diff("9", "session")).rejects.toThrow("No session 9 to review");
   });
