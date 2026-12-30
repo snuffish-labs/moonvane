@@ -29,7 +29,7 @@ function Held({ onClear, ...props }: Omit<HomeProps, "draft"> & { onClear?: (cle
   return <Home {...props} draft={draft} />;
 }
 
-async function home(changes: Partial<HomeProps> = {}) {
+async function home(changes: Partial<Parameters<typeof Held>[0]> = {}) {
   const props = {
     ...{ mac: false, lastFolder: null, recent, defaultModel: "Opus 5.5 · high", covered: false },
     pickFolder: vi.fn(async (): Promise<string | null> => "/home/me/elsewhere"),
@@ -119,6 +119,22 @@ describe("a session on a schedule", () => {
       ...{ worktree: false, when: { days: [1, 2, 3, 4, 5], time: "09:30" } },
     });
     expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("stays in the folder you picked once it is scheduled, for the next one", async () => {
+    let clear = () => {};
+    // The window empties the form once main has the schedule.
+    const onSchedule = vi.fn<HomeProps["onSchedule"]>(async () => clear());
+    await home({ onSchedule, onClear: (to) => (clear = to) });
+    const row = rowOf(await folders(), /^dotfiles/);
+    await act(async () => void fireEvent.click(row));
+    write("Read new crash reports");
+    const menu = await clock();
+    fireEvent.click(within(menu).getByRole("button", { name: /^Every day/ }));
+    await act(async () => void fireEvent.click(button(/^Schedule/)));
+    expect(onSchedule.mock.lastCall?.[0].folder).toBe(DOTFILES);
+    expect(box().value).toBe("");
+    expect(title()).toContain("dotfiles");
   });
 
   it("takes a day for Once and Every week, and keeps the time from one to the other", async () => {

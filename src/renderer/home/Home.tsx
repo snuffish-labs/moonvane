@@ -433,6 +433,8 @@ export function Home(props: HomeProps) {
     // Sent before the folder was read: its project may always start in a new worktree.
     const { where } = state ? place : placeIn(draft.where, await read());
     await props.onSchedule({ ...at, folder: cwd, message: first().text, worktree: where === "worktree", when });
+    // The window has emptied the form by now, its folder too, and the next one would land in the folder shown last.
+    draft.setFolder(cwd);
   };
   const send = () => {
     const { when } = wait;
