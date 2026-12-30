@@ -17,7 +17,9 @@ import {
   TEAMMATES,
 } from "../../src/renderer/example/devops-data.js";
 import { ITEMS } from "../../src/renderer/example/item-data.js";
+import { FAILED_JOBS, FAILED_LOG, pipelineRuns } from "../../src/renderer/example/pipelines-data.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
+import type { BothRuns } from "../../src/shared/ipc.js";
 import { windowReady } from "./window-ready.js";
 
 /**
@@ -62,6 +64,18 @@ const sprint = async (p: Page) => {
   await p.getByRole("button", { name: /^Sprint: / }).waitFor();
 };
 
+/** Runs with a repository, a pipeline and a build as long as a team names them. */
+function longNames(): BothRuns {
+  const { azure, gitHub } = pipelineRuns(now);
+  if (azure.state !== "synced") throw new Error("the example has no runs in Azure DevOps");
+  const names = {
+    repository: "shop-payments-api",
+    pipeline: "shop-payments - Merge Queue",
+    number: "Merge queue 20261230.14",
+  };
+  return { azure: { ...azure, items: azure.items.map((r) => ({ ...r, ...names })) }, gitHub };
+}
+
 type View = {
   name: string;
   data: BridgeData;
@@ -97,6 +111,16 @@ const VIEWS: View[] = [
     ready: (p) => p.getByRole("heading", { name: /^214 open items/ }),
   },
   {
+    name: "pipelines-long-names",
+    data: { ...base, pipelines: { runs: longNames(), jobs: { 3127: FAILED_JOBS }, log: FAILED_LOG } },
+    open: async (p) => {
+      await p.getByRole("tab", { name: "Pipelines" }).click();
+      await p.getByRole("button", { name: "Show VAT on every line" }).click();
+    },
+    ready: (p) => p.getByText("shows VAT per line"),
+    of: "main",
+  },
+  {
     name: "sprint-previous",
     data: { ...base, sprint: sprint50(now) },
     open: sprint,
@@ -126,6 +150,14 @@ const VIEWS: View[] = [
     of: ".kd-sheet",
   },
 ];
+
+/** The buttons of the panel beside the list that end outside the window. */
+const cutOff = (p: Page) =>
+  p.evaluate(() =>
+    [...document.querySelectorAll(".kd-item-panel button")]
+      .filter((b) => b.getBoundingClientRect().right > innerWidth)
+      .map((b) => b.textContent),
+  );
 
 describe.each([
   ["mocha", "dark"],
@@ -159,6 +191,7 @@ describe.each([
         await window.screenshot({ path: resolve(shots, `${name}-${width}-${mode}.png`) });
         const spills = await window.evaluate(() => document.documentElement.scrollWidth > innerWidth);
         if (spills) wrong.push(`wider than ${width}`);
+        wrong.push(...(await cutOff(window)).map((name) => `${width}: outside the window: ${name}`));
         const results = (await window.evaluate(`axe.run("${of}")`)) as axe.AxeResults;
         for (const v of results.violations)
           if (v.impact === "serious" || v.impact === "critical")

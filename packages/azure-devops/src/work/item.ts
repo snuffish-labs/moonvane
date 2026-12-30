@@ -468,6 +468,17 @@ export async function readItem(
   };
 }
 
+/** A picture in a comment on a pull request, which is kept with that pull request by its file's name. */
+const PULL_ATTACHMENT = /\/_apis\/git\/repositories\/([\da-f-]{36})\/pullRequests\/(\d+)\/attachments\/([^/]+)$/i;
+
+/** Where Azure DevOps keeps the attachment that `pathname` ends in, in the organization; null for no attachment. */
+function attachmentAt(pathname: string): string | null {
+  const item = ATTACHMENT.exec(pathname)?.[1];
+  if (item) return `wit/attachments/${item}`;
+  const [, repository, pull, name] = PULL_ATTACHMENT.exec(pathname) ?? [];
+  return repository ? `git/repositories/${repository}/pullRequests/${pull}/attachments/${name}` : null;
+}
+
 /** The pictures the window shows, by their first bytes: Azure DevOps doesn't always say what an attachment is. */
 const PICTURES: [type: string, starts: RegExp][] = [
   ["image/png", /^\x89PNG\r\n/],
@@ -477,8 +488,8 @@ const PICTURES: [type: string, starts: RegExp][] = [
 ];
 
 /**
- * A picture in an item's text as a data URL. Only the attachment's id is taken from the text, so the sign-in never goes
- * to an address someone wrote.
+ * A picture in an item's text or a pull request's comment as a data URL. Only which attachment it is is taken from the
+ * text, so the sign-in never goes to an address someone wrote.
  */
 export async function itemPicture(
   organization: string,
@@ -490,9 +501,9 @@ export async function itemPicture(
   const own = pathname.toLowerCase().startsWith(`/${encodeURIComponent(organization).toLowerCase()}/`);
   const inside =
     (origin === "https://dev.azure.com" && own) || origin === `https://${organization.toLowerCase()}.visualstudio.com`;
-  const id = inside ? ATTACHMENT.exec(pathname)?.[1] : undefined;
-  if (!id) throw new Error("The picture isn't in Azure DevOps");
-  const res = await send(`${orgUrl(organization)}/_apis/wit/attachments/${id}?${API}`, auth, fetcher);
+  const at = inside ? attachmentAt(pathname) : null;
+  if (!at) throw new Error("The picture isn't in Azure DevOps");
+  const res = await send(`${orgUrl(organization)}/_apis/${at}?${API}`, auth, fetcher);
   const bytes = Buffer.from(await res.arrayBuffer());
   const start = bytes.toString("latin1", 0, 12);
   const type = PICTURES.find(([, starts]) => starts.test(start))?.[0];

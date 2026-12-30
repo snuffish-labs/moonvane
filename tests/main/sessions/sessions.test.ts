@@ -2056,8 +2056,18 @@ describe("starting from a handoff", () => {
     cut.last().emit("message", { type: "background", tasks: [TESTS] });
     cut.last().emit("message", { type: "idle" });
     expect(cut.sessions.scheduleGoes("weekdays")).toBe(true);
+    // Quit while only a subagent waited on a card.
+    const beside = setup();
+    beside.sessions.bringBack(cut.sessions.open(), "quit");
+    beside.last().ready();
+    expect(beside.sessions.scheduleGoes("weekdays")).toBe(true);
+
     cut.last().emit("message", { type: "background", tasks: [{ ...TESTS, server: true }] });
     expect(cut.sessions.scheduleGoes("weekdays")).toBe(false);
+    const server = setup();
+    server.sessions.bringBack(cut.sessions.open(), "quit");
+    server.last().ready();
+    expect(server.sessions.scheduleGoes("weekdays")).toBe(false);
   });
 
   it("holds a schedule for a run that couldn't start, which does start at the next launch", async () => {

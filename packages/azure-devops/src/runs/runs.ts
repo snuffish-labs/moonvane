@@ -8,7 +8,7 @@ import { DevOpsRefused, get as fetchFrom, type Json, SignInRefused, send, Unreac
 import { listed, text } from "../pulls/pulls.js";
 
 const API = "api-version=7.1";
-/** The builds read of each project, and of each branch its repositories start from. */
+/** The builds read of each project, of its pull requests, and of each branch its repositories start from. */
 const LAST = 50;
 /** The builds of one pipeline among those. */
 const LAST_OF_EACH = 5;
@@ -166,8 +166,14 @@ async function projectRuns(organization: string, project: string, { auth, get, k
   const onMain = await Promise.all(
     branches.map((branch) => builds(`&branchName=${at(branch)}&maxBuildsPerDefinition=${LAST_OF_EACH}`)),
   );
+  // Nor do they reach the other pipelines when one runs every few minutes: a pull request's failed build would be left
+  // out, and the window would say that everything passed.
+  const beside =
+    last.length < LAST
+      ? []
+      : await Promise.all([builds("&reasonFilter=pullRequest"), builds(`&maxBuildsPerDefinition=${LAST_OF_EACH}`)]);
   return mergeRuns(
-    [...last, ...onMain.flat()].flatMap((b) => {
+    [...last, ...onMain.flat(), ...beside.flat()].flatMap((b) => {
       try {
         const run = runOf(b, organization, project, defaults);
         // Settings names a repository on GitHub by GitHub's id for it, which a build of it here doesn't say.

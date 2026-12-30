@@ -105,6 +105,27 @@ it("reads everyone's builds, the last first, and main's own when the last ones d
   });
 });
 
+it("reaches the other pipelines and the pull requests when one pipeline fills the last builds", async () => {
+  const busy = Array.from({ length: 50 }, (_, i) =>
+    build(100 + i, { definition: { id: 9, name: "merge-queue" }, queueTime: "2026-12-20T11:59:00Z" }),
+  );
+  const pull = build(2, { result: "failed", sourceBranch: "refs/pull/1493/merge", reason: "pullRequest" });
+  const pushed = build(1, { result: "failed", sourceBranch: "refs/heads/feature/retry" });
+  const { get } = azure({
+    "/build/builds": ({ searchParams: asked }) => {
+      if (asked.has("branchName")) return { value: [] };
+      if (asked.get("reasonFilter") === "pullRequest") return { value: [pull] };
+      return { value: asked.has("maxBuildsPerDefinition") ? [busy[0], pushed] : busy };
+    },
+  });
+  const { runs } = await reading(get);
+  expect(runs).toHaveLength(52);
+  expect(runs.filter((r) => r.state === "failed").map((r) => [r.id, r.pull, r.branch])).toEqual([
+    [2, 1493, null],
+    [1, null, "feature/retry"],
+  ]);
+});
+
 it("follows a build from queued to running to failed", async () => {
   let now: object = { status: "notStarted", result: undefined, startTime: undefined, finishTime: undefined };
   const { asked, get } = azure({ "/build/builds": builds(() => [build(7, now)]) });

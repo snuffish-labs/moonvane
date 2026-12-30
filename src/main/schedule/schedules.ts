@@ -50,7 +50,10 @@ function keptOf(value: unknown): Schedule {
   const { id, next, error } = isObject(value) ? value : {};
   if (typeof id !== "string" || (next !== null && typeof next !== "number") || ask.mode === null)
     throw new Error("One of them isn't a schedule.");
-  return { ...ask, mode: ask.mode, id, next, ...(typeof error === "string" && { error }) };
+  // One for a single time is taken off once it has started, so this one was cut off before that.
+  const cut = next === null ? "MoonVane closed while it was starting." : undefined;
+  const why = typeof error === "string" ? error : cut;
+  return { ...ask, mode: ask.mode, id, next, ...(why !== undefined && { error: why }) };
 }
 
 export class Scheduler {

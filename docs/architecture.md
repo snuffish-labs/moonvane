@@ -929,11 +929,12 @@ MoonVane was closed or the computer slept is due as well, and `nextOf` then coun
 `startScheduled` makes a new worktree when you asked for one and calls `Sessions.startScheduled`. That is a session like any
 other, with the message as its `firstMessage` and the schedule's id as `schedule`. Each start of it passes `--scheduled`, with which
 the host asks before the session sends something, as for a coordinator's. `Sessions.scheduleGoes` says whether a run
-isn't over: Claude works in it or waits on a card, something it started still runs (but for a server), a quit cut it off,
-or Claude hasn't got its message. The next one is held until then.
+isn't over: Claude works in it or waits on a card, something it started still runs (but for a server), a quit or a crash
+cut either off, or Claude hasn't got its message. The next one is held until then. None starts while *Quit when it is done*
+waits: it is due at the next launch.
 
 A run whose folder is gone, or whose worktree can't be made, has no session. A banner says why, the schedule keeps it as `error`, and one
-for a single time stays, so you can run it again. Once the session is listed it is the run, also when its process fails:
+for a single time stays, so you can run it again. So does one for a single time that MoonVane closed on as it started. Once the session is listed it is the run, also when its process fails:
 its row says why, and it gets its message with a Restart or at the next launch.
 
 ### The session port
@@ -1774,7 +1775,9 @@ alone: it gets no tools, as anyone who can push to the branch can write to its l
 branches* and *Per-repo opt out* keep a log from it, and the build still shows.
 
 **Pipelines.** `runs/runs.ts` in main reads the last 50 builds of each project the sign-in reaches, whoever asked for
-them, and the last 50 on its repositories' main branches, at most 5 of each pipeline. It takes no part
+them, and the last 50 on its repositories' main branches, at most 5 of each pipeline. When the project has more than those
+50, it also reads the last 50 of its pull requests and the last 50 with at most 5 of each pipeline, since a pipeline that
+runs every few minutes fills the first 50 alone. It takes no part
 in the sync: it answers only when it is asked. A project where nothing was asked for in the last day is read at most every
 5 minutes, since most projects of a large organization are quiet. A project that can't be read is named in `missing` and
 keeps what was read before; without the Build (Read) scope the answer says so. While Azure DevOps wants to be left alone
@@ -1820,7 +1823,8 @@ ones (`newMentions` in `src/shared/cards.ts`) join the one list of what waits on
 **One work item.** Opening an item reads it straight from main (`item.ts`), as a pull request's threads are: its text,
 discussion, tasks, pull requests and attachments, of which all but the text fail alone. Main keeps each opened item until
 sign-out, so it shows at once the next time and is then read again. A picture in its text goes through main too, by its
-attachment's id only, so the token never goes to an address someone wrote.
+attachment's id only, so the token never goes to an address someone wrote. So does one in a pull request's new comment in
+Needs you, by the repository, the pull request and the file's name.
 
 **All items.** A search (`search.ts`) goes straight from main too, in the project of the team you follow. It asks for
 the numbers of all that match and then for 200 items at a time. The words you type are quoted text in the query, so they

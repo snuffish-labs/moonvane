@@ -175,12 +175,12 @@ function OpenBody(props: {
     if (more.length === 0)
       return (
         <SaidView title={first.title} from={first.author}>
-          <Commented comment={first} back={back} />
+          <Commented comment={first} {...{ picture, back }} />
         </SaidView>
       );
     return (
       <SaidView title={wordsOf(item).title} from={null}>
-        <CommentList comments={item.comments} back={back} />
+        <CommentList comments={item.comments} {...{ picture, back }} />
       </SaidView>
     );
   }
@@ -354,7 +354,7 @@ interface NeedsYouProps {
   repositoryOf: (item: Counted) => string | null;
   /** Opens the pull request on GitHub that a mention is on. */
   onOpenMentioned: (mention: Discussion) => void;
-  /** Reads a picture in what someone wrote on a work item of `organization`, as a data URL. */
+  /** Reads a picture in what someone wrote in `organization`, as a data URL. */
   picture: (organization: string, src: string) => Promise<string>;
   /** Not now: the mention leaves Needs you, and stays in Work's Threads. */
   onNotNow: (mention: Discussion) => void;

@@ -722,6 +722,7 @@ function Queue(props: {
   repositoryOf?: (item: Counted) => string | null;
   onOpenCloud?: (id: string) => void;
   onHandOff?: (sessionId: string) => void;
+  picture?: ViewProps["picture"];
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const rest = { sending: [], said: "", sessionName: name, answer: vi.fn(), undo: vi.fn() };
@@ -1094,6 +1095,25 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     fireEvent.keyDown(window, { key: "Enter" });
     fireEvent.click(reading().getByRole("button", { name: /^Open the pull request/ }));
     expect(onOpenComment.mock.calls).toEqual([[comment], [comment]]);
+  });
+
+  it("show a picture in one, alone or with others, and name one that can't be read", async () => {
+    const at = "https://contoso.visualstudio.com/p/_apis/git/repositories/r1/pullRequests/1507/attachments";
+    const picture = vi.fn(async (_: string, src: string) => {
+      if (src.endsWith("gone.png")) throw new Error("It isn't there any more");
+      return "data:image/png;base64,AA==";
+    });
+    const one = { ...comment, text: `Missing, as shown:\n\n![image.png](${at}/image.png)` };
+    const { unmount } = render(<Queue queue={commentEntries([one])} picture={picture} />);
+    const shown = await screen.findByRole("img", { name: "image.png" });
+    expect(shown.getAttribute("src")).toBe("data:image/png;base64,AA==");
+    expect(picture).toHaveBeenCalledWith("contoso", `${at}/image.png`);
+    unmount();
+    const gone = { ...comment, thread: 5, text: `![before.png](${at}/gone.png)` };
+    render(<Queue queue={commentEntries([one, gone])} picture={picture} />);
+    await screen.findByRole("img", { name: "image.png" });
+    const link = await screen.findByRole("link", { name: "before.png" });
+    expect(link.parentElement?.textContent).toBe("before.png: It isn't there any more");
   });
 
   it("show a program's comment with its fold and its table, and its row without their signs", async () => {

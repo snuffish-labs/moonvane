@@ -378,6 +378,15 @@ describe("a picture in an item's text", () => {
     ]);
   });
 
+  it("is read from a pull request's attachments too, where its comments keep theirs", async () => {
+    const { get, asked } = answer(png);
+    const at = `_apis/git/repositories/${G(3)}/pullRequests/1482/attachments/two%20lines.png`;
+    for (const src of [`https://shop.visualstudio.com/${G(1)}/${at}`, `${BASE}/Payments/${at}`])
+      expect(await itemPicture("shop", src, "Basic x", get)).toBe(`data:image/png;base64,${png.toString("base64")}`);
+    const read = [`${BASE}/${at}?api-version=7.1`, "Basic x"];
+    expect(asked).toEqual([read, read]);
+  });
+
   it("isn't asked for anywhere else, so the sign-in never leaves Azure DevOps", async () => {
     const { get, asked } = answer(png);
     for (const src of [
@@ -386,6 +395,8 @@ describe("a picture in an item's text", () => {
       `https://dev.azure.com/other/_apis/wit/attachments/${G(2)}`,
       `https://dev.azure.com@evil.example/shop/_apis/wit/attachments/${G(2)}`,
       `http://dev.azure.com/shop/_apis/wit/attachments/${G(2)}`,
+      `https://evil.example/shop/_apis/git/repositories/${G(3)}/pullRequests/1/attachments/a.png`,
+      `${BASE}/_apis/git/repositories/${G(3)}/pullRequests/1/attachments/../threads`,
       `${BASE}/_apis/projects`,
       "data:image/svg+xml,<svg/>",
     ]) {
