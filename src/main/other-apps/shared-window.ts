@@ -1,6 +1,6 @@
 // A live picture of a window that the user shares, on Wayland (plan CU5). No program can see another's window there; the
 // desktop asks the user to pick one. What it then gives doesn't say which window that is, but GNOME writes it down for
-// the next time, and MoonVane reads that: a picture shows only of the window Claude uses (decision NNNN).
+// the next time, and MoonVane reads that: a picture shows only of the window Claude uses (decision 2620).
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";

@@ -125,7 +125,7 @@ sending to the page, which listens with `on`.
 | `other-app:changed` | push | `otherApp.shown(session, fn)` | The same again after each change. |
 | `other-app:stop` | ask | `otherApp.stop(session)` | You pressed Stop beside it: nothing more is done in the app, and Claude's turn ends, as by the stop key. |
 | `other-app:close` | ask | `otherApp.close(session)` | Closes what shows of it. The app itself stays open. Rejects while Claude uses it. |
-| `other-app:share` | ask | `otherApp.share(session)` | On Linux: the desktop asks which window you share, and its live picture shows when that is surely the one Claude uses ([decision NNNN](../decisions/NNNN-a-shared-window-shows-when-it-is-surely-the-apps.md)). Rejects with why when it isn't, and changes nothing when you pick none. |
+| `other-app:share` | ask | `otherApp.share(session)` | On Linux: the desktop asks which window you share, and its live picture shows when that is surely the one Claude uses ([decision 2620](../decisions/2620-a-shared-window-shows-when-it-is-surely-the-apps.md)). Rejects with why when it isn't, and changes nothing when you pick none. |
 | `terminal:list` | ask | `terminal.list(session, fn)` | The session's terminals, each with the command that runs in it and why it is over, once, as `fn` subscribes. |
 | `terminal:changed` | push | `terminal.list(session, fn)` | The same again after each change. |
 | `terminal:start` | ask | `terminal.start(session, size)` | Opens a terminal with your shell in the session's folder, and answers with its id. Main has the folder and the shell. |

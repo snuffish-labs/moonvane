@@ -1,4 +1,4 @@
-# NNNN. On Linux a shared window shows only when it is surely the one Claude uses
+# 2620. On Linux a shared window shows only when it is surely the one Claude uses
 
 - **Status:** Accepted
 - **Date:** 2026-12-30
