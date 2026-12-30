@@ -88,7 +88,10 @@ describe.skipIf(process.platform === "win32")("the read-only host", () => {
     }
   });
 
-  it("says what an ask cost, also one that failed", { timeout: 30_000 }, async () => {
+  it.each([
+    ["says what an ask cost, also one that failed", undefined, 0.25, 700],
+    ["leaves out what the session it goes on from had cost", "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", 0.05, 100],
+  ])("%s", { timeout: 30_000 }, async (_what, resume, usd, cacheRead) => {
     const outOfTurns = `
       const say = (msg) => console.log(JSON.stringify(msg));
       require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
@@ -101,12 +104,17 @@ describe.skipIf(process.platform === "win32")("the read-only host", () => {
         say({ type: "result", subtype: "error_max_turns", session_id: "s", total_cost_usd: 0.25, usage: {}, modelUsage });
       });`;
     const { host, request, ended } = start({ claude: outOfTurns });
+    const project = join(request.cwd, ".claude", "projects", "p");
+    mkdirSync(project, { recursive: true });
+    const modelUsage = { opus: { cacheReadInputTokens: 600 } };
+    const costState = JSON.stringify({ type: "cost-state", totalCostUSD: 0.2, modelUsage });
+    if (resume) writeFileSync(join(project, `${resume}.jsonl`), `${costState}\n`);
     const replied = new Promise((resolve) => host.once("message", resolve));
-    host.send(request);
+    host.send({ ...request, resume });
     expect(await replied).toEqual({
       type: "failed",
       error: "A read stopped: error_max_turns",
-      spent: { usd: 0.25, tokens: { input: 3, output: 5, cacheRead: 700, cacheWrite: 90 } },
+      spent: { usd: expect.closeTo(usd), tokens: { input: 3, output: 5, cacheRead, cacheWrite: 90 } },
     });
     await ended;
   });

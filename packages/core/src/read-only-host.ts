@@ -3,6 +3,7 @@
 
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { buildSdkEnv, checkClaudeAccount, claudePath, loadToken, onOwnLogin } from "./claude-code/env.js";
+import { storedUsage, type UsageTotals } from "./conversation/stored-usage.js";
 import { isObject } from "./json-file.js";
 import { isSignIn } from "./protocol.js";
 import { STOP } from "./read-only/host-ask.js";
@@ -41,6 +42,26 @@ function requestOf(data: unknown): ReadOnlyRequest {
 // go on working alone.
 process.once("SIGTERM", () => process.exit(0));
 
+/** What the ask itself cost: Claude Code counts on from what the session it resumes had cost. */
+function spentOnTop({ usd, tokens }: Spent, before: UsageTotals | null): Spent {
+  if (!before) return { usd, tokens };
+  return {
+    usd: usd - before.costUsd,
+    tokens: {
+      input: tokens.input - before.tokens.input,
+      output: tokens.output - before.tokens.output,
+      cacheRead: tokens.cacheRead - before.tokens.cacheRead,
+      cacheWrite: tokens.cacheWrite - before.tokens.cacheWrite,
+    },
+  };
+}
+
+/** What the session an ask resumes had cost, or why that can't be read. */
+async function costBefore(resume: string | undefined): Promise<UsageTotals | null | Error> {
+  if (resume === undefined) return null;
+  return storedUsage(resume).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))));
+}
+
 /** How long Claude Code gets to leave by itself. */
 const LEAVE_MS = 1_000;
 /** The one query, once it is asked. */
@@ -63,8 +84,11 @@ port.on("message", ({ data }) => {
     const env = buildSdkEnv(process.env, request.signIn ?? { token: loadToken() });
     // A query of one prompt sends it at once, so who pays is asked first. A token needs no asking: nothing outranks it.
     if (onOwnLogin(env)) await checkClaudeAccount(env);
+    const before = await costBefore(request.resume);
     const onSpent = (cost: Spent) => {
-      spent = cost;
+      // Main logs it. An ask isn't lost over what it cost.
+      if (before instanceof Error) console.error(`what it cost can't be told: ${before.message}`);
+      else spent = spentOnTop(cost, before);
     };
     const cfg = { claudePath: claudePath(), env, query, onSpent };
     const done = await runReadOnly(request, cfg, abort);
