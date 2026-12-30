@@ -150,6 +150,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2129. The window tells its parts what it holds by a property, not by a `:has()` rule](2129-no-has-rules-on-the-window.md) | Accepted | 2026-12-27 |
 | [2139. Your own pull request opens without a session](2139-your-own-pull-request-opens-without-a-session.md) | Accepted | 2026-12-28 |
 | [2141. A review counts how its far-off lines wrap, and lays none of them out](2141-a-review-counts-how-far-off-lines-wrap.md) | Accepted | 2026-12-27 |
+| [2603. A review skill hands its findings in](2603-a-review-skill-hands-its-findings-in.md) | Accepted | 2026-12-30 |
 | [2176. The renderer's total JS only reports](2176-total-js-only-reports.md) | Accepted | 2026-12-28 |
 | [2160. Claude keeps the checklist and its choices with tools of MoonVane's own](2160-claude-keeps-the-checklist-with-moonvanes-tools.md) | Accepted | 2026-12-28 |
 | [2165. A drawn file far from the view is left out of the browser's work](2165-far-files-are-left-out.md) | Accepted | 2026-12-28 |
@@ -225,7 +226,6 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2539. MoonVane uses apps on Linux through the accessibility service, with code of its own](2539-linux-apps-through-the-accessibility-service.md) | Accepted | 2026-12-30 |
 | [2600. Claude's texts far from the view are left out of the chat's layout](2600-far-answers-are-left-out.md) | Accepted | 2026-12-30 |
 | [2559. On Wayland MoonVane asks the desktop's portal for the stop key itself](2559-linux-stop-key-through-the-portal.md) | Accepted | 2026-12-30 |
-| [2603. A review skill hands its findings in](2603-a-review-skill-hands-its-findings-in.md) | Accepted | 2026-12-30 |
 | [2620. On Linux a shared window shows only when it is surely the one Claude uses](2620-a-shared-window-shows-when-it-is-surely-the-apps.md) | Accepted | 2026-12-30 |
 | [2623. A GraphQL query that only asks has no card](2623-a-query-that-only-asks-has-no-card.md) | Accepted | 2026-12-30 |
 | [2619. `main` is checked in the merge queue, not again after the merge](2619-main-is-checked-in-the-merge-queue.md) | Accepted | 2026-12-30 |
