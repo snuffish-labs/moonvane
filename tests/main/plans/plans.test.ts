@@ -1576,6 +1576,33 @@ describe("Plans", () => {
       await h.cleanup();
     });
 
+    it("doesn't say a plan is done again when the edit that took out its new phase is told twice, but does at phase_done", async () => {
+      const h = makeHarness({ phaseEnd: "ask" });
+      const allButLast = PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay");
+      writeFileSync(h.plan, allButLast);
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const all = allButLast.replaceAll("[ ]", "[x]");
+      writeFileSync(h.plan, all);
+      await h.untilPhaseDones(1);
+      writeFileSync(h.plan, `${all}\n## 4. Follow up\n- [ ] Tell support\n`);
+      await h.untilPhaseDones(2);
+      writeFileSync(h.plan, all);
+      await vi.waitFor(() => expect(h.plans.view("1")?.phases).toHaveLength(3));
+
+      // The watcher tells of the file again, with the text it had.
+      const later = new Date(Date.now() + 1000);
+      utimesSync(h.plan, later, later);
+      await new Promise((r) => setTimeout(r, 200));
+      expect(h.phaseDones).toHaveLength(2);
+      expect(h.plans.phaseChecks("1")).toMatchObject({ plan: null });
+
+      expect(await h.plans.calledDone("1")).toEqual({ ok: true, ended: true });
+      await h.untilPhaseDones(3);
+      expect(h.phaseDones[2]?.[1]).toMatchObject({ plan: "Checkout rewrite" });
+      await h.cleanup();
+    });
+
     it("leaves the card of an earlier phase its own when a later one finishes the plan", async () => {
       const h = makeHarness({ phaseEnd: "off" });
       await h.plans.run({ cwd: h.cwd });
