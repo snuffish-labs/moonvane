@@ -27,4 +27,4 @@ Not chosen:
 
 - A command that would have finished between the crash and the launch still does.
 - A server that Claude started so that it outlives Claude Code isn't under it any more, and goes on, as after a quit.
-- On macOS, `ps` runs once for each process a session starts, and for those kept from before.
+- On macOS, `ps` runs once for each process a session starts.

@@ -2,7 +2,7 @@
 // MoonVane is gone, while the chat says it stopped (decision 0000). No Electron import, so tests end real processes.
 
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import { processStart } from "@moonvane/core/process";
+import { alive, processStart } from "@moonvane/core/process";
 import { killProcessTree } from "./session-pool.js";
 
 /** A process, told apart by its start from a later one that got its pid. */
@@ -25,7 +25,7 @@ export class LeftRunning {
     const start = processStart(pid);
     // It has ended already.
     if (start === null) return;
-    this.running = [...this.running.filter((p) => processStart(p.pid) === p.start), { pid, start }];
+    this.running = [...this.running.filter((p) => alive(p.pid)), { pid, start }];
     const { running } = this;
     this.saving = this.saving.then(() => writeJsonAtomic(this.file, running, 0o600)).catch(this.onError);
   }
