@@ -217,6 +217,24 @@ Run `npm run build` first. It takes about seven minutes, and like `npm run perf`
 cloud, put `xvfb-run -a` before it. A task is a few lines in `scripts/task-run.ts`; what the stand-in answers is in
 `scripts/task-run-claude.mjs`.
 
+**What it costs, with the real Claude Code.** `npm run live` does the same small tasks plain and through the built app,
+three times each: a one-word reply and a second message in that session, a fix with a test that fails, a question about
+the code, and a request to show something. For each message it prints the tokens, turns and cost, the time to Claude's
+first words and whether the answer was right, then what the sessions cost and how many Claude Codes each launch started.
+
+```sh
+npm run build && npm run live
+npm run live -- --task fix --runs 1
+```
+
+**It spends real usage** of the plan that Claude Code on the computer is signed in to, so nothing runs it by itself.
+`--task` takes `word`, `fix`, `question` or `show`, `--runs` how often each is done, and `--model` another model than
+`sonnet`. Both ways get the same settings, automatic mode and nothing of your own setup but the sign-in: no plugins,
+servers, skills, memory or `CLAUDE.md`. So its numbers are lower than those of your own sessions, and only a comparison
+says something. Input, Written and Read are the tokens sent, by whether the cache got them or had them; how they divide
+depends on what ran in the hour before, and their sum doesn't. A folder it names at the end keeps each session's project
+and a line for each request and tool call. In Claude Code's cloud, put `xvfb-run -a` before it.
+
 CI uploads `dist/perf` as the `perf` artifact, so each run keeps its numbers. To check the bundle locally after
 `npm run build`:
 
@@ -477,6 +495,7 @@ tasks (0.9 by default).
   needs full model ids in `--models`.
 - **`--model <name>`** runs one model instead of `--models`.
 - **`--task <id>`** runs one task, and **`--verbose`** prints each answer that fails.
+- With **`--sdk`** it says at the end what the asks cost at API prices.
 
 ## Add a kind to Needs you
 
