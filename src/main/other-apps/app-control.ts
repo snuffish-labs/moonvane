@@ -237,16 +237,20 @@ export class AppControl {
   /** What it says is MoonVane's own words: it is packed and signed inside MoonVane, so only its lines are taken apart. */
   private listen(socket: Socket): void {
     let why = new Error("MoonVane App Control has quit.");
-    socket.on("error", (err) => {
-      why = err;
-    });
+    const broke = (err: unknown) => {
+      why = new Error("MoonVane App Control has quit.", { cause: err });
+    };
+    socket.on("error", broke);
     const line = this.line;
     socket.on("close", () => {
       // Another may have been started by then.
       if (this.line === line) this.line = null;
       for (const { failed } of this.waiting.values()) failed(why);
     });
-    createInterface(socket).on("line", (line) => {
+    const lines = createInterface(socket);
+    // It passes the socket's error on as its own, and one that nobody hears ends MoonVane.
+    lines.on("error", broke);
+    lines.on("line", (line) => {
       const said = JSON.parse(line) as { ask: number; ok?: unknown; error?: string };
       const its = this.waiting.get(said.ask);
       if (said.error === undefined) its?.done(said.ok);
