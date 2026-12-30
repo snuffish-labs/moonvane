@@ -210,7 +210,8 @@ depend on the computer. In Claude Code's cloud, put `xvfb-run -a` before it.
 
 **The things you do most, timed.** `npm run tasks` starts the built app the same way, with a stand-in for Claude Code that
 answers at once, so every wait it measures is MoonVane's own. It starts sessions, answers an approval and a question,
-opens Review and each view, and writes in a conversation of 150 turns, each with the real keys, five times over. For
+opens Review and each view, and writes in a conversation of 150 turns, each with the real keys, five times over. One
+more launch each time has a stand-in that takes 5 seconds to start, to time when you can write then. For
 each task it prints the presses and clicks it takes, and the middle, fastest and slowest time from the last press to
 what you wait for:
 

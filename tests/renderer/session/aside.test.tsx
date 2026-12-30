@@ -59,7 +59,11 @@ interface Asked {
   fail: (why: string) => Promise<void>;
 }
 
-async function mount(stage?: () => string, onOtherApp?: ComponentProps<typeof SessionView>["onOtherApp"]) {
+async function mount(
+  stage?: () => string,
+  onOtherApp?: ComponentProps<typeof SessionView>["onOtherApp"],
+  auth: "starting" | "subscription" = "subscription",
+) {
   const hub = new SessionHub({ context: { cwd: "/work/shop", sessionId: null, forkOf: null } });
   const asked: Asked[] = [];
   const agent = {
@@ -74,7 +78,7 @@ async function mount(stage?: () => string, onOtherApp?: ComponentProps<typeof Se
         });
       }),
   };
-  hub.setAuth("subscription");
+  hub.setAuth(auth);
   hub.attachAgent(agent);
   const tab = new EventEmitter();
   const socket: SessionSocket = {
@@ -177,6 +181,19 @@ describe("a question on the side", () => {
     expect(card()?.textContent).not.toContain("Which?");
     await click("Beside the chat");
     expect(within(pane() as HTMLElement).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("can be used beside the chat while Claude Code starts, where a surface takes no answer yet", async () => {
+    const { hub, asked } = await mount(undefined, undefined, "starting");
+    await askOnTheSide("Which?");
+    await click("Beside the chat");
+    expect(pane()?.closest("[inert]")).toBeNull();
+    open(hub, "Plan", true);
+    expect(screen.getByText("Body").closest("[inert]")).not.toBeNull();
+    expect(asked).toEqual([]);
+    act(() => hub.setAuth("subscription"));
+    expect(newest(asked).question).toBe("Which?");
+    expect(screen.getByText("Body").closest("[inert]")).toBeNull();
   });
 
   it("closes with Esc from the message box, stops the answer, and leaves Claude's turn alone", async () => {

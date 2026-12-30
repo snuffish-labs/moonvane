@@ -44,8 +44,8 @@ export function PlanStrip(props: {
   /** Whether the Plan pane shows, which the plan's button toggles. */
   pane: boolean;
   onPane: () => void;
-  /** While the session starts, the strip lies under the starting state's scrim and takes no clicks or focus. */
-  starting: boolean;
+  /** While the start stands over the session's view, the strip lies under its scrim and takes no clicks or focus. */
+  covered: boolean;
   /** True while Claude is paused in PreCompact waiting for Hand off or Compact (PL12). */
   pausedCompact?: boolean;
   /** The session's pushed branch, while it has no pull request yet. */
@@ -64,7 +64,7 @@ export function PlanStrip(props: {
   onLanding: () => void;
 }) {
   return (
-    <section aria-label="Plan" className="kd-plan-strip" inert={props.starting}>
+    <section aria-label="Plan" className="kd-plan-strip" inert={props.covered}>
       {props.plan && (
         <Where plan={props.plan} pane={props.pane} onPane={props.onPane} pausedCompact={props.pausedCompact === true} />
       )}

@@ -17,6 +17,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { JsonObject, JsonValue } from "@moonvane/dsl";
 import type { MessagePart, StreamChunk, UIMessage } from "@tanstack/ai";
+import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { PastConversation, UnsentMessage } from "../../shared/ipc.js";
 import type { WatchWaits } from "../chat/ChatColumn.js";
 import { splitFiles } from "../chat/files.js";
@@ -137,6 +138,17 @@ function droppedNotice(reason: "session-changed" | "outbox-full", count: number)
 /** Whether the session waits for your answer on its folder's settings, before Claude Code starts. */
 export const asksTrust = ({ cards }: Pick<SessionClientState, "cards">): boolean =>
   cards.some((c) => c.kind === "trust");
+
+/** Whether Claude Code still starts, or didn't: you can write meanwhile, and what you send waits until it is ready. */
+export const isStarting = ({ started, cards, stopped }: SessionClientState): boolean =>
+  !started && cards.length === 0 && !stopped;
+
+/**
+ * Whether the start stands over the whole view, which then takes no clicks or keys: it failed, or the session's process
+ * isn't there to start it, as while the session is queued.
+ */
+export const startCovers = (state: SessionClientState, process: SessionInfo["state"]): boolean =>
+  isStarting(state) && (state.auth === "failed" || process === "queued" || process === "stopped");
 
 /** The thread of what was said before; a process has one of its own. */
 const PAST_THREAD = "past";
@@ -426,8 +438,12 @@ export class SessionClient {
   private thread: string | null = null;
   /** Ready once the current socket's hello has arrived: until then outbound messages wait in `outbox`. */
   private ready = false;
-  /** Whether it has read its folder's settings, or was told not to: Claude Code starts then, and takes messages. */
+  /** Whether it has read its folder's settings, or was told not to: Claude Code starts then. */
   settled = false;
+  /** Claude Code became ready while busy, with a first message or a command: what you wrote meanwhile goes after it. */
+  private afterFirst = false;
+  /** The question on the side you asked while Claude Code started, which goes once it is ready. */
+  private asideNext: Extract<SessionOutboundMsg, { type: "aside" }> | null = null;
   /** Explicit close(): never auto-reconnect until open() is called again. */
   private closed = false;
   private delay = MIN_RECONNECT_MS;
@@ -564,8 +580,8 @@ export class SessionClient {
   /** Sends a user chat message, queuing locally if a turn is currently running, or about to when `behind` one sent. */
   sendChat(text: string, images: ImageInput[] = [], behind = false): void {
     this.clearError();
-    // Before you answer the trust card the session has nobody to give it to, and a quit would lose it there.
-    if (this.running || behind || asksTrust(this.snap.state)) {
+    // Until Claude Code is ready the session has nobody to give it to: a start that fails, or a quit, would lose it there.
+    if (this.running || this.afterFirst || behind || !this.snap.state.started) {
       this.snap = {
         ...this.snap,
         queue: [...this.snap.queue, { id: newLocalId("q"), text, images }],
@@ -592,7 +608,10 @@ export class SessionClient {
     const id = newLocalId("aside");
     this.snap = { ...this.snap, asides: [...kept, { id, question, said: null }] };
     this.emit();
-    this.send({ type: "aside", id, question, history });
+    this.clearError();
+    const ask = { type: "aside", id, question, history } as const;
+    if (this.snap.state.started) this.post(ask);
+    else this.asideNext = ask;
     return true;
   }
 
@@ -602,11 +621,14 @@ export class SessionClient {
     if (!last) return;
     this.snap = { ...this.snap, asides: [] };
     this.emit();
-    if (last.said === null) this.post({ type: "aside-stop", id: last.id });
+    if (last.said !== null) return;
+    if (this.asideNext) this.asideNext = null;
+    else this.post({ type: "aside-stop", id: last.id });
   }
 
   /** An answer goes to the window's own connection, so with that gone it never comes. */
   private lostAside(): void {
+    this.asideNext = null;
     const last = this.snap.asides.at(-1);
     if (last?.said !== null) return;
     const message = "The session stopped before Claude answered.";
@@ -626,7 +648,7 @@ export class SessionClient {
    */
   sendQueuedNow(id: string): void {
     const queued = this.snap.queue.find((q) => q.id === id);
-    if (!queued) return;
+    if (!queued || !this.snap.state.started) return;
     this.clearError();
     this.snap = { ...this.snap, queue: this.snap.queue.filter((q) => q.id !== id) };
     // Send before lowering the queued count so main sees the new turn before the queue drops to 0.
@@ -735,13 +757,23 @@ export class SessionClient {
       this.surfaces.clearPendingActions();
     }
     const nextState = reduceSessionEvent(this.snap.state, msg);
-    const settles = msg.type === "project-settings" && !this.settled;
-    if (settles) this.settled = true;
+    if (msg.type === "project-settings") this.settled = true;
+    const { started } = this.snap.state;
     if (nextState !== this.snap.state) {
       this.snap = { ...this.snap, state: nextState };
       this.emit();
     }
-    if (settles && !this.running) this.dequeueNext();
+    this.sendWaiting(!started);
+  }
+
+  /** Sends what you wrote while Claude Code started, as it `starts` or once it is done with what it began with. */
+  private sendWaiting(starts: boolean): void {
+    const { started, busy } = this.snap.state;
+    if (!started || !(starts || (this.afterFirst && !busy))) return;
+    if (this.asideNext) this.post(this.asideNext);
+    this.asideNext = null;
+    this.afterFirst = busy;
+    if (!this.running && !this.afterFirst) this.dequeueNext();
   }
 
   private handleHello(msg: Record<string, unknown>): void {
@@ -759,9 +791,9 @@ export class SessionClient {
     this.show(messages);
     this.emit();
     this.flushOutbox(nextState.threadId);
-    if (nextState.stopped || !this.snap.queue.some((q) => !q.held)) return;
-    if (!nextState.busy && this.settled) this.dequeueNext();
-    else this.postQueued();
+    if (nextState.stopped) return;
+    this.sendWaiting(true);
+    if ((nextState.busy || !nextState.started) && this.snap.queue.some((q) => !q.held)) this.postQueued();
   }
 
   private connect(): void {
@@ -848,12 +880,14 @@ export class SessionClient {
     }
     if (type === "RUN_STARTED") {
       this.running = true;
+      this.afterFirst = false;
       this.beforeRun = this.snap.messages.findLast((m) => m.role === "assistant")?.id ?? null;
       return;
     }
     if (type === "RUN_FINISHED" || type === "RUN_ERROR") {
       this.running = false;
-      this.dequeueNext();
+      // A first message's turn also ends when the start fails, and the rest would be lost there.
+      if (this.snap.state.started) this.dequeueNext();
       return;
     }
     const messages = applyChatChunk(this.snap.messages, chunk, this.beforeRun);

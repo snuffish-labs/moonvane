@@ -32,6 +32,7 @@ const session = (
     projectSettings: null,
     mcp: { servers: null, said: null },
     starting: false,
+    covered: false,
   },
   ...more,
 });

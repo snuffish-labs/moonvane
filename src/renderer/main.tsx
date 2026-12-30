@@ -1298,7 +1298,7 @@ function PlanSide(props: {
   onHide: () => void;
   onOpenHandoff: (file: string) => void;
   split: boolean;
-  starting: boolean;
+  covered: boolean;
 }) {
   const { plan, open, context, onFailed, ...rest } = props;
   if (!plan || !open) return null;
@@ -1340,7 +1340,7 @@ function StageStrip({
     }));
     return (
       <Suspense fallback={<div className="kd-plan-strip" />}>
-        <WorksIn key={id} {...{ id, folders, tab, onTab }} starting={strip.starting} />
+        <WorksIn key={id} {...{ id, folders, tab, onTab }} covered={strip.covered} />
       </Suspense>
     );
   }
@@ -2841,7 +2841,7 @@ function App({ views }: { views: SessionViews }) {
   const handoffAt = useHandoffAt(plan !== null, setNotice);
   const planSide = usePlanSide(plan !== null, session, covered);
   const maximize = (what: Maximize) => {
-    if (session !== null && !covered && (what === "pane" || !shown?.starting))
+    if (session !== null && !covered && (what === "pane" || !shown?.covered))
       maximizeIn(session, what, pane, planSide, setNotice);
   };
   // The session menu's and the MCP menu's changes; one the session can't take goes to the status bar, and its own refusals to its toast.
@@ -3543,7 +3543,7 @@ function App({ views }: { views: SessionViews }) {
           warnAt={handoffAt}
           pane={planSide.open}
           onPane={planSide.toggle}
-          starting={Boolean(shown?.starting)}
+          covered={Boolean(shown?.covered)}
           pausedCompact={compactCardOf(cards, shown?.info.id) !== null}
           {...stripPull(shown, sessions, inbox, sessionPull, go)}
           live={isLive(shown)}
@@ -3630,7 +3630,7 @@ function App({ views }: { views: SessionViews }) {
             context={shown?.usage.context}
             onHide={planSide.close}
             onOpenHandoff={handOff.view}
-            starting={Boolean(shown?.starting)}
+            covered={Boolean(shown?.covered)}
           />
         </div>
       </div>

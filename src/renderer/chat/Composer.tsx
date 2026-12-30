@@ -155,10 +155,12 @@ interface ComposerProps {
   queued: readonly { id: string; text: string; held?: true | undefined }[];
   /** When set, the phase's handoff is held until the queued messages are answered. */
   holdingPhase?: number | null;
-  /** The session asks you to trust its folder's settings, and takes no message before you answer. */
-  asksTrust?: boolean | undefined;
-  /** Send now on a queued message: it goes into the running turn instead of after it. */
-  onSendNow: (id: string) => void;
+  /** What the queued messages wait for, where that isn't Claude: your answer on the folder's settings, or the start. */
+  queueWaits?: "answer" | "start" | undefined;
+  /** Says over the box that Claude Code starts, while it does. */
+  starting?: ReactNode;
+  /** Send now on a queued message: it goes into the running turn instead of after it. Null while nobody can take it. */
+  onSendNow: ((id: string) => void) | null;
   /** Delete on a queued message: it is never sent. */
   onDelete: (id: string) => void;
   /** Slash commands and skills for the `/` menu. */
@@ -395,11 +397,12 @@ function Foot(props: {
 /** What a waiting message waits for. One kept from before MoonVane closed waits for you, and holds no handoff. */
 function queuedLabel(
   held: true | undefined,
-  asksTrust: boolean | undefined,
+  waits: ComposerProps["queueWaits"],
   holdingPhase: number | null | undefined,
 ): string {
   if (held) return "Not sent yet";
-  if (asksTrust) return "Queued, goes in once you answer";
+  if (waits === "answer") return "Queued, goes in once you answer";
+  if (waits === "start") return "Queued, goes in when Claude Code is ready";
   if (holdingPhase != null) return `Queued · Phase ${holdingPhase} handoff waits until Claude answers this`;
   return "Queued, goes in when Claude finishes";
 }
@@ -407,15 +410,16 @@ function queuedLabel(
 /** There while a message waits, so the first one slides out of the box. */
 function Queued(props: {
   messages: ComposerProps["queued"];
-  asksTrust?: boolean | undefined;
+  waits: ComposerProps["queueWaits"];
+  onSendNow: ComposerProps["onSendNow"];
   holdingPhase?: number | null | undefined;
-  onSendNow: (id: string) => void;
   onDelete: (id: string) => void;
 }) {
   const ref = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
     if (ref.current) slideOut(ref.current);
   }, []);
+  const { onSendNow } = props;
   const holding = props.holdingPhase != null;
   return (
     <ul ref={ref} className="kd-queued" aria-label="Queued messages">
@@ -423,7 +427,7 @@ function Queued(props: {
         <li key={q.id}>
           <span className="kd-queued-text">
             <span className="kd-queued-label" data-holding={(holding && !q.held) || undefined}>
-              {queuedLabel(q.held, props.asksTrust, props.holdingPhase)}
+              {queuedLabel(q.held, props.waits, props.holdingPhase)}
             </span>
             {/* Only a message of images has no text. */}
             <span className="kd-queued-words">{q.text || "Pasted images"}</span>
@@ -431,8 +435,8 @@ function Queued(props: {
           <Button variant="quiet" onClick={() => props.onDelete(q.id)}>
             Delete
           </Button>
-          {!props.asksTrust && (
-            <Button variant="secondary" onClick={() => props.onSendNow(q.id)}>
+          {onSendNow && (
+            <Button variant="secondary" onClick={() => onSendNow(q.id)}>
               Send now
             </Button>
           )}
@@ -589,6 +593,7 @@ export function Composer(props: ComposerProps) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: dropping files is a pointer shortcut; pasting and Attach files do the same from the keyboard.
     <div className="kd-composer" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+      {props.starting}
       {[...props.errors, ...problems].map((error) => (
         <p key={error} className="kd-stage-alert" role="alert">
           {error}
@@ -597,7 +602,7 @@ export function Composer(props: ComposerProps) {
       {props.queued.length > 0 && (
         <Queued
           messages={props.queued}
-          asksTrust={props.asksTrust}
+          waits={props.queueWaits}
           holdingPhase={props.holdingPhase}
           onSendNow={props.onSendNow}
           onDelete={(id) => {

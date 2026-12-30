@@ -1924,6 +1924,19 @@ body,
   inset: 0 0 0 calc(-1 * var(--rule));
   background: var(--scrim);
 }
+/* The start's one line, over the message box in its band. */
+.kd-starting-line {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-starting-line > .kd-starting-time {
+  margin-left: auto;
+  color: var(--fg-2);
+}
 .kd-starting {
   display: flex;
   flex-direction: column;

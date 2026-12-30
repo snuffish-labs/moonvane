@@ -261,7 +261,7 @@ export type ChatColumnProps = ChatSlotProps &
   };
 
 /** How often you came to the chat to write in it, as with Needs you's Answer: the message box then takes the focus. */
-function useArrivals({ land, onLanded, live, starting }: ChatColumnProps): number {
+function useArrivals({ land, onLanded, live, covered }: ChatColumnProps): number {
   const [arrivals, setArrivals] = useState(0);
   const landed = () => onLanded?.();
   const arrive = () => {
@@ -277,7 +277,7 @@ function useArrivals({ land, onLanded, live, starting }: ChatColumnProps): numbe
       off = true;
     };
   };
-  useArrival(land === "message", live && !starting, arrive, landed);
+  useArrival(land === "message", live && !covered, arrive, landed);
   return arrivals;
 }
 
@@ -308,6 +308,12 @@ function withSubagents(draft: string): string {
   // After a "!" it would be part of the shell command.
   const parts = bashCommand(draft) === null ? [draft, USE_SUBAGENTS] : [USE_SUBAGENTS, draft];
   return parts.filter(Boolean).join("\n\n");
+}
+
+/** What a message you sent waits for, before Claude Code takes any. */
+function queueWaitsFor({ cards, sendQueuedNow, busy }: ChatColumnProps): "answer" | "start" | undefined {
+  if (cards.some((c) => c.kind === "trust")) return "answer";
+  return sendQueuedNow === null && !busy ? "start" : undefined;
 }
 
 /**
@@ -341,7 +347,7 @@ export function ChatColumn(props: ChatColumnProps) {
   const [sent, setSent] = useState(0);
   const { held, send: sendName, hint } = writtenInstead(props, waits.held);
   const counted = (go: ChatSlotProps["send"]) => (text: string) => {
-    if (!busy) setSent((n) => n + 1);
+    if (!busy && props.sendQueuedNow) setSent((n) => n + 1);
     if (held) go(text, true);
     else go(text);
   };
@@ -504,7 +510,8 @@ export function ChatColumn(props: ChatColumnProps) {
         send={sendName}
         hint={hint}
         errors={[...props.errors, ...files.problems]}
-        asksTrust={props.cards.some((c) => c.kind === "trust")}
+        starting={props.starting}
+        queueWaits={queueWaitsFor(props)}
         queued={props.queued.map((q) => ({ id: q.id, text: gistOf(q.text), held: q.held }))}
         holdingPhase={holdingPhase}
         onSendNow={props.sendQueuedNow}

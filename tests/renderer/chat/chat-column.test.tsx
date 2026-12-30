@@ -97,6 +97,7 @@ function column(
       errors={[]}
       queued={[]}
       sendQueuedNow={vi.fn()}
+      covered={false}
       deleteQueued={vi.fn()}
       live={true}
       loaded={true}
@@ -608,6 +609,26 @@ describe("ChatColumn", () => {
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   });
 
+  it.each([
+    ["stands on when what you sent before Claude Code was ready goes in", null, "true"],
+    ["folds as you send the next message", vi.fn(), "false"],
+  ])("the turn you read %s", (_what, sendQueuedNow, stands) => {
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(2000);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+    vi.spyOn(Element.prototype, "scrollTop", "get").mockReturnValue(300);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 100));
+    const said = (id: string, text: string) => ({
+      ...{ id, role: "user" as const, parts: [{ type: "text" as const, content: text }] },
+    });
+    const messages = [said("u1", "Map this folder"), { ...said("a1", "Mapped."), role: "assistant" as const }];
+    const { again } = column({ messages, cards: [], sendQueuedNow });
+    fireEvent.scroll(document.querySelector(".kd-chat") as Element);
+    fireEvent.keyDown(box(), { key: "Enter" });
+    again({ messages: [...messages, said("u2", "next")] });
+    expect(document.querySelector(".kd-fold")?.getAttribute("aria-expanded")).toBe(stands);
+    vi.restoreAllMocks();
+  });
+
   describe("when you come to write in it", () => {
     const land = "message";
     /** What was put off to after the draw. */
@@ -617,14 +638,21 @@ describe("ChatColumn", () => {
       const onLanded = vi.fn();
       const { again } = column({ land, onLanded, live: false });
       await drawn();
-      again({ live: true, starting: true });
-      await drawn();
       expect([document.activeElement, onLanded.mock.calls]).toEqual([document.body, []]);
       again({ live: true });
       await drawn();
       expect(document.activeElement).toBe(box());
       expect(box().selectionStart).toBe("next".length);
       expect(onLanded).toHaveBeenCalledOnce();
+    });
+
+    it("waits while the start stands over it", async () => {
+      const { again } = column({ land, covered: true });
+      await drawn();
+      expect(document.activeElement).toBe(document.body);
+      again({ covered: false });
+      await drawn();
+      expect(document.activeElement).toBe(box());
     });
 
     it.each<[string, () => boolean]>([
@@ -666,6 +694,7 @@ describe("ChatColumn", () => {
             errors={[]}
             queued={[]}
             sendQueuedNow={vi.fn()}
+            covered={false}
             deleteQueued={vi.fn()}
             live={true}
             loaded={true}

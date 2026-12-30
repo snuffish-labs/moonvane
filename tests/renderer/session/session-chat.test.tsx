@@ -50,6 +50,7 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
           projectSettings: null,
           mcp: { servers: null, said: null },
           starting: false,
+          covered: false,
         },
         ...says,
       },
@@ -66,12 +67,13 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
       {...{ messages: [you("u", { [TURN_FLAG]: turn }), claude], busy: false, working: false, errors: [], queued: [] }}
       {...{
         sendQueuedNow: vi.fn(),
+        covered: false,
         deleteQueued: vi.fn(),
         live: false,
         loaded: true,
         visible: true,
         stopped: false,
-        starting: false,
+        starting: null,
       }}
       {...{ draft: "Go on", rewind: undefined, commands: [], history: [], attachments: [], focusSignal: 0, cards: [] }}
       {...{ stop: vi.fn(), attach: vi.fn(), replaceAttachment: vi.fn(), answer: vi.fn(), ...on }}

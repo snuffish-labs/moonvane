@@ -1,7 +1,7 @@
 // The tabs over a coordinator's view: its conversation, and the pages that take the conversation's and the overview's
 // place. The conversation stays as it is behind them, and takes no keys there.
 
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { sheetOpen } from "../../ui/sheet-open.js";
 import { isKey } from "../bound-keys.js";
@@ -28,11 +28,13 @@ export function useCoordinatorTab(shown: SessionSnapshot | undefined, page: Page
   const show = useCallback((next: Page) => id !== undefined && go({ view: "session", id, page: next }), [id, go]);
   const { tab } = page;
   const onPage = tab !== "Conversation";
-  // What a start asks of you, such as a folder's trust, is in the conversation.
-  const away = onPage && shown?.starting === true;
+  // What a start asks of you, such as a folder's trust, is in the conversation. Only as it starts, asks or fails, so
+  // that you can look at another tab meanwhile.
+  const start = shown?.card?.kind === "trust" ? "asks" : shown?.covered ? "covers" : shown?.starting ? "starts" : null;
+  const toConversation = useEffectEvent(() => onPage && show(CONVERSATION));
   useLayoutEffect(() => {
-    if (away) show(CONVERSATION);
-  }, [away, show]);
+    if (id !== undefined && start !== null) toConversation();
+  }, [id, start]);
   // At once, so the message box is there before the key that asked focuses it.
   useUncovered(onPage, () => flushSync(() => show(CONVERSATION)));
   useEffect(() => {

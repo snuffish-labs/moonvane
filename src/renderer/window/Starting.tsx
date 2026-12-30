@@ -1,5 +1,5 @@
-// A session's starting state (the session view lays it over its chat and stage until Claude Code is ready): the Spark at
-// work, the session's name and folder, and each check of the start, ticked as it passes.
+// How a session's start shows. While Claude Code starts, a line over the message box, where you can write already. Over the
+// whole view, once it failed or while no process starts it: the session's name and folder, and each check of the start.
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
@@ -18,7 +18,11 @@ export function elapsed(ms: number): string {
 type Check = { done: boolean; doing: string; did: string };
 
 /** The start's checks in order, each with what it says while it runs and once it passed. */
-function startChecks({ connected, projectSettings, ready }: StartingSlotProps): Check[] {
+function startChecks({
+  connected,
+  projectSettings,
+  ready,
+}: Pick<StartingSlotProps, "connected" | "projectSettings" | "ready">): Check[] {
   return [
     { done: connected, doing: "Starting the session", did: "Session started" },
     {
@@ -56,8 +60,20 @@ function useElapsed(sessionKey: string, counting: boolean): string {
   return elapsed(now - since);
 }
 
+/** The start in one line over the message box (board `CT-starting`). */
+export function StartingLine({ sessionKey }: Pick<StartingSlotProps, "sessionKey">) {
+  const time = useElapsed(sessionKey, true);
+  return (
+    <p className="kd-starting-line">
+      <Spark size={12} />
+      <span role="status">Starting Claude Code. Your message goes when it is ready.</span>
+      <span className="kd-starting-time">{time}</span>
+    </p>
+  );
+}
+
 /** `retry` starts the session again after a failed start, and rejects with why it couldn't. */
-export function Starting(props: StartingSlotProps & { name: string; retry: () => Promise<void> }) {
+export function Starting(props: Omit<StartingSlotProps, "covers"> & { name: string; retry: () => Promise<void> }) {
   const { name, failed, ready, context, error, sessionKey, retry } = props;
   const counting = !failed && !ready;
   const time = useElapsed(sessionKey, counting);

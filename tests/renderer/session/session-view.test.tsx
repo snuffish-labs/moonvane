@@ -13,7 +13,7 @@ import { SessionClient, type SessionSocket } from "../../../src/renderer/session
 import { SURFACE_EVENTS } from "../../../src/renderer/session/surface-store.js";
 import type { ChatSlot, ChatSlotProps, StartingSlot } from "../../../src/renderer/session/types.js";
 import { dispatchSurfaceCommand } from "../../../src/renderer/surface/surface-commands.js";
-import { Starting } from "../../../src/renderer/window/Starting.js";
+import { Starting, StartingLine } from "../../../src/renderer/window/Starting.js";
 import { NOTES } from "../../../src/shared/copied.js";
 import { withHighlights } from "../../helpers/highlights.js";
 import { renderInApp } from "../../helpers/surface-host.js";
@@ -57,7 +57,12 @@ const chat: ChatSlot = (props) => (
     onStop={() => undefined}
   />
 );
-const starting: StartingSlot = (props) => <Starting {...props} name="Session" retry={() => Promise.resolve()} />;
+const starting: StartingSlot = ({ covers, ...props }) =>
+  covers ? (
+    <Starting {...props} name="Session" retry={() => Promise.resolve()} />
+  ) : (
+    <StartingLine sessionKey={props.sessionKey} />
+  );
 
 let client: SessionClient | null = null;
 
@@ -71,7 +76,7 @@ afterEach(() => {
 
 /** A real client on a real hub, as the window's MessagePort joins them; only the agent and the shell are fakes. */
 async function mount(
-  options: Partial<SessionHubOptions> = {},
+  { auth = "subscription", ...options }: Partial<SessionHubOptions> & { auth?: "starting" | "subscription" } = {},
   onReview: (path?: string) => void = () => undefined,
   slot: ChatSlot = chat,
   onAppPage: ComponentProps<typeof SessionView>["onAppPage"] = () => () => undefined,
@@ -87,7 +92,7 @@ async function mount(
     stopTask: vi.fn(async () => undefined),
     close: () => undefined,
   };
-  hub.setAuth("subscription");
+  hub.setAuth(auth);
   hub.attachAgent(agent);
 
   const sent: unknown[] = [];
@@ -478,6 +483,42 @@ describe("a session view's message box", () => {
     expect(sent.at(-1)).toEqual({ type: "rewind", messageId: id, files: ["bar.ts"] });
   });
 
+  it("takes what you write while Claude Code starts, and sends it once it is ready", async () => {
+    const { hub, agent } = await mount({ auth: "starting" });
+    expect(screen.getByText("Starting Claude Code. Your message goes when it is ready.")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Start checks" })).toBeNull();
+    // The key of the message box works from the first moment (issue 2588).
+    chord(window, "l");
+    expect(document.activeElement).toBe(box());
+    send("Fix the toolbar");
+    const waits = screen.getByRole("list", { name: "Queued messages" });
+    expect(waits.textContent).toContain("Queued, goes in when Claude Code is ready");
+    expect(within(waits).queryByRole("button", { name: "Send now" })).toBeNull();
+    expect(agent.send).not.toHaveBeenCalled();
+    act(() => hub.setAuth("subscription"));
+    expect(agent.send).toHaveBeenCalledOnce();
+    expect(agent.send.mock.calls[0]?.[0]).toBe("Fix the toolbar");
+    expect(screen.queryByRole("list", { name: "Queued messages" })).toBeNull();
+    expect(screen.queryByText(/^Starting Claude Code/)).toBeNull();
+    expect(document.activeElement).toBe(box());
+  });
+
+  it("shows the start's checks over the view when it fails, and keeps what you wrote", async () => {
+    const { hub, agent } = await mount({ auth: "starting" });
+    send("Fix the toolbar");
+    type("And the footer");
+    act(() => hub.setAuth("failed", "Not signed in"));
+    expect(
+      within(screen.getByRole("list", { name: "Start checks" })).getByText("Claude Code didn't start"),
+    ).toBeTruthy();
+    expect(screen.getByText("Not signed in")).toBeTruthy();
+    expect(box().closest("[inert]")).not.toBeNull();
+    expect(agent.send).not.toHaveBeenCalled();
+    act(() => hub.setAuth("subscription"));
+    expect(agent.send).toHaveBeenCalledOnce();
+    expect(box().value).toBe("And the footer");
+  });
+
   it("removes a turn once you said so, leaves the message box alone, and puts the turn back", async () => {
     const { hub, agent, sent } = await mount();
     send("Fix the toolbar");
@@ -492,6 +533,7 @@ describe("a session view's message box", () => {
     expect(box().value).toBe("My own words");
     const chat = hub.turnToRemove(String(id)).without([]);
     act(() => hub.reset({ cwd: "/work", sessionId: null, forkOf: null }, chat));
+    act(() => hub.setAuth("subscription"));
     click("Put back");
     expect(sent.at(-1)).toEqual({ type: "put-back" });
   });
