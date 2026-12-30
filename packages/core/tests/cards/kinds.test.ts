@@ -170,6 +170,19 @@ describe("the kind of another call that sends", () => {
     ["az repos pr create --title x", "az repos pr create"],
   ])("%s", (command, text) => expect(kinds(command)).toEqual([`${text} on github.com/acme/shop-web`]));
 
+  it("names the repository only where gh would work in that one", () => {
+    git("config", "remote.origin.gh-resolved", "base");
+    expect(kinds("gh pr merge 1 -R acme/shop-web")).toEqual(["gh pr merge on github.com/acme/shop-web"]);
+    git("config", "remote.origin.gh-resolved", "example-labs/shop-web");
+    expect(kinds("gh pr merge 1 -R acme/shop-web")).toEqual(alone("gh pr merge 1 -R acme/shop-web"));
+    git("config", "--unset", "remote.origin.gh-resolved");
+    git("remote", "set-url", "origin", "https://ghe.example.com/acme/shop-web.git");
+    expect(kinds("gh pr merge 1 -R acme/shop-web")).toEqual(alone("gh pr merge 1 -R acme/shop-web"));
+    expect(kinds("gh pr merge 1 -R ghe.example.com/acme/shop-web")).toEqual([
+      "gh pr merge on ghe.example.com/acme/shop-web",
+    ]);
+  });
+
   it("is another in another repository", () => {
     const first = keys("gh pr merge 1");
     git("remote", "set-url", "origin", "https://github.com/acme/other.git");
@@ -187,6 +200,7 @@ describe("the kind of another call that sends", () => {
     `gh pr comment 1 --body "$(git diff ../a ../b)"`,
     "gh pr merge 12 -R acme/other",
     "gh pr merge 12 --repo=acme/other",
+    "gh pr merge 12 --squash --body --repo=acme/shop-web --admin",
     "gh pr merge 12 -R acme/shop-web -R acme/other",
     "gh pr merge 12 -R ghe.example.com/acme/shop-web",
     "gh pr merge 12 -sR acme/other",

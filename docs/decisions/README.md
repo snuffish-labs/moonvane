@@ -221,6 +221,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2539. MoonVane uses apps on Linux through the accessibility service, with code of its own](2539-linux-apps-through-the-accessibility-service.md) | Accepted | 2026-12-30 |
 | [2600. Claude's texts far from the view are left out of the chat's layout](2600-far-answers-are-left-out.md) | Accepted | 2026-12-30 |
 | [2559. On Wayland MoonVane asks the desktop's portal for the stop key itself](2559-linux-stop-key-through-the-portal.md) | Accepted | 2026-12-30 |
+| [2623. A GraphQL query that only asks has no card](2623-a-query-that-only-asks-has-no-card.md) | Accepted | 2026-12-30 |
 
 ## Adding a record
 

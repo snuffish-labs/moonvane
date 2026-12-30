@@ -110,7 +110,8 @@ const asksHelp = (args: string[]): boolean => args.find((arg) => arg.startsWith(
 
 function ghSends(args: string[], grows: boolean): boolean {
   // Which repository it is about can stand before the rest.
-  if (args[0] === "-R" || args[0] === "--repo") return ghSends(args.slice(2), grows);
+  if (args[0] === "-R" || args[0] === "--repo")
+    return grows || args.length < 3 || args[1]?.includes(UNKNOWN) === true || ghSends(args.slice(2), grows);
   const [group = "help", verb = ""] = args;
   if (GH_PLAIN.has(group) || asksHelp(args)) return false;
   if (group === "api") return ghApiSends(args, grows);
@@ -177,16 +178,19 @@ function ghApiSends(args: string[], grows: boolean): boolean {
   return args.some((arg) => /^(-[A-Za-z]*[fF]|--(field|raw-field|input))|graphql/.test(arg));
 }
 
-/** Options of a bare request with `az` that say where it asks or what is printed. Any other could make it a write. */
+/** Options of `az devops invoke` that say what it asks for or what is printed. Any other could make it a write. */
 const AZ_ASKS =
-  /^--(api-version|area|http-method|method|org|organization|output|query|query-parameters|resource|route-parameters|uri|url)$|^-[mou]$/;
+  /^--(api-version|area|http-method|org|organization|output|query|query-parameters|resource|route-parameters)$|^-o$/;
 
-/** Whether `az rest` or `az devops invoke` only gets: what they do when no method is told. */
+/** Whether `az devops invoke` only gets: what it does when no method is told. */
 function azGets(args: string[]): boolean {
-  const from = args[0] === "rest" ? 1 : args[0] === "devops" && args[1] === "invoke" ? 2 : 0;
-  const options = args.filter((arg, i) => i >= from && arg.startsWith("-"));
-  const methods = args.filter((_, i) => /^(-m|--(http-)?method)$/.test(args[i - 1] ?? ""));
-  return from > 0 && options.every((one) => AZ_ASKS.test(one)) && methods.every((one) => /^(get|head)$/i.test(one));
+  if (args[0] !== "devops" || args[1] !== "invoke") return false;
+  return args.slice(2).every((arg, i, all) => {
+    const before = all[i - 1] ?? "";
+    if (before === "--http-method") return /^(get|head)$/i.test(arg);
+    // An option can take several words. One that isn't known may be an option itself.
+    return arg.startsWith("-") ? AZ_ASKS.test(arg) : AZ_ASKS.test(before) || !arg.includes(UNKNOWN);
+  });
 }
 
 function azSends(args: string[], grows: boolean): boolean {
@@ -206,8 +210,8 @@ function fetchSends(args: string[], writes: RegExp): boolean {
   return !elsewhere || args.some((arg) => FETCH_ADDRESS.test(arg));
 }
 
-/** The command that wrappers run, or null when there is none or an option of theirs stands in the way. */
-function unwrapped(words: string[]): string[] | null {
+/** The command that wrappers run, and whether one adds to it; null for none, or when an option of theirs is in the way. */
+function unwrapped(words: string[]): { inner: string[]; adds: boolean } | null {
   let at = 0;
   let adds = false;
   while (WRAPPERS.has(programOf(words[at] ?? ""))) {
@@ -217,7 +221,7 @@ function unwrapped(words: string[]): string[] | null {
   }
   if (at === 0 || at === words.length || words[at]?.startsWith("-")) return null;
   // What xargs adds to it isn't known.
-  return [...words.slice(at), ...(adds ? [UNKNOWN] : [])];
+  return { inner: [...words.slice(at), ...(adds ? [UNKNOWN] : [])], adds };
 }
 
 /** Whether the command `words` sends; undefined when its program isn't one whose words say so. */
@@ -230,8 +234,8 @@ function plainly(words: string[], text: string, grows: boolean): boolean | undef
   if (program === "az") return azSends(args, grows);
   if (program === "curl" || program === "wget") return fetchSends(args, program === "curl" ? CURL_WRITES : WGET_WRITES);
   if (HARMLESS.has(program) || (program === "command" && /^-[vV]$/.test(args[0] ?? ""))) return false;
-  const inner = unwrapped(words);
-  return inner ? plainly(inner, text, grows) : undefined;
+  const wrapped = unwrapped(words);
+  return wrapped ? plainly(wrapped.inner, text, grows || wrapped.adds) : undefined;
 }
 
 /** Whether one command of the command line `source` sends. */

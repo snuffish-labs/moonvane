@@ -198,15 +198,27 @@ function moreOf(args: string[], line: Line): string[] | null {
   return [...new Set(options.map((one) => more[one] ?? one))].sort();
 }
 
-/** `args` without the option that names the repository `at`, which `gh` works in here anyway; null when it names another. */
-function without(at: string, args: string[]): string[] | null {
-  const from = args.findIndex((arg) => /^(-R|--repo)$|^--repo=/.test(arg));
-  if (from < 0) return args;
-  const joined = args[from]?.startsWith("--repo=") === true;
-  const named = joined ? args[from]?.slice("--repo=".length) : args[from + 1];
-  const host = /^[^/]*/.exec(at)?.[0] ?? "";
-  const whole = named?.split("/").length === 2 ? `${host}/${named}` : named;
-  return whole?.toLowerCase() === at.toLowerCase() ? args.toSpliced(from, joined ? 1 : 2) : null;
+/** Whether `named`, given to `gh` as the repository, is `only`, which it works in here anyway. */
+function isHere(named: string, only: string | null): boolean {
+  if (only === null) return false;
+  // Without a host `gh` takes its default one, which is GitHub's own unless it was told otherwise.
+  const whole = named.split("/").length === 2 && !process.env.GH_HOST ? `github.com/${named}` : named;
+  return whole.toLowerCase() === only.toLowerCase();
+}
+
+/** `args` without the options that name the repository `gh` works in anyway. What follows an option of text is its text. */
+function withoutHere(args: string[], line: Line, only: string | null): string[] {
+  const left: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const word = args[i] ?? "";
+    const next = args[i + 1] ?? "";
+    if (takes(word, next, line)) {
+      left.push(word, next);
+      i += 1;
+    } else if (/^(-R|--repo)$/.test(word) && isHere(next, only)) i += 1;
+    else if (!(word.startsWith("--repo=") && isHere(word.slice("--repo=".length), only))) left.push(word);
+  }
+  return left;
 }
 
 /** What a command of `gh` or `az` does, for those whose words say it whole; null for any other. */
@@ -218,8 +230,7 @@ function toolLine(words: string[], cwd: string): Kind | null {
   const at = line && remotesIn(cwd);
   if (!line || !at) return null;
   const args = words.slice(length);
-  const given = words[0] === "gh" ? without(at.text, args) : args;
-  const more = given && moreOf(given, line);
+  const more = moreOf(words[0] === "gh" ? withoutHere(args, line, at.only) : args, line);
   if (!more) return null;
   const text = [named, ...more].join(" ");
   return { key: JSON.stringify([text, at.key]), text: `${text} on ${at.text}` };
