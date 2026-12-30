@@ -2489,9 +2489,9 @@ allowed. The tracking issue is [#2622](https://github.com/snuffish-labs/moonvane
 - ✓ **WR1.** Commands of `gh` and `az` that only read don't ask, and naming the repository or folder a command runs in
   anyway doesn't make it another kind.
 
-- **WR2.** How wide Always goes, on the card, for any command. Waits for a pick from three directions.
+- ✓ **WR2.** How wide Always goes, on the card, for any command, board `WR-card`.
 
-- **WR3.** Add and edit what is allowed, in Settings › Permissions. The same pick.
+- ✓ **WR3.** Add and edit what is allowed, in Settings › Permissions, board `WR-settings`.
 
 ## GS · The guided start
 

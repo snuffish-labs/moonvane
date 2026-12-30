@@ -131,6 +131,7 @@ export const USES: Record<string, readonly Use[]> = {
   "folded-turns": [inside(".kd-fold:not([data-compact], [data-removed])"), ...click("Jump to latest")],
   "waiting-band": [inside(".kd-band"), ...press("⌘↵", { in: ".kd-band", alone: true })],
   "always-allow": click("Always"),
+  "allow-a-group": click("Add · Save", ".kd-settings-rows"),
   "model-effort-mode": [inside(".kd-session-menu-choices, .kd-session-menu-older")],
   "compact-context": [...click("Compact context")],
   "compacted-row": [inside(".kd-fold[data-compact]")],

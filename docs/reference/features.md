@@ -51,7 +51,7 @@ claims.
 | Note on selected text | Quote a part of the conversation and write what you think of it. Notes go with your next message, or by themselves. | Select text in a turn, then Note. | Q · ↵ adds it · ⌘↵ sends it now | |
 | Folded older turns | An older turn is one line that says how it went. Jump to latest brings you back to the newest. | Click a folded turn; Jump to latest shows over the message box when a turn ends below the ones you read. | | |
 | What waits on you, in the session | An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. What you write instead denies an approval and closes a question. | Shows by itself when Claude asks. | | |
-| Allow a kind of call for good | Always on an approval lets later calls of that kind go without one, in every session in the repository. | Always on an approval. Settings › Permissions takes it back. | | |
+| Allow a kind of call for good | Always on an approval lets later calls of that kind go without one, in every session in the repository. For a command you pick how much it covers. | Always on an approval. Settings › Permissions changes it or takes it back. | | |
 | Model, effort and mode | Change them for this session only. Reset to my settings takes them back. | The session menu, at the right end of the status bar. | | |
 | Compact context | Has Claude Code sum up the conversation, so there is room to go on. The chat says so while it runs. | The session menu. | | |
 | What Claude goes on from | Where a conversation was compacted, a row opens the summary Claude goes on from. What came before stays above it. | Click Compacted in a session's chat. | | |
@@ -338,6 +338,7 @@ claims.
 | What counts in Needs you | Whether surfaces, mentions, comments and failed builds join the queue, and how it sorts. | Settings › Needs you & alerts. | | |
 | Alerts and quiet hours | Hear when a session finishes too, and set the hours when only the badge changes. | Settings › Needs you & alerts. | | |
 | Permission rules | What Claude may run without asking, always asks for or never does, and the folders you trust. Remove any of them here. | Settings › Permissions. | | |
+| Allow a group of commands | A command's first words and a * let every command that starts so run without asking, in one repository. | The field under Always allowed, in Settings › Permissions. | | |
 | Projects | The folders Claude Code worked in, each with a model and a mode of its own if you want. | Settings › Projects. | | |
 | Your Claude sign-in | The subscription token your sessions run on, checked with Claude Code and kept encrypted, or Claude Code's own login. | Settings › Accounts. | | |
 | Your claude.ai connectors | Sessions sign in with Claude Code's own login, and the connectors you have on claude.ai come with it. | Settings › Accounts › Sessions sign in with. | | Claude Code signed in with your subscription. |

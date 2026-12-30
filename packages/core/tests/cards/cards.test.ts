@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { PermissionResult, PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
 import { CardBroker } from "../../src/cards/cards.js";
-import type { Card, CardOutcome, Kind, ProposalCard } from "../../src/protocol.js";
+import type { ApprovalCard, Card, CardOutcome, Kind, ProposalCard } from "../../src/protocol.js";
 
 /** A feature's own tools, allowed without a card from its in-process server. */
 const SHOW_SCREEN_TOOL = "mcp__vc__show_screen";
@@ -54,6 +54,23 @@ describe("cards.ts CardBroker approvals", () => {
     expect((cards[0] as { detail: string }).detail).toBe(command);
     b.answer("id-1", { decision: "allow" });
     expect(await p).toEqual({ behavior: "allow", updatedInput: { command } });
+  });
+
+  it("allows the wider kind picked with Always, and nothing it didn't offer", async () => {
+    const { b, cards } = broker();
+    const run = (command: string) => b.askFirst("t1", "Bash", { command }, signal(), {});
+    const first = run("gh api -X POST repos/o/r/issues");
+    const offered = (cards[0] as ApprovalCard).wider;
+    expect(offered?.map((kind) => kind.text)).toEqual(["gh api *"]);
+    expect(b.answer("id-1", { decision: "always", wider: "made up" })).toBe(false);
+    expect(b.answer("id-1", { decision: "always", wider: offered?.[0]?.key })).toBe(true);
+    expect(await first).toBeNull();
+    expect(await run("gh api -X DELETE repos/o/r/issues/4")).toBeNull();
+    expect(cards).toHaveLength(1);
+    // What main says in its place counts from then on.
+    b.allow({ kinds: [] });
+    void run("gh api -X DELETE repos/o/r/issues/5");
+    expect(cards).toHaveLength(2);
   });
 
   it("says which subagent asked, and nothing for the main thread", () => {

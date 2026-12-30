@@ -32,6 +32,8 @@ export const settings: SettingsSnapshot = {
   always: {
     "/home/me/Projects/shop-api": [
       { key: "push", text: "pushes of a session's own branch to github.com/acme/shop-api" },
+      { key: '["pattern",["gh","api","graphql"],true]', text: "gh api graphql *" },
+      { key: '["pattern",["npm","run"],true]', text: "npm run *" },
       { key: "edit", text: "file edits" },
     ],
   },
@@ -44,6 +46,7 @@ export const settings: SettingsSnapshot = {
 export const projects: Project[] = [
   {
     path: "/home/me/Projects/shop-api",
+    place: "/home/me/Projects/shop-api",
     name: "shop-api",
     lastUsed: 0,
     sessions: 1,
@@ -52,6 +55,7 @@ export const projects: Project[] = [
   },
   {
     path: "/home/me/Projects/kladler",
+    place: "/home/me/Projects/kladler",
     name: "kladler",
     lastUsed: 0,
     sessions: 1,

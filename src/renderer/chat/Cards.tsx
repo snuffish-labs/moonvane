@@ -9,6 +9,7 @@ import type {
   TrustAnswer,
   TrustCard,
 } from "@moonvane/core/protocol";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { approvalAsks, denyAsks, type Sending } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
@@ -89,15 +90,46 @@ function OpensApp({ app, mac }: { app: NonNullable<ApprovalCard["app"]>; mac: bo
   );
 }
 
-/** What Always would allow, where and for how long. */
-function AlwaysAllows({ card }: { card: ApprovalCard }) {
+/** The radio of the card's own rule, beside those of the patterns, which have their keys. */
+const RULE = "rule";
+
+/** What Always would allow, where and for how long. With patterns to pick from, `wide` is the one picked, by its key. */
+function AlwaysAllows(props: { card: ApprovalCard; wide: string | undefined; onWide: (key?: string) => void }) {
+  const { card, wide, onWide } = props;
   if (!card.rule) return null;
+  const holds = card.untilQuit ? "until you quit MoonVane" : "until you remove it in Settings";
+  const where = card.inFolder ? "folder" : "repository";
+  if (!card.wider) {
+    return (
+      <p className="kd-card-note">
+        Always allows {isWhole(card) ? "exactly this" : <code className="kd-card-rule">{card.rule}</code>} in this{" "}
+        {where}, {holds}.
+      </p>
+    );
+  }
+  const options = [{ key: RULE, text: card.exact ? "Only this" : card.rule }, ...card.wider];
   return (
-    <p className="kd-card-note">
-      Always allows {isWhole(card) ? "exactly this" : <code className="kd-card-rule">{card.rule}</code>} in this{" "}
-      {card.inFolder ? "folder" : "repository"},{" "}
-      {card.untilQuit ? "until you quit MoonVane" : "until you remove it in Settings"}.
-    </p>
+    <div className="kd-card-note kd-card-wide">
+      Always allows
+      <RadioGroup
+        className="kd-segmented"
+        aria-label="What Always allows"
+        value={wide ?? RULE}
+        onValueChange={(key) => onWide(key === RULE ? undefined : String(key))}
+      >
+        {options.map(({ key, text }) => (
+          // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+          <label key={key} className={key === RULE && card.exact ? "kd-segment" : "kd-segment kd-card-pattern"}>
+            <Radio value={key} className="kd-sr-only" />
+            {text}
+          </label>
+        ))}
+      </RadioGroup>
+      <span>
+        in this {where}, {wide !== undefined && "also those that change something, "}
+        {holds}.
+      </span>
+    </div>
   );
 }
 
@@ -119,6 +151,8 @@ export function Approval(props: {
   const { card, onAnswer, onReview, keys = false, band, mac = isMac() } = props;
   const [denying, setDenying] = useState(false);
   const [note, setNote] = useState("");
+  // Word for word it would ask again for the next one, so there the narrowest pattern is picked from the start.
+  const [wide, setWide] = useState(card.exact ? card.wider?.[0]?.key : undefined);
   const deny = () => onAnswer({ decision: "deny", note });
   const allow = () => onAnswer({ decision: "allow" });
   // Not while the note is open: there ↵ denies.
@@ -127,7 +161,7 @@ export function Approval(props: {
     <Card label={band && denying ? denyAsks(card) : approvalAsks(card)} ring="waiting" band={band}>
       <Asked card={card} keys={keys} mac={mac} />
       {card.app && <OpensApp app={card.app} mac={mac} />}
-      <AlwaysAllows card={card} />
+      <AlwaysAllows card={card} wide={wide} onWide={setWide} />
       {props.closes && !denying && (
         <p className="kd-card-note">Or write what you want instead. That denies {deniedBy(card)}.</p>
       )}
@@ -164,7 +198,10 @@ export function Approval(props: {
               Deny…
             </Button>
             {card.rule && (
-              <Button variant="secondary" onClick={() => onAnswer({ decision: "always" })}>
+              <Button
+                variant="secondary"
+                onClick={() => onAnswer({ decision: "always", ...(wide !== undefined && { wider: wide }) })}
+              >
                 Always
               </Button>
             )}

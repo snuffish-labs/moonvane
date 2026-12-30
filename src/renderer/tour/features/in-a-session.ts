@@ -461,8 +461,8 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "always-allow",
       name: "Allow a kind of call for good",
-      does: "Always on an approval lets later calls of that kind go without one, in every session in the repository.",
-      wayIn: "Always on an approval. Settings › Permissions takes it back.",
+      does: "Always on an approval lets later calls of that kind go without one, in every session in the repository. For a command you pick how much it covers.",
+      wayIn: "Always on an approval. Settings › Permissions changes it or takes it back.",
       place: "session",
       demonstration: {
         from: "Claude works",
