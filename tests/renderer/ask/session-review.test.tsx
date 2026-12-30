@@ -251,6 +251,27 @@ describe("⌘L in a session's Review", () => {
     expect(session.agent.steer.mock.calls[0]?.[0]).toContain("Why?");
   });
 
+  it("says what Claude does while the question waits: a card for you, or a command from before it", async () => {
+    const session = running();
+    await open(session);
+    act(() => session.claude.sendChat("Go on"));
+    session.starts();
+    session.say(
+      { type: "TOOL_CALL_START", toolCallId: "c", toolCallName: "Bash", parentMessageId: "a0" },
+      { type: "TOOL_CALL_ARGS", toolCallId: "c", delta: '{"command":"npm test"}' },
+      { type: "TOOL_CALL_END", toolCallId: "c" },
+    );
+    clickInLine(3);
+    cmdL();
+    ask("Why?");
+    const shown = within(under("line 3"));
+    expect(shown.queryByText(/^Claude waits for your answer/)).toBeNull();
+    session.card("approval");
+    expect(shown.getByText("Claude waits for your answer in the session.")).toBeTruthy();
+    act(() => fireEvent.click(shown.getByRole("button", { name: "Send now" })));
+    expect(shown.getByText("Claude is working on the code.")).toBeTruthy();
+  });
+
   it("says why nothing can be asked while the session isn't running", async () => {
     await open(running(), { stopped: true });
     clickInLine(3);

@@ -84,7 +84,17 @@ function useAsked(claude: SessionClient, stopped: boolean | undefined, isAbout: 
   const waiting = queue.filter((q) => isHere(q.text));
   // Claude is at the last of them: the one its newest message belongs to.
   const live = state.busy && !stopped && asked.at(-1)?.cut === false && isLast(all.at(-1), turns.at(-1));
-  return { state, turns, waiting, live, answer: waiting.length > 0 ? null : answerOf(asked.at(-1), live) };
+  const during = live ? all.at(-1)?.rest : undefined;
+  const waits = live || waiting.length > 0;
+  return {
+    state,
+    turns,
+    waiting,
+    live,
+    during,
+    waits,
+    answer: waiting.length > 0 ? null : answerOf(asked.at(-1), live),
+  };
 }
 
 /** Closed, or folded away with its file, the box would leave its focus on the page, where the review's keys don't work. */
@@ -119,7 +129,7 @@ const WORDS = {
 export function AskUnder(props: AskUnderProps) {
   const { claude, stopped, at, code, onGo, text, onText, onWriting, takesFocus, asks, onDraft, onClose, onChat } =
     props;
-  const { state, turns, waiting, live, answer } = useAsked(claude, stopped, props.isHere);
+  const { state, turns, waiting, live, during, waits, answer } = useAsked(claude, stopped, props.isHere);
   const now = code?.join("\n") ?? null;
   // Nothing can be asked while Claude isn't running.
   const writing = props.writing && !stopped;
@@ -185,6 +195,7 @@ export function AskUnder(props: AskUnderProps) {
                   key={t.user?.id ?? t.rest[0]?.id}
                   turn={t}
                   live={live && i === turns.length - 1}
+                  during={i === turns.length - 1 ? during : undefined}
                   changed={props.changed}
                   Suggested={props.Suggested}
                   reads={words.reads}
@@ -206,7 +217,7 @@ export function AskUnder(props: AskUnderProps) {
               }}
             />
           ))}
-          {live && <Waits state={state} />}
+          {waits && <Waits state={state} />}
           {error && (
             <p className="kd-ask-error" role="alert">
               {error}
