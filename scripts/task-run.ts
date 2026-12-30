@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type ElectronApplication, _electron as electron, type Page } from "playwright-core";
 
-const RUNS = Number(process.env.TASK_RUNS ?? 5);
+const RUNS = 5;
 const root = resolve(import.meta.dirname, "..");
 const mod = process.platform === "darwin" ? "Meta" : "Control";
 
@@ -27,8 +27,9 @@ export type Timed = { task: string; actions: number; writes: boolean; ms: number
 const READ = 700;
 
 // What the window must show, as an expression for the page. A session's view stays in the page while another shows.
+// By `textContent`, since `innerText` lays the page out again on every frame it is asked.
 const sees = (selector: string, text = "") =>
-  `[...document.querySelectorAll(${JSON.stringify(selector)})].some((el) => el.checkVisibility() && el.innerText.includes(${JSON.stringify(text)}))`;
+  `[...document.querySelectorAll(${JSON.stringify(selector)})].some((el) => el.checkVisibility() && el.textContent.includes(${JSON.stringify(text)}))`;
 const inSession = (text: string) => sees(".kd-session-view", text);
 const SETTLED = `document.querySelector("textarea.kd-composer-box") && !document.querySelector(".kd-session-starting")`;
 /** Starts the clock at the next press or click in the window. */
@@ -38,6 +39,10 @@ const CLOCK = `(() => {
   addEventListener("pointerdown", start, true);
 })()`;
 const SETTINGS_MENU = "Settings…";
+/** How long anything may take before the run says what never came. */
+const GIVE_UP = 60_000;
+// A window that another one covers gets no frames, and the clock here counts frames.
+const SEEN = ["--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"];
 
 const isInput = (act: Act) => "press" in act || "click" in act || "menu" in act || "row" in act;
 
@@ -87,10 +92,24 @@ class Run {
     this.home = home;
   }
 
+  /** Runs a promise in the page, and fails with `what` when it never settles. */
+  private async inPage(promise: string, what: string): Promise<unknown> {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_, fail) => {
+      timer = setTimeout(() => fail(new Error(`${what}: the window never showed it`)), GIVE_UP);
+    });
+    try {
+      return await Promise.race([this.page.evaluate(promise), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /** Waits in the page, frame by frame, so nothing here slows what it waits for. */
   wait(shows: string): Promise<unknown> {
-    return this.page.evaluate(
+    return this.inPage(
       `new Promise((done) => { const look = () => (${shows}) ? done(true) : requestAnimationFrame(look); look(); })`,
+      shows,
     );
   }
 
@@ -109,10 +128,13 @@ class Run {
     else {
       // The application menu has the key, which the page never sees.
       await page.evaluate("window.taskFrom = performance.now(); window.taskArmed = false");
-      await this.app.evaluate(({ Menu }, label) => {
+      const found = await this.app.evaluate(({ Menu }, label) => {
         const items = Menu.getApplicationMenu()?.items.flatMap((item) => item.submenu?.items ?? []) ?? [];
-        items.find((item) => item.label === label)?.click();
+        const item = items.find((one) => one.label === label);
+        item?.click();
+        return item !== undefined;
       }, act.menu);
+      if (!found) throw new Error(`The application menu has no ${act.menu}`);
     }
   }
 
@@ -129,8 +151,9 @@ class Run {
   /** A task that ends with something in the window: the time is to the frame after it shows. */
   async task(task: string, acts: Act[], shows: string): Promise<void> {
     const counted = await this.all(acts);
-    const ms = await this.page.evaluate(
+    const ms = await this.inPage(
       `new Promise((done) => { const look = () => (${shows}) ? requestAnimationFrame(() => done(performance.now() - window.taskFrom)) : requestAnimationFrame(look); look(); })`,
+      task,
     );
     this.timed.push({ task, ...counted, ms: Math.round(Number(ms)) });
   }
@@ -148,9 +171,9 @@ class Run {
     const counted = await this.all(acts);
     const from = Number(await this.page.evaluate("performance.timeOrigin + window.taskFrom"));
     let at = this.heard(type)[before];
-    while (at === undefined) {
+    for (const until = Date.now() + GIVE_UP; at === undefined; at = this.heard(type)[before]) {
+      if (Date.now() > until) throw new Error(`${task}: Claude Code never heard it`);
       await this.page.waitForTimeout(20);
-      at = this.heard(type)[before];
     }
     this.timed.push({ task, ...counted, ms: Math.round(at - from) });
   }
@@ -236,7 +259,7 @@ async function review(run: Run): Promise<void> {
   await run.say("Please change the files", "Answered: Please change the files");
   await run.task("Open Review, until the first file's lines show", [{ press: "Mod+Shift+r" }], sees(".kd-review-row"));
   await run.heardTask("Approve the review, until Claude has it", [{ read: READ }, { press: "Mod+Enter" }], "user");
-  await run.wait(inSession("Answered:"));
+  await run.wait(inSession("Answered: I reviewed your changes"));
   const find: Act[] = [
     { press: "Mod+k" },
     { write: "Second" },
@@ -292,12 +315,16 @@ async function longOne(run: Run): Promise<void> {
 /** One launch of the built app, through every task. */
 async function once(): Promise<Timed[]> {
   const { home, project, env } = homeFolder();
-  const args = [root, ...(process.platform === "linux" ? ["--no-sandbox"] : []), "--dir", project];
+  const args = [root, ...SEEN, ...(process.platform === "linux" ? ["--no-sandbox"] : []), "--dir", project];
   const from = Date.now();
   const app = await electron.launch({ args, cwd: root, env, timeout: 60_000 });
+  // Asked for now: an app that has already gone says so only once.
+  const ended = new Promise((done) => app.process().once("exit", done));
   try {
     const page = await app.firstWindow();
     const run = new Run(app, page, home);
+    // The clock would go with the empty page the window starts on.
+    await page.waitForLoadState("domcontentloaded");
     await page.evaluate(CLOCK);
     await run.wait(SETTLED);
     run.timed.push({ task: "Launch, until you can write", actions: 0, writes: false, ms: Date.now() - from });
@@ -309,7 +336,6 @@ async function once(): Promise<Timed[]> {
     return run.timed;
   } finally {
     // Quitting would ask first, since a session still has a card.
-    const ended = new Promise((done) => app.process().once("exit", done));
     await app.evaluate(({ app }) => app.exit(0)).catch(() => undefined);
     await ended;
     rmSync(home, { recursive: true, force: true });

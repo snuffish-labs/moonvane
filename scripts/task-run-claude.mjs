@@ -14,14 +14,13 @@ const id = randomUUID();
 // Claude Code keeps each conversation here, and MoonVane reads it for History and for what a session said before.
 const folder = join(home, ".claude", "projects", process.cwd().replace(/[^a-zA-Z0-9]/g, "-"));
 mkdirSync(folder, { recursive: true });
-const entries = [];
 const say = (message) => process.stdout.write(`${JSON.stringify({ session_id: id, ...message })}\n`);
+let parentUuid = null;
 function keep(type, message) {
   const uuid = randomUUID();
-  const parentUuid = entries.at(-1)?.uuid ?? null;
   const entry = { type, uuid, parentUuid, isSidechain: false, cwd: process.cwd(), sessionId: id, message };
-  entries.push({ ...entry, timestamp: new Date().toISOString() });
-  writeFileSync(join(folder, `${id}.jsonl`), `${entries.map((one) => JSON.stringify(one)).join("\n")}\n`);
+  appendFileSync(join(folder, `${id}.jsonl`), `${JSON.stringify({ ...entry, timestamp: new Date().toISOString() })}\n`);
+  parentUuid = uuid;
   return uuid;
 }
 

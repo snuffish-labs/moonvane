@@ -2615,6 +2615,25 @@ search that filters both. The tracking issue is [#2476](https://github.com/snuff
 
 - ✓ **SF4.** The guide, its pictures and the Tour, and how fast it is now ([#2475](https://github.com/snuffish-labs/moonvane/issues/2475)).
 
+## FM · Faster, fewer presses, cheaper and more right
+
+Snuffish asked on 2026-12-30 to improve the app "by time, less actions, cost and quality score". The four are measured
+side by side and never blended into one number, and a step is worth building only when a measurement says so. Each
+step's issue has its number before, its target and the command that checks it. The tracking issue is
+[#2557](https://github.com/snuffish-labs/moonvane/issues/2557).
+
+- **FM0.** Time the things you do most, and count their presses ([#2564](https://github.com/snuffish-labs/moonvane/issues/2564)).
+
+- **FM1.** An answer from Needs you goes at your next press ([#2565](https://github.com/snuffish-labs/moonvane/issues/2565)).
+
+- **FM2.** A long conversation stays fast ([#2566](https://github.com/snuffish-labs/moonvane/issues/2566)).
+
+- **FM3.** A view's first open doesn't wait 300 ms ([#2567](https://github.com/snuffish-labs/moonvane/issues/2567)).
+
+- **FM4.** Allow a command in the session you look at with a key ([#2568](https://github.com/snuffish-labs/moonvane/issues/2568)).
+
+- **FM5.** The session you just started has the focus in its message box ([#2569](https://github.com/snuffish-labs/moonvane/issues/2569)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
