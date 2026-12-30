@@ -215,6 +215,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2508. The app draws its own scrollbars](2508-the-app-draws-its-own-scrollbars.md) | Accepted | 2026-12-30 |
 | [2456. A coordinator's workspace is for its own sessions](2456-a-coordinators-workspace-is-for-its-own-sessions.md) | Accepted | 2026-12-29 |
 | [2501. Trust covers what a skill, an agent or a command can run](2501-trust-covers-what-a-skill-can-run.md) | Accepted | 2026-12-30 |
+| [2538. Trust covers the skills in subfolders that can run something](2538-trust-covers-skills-in-subfolders.md) | Accepted | 2026-12-30 |
 | [2500. The workspaces fold for the title bar's place, and are never left out without a sign](2500-the-workspaces-fold-for-the-place.md) | Accepted | 2026-12-30 |
 
 ## Adding a record

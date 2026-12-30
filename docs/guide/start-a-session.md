@@ -211,7 +211,7 @@ an agent's permission mode and MCP servers. The card lists such a file with its 
 settings change. New words in a skill don't ask again
 ([decision 2501](../decisions/2501-trust-covers-what-a-skill-can-run.md)).
 In a git repository that goes for skills in subfolders too, such as `packages/web/.claude/skills`, which Claude Code
-loads once Claude works there.
+loads once Claude works there ([decision 2538](../decisions/2538-trust-covers-skills-in-subfolders.md)).
 
 The card also lists what Claude Code loads from the folders above, such as `../../CLAUDE.md` when you start in a
 subfolder of a repository. If one of them has an `.mcp.json`, its servers are listed with their

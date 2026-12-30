@@ -4,6 +4,7 @@
 - **Date:** 2026-12-30
 - **Amends:** [0011. "Remember for this folder" holds to a fingerprint of what the folder can run](0011-remembered-trust.md),
   [2420. A session keeps the trust you gave in it over a restart](2420-a-session-keeps-its-trust.md)
+- **Amended by:** [2538. Trust covers the skills in subfolders that can run something](2538-trust-covers-skills-in-subfolders.md)
 
 ## Context
 
