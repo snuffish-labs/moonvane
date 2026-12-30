@@ -967,11 +967,17 @@ function generateWithClaudeCli(prompt: string, model: string, system: string): s
   });
 }
 
+/** What the asks of this run cost at API prices, where the Agent SDK says it. */
+let sdkUsd = 0;
+
 async function generateWithAgentSdk(prompt: string, model: string, system: string): Promise<string> {
   return promptWithSubscription({
     prompt: `Task: ${prompt}`,
     systemPrompt: system,
     model,
+    onCost: (usd) => {
+      sdkUsd += usd;
+    },
   });
 }
 
@@ -1149,6 +1155,7 @@ async function runLiveEval(opts: CliOptions): Promise<void> {
     runs.push(await runLiveModel(tasks, actions, answers, { provider, model, apiKey, verbose: opts.verbose }));
   }
   if (runs.length > 1) process.stdout.write(formatModelTable(runs));
+  if (provider === "sdk") process.stdout.write(`The run cost $${sdkUsd.toFixed(2)}.\n`);
   const belowMin = runs.filter((r) => r.scores.filter((s) => s.passed).length / r.scores.length < opts.minPass);
   if (belowMin.length > 0) process.exit(1);
 }

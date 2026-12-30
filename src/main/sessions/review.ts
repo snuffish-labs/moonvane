@@ -92,6 +92,29 @@ type WhoEdited = (
   committed?: ReadonlyMap<string, number>,
 ) => Promise<((path: string) => Editors) | null>;
 
+/** Where each scope that starts at a time starts from. */
+type Starts = {
+  start: Kept;
+  turn: Kept | undefined;
+  changedTurn: Point | undefined;
+  counted: Kept | undefined;
+  review: Point | undefined;
+};
+
+/** Where `scope` starts from, for the folder as it was at `now`. */
+async function pointOf(
+  cwd: string,
+  scope: "turn" | "looked" | "review" | "session",
+  { start, turn, changedTurn, counted, review }: Starts,
+  now: Point,
+): Promise<Kept> {
+  // The latest turn has changed nothing, so the one before it is still the turn to show.
+  if (scope === "turn" && changedTurn && turn && !("error" in turn) && !(await isChanged(cwd, turn, now)))
+    return changedTurn;
+  // Before its first turn, count or review, those scopes are everything since the session started.
+  return { turn, looked: counted, review, session: undefined }[scope] ?? start;
+}
+
 export class Reviews {
   constructor(private whoEdited: WhoEdited = async () => null) {}
 
@@ -274,12 +297,19 @@ export class Reviews {
     if (!session) throw new Error(`No session ${id} to review`);
     session.reads += 1;
     const { reads } = session;
-    // Before the diff, so an edit that lands in between shows again rather than counting as reviewed.
+    // Before the folder is read: a turn that starts meanwhile would start after it, and show its edits backwards.
+    const { changedTurn, review } = session;
+    const [start, turn, counted] = await Promise.all([session.start, session.turn, session.counted]);
+    const starts: Starts = { start, turn, changedTurn, counted, review };
+    // The diff goes up to this, so an edit that lands meanwhile shows again rather than counting as reviewed.
     const read = await pointNow(session.cwd);
     const root = isWhole(scope) ? await repoRoot(realpathSync(session.cwd)) : null;
     const readWhole = root && root !== realpathSync(session.cwd) ? { root, point: await pointNow(root) } : undefined;
-    const files = await this.changes(id, scope, read);
-    const edited = await this.withEditors(id, files, await this.fromOf(id, scope, read));
+    const [files, from] = await Promise.all([
+      this.changes(session.cwd, scope, starts, read, readWhole?.point ?? read),
+      this.fromOf(session.cwd, scope, starts, read),
+    ]);
+    const edited = await this.withEditors(id, files, from);
     if (reads === session.reads) Object.assign(session, { read, readWhole });
     return edited;
   }
@@ -303,60 +333,38 @@ export class Reviews {
     return session.read ? (await workSince(session.cwd, session.read)).length : 0;
   }
 
-  /** `now`: the folder as it is, for This turn. */
-  private async changes(id: string, scope: AskedScope, now?: Point): Promise<FileDiff[]> {
-    const session = this.sessions.get(id);
-    if (!session) throw new Error(`No session ${id} to review`);
-    if (scope === "branch")
-      return withGenerated(session.cwd, await diffSince(session.cwd, await branchBase(session.cwd)));
+  /** What changed up to `now`, the folder as it was read, or `whole`, the repository around it. */
+  private async changes(cwd: string, scope: AskedScope, starts: Starts, now: Point, whole: Point): Promise<FileDiff[]> {
+    if (scope === "branch") return withGenerated(cwd, await diffSince(cwd, await branchBase(cwd, now.head), now.tree));
     if (isWhole(scope)) {
       // The whole repository, as git status and the merge forecast count, also from a folder inside it.
-      const root = await repoRoot(realpathSync(session.cwd));
-      return withGenerated(
-        root,
-        await diffSince(root, typeof scope === "object" ? scope.parted : await lastCommit(root)),
-      );
+      const root = await repoRoot(realpathSync(cwd));
+      const from = typeof scope === "object" ? scope.parted : (whole.head ?? (await lastCommit(root)));
+      return withGenerated(root, await diffSince(root, from, whole.tree));
     }
-    const point = await this.pointOf(id, scope, now);
+    const point = await pointOf(cwd, scope, starts, now);
     if ("error" in point) throw point.error;
-    return withGenerated(session.cwd, await workSince(session.cwd, point));
-  }
-
-  /** Where `scope` starts from, for those that start at a time. */
-  private async pointOf(
-    id: string,
-    scope: "turn" | "looked" | "review" | "session",
-    now: Point | undefined,
-  ): Promise<Kept> {
-    const session = this.sessions.get(id);
-    if (!session) throw new Error(`No session ${id} to review`);
-    const turn = scope === "turn" && session.changedTurn ? await session.turn : undefined;
-    // The latest turn has changed nothing, so the one before it is still the turn to show.
-    if (now && turn && !("error" in turn) && !(await isChanged(session.cwd, turn, now)))
-      return session.changedTurn ?? turn;
-    // Before its first turn, count or review, those scopes are everything since the session started.
-    const since = { turn: session.turn, looked: session.counted, review: session.review, session: undefined }[scope];
-    return since ?? session.start;
+    return withGenerated(cwd, await workSince(cwd, point, now));
   }
 
   /** From when the edits count that `scope` can show; what was committed before it isn't in it. */
-  private async fromOf(id: string, scope: AskedScope, now: Point): Promise<From> {
-    const cwd = this.sessions.get(id)?.cwd;
-    if (cwd && scope === "uncommitted") return { since: null, committed: await lastCommitted(cwd) };
-    if (cwd && (scope === "branch" || typeof scope === "object")) {
-      const from = scope === "branch" ? await branchBase(cwd) : scope.parted;
+  private async fromOf(cwd: string, scope: AskedScope, starts: Starts, now: Point): Promise<From> {
+    if (scope === "uncommitted") return { since: null, committed: await lastCommitted(cwd) };
+    if (scope === "branch" || typeof scope === "object") {
+      const from = scope === "branch" ? await branchBase(cwd, now.head) : scope.parted;
       return { since: Number(await git(cwd, ["log", "-1", "--no-show-signature", "--format=%ct", from])) * 1000 };
     }
-    if (scope === "branch" || scope === "uncommitted" || typeof scope === "object") return { since: null };
-    const point = await this.pointOf(id, scope, now);
+    const point = await pointOf(cwd, scope, starts, now);
     return { since: "error" in point ? null : point.at * 1000 };
   }
 
   /** The files session `id` has changed since it started, without their diffs. */
   async changed(id: string): Promise<ChangedFile[]> {
-    const files = await this.changes(id, "session");
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
+    const start = await session.start;
+    if ("error" in start) throw start.error;
+    const files = await workSince(session.cwd, start);
     const root = await repoRoot(session.cwd);
     return files.map(({ path }) => ({ file: join(root, path), path }));
   }

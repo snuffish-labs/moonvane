@@ -78,7 +78,7 @@ Handoffs are always saved in the repository's `docs/handoffs/`, which git ignore
 | `queueOrder` | `least-sure`, `oldest` | `"least-sure"` | How Needs you sorts: least sure first, then oldest, or oldest first. |
 | `sound` | `off`, `chime` | `"off"` | A soft chime when a card starts waiting, or when a turn finishes if `finishNotices` is on, while MoonVane is out of sight. |
 | `quietHours` | `off`, `21:00-07:00`, `22:00-08:00`, `23:00-07:00` | `"off"` | A nightly span, local time, when a new card only updates the badge: no bounce, notification or sound. |
-| `undoWindow` | `0`, `5`, `8`, `15` | `8` | Seconds an answer from the window waits in main's outbox, so Undo can take it back; 0 sends at once. |
+| `undoWindow` | `0`, `5`, `8`, `15` | `8` | The most seconds an answer from Needs you waits in main's outbox, where Undo can take it back. One given in the window goes at your next press or click there, if that comes first; 0 sends at once. |
 | `usageWarning` | `50`, `80`, `90`, or `null` | `80` | The use of a plan window, in percent, at which its meter turns amber; `null` warns only when the plan does. |
 
 ## Keyboard

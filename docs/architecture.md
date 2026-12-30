@@ -1052,6 +1052,8 @@ has none). Main hears which session you look at from one place, `look`.
 
 Views the window doesn't show at first paint load on first use through React's `lazy`, and `scripts/bundle-budget.ts`
 holds the largest chunk to its budget ([decision 0021](decisions/0021-performance-budgets.md)).
+History, Pull requests, Work, Settings and Review are read ahead, while the window is idle after launch (`read` in
+`src/renderer/lazy-view.tsx`), since React holds back a view it first had to wait for.
 A started session's first message (`SessionViews.sendFirst`) waits until the window's list shows the session running:
 main sends that list before it answers the start, but a busy machine can deliver the answer first.
 
@@ -1360,8 +1362,10 @@ the words and says which of it Claude goes on after
 ([decision 2258](decisions/2258-a-background-command-counts-as-work.md)).
 
 `NeedsYou` orders the queue as Settings › Needs you & alerts says (least sure first, then oldest; or oldest first).
-An answer from the window waits in an outbox for the undo window (8 s by default) before main checks it
-(`answerMsgOf`) and sends it through `Sessions.send`. While an answer sits in the outbox, `NeedsYou.card` and
+An answer from the window waits in an outbox until your next press or click there, or for the undo window (8 s by
+default) when none comes, before main checks it (`answerMsgOf`) and sends it through `Sessions.send`. The window sees the
+press and asks main to send the answers it put there (`useOutbox`, `needs-you:send`), so one from the phone keeps its
+whole undo window. While an answer sits in the outbox, `NeedsYou.card` and
 `NeedsYou.answer` refuse direct answers to that card so a notification or menu-bar click can't send a second one. A
 card that closes takes its held answer with it. Quitting or archiving sends what is held and resolves `flush` as soon
 as those cards close, or after 3 s. Quitting then waits for the settings writes those answers started: a trust card
@@ -2230,7 +2234,7 @@ nearest one over it that is known, and stays there when that one ends. A reading
 a command leaves running when it ends within 30 seconds can be missed. Known are Electron's own processes
 (`electron-processes.ts` says which is the window, a drawing or a host), each session's Claude Code, its terminals and
 its app's servers. The hosts are shared by all sessions, so they count as MoonVane's. CPU is the difference in CPU time since the
-reading before, and memory what would come free ([decision 2452](decisions/2452-moonvane-keeps-what-it-uses.md)).
+reading before, and memory what would come free, with what forks share split between them ([decision 2452](decisions/2452-moonvane-keeps-what-it-uses.md)).
 
 **Where the numbers come from.** On Linux from `/proc`. On macOS from `dist/native/mac-processes`, which
 `scripts/mac-processes.ts` builds from C and main runs once per reading. A process's name comes from its arguments, read once

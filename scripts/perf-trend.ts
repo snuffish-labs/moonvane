@@ -1,4 +1,4 @@
-// How this run's performance numbers (dist/perf) compare with main's last finished runs, whose perf artifacts CI
+// How this run's performance numbers (dist/perf) compare with the merge queue's last green runs, whose perf artifacts CI
 // saves under a folder, one subfolder per run (decision 0021). Prints a Markdown table for the job summary: each
 // number, its median over those runs, and this run's change. It only reports: a trend never fails the build.
 

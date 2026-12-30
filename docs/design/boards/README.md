@@ -56,6 +56,10 @@ each file* that Snuffish picked for [#2374](https://github.com/snuffish-labs/moo
 direction *A · The box means the repository* that Snuffish picked for [#2419](https://github.com/snuffish-labs/moonvane/issues/2419).
 The folder and its settings are made up.
 
+`NY-held` is Needs you with an approval you just answered, held until your next press. It is drawn over the build in Mocha and Latte on
+2026-12-30, after direction *B · At your next press* that Snuffish picked for
+[#2565](https://github.com/snuffish-labs/moonvane/issues/2565). The sessions are made up.
+
 `CT-question` is the second of four questions in one, with what you want instead in the message box. It is drawn over the build
 in Mocha and Latte on 2026-12-28, after direction *B · Write instead, in the message box* that Snuffish picked for
 [#2300](https://github.com/snuffish-labs/moonvane/issues/2300).
@@ -79,9 +83,11 @@ compacted* that Snuffish picked for [#2166](https://github.com/snuffish-labs/moo
 itself in a turn. Both are drawn over the build in Mocha and Latte on 2026-12-28, after direction *A · The same row, right
 away* that Snuffish picked for [#2214](https://github.com/snuffish-labs/moonvane/issues/2214).
 
-`TD-steps` is every step of a turn in the large dialog, and `TD-row` one step in the small popup at its row in the receipt. Both
+`TD-steps` is every step of a turn in its dialog, and `TD-row` one step in the small popup at its row in the receipt. Both
 are drawn over the build in Mocha and Latte on 2026-12-29, after directions *D · List and step* and *F · Small popup at the row*,
-both of which Snuffish picked for [#2338](https://github.com/snuffish-labs/moonvane/issues/2338). The turn is made up.
+both of which Snuffish picked for [#2338](https://github.com/snuffish-labs/moonvane/issues/2338). `TD-steps` was drawn again on
+2026-12-30, after direction *A · The same window, only smaller* that Snuffish picked for
+[#2606](https://github.com/snuffish-labs/moonvane/issues/2606). The turn is made up.
 
 The `TL-*` boards come from [Three looks for MoonVane surfaces](https://claude.ai/artifact/E6qBbMJW8jAt91kUWUKG9u),
 direction *Tiles* ([decision 0057](../../decisions/0057-surfaces-in-tiles.md)). Each shows one group of surface
