@@ -19,7 +19,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { QuestionCard as QuestionView } from "../../ui/components/QuestionCard.js";
 import { useAnswerKey, useShortcut } from "../answer-key.js";
 import { useKeys } from "../bound-keys.js";
-import { isMac, modKey } from "../keys.js";
+import { isMac, modKey, stopKey } from "../keys.js";
 import { deniedBy, HeldCard } from "./HeldCard.js";
 import { Proposal } from "./Proposal.js";
 
@@ -79,11 +79,11 @@ function Asked({ card: { change, detail }, keys, mac }: { card: ApprovalCard; ke
 }
 
 /** What you allow with another app on the computer. */
-function OpensApp({ app }: { app: NonNullable<ApprovalCard["app"]> }) {
+function OpensApp({ app, mac }: { app: NonNullable<ApprovalCard["app"]>; mac: boolean }) {
   return (
     <p className="kd-card-note">
       Claude sees this app's windows, and clicks and types in them. Allow lasts until the session closes.{" "}
-      <Kbd keys="⌃⌥⎋" /> stops it from anywhere.
+      <Kbd keys={stopKey(mac)} /> stops it from anywhere.
       {app.runsCommands && " This app can run commands, so Claude could run any command there."}
     </p>
   );
@@ -126,7 +126,7 @@ export function Approval(props: {
   return (
     <Card label={band && denying ? denyAsks(card) : approvalAsks(card)} ring="waiting" band={band}>
       <Asked card={card} keys={keys} mac={mac} />
-      {card.app && <OpensApp app={card.app} />}
+      {card.app && <OpensApp app={card.app} mac={mac} />}
       <AlwaysAllows card={card} />
       {props.closes && !denying && (
         <p className="kd-card-note">Or write what you want instead. That denies {deniedBy(card)}.</p>

@@ -59,8 +59,8 @@ shortcut at a time.
 - **From any app.** `window.nextCardAnywhere` is asked of the system, so it must be an F key, or one of A to Z or a
   digit with ⌘, Ctrl or ⌥. When another app already has the key, a message says so and the last keys that worked stay.
 
-- **While Claude uses another app.** ⌃⌥⎋ ends Claude's turn from any program. MoonVane holds the key from the first use of
-  an app until the turn is over, and it can't change. See [let Claude use another app](../guide/let-claude-use-another-app.md).
+- **While Claude uses another app.** ⌃⌥⎋ on a Mac, and Ctrl+Alt+. on Linux, ends Claude's turn from any program. MoonVane holds the key from the first use of
+  an app until the turn is over, and it can't change in MoonVane. See [let Claude use another app](../guide/let-claude-use-another-app.md).
 
 - **When something in the file is wrong.** At launch, only the wrong entry is left out. When you save the file while
   MoonVane runs, the last keys that worked stay until it is right, and Settings changes no key until then. Either way a

@@ -44,7 +44,7 @@ const HARMLESS = new Set([
 type SkillSettings = { file: string; text: string; failed?: true };
 
 /** What is between the `---` lines. One that isn't closed as it should be goes on to the last `---` there is. */
-function frontmatterOf(words: string): string {
+export function frontmatterOf(words: string): string {
   const [opening] = /^\s*---[^\S\n]*\n/.exec(words) ?? [];
   if (opening === undefined) return "";
   const rest = words.slice(opening.length);

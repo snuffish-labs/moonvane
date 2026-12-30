@@ -2646,6 +2646,24 @@ step's issue has its number before, its target and the command that checks it. T
 
 - **FM11.** The two surface cases that fail the eval ([#2587](https://github.com/snuffish-labs/moonvane/issues/2587)).
 
+## RV · Your team's own review skills and rules
+
+A team's own review skills and rules know its code better than a recipe of MoonVane's could, and what they find should
+land where you review. Snuffish asked for it on 2026-12-30. The tracking issue is
+[#2552](https://github.com/snuffish-labs/moonvane/issues/2552). RV2 to RV4 each wait for a pick from three directions.
+
+- ✓ **RV1.** Claude's first read goes by the repository's own rules
+  ([#2553](https://github.com/snuffish-labs/moonvane/issues/2553)).
+
+- **RV2.** A review skill's findings show on their lines in Review
+  ([#2554](https://github.com/snuffish-labs/moonvane/issues/2554)).
+
+- **RV3.** Pick a review skill per repository, and start it from a pull request or a session that is done
+  ([#2555](https://github.com/snuffish-labs/moonvane/issues/2555)).
+
+- **RV4.** An answer to each comment after Request changes
+  ([#2556](https://github.com/snuffish-labs/moonvane/issues/2556)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

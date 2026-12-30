@@ -9,7 +9,7 @@ const at = { x: 0.5, y: 0.25, width: 0.2, height: 0.1 };
 const seen = "data:image/png;base64,iVBO";
 
 function setUp() {
-  const guard = new AppGuard({ register: () => true, unregister: () => undefined }, vi.fn());
+  const guard = new AppGuard({ hold: async () => undefined }, vi.fn());
   const told: [string, OtherAppShown | null][] = [];
   const apps = new OtherApps(guard, (session, shown) => told.push([session, shown]));
   guard.allow("1", calculator);

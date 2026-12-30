@@ -54,3 +54,6 @@ export function modKey(mac: boolean, key: string, shift = false): string {
 
 /** The chip for an ⌥ (Alt) key: ⌥↵ on a Mac, Alt↵ elsewhere. */
 export const altKey = (mac: boolean, key: string) => `${mac ? "⌥" : "Alt"}${key}`;
+
+/** The chip for the key that stops Claude while it uses another app. Main holds it (`src/main/other-apps/stop-key.ts`). */
+export const stopKey = (mac: boolean) => (mac ? "⌃⌥⎋" : "Ctrl+Alt+.");

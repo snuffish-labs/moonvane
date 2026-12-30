@@ -20,10 +20,12 @@ import { type Plan, type PlanPhase, readPlan } from "@moonvane/core/plan";
 import { isMarkedReadOnly, type ReadOnlyRequest } from "@moonvane/core/read-only";
 import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { PlanNeed } from "../../shared/cards.js";
+import { repositoryOfTrust } from "../../shared/pull-trust.js";
 import type { PhaseEnd } from "../../shared/settings.js";
 import type { Log } from "../app/log.js";
 import { modelOf, modeOf } from "../app/shell.js";
 import { watchFile } from "../app/watch-file.js";
+import { onDisk } from "../sessions/repository.js";
 import type { SessionInfo, SessionItem, Sessions } from "../sessions/sessions.js";
 import {
   answerOf,
@@ -538,8 +540,11 @@ export class Plans {
   readonly #waitingTurn = new Map<string, WaitingTurn>();
   /** Paused plan sessions currently running `continuePaused`, preventing duplicate handoffs on double-click. */
   readonly #continuing = new Set<string>();
-  /** Folders trusted for the life of a plan run without ticking Remember (PL7); never persisted to global settings. */
-  readonly #planTrust = new Map<PlanRun, Map<string, string>>();
+  /**
+   * Folders trusted for the life of a plan run without ticking Remember (PL7); never persisted to global settings.
+   * `places` are those whose Forget ends it, as they were then: a worktree can be gone since.
+   */
+  readonly #planTrust = new Map<PlanRun, Map<string, { fingerprint: string; places: readonly string[] }>>();
   /** Plan run currently spawning a session synchronously inside `#runInNew`, for spawn-time plan trust lookup (PL7). */
   #spawningRun: PlanRun | null = null;
   /** Plan-level Needs you items (PL8): Ask handoff waiting, plan stopped mid-phase, or done with failed final tests. */
@@ -708,9 +713,9 @@ export class Plans {
 
   /**
    * Records a folder trusted for this plan run without ticking Remember (PL7); returns the open window session ids in
-   * the same plan run so main can push the updated plan trust to each of them.
+   * the same plan run so main can push the updated plan trust to each of them. `places` is `Sessions.trustPlaces`.
    */
-  trustFolder(id: string, cwd: string, fingerprint: string): string[] {
+  trustFolder(id: string, cwd: string, fingerprint: string, places: readonly string[]): string[] {
     const running = this.#running.get(id);
     if (!running) return [];
     let trusted = this.#planTrust.get(running.run);
@@ -718,15 +723,25 @@ export class Plans {
       trusted = new Map();
       this.#planTrust.set(running.run, trusted);
     }
-    trusted.set(cwd, fingerprint);
+    trusted.set(cwd, { fingerprint, places });
     return [...this.#running].filter(([, r]) => r.run === running.run).map(([sessionId]) => sessionId);
   }
 
   /** Folders trusted for session `id`'s current plan run (PL7); empty outside a plan or before trust is granted. */
   trustedFoldersFor(id: string): Record<string, string> {
-    const running = this.#running.get(id);
-    const trusted = running ? this.#planTrust.get(running.run) : undefined;
-    return trusted ? Object.fromEntries(trusted) : {};
+    return this.#trustedIn(this.#running.get(id)?.run);
+  }
+
+  #trustedIn(run: PlanRun | null | undefined): Record<string, string> {
+    const trusted = run ? this.#planTrust.get(run) : undefined;
+    return Object.fromEntries([...(trusted ?? [])].map(([cwd, { fingerprint }]) => [cwd, fingerprint]));
+  }
+
+  /** Plans no longer go by the trust you gave in them where `key` says, which you forgot: a key of `trustedFolders`. */
+  forgetTrust(key: string): void {
+    const place = onDisk(repositoryOfTrust(key));
+    for (const trusted of this.#planTrust.values())
+      for (const [cwd, { places }] of trusted) if (places.includes(place)) trusted.delete(cwd);
   }
 
   /**
@@ -739,8 +754,7 @@ export class Plans {
       running?.run ??
       (handoffFile && this.#files.has(handoffFile) ? this.#wrote(handoffFile)?.run : undefined) ??
       this.#spawningRun;
-    const trusted = run ? this.#planTrust.get(run) : undefined;
-    return trusted ? Object.fromEntries(trusted) : {};
+    return this.#trustedIn(run);
   }
 
   /** Drops plan-scoped trust once a plan run has no open or starting sessions left. */

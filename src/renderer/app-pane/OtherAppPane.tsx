@@ -9,6 +9,7 @@ import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { bridge } from "../bridge.js";
 import { errorText } from "../error-text.js";
+import { isMac, stopKey } from "../keys.js";
 import "./app-pane.css";
 
 const share = (part: number) => `${part * 100}%`;
@@ -26,8 +27,9 @@ export function OtherAppPane(props: {
   shown: OtherAppShown;
   /** Where the stage's head has room for Stop. */
   head: HTMLElement | null;
+  mac?: boolean;
 }) {
-  const { session, shown, head } = props;
+  const { session, shown, head, mac = isMac() } = props;
   const { app, picture, at, using } = shown;
   const [error, setError] = useState<string | null>(null);
   const ask = (what: "stop" | "close") => () => {
@@ -41,8 +43,8 @@ export function OtherAppPane(props: {
       {head &&
         createPortal(
           using ? (
-            // The key works from every program; main holds it (src/main/other-apps/guard.ts).
-            <Button variant="secondary" kbd="⌃⌥⎋" onClick={ask("stop")}>
+            // The key works from every program; main holds it (src/main/other-apps/stop-key.ts).
+            <Button variant="secondary" kbd={stopKey(mac)} onClick={ask("stop")}>
               <Square className="kd-surf-icon" aria-hidden="true" />
               Stop
             </Button>

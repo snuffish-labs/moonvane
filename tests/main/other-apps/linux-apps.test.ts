@@ -130,8 +130,8 @@ const field = { role: "text box", states: [...SHOWN, EDITABLE], has: ["EditableT
 
 it("finds an app and says whether it is open", async () => {
   const { apps } = await setUp(inWindow({}));
-  const { id, name, path } = calculator;
-  expect(await apps.find("org.test.Calculator")).toEqual([{ id, name, path, running: true }]);
+  const { id, name, path, program } = calculator;
+  expect(await apps.find("org.test.Calculator")).toEqual([{ id, name, path, program, running: true }]);
 });
 
 it("tells what the window in front holds, without groups, what doesn't show and labels said twice", async () => {
