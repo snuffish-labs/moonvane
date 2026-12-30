@@ -149,10 +149,12 @@ export class WorkspaceStore {
   /**
    * Brings back the sessions open when MoonVane last ran, and starts one in `opts.dir` unless one of those works there.
    * Resolves once they are listed, without waiting for them to be ready. `failures` resolves once every session has
-   * started or failed, with why each one that didn't come back failed.
+   * started or failed, with why each one that didn't come back failed. Throws before any starts when `opts.dir` isn't a
+   * folder.
    */
   async restore(sessions: Sessions, opts: RestoreOptions): Promise<RestoreResult> {
     this.sessions = sessions;
+    const cwd = opts.dir ? projectFolder(opts.dir, opts.baseDir) : null;
     const failures: LaunchFailure[] = [];
     const fail = (what: string, err: unknown, session: string | null = null) => {
       const why = err instanceof Error ? err.message : String(err);
@@ -165,6 +167,8 @@ export class WorkspaceStore {
     const { quitAt } = saved;
     if (saved.layoutError) fail("Reading the workspaces", saved.layoutError);
     if (!saved.countedOnce) saved.sessions = await Promise.all(saved.sessions.map((s) => this.countedOnce(s)));
+    // MoonVane quit while the file was read: nothing would stop a session that starts now.
+    if (this.frozen) return { failures: Promise.resolve([]), quitAt };
     this.restoring = true;
     let started: { id: string; cwd: string; ready: Promise<string> }[];
     try {
@@ -199,8 +203,7 @@ export class WorkspaceStore {
     }));
     const settled = (...more: Promise<unknown>[]) =>
       Promise.all([...back.map((s) => s.back), ...more]).then(() => failures);
-    if (!opts.dir) return { failures: settled(), quitAt };
-    const cwd = projectFolder(opts.dir, opts.baseDir);
+    if (cwd === null) return { failures: settled(), quitAt };
     const start = () => sessions.start(cwd, null).catch((err: unknown) => fail(`Starting a session in ${cwd}`, err));
     // A coordinator there can't work in the folder, and a queued one doesn't yet, so neither opens the launch.
     const works = (s: OpenSession | undefined) => s && !s.coordinator && s.queued === null;

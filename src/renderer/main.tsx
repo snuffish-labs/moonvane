@@ -3710,10 +3710,16 @@ async function draw(at: HTMLElement): Promise<void> {
   const views = new SessionViews();
   // Home would be drawn first otherwise, and read what only it needs, for a session to take its place.
   await new Promise<void>((listed) => {
-    bridge().sessions((list) => {
-      views.sync(list);
-      listed();
-    });
+    bridge().sessions(
+      (list) => {
+        views.sync(list);
+        listed();
+      },
+      (err) => {
+        void bridge().viewFailed("your sessions", errorText(err));
+        listed();
+      },
+    );
   });
   keepUnsent(views, {
     read: (id) => bridge().unsentOf(id),

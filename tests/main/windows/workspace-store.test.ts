@@ -519,6 +519,24 @@ describe("WorkspaceStore", () => {
     expect(draw(store.list())).toEqual(["[1*] @1", "[2*] @2"]);
   });
 
+  it("starts no session once MoonVane quits while it reads the file, nor for a --dir that is gone", async () => {
+    const file = join(tempDir(), "open-sessions.json");
+    const saved = JSON.stringify({ sessions: [A], workspaces: [] });
+    writeFileSync(file, saved);
+
+    const quits = harness(file);
+    const restoring = quits.store.restore(quits.sessions, { dir: tempDir("proj-"), baseDir: tmpdir() });
+    quits.store.freezeForQuit();
+    expect(await (await restoring).failures).toEqual([]);
+    expect(quits.forked).toEqual([]);
+
+    const gone = harness(file);
+    const at = { dir: "/no/such/folder", baseDir: tmpdir() };
+    await expect(gone.store.restore(gone.sessions, at)).rejects.toThrow("/no/such/folder does not exist");
+    expect(gone.forked).toEqual([]);
+    expect(readFileSync(file, "utf8")).toBe(saved);
+  });
+
   it("opens cleanly with no session on a clean install without --dir, and starts in --dir when provided", async () => {
     const file = join(tempDir(), "open-sessions.json");
     const renameSpy = vi.mocked(fsPromises.rename);

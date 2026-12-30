@@ -2448,6 +2448,17 @@ describe("the session menu", () => {
     expect(claudeDefaultModel).toHaveBeenCalled();
   });
 
+  it("still draws the window when main can't say which sessions there are, and logs why", async () => {
+    const viewFailed = vi.fn(async () => "e1");
+    const sessions: MoonVaneBridge["sessions"] = (_fn, onError) => {
+      onError?.(new Error("No list"));
+      return () => undefined;
+    };
+    await open({}, { viewFailed, sessions });
+    expect(await screen.findByRole("region", { name: "New session" })).toBeTruthy();
+    expect(viewFailed).toHaveBeenCalledWith("your sessions", "No list");
+  });
+
   it("says on Default why it can't be told", async () => {
     await open({ sessions: two }, { claudeDefaultModel: async () => Promise.reject(new Error("no such folder")) });
     await menu();

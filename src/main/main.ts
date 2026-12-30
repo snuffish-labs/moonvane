@@ -2352,8 +2352,6 @@ async function bringSessionsBack(all: Sessions, launchDir: string | null): Promi
     .catch(
       showFailure("MoonVane can't end what its last run left running", "ending what session-processes.json lists"),
     );
-  // The window is there already, so MoonVane can quit before this: a session started now would outlive it.
-  if (quitting) return;
   const { failures, quitAt } = await workspaceStore.restore(all, {
     dir: launchDir,
     baseDir: process.env.INIT_CWD ?? process.cwd(),
