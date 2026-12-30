@@ -40,13 +40,8 @@ function fileOf(entry: string): ChangedFile | null {
  * in the way of a git command Claude runs.
  */
 export async function gitStatus(cwd: string): Promise<GitStatus> {
-  const [prefix, out] = await Promise.all([
-    git(cwd, ["rev-parse", "--show-prefix"]).then((p) => p.replace(/\n$/, "")),
-    git(cwd, ["status", "--porcelain=v2", "--branch", "--untracked-files=all", "-z"], { GIT_OPTIONAL_LOCKS: "0" }),
-  ]);
-  const up = "../".repeat(prefix.split("/").length - 1);
-  const fromCwd = (path: string) => (path.startsWith(prefix) ? path.slice(prefix.length) : join(cwd, up, path));
-  const listed = ({ path, state }: ChangedFile) => ({ id: fromCwd(path), path: fromCwd(path), state });
+  const args = ["status", "--porcelain=v2", "--branch", "--untracked-files=all", "-z"];
+  const out = await git(cwd, args, { GIT_OPTIONAL_LOCKS: "0" });
   const entries = out.split("\0");
   const files: ChangedFile[] = [];
   let branch: string | null = null;
@@ -61,6 +56,12 @@ export async function gitStatus(cwd: string): Promise<GitStatus> {
     // With -z a rename's old path is an entry of its own, which could read as a file.
     if (entry.startsWith("2 ")) i += 1;
   }
+  if (files.length === 0) return { branch, changed: 0, files: [] };
+  // Only the paths need it, and a session's folder is read every few seconds.
+  const prefix = (await git(cwd, ["rev-parse", "--show-prefix"])).replace(/\n$/, "");
+  const up = "../".repeat(prefix.split("/").length - 1);
+  const fromCwd = (path: string) => (path.startsWith(prefix) ? path.slice(prefix.length) : join(cwd, up, path));
+  const listed = ({ path, state }: ChangedFile) => ({ id: fromCwd(path), path: fromCwd(path), state });
   return { branch, changed: files.length, files: files.slice(0, MAX_FILES).map(listed) };
 }
 

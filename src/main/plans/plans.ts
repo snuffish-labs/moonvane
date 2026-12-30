@@ -20,10 +20,12 @@ import { type Plan, type PlanPhase, readPlan } from "@moonvane/core/plan";
 import { isMarkedReadOnly, type ReadOnlyRequest } from "@moonvane/core/read-only";
 import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { PlanNeed } from "../../shared/cards.js";
+import { repositoryOfTrust } from "../../shared/pull-trust.js";
 import type { PhaseEnd } from "../../shared/settings.js";
 import type { Log } from "../app/log.js";
 import { modelOf, modeOf } from "../app/shell.js";
 import { watchFile } from "../app/watch-file.js";
+import { onDisk } from "../sessions/repository.js";
 import type { SessionInfo, SessionItem, Sessions } from "../sessions/sessions.js";
 import {
   answerOf,
@@ -406,8 +408,18 @@ function phaseMessage(phase: { number: number; name: string }, file: string, com
 /** The phase a session is to run after a handoff: its plan file, the run's folder, its number, name and first message. */
 type NextPhase = { file: string; cwd: string; phase: number; name: string; message: string };
 
-/** A plan file as last read, and how to stop watching it; null when it can't be watched. */
-type Followed = { plan: Plan | null; error: string | null; stop: (() => void) | null; reading: Promise<void> };
+/**
+ * A plan file as last read, whether its last edit left it with fewer phases, as a half-written file has, and how to stop
+ * watching it; null when it can't be watched.
+ */
+type Followed = {
+  plan: Plan | null;
+  text: string | null;
+  shrank: boolean;
+  error: string | null;
+  stop: (() => void) | null;
+  reading: Promise<void>;
+};
 
 /**
  * A window session's run and the phase it runs; its Claude Code session id comes with its first turn, and `replaced`
@@ -528,8 +540,11 @@ export class Plans {
   readonly #waitingTurn = new Map<string, WaitingTurn>();
   /** Paused plan sessions currently running `continuePaused`, preventing duplicate handoffs on double-click. */
   readonly #continuing = new Set<string>();
-  /** Folders trusted for the life of a plan run without ticking Remember (PL7); never persisted to global settings. */
-  readonly #planTrust = new Map<PlanRun, Map<string, string>>();
+  /**
+   * Folders trusted for the life of a plan run without ticking Remember (PL7); never persisted to global settings.
+   * `places` are those whose Forget ends it, as they were then: a worktree can be gone since.
+   */
+  readonly #planTrust = new Map<PlanRun, Map<string, { fingerprint: string; places: readonly string[] }>>();
   /** Plan run currently spawning a session synchronously inside `#runInNew`, for spawn-time plan trust lookup (PL7). */
   #spawningRun: PlanRun | null = null;
   /** Plan-level Needs you items (PL8): Ask handoff waiting, plan stopped mid-phase, or done with failed final tests. */
@@ -698,9 +713,9 @@ export class Plans {
 
   /**
    * Records a folder trusted for this plan run without ticking Remember (PL7); returns the open window session ids in
-   * the same plan run so main can push the updated plan trust to each of them.
+   * the same plan run so main can push the updated plan trust to each of them. `places` is `Sessions.trustPlaces`.
    */
-  trustFolder(id: string, cwd: string, fingerprint: string): string[] {
+  trustFolder(id: string, cwd: string, fingerprint: string, places: readonly string[]): string[] {
     const running = this.#running.get(id);
     if (!running) return [];
     let trusted = this.#planTrust.get(running.run);
@@ -708,15 +723,25 @@ export class Plans {
       trusted = new Map();
       this.#planTrust.set(running.run, trusted);
     }
-    trusted.set(cwd, fingerprint);
+    trusted.set(cwd, { fingerprint, places });
     return [...this.#running].filter(([, r]) => r.run === running.run).map(([sessionId]) => sessionId);
   }
 
   /** Folders trusted for session `id`'s current plan run (PL7); empty outside a plan or before trust is granted. */
   trustedFoldersFor(id: string): Record<string, string> {
-    const running = this.#running.get(id);
-    const trusted = running ? this.#planTrust.get(running.run) : undefined;
-    return trusted ? Object.fromEntries(trusted) : {};
+    return this.#trustedIn(this.#running.get(id)?.run);
+  }
+
+  #trustedIn(run: PlanRun | null | undefined): Record<string, string> {
+    const trusted = run ? this.#planTrust.get(run) : undefined;
+    return Object.fromEntries([...(trusted ?? [])].map(([cwd, { fingerprint }]) => [cwd, fingerprint]));
+  }
+
+  /** Plans no longer go by the trust you gave in them where `key` says, which you forgot: a key of `trustedFolders`. */
+  forgetTrust(key: string): void {
+    const place = onDisk(repositoryOfTrust(key));
+    for (const trusted of this.#planTrust.values())
+      for (const [cwd, { places }] of trusted) if (places.includes(place)) trusted.delete(cwd);
   }
 
   /**
@@ -729,8 +754,7 @@ export class Plans {
       running?.run ??
       (handoffFile && this.#files.has(handoffFile) ? this.#wrote(handoffFile)?.run : undefined) ??
       this.#spawningRun;
-    const trusted = run ? this.#planTrust.get(run) : undefined;
-    return trusted ? Object.fromEntries(trusted) : {};
+    return this.#trustedIn(run);
   }
 
   /** Drops plan-scoped trust once a plan run has no open or starting sessions left. */
@@ -1016,7 +1040,7 @@ export class Plans {
       return { ok: true, ended: false };
     }
     // Sync the followed plan through its serialized queue so `followed.plan` and phase identity are current before checking boxes.
-    await this.#syncFile(running.run.file);
+    await this.#syncFile(running.run.file, true);
     // Session may have stopped, closed, or lost the phase while the plan file was read.
     if (this.#isStopped(id) || this.#running.get(id) !== running || this.#lost(id, running)) {
       return { ok: true, ended: false };
@@ -1755,7 +1779,14 @@ export class Plans {
       await existing.reading;
       return;
     }
-    const followed: Followed = { plan: null, error: null, stop: null, reading: Promise.resolve() };
+    const followed: Followed = {
+      plan: null,
+      text: null,
+      shrank: false,
+      error: null,
+      stop: null,
+      reading: Promise.resolve(),
+    };
     this.#followed.set(file, followed);
     try {
       followed.stop = watchFile(
@@ -1773,13 +1804,17 @@ export class Plans {
   }
 
   /** Serializes read + remap per file so bursty editor saves and `phase_done` never compare against a stale snapshot. */
-  #syncFile(file: string): Promise<void> {
+  #syncFile(file: string, asked = false): Promise<void> {
     const followed = this.#followed.get(file);
     if (!followed) return Promise.resolve();
     followed.reading = followed.reading.then(async () => {
       if (this.#followed.get(file) !== followed) return;
-      const before = followed.plan;
+      const { plan: before, text } = followed;
       await this.#read(file);
+      // The watcher can tell twice of one write, so the same text again doesn't show that the write was whole.
+      if (asked || followed.text !== text) {
+        followed.shrank = (followed.plan?.phases.length ?? 0) < (before?.phases.length ?? 0);
+      }
       this.#edited(file, before);
     });
     return followed.reading;
@@ -1789,7 +1824,9 @@ export class Plans {
     const followed = this.#followed.get(file);
     if (!followed) return;
     try {
-      followed.plan = readPlan(await readFile(file, "utf8"));
+      const text = await readFile(file, "utf8");
+      followed.plan = readPlan(text);
+      followed.text = text;
       followed.error = null;
     } catch (err) {
       followed.error = err instanceof Error ? err.message : String(err);
@@ -1918,7 +1955,7 @@ export class Plans {
     const located = plan ? this.#remap(file, before, plan) : null;
     this.#reconcilePaused(file, plan);
     this.#push(file);
-    const shrank = (plan?.phases.length ?? 0) < (before?.phases.length ?? 0);
+    const shrank = followed?.shrank === true;
     for (const [id, running] of this.#running) {
       if (running.run.file === file) {
         this.#editedSession(id, running, file, plan, shrank, wasDone.get(id) === true, located?.get(id));

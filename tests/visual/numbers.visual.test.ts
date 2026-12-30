@@ -36,6 +36,17 @@ beforeAll(async () => {
   await page.goto(url);
   await page.evaluate("document.fonts.ready");
   await page.addScriptTag({ content: axe.source });
+  // axe and a screenshot read the whole page, and the gallery has over thirty times this surface's elements. Its Latte
+  // half also covers a wide surface in Mocha. It is taken out whole, since React still updates what is in it.
+  await page.locator('section.kd-surf[aria-label="Numbers and diagrams"]').evaluateAll((surfaces) => {
+    const themes = surfaces.map((surface) => {
+      const theme = surface.closest("[data-theme]")?.cloneNode(false) as Element | undefined;
+      if (!theme) throw new Error("the surface stands in no theme");
+      theme.append(surface);
+      return theme;
+    });
+    document.body.replaceChildren(...themes);
+  });
   mkdirSync(shots, { recursive: true });
 }, 60_000);
 

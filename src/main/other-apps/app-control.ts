@@ -17,6 +17,8 @@ export interface FoundApp {
   id: string;
   name: string;
   path: string;
+  /** The program that its entry runs, on Linux. */
+  program?: string;
   /** `apple`, or its maker's team. Absent when nobody vouches for it, such as an app you built. */
   signer?: string;
   running: boolean;

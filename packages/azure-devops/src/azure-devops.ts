@@ -29,6 +29,7 @@ import {
   endKey,
   type FirstRead,
   FirstReads,
+  fetchTarget,
   findDefinitions,
   firstReadContext,
   fixDir,
@@ -2034,7 +2035,8 @@ export class AzureDevOps {
   /** Checks the pull request out in MoonVane's clone, lists its changed files, and asks Claude for a first read. */
   private async firstRead(pull: GroupedPull, progress: Progress): Promise<FirstRead> {
     const { auth } = await this.signed(pull);
-    return this.reads.firstRead(pull, this.codeOf(pull, null, auth), progress);
+    const target = () => fetchTarget(this.clones, pull, auth, remoteOf(pull));
+    return this.reads.firstRead(pull, { ...this.codeOf(pull, null, auth), target }, progress);
   }
 
   /** Asks Claude in an empty folder of its own: Claude Code starts in one, and the prompt holds all it needs. */

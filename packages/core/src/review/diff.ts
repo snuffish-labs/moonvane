@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { copyFile, lstat, mkdir, mkdtemp, readFile, rm, rmdir, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
+import { gitProgram } from "./git-program.js";
 
 export type DiffLine = {
   kind: "context" | "add" | "del";
@@ -57,7 +58,7 @@ export type FileDiff = {
 // Byte limit for one diff; git's output past it is an error, not a silent cut.
 const MAX_OUTPUT = 64 * 1024 * 1024;
 
-export function git(
+export async function git(
   cwd: string,
   args: string[],
   env?: NodeJS.ProcessEnv,
@@ -65,9 +66,10 @@ export function git(
   encoding: "utf8" | "base64" = "utf8",
   signal?: AbortSignal,
 ): Promise<string> {
+  const program = await gitProgram();
   return new Promise((resolve, reject) => {
     const child = execFile(
-      "git",
+      program,
       ["-C", cwd, "-c", "core.quotePath=false", ...args],
       {
         ...{ encoding, maxBuffer: MAX_OUTPUT, env: env ? { ...process.env, ...env } : process.env },
@@ -209,10 +211,11 @@ const FORECAST_ENV = {
 };
 
 /** Runs git where an exit code of 1 is an answer, not a failure: what it printed, and whether it exited with 0. */
-function answer(cwd: string, args: string[], signal?: AbortSignal): Promise<{ out: string; ok: boolean }> {
+async function answer(cwd: string, args: string[], signal?: AbortSignal): Promise<{ out: string; ok: boolean }> {
+  const program = await gitProgram();
   return new Promise((resolve, reject) => {
     const opts = { encoding: "utf8", maxBuffer: MAX_OUTPUT, ...(signal ? { signal } : {}) } as const;
-    execFile("git", ["-C", cwd, "-c", "core.quotePath=false", ...args], opts, (err, out, stderr) => {
+    execFile(program, ["-C", cwd, "-c", "core.quotePath=false", ...args], opts, (err, out, stderr) => {
       if (!err || err.code === 1) resolve({ out, ok: !err });
       else reject(new Error(`git ${args[0]} failed in ${cwd}: ${stderr.trim() || err.message}`));
     });
@@ -223,7 +226,7 @@ function answer(cwd: string, args: string[], signal?: AbortSignal): Promise<{ ou
 type Folder = { cwd: string; tree: string };
 
 /** The commit `cwd`'s `HEAD` names; none on a branch that has no commit yet, which has nothing to merge from. */
-async function headOf(cwd: string): Promise<string | undefined> {
+export async function headOf(cwd: string): Promise<string | undefined> {
   const head = await answer(cwd, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
   return head.ok ? head.out.trim() : undefined;
 }
@@ -757,12 +760,7 @@ export async function branchBase(cwd: string): Promise<string> {
 
 async function firstRef(cwd: string, refs: string[]): Promise<string | undefined> {
   for (const ref of refs) {
-    // rev-parse fails for a ref that isn't there, which is the answer here, not an error.
-    const found = await git(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).then(
-      () => true,
-      () => false,
-    );
-    if (found) return ref;
+    if ((await answer(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])).ok) return ref;
   }
   return undefined;
 }

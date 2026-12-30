@@ -1965,16 +1965,24 @@ export class Sessions {
 
   /** Sessions no longer go by the trust you gave in them where `key` says, which you forgot: a key of `trustedFolders`. */
   forgetTrust(key: string): void {
-    const place = repositoryOfTrust(key);
-    for (const entry of this.entries.values()) {
-      const { cwd, worktreeOf, own } = entry.info;
-      // A worktree goes by its repository's trust, whichever checkout it was made from, also once it is gone.
-      const checkout = worktreeOf?.checkout ?? entry.checkout;
-      const at = [cwd, ...(worktreeOf ? [worktreeOf.folder] : [])].map(onDisk);
-      if (checkout !== undefined) at.push(repositoryIn(checkout));
-      if (at.includes(onDisk(place)) || (own && pullTrustKey(own) === place)) entry.trusted = null;
-    }
+    const place = onDisk(repositoryOfTrust(key));
+    for (const entry of this.entries.values()) if (this.trustPlacesOf(entry).includes(place)) entry.trusted = null;
     this.changed();
+  }
+
+  /** The places whose Forget ends the trust you gave in session `id`. */
+  trustPlaces(id: string): string[] {
+    return this.trustPlacesOf(this.entry(id));
+  }
+
+  private trustPlacesOf({ info: { cwd, worktreeOf, own }, checkout: from }: Entry): string[] {
+    // A worktree goes by its repository's trust, whichever checkout it was made from, also once it is gone.
+    const checkout = worktreeOf?.checkout ?? from;
+    return [
+      ...[cwd, ...(worktreeOf ? [worktreeOf.folder] : [])].map(onDisk),
+      ...(checkout !== undefined ? [repositoryIn(checkout)] : []),
+      ...(own ? [pullTrustKey(own)] : []),
+    ];
   }
 
   /** A turn started or ended. A host also says it is idle when nothing ran, which is no activity. */

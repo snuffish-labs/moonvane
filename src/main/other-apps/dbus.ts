@@ -1,5 +1,5 @@
-// A small client of D-Bus, by which Linux's accessibility service (AT-SPI) is asked (plan CU5). It only calls methods: it
-// offers none, and takes no signals. See https://dbus.freedesktop.org/doc/dbus-specification.html.
+// A small client of D-Bus, by which Linux's accessibility service (AT-SPI) is asked (plan CU5). It calls methods and
+// hears signals, and offers neither. See https://dbus.freedesktop.org/doc/dbus-specification.html.
 
 import { once } from "node:events";
 import { createConnection, type Socket } from "node:net";
@@ -21,6 +21,15 @@ export interface Call {
   args?: readonly unknown[];
   /** The types of what it answers with: any other answer counts as none. */
   gives?: string;
+}
+
+/** What a program on the bus says without being asked. */
+export interface Signal {
+  path: string;
+  /** The interface and the signal, such as `org.freedesktop.DBus.NameOwnerChanged`. */
+  name: string;
+  types: string;
+  body: unknown[];
 }
 
 /** An answer that says it couldn't be done. */
@@ -99,6 +108,9 @@ class Writer {
         return;
       case "u":
         this.at(4).writeUInt32LE(value as number);
+        return;
+      case "t":
+        this.at(8).writeBigUInt64LE(value as bigint);
         return;
       case "d":
         this.at(8).writeDoubleLE(value as number);
@@ -223,6 +235,7 @@ const LITTLE = "l".charCodeAt(0);
 const CALL = 1;
 const ANSWER = 2;
 const FAILED = 3;
+const SIGNAL = 4;
 /** The fields of a message's head, by their numbers. */
 const [PATH, INTERFACE, MEMBER, ERROR_NAME, REPLY_TO, TO, , TYPES] = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -293,11 +306,19 @@ interface Waiting {
 export class Bus {
   private readonly waiting = new Map<number, Waiting>();
   private serial = 0;
+  /** Its own name on the bus, such as `:1.42`. */
+  name = "";
+  /** Takes each signal that comes. The bus sends only those that an `AddMatch` asked for. */
+  heard: ((signal: Signal) => void) | null = null;
+  /** Resolves when the connection is over, however it ended. */
+  readonly gone: Promise<void>;
 
   private constructor(
     private readonly socket: Socket,
     private readonly patience: number,
-  ) {}
+  ) {
+    this.gone = new Promise((resolve) => socket.once("close", () => resolve()));
+  }
 
   static async connect(address: string, patience = PATIENCE): Promise<Bus> {
     const socket = createConnection(socketOf(address));
@@ -316,7 +337,8 @@ export class Bus {
     bus.listen();
     const names = { to: "org.freedesktop.DBus", path: "/org/freedesktop/DBus" };
     try {
-      await bus.call({ ...names, method: "org.freedesktop.DBus.Hello", gives: "s" });
+      const [name] = await bus.call({ ...names, method: "org.freedesktop.DBus.Hello", gives: "s" });
+      bus.name = name as string;
     } catch (err) {
       bus.close();
       throw err;
@@ -382,6 +404,11 @@ export class Bus {
   }
 
   private take({ kind, fields, body }: Message): void {
+    if (kind === SIGNAL) {
+      const [path, on, member] = [PATH, INTERFACE, MEMBER].map((field) => String(fields.get(field)));
+      this.heard?.({ path: path ?? "", name: `${on}.${member}`, types: String(fields.get(TYPES) ?? ""), body });
+      return;
+    }
     const its = this.waiting.get(fields.get(REPLY_TO) as number);
     if (kind === ANSWER) {
       const types = String(fields.get(TYPES) ?? "");
