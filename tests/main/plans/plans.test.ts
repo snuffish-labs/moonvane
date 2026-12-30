@@ -2317,6 +2317,41 @@ describe("Plans", () => {
     });
   });
 
+  describe("a handoff that comes back in the wrong form", () => {
+    const formless = { type: "failed", error: "Claude's handoff didn't come back in the form MoonVane asked for" };
+    const answering = (...replies: object[]) => {
+      let asks = 0;
+      const h = makeHarness({ ask: async () => replies[Math.min(asks++, replies.length - 1)] });
+      return { h, asks: () => asks };
+    };
+
+    it("is asked for once more, and says why when that fails too", async () => {
+      const good = { type: "done", result: "", structuredOutput: OUTLINE };
+      const second = answering(formless, good);
+      await second.h.plans.run({ cwd: second.h.cwd });
+      await second.h.learn("1", CLAUDE);
+      expect((await second.h.plans.writeHandoff("1")).outline.goal).toBe(OUTLINE.goal);
+      expect(second.asks()).toBe(2);
+      await second.h.cleanup();
+
+      const never = answering(formless);
+      await never.h.plans.run({ cwd: never.h.cwd });
+      await never.h.learn("1", CLAUDE);
+      await expect(never.h.plans.writeHandoff("1")).rejects.toThrow(formless.error);
+      expect(never.asks()).toBe(2);
+      await never.h.cleanup();
+    });
+
+    it("is not asked for again when it failed for another reason", async () => {
+      const { h, asks } = answering({ type: "failed", error: "Claude's handoff took longer than 5 minutes" });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      await expect(h.plans.writeHandoff("1")).rejects.toThrow("took longer");
+      expect(asks()).toBe(1);
+      await h.cleanup();
+    });
+  });
+
   describe("handing off during a running turn (PL1)", () => {
     it("refuses startHandoff while the source session is mid-turn, and allows it once the turn ends", async () => {
       const h = makeHarness();

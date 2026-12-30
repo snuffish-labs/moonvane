@@ -17,7 +17,7 @@ import {
 import { SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { type Plan, type PlanPhase, readPlan } from "@moonvane/core/plan";
-import { isMarkedReadOnly, type ReadOnlyRequest } from "@moonvane/core/read-only";
+import { isMarkedReadOnly, type ReadOnlyRequest, wrongForm } from "@moonvane/core/read-only";
 import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { PlanNeed } from "../../shared/cards.js";
 import { repositoryOfTrust } from "../../shared/pull-trust.js";
@@ -1356,10 +1356,14 @@ export class Plans {
     if (isMarkedReadOnly(sessionId)) throw new Error("A read-only session can't hand off: the next one could write.");
     // Kept from here: another phase can start in the session while Claude writes, and the handoff isn't that one's.
     const running = this.#running.get(id);
-    const rawOutline = await this.#deps.ask(
-      handoffReadRequest({ cwd: info.cwd, sessionId, inPlan: Boolean(running) }),
-      handoffReplyOf,
-    );
+    const request = handoffReadRequest({ cwd: info.cwd, sessionId, inPlan: Boolean(running) });
+    const ask = () => this.#deps.ask(request, handoffReplyOf);
+    const rawOutline = await ask().catch((err: unknown) => {
+      // Claude misses the form now and then, and mostly gets it right the next time.
+      if (!(err instanceof Error) || err.message !== wrongForm(request.what)) throw err;
+      this.#deps.log.warn(`asking session ${id} for its handoff again: ${err.message}`);
+      return ask();
+    });
     // Read now: a box Claude ticked or a phase edit a moment ago may not have reached the watcher yet.
     const prev = running ? (this.#followed.get(running.run.file)?.plan?.phases ?? null) : null;
     const plan = running ? await this.#freshPlan(running) : null;

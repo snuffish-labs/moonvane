@@ -1525,7 +1525,8 @@ In a plan session, `phase_done` sends `phase-done` with an `ask` id to main and 
 **Writing a handoff.** Main forks core's `read-only-host` in the session's folder. It resumes the session's Claude Code
 conversation as a fork (`forkSession`, `persistSession: false`), so the session and History are untouched, with
 Read, Grep and Glob only, no settings or memory, and a JSON schema for the outline. The child stops itself after 5 minutes, and
-`askHost` stops a wedged process 10 seconds past that limit. Main adds its
+`askHost` stops a wedged process 10 seconds past that limit. When Claude can't fill the outline's form, main asks once
+more before it says so. Main adds its
 own checks (branch, last commit, uncommitted paths, tokens, last test run, open pull request), and saves the handoff as
 Markdown in `<repo>/docs/handoffs/<session title>/<from>-to-<to>.md`, adding `/docs/handoffs/` once to the
 repository's `.git/info/exclude`. A handoff written mid-phase puts the phase's open boxes first in its next steps.
