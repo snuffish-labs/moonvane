@@ -1787,7 +1787,7 @@ describe("starting from a handoff", () => {
     const { id, message } = await started;
     expect(starts[1]).toMatchObject({ resume: null, mode: "acceptEdits", model: "opus", from: null });
     expect(message).toBe(
-      "Go on from the handoff the last phase wrote: read 2-to-3.md first. Then read the files it names:\n\n" +
+      "Phase 3 of Checkout rewrite. Go on from the handoff the last phase wrote: read 2-to-3.md first. Then read the files it names:\n\n" +
         "- src/payments/gateway.ts\n- src/payments/errors.ts",
     );
     expect(sessions.list().find((s) => s.id === id)?.handoff).toMatchObject({ file, phase: 2, from: OLD });
