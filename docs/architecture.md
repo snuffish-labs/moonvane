@@ -1052,6 +1052,8 @@ has none). Main hears which session you look at from one place, `look`.
 
 Views the window doesn't show at first paint load on first use through React's `lazy`, and `scripts/bundle-budget.ts`
 holds the largest chunk to its budget ([decision 0021](decisions/0021-performance-budgets.md)).
+History, Pull requests, Work, Settings and Review are read ahead, while the window is idle after launch (`read` in
+`src/renderer/lazy-view.tsx`), since React holds back a view it first had to wait for.
 A started session's first message (`SessionViews.sendFirst`) waits until the window's list shows the session running:
 main sends that list before it answers the start, but a busy machine can deliver the answer first.
 
