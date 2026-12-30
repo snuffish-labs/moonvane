@@ -281,3 +281,78 @@ describe.each(["mocha", "latte"] as const)("asking Claude in Review beside its b
     await compare(page, article, "AQ-waits", mode);
   });
 });
+
+describe("the end of an answer that goes on under the window's edge", () => {
+  const hello = (words: string[], busy: boolean) => ({
+    type: "hello",
+    auth: "subscription",
+    messages: [
+      question("q1", "Why round down first?"),
+      ...(words.length > 0 ? [{ id: "a1", role: "assistant" as const, parts: [said(words.join("\n\n"))] }] : []),
+    ],
+    cards: [],
+    openScreens: [],
+    busy,
+    handover: null,
+    stopped: false,
+  });
+  const words = (count: number) => Array.from({ length: count }, (_, i) => `Reason ${i + 1} to round down.`);
+
+  /** Asks about lines 25 to 27 in a window too low for the answer. */
+  async function asked() {
+    const { page, article } = await review("mocha");
+    await page.setViewportSize({ width: 1440, height: 760 });
+    await page.evaluate(`window.say(${JSON.stringify({ ...hello([], false), messages: [] })})`);
+    await select(page, article, 25, 27);
+    await page.keyboard.press("Meta+l");
+    await page.keyboard.type("Why round down first?");
+    await page.keyboard.press("Enter");
+    const says = (count: number, busy: boolean) =>
+      page.evaluate(`window.say(${JSON.stringify(hello(words(count), busy))})`);
+    await says(0, true);
+    const box = article.getByRole("region", { name: "Ask Claude about lines 25–27" });
+    const diffs = page.locator(".kd-review-diffs");
+    /** How far what `of` finds ends under the diffs' bottom. */
+    const under = async (of: Locator) => {
+      const [at, pane] = [await of.boundingBox(), await diffs.boundingBox()];
+      if (!at || !pane) throw new Error("It isn't shown");
+      return at.y + at.height - pane.y - pane.height;
+    };
+    const top = () => diffs.evaluate((el) => el.scrollTop);
+    return { page, article, box, diffs, says, under, top };
+  }
+
+  it("comes into view as Claude writes it, with the buttons once it is whole", async () => {
+    const { page, article, box, says, under, top } = await asked();
+    const before = await top();
+    for (const count of [4, 8, 14]) {
+      await says(count, true);
+      const newest = box.getByText(`Reason ${count} to`);
+      await newest.waitFor();
+      await expect.poll(() => under(newest)).toBeLessThan(0);
+    }
+    expect(await top()).toBeGreaterThan(before);
+    await says(20, false);
+    await box.getByRole("button", { name: /^Turn into comment/ }).waitFor();
+    await expect.poll(() => under(box)).toBeLessThan(0);
+    const [first, head] = [
+      await article.locator('.kd-review-row[data-at="25"][data-side="new"]').boundingBox(),
+      await article.locator(".kd-review-file-head").boundingBox(),
+    ];
+    // The lines asked about stay under the file's stuck header.
+    expect(first?.y).toBeGreaterThanOrEqual((head?.y ?? 0) + (head?.height ?? 0));
+    await page.close();
+  });
+
+  it("leaves the diffs alone once you have scrolled them", async () => {
+    const { page, box, diffs, says, under, top } = await asked();
+    await says(8, true);
+    await expect.poll(() => under(box.getByText("Reason 8 to"))).toBeLessThan(0);
+    await diffs.evaluate((el) => el.scrollTo(0, 0));
+    await says(20, false);
+    await box.getByRole("button", { name: /^Turn into comment/ }).waitFor({ state: "attached" });
+    await page.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
+    expect(await top()).toBe(0);
+    await page.close();
+  });
+});
