@@ -1510,7 +1510,7 @@ and main checks the path as it does for a revert. A folder outside git fails onl
 each with the tool `answer_comments` (`answers-tool.ts` in `packages/core`, a server of its own, allowed without a card),
 which asks main with the same `app` message as its tools for the running app. `Sessions` keeps the comments and answers
 with the session (`SessionInfo.comments`, `src/shared/sent-comments.ts`), so they come and go with it
-([decision NNNN](decisions/NNNN-claude-answers-each-comment-of-your-review.md)). In the window `useAnswers`
+([decision 2654](decisions/2654-claude-answers-each-comment-of-your-review.md)). In the window `useAnswers`
 (`src/renderer/review/answers.tsx`) lists them in the file list's place and draws the open one under its line.
 `answer-places.ts` finds that line: the one the comment was on, also when Claude took it out, else the change the answer
 names. One with no line in the changes stands over the files.
