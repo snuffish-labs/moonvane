@@ -1,6 +1,6 @@
 # 2563. A session gives its question with its report, and MoonVane asks it over the message box
 
-- **Status:** Accepted
+- **Status:** Accepted; one the work is stuck on counts and alerts since [2624](2624-a-question-that-holds-up-the-work-counts-and-alerts.md)
 - **Date:** 2026-12-30
 
 ## Context

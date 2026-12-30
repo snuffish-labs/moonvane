@@ -255,6 +255,8 @@ The open entry in Needs you for several new comments on one pull request of your
 The quiet group in Needs you (board [*5A*](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp#artboard-P5A)), under the same caps heading as the other groups, with its count.
 
 - A row is the list's: the question in quotes, `asked 11:02 · waits 2h 10m`, then the session, in `--fg-2`, since it counts nowhere. One a coordinator left to you says `passed on by the coordinator` before the session (board `CO-needs-asked`), with why as its hover text.
+- One that a coordinator's session can't go on without counts, so it isn't here (board `CO-needs-stuck`): it is a row under *Your sessions* with the kind *Question* and no quotes, and open it starts with the waiting ring.
+
 - The open one starts with a `--icon-sm` speech bubble in `--info` (`--stroke-3`), never a ring, since a ring counts. Answer (`↵`) is the bar's primary.
 
 ### Quiet, not counted
@@ -660,6 +662,7 @@ Lists that share a view with what is picked in them, in percent of that view, wh
 ### Another app in words
 
 - What another app's window holds, where the system gives no picture of it (board `CU-read`, `src/renderer/app-pane/AppWords.tsx`, `app-pane.css`), on `--surface-sunken` in the page's edge, inset `--space-4`, all `--text-sm`. Two columns `--space-12` apart, `--space-4` between rows: what kind of part in `--fg-3`, then the parts in `--fg`, the window's title in weight 600. What a field holds is mono. A button is drawn as one, `--control-md` with a `--rule` `--line-control` edge on `--surface-raised`, but takes no click. The part Claude uses has the picture's ring, `--focus-width` `--primary`. A disabled part is `--fg-3`.
+- **Sharing.** A bar over it as the App tab's: what you see in `--text-sm` `--fg-2`, and a secondary button at the right (boards `CU-read` and `CU-shared`). A shared window's live picture stands in the words' place as a picture on a Mac does, without its shadow.
 
 ### Terminal
 
@@ -1057,7 +1060,7 @@ Something moves in the chat only when Claude or you did something, once, and nev
 
 - A band across both sides of the chat, between the log and the message box, so it is in view wherever the log is scrolled: an approval, a question, folder trust, or hand off or compact. `--waiting-surface` with a 2px `--waiting` rule on top, inset as the message box. It slides out of the message box and back ([What moves](#what-moves)); nothing in it moves.
 - One at a time, oldest first. Its head: a 14px waiting ring, "Claude is waiting for you" (or "Claude has a question") in `--text-sm` weight 600, and at the right in mono `--text-xs` `--fg-2` how long it has waited, or the question's header (`Old receipts · 2 of 3`), then "2 more waiting".
-- Under it the question in `--text-lg` weight 600, the command or folder in a mono `--text-sm` box on `--surface-raised`, the note, then the answers: right-aligned with the primary last, a quiet one (Review this turn) or Remember at the left. Deny… swaps them for a note field, Back and Deny (`↵`).
+- Under it the question in `--text-lg` weight 600, the command or folder in a mono `--text-sm` box on `--surface-raised`, the note, then the answers: right-aligned with the primary last (an approval's Allow with its `⌘↵` chip, in the session you are at), a quiet one (Review this turn) or Remember at the left. Deny… swaps them for a note field, Back and Deny (`↵`).
 - An edit shows its change in place of that box, as every card for one does (`Change`): a `--line` frame on `--surface`, a mono `--text-xs` head with the path and the `+n −n` counts, then the lines in mono `--text-sm`: number, sign and text, on `--removed-surface` and `--added-surface`. Past 12 lines a quiet *Show all n lines* closes it.
 - A question's options and its Other field are on `--surface-raised`, two side by side, or one to a row in a chat 540px wide or less. The picked one's edge is `--primary`, two rules wide. They have no number chips: 1 to 9 pick in Needs you only.
 - Under a question of Claude's own the answers' row says at the left, in `--text-sm` `--fg-2`, "Or write what you want instead. That closes all 4 questions." (board `CT-question`), and Send in the message box is *Send instead*. Neither shows once the question is answered in Needs you, nor for a subagent's question, nor while what you write is a `/` command, which waits its turn and closes nothing.

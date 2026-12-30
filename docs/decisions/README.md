@@ -71,7 +71,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0062. A session opens in normal mode, not in its message box](0062-sessions-open-in-normal-mode.md) | Accepted | 2026-12-22 |
 | [0063. A session marks itself done when Claude says so and MoonVane agrees](0063-a-session-marks-itself-done.md) | Accepted | 2026-12-23 |
 | [0065. Panels are resized with one divider, and keep one size per kind](0065-panels-you-can-resize.md) | Accepted | 2026-12-23 |
-| [0064. A question in the chat is found by a plain rule](0064-chat-questions-by-a-plain-rule.md) | Accepted | 2026-12-23 |
+| [0064. A question in the chat is found by a plain rule](0064-chat-questions-by-a-plain-rule.md) | Accepted; for one the work is stuck on by 2624 | 2026-12-23 |
 | [0066. You have looked at a session when the focused window showed it](0066-looked-at-a-session.md) | Accepted | 2026-12-23 |
 | [0067. Closing the window quits, and asks when a session is busy](0067-closing-the-window-quits.md) | Superseded by [0070](0070-closing-leaves-the-menu-bar.md) | 2026-12-23 |
 | [0068. Sessions are told apart, not told: a merge forecast on their rows](0068-forecast-merges-between-sessions.md) | Accepted; which pull request is named superseded by 2059, work that never lands on the default branch by 2101, and the scope the line opens by 2105 | 2026-12-23 |
@@ -217,13 +217,16 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2456. A coordinator's workspace is for its own sessions](2456-a-coordinators-workspace-is-for-its-own-sessions.md) | Accepted | 2026-12-29 |
 | [2501. Trust covers what a skill, an agent or a command can run](2501-trust-covers-what-a-skill-can-run.md) | Accepted | 2026-12-30 |
 | [2538. Trust covers the skills in subfolders that can run something](2538-trust-covers-skills-in-subfolders.md) | Accepted | 2026-12-30 |
+| [2599. Trust looks through a folder outside git too](2599-trust-looks-through-a-folder-outside-git.md) | Accepted | 2026-12-30 |
 | [2500. The workspaces fold for the title bar's place, and are never left out without a sign](2500-the-workspaces-fold-for-the-place.md) | Accepted | 2026-12-30 |
-| [2563. A session gives its question with its report, and MoonVane asks it over the message box](2563-a-session-gives-its-question-with-its-report.md) | Accepted | 2026-12-30 |
+| [2563. A session gives its question with its report, and MoonVane asks it over the message box](2563-a-session-gives-its-question-with-its-report.md) | Accepted; for one the work is stuck on by 2624 | 2026-12-30 |
+| [2624. A question that holds up the work counts and alerts](2624-a-question-that-holds-up-the-work-counts-and-alerts.md) | Accepted | 2026-12-30 |
 | [2561. Claude's first read goes by the target branch's rules](2561-the-first-read-goes-by-the-target-branchs-rules.md) | Accepted | 2026-12-30 |
 | [2539. MoonVane uses apps on Linux through the accessibility service, with code of its own](2539-linux-apps-through-the-accessibility-service.md) | Accepted | 2026-12-30 |
 | [2600. Claude's texts far from the view are left out of the chat's layout](2600-far-answers-are-left-out.md) | Accepted | 2026-12-30 |
 | [2559. On Wayland MoonVane asks the desktop's portal for the stop key itself](2559-linux-stop-key-through-the-portal.md) | Accepted | 2026-12-30 |
 | [2603. A review skill hands its findings in](2603-a-review-skill-hands-its-findings-in.md) | Accepted | 2026-12-30 |
+| [2620. On Linux a shared window shows only when it is surely the one Claude uses](2620-a-shared-window-shows-when-it-is-surely-the-apps.md) | Accepted | 2026-12-30 |
 | [2623. A GraphQL query that only asks has no card](2623-a-query-that-only-asks-has-no-card.md) | Accepted | 2026-12-30 |
 | [2619. `main` is checked in the merge queue, not again after the merge](2619-main-is-checked-in-the-merge-queue.md) | Accepted | 2026-12-30 |
 | [2626. CI's jobs take about the same time, and the unit tests run in two](2626-ci-jobs-of-about-the-same-length.md) | Accepted | 2026-12-30 |

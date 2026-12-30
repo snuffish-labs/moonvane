@@ -2205,7 +2205,12 @@ describe("starting from a handoff", () => {
   describe("whose branch you pushed from Landing (OP4)", () => {
     const tip = "4f2a90c1d3e5b6a7980c1d2e3f4a5b6c7d8e9f00";
     const news = {
-      msg: { type: "context", id: "pushed", text: expect.stringContaining("up to commit 4f2a90c1d3.") },
+      msg: {
+        type: "context",
+        id: "pushed",
+        text: expect.stringContaining("up to commit 4f2a90c1d3."),
+        by: { who: "moonvane", label: "pushed" },
+      },
     };
     async function one() {
       const { sessions, last } = setup();
@@ -2260,7 +2265,10 @@ describe("starting from a handoff", () => {
       const [cart, refund] = sessions.list();
       if (!cart || !refund) throw new Error("no sessions");
       const told = (at: number) =>
-        forked[at]?.posted.flatMap(({ msg }) => (msg.type === "context" ? [msg.text] : [])) ?? [];
+        // Without who wrote it, the chat would have it as the user's words.
+        forked[at]?.posted.flatMap(({ msg }) =>
+          msg.type === "context" && msg.by?.who === "moonvane" && msg.by.label === "branch" ? [msg.text] : [],
+        ) ?? [];
       return { sessions, forked, cart, refund: { id: refund.id, name: "Refund emails" }, told };
     }
 

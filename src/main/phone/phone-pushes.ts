@@ -27,8 +27,8 @@ export class PhonePushes {
     return (await this.keys()).publicKey;
   }
 
-  /** Tells each phone that takes notifications. `name` is the session's; null for what comes from none. */
-  async tell(name: string | null, at: PhoneAt): Promise<void> {
+  /** Tells each phone that takes notifications. `name` is the session's; null for what comes from none. `entry`: what waits. */
+  async tell(name: string | null, at: PhoneAt & { entry: string }): Promise<void> {
     const to = this.phones.pushes();
     if (to.length === 0) return;
     const text = JSON.stringify({ title: name === null ? "Something needs you" : `${name} needs you`, ...at });

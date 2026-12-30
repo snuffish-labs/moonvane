@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { FolderSettings } from "../protocol.js";
 import { KIT_DIR, kitFiles } from "../surfaces/kit.js";
-import { skillFoldersBelow } from "./nested-skills.js";
+import { skillFoldersBelow, skillFoldersWithoutGit } from "./nested-skills.js";
 import { fieldsOf, skillSettingsIn } from "./skill-settings.js";
 
 /** Files and folders Claude Code loads from a project's own folder when its project settings are trusted. */
@@ -87,12 +87,17 @@ function projectFiles(cwd: string): { files: string[]; failed: string | null } {
   const present = (paths: string[]): string[] =>
     [...new Set(paths)].filter((p) => existsSync(p)).map((p) => relative(cwd, p).split(sep).join("/"));
   const files = [...present(own), ...kitDirOf(cwd), ...present(found.filter((p) => !own.includes(p)))];
-  if (root === undefined) return { files, failed: null };
+  const { dirs, failed } = skillFoldersIn(cwd, root !== undefined);
+  const below = dirs.filter((dir) => skillSettingsIn(join(cwd, dir)).length > 0);
+  return { files: [...files, ...below], failed: failed && `Skills in subfolders: ${failed}` };
+}
+
+function skillFoldersIn(cwd: string, inGit: boolean): { dirs: string[]; failed: string | null } {
+  if (!inGit) return skillFoldersWithoutGit(cwd);
   try {
-    const below = skillFoldersBelow(cwd).filter((dir) => skillSettingsIn(join(cwd, dir)).length > 0);
-    return { files: [...files, ...below], failed: null };
+    return { dirs: skillFoldersBelow(cwd), failed: null };
   } catch (err) {
-    return { files, failed: `Skills in subfolders: ${err instanceof Error ? err.message : String(err)}` };
+    return { dirs: [], failed: err instanceof Error ? err.message : String(err) };
   }
 }
 

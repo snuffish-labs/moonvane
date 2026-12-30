@@ -538,6 +538,16 @@ export const yourThreads = [
   yourThread(4, "Anna L.", "README.md", null, 'Nit: typo in "recieve".'),
 ];
 
+const yourNote = (id: number, line: number, text: string): PullThread => {
+  const thread = yourThread(id, yourPull.author.name, "src/admin/retryStatus.ts", line, text);
+  return { ...thread, comments: thread.comments.map((c) => ({ ...c, authorId: yourPull.author.id })) };
+};
+/** And the two you wrote on your own changes, which the board has under them. */
+export const yourNotes = [
+  yourNote(5, 18, "What does this say when the first try is still running?"),
+  yourNote(6, 41, "Leave out the seconds here."),
+];
+
 /** Claude's read of Anna's second push. */
 export const boardPushRead: PushRead = {
   summary:

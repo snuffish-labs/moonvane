@@ -588,9 +588,10 @@ function useRecentFolders(onError: (message: string) => void): RecentFolder[] {
 }
 
 /** The model a session starts on without a pick, in words (`Opus 5.5 · high`); null until known or when unknown. */
-function useDefaultModel(onError: (message: string) => void, cwd?: string): string | null {
+function useDefaultModel(onError: (message: string) => void, cwd?: string, needed = true): string | null {
   const [label, setLabel] = useState<string | null>(null);
   useEffect(() => {
+    if (!needed) return;
     let gone = false;
     bridge()
       .claudeDefaultModel(cwd)
@@ -605,7 +606,7 @@ function useDefaultModel(onError: (message: string) => void, cwd?: string): stri
     return () => {
       gone = true;
     };
-  }, [onError, cwd]);
+  }, [onError, cwd, needed]);
   return label;
 }
 
@@ -835,7 +836,9 @@ function HomeView(
 ) {
   const { views, onStarted, onCloud, onReview, onError, covered, newPlan, ...home } = props;
   const recent = useRecentFolders(onError);
-  const defaultModel = useDefaultModel(onError);
+  const listed = useSyncExternalStore(views.subscribe, () => views.listed);
+  // It can start a Claude Code, for nothing where a session takes home's place once the sessions are in.
+  const defaultModel = useDefaultModel(onError, undefined, listed);
   const listedPlans = useRef(new Map<string, OpenPlan>());
   const [confirmPlan, setConfirmPlan] = useState<{ from: PlanFrom; plan: OpenPlan } | null>(null);
   const busy = useSyncExternalStore(views.subscribe, views.getSnapshot)

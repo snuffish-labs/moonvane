@@ -21,7 +21,7 @@ afterEach(() => {
 
 it("answers with who the sign-in is and what it read", async () => {
   vi.stubGlobal("fetch", async () => Response.json({ id: 7, login: "sam-l" }));
-  ask({ token: "made-up", tracked: {} });
+  ask({ token: "made-up", tracked: {}, opened: [] });
   const account = { id: 7, login: "sam-l", name: "sam-l" };
   expect(await answered()).toEqual({
     type: "read",
@@ -43,7 +43,7 @@ it("still answers with your pull requests when your issues can't be read", async
     const search = { pageInfo: { hasNextPage: false }, nodes: [] };
     return Response.json({ data: { at0: { databaseId: 501 }, search } });
   });
-  ask({ token: "made-up", tracked: { 501: "harbor/web" } });
+  ask({ token: "made-up", tracked: { 501: "harbor/web" }, opened: [] });
   expect(await answered()).toMatchObject({
     type: "read",
     pulls: [],
@@ -54,7 +54,7 @@ it("still answers with your pull requests when your issues can't be read", async
 
 it("answers with why it couldn't read, and when GitHub may be asked again", async () => {
   vi.stubGlobal("fetch", async () => Response.json({}, { status: 429, headers: { "retry-after": "60" } }));
-  ask({ token: "made-up", tracked: {} });
+  ask({ token: "made-up", tracked: {}, opened: [] });
   expect(await answered()).toEqual({
     type: "failed",
     error: expect.stringContaining("asks MoonVane to wait"),

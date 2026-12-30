@@ -498,6 +498,7 @@ export function installBridge(data: BridgeData): void {
       },
       stop: refused,
       close: refused,
+      share: refused,
     },
     terminal: terminalBridge(data.shell),
     toggleTheme: refused,

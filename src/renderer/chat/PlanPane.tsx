@@ -15,13 +15,14 @@ import { useCoversChat } from "../window/maximize.js";
 
 /**
  * What a phase's row says under its name: how it stands, then the tokens its session holds, or used when it wrote its
- * handoff. The first phase not done after this session's is Next.
+ * handoff. The first phase not done after this session's is Next, else the first one left before it.
  */
 function stateOf(plan: PlanView, phase: PlanView["phases"][number], held: number | null): string {
   const { number, done } = phase;
   const current = number === plan.current;
   const handoff = plan.handoffs.find((h) => h.number === number);
-  const next = plan.phases.find((p) => p.number > plan.current && !p.done);
+  const left = plan.phases.filter((p) => !p.done && p.number !== plan.current);
+  const next = left.find((p) => p.number > plan.current) ?? left[0];
   const tokens = current ? held : (handoff?.tokens ?? null);
   const state = () => {
     if (done) return "Done";

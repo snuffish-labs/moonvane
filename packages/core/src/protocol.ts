@@ -259,8 +259,11 @@ export type LatestTurn = {
 /** What a session tells the coordinator that started it; only `done` always says something. */
 export type Report = { done: string; left: string; learned: string; asks?: Asks };
 
-/** What a session asks the user as it reports, and the answers one press gives; none where only their own words can answer. */
-export type Asks = { question: string; answers: string[] };
+/**
+ * What a session asks the user as it reports, and the answers one press gives; none where only their own words can answer.
+ * `stuck`: its work can't go on without the answer.
+ */
+export type Asks = { question: string; answers: string[]; stuck?: true };
 
 /** The most a reported question has: longer than this it doesn't stand whole over the message box. */
 export const ASKS = { question: 200, answers: 3, answer: 40 } as const;
@@ -412,7 +415,7 @@ export type CoordinateCall =
  * A question Claude ended a turn with: the sentence, and when that turn ended (ms since the epoch). Without `answers` it
  * was only written in the reply.
  */
-export type ChatQuestion = { question: string; at: number; answers?: string[] };
+export type ChatQuestion = { question: string; at: number; answers?: string[]; stuck?: true };
 
 /** The feeds main reads: the Azure DevOps account and its synced pull requests live there. */
 export type MainFeed = "azdo.prChecks";
@@ -531,6 +534,10 @@ export type SaidBy = {
   again?: StartedAgain;
 };
 
+/** The labels of what MoonVane has Claude know in its own name (`ContextMsg`), which nothing answers. */
+const TO_KNOW: readonly string[] = ["notes", "branch", "folder", "pushed"];
+export const isToKnow = (by: SaidBy | undefined): boolean => by?.who === "moonvane" && TO_KNOW.includes(by.label);
+
 /**
  * When the user started a session again, and what had stopped it: the error that ended its turn after `tries` requests,
  * or with none its process ended. `left`, for any session but a coordinator: how far it was, in the window's words.
@@ -648,10 +655,10 @@ function rewoundOf(left: unknown, removed: unknown): HostMsg | null {
 function askedOf(m: Record<string, unknown>): HostMsg | null {
   if (m.asked === null) return { type: "asked", asked: null };
   if (typeof m.asked !== "object") return null;
-  const { question, at, answers } = m.asked as Record<string, unknown>;
+  const { question, at, answers, stuck } = m.asked as Record<string, unknown>;
   if (typeof question !== "string" || typeof at !== "number") return null;
   if (answers === undefined) return { type: "asked", asked: { question, at } };
-  const asks = asksOf({ question, answers });
+  const asks = asksOf({ question, answers, stuck });
   return asks && { type: "asked", asked: { ...asks, at } };
 }
 
@@ -935,10 +942,12 @@ const isLine = (v: unknown, most: number): v is string =>
  */
 export function asksOf(data: unknown): Asks | null {
   if (typeof data !== "object" || data === null) return null;
-  const { question, answers } = data as Record<string, unknown>;
+  const { question, answers, stuck } = data as Record<string, unknown>;
+  if (stuck !== undefined && typeof stuck !== "boolean") return null;
   if (!isLine(question, ASKS.question) || !Array.isArray(answers) || answers.length > ASKS.answers) return null;
   const fits = answers.every((a) => isLine(a, ASKS.answer) && !/^\s*[/!]/.test(a));
-  return fits && new Set(answers).size === answers.length ? { question, answers } : null;
+  if (!fits || new Set(answers).size !== answers.length) return null;
+  return { question, answers, ...(stuck && { stuck }) };
 }
 
 /** What a report says, from the tool's input or the host; null when a text is missing, `done` says nothing or `asks` is wrong. */

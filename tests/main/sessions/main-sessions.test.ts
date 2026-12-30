@@ -390,6 +390,7 @@ function createHarness(
     searchHistory,
     historyPreview,
     readDefaultModel,
+    claudeModels: async () => [],
     // Without this the handlers read the surface history in the real home folder.
     readSurfaceHistory: () => surfaces as never,
   });

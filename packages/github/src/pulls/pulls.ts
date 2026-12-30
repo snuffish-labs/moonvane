@@ -401,14 +401,16 @@ async function found(search: string, tracked: ReadonlySet<string>, token: string
 }
 
 /**
- * One read, newest first. `tracked` are the repositories you ticked, their names by id, and `me` your login. It rejects
- * when GitHub can't be read at all.
+ * One read, newest first. `tracked` are the repositories you ticked, their names by id, and `me` your login. `opened`
+ * are the ids of pull requests just opened, which GitHub's search finds only minutes later. It rejects when GitHub
+ * can't be read at all.
  */
 export async function readPulls(
   tracked: Record<string, string>,
   me: string,
   token: string,
   get: typeof fetch,
+  opened: readonly string[] = [],
 ): Promise<PullsRead> {
   if (Object.keys(tracked).length === 0) return { tracked: [], pulls: [], missing: [] };
   const reached = await reachable(tracked, token, get);
@@ -416,7 +418,10 @@ export async function readPulls(
   const finds = [];
   // One at a time: GitHub limits those who ask many things at once.
   for (const search of SEARCHES) finds.push(await found(search, ticked, token, get));
-  const ids = [...new Set(finds.flatMap((f) => f.ids))];
+  const searched = new Set(finds.flatMap((f) => f.ids));
+  const ids = [...new Set([...searched, ...opened])];
+  // The search asks for these, and one that it didn't find can be in a repository you don't track, or of another login.
+  const isYours = (p: Json) => ticked.has(String(inside(p.repository).databaseId)) && loginOf(p.author) === me;
   const missing = [reached, ...finds].flatMap((f) => f.missing);
   const asked = new Set(finds[SEARCHES.indexOf(REQUESTED)]?.ids);
   const you = { me, asked, teams: asked.size > 0 ? await teamsOf(token, get) : new Set<string>() };
@@ -425,7 +430,7 @@ export async function readPulls(
     const answer = await ask(PULLS, { ids: ids.slice(i, i + DETAILS) }, token, get);
     missing.push(...answer.missing);
     // The search lags: it still finds a pull request that was merged a moment ago.
-    const open = nodes(answer.data).filter((p) => p.state === "OPEN");
+    const open = nodes(answer.data).filter((p) => p.state === "OPEN" && (searched.has(String(p.id)) || isYours(p)));
     const late = await latePushes(open, me, token, get);
     for (const node of open) {
       const { pull, note } = readOne(node, you);

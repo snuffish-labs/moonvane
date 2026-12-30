@@ -175,7 +175,7 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
 /** How long PreCompact may wait for the user to choose Hand off or Compact, matching ASK_SECONDS. */
 const COMPACT_PAUSE_SECONDS = 7 * 24 * 60 * 60;
 
-function createCompactHold(ask: (signal: AbortSignal) => Promise<boolean | null>) {
+function createCompactHold(ask: (signal: AbortSignal) => Promise<boolean | null>, stopTurn: () => void) {
   let inPlan = false;
   let asking: AbortController | null = null;
   const close = (reason?: string) => {
@@ -207,6 +207,8 @@ function createCompactHold(ask: (signal: AbortSignal) => Promise<boolean | null>
             reason: "The turn was interrupted while paused before compacting.",
           };
         }
+        // Claude Code doesn't stop on a PreCompact hook's `continue: false`: it blocks the compact and works on.
+        stopTurn();
         return {
           decision: "block",
           continue: false,
@@ -331,6 +333,8 @@ function buildCombinedFeature(
       ),
       ...(started ?? []),
     ],
+    // Behind tool search, saying that the work is finished takes a turn more, and each sends the whole conversation.
+    alwaysLoad: true,
   });
 
   const sending = asksToSend ? askBeforeSending(cards) : null;
@@ -1144,7 +1148,10 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     },
   });
 
-  const compact = createCompactHold((signal) => hub.cards.askCompact(signal));
+  const compact = createCompactHold(
+    (signal) => hub.cards.askCompact(signal),
+    () => hub.stopTurn(),
+  );
   const phaseDone = createPhaseDoneCheck((msg) => opts.host.postMessage(msg));
   const unfollow = followClaudeCode(claudePath(), (pid) =>
     opts.host.postMessage({ type: "started", pid, claude: true }),

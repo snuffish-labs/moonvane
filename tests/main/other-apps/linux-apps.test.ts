@@ -38,7 +38,7 @@ const words = (states: number[]) => {
 
 const calculator: Installed = {
   ...{ id: "org.test.Calculator", name: "Calculator", path: "/share/org.test.Calculator.desktop" },
-  ...{ program: "/bin/none", byEntry: true, start: null },
+  ...{ entry: "org.test.Calculator.desktop", program: "/bin/none", byEntry: true, start: null },
 };
 
 /** The apps on the disk are given; the rest is asked of a real bus, where `app` answers as an app does. */
@@ -147,7 +147,7 @@ it("tells what the window in front holds, without groups, what doesn't show and 
   if (app.window) app.window.holds = ["group", "agree", "off", "sound"];
   const { apps, at } = await setUp(app);
   expect(await apps.look(at)).toEqual({
-    ...{ look: 1, title: "Calculator", size: [0, 0], cut: false },
+    ...{ look: 1, window: ":1.5,/its/window", title: "Calculator", size: [0, 0], cut: false },
     parts: [
       { role: "button", name: "7", enabled: true, depth: 0 },
       { role: "check box", name: "Agree", value: "on", enabled: true, depth: 0 },
@@ -166,6 +166,20 @@ it("names a part by its label, or by what stands in the empty field", async () =
     }),
   );
   expect((await apps.look(at)).parts.map(({ name }) => name)).toEqual(["About", "Name"]);
+});
+
+it("tells how the desktop would name the window that was read, whichever is in front now", async () => {
+  const app = inWindow({ seven: { role: "button", name: "7", can: ["click"] } });
+  const { apps, at } = await setUp(app);
+  const { window = "" } = await apps.read(at);
+  const its = { title: "Calculator", entry: "org.test.Calculator.desktop" };
+  app.behind = { role: "frame", name: "Behind", states: [...SHOWN, ACTIVE] };
+  app.window = { role: "frame", name: "Calculator", states: SHOWN, holds: ["seven"] };
+  expect(await apps.window(at, window)).toEqual({ ...its, alone: true });
+  app.behind = { role: "frame", name: "Calculator" };
+  expect(await apps.window(at, window)).toEqual({ ...its, alone: false });
+  app.root = { role: "application", holds: ["behind"] };
+  await expect(apps.window(at, window)).rejects.toThrow("no longer open");
 });
 
 it("shows you the window without a number that would push out one Claude goes by", async () => {

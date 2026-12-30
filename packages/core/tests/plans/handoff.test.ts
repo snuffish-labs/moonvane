@@ -84,7 +84,7 @@ describe("handoffReadRequest", () => {
     );
     const empty = fake([init, result({ structured_output: { goal: "g" } })]);
     const done = await runReadOnly(handoffReadRequest(request), cfg(empty.query));
-    expect(() => outlineOf(done.structuredOutput)).toThrow("without its outline");
+    expect(() => outlineOf(done.structuredOutput)).toThrow("in the form MoonVane asked for");
     const none = fake([init]);
     await expect(runReadOnly(handoffReadRequest(request), cfg(none.query))).rejects.toThrow("without a result");
   });
