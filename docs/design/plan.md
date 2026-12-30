@@ -2660,7 +2660,7 @@ step's issue has its number before, its target and the command that checks it. T
 
 - ✓ **FM10.** No second Claude Code at launch ([#2586](https://github.com/snuffish-labs/moonvane/issues/2586)).
 
-- **FM11.** The two surface cases that fail the eval ([#2587](https://github.com/snuffish-labs/moonvane/issues/2587)).
+- ✓ **FM11.** The two surface cases that fail the eval ([#2587](https://github.com/snuffish-labs/moonvane/issues/2587)).
 
 ## RV · Your team's own review skills and rules
 
