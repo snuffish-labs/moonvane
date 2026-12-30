@@ -63,33 +63,66 @@ function expanded(pattern: string): string[] | null {
   }
 }
 
-/** Whether a rule's pattern covers a file, both from the folder that holds the rule's `.claude`: read as `.gitignore`'s are. */
-function covers(pattern: string, path: string): boolean {
-  // One rule too many costs less than one missed, so what isn't worked out here covers the file.
-  if (pattern.length > MOST || /[[\\]/.test(pattern)) return true;
-  const patterns = expanded(pattern);
-  if (!patterns) return true;
+/**
+ * Whether a rule's pattern covers a file, both from the folder that holds the rule's `.claude`: read as `.gitignore`'s are,
+ * in capitals or not. Null for one that isn't worked out here.
+ */
+function covers(pattern: string, path: string): boolean | null {
+  if (pattern.length > MOST || /[[\\]/.test(pattern)) return null;
+  const patterns = expanded(pattern.toLowerCase());
+  if (!patterns) return null;
   return patterns.some((p) => {
     // Without a slash it is a name at any depth, and one that names a folder covers what is in it.
     const anywhere = /^[^/]*\/?$/.test(p) ? ["**"] : [];
     const parts = [...anywhere, ...p.split("/").filter(Boolean), "**"];
-    return fits(path.split("/"), parts, (part) => part === "**", fitsName);
+    return fits(path.toLowerCase().split("/"), parts, (part) => part === "**", fitsName);
   });
+}
+
+/** The patterns in a line of them, parted by the commas that aren't in braces. */
+function patternsIn(line: string): string[] {
+  const patterns = [""];
+  let depth = 0;
+  for (const c of line) {
+    if (c === "{") depth++;
+    if (c === "}") depth--;
+    if (c === "," && depth <= 0) patterns.push("");
+    else patterns.push(`${patterns.pop()}${c}`);
+  }
+  return patterns.map((p) => p.trim()).filter(Boolean);
+}
+
+/** A rule's frontmatter. A pattern is often written without quotes, and a star or a brace first is then no YAML. */
+function fieldsOf(text: string): unknown {
+  const front = frontmatterOf(text);
+  try {
+    return parse(front);
+  } catch {
+    const quoted = front.replace(/^(\s*(?:-|[\w-]+:)[^\S\n]+)([^\s"'[#].*)$/gm, (_, field: string, value: string) =>
+      field.concat(JSON.stringify(value.trim())),
+    );
+    try {
+      return parse(quoted);
+    } catch {
+      // Claude Code too takes a rule whose frontmatter it can't read as one without `paths`.
+      return null;
+    }
+  }
 }
 
 /** The patterns in a rule's `paths`; null when it has none, or none that can be read, and so holds for every file. */
 function patternsOf(text: string): string[] | null {
-  let front: unknown;
-  try {
-    front = parse(frontmatterOf(text));
-  } catch {
-    // Claude Code too takes a rule whose frontmatter it can't read as one without `paths`.
-    return null;
-  }
-  const paths = typeof front === "object" && front !== null && "paths" in front ? front.paths : null;
-  const list = typeof paths === "string" ? paths.split(/,(?![^{}]*\})/) : Array.isArray(paths) ? paths : [];
-  const patterns = list.filter((p) => typeof p === "string" && p.trim() !== "").map((p: string) => p.trim());
+  const fields = fieldsOf(text);
+  const paths = typeof fields === "object" && fields !== null && "paths" in fields ? fields.paths : null;
+  const patterns = [paths].flat().flatMap((p) => (typeof p === "string" ? patternsIn(p) : []));
   return patterns.length > 0 ? patterns : null;
+}
+
+/** Whether a rule is about a file: the last of its patterns that covers it says so, and one after a `!` says no. */
+function isAbout(patterns: readonly string[], path: string): boolean {
+  // One rule too many costs less than one missed, so a pattern that isn't worked out only ever adds the file.
+  const last = patterns.findLast((p) => covers(p.replace(/^!/, ""), path) ?? !p.startsWith("!"));
+  return last !== undefined && !last.startsWith("!");
 }
 
 /**
@@ -108,9 +141,7 @@ export async function rulesFor(cwd: string, commit: string, files: readonly stri
     found.map(async ({ blob, path, folder, within }) => {
       const text = (await git(cwd, ["cat-file", "blob", blob])).replace(/\r\n?/g, "\n");
       const patterns = patternsOf(text);
-      const about = patterns
-        ? within.filter((f) => patterns.some((p) => !p.startsWith("!") && covers(p, f.slice(folder.length))))
-        : within;
+      const about = patterns ? within.filter((f) => isAbout(patterns, f.slice(folder.length))) : within;
       return { path, text, files: about };
     }),
   );

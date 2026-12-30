@@ -16,7 +16,8 @@ then missed what the team cares about ([#2553](https://github.com/snuffish-labs/
 - **They come from the target branch.** One that the pull request adds or changes doesn't count, so a branch can't soften
   the rules it is reviewed by. When the host has no such branch any more, there are none.
 - **Only rules about the changed files go along**, by their `paths`, which `rules.ts` in core reads as Claude Code says it
-  does. A pattern it can't work out counts for every file: a rule too many costs less than one missed.
+  does. A pattern it can't work out counts for every file: a rule too many costs less than one missed. A file that moved
+  is held to the rules of where it was, too.
 - **A chapter of a big pull request gets the rules for its own files.** The ask that looks across the chapters gets them
   all, since some rules are about what two parts must agree on.
 - **At most 60,000 characters of rules in one ask**, the shortest first. What doesn't fit is named to Claude and in the log.

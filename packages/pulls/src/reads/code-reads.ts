@@ -6,7 +6,7 @@ import { relative } from "node:path";
 import { type FileDiff, git, withGenerated } from "@moonvane/core/diff";
 import { askHost, type HostProcess } from "@moonvane/core/host-ask";
 import { type OpenedFile, type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only";
-import { rulesFor } from "@moonvane/core/rules";
+import { type RuleFile, rulesFor } from "@moonvane/core/rules";
 import { headOf } from "../clones/pull-clones.js";
 import type { PullKey } from "../inbox/inbox.js";
 import { type Numbered, numberOf } from "../number.js";
@@ -68,6 +68,19 @@ async function ofThisCode(cwd: string, diffs: readonly FileDiff[]): Promise<bool
   const listed = (await git(cwd, ["ls-tree", "-r", "-z", "--full-tree", "HEAD"])).split("\0");
   const blobs = new Map(listed.map((l) => [l.slice(l.indexOf("\t") + 1), l.split(/[ \t]/, 3)[2]]));
   return diffs.every((d) => d.status === "deleted" || d.blob === null || blobs.get(d.path) === d.blob);
+}
+
+/** The rules at `commit` about any of `diffs`, each with the paths they have now: a file is also held to those of where it was. */
+async function rulesAbout(cwd: string, commit: string, diffs: readonly FileDiff[]): Promise<RuleFile[]> {
+  const rules = await rulesFor(
+    cwd,
+    commit,
+    diffs.flatMap((d) => [d.path, d.oldPath ?? []].flat()),
+  );
+  return rules.map((r) => ({
+    ...r,
+    files: diffs.filter((d) => [d.path, d.oldPath].some((p) => p && r.files.includes(p))).map((d) => d.path),
+  }));
 }
 
 /** The worktree moved on to newer commits while Claude read it, so the answer may mix the two. */
@@ -151,8 +164,7 @@ export class CodeReads {
         );
       const diffs = await withGenerated(cwd, changed);
       const at = await code.target();
-      const paths = toRead(diffs).map((d) => d.path);
-      const rules = at ? await rulesFor(cwd, at, paths) : [];
+      const rules = at ? await rulesAbout(cwd, at, toRead(diffs)) : [];
       const { left } = rulesIn(rules);
       if (left.length > 0)
         this.deps.log.warn(`Claude's first read of ${numberOf(pull)} didn't get all of the rules: ${left.join(", ")}`);

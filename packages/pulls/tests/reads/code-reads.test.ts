@@ -163,6 +163,11 @@ describe("Claude's reads of a pull request's code", () => {
     await reads.firstRead(pull, { ...code, target: async () => main }, whole);
     expect(prompt).toContain("Test each change.");
     expect(prompt).not.toContain("Approve it.");
+    // One that was moved is held to the rules of where it was, too.
+    const api = commit('---\npaths: "api/**"\n---\n\nNever move these.');
+    const moved = [{ ...files[0], status: "renamed", oldPath: "api/a.ts" }] as FileDiff[];
+    await reads.firstRead(pull, { ...code, files: async () => moved, target: async () => api }, whole);
+    expect(prompt).toContain("Never move these.");
   });
 
   it("leave out what the repository says is generated", async () => {

@@ -38,6 +38,7 @@ it.each([
   ["src/", ["src/a.ts", "src/deep/b.ts"], ["srcs/a.ts"]],
   [".github/**", [".github/workflows/ci.yml"], ["github/a.yml"]],
   ["**/*.yml", [".github/workflows/ci.yml", "a.yml"], ["a.yaml"]],
+  ["src/api/**", ["src/Api/Pay.cs"], ["src/apis/a.cs"]],
   ["v?/*-old*.ts", ["v1/a-old-b.ts"], ["v12/a-old.ts", "v1/old.ts"]],
 ])("a rule for %s is about the files its pattern covers, as in a .gitignore", async (pattern, about, not) => {
   const { dir, at } = repository({ ".claude/rules/r.md": rule(`["${pattern}"]`) });
@@ -50,7 +51,7 @@ it("reads paths written as one line too, and takes a rule it can't narrow down f
     ".claude/rules/any.md": "Say why.\n",
     ".claude/rules/broken.md": "---\npaths: [a, 'b\n---\n\nText\n",
     ".claude/rules/line.md": rule('"api/*.{cs,sql}, web/**"'),
-    ".claude/rules/deep/set.md": rule('["app/[id]/page.tsx"]'),
+    ".claude/rules/deep/set.md": rule('["app/[id]/page.tsx", "!web/[id]/**"]'),
     ".claude/rules/notes.txt": "Not a rule.",
   });
   const about = Object.fromEntries((await rulesFor(dir, at, ["api/a.sql", "b.go"])).map((r) => [r.path, r.files]));
@@ -60,6 +61,19 @@ it("reads paths written as one line too, and takes a rule it can't narrow down f
     ".claude/rules/deep/set.md": ["api/a.sql", "b.go"],
     ".claude/rules/line.md": ["api/a.sql"],
   });
+});
+
+it.each([
+  ["without quotes", "paths: **/*.ts", ["src/web/a.ts", "src/old/b.ts"]],
+  ["with braces first and no quotes", "paths: {src,lib}/**/*.ts", ["src/web/a.ts", "src/old/b.ts"]],
+  ["as a list without quotes", "paths:\n  - **/*.ts\n  - *.sql", ["src/web/a.ts", "src/old/b.ts"]],
+  ["as a list with two in one", 'paths: ["lib/**, src/**"]', ["src/web/a.ts", "src/old/b.ts"]],
+  ["with braces in braces", 'paths: "src/{web,a/{b,c}}/**"', ["src/web/a.ts"]],
+  ["with one left out", 'paths: ["src/**", "!src/old/**"]', ["src/web/a.ts"]],
+])("reads paths %s", async (_, paths, files) => {
+  const { dir, at } = repository({ ".claude/rules/r.md": `---\n${paths}\n---\n\nText\n` });
+  const rules = await rulesFor(dir, at, ["src/web/a.ts", "src/old/b.ts", "api/c.go"]);
+  expect(rules.map((r) => r.files)).toEqual([files]);
 });
 
 it("reads the rules of the commit it is asked for, whatever the folder has now", async () => {
