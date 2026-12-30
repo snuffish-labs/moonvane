@@ -592,8 +592,6 @@ describe("ChatColumn", () => {
       const onLanded = vi.fn();
       const { again } = column({ land, onLanded, live: false });
       await drawn();
-      again({ live: true, starting: true });
-      await drawn();
       expect([document.activeElement, onLanded.mock.calls]).toEqual([document.body, []]);
       again({ live: true });
       await drawn();

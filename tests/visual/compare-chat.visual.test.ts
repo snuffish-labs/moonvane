@@ -963,6 +963,27 @@ const BOARDS: Board[] = [
       folder: cartFolder(now),
     },
   })),
+  ...(["CT-starting", "CT-starting-sent"] as const).map((board) => ({
+    board,
+    keys: ["Meta+1"],
+    open: async (p: Page) => {
+      const box = p.getByRole("textbox", { name: "Message Claude" });
+      await box.fill("Fix the failing test in the cart");
+      if (board === "CT-starting-sent") {
+        await box.press("Enter");
+        await p.getByText("Queued, goes in when Claude Code is ready").waitFor();
+      }
+      // The board was drawn 3 seconds into the start.
+      await p.locator(".kd-starting-time", { hasText: /^3/ }).waitFor();
+    },
+    data: {
+      ...{ past, sessions: cartSessions.slice(0, 1), waiting: [], inbox: { state: "signed-out" as const }, diffs: [] },
+      said: {
+        "1": [{ ...cartHello(now, false), messages: [], subagents: [], auth: "starting", projectSettings: true }],
+      },
+      folder: cartFolder(now),
+    },
+  })),
   {
     board: "F-Empty-Start",
     keys: ["Meta+1"],

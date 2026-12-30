@@ -13,7 +13,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function show(tab: CoordinatorTab = "Conversation", starting = false) {
+function show(tab: CoordinatorTab = "Conversation", covered = false) {
   const addFolder = vi.fn(async () => undefined);
   vi.stubGlobal("moonvane", {
     worksIn: vi.fn(async () => [{ folder: "/work/shop-web", branch: "main", remote: "origin" }]),
@@ -24,7 +24,7 @@ function show(tab: CoordinatorTab = "Conversation", starting = false) {
     <WorksIn
       id="c1"
       folders={[{ folder: "/work/shop-web", worktrees: 0 }]}
-      starting={starting}
+      covered={covered}
       tab={tab}
       onTab={onTab}
     />,

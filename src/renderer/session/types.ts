@@ -70,8 +70,8 @@ export interface ChatSlotProps {
   visible: boolean;
   /** The session has ended. */
   stopped: boolean;
-  /** Its starting state stands over the chat, which takes no focus until Claude Code is ready. */
-  starting: boolean;
+  /** What says that Claude Code starts, over the message box; what you send meanwhile waits. Null once it is ready. */
+  starting: ReactNode;
   draft: string;
   setDraft: (text: string) => void;
   /** `answered`: what waits has its answer from Needs you, held there while it can be undone. */
@@ -115,8 +115,10 @@ export type ChatSlot = (props: ChatSlotProps) => ReactNode;
 /** Draws what stands on the stage of a session that has no surfaces: a coordinator's overview. `tools` go in its head. */
 export type StageSlot = (tools: ReactNode) => ReactNode;
 
-/** Starting overlay state drawn until Claude Code is ready. */
+/** How far the start is, drawn until Claude Code is ready. */
 export interface StartingSlotProps {
+  /** It stands over the whole view (`startCovers`), and not as a line over the message box. */
+  covers: boolean;
   failed: boolean;
   connected: boolean;
   projectSettings: boolean | null;

@@ -83,12 +83,12 @@ export function WorksIn(props: {
   id: string;
   /** Its folders, each with how many sessions it started there, in a worktree of its own each. */
   folders: readonly { folder: string; worktrees: number }[];
-  /** While the session starts, the strip lies under the starting state's scrim. */
-  starting: boolean;
+  /** While the start stands over the session's view, the strip lies under its scrim. */
+  covered: boolean;
   tab: CoordinatorTab;
   onTab: (tab: CoordinatorTab) => void;
 }) {
-  const { id, folders, starting, tab, onTab } = props;
+  const { id, folders, covered, tab, onTab } = props;
   const chips = useKeys();
   const paths = folders.map(({ folder }) => folder);
   const places = usePlaces(id, paths);
@@ -107,9 +107,9 @@ export function WorksIn(props: {
         asking.current = false;
       });
   }, [id]);
-  useShortcut(!starting, "coordinator.addFolder", add);
+  useShortcut(!covered, "coordinator.addFolder", add);
   useEffect(() => {
-    if (starting) return;
+    if (covered) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || typing(e.target) || sheetOpen() || strip.current?.closest("[hidden]")) return;
       const inTabs =
@@ -124,10 +124,10 @@ export function WorksIn(props: {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [starting, tab, onTab]);
+  }, [covered, tab, onTab]);
   return (
     <>
-      <section ref={strip} aria-label="Works in" className="kd-plan-strip kd-works-in" inert={starting}>
+      <section ref={strip} aria-label="Works in" className="kd-plan-strip kd-works-in" inert={covered}>
         <span className="kd-works-in-caps">Works in</span>
         <div className="kd-works-in-folders">
           {folders.map(({ folder, worktrees }) => (

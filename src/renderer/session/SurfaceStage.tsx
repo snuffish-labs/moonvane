@@ -755,7 +755,12 @@ export function InlineSurfaceList({
   onReply,
   onAction,
   hostActions,
-}: SurfaceCallbacks & { store: SurfaceStore }) {
+  inert,
+}: SurfaceCallbacks & {
+  store: SurfaceStore;
+  /** Nobody takes an answer on them yet. */
+  inert: boolean;
+}) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [actionError, setActionError] = useState<string | null>(null);
   const inlineStreaming = snap.streaming && snap.streaming.slot === "inline" ? snap.streaming : null;
@@ -767,7 +772,7 @@ export function InlineSurfaceList({
   };
 
   return (
-    <div className="kd-inline-surfaces">
+    <div className="kd-inline-surfaces" inert={inert}>
       {actionError && (
         <p className="kd-stage-alert" role="alert">
           {actionError}

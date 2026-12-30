@@ -319,6 +319,7 @@ describe("SessionClient against real SessionHub", () => {
     const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null } });
     const { sent, steered, agent } = fakeAgent();
     hub.attachAgent(agent);
+    hub.setAuth("subscription");
     const { client, deliverPort } = pairWithHub(hub);
     client.open();
     deliverPort();
@@ -557,8 +558,64 @@ describe("SessionClient chat queue", () => {
     expect(messages()).toEqual([]);
     sock.receive({ type: "card-closed", id: "c1", outcome: { answer: { trusted: true } } });
     sock.receive({ type: "project-settings", loaded: true });
+    // Claude Code only starts now.
+    expect(messages()).toEqual([]);
+    sock.receive({ type: "auth", auth: "subscription" });
     expect(messages()).toMatchObject([{ text: "Fix the login" }]);
     expect(client.getSnapshot().queue).toEqual([]);
+    client.close();
+  });
+
+  it("holds what you write while Claude Code starts, also through a start that fails, until it is ready", () => {
+    const socks: ReturnType<typeof makeSocket>[] = [];
+    const client = new SessionClient(() => {
+      const sock = makeSocket(0);
+      socks.push(sock);
+      return sock;
+    });
+    const messages = () =>
+      socks.flatMap((s) => s.sent.map((m) => JSON.parse(m))).filter((m) => m.type === "send" || m.type === "aside");
+    // Before its process answers, too.
+    client.sendChat("Fix the login");
+    client.open();
+    socks[0]?.openNow();
+    socks[0]?.receive(hello("t1", { auth: "starting", projectSettings: true }));
+    client.sendChat("And the logout");
+    client.askAside("Which file is it in?");
+    const [first] = client.getSnapshot().queue;
+    client.sendQueuedNow(first?.id ?? "");
+    socks[0]?.receive({ type: "auth", auth: "failed", error: "Not signed in" });
+    expect(messages()).toEqual([]);
+    expect(client.getSnapshot().queue.map((q) => q.text)).toEqual(["Fix the login", "And the logout"]);
+
+    // Start again: another process, with a thread of its own.
+    client.close();
+    client.open();
+    socks[1]?.openNow();
+    socks[1]?.receive(hello("t2", { auth: "starting", projectSettings: true }));
+    client.askAside("Which file is it in?");
+    expect(messages()).toEqual([]);
+    socks[1]?.receive({ type: "auth", auth: "subscription" });
+    expect(messages()).toMatchObject([
+      { type: "aside", question: "Which file is it in?" },
+      { type: "send", text: "Fix the login" },
+    ]);
+    // One turn at a time, as ever.
+    expect(client.getSnapshot().queue.map((q) => q.text)).toEqual(["And the logout"]);
+    expect(client.getSnapshot().state.error).toBeNull();
+    client.close();
+  });
+
+  it("doesn't ask on the side what you closed before Claude Code was ready", () => {
+    const sock = makeSocket();
+    const client = new SessionClient(() => sock);
+    client.open();
+    sock.openNow();
+    sock.receive(hello("t1", { auth: "starting" }));
+    client.askAside("Which file is it in?");
+    client.closeAsides();
+    sock.receive({ type: "auth", auth: "subscription" });
+    expect(sock.sent).toEqual([]);
     client.close();
   });
 

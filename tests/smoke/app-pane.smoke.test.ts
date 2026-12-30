@@ -175,8 +175,8 @@ it("shows the page beside the chat, and a picture of it under a menu", async () 
   const pane = page.getByRole("region", { name: "App", exact: true });
   const shown = pane.getByRole("group", { name: /^The app's page/ });
   await shown.waitFor({ timeout: 5_000 });
-  // Nothing of a session can be used until it has started, which takes Claude Code half a minute without a network.
-  await page.locator(".kd-session-starting").waitFor({ state: "detached", timeout: 60_000 });
+  // The stage takes no clicks until the session has started, which takes Claude Code half a minute without a network.
+  await page.locator(".kd-starting-line").waitFor({ state: "detached", timeout: 60_000 });
   const box = await shown.boundingBox();
   await expect.poll(view).toEqual({
     ...{ x: Math.round(box?.x ?? 0), y: Math.round(box?.y ?? 0) },

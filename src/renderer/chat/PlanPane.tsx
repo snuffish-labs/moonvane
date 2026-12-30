@@ -56,8 +56,8 @@ export function PlanPane(props: {
   split: boolean;
   onHide: () => void;
   onOpenHandoff: (file: string) => void;
-  /** While the session starts, the pane lies under the starting state's scrim and takes no clicks or focus. */
-  starting: boolean;
+  /** While the start stands over the session's view, the pane lies under its scrim and takes no clicks or focus. */
+  covered: boolean;
 }) {
   const { plan, tokens, maximized, onMaximize } = props;
   const chips = useKeys();
@@ -77,7 +77,7 @@ export function PlanPane(props: {
       aria-label="Plan pane"
       tabIndex={-1}
       data-maximized={maximized || undefined}
-      inert={props.starting}
+      inert={props.covered}
       style={{ "--plan-width": `${width.value}px` } as CSSProperties}
     >
       {!maximized && <Divider {...width} className="kd-plan-divider" what="plan" dir="row" side="after" step={16} />}

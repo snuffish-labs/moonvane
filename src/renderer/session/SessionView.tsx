@@ -13,6 +13,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { AppPage } from "../../shared/app-pane.js";
 import type { OtherAppShown } from "../../shared/other-app.js";
 import { Button } from "../../ui/components/Button.js";
@@ -43,7 +44,7 @@ import { BTW, useAside } from "./aside.js";
 import { holdsCode, useLeavesFocus } from "./held-surfaces.js";
 import { useOtherApp, useOtherAppTab } from "./other-app-tab.js";
 import { InlineSurfaceList, StageTools, type StageView, SurfaceStage } from "./SurfaceStage.js";
-import { bashCommand, type SessionClient, type SessionClientState } from "./session-client.js";
+import { bashCommand, isStarting, type SessionClient, type SessionClientState, startCovers } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
 import type { SurfaceStoreSnapshot } from "./surface-store.js";
 import { useTerminalPane, withBlock } from "./terminal-pane.js";
@@ -251,11 +252,36 @@ const takingOut = (client: SessionClient, live: boolean, busy: boolean): Pick<Ch
       }
     : {};
 
+/** What the start leaves you to do, and how it is drawn: over the message box, or over the whole view. */
+function startOf(client: SessionClient, state: SessionClientState, process: SessionInfo["state"], draw: StartingSlot) {
+  const showStarting = isStarting(state);
+  const covered = startCovers(state, process);
+  /** What you write goes to Claude, at once or when Claude Code is ready. */
+  const writable = showStarting || (state.connected && !state.stopped);
+  const start = showStarting
+    ? draw({
+        covers: covered,
+        failed: state.auth === "failed",
+        connected: state.connected,
+        projectSettings: state.projectSettings,
+        ready: state.auth === "subscription",
+        context: formatContextLine(client),
+        error: state.authError,
+        sessionKey: state.threadId,
+      })
+    : null;
+  return {
+    ...{ showStarting, covered, writable, live: writable && !showStarting },
+    ...{ overBox: covered ? null : start, overView: covered ? start : null },
+  };
+}
+
 export function SessionView({
   sessionId,
   client,
   chat,
   starting,
+  process = "running",
   visible,
   onReview,
   cwd,
@@ -268,6 +294,8 @@ export function SessionView({
   client: SessionClient;
   chat: ChatSlot;
   starting: StartingSlot;
+  /** How main lists its process. */
+  process?: SessionInfo["state"];
   /** The window's keys act on this session: it isn't behind another view, nor in a quiet pane. */
   visible: boolean;
   onReview: (path?: string) => void;
@@ -300,7 +328,7 @@ export function SessionView({
   const apps = useApps(stagePaneRef, stage === undefined, surfaceSnap, { onAppPage, onOtherApp }, setStageHidden);
   const onAppsCommand = apps.onCommand;
   const viewRef = useRef<HTMLDivElement>(null);
-  const showStarting = !snap.state.started && snap.state.cards.length === 0 && !snap.state.stopped;
+  const { showStarting, covered, writable, live, overBox, overView } = startOf(client, snap.state, process, starting);
   const toMessage = useCallback(() => {
     uncoverChat();
     setFocusSignal((n) => n + 1);
@@ -314,11 +342,10 @@ export function SessionView({
   );
   const terminals = useTerminalPane({
     ...{ session: sessionId, offered: stage === undefined, height: useHeight(viewRef) },
-    ...{ inert: showStarting, onGive: giveClaude, onMessage: toMessage },
+    ...{ inert: covered, onGive: giveClaude, onMessage: toMessage },
   });
-  const live = snap.state.connected && !snap.state.stopped;
   const aside = useAside({
-    ...{ client, turns: snap.asides, live, offered: stage === undefined },
+    ...{ client, turns: snap.asides, live: writable, offered: stage === undefined },
     ...{ surfaces: hasSurfaces(surfaceSnap), app: apps.open },
     ...{ waiting: surfaceSnap.waiting, stage: stagePaneRef, onPut: giveClaude, onMessage: toMessage },
     onStage: () => {
@@ -488,8 +515,7 @@ export function SessionView({
           data-has-stage={hasStageContent || undefined}
           style={{ "--kd-stage-width": `${stageSize.value}%` } as React.CSSProperties}
         >
-          {/* inert: no clicks, focus or keys reach the chat or the stage until Claude Code is ready. */}
-          <div ref={containerRef} className="kd-session-split" data-beside={beside} inert={showStarting}>
+          <div ref={containerRef} className="kd-session-split" data-beside={beside} inert={covered}>
             <Finding.Provider value={finding}>
               <div className="kd-session-chat" hidden={maximized} data-under-agents={agents.open || undefined}>
                 {hasStageContent && stageHidden && (
@@ -510,6 +536,7 @@ export function SessionView({
                     inlineSurfaces: (
                       <InlineSurfaceList
                         store={client.surfaces}
+                        inert={showStarting}
                         onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
                         onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
                         hostActions={hostActions}
@@ -519,11 +546,11 @@ export function SessionView({
                     busy: snap.state.busy,
                     working,
                     waitingSurfaces: surfacesWaitedFor(client),
-                    live,
+                    live: writable,
                     loaded: snap.state.threadId !== "",
                     visible,
                     stopped: snap.state.stopped,
-                    starting: showStarting,
+                    starting: overBox,
                     draft,
                     setDraft,
                     send: sendMessage,
@@ -600,6 +627,8 @@ export function SessionView({
                   {...(showStage ? { className: "kd-session-stage-pane" } : { hidden: true })}
                   tabIndex={-1}
                   data-maximized={maximized || undefined}
+                  // An answer on a surface would be lost: Claude Code isn't there to take it yet.
+                  inert={showStarting}
                 >
                   {stage ? (
                     stage(
@@ -640,19 +669,7 @@ export function SessionView({
           </div>
           {terminals.place}
 
-          {showStarting && (
-            <div className="kd-session-starting">
-              {starting({
-                failed: snap.state.auth === "failed",
-                connected: snap.state.connected,
-                projectSettings: snap.state.projectSettings,
-                ready: snap.state.auth === "subscription",
-                context: formatContextLine(client),
-                error: snap.state.authError,
-                sessionKey: snap.state.threadId,
-              })}
-            </div>
-          )}
+          {overView && <div className="kd-session-starting">{overView}</div>}
         </div>
       </SurfaceWorkersContext.Provider>
     </SourceReviewContext.Provider>

@@ -77,6 +77,8 @@ Type in the message box under the chat (⌘L puts you in it) and press **Send** 
   While Claude works a command can't run: MoonVane says so and keeps it in the box. A command that asks you for
   something needs [a terminal](run-commands-in-a-terminal.md).
 - Press ↑ in an empty box to bring back what you sent before.
+- You can write while Claude Code still starts. What you send waits over the box and goes in when it is ready. If the start
+  fails, MoonVane shows why with **Start again**, and keeps what you wrote.
 - What you send while MoonVane asks about the folder's settings waits over the box, and goes in once you answer.
 - What you send while Claude works waits over the box and goes in when Claude finishes. **Send now** puts it in the
   running turn instead, and **Delete** drops it.

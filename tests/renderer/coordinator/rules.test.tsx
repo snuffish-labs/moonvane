@@ -65,7 +65,14 @@ function show(
       coordinator: { mode: null, model: null, ...itself },
     },
     ...{ connected: true, unreachable: false, ring: "idle", status: "Idle", since: NOW, usage: EMPTY_USAGE },
-    ...{ approval: null, card: null, proposes: null, mcp: { servers: null, said: null }, starting: false },
+    ...{
+      approval: null,
+      card: null,
+      proposes: null,
+      mcp: { servers: null, said: null },
+      starting: false,
+      covered: false,
+    },
     projectSettings: null,
     settings: { model: "opus", effort: "high", mode: "default", models: [], readOnly: false },
   };

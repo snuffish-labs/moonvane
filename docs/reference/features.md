@@ -44,7 +44,7 @@ claims.
 | Run a command in your own shell | Runs in the session's folder and shows what it printed. Claude can read it too. | ! and the command, in the message box. | ! | |
 | Attach files | A file goes to Claude by its path, as a chip in the message box that you can take off again. | Attach files under the message box, or drop or paste a file on it. | | |
 | Draw on a pasted image | Paste a picture, then mark on it what you mean. Claude gets the drawn one. | Paste an image in the message box and click it. | ⌘V · P pen · A arrow · ⌘↵ done | |
-| Queue a message | What you send while Claude works waits over the message box. Send now puts it in the running turn and closes what waits for you, Delete drops it. | Send a message during a turn. | | |
+| Queue a message | What you send while Claude works, or while Claude Code starts, waits over the message box. Send now puts it in the running turn and closes what waits for you, Delete drops it. | Send a message during a turn. | | |
 | Stop Claude | Ends the turn where it is. What Claude did so far stays. | Stop, under your words while Claude works. | ⌘. | |
 | Rewind to here | Takes a message and all after it out of the conversation, and puts its text back in the message box. When files have changed since, it asks which of them go back too. Copy stands beside it. | Point at one of your messages, or right-click it. | | |
 | Remove a turn | Takes one turn out of the conversation and out of what Claude knows, and keeps those after it. Files it changed stay as they are. | Right-click a turn's row, or your message in it. | | |

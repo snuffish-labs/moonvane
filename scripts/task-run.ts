@@ -31,7 +31,8 @@ const READ = 700;
 const sees = (selector: string, text = "") =>
   `[...document.querySelectorAll(${JSON.stringify(selector)})].some((el) => el.checkVisibility() && el.textContent.includes(${JSON.stringify(text)}))`;
 const inSession = (text: string) => sees(".kd-session-view", text);
-const SETTLED = `document.querySelector("textarea.kd-composer-box") && !document.querySelector(".kd-session-starting")`;
+/** A message box that takes what you write. */
+const WRITABLE = `[...document.querySelectorAll("textarea.kd-composer-box")].some((el) => el.checkVisibility() && !el.disabled && !el.closest("[inert]"))`;
 /** Starts the clock at the next press or click in the window. */
 const CLOCK = `(() => {
   const start = () => { if (window.taskArmed) { window.taskFrom = performance.now(); window.taskArmed = false; } };
@@ -312,9 +313,10 @@ async function longOne(run: Run): Promise<void> {
   await run.task("Write in it, until your message shows", write, inSession("Still there?"));
 }
 
-/** One launch of the built app, through every task. */
-async function once(): Promise<Timed[]> {
-  const { home, project, env } = homeFolder();
+/** Launches the built app with a Claude Code that takes `startMs` to start, times that as `task`, and does the rest. */
+async function launch(task: string, startMs: number, rest: (run: Run) => Promise<void>): Promise<Timed[]> {
+  const { home, project, env: own } = homeFolder();
+  const env = { ...own, TASKS_START_MS: String(startMs) };
   const args = [root, ...SEEN, ...(process.platform === "linux" ? ["--no-sandbox"] : []), "--dir", project];
   const from = Date.now();
   const app = await electron.launch({ args, cwd: root, env, timeout: 60_000 });
@@ -326,13 +328,9 @@ async function once(): Promise<Timed[]> {
     // The clock would go with the empty page the window starts on.
     await page.waitForLoadState("domcontentloaded");
     await page.evaluate(CLOCK);
-    await run.wait(SETTLED);
-    run.timed.push({ task: "Launch, until you can write", actions: 0, writes: false, ms: Date.now() - from });
-    await sessions(run);
-    await cards(run);
-    await review(run);
-    await views(run);
-    await longOne(run);
+    await run.wait(WRITABLE);
+    run.timed.push({ task, actions: 0, writes: false, ms: Date.now() - from });
+    await rest(run);
     return run.timed;
   } finally {
     // Quitting would ask first, since a session still has a card.
@@ -340,6 +338,18 @@ async function once(): Promise<Timed[]> {
     await ended;
     rmSync(home, { recursive: true, force: true });
   }
+}
+
+/** Every task, once. */
+async function once(): Promise<Timed[]> {
+  const slow = await launch("Launch with a Claude Code that takes 5 s, until you can write", 5000, async (run) => {
+    const write: Act[] = [{ press: "Mod+l" }, { write: "Written early" }, { press: "Enter" }];
+    await run.task("Write before it is ready, until the answer", write, inSession("Answered: Written early"));
+  });
+  const all = await launch("Launch, until you can write", 0, async (run) => {
+    for (const some of [sessions, cards, review, views, longOne]) await some(run);
+  });
+  return [...slow, ...all];
 }
 
 /** A line for each task: its presses and clicks, and the middle, fastest and slowest of its times. */

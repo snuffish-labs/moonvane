@@ -71,6 +71,7 @@ async function launch(infos: Partial<SessionInfo>[] = [{ id: "a" }]) {
 const chunk = (type: string) => ({ type: "chunk", chunk: { type, threadId: "t", runId: "r" } }) as never;
 /** Writes these while Claude is in a turn, so that they wait for its end. */
 function waits(client: SessionClient, ...texts: string[]) {
+  client.handleInbound({ type: "auth", auth: "subscription" });
   client.sendChat("Start");
   client.handleInbound(chunk("RUN_STARTED"));
   for (const text of texts) client.sendChat(text);
