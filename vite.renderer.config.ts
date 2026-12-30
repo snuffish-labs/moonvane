@@ -9,6 +9,10 @@ const previewKeys: Plugin = {
   name: "preview-keys",
   configurePreviewServer({ middlewares }) {
     middlewares.use((req, res, next) => {
+      // Vite packs each file again for every page that reads it, and tells it to ask for the file again. The visual tests
+      // open two thousand pages, and a file here has its contents in its name.
+      delete req.headers["accept-encoding"];
+      if (req.url?.startsWith("/assets/")) res.setHeader("Cache-Control", "max-age=86400, immutable");
       if (!/^\/(index\.html)?(\?|$)/.test(req.url ?? "")) return next();
       readFile(resolve(import.meta.dirname, "dist/renderer/index.html"), "utf8").then((html) => {
         res.setHeader("Content-Type", "text/html");

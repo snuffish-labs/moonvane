@@ -1,9 +1,10 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import axe from "axe-core";
-import { type Browser, chromium, type Locator, type Page } from "playwright-core";
+import type { Browser, Locator, Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { launch } from "./pages.js";
 
 /**
  * Opens the built component gallery (`npm run gallery`) in Chromium at 1440×900, saves a screenshot of each mode to
@@ -19,7 +20,7 @@ beforeAll(async () => {
   server = await preview({ configFile: resolve(root, "vite.config.ts"), preview: { port: 4173, strictPort: false } });
   const url = server.resolvedUrls?.local[0];
   if (!url) throw new Error("vite preview printed no local URL");
-  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  browser = await launch();
   // Reduced motion holds the spinners still, so screenshots and contrast are the same on every run.
   page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
   await page.goto(url);
