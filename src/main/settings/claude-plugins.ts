@@ -59,6 +59,8 @@ export class ClaudePlugins {
     const plugins = await Promise.all(
       // One of a folder that is gone, such as a worktree, holds nowhere, and Claude Code can't change it there.
       rowsOf(installed)
+        // A note of Claude Code's, such as (suppressed), stands among them as if it were a plugin.
+        .filter((p) => !String(p.id).startsWith("("))
         .filter((p) => typeof p.projectPath !== "string" || existsSync(p.projectPath))
         .map(
           async ({ id, scope, enabled, installPath, projectPath }): Promise<KeptPlugin> => ({
@@ -115,9 +117,17 @@ export class ClaudePlugins {
 
   async addMarketplace(source: unknown): Promise<KeptPlugins> {
     if (typeof source !== "string" || !isMarketplace(source)) {
-      throw new Error("A marketplace is an owner/repo on GitHub, or an address");
+      throw new Error("A marketplace is an owner/repo on GitHub, an address, or a folder on this computer");
     }
-    return this.#change(["plugin", "marketplace", "add", "--", source], null);
+    try {
+      return await this.#change(["plugin", "marketplace", "add", "--", source], null);
+    } catch (err) {
+      // Claude Code tries more than one way in and gives all that git wrote, keys first and the reason last.
+      if (/repository (\S+ )?not found|could not read Username/i.test(err instanceof Error ? err.message : "")) {
+        throw new Error(`There is no repository at ${source}, or git can't sign in to it here.`);
+      }
+      throw err;
+    }
   }
 
   /** The plugin the window means, only if Claude Code has it there: the window can't name another folder. */

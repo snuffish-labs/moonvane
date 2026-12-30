@@ -100,6 +100,7 @@ describe("ClaudeServers", () => {
     await expect(add({ text: "npx a", scope: "project", folder: "/etc" })).rejects.toThrow("not one of your projects");
     await expect(add({ text: " ", scope: "user" })).rejects.toThrow("Paste a server first");
     await expect(add({ text: "npx a", scope: "managed" })).rejects.toThrow("somewhere it holds");
+    await expect(add({ text: "whatisthis now", scope: "user" })).rejects.toThrow("no program called whatisthis");
     expect(run).not.toHaveBeenCalled();
     run.mockRejectedValue(new Error("MCP server a already exists in user config"));
     await expect(add({ text: "npx a", scope: "user" })).rejects.toThrow("already exists");

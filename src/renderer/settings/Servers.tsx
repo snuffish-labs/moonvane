@@ -36,7 +36,7 @@ function AddServer({ folder, onAdd }: { folder: KeptServers["folder"]; onAdd: Ad
           {error}
         </span>
       )}
-      {server && !error && (
+      {server && (
         <div className="kd-server-line">
           <span className="kd-settings-note kd-settings-text">
             <span>

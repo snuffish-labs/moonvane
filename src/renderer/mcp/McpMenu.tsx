@@ -306,7 +306,7 @@ function AddServer(props: {
             {why}
           </p>
         )}
-        {server && !why && (
+        {server && (!why || error) && (
           <>
             <p className="kd-mcp-note">
               <strong>{server.name}</strong> {meaning(server, scope)}

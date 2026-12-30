@@ -437,7 +437,7 @@ export type KeptServers = {
 /** Settings › Servers and plugins (plan LD12). Each change gives the servers as they are after it. */
 export type ServersBridge = {
   list(): Promise<KeptServers>;
-  /** Adds the server a pasted address, command or `claude mcp add` line names. Rejects with why Claude Code didn't. */
+  /** Adds the server a pasted address, command, `claude mcp add` line or JSON block names. Rejects with why Claude Code didn't. */
   add(server: { text: string; scope: ServerScope; folder: string | null }): Promise<KeptServers>;
   remove(server: Pick<KeptServer, "name" | "scope" | "folder">): Promise<KeptServers>;
 };
@@ -458,7 +458,7 @@ export type PluginsBridge = {
   add(id: string): Promise<KeptPlugins>;
   turn(plugin: Pick<KeptPlugin, "id" | "scope" | "folder">, on: boolean): Promise<KeptPlugins>;
   remove(plugin: Pick<KeptPlugin, "id" | "scope" | "folder">): Promise<KeptPlugins>;
-  /** Adds a marketplace: `owner/repo`, or an address. */
+  /** Adds a marketplace: `owner/repo`, an address or a folder here. */
   addMarketplace(source: string): Promise<KeptPlugins>;
 };
 
