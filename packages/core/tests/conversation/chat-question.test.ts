@@ -1,5 +1,7 @@
+import type { UIMessage } from "@tanstack/ai";
 import { describe, expect, it } from "vitest";
-import { closingQuestion } from "../../src/conversation/chat-question.js";
+import { closingQuestion, reportedQuestion } from "../../src/conversation/chat-question.js";
+import { REPORT_TOOL } from "../../src/protocol.js";
 
 describe("closingQuestion", () => {
   it("is the last sentence of a reply whose last paragraph ends in a question mark, without its Markdown", () => {
@@ -31,5 +33,36 @@ describe("closingQuestion", () => {
       "The page asks:\n> Are you\n> sure?",
     ])
       expect(closingQuestion(reply)).toBeNull();
+  });
+});
+
+describe("reportedQuestion", () => {
+  const asks = { question: "Change both?", answers: ["Yes", "No"] };
+  const report = (id: string, more: object, state: "complete" | "error" | null = "complete"): UIMessage => {
+    const input = { done: "It", left: "", learned: "", ...more };
+    const call = { type: "tool-call", id, name: REPORT_TOOL, state: "input-complete" } as const;
+    return {
+      ...{ id, role: "assistant" },
+      parts: [
+        // A call that just ran has its input as text alone.
+        { ...call, arguments: JSON.stringify(input) },
+        ...(state ? [{ type: "tool-result", toolCallId: id, content: "", state } as const] : []),
+      ],
+    };
+  };
+
+  it("is what the newest report that went asks", () => {
+    expect(reportedQuestion([report("a", { asks })])).toEqual(asks);
+    expect(reportedQuestion([report("a", { asks }), report("b", {}, "error")])).toEqual(asks);
+    expect(reportedQuestion([report("a", { asks: { ...asks, question: "Old?" } }), report("b", { asks })])).toEqual(
+      asks,
+    );
+  });
+
+  it("is null when that report asks nothing, was refused or never got an answer", () => {
+    expect(reportedQuestion([])).toBeNull();
+    expect(reportedQuestion([report("a", { asks }), report("b", {})])).toBeNull();
+    expect(reportedQuestion([report("a", { asks }, "error")])).toBeNull();
+    expect(reportedQuestion([report("a", { asks }, null)])).toBeNull();
   });
 });

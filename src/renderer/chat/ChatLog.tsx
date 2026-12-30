@@ -214,6 +214,8 @@ export interface ChatLogProps {
   onKeep?: (() => void) | undefined;
   /** An older turn that ended with a question in the chat says so on its row. */
   asks?: boolean;
+  /** What the newest turn's report asks stands over the message box, so the report leaves it out. */
+  asksBelow?: boolean;
   /** The session stopped; undefined while it can go on. */
   ended?: Stopped | undefined;
 }
@@ -287,6 +289,10 @@ function useTurnQuestion(props: ChatLogProps, turns: readonly Turn[]) {
   const about = rewound ? { turn: rewound, question } : { turn: removing.removing, question: removing.question };
   return { about, ask: removing.ask, putBack: removing.putBack, rewind };
 }
+
+/** Whether what the turn's report asks stands over the message box: only the `settled` one's does. */
+const standsBelow = (t: Turn, settled: Turn | null | undefined, { asksBelow }: Pick<ChatLogProps, "asksBelow">) =>
+  t === settled && asksBelow === true;
 
 /**
  * The conversation in two sides, a row per turn, oldest first: your words and how the turn goes on the left, what
@@ -449,6 +455,7 @@ export function ChatLog(props: ChatLogProps) {
                 info={t.info}
                 listed={did !== null}
                 folderGone={t === gone}
+                asksBelow={standsBelow(t, settled, props)}
               />
             </NewestTurnContext.Provider>
           )}

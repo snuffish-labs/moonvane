@@ -1,5 +1,13 @@
 // @vitest-environment jsdom
-import { type Card, EMPTY_USAGE, SAID_FLAG, STEERED_FLAG, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import {
+  type Card,
+  EMPTY_USAGE,
+  REPORT_TOOL,
+  SAID_FLAG,
+  STEERED_FLAG,
+  TURN_FLAG,
+  type TurnInfo,
+} from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -268,13 +276,73 @@ describe("the chat of a session that asks in it", () => {
 
   it("says so under your words and in the message box of a coordinator's session, until it is answered", () => {
     const { now } = chat({ ...its, asked: asked() }, done, { live: true, draft: "" });
-    expect(state()).toBe("Asked you1 min ago, in the chat");
+    expect(state()).toBe("Asked you1 min ago, over the message box");
     expect(box().placeholder).toBe("Reply to #4215");
     now({ ...its, asked: { question, at: Date.now() } });
-    expect(state()).toBe("Asked youin the chat");
+    expect(state()).toBe("Asked youover the message box");
     now(its);
     expect(state()).toMatch(/^Done/);
     expect(box().placeholder).toBe("Message Claude");
+  });
+
+  const band = () => screen.queryByRole("region", { name: "#4215 asks you" });
+
+  it("stands over the message box, and one press sends an answer as your message and leaves your draft", () => {
+    const { now, sendBeside, setDraft } = chat(
+      { ...its, asked: { ...asked(), answers: ["Yes, add it", "No"] } },
+      done,
+      {
+        ...{ live: true, draft: "Half a" },
+      },
+    );
+    expect(band()?.textContent).toBe("#4215 asks you1 minShould I add it?Yes, add itNoOr write your answer below.");
+    expect(sendBeside).not.toHaveBeenCalled();
+    const yes = screen.getByRole("button", { name: "Yes, add it" });
+    fireEvent.click(yes);
+    fireEvent.click(yes);
+    fireEvent.click(screen.getByRole("button", { name: "No" }));
+    expect(sendBeside.mock.calls).toEqual([["Yes, add it"]]);
+    expect(setDraft).not.toHaveBeenCalled();
+    now(its);
+    expect(band()).toBeNull();
+  });
+
+  it("stands there without a button when Claude only wrote it, and not at all in a session that stopped or is done", () => {
+    const { now } = chat({ ...its, asked: asked() }, done, { live: true });
+    expect(band()?.textContent).toContain("Should I add it?Write your answer below.");
+    expect(band()?.querySelector("button")).toBeNull();
+    now({ ...its, asked: asked(), done: true });
+    expect(band()).toBeNull();
+    now({ ...its, asked: asked(), state: "stopped" });
+    expect(band()).toBeNull();
+    cleanup();
+    chat({ asked: asked() }, done, { live: true });
+    expect(screen.queryByText("Write your answer below.")).toBeNull();
+  });
+
+  it("is in the report once it no longer stands over the message box", () => {
+    const answers = ["Yes", "No"];
+    const report: UIMessage = {
+      ...{ id: "r", role: "assistant" },
+      parts: [
+        {
+          ...{ type: "tool-call", id: "r", name: REPORT_TOOL, arguments: "", state: "input-complete" },
+          input: { done: "The export", left: "", learned: "", asks: { question, answers } },
+        },
+        { type: "tool-result", toolCallId: "r", content: "", state: "complete" },
+        { type: "text", content: "It isn't there." },
+      ],
+    };
+    const messages = [you("u", { [TURN_FLAG]: done }), report];
+    const names = () => [...document.querySelectorAll("dt")].map((t) => t.textContent);
+    const { now } = chat({ ...its, asked: { ...asked(), answers } }, done, { live: true, messages });
+    expect(names()).toEqual(["Done", "Left", "Learned"]);
+    now(its);
+    expect(names()).toEqual(["Done", "Left", "Learned", "Asked"]);
+    expect(screen.getByText(question)).toBeTruthy();
+    cleanup();
+    chat(its, done, { live: true, messages: [...messages, you("v", { [TURN_FLAG]: done }), claude] });
+    expect(folded()).toContain(" · it asked in the chat");
   });
 
   it("says nothing of it in a session of your own", () => {

@@ -1021,6 +1021,9 @@ describe("Sessions", () => {
     // It reads the time from the history, which isn't the one it asked at.
     last().emit("message", { type: "asked", asked: { ...asked, at: 9 } });
     expect(sessions.list()).toMatchObject([{ asked }]);
+    // The answers of the same question are the newest ones.
+    last().emit("message", { type: "asked", asked: { ...asked, at: 9, answers: ["This"] } });
+    expect(sessions.list()).toMatchObject([{ asked: { ...asked, answers: ["This"] } }]);
     last().emit("message", { type: "asked", asked: null });
     last().emit("message", { type: "asked", asked: { ...asked, at: 11 } });
     expect(sessions.list()).toMatchObject([{ asked: { ...asked, at: 11 } }]);

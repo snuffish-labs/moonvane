@@ -1522,6 +1522,43 @@ describe("SessionHub control messages", () => {
       hub.reset(CONTEXT, [...history, { id: "r", role: "assistant", parts: [report] }]);
       expect(told).toEqual([which, none, which]);
     });
+
+    it("is what it reported, with its answers, until you write or it reports again, also after a restart", () => {
+      const { hub, told } = asking();
+      const turn = { [TURN_FLAG]: { startedAt: 1, endedAt: 7, end: "done", stored: true } };
+      const you = (id: string): UIMessage => ({
+        ...{ id, role: "user", metadata: turn },
+        parts: [{ type: "text", content: "Do it" }],
+      });
+      const asks = { question: "Change both?", answers: ["Yes", "No"] };
+      const report = (id: string, more: object, closing: string): UIMessage => ({
+        ...{ id, role: "assistant" },
+        parts: [
+          {
+            ...{ type: "tool-call", id, name: REPORT_TOOL, arguments: "", state: "input-complete" },
+            input: { done: "It", left: "", learned: "", ...more },
+          },
+          { type: "tool-result", toolCallId: id, content: "", state: "complete" },
+          { type: "text", content: closing },
+        ],
+      });
+      const wentOn: UIMessage = {
+        id: "on",
+        role: "assistant",
+        parts: [{ type: "text", content: "The build passed." }],
+      };
+      const its = { type: "asked", asked: { ...asks, at: 7 } };
+      const first = [you("a"), report("r", { asks }, "Two things are as they were. Or not?")];
+      hub.reset(CONTEXT, first);
+      expect(told).toEqual([its]);
+      hub.reset(CONTEXT, [...first, wentOn]);
+      expect(told).toEqual([its]);
+      hub.reset(CONTEXT, [...first, you("b"), wentOn]);
+      expect(told).toEqual([its, none]);
+      hub.reset(CONTEXT, first);
+      hub.reset(CONTEXT, [...first, report("s", {}, "All is in.")]);
+      expect(told).toEqual([its, none, its, none]);
+    });
   });
 
   it("shows what Claude was given to know, in the turn that runs or on its own, and starts no turn for it", () => {

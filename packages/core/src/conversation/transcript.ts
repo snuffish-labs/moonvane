@@ -18,7 +18,7 @@ import {
   tellsOutcome,
 } from "../protocol.js";
 import { askedLines } from "./asked-lines.js";
-import { closingQuestion } from "./chat-question.js";
+import { closingQuestion, reportedQuestion } from "./chat-question.js";
 import { notice, wentOnAfter } from "./history.js";
 import type { TakenOut } from "./without-turn.js";
 
@@ -343,19 +343,22 @@ export class Transcript {
   }
 
   /**
-   * What Claude's last reply asks, while it is the last thing in the chat: its turn is done, and nothing was sent
-   * after it. Like the chat's result line, a turn that ended on a tool call has no reply.
+   * What Claude asks you, while nothing was sent after it and its turn is done. The question it gave with its report
+   * waits until you write or it reports again. The one its last reply ends on waits while that is the last thing in the
+   * chat: like the chat's result line, a turn that ended on a tool call has no reply.
    */
   question(): ChatQuestion | null {
     const all = this.proc.getMessages();
-    const at = all.findLastIndex((m) => m.role === "user" || (m.role === "assistant" && lastPart(m) !== undefined));
-    const last = all[at];
-    const part = last?.role === "assistant" ? lastPart(last) : undefined;
-    if (part?.type !== "text") return null;
-    const turn = all.slice(0, at).findLast((m) => m.role === "user" && !m.metadata?.[STEERED_FLAG]);
+    const from = all.findLastIndex((m) => m.role === "user") + 1;
+    const turn = all.slice(0, from).findLast((m) => m.role === "user" && !m.metadata?.[STEERED_FLAG]);
     const info = turn?.metadata?.[TURN_FLAG] as TurnInfo | undefined;
     if (info?.end !== "done" || info.endedAt === undefined) return null;
-    const question = closingQuestion(part.content);
+    const since = all.slice(from);
+    const reported = reportedQuestion(since);
+    if (reported) return { ...reported, at: info.endedAt };
+    const last = since.findLast((m) => m.role === "assistant" && lastPart(m) !== undefined);
+    const part = last && lastPart(last);
+    const question = part?.type === "text" ? closingQuestion(part.content) : null;
     return question === null ? null : { question, at: info.endedAt };
   }
 

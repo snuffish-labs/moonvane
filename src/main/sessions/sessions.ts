@@ -2020,7 +2020,8 @@ export class Sessions {
 
   private onAsked(entry: Entry, asked: ChatQuestion | null): void {
     const { asked: _, ...info } = entry.info;
-    if (asked?.question !== entry.lastAsked?.question) entry.lastAsked = asked;
+    const before = entry.lastAsked;
+    entry.lastAsked = asked && before?.question === asked.question ? { ...asked, at: before.at } : asked;
     // After a relaunch the same question comes back, and with it that it was passed on.
     if (asked?.question !== entry.passedOn?.question) entry.passedOn = null;
     const passed = entry.passedOn ? { passedOn: entry.passedOn } : {};
