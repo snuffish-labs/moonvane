@@ -123,6 +123,13 @@ describe("runReadOnly", () => {
   it("throws when the query fails or ends without a result", async () => {
     const failed = fake([init, { type: "result", subtype: "error_max_turns" } as unknown as SDKMessage]);
     await expect(runReadOnly(baseRequest, cfg(failed.query))).rejects.toThrow("Claude's read stopped: error_max_turns");
+    const formless = fake([
+      init,
+      { type: "result", subtype: "error_max_structured_output_retries" } as unknown as SDKMessage,
+    ]);
+    await expect(runReadOnly(baseRequest, cfg(formless.query))).rejects.toThrow(
+      "Claude's read didn't come back in the form MoonVane asked for",
+    );
     const none = fake([init]);
     await expect(runReadOnly(baseRequest, cfg(none.query))).rejects.toThrow("Claude's read ended without a result");
   });

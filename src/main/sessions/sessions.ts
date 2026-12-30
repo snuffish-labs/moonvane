@@ -579,6 +579,9 @@ const whyEnded = ({ stopping, info }: Entry, stderr: string, code: number): { er
 /** Why a session stopped or couldn't start, when `folderGone` says the rest. */
 const FOLDER_GONE = "The session's folder is gone.";
 
+/** Whose words those below are: the chat would have them as yours without it. */
+const byMoonVane = (label: string): SaidBy => ({ who: "moonvane", label });
+
 /** What Claude is told once it works again after that: its conversation still says that it made those edits. */
 const FOLDER_BACK =
   "Your working folder was removed while you were stopped, and is there again now. Changes you hadn't committed are most likely lost, so check with git what is there before you go on.";
@@ -594,7 +597,7 @@ function switchedText({ from, to, by }: Switched): string {
 const PUSHED = "pushed";
 /** What Claude is told once you pushed its branch from Landing: it would go on saying that the work is only here. */
 const pushedText = (tip: string) =>
-  `From MoonVane, not from the user: the user pushed your branch to origin with a button in MoonVane, up to commit ${tip.slice(0, 10)}. Commits after that one aren't pushed. That button can open the pull request too, so look whether there is one before you open it. There is nothing to do or answer.`;
+  `The user pushed your branch to origin with a button in MoonVane, up to commit ${tip.slice(0, 10)}. Commits after that one aren't pushed. That button can open the pull request too, so look whether there is one before you open it. There is nothing to do or answer.`;
 
 /** How long a folder has to be gone before its session is stopped: git takes one away for a moment as it switches branches. */
 export const GONE_MS = 2_000;
@@ -1666,6 +1669,7 @@ export class Sessions {
       type: "context",
       id: "branch",
       text: switched ? switchedText(switched) : `Your working folder is on ${to ?? "no branch"} again.`,
+      by: byMoonVane("branch"),
     });
     return true;
   }
@@ -1678,7 +1682,7 @@ export class Sessions {
     const entry = this.entries.get(id);
     if (!entry) return;
     entry.pushUntold = tip;
-    this.send(id, { type: "context", id: PUSHED, text: pushedText(tip) });
+    this.send(id, { type: "context", id: PUSHED, text: pushedText(tip), by: byMoonVane(PUSHED) });
     this.changed();
   }
 
@@ -1906,17 +1910,19 @@ export class Sessions {
   private tellStart(entry: Entry): void {
     const { id, folders, coordinator } = entry.info;
     if (folders && !coordinator) this.send(id, { type: "folders", folders });
-    if (entry.lostFiles && entry.resume !== null) this.send(id, { type: "context", id: "folder", text: FOLDER_BACK });
+    if (entry.lostFiles && entry.resume !== null)
+      this.send(id, { type: "context", id: "folder", text: FOLDER_BACK, by: byMoonVane("folder") });
     entry.lostFiles = false;
     const { switched } = entry.info;
-    if (switched) this.send(id, { type: "context", id: "branch", text: switchedText(switched) });
-    if (entry.pushUntold !== null) this.send(id, { type: "context", id: PUSHED, text: pushedText(entry.pushUntold) });
+    if (switched)
+      this.send(id, { type: "context", id: "branch", text: switchedText(switched), by: byMoonVane("branch") });
+    if (entry.pushUntold !== null)
+      this.send(id, { type: "context", id: PUSHED, text: pushedText(entry.pushUntold), by: byMoonVane(PUSHED) });
     if (entry.firstMessage !== null) this.send(id, { type: "write", id: "first", text: entry.firstMessage });
     const { startedBy, handoff } = entry.info;
     const goesOn = startedBy !== undefined && handoff !== undefined && entry.resume === null;
     const text = entry.brief !== null || goesOn ? (this.events.beforeBrief?.(id) ?? null) : null;
-    const by: SaidBy = { who: "moonvane", label: "notes" };
-    if (text !== null) this.send(id, { type: "context", id: "notes", text, by });
+    if (text !== null) this.send(id, { type: "context", id: "notes", text, by: byMoonVane("notes") });
     if (entry.brief === null) return;
     const images = entry.pictures.flatMap((file) => {
       try {

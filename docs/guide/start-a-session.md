@@ -84,7 +84,7 @@ Type in the message box under the chat (⌘L puts you in it) and press **Send** 
   that closes the question, with all its parts, and Claude goes by what you wrote. A `/` command leaves the question
   open and goes in when Claude finishes.
 - The same goes for an approval and for a surface that waits for you. **Send instead** denies the command or closes the
-  surface without an answer, whatever you write: to let a command run, press **Allow**.
+  surface without an answer, whatever you write: to let a command run, press **Allow** (⌘↵, also while you write).
 
 ## Quote part of the conversation
 
