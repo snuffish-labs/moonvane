@@ -2523,7 +2523,7 @@ Each view waits for a pick from three directions.
 
 - ✓ **LD14.** Edit a file in MoonVane ([#2381](https://github.com/snuffish-labs/moonvane/issues/2381)).
 
-- **LD15.** The guide, its pictures and the Tour ([#2382](https://github.com/snuffish-labs/moonvane/issues/2382)).
+- ✓ **LD15.** The guide, its pictures and the Tour ([#2382](https://github.com/snuffish-labs/moonvane/issues/2382)).
 
 - ✓ **LD16.** A button that opens the running app ([#2386](https://github.com/snuffish-labs/moonvane/issues/2386)).
 
@@ -2543,7 +2543,7 @@ guards it: you allow each app, and one key stops Claude. The tracking issue is [
 
 - **CU5.** The same on Linux ([#2401](https://github.com/snuffish-labs/moonvane/issues/2401)).
 
-- **CU6.** The guide, its pictures and the Tour ([#2402](https://github.com/snuffish-labs/moonvane/issues/2402)).
+- ✓ **CU6.** The guide, its pictures and the Tour ([#2402](https://github.com/snuffish-labs/moonvane/issues/2402)).
 
 ## PI · Pipelines and their runs
 
@@ -2560,7 +2560,7 @@ title bar. It covers GitHub Actions and Azure Pipelines, and only reads. The tra
 
 - ✓ **PI4.** The panel in the title bar, a short list that leads to the tab ([#2416](https://github.com/snuffish-labs/moonvane/issues/2416)).
 
-- **PI5.** The guide, its pictures and the Tour ([#2417](https://github.com/snuffish-labs/moonvane/issues/2417)).
+- ✓ **PI5.** The guide, its pictures and the Tour ([#2417](https://github.com/snuffish-labs/moonvane/issues/2417)).
 
 ## MB · The menu bar icon
 
@@ -2611,9 +2611,9 @@ search that filters both. The tracking issue is [#2476](https://github.com/snuff
 
 - ✓ **SF2.** The list unfolds the section you are in, and the headings stay over their rows ([#2473](https://github.com/snuffish-labs/moonvane/issues/2473)).
 
-- **SF3.** The search filters the page and the list in place, with counts ([#2474](https://github.com/snuffish-labs/moonvane/issues/2474)).
+- ✓ **SF3.** The search filters the page and the list in place, with counts ([#2474](https://github.com/snuffish-labs/moonvane/issues/2474)).
 
-- **SF4.** The guide, its pictures and the Tour, and how fast it is now ([#2475](https://github.com/snuffish-labs/moonvane/issues/2475)).
+- ✓ **SF4.** The guide, its pictures and the Tour, and how fast it is now ([#2475](https://github.com/snuffish-labs/moonvane/issues/2475)).
 
 ## Docs
 

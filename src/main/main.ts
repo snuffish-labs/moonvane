@@ -2495,7 +2495,8 @@ app.whenReady().then(async () => {
     // Once the sessions are back: one of them can be a run that still waits for the user.
     void Promise.all([failures, loaded]).then(() => {
       const look = () => {
-        if (!quitting) void schedules.look();
+        // One that is due as MoonVane waits to quit runs at the next launch.
+        if (!quitting && !quitAsk.waits) void schedules.look();
       };
       look();
       setInterval(look, LOOK_EVERY_MS);

@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { otherAppKind } from "../../src/cards/other-app.js";
 import { trustFingerprint } from "../../src/claude-code/folder-settings.js";
-import type { ApprovalCard, HostMsg } from "../../src/protocol.js";
+import { type ApprovalCard, type HostMsg, OPEN_OTHER_APP_TOOL } from "../../src/protocol.js";
 import type { HostPort } from "../../src/runtime/pool.js";
 import { SESSION_CAPS } from "../../src/session/caps.js";
 import { MOONVANE_AUTO_ALLOWED_TOOLS } from "../../src/session/hub.js";
@@ -260,7 +261,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 
 /**
  * A Claude Code CLI that does what the message says: "auto" or "manual" is a compact of that kind and "compacted" its
- * end, each through the session's hooks, and "phase_done", "work_done", "report {…}" or "read_notes {…}" calls that tool. "run …" is that command, before it runs. What it was told back lands in
+ * end, each through the session's hooks, and "phase_done", "work_done", "report {…}" or "read_notes {…}" calls that tool. "run …" is that command, before it runs, and "open Calculator" the call for that. What it was told back lands in
  * the file `told`, a line each, and then the turn ends. Each user message lands in the file `got`.
  */
 const OBEDIENT_CLI = `import { appendFileSync } from "node:fs";
@@ -270,8 +271,8 @@ const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21";
 let hooks = {};
 const done = () => say({ type: "result", subtype: "success", result: "", session_id: id, total_cost_usd: 0, duration_ms: 1, usage: {}, modelUsage: {} });
 const ask = (request) => say({ type: "control_request", request_id: "ask", request });
-const hook = (name, input) =>
-  ask({ subtype: "hook_callback", callback_id: hooks[name][0].hookCallbackIds[0], input: { hook_event_name: name, session_id: id, transcript_path: "", cwd: "", ...input } });
+const hook = (name, input, at = 0) =>
+  ask({ subtype: "hook_callback", callback_id: hooks[name].at(at).hookCallbackIds[0], input: { hook_event_name: name, session_id: id, transcript_path: "", cwd: "", ...input } });
 createInterface({ input: process.stdin }).on("line", (line) => {
   const m = JSON.parse(line);
   if (m.type === "control_response") {
@@ -290,6 +291,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     if (text === "find Calculator") ask({ subtype: "mcp_message", server_name: "moonvane-other-apps", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "find_other_app", arguments: { what: "Calculator" } } } });
     else if (name) ask({ subtype: "mcp_message", server_name: "kladler-phase", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: JSON.parse(input || "{}") } } });
     else if (text.startsWith("run ")) hook("PreToolUse", { tool_name: "Bash", tool_input: { command: text.slice(4) }, tool_use_id: "t1" });
+    else if (text === "open Calculator") hook("PreToolUse", { tool_name: "mcp__moonvane-other-apps__open_other_app", tool_input: { id: "com.apple.calculator", name: "Calculator" }, tool_use_id: "t2" }, -1);
     else if (text === "compacted" || text === "compacted-manual") hook("PostCompact", { trigger: text === "compacted" ? "auto" : "manual", compact_summary: "" });
     else hook("PreCompact", { trigger: text, custom_instructions: null });
   }
@@ -560,6 +562,25 @@ describe("Claude's tools for the other apps on the computer", () => {
     expect(without.posted.filter(({ type }) => type === "app")).toEqual([]);
     await without.stop();
   }, 20_000);
+
+  it("wait for you on a card in a scheduled run, also for an app you always allow", async () => {
+    const cards = (s: ReturnType<typeof sessionOn>) => s.posted.flatMap((m) => (m.type === "card" ? [m.card] : []));
+    const kind = otherAppKind(OPEN_OTHER_APP_TOOL, { id: "com.apple.calculator", name: "Calculator" });
+    const auto = ["--other-apps", "--permission-mode", "auto"];
+    const own = sessionOn(OBEDIENT_CLI, {}, auto);
+    own.fromMain({ type: "always", kinds: [kind] });
+    expect(await own.turn("open Calculator")).toMatchObject({ hookSpecificOutput: { permissionDecision: "ask" } });
+    expect(cards(own)).toEqual([]);
+    await own.stop();
+    const run = sessionOn(OBEDIENT_CLI, {}, [...auto, "--scheduled"]);
+    run.fromMain({ type: "always", kinds: [kind] });
+    const told = run.turn("open Calculator");
+    await vi.waitFor(() => expect(cards(run)).toHaveLength(1), { timeout: 10_000 });
+    expect(cards(run)[0]).toMatchObject({ app: { name: "Calculator" }, rule: null });
+    run.fromMain({ type: "answer", id: cards(run)[0]?.id, answer: { decision: "deny" } });
+    expect(await told).toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });
+    await run.stop();
+  }, 20_000);
 });
 
 describe("a push", () => {
@@ -694,7 +715,8 @@ describe("trusting a folder", () => {
 
   it("tells main when trusted, marking whether the user asked to remember it", async () => {
     const first = await answered({ trusted: true, remember: true });
-    expect(first.told).toEqual([{ type: "trust", cwd: first.cwd, fingerprint: first.fingerprint, remember: true }]);
+    const its = { cwd: first.cwd, fingerprint: first.fingerprint };
+    expect(first.told).toEqual([{ type: "trust", ...its, remember: true, own: its }]);
     const second = await answered({ trusted: true });
     expect(second.told).toEqual([{ type: "trust", cwd: second.cwd, fingerprint: second.fingerprint, remember: false }]);
     expect((await answered({ trusted: false, remember: true })).told).toEqual([]);

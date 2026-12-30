@@ -301,4 +301,14 @@ describe("clickable path:line links in Markdown", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open src/util.ts line 3 in Antigravity" }));
     expect(onOpenFile).toHaveBeenCalledWith("src/util.ts", 3);
   });
+
+  it("opens path:line in a comment that shows its pictures too", () => {
+    const onOpenFile = vi.fn();
+    const picture = ({ alt }: { alt?: string }) => <em>{alt}</em>;
+    const source = "Check src/util.ts:3. ![Clipped](https://example.com/c.png)";
+    const { container } = render(<CommentMarkdown {...{ source, onOpenFile, picture }} />);
+    expect(container.querySelector("em")?.textContent).toBe("Clipped");
+    fireEvent.click(screen.getByRole("button", { name: "Open src/util.ts line 3 in Antigravity" }));
+    expect(onOpenFile).toHaveBeenCalledWith("src/util.ts", 3);
+  });
 });

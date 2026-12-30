@@ -176,6 +176,21 @@ const FIRST_STYLE = [
   "body{margin:0;font:13px/1.5 var(--font-ui);color:var(--fg)}",
   // A browser gives a slider a margin, so one as wide as the page is cut at its end.
   ":where(input[type=range]){margin:0}",
+  // The app's scrollbar (components.css), which doesn't reach in here. In a layer, so the drawing's own rules win.
+  `@layer moonvane{
+    ::-webkit-scrollbar{width:8px;height:8px}
+    ::-webkit-scrollbar-corner{background:transparent}
+    ::-webkit-scrollbar-thumb{min-width:32px;min-height:32px;border:2px solid transparent;border-radius:999px;background:var(--line-control) padding-box}
+    ::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{border-width:0;background-color:var(--fg-3)}
+    @media (prefers-contrast:more){
+      ::-webkit-scrollbar-thumb{border-width:0;background-color:var(--fg-2)}
+      ::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background-color:var(--fg)}
+    }
+    @media (forced-colors:active){
+      ::-webkit-scrollbar-thumb{forced-color-adjust:none;border-width:0;background-color:CanvasText}
+      ::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background-color:Highlight}
+    }
+  }`,
 ].join("\n");
 
 const HEAD = `<!doctype html><meta charset="utf-8"><style>${FIRST_STYLE}</style><script>(${insideFrame})`;

@@ -37,3 +37,21 @@
   font-family: var(--font-mono);
   font-size: var(--text-base);
 }
+/* xterm draws its scrollbar itself, 14px wide: here it is the app's own (components.css). It sets its size in style. */
+.kd-terminal .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  right: 0;
+  left: auto !important;
+  box-sizing: border-box;
+  width: var(--space-2) !important;
+  border: var(--scroll-edge) solid transparent;
+  border-radius: var(--radius-full);
+  background-clip: padding-box;
+  forced-color-adjust: none;
+}
+.kd-terminal .xterm-scrollable-element > .scrollbar.vertical > .slider:is(:hover, .active) {
+  border-width: 0;
+}
+.kd-terminal[data-scrolls] .xterm-scrollable-element > .scrollbar.vertical {
+  opacity: 1;
+  pointer-events: auto;
+}

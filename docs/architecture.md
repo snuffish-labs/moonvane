@@ -929,11 +929,12 @@ MoonVane was closed or the computer slept is due as well, and `nextOf` then coun
 `startScheduled` makes a new worktree when you asked for one and calls `Sessions.startScheduled`. That is a session like any
 other, with the message as its `firstMessage` and the schedule's id as `schedule`. Each start of it passes `--scheduled`, with which
 the host asks before the session sends something, as for a coordinator's. `Sessions.scheduleGoes` says whether a run
-isn't over: Claude works in it or waits on a card, something it started still runs (but for a server), a quit cut it off,
-or Claude hasn't got its message. The next one is held until then.
+isn't over: Claude works in it or waits on a card, something it started still runs (but for a server), a quit or a crash
+cut either off, or Claude hasn't got its message. The next one is held until then. None starts while *Quit when it is done*
+waits: it is due at the next launch.
 
 A run whose folder is gone, or whose worktree can't be made, has no session. A banner says why, the schedule keeps it as `error`, and one
-for a single time stays, so you can run it again. Once the session is listed it is the run, also when its process fails:
+for a single time stays, so you can run it again. So does one for a single time that MoonVane closed on as it started. Once the session is listed it is the run, also when its process fails:
 its row says why, and it gets its message with a Restart or at the next launch.
 
 ### The session port
@@ -1146,7 +1147,9 @@ two permissions this takes should be its alone ([decision 2451](decisions/2451-a
 folder. Claude has four tools for it ([decision 2485](decisions/2485-claude-uses-an-app-you-allowed.md)), which the session
 host offers when main starts it with `--other-apps`, so only where App Control is. They ask main with the same `app`
 message as the running app's, and `ClaudesOtherApps` answers: it checks that an app is what its card said, lets the guard
-allow it, and does each step through `OtherApps`.
+allow it, and does each step through `OtherApps`. A hook of the session host's asks before an app is opened
+(`askBeforeOpening` in `packages/core/src/cards/sends.ts`), and in a scheduled run also for one you always allow
+([decision 2507](decisions/2507-a-scheduled-run-asks-before-each-app.md)).
 
 **A session's terminals.** `src/main/terminal/` runs your own shell in the session's folder
 ([decision 2410](decisions/2410-terminals-run-in-a-process-of-their-own.md)). `terminal-host.ts` is a `utilityProcess` of
@@ -1557,15 +1560,20 @@ never a path the window names. Trusted folders ([decision 0011](decisions/0011-r
 as `MOONVANE_TRUSTED`; the host skips the trust card while the folder's fingerprint matches. A session continued from
 a past one (`--fork`) or reopened from History asks like a new one, since the past one may have run without the folder's settings.
 
-A session keeps its own yes too ([decision 2420](decisions/2420-a-session-keeps-its-trust.md)). When you trust the folder
-without *Remember*, the host's `trust` message has the fingerprint, and `Sessions` saves it with the session in
+A session keeps its own yes too ([decision 2420](decisions/2420-a-session-keeps-its-trust.md)), also one with *Remember*:
+the next worktree you remember takes that one's place. The host's `trust` message has the fingerprint (`own` with *Remember*), and `Sessions` saves it with the session in
 `open-sessions.json`. The next start of that session passes it as `--trusted-before`, and the host skips the card while
 the folder's fingerprint is that one. A card that opens in the session ends it, whatever you answer, and so does Forget
 for its folder or for the repository of its worktree (`Sessions.forgetTrust`).
 
 The card and the fingerprint cover what Claude Code loads from other folders too (`folderSettings`): instructions,
 rules and `.mcp.json` from every folder above, skills, agents and commands up to the repository's folder, and
-`.claude/settings.local.json`, with its hooks, from the repository's main checkout, also in a worktree.
+`.claude/settings.local.json`, with its hooks, from the repository's main checkout, also in a worktree. Of a skill, an
+agent or a command they cover the frontmatter that runs or allows something (`skill-settings.ts`): every field but those
+known to do neither ([decision 2501](decisions/2501-trust-covers-what-a-skill-can-run.md)). The fingerprint goes by the file's lines and the card by what the `yaml` package reads in them.
+Skills in the subfolders of where the session starts load once Claude works there. In a git repository `skillFoldersBelow`
+(`nested-skills.ts`) finds them with `git ls-files`, and those that run or allow something count too
+([decision 2538](decisions/2538-trust-covers-skills-in-subfolders.md)).
 
 A worktree MoonVane made has its repository's trust ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)).
 At each start main asks `worktreeRepository` whether the session's folder is one, and passes `--worktree-of` with the
@@ -1770,7 +1778,9 @@ alone: it gets no tools, as anyone who can push to the branch can write to its l
 branches* and *Per-repo opt out* keep a log from it, and the build still shows.
 
 **Pipelines.** `runs/runs.ts` in main reads the last 50 builds of each project the sign-in reaches, whoever asked for
-them, and the last 50 on its repositories' main branches, at most 5 of each pipeline. It takes no part
+them, and the last 50 on its repositories' main branches, at most 5 of each pipeline. When the project has more than those
+50, it also reads the last 50 of its pull requests and the last 50 with at most 5 of each pipeline, since a pipeline that
+runs every few minutes fills the first 50 alone. It takes no part
 in the sync: it answers only when it is asked. A project where nothing was asked for in the last day is read at most every
 5 minutes, since most projects of a large organization are quiet. A project that can't be read is named in `missing` and
 keeps what was read before; without the Build (Read) scope the answer says so. While Azure DevOps wants to be left alone
@@ -1816,7 +1826,8 @@ ones (`newMentions` in `src/shared/cards.ts`) join the one list of what waits on
 **One work item.** Opening an item reads it straight from main (`item.ts`), as a pull request's threads are: its text,
 discussion, tasks, pull requests and attachments, of which all but the text fail alone. Main keeps each opened item until
 sign-out, so it shows at once the next time and is then read again. A picture in its text goes through main too, by its
-attachment's id only, so the token never goes to an address someone wrote.
+attachment's id only, so the token never goes to an address someone wrote. So does one in a comment on a
+pull request, in Needs you, on your own page and in a review, by the repository, the pull request and the file's name.
 
 **All items.** A search (`search.ts`) goes straight from main too, in the project of the team you follow. It asks for
 the numbers of all that match and then for 200 items at a time. The words you type are quoted text in the query, so they

@@ -162,6 +162,9 @@ describe("the built app", () => {
         `sandbox label="Sim ${id}" """
 <p id="said"></p>
 <svg viewBox="0 0 100 60" style="display:block;width:100%"></svg>
+<style>#own::-webkit-scrollbar { width: 20px }</style>
+<div id="long" style="height:40px;overflow:auto"><p style="height:90px"></p></div>
+<div id="own" style="height:40px;overflow:auto"><p style="height:90px"></p></div>
 <script>said.textContent = [typeof require, origin, moonvane.reducedMotion, "needsYou" in moonvane].join(" ")</script>
 """
 sandbox label="Another" "<p>Beside it</p>"`,
@@ -186,6 +189,9 @@ sandbox label="Another" "<p>Beside it</p>"`,
     const root = "document.documentElement";
     const fits = `innerHeight > 200 && ${root}.clientWidth === innerWidth && ${root}.scrollHeight === innerHeight`;
     await expect.poll(() => drawing.locator("html").evaluate(fits)).toBe(true);
+    // The app's slim scrollbar, unless the drawing styles its own. Playwright hides them, so this asks for their style.
+    const width = `[long, own].map((el) => getComputedStyle(el, "::-webkit-scrollbar").width)`;
+    expect(await drawing.locator("html").evaluate(width)).toEqual(["8px", "20px"]);
     const processes = await app.evaluate(({ BrowserWindow }) => {
       const main = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === "app://kladler/");
       const frames = main?.webContents.mainFrame.framesInSubtree ?? [];

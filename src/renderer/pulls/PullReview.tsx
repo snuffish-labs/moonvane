@@ -35,6 +35,7 @@ import { Findable } from "../find/Findable.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { fieldIn, useWritingBox } from "../markdown/Box.js";
 import { Avatar } from "../parts/Avatar.js";
+import { Picture } from "../parts/Picture.js";
 import { useAskLines } from "../review/ask-lines.js";
 import { useSplit } from "../review/code-look.js";
 import {
@@ -393,7 +394,7 @@ function ThreadSheet(props: {
           </span>
         </>
       ) : (
-        first && <CommentMarkdown source={first.text} onOpenFile={onOpenFile} />
+        first && <CommentMarkdown source={first.text} onOpenFile={onOpenFile} picture={Picture} />
       )}
     </section>
   );
@@ -575,12 +576,12 @@ function SaidText(props: {
 }) {
   const { before, applied } = props;
   const suggested = suggestionOf(props.text);
-  if (!suggested) return <CommentMarkdown source={props.text} onOpenFile={props.onOpenFile} />;
+  if (!suggested) return <CommentMarkdown source={props.text} onOpenFile={props.onOpenFile} picture={Picture} />;
   // The lines the comment is on are read from the code as it is now, so they can already be what it asks for.
   const isSame = applied || before?.join("\n") === suggested.after.join("\n");
   return (
     <>
-      {suggested.prose && <CommentMarkdown source={suggested.prose} onOpenFile={props.onOpenFile} />}
+      {suggested.prose && <CommentMarkdown source={suggested.prose} onOpenFile={props.onOpenFile} picture={Picture} />}
       <SuggestedChange before={isSame ? null : before} after={suggested.after} applied={applied} />
     </>
   );

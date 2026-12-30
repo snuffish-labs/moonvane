@@ -125,6 +125,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1817. Landing commits what a session left, and a folder that is gone is made again on your press](1817-landing-commits-and-a-gone-folder-comes-back.md) | Accepted | 2026-12-26 |
 | [1852. Top-level lists have underlined tabs, as a review has](1852-top-level-lists-have-underlined-tabs.md) | Accepted | 2026-12-26 |
 | [1873. View code stays in the renderer, behind boundaries a test checks](1873-views-stay-behind-boundaries.md) | Accepted | 2026-12-26 |
+| [2507. A scheduled run asks before it opens another app, also one you always allow](2507-a-scheduled-run-asks-before-each-app.md) | Accepted | 2026-12-30 |
 | [2434. A scheduled run asks before it sends, and only you can schedule one](2434-a-scheduled-run-asks-before-it-sends.md) | Accepted | 2026-12-29 |
 | [1997. Any shortcut that is one key for one thing can be changed, by its id, in keys.json](1997-any-shortcut-can-change.md) | Accepted | 2026-12-26 |
 | [1975. Nothing in a drawing with code is copied](1975-nothing-in-a-drawing-is-copied.md) | Accepted | 2026-12-26 |
@@ -211,7 +212,10 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2450. Remember in a worktree holds for its whole repository](2450-a-worktrees-remember-holds-for-its-repository.md) | Accepted | 2026-12-29 |
 | [2430. Claude Code adds its own servers and plugins; MoonVane asks it to](2430-claude-code-adds-its-servers-and-plugins.md) | Accepted | 2026-12-29 |
 | [2470. Workspaces can stand under their repository, and under a branch they share](2470-workspaces-under-their-repository.md) | Accepted | 2026-12-29 |
+| [2508. The app draws its own scrollbars](2508-the-app-draws-its-own-scrollbars.md) | Accepted | 2026-12-30 |
 | [2456. A coordinator's workspace is for its own sessions](2456-a-coordinators-workspace-is-for-its-own-sessions.md) | Accepted | 2026-12-29 |
+| [2501. Trust covers what a skill, an agent or a command can run](2501-trust-covers-what-a-skill-can-run.md) | Accepted | 2026-12-30 |
+| [2538. Trust covers the skills in subfolders that can run something](2538-trust-covers-skills-in-subfolders.md) | Accepted | 2026-12-30 |
 | [2500. The workspaces fold for the title bar's place, and are never left out without a sign](2500-the-workspaces-fold-for-the-place.md) | Accepted | 2026-12-30 |
 
 ## Adding a record

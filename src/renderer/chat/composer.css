@@ -21,6 +21,7 @@
   padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6);
   background: var(--pick-surface);
   color: var(--fg);
+  --scroll-thumb: var(--scroll-thumb-tinted);
 }
 
 /* Queued messages over a box that isn't one line need their own room. */

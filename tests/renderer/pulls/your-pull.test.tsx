@@ -20,6 +20,7 @@ import type {
   ThreadSuggestion,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
+import { ReadPictures } from "../../../src/renderer/parts/Picture.js";
 import { votesLine } from "../../../src/renderer/pulls/checks.js";
 import { buildFixWords, fixMessage } from "../../../src/renderer/pulls/fix-message.js";
 import { PULLS_START } from "../../../src/renderer/pulls/place.js";
@@ -953,6 +954,19 @@ describe("Your PR on GitHub (plan GH6)", () => {
     fireEvent.keyDown(within(view).getByRole("textbox"), { key: "Enter", metaKey: true });
     const sent = { thread: 8, text: "Both are fixed.", resolve: false, onWhole: true };
     await waitFor(() => expect(reply).toHaveBeenCalledWith(expect.objectContaining({ id: 87 }), sent));
+  });
+
+  it("names a picture in a comment, which only Azure DevOps' can be read, and asks nobody for it", async () => {
+    const read = vi.fn(() => Promise.reject(new Error("The picture isn't in Azure DevOps")));
+    const shot = thread(9, "Jonas B", "Cut off: ![Clipped](https://github.com/user-attachments/assets/1)");
+    const threads = () => Promise.resolve([shot]);
+    render(
+      <ReadPictures value={read}>{view(synced([hub]), threads, {}, () => Promise.resolve([CHANGED]))}</ReadPictures>,
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: /^Work through comments/ })[0] as HTMLElement);
+    const page = await screen.findByRole("region", { name: "Your PR #87" });
+    expect((await within(page).findByText("Clipped")).textContent).toBe("Clipped");
+    expect(read).not.toHaveBeenCalled();
   });
 
   it("doesn't call a failed check optional", async () => {

@@ -371,7 +371,7 @@ build's has one. `SE-login` is Accounts with Claude Code's login picked, directi
 The `SF-*` boards are Settings as one page you scroll ([#2476](https://github.com/snuffish-labs/moonvane/issues/2476)), drawn
 over the build on 2026-12-29 at 1440×900 in both themes after direction *A · The list unfolds* of
 [three](https://claude.ai/artifact/JQSSK3KL9mQvpXthyTvsEd), which Snuffish picked that day. `SF-sessions` is a group of
-Sessions partly passed, with a row under the pointer, and `SF-keyboard` the keys of every place on one page. They win over
+Sessions partly passed, with a row under the pointer, `SF-keyboard` the keys of every place on one page, and `SF-search` a search for "size". They win over
 the `SE-*` and `KB-*` boards on where the names stand, on the groups in the list and on what is over the keys.
 
 The `SM-*` boards are the sidebar with its rare entries in a menu, More, at the foot
@@ -569,3 +569,7 @@ names the step alone, since the hosts give no more without its log, and a run th
 `PM-lanes` and `PM-foot` show Performance at a slow moment, and the card of the line at the sidebar's foot. They are taken
 from the build in Mocha and Latte on 2026-12-29, after the direction *A lane for each* that Snuffish picked that day for
 [#2446](https://github.com/snuffish-labs/moonvane/issues/2446).
+
+`SL-rest` and `SL-pointer` show the app's scrollbar beside a long Needs you, at rest and under the pointer. They are taken
+from the build in Mocha and Latte on 2026-12-30, after direction A, *Slim line, always there*, that Snuffish picked that day
+for [#2505](https://github.com/snuffish-labs/moonvane/issues/2505). They are for the scrollbar; the other boards draw none.

@@ -728,6 +728,35 @@ export const IN_A_SESSION: FeatureGroup = {
       },
     },
     {
+      id: "other-app",
+      name: "Let Claude use another app",
+      does: "Claude opens, sees, clicks and types in an app on your computer, such as one you built and want tested. You allow each app by name, and its window shows beside the chat while Claude works in it.",
+      wayIn: 'Ask Claude for it in a message, such as "Try it in Calculator".',
+      keys: "⌃⌥⎋ stops Claude, from any program",
+      needs: "MoonVane installed as an app on a Mac, and two permissions that macOS asks for the first time.",
+      place: "session",
+      demonstration: {
+        from: "Claude tests an app",
+        steps: [
+          {
+            says: "Claude wants to work out the total in Calculator. The card names the app and says what you allow.",
+            does: [{ happens: "Claude asks for Calculator" }],
+            shows: "Let Claude use Calculator?",
+          },
+          {
+            says: "Allow it, and the app's window shows beside the chat, with a ring where Claude clicks.",
+            does: [{ click: "Allow" }, { happens: "Claude uses it" }],
+            shows: "clicks %",
+          },
+          {
+            says: "Stop ends Claude's turn. ⌃⌥⎋ does the same while you are in another program.",
+            does: [{ click: "Stop", in: "Surface stage" }],
+            shows: "no longer uses Calculator",
+          },
+        ],
+      },
+    },
+    {
       id: "aside",
       name: "Ask on the side",
       does: "Ask about the session without a turn in it: the answer stays out of the conversation, and Claude goes on with its work. Ask more about it there, put it in your message, or move it beside the chat, where all you asked on the side stands.",
@@ -740,7 +769,8 @@ export const IN_A_SESSION: FeatureGroup = {
         steps: [
           {
             says: "Claude works, and you wonder about something. Write it, and press ⌥↵ instead of ↵.",
-            does: [{ press: "{session.message}" }, { write: "Which files round money today?" }, { press: "⌥↵" }],
+            // A click waits for the message box. {session.message} does nothing before the chat is there.
+            does: [{ click: "Message Claude" }, { write: "Which files round money today?" }, { press: "⌥↵" }],
             shows: "Claude is answering",
           },
           {

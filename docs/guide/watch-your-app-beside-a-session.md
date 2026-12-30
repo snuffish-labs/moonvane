@@ -1,7 +1,8 @@
 # Watch your app beside a session
 
 MoonVane shows the web app you are building beside the chat, and Claude can use the same page to check what it changed.
-You need a project whose app runs on this computer.
+You need a project whose app runs on this computer. For a program that is no web app, [let Claude use another
+app](let-claude-use-another-app.md).
 
 ![A session with the running app beside its chat: the page of a shop's refunds, its address and screen size above it, and a foot that says "Claude clicks Refund 228.97"](images/running-app.png#gh-dark-mode-only)
 ![A session with the running app beside its chat: the page of a shop's refunds, its address and screen size above it, and a foot that says "Claude clicks Refund 228.97"](images/running-app-latte.png#gh-light-mode-only)

@@ -858,6 +858,10 @@ const BOARDS: Board[] = [
       await box.fill("Which files round money today?");
       await box.press("Alt+Enter");
       await p.getByText("Claude is answering").waitFor();
+      // The card is there before the question is sent.
+      await p.waitForFunction(() =>
+        (window as unknown as { heard: [string, { type: string }][] }).heard.some(([, { type }]) => type === "aside"),
+      );
       await p.evaluate((text) => {
         const { heard, say } = window as unknown as {
           heard: [string, { type: string; id: string }][];

@@ -133,6 +133,7 @@ import { listed, named, opening } from "./needs-you/place.js";
 import { nextIn } from "./needs-you/ways.js";
 import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./parts/Avatar.js";
+import { ReadPictures } from "./parts/Picture.js";
 import { narrowTo, useNarrowedPlace } from "./places/narrowed.js";
 import { type Choice, placesAmong } from "./places/places.js";
 import type { Asked } from "./pulls/asked.js";
@@ -3686,7 +3687,9 @@ async function draw(at: HTMLElement): Promise<void> {
       <ErrorBoundary view="MoonVane" line="Your sessions still run.">
         <ReadImage value={bridge().pulls.image}>
           <SurfaceHostContext value={surfaceHost}>
-            <App views={views} />
+            <ReadPictures value={bridge().items.picture}>
+              <App views={views} />
+            </ReadPictures>
           </SurfaceHostContext>
         </ReadImage>
       </ErrorBoundary>

@@ -52,12 +52,13 @@ export type QuestionCard = {
 export type FolderSettings = {
   /**
    * Project files that would load, relative to the folder: settings, `.mcp.json`, CLAUDE.md, rules, skills, agents,
-   * commands. Those of a folder above start with `../`.
+   * commands, and each skill, agent or command whose frontmatter runs or allows something. Those of a folder above start
+   * with `../`.
    */
   files: string[];
   hooks: { event: string; matcher: string | null; command: string }[];
   mcpServers: { name: string; run: string }[];
-  /** Settings files that are there but could not be read, with why. */
+  /** Settings files, and frontmatter of skills and agents, that are there but could not be read, with why. */
   unreadable: string[];
 };
 /** A tool of an MCP server. `does` is what the server says of it, which nothing checks; absent when it says neither. */
@@ -185,7 +186,11 @@ export type HostMsg =
   | { type: "idle" }
   /** The shells, subagents and workflows that run beside the turns, whenever they change: one can outlive its turn. */
   | { type: "background"; tasks: RunningTask[] }
-  | { type: "trust"; cwd: string; fingerprint: string; remember?: boolean }
+  /**
+   * You trusted a folder's settings. With `remember` `cwd` is what that holds for, which can be more than the folder:
+   * `own` then has the folder's own fingerprint, which the session keeps.
+   */
+  | { type: "trust"; cwd: string; fingerprint: string; remember?: boolean; own?: { cwd: string; fingerprint: string } }
   /** The user pressed Always for these kinds of call: main keeps them for the repository. */
   | AlwaysMsg
   /** Spend since the last report, in dollars at API prices, which main adds to the day's total, and the tokens it bought. */
@@ -762,12 +767,20 @@ function appCallOf({ ask, call }: Record<string, unknown>): HostMsg | null {
 function trustOf(m: Record<string, unknown>): HostMsg | null {
   if (typeof m.cwd !== "string" || typeof m.fingerprint !== "string") return null;
   if (m.remember !== undefined && typeof m.remember !== "boolean") return null;
+  const own = m.own === undefined ? undefined : ownTrustOf(m.own);
+  if (own === null) return null;
   return {
     type: "trust",
     cwd: m.cwd,
     fingerprint: m.fingerprint,
     ...(m.remember !== undefined ? { remember: m.remember } : {}),
+    ...(own !== undefined ? { own } : {}),
   };
+}
+
+function ownTrustOf(v: unknown): { cwd: string; fingerprint: string } | null {
+  const { cwd, fingerprint } = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
+  return typeof cwd === "string" && typeof fingerprint === "string" ? { cwd, fingerprint } : null;
 }
 
 const CONFIDENCES: readonly unknown[] = ["high", "medium", "low", null];

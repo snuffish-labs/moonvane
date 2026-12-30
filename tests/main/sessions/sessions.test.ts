@@ -1916,8 +1916,16 @@ describe("starting from a handoff", () => {
       expect(await trustedAfter([CARD, TRUSTED, CARD])).toEqual([undefined, undefined]);
     });
 
-    it("isn't there for a folder you remembered, which has its own, or for another folder", async () => {
-      expect(await trustedAfter([{ ...TRUSTED, remember: true }])).toEqual([undefined, undefined]);
+    it("goes along with Remember too, until you forget that, as another worktree's can replace what is kept there", async () => {
+      const own = { cwd: "/work/a", fingerprint: "f1" };
+      const remembered = { ...TRUSTED, cwd: worktreesOf("/work/web"), fingerprint: "of-web", remember: true, own };
+      const tree = { checkout: "/work/web", folder: "/work/web" };
+      expect(await trustedAfter([CARD, remembered], undefined, tree)).toEqual(["f1", "f1"]);
+      const forget = (s: Sessions) => s.forgetTrust(worktreesOf("/work/web"));
+      expect(await trustedAfter([CARD, remembered], forget, tree)).toEqual([undefined, undefined]);
+    });
+
+    it("isn't there for another folder", async () => {
       expect(await trustedAfter([{ ...TRUSTED, cwd: "/work/b" }])).toEqual([undefined, undefined]);
     });
 
@@ -2048,8 +2056,18 @@ describe("starting from a handoff", () => {
     cut.last().emit("message", { type: "background", tasks: [TESTS] });
     cut.last().emit("message", { type: "idle" });
     expect(cut.sessions.scheduleGoes("weekdays")).toBe(true);
+    // Quit while only a subagent waited on a card.
+    const beside = setup();
+    beside.sessions.bringBack(cut.sessions.open(), "quit");
+    beside.last().ready();
+    expect(beside.sessions.scheduleGoes("weekdays")).toBe(true);
+
     cut.last().emit("message", { type: "background", tasks: [{ ...TESTS, server: true }] });
     expect(cut.sessions.scheduleGoes("weekdays")).toBe(false);
+    const server = setup();
+    server.sessions.bringBack(cut.sessions.open(), "quit");
+    server.last().ready();
+    expect(server.sessions.scheduleGoes("weekdays")).toBe(false);
   });
 
   it("holds a schedule for a run that couldn't start, which does start at the next launch", async () => {

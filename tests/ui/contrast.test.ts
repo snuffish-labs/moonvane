@@ -44,6 +44,11 @@ const roles = [
 ];
 const code = roles.map((k) => `code-${k}`);
 
+const tinted = [
+  ...["pick-surface", ...accents.map((a) => a.replace("accent", "pick-surface"))],
+  ...["surface-high", "waiting-surface", "done-surface", "error-surface"],
+];
+
 const pairs: (readonly [fg: string, bg: string, min: number])[] = [
   ...["fg", "fg-2", "fg-3", "accent", ...states].flatMap((fg) => page.map((bg) => [fg, bg, TEXT] as const)),
   ["fg", "surface-high", TEXT],
@@ -82,6 +87,8 @@ const pairs: (readonly [fg: string, bg: string, min: number])[] = [
   ...["line-control", "focus", "series-1", "series-2", "series-3"].flatMap((fg) =>
     page.map((bg) => [fg, bg, UI] as const),
   ),
+  // A scrollbar's thumb on a tinted ground, where --line-control is too faint, and one that has the pointer.
+  ...tinted.map((bg) => ["fg-3", bg, UI] as const),
   ...code.flatMap((fg) =>
     ["surface", "surface-raised", "added-surface", "removed-surface"].map((bg) => [fg, bg, TEXT] as const),
   ),

@@ -73,7 +73,10 @@ export class TurnFiles {
     const from = await this.pointOf(of);
     if (!from) throw new Error("MoonVane doesn't have the files from that message any more.");
     await putBack(cwd, await overMain(cwd, from), seen.tree, paths);
-    this.turns.at(-1)?.work.push({ from: Promise.resolve(seen), to: after() });
+    const to = after();
+    this.turns.at(-1)?.work.push({ from: Promise.resolve(seen), to });
+    // What you change before it is read would be in it, and count as Claude's.
+    await to;
   }
 
   private async pointOf(of: string): Promise<Point | null> {

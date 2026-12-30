@@ -437,6 +437,10 @@ describe("protocol edge parsers", () => {
       remember: false,
     });
     expect(hostMsgOf({ type: "trust", cwd: "/repo", fingerprint: "fp1", remember: "yes" })).toBeNull();
+    const remembered = { type: "trust", cwd: "/repo", fingerprint: "fp1", remember: true };
+    const own = { cwd: "/tree", fingerprint: "fp2" };
+    expect(hostMsgOf({ ...remembered, own })).toEqual({ ...remembered, own });
+    expect(hostMsgOf({ ...remembered, own: { cwd: "/tree" } })).toBeNull();
 
     expect(trustedMsgOf({ type: "trusted", folders: { "/a": "fp1" } })).toEqual({
       type: "trusted",

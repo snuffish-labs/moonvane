@@ -20,6 +20,7 @@
   /* It stands in the body, outside the window that sets these. */
   font: var(--text-base) / var(--leading-base) var(--font-ui);
   overflow: hidden auto;
+  --scroll-thumb: var(--scroll-thumb-tinted);
 }
 .kd-setup-sky {
   position: absolute;

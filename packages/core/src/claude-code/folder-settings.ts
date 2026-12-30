@@ -7,6 +7,8 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { FolderSettings } from "../protocol.js";
 import { KIT_DIR, kitFiles } from "../surfaces/kit.js";
+import { skillFoldersBelow } from "./nested-skills.js";
+import { fieldsOf, skillSettingsIn } from "./skill-settings.js";
 
 /** Files and folders Claude Code loads from a project's own folder when its project settings are trusted. */
 const PROJECT_FILES = [
@@ -29,6 +31,8 @@ const ANCESTOR_FILES = PROJECT_FILES.filter((f) => !SETTINGS_FILES.includes(f) &
 
 const isSettingsFile = (file: string): boolean => SETTINGS_FILES.some((f) => file === f || file.endsWith(`/${f}`));
 const isMcpFile = (file: string): boolean => basename(file) === ".mcp.json";
+/** A folder of skills, agents or commands. */
+const isSkillDir = (file: string): boolean => REPO_FILES.some((f) => file === f || file.endsWith(`/${f}`));
 
 /** The folders above `dir`, nearest first. */
 function foldersAbove(dir: string): string[] {
@@ -58,9 +62,11 @@ function mainCheckout(root: string): string {
  * The project files that load for a session in `cwd` (a real path), relative to it, nearest first. Found by running
  * Claude Code 2.1.353 on folders with each file: besides `cwd`'s own it takes instructions, rules and MCP servers from
  * every folder above, skills, agents and commands up to the repository's folder, and local settings, with their hooks,
- * from the repository's main checkout. A worktree without skills, agents or commands takes the main checkout's.
+ * from the repository's main checkout. A worktree without skills, agents or commands takes the main checkout's. Skills
+ * in subfolders come last, and only those that run or allow something, so a folder without any keeps the answer it had.
+ * `failed` says why they couldn't be looked for.
  */
-function projectFiles(cwd: string): string[] {
+function projectFiles(cwd: string): { files: string[]; failed: string | null } {
   const own = PROJECT_FILES.map((f) => join(cwd, f));
   const found: string[] = [];
   const above = foldersAbove(cwd);
@@ -80,7 +86,14 @@ function projectFiles(cwd: string): string[] {
   }
   const present = (paths: string[]): string[] =>
     [...new Set(paths)].filter((p) => existsSync(p)).map((p) => relative(cwd, p).split(sep).join("/"));
-  return [...present(own), ...kitDirOf(cwd), ...present(found.filter((p) => !own.includes(p)))];
+  const files = [...present(own), ...kitDirOf(cwd), ...present(found.filter((p) => !own.includes(p)))];
+  if (root === undefined) return { files, failed: null };
+  try {
+    const below = skillFoldersBelow(cwd).filter((dir) => skillSettingsIn(join(cwd, dir)).length > 0);
+    return { files: [...files, ...below], failed: null };
+  } catch (err) {
+    return { files, failed: `Skills in subfolders: ${err instanceof Error ? err.message : String(err)}` };
+  }
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -126,37 +139,62 @@ function mcpServersOf(mcp: unknown): FolderSettings["mcpServers"] {
   });
 }
 
+/** An agent's own servers: each the name of one that is configured elsewhere, or a server under its name. */
+function agentServersOf(fields: unknown): FolderSettings["mcpServers"] {
+  const servers = isObj(fields) ? fields.mcpServers : undefined;
+  return (Array.isArray(servers) ? servers : [servers]).flatMap((mcpServers) => mcpServersOf({ mcpServers }));
+}
+
 /** What trusting `folder` would load. Empty `files`: the folder has no project settings, so there is nothing to ask. */
 export function folderSettings(folder: string): FolderSettings {
   // A past session's folder may be gone; its start says so.
   if (!existsSync(folder)) return { files: [], hooks: [], mcpServers: [], unreadable: [] };
   // Claude Code climbs from the folder itself, not from a link to it.
   const cwd = realpathSync(folder);
-  const files = projectFiles(cwd);
+  const { files: loads, failed } = projectFiles(cwd);
+  const skills = loads
+    .filter(isSkillDir)
+    .flatMap((dir) => skillSettingsIn(join(cwd, dir)).map((s) => ({ ...s, dir, file: `${dir}/${s.file}` })));
+  // One that runs or allows something is named, or nothing on the card would say why it asks.
+  const files = loads.flatMap((file) => [file, ...skills.filter(({ dir }) => dir === file).map((s) => s.file)]);
   const kitError = kitFiles(cwd).error;
-  const unreadable = kitError ? [kitError] : [];
+  const unreadable = [kitError, failed].filter((error) => error !== null);
   const read = (file: string): unknown => {
     const r = readJson(cwd, file);
     if ("error" in r) unreadable.push(r.error);
     return "value" in r ? r.value : undefined;
   };
-  const hooks = files.filter(isSettingsFile).flatMap((f) => hooksOf(read(f)));
+  const fields = skills.map((skill) => {
+    try {
+      return fieldsOf(skill);
+    } catch (err) {
+      unreadable.push(`${skill.file}: ${err instanceof Error ? err.message : String(err)}`);
+      return undefined;
+    }
+  });
+  const hooks = [...loads.filter(isSettingsFile).map(read), ...fields].flatMap(hooksOf);
   // Of two servers with one name, the nearest folder's is the one that starts.
-  const mcpServers = files
+  const mcpServers = loads
     .filter(isMcpFile)
     .flatMap((f) => mcpServersOf(read(f)))
     .filter((server, i, all) => all.findIndex((s) => s.name === server.name) === i);
-  return { files, hooks, mcpServers, unreadable };
+  // An agent's own server starts beside one of the same name.
+  return { files, hooks, mcpServers: [...mcpServers, ...fields.flatMap(agentServersOf)], unreadable };
 }
 
 /**
  * What a remembered "trust this folder" holds to (plan M2, S3): which project files exist and the exact bytes of the
- * ones that run or allow things (settings with hooks and permissions, MCP servers). Any change there asks again;
- * editing CLAUDE.md or a surface template does not.
+ * ones that run or allow things (settings with hooks and permissions, MCP servers), and what the frontmatter of a skill,
+ * an agent or a command runs or allows. Any change there asks again; editing CLAUDE.md, a skill's words or a surface
+ * template does not.
  */
 export function trustFingerprint(folder: string): string {
   const cwd = realpathSync(folder);
-  return fingerprintOf(projectFiles(cwd).map((name) => ({ name, path: join(cwd, name) })));
+  const { files, failed } = projectFiles(cwd);
+  return fingerprintOf(
+    files.map((name) => ({ name, path: join(cwd, name) })),
+    failed,
+  );
 }
 
 /** The order `projectFiles` gives a folder's own files in, which a fingerprint holds to. */
@@ -178,19 +216,27 @@ export function worktreeFingerprint(folder: string, repository: string): string 
   // A local settings file that was copied into the worktree is there twice, and counts once while the two are the same.
   const copied = (a: { name: string; path: string }, b: { name: string; path: string }) =>
     a.name === b.name && Buffer.from(bytesOf(a.path)).equals(Buffer.from(bytesOf(b.path)));
-  const files = projectFiles(cwd)
+  const { files: loads, failed } = projectFiles(cwd);
+  const files = loads
     .map((file) => join(cwd, file))
     .map((path) => ({ name: inside(cwd, path) ?? inside(realpathSync(repository), path) ?? path, path }))
     .filter((file, i, all) => !isSettingsFile(file.name) || all.findIndex((other) => copied(other, file)) === i);
-  return fingerprintOf(files.sort((a, b) => place(a.name) - place(b.name)));
+  return fingerprintOf(
+    files.sort((a, b) => place(a.name) - place(b.name)),
+    failed,
+  );
 }
 
-function fingerprintOf(files: { name: string; path: string }[]): string {
+/** With `failed`, why some files couldn't be looked for, it is another one than without: what they hold isn't known. */
+function fingerprintOf(files: { name: string; path: string }[], failed: string | null): string {
   const hash = createHash("sha256");
   for (const { name, path } of files) {
     hash.update(`${name}\0`);
     if (isSettingsFile(name) || isMcpFile(name)) hash.update(bytesOf(path)).update("\0");
+    // Only those that run or allow something, so a folder without any keeps the answer it had.
+    if (isSkillDir(name)) for (const { file, text } of skillSettingsIn(path)) hash.update(`${name}/${file}\0${text}\0`);
   }
+  if (failed !== null) hash.update(failed);
   return hash.digest("hex");
 }
 

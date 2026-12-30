@@ -22,6 +22,7 @@
   padding: var(--space-2) var(--space-2) var(--space-2) 0;
 }
 .kd-noting-card {
+  --scroll-thumb: var(--scroll-thumb-tinted);
   position: relative;
   display: flex;
   box-sizing: border-box;
