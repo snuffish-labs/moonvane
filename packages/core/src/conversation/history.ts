@@ -10,6 +10,7 @@ import { isObject } from "../json-file.js";
 import {
   COMPACT_FLAG,
   type CompactInfo,
+  isToKnow,
   NOTES_LEAD,
   NOTICE_FLAG,
   type PreviewLine,
@@ -830,7 +831,7 @@ export async function historyPreview(id: string, read: MessagesFn = wholeConvers
   const lines = signed(toUIMessages(await read(id), Number.POSITIVE_INFINITY))
     .flatMap((m) => previewLine(m) ?? [])
     // What Claude was given to know isn't what the session was asked.
-    .filter((line) => line.by?.label !== "notes");
+    .filter((line) => !isToKnow(line.by));
   // A session whose first stored message is Claude's (one a slash command began) has no message it started with.
   const started = lines[0]?.role === "user" ? lines[0] : null;
   return { first: started?.text ?? null, recent: lines.slice(started ? 1 : 0).slice(-PREVIEW_RECENT) };

@@ -1,7 +1,7 @@
 // What a turn folded to one row says (DESIGN.md "Chat log"), and which words the chat uses for how it went. Pure.
 
 import { closingQuestion, reportedQuestion } from "@moonvane/core/chat-question";
-import { BASH_FLAG, type BashResult, type StartedAgain } from "@moonvane/core/protocol";
+import { BASH_FLAG, type BashResult, isToKnow, type StartedAgain } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { taskIn } from "../../shared/home-task.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -65,8 +65,7 @@ function outcomeTitle(turn: Turn & { user: UIMessage }, reply: string): string {
   const end = turn.info?.end;
   if (end === "error") return turn.info?.error === undefined ? "Ended with an error" : endedTitle(turn);
   if (end === "stopped") return stoppedBeforeAnswer(turn) ? "Stopped before an answer" : stoppedWords(turn.info ?? {});
-  // The coordinator's notes, which Claude gets before its brief.
-  if (!turn.info && saidBy(turn.user)?.label === "notes") return "For Claude to know, not to answer";
+  if (!turn.info && isToKnow(saidBy(turn.user))) return "For Claude to know, not to answer";
   return cut(openingText(reply)) || (end === "done" ? "Done" : "No answer");
 }
 
