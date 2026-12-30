@@ -169,6 +169,7 @@ jobs:
               "@moonvane/core/patterns",
               "@moonvane/core/plan",
               "@moonvane/core/plan-draft",
+              "@moonvane/core/process",
               "@moonvane/core/protocol",
               "@moonvane/core/read-only",
               "@moonvane/core/skills",
