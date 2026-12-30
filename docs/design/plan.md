@@ -2481,6 +2481,18 @@ every approval card that counts in future sessions too. The tracking issue is
 
 - ✓ **AL3.** The card says how long it holds, and Settings › Permissions lists and removes each one.
 
+## WR · Always for a whole group of commands
+
+Always often covers one command word for word, so the next one like it asks again, and Settings can only remove what was
+allowed. The tracking issue is [#2622](https://github.com/snuffish-labs/moonvane/issues/2622).
+
+- ✓ **WR1.** Commands of `gh` and `az` that only read don't ask, and naming the repository or folder a command runs in
+  anyway doesn't make it another kind.
+
+- **WR2.** How wide Always goes, on the card, for any command. Waits for a pick from three directions.
+
+- **WR3.** Add and edit what is allowed, in Settings › Permissions. The same pick.
+
 ## GS · The guided start
 
 A new computer has no Claude token, no GitHub and no Azure DevOps, and nothing said what to do about it. Snuffish asked on
@@ -2619,6 +2631,37 @@ search that filters both. The tracking issue is [#2476](https://github.com/snuff
 
 - ✓ **SF4.** The guide, its pictures and the Tour, and how fast it is now ([#2475](https://github.com/snuffish-labs/moonvane/issues/2475)).
 
+## FM · Faster, fewer presses, cheaper and more right
+
+Snuffish asked on 2026-12-30 to improve the app "by time, less actions, cost and quality score". The four are measured
+side by side and never blended into one number, and a step is worth building only when a measurement says so. Each
+step's issue has its number before, its target and the command that checks it. The tracking issue is
+[#2557](https://github.com/snuffish-labs/moonvane/issues/2557).
+
+- **FM0.** Time the things you do most, and count their presses ([#2564](https://github.com/snuffish-labs/moonvane/issues/2564)).
+
+- **FM1.** An answer from Needs you goes at your next press ([#2565](https://github.com/snuffish-labs/moonvane/issues/2565)).
+
+- **FM2.** A long conversation stays fast ([#2566](https://github.com/snuffish-labs/moonvane/issues/2566)).
+
+- **FM3.** A view's first open doesn't wait 300 ms ([#2567](https://github.com/snuffish-labs/moonvane/issues/2567)).
+
+- **FM4.** Allow a command in the session you look at with a key ([#2568](https://github.com/snuffish-labs/moonvane/issues/2568)).
+
+- **FM5.** The session you just started has the focus in its message box ([#2569](https://github.com/snuffish-labs/moonvane/issues/2569)).
+
+- **FM6.** Write while Claude Code starts ([#2582](https://github.com/snuffish-labs/moonvane/issues/2582)).
+
+- **FM7.** The same work takes no more turns through MoonVane ([#2583](https://github.com/snuffish-labs/moonvane/issues/2583)).
+
+- ✓ **FM8.** A run with the real Claude Code that can be repeated ([#2584](https://github.com/snuffish-labs/moonvane/issues/2584)).
+
+- **FM9.** Count what MoonVane's own asks cost ([#2585](https://github.com/snuffish-labs/moonvane/issues/2585)).
+
+- **FM10.** No second Claude Code at launch ([#2586](https://github.com/snuffish-labs/moonvane/issues/2586)).
+
+- **FM11.** The two surface cases that fail the eval ([#2587](https://github.com/snuffish-labs/moonvane/issues/2587)).
+
 ## RV · Your team's own review skills and rules
 
 A team's own review skills and rules know its code better than a recipe of MoonVane's could, and what they find should
@@ -2716,6 +2759,9 @@ Snuffish on 2026-12-16. Each item is one PR.
 ## Ideas
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.
+
+- **A shorter prompt for surfaces**, after FM8 and FM11: MoonVane adds 6 to 11 % to a request, read from the cache
+  after a session's first, and the surfaces eval is at its floor, so not yet.
 
 - **End what a session left running**, after PM: a process that uses much, from the view that shows it.
 

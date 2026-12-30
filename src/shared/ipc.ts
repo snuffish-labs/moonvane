@@ -163,6 +163,8 @@ export type NeedsYouBridge = {
   hold(sessionId: string, msg: AnswerMsg | SurfaceReplyMsg): Promise<number | null>;
   /** Takes an answer back out of the outbox; false when it has left already. */
   undo(cardId: string): Promise<boolean>;
+  /** Sends a held answer now instead of when the Undo window ends; nothing when it isn't held any more. */
+  send(sessionId: string, cardId: string): Promise<void>;
   /**
    * Calls `fn` once main has brought the window forward from another app: on ⌥⌘J (`null`), or to open one card or
    * review session by its id (from the menu bar, or a notification that can't answer). Returns its unsubscribe.

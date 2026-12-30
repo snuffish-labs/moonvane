@@ -152,8 +152,9 @@ sending to the page, which listens with `on`.
 | `needs-you:get` | ask | `needsYou.onQueue(fn)` | All that Needs you lists, in its order (the sessions' cards, then mentions, failed builds, questions from the chats, pushes, your pull requests with new comments and what coordinators decided), the answers in the outbox (what each says and when it leaves) and Settings' order, once. The answer panel asks this and nothing else about what waits. |
 | `needs-you:queue` | push | `needsYou.onQueue(fn)` | The same again after each change. |
 | `needs-you:answer` | ask | `needsYou.answer(sessionId, msg)` | Answers a card now; false when it is gone. |
-| `needs-you:hold` | ask | `needsYou.hold(sessionId, msg)` | Puts an answer in the outbox for the Undo window. |
+| `needs-you:hold` | ask | `needsYou.hold(sessionId, msg)` | Puts an answer in the outbox, until your next press or the end of the Undo window. |
 | `needs-you:undo` | ask | `needsYou.undo(cardId)` | Takes an answer back out of the outbox. |
+| `needs-you:send` | ask | `needsYou.send(sessionId, cardId)` | Sends a held answer now, at your next press; nothing when it has left or was taken back. |
 | `needs-you:open` | ask | `needsYou.open(id)` | From the menu-bar panel: the window forward on Needs you, or on the entry `id` in it. |
 | `needs-you:jump` | push | `needsYou.onJump(fn)` | Main brought the window forward (⌥⌘J, the menu bar, a notification), for an entry of Needs you, or a session that finished, when it names one. |
 | `needs-you:chime` | push | `needsYou.onChime(fn)` | A card started waiting and Settings' Sound asks for a chime. |

@@ -16,9 +16,11 @@ pointer and keys didn't, without an extension in GNOME.
 - **MoonVane asks the accessibility service itself,** over D-Bus, with a small client of our own that only calls methods. No
   add-on, and no new dependency.
 - **An app goes by its .desktop entry.** One in your home folder goes by the program it runs instead: anything that runs as
-  you, Claude too, can write a file there that calls itself Calculator.
+  you, Claude too, can write a file there that calls itself Calculator. A Flatpak in your home folder keeps its own id only when
+  the system's flatpak runs it.
 - **What Claude is told of is the app you allowed, by its process:** one MoonVane started, one that runs the entry's program, or,
-  for an entry of the system's, one the desktop started as that app. When none of them fits, nothing is read.
+  for an entry of the system's, one the desktop started as that app. When none of them fits, nothing is read. One that runs a
+  program Claude may never use is never the app, whatever started it.
 - **A field of one line in a GTK 4 app isn't told.** GTK 4 gives a password as plain text, and marks its field as any other.
   Claude hears that such a field holds something.
 - **No setting of the desktop changes.** An app that MoonVane starts is told, for itself alone, to say what its window holds.

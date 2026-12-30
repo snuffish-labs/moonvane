@@ -190,12 +190,12 @@ export async function diffTrees(repo: string, a: string, b: string): Promise<Fil
   );
 }
 
-/** What changed from `base` (a commit, or a tree from `snapshot`) to the folder as it is now. */
-export async function diffSince(cwd: string, base: string): Promise<FileDiff[]> {
+/** What changed from `base` (a commit, or a tree from `snapshot`) to the folder as it is now, or as `now` has it. */
+export async function diffSince(cwd: string, base: string, now?: string): Promise<FileDiff[]> {
   if (base.startsWith("-")) throw new Error(`Not a git revision: ${base}`);
-  const now = await snapshot(cwd);
+  const to = now ?? (await snapshot(cwd));
   return parseDiff(
-    await git(cwd, ["diff", "--no-color", "--no-ext-diff", "--full-index", "--find-renames", base, now, "--"]),
+    await git(cwd, ["diff", "--no-color", "--no-ext-diff", "--full-index", "--find-renames", base, to, "--"]),
   );
 }
 
@@ -287,22 +287,24 @@ export async function pointNow(cwd: string): Promise<Point> {
 }
 
 /**
- * What the work in the folder changed since `point`: what changed in it, without what came in from the branch it
- * lands on, such as by a pull. The point is moved over the main line's new commits first, except those that hold
- * work committed in this folder since, so a pull request merged and pulled back still shows
+ * What the work in the folder changed since `point`, up to now or to the point `now`: what changed in it, without what
+ * came in from the branch it lands on, such as by a pull. The point is moved over the main line's new commits first,
+ * except those that hold work committed in this folder since, so a pull request merged and pulled back still shows
  * ([decision 0076](../../../../docs/decisions/0076-review-leaves-out-main.md)).
  */
-export async function workSince(cwd: string, point: Point): Promise<FileDiff[]> {
-  return diffSince(cwd, await overMain(cwd, point));
+export async function workSince(cwd: string, point: Point, now?: Point): Promise<FileDiff[]> {
+  return diffSince(cwd, await overMain(cwd, point, now), now?.tree);
 }
 
 // Each point's last move, since the row's count and every look at Review ask again while nothing came in.
 const moved = new WeakMap<Point, { head: string; main: string; tree: string }>();
 
-/** The folder as it was at `point`, moved over what came in from the main line since. */
-export async function overMain(cwd: string, point: Point): Promise<string> {
-  const [head, ref] = [await headOf(cwd), await mainLine(cwd)];
-  if (!point.head || !head || !ref || head === point.head) return point.tree;
+/** The folder as it was at `point`, moved over what came in from the main line since, or until `now`. */
+export async function overMain(cwd: string, point: Point, now?: Point): Promise<string> {
+  const head = now ? now.head : await headOf(cwd);
+  if (!point.head || !head || head === point.head) return point.tree;
+  const ref = await mainLine(cwd);
+  if (!ref) return point.tree;
   const main = (await git(cwd, ["rev-parse", `${ref}^{commit}`])).trim();
   const last = moved.get(point);
   if (last?.head === head && last.main === main) return last.tree;
@@ -749,13 +751,13 @@ function lineOf(value: unknown): DiffLine {
 }
 
 /**
- * Where the current branch left the repository's main line: the merge base of `HEAD` with the branch `origin/HEAD`
+ * Where the current branch left the repository's main line: the merge base of `head` with the branch `origin/HEAD`
  * names, else a local `main` or `master`. For the Branch vs main scope.
  */
-export async function branchBase(cwd: string): Promise<string> {
+export async function branchBase(cwd: string, head = "HEAD"): Promise<string> {
   const main = await firstRef(cwd, ["origin/HEAD", "main", "master"]);
   if (!main) throw new Error(`No main branch in ${cwd}: neither origin/HEAD, main nor master exists`);
-  return (await git(cwd, ["merge-base", "HEAD", main])).trim();
+  return (await git(cwd, ["merge-base", head, main])).trim();
 }
 
 async function firstRef(cwd: string, refs: string[]): Promise<string | undefined> {

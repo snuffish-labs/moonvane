@@ -83,25 +83,32 @@ describe("a long conversation", () => {
     await page.close();
   });
 
-  it("keeps what you read at its place when a text above it comes near at another height", async () => {
-    const page = await openLong();
-    await page.addStyleTag({ content: ".kd-reply .kd-code-block { margin-top: 40px; }" });
-    const moved = await log(page).evaluate(async (el) => {
-      const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const off: number[] = [];
-      for (let i = 0; i < 12; i++) {
-        const { top } = el.getBoundingClientRect();
-        const at = [...el.querySelectorAll(".kd-reply")].find((r) => r.getBoundingClientRect().bottom > top + 1);
-        const down = at?.getBoundingClientRect().top ?? 0;
-        el.scrollBy(0, -300);
-        await frames();
-        off.push(Math.round((at?.getBoundingClientRect().top ?? 0) - down - 300));
-      }
-      return off;
-    });
-    expect(moved).toEqual(moved.map(() => 0));
-    await page.close();
-  });
+  it.each([
+    { by: "a little", times: 12, share: 0.3 },
+    { by: "a whole screen", times: 6, share: 1 },
+  ])(
+    "keeps what you read at its place when a text above it comes near at another height, $by at a time",
+    async (go) => {
+      const page = await openLong();
+      await page.addStyleTag({ content: ".kd-reply .kd-code-block { margin-top: 40px; }" });
+      const moved = await log(page).evaluate(async (el, { times, share }) => {
+        const step = Math.round(el.clientHeight * share);
+        const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const off: number[] = [];
+        for (let i = 0; i < times; i++) {
+          const { top } = el.getBoundingClientRect();
+          const at = [...el.querySelectorAll(".kd-reply")].find((r) => r.getBoundingClientRect().bottom > top + 1);
+          const down = at?.getBoundingClientRect().top ?? 0;
+          el.scrollBy(0, -step);
+          await frames();
+          off.push(Math.round((at?.getBoundingClientRect().top ?? 0) - down - step));
+        }
+        return off;
+      }, go);
+      expect(moved).toEqual(moved.map(() => 0));
+      await page.close();
+    },
+  );
 
   it("grows with what Claude writes while you read further up", async () => {
     const page = await openLong();

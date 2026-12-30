@@ -821,6 +821,7 @@ describe("serveNeedsYou IPC handlers", () => {
       answer: vi.fn(() => true),
       hold: vi.fn(() => true),
       undo: vi.fn(() => true),
+      sendNow: vi.fn(),
     };
     const hidePanel = vi.fn();
     const jumpTo = vi.fn();
@@ -896,6 +897,12 @@ describe("serveNeedsYou IPC handlers", () => {
     expect(h.invoke("needs-you:undo", makeEvent("page"), "c1")).toBe(true);
     expect(() => h.invoke("needs-you:undo", makeEvent("panel"), "c1")).toThrow(/refused an undo/);
     expect(() => h.invoke("needs-you:undo", makeEvent("page"), 123)).toThrow(/undo it can't read/);
+
+    // needs-you:send — page only
+    h.invoke("needs-you:send", makeEvent("page"), "1", "c1");
+    expect(h.needsYou.sendNow).toHaveBeenCalledExactlyOnceWith("1", "c1");
+    expect(() => h.invoke("needs-you:send", makeEvent("panel"), "1", "c1")).toThrow(/refused a held answer to send/);
+    expect(() => h.invoke("needs-you:send", makeEvent("page"), "1", null)).toThrow(/to send that it can't read/);
   });
 });
 

@@ -696,6 +696,13 @@ export function installBridge(data: BridgeData): void {
         pushQueue(waiting.toSpliced(held.at, 0, held.item));
         return true;
       },
+      send: async (sessionId, cardId) => {
+        const held = sending.find((s) => s.item.sessionId === sessionId && s.item.card.id === cardId);
+        if (!held) return;
+        clearTimeout(held.leaves);
+        sending = sending.filter((s) => s !== held);
+        pushQueue(waiting);
+      },
       onJump: (fn) => {
         (window as unknown as { jump: typeof fn }).jump = fn;
         return off;
