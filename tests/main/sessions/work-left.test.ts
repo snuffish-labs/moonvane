@@ -1,11 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { keptBy } from "../../../src/main/coordinator/keeps.js";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
-import { branchIn, rebasedIn, WORK_LEFT_MS, WorkLeft, workLeftIn } from "../../../src/main/sessions/work-left.js";
+import {
+  branchIn,
+  folderReads,
+  rebasedIn,
+  WORK_LEFT_MS,
+  WorkLeft,
+  workLeftIn,
+} from "../../../src/main/sessions/work-left.js";
 
 let root: string;
 beforeEach(() => {
@@ -31,6 +38,81 @@ function repo(): string {
   git(cwd, "init", "-q", "-b", "main");
   return cwd;
 }
+
+/** Runs `read` with a git on the PATH that notes each start: how many there were, and what came of it. */
+async function startsOf<T>(read: () => Promise<T>): Promise<{ starts: number; found: T }> {
+  const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  const bin = mkdtempSync(join(root, "bin-"));
+  writeFileSync(join(bin, "git"), `#!/bin/sh\necho >> "${bin}/starts"\nexec "${real}" "$@"\n`, { mode: 0o755 });
+  vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+  try {
+    const found = await read();
+    return { starts: existsSync(join(bin, "starts")) ? readFileSync(join(bin, "starts"), "utf8").length : 0, found };
+  } finally {
+    vi.unstubAllEnvs();
+  }
+}
+
+describe("folderReads", () => {
+  /** A branch with a commit nobody pushed, as a session leaves it. */
+  function lane(): string {
+    const cwd = repo();
+    commit(cwd, "a");
+    git(root, "init", "-q", "--bare", "remote.git");
+    git(cwd, "remote", "add", "origin", join(root, "remote.git"));
+    git(cwd, "push", "-q", "origin", "main");
+    git(cwd, "checkout", "-q", "-b", "lane");
+    commit(cwd, "b");
+    return cwd;
+  }
+
+  it("asks git little of a folder where nothing moved, and still counts what is changed in it", async () => {
+    const cwd = lane();
+    const { read, readBranch } = folderReads();
+    const both = async () => [await readBranch(cwd), await read(cwd)];
+    const first = await startsOf(both);
+    expect(first.found).toEqual([
+      { name: "lane", pushed: false },
+      { files: 0, commits: 1 },
+    ]);
+    const again = await startsOf(both);
+    expect(again.found).toEqual(first.found);
+    // Where the branches are, twice, and the folder's status.
+    expect(again.starts).toBe(3);
+    expect(first.starts).toBeGreaterThan(10);
+    writeFileSync(join(cwd, "b"), "changed");
+    expect(await read(cwd)).toEqual({ files: 1, commits: 1 });
+  });
+
+  it("answers anew once the branch, its commits or the remotes change", async () => {
+    const cwd = lane();
+    const { read, readBranch } = folderReads();
+    const readAfter = async (...args: string[]) => {
+      git(cwd, ...args);
+      return [await readBranch(cwd), (await read(cwd)).commits];
+    };
+    expect(await readAfter("status")).toEqual([{ name: "lane", pushed: false }, 1]);
+    expect(await readAfter("commit", "-q", "--allow-empty", "-m", "c")).toEqual([{ name: "lane", pushed: false }, 2]);
+    expect(await readAfter("push", "-q", "origin", "lane")).toEqual([{ name: "lane", pushed: true }, 0]);
+    // On no branch, only HEAD says that a commit was made.
+    expect(await readAfter("checkout", "-q", "--detach")).toEqual([null, 0]);
+    writeFileSync(join(cwd, "d"), "d");
+    git(cwd, "add", "d");
+    expect(await readAfter("commit", "-qm", "d")).toEqual([null, 1]);
+    expect(await readAfter("checkout", "-q", "main")).toEqual([{ name: "main", pushed: true, main: true }, 0]);
+    // The same commits, and another branch to land on.
+    expect(await readAfter("remote", "set-head", "origin", "lane")).toEqual([{ name: "main", pushed: true }, 0]);
+  });
+
+  it("counts the commits once the folder gets a remote, which moves no branch", async () => {
+    const cwd = repo();
+    commit(cwd, "a");
+    const { read } = folderReads();
+    expect(await read(cwd)).toEqual({ files: 0, commits: 0 });
+    git(cwd, "remote", "add", "origin", join(root, "remote.git"));
+    expect(await read(cwd)).toEqual({ files: 0, commits: 1 });
+  });
+});
 
 describe("workLeftIn", () => {
   it("counts the files not committed and the commits no remote has, on a branch never pushed too", async () => {

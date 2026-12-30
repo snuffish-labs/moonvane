@@ -790,6 +790,15 @@ window is in front. It never fetches: a commit counts as pushed when a remote-tr
 clones, a pull request's branch or target as it was fetched. A folder with no remote has no commits to push. Read-only sessions are left out,
 and a folder git can't read is logged once and shown as `?`.
 
+What depends on the branches (the branch, whether it is pushed, the commits left) is asked of git again only once a
+branch, `HEAD` or the repository's settings changed since the last read (`folderReads`). So a folder where nothing moved
+costs three git starts, four with files not committed, and not a dozen or more.
+
+**Which git.** Core's `git` (`packages/core/src/review/diff.ts`) starts the `git` first on the `PATH`. On a Mac where
+that is Apple's `/usr/bin/git`, a launcher that looks up the real one at every start, `gitProgram`
+(`packages/core/src/review/git-program.ts`) asks `xcrun --find git` once and starts that one: it takes a third of the
+CPU. It asks again when that git is gone, as after an update of Xcode, and starts `git` when xcrun finds none.
+
 The same poll reads the folder's branch, and `Sessions.noteBranch` keeps it as `workBranch`, unless it is the
 repository's default one. Where only read-only sessions and coordinators are, it reads nothing but the branch, and
 `Sessions.noteWorkBranch` keeps it for the grouped list alone.

@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { copyFile, lstat, mkdir, mkdtemp, readFile, rm, rmdir, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
+import { gitProgram } from "./git-program.js";
 
 export type DiffLine = {
   kind: "context" | "add" | "del";
@@ -57,7 +58,7 @@ export type FileDiff = {
 // Byte limit for one diff; git's output past it is an error, not a silent cut.
 const MAX_OUTPUT = 64 * 1024 * 1024;
 
-export function git(
+export async function git(
   cwd: string,
   args: string[],
   env?: NodeJS.ProcessEnv,
@@ -65,9 +66,10 @@ export function git(
   encoding: "utf8" | "base64" = "utf8",
   signal?: AbortSignal,
 ): Promise<string> {
+  const program = await gitProgram();
   return new Promise((resolve, reject) => {
     const child = execFile(
-      "git",
+      program,
       ["-C", cwd, "-c", "core.quotePath=false", ...args],
       {
         ...{ encoding, maxBuffer: MAX_OUTPUT, env: env ? { ...process.env, ...env } : process.env },
@@ -209,10 +211,11 @@ const FORECAST_ENV = {
 };
 
 /** Runs git where an exit code of 1 is an answer, not a failure: what it printed, and whether it exited with 0. */
-function answer(cwd: string, args: string[], signal?: AbortSignal): Promise<{ out: string; ok: boolean }> {
+async function answer(cwd: string, args: string[], signal?: AbortSignal): Promise<{ out: string; ok: boolean }> {
+  const program = await gitProgram();
   return new Promise((resolve, reject) => {
     const opts = { encoding: "utf8", maxBuffer: MAX_OUTPUT, ...(signal ? { signal } : {}) } as const;
-    execFile("git", ["-C", cwd, "-c", "core.quotePath=false", ...args], opts, (err, out, stderr) => {
+    execFile(program, ["-C", cwd, "-c", "core.quotePath=false", ...args], opts, (err, out, stderr) => {
       if (!err || err.code === 1) resolve({ out, ok: !err });
       else reject(new Error(`git ${args[0]} failed in ${cwd}: ${stderr.trim() || err.message}`));
     });

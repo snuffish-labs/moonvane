@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import type { Unpushed } from "@moonvane/azure-devops/protocol";
 import { git, hasLanded, landingBranch } from "@moonvane/core/diff";
 import { gitStatus } from "@moonvane/core/git-feeds";
-import { checkoutOf, onDisk } from "./repository.js";
+import { checkoutOf, configOf, onDisk, repositoryOf } from "./repository.js";
 import { inGit } from "./session-folder.js";
 import { type Branch, hasWork, type SessionInfo, type Switcher } from "./sessions.js";
 
@@ -34,10 +34,47 @@ async function commitsLeft(cwd: string): Promise<number> {
 }
 
 /** The files not committed and the commits not pushed in `cwd`; none outside git. Rejects when git can't be read. */
-export async function workLeftIn(cwd: string): Promise<Unpushed> {
+export async function workLeftIn(cwd: string, commitsIn = commitsLeft): Promise<Unpushed> {
   if (!inGit(cwd)) return { commits: 0, files: 0 };
-  const [{ changed }, commits] = await Promise.all([gitStatus(cwd), commitsLeft(cwd)]);
+  const [{ changed }, commits] = await Promise.all([gitStatus(cwd), commitsIn(cwd)]);
   return { commits, files: changed };
+}
+
+/** What HEAD names, where each branch is and when git's settings changed: what the branch and its commits left go by. */
+async function refsIn(cwd: string): Promise<string> {
+  const format = "--format=%(HEAD) %(objectname) %(refname) %(symref)";
+  const refs = await git(cwd, ["for-each-ref", format, "refs/heads", "refs/remotes", FETCHED]);
+  // git marks the branch that is checked out; without one, HEAD is a commit itself, or a branch with none yet.
+  const head = refs.startsWith("*") || refs.includes("\n*") ? "" : await headIn(cwd);
+  const config = configOf(repositoryOf(cwd));
+  const changed = existsSync(config) ? statSync(config).mtimeMs : null;
+  return JSON.stringify([refs, head, rebasedIn(cwd), changed]);
+}
+
+async function headIn(cwd: string): Promise<string> {
+  const commit = await git(cwd, ["rev-parse", "--verify", "-q", "HEAD"]).catch(() => "");
+  return commit || (await git(cwd, ["branch", "--show-current"]));
+}
+
+/** `ask`, but git is asked again only once a branch, HEAD or the remotes of the folder have changed since its answer. */
+function untilMoved<T>(ask: (cwd: string) => Promise<T>): (cwd: string) => Promise<T> {
+  const last = new Map<string, { refs: string; answer: T }>();
+  return async (cwd) => {
+    if (!inGit(cwd)) return ask(cwd);
+    // Read first: a branch that moves while git answers then makes the next read ask again.
+    const refs = await refsIn(cwd);
+    const was = last.get(cwd);
+    if (was?.refs === refs) return was.answer;
+    const answer = await ask(cwd);
+    last.set(cwd, { refs, answer });
+    return answer;
+  };
+}
+
+/** `workLeftIn` and `branchIn` for folders read again and again. */
+export function folderReads(): Pick<WorkLeftOptions, "read" | "readBranch"> {
+  const commits = untilMoved(commitsLeft);
+  return { read: (cwd) => workLeftIn(cwd, commits), readBranch: untilMoved(branchIn) };
 }
 
 /** The branch a rebase is under way on in `cwd`; null for none. Read from git's own files, since each folder is asked often. */
