@@ -398,8 +398,8 @@ interface NeedsYouProps {
 /**
  * Needs you (plan steps 4b, N1, N2, NY3): the list of what waits, narrowed by the filter chips, and beside it the open
  * entry over the bar with its buttons. J and K open the next and previous card, Skip the next one, wrapping, and a
- * key focuses the chips; an open question takes 1–9 and ⌘↵. An answer waits in main's outbox, folded with Undo, before
- * it is sent; each step is announced.
+ * key focuses the chips; an open question takes 1–9 and ⌘↵. An answer waits in main's outbox, folded with Undo, until
+ * your next press; each step is announced.
  */
 export function NeedsYou(props: NeedsYouProps) {
   const {
@@ -621,7 +621,7 @@ export function NeedsYou(props: NeedsYouProps) {
             <ContextMenu
               key={item.card.id}
               className="kd-needs-menu"
-              top={{ kind: "none", label: `Sending · ${sessionName(item.sessionId)}` }}
+              top={{ kind: "none", label: `Held · ${sessionName(item.sessionId)}` }}
               groups={[
                 [
                   {
@@ -637,7 +637,7 @@ export function NeedsYou(props: NeedsYouProps) {
                 <StatusRing state="done" size={14} />
                 <span className="kd-needs-sent-words">
                   <AskText asked={summaryOf(item.card)} command={commandOf(item.card)} />
-                  <span className="kd-needs-row-where">Sending · {sessionName(item.sessionId)}</span>
+                  <span className="kd-needs-row-where">Held · {sessionName(item.sessionId)}</span>
                 </span>
                 <Button
                   variant="quiet"

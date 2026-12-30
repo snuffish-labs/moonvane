@@ -1349,8 +1349,10 @@ the words and says which of it Claude goes on after
 ([decision 2258](decisions/2258-a-background-command-counts-as-work.md)).
 
 `NeedsYou` orders the queue as Settings › Needs you & alerts says (least sure first, then oldest; or oldest first).
-An answer from the window waits in an outbox for the undo window (8 s by default) before main checks it
-(`answerMsgOf`) and sends it through `Sessions.send`. While an answer sits in the outbox, `NeedsYou.card` and
+An answer from the window waits in an outbox until your next press or click there, or for the undo window (8 s by
+default) when none comes, before main checks it (`answerMsgOf`) and sends it through `Sessions.send`. The window sees the
+press and asks main to send the answers it put there (`useOutbox`, `needs-you:send`), so one from the phone keeps its
+whole undo window. While an answer sits in the outbox, `NeedsYou.card` and
 `NeedsYou.answer` refuse direct answers to that card so a notification or menu-bar click can't send a second one. A
 card that closes takes its held answer with it. Quitting or archiving sends what is held and resolves `flush` as soon
 as those cards close, or after 3 s. Quitting then waits for the settings writes those answers started: a trust card

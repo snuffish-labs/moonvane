@@ -332,6 +332,11 @@ export class NeedsYou {
     return wait;
   }
 
+  /** Sends a held answer now, before its undo window ends; nothing when it has left or was taken back. */
+  sendNow(sessionId: string, cardId: string): void {
+    this.send(heldKey(sessionId, cardId));
+  }
+
   /** Takes an answer back out of the outbox, in `sessionId` where two can have the card's id; false when it has left. */
   undo(cardId: string, sessionId?: string): boolean {
     for (const [key, h] of this.held) {
