@@ -41,8 +41,10 @@ beforeAll(async () => {
     const { ChildProcess } = process.getBuiltinModule("node:child_process");
     const counts = globalThis as { gitStarts?: number };
     counts.gitStarts = 0;
-    const start = ChildProcess.prototype.spawn;
-    ChildProcess.prototype.spawn = function (options) {
+    // Every way to start a process ends in this method of Node's own, which its types leave out.
+    const everyProcess = ChildProcess.prototype as unknown as { spawn(options: { file: string }): unknown };
+    const start = everyProcess.spawn;
+    everyProcess.spawn = function (options) {
       if (/(^|[\\/])git(\.exe)?$/.test(options.file)) counts.gitStarts = (counts.gitStarts ?? 0) + 1;
       return start.call(this, options);
     };
