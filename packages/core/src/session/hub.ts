@@ -59,6 +59,7 @@ import { Checklist } from "./checklist.js";
 import { CoordinatorCalls } from "./coordinator.js";
 import { AGENT_STOPPED, type HubCore, replyError, type SessionAgent, type SessionClient } from "./hub-core.js";
 import { handleMcp, mcpMsgOf } from "./mcp-controller.js";
+import type { ModelWindows } from "./model-windows.js";
 import { type PendingAsker, settle } from "./pending-work.js";
 import {
   type SessionSettings,
@@ -144,6 +145,8 @@ export type SessionHubOptions = {
   onStage?: (sessionId: string, stage: readonly StageSurface[]) => void;
   /** Keeps the session's checklist whenever it changed. */
   onChecklist?: (sessionId: string, noted: readonly Noted[]) => void;
+  /** The models' context windows from before this process. */
+  windows?: ModelWindows;
   /** Keeps who wrote a message that isn't the user's, by its id, before Claude Code gets it. */
   onSaid?: (messageId: string, by: SaidBy) => void;
   /** Persists closed/answered surface records once `context.sessionId` is known. */
@@ -273,7 +276,7 @@ export class SessionHub {
   constructor(private opts: SessionHubOptions) {
     this.clock = opts.clock ?? realClock;
     this.threadId = opts.threadId ?? randomUUID();
-    this.status = new AgentStatus((m) => this.broadcast(m));
+    this.status = new AgentStatus((m) => this.broadcast(m), this.opts.windows);
     this.tabs = new Tabs<SessionServerMsg>(this.clock, {
       ...(opts.graceMs !== undefined ? { graceMs: opts.graceMs } : {}),
       onChanged: (n) => this.opts.onClientsChanged?.(n),
@@ -729,7 +732,7 @@ export class SessionHub {
     this.clientQueued.clear();
     this.tellQueued();
     this.setBackgroundTasks([]);
-    this.status = new AgentStatus((m) => this.broadcast(m));
+    this.status = new AgentStatus((m) => this.broadcast(m), this.opts.windows);
     this.stopped = false;
     this.setBusy(false);
     this.broadcast(this.hello());

@@ -76,6 +76,7 @@ import { keepChecklist, readChecklist } from "./checklist-store.js";
 import { coordinatorFeature, STARTED_PROMPT, startedTools } from "./coordinator.js";
 import { connectHostPort, isRemembered, rememberedTrustOf } from "./host-port.js";
 import { SessionHub } from "./hub.js";
+import { modelWindows } from "./model-windows.js";
 import { OTHER_APPS_PROMPT, otherAppsServer } from "./other-app-tools.js";
 import { isMarkedReadOnly, markReadOnly } from "./read-only-mark.js";
 import { nextSession } from "./switch.js";
@@ -1103,6 +1104,9 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     shell: (command, folder, signal) =>
       runShell(command, folder, signal, (pid) => opts.host.postMessage({ type: "started", pid, claude: false })),
     ownLogin: "noProfiles" in boot.signIn,
+    windows: modelWindows((err) =>
+      errOut(`The context meter's window isn't kept: ${err instanceof Error ? err.message : String(err)}\n`),
+    ),
     askRules: () => askRules,
     onRewind: async (messageId, files) => cutting().rewind(messageId, files),
     onRemoveTurn: async (messageId) => cutting().remove(messageId),

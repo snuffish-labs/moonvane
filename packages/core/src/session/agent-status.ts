@@ -6,6 +6,7 @@ import {
   type SubagentInfo,
   type UsageInfo,
 } from "../protocol.js";
+import type { ModelWindows } from "./model-windows.js";
 
 export type AuthState = "starting" | "subscription" | "failed";
 
@@ -41,7 +42,10 @@ export class AgentStatus {
   /** This session's subagents by task id, in start order. */
   private subagents = new Map<string, SubagentInfo>();
 
-  constructor(private broadcast: (msg: AgentStatusMsg) => void) {}
+  constructor(
+    private broadcast: (msg: AgentStatusMsg) => void,
+    private windows?: ModelWindows,
+  ) {}
 
   /** The hello's share. */
   hello(): AgentStatusHello {
@@ -93,12 +97,18 @@ export class AgentStatus {
     this.broadcast({ type: "mcp-servers", servers });
   }
 
-  /** An early reading in the window that the Claude Code before this one ended with, as after a rewind. */
+  /** An early reading in the window that a Claude Code before this one had: after a rewind, or before a restart. */
   private inWindow({ fields, early }: UsageUpdate): UsageUpdate["fields"] {
-    const { context: last, model } = this.usage;
     const now = fields?.context;
-    if (!early || !now || !last || (fields.model ?? model) !== model) return fields;
-    const { max, autoCompact } = last;
+    const model = fields?.model ?? this.usage.model;
+    if (!now || !model) return fields;
+    if (!early) {
+      this.windows?.keep(model, now);
+      return fields;
+    }
+    const window = (model === this.usage.model && this.usage.context) || this.windows?.of(model);
+    if (!window) return fields;
+    const { max, autoCompact } = window;
     return { ...fields, context: { ...now, max, autoCompact, percent: (now.tokens / max) * 100 } };
   }
 

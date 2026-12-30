@@ -1070,6 +1070,11 @@ surface can name feeds, such as `git.status`, that the session host reads on a t
 turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)). For `azdo.prChecks` it asks main, which answers from
 the PR inbox. `process.task` shows the background tasks Claude Code reports to the session host.
 
+**Context meter.** Claude Code says how full a session's context is, and after its first answer how large the model's
+window is. Before that answer it can name a larger one, so `AgentStatus` keeps to the window from before a rewind, and
+after a restart to the one in `~/.moonvane/model-windows.json` (`packages/core/src/session/model-windows.ts`), which
+holds each model's as last said after an answer.
+
 **Checklist.** Claude keeps the session's checklist and says which choices it made for the user with two tools of
 MoonVane's own, `checklist` and `note_choice` (`packages/core/src/session/checklist.ts`,
 [decision 2160](decisions/2160-claude-keeps-the-checklist-with-moonvanes-tools.md)). The server is always loaded,
