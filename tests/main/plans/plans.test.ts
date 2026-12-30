@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Pull } from "@moonvane/azure-devops/protocol";
 import type { HandoffChecks, HandoffOutline } from "@moonvane/core/handoff";
-import type { MainMsg, PermissionMode } from "@moonvane/core/protocol";
+import { type MainMsg, type PermissionMode, worktreesOf } from "@moonvane/core/protocol";
 import type { ReadOnlyRequest } from "@moonvane/core/read-only";
 import { describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
@@ -1576,6 +1576,33 @@ describe("Plans", () => {
       await h.cleanup();
     });
 
+    it("doesn't say a plan is done again when the edit that took out its new phase is told twice, but does at phase_done", async () => {
+      const h = makeHarness({ phaseEnd: "ask" });
+      const allButLast = PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay");
+      writeFileSync(h.plan, allButLast);
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const all = allButLast.replaceAll("[ ]", "[x]");
+      writeFileSync(h.plan, all);
+      await h.untilPhaseDones(1);
+      writeFileSync(h.plan, `${all}\n## 4. Follow up\n- [ ] Tell support\n`);
+      await h.untilPhaseDones(2);
+      writeFileSync(h.plan, all);
+      await vi.waitFor(() => expect(h.plans.view("1")?.phases).toHaveLength(3));
+
+      // The watcher tells of the file again, with the text it had.
+      const later = new Date(Date.now() + 1000);
+      utimesSync(h.plan, later, later);
+      await new Promise((r) => setTimeout(r, 200));
+      expect(h.phaseDones).toHaveLength(2);
+      expect(h.plans.phaseChecks("1")).toMatchObject({ plan: null });
+
+      expect(await h.plans.calledDone("1")).toEqual({ ok: true, ended: true });
+      await h.untilPhaseDones(3);
+      expect(h.phaseDones[2]?.[1]).toMatchObject({ plan: "Checkout rewrite" });
+      await h.cleanup();
+    });
+
     it("leaves the card of an earlier phase its own when a later one finishes the plan", async () => {
       const h = makeHarness({ phaseEnd: "off" });
       await h.plans.run({ cwd: h.cwd });
@@ -2510,7 +2537,7 @@ describe("Plans", () => {
       await h.learn("1", CLAUDE);
 
       // Trust phase 1's folder without ticking Remember.
-      const affected = h.plans.trustFolder("1", h.cwd, "fp-v1");
+      const affected = h.plans.trustFolder("1", h.cwd, "fp-v1", [h.cwd]);
       expect(affected).toContain("1");
       expect(h.plans.trustedFoldersFor("1")).toEqual({ [h.cwd]: "fp-v1" });
 
@@ -2527,7 +2554,7 @@ describe("Plans", () => {
       const standalone = await h.sessions.start(h.cwd, null);
       expect(h.plans.trustedFoldersFor(standalone)).toEqual({});
       expect(h.plans.trustedFoldersForSpawn(standalone)).toEqual({});
-      expect(h.plans.trustFolder(standalone, h.cwd, "fp-other")).toEqual([]);
+      expect(h.plans.trustFolder(standalone, h.cwd, "fp-other", [h.cwd])).toEqual([]);
 
       // Closing all sessions of the plan clears in-memory plan trust so a later run starts fresh.
       await h.plans.sync([{ id: standalone, claude: null }]);
@@ -2538,10 +2565,30 @@ describe("Plans", () => {
 
       // Stopping the only session of a plan also clears its plan trust.
       const rerunId = rerun?.id ?? "";
-      h.plans.trustFolder(rerunId, h.cwd, "fp-v2");
+      h.plans.trustFolder(rerunId, h.cwd, "fp-v2", [h.cwd]);
       expect(h.plans.trustedFoldersFor(rerunId)).toEqual({ [h.cwd]: "fp-v2" });
       await h.plans.stop(rerunId);
       expect(h.plans.trustedFoldersFor(rerunId)).toEqual({});
+      await h.cleanup();
+    });
+
+    it("ends when you forget the folder or its repository, for the next phase and a restart of this one", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const written = await h.plans.writeHandoff("1");
+      const trusted = () => [h.plans.trustedFoldersForSpawn("1"), h.plans.trustedFoldersForSpawn("next", written.file)];
+      // A phase in a worktree that is gone since: only what was said of it then tells whose it was.
+      const tree = join(h.root, "worktrees/project/lane");
+      h.plans.trustFolder("1", h.cwd, "fp", [h.cwd]);
+      h.plans.trustFolder("1", tree, "fp-tree", [tree, h.cwd]);
+      h.plans.trustFolder("1", "/work/other", "fp-other", ["/work/other"]);
+
+      h.plans.forgetTrust(join(h.root, "elsewhere"));
+      const all = { [h.cwd]: "fp", [tree]: "fp-tree", "/work/other": "fp-other" };
+      expect(trusted()).toEqual([all, all]);
+      h.plans.forgetTrust(worktreesOf(h.cwd));
+      expect(trusted()).toEqual([{ "/work/other": "fp-other" }, { "/work/other": "fp-other" }]);
       await h.cleanup();
     });
   });

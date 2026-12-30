@@ -39,7 +39,7 @@ function setUp({ found = [calculator], allowed = true, may = true } = {}) {
     press: vi.fn(async () => undefined),
     type: vi.fn(async () => undefined),
   };
-  const guard = new AppGuard({ register: () => true, unregister: () => undefined }, vi.fn());
+  const guard = new AppGuard({ hold: async () => undefined }, vi.fn());
   const told: (OtherAppShown | null)[] = [];
   const apps = new OtherApps(guard, (_session, shown) => told.push(shown));
   apps.heard("1", { type: "turn" });

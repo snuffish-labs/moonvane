@@ -456,17 +456,16 @@ it("has nothing to mark done, write to or show in Landing before it starts", asy
   expect(c.failed).not.toHaveBeenCalled();
 });
 
-it("says on the card when a queued one could never have its branch, and then starts and queues none", async () => {
+it("tells the coordinator when a queued one could never have its branch, and then starts and queues none", async () => {
   const c = await launch();
   git("branch", "lanes/d");
-  expect(await c.start("a", "b", "c", "d")).toEqual({ error: "d: There is already a branch lanes/d." });
+  expect(await c.start("a", "b", "c", "d")).toMatchObject({ error: "d: There is already a branch lanes/d." });
+  expect(c.card()).toBeUndefined();
   expect(c.its()).toEqual([]);
-  c.coordinators.drop(c.id, c.card()?.id);
   await c.start("a", "b", "c", "e");
-  expect(await c.start("e")).toEqual({ error: "e: e waits to start on the branch lanes/e." });
-  c.coordinators.drop(c.id, c.card()?.id);
+  expect(await c.start("e")).toMatchObject({ error: "e: e waits to start on the branch lanes/e." });
   // Git has neither yet, and could keep only one of them.
-  expect(await c.start("e/more")).toEqual({
+  expect(await c.start("e/more")).toMatchObject({
     error: "e/more: e waits to start on the branch lanes/e, which clashes with lanes/e/more.",
   });
   expect(c.its()).toEqual(["a running", "b running", "c running", "e queued"]);

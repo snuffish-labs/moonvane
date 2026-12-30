@@ -407,8 +407,8 @@ describe("a proposal", () => {
 
   it("keeps a mode and model picked while its worktrees were made on the card that says why they weren't", async () => {
     const c = await coordinator({ mode: "auto", model: "opus" });
-    git(c.web, "branch", EXPORT.branch);
     await c.propose(EXPORT);
+    git(c.web, "branch", EXPORT.branch);
     c.press(EXPORT.brief);
     await c.coordinators.start(c.web, { mode: "plan", model: "haiku" });
     await vi.waitFor(() => expect(c.cards().at(-1)?.problem).toContain("already a branch"));
@@ -417,8 +417,8 @@ describe("a proposal", () => {
 
   it("stays open and says why when a check fails, with the briefs as they were edited, and can start again", async () => {
     const c = await coordinator();
-    git(c.web, "branch", EXPORT.branch);
     await c.propose(FILTER, EXPORT);
+    git(c.web, "branch", EXPORT.branch);
     c.press("Edited.", EXPORT.brief);
     await vi.waitFor(() => expect(c.cards()).toHaveLength(3));
     expect(c.cards().at(-1)).toEqual({
@@ -437,6 +437,31 @@ describe("a proposal", () => {
     expect(c.cards().at(-1)?.problem).toBeUndefined();
     await c.result();
     expect(c.sessions.list()).toHaveLength(3);
+  });
+
+  it("hears that a branch is taken instead of the user getting a card, and can propose with another name", async () => {
+    const c = await coordinator();
+    git(c.web, "branch", EXPORT.branch);
+    await c.propose(FILTER, EXPORT);
+    expect(c.heard().at(-1)).toMatchObject({
+      ...{ type: "coordinated", ask: 3 },
+      error: `${EXPORT.name}: There is already a branch ${EXPORT.branch}.`,
+    });
+    expect(c.cards()).toEqual([]);
+    await c.propose(FILTER, { ...EXPORT, branch: `${EXPORT.branch}-again` });
+    c.press(FILTER.brief, EXPORT.brief);
+    await vi.waitFor(() => expect(c.sessions.list()).toHaveLength(3));
+  });
+
+  it("puts up one card when two proposals come at once, and none when its process ends while git is asked", async () => {
+    const c = await coordinator();
+    const ended = c.propose(FILTER);
+    c.coordinators.drop(c.id);
+    await ended;
+    expect(c.cards()).toEqual([]);
+    await Promise.all([c.propose(FILTER), c.propose(EXPORT)]);
+    expect(c.cards()).toMatchObject([{ sessions: [FILTER] }]);
+    expect(c.heard().at(-1)).toMatchObject({ error: "You already have a proposal that waits for the person." });
   });
 
   it("is refused, with no card, when a session isn't whole, is elsewhere, or isn't a coordinator's to start", async () => {
@@ -658,8 +683,8 @@ describe("a proposal with the user's pictures", () => {
   it("keeps what you took out when nothing could start, and sends the rest again on Restart", async () => {
     const c = await coordinator();
     c.sent("See", covered, drawn);
-    git(c.web, "branch", FILTER.branch);
     await c.propose({ ...FILTER, images: [1, 2] });
+    git(c.web, "branch", FILTER.branch);
     c.press([[1]]);
     await vi.waitFor(() => expect(c.card()?.problem).toContain("already a branch"));
     expect(c.card()?.sessions).toMatchObject([{ images: [2] }]);

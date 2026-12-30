@@ -95,7 +95,7 @@ type CoordinatorsDeps = {
   /** The messages of a Claude Code session, as stored on disk. */
   conversation: (claudeSession: string) => Promise<UIMessage[]>;
   /** Makes the worktrees of the sessions it starts. */
-  worktrees: Pick<Worktrees, "make">;
+  worktrees: Pick<Worktrees, "make" | "check">;
   /** What the user typed to each, the words from it, their standing rules and what was sent under either. */
   words: Words;
   /** The pictures the user sent each, which a session it starts can get. */
@@ -775,7 +775,7 @@ export class Coordinators {
       if (this.#endedOf(id) === ended) this.#sessions().send(id, { type: "coordinated", ask, ...answer });
     };
     try {
-      if (call.tool === "start_sessions") this.#propose(id, { ask, reply }, call.sessions);
+      if (call.tool === "start_sessions") await this.#propose(id, { ask, reply }, call.sessions);
       else reply({ value: await this.#call(id, call) });
     } catch (err) {
       reply({ error: errorOf(err) });
@@ -786,10 +786,13 @@ export class Coordinators {
     return this.#ended.get(id) ?? 0;
   }
 
-  #propose(id: string, asked: Omit<Proposal, "card">, wanted: readonly ProposedSession[]): void {
-    const { folders, coordinator } = this.#coordinator(id);
+  async #propose(id: string, asked: Omit<Proposal, "card">, wanted: readonly ProposedSession[]): Promise<void> {
+    const { folders } = this.#coordinator(id);
     const link = this.#sessions().linkOf(id);
-    if (this.#proposals.has(id)) throw new Error("You already have a proposal that waits for the person.");
+    const onlyOne = () => {
+      if (this.#proposals.has(id)) throw new Error("You already have a proposal that waits for the person.");
+    };
+    onlyOne();
     if (wanted.length === 0) throw new Error("A proposal needs a session.");
     const sessions = wanted.map((one) => {
       const images = [...new Set(one.images)];
@@ -802,8 +805,15 @@ export class Coordinators {
         folders.length === 1 ? `your folder, which is ${folders[0]}` : `one of yours: ${folders.join(", ")}`;
       throw new Error(`${w.name}: ${w.folder} isn't ${yours}.`);
     });
+    const ended = this.#endedOf(id);
+    // Before the card: the person can't rename a branch on it, and the coordinator hears of a taken one only from here.
+    this.#checkBranches(sessions);
+    await this.#deps.worktrees.check(sessions);
+    // Its process ended meanwhile, so nobody waits for the card.
+    if (this.#endedOf(id) !== ended) return;
+    onlyOne();
     const card: ProposalCard = {
-      ...{ id: randomUUID(), kind: "proposal", ...coordinator, sessions },
+      ...{ id: randomUUID(), kind: "proposal", ...this.#coordinator(id).coordinator, sessions },
       ...this.#thumbnails(link, sessions),
       ...this.#waitWords(id, wanted.length),
     };

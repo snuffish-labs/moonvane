@@ -23,6 +23,7 @@ import {
   type SuggestedComment,
   WHAT_TO_SAY,
 } from "./first-read.js";
+import { rulesSay } from "./rules.js";
 
 /** More files to read than this make a pull request big. */
 const MANY_FILES = 20;
@@ -105,6 +106,10 @@ function chapterRequest(cwd: string, ask: FirstReadAsk, chapters: Chapter[], cha
     `reviewer could leave on specific lines of this chapter's files: ${WHAT_TO_SAY}. Most files need none. Check the`,
     "line numbers in the files; don't guess them. Say too what this chapter does, and what the other chapters must agree",
     "with that you couldn't settle here, such as a rule or a name that must be the same in both.",
+    ...rulesSay(
+      ask.rules.filter((r) => r.files.some((f) => chapter.paths.includes(f))),
+      ask.target,
+    ),
     "",
     CHANGES_SAY,
     changesOf(diffsIn(ask, chapter)).text,
@@ -153,6 +158,7 @@ function wholeRequest(cwd: string, ask: FirstReadAsk, { chapters, reads }: Parts
     "short summary of what the whole PR does and where a reviewer should look closely, and say about how long a careful",
     "review takes, how many changes are likely bugs, the comments' among them, and whether tests were added.",
     HOW_TO_WALK,
+    ...rulesSay(ask.rules, ask.target),
     "",
     ...found,
   ];

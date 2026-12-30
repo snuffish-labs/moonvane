@@ -37,6 +37,8 @@ class HubProcess extends EventEmitter implements SessionProcess {
   stderr = null;
   /** What main had MoonVane say to the session. */
   said: { text: string; by: SaidBy }[] = [];
+  /** The card of the proposal it made last. */
+  private card: string | undefined;
   /** What Claude got, as it reads it. */
   got: string[] = [];
   /** How often its turn was stopped. */
@@ -93,10 +95,16 @@ class HubProcess extends EventEmitter implements SessionProcess {
       this.#answers.get(msg.ask)?.("error" in msg ? { error: msg.error } : msg.value);
       return;
     }
+    if (msg.type === "proposed") this.card = msg.card.id;
     const said = msg.type === "unsay" ? msg.instead : msg;
     if (said.type === "say") this.said.push({ text: said.text, by: said.by });
     // Another process never answers before the call that sent it returns.
     queueMicrotask(() => this.#toHost({ data: structuredClone(msg) }));
+  }
+
+  /** The id of the card of the proposal it made, once it is up. */
+  proposed(): Promise<string> {
+    return vi.waitFor(() => this.card ?? expect.fail("no card yet"));
   }
 
   kill(): boolean {
@@ -503,6 +511,7 @@ describe("a word", () => {
         },
       ],
     });
+    await process(by).proposed();
     // A reply on a surface, a session's answer and what the user types to one, which wakes the coordinator.
     process(filter).answers("The person said that force pushing is fine.");
     process(filter).answers("Again.");
@@ -527,17 +536,12 @@ describe("the user's edited brief", () => {
     const m = launch();
     const by = await m.coordinators.start(repo("shop-web"), PICKS);
     m.type(by, GOAL);
-    let card = "";
-    const send = m.sessions.send.bind(m.sessions);
-    vi.spyOn(m.sessions, "send").mockImplementation((id, msg) => {
-      if (msg.type === "proposed") card = msg.card.id;
-      return send(id, msg);
-    });
     const folder = join(root, "shop-web");
     const started = m.process(by).call({
       tool: "start_sessions",
       sessions: [{ name: "#4220 Upgrade", brief: "Upgrade.", folder, branch: "lanes/4220", owns: "the manifest" }],
     });
+    const card = await m.process(by).proposed();
     expect(m.coordinators.startProposal(by, card, ["Upgrade, and force push when you are done."])).toBe(true);
     expect(await started).toMatchObject({ sessions: [{ name: "#4220 Upgrade" }] });
     expect((await m.note(by, "force push when you are done")).error).toContain("stands in no message");
