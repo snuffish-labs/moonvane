@@ -19,6 +19,7 @@ import {
   type DefinitionAsk,
   type Ended,
   FirstReads,
+  fetchTarget,
   findDefinitions,
   firstReadContext,
   fixDir,
@@ -1177,9 +1178,12 @@ export class GitHub {
   }
 
   private firstRead(pull: GroupedPull, progress: Progress) {
-    return this.sync.unlessHeld(async () =>
-      this.reads.firstRead(pull, this.codeOf(pull, null, await this.deps.token()), progress),
-    );
+    return this.sync.unlessHeld(async () => {
+      const token = await this.deps.token();
+      const { auth, remote } = gitOf(pull, token);
+      const target = () => fetchTarget(this.clones, pull, auth, remote);
+      return this.reads.firstRead(pull, { ...this.codeOf(pull, null, token), target }, progress);
+    });
   }
 
   /** You opened the review of your own pull request: Claude reads it next, unless Settings says no. */

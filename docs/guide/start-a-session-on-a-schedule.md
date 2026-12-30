@@ -33,7 +33,7 @@ A run works in the mode you scheduled it with. In every mode it asks you, with a
 
 - before it pushes, merges, writes to GitHub or Azure DevOps, or uses a claude.ai connector for more than reading. What
   you pressed **Always** for goes on.
-- each time before it [opens another app](let-claude-use-another-app.md) on the Mac, also one you always allow.
+- each time before it [opens another app](let-claude-use-another-app.md), also one you always allow.
 
 MoonVane can't see everything: a script that pushes, or a server of your own, can still send something. Pick **Ask first**
 for a run that uses those.

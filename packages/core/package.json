@@ -101,6 +101,10 @@
       "@moonvane/source": "./src/read-only/read-only.ts",
       "default": "./dist/read-only/read-only.js"
     },
+    "./rules": {
+      "@moonvane/source": "./src/claude-code/rules.ts",
+      "default": "./dist/claude-code/rules.js"
+    },
     "./session-runtime": {
       "@moonvane/source": "./src/session/session-runtime.ts",
       "default": "./dist/session/session-runtime.js"

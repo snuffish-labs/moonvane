@@ -142,6 +142,7 @@ import { AppGuard } from "./other-apps/guard.js";
 import { LinuxApps } from "./other-apps/linux-apps.js";
 import { InstalledApps } from "./other-apps/linux-installed.js";
 import { OtherApps } from "./other-apps/other-apps.js";
+import { portalKey, systemKey } from "./other-apps/stop-key.js";
 import { pagesOf } from "./performance/electron-processes.js";
 import { Performance } from "./performance/performance.js";
 import { processTable } from "./performance/process-table.js";
@@ -195,7 +196,7 @@ import { KILL_MS, SessionPool } from "./sessions/session-pool.js";
 import { type ReviewPull, Sessions } from "./sessions/sessions.js";
 import { spendFile } from "./sessions/spend.js";
 import { WaitingMessages } from "./sessions/waiting-messages.js";
-import { branchIn, WorkLeft, workLeftIn } from "./sessions/work-left.js";
+import { folderReads, WorkLeft, workLeftIn } from "./sessions/work-left.js";
 import { allowedIn } from "./settings/allowed-in.js";
 import { Always } from "./settings/always.js";
 import { ClaudePlugins } from "./settings/claude-plugins.js";
@@ -665,7 +666,8 @@ function sendTrusted(all: Sessions, to: string): void {
 
 function handleTrustMsg(all: Sessions, id: string, msg: Extract<HostMsg, { type: "trust" }>): void {
   if (msg.remember === false) {
-    for (const other of plans.trustFolder(id, msg.cwd, msg.fingerprint)) sendTrusted(all, other);
+    const sessionsOfPlan = plans.trustFolder(id, msg.cwd, msg.fingerprint, all.trustPlaces(id));
+    for (const other of sessionsOfPlan) sendTrusted(all, other);
     return;
   }
   settingsStore.rememberTrust(msg.cwd, msg.fingerprint, () => {
@@ -821,7 +823,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
             worktreeOf(worktreesDir(), cwd) !== null,
           ),
           ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
-          ...(existsSync(APP_CONTROL) ? ["--other-apps"] : []),
+          ...(process.platform === "linux" || existsSync(APP_CONTROL) ? ["--other-apps"] : []),
         ],
         JSON.stringify(settingsStore.current.trustedFolders),
         signIn(),
@@ -1249,9 +1251,8 @@ async function workedIn(): Promise<string[]> {
 const workLeft = new WorkLeft({
   before: () => sessions?.stopGone(),
   sessions: () => sessions?.list() ?? [],
-  read: workLeftIn,
+  ...folderReads(),
   note: (cwd, left, at) => sessions?.noteWorkLeft(cwd, left, at),
-  readBranch: branchIn,
   noteBranch: (cwd, branch, shared) => sessions?.noteBranch(cwd, branch, shared),
   noteWorkBranch: (cwd, branch) => sessions?.noteWorkBranch(cwd, branch),
   switchedBy: (cwd, since, branch) => editors.switchedBy(cwd, since, branch),
@@ -1567,7 +1568,15 @@ const appFolderOf = (id: string): string | null => {
 };
 const claudesApp = new ClaudesApp(appServers, () => appPages, appFolderOf);
 /** What sessions do in the other apps on the computer (plan CU2), and the guard it all goes through. */
-const appGuard = new AppGuard(globalShortcut, (id) => sessions?.send(id, { type: "stop-turn" }));
+const SESSION_BUS = process.env.DBUS_SESSION_BUS_ADDRESS ?? `unix:path=${process.env.XDG_RUNTIME_DIR}/bus`;
+const stopKey =
+  // Also when MoonVane itself runs through XWayland: a key held there is heard only over other such windows.
+  process.platform === "linux" && process.env.WAYLAND_DISPLAY
+    ? portalKey(SESSION_BUS, (err) =>
+        log.warn(`the desktop may still hold the stop key: ${err instanceof Error ? err.message : String(err)}`),
+      )
+    : systemKey(globalShortcut, process.platform);
+const appGuard = new AppGuard(stopKey, (id) => sessions?.send(id, { type: "stop-turn" }));
 /** What sees and uses them on a Mac: only a packaged app has it (decision 2451). */
 const APP_CONTROL = join(process.resourcesPath, "..", "Helpers", "MoonVane App Control.app");
 const otherApps = new OtherApps(appGuard, (id, shown) => win?.webContents.send(OTHER_APP_CHANGED, id, shown));
@@ -1575,10 +1584,7 @@ const claudesOtherApps = new ClaudesOtherApps(
   appGuard,
   otherApps,
   process.platform === "linux"
-    ? new LinuxApps(
-        new InstalledApps(shellEnv(process.env, "linux")),
-        process.env.DBUS_SESSION_BUS_ADDRESS ?? `unix:path=${process.env.XDG_RUNTIME_DIR}/bus`,
-      )
+    ? new LinuxApps(new InstalledApps(shellEnv(process.env, "linux")), SESSION_BUS)
     : new AppControl(APP_CONTROL, join(app.getPath("userData"), "app-control")),
   (id) => appFolderOf(id) !== null,
 );
@@ -1884,7 +1890,10 @@ const settingsStore = new MainSettings({
   },
   onGitHubChanged: () => gitHub.follow(),
   onClaudeDefaultsChanged: () => invalidateModelLabel(),
-  onForgotFolder: (place) => sessions?.forgetTrust(place),
+  onForgotFolder: (place) => {
+    sessions?.forgetTrust(place);
+    plans.forgetTrust(place);
+  },
   claudeModels,
   env: process.env,
   repositories,

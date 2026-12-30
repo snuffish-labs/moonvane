@@ -8,7 +8,12 @@ import type { AppGuard } from "./guard.js";
 interface Act {
   act: string;
   at?: PicturePart;
+  /** The part of what shows, where that is in words. */
+  on?: number;
 }
+
+/** The app's window as it is now: a picture, or what it holds in words. */
+type Seen = Pick<OtherAppShown, "picture"> | Required<Pick<OtherAppShown, "read">>;
 
 export class OtherApps {
   private readonly shown = new Map<string, OtherAppShown>();
@@ -30,21 +35,23 @@ export class OtherApps {
     session: string,
     app: OtherApp,
     doing: Act,
-    work: (signal: AbortSignal, see: (picture: string) => void) => Promise<T>,
+    work: (signal: AbortSignal, see: (seen: Seen) => void) => Promise<T>,
   ): Promise<T> {
     return this.guard.use(session, app, async (signal) => {
       const before = this.of(session);
-      const picture = before?.app.id === app.id ? before.picture : null;
+      const seen = before?.app.id === app.id ? before : { picture: null };
       this.showing.set(session, doing);
-      this.show(session, { app, picture, act: doing.act, at: doing.at ?? null, using: true });
+      const now = { act: doing.act, at: doing.at ?? null, on: doing.on ?? null, using: true };
+      this.show(session, { ...seen, app, ...now });
       try {
-        // A picture of an app that Claude has left meanwhile isn't of the one that shows.
+        // What is seen of an app that Claude has left meanwhile isn't of the one that shows. A part's number is for the
+        // words before these.
         return await work(
           signal,
-          (seen) => this.of(session)?.app.id === app.id && this.change(session, { picture: seen }),
+          (its) => this.of(session)?.app.id === app.id && this.change(session, { ...its, on: null }),
         );
       } finally {
-        if (this.showing.get(session) === doing) this.change(session, { act: null, at: null });
+        if (this.showing.get(session) === doing) this.change(session, { act: null, at: null, on: null });
       }
     });
   }

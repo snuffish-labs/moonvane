@@ -21,7 +21,7 @@ you: many sessions in view at once, one place to answer them all, and a diff to 
   the branch against `main`. Mark files viewed, comment on a line, and send the comments back to Claude as one message.
 - **DSL surfaces.** Claude renders native interactive surfaces beside the chat through the AG-UI surface DSL:
   decision cards, live dashboards, reviews and annotated mockups styled with MoonVane's own tokens, with no iframes.
-- **Other apps, on the Mac.** Claude opens, clicks and types in an app you allowed, such as one you built and want tested.
+- **Other apps on your computer.** Claude opens, clicks and types in an app you allowed, such as one you built and want tested.
   You watch beside the chat, and one key stops it.
 - **Plans as phases.** Run a plan file one phase per session. Each phase ends with a handoff you can read and edit,
   and the next phase starts fresh from it instead of from a compacted context.

@@ -1648,6 +1648,10 @@ the design of CT1, CT2, CT3, CT5, CT7 and CT15 on 2026-12-26.
 - ✓ **CT16.** The coordinator has a session find out what it doesn't know, instead of asking you
   ([#2145](https://github.com/snuffish-labs/moonvane/issues/2145)).
 
+- **CT17.** A session's question stands over its message box with the answers, boards `CO-session-asks` and
+  `CO-session-asked`. Left: only one the work is stuck on counts and alerts
+  ([#2558](https://github.com/snuffish-labs/moonvane/issues/2558)).
+
 ## WL · The workspaces list
 
 Asked for by Snuffish on 2026-12-24: sort the sidebar's workspaces by recent activity, and with it tell same-named ones
@@ -2614,6 +2618,24 @@ search that filters both. The tracking issue is [#2476](https://github.com/snuff
 - ✓ **SF3.** The search filters the page and the list in place, with counts ([#2474](https://github.com/snuffish-labs/moonvane/issues/2474)).
 
 - ✓ **SF4.** The guide, its pictures and the Tour, and how fast it is now ([#2475](https://github.com/snuffish-labs/moonvane/issues/2475)).
+
+## RV · Your team's own review skills and rules
+
+A team's own review skills and rules know its code better than a recipe of MoonVane's could, and what they find should
+land where you review. Snuffish asked for it on 2026-12-30. The tracking issue is
+[#2552](https://github.com/snuffish-labs/moonvane/issues/2552). RV2 to RV4 each wait for a pick from three directions.
+
+- ✓ **RV1.** Claude's first read goes by the repository's own rules
+  ([#2553](https://github.com/snuffish-labs/moonvane/issues/2553)).
+
+- **RV2.** A review skill's findings show on their lines in Review
+  ([#2554](https://github.com/snuffish-labs/moonvane/issues/2554)).
+
+- **RV3.** Pick a review skill per repository, and start it from a pull request or a session that is done
+  ([#2555](https://github.com/snuffish-labs/moonvane/issues/2555)).
+
+- **RV4.** An answer to each comment after Request changes
+  ([#2556](https://github.com/snuffish-labs/moonvane/issues/2556)).
 
 ## Docs
 

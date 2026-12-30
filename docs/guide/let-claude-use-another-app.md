@@ -4,8 +4,8 @@ Claude can open an app on your computer, look at its window, click and type in i
 to have Claude check something in one you already have. For a web app you are building, use [the app beside the
 session](watch-your-app-beside-a-session.md) instead.
 
-You need a Mac with macOS 14 or later, and MoonVane [installed as an app](../../README.md#install-a-build). MoonVane has
-no way to do this on Linux yet.
+On a Mac you need macOS 14 or later, and MoonVane [installed as an app](../../README.md#install-a-build). On Linux you need a
+desktop that [gives MoonVane the key that stops Claude](#allow-it-on-linux), such as GNOME 48 or later.
 
 ![A session with Calculator's window beside its chat, a ring around the % key, and a foot that says "Claude clicks %"; Stop, with the keys ⌃⌥⎋, is above it](images/other-app.png#gh-dark-mode-only)
 ![A session with Calculator's window beside its chat, a ring around the % key, and a foot that says "Claude clicks %"; Stop, with the keys ⌃⌥⎋, is above it](images/other-app-latte.png#gh-light-mode-only)
@@ -14,8 +14,10 @@ no way to do this on Linux yet.
 
 1. Ask for it in your message, such as "Open Calculator and work out 12 × 34 there".
 2. Read the card. It names the app and its id. Press **Allow** to let Claude use that app until the session closes.
-3. The first time, [give MoonVane's helper its permissions](#allow-it-on-the-mac), then tell Claude that it is done.
-4. Watch the app beside the chat. A ring shows where Claude clicks, and the foot says what it does.
+3. The first time, say yes to what your computer asks: [on a Mac](#allow-it-on-the-mac) two permissions for MoonVane's
+   helper, then tell Claude that it is done, and [on Linux](#allow-it-on-linux) the key that stops Claude.
+4. Watch the app beside the chat. A ring shows where Claude clicks, and the foot says what it does. On Linux you see what
+   the window holds in words, as Claude reads it.
 
 Claude works in the app also while another window covers it, so you can go on with your own work. When it is done, press
 **Close** to put the picture away. The app stays open.
@@ -39,10 +41,23 @@ Control** in the list, press **−**, and let macOS ask again.
 
 To take the permissions back, turn the two switches off.
 
+## Allow it on Linux
+
+On a Wayland desktop only the desktop itself can give MoonVane a key that works from every program. The first time Claude
+uses an app, it asks you whether MoonVane may have **Ctrl+Alt+.** for *Stop Claude while it uses another app*. Allow it:
+Claude does nothing in the app until you have, and stops if you take the key away later. On X11 nothing asks.
+
+Claude reads and uses the app through the desktop's accessibility service, which can do less than a person at the keyboard:
+
+- It gives no pictures, so neither you nor Claude sees how the window looks.
+- Claude can't scroll, and presses no other key than Enter.
+- An app made with Electron or Chromium tells what its pages hold only when it was started with
+  `--force-renderer-accessibility`. Claude can click there, but not type.
+
 ## Stop it
 
-Press ⌃⌥⎋. It ends Claude's turn from any program, and works from the first use of an app until the turn is over.
-**Stop** above the picture does the same. A step that has already begun can still finish.
+Press ⌃⌥⎋ on a Mac, or Ctrl+Alt+. on Linux. It ends Claude's turn from any program, and works from the first use of an app until the turn is over.
+**Stop** above the window does the same. A step that has already begun can still finish.
 
 ## What asks you
 
@@ -55,8 +70,8 @@ Press ⌃⌥⎋. It ends Claude's turn from any program, and works from the firs
 
 **Always** covers that one app, also in later sessions in the same repository. Settings › Permissions takes it back.
 
-Claude can't use password managers, Keychain Access, System Settings, the windows where macOS asks you something, or
-MoonVane itself. A session that only reads and a coordinator can use no apps at all.
+Claude can't use password managers, Keychain Access, the system's settings, the windows where your computer asks you
+something, or MoonVane itself. A session that only reads and a coordinator can use no apps at all.
 
 ## Know the risks
 
@@ -76,6 +91,10 @@ MoonVane itself. A session that only reads and a coordinator can use no apps at 
 - **Claude says that macOS doesn't let it.** Check both switches under [Allow it on the Mac](#allow-it-on-the-mac).
 - **Claude sees the window but can't click.** The app tells macOS nothing about its buttons, as many games don't. Claude
   can still type in it.
-- **Another app holds ⌃⌥⎋.** Claude does nothing then, since you couldn't stop it. Free the key in that app.
-- **Claude doesn't know about other apps.** MoonVane runs from the repository, on Linux, or in a session that only
-  reads.
+- **Another app holds the key that stops Claude.** Claude does nothing then, since you couldn't stop it. Free the key in
+  that app.
+- **The desktop didn't give MoonVane the key.** You said no, or it can't: GNOME can since version 48. In GNOME's Settings
+  › Apps › MoonVane you can turn it on again.
+- **Claude says that a Linux app tells nothing of its window.** It is likely made with Electron or Chromium: start it as
+  [Allow it on Linux](#allow-it-on-linux) says.
+- **Claude doesn't know about other apps.** On a Mac, MoonVane runs from the repository. Or the session only reads.

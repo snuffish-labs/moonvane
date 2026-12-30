@@ -10,7 +10,12 @@ const diffs = [
   diffOf("a.test.ts", ["+t()"]),
 ];
 const files = diffs.map(({ path, status, added, removed }) => ({ path, status, added, removed }));
-const ask: FirstReadAsk = { title: "Limit cards", author: "Ana", source: "limit", target: "main", files, diffs };
+const rules = [
+  { path: ".claude/rules/api.md", text: "Limits come from settings.", files: ["api.ts"] },
+  { path: ".claude/rules/all.md", text: "Say why.", files: files.map((f) => f.path) },
+];
+const branches = { source: "limit", target: "main" };
+const ask: FirstReadAsk = { title: "Limit cards", author: "Ana", ...branches, files, diffs, rules };
 const chapter = (title: string, paths: string[]) => ({ title, story: `${title} story.`, note: "", paths, minutes: 3 });
 const chapters = [chapter("Api", ["api.ts"]), chapter("Form", ["form.ts"]), chapter("Tests", ["a.test.ts"])];
 const whole = { summary: "Limits cards.", minutes: 9, likelyBugs: 1, testsAdded: true, lead: "", steps: [] };
@@ -64,6 +69,9 @@ describe("a big pull request", () => {
     expect(prompts[2]).toContain("\t-old()");
     expect(prompts[2]).not.toContain("limit = 5");
     expect(prompts[4]).toContain("Hold against the others: The limit is 5.");
+    // The split needs no rules, a chapter gets those for its files, and the end looks across them all.
+    expect(prompts.map((p) => p.includes("Limits come from settings."))).toEqual([false, true, false, false, true]);
+    expect(prompts.map((p) => p.includes("Say why."))).toEqual([false, true, true, true, true]);
     expect(read).toMatchObject({ summary: "Limits cards.", chapters, signals: { likelyBugs: 1 } });
     expect(read.order.map((o) => o.path)).toEqual(["form.ts", "api.ts", "a.test.ts"]);
     expect(read.comments.map((c) => c.text)).toEqual(["About Api", "About Form", "About Tests", "Api says 5."]);

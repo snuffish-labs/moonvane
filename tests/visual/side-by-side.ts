@@ -22,6 +22,8 @@ export async function sideBySide(
     }
     return;
   }
+  // Nobody looks at a merge queue run's pictures, and drawing one takes about a sixth of its test.
+  if (process.env.GITHUB_EVENT_NAME === "merge_group") return;
   const img = (png: Buffer) => `data:image/png;base64,${png.toString("base64")}`;
   await page.setViewportSize({ width: 2 * width + 24, height: height + 56 });
   await page.setContent(`<body style="margin:0;background:#333;color:#fff;font:600 24px system-ui">

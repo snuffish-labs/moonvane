@@ -133,7 +133,7 @@ export function StepsDialog(props: {
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogBackdrop className="kd-scrim" />
       <DialogContent
-        className="kd-preview"
+        className="kd-preview kd-steps-dialog"
         aria-label="What this turn did"
         initialFocus='.kd-steps-row[aria-current="true"]'
         onKeyDown={onKeyDown}
