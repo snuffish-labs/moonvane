@@ -1,4 +1,4 @@
-# NNNN. CI's jobs take about the same time, and the unit tests run in two
+# 2626. CI's jobs take about the same time, and the unit tests run in two
 
 - **Status:** Accepted
 - **Date:** 2026-12-30
