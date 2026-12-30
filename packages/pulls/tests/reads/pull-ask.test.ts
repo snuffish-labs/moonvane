@@ -61,6 +61,13 @@ async function runSuggestions(a: ThreadsAsk, query: ReadQuery) {
 }
 
 describe("Claude's read of a push", () => {
+  it("has no backslashes before quotes, as Claude sometimes writes them, but for those in code (#2617)", () => {
+    const summary = String.raw`It says \"Hello, you.\" now, from ${"`"}say("\"Hello\"")${"`"}.`;
+    expect(pushReadOf({ summary, threads: [] }, ask).summary).toBe(
+      String.raw`It says "Hello, you." now, from ${"`"}say("\"Hello\"")${"`"}.`,
+    );
+  });
+
   it("reads only, in the PR's worktree, and is told the push, its files and the open threads", async () => {
     const { query, asked } = fake([init, result({ summary: "s", threads: [] })]);
     await runPushRead(ask, query);

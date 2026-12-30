@@ -1871,16 +1871,17 @@ export class Plans {
             : `${label} finished before MoonVane closed. Open the phase to write its handoff and continue.`,
           { quiet: true },
         );
-      } else if (this.#cutOff(id) && this.#openSteps(running, locatePhase(running, null, plan.phases)) !== null)
-        this.#setNeed(
-          id,
-          "stopped",
-          "MoonVane closed while Claude worked on the phase. Open it to go on, or to hand off.",
-          { quiet: true },
-        );
+      } else this.#needsYouIfCut(id, running, plan);
     }
     this.#push(run.file);
     return changed;
+  }
+
+  /** Puts a phase in Needs you that MoonVane closed in the middle of. */
+  #needsYouIfCut(id: string, running: Running, plan: Plan): void {
+    if (!this.#cutOff(id) || this.#openSteps(running, locatePhase(running, null, plan.phases)) === null) return;
+    const message = "MoonVane closed while Claude worked on the phase. Open it to go on, or to hand off.";
+    this.#setNeed(id, "stopped", message, { quiet: true });
   }
 
   /** Whether MoonVane closed in the middle of the last turn of session `id`, and nobody went on with it since. */

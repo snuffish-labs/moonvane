@@ -7,7 +7,7 @@ import { pullsWords } from "../../../src/renderer/pulls/count.js";
 import { draftsKey, readDrafts, readVoted, writeDrafts } from "../../../src/renderer/pulls/drafts.js";
 import { endWords } from "../../../src/renderer/pulls/ended.js";
 import { type BothInbox, bothInboxes } from "../../../src/renderer/pulls/host.js";
-import { votesOn } from "../../../src/renderer/pulls/PostSheet.js";
+import { PostSheet, votesOn } from "../../../src/renderer/pulls/PostSheet.js";
 import { ReviewSession, unread } from "../../../src/renderer/pulls/ReviewSession.js";
 import { SessionClient } from "../../../src/renderer/session/session-client.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
@@ -183,6 +183,7 @@ it("doesn't send what GitHub would refuse: changes asked for without a comment o
   expect(sheet.textContent).toContain("only with a comment on the code");
   pick(/^Comment/);
   expect(button().disabled).toBe(true);
+  expect(sheet.textContent).toContain("There is no comment to send. Pick another verdict.");
   pick(/^Approve/);
   expect(button().disabled).toBe(false);
 });
@@ -239,8 +240,27 @@ it("remembers that your verdict went out when you close the sheet, and sends onl
   expect(next.button().disabled).toBe(true);
 });
 
-it("takes only comments on your own", () => {
-  expect(votesOn({ ...hub, group: "yours" }).map((v) => v.label)).toEqual(["Comment"]);
+it("takes only comments on your own, with nothing to pick and no word of a verdict (#2617)", async () => {
+  const own = { ...hub, group: "yours" as const };
+  expect(votesOn(own).map((v) => v.label)).toEqual(["Comment"]);
+  const post = vi.fn(async () => ({ ...sent, posted: 2, settled: 1 }));
+  const nothing = () => undefined;
+  render(
+    <PostSheet
+      {...{ pull: own, picked: null, older: 0, unsure: null, voted: false, isOutside: () => false, post }}
+      comments={[draft(3), draft(1, { thread: 41 })]}
+      settles={[{ thread: 42, status: "fixed", where: "pay.ts:1" }]}
+      {...{ onPosted: nothing, onJump: nothing, onSeeChanges: nothing, onRemove: nothing }}
+      {...{ onRemoveSettle: nothing, onClose: nothing }}
+    />,
+  );
+  const sheet = screen.getByRole("dialog", { name: "Finish review of #87" });
+  expect(sheet.textContent).toContain("1 comment goes to GitHub, as one review, then 1 reply and 1 resolved thread.");
+  const button = within(sheet).getByRole("button", { name: /^Post/ });
+  expect(button.textContent).toMatch(/^Post 2 comments, 1 thread(?! and)/);
+  fireEvent.click(button);
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  expect((post.mock.lastCall as unknown as unknown[])[2]).toBe("comment");
 });
 
 it("says why the list can't tell whether it still has a pull request, by the place it is in", () => {

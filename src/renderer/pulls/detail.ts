@@ -458,15 +458,15 @@ export const standingHeading = (entry: NextPull, now: number) =>
         ? "Checks and reviews"
         : "Checks and votes";
 
-const HOUR = 3_600_000;
+const MINUTE = 60_000;
 
 /** Its branch, how much it changes and how old it is. */
 export function branchLine(pull: InboxPull, now: number): string {
-  const hours = Math.floor((now - Date.parse(pull.created)) / HOUR);
-  const ago =
-    hours < 1
-      ? "just opened"
-      : `opened ${hours < 24 ? count(hours, "hour") : count(Math.floor(hours / 24), "day")} ago`;
+  const minutes = Math.floor((now - Date.parse(pull.created)) / MINUTE);
+  const hours = Math.floor(minutes / 60);
+  const age =
+    hours < 1 ? count(minutes, "minute") : hours < 24 ? count(hours, "hour") : count(Math.floor(hours / 24), "day");
+  const ago = minutes < 1 ? "just opened" : `opened ${age} ago`;
   const { stats } = pull;
   const size = "error" in stats ? [] : [count(stats.files, "file"), `+${stats.added} −${stats.removed}`];
   return [`${pull.source} into ${pull.target}`, ...size, ago].join(", ");
