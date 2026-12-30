@@ -34,6 +34,7 @@ function setup(first: Partial<SessionInfo> = { done: true }) {
   const checks = new DoneChecks({
     sessions: () => [session, last],
     claudeSession: (id) => (id === "last" ? null : CLAUDE),
+    planFile: () => "/work/plan.md",
     projects,
     note: (id, checked) => {
       if (id === "last") return lastRead();
@@ -65,6 +66,13 @@ describe("how done sessions were checked", () => {
     checks.look();
     await allRead();
     expect(noted).toHaveLength(1);
+  });
+
+  it("goes by the file of the plan the session runs", async () => {
+    transcript(...EDIT, ...TEST, use("c", "Edit", { file_path: "/work/plan.md" }), result("c", "Updated"));
+    const { checks, noted } = setup();
+    checks.look();
+    await vi.waitFor(() => expect(noted).toEqual([{ tests: "passed", count: 212 }]));
   });
 
   it("leaves a session that isn't done alone", async () => {
@@ -111,6 +119,7 @@ describe("how done sessions were checked", () => {
     const checks = new DoneChecks({
       sessions: () => [{ id: "1", cwd: "/work", state: "running", startedAt: 0, done: true }],
       claudeSession: () => CLAUDE,
+      planFile: () => "/work/plan.md",
       projects,
       note: (_id, checked) => {
         noted.push(checked);

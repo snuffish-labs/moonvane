@@ -90,14 +90,17 @@ const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 
 /**
  * A call that changes a file in `cwd`. A file outside it, such as a scratch note or a pull request's description, isn't
- * the work the tests check; a call that names no file counts, so a test run is never claimed for it.
+ * the work the tests check, and neither is the `plan` whose boxes a phase ticks once its tests passed; a call that names
+ * no file counts, so a test run is never claimed for it.
  */
-function isEdit(block: Block, cwd: string): boolean {
+function isEdit(block: Block, cwd: string, plan: string | null): boolean {
   if (block.type !== "tool_use" || typeof block.name !== "string" || !EDITS.has(block.name)) return false;
   const input = block.input as { file_path?: unknown; notebook_path?: unknown } | undefined;
   const file = input?.file_path ?? input?.notebook_path;
   if (typeof file !== "string") return true;
-  const inside = relative(cwd, resolve(cwd, file));
+  const path = resolve(cwd, file);
+  if (path === plan) return false;
+  const inside = relative(cwd, path);
   return !inside.startsWith("..") && !isAbsolute(inside);
 }
 
@@ -117,10 +120,10 @@ function ranOf({ failed, count }: { failed: boolean; count: number | null }): Ex
 
 /**
  * How the work in a transcript was checked, for a done session's row (plan AW1): whether a test run started after the
- * last edit in `cwd` that went through, and how it ended. Null when the session edited nothing there, so there is
- * nothing to check.
+ * last edit in `cwd` that went through, and how it ended. Null when it shows no edit there but of the file `plan` that the
+ * session runs, so there is nothing to check. What a command wrote doesn't show.
  */
-export function checkedOf(transcript: string, cwd: string): Checked | null {
+export function checkedOf(transcript: string, cwd: string, plan: string | null): Checked | null {
   const edits = new Map<unknown, number>();
   const started = new Map<unknown, number>();
   let step = 0;
@@ -129,7 +132,7 @@ export function checkedOf(transcript: string, cwd: string): Checked | null {
   let last = { started: 0, failed: false, count: null as number | null };
   for (const { block } of blocksOf(transcript)) {
     step += 1;
-    if (isEdit(block, cwd)) edits.set(block.id, step);
+    if (isEdit(block, cwd, plan)) edits.set(block.id, step);
     if (testCommand(block) !== null) started.set(block.id, step);
     if (block.type !== "tool_result") continue;
     // Both count from their call: Claude Code runs the calls of one message in order, and gives their results after.

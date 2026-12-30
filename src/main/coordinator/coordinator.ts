@@ -6,7 +6,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { Unpushed } from "@moonvane/azure-devops/protocol";
 import { git } from "@moonvane/core/diff";
 import { planMarkdown } from "@moonvane/core/plan";
 import {
@@ -50,7 +49,7 @@ import type { Checked } from "../../shared/test-runs.js";
 import type { PlanView } from "../plans/plans.js";
 import { onDisk, repositoryIn, repositoryOf } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
-import type { PlanToRun, SessionInfo, SessionItem, Sessions, StartsWith } from "../sessions/sessions.js";
+import type { FolderLeft, PlanToRun, SessionInfo, SessionItem, Sessions, StartsWith } from "../sessions/sessions.js";
 import { indexFor, type Notes } from "./notes.js";
 import { type Pictures, readPicture } from "./pictures.js";
 import { doneSince, noLongerStands } from "./take-back.js";
@@ -165,7 +164,7 @@ type SessionNow = {
   phase?: string;
   /** The id of the session that went on with its work, such as the next phase of its plan. Absent while it is the last. */
   goesOnIn?: string;
-  /** What it is about; null before its first turn. */
+  /** What it is about; null before its first turn, and for one a coordinator started, whose name says it. */
   task: string | null;
   /** What of it waits for the user. A card says only that it waits: what an approval would run is the user's to read. */
   waits: ("card" | "chat question")[];
@@ -256,11 +255,12 @@ export function checkedWords(checked: Checked): string {
 
 export const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export function leftWords({ commits, files }: Unpushed): string {
+export function leftWords({ commits, files, noRemote }: FolderLeft): string {
   const left = [
     ...(commits > 0 ? [`${counted(commits, "commit")} not pushed`] : []),
     ...(files > 0 ? [`${counted(files, "file")} not committed`] : []),
   ];
+  if (noRemote) return `${left[0] ?? "nothing left to commit"}, and no remote to push to`;
   return left.join(", ") || "nothing left to commit or push";
 }
 
@@ -1255,7 +1255,7 @@ export class Coordinators {
       }),
       ...phaseOf(this.#deps.planOf(s.id)),
       ...this.#nextOf(s),
-      task: s.task ?? null,
+      task: taskOf(s),
       waits: this.#waitsOf(s),
       done: s.done === true,
       checked: s.done && s.checked ? checkedWords(s.checked) : null,
@@ -1283,6 +1283,9 @@ export class Coordinators {
     return sessions;
   }
 }
+
+/** Claude Code names a session after the message that began it, which says nothing where that is a brief or a handoff. */
+const taskOf = ({ startedBy, task }: SessionInfo) => (startedBy === undefined && task ? task : null);
 
 /** Which phase of `plan` its session runs, and that the next one waits. */
 function phaseOf(plan: PlanView | null): Pick<SessionNow, "phase"> {

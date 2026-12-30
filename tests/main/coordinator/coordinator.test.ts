@@ -378,12 +378,15 @@ describe("a proposal", () => {
     expect(briefIn([told("Go on.", "Go on after a restart")])).toBe("");
 
     const other = await c.sessions.start(c.web, null, null, "Upgrade");
+    // Claude Code names it after the message it began with, which is the coordinator's.
+    c.sessions.describe("2", "Message from coordinator");
+    c.sessions.describe(other, "Upgrade the dependencies");
     expect(await c.ask(c.id, { tool: "list_sessions" })).toMatchObject({
       value: {
         sessions: [
-          { id: c.sessions.linkOf("2"), branch: FILTER.branch, startedByYou: true },
+          { id: c.sessions.linkOf("2"), branch: FILTER.branch, startedByYou: true, task: null },
           { id: c.sessions.linkOf("3"), startedByYou: true },
-          { id: c.sessions.linkOf(other), startedByYou: false },
+          { id: c.sessions.linkOf(other), startedByYou: false, task: "Upgrade the dependencies" },
         ],
       },
     });

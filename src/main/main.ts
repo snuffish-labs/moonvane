@@ -1318,6 +1318,7 @@ const countDecided = () => sessions?.countDecided((coordinator, at) => words.dec
 const doneChecks = new DoneChecks({
   sessions: () => sessions?.list() ?? [],
   claudeSession: (id) => sessions?.claudeSession(id) ?? null,
+  planFile: (id) => plans.view(id)?.path ?? null,
   projects: PROJECTS_ROOT,
   note: (id, checked) => sessions?.noteChecked(id, checked),
   failed: (id, err) => log.error(`reading how session ${id}'s work was checked`, err),
@@ -1481,7 +1482,7 @@ const wakes = new Wakes({
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
   lastCalls,
-  checked: (claude, cwd) => checkedIn(claude, cwd, PROJECTS_ROOT),
+  checked: (claude, cwd, plan) => checkedIn(claude, cwd, plan, PROJECTS_ROOT),
   workLeft: workLeftIn,
   words,
   planOf: (id) => plans.view(id),

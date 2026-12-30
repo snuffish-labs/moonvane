@@ -11,6 +11,8 @@ type DoneChecksOptions = {
   sessions: () => readonly SessionInfo[];
   /** The Claude Code session a session goes on with; null before its first turn. */
   claudeSession: (id: string) => string | null;
+  /** The file of the plan a session runs; null when it runs none. */
+  planFile: (id: string) => string | null;
   /** The folder Claude Code keeps its transcripts under. */
   projects: string;
   /** How the session's work was checked; null when it edited nothing, or its transcript couldn't be read. */
@@ -18,9 +20,14 @@ type DoneChecksOptions = {
   failed: (id: string, err: unknown) => void;
 };
 
-/** How the work of a Claude Code session in `cwd` was checked; null when it edited nothing. Rejects without its transcript. */
-export async function checkedIn(claude: string, cwd: string, projects: string): Promise<Checked | null> {
-  return checkedOf(await readFile(findTranscript(claude, projects), "utf8"), cwd);
+/** How the work of a Claude Code session in `cwd` was checked, as `checkedOf` says. Rejects without its transcript. */
+export async function checkedIn(
+  claude: string,
+  cwd: string,
+  plan: string | null,
+  projects: string,
+): Promise<Checked | null> {
+  return checkedOf(await readFile(findTranscript(claude, projects), "utf8"), cwd, plan);
 }
 
 /** Reads the transcripts one at a time, in the order asked, so the answer that stays is the last one asked for. */
@@ -56,7 +63,7 @@ export class DoneChecks {
     const checked =
       claude === null
         ? null
-        : await checkedIn(claude, session.cwd, this.opts.projects).catch((err: unknown) => {
+        : await checkedIn(claude, session.cwd, this.opts.planFile(id), this.opts.projects).catch((err: unknown) => {
             this.opts.failed(id, err);
             return null;
           });
