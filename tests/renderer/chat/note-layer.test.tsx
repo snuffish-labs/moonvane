@@ -216,7 +216,7 @@ describe("a note on what you select in the chat", () => {
     expect(send).toHaveBeenCalledWith(message);
   });
 
-  it("keeps the log where it is while you write it, and follows what comes again after", () => {
+  it("keeps the log where it is while you write it, and follows what comes again after", async () => {
     const { again } = chat({ working: true, busy: true });
     const follow = vi.spyOn(Element.prototype, "scrollIntoView");
     const more = [ANSWER, said("a2", "assistant", "More.")];
@@ -225,7 +225,7 @@ describe("a note on what you select in the chat", () => {
     again({ working: true, busy: true, messages: [said("u1", "user", "Round once."), ...more] });
     expect(follow).not.toHaveBeenCalled();
     fireEvent.keyDown(field(), { key: "Escape" });
-    expect(follow).toHaveBeenCalled();
+    await vi.waitFor(() => expect(follow).toHaveBeenCalled());
     follow.mockRestore();
   });
 

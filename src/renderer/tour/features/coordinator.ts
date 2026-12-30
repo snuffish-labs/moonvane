@@ -337,7 +337,7 @@ export const COORDINATOR: FeatureGroup = {
     {
       id: "reply-to-a-session",
       name: "Reply to a session that asks",
-      does: "Answer a question the coordinator left to you, or make a rule of it for the next time.",
+      does: "Answer a question the coordinator left to you, with one press where the session gave answers, or make a rule of it.",
       wayIn: "Under the coordinator's turn.",
       keys: "↵ replies · {coordinator.makeRule} makes it a rule",
       needs: "A coordinator.",

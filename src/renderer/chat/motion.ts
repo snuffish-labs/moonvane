@@ -9,8 +9,19 @@ type Time = "--motion-state" | "--motion-step" | "--motion-band" | "--motion-ris
 /** Not with reduced motion, and not for what a chat already held when it opened: that happened before. */
 export const mayMove = (el: Element) => motionOn() && el.closest("[data-opened]") !== null;
 
+/** Each time as the tokens have it. Asking the page lays the whole log out, so it is asked once. */
+const times = new Map<Time, number>();
+
+function lasting(time: Time): number {
+  const known = times.get(time);
+  if (known !== undefined) return known;
+  const ms = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(time));
+  times.set(time, ms);
+  return ms;
+}
+
 export function play(el: Element, frames: Keyframe[], time: Time, easing: "ease-out" | "ease-in" | "ease-in-out") {
-  const duration = Number.parseFloat(getComputedStyle(el).getPropertyValue(time));
+  const duration = lasting(time);
   return el.animate(frames, { duration, easing });
 }
 

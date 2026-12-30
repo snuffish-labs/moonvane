@@ -102,7 +102,8 @@ This still comes to you:
   pushes runs as the session's mode says.
 - **Questions in a session's chat.** When nothing you said covers one, the coordinator passes it on. It stands in Needs
   you under **Asked in the chat**, but isn't counted in Needs you's number and never notifies you, so look there now and
-  then. Press **Reply to #4215** (↵) under the coordinator's turn to answer in that session.
+  then. Press **Reply to #4215** (↵) under the coordinator's turn to answer in that session. The question stands over its
+  message box: press one of the answers there, or write your own.
 
 ![The coordinator passes on a question #4215 asked in its chat, with Reply to #4215 and Make it a rule under it](images/coordinator-passes-on.png#gh-dark-mode-only)
 ![The coordinator passes on a question #4215 asked in its chat, with Reply to #4215 and Make it a rule under it](images/coordinator-passes-on-latte.png#gh-light-mode-only)
@@ -203,7 +204,8 @@ coordinator's turn, or **Landing** at the top right at any time.
 ![The Landing page: four sessions in the order to push them, each ready, with Push and open 4 drafts, Move down and Move up](images/coordinator-landing-latte.png#gh-light-mode-only)
 
 1. Read the order. MoonVane works it out from which branches would conflict, and each row says why it stands there.
-2. To change it, move to a session with Tab and press **Move down** (J) or **Move up** (K).
+2. To change it, click a session's number and press **Move down** (J) or **Move up** (K). Before you pick one, J moves the
+   first session and K the last.
 3. Every session is ticked, so all of them go. Untick one to leave it out.
 4. Read the line over the buttons. It says how many branches are pushed and how many pull requests are opened.
 5. Press **Push and open 4 drafts** (⌘↵). It is on once every session you ticked is done and nothing is in the way.

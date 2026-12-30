@@ -1,8 +1,9 @@
 // What sees and uses other apps on Linux (plan CU5), as `AppControl` does on a Mac. It asks the accessibility service
 // (AT-SPI), which any program you run may do, so only what has passed `AppGuard` may ask this.
 
+import type { AppRead } from "../../shared/other-app.js";
 import type { AppLook, AppPart, FoundApp, PartRef } from "./app-control.js";
-import type { Hands } from "./claudes-other-apps.js";
+import type { HandsByWords } from "./claudes-other-apps.js";
 import { Bus, DBusError, type Variant } from "./dbus.js";
 import type { Installed, InstalledApps } from "./linux-installed.js";
 
@@ -43,6 +44,8 @@ const MOST_LETTERS = 500;
 const MOST_VISITS = 6000;
 const MOST_DEPTH = 100;
 const MOST_MS = 12_000;
+/** The most that is spent on what only the user sees. */
+const GLANCE_MS = 1_000;
 const KEPT_LOOKS = 20;
 
 /** Parts told also when they have no name. Others, such as groups, then say nothing. */
@@ -115,10 +118,12 @@ function insideOf({ role }: Node, above: Above, menus: boolean): Pick<Above, "al
   return { bar, all: above.all || role.startsWith("document") || (menus && bar) };
 }
 
-export class LinuxApps implements Hands {
+export class LinuxApps implements HandsByWords {
   private buses: Promise<{ session: Bus; apps: Bus }> | null = null;
   private readonly told = new Map<number, { path: string; parts: Node[] }>();
   private looks = 0;
+  /** Wayland gives no program a picture of another's window. */
+  readonly picture = null;
   /**
    * The field that was clicked or typed in last in each app, by its path: typing goes there. GTK 4 lets no other program
    * move its cursor, and leaves it before what was typed, so `at` says where the text goes on then.
@@ -172,8 +177,11 @@ export class LinuxApps implements Hands {
     return { look, title: menus ? "" : window.name, size: [0, 0], parts, cut };
   }
 
-  picture(_path: string): Promise<string> {
-    return Promise.reject(new Error("MoonVane can't take a picture of a window on Linux."));
+  /** The window for the user to see between two steps: Claude goes on once it is read, and has no numbers from it. */
+  async read(path: string): Promise<AppRead> {
+    const window = await this.windowOf(path);
+    const { parts, cut } = await this.gather(window, false, GLANCE_MS);
+    return { title: window.name, parts, cut };
   }
 
   async click(path: string, part: PartRef): Promise<void> {
@@ -410,13 +418,13 @@ export class LinuxApps implements Hands {
   }
 
   private async held(node: Node): Promise<Held> {
-    if (isSecret(node)) return {};
+    if (isSecret(node)) return { untold: true };
     const state = stateIn(node);
     if (state) return { value: state };
     if (node.has.has(VALUE)) return { value: String(await this.property(node.ref, VALUE, "CurrentValue", "d")) };
     if (!node.has.has(TEXT) || (node.name && !isField(node))) return {};
     const count = await this.lengthOf(node.ref);
-    if (count === 0) return {};
+    if (count === 0) return isField(node) ? { value: "" } : {};
     // GTK 4 gives a password as plain text, and nothing tells its field from any other of one line.
     const oneLine = (isField(node) || node.has.has(EDITABLE)) && !node.states.has(STATE.manyLines);
     if (oneLine && (await this.attributes(node.ref)).get("toolkit") === "GTK") return { untold: true };
@@ -425,9 +433,13 @@ export class LinuxApps implements Hands {
   }
 
   /** The parts of the window that show, or those of its menu bar, from top to bottom. */
-  private async gather(window: Node, menus: boolean): Promise<{ parts: AppPart[]; nodes: Node[]; cut: boolean }> {
+  private async gather(
+    window: Node,
+    menus: boolean,
+    most = MOST_MS,
+  ): Promise<{ parts: AppPart[]; nodes: Node[]; cut: boolean }> {
     const [parts, nodes]: [AppPart[], Node[]] = [[], []];
-    const until = Date.now() + MOST_MS;
+    const until = Date.now() + most;
     let [visits, cut] = [0, false];
     const walk = async (ref: Ref, deep: number, above: Above): Promise<void> => {
       if (parts.length >= MOST_PARTS || ++visits > MOST_VISITS || deep > MOST_DEPTH || Date.now() > until) {

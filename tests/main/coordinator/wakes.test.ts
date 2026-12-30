@@ -279,6 +279,15 @@ describe("waking a coordinator", () => {
     s.turn(s.upgrade, { type: "work-done" });
     await s.wait(WAKE_MS);
     expect((await s.wokenTimes(2))[1]?.by).toMatchObject({ wake: { headline: "#4220 reported that it is done" } });
+    s.wakeTurn();
+
+    // One it gave with its report waits for an answer, so it isn't done yet.
+    s.turn(s.upgrade, { type: "work-done" });
+    s.say(s.upgrade, { type: "asked", asked: { ...asked, answers: ["Yes", "No"] } });
+    await s.wait(WAKE_MS);
+    const third = (await s.wokenTimes(3))[2];
+    expect(third?.by).toMatchObject({ wake: { headline: "#4220 ended a turn with a question" } });
+    expect(third?.text).toContain("“Should I add it?”");
   });
 
   it("tells a session's report as a fact of its own, beside the end of its turn", async () => {

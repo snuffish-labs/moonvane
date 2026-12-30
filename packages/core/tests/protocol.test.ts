@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   answerMsgOf,
   appAnsweredMsgOf,
+  asksOf,
   contextMsgOf,
   coordinatedMsgOf,
   feedMsgOf,
@@ -11,6 +12,7 @@ import {
   poolHostMsgOf,
   poolMainMsgOf,
   proposedMsgOf,
+  reportOf,
   sayMsgOf,
   startedMsgOf,
   trustedMsgOf,
@@ -69,6 +71,12 @@ describe("protocol edge parsers", () => {
     expect(hostMsgOf({ ...report, more: 1 })).toEqual(report);
     expect(hostMsgOf({ ...report, done: " " })).toBeNull();
     expect(hostMsgOf({ ...report, left: undefined })).toBeNull();
+    const asks = { question: "Change both?", answers: ["Yes, change both", "No, leave them"] };
+    expect(hostMsgOf({ ...report, asks })).toEqual({ ...report, asks });
+    expect(hostMsgOf({ type: "asked", asked: { ...asks, at: 5 } })).toEqual({
+      type: "asked",
+      asked: { ...asks, at: 5 },
+    });
     const asked = { question: "Which?", at: 5 };
     expect(hostMsgOf({ type: "asked", asked })).toEqual({ type: "asked", asked });
     expect(hostMsgOf({ type: "asked", asked: null })).toEqual({ type: "asked", asked: null });
@@ -201,6 +209,26 @@ describe("protocol edge parsers", () => {
     expect(hostMsgOf({ ...rewound, removed })).toEqual({ ...rewound, removed });
     for (const wrong of [spans, { spans }, { said: [1], spans }, { said: [], spans: [{ from: 1 }] }])
       expect(hostMsgOf({ ...rewound, removed: wrong })).toBeNull();
+  });
+
+  it("takes a reported question only when it can stand whole over the message box and its answers are messages", () => {
+    const asks = { question: "Change both?", answers: ["Yes", "No"] };
+    expect(asksOf(asks)).toEqual(asks);
+    expect(asksOf({ ...asks, answers: [] })).toEqual({ ...asks, answers: [] });
+    for (const wrong of [
+      { question: " " },
+      { question: "One?\nTwo?" },
+      { question: "a".repeat(201) },
+      { answers: undefined },
+      { answers: ["1", "2", "3", "4"] },
+      { answers: ["Yes", "Yes"] },
+      { answers: ["Yes", ""] },
+      { answers: ["a".repeat(41)] },
+      { answers: ["/clear"] },
+      { answers: [" !git push"] },
+    ])
+      expect(asksOf({ ...asks, ...wrong })).toBeNull();
+    expect(reportOf({ done: "It", left: "", learned: "", asks: { ...asks, question: "" } })).toBeNull();
   });
 
   it("parses what is asked of the notes", () => {

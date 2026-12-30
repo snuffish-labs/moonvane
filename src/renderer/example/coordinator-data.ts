@@ -1041,6 +1041,53 @@ export function toldUnderWord(): BridgeData {
   };
 }
 
+/** #4215 did what it was told, and asks what is yours to say with its report (board CO-session-asks). */
+export function asksWithItsReport(): BridgeData {
+  const before = toldUnderWord();
+  const question = "Change the title of #318 to “Export the report list as PDF” and have it close #4215?";
+  const answers = ["Yes, change both", "No, leave them"];
+  const word: SaidBy = {
+    ...{ who: "coordinator", label: "decided without you" },
+    word: "set auto-merge to the other 4 PRs",
+  };
+  const endedAt = clockAt(12, 40);
+  const report = {
+    done: "Marked #318 ready and turned on squash auto-merge into main. GitHub says that it is on. It merges once the required check passes.",
+    left: "It isn't merged yet. Its title is still the branch's name and its description doesn't close #4215. I changed neither, as nobody asked for it.",
+    learned: "",
+    asks: { question, answers },
+  };
+  const messages: UIMessage[] = [
+    ...EARLIER.slice(0, 1).flatMap(earlier),
+    asked(
+      "4-merge",
+      "Turn on auto-merge for your pull request.",
+      { startedAt: endedAt - MINUTE, endedAt, end: "done" },
+      word,
+    ),
+    {
+      ...{ id: "4-merged", role: "assistant" },
+      parts: [
+        ...did("view", "Bash", { command: "gh pr view 318 --json state,isDraft,statusCheckRollup" }),
+        ...did("ready", "Bash", { command: "gh pr ready 318" }),
+        ...did("merge", "Bash", { command: "gh pr merge 318 --auto --squash" }),
+        ...did("on", "Bash", { command: "gh pr view 318 --json autoMergeRequest" }),
+        ...did("report", REPORT_TOOL, report),
+        {
+          type: "text",
+          content:
+            "Auto-merge is on for #318, and it merges once the required check passes. It was a draft, so I marked it ready first.\n\nI left two things as they were:\n\n- **The issue stays open:** the description doesn't say that it closes #4215.\n- **The title is the branch's name,** and it becomes the commit on main.",
+        },
+      ],
+    },
+  ];
+  return {
+    ...before,
+    sessions: changed(before, { "4": { asked: { question, answers, at: endedAt } } }),
+    said: { ...before.said, "4": [restingHello("4", 14, messages)] },
+  };
+}
+
 /** The coordinator told two sessions something under your words, the last one at 11:05, and nothing needs you (board CO-needs-quiet). */
 export function decidedQuietly(): BridgeData {
   const before = briefedSessions();

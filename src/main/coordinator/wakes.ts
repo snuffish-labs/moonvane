@@ -330,6 +330,10 @@ function wakeText({ stops, spent, facts, turnEnds, others }: Held, now: number):
   ].join("\n");
 }
 
+/** What a turn that ended asks: one that asks with its report isn't done until it has the answer. */
+const askedAt = (done: boolean, asked: SessionInfo["asked"]) =>
+  !done || asked?.answers !== undefined ? asked : undefined;
+
 export class Wakes {
   #deps: WakesDeps;
   /** By the coordinator's id. */
@@ -985,10 +989,10 @@ export class Wakes {
     const { task, asked, background } = this.#session(id) ?? {};
     const runs = awaited(background);
     // Its host says what it asks beside the turn's end, so only now is that known.
-    const asks = !done && asked !== undefined;
-    if (asks) this.#askedToo(by, fact);
+    const asks = askedAt(done, asked);
+    if (asks) this.#askedToo(by, fact, name);
     fact.text = [
-      asks ? `${link} ${ENDED_ASKING}: ${quote(asked.question)}.` : `${link} ${what}.`,
+      asks ? `${link} ${ENDED_ASKING}: ${quote(asks.question)}.` : `${link} ${what}.`,
       ...phase,
       ...(runs.length === 0 ? [] : [`${STILL_RUNS}: ${runs.map((t) => quote(t.description)).join(", ")}.`]),
       ...(work === null ? [] : [work]),
@@ -999,8 +1003,8 @@ export class Wakes {
   }
 
   /** The turn `fact` tells of ended with a question, so it wakes coordinator `by` also when the next phase started. */
-  #askedToo(by: string, fact: Fact): void {
-    fact.headline += " with a question";
+  #askedToo(by: string, fact: Fact, name: string): void {
+    Object.assign(fact, { headline: `${shortName(name)} ${ENDED} with a question`, turn: "ended" });
     const held = this.#heldFor(by);
     if (fact.aside && !held.facts.some(wakes)) this.#wakeInAMinute(by, held);
     delete fact.aside;

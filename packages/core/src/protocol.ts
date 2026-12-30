@@ -264,7 +264,13 @@ export type LatestTurn = {
 };
 
 /** What a session tells the coordinator that started it; only `done` always says something. */
-export type Report = { done: string; left: string; learned: string };
+export type Report = { done: string; left: string; learned: string; asks?: Asks };
+
+/** What a session asks the user as it reports, and the answers one press gives; none where only their own words can answer. */
+export type Asks = { question: string; answers: string[] };
+
+/** The most a reported question has: longer than this it doesn't stand whole over the message box. */
+export const ASKS = { question: 200, answers: 3, answer: 40 } as const;
 
 /** The tool a coordinator's session reports with. */
 export const REPORT_TOOL = "mcp__kladler-phase__report";
@@ -378,8 +384,11 @@ export type CoordinateCall =
   /** The user answered question `card` of `ask_user`: asks what main saw them answer, and the word it made of that. */
   | { tool: "ask_user"; card: string };
 
-/** A question Claude wrote as plain text at the end of a turn: the sentence, and when that turn ended (ms since the epoch). */
-export type ChatQuestion = { question: string; at: number };
+/**
+ * A question Claude ended a turn with: the sentence, and when that turn ended (ms since the epoch). Without `answers` it
+ * was only written in the reply.
+ */
+export type ChatQuestion = { question: string; at: number; answers?: string[] };
 
 /** The feeds main reads: the Azure DevOps account and its synced pull requests live there. */
 export type MainFeed = "azdo.prChecks";
@@ -615,8 +624,11 @@ function rewoundOf(left: unknown, removed: unknown): HostMsg | null {
 function askedOf(m: Record<string, unknown>): HostMsg | null {
   if (m.asked === null) return { type: "asked", asked: null };
   if (typeof m.asked !== "object") return null;
-  const { question, at } = m.asked as Record<string, unknown>;
-  return typeof question === "string" && typeof at === "number" ? { type: "asked", asked: { question, at } } : null;
+  const { question, at, answers } = m.asked as Record<string, unknown>;
+  if (typeof question !== "string" || typeof at !== "number") return null;
+  if (answers === undefined) return { type: "asked", asked: { question, at } };
+  const asks = asksOf({ question, answers });
+  return asks && { type: "asked", asked: { ...asks, at } };
 }
 
 function feedAskOf(m: Record<string, unknown>): HostMsg | null {
@@ -887,12 +899,30 @@ function cardMsgOf(m: Record<string, unknown>): HostMsg | null {
   return outcome ? { type: "card-closed", id: m.id, outcome } : { type: "card-closed", id: m.id };
 }
 
-/** What a report says, from the tool's input or the host; null when a text is missing, or `done` says nothing. */
+/** Whether it stands on one line of at most `most` characters. */
+const isLine = (v: unknown, most: number): v is string =>
+  typeof v === "string" && v.trim() !== "" && v.length <= most && !/[\r\n]/.test(v);
+
+/**
+ * A question to the user with its answers; null for one that can't be shown whole. An answer goes out as the user's own
+ * message, so none may be a command.
+ */
+export function asksOf(data: unknown): Asks | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { question, answers } = data as Record<string, unknown>;
+  if (!isLine(question, ASKS.question) || !Array.isArray(answers) || answers.length > ASKS.answers) return null;
+  const fits = answers.every((a) => isLine(a, ASKS.answer) && !/^\s*[/!]/.test(a));
+  return fits && new Set(answers).size === answers.length ? { question, answers } : null;
+}
+
+/** What a report says, from the tool's input or the host; null when a text is missing, `done` says nothing or `asks` is wrong. */
 export function reportOf(data: unknown): Report | null {
   if (typeof data !== "object" || data === null) return null;
-  const { done, left, learned } = data as Record<string, unknown>;
+  const { done, left, learned, asks: asked } = data as Record<string, unknown>;
   if (!isText(done) || !isText(left) || !isText(learned) || !done.trim()) return null;
-  return { done, left, learned };
+  if (asked === undefined) return { done, left, learned };
+  const asks = asksOf(asked);
+  return asks && { done, left, learned, asks };
 }
 
 function reportMsgOf(m: Record<string, unknown>): HostMsg | null {

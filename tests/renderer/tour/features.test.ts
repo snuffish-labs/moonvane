@@ -111,6 +111,9 @@ describe("the Tour's list of features", () => {
 
   it("writes the keys of this computer, and the ones you bound", () => {
     const text = "⌘1 · ⌥↵ · {leader} {space.pulls} · {window.pulls} · {queue.skip}";
+    // The key that stops Claude in another app is another one on Linux.
+    expect(written("⌃⌥⎋ stops Claude", true, DEFAULT_KEYS)).toBe("⌃⌥⎋ stops Claude");
+    expect(written("⌃⌥⎋ stops Claude", false, DEFAULT_KEYS)).toBe("Ctrl+Alt+. stops Claude");
     expect(written(text, true, DEFAULT_KEYS)).toBe("⌘1 · ⌥↵ · Space P · ⇧⌘P · S");
     const yours = { ...DEFAULT_KEYS, leader: ",", "window.pulls": "Mod+Alt+K", "queue.skip": "%" };
     expect(written(text, false, yours)).toBe("Ctrl1 · Alt↵ · , P · CtrlAltK · %");

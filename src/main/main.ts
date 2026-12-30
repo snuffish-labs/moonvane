@@ -829,7 +829,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
             worktreeOf(worktreesDir(), cwd) !== null,
           ),
           ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
-          ...(existsSync(APP_CONTROL) ? ["--other-apps"] : []),
+          ...(process.platform === "linux" || existsSync(APP_CONTROL) ? ["--other-apps"] : []),
         ],
         JSON.stringify(settingsStore.current.trustedFolders),
         signIn(),

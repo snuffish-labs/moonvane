@@ -72,6 +72,28 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* What a session asked as its turn ended: the question, then the answers one press gives. */
+.kd-asked-you {
+  padding-bottom: var(--space-4);
+}
+.kd-asked-you > .kd-band-title {
+  margin: var(--space-2) 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+.kd-asked-you-answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-asked-you-answers > p {
+  margin: 0;
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-asked-you-answers > .kd-button + p {
+  margin-left: var(--space-2);
+}
 /* The band scrolls as one, so what is long in it doesn't scroll on its own too. */
 .kd-band :is(.kd-card-detail, .kd-trust-list ul) {
   max-height: none;

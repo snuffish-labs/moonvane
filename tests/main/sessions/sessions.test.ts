@@ -1021,12 +1021,37 @@ describe("Sessions", () => {
     // It reads the time from the history, which isn't the one it asked at.
     last().emit("message", { type: "asked", asked: { ...asked, at: 9 } });
     expect(sessions.list()).toMatchObject([{ asked }]);
+    // The answers of the same question are the newest ones.
+    last().emit("message", { type: "asked", asked: { ...asked, at: 9, answers: ["This"] } });
+    expect(sessions.list()).toMatchObject([{ asked: { ...asked, answers: ["This"] } }]);
     last().emit("message", { type: "asked", asked: null });
     last().emit("message", { type: "asked", asked: { ...asked, at: 11 } });
     expect(sessions.list()).toMatchObject([{ asked: { ...asked, at: 11 } }]);
     last().emit("message", { type: "turn" });
     last().emit("message", { type: "asked", asked: { ...asked, at: 13 } });
     expect(sessions.list()).toMatchObject([{ asked: { ...asked, at: 13 } }]);
+  });
+
+  it("keeps since when a question waits and that it was passed on while Claude goes on by itself, not once it is asked anew", async () => {
+    const { sessions, last } = setup();
+    const started = sessions.start("/work", null);
+    last().ready();
+    await started;
+    const asked = { question: "Change both?", at: 7, answers: ["Yes", "No"] };
+    const goesOn = (next: object) => {
+      last().emit("message", { type: "asked", asked: null });
+      last().emit("message", { type: "work" });
+      last().emit("message", { type: "turn" });
+      last().emit("message", { type: "asked", asked: next });
+    };
+    last().emit("message", { type: "asked", asked });
+    sessions.passOn("1", { why: "No word covers it", rule: "Always both" });
+    goesOn(asked);
+    goesOn(asked);
+    expect(sessions.list()).toMatchObject([{ asked: { ...asked, passedOn: { rule: "Always both" } } }]);
+    goesOn({ ...asked, at: 9 });
+    expect(sessions.list()).toMatchObject([{ asked: { ...asked, at: 9 } }]);
+    expect(sessions.list()[0]?.asked).not.toHaveProperty("passedOn");
   });
 
   describe("marking a session done because Claude said so", () => {
@@ -1059,6 +1084,18 @@ describe("Sessions", () => {
         expect(marks()).toEqual(no);
       }
       sessions.noteWorkLeft("/work", { files: 0, commits: 0 });
+      sessions.markFinished(none);
+      expect(marks()).toEqual(yes);
+    });
+
+    it("waits for the answer to a question it gave with its report", async () => {
+      const { sessions, last, say, marks } = await finished();
+      say("idle");
+      sessions.noteWorkLeft("/work", { files: 0, commits: 0 });
+      last().emit("message", { type: "asked", asked: { question: "Change both?", at: 7, answers: [] } });
+      sessions.markFinished(none);
+      expect(marks()).toEqual(no);
+      last().emit("message", { type: "asked", asked: { question: "Anything else?", at: 8 } });
       sessions.markFinished(none);
       expect(marks()).toEqual(yes);
     });

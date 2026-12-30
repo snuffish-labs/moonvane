@@ -191,7 +191,7 @@ export function SessionChat({
   const waited = useWaited(asking?.asked.at);
   const asked = (): TurnWords => ({
     ...{ ring: "waiting", title: "Asked you" },
-    detail: waited ? `${waited} ago, in the chat` : "in the chat",
+    detail: waited ? `${waited} ago, over the message box` : "over the message box",
   });
   // What you write while Claude is told so goes into that turn.
   const newest = chat.messages.findLast((m) => m.role === "user");
@@ -199,7 +199,10 @@ export function SessionChat({
   return (
     <ChatColumn
       {...useStopped(views, id, chat, { onArchive })}
-      {...(asking && { placeholder: `Reply to ${shortName(nameOf(asking))}` })}
+      {...(asking && {
+        placeholder: `Reply to ${shortName(nameOf(asking))}`,
+        askedYou: { ...asking.asked, name: shortName(nameOf(asking)), answers: asking.asked.answers ?? [] },
+      })}
       rest={asking ? asked : takenBack ? waitsForWord : undefined}
       asks={info?.startedBy !== undefined}
       above={

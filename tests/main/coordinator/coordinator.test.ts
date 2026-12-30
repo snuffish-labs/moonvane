@@ -1317,15 +1317,16 @@ describe("a coordinator's tools", () => {
     said.push(message("user", "Upgrade it"), message("assistant", "Done."));
     expect(await ask(id, read)).toMatchObject({ value: { lastReport: null } });
 
+    const asks = { question: "Change both?", answers: ["Yes"] };
     const reported = (done: string): UIMessage => {
-      const input = { done, left: "The lockfile", learned: "" };
+      const input = { done, left: "The lockfile", learned: "", asks };
       const call = { type: "tool-call", id: done, name: REPORT_TOOL, arguments: "", input } as const;
       return { id: done, role: "assistant", parts: [{ ...call, state: "input-complete" }] };
     };
     said.push(reported("The manifest"), message("user", "Go on"), reported("b".repeat(5000)), reported(""));
     said.push(message("user", "Thanks"), message("assistant", "Any time."));
     expect(await ask(id, read)).toMatchObject({
-      value: { lastReport: { done: `${"b".repeat(3999)}…`, left: "The lockfile", learned: "" } },
+      value: { lastReport: { done: `${"b".repeat(3999)}…`, left: "The lockfile", learned: "", asks } },
     });
   });
 
