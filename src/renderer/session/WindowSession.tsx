@@ -21,7 +21,7 @@ import { lazyView } from "../lazy-view.js";
 import type { ReviewAsk } from "../review/ReviewView.js";
 import type { StoppedPhaseFiles } from "../window/actions.js";
 import { chatOf, type Go, type Land, reviewOf } from "../window/route.js";
-import { Starting } from "../window/Starting.js";
+import { Starting, StartingLine } from "../window/Starting.js";
 import { nameOf } from "../window/sessions.js";
 import { ArchiveAsk } from "./ArchiveAsk.js";
 import { infoOf, SessionChat } from "./SessionChat.js";
@@ -206,11 +206,16 @@ export const WindowSession = memo(function WindowSession(props: {
       onReopenSurface={links.onReopenSurface}
       onAppPage={links.onAppPage}
       onOtherApp={links.onOtherApp}
-      starting={(slot) => (
-        <Queued views={views} id={id} retry={links.retry}>
-          <Starting {...slot} name={nameOf(info)} retry={links.retry} />
-        </Queued>
-      )}
+      process={info.state}
+      starting={(slot) =>
+        slot.covers ? (
+          <Queued views={views} id={id} retry={links.retry}>
+            <Starting {...slot} name={nameOf(info)} retry={links.retry} />
+          </Queued>
+        ) : (
+          <StartingLine sessionKey={slot.sessionKey} />
+        )
+      }
       chat={(slot) => {
         const chat: ChatColumnProps = {
           ...slot,

@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { ComponentProps } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionReview } from "../../../src/renderer/ask/SessionReview.js";
+import { SessionClient, type SessionSocket } from "../../../src/renderer/session/session-client.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import { keyText } from "../../../src/shared/key-map.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
@@ -270,6 +271,16 @@ describe("⌘L in a session's Review", () => {
     expect(shown.getByText("Claude waits for your answer in the session.")).toBeTruthy();
     act(() => fireEvent.click(shown.getByRole("button", { name: "Send now" })));
     expect(shown.getByText("Claude is working on the code.")).toBeTruthy();
+  });
+
+  it("waits for Claude Code to be ready, with nobody to send it to before", async () => {
+    await open({ claude: new SessionClient(() => ({}) as SessionSocket) });
+    clickInLine(3);
+    cmdL();
+    ask("Why?");
+    const shown = within(under("line 3"));
+    expect(shown.getByText("Goes in when Claude Code is ready")).toBeTruthy();
+    expect(shown.getByRole<HTMLButtonElement>("button", { name: "Send now" }).disabled).toBe(true);
   });
 
   it("says why nothing can be asked while the session isn't running", async () => {

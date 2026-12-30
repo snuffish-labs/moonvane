@@ -647,7 +647,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
   it("renders nothing for InlineSurfaceList when no inline surfaces exist", () => {
     const store = new SurfaceStore();
     const { container } = render(
-      <InlineSurfaceList store={store} onReply={() => undefined} onAction={() => undefined} />,
+      <InlineSurfaceList inert={false} store={store} onReply={() => undefined} onAction={() => undefined} />,
     );
     expect(container.innerHTML).toBe("");
   });
@@ -689,7 +689,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     render(
       <>
         <SurfaceStage store={store} onReply={() => undefined} onAction={() => undefined} />
-        <InlineSurfaceList store={store} onReply={() => undefined} onAction={() => undefined} />
+        <InlineSurfaceList inert={false} store={store} onReply={() => undefined} onAction={() => undefined} />
       </>,
     );
     expect(screen.getByText("Stage stays up")).toBeTruthy();
@@ -766,7 +766,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
       timestamp: 2,
     });
 
-    render(<InlineSurfaceList store={store} onReply={() => undefined} onAction={() => undefined} />);
+    render(<InlineSurfaceList inert={false} store={store} onReply={() => undefined} onAction={() => undefined} />);
     const pill = screen.getByRole("button", { name: /Cache strategy.*Picked: lru/i });
     expect(pill).toBeTruthy();
     expect(screen.queryByText("Fast local cache")).toBeNull();

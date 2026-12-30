@@ -256,6 +256,7 @@ function ReviewChat(props: ReviewChatProps) {
               text={q.text}
               held={q.held}
               stopped={stopped}
+              started={state.started}
               onSend={then(() => claude.sendQueuedNow(q.id))}
             />
           ))}

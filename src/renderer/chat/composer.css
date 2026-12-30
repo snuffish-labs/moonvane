@@ -12,10 +12,11 @@
 .kd-composer {
   --composer-min: calc(var(--composer-h) * var(--density));
   --alert-min: 0px;
+  --start-min: 0px;
   display: flex;
   flex: 0 9999 auto;
   box-sizing: border-box;
-  min-height: calc-size(max-content, min(size, var(--composer-min) + var(--alert-min)));
+  min-height: calc-size(max-content, min(size, var(--composer-min) + var(--alert-min) + var(--start-min)));
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6);
@@ -32,6 +33,10 @@
 /* What didn't go through keeps a line or so and scrolls, so it never pushes Send out. */
 .kd-composer:has(> .kd-stage-alert) {
   --alert-min: calc(var(--control-md) + var(--space-2) + var(--space-3));
+}
+/* The line that says Claude Code starts, and the gap under it. */
+.kd-composer:has(> .kd-starting-line) {
+  --start-min: calc(var(--control-md) + var(--space-3));
 }
 .kd-composer > .kd-stage-alert {
   flex-shrink: 9999;

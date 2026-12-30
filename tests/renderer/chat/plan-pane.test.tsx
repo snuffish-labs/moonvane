@@ -32,7 +32,7 @@ describe("the Plan pane", () => {
     render(
       <PlanPane
         split={false}
-        starting={false}
+        covered={false}
         maximized={false}
         onMaximize={vi.fn()}
         plan={plan}
@@ -67,7 +67,7 @@ describe("the Plan pane", () => {
       const pane = (maximized: boolean) => (
         <PlanPane
           split={split}
-          starting={false}
+          covered={false}
           maximized={maximized}
           onMaximize={vi.fn()}
           plan={plan}
@@ -98,7 +98,7 @@ describe("the Plan pane", () => {
     const { rerender } = render(
       <PlanPane
         split={false}
-        starting={false}
+        covered={false}
         maximized={false}
         onMaximize={vi.fn()}
         plan={plan}
@@ -111,7 +111,7 @@ describe("the Plan pane", () => {
     rerender(
       <PlanPane
         split={false}
-        starting={false}
+        covered={false}
         maximized={false}
         onMaximize={vi.fn()}
         plan={edited}
@@ -134,7 +134,7 @@ describe("the Plan pane", () => {
     render(
       <PlanPane
         split={false}
-        starting={false}
+        covered={false}
         maximized={false}
         onMaximize={vi.fn()}
         plan={{ ...plan, phases }}
@@ -159,7 +159,7 @@ describe("the Plan pane", () => {
     render(
       <PlanPane
         split={false}
-        starting={false}
+        covered={false}
         maximized={false}
         onMaximize={vi.fn()}
         plan={handedOff}
@@ -186,7 +186,7 @@ describe("the Plan pane", () => {
     const pane = (shown: PlanView) => (
       <PlanPane
         split={false}
-        starting={false}
+        covered={false}
         maximized={false}
         onMaximize={vi.fn()}
         plan={shown}
@@ -218,7 +218,7 @@ describe("the Plan pane", () => {
     render(
       <PlanPane
         split={false}
-        starting={false}
+        covered={false}
         maximized={false}
         onMaximize={vi.fn()}
         plan={plan}
@@ -242,7 +242,7 @@ describe("a phase's menu", () => {
     render(
       <PlanPane
         split={false}
-        starting={false}
+        covered={false}
         maximized={false}
         onMaximize={vi.fn()}
         plan={handedOff}
@@ -264,7 +264,7 @@ describe("a phase's menu", () => {
     render(
       <PlanPane
         split={false}
-        starting={false}
+        covered={false}
         maximized={false}
         onMaximize={vi.fn()}
         plan={handedOff}
@@ -281,7 +281,7 @@ describe("a phase's menu", () => {
     const { rerender } = render(
       <PlanPane
         split={false}
-        starting={false}
+        covered={false}
         maximized={false}
         onMaximize={vi.fn()}
         plan={handedOff}
@@ -294,7 +294,7 @@ describe("a phase's menu", () => {
     rerender(
       <PlanPane
         split={false}
-        starting={false}
+        covered={false}
         maximized={true}
         onMaximize={vi.fn()}
         plan={handedOff}

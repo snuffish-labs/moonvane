@@ -4304,30 +4304,79 @@ describe("what moves in the chat (CT11)", () => {
 });
 
 describe("a session that is starting", () => {
-  // Connected, but Claude Code hasn't said it runs on the subscription yet: the view shows its starting state.
+  // Connected, but Claude Code hasn't said it runs on the subscription yet.
+  const hello = {
+    type: "hello",
+    context: { cwd: "/Users/me/Projects/shop/web", forkOf: null, sessionId: null },
+    auth: "starting",
+    threadId: "t1",
+    messages: [],
+    cards: [],
+    openScreens: [],
+    busy: false,
+    handover: null,
+    stopped: false,
+  };
   const data: BridgeData = {
     past,
     sessions: [{ id: "1", title: "checkout-ui", cwd: "/Users/me/Projects/shop/web", state: "running", startedAt: now }],
     said: {
-      "1": [
-        {
-          type: "hello",
-          context: { cwd: "/Users/me/Projects/shop/web", forkOf: null, sessionId: null },
-          auth: "starting",
-          threadId: "t1",
-          messages: [],
-          cards: [],
-          openScreens: [],
-          busy: false,
-          handover: null,
-          stopped: false,
-        },
-      ],
+      "1": [hello],
     },
     waiting: [],
     inbox: { state: "signed-out" },
     diffs: [],
   };
+
+  /** The same session with a start that failed, whose checks then cover the view. */
+  const failing = (from: BridgeData): BridgeData => ({
+    ...from,
+    said: { "1": [{ ...hello, auth: "failed", authError: "Not signed in" }] },
+  });
+
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)(
+    "takes what you write while Claude Code starts in %s (%s), with the start as a line over the box",
+    async (mode, colorScheme) => {
+      const page = await browser.newPage({
+        viewport: { width: 700, height: 700 },
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      await page.addInitScript(installBridge, planned);
+      await page.goto(url);
+      await windowReady(page);
+      await page.keyboard.press("Meta+1");
+      const line = page.locator(".kd-starting-line");
+      await line.waitFor();
+      expect(await page.locator(".kd-session-starting").count()).toBe(0);
+      expect(await page.locator("[inert]").count()).toBe(0);
+      await page.keyboard.press("Meta+l");
+      await page.keyboard.insertText("Fix the cart");
+      await page.keyboard.press("Enter");
+      await page.getByText("Queued, goes in when Claude Code is ready").waitFor();
+      await page.keyboard.insertText("And its tests");
+      await page.screenshot({ path: resolve(shots, `window-session-starting-line-${mode}.png`) });
+      // The line stays on one row over the box, at its width.
+      const [over, box] = await Promise.all([line.boundingBox(), page.locator(".kd-composer").boundingBox()]);
+      expect(over?.height).toBeLessThanOrEqual(24);
+      expect(over && box && over.x >= box.x && over.x + over.width <= box.x + box.width).toBe(true);
+      await page.addScriptTag({ content: axe.source });
+      const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
+      const issues = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+      expect(issues.map((v) => v.id)).toEqual([]);
+      await page.evaluate('say({ type: "auth", auth: "subscription" })');
+      await line.waitFor({ state: "detached" });
+      const typed = page.getByRole("textbox", { name: "Message Claude" });
+      expect(await typed.inputValue()).toBe("And its tests");
+      expect(await typed.evaluate((el) => el === document.activeElement)).toBe(true);
+      await page.close();
+    },
+    60_000,
+  );
 
   it.each([
     ["mocha", "dark", 1000],
@@ -4335,7 +4384,7 @@ describe("a session that is starting", () => {
     ["latte", "light", 1000],
     ["latte", "light", 700],
   ] as const)(
-    "lays the starting state over the whole session view and the plan strip in %s (%s) at %ipx, the view under it taking no keys until it lifts",
+    "lays the checks of a start that failed over the whole session view and the plan strip in %s (%s) at %ipx, the view under it taking no keys until it lifts",
     async (mode, colorScheme, width) => {
       const page = await browser.newPage({
         viewport: { width, height: 700 },
@@ -4345,14 +4394,14 @@ describe("a session that is starting", () => {
       });
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      await page.addInitScript(installBridge, data);
+      await page.addInitScript(installBridge, failing(data));
       await page.goto(url);
       await windowReady(page);
       await page.keyboard.press("Meta+1");
       const view = page.locator("[data-session='1'] .kd-session-view");
       const card = view.locator(".kd-starting");
       await card.waitFor();
-      await page.screenshot({ path: resolve(shots, `window-session-starting-${width}-${mode}.png`) });
+      await page.screenshot({ path: resolve(shots, `window-session-start-failed-${width}-${mode}.png`) });
       const [box, split, scrim, over] = await Promise.all([
         view.boundingBox(),
         view.locator(".kd-session-split").boundingBox(),
@@ -4375,7 +4424,7 @@ describe("a session that is starting", () => {
         view.locator(".kd-session-starting").evaluate((el) => getComputedStyle(el).backgroundColor),
       ]);
       expect(stripScrim).toBe(viewScrim);
-      // Once Claude Code is ready, the starting state lifts, and focus stays out of the message box.
+      // Once Claude Code is ready after all, the checks lift, and focus stays out of the message box.
       await page.evaluate('say({ type: "auth", auth: "subscription" })');
       await card.waitFor({ state: "detached" });
       expect(await page.evaluate("document.activeElement?.matches('main')")).toBe(true);
@@ -4437,7 +4486,7 @@ describe("a session that is starting", () => {
     ["mocha", "dark"],
     ["latte", "light"],
   ] as const)(
-    "keeps the handoff sheet shut and the Plan pane under the scrim in %s (%s) until the session is ready",
+    "keeps the handoff sheet shut and the Plan pane under the scrim in %s (%s) while its start has failed",
     async (mode, colorScheme) => {
       const page = await browser.newPage({
         viewport: { width: 1200, height: 700 },
@@ -4447,7 +4496,7 @@ describe("a session that is starting", () => {
       });
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      await page.addInitScript(installBridge, planned);
+      await page.addInitScript(installBridge, failing(planned));
       await page.goto(url);
       await windowReady(page);
       await page.keyboard.press("Meta+1");
@@ -4456,7 +4505,7 @@ describe("a session that is starting", () => {
       await card.waitFor();
       const pane = page.locator(".kd-plan-pane");
       await pane.waitFor();
-      await page.screenshot({ path: resolve(shots, `window-session-starting-plan-${mode}.png`) });
+      await page.screenshot({ path: resolve(shots, `window-session-start-failed-plan-${mode}.png`) });
       // Beside the pane the view is narrower than the card's own width, so the card keeps the view's inset either side.
       const [box, over, inset] = await Promise.all([
         view.boundingBox(),
@@ -4482,7 +4531,7 @@ describe("a session that is starting", () => {
         view.locator(".kd-session-starting").evaluate((el) => getComputedStyle(el).backgroundColor),
       ]);
       expect(paneScrim).toBe(viewScrim);
-      // ⇧⌘H, a window key, opens no sheet while the session starts.
+      // ⇧⌘H, a window key, opens no sheet before the session is ready.
       await page.keyboard.press("Meta+Shift+h");
       expect(await writes()).toBe(0);
       // Nor does Hand off in the menu of its row, the plan's, which is off.

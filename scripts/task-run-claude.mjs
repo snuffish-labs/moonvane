@@ -125,11 +125,12 @@ createInterface({ input: process.stdin })
     else if (heard.type === "control_response") answers.get(heard.response.request_id)?.(heard.response);
     else if (heard.type === "control_request") {
       const response = { commands: [], models: [], account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" } };
+      const wait = heard.request.subtype === "initialize" ? Number(process.env.TASKS_START_MS ?? 0) : 0;
       const known = heard.request.subtype !== "get_context_usage";
       const answer = known
         ? { subtype: "success", response }
         : { subtype: "error", error: "The stand-in keeps no count" };
-      say({ type: "control_response", response: { ...answer, request_id: heard.request_id } });
+      setTimeout(() => say({ type: "control_response", response: { ...answer, request_id: heard.request_id } }), wait);
     }
   })
   .on("close", () => process.exit());

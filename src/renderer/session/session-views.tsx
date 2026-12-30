@@ -10,7 +10,14 @@ import { RuleDrafts } from "../coordinator/rule-drafts.js";
 import { errorText } from "../error-text.js";
 import type { LiveSurfaceEntry } from "../palette/items.js";
 import { ASKED_YOU, rowStatus, type SessionStatus } from "../window/sessions.js";
-import { asksTrust, bashCommand, createSession, type SessionClient } from "./session-client.js";
+import {
+  asksTrust,
+  bashCommand,
+  createSession,
+  isStarting,
+  type SessionClient,
+  startCovers,
+} from "./session-client.js";
 import type { McpAsk, McpState, SessionSettings, SettingMsg } from "./types.js";
 
 type Session = SessionClient;
@@ -50,8 +57,10 @@ export interface SessionSnapshot extends SessionStatus {
   /** Whether it loaded its folder's own Claude Code settings beside the user's; null until it says. */
   projectSettings: boolean | null;
   mcp: McpState;
-  /** Its view shows the starting state, so the plan strip over the view takes no clicks either. */
+  /** Claude Code still starts, or didn't, so there is nothing to hand off yet. */
   starting: boolean;
+  /** Its start stands over the view, so the plan strip over that takes no clicks either. */
+  covered: boolean;
 }
 
 /**
@@ -78,7 +87,8 @@ const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.settings === b.settings &&
   a.projectSettings === b.projectSettings &&
   a.mcp === b.mcp &&
-  a.starting === b.starting;
+  a.starting === b.starting &&
+  a.covered === b.covered;
 
 const isSame = (a: SessionInfo, b: SessionInfo) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -425,6 +435,7 @@ export class SessionViews {
         projectSettings: null,
         mcp: session.getSnapshot().state.mcp,
         starting: true,
+        covered: false,
       },
       unsubscribe: () => undefined,
     };
@@ -470,8 +481,8 @@ export class SessionViews {
       settings: state.settings,
       projectSettings: state.projectSettings,
       mcp: state.mcp,
-      // As the view decides when to show its starting state.
-      starting: !state.started && state.cards.length === 0 && !state.stopped,
+      starting: isStarting(state),
+      covered: startCovers(state, info.state),
     };
   }
 

@@ -27,6 +27,7 @@ function show(first: Partial<SessionInfo>, limits: Limits | null = null) {
           projectSettings: null,
           mcp: { servers: null, said: null },
           starting: true,
+          covered: true,
           reviewIn: null,
         },
       },

@@ -206,6 +206,7 @@ export function AskUnder(props: AskUnderProps) {
               text={q.text}
               held={q.held}
               stopped={stopped}
+              started={state.started}
               onSend={() => {
                 claude.sendQueuedNow(q.id);
                 box.current?.focus();

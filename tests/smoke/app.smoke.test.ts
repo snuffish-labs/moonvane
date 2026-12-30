@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createSocket } from "node:dgram";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { type ElectronApplication, _electron as electron, type Page } from "playwright-core";
@@ -33,10 +33,14 @@ beforeAll(async () => {
   mkdirSync(project);
   // Project settings, so the session's first card asks whether to trust them (a bare folder asks nothing).
   writeFileSync(join(project, "CLAUDE.md"), "# Smoke test\n");
+  // Claude Code takes no message before it is ready, and CI has none.
+  const claude = join(home, "claude.mjs");
+  const standIn = readFileSync(join(root, "scripts", "task-run-claude.mjs"), "utf8");
+  writeFileSync(claude, `#!${process.execPath}\n${standIn}`, { mode: 0o755 });
   app = await electron.launch({
     args: [root, "--no-sandbox", "--dir", project],
     cwd: root,
-    env,
+    env: { ...env, MOONVANE_CLAUDE: claude },
     timeout: 60_000,
   });
 }, 90_000);
@@ -366,7 +370,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
     const page = await app.firstWindow();
     const promptDir = join(home, "first-prompt-check");
     mkdirSync(promptDir);
-    // Project settings hold agent startup at the trust card, which the message waits for too.
+    // Project settings, so the session asks for trust before its Claude Code starts.
     writeFileSync(join(promptDir, "CLAUDE.md"), "# First prompt smoke\n");
     await app.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
@@ -437,7 +441,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
         });
       })`);
 
-      // Then it goes to the session, after hello.
+      // Then it goes to the session, once Claude Code is ready.
       await expect
         .poll(
           () =>
@@ -450,19 +454,21 @@ sandbox label="Another" "<p>Beside it</p>"`,
 
       const events = (await page.evaluate(
         `(window.__firstPromptWire ?? []).filter((e) => e.sid === ${JSON.stringify(createdId)})`,
-      )) as { dir: string; msg: { type: string; text?: string; message?: string } }[];
+      )) as { dir: string; msg: { type: string; text?: string; auth?: string } }[];
       const helloAt = events.findIndex((e) => e.dir === "in" && e.msg.type === "hello");
+      const readyAt = events.findIndex((e) => e.msg.type === "auth" && e.msg.auth === "subscription");
       const sendAt = events.findIndex(
         (e) => e.dir === "out" && e.msg.type === "send" && e.msg.text === "Smoke test first prompt",
       );
       expect(helloAt).toBeGreaterThanOrEqual(0);
-      expect(sendAt).toBeGreaterThan(helloAt);
-      // Without a Claude Code, as in CI, the session can have stopped by the time the message comes.
-      const errors = events.filter((e) => e.dir === "in" && e.msg.type === "error").map((e) => e.msg.message);
-      expect(errors.filter((e) => !e?.startsWith("Claude Code has stopped."))).toEqual([]);
+      expect(readyAt).toBeGreaterThan(helloAt);
+      expect(sendAt).toBeGreaterThan(readyAt);
+      expect(events.some((e) => e.dir === "in" && e.msg.type === "error")).toBe(false);
     } finally {
       await page.evaluate("window.__restorePost?.(); window.__removePortWatch?.();");
       if (createdId) await page.evaluate(`moonvane.archive(${JSON.stringify(createdId)})`);
+      // The tests after this one start from a home where Claude Code has worked nowhere.
+      rmSync(join(home, ".claude", "projects"), { recursive: true, force: true });
     }
   }, 60_000);
 
@@ -582,7 +588,11 @@ sandbox label="Another" "<p>Beside it</p>"`,
         .locator(".kd-sidebar")
         .getByRole("button", { name: /git-repo/ })
         .click({ timeout: 5_000 });
-      await page.getByRole("button", { name: /^Review/ }).click({ timeout: 5_000 });
+      // The title bar's: an empty session offers its uncommitted files too.
+      await page
+        .getByRole("button", { name: /^Review/ })
+        .first()
+        .click({ timeout: 5_000 });
       await page.getByRole("region", { name: "Review changes" }).waitFor({ timeout: 5_000 });
       await page.getByRole("article", { name: "hello.txt" }).waitFor({ timeout: 5_000 });
       await page.getByText("line two").waitFor({ timeout: 5_000 });

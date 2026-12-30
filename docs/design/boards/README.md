@@ -71,6 +71,10 @@ are drawn over the build in Mocha and Latte on 2026-12-29, after direction *A ·
 `CT-approval` and `CT-app` got ⌘↵ on Allow on 2026-12-30, drawn over the build after direction *A · The same key as in Needs you*
 that Snuffish picked for [#2568](https://github.com/snuffish-labs/moonvane/issues/2568).
 
+`CT-starting` is a new session while Claude Code starts, with a message half written, and `CT-starting-sent` the same once
+it is sent. They are drawn over the build in Mocha and Latte on 2026-12-30, after direction A, which
+[Snuffish picked](https://github.com/snuffish-labs/moonvane/issues/2582).
+
 `CT-app` is the card that lets Claude use another app on the computer (CU2), drawn over the build on 2026-12-29: an approval
 that names the app, with its id, what you allow, the key that stops Claude, and that this app can run commands.
 

@@ -71,6 +71,7 @@ async function launch(infos: Partial<SessionInfo>[] = [{ id: "a" }]) {
 const chunk = (type: string) => ({ type: "chunk", chunk: { type, threadId: "t", runId: "r" } }) as never;
 /** Writes these while Claude is in a turn, so that they wait for its end. */
 function waits(client: SessionClient, ...texts: string[]) {
+  client.handleInbound({ type: "auth", auth: "subscription" });
   client.sendChat("Start");
   client.handleInbound(chunk("RUN_STARTED"));
   for (const text of texts) client.sendChat(text);
@@ -160,6 +161,7 @@ it("has a review's questions wait among its lines again, which has no box for a 
   kept.r = [says("Why this?")];
   const next = (await launch([{ id: "r", pull: { id: 7 } as never }])).client("r");
   // Another question's end doesn't send it.
+  next.handleInbound({ type: "auth", auth: "subscription" });
   next.sendChat("And this?");
   next.handleInbound(chunk("RUN_STARTED"));
   next.handleInbound(chunk("RUN_FINISHED"));

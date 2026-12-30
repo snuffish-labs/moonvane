@@ -272,7 +272,7 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "queue-a-message",
       name: "Queue a message",
-      does: "What you send while Claude works waits over the message box. Send now puts it in the running turn and closes what waits for you, Delete drops it.",
+      does: "What you send while Claude works, or while Claude Code starts, waits over the message box. Send now puts it in the running turn and closes what waits for you, Delete drops it.",
       wayIn: "Send a message during a turn.",
       place: "session",
       demonstration: {

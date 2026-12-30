@@ -35,6 +35,7 @@ function snap(id: string, info: Partial<SessionInfo>, more: Partial<SessionSnaps
       projectSettings: null,
       mcp: { servers: null, said: null },
       starting: false,
+      covered: false,
     },
     ...more,
   };

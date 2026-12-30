@@ -40,7 +40,7 @@ describe("PlanStrip", () => {
     render(
       <PlanStrip
         {...NO_PULL}
-        starting={false}
+        covered={false}
         {...SESSION}
         warnAt={null}
         plan={null}
@@ -59,7 +59,7 @@ describe("PlanStrip", () => {
       render(
         <PlanStrip
           {...NO_PULL}
-          starting={false}
+          covered={false}
           {...SESSION}
           warnAt={60}
           plan={null}
@@ -80,7 +80,7 @@ describe("PlanStrip", () => {
     render(
       <PlanStrip
         {...NO_PULL}
-        starting={false}
+        covered={false}
         {...SESSION}
         warnAt={null}
         plan={null}
@@ -98,7 +98,7 @@ describe("PlanStrip", () => {
     render(
       <PlanStrip
         {...NO_PULL}
-        starting={false}
+        covered={false}
         {...SESSION}
         warnAt={null}
         plan={null}
@@ -128,7 +128,7 @@ describe("PlanStrip", () => {
     const { container } = render(
       <PlanStrip
         {...NO_PULL}
-        starting={false}
+        covered={false}
         {...SESSION}
         warnAt={null}
         plan={plan}
@@ -150,7 +150,7 @@ describe("PlanStrip", () => {
     const { container } = render(
       <PlanStrip
         {...NO_PULL}
-        starting={false}
+        covered={false}
         {...SESSION}
         warnAt={null}
         plan={plan}
@@ -176,7 +176,7 @@ describe("PlanStrip", () => {
     render(
       <PlanStrip
         {...NO_PULL}
-        starting={false}
+        covered={false}
         {...SESSION}
         warnAt={null}
         plan={plan}
@@ -203,7 +203,7 @@ describe("PlanStrip", () => {
     render(
       <PlanStrip
         {...NO_PULL}
-        starting={false}
+        covered={false}
         {...SESSION}
         warnAt={null}
         plan={plan}
@@ -235,7 +235,7 @@ describe("PlanStrip", () => {
     render(
       <PlanStrip
         {...NO_PULL}
-        starting={false}
+        covered={false}
         {...SESSION}
         warnAt={null}
         plan={plan}
@@ -263,7 +263,7 @@ describe("PlanStrip", () => {
     render(
       <PlanStrip
         {...NO_PULL}
-        starting={false}
+        covered={false}
         {...SESSION}
         warnAt={null}
         plan={plan}
@@ -290,7 +290,7 @@ describe("PlanStrip", () => {
     };
     const strip = (commits: number, inPlan: boolean) => (
       <PlanStrip
-        {...{ starting: false, warnAt: null, context: null, pane: false, onPane: vi.fn() }}
+        {...{ covered: false, warnAt: null, context: null, pane: false, onPane: vi.fn() }}
         {...SESSION}
         {...NO_PULL}
         onOpenPull={onOpenPull}
@@ -321,7 +321,7 @@ describe("PlanStrip", () => {
       cleanup();
       render(
         <PlanStrip
-          {...{ starting: false, warnAt: null, context: null, pane: false, onPane: vi.fn() }}
+          {...{ covered: false, warnAt: null, context: null, pane: false, onPane: vi.fn() }}
           {...SESSION}
           {...NO_PULL}
           onGoToPull={onGoToPull}
@@ -360,7 +360,7 @@ describe("The strip over a coordinator's session", () => {
     render(
       <PlanStrip
         {...{
-          starting: false,
+          covered: false,
           warnAt: null,
           context: null,
           pane: false,
@@ -420,7 +420,7 @@ describe("What fills the context", () => {
     render(
       <PlanStrip
         {...NO_PULL}
-        {...{ starting: false, warnAt: null, plan: null, pane: false, onPane: vi.fn(), ...SESSION }}
+        {...{ covered: false, warnAt: null, plan: null, pane: false, onPane: vi.fn(), ...SESSION }}
         context={{ tokens: 67_000, max: 1_000_000, percent: 6.7, autoCompact: 967_000, parts }}
         {...over}
       />,
