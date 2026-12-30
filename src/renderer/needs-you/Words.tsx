@@ -5,8 +5,9 @@ import type { Discussion, NewComment } from "@moonvane/azure-devops/protocol";
 import { type ReactNode, useCallback } from "react";
 import { commentPlace, saidIn } from "../../shared/cards.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
-import { Picture, ReadPicture, RichText } from "../devops/item/RichText.js";
+import { RichText } from "../devops/item/RichText.js";
 import type { Within } from "../linked.js";
+import { Picture, ReadPicture } from "../parts/Picture.js";
 import { WrittenOn } from "../written.js";
 
 const pullOf = ({ organization, repositoryId, pull: id }: NewComment) => ({ organization, repositoryId, id });

@@ -516,9 +516,6 @@
   text-align: left;
   cursor: pointer;
 }
-.kd-item-picture {
-  color: var(--fg-2);
-}
 .kd-item-fold {
   display: none;
 }

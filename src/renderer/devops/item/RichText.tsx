@@ -1,17 +1,12 @@
 import type { RichText as Text } from "@moonvane/azure-devops/protocol";
 import { parseMarkdown } from "@tanstack/markdown/parser";
-import { createContext, createElement, Fragment, memo, type ReactNode, useContext, useEffect, useState } from "react";
+import { createElement, Fragment, memo, type ReactNode } from "react";
 import { CommentMarkdown } from "../../chat/Markdown.js";
 import { COMMENT } from "../../chat/markdown-profiles.js";
 import { splitNumbers } from "../../chat/number-refs.js";
-import { errorText } from "../../error-text.js";
+import { Picture } from "../../parts/Picture.js";
 import { safeHref } from "../../parts/safe-href.js";
 import { WrittenLink, WrittenNumber } from "../../written.js";
-
-/** Reads a picture in an item's text through main (the bridge's `items.picture`), as a data URL. */
-export const ReadPicture = createContext<(src: string) => Promise<string>>(() =>
-  Promise.reject(new Error("There is nothing to read pictures with here")),
-);
 
 /** What an author's HTML may become. Anything else shows its text only. */
 const MARKS = new Set(
@@ -29,38 +24,6 @@ const DROPPED = new Set(
 
 /** Where only elements may stand: React warns about the line breaks between them. */
 const NO_TEXT = new Set(["table", "thead", "tbody", "tr", "ul", "ol"]);
-
-/** A picture once main has read it. One it can't is named with why, and linked, so opening it is your choice. */
-export function Picture({ src = "", alt }: { src?: string; alt?: string }) {
-  const read = useContext(ReadPicture);
-  const [got, setGot] = useState<{ picture: string } | { error: string } | null>(null);
-  useEffect(() => {
-    let shown = true;
-    setGot(null);
-    read(src).then(
-      (picture) => shown && setGot({ picture }),
-      (err: unknown) => shown && setGot({ error: errorText(err) }),
-    );
-    return () => {
-      shown = false;
-    };
-  }, [read, src]);
-  const name = alt || "Picture";
-  if (got && "picture" in got) return <img src={got.picture} alt={name} />;
-  const href = safeHref(src);
-  return (
-    <span className="kd-item-picture">
-      {got && href ? (
-        <a href={href} target="_blank" rel="noreferrer noopener">
-          {name}
-        </a>
-      ) : (
-        name
-      )}
-      {got && `: ${got.error}`}
-    </span>
-  );
-}
 
 /** Which cells it stands over, or what number its list starts with. */
 function placeOf(el: Element) {

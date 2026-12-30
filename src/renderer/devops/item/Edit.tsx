@@ -8,11 +8,11 @@ import { Kbd } from "../../../ui/components/Kbd.js";
 import { useKeys } from "../../bound-keys.js";
 import { isMac, modKey } from "../../keys.js";
 import { type FieldProps, MarkdownField, useMarkdownSwitch } from "../../markdown/Field.js";
+import { ReadPicture } from "../../parts/Picture.js";
 import { sendKey } from "../../parts/SendFrame.js";
 import { hostOf, onGitHub, there } from "../host.js";
 import { fromEdit, markedOf, richOf, toEdit } from "./editable.js";
 import { useChangeSheet } from "./Move.js";
-import { ReadPicture } from "./RichText.js";
 import "./edit.css";
 
 export type Part = Edit["what"];
@@ -204,7 +204,7 @@ export function Editor({ editing, edits }: { editing: Editing; edits: Edits }) {
   const { onEditing, at, save, canSave } = edits;
   const { what, item, typed, asked, also } = editing;
   const { asMarkdown, markdownSwitch, onKey } = useMarkdownSwitch();
-  const picture = useContext(ReadPicture);
+  const picture = useContext(ReadPicture) ?? undefined;
   const was = what === "title" ? null : item[what];
   const signs = useMemo(() => ({ marked: markedOf([...(also ?? []), was]) }), [also, was]);
   const cancel = () => onEditing(() => undefined);

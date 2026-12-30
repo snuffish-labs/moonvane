@@ -445,6 +445,11 @@ const COMMENT_WITH_LINKS: Readonly<ParseOptions> = Object.freeze({
   extensions: [...(COMMENT.extensions ?? []), fileRefsExtension],
 });
 
+const COMMENT_WITH_BOTH: Readonly<ParseOptions> = Object.freeze({
+  ...COMMENT_WITH_PICTURES,
+  extensions: [...(COMMENT_WITH_PICTURES.extensions ?? []), fileRefsExtension],
+});
+
 /** How Claude's text in this chat is read; `opensFiles` where a `path:line` in it can open. */
 function useReplyOptions(opensFiles: boolean): Readonly<ParseOptions> {
   if (useContext(SessionLinksContext)) return opensFiles ? COORDINATOR_REPLY_WITH_LINKS : COORDINATOR_REPLY;
@@ -523,7 +528,10 @@ export const CommentMarkdown = memo(function CommentMarkdown({
   const body = (
     <div className="kd-md kd-comment-md">
       {picture ? (
-        <Markdown {...COMMENT_WITH_PICTURES} components={{ ...commentComponents, img: picture }}>
+        <Markdown
+          {...(open ? COMMENT_WITH_BOTH : COMMENT_WITH_PICTURES)}
+          components={{ ...commentComponents, img: picture }}
+        >
           {source}
         </Markdown>
       ) : (
