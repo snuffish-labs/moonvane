@@ -23,6 +23,8 @@ function theme(): ITheme {
     ...{ ...plain, ...bright, brightBlack: role("--fg-3"), brightWhite: role("--fg") },
     ...{ background: role("--surface"), foreground: role("--fg"), cursor: role("--fg") },
     ...{ cursorAccent: role("--surface"), selectionBackground: role("--pick-surface") },
+    ...{ scrollbarSliderBackground: role("--scroll-thumb"), scrollbarSliderHoverBackground: role("--scroll-thumb-on") },
+    ...{ scrollbarSliderActiveBackground: role("--scroll-thumb-on") },
   };
 }
 
@@ -113,6 +115,10 @@ export function drawTerminal(
   term.loadAddon(fit);
   term.open(box);
   shareKeys(box, term);
+  // xterm hides its scrollbar until the pointer comes; terminal.css shows it for as long as there is more above.
+  const more = () => box.toggleAttribute("data-scrolls", term.buffer.active.baseY > 0);
+  for (const on of [term.onWriteParsed, term.onResize, term.buffer.onBufferChange]) on(more);
+  more();
   let size = "";
   const measure = () => {
     // One that isn't in sight has no room, and keeps the size it had.

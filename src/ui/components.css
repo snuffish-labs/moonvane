@@ -1,5 +1,31 @@
 /* The base components in DESIGN.md ("Base components"). Role tokens only; containers set gap. */
 
+/* Every scrollbar (DESIGN.md "Scrollbar"), in place of the system's. Chromium drops these rules on an element that sets
+   scrollbar-color or scrollbar-width. */
+::-webkit-scrollbar {
+  width: var(--space-2);
+  height: var(--space-2);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+/* The clear edge is part of the thumb, so it is as easy to grab as it is once it fills its lane. Forced colours would
+   paint it in the page's own colour, so its tokens name the system's then. */
+::-webkit-scrollbar-thumb {
+  min-width: var(--space-8);
+  min-height: var(--space-8);
+  border: var(--scroll-edge) solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--scroll-thumb) padding-box;
+  forced-color-adjust: none;
+}
+/* Not :is(), which Chromium never matches on a scrollbar. */
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  border-width: 0;
+  background-color: var(--scroll-thumb-on);
+}
+
 .kd-kbd {
   display: inline-flex;
   align-items: center;

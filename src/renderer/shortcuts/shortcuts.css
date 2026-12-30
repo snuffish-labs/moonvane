@@ -61,14 +61,6 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-width) * -1);
 }
-/* A classic scrollbar, always drawn, so a long scope shows there is more below (macOS hides overlay ones). */
-.kd-keys::-webkit-scrollbar {
-  width: var(--space-2);
-}
-.kd-keys::-webkit-scrollbar-thumb {
-  border-radius: var(--radius-1);
-  background: var(--line-control);
-}
 .kd-keys-title {
   margin: 0 0 var(--space-1);
   color: var(--fg-2);
