@@ -33,7 +33,14 @@ import { claudeSources, type ModelInfo } from "@moonvane/core/default-model";
 import { buildSdkEnv, checkClaudeAccount, countConnectors, ownLogin } from "@moonvane/core/env";
 import { historyMessages, lastCalls, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
-import type { Doing, FollowMsg, HostMsg, SignIn, WriteMsg } from "@moonvane/core/protocol";
+import {
+  type Doing,
+  type FollowMsg,
+  type HostMsg,
+  isOtherAppCall,
+  type SignIn,
+  type WriteMsg,
+} from "@moonvane/core/protocol";
 import { cliToken, GitHub } from "@moonvane/github";
 import { isIssue } from "@moonvane/github/protocol";
 import { upToOf } from "@moonvane/pulls";
@@ -129,6 +136,8 @@ import { bothItems, pageOf, withinOf } from "./github/issues.js";
 import { serveGitHub } from "./github/serve-github.js";
 import { Alerts, dockIconFile, type TrayEntry } from "./needs-you/alerts.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
+import { AppControl } from "./other-apps/app-control.js";
+import { ClaudesOtherApps } from "./other-apps/claudes-other-apps.js";
 import { AppGuard } from "./other-apps/guard.js";
 import { OtherApps } from "./other-apps/other-apps.js";
 import { pagesOf } from "./performance/electron-processes.js";
@@ -808,6 +817,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
             worktreeOf(worktreesDir(), cwd) !== null,
           ),
           ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
+          ...(existsSync(APP_CONTROL) ? ["--other-apps"] : []),
         ],
         JSON.stringify(settingsStore.current.trustedFolders),
         signIn(),
@@ -833,7 +843,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         if (msg.type === "coordinate") void coordinators.answer(id, msg.ask, msg.call).then(countDecided);
         if (msg.type === "app") {
           const { ask, call } = msg;
-          void claudesApp.answer(id, call).then((said) => all.send(id, { type: "app-answered", ask, ...said }));
+          void appAnswer(id, call).then((said) => all.send(id, { type: "app-answered", ask, ...said }));
         }
         if (msg.type === "app-stop") claudesApp.stop(id);
         if (msg.type === "started") usage.startedIn(all.linkOf(id), msg.pid, msg.claude);
@@ -895,6 +905,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         looked.track(list);
         leaveApps(activeIds);
         otherApps.prune(activeIds);
+        claudesOtherApps.prune(activeIds);
         editors.track();
         forecasts.track(list);
         win?.webContents.send(SESSIONS_CHANGED, list);
@@ -1238,6 +1249,7 @@ const workLeft = new WorkLeft({
   note: (cwd, left, at) => sessions?.noteWorkLeft(cwd, left, at),
   readBranch: branchIn,
   noteBranch: (cwd, branch, shared) => sessions?.noteBranch(cwd, branch, shared),
+  noteWorkBranch: (cwd, branch) => sessions?.noteWorkBranch(cwd, branch),
   switchedBy: (cwd, since, branch) => editors.switchedBy(cwd, since, branch),
   failed: (cwd, err) => log.error(`reading the branch and what isn't committed or pushed in ${cwd}`, err),
   settled: () => {
@@ -1551,10 +1563,19 @@ const appFolderOf = (id: string): string | null => {
 };
 const claudesApp = new ClaudesApp(appServers, () => appPages, appFolderOf);
 /** What sessions do in the other apps on the computer (plan CU2), and the guard it all goes through. */
-const otherApps = new OtherApps(
-  new AppGuard(globalShortcut, (id) => sessions?.send(id, { type: "stop-turn" })),
-  (id, shown) => win?.webContents.send(OTHER_APP_CHANGED, id, shown),
+const appGuard = new AppGuard(globalShortcut, (id) => sessions?.send(id, { type: "stop-turn" }));
+/** What sees and uses them: only a packaged Mac app has it (decision 2451). */
+const APP_CONTROL = join(process.resourcesPath, "..", "Helpers", "MoonVane App Control.app");
+const otherApps = new OtherApps(appGuard, (id, shown) => win?.webContents.send(OTHER_APP_CHANGED, id, shown));
+const claudesOtherApps = new ClaudesOtherApps(
+  appGuard,
+  otherApps,
+  new AppControl(APP_CONTROL, join(app.getPath("userData"), "app-control")),
+  (id) => appFolderOf(id) !== null,
 );
+/** One message carries both kinds of call: to the session's own app, and to another on the computer. */
+const appAnswer = (id: string, call: Extract<HostMsg, { type: "app" }>["call"]) =>
+  isOtherAppCall(call) ? claudesOtherApps.answer(id, call) : claudesApp.answer(id, call);
 /** Stops and closes the app and the terminals of each session that is gone. */
 function leaveApps(sessions: ReadonlySet<string>): void {
   for (const id of terminals.sessions()) if (!sessions.has(id)) terminals.endSession(id);
@@ -2348,8 +2369,8 @@ app.whenReady().then(async () => {
     });
     const isPage = (e: IpcMainEvent | IpcMainInvokeEvent) => fromPage(e, PAGE_URL);
     const reviewPullOf = ({ pull }: PullSession): ReviewPull => {
-      const { organization, repositoryId, id, title, repository, source, me } = pull;
-      return { organization, repositoryId, id, title, repository, source, me };
+      const { organization, project, repositoryId, id, title, repository, source, me } = pull;
+      return { organization, project, repositoryId, id, title, repository, source, me };
     };
     const showStart = ({ id, ready }: { id: string; ready: Promise<void> }, what: string) => {
       const failed = showFailure(`Claude couldn't start ${what}`, `starting session ${id}`);

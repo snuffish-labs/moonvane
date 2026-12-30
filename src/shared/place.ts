@@ -27,6 +27,20 @@ export const placeOfPull = (pull: {
 }): Place =>
   pull.host === "github" ? onGitHub(pull.organization, pull.repository) : inAzure(pull.organization, pull.project);
 
+/** One repository of a project in Azure DevOps, which is less than a place. */
+export const repositoryIn = (project: Place, name: string): Place => ({
+  id: `${project.id}/${name}`.toLowerCase(),
+  name,
+});
+
+/** The repository a cloud session works in: `owner/name` on GitHub, or `dev.azure.com/organization/project/name`. */
+export function repositoryInCloud(repository: string): Place {
+  const [first = "", second = "", project, name] = repository.split("/");
+  return project === undefined || name === undefined
+    ? onGitHub(first, second)
+    : repositoryIn(inAzure(second, project), name);
+}
+
 /** With its owner, organization or folder before it, for one whose name another place has too. */
 export const fullName = ({ id, name }: Place): string => `${id.split(/[\\/]/).at(-2)}/${name}`;
 

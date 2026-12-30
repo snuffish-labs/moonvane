@@ -169,7 +169,7 @@ describe("the Tour's example", () => {
     const { place, frame, box } = await open();
     await box.getByRole("separator", { name: /^Resize sidebar/ }).focus();
     await page.keyboard.press("ArrowRight");
-    await box.getByRole("button", { name: /^Sort/ }).click();
+    await box.getByRole("button", { name: "List view" }).click();
     await box.getByRole("menuitemradio", { name: /^Recent/ }).click();
     await box
       .getByRole("button", { name: /^Needs you/ })

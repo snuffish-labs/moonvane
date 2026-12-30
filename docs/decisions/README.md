@@ -194,6 +194,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2405. You allow each app Claude uses, and one key stops it](2405-you-allow-each-app-claude-uses.md) | Accepted | 2026-12-29 |
 | [2412. Another folder gives a session its files, not its settings](2412-another-folder-gives-its-files-not-its-settings.md) | Accepted | 2026-12-29 |
 | [2451. A helper of our own sees and uses apps on the Mac](2451-a-helper-of-our-own-uses-the-mac.md) | Accepted | 2026-12-29 |
+| [2485. Claude opens, sees and uses an app you allowed](2485-claude-uses-an-app-you-allowed.md) | Accepted | 2026-12-29 |
 | [2410. Terminals run in a process of their own, and are yours alone](2410-terminals-run-in-a-process-of-their-own.md) | Accepted | 2026-12-29 |
 | [2427. The terminal is xterm.js under the conversation, and most keys are its program's](2427-the-terminal-is-xterm-js-under-the-conversation.md) | Accepted | 2026-12-29 |
 | [2342. A turn's steps open in a dialog, which reads a long output when it is asked for](2342-a-turns-steps-open-in-a-dialog.md) | Accepted | 2026-12-29 |
@@ -209,6 +210,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2431. MoonVane writes its own desktop entry on Linux](2431-moonvane-writes-its-own-desktop-entry.md) | Accepted | 2026-12-29 |
 | [2450. Remember in a worktree holds for its whole repository](2450-a-worktrees-remember-holds-for-its-repository.md) | Accepted | 2026-12-29 |
 | [2430. Claude Code adds its own servers and plugins; MoonVane asks it to](2430-claude-code-adds-its-servers-and-plugins.md) | Accepted | 2026-12-29 |
+| [2470. Workspaces can stand under their repository, and under a branch they share](2470-workspaces-under-their-repository.md) | Accepted | 2026-12-29 |
 | [2456. A coordinator's workspace is for its own sessions](2456-a-coordinators-workspace-is-for-its-own-sessions.md) | Accepted | 2026-12-29 |
 
 ## Adding a record

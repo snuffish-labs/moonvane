@@ -4,10 +4,10 @@
 
 import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rename, rm } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 
@@ -77,6 +77,26 @@ const openHelper = async (app: string, socket: string): Promise<void> => {
   await promisify(execFile)("/usr/bin/open", ["-g", "-n", "-a", app, "--args", socket]);
 };
 
+/** The program with its signature, which names all else that is in the app. */
+const programOf = (app: string) => readFile(join(app, "Contents", "MacOS", "app-control"));
+
+/** Puts App Control in the folder it runs from, unless this very build is there, and says where it is. */
+async function place(packed: string, folder: string): Promise<string> {
+  const at = join(folder, basename(packed));
+  const there = await programOf(at).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === "ENOENT") return null;
+    throw err;
+  });
+  if (there?.equals(await programOf(packed))) return at;
+  const next = `${at}.next`;
+  await rm(next, { recursive: true, force: true });
+  await mkdir(folder, { recursive: true });
+  await cp(packed, next, { recursive: true });
+  await rm(at, { recursive: true, force: true });
+  await rename(next, at);
+  return at;
+}
+
 export class AppControl {
   private line: Promise<Socket> | null = null;
   private readonly waiting = new Map<number, Waiting>();
@@ -84,7 +104,12 @@ export class AppControl {
 
   constructor(
     /** Where it is in MoonVane's own app. */
-    private readonly app: string,
+    private readonly packed: string,
+    /**
+     * Where it runs from, outside MoonVane's app: macOS gives screen recording to the outermost app around a program, so
+     * from inside it all of MoonVane would have it, and lose it with each new build.
+     */
+    private readonly folder: string,
     private readonly open: (app: string, socket: string) => Promise<void> = openHelper,
     private readonly patience = PATIENCE,
   ) {}
@@ -183,13 +208,14 @@ export class AppControl {
     const server = createServer();
     let folder: string | null = null;
     try {
+      const app = await place(this.packed, this.folder);
       folder = await mkdtemp(join(tmpdir(), "moonvane-"));
       server.listen(join(folder, "s"));
       await once(server, "listening");
       // From the moment it comes, or one that quits at once isn't noticed.
       server.once("connection", (socket) => this.listen(socket));
       const came: Promise<Socket[]> = once(server, "connection", { signal: AbortSignal.timeout(this.patience) });
-      const [[socket]] = await Promise.all([came, this.open(this.app, join(folder, "s"))]);
+      const [[socket]] = await Promise.all([came, this.open(app, join(folder, "s"))]);
       if (!socket) throw new Error("Nothing came.");
       return socket;
     } catch (err) {

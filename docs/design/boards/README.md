@@ -362,6 +362,12 @@ build's has one. `SE-login` is Accounts with Claude Code's login picked, directi
 `SE-servers` is Servers and plugins with a line pasted, direction *In Settings, a section of its own* of
 [three](https://claude.ai/artifact/MjfsVAqYxAVwyP1YS8QUmA), which Snuffish picked that day together with the session's menu.
 
+The `SF-*` boards are Settings as one page you scroll ([#2476](https://github.com/snuffish-labs/moonvane/issues/2476)), drawn
+over the build on 2026-12-29 at 1440×900 in both themes after direction *A · The list unfolds* of
+[three](https://claude.ai/artifact/JQSSK3KL9mQvpXthyTvsEd), which Snuffish picked that day. `SF-sessions` is a group of
+Sessions partly passed, with a row under the pointer, and `SF-keyboard` the keys of every place on one page. They win over
+the `SE-*` and `KB-*` boards on where the names stand, on the groups in the list and on what is over the keys.
+
 The `SM-*` boards are the sidebar with its rare entries in a menu, More, at the foot
 ([#1787](https://github.com/snuffish-labs/moonvane/issues/1787)): the left 400px of a window 800px tall, at twice the pixels,
 drawn over the build on 2026-12-26 after direction *2 · A menu at the foot* that Snuffish picked from three. `SM-menu` has
@@ -385,6 +391,13 @@ picture under the pointer is the system's own, so a screenshot of the build has 
 and Move down ([#2114](https://github.com/snuffish-labs/moonvane/issues/2114)), taken from the build on 2026-12-29 after
 direction *A · Keys, and the same in the menu* that Snuffish picked from
 [three](https://claude.ai/artifact/V8HKACa63VBpgSWHUn9dNh).
+
+The `WV-*` boards are the sidebar's list grouped by repository ([#2462](https://github.com/snuffish-labs/moonvane/issues/2462)),
+400×900 at twice the pixels, drawn over the build on 2026-12-29 after direction *A · Projects, with branches inside* that
+Snuffish picked from [three](https://claude.ai/artifact/KZKCndgqbnD4rhKSr39Dp4). `WV-list` has two sessions on one branch
+under it, and `WV-no-branch` sessions with no branch to name, right under their project. `WV-menu` is the View menu open,
+560px wide, `WV-place` the list with one place picked in the title bar, `WV-filter` only the sessions that work, and
+`WV-rail` the narrow sidebar.
 
 The `FN-*` boards come from [the *Find* canvas](https://claude.ai/artifact/3DG8jKNrNDaWzVAMRnEutA), direction *1 · Box in the
 pane* ([#1711](https://github.com/snuffish-labs/moonvane/issues/1711)), at 1440×900 in both themes: `FN-diff` over a review,
@@ -427,7 +440,8 @@ the sidebar, drawn on 2026-12-26 after direction *A · The key is the button* of
 [the three directions](https://claude.ai/artifact/SdocaUmMDK9NxoFrdfnxRq), which Snuffish picked. `KB-everywhere` is the page
 as it opens, `KB-keys` another tab with a changed key, `KB-listening` a box that waits, `KB-taken` a key that another
 shortcut has, `KB-find` a search in every tab and `KB-vim` the three keys in Settings › Vim. They replace the key rows
-and *Your key map* of page J's *4 · Settings › Vim*.
+and *Your key map* of page J's *4 · Settings › Vim*. Since `SF-keyboard` the tabs are groups on one page and the find field is
+gone, so `KB-everywhere` and `KB-find` no longer hold, and of the others only the rows do.
 
 `PL7-plan-trust` shows the folder trust approval card inside a plan session, with the note explaining that trusting
 carries across all phases of the plan, drawn in Mocha and Latte after direction A that Snuffish picked for

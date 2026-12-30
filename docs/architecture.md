@@ -311,7 +311,8 @@ place in the worktree. `Sessions` then starts an ordinary session there. When th
 At each start `worktreeOf` says from git's files which of your checkouts a session's worktree is of, and which folder in it. `SessionInfo.worktreeOf` has it
 for the row, the title bar and New session's folder, and nothing keeps it. `SessionInfo.place` is the
 repository on GitHub or the project in Azure DevOps that this checkout, or any other session's folder, is pushed to
-(`placeOfFolder`), or the folder's repository itself when it is on neither. `Worktrees.startedIn` puts that folder in
+(`placeOfFolder`), or the folder's repository itself when it is on neither. `SessionInfo.repository` is the repository
+alone, which is less than the place in Azure DevOps. `Worktrees.startedIn` puts that folder in
 place of the worktree in the recent folders, the Dock menu and Settings › Projects, also once the worktree is removed.
 
 Before that, `folders:read` answers New session with what it says of a worktree. `Worktrees.offer` makes the same checks
@@ -534,7 +535,9 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
   order at a time in all of MoonVane, stopped after 60 seconds.
 
 - `landing-order.ts` does that with core's `mergeTree` and `onBase` (`packages/core/src/review/diff.ts`), in the object store alone.
-  What git answered about two commits is kept for the next order, so one that moved a single branch asks little.
+  What git answered about two commits is kept for the next order, so one that moved a single branch asks little. Which
+  branch is built on which goes by the commits each session made, from the reflogs of its worktree and its branch (`madeIn`),
+  so an amended or rebased commit still counts. For one you left out a copy counts too, by its author, time and subject.
 
 - `landing.json` holds the order you set, as the sessions' links by the coordinator's link. The window reads the order over
   `coordinator:landing` and moves a session over `coordinator:move`. `landing-words.ts` in the renderer writes what a row says.
@@ -768,7 +771,7 @@ side. Session ids start again at 1 each launch, so `open-sessions.json` names a 
 in the same file's list, written in the same rename; a launch maps each place to the id the session came back under.
 
 **Order.** Main keeps the workspaces in the order you made. The window sorts what it shows
-(`src/renderer/window/row-order.ts`), by a choice kept in its own storage, and holds the rows still while you reach for
+(`src/renderer/window/row-order.ts`), and groups them by repository and branch (`blocks.ts` beside it), by choices kept in its own storage, and holds the rows still while you reach for
 one. Pinned rows come first and those that need you next; a pin is a number on the workspace, its place among the pinned
 (`workspace:pin`), saved with the layout. `workspace:order` puts the rows in
 another order, and the pinned ones' pins with them. A plan's next phase shares the pin of the phases
@@ -787,8 +790,12 @@ window is in front. It never fetches: a commit counts as pushed when a remote-tr
 clones, a pull request's branch or target as it was fetched. A folder with no remote has no commits to push. Read-only sessions are left out,
 and a folder git can't read is logged once and shown as `?`.
 
-**One folder, several sessions.** `WorkLeft` also reads the branch of a folder that sessions share, on the same poll and
-behind other windows too while they work side by side. When it changed, `Sessions.noteBranch` puts `switched` on each
+The same poll reads the folder's branch, and `Sessions.noteBranch` keeps it as `workBranch`, unless it is the
+repository's default one. Where only read-only sessions and coordinators are, it reads nothing but the branch, and
+`Sessions.noteWorkBranch` keeps it for the grouped list alone.
+
+**One folder, several sessions.** `WorkLeft` reads the branch of a folder that sessions share behind other windows too
+while they work side by side. When it changed, `Sessions.noteBranch` puts `switched` on each
 session but the one that did it, tells their Claude at once with a `context` message, and takes it off at the next turn's
 start. `FolderEditors` (`src/main/sessions/editors.ts`) reads the sessions' transcripts, subagents' too, for who did it
 (a `git` or `gh` command that switches) and for who edited which file, which `Reviews` puts on each file as `editors`.
@@ -1135,8 +1142,11 @@ The window hears of that on `other-app:changed`; `OtherAppPane` draws it, and `u
 (`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. On the Mac, MoonVane
 App Control (`native/app-control`, in Swift) sees and uses the app: a small app of its own in `Contents/Helpers`, since the
 two permissions this takes should be its alone ([decision 2451](decisions/2451-a-helper-of-our-own-uses-the-mac.md)).
-`AppControl` (`app-control.ts`) starts it when first asked and speaks lines of JSON with it over a socket in a private
-folder. Nothing calls either yet: Claude's tools (CU4) come next.
+`AppControl` (`app-control.ts`) copies it to the profile's `app-control`, starts it there when first asked and speaks lines of JSON with it over a socket in a private
+folder. Claude has four tools for it ([decision 2485](decisions/2485-claude-uses-an-app-you-allowed.md)), which the session
+host offers when main starts it with `--other-apps`, so only where App Control is. They ask main with the same `app`
+message as the running app's, and `ClaudesOtherApps` answers: it checks that an app is what its card said, lets the guard
+allow it, and does each step through `OtherApps`.
 
 **A session's terminals.** `src/main/terminal/` runs your own shell in the session's folder
 ([decision 2410](decisions/2410-terminals-run-in-a-process-of-their-own.md)). `terminal-host.ts` is a `utilityProcess` of

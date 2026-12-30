@@ -297,12 +297,12 @@ describe("WorkspaceStore", () => {
     await store.flushed();
   });
 
-  it("keeps who a review began as, and reads one from before it was kept", async () => {
+  it("keeps who a review began as and its project, and reads one from before they were kept", async () => {
     const dir = tempDir();
     const file = join(dir, "open-sessions.json");
     const pull = { organization: "shop", repositoryId: "r1", id: 7, title: "Pay", repository: "web", source: "pay" };
     const reviews = [
-      { ...A, readOnly: true, pull: { ...pull, me: "kim" } },
+      { ...A, readOnly: true, pull: { ...pull, me: "kim", project: "Map app" } },
       { ...A, readOnly: true, pull: { ...pull, id: 8 } },
     ];
     writeFileSync(file, JSON.stringify(reviews));

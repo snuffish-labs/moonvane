@@ -8,7 +8,7 @@ import { isBound, isKey } from "../../../src/renderer/bound-keys.js";
 import { KeyGroups } from "../../../src/renderer/settings/KeyboardKeys.js";
 import { SETTINGS_START, settingsAt } from "../../../src/renderer/settings/place.js";
 import { SettingsView } from "../../../src/renderer/settings/SettingsView.js";
-import type { Shortcut } from "../../../src/renderer/shortcuts/shortcut-groups.js";
+import { type Shortcut, shortcutGroups } from "../../../src/renderer/shortcuts/shortcut-groups.js";
 import { DEFAULT_KEYS, type ShortcutId } from "../../../src/shared/default-keys.js";
 import type { SettingKey, SettingsBridge } from "../../../src/shared/ipc.js";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
@@ -92,17 +92,16 @@ const row = (name: string) => {
 };
 /** The box with a shortcut's key. */
 const box = (name: string) => within(row(name)).getByRole("button", { name: new RegExp(`^${name}: `) });
-const tab = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
-const shownTab = () =>
-  within(screen.getByRole("radiogroup", { name: "Where the keys work" }))
-    .getAllByRole("radio")
-    .find((r) => r.getAttribute("aria-checked") === "true");
-const labelOf = (radio: Element | undefined) => radio?.closest("label")?.textContent;
+/** A group of the page: the keys that work in one place. */
+const group = (name: string) => within(screen.getByRole("list", { name }));
+const sectionShown = () =>
+  within(screen.getByRole("navigation", { name: "Settings sections" }))
+    .getAllByRole("button")
+    .find((b) => b.getAttribute("aria-current") === "page")?.textContent;
 
 describe("Settings › Keyboard", () => {
   it("gives a shortcut the next key pressed, says what it was, and takes it back", async () => {
     const { bindKey, listenForKey } = settings("Keyboard");
-    tab("Session");
     expect(row(RENAME).textContent).toBe(`${RENAME}⌘R`);
     expect(screen.queryByText(/changed$/)).toBeNull();
     fireEvent.click(box(RENAME));
@@ -125,7 +124,6 @@ describe("Settings › Keyboard", () => {
 
   it("keeps the key on Esc, on its own key and when you go on, and one row at a time waits", () => {
     const { bindKey, listenForKey, onBack } = settings("Keyboard");
-    tab("Session");
     const waiting = () => screen.queryAllByText("Press the new key").length;
     fireEvent.click(box(RENAME));
     box(RENAME).focus();
@@ -150,7 +148,6 @@ describe("Settings › Keyboard", () => {
 
   it("hears the next key also when a hint pressed the box, which gives it no focus", async () => {
     const { bindKey } = settings("Keyboard");
-    tab("Session");
     act(() => box(RENAME).click());
     pressKey("F2");
     await waitFor(() => expect(bindKey).toHaveBeenCalledWith("session.rename", "F2"));
@@ -158,7 +155,6 @@ describe("Settings › Keyboard", () => {
 
   it("leaves no key to the window's own shortcuts while it waits", () => {
     settings("Keyboard");
-    tab("Session");
     const heard = vi.fn();
     const onKey = (e: KeyboardEvent) => (isKey(e, "leader", true) || isBound(e, true)) && heard();
     window.addEventListener("keydown", onKey, true);
@@ -176,7 +172,6 @@ describe("Settings › Keyboard", () => {
 
   it("refuses a key that is taken, names what has it, and goes there", () => {
     const { bindKey, listenForKey } = settings("Keyboard");
-    tab("Session");
     fireEvent.click(box(RENAME));
     pressKey("Mod+J", box(RENAME));
     expect(screen.getByRole("alert").textContent).toBe(
@@ -191,7 +186,6 @@ describe("Settings › Keyboard", () => {
     pressKey("Mod+J", box(RENAME));
 
     fireEvent.click(screen.getByRole("button", { name: "Go to the next card that waits" }));
-    expect(labelOf(shownTab())).toBe("Everywhere");
     expect(document.activeElement).toBe(box("Go to the next card that waits"));
     expect(listenForKey).toHaveBeenLastCalledWith(false);
     expect(bindKey).not.toHaveBeenCalled();
@@ -199,7 +193,6 @@ describe("Settings › Keyboard", () => {
 
   it("goes on waiting with the focus on what has the key: another key is a try, Esc keeps the old one", async () => {
     const { bindKey, onBack } = settings("Keyboard");
-    tab("Session");
     const refuse = () => {
       fireEvent.click(box(RENAME));
       pressKey("Mod+J", box(RENAME));
@@ -249,7 +242,6 @@ describe("Settings › Keyboard", () => {
 
   it("says why main refuses a key, on the row", async () => {
     settings("Keyboard");
-    tab("Session");
     fireEvent.click(box(RENAME));
     pressKey("Mod+C", box(RENAME));
     const alert = await screen.findByRole("alert");
@@ -259,7 +251,6 @@ describe("Settings › Keyboard", () => {
 
   it("doesn't take a key back from another shortcut with Reset", async () => {
     const { bindKey } = settings("Keyboard", { "session.rename": "F2", "session.done": "Mod+R" });
-    tab("Session");
     fireEvent.click(within(row(RENAME)).getByRole("button", { name: `Reset ${RENAME} to ⌘R` }));
     expect(screen.getByRole("alert").textContent).toBe(
       `✗ ⌘R is taken: ${DONE}, in Session. Give that one another key first.`,
@@ -279,31 +270,18 @@ describe("Settings › Keyboard", () => {
       expect(row(name).textContent).toBe(`${name}${why}${key}`);
       expect(within(row(name)).queryByRole("button")).toBeNull();
     }
-    tab("Session");
     expect(row("Send the message").textContent).toMatch(/↵$/);
-    tab("Work");
     expect(row("Link a work item, in a comment on one").textContent).toContain("Typed in the text");
   });
 
-  it("finds a shortcut in every tab, steps through the tabs with ⇥, and Esc leaves the field", () => {
-    const { onBack } = settings("Keyboard");
-    const field = screen.getByRole("searchbox", { name: "Find a shortcut" });
-    fireEvent.keyDown(field, { key: "Tab" });
-    expect(labelOf(shownTab())).toBe("Needs you");
-    fireEvent.keyDown(field, { key: "Tab", shiftKey: true });
-    fireEvent.change(field, { target: { value: "suggestion" } });
-    expect(shownTab()).toBeUndefined();
-    expect(screen.getByRole("heading", { level: 2, name: "Review, PR only" })).toBeTruthy();
-    expect(box("Add the suggestion to your review").textContent).toBe("A");
-    fireEvent.change(field, { target: { value: "zzzz" } });
-    expect(screen.getByText("No shortcut matches “zzzz”.")).toBeTruthy();
-
-    field.focus();
-    fireEvent.keyDown(field, { key: "Escape" });
-    expect([labelOf(shownTab()), document.activeElement]).toEqual(["Everywhere", field]);
-    fireEvent.keyDown(field, { key: "Escape" });
-    expect(document.activeElement).toBe(document.body);
-    expect(onBack).not.toHaveBeenCalled();
+  it("shows the keys of every place on the page, each under its name", () => {
+    settings("Keyboard");
+    const titles = shortcutGroups(true, DEFAULT_KEYS).map((g) => g.title);
+    const region = within(screen.getByRole("region", { name: "Keyboard" }));
+    const names = region.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(names.filter((n) => n !== "Review, PR only")).toEqual(titles);
+    expect(group("Everywhere").getByText("Jump with the palette")).toBeTruthy();
+    expect(group("Session").getByText(RENAME)).toBeTruthy();
   });
 
   it("shows both rows of a shortcut that does two things in a tab, and leaves neither behind", () => {
@@ -312,7 +290,9 @@ describe("Settings › Keyboard", () => {
     const done = { id: "session.done", keys: "⌘D", name: "Mark it done" } as const;
     const ask = { id: "session.message", keys: "⌘L", name: "Ask about the code" } as const;
     const chat = { ...ask, name: "Go to the message box" };
-    const review = (...rows: Shortcut[]) => <KeyGroups groups={[{ title: "Review", rows }]} changes={changes} />;
+    const review = (...rows: Shortcut[]) => (
+      <KeyGroups groups={[{ title: "Review", rows }]} changes={changes} goal={{ row: null, onLeft: () => {} }} />
+    );
     const names = () => screen.getAllByRole("listitem").map((li) => li.firstElementChild?.textContent);
     const { rerender } = render(review(done, ask, chat));
     expect(names()).toEqual([done.name, ask.name, chat.name]);
@@ -322,14 +302,12 @@ describe("Settings › Keyboard", () => {
 
   it("shows Review's keys for a pull request under a heading of their own", () => {
     settings("Keyboard");
-    tab("Review");
-    const only = screen.getByRole("heading", { level: 2, name: "PR only" }).parentElement;
-    if (!only) throw new Error("no group");
-    expect(within(only).getByText("Add the suggestion to your review")).toBeTruthy();
-    expect(within(only).queryByText("Go to the chat's message box, in a session's Review")).toBeNull();
+    const only = group("Review, PR only");
+    expect(only.getByText("Add the suggestion to your review")).toBeTruthy();
+    expect(only.queryByText("Go to the chat's message box, in a session's Review")).toBeNull();
   });
 
-  it("resets every key and opens keys.json, and keeps the switch for any app under Everywhere", async () => {
+  it("resets every key and opens keys.json, and has the switch for any app", async () => {
     const { onAction, onChange } = settings("Keyboard");
     expect(screen.getByText("Saved as you change · ~/.config/moonvane/keys.json")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Reset all" }));
@@ -337,8 +315,6 @@ describe("Settings › Keyboard", () => {
     await waitFor(() => expect(onAction.mock.calls).toEqual([["resetKeyMap"], ["openKeyMap"]]));
     fireEvent.click(screen.getByRole("switch", { name: "Next waiting card from any app" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("systemJump", "off"));
-    tab("Session");
-    expect(screen.queryByRole("switch", { name: "Next waiting card from any app" })).toBeNull();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "keys.json" } });
     fireEvent.click(screen.getByRole("button", { name: "Open keys.json" }));
     expect(screen.getByRole("button", { name: "Reset all" })).toBeTruthy();
@@ -375,8 +351,7 @@ describe("Settings › Vim", () => {
     fireEvent.click(key("Leader key"));
     pressKey("Mod+D", key("Leader key"));
     fireEvent.click(screen.getByRole("button", { name: DONE }));
-    expect(screen.getByRole("button", { name: "Keyboard" }).getAttribute("aria-current")).toBe("page");
-    expect(labelOf(shownTab())).toBe("Session");
+    expect(sectionShown()).toBe("Keyboard");
     expect(document.activeElement).toBe(box(DONE));
   });
 });

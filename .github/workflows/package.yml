@@ -201,9 +201,9 @@ jobs:
           out=$(node "$ISOLATED_RES/core/node_modules/@moonvane/core/dist/read-only-host.js" 2>&1 || true)
           echo "$out"
           grep -q "read-only host runs only as MoonVane's utilityProcess" <<< "$out"
-      # MoonVane App Control answers only the MoonVane it is packed in, so Node stands in for MoonVane here: once in a
-      # bundle with it, where it is answered, and once outside, where it isn't. The runner gives it no permissions, so
-      # it finds apps and says what is missing.
+      # MoonVane App Control answers only what is signed as MoonVane, so Node stands in for MoonVane here: once in a
+      # bundle with that name, where it is answered, and once as itself, where it isn't. The runner gives it no
+      # permissions, so it finds apps and says what is missing.
       - name: Packaged App Control finds an app, and answers only MoonVane
         if: runner.os == 'macOS'
         shell: bash

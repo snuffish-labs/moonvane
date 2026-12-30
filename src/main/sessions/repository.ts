@@ -3,7 +3,7 @@
 
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { inAzure, onGitHub, type Place, placeOfPull } from "../../shared/place.js";
+import { inAzure, onGitHub, type Place, placeOfPull, repositoryIn as repositoryInProject } from "../../shared/place.js";
 
 /** What `<folder>/.git` says the repository's root is, or null when `folder` is no checkout. */
 function rootAt(folder: string): string | null {
@@ -95,17 +95,21 @@ const AZURE_PROJECTS = [
   // A project's first repository has its name, and the address then may say it once.
   /dev\.azure\.com\/([^/]+)\/(?:([^/]+)\/)?_git\/([^/\s]+)$/i,
   /([^/@.]+)\.visualstudio\.com\/(?:DefaultCollection\/)?(?:([^/]+)\/)?_git\/([^/\s]+)$/i,
-  /(?:ssh\.dev\.azure|vs-ssh\.visualstudio)\.com:v3\/([^/]+)\/([^/]+)\/[^/\s]+$/i,
+  /(?:ssh\.dev\.azure|vs-ssh\.visualstudio)\.com:v3\/([^/]+)\/([^/]+)\/([^/\s]+)$/i,
 ];
 
-/** Where a remote's address leads: a repository on GitHub or a project in Azure DevOps; null for anywhere else. */
-function placeAt(url: string): Place | null {
+/**
+ * Where a remote's address leads: a repository on GitHub or a project in Azure DevOps, and the repository itself; null
+ * for anywhere else.
+ */
+function remoteAt(url: string): { place: Place; repository: Place } | null {
   const [, owner, repository] = GITHUB.exec(url) ?? [];
-  if (owner && repository) return onGitHub(owner, repository);
+  if (owner && repository) return { place: onGitHub(owner, repository), repository: onGitHub(owner, repository) };
   for (const pattern of AZURE_PROJECTS) {
-    const [, organization, project, only] = pattern.exec(url.replace(/\/+$/, "")) ?? [];
-    const name = project ?? only;
-    if (organization && name) return inAzure(decoded(organization), decoded(name));
+    const [, organization, project, name] = pattern.exec(url.replace(/\/+$/, "").replace(/\.git$/i, "")) ?? [];
+    if (!organization || !name) continue;
+    const place = inAzure(decoded(organization), decoded(project ?? name));
+    return { place, repository: repositoryInProject(place, decoded(name)) };
   }
   return null;
 }
@@ -120,13 +124,17 @@ function decoded(part: string): string {
 }
 
 /** The place `cwd` is in: where its repository is pushed, or the repository itself when that is on neither host. */
-export function placeOfFolder(cwd: string): Place {
+export const placeOfFolder = (cwd: string): Place => whereIs(cwd).place;
+
+/** The place `cwd` is in, and its repository there: two clones of one are the same. Outside git both are the folder. */
+export function whereIs(cwd: string): { place: Place; repository: Place } {
   const root = repositoryOf(cwd);
   for (const url of remotesOf(root)) {
-    const place = placeAt(url);
-    if (place) return place;
+    const at = remoteAt(url);
+    if (at) return at;
   }
-  return { id: root, name: basename(root).replace(/\.git$/, "") };
+  const itself = { id: root, name: basename(root).replace(/\.git$/, "") };
+  return { place: itself, repository: itself };
 }
 
 /**

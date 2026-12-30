@@ -1,45 +1,14 @@
-/* The View menu and its chips (board PL-view, DESIGN.md "List in groups"). */
+/* The View menu's button and chips (board PL-view, DESIGN.md "List in groups"). */
 .kd-view-button {
   gap: var(--space-2);
 }
 .kd-view-button svg,
-.kd-view .kd-ctx-chevron,
-.kd-view-tick svg,
 .kd-view-chip svg {
   width: var(--icon-sm);
   height: var(--icon-sm);
 }
 .kd-view-button [data-short] {
   display: none;
-}
-.kd-view {
-  width: calc(var(--menu) + var(--space-8));
-}
-.kd-view-title {
-  padding: var(--space-1) var(--space-3);
-  color: var(--fg-2);
-  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-}
-/* A submenu's line is a button, which doesn't take the menu's type by itself. */
-.kd-view .kd-ctx-item {
-  gap: var(--space-2);
-  color: inherit;
-  font: inherit;
-}
-.kd-view .kd-ctx-label {
-  flex: 1;
-  text-align: left;
-}
-.kd-view-tick {
-  display: flex;
-  flex: none;
-  width: var(--icon-sm);
-}
-/* ui-sdk lays the tick over the item's padding; here it has a place of its own. */
-.kd-view-tick > * {
-  position: static;
 }
 .kd-view-note {
   margin: 0;

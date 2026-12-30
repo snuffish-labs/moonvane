@@ -131,6 +131,11 @@ export const starts: Record<string, () => Start> = {
   "several workspaces": () => start(six()),
   "sessions at different times": () =>
     start(three([50, 20, 2].map((minutes) => ({ activeAt: Date.now() - minutes * MIN })))),
+  "sessions in two projects": () => {
+    const at = (name: string) => ({ repository: { id: `github.com/harbor/${name}`, name } });
+    const shared = { ...at("shop-web"), workBranch: "refund-emails" };
+    return start(three([shared, shared, at("shop-api")]));
+  },
   "work not committed": () => {
     const data = three([{ workLeft: { files: 3, commits: 2 } }, { workLeft: { files: 0, commits: 1 } }]);
     const commits = () =>

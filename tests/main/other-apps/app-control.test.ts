@@ -1,12 +1,26 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { expect, it } from "vitest";
+import { afterAll, expect, it } from "vitest";
 import { AppControl } from "../../../src/main/other-apps/app-control.js";
 
 type Request = { ask: number; do: string } & Record<string, unknown>;
 type Say = (request: Request, socket: Socket) => unknown;
 
 const path = "/System/Applications/Calculator.app";
+
+const temp = mkdtempSync(join(tmpdir(), "app-control-test-"));
+afterAll(() => rmSync(temp, { recursive: true, force: true }));
+const packed = join(temp, "packed", "App Control.app");
+const kept = join(temp, "profile");
+const program = join("Contents", "MacOS", "app-control");
+const build = (text: string) => {
+  mkdirSync(join(packed, "Contents", "MacOS"), { recursive: true });
+  writeFileSync(join(packed, program), text);
+};
+build("one");
 
 /** App Control as it is on a Mac, but for what it does there: `say` gives what it answers, or throws. */
 function setUp(say: Say, patience?: number) {
@@ -26,7 +40,7 @@ function setUp(say: Say, patience?: number) {
       }
     });
   };
-  return { control: new AppControl("App Control.app", open, patience), open, asked, starts: () => starts };
+  return { control: new AppControl(packed, kept, open, patience), open, asked, starts: () => starts };
 }
 
 it("starts once, and gives each ask its own answer", async () => {
@@ -74,7 +88,7 @@ it("gives up on one that hangs", async () => {
 it("says so when it doesn't start, and tries again", async () => {
   let there = false;
   const { open } = setUp(() => []);
-  const control = new AppControl("App Control.app", async (app, at) => {
+  const control = new AppControl(packed, kept, async (app, at) => {
     if (!there) throw new Error("Unable to find application");
     await open(app, at);
   });
@@ -86,7 +100,7 @@ it("says so when it doesn't start, and tries again", async () => {
 it("fails at once, and starts anew, when App Control quits as it comes", async () => {
   let refuses = true;
   const { open } = setUp(() => []);
-  const control = new AppControl("App Control.app", async (app, at) => {
+  const control = new AppControl(packed, kept, async (app, at) => {
     if (!refuses) return open(app, at);
     const socket = connect(at, () => socket.destroy());
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -108,7 +122,7 @@ it("starts anew after macOS said no, since a permission counts only from the nex
 
 it("keeps a request on one line where its text has other line ends", async () => {
   const lines: string[] = [];
-  const control = new AppControl("App Control.app", async (_app, at) => {
+  const control = new AppControl(packed, kept, async (_app, at) => {
     const socket = connect(at);
     socket.on("data", (data) => {
       lines.push(data.toString());
@@ -117,4 +131,24 @@ it("keeps a request on one line where its text has other line ends", async () =>
   });
   await control.type(path, "one\u2028two\u0085", new AbortController().signal);
   expect(lines).toEqual([expect.stringContaining("one\\u2028two\\u0085")]);
+});
+
+it("runs from a folder outside MoonVane, and is put there again only when it is another build", async () => {
+  const started: string[] = [];
+  const { open } = setUp(() => []);
+  const find = () =>
+    new AppControl(packed, kept, async (app, at) => {
+      started.push(app);
+      await open(app, at);
+    }).find("Notes");
+  await find();
+  const at = join(kept, "App Control.app");
+  writeFileSync(join(at, "mark"), "");
+  await find();
+  expect(readFileSync(join(at, "mark"), "utf8")).toBe("");
+  build("two");
+  await find();
+  expect(readFileSync(join(at, program), "utf8")).toBe("two");
+  expect(() => readFileSync(join(at, "mark"))).toThrow("ENOENT");
+  expect(started).toEqual([at, at, at]);
 });

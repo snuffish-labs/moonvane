@@ -71,13 +71,13 @@ change at a time, which J and K step through, until you press it again or Esc. I
 
 ## Change the keys
 
-![Settings › Keyboard on the Session tab: a field that finds a shortcut in every tab, Reset all and Open keys.json, the tabs of the shortcuts sheet, and each shortcut with its key in a box, one of them changed with what it was and Reset](images/change-keys.png#gh-dark-mode-only)
-![Settings › Keyboard on the Session tab: a field that finds a shortcut in every tab, Reset all and Open keys.json, the tabs of the shortcuts sheet, and each shortcut with its key in a box, one of them changed with what it was and Reset](images/change-keys-latte.png#gh-light-mode-only)
+![Settings › Keyboard at its Session group: the list with the places keys work under Keyboard, and each shortcut with its key in a box, one of them changed with what it was and Reset](images/change-keys.png#gh-dark-mode-only)
+![Settings › Keyboard at its Session group: the list with the places keys work under Keyboard, and each shortcut with its key in a box, one of them changed with what it was and Reset](images/change-keys-latte.png#gh-light-mode-only)
 
 Most shortcuts can have another key.
 
-1. Open Settings (⌘,) and pick **Keyboard**. It has the tabs of the `?` sheet. To find a shortcut in all of them, type
-   its name or its key in the field at the top.
+1. Open Settings (⌘,) and pick **Keyboard**. The tabs of the `?` sheet stand under it in the list, and all their keys on
+   the page. To find a shortcut, type its name or its key in **Search settings**.
 2. Press the box with the shortcut's key. It says *Press the new key*.
 3. Press the new key, or Esc to keep the old one.
 

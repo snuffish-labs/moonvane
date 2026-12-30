@@ -417,7 +417,7 @@ export function pushWords(landing: Landing, lines: readonly LandingLine[], now: 
   if (uncommitted) return `${uncommitted}${stay}`;
   if (press !== "push" && press !== "open") {
     const did = doneWords(lines, host, now);
-    const said = [did ?? `Nothing is left to push.${stay}`, nextWords(landing, lines)];
+    const said = [`${did ?? "Nothing is left to push."}${stay}`, nextWords(landing, lines)];
     return said.filter(Boolean).join(" ");
   }
   const words = press === "open" ? toOpenWords(lines) : willPush(landing, lines);
