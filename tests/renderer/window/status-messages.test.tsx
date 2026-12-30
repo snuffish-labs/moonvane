@@ -36,6 +36,7 @@ function Window(props: Omit<Parameters<typeof Bare>[0], "drag" | "order">) {
         props.rows,
         { on: false, row: null },
         vi.fn(async () => true),
+        null,
       )}
       drag={useSessionDrag(vi.fn())}
     />
@@ -70,6 +71,7 @@ function win(messages: readonly StatusMessage[] = said) {
       behind={routeTo({ view: "home" })}
       meters={null}
       setup={null}
+      scheduled={null}
       newerBuild={null}
       banner={null}
       onPick={vi.fn()}

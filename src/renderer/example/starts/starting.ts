@@ -2,6 +2,7 @@
 
 import type { SessionInfo } from "../../../main/sessions/sessions.js";
 import type { MoonVaneBridge, PastSession } from "../../../shared/ipc.js";
+import { nextOf, type Schedules } from "../../../shared/schedule.js";
 import { FOLDER, hello, started, start as three } from "../demo-data.js";
 import { failedBuild } from "../devops-data.js";
 import { ITEMS, work } from "../item-data.js";
@@ -69,12 +70,32 @@ const otherFolders = (bridge: MoonVaneBridge) => {
     cwd === FOLDER ? shopWeb : { branch: "main", uncommitted: 0, files: [], earlier: 0, last: null };
 };
 
+/** What you schedule is on the list, though nothing starts it here. */
+function schedules(bridge: MoonVaneBridge): void {
+  let tell: (schedules: Schedules) => void = () => undefined;
+  bridge.schedules.on = (fn) => {
+    tell = fn;
+    return () => undefined;
+  };
+  bridge.schedules.add = async (ask) => {
+    const next = nextOf(ask.when, Date.now());
+    tell({ list: [{ ...ask, id: "scheduled", mode: ask.mode ?? "default", next }] });
+  };
+}
+
 /** Claude gets the first message of the session that started, and begins. */
 const works = (...chunks: Chunk[]) => ({
   "Claude gets to work": () => playedSession(started.id).answers(chunks),
 });
 
 export const starts: Record<string, () => Start> = {
+  "home, with a clock": () => ({
+    data: home,
+    answers: (bridge) => {
+      otherFolders(bridge);
+      schedules(bridge);
+    },
+  }),
   home: () => ({
     data: home,
     answers: otherFolders,

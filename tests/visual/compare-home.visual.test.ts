@@ -2,6 +2,7 @@ import type { Page } from "playwright-core";
 import type { BridgeData } from "../../src/renderer/example/bridge.js";
 import { beforeCoordinator } from "../../src/renderer/example/coordinator-data.js";
 import { backAfterQuitNow, QUITTING, quitWhileBusy, WAITED } from "../../src/renderer/example/quit-data.js";
+import type { Schedule } from "../../src/shared/schedule.js";
 import { type Board, builtWindow, writesBesideBoards, writesBesideMochaBoards } from "./compare-boards.js";
 import { modelMenu, modeMenu, newSession, now } from "./compare-data.js";
 
@@ -60,6 +61,13 @@ const quits = (phase: "asks" | "waits") => async (p: Page) => {
   await p.getByRole("button", { name: "Quit now" }).waitFor();
 };
 
+/** Runs every day at 07:30, the next time tomorrow. */
+const crashReports: Schedule = {
+  ...{ id: "crashes", message: "Read new crash reports", folder: "/Users/me/work/checkout-api", folders: [] },
+  ...{ mode: "default", model: null, worktree: false, when: { days: [0, 1, 2, 3, 4, 5, 6], time: "07:30" } },
+  next: new Date().setHours(24 + 7, 30, 0, 0),
+};
+
 const BOARDS: Board[] = [
   {
     board: "New-session",
@@ -115,6 +123,19 @@ const BOARDS: Board[] = [
       await p.getByRole("menuitemcheckbox", { name: /^checkout-api/, checked: true }).waitFor();
     },
     data: newSession,
+  },
+  {
+    board: "New-session-when",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      const task = "Update the dependencies, run the tests and tell me what broke";
+      await p.getByRole("textbox", { name: "Message Claude" }).fill(task);
+      await p.getByRole("button", { name: /^When it starts/ }).click();
+      await p.keyboard.press("4");
+      await p.getByText("weekdays at 08:00").waitFor();
+      await p.getByRole("button", { name: /^Read new crash reports/ }).waitFor();
+    },
+    data: { ...newSession, schedules: [crashReports] },
   },
 ];
 writesBesideBoards(BOARDS);

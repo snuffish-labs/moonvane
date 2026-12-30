@@ -9,6 +9,7 @@ import type { FolderFiles } from "../../main/sessions/folder-files.js";
 import type { CoordinatorHere, SessionFolder } from "../../main/sessions/session-folder.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import type { ShortcutId } from "../../shared/default-keys.js";
+import type { ScheduleAsk, When } from "../../shared/schedule.js";
 import { isAside } from "../../ui/sheet-open.js";
 import { isKey } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
@@ -22,6 +23,7 @@ import type { ItemDraft } from "../devops/start/item-draft.js";
 import { messageWith } from "../devops/start/message.js";
 import { errorText } from "../error-text.js";
 import { lazyView } from "../lazy-view.js";
+import { saysWhen } from "../schedule/words.js";
 import { bashCommand } from "../session/session-client.js";
 import { MODELS, MODES } from "./choices.js";
 import { FolderMenu, type Others } from "./FolderMenu.js";
@@ -47,6 +49,8 @@ const CloudNote = lazyView(async () => (await import("./CloudNote.js")).CloudNot
 const WorktreeNote = lazyView(async () => (await import("./WorktreeNote.js")).WorktreeNote);
 // Only a message for a coordinator that is there needs it.
 const CoordinatorNote = lazyView(async () => (await import("./CoordinatorNote.js")).CoordinatorNote);
+// The window opens on home. The clock comes right after its first paint, alone at its end of the row, so nothing moves.
+const WhenMenu = lazyView(async () => (await import("../schedule/WhenMenu.js")).WhenMenu);
 
 const pathOnDisk = (file: File) => bridge().filePath(file);
 
@@ -61,6 +65,8 @@ export function useHomeDraft() {
   const [model, setModel] = useState<string | null>();
   /** Where its message goes, once picked: until then the folder says, by its project's setting. */
   const [where, setWhere] = useState<Place | null>(null);
+  /** When it starts, for one that starts on a schedule; null for now. */
+  const [when, setWhen] = useState<When | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   /** The work item or failed build the session is for, with what Claude gets to read of it (plan DO10). */
@@ -79,6 +85,7 @@ export function useHomeDraft() {
     setMode(undefined);
     setModel(undefined);
     setWhere(null);
+    setWhen(null);
     setFrom(null);
     restore([]);
     takeFiles();
@@ -91,6 +98,7 @@ export function useHomeDraft() {
     if (!blank) return;
     setFolder(null);
     setTicked([]);
+    setWhen(null);
     setMessage("");
     setFrom(null);
   };
@@ -102,12 +110,13 @@ export function useHomeDraft() {
     setFolder(next.folder);
     // They were ticked for other work, and Claude may change files there.
     setTicked([]);
+    setWhen(null);
     setFrom(next);
     setError(null);
   };
   return {
     ...{ folder, setFolder, ticked, setTicked, message, setMessage, mode, setMode, model, setModel, error, setError },
-    ...{ where, setWhere },
+    ...{ where, setWhere, when, setWhen },
     ...{
       starting,
       setStarting,
@@ -149,6 +158,8 @@ export type HomeProps = {
    * has or a new one, in place of a session of its own (decision 0071); with `worktree` its session gets a new one.
    */
   onStart: (at: StartIn, first: FirstMessage, where: Where) => Promise<void>;
+  /** Has the session start on a schedule (`moonvane.schedules.add()`); a rejection is shown as `onStart`'s is. */
+  onSchedule: (ask: ScheduleAsk) => Promise<void>;
   /** The sessions in a turn or waiting for the user, which a new one could get in the way of. */
   busy: readonly Busy[];
   /**
@@ -230,6 +241,30 @@ const cloudRefusal = (command: string | null, images: number, files: number) =>
           images > 0 && files > 0 ? "images and files" : images > 0 ? "images" : "attached files"
         }, or pick This folder.`
       : null;
+
+/** Why what is written can't wait for its time as it is; null when it can. */
+const waitRefusal = (command: string | null, images: number) =>
+  command !== null
+    ? "A schedule takes a message for Claude, not a command. Pick Now in the clock's menu to run this."
+    : images > 0
+      ? "A schedule keeps text and files, not images. Remove the images, or pick Now in the clock's menu."
+      : null;
+
+/** Why the session on home can only start now; undefined when it can wait for its time. `read`: its folder was. */
+function onlyNow(draft: HomeProps["draft"], { where, cloud }: ReturnType<typeof placeIn>, read: boolean) {
+  if (where === "coordinate") return "A coordinator gets its message now. Pick This folder to start at a set time.";
+  if (cloud || (draft.where === "cloud" && !read))
+    return "A cloud session starts on claude.ai. Pick This folder to start at a set time.";
+  return draft.from ? `A session for ${draft.from.name} can only start now.` : undefined;
+}
+
+/** When the session starts, if that isn't now, and what home says of it: under its question, and on Send. */
+function waitOf(draft: HomeProps["draft"], place: ReturnType<typeof placeIn>, read: boolean) {
+  const cant = onlyNow(draft, place, read);
+  const when = cant === undefined ? draft.when : null;
+  if (when) return { cant, when, says: saysWhen(when, Date.now()), send: "Schedule" };
+  return { cant, when, send: place.cloud?.send };
+}
 
 /**
  * Where the message goes: what is `picked`, else what the folder's project says, in a folder that can have it. `cloud`
@@ -345,6 +380,7 @@ export function Home(props: HomeProps) {
   const works = useOthers(draft, folder, place);
   const listFiles = useListFiles(folder, works.others, place.where, readFiles);
   const its = place.where === "coordinate" ? state?.coordinator : undefined;
+  const wait = waitOf(draft, place, state !== null);
   const picks = picksOf(draft, its);
   const pickWhere = (to: Place) => {
     draft.setWhere(to);
@@ -390,7 +426,18 @@ export function Home(props: HomeProps) {
     text: withFiles(messageWith(draft.message.trim(), command === null ? parts : [], host), filePaths()),
     images: pictures(),
   });
+  /** Keeps it for its time, in place of starting it. */
+  const schedule = async (when: When, { cwd, ...at }: StartIn) => {
+    const refusal = waitRefusal(command, images.attachments.length);
+    if (refusal) throw new Error(refusal);
+    // Sent before the folder was read: its project may always start in a new worktree.
+    const { where } = state ? place : placeIn(draft.where, await read());
+    await props.onSchedule({ ...at, folder: cwd, message: first().text, worktree: where === "worktree", when });
+  };
   const send = () => {
+    const { when } = wait;
+    // Home stays, and the box was off meanwhile.
+    if (when) return void run((at) => schedule(when, at)).then(draft.focus);
     // It may be in the middle of an answer, when the shell takes no line.
     if (place.where === "coordinate" && command !== null)
       return setError("A coordinator takes a message, not a command. Pick This folder to run this in a session.");
@@ -407,6 +454,11 @@ export function Home(props: HomeProps) {
       if (refusal) throw new Error(refusal);
       await props.onOpenCloud(at.cwd, first().text);
     });
+  };
+  /** Whether no time is picked, which a plan can't wait for; says so when one is. */
+  const startsNow = () => {
+    if (wait.when) setError("A plan starts now. Pick Now in the clock's menu to run it.");
+    return !wait.when;
   };
   const newPlan = (cwd: string) =>
     props.onNewPlan(
@@ -455,6 +507,7 @@ export function Home(props: HomeProps) {
           start={draft.from ? `${draft.from.verb} ${draft.from.name}` : undefined}
           inWorktree={place.where === "worktree"}
           place={place.cloud?.runs}
+          starts={wait.says}
         />
         <Composer
           oneLine={false}
@@ -480,7 +533,7 @@ export function Home(props: HomeProps) {
           readFiles={listFiles}
           focusSignal={draft.focusSignal}
           mac={mac}
-          send={place.cloud?.send}
+          send={wait.send}
           note={
             folder !== null && (
               <Said
@@ -521,10 +574,23 @@ export function Home(props: HomeProps) {
                 onWhere={pickWhere}
                 read={props.openPlans}
                 onError={setError}
-                onRun={(file) => void run((at) => props.onRunPlan(at, first(), file))}
+                onRun={(file) => startsNow() && void run((at) => props.onRunPlan(at, first(), file))}
                 written={draft.message.trim() !== ""}
-                onNew={() => folder !== null && newPlan(folder)}
+                onNew={() => folder !== null && startsNow() && newPlan(folder)}
               />
+              <Suspense fallback={null}>
+                <WhenMenu
+                  when={wait.when}
+                  cant={wait.cant}
+                  disabled={draft.starting}
+                  now={Date.now()}
+                  onPick={(to) => {
+                    draft.setWhen(to);
+                    setError(null);
+                  }}
+                  onDone={draft.focus}
+                />
+              </Suspense>
             </div>
           }
         />

@@ -70,7 +70,7 @@ import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
 import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
 import { useSessionDrag } from "../../renderer/window/drag.js";
 import { Panes } from "../../renderer/window/Panes.js";
-import { chatOf, sessionOf, shownOf, useRoute } from "../../renderer/window/route.js";
+import { chatOf, rowOf, sessionOf, shownOf, useRoute } from "../../renderer/window/route.js";
 import { type RowActions, RowMenu } from "../../renderer/window/row-menu.js";
 import { useRowOrder } from "../../renderer/window/row-order.js";
 import { stageOf, workspaceRows } from "../../renderer/window/sessions.js";
@@ -413,6 +413,7 @@ function GalleryHome() {
       readFiles={async () => []}
       busy={[]}
       onStart={async () => undefined}
+      onSchedule={async () => undefined}
       onOpenCloud={async () => undefined}
       openPlans={async () => []}
       onRunPlan={async () => undefined}
@@ -713,9 +714,9 @@ const noActions: RowActions = {
 
 function WindowSample() {
   const drag = useSessionDrag(() => undefined);
-  const { rows, ...order } = useRowOrder(windowRows(), drag, async () => true);
   const { route: at, go } = useRoute();
   const route = shownOf(at, windowSessions, "a", []);
+  const { rows, ...order } = useRowOrder(windowRows(), drag, async () => true, rowOf(route));
   const session = sessionOf(route);
   const stage = stageOf(rows, session);
   const show = (id: string) => go(chatOf(id));
@@ -761,6 +762,7 @@ function WindowSample() {
         onNotice={() => undefined}
         messages={[]}
         setup={null}
+        scheduled={null}
         newerBuild={null}
         meters={
           <UsageMeters
