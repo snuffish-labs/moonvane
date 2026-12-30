@@ -226,7 +226,7 @@ async function sessions(run: Run): Promise<void> {
   await run.task("Start a session, until your message shows", start("First task"), inSession("First task"));
   await run.wait(inSession("Answered: First task"));
   await run.task("Start a session, until Claude's first words", start("Second task"), inSession("Answered: Second"));
-  const again: Act[] = [{ press: "Mod+l" }, { write: "Third thing" }, { press: "Enter" }];
+  const again: Act[] = [{ write: "Third thing" }, { press: "Enter" }];
   await run.task("Write again in that session, until the answer", again, inSession("Answered: Third thing"));
   await run.task("Show another session", [{ press: await run.keyOf("First task") }], inSession("Answered: First"));
   await run.task("Show the session before", [{ press: await run.keyOf("Second task") }], inSession("Answered: Third"));

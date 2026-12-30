@@ -15,7 +15,8 @@ Press ⌘N, or the **+** beside `WORKSPACES` in the sidebar. Home also shows whe
    again). A long name or path is cut short; hover the row for the full path.
 2. Type the task, or press one of the three starters to fill the box.
 3. Pick a mode and a model, or leave them on your Claude Code settings.
-4. Press **Send** (↵). It stays off until there is a folder and a message (or attached images or files).
+4. Press **Send** (↵). It stays off until there is a folder and a message (or attached images or files). The session then
+   shows, and you can write on in its message box at once.
 
 To give Claude files on your computer before the session starts, press the paperclip icon (**Attach files**) at the left
 of the message box, drop files onto the box, or paste them. Dropping a folder onto the box still opens that folder.
