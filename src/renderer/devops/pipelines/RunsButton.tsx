@@ -57,13 +57,12 @@ export function RunsButton(props: {
   };
   return (
     <Popover open={open} onOpenChange={onOpen}>
-      <PopoverTrigger
-        className="kd-button kd-runs-button"
-        data-variant="secondary"
-        aria-label={words ? `Pipelines: ${words}` : "Pipelines"}
-      >
+      <PopoverTrigger className="kd-button kd-runs-button" data-variant="secondary">
         <Ring {...groups} allPassed={passed !== null} />
-        <span>{words ?? "Pipelines"}</span>
+        <span>
+          {words && <span className="kd-sr-only">Pipelines: </span>}
+          {words ?? "Pipelines"}
+        </span>
         <Kbd keys={chips("window.pipelines")} />
       </PopoverTrigger>
       <PopoverContent

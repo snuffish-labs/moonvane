@@ -41,8 +41,8 @@ async function show(runs: Runs = all, place: Place | null = null) {
   await act(async () => render(<Bar {...{ runs, place, onShow }} />));
   return onShow;
 }
-const button = () => screen.queryByRole("button", { name: /^Pipelines: / });
-const words = () => button()?.getAttribute("aria-label");
+const button = () => screen.queryByRole("button", { name: /^Pipelines: ?/ });
+const words = () => button()?.querySelector("span")?.textContent;
 async function open() {
   act(() => pressKey("Shift+I"));
   return within(await screen.findByRole("dialog", { name: "Pipelines" }));
@@ -66,6 +66,11 @@ describe("the button", () => {
     expect(words()).toBe(says);
   });
 
+  it("tells its key after its words, as the other buttons do", async () => {
+    await show();
+    expect(screen.getByRole("button", { name: /^Pipelines: ?2 failed · 2 run ?⇧I$/ })).toBeTruthy();
+  });
+
   it("counts only the runs of the place that the title bar shows", async () => {
     await show(all, placeOfItem({ organization: "example-labs/atlas", project: "atlas" }));
     expect(words()).toBe("Pipelines: 1 failed · 1 runs");
@@ -87,7 +92,7 @@ describe("the button", () => {
     ],
   ])("doesn't say that all passed when %s", async (_, runs) => {
     await show(runs as Runs);
-    expect(screen.getByRole("button", { name: "Pipelines" }).querySelector('[data-state="idle"]')).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Pipelines ?⇧I/ }).querySelector('[data-state="idle"]')).toBeTruthy();
   });
 
   it.each(NEW_KEYS)("opens the list with %s once that is its key, and shows it", async (key) => {
