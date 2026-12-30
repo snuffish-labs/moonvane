@@ -62,20 +62,20 @@ afterEach(() => {
 });
 
 it("names the session to each phone and what a tap opens, and nothing of what it asks", async () => {
-  await pushes("a", "b").tell("Refund table", { session: "3b60ae15", card: "c1" });
-  const text = { title: "Refund table needs you", session: "3b60ae15", card: "c1" };
+  await pushes("a", "b").tell("Refund table", { session: "3b60ae15", card: "c1", entry: "c1" });
+  const text = { title: "Refund table needs you", session: "3b60ae15", card: "c1", entry: "c1" };
   expect(got.map(({ to, text }) => [to, text]).toSorted()).toEqual([
     ["a", text],
     ["b", text],
   ]);
-  await pushes("a").tell(null, { session: null, card: "m" });
+  await pushes("a").tell(null, { session: null, card: "m", entry: "m" });
   expect(got.at(-1)?.text).toMatchObject({ title: "Something needs you" });
 });
 
 it("signs with one key for good, which only you can read", async () => {
   const key = await pushes().key();
   expect(statSync(file).mode & 0o777).toBe(0o600);
-  await pushes("a").tell("Refund table", { session: null, card: null });
+  await pushes("a").tell("Refund table", { session: null, card: null, entry: "m" });
   expect(got[0]?.key).toBe(key);
 });
 
@@ -91,7 +91,7 @@ it("drops an address that takes no more, and tries one it can't reach again for 
     },
   };
   waits.length = 0;
-  await pushes("a", "b", "c").tell("Refund table", { session: null, card: null });
+  await pushes("a", "b", "c").tell("Refund table", { session: null, card: null, entry: "m" });
   expect(dropped).toEqual(["https://web.push.apple.com/a"]);
   expect(errors).toEqual([new Error("The push service answered 403: BadJwtToken")]);
   expect([tries, waits]).toEqual([3, [5_000, 30_000]]);
@@ -100,12 +100,12 @@ it("drops an address that takes no more, and tries one it can't reach again for 
       throw new Error("offline");
     },
   };
-  await pushes("c").tell("Refund table", { session: null, card: null });
+  await pushes("c").tell("Refund table", { session: null, card: null, entry: "m" });
   expect(errors.at(-1)).toEqual(new Error("offline"));
 });
 
 it("says which file it can't read, and makes no key when no phone takes notifications", async () => {
-  await pushes().tell("Refund table", { session: null, card: null });
+  await pushes().tell("Refund table", { session: null, card: null, entry: "m" });
   expect(() => statSync(file)).toThrow("ENOENT");
   writeFileSync(file, "{}");
   await expect(pushes().key()).rejects.toThrow("phone-push.json is not a key for notifications");

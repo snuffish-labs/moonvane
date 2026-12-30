@@ -2,8 +2,9 @@
 // after the trust card was answered.
 
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, sep } from "node:path";
 import { isFolder } from "./skill-settings.js";
 
 /**
@@ -49,4 +50,74 @@ export function skillFoldersBelow(cwd: string): string[] {
     [".claude/skills", ...skillFoldersBelow(join(cwd, dir))].map((skills) => `${dir}/${skills}`),
   );
   return [...new Set([...own, ...theirs])].filter((dir) => isFolder(join(cwd, dir))).sort();
+}
+
+/** How many folders a search without git goes through: about a fifth of a second, and the session waits for it. */
+const MOST_FOLDERS = 10_000;
+/** What is in a package ran when it was installed, and git's own folder isn't worked in. */
+const PASSED_OVER = new Set(["node_modules", ".git"]);
+
+/** Whether `path` is `dir` or in it. */
+const isIn = (dir: string, path: string): boolean =>
+  path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+
+/** The folder a path leads to; null for a file, and for one that leads nowhere, which Claude Code can't follow either. */
+function realFolder(path: string): string | null {
+  try {
+    return isFolder(path) ? realpathSync(path) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A folder to go through, by its path from where the session starts, and where it leads when it is a link. */
+type Below = { dir: string; real: string | null };
+
+/** The folders right in `cwd`'s folder `dir`, and why they can't be told. */
+function foldersIn(cwd: string, dir: string): { folders: Below[]; failed: string | null } {
+  const folder = join(cwd, dir);
+  try {
+    const entries = readdirSync(folder, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
+    const folders = entries.flatMap((entry): Below[] => {
+      const real = entry.isSymbolicLink() ? realFolder(join(folder, entry.name)) : null;
+      const goes = !PASSED_OVER.has(entry.name) && (entry.isDirectory() || real !== null);
+      return goes ? [{ dir: dir === "" ? entry.name : `${dir}/${entry.name}`, real }] : [];
+    });
+    return { folders, failed: null };
+  } catch (err) {
+    // One that went away meanwhile holds nothing.
+    const gone = !existsSync(folder);
+    return { folders: [], failed: gone ? null : err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * The same for a `cwd` that isn't in a git repository, nearest first, and why some couldn't be looked for. Found by
+ * running Claude Code 2.1.358: there it takes them from every folder below, through links too, also from one that a
+ * repository inside ignores. So git's lists don't do, and this goes through the folders.
+ */
+export function skillFoldersWithoutGit(cwd: string): { dirs: string[]; failed: string | null } {
+  const home = existsSync(homedir()) ? realpathSync(homedir()) : null;
+  // A Mac asks the user before a program may look in Documents or Downloads.
+  if (home !== null && isIn(cwd, home)) return { dirs: [], failed: "the whole home folder isn't searched" };
+  const linked = new Set<string>();
+  // A folder in here is found where it is, and a link back up would never end.
+  const known = (real: string) => linked.has(real) || isIn(cwd, real) || isIn(real, cwd);
+  const below: Below[] = [{ dir: "", real: null }];
+  let failed: string | null = null;
+  for (const [i, { dir }] of below.entries()) {
+    if (i === MOST_FOLDERS) {
+      failed = `only the nearest ${MOST_FOLDERS} folders were searched`;
+      break;
+    }
+    const found = foldersIn(cwd, dir);
+    failed ??= found.failed;
+    for (const folder of found.folders) {
+      if (folder.real !== null && known(folder.real)) continue;
+      if (folder.real !== null) linked.add(folder.real);
+      below.push(folder);
+    }
+  }
+  const dirs = below.slice(1, MOST_FOLDERS).map(({ dir }) => `${dir}/.claude/skills`);
+  return { dirs: dirs.filter((dir) => realFolder(join(cwd, dir)) !== null), failed };
 }

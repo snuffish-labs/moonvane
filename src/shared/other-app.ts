@@ -37,6 +37,8 @@ export interface OtherAppShown {
   picture: string | null;
   /** On Linux, which gives no pictures of windows: what it held as last read. */
   read?: AppRead;
+  /** On Linux: a live picture of the window, which the user shares; null while they don't. */
+  live?: string | null;
   /** What Claude does right now, such as `clicks %`. */
   act: string | null;
   /** Where in the picture it does that. */

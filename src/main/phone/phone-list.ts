@@ -74,7 +74,18 @@ function answeredWord({ msg }: Answered): string {
 }
 
 export const sessionOf = (e: Counted) =>
-  "sessionId" in e ? e.sessionId : "push" in e ? e.push.sessionId : "plan" in e ? e.plan.sessionId : null;
+  "sessionId" in e
+    ? e.sessionId
+    : "push" in e
+      ? e.push.sessionId
+      : "plan" in e
+        ? e.plan.sessionId
+        : "asked" in e
+          ? e.asked.sessionId
+          : null;
+
+/** The card a phone opens for an entry; null for what is asked in a chat, where its session's page is the place to answer. */
+export const cardIdOf = ({ card }: Counted): string | null => (card.kind === "stuck" ? null : card.id);
 
 /** What needs you, as Needs you lists it, with each card just answered where it was. */
 const waitingOf = ({ cards, entries }: Sources): Counted[] => [
@@ -91,7 +102,8 @@ const answerOf = (entry: Counted, { answered }: Sources) =>
 
 function waitingRow(entry: Counted, from: Sources): PhoneRow {
   const session = linkOf(sessionOf(entry), from);
-  const row = { id: entry.card.id, session, name: aboutOf(entry, from.nameOf), at: entry.since };
+  const inChat = cardIdOf(entry) === null && { inChat: true as const };
+  const row = { id: entry.card.id, session, name: aboutOf(entry, from.nameOf), at: entry.since, ...inChat };
   const sent = answerOf(entry, from);
   return sent
     ? { ...row, ring: "done", line: answeredWord(sent), until: sent.until }

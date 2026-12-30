@@ -28,6 +28,7 @@ import {
   mentionEntry,
   planEntry,
   pushEntry,
+  stuckEntry,
 } from "../../../src/shared/entries.js";
 import { allCount } from "../../helpers/all-count.js";
 
@@ -900,6 +901,10 @@ const KINDS: Record<Entry["card"]["kind"], { entry: Entry; counts: boolean }> = 
   },
   cloud: { entry: asking("cloud-csv", "CSV export for reports"), counts: true },
   asked: { entry: askedEntry({ sessionId: "1", question: "Which one?", at: 1 }), counts: false },
+  stuck: {
+    entry: stuckEntry({ sessionId: "1", name: "Retry payments", question: "Which one?", at: 1, stuck: true }),
+    counts: true,
+  },
   decided: { entry: decidedEntry({ sessionId: "1", count: 2, at: 1 }), counts: false },
 };
 
@@ -939,6 +944,51 @@ describe("every kind of entry", () => {
     expect(ids()).toEqual(["asked:1/3"]);
     entries.onCards([], [], []);
     expect(ids()).toEqual(["asked:2/2", "asked:1/3"]);
+  });
+
+  it("alerts once for a question a session is stuck on, and not again when it starts again or for one from before", () => {
+    const h = harness();
+    const stuck = (at: number) => ({ question: "Which one?", at, answers: ["This"], stuck: true as const });
+    const says = (asked?: ReturnType<typeof stuck>) =>
+      h.entries.onSessions([{ id: "1", state: "running", startedBy: "9", ...(asked && { asked }) }]);
+    const at = Date.now() + 1000;
+    says(stuck(1));
+    expect([h.badges.at(-1), h.notices.length]).toEqual([1, 0]);
+    says();
+    says(stuck(at));
+    expect(h.notices.map((n) => [n.spec.title, n.spec.body, n.closed])).toEqual([
+      ["Session 1 asks you", "Which one?", false],
+    ]);
+    says();
+    expect([h.badges.at(-1), h.notices[0]?.closed]).toEqual([0, true]);
+    says(stuck(at));
+    expect([h.badges.at(-1), h.notices.length]).toEqual([1, 1]);
+    says(stuck(at + 1));
+    expect(h.notices).toHaveLength(2);
+  });
+
+  it("alerts for a question a session is stuck on once the card it stood behind is gone", () => {
+    const h = harness();
+    const card = waiting("1", approval);
+    const asked = { question: "Which one?", at: Date.now() + 1000, answers: ["This"], stuck: true as const };
+    const titles = () => h.notices.map((n) => n.spec.title);
+    h.entries.onCards([card], [card], []);
+    h.entries.onSessions([{ id: "1", state: "running", startedBy: "9", asked }]);
+    expect(titles()).not.toContain("Session 1 asks you");
+    h.entries.onCards([], [], []);
+    expect(titles()).toContain("Session 1 asks you");
+  });
+
+  it.each<[string, Pick<SessionInfo, "done" | "stoppedAt" | "startedBy">]>([
+    ["you marked done", { startedBy: "9", done: true }],
+    ["whose Claude Code ended", { startedBy: "9", stoppedAt: 2 }],
+    ["no coordinator has", {}],
+  ])("counts nothing a session is stuck on for one %s", (_, over) => {
+    const h = harness();
+    const asked = { question: "Which one?", at: Date.now() + 1000, answers: ["This"], stuck: true as const };
+    h.entries.onSessions([{ id: "1", state: "running", asked, ...over }]);
+    expect(h.entries.list.map((e) => e.card.kind)).toEqual(["asked"]);
+    expect(h.notices).toEqual([]);
   });
 });
 

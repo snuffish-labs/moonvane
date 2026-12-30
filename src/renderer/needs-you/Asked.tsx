@@ -1,4 +1,4 @@
-import { type AskedEntry, wordsOf } from "../../shared/cards.js";
+import { type AskedEntry, type StuckEntry, wordsOf } from "../../shared/cards.js";
 import { whenAsked } from "./row.js";
 
 /** What Claude asked in a chat is quieter than a card (board 5A): a speech bubble, never a ring, since a ring counts. */
@@ -16,7 +16,7 @@ export const PassedOn = ({ why }: { why: string }) => (
 );
 
 /** The open question from a chat (plan AW2), which is answered there. */
-export function AskedView({ entry, now }: { entry: AskedEntry; now: number }) {
+export function AskedView({ entry, now }: { entry: AskedEntry | StuckEntry; now: number }) {
   const { passedOn } = entry.asked;
   return (
     <>

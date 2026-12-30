@@ -440,6 +440,8 @@ export const IN_A_SESSION: FeatureGroup = {
       name: "What waits on you, in the session",
       does: "An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. What you write instead denies an approval and closes a question.",
       wayIn: "Shows by itself when Claude asks.",
+      keys: "⌘↵ allows",
+      shortcuts: ["Session: Allow what the card over the message box asks, also while you write"],
       place: "session",
       demonstration: {
         from: "Claude works",
@@ -451,8 +453,8 @@ export const IN_A_SESSION: FeatureGroup = {
             shows: "git push -u origin cart-rounding",
           },
           {
-            says: "Allow it, and Claude goes on.",
-            does: [{ click: "Allow" }, { happens: "Claude goes on" }],
+            says: "⌘↵ allows it, also while you write, and Claude goes on.",
+            does: [{ press: "⌘↵" }, { happens: "Claude goes on" }],
             shows: "The branch is pushed.",
           },
         ],
@@ -756,6 +758,16 @@ export const IN_A_SESSION: FeatureGroup = {
           },
         ],
       },
+    },
+    {
+      id: "share-an-apps-picture",
+      name: "See the app live on Linux",
+      does: "While Claude uses another app, share its window and see it live beside the chat, in place of what Claude reads in it. It shows only when that is surely the window Claude uses. Claude doesn't get the picture.",
+      wayIn: "Share its picture, above what Claude reads in the app.",
+      needs: "GNOME, as other desktops don't say which window you picked, and GStreamer with its PipeWire part.",
+      place: "session",
+      noDemonstration:
+        "The desktop itself asks which window you share, outside MoonVane's, so the Tour can't play it here.",
     },
     {
       id: "aside",

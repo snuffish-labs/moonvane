@@ -318,11 +318,10 @@ export function turnEnding(
   const time = clockTime(endedAt, now);
   const took = lasted(endedAt - startedAt);
   if (end === "done") return { end, title: `Done in ${took}`, detail: time };
-  if (cut !== undefined)
-    return {
-      end,
-      title: "Stopped",
-      detail: `${cut === "quit" ? "You quit MoonVane" : "MoonVane ended without a quit"}, ${took} in`,
-    };
+  if (cut !== undefined) {
+    // After a crash nothing says when: the last that Claude Code stored can be long before it.
+    const detail = cut === "quit" ? `You quit MoonVane, ${took} in` : "MoonVane ended without a quit";
+    return { end, title: "Stopped", detail };
+  }
   return { end, title: end === "stopped" ? "You stopped it" : "Ended with an error", detail: `${time}, after ${took}` };
 }

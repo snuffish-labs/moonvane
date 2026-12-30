@@ -142,6 +142,7 @@ import { AppGuard } from "./other-apps/guard.js";
 import { LinuxApps } from "./other-apps/linux-apps.js";
 import { InstalledApps } from "./other-apps/linux-installed.js";
 import { OtherApps } from "./other-apps/other-apps.js";
+import { shareWindow } from "./other-apps/shared-window.js";
 import { portalKey, systemKey } from "./other-apps/stop-key.js";
 import { pagesOf } from "./performance/electron-processes.js";
 import { Performance } from "./performance/performance.js";
@@ -154,7 +155,7 @@ import { SUMMARY_MS, summary } from "./performance/summary.js";
 import { KeepAwake } from "./phone/keep-awake.js";
 import { PhoneFollows } from "./phone/phone-follows.js";
 import { PHONE_PORT, PhoneLink } from "./phone/phone-link.js";
-import { linkOf, phoneShownOf, sessionOf, takesMessages } from "./phone/phone-list.js";
+import { cardIdOf, linkOf, phoneShownOf, sessionOf, takesMessages } from "./phone/phone-list.js";
 import { PhoneMessages } from "./phone/phone-messages.js";
 import { PhonePushes } from "./phone/phone-pushes.js";
 import { phoneSends } from "./phone/phone-sends.js";
@@ -273,6 +274,7 @@ const OTHER_APP_CHANGED = "other-app:changed";
 const OTHER_APP = "other-app:shown";
 const OTHER_APP_CLOSE = "other-app:close";
 const OTHER_APP_STOP = "other-app:stop";
+const OTHER_APP_SHARE = "other-app:share";
 const TERMINALS_CHANGED = "terminal:changed";
 const TERMINAL_WROTE = "terminal:wrote";
 
@@ -1127,7 +1129,10 @@ const alerts = new Alerts({
     if (!settingsStore.current.phone) return;
     const id = sessionOf(e);
     const session = linkOf(id, { sessions: sessions?.list() ?? [] });
-    void phonePushes.tell(id === null ? null : sessionMeta(id).sessionName, { session, card: e.card.id });
+    void phonePushes.tell(id === null ? null : sessionMeta(id).sessionName, {
+      ...{ session, card: cardIdOf(e) },
+      entry: e.card.id,
+    });
   },
   updateTray: (count, entries) => showTray(count, entries),
   jumpTo,
@@ -1587,13 +1592,18 @@ const appGuard = new AppGuard(stopKey, (id) => sessions?.send(id, { type: "stop-
 /** What sees and uses them on a Mac: only a packaged app has it (decision 2451). */
 const APP_CONTROL = join(process.resourcesPath, "..", "Helpers", "MoonVane App Control.app");
 const otherApps = new OtherApps(appGuard, (id, shown) => win?.webContents.send(OTHER_APP_CHANGED, id, shown));
+const linuxEnv = shellEnv(process.env, "linux");
+/** For its picture, as no program can see another's window on Linux. */
+const askToShare = () =>
+  shareWindow(SESSION_BUS, linuxEnv, (err) => log.warn(`a shared window may not be let go: ${err}`));
 const claudesOtherApps = new ClaudesOtherApps(
   appGuard,
   otherApps,
   process.platform === "linux"
-    ? new LinuxApps(new InstalledApps(shellEnv(process.env, "linux")), SESSION_BUS)
+    ? new LinuxApps(new InstalledApps(linuxEnv), SESSION_BUS)
     : new AppControl(APP_CONTROL, join(app.getPath("userData"), "app-control")),
   (id) => appFolderOf(id) !== null,
+  process.platform === "linux" ? askToShare : null,
 );
 /** One message carries both kinds of call: to the session's own app, and to another on the computer. */
 const appAnswer = (id: string, call: Extract<HostMsg, { type: "app" }>["call"]) =>
@@ -2593,7 +2603,11 @@ app.whenReady().then(async () => {
     });
     handle(OTHER_APP, (id) => otherApps.of(String(id)));
     handle(OTHER_APP_STOP, (id) => otherApps.end(String(id)));
-    handle(OTHER_APP_CLOSE, (id) => otherApps.close(String(id)));
+    handle(OTHER_APP_CLOSE, (id) => {
+      otherApps.close(String(id));
+      claudesOtherApps.endShares(String(id));
+    });
+    handle(OTHER_APP_SHARE, (id) => claudesOtherApps.share(String(id)));
     serveTerminal({ handle, terminals, folderOf: appFolderOf });
     handle(SETUP_WELCOME, () => firstRun.welcome());
     handle(SETUP_DONE, () => firstRun.done());
