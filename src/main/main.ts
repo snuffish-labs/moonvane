@@ -1855,7 +1855,12 @@ const settingsStore = new MainSettings({
   isPackaged: app.isPackaged,
   linuxExecPath,
   log,
-  always: { all: () => always.all(), remove: (repository, key) => always.remove(repository, key) },
+  always: {
+    all: () => always.all(),
+    remove: (repository, key) => always.remove(repository, key),
+    put: (repository, kind, was) => always.put(repository, kind, was),
+  },
+  placeOf: (folder) => (hosts.reviewedIn(folder) ? null : allowedIn(folder, null).place),
   onError: (title, detail) => reportError(title, detail),
   onErrorGone: (title) => errorBanners.dismissAll(title),
   setThemeSource: (source) => {

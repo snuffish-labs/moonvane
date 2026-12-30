@@ -18,7 +18,7 @@ import type {
 import { OPEN_OTHER_APP_TOOL } from "../protocol.js";
 import { stepsInWords } from "./app-steps.js";
 import { changeOf } from "./card-change.js";
-import { isItself, kindsOf } from "./kinds.js";
+import { type Asked, byPattern, isItself, kindsOf, widerOf } from "./kinds.js";
 import { openingOf, otherAppLine, usesOf } from "./other-app.js";
 
 /** Characters in one answer or note on a card (vc's `CAPS.value` is the same number). */
@@ -34,7 +34,7 @@ const MOST_SEEN = 500;
 
 type Pending = {
   card: Card;
-  /** An approval's: what Always on it covers. */
+  /** An approval's: what Always on it covers, unless the answer names a wider kind. */
   kinds?: Kind[] | undefined;
   /** The answer as the session took it, or null when it is malformed; the card then stays open. */
   settle: (answer: unknown) => CardAnswer | null;
@@ -75,8 +75,10 @@ type About = {
   detail?: string;
   /** What Always on it would cover; absent when it can't hold. */
   kinds?: Kind[] | undefined;
-  /** Whether what the user allowed for good may answer it. */
-  passes?: boolean | undefined;
+  /** The patterns Always could cover instead. */
+  wider?: Kind[] | undefined;
+  /** Whether what the user allowed for good covers it. */
+  covered?: boolean | undefined;
 };
 
 /** What a card says a call would do, in full. */
@@ -96,7 +98,7 @@ export class CardBroker {
   /** What was let through before Claude Code asked (`askFirst`), by tool call, and whether an Always did that. */
   private allowed = new Map<string, { input: string; always: boolean }>();
   /** The kinds of call the user pressed Always for, by key. */
-  private always = new Set<string>();
+  private always = new Map<string, Kind>();
   /** How long and where an Always holds. */
   private holds: Pick<ApprovalCard, "untilQuit" | "inFolder"> = {};
   private seen = new Map<string, Seen>();
@@ -155,9 +157,11 @@ export class CardBroker {
     this.pending.delete(id);
     if (p?.kinds && "decision" in took && took.decision === "always") {
       // Cards that wait already stay: what they are about can have changed since, and the user may be denying one.
-      for (const kind of p.kinds) this.always.add(kind.key);
+      const picked = p.card.kind === "approval" && p.card.wider?.filter((kind) => kind.key === took.wider);
+      const kinds = picked && picked.length > 0 ? picked : p.kinds;
+      for (const kind of kinds) this.always.set(kind.key, kind);
       // Before the card closes: quitting waits for the card, then for the write this starts in main.
-      this.events.onAlways(p.kinds);
+      this.events.onAlways(kinds);
     }
     this.events.onClosed(id, { answer: took });
     return true;
@@ -227,14 +231,15 @@ export class CardBroker {
     if (opts.matchedAskRule) return {};
     // Unknown rules count as one: the card then only offers no Always.
     if (unsaid && (rules === null || rules.some((rule) => rulesOn(rule, tool)))) return {};
-    const kinds = kindsOf({
+    const asked: Asked = {
       ...{ tool, input, cwd: seen?.cwd ?? this.cwd, folder: this.cwd, suggestions: opts.suggestions },
       odd: opts.blockedPath !== undefined || opts.suppressAlwaysAllowRule === true,
       // Without suggestions it can come from a hook of the user's, which asks about more than an earlier Always knew.
       alone: (!plans && opts.suggestions === undefined) || opts.defaultToNo === true,
-    });
+    };
+    const about = this.alwaysOn(asked);
     // Whoever plans hasn't asked for a change yet.
-    return { kinds, passes: !plans };
+    return { ...about, covered: about.covered && !plans };
   }
 
   /** Keeps where a call runs until Claude Code asks for it. */
@@ -257,9 +262,10 @@ export class CardBroker {
     signal: AbortSignal,
     { cwd = this.cwd, everyTime = false, ...agent }: { agent?: string; cwd?: string; everyTime?: boolean },
   ): Promise<string | null> {
-    const kinds = everyTime ? [] : kindsOf({ tool, input, cwd, folder: this.cwd });
-    const always = this.covers(kinds);
-    const about = { ...agent, ...wholeOf(tool, input), kinds, passes: true };
+    const { covered: always = false, ...offers } = everyTime
+      ? {}
+      : this.alwaysOn({ tool, input, cwd, folder: this.cwd });
+    const about = { ...agent, ...wholeOf(tool, input), ...offers, covered: always };
     const result = await this.askUnlessAllowed(tool, input, signal, about);
     if (result.behavior === "deny") return result.message;
     this.allowed.set(toolUseId, { input: JSON.stringify(input), always });
@@ -269,11 +275,19 @@ export class CardBroker {
   /** What the user allowed for good, in place of what counted before: they can have taken one back. */
   allow({ kinds, untilQuit, inFolder }: Omit<AlwaysMsg, "type">): void {
     this.holds = { ...(untilQuit && { untilQuit }), ...(inFolder && { inFolder }) };
-    this.always = new Set(kinds.map((kind) => kind.key));
+    this.always = new Map(kinds.map((kind) => [kind.key, kind]));
   }
 
-  private covers(kinds: readonly Kind[]): boolean {
-    return kinds.length > 0 && kinds.every((kind) => this.always.has(kind.key));
+  /** What Always can cover on the card of a call, and whether what is allowed already does. */
+  private alwaysOn(asked: Asked): { kinds: Kind[]; wider: Kind[]; covered: boolean } {
+    const kinds = kindsOf(asked);
+    // None when git doesn't say in time what it would do, and then nothing is offered.
+    const known = kinds.length > 0;
+    const covered =
+      known && (kinds.every((kind) => this.always.has(kind.key)) || byPattern(this.always.values(), asked));
+    // Claude Code's own rule can say the same, as `Bash(npm run build:*)` does.
+    const said = new Set(kinds.map((kind) => kind.text.replace(/^Bash\((.*)\)$/s, "$1").replace(/:\*$/, " *")));
+    return { kinds, wider: known ? widerOf(asked).filter((kind) => !said.has(kind.text)) : [], covered };
   }
 
   private askUnlessAllowed(
@@ -282,8 +296,7 @@ export class CardBroker {
     signal: AbortSignal,
     about: About,
   ): Promise<PermissionResult> {
-    if (about.passes && this.covers(about.kinds ?? []))
-      return Promise.resolve({ behavior: "allow", updatedInput: input });
+    if (about.covered) return Promise.resolve({ behavior: "allow", updatedInput: input });
     return this.askApproval(tool, input, signal, about);
   }
 
@@ -297,7 +310,7 @@ export class CardBroker {
     tool: string,
     input: Record<string, unknown>,
     signal: AbortSignal,
-    { kinds: found, passes: _passes, ...more }: About = {},
+    { kinds: found, wider = [], covered: _covered, ...more }: About = {},
   ): Promise<PermissionResult> {
     const kinds = found && found.length > 0 ? found : undefined;
     const change = changeOf(tool, input, this.cwd);
@@ -313,12 +326,13 @@ export class CardBroker {
       ...(uses && { uses }),
       rule: kinds?.map((kind) => kind.text).join(", ") ?? null,
       ...(kinds?.every(isItself) && { exact: true }),
+      ...(kinds && wider.length > 0 && { wider }),
       ...(kinds && this.holds),
       ...more,
     };
     return new Promise((resolve) => {
       const settle = (answer: unknown): ApprovalAnswer | null => {
-        const taken = approvalResult(answer, input, kinds !== undefined);
+        const taken = approvalResult(answer, input, kinds && [undefined, ...wider.map((kind) => kind.key)]);
         if (taken) resolve(taken.result);
         return taken?.answer ?? null;
       };
@@ -439,12 +453,18 @@ const wholeOf = (tool: string, input: Record<string, unknown>): { detail?: strin
 function approvalResult(
   answer: unknown,
   input: Record<string, unknown>,
-  remembers: boolean,
+  /** What Always can name as the wider kind, undefined for the card's own rule; absent when it offers no Always. */
+  remembers: (string | undefined)[] | undefined,
 ): { result: PermissionResult; answer: ApprovalAnswer } | null {
   if (!isObj(answer)) return null;
   const note = typeof answer.note === "string" ? answer.note.slice(0, MAX_ANSWER).trim() : "";
-  if (answer.decision === "allow" || (answer.decision === "always" && remembers))
-    return { result: { behavior: "allow", updatedInput: input }, answer: { decision: answer.decision } };
+  const allows: PermissionResult = { behavior: "allow", updatedInput: input };
+  if (answer.decision === "allow") return { result: allows, answer: { decision: "allow" } };
+  if (answer.decision === "always") {
+    const wider = remembers?.find((key) => key === answer.wider);
+    if (!remembers || wider !== answer.wider) return null;
+    return { result: allows, answer: { decision: "always", ...(wider !== undefined && { wider }) } };
+  }
   if (answer.decision === "deny")
     return {
       result: { behavior: "deny", message: note ? `The user denied this: ${note}` : "The user denied this." },

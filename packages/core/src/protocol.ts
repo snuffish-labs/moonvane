@@ -32,6 +32,8 @@ export type ApprovalCard = {
   rule: string | null;
   /** Always would allow only this call as it stands, not a kind of call. */
   exact?: true;
+  /** Patterns of commands that Always can cover in place of `rule`, the narrowest first. */
+  wider?: Kind[];
   /** Always holds only until MoonVane quits: this computer has nowhere safe to keep it. */
   untilQuit?: true;
   /** Always holds in the session's folder, which is no whole repository. */
@@ -134,7 +136,12 @@ export type ProposalCard = {
 };
 export type Card = ApprovalCard | QuestionCard | TrustCard | CompactCard | ProposalCard;
 
-export type ApprovalAnswer = { decision: "allow" | "always" | "deny"; note?: string };
+export type ApprovalAnswer = {
+  decision: "allow" | "always" | "deny";
+  note?: string;
+  /** With "always": the key of the wider kind picked from the card's `wider`; absent for what `rule` says. */
+  wider?: string;
+};
 export type QuestionAnswer = { answers: Record<string, string>; annotations?: Record<string, { notes?: string }> };
 /** `remember` (only with `trusted`): don't ask again for this folder while its settings stay the same. */
 export type TrustAnswer = { trusted: boolean; remember?: boolean };

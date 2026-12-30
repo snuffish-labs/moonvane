@@ -69,7 +69,8 @@ function view(
     effort = null,
     mac = true,
     onRemoveAlways = vi.fn(),
-  }: Partial<Pick<Parameters<typeof SettingsView>[0], "effort" | "mac" | "onRemoveAlways">> = {},
+    onPutAlways = vi.fn(),
+  }: Partial<Pick<Parameters<typeof SettingsView>[0], "effort" | "mac" | "onRemoveAlways" | "onPutAlways">> = {},
 ) {
   render(
     <View
@@ -78,6 +79,7 @@ function view(
       onChange={onChange}
       onRemoveRule={onRemoveRule}
       onRemoveAlways={onRemoveAlways}
+      onPutAlways={onPutAlways}
       onForgetFolder={onForgetFolder}
       onAction={onAction}
       onForgetTour={vi.fn(async () => undefined)}
@@ -95,6 +97,38 @@ function view(
     />,
   );
   return onChange;
+}
+
+const npmKind = (word: string) => ({ key: `["pattern",["npm","${word}"],true]`, text: `npm ${word} *` });
+/** Settings where an edit counts at once, and then can't be saved. */
+function Edited() {
+  const [kinds, setKinds] = useState([npmKind("run")]);
+  const onPutAlways = async () => {
+    setKinds([npmKind("test")]);
+    await Promise.resolve();
+    throw new Error("MoonVane couldn't save it");
+  };
+  const props = { onChange: vi.fn(), onRemoveRule: vi.fn(), onRemoveAlways: vi.fn(), onForgetFolder: vi.fn() };
+  return (
+    <View
+      {...props}
+      settings={{ ...snapshot, always: { "/work/shop": kinds } }}
+      effort={null}
+      onPutAlways={onPutAlways}
+      onAction={vi.fn()}
+      onForgetTour={vi.fn()}
+      accounts={null}
+      servers={null}
+      optOut={noOptOut}
+      phone={noPhone}
+      keyBridge={noKeys}
+      projects={[]}
+      onSetProject={vi.fn()}
+      onAbout={vi.fn()}
+      mac
+      find=""
+    />
+  );
 }
 
 const on = (name: string) => screen.getByRole("switch", { name }).getAttribute("aria-checked") === "true";
@@ -136,6 +170,7 @@ describe("Settings", () => {
         onChange={vi.fn(async () => undefined)}
         onRemoveRule={vi.fn(async () => undefined)}
         onRemoveAlways={vi.fn()}
+        onPutAlways={vi.fn()}
         onForgetFolder={vi.fn(async () => undefined)}
         onAction={vi.fn(async () => undefined)}
         onForgetTour={vi.fn(async () => undefined)}
@@ -450,6 +485,50 @@ describe("Settings", () => {
     expect(screen.getByText("Nothing yet. Always on an approval card allows that kind of call.")).toBeTruthy();
   });
 
+  it("adds a pattern to a repository, edits one in its row, and says why one isn't taken", async () => {
+    const onPutAlways = vi.fn(async (_repository: string, pattern: string) => {
+      if (pattern === "*") throw new Error("Write a command's first words");
+    });
+    const npm = { key: '["pattern",["npm","run"],true]', text: "npm run *" };
+    const always = { "/work/shop": [{ key: "p", text: "file edits" }, npm] };
+    const project = (name: string, place: string | null): Project => ({
+      ...{ path: `/work/${name}`, name, lastUsed: 0, sessions: 1, place },
+      overrides: { model: null, defaultMode: null },
+    });
+    // The project you worked in last can be added to before it has any; a pull request's clone counts elsewhere.
+    const projects = [project("clone", null), project("api", "/work/api"), project("old", "/work/old")];
+    const none = undefined;
+    view(vi.fn(), { ...snapshot, always }, none, none, none, none, projects, none, none, none, none, { onPutAlways });
+    fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
+    const add = screen.getByRole("textbox", { name: "Always allow a command in api" });
+    expect(screen.getAllByRole("textbox", { name: /^Always allow a command/ })).toHaveLength(2);
+    const type = (field: HTMLElement, value: string) => {
+      fireEvent.change(field, { target: { value } });
+      fireEvent.submit(field);
+    };
+    type(add, "*");
+    expect((await screen.findByRole("alert")).textContent).toBe("Write a command's first words");
+    type(add, "gh pr *");
+    await waitFor(() => expect(onPutAlways).toHaveBeenLastCalledWith("/work/api", "gh pr *", undefined));
+    await waitFor(() => expect((add as HTMLInputElement).value).toBe(""));
+    expect(screen.queryByRole("button", { name: "Edit file edits" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Edit npm run *" }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Change npm run *" }), { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit npm run *" }));
+    type(screen.getByRole("textbox", { name: "Change npm run *" }), "npm run build");
+    await waitFor(() => expect(onPutAlways).toHaveBeenLastCalledWith("/work/shop", "npm run build", npm.key));
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Change npm run *" })).toBeNull());
+  });
+
+  it("still says that an edit couldn't be saved once its row shows the new pattern", async () => {
+    render(<Edited />);
+    fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit npm run *" }));
+    fireEvent.submit(screen.getByRole("textbox", { name: "Change npm run *" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("MoonVane couldn't save it");
+    expect(screen.getByText("npm test *")).toBeTruthy();
+  });
+
   it("lists what a worktree's card remembered by its repository, and forgets it", async () => {
     const onForgetFolder = vi.fn(async () => undefined);
     const key = worktreesOf("/work/shop");
@@ -706,6 +785,7 @@ describe("Settings", () => {
         name: "shop-api",
         lastUsed: now,
         sessions: 1,
+        place: null,
         overrides: {
           model: { value: "opus", file: "settings.local.json" },
           defaultMode: { value: "plan", file: "settings.json" },
@@ -716,6 +796,7 @@ describe("Settings", () => {
         name: "web",
         lastUsed: now - 3 * 3_600_000,
         sessions: 1,
+        place: null,
         overrides: { model: null, defaultMode: null },
       },
       {
@@ -723,6 +804,7 @@ describe("Settings", () => {
         name: "broken",
         lastUsed: now,
         sessions: 1,
+        place: null,
         overrides: { error: "settings.json is not an object" },
       },
     ];
@@ -760,7 +842,7 @@ describe("Settings", () => {
   it("turns on a new worktree for every session of a project, only for one in git", async () => {
     const onSetProject = vi.fn(async (_path: string, _key: string, _value: string | null) => undefined);
     const project = (name: string, more: Partial<Project>): Project => ({
-      ...{ path: `/home/me/${name}`, name, lastUsed: Date.now(), sessions: 1 },
+      ...{ path: `/home/me/${name}`, name, lastUsed: Date.now(), sessions: 1, place: null },
       overrides: { model: null, defaultMode: null },
       ...more,
     });
@@ -793,6 +875,7 @@ describe("Settings", () => {
         name: "shop-api",
         lastUsed: Date.now(),
         sessions: 1,
+        place: null,
         overrides: {
           model: { value: "opus", file: "settings.local.json" },
           defaultMode: { value: "plan", file: "settings.json" },
@@ -827,6 +910,7 @@ describe("Settings", () => {
         onChange={vi.fn(async () => undefined)}
         onRemoveRule={vi.fn(async () => undefined)}
         onRemoveAlways={vi.fn()}
+        onPutAlways={vi.fn()}
         onForgetFolder={vi.fn(async () => undefined)}
         onAction={vi.fn(async () => undefined)}
         onForgetTour={vi.fn(async () => undefined)}
@@ -1072,6 +1156,7 @@ describe("CS5 keyboard, search, select, and project guards", () => {
         name: "broken-git",
         lastUsed: Date.now(),
         sessions: 1,
+        place: null,
         overrides: { error: "Unexpected token" },
         newWorktree: false,
       },
@@ -1080,6 +1165,7 @@ describe("CS5 keyboard, search, select, and project guards", () => {
         name: "broken-plain",
         lastUsed: Date.now(),
         sessions: 1,
+        place: null,
         overrides: { error: "Unexpected token" },
       },
     ];
@@ -1124,6 +1210,7 @@ describe("CS5 keyboard, search, select, and project guards", () => {
         onChange={vi.fn(async () => undefined)}
         onRemoveRule={vi.fn(async () => undefined)}
         onRemoveAlways={vi.fn()}
+        onPutAlways={vi.fn()}
         onForgetFolder={vi.fn(async () => undefined)}
         onAction={vi.fn(async () => undefined)}
         onForgetTour={onForgetTour}

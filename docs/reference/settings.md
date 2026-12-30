@@ -139,5 +139,5 @@ and writes them in place, keeping every other key and the file's mode, and never
 | --- | --- | --- |
 | `~/.claude/settings.json` | `model`, `permissions.defaultMode` | Yes. `bypassPermissions` is never offered or accepted. |
 | `~/.claude/settings.json` | `modelSettings.<model>.effortLevel`, for the model the default stands for today | Yes: `low`, `medium`, `high` or `xhigh`, of those the model takes. Each model keeps its own. `ANTHROPIC_MODEL` goes before the file's model, and `CLAUDE_CODE_EFFORT_LEVEL` before any effort. Claude Code's default also removes the file's one `effortLevel` when an older model takes it. |
-| `~/.claude/settings.json` | `permissions.allow`, `ask`, `deny` | Remove only, one exact rule. Nothing adds a rule: Always on an approval card is kept by MoonVane, in `always.json`. |
+| `~/.claude/settings.json` | `permissions.allow`, `ask`, `deny` | Remove only, one exact rule. Nothing adds a rule: Always on an approval card, and what you add beside it in Settings, are kept by MoonVane, in `always.json`. |
 | A project's `.claude/settings.local.json`, then `.claude/settings.json` | `model`, `permissions.defaultMode` | Yes, in `settings.local.json` only, and only for a folder on the Projects list. |

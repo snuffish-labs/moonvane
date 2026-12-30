@@ -166,6 +166,7 @@ jobs:
               "@moonvane/core/history",
               "@moonvane/core/host-ask",
               "@moonvane/core/json-file",
+              "@moonvane/core/patterns",
               "@moonvane/core/plan",
               "@moonvane/core/plan-draft",
               "@moonvane/core/protocol",

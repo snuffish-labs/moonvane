@@ -135,6 +135,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...press("⌘↵", { in: ".kd-column[data-waiting] .kd-composer", alone: true }),
   ],
   "always-allow": click("Always"),
+  "allow-a-group": click("Add · Save", ".kd-settings-rows"),
   "model-effort-mode": [inside(".kd-session-menu-choices, .kd-session-menu-older")],
   "compact-context": [...click("Compact context")],
   "compacted-row": [inside(".kd-fold[data-compact]")],

@@ -69,6 +69,19 @@ describe("what you always allow", () => {
     expect([errors, existsSync(file)]).toEqual([[], false]);
   });
 
+  it("puts one in the place of another, but not of one you removed", async () => {
+    const first = await started();
+    const npm = { key: "npm", text: "npm run *" };
+    await first.always.add("/shop", [push, edit]);
+    await first.always.put("/shop", npm, "push");
+    await first.always.put("/shop", npm);
+    await first.always.put("/new", push);
+    const { always } = await started();
+    expect(always.all()).toEqual({ "/shop": [edit, npm], "/new": [push] });
+    await expect(always.put("/shop", push, "gone")).rejects.toThrow("isn't allowed any more");
+    expect(always.all()["/shop"]).toEqual([edit, npm]);
+  });
+
   it("asks again for one you removed, after a restart too", async () => {
     const first = await started();
     await first.always.add("/shop", [push, edit]);
