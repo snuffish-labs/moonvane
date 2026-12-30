@@ -344,10 +344,12 @@ Snuffish picked: History in the state every view that couldn't be shown has. `F-
 ([#1739](https://github.com/snuffish-labs/moonvane/issues/1739)): Coordinator, Surface and Review are tabs of their own. The
 window behind the sheet is filler.
 
-The `NY-*` boards come from [*A push and a comment in Needs you*](https://claude.ai/artifact/HaqzBW6Vc8ZbaRoiK27KQA),
-direction 2 ([#1505](https://github.com/snuffish-labs/moonvane/issues/1505)), in both themes at twice the pixels. They draw
-Needs you's column alone, 760px wide, with a push open and with the comments on a pull request open. They are for those
-two cards and their rows; the title and the chips are filler, and the column is 648px wide in the app.
+The `NY-*` boards are the whole of Needs you (NY3), drawn over the built window on 2026-12-29 at 1440×900 in both themes, after
+direction *A · List with the open one beside it* of [three layouts](https://claude.ai/artifact/V3cGtL3je6CdoYkFvCdNCQ), which
+Snuffish picked that day ([#2440](https://github.com/snuffish-labs/moonvane/issues/2440)): a question, an edit that asks, a mention
+and the new comments on a pull request open. They win over the older boards that draw this view (`C-queue`, `F-Empty-Needs`,
+`G-Needs`, `AC-*`, `CL-asks`, `CO-needs-*`, `GH-needs-you`, `PL8-needs-you-plans`, `PW-needs-you`, *needs-you* and
+*needs-you-build*) on where the list, the open entry and its buttons stand; what the cards on those say holds.
 
 The `SE-*` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
 ([#1661](https://github.com/snuffish-labs/moonvane/issues/1661)), after direction *2 · Settings takes the sidebar's place*

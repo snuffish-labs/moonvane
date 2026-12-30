@@ -1703,7 +1703,7 @@ describe("a coordinator's tabs", () => {
     const decided = { count: 2, at: Date.now() };
     await onRules({ sessions: [info("a"), { ...coordinator, decided }] });
     await press("0", { ctrlKey: true });
-    await click("Look at what Session b decided");
+    await click(/^Look at what Session b decided/);
     expect(front()).toBe("Session b");
     expect(rules()).toBeNull();
   });
@@ -1740,7 +1740,7 @@ describe("a card in Needs you", () => {
     // Session b's approval is what it waits for, so its question isn't listed beside it; session c has stopped and can't take
     // an answer.
     const group = await screen.findByRole("region", { name: "Asked in the chat" });
-    expect(within(group).getByRole("heading").textContent).toBe("Asked in the chat · 1");
+    expect(within(group).getByRole("heading").textContent).toBe("Asked in the chat 1");
     await press("j");
     await press("Enter");
     await waitFor(() => expect(document.activeElement?.classList.contains("kd-composer-box")).toBe(true));
@@ -1773,7 +1773,7 @@ describe("a card in Needs you", () => {
     await press("0", { ctrlKey: true });
     expect(within(sidebar()).getByRole("button", { name: /^Needs you/ }).textContent).toContain("Needs you0");
     expect(screen.queryByRole("button", { name: /^waiting/ })).toBeNull();
-    await click("Look at what Session b decided");
+    await click(/^Look at what Session b decided/);
     expect(front()).toBe("Session b");
   });
 
@@ -1825,7 +1825,7 @@ describe("a card in Needs you", () => {
       );
       await act(async () => void fireEvent.click(row("Session a")));
       await press("0", { ctrlKey: true });
-      await click("Look at what Session b decided");
+      await click(/^Look at what Session b decided/);
       await w.say("b", { ...hello, messages });
       await waitFor(() => expect(document.querySelectorAll('[data-session="b"] .kd-fold')).toHaveLength(2));
       // What it decided can be read after the conversation.
@@ -1942,7 +1942,7 @@ describe("a card in Needs you", () => {
     await click(/^Undo/);
     expect(undo).toHaveBeenCalledWith("q1");
     await screen.findByText("Undone. The card is open again.");
-    await screen.findByText("npm test");
+    await screen.findByRole("button", { name: /npm test/, current: true });
     expect(screen.getByRole("radio", { name: /^All/ }).getAttribute("aria-checked")).toBe("true");
   });
 
@@ -1976,12 +1976,12 @@ describe("a card in Needs you", () => {
       await act(async () => void fireEvent.click(item));
     };
     await press("0", { ctrlKey: true });
-    await screen.findByText("npm test");
+    await screen.findByRole("button", { name: /npm test/, current: true });
     await pick("web");
     expect(await screen.findByText("1 more waits in another place")).toBeTruthy();
     expect(screen.queryByText(/npm ci/)).toBeNull();
-    expect(screen.getByText("Old web")).toBeTruthy();
-    expect(screen.queryByText("Old one")).toBeNull();
+    expect(screen.getByText(/Old web$/)).toBeTruthy();
+    expect(screen.queryByText(/Old one$/)).toBeNull();
     await press("j", { ctrlKey: true });
     expect(screen.queryByText(/npm ci/)).toBeNull();
     await press("y", { ctrlKey: true });
@@ -2590,7 +2590,7 @@ describe("the palette", () => {
     writeIn(await screen.findByRole("combobox"), "Approve Bash");
     const option = await screen.findByRole("option", { name: /Approve Bash/ });
     await act(async () => void fireEvent.click(option));
-    expect(await screen.findByText("npm test")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /npm test/, current: true })).toBeTruthy();
     expect(screen.getByRole("radio", { name: /^All/ }).getAttribute("aria-checked")).toBe("true");
   });
 

@@ -25,39 +25,40 @@ places, and **Show them** brings them back.
 
 ## Answer a card
 
-1. Press ⌘0. One card is open; the rest are folded to rows under it.
+1. Press ⌘0. The list of what waits is at the left, in groups, and the open card is beside it.
 2. For a question, pick an option with 1–9, or ⇧R for the one Claude recommends. No option is picked for you. You
    can also type your own answer.
 3. For an approval, read the command or the change it asks for. A long change shows its first lines; press E for the rest.
-4. Press ⌘↵ to answer: allow, send your pick, trust and load, or hand off a session whose context is full.
+4. Press ⌘↵ to answer, or use the buttons under the card, which stay in sight however long it is: allow, send your pick, trust and load, or hand off a session whose context is full.
 5. For a coordinator's proposal, read each brief, change them with **Edit a brief** (E), press × on a
    picture a session shouldn't get, and start the sessions with ⌘↵.
 6. For a surface, pick one of its choices with 1–9 or the recommended one with ⇧R, or press ↵ to reply on it in its
    session.
 
-Right-click a card, or focus it and press ⇧F10, for its menu. The open card offers **Open** (↵) and, with more than
-one card, **Skip** (S). A folded card offers **Open**, which opens the card here, and **Show session**. A right-click
-does not open the card.
+Right-click a card or its row, or focus it and press ⇧F10, for its menu. The open one offers **Open** (↵) and, with more
+than one, **Skip** (S). Another row offers **Open**, which opens the card here, and the way to where it stands, such as
+**Show session**. A right-click does not open the card.
 
 ## Take an answer back
 
-An answer waits a few seconds before it goes, folded with **Undo**. Press U to take the last one back. How long it
-waits is **Undo window** in Settings › Needs you & alerts: off, 5, 8 or 15 seconds. Right-click the folded row for
+An answer waits a few seconds before it goes, at the top of the list with **Undo**. Press U to take the last one back. How long it
+waits is **Undo window** in Settings › Needs you & alerts: off, 5, 8 or 15 seconds. Right-click its row for
 **Undo** (U on the newest) or **Show session**. The card in the session's own chat folds too, and shows what you
 answered, when it goes and **Undo**.
 
 ## See what you answered before
 
-Below the cards, **Earlier** lists what left the queue, newest first: what it asked, how it left (answered, approved,
+At the end of the list, **Earlier** shows what left the queue, newest first: what it asked, how it left (answered, approved,
 denied, dismissed by its session, or expired when its session ended or a newer surface took its place) and your
-answer, with the session and when. The filter chips narrow it as they narrow the cards. Click a row, or Tab to the
+answer, with the session and when. The filter chips narrow it too. Click a row, or Tab to the
 list and walk it with J and K, then press ↵, to open its session. It keeps the last 30 days, across launches. A command
 you allowed is there in full until MoonVane quits. After that the row says only "Approve Bash?", since a command can hold a
 token and MoonVane doesn't write it to disk.
 
 ## Move through the queue
 
-The foot of the view names the keys that act on the open card. Under a chip with nothing in it, **Show all** takes you back
+The foot of the view names the keys that act on the open card. Hold the pointer over **Your sessions** to see how its
+cards are ordered. Under a chip with nothing in it, **Show all** takes you back
 to every card.
 
 | Key | Does |
@@ -72,7 +73,7 @@ to every card.
 
 ## Mentions on work items
 
-When someone mentions you in a work item's discussion in Azure DevOps, the mention stands after the cards. Press ↵ to open
+When someone mentions you in a work item's discussion in Azure DevOps, the mention stands under **Mentions**. Press ↵ to open
 the item. It leaves the list once you have answered in Azure DevOps, or when you press X for **Not now**. Mentions from
 before you signed in to Azure DevOps are only in the **Threads** tab of [Work](see-your-work-in-azure-devops.md).
 
@@ -88,7 +89,7 @@ pull request that MoonVane has opens here, and Esc brings you back to the card y
 
 ## Questions Claude asked in the chat
 
-Claude sometimes asks in plain text at the end of a reply instead of with a card. Those questions stand under the cards
+Claude sometimes asks in plain text at the end of a reply instead of with a card. Those questions stand
 in **Asked in the chat**: the question, its session, when it was asked and how long it has waited. Press ↵ (**Answer**)
 to open the session with the message box focused. The row goes once you send that session a message or archive it, or
 when Claude goes on by itself. When a coordinator left the question to you, the row says so, and its conversation has the
@@ -101,13 +102,13 @@ same question with **Reply to** and **Make it a rule**, which starts a rule for 
 
 A coordinator may write to a session it started when something you typed to it, or answered to a question of its own, covers the case. The last group in Needs
 you, **Quiet · not counted**, says how often it did since you last looked at its conversation, and when the last time was.
-What you took back isn't counted. Press **Look** to open the conversation there, also when that turn is folded. The row goes once you have looked at the conversation for a few seconds.
+What you took back isn't counted. Click the row to open the conversation there, also when that turn is folded. The row goes once you have looked at the conversation for a few seconds.
 It isn't in the count, and it never notifies you. To end such a decision, see
 [Work with a coordinator](work-with-a-coordinator.md#see-what-it-decided-and-take-it-back).
 
 ## Failed builds on your branches
 
-When the latest build on one of your branches in Azure DevOps fails, it stands after the mentions. Claude reads the log of
+When the latest build on one of your branches in Azure DevOps fails, it stands under **Failed builds**. Claude reads the log of
 the step that failed and says what went wrong, with the lines around the error under it. Press O for the whole log (or for the build, when its log couldn't be read), or
 ⌘↵ (**Fix in a session**) to start a session on it, which gets the cause, the log and the branch. The build leaves the list
 once a later one passes. The Azure DevOps token needs Build (Read) for this, and Claude reads no log
@@ -119,20 +120,19 @@ A check that another service ran on your open pull request says only that it fai
 ## Questions from cloud sessions
 
 When a [cloud session](run-work-in-the-cloud.md) says that it waits for you, in a comment on its
-pull request or, on Azure DevOps, in its newest commit, that is a card after the failed builds, under the **Cloud** chip. It counts and notifies you as a card does. You
+pull request or, on Azure DevOps, in its newest commit, that stands under **In the cloud**, and under the **Cloud** chip. It counts and notifies you as a card does. You
 can't answer it here: press ↵ (**Open on claude.ai**) and answer in its chat. When claude.ai shows its list of sessions
 instead, pick the session there. The
 card leaves once Claude pushes again or writes a newer comment.
 
 ## Pushes to your reviews
 
-When someone pushes to a pull request you have a review session for, the push stands under **Your reviews**, below the
-cards. Open, it says who pushed and how many of your threads the push answers. Press ↵ to open the review; that takes
+When someone pushes to a pull request you have a review session for, the push stands under **Your reviews**. Open, it says who pushed and how many of your threads the push answers. Press ↵ to open the review; that takes
 the push off the list.
 
 ## Comments on your own pull requests
 
-When a reviewer comments on a pull request of yours, the comment stands last, under **Your pull requests**. Open, it says
+When a reviewer comments on a pull request of yours, the comment stands under **Your pull requests**. Open, it says
 who wrote it, where and what. New comments on the same pull request share one card, which lists them and counts as one.
 What a program wrote there, such as a coverage report, is only on the pull request.
 Press ↵ to open the pull request at the first of them; that takes the card off the list.

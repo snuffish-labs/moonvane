@@ -242,7 +242,7 @@ const BOARDS: Board[] = [
       await askedByDateFilter(p);
       await p.getByRole("button", { name: "Answer in Needs you" }).click();
       await p.mouse.move(0, 0);
-      await p.getByText("least sure first, then oldest").waitFor();
+      await p.getByRole("heading", { name: /^Your sessions/ }).waitFor();
     },
     data: sessionAsks(),
   },
@@ -641,7 +641,7 @@ const BOARDS: Board[] = [
       await askedYou(p);
       await p.getByRole("button", { name: /^Needs you/ }).click();
       await p.mouse.move(0, 0);
-      await p.getByText("passed on by the coordinator").waitFor();
+      await p.getByText("passed on by the coordinator").first().waitFor();
     },
     data: passesOn(),
   },

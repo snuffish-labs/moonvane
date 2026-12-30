@@ -1,7 +1,6 @@
-import type { Outcome, PastAsk } from "../../shared/cards.js";
-import { StatusRing } from "../../ui/components/StatusRing.js";
+import { type Outcome, oneLine, type PastAsk } from "../../shared/cards.js";
 import { ageOf } from "../clock.js";
-import { AskText } from "./AskText.js";
+import { RowLines } from "./RowLines.js";
 
 /** An outcome in words, as the row says it. */
 const OUTCOME: Record<Outcome, string> = {
@@ -10,17 +9,6 @@ const OUTCOME: Record<Outcome, string> = {
   denied: "Denied",
   dismissed: "Dismissed",
   expired: "Expired",
-};
-
-/** What an ask was, as the queue's rows name it. */
-const KIND: Record<PastAsk["kind"], string> = {
-  question: "Question",
-  approval: "Approve",
-  trust: "Trust",
-  compact: "Compact",
-  proposal: "Proposal",
-  screen: "Surface",
-  surface: "Surface",
 };
 
 interface EarlierProps {
@@ -38,9 +26,11 @@ interface EarlierProps {
 export function Earlier({ asks, onReopen, now }: EarlierProps) {
   if (asks.length === 0) return null;
   return (
-    <section className="kd-needs-pulls" aria-label="Earlier">
-      <h2 className="kd-needs-pulls-title">Earlier</h2>
-      <div className="kd-needs-earlier" data-nav-list=".kd-needs-row">
+    <section className="kd-needs-group" aria-label="Earlier">
+      <h2 className="kd-needs-group-title">
+        Earlier <span>{asks.length}</span>
+      </h2>
+      <div className="kd-needs-group" data-nav-list=".kd-needs-row">
         {asks.map((a) => {
           const { claudeSession } = a;
           return (
@@ -55,15 +45,11 @@ export function Earlier({ asks, onReopen, now }: EarlierProps) {
               }`}
               onClick={() => claudeSession !== null && onReopen(claudeSession)}
             >
-              <StatusRing state={a.outcome === "answered" || a.outcome === "approved" ? "done" : "idle"} size={12} />
-              <span className="kd-needs-kind">{KIND[a.kind]}</span>
-              <AskText asked={a.asked} command={a.command ?? null} />
-              <span className="kd-needs-outcome">
-                {OUTCOME[a.outcome]}
-                {a.said ? `: ${a.said}` : ""}
-              </span>
-              <span className="kd-needs-row-session kd-needs-past-session">{a.sessionName}</span>
-              <span className="kd-needs-row-session">{ageOf(Math.max(0, now - a.at))}</span>
+              <RowLines
+                title={a.command ? oneLine(a.command) : a.asked}
+                age={ageOf(Math.max(0, now - a.at))}
+                words={`${OUTCOME[a.outcome]}${a.said ? `: ${a.said}` : ""} · ${a.sessionName}`}
+              />
             </button>
           );
         })}

@@ -301,7 +301,7 @@ export const FINDING: FeatureGroup = {
           {
             says: "You are in a view, and no text field has the keyboard.",
             does: [{ press: "{window.needsYou}" }],
-            shows: "least sure first",
+            shows: "Your sessions",
           },
           {
             says: "Press {leader} and wait. The panel says what each key does next.",
@@ -328,7 +328,7 @@ export const FINDING: FeatureGroup = {
       place: "settings:vim",
       demonstration: {
         steps: [
-          { says: "Needs you, with much to click.", does: [{ press: "{window.needsYou}" }], shows: "least sure first" },
+          { says: "Needs you, with much to click.", does: [{ press: "{window.needsYou}" }], shows: "Your sessions" },
           { says: "{hints} puts letters on everything you can click.", does: [{ press: "{hints}" }], shows: "HINTS" },
           {
             says: "Type the letters on something to click it. Here they are those on Pull requests.",

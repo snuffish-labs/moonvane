@@ -44,7 +44,7 @@ export const Commented = ({ comment, back }: { comment: NewComment; back: string
   </Written>
 );
 
-/** The new comments on one pull request of yours (board NY-comments): where each is, who wrote it and what. */
+/** The new comments on one pull request of yours (board NY-comments): who wrote each, where and what. */
 export const CommentList = ({
   comments,
   back,
@@ -56,8 +56,9 @@ export const CommentList = ({
     <ul className="kd-needs-comments">
       {comments.map((c) => (
         <li key={`${c.thread}.${c.comment}`}>
-          <span className="kd-needs-comment-place">{commentPlace(c) ?? "The pull request"}</span>
-          <span className="kd-needs-comment-author">{c.author}</span>
+          <p className="kd-needs-comment-from">
+            {c.author} <span className="kd-needs-comment-place">{commentPlace(c) ?? "The pull request"}</span>
+          </p>
           <CommentMarkdown source={c.text} />
         </li>
       ))}

@@ -67,6 +67,13 @@ const question: Waiting = {
 const name = (id: string) => `session ${id}`;
 /** What the keys at the view's foot say. */
 const foot = () => [...document.querySelectorAll(".kd-keys-bar-hints > span")].map((h) => h.textContent);
+/** The open entry, with the bar of its buttons under it. */
+const reading = () => within(document.querySelector<HTMLElement>(".kd-needs-read") as HTMLElement);
+/** The bar's buttons, from the left. */
+const bar = () => [...document.querySelectorAll(".kd-needs-foot .kd-button")].map((b) => b.textContent);
+/** What the rows of a group say, or of the whole list. */
+const rows = (group = "") =>
+  [...document.querySelectorAll(`.kd-needs-list ${group} .kd-needs-row`)].map((row) => row.textContent);
 /** The session as you left it. */
 const to = (id: string) => ({ view: "session", id });
 
@@ -134,7 +141,7 @@ describe("Needs you", () => {
         onHandOff={onHandOff}
       />,
     );
-    expect(screen.getByText("Hand off or compact?")).toBeTruthy();
+    expect(reading().getByText("Hand off or compact?")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Write handoff/ }));
     expect(answer).toHaveBeenCalledWith(held, { compact: false });
     expect(onHandOff).toHaveBeenCalledWith("4");
@@ -158,32 +165,54 @@ describe("Needs you", () => {
       },
     };
     const { answer, onOpen } = view([proposal, question]);
-    expect(screen.getByText(/^Proposal · session 5$/)).toBeTruthy();
-    expect(screen.getByText("Fix it.", { exact: false }).textContent).toContain("#4211 Date filter");
-    const card = screen.getByRole("region", { name: "Start 1 session?" });
-    expect([...card.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
-      "Edit a briefE",
-      "Open↵",
-      "SkipS",
-      "Start 1 session⌘↵",
-    ]);
+    expect(reading().getByText(/^Proposal · session 5$/)).toBeTruthy();
+    expect(reading().getByText("Fix it.", { exact: false }).textContent).toContain("#4211 Date filter");
+    expect(screen.getByRole("region", { name: "Start 1 session?" })).toBeTruthy();
+    expect(bar()).toEqual(["Open↵", "SkipS", "Edit a briefE", "Start 1 session⌘↵"]);
     expect(screen.queryByRole("button", { name: /Deny/ })).toBeNull();
     expect(screen.getByText("edit a brief")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Skip/ }));
     expect(onOpen).toHaveBeenLastCalledWith("q");
-    fireEvent.click(screen.getByRole("button", { name: /^Start 1 session/ }));
+    fireEvent.click(reading().getByRole("button", { name: /^Start 1 session/ }));
     expect(answer).toHaveBeenCalledWith(proposal, { start: ["Fix it."] });
     fireEvent.click(screen.getByRole("radio", { name: "Approvals 1" }));
     expect(screen.getByRole("region", { name: "Start 1 session?" })).toBeTruthy();
   });
 
-  it("shows the selected sort order beside the heading", () => {
+  it("doesn't let a double-click on Allow answer the card that opens next, whose Allow stands in the same place", () => {
+    vi.setSystemTime(NOW);
+    const next: Waiting = { ...approval, sessionId: "3", card: { ...approval.card, id: "a2" } };
+    const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn(), sending: [], said: "", sessionName: name };
+    const { rerender } = render(<NeedsYou queue={[approval, next]} open="a" {...props} />);
+    const allow = (detail: number) => fireEvent.click(screen.getByRole("button", { name: /^Allow/ }), { detail });
+    vi.setSystemTime(NOW + 1000);
+    allow(1);
+    rerender(<NeedsYou queue={[next]} open="a2" {...props} />);
+    allow(2);
+    expect(props.answer.mock.calls).toEqual([[approval, { decision: "allow" }]]);
+    vi.setSystemTime(NOW + 1500);
+    allow(1);
+    expect(props.answer).toHaveBeenLastCalledWith(next, { decision: "allow" });
+    vi.useRealTimers();
+  });
+
+  it("gives ↵ to the open card once you clicked its row", () => {
+    const { onOpen, go } = view([question, approval]);
+    const row = screen.getByRole("button", { name: /^Which page first/ });
+    row.focus();
+    fireEvent.click(row);
+    expect(onOpen).toHaveBeenCalledWith("q");
+    expect(document.activeElement?.className).toBe("kd-needs-open");
+    fireEvent.keyDown(document.activeElement as Element, { key: "Enter" });
+    expect(go).toHaveBeenCalledExactlyOnceWith(to("3"));
+  });
+
+  it("says how the sessions' cards are ordered on their heading", () => {
     const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn(), said: "", open: null, sessionName: name };
     const { rerender } = render(<NeedsYou queue={[trust]} sending={[]} order="least-sure" {...props} />);
-    expect(screen.getByText("least sure first, then oldest")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /^Your sessions/ }).title).toBe("least sure first, then oldest");
     rerender(<NeedsYou queue={[trust]} sending={[]} order="oldest" {...props} />);
-    expect(screen.getByText("oldest first")).toBeTruthy();
-    expect(screen.queryByText("least sure first, then oldest")).toBeNull();
+    expect(screen.getByRole("heading", { name: /^Your sessions/ }).title).toBe("oldest first");
   });
 
   it("says how many wait in other places, shows them, and leaves the shown place's name off its rows", () => {
@@ -218,7 +247,7 @@ describe("Needs you", () => {
     expect(screen.getByText(/^Nothing needs you. Questions/)).toBeTruthy();
   });
 
-  it("opens the oldest card and folds the rest to a row that opens it", () => {
+  it("opens the oldest card beside the list, and another from its row", () => {
     const { onOpen } = view([trust, approval]);
     expect(screen.getByRole("region", { name: "Load this folder's settings?" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Approve Bash?" })).toBeNull();
@@ -256,8 +285,8 @@ describe("Needs you", () => {
     const { onOpen } = view([trust, question, approval]);
     expect(screen.getByRole("radio", { name: "All 3" })).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Questions 1" }));
-    expect(screen.getByText("Which page first?")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Approve Bash/ })).toBeNull();
+    expect(reading().getByText("Which page first?")).toBeTruthy();
+    expect(rows()).toEqual(["Which page first?2m0 optionsQuestionsession 3"]);
     expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "Approvals 2" }));
     fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
@@ -326,23 +355,31 @@ describe("Needs you", () => {
     expect(answer.mock.calls).toEqual([[approval, { decision: "deny", note: "" }]]);
   });
 
-  it("brings the card J, K or S opens into sight", () => {
+  it("brings the row of the card that J, K or S opens into sight, and shows the card from its top", () => {
     const seen: string[] = [];
     const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
-      seen.push(this.className);
+      seen.push(this.id);
     });
     const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn(), sending: [], said: "", sessionName: name };
     const { rerender } = render(<NeedsYou queue={[trust, question, approval]} open="a" {...props} />);
+    const card = document.querySelector(".kd-needs-open") as HTMLElement;
+    card.scrollTop = 300;
     rerender(<NeedsYou queue={[trust, question, approval]} open="q" {...props} />);
-    expect([seen, scrolled.mock.lastCall]).toEqual([["kd-needs-open", "kd-needs-open"], [{ block: "nearest" }]]);
-    expect(document.querySelector(".kd-needs-open")?.textContent).toContain("Which page first?");
+    expect([seen, scrolled.mock.lastCall]).toEqual([["kd-needs-a", "kd-needs-q"], [{ block: "nearest" }]]);
+    expect(document.querySelector('[aria-current="true"]')?.id).toBe("kd-needs-q");
+    expect(card.textContent).toContain("Which page first?");
+    expect(card.scrollTop).toBe(0);
     scrolled.mockRestore();
   });
 
   it("names what each card asks for and how long it has waited, and lists the keys at the foot", () => {
     view([trust, { ...question, since: NOW - 3 * 3_600_000 }]);
     expect(screen.getByText("Trust · session 1").nextElementSibling?.textContent).toBe("2m");
-    expect(screen.getByRole("button", { name: /^Question\s*Which page first\?\s*session 3 · 3h$/ })).toBeTruthy();
+    expect(rows()).toEqual([
+      "Load this folder's settings?2m.claude/settings.jsonTrustsession 1",
+      "Which page first?3h0 optionsQuestionsession 3",
+    ]);
+    expect(bar()).toEqual(["Open↵", "SkipS", "User settings only", "Trust and load⌘↵"]);
     expect(foot()).toEqual(["JKmove", "⌘↵trust and load", "↵open session", "Sskip"]);
   });
 
@@ -369,7 +406,7 @@ describe("Needs you", () => {
         go={go}
       />,
     );
-    expect(screen.getByRole("button", { name: /^Surface\s*Account header\s*session 4 · 11m$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Account header\s*11m.*Surface\s*session 4$/ })).toBeTruthy();
     // ↵ opens the open card's session, a question's too; on a button it stays the button's.
     fireEvent.keyDown(screen.getByRole("button", { name: /^Answer/ }), { key: "Enter" });
     expect(go).not.toHaveBeenCalled();
@@ -415,7 +452,7 @@ describe("Needs you", () => {
     expect(screen.getAllByText("Recommended")).toHaveLength(1);
     expect(card.textContent).not.toContain("(Recommended)");
     // One primary per card: Accept recommended.
-    expect([...card.querySelectorAll("[data-variant=primary]")].map((b) => b.textContent)).toEqual([
+    expect([...document.querySelectorAll("[data-variant=primary]")].map((b) => b.textContent)).toEqual([
       "Accept recommended⇧R",
     ]);
     fireEvent.click(pick);
@@ -500,21 +537,18 @@ describe("Needs you", () => {
     // Nothing waits, so the empty state still says so, with Earlier below it.
     expect(screen.getByText(/Nothing needs you/)).toBeTruthy();
     const earlier = screen.getByRole("region", { name: "Earlier" });
-    const rows = () => [...earlier.querySelectorAll("button")].map((b) => b.textContent);
-    expect(rows()).toEqual([
-      "QuestionWhich layout?Answered: Rail rightkladler1m",
-      "ApproveApprove Bash?Denied: use a temp dirkladler1m",
-      "TrustWhich layout?Answered: Rail rightkladler1m",
-      "SurfaceWhich layout?Answered: Rail rightkladler1m",
-    ]);
+    const asks = () => [...earlier.querySelectorAll("button")].map((b) => b.textContent);
+    const answered = "Which layout?1mAnswered: Rail right · kladler";
+    expect(asks()).toEqual([answered, "Approve Bash?1mDenied: use a temp dir · kladler", answered, answered]);
     fireEvent.click(screen.getByRole("button", { name: /Approve Bash/ }));
     expect(onReopen).toHaveBeenCalledWith("c2");
     // A trust prompt answered before its session had a conversation has nothing to open.
-    expect(screen.getByRole("button", { name: /^Trust/ }).hasAttribute("disabled")).toBe(true);
+    const disabled = [...earlier.querySelectorAll("button")].map((b) => b.disabled);
+    expect(disabled).toEqual([false, false, true, false]);
     fireEvent.click(screen.getByRole("radio", { name: /Questions/ }));
-    expect(rows()).toEqual(["QuestionWhich layout?Answered: Rail rightkladler1m"]);
+    expect(asks()).toEqual([answered]);
     fireEvent.click(screen.getByRole("radio", { name: /Surfaces/ }));
-    expect(rows()).toEqual(["SurfaceWhich layout?Answered: Rail rightkladler1m"]);
+    expect(asks()).toEqual([answered]);
   });
 
   it("shows an approval's command in Earlier, on one line with the whole of it on hover (SS12)", () => {
@@ -524,7 +558,7 @@ describe("Needs you", () => {
     };
     const { container } = render(<Earlier asks={[ask]} onReopen={vi.fn()} now={NOW} />);
     const row = within(container).getByRole("button", { name: /seed/ });
-    expect(row.textContent).toBe("Approvenpm run seed \\ --env testApproved: AllowRefund emailsnow");
+    expect(row.textContent).toBe("npm run seed \\ --env testnowApproved: Allow · Refund emails");
     expect(row.title).toContain("npm run seed \\\n  --env test · Approved: Allow");
   });
 
@@ -717,7 +751,9 @@ describe("a cloud session that asks you (plan CL7)", () => {
     const go = vi.fn();
     render(<Queue queue={[question, ...asks]} onOpenCloud={onOpenCloud} go={go} />);
     expect(
-      screen.getByRole("button", { name: /Cloud.*Should the export include archived reports\?.*6m/ }),
+      screen.getByRole("button", {
+        name: /Should the export include archived reports\?.*6m.*acme\/shop-web @ claude\/csv-export.*Cloud/,
+      }),
     ).toBeTruthy();
     fireEvent.keyDown(window, { key: "j" });
     expect(screen.getByText("Cloud · CSV export for reports")).toBeTruthy();
@@ -806,11 +842,16 @@ describe("mentions on work items (plan DO8)", () => {
   it("stand after the cards, and J, S and ↵ work on them as on a card", () => {
     const go = vi.fn();
     render(<Queue queue={[question, ...mentions]} go={go} />);
-    expect(screen.getByRole("button", { name: /Mention.*Anna L\.: In which language\?.*2h/ })).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: /^Retry declined card payments\s*2h.*Anna L\.: In which language\?.*Mention/,
+      }),
+    ).toBeTruthy();
     fireEvent.keyDown(window, { key: "j" });
     expect(screen.getByRole("heading", { name: "Retry declined card payments" })).toBeTruthy();
-    expect(screen.getByText("In which language?")).toBeTruthy();
+    expect(reading().getByText("In which language?")).toBeTruthy();
     expect(screen.getByText("Mention · #9012")).toBeTruthy();
+    expect(bar()).toEqual(["Open the item↵", "Not nowX", "SkipS"]);
     fireEvent.keyDown(window, { key: "Enter" });
     expect(go).toHaveBeenCalledExactlyOnceWith(thread(first));
     fireEvent.keyDown(window, { key: "s" });
@@ -830,6 +871,14 @@ describe("mentions on work items (plan DO8)", () => {
     // The next one takes its place, not the oldest card.
     fireEvent.click(screen.getByRole("button", { name: /^Not now/ }));
     expect(onNotNow).toHaveBeenLastCalledWith(second);
+  });
+
+  it("don't leave the focus on Not now when the next one opens, where ↵ would set that aside too", () => {
+    const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn(), sending: [], said: "", sessionName: name };
+    const { rerender } = render(<NeedsYou queue={mentions} open={null} {...props} />);
+    screen.getByRole("button", { name: /^Not now/ }).focus();
+    rerender(<NeedsYou queue={mentions.slice(1)} open={null} {...props} />);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("on GitHub open as the others do, and one on a pull request opens that", () => {
@@ -862,7 +911,7 @@ describe("mentions on work items (plan DO8)", () => {
     const said = mention(9060, words);
     said.comments = said.comments.map((c) => ({ ...c, text: { format, text } }));
     render(<Queue queue={[question, mentionEntry(said)]} />);
-    fireEvent.click(screen.getByRole("button", { name: /^Mention.*Anna L\.: @Anna L\. see the item, not main/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Anna L\.: @Anna L\. see the item, not main/ }));
     expect(screen.getByRole("link", { name: "the item" }).getAttribute("href")).toBe("https://example.test/9012");
     expect(screen.getByText("main").localName).toBe("code");
     expect(document.querySelector(".kd-needs-words")?.textContent).toBe(words);
@@ -906,7 +955,7 @@ describe("failed builds on your branches (plan DO17)", () => {
     render(<Queue queue={[question, buildEntry(read)]} />);
     fireEvent.keyDown(window, { key: "o" });
     expect(opened).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: /Build.*The build failed: a test found.*mask-logs · 25m/ }));
+    fireEvent.click(screen.getByRole("button", { name: /The build failed: a test found.*25m.*Build.*mask-logs/ }));
     expect(screen.getByRole("heading", { name: `The build failed: ${cause.title}` })).toBeTruthy();
     expect(screen.getByText(cause.why)).toBeTruthy();
     expect(screen.getByText("Exit code 1").dataset.error).toBe("true");
@@ -1033,16 +1082,16 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     const onOpenComment = vi.fn();
     render(<Queue queue={[question, ...commentEntries([comment])]} onOpenComment={onOpenComment} />);
     const pulls = screen.getByRole("region", { name: "Your pull requests" });
-    const row = within(pulls).getByRole("button", { name: /^Comment.*Jonas B\.: Chrome, at 1280px\./ });
-    expect(row.textContent).toContain("!1507 AdminTable.tsx:48 · 5m");
+    const row = within(pulls).getByRole("button", { name: /Jonas B\.: Chrome, at 1280px\./ });
+    expect(row.textContent).toBe("Retry status5mJonas B.: Chrome, at 1280px.Comment!1507 AdminTable.tsx:48");
     const counts = [...document.querySelectorAll(".kd-needs-chip .kd-needs-count")].map((c) => c.textContent);
     expect(counts).toEqual(["2", "1", "0", "0", "0", "1", "0"]);
     fireEvent.keyDown(window, { key: "j" });
-    within(pulls).getByRole("heading", { name: "Retry status" });
-    within(pulls).getByText("Jonas B.");
-    await within(pulls).findByText("Chrome, at 1280px.");
+    reading().getByRole("heading", { name: "Retry status" });
+    await reading().findByText("Chrome, at 1280px.");
+    reading().getByText("Jonas B.");
     fireEvent.keyDown(window, { key: "Enter" });
-    fireEvent.click(within(pulls).getByRole("button", { name: /^Open the pull request/ }));
+    fireEvent.click(reading().getByRole("button", { name: /^Open the pull request/ }));
     expect(onOpenComment.mock.calls).toEqual([[comment], [comment]]);
   });
 
@@ -1062,7 +1111,7 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     ].join("\n");
     const onOpenComment = vi.fn();
     render(<Queue queue={[question, ...commentEntries([{ ...comment, text }])]} onOpenComment={onOpenComment} />);
-    const row = screen.getByRole("button", { name: /^Comment/ });
+    const row = screen.getByRole("button", { name: /Comment/ });
     expect(row.querySelector(".kd-needs-row-text")?.textContent).toBe(
       "Jonas B.: ✔️ Coverage check succeeded. 118/120 (98.33 %) lines are covered up to Update 7.",
     );
@@ -1083,20 +1132,20 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     render(<Queue queue={[question, ...all]} onOpenComment={onOpenComment} />);
     const pulls = screen.getByRole("region", { name: "Your pull requests" });
     const [row, alone] = within(pulls).getAllByRole("button");
-    expect(row?.textContent).toBe("Comments3 new from Jonas B. and Mira K.!1507 Retry status · 5m");
-    expect(alone?.textContent).toContain("!1510 AdminTable.tsx:48 · 5m");
+    expect(row?.textContent).toBe("Retry status5m3 new from Jonas B. and Mira K.Comments!1507");
+    expect(alone?.textContent).toContain("!1510 AdminTable.tsx:48");
     const counts = [...document.querySelectorAll(".kd-needs-chip .kd-needs-count")].map((c) => c.textContent);
     expect(counts).toEqual(["3", "1", "0", "0", "0", "2", "0"]);
     fireEvent.keyDown(window, { key: "j" });
-    expect(pulls.querySelector(".kd-needs-card-head")?.textContent).toBe("Comments · !1507 Retry status5m");
-    within(pulls).getByRole("heading", { name: "3 new comments from Jonas B. and Mira K." });
-    expect(
-      (await within(pulls).findAllByRole("listitem")).map((li) => [...li.children].map((c) => c.textContent)),
-    ).toEqual([
-      ["AdminTable.tsx:48", "Jonas B.", "Chrome, at 1280px."],
-      ["AdminTable.tsx:72", "Jonas B.", "Cut off at 1280."],
-      ["The pull request", "Mira K.", "Good to go otherwise."],
-    ]);
+    expect(document.querySelector(".kd-needs-card-head")?.textContent).toBe("Comments · !1507 Retry status5m");
+    reading().getByRole("heading", { name: "3 new comments from Jonas B. and Mira K." });
+    expect((await reading().findAllByRole("listitem")).map((li) => [...li.children].map((c) => c.textContent))).toEqual(
+      [
+        ["Jonas B. AdminTable.tsx:48", "Chrome, at 1280px."],
+        ["Jonas B. AdminTable.tsx:72", "Cut off at 1280."],
+        ["Mira K. The pull request", "Good to go otherwise."],
+      ],
+    );
     fireEvent.keyDown(window, { key: "Enter" });
     expect(onOpenComment).toHaveBeenCalledExactlyOnceWith(comment);
   });
@@ -1109,11 +1158,14 @@ describe("pushes to the pull requests you review", () => {
     const go = vi.fn();
     render(<Queue queue={[pushEntry({ sessionId: "2", name: "Retry payments", push })]} go={go} />);
     const reviews = screen.getByRole("region", { name: "Your reviews" });
-    expect(reviews.querySelector(".kd-needs-card-head")?.textContent).toBe("Push · Retry payments5m");
-    within(reviews).getByText("Pushed by Anna L.");
-    within(reviews).getByText("Push 3 answers 2 of 4 threads");
+    expect(document.querySelector(".kd-needs-card-head")?.textContent).toBe("Push · Retry payments5m");
+    expect(within(reviews).getByRole("button").textContent).toBe(
+      "Retry payments5mAnna L.: push 3 answers 2 of 4 threadsPush",
+    );
+    reading().getByText("Pushed by Anna L.");
+    reading().getByText("Push 3 answers 2 of 4 threads");
     fireEvent.keyDown(window, { key: "Enter" });
-    fireEvent.click(within(reviews).getByRole("button", { name: /^Open the review/ }));
+    fireEvent.click(reading().getByRole("button", { name: /^Open the review/ }));
     expect(go.mock.calls).toEqual([[to("2")], [to("2")]]);
   });
 
@@ -1121,10 +1173,10 @@ describe("pushes to the pull requests you review", () => {
     const old = { sessionId: "2", name: "Retry payments", push: { ...push, by: null, at: null } };
     render(<Queue queue={[question, pushEntry(old)]} />);
     const reviews = screen.getByRole("region", { name: "Your reviews" });
-    const row = within(reviews).getByRole("button", { name: /^Push.*Push 3 answers 2 of 4 threads/ });
-    expect(row.textContent).toContain("Retry payments · —");
+    const row = within(reviews).getByRole("button", { name: /Push 3 answers 2 of 4 threads/ });
+    expect(row.textContent).toBe("Retry payments—Push 3 answers 2 of 4 threadsPush");
     fireEvent.click(row);
-    expect(reviews.querySelector(".kd-needs-card-head")?.textContent).toBe("Push · Retry payments—");
+    expect(document.querySelector(".kd-needs-card-head")?.textContent).toBe("Push · Retry payments—");
     expect(screen.queryByText(/Pushed by/)).toBeNull();
   });
 });
@@ -1495,16 +1547,16 @@ describe("Asked in the chat", () => {
     return go;
   }
   const group = () => screen.getByRole("region", { name: "Asked in the chat" });
-  const answerButton = () => within(group()).queryByRole("button", { name: /^Answer/ });
+  const answerButton = () => reading().queryByRole("button", { name: /^Answer/ });
 
   it("stands under the cards with the question, its session, and when it was asked", () => {
     open([approval]);
-    expect(within(group()).getByRole("heading").textContent).toBe("Asked in the chat · 2");
+    expect(within(group()).getByRole("heading").textContent).toBe("Asked in the chat 2");
     const card = document.getElementById("kd-needs-a") as HTMLElement;
     expect(card.compareDocumentPosition(group()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(group().textContent).toContain("“Which work item may I use as a test?”");
-    expect(group().textContent).toMatch(/session 1 · asked .+ · waits 2h 10m/);
-    expect(group().textContent).toMatch(/session 2 · asked .+ · waits 34m/);
+    expect(group().textContent).toMatch(/asked .+ · waits 2h 10msession 1/);
+    expect(group().textContent).toMatch(/asked .+ · waits 34msession 2/);
     // The approval is the open card, so no question is open.
     expect(answerButton()).toBeNull();
   });
@@ -1514,10 +1566,10 @@ describe("Asked in the chat", () => {
     const asked = [{ ...firstAsked, passedOn }, secondAsked].map(askedEntry);
     render(<Held queue={asked} go={vi.fn()} />);
     expect(group().textContent).toMatch(
-      /session 1 · passed on by the coordinator: nothing you said names one · asked .+ · waits 2h 10m/,
+      /asked .+ · waits 2h 10mpassed on by the coordinator: nothing you said names onesession 1/,
     );
-    expect(screen.getByTitle("nothing you said names one")).toBeTruthy();
-    expect(group().textContent).toMatch(/session 2 · asked/);
+    expect(reading().getByTitle("nothing you said names one")).toBeTruthy();
+    expect(group().textContent).toMatch(/waits 34msession 2/);
   });
 
   it("is walked with J, and ↵ or Answer goes to that session's chat", () => {
@@ -1560,7 +1612,7 @@ describe("what coordinators decided without you", () => {
     const { go } = open([approval]);
     expect(within(group()).getByRole("heading").textContent).toBe("Quiet · not counted");
     const time = new Date(decidedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    expect(group().textContent).toContain(`Decided without you · 2session 1 · the last one at ${time}Look`);
+    expect(looks()[0]?.textContent).toBe(`Decided without you · 2session 1 · the last one at ${time}`);
     const card = document.getElementById("kd-needs-a") as HTMLElement;
     expect(card.compareDocumentPosition(group()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(looks()[1] as HTMLElement);
@@ -1569,8 +1621,7 @@ describe("what coordinators decided without you", () => {
 
   it("leaves nothing waiting: the chips count none, and the view says that nothing needs you", () => {
     open([]);
-    expect(screen.getByText("Nothing needs you.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^New session/ })).toBeNull();
+    expect(reading().getByText(/^Nothing needs you\./)).toBeTruthy();
     expect([...document.querySelectorAll(".kd-needs-count")].map((n) => n.textContent)).toEqual(Array(7).fill("0"));
   });
 
@@ -1680,22 +1731,22 @@ describe("plan items in Needs you (PL8)", () => {
     render(<Queue queue={[handoff, stopped, failed]} go={go} onHandOff={onHandOff} />);
 
     expect(screen.getByRole("radio", { name: "Plans 3" })).toBeTruthy();
-    expect(screen.getByText("Checkout rewrite")).toBeTruthy();
-    expect(screen.getByText("Phase 2/4 · Handoff waits")).toBeTruthy();
+    expect(reading().getByText("Checkout rewrite")).toBeTruthy();
+    expect(reading().getByText("Phase 2/4 · Handoff waits")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Open handoff/ }));
     expect(go).toHaveBeenCalledWith(to("p1"));
     expect(onHandOff).toHaveBeenCalledWith("p1");
 
-    // Clicking the folded stopped plan row opens its error card with Open session.
+    // The stopped plan's row opens its error card with Open session.
     fireEvent.click(screen.getByRole("button", { name: /Phase 1\/3 · Plan stopped/ }));
-    expect(screen.getByText("Billing cleanup")).toBeTruthy();
+    expect(reading().getByText("Billing cleanup")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Open session/ }));
     expect(go).toHaveBeenCalledWith(to("p2"));
 
-    // Clicking the folded failed final tests row opens its card under Plans.
+    // The failed final tests' row opens its card under Plans.
     fireEvent.click(screen.getByRole("radio", { name: "Plans 3" }));
     fireEvent.click(screen.getByRole("button", { name: /Done · Tests failed/ }));
-    expect(screen.getByText("Invoice exports")).toBeTruthy();
-    expect(screen.getByText("All 3 phases finished, but the final test run failed (2 failures).")).toBeTruthy();
+    expect(reading().getByText("Invoice exports")).toBeTruthy();
+    expect(reading().getByText("All 3 phases finished, but the final test run failed (2 failures).")).toBeTruthy();
   });
 });

@@ -366,7 +366,8 @@ function commentedOn([first, ...more]: NewComments): string {
   return at === null ? numbered(first) : `${numbered(first)} ${at}`;
 }
 
-const numbered = ({ repositoryId, pull }: NewComment) => numberOfKey({ repositoryId, id: pull });
+/** The pull request a comment is on, by its number as its host writes it. */
+export const numbered = ({ repositoryId, pull }: NewComment) => numberOfKey({ repositoryId, id: pull });
 
 /** What an entry that waits outside the sessions is about: its plan, work item, branch, review, pull request or cloud session. */
 export function itemOf(entry: PlanEntry | DevOpsEntry | CloudEntry): string {
