@@ -47,20 +47,30 @@ const SEEN = ["--disable-renderer-backgrounding", "--disable-backgrounding-occlu
 
 const isInput = (act: Act) => "press" in act || "click" in act || "menu" in act || "row" in act;
 
-/** Two sessions that answered, a third that asks, and the files one of them changed: what the tasks start from. */
-function homeFolder(): { home: string; project: string; env: Record<string, string> } {
+/** How many files a change of ordinary size has, and how long each is. */
+const MANY = { files: 40, lines: 1000 };
+type Home = { home: string; project: string; env: Record<string, string> };
+
+/**
+ * A throwaway home with a repository of five files, and of `many` more for the stand-in to change: what the tasks
+ * start from.
+ */
+function homeFolder(many = 0): Home {
   const home = mkdtempSync(join(tmpdir(), "moonvane-tasks-"));
   const project = join(home, "shop-web");
   const profile =
     process.platform === "darwin"
       ? join(home, "Library", "Application Support", "MoonVane")
       : join(home, ".config", "moonvane");
-  for (const folder of [join(home, ".claude"), join(project, "src"), profile]) mkdirSync(folder, { recursive: true });
+  const folders = [join(home, ".claude"), join(project, "src", "many"), profile];
+  for (const folder of folders) mkdirSync(folder, { recursive: true });
   const token = { env: { CLAUDE_CODE_OAUTH_TOKEN: "stand-in-placeholder-token" } };
   writeFileSync(join(home, ".claude", "settings.api-key.json"), JSON.stringify(token), { mode: 0o600 });
   writeFileSync(join(profile, "settings.json"), "{}");
-  const lines = Array.from({ length: 200 }, (_, at) => `export const line${at} = ${at};`).join("\n");
-  for (let n = 0; n < 5; n++) writeFileSync(join(project, "src", `file${n}.ts`), `${lines}\n`);
+  const lines = (count: number) =>
+    `${Array.from({ length: count }, (_, at) => `export const line${at} = ${at};`).join("\n")}\n`;
+  for (let n = 0; n < 5; n++) writeFileSync(join(project, "src", `file${n}.ts`), lines(200));
+  for (let n = 0; n < many; n++) writeFileSync(join(project, "src", "many", `file${n}.ts`), lines(MANY.lines));
   const git = (...args: string[]) =>
     execFileSync("git", ["-C", project, "-c", "user.name=Tasks", "-c", "user.email=tasks@example.com", ...args]);
   git("init", "-q", "-b", "main");
@@ -211,6 +221,14 @@ class Run {
     await this.wait(sees("body", shows));
   }
 
+  /** Starts a session with `words`, outside any task. */
+  async start(words: string, shows: string): Promise<void> {
+    await this.page.keyboard.press(`${mod}+n`);
+    await this.page.keyboard.insertText(words);
+    await this.page.keyboard.press("Enter");
+    await this.wait(inSession(shows));
+  }
+
   /** Settings has the whole window, so the sidebar's rows are out of reach until it goes. */
   async leaveSettings(): Promise<void> {
     await this.page.getByRole("button", { name: "Back to your sessions" }).click();
@@ -323,15 +341,25 @@ async function longOne(run: Run): Promise<void> {
   await run.task("Write in it, until your message shows", write, inSession("Still there?"));
 }
 
-/** Launches the built app with a Claude Code that takes `startMs` to start, times that as `task`, and does the rest. */
-async function launch(task: string, startMs: number, rest: (run: Run) => Promise<void>): Promise<Timed[]> {
-  const { home, project, env: own } = homeFolder();
-  const env = { ...own, TASKS_START_MS: String(startMs) };
-  const args = [root, ...SEEN, ...(process.platform === "linux" ? ["--no-sandbox"] : []), "--dir", project];
+/** The built app in `home`, once you can write in it: how long that took, and how to end it. */
+async function open(
+  { home, env }: Home,
+  folder: string[],
+  startMs = 0,
+): Promise<{ run: Run; ms: number; end: (how: "exit" | "quit") => Promise<void> }> {
+  const args = [root, ...SEEN, ...(process.platform === "linux" ? ["--no-sandbox"] : []), ...folder];
   const from = Date.now();
-  const app = await electron.launch({ args, cwd: root, env, timeout: 60_000 });
+  const app = await electron.launch({
+    ...{ args, cwd: root, timeout: 60_000 },
+    env: { ...env, TASKS_START_MS: String(startMs) },
+  });
   // Asked for now: an app that has already gone says so only once.
   const ended = new Promise((done) => app.process().once("exit", done));
+  // `exit` and not `quit` while a session has a card, since quitting would ask first. `quit` keeps the sessions.
+  const end = async (how: "exit" | "quit") => {
+    await app.evaluate(({ app }, how) => (how === "quit" ? app.quit() : app.exit(0)), how).catch(() => undefined);
+    await ended;
+  };
   try {
     const page = await app.firstWindow();
     const run = new Run(app, page, home);
@@ -339,14 +367,65 @@ async function launch(task: string, startMs: number, rest: (run: Run) => Promise
     await page.waitForLoadState("domcontentloaded");
     await page.evaluate(CLOCK);
     await run.wait(WRITABLE);
-    run.timed.push({ task, actions: 0, writes: false, ms: Date.now() - from });
+    return { run, ms: Date.now() - from, end };
+  } catch (err) {
+    await end("exit");
+    throw err;
+  }
+}
+
+/** Launches the built app with a Claude Code that takes `startMs` to start, times that as `task`, and does the rest. */
+async function launch(task: string, startMs: number, rest: (run: Run) => Promise<void>): Promise<Timed[]> {
+  const home = homeFolder();
+  const { run, ms, end } = await open(home, ["--dir", home.project], startMs);
+  try {
+    run.timed.push({ task, actions: 0, writes: false, ms });
     await rest(run);
     return run.timed;
   } finally {
-    // Quitting would ask first, since a session still has a card.
-    await app.evaluate(({ app }) => app.exit(0)).catch(() => undefined);
-    await ended;
-    rmSync(home, { recursive: true, force: true });
+    await end("exit");
+    rmSync(home.home, { recursive: true, force: true });
+  }
+}
+
+/** Ten sessions, one of them long, that come back at the next launch: what the day after starts from. */
+async function comeBack(): Promise<Timed[]> {
+  const home = homeFolder(MANY.files);
+  try {
+    const before = await open(home, ["--dir", home.project]);
+    try {
+      // With the launch folder's own session, ten.
+      for (let n = 1; n <= 8; n++) await before.run.start(`Task number ${n}`, `Answered: Task number ${n}`);
+      await before.run.start("A long one", "Turn 150 of the long one");
+    } catch (err) {
+      await before.end("exit");
+      throw err;
+    }
+    await before.end("quit");
+    const { run, ms, end } = await open(home, []);
+    try {
+      run.timed.push({
+        task: "Launch with ten sessions coming back, until you can write",
+        actions: 0,
+        writes: false,
+        ms,
+      });
+      const long = inSession("Turn 150 of the long one");
+      // Read first: the sessions are still coming back, and this is the time to show one, not the rest of the launch.
+      const show: Act[] = [{ read: 3000 }, { row: "A long one" }];
+      await run.task("Show a session with 150 turns that came back", show, long);
+      await run.start("Edit many files", "Answered: Edit many files");
+      await run.task(
+        `Open Review on ${MANY.files} changed files, until the first file's lines show`,
+        [{ press: "Mod+Shift+r" }],
+        sees(".kd-review-row"),
+      );
+      return run.timed;
+    } finally {
+      await end("exit");
+    }
+  } finally {
+    rmSync(home.home, { recursive: true, force: true });
   }
 }
 
@@ -359,7 +438,7 @@ async function once(): Promise<Timed[]> {
   const all = await launch("Launch, until you can write", 0, async (run) => {
     for (const some of [sessions, cards, review, views, longOne]) await some(run);
   });
-  return [...slow, ...all];
+  return [...slow, ...all, ...(await comeBack())];
 }
 
 /** A line for each task: its presses and clicks, and the middle, fastest and slowest of its times. */
