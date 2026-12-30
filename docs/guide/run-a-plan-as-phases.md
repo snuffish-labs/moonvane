@@ -164,6 +164,8 @@ What happens next is Settings › Sessions' **At the end of a phase**:
 - **Ask**: when you are looking at the phase, the handoff sheet opens as Write the handoff does. While you are in another view, the waiting handoff lands in Needs you under **Plans** with **Open handoff** (↵) instead of popping over what you are looking at.
 - **Off**: only the card.
 
+With Ask or Off, the plan's row in the sidebar says **Plan paused** until you start the next phase.
+
 If Claude Code is about to compact a plan session on its own, MoonVane pauses Claude in `PreCompact`, shows **Paused
 before compact** on the plan strip, and asks **Hand off or compact?** over the chat and in Needs you. **Write handoff**
 (⌘↵) blocks the compact, stops the turn, and opens the handoff sheet; **Compact & continue** lets Claude

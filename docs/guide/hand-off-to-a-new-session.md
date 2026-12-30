@@ -55,7 +55,8 @@ If Claude couldn't write the handoff, the sheet says why and stays open; press *
 ## Start the next session
 
 Under **Next session**, pick the model and mode the next session starts with; the default model chip reflects the
-folder's own Claude Code settings when they override your global default. It starts in the same folder.
+folder's own Claude Code settings when they override your global default. For a coordinator's
+session they begin as what you picked for the coordinator. It starts in the same folder.
 
 Press **Start** (⌘↵). MoonVane saves your edits, then starts a fresh session: not a resumed or compacted one, so
 CLAUDE.md and your settings load again and the context holds little more than the handoff. Its first message tells

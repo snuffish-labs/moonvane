@@ -23,6 +23,7 @@ import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { ChatAsk, PassedOn } from "../../shared/cards.js";
 import { foldersOf } from "../../shared/folders.js";
 import { isCommitted, type WayOut } from "../../shared/landing.js";
+import { startedAt } from "../../shared/limits.js";
 import type { Place } from "../../shared/place.js";
 import { pullTrustKey, repositoryOfTrust } from "../../shared/pull-trust.js";
 import type { Schedule } from "../../shared/schedule.js";
@@ -539,7 +540,7 @@ function ledIn(
   cwd: string,
   list: readonly SessionInfo[],
 ): (Pick<SessionInfo, "startedIn" | "workLink"> & { startedBy: string }) | null {
-  const first = list.find((s) => s.cwd === cwd && s.startedBy !== undefined && s.state !== "queued");
+  const first = startedAt(list, cwd);
   if (first?.startedBy === undefined) return null;
   const { startedBy, startedIn, link, workLink = link } = first;
   return { startedBy, ...(startedIn !== undefined && { startedIn }), ...(workLink !== undefined && { workLink }) };

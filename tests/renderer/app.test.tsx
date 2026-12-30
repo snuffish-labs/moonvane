@@ -2490,6 +2490,25 @@ describe("what a session's chat asks of the window", () => {
     expect(write).toHaveBeenCalledExactlyOnceWith("a");
   });
 
+  it("opens the handoff sheet with what was picked for the coordinator of the session's folder", async () => {
+    const written = {
+      ...{ file: "/work/a/docs/handoffs/phase-1.md", title: "Checkout", from: 1, to: 2 },
+      outline: { goal: "", done: "", decisions: [], didntWork: [], next: ["Go on"], readFirst: [], questions: [] },
+      checks: { branch: "b", commit: "a41c9e2", uncommitted: 0, tokens: 1, tests: null, pull: null },
+    };
+    const start = vi.fn(() => new Promise<never>(() => undefined));
+    const handoff = { write: vi.fn(async () => written), save: vi.fn(async () => written), start };
+    const led = [
+      info("a", { startedBy: "b" }),
+      info("b", { coordinator: { mode: "acceptEdits" as const, model: "haiku" } }),
+    ];
+    await open({ sessions: led }, { handoff });
+    await act(async () => void fireEvent.click(row("Session a")));
+    await press("H", { ctrlKey: true, shiftKey: true });
+    fireEvent.click(await screen.findByRole("button", { name: /^Start/ }));
+    await vi.waitFor(() => expect(start).toHaveBeenCalledExactlyOnceWith(written.file, "acceptEdits", "haiku"));
+  });
+
   it("stops the phase that a phase's end started on its own", async () => {
     let next: (step: PhaseNext) => void = () => undefined;
     const stop = vi.fn(async () => ({ archived: true as const, files: [] as string[], reverted: false }));

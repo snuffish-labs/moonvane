@@ -92,7 +92,7 @@ import { foldersOf, startedInOf } from "../shared/folders.js";
 import { waitsOnGitHub } from "../shared/github-waits.js";
 import type { KeyMap, VimKeys } from "../shared/key-map.js";
 import { type OpenPull, type WayOut, worksOf } from "../shared/landing.js";
-import type { Limits } from "../shared/limits.js";
+import { type Limits, startedAt } from "../shared/limits.js";
 import type { NewerBuild } from "../shared/newer-build.js";
 import type { Place } from "../shared/place.js";
 import type { Quitting } from "../shared/quitting.js";
@@ -1526,15 +1526,24 @@ function RunningHandOff(props: {
   );
 }
 
+/** What you picked for the sessions of the coordinator whose work is in `cwd`, as main has it for a phase it starts itself. */
+function pickedAt(views: SessionViews, cwd: string | undefined): Next {
+  const list = views.getSnapshot().map((s) => s.info);
+  const by = cwd === undefined ? undefined : startedAt(list, cwd)?.startedBy;
+  return list.find((s) => s.id === by)?.coordinator ?? { mode: null, model: null };
+}
+
 /** The open sheet, with the folder's effective default model read as it opens for Next session's model chip. */
 function OpenHandOff(props: {
   open: HandingOff;
+  views: SessionViews;
   retry: () => void;
   close: () => void;
   notice: Say;
   onStarted: (id: string, message: string) => void;
 }) {
   const defaultModel = useDefaultModel(props.notice, props.open.cwd);
+  const [begins] = useState(() => pickedAt(props.views, props.open.cwd));
   return (
     <Suspense fallback={null}>
       <HandoffSheet
@@ -1545,6 +1554,7 @@ function OpenHandOff(props: {
         save={(file, outline) => bridge().handoff.save(file, outline)}
         onSaved={props.notice}
         defaultModel={defaultModel}
+        begins={begins}
         start={(file, mode, model) => bridge().handoff.start(file, mode ?? undefined, model ?? undefined)}
         onStarted={props.onStarted}
         onClose={props.close}

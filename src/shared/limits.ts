@@ -58,6 +58,10 @@ export const openOf = <T extends Placed>(list: readonly T[], id: string): T[] =>
 export const queueOf = <T extends Placed>(list: readonly T[], id: string): T[] =>
   list.filter((s) => s.startedBy === id && s.state === "queued" && s.error === undefined);
 
+/** The session a coordinator started in `cwd`, whose work the others there go on with. */
+export const startedAt = <T extends Placed>(list: readonly T[], cwd: string): T | undefined =>
+  list.find((s) => s.cwd === cwd && s.startedBy !== undefined && s.state !== "queued");
+
 /**
  * The coordinator that session `id` costs its dollars: itself, or the one that started it or the session whose work it
  * goes on with in that one's worktree.
@@ -65,9 +69,7 @@ export const queueOf = <T extends Placed>(list: readonly T[], id: string): T[] =
 export function costs<T extends Placed & { coordinator?: unknown }>(list: readonly T[], id: string): T | undefined {
   const session = list.find((s) => s.id === id);
   if (!session || session.coordinator) return session;
-  const by =
-    session.startedBy ??
-    list.find((s) => s.cwd === session.cwd && s.startedBy !== undefined && s.state !== "queued")?.startedBy;
+  const by = session.startedBy ?? startedAt(list, session.cwd)?.startedBy;
   return list.find((s) => s.id === by);
 }
 

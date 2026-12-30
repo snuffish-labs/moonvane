@@ -476,8 +476,8 @@ export const PLAN_PAUSED = "Plan paused";
 /** Whether a session with this `status` does nothing, and waits for nothing of its own. */
 export const isAtRest = (status: string): boolean => /^Idle( · server runs)?$/.test(status) || status === "Done";
 
-/** Whether `plan` waits for you to go on with its next phase since before MoonVane was quit. */
-const isPaused = (plan: PlanView, status: string): boolean => plan.paused !== undefined && isAtRest(status);
+/** Whether `plan` waits for you to go on with its next phase, while the session of its last one does nothing. */
+const isPaused = (plan: PlanView, status: string): boolean => plan.waits === true && isAtRest(status);
 
 /**
  * The sidebar's rows with a plan's sessions as one (plan HO3a): each plan session named for the plan and saying which
