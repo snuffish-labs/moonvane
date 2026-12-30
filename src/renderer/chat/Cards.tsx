@@ -93,6 +93,9 @@ function OpensApp({ app, mac }: { app: NonNullable<ApprovalCard["app"]>; mac: bo
 /** The radio of the card's own rule, beside those of the patterns, which have their keys. */
 const RULE = "rule";
 
+/** Word for word it would ask again for the next one, so there the narrowest pattern is picked from the start. */
+const wideAtFirst = (card: ApprovalCard) => (card.exact ? card.wider?.[0]?.key : undefined);
+
 /** What Always would allow, where and for how long. With patterns to pick from, `wide` is the one picked, by its key. */
 function AlwaysAllows(props: { card: ApprovalCard; wide: string | undefined; onWide: (key?: string) => void }) {
   const { card, wide, onWide } = props;
@@ -175,8 +178,7 @@ export function Approval(props: {
   const button = useRef<HTMLButtonElement>(null);
   const [denying, setDenying] = useState(false);
   const [note, setNote] = useState("");
-  // Word for word it would ask again for the next one, so there the narrowest pattern is picked from the start.
-  const [wide, setWide] = useState(card.exact ? card.wider?.[0]?.key : undefined);
+  const [wide, setWide] = useState(wideAtFirst(card));
   const deny = () => onAnswer({ decision: "deny", note });
   const allow = () => onAnswer({ decision: "allow" });
   // Not while the note is open: there ↵ denies.
