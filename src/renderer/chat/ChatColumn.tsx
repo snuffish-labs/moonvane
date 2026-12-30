@@ -110,7 +110,14 @@ function lastInBand(
   if (askedYou) {
     return {
       key: `asked ${askedYou.at} ${askedYou.question}`,
-      card: <AskedBand asked={askedYou} disabled={!props.live} onAnswer={send.sendBeside} />,
+      card: (
+        <AskedBand
+          asked={askedYou}
+          disabled={!props.live}
+          failed={props.errors.length > 0}
+          onAnswer={send.sendBeside}
+        />
+      ),
     };
   }
   if (phase) {

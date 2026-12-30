@@ -19,10 +19,12 @@ interface AskedBandProps {
   asked: AskedQuestion;
   /** The session can't take a message now. */
   disabled: boolean;
+  /** The last message didn't go through, so what was pressed can be pressed again. */
+  failed: boolean;
   onAnswer: (answer: string) => void;
 }
 
-export function AskedBand({ asked: { name, question, answers, at }, disabled, onAnswer }: AskedBandProps) {
+export function AskedBand({ asked: { name, question, answers, at }, disabled, failed, onAnswer }: AskedBandProps) {
   const time = useWaited(at);
   // The question goes once the session has the answer, and a second press until then would send another.
   const [answered, setAnswered] = useState(false);
@@ -35,7 +37,7 @@ export function AskedBand({ asked: { name, question, answers, at }, disabled, on
           <Button
             key={answer}
             variant="secondary"
-            disabled={disabled || answered}
+            disabled={disabled || (answered && !failed)}
             onClick={() => {
               setAnswered(true);
               onAnswer(answer);

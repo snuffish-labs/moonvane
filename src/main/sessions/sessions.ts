@@ -461,6 +461,10 @@ type Entry = {
   lookedAt: number | null;
   /** What it asked in its chat last, until that is answered. A new process reads another time for it from the history. */
   lastAsked: ChatQuestion | null;
+  /** The question that waited before Claude went on by itself or you answered, as its host said it and as it was kept. */
+  askedBefore: { said: ChatQuestion; kept: ChatQuestion; passedOn: PassedOn | null } | null;
+  /** What its host last said it asks, with its time. */
+  saidAsked: ChatQuestion | null;
   /** The question its coordinator passed on, kept apart from `info.asked`: that comes again only once the session runs. */
   passedOn: PassedOn | null;
   /** The checkout its worktree was made from, where MoonVane made one: kept, since a worktree that is gone doesn't tell. */
@@ -1072,6 +1076,8 @@ export class Sessions {
       trusted,
       lookedAt,
       lastAsked: null,
+      askedBefore: null,
+      saidAsked: null,
       passedOn,
     };
     this.entries.set(id, entry);
@@ -1403,7 +1409,7 @@ export class Sessions {
    * Marks done each session whose work Claude said is finished, once its turn is over, nothing in it `waits` for you and
    * its folder has nothing left to commit or push (`isPutAway`). The others keep Claude's word until Claude has work
    * again. A session a coordinator started keeps it also then: it is done again once that is over in the same way, and it
-   * asks nothing in its chat (CT2).
+   * asks nothing in its chat (CT2). One that asks you something with its report isn't done before you answer.
    */
   markFinished(waits: (id: string) => boolean): void {
     let changed = false;
@@ -1414,8 +1420,10 @@ export class Sessions {
       if (this.isHeldByFolder(entry) !== held) changed = true;
       const { id, state, done, asked } = entry.info;
       const again = isFinished(entry.again) && !asked;
+      // Only a question given with a report is surely one.
+      const claimed = entry.claimed && !asked?.answers;
       if (
-        !(entry.claimed || again) ||
+        !(claimed || again) ||
         entry.again.opening !== null ||
         entry.turning ||
         state !== "running" ||
@@ -2020,6 +2028,15 @@ export class Sessions {
 
   private onAsked(entry: Entry, asked: ChatQuestion | null): void {
     const { asked: _, ...info } = entry.info;
+    const { saidAsked: said, askedBefore: back } = entry;
+    if (!asked && said && entry.info.asked)
+      entry.askedBefore = { said, kept: entry.info.asked, passedOn: entry.passedOn };
+    entry.saidAsked = asked;
+    if (asked && back?.said.at === asked.at && back.said.question === asked.question) {
+      // The same one still waits after Claude went on by itself: a question asked anew has another time.
+      entry.lastAsked = back.kept;
+      entry.passedOn = back.passedOn;
+    }
     const before = entry.lastAsked;
     entry.lastAsked = asked && before?.question === asked.question ? { ...asked, at: before.at } : asked;
     // After a relaunch the same question comes back, and with it that it was passed on.

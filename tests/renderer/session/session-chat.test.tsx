@@ -307,6 +307,15 @@ describe("the chat of a session that asks in it", () => {
     expect(band()).toBeNull();
   });
 
+  it("can be pressed again when the answer didn't reach the session", () => {
+    const asks = { ...its, asked: { ...asked(), answers: ["Yes"] } };
+    const { sendBeside } = chat(asks, done, { live: true, errors: ["The session has stopped."] });
+    const yes = screen.getByRole("button", { name: "Yes" });
+    fireEvent.click(yes);
+    fireEvent.click(yes);
+    expect(sendBeside).toHaveBeenCalledTimes(2);
+  });
+
   it("stands there without a button when Claude only wrote it, and not at all in a session that stopped or is done", () => {
     const { now } = chat({ ...its, asked: asked() }, done, { live: true });
     expect(band()?.textContent).toContain("Should I add it?Write your answer below.");

@@ -27,12 +27,14 @@ export function closingQuestion(reply: string): string | null {
   return [...SENTENCES.segment(plain)].at(-1)?.segment.trim() ?? null;
 }
 
-/** The question in the newest report in `messages` that went; null when it asks nothing. */
-export function reportedQuestion(messages: readonly UIMessage[]): Asks | null {
+/** The question in the newest report in `messages` that went, and that `call`'s id; null when it asks nothing. */
+export function reportedQuestion(messages: readonly UIMessage[]): { call: string; asks: Asks } | null {
   const parts = messages.flatMap((m) => m.parts);
   const went = new Set(parts.flatMap((p) => (p.type === "tool-result" && p.state !== "error" ? [p.toolCallId] : [])));
   const call = parts.findLast((p) => p.type === "tool-call" && p.name === REPORT_TOOL && went.has(p.id));
-  return call?.type === "tool-call" ? (reportOf(inputOf(call))?.asks ?? null) : null;
+  if (call?.type !== "tool-call") return null;
+  const asks = reportOf(inputOf(call))?.asks;
+  return asks ? { call: call.id, asks } : null;
 }
 
 /** A call's input, which one that just ran has as its arguments' text alone. */

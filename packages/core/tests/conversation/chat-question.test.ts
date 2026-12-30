@@ -52,11 +52,10 @@ describe("reportedQuestion", () => {
   };
 
   it("is what the newest report that went asks", () => {
-    expect(reportedQuestion([report("a", { asks })])).toEqual(asks);
-    expect(reportedQuestion([report("a", { asks }), report("b", {}, "error")])).toEqual(asks);
-    expect(reportedQuestion([report("a", { asks: { ...asks, question: "Old?" } }), report("b", { asks })])).toEqual(
-      asks,
-    );
+    expect(reportedQuestion([report("a", { asks })])).toEqual({ call: "a", asks });
+    expect(reportedQuestion([report("a", { asks }), report("b", {}, "error")])).toEqual({ call: "a", asks });
+    const old = report("a", { asks: { ...asks, question: "Old?" } });
+    expect(reportedQuestion([old, report("b", { asks })])).toEqual({ call: "b", asks });
   });
 
   it("is null when that report asks nothing, was refused or never got an answer", () => {
