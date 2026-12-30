@@ -620,3 +620,7 @@ it found are made up.
 runs. They are drawn over the build in Mocha and Latte on 2026-12-30, after direction *One Reviews panel, on every tab*, which
 Snuffish picked that day for [#2555](https://github.com/snuffish-labs/moonvane/issues/2555). The diffs beside it are filler, and
 the skills are made up. The panel's key is ⇧R, as R is Reply's in Threads.
+
+`RV-answers` shows Claude's answer to each comment of your last review of a session, in the files' place, with the open one
+under its line. It is drawn over the build in Mocha and Latte on 2026-12-30, after direction *A list beside the code*, which
+Snuffish picked that day for [#2556](https://github.com/snuffish-labs/moonvane/issues/2556). The comments and answers are made up.
