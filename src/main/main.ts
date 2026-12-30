@@ -923,7 +923,6 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         quitAsk.look();
         entries.onSessions(list);
         coordinators.follow(list);
-        doneChecks.look();
         looked.track(list);
         leaveApps(activeIds);
         otherApps.prune(activeIds);
@@ -936,7 +935,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         keepAwake.look();
         workspaceStore.syncSessions(all);
         const claudeSessions = list.map((s) => ({ id: s.id, claude: all.claudeSession(s.id) }));
-        void plans.sync(claudeSessions);
+        // How one was checked depends on the plan it runs, which at a launch is found first.
+        void plans.sync(claudeSessions).finally(() => doneChecks.look());
         void refreshDockMenu();
         // Last: when it finds something new, the list is sent again.
         countDecided();
