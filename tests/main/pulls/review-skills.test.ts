@@ -59,6 +59,17 @@ it("lists the review skills of your folder of the repository, then your own, whi
   });
 });
 
+it("leaves out a skill that only names a review, which could change the code or post", async () => {
+  const folder = clone(ORIGIN);
+  addSkill(folder, "look", "description: Use when reviewing a pull request or a branch");
+  addSkill(folder, "second-eyes", "description: Code review for the shop and its site");
+  addSkill(folder, "fix-findings", "description: Fixes what a review of a pull request found");
+  addSkill(folder, "build-it", "description: Builds a feature. To review the code, use /look instead");
+  addSkill(folder, "answer", "description: Posts your answers after someone reviews your changes");
+  const { skills } = await open({ workedIn: [folder] }).reviews.of(PULL);
+  expect(skills.map((s) => s.name)).toEqual(["look", "second-eyes"]);
+});
+
 it("takes the folder you picked for the repository before one you worked in", async () => {
   const [picked, other] = [clone(ORIGIN), clone(ORIGIN)];
   expect((await open({ picked, workedIn: [other] }).reviews.of(PULL)).folder).toBe(picked);

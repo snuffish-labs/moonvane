@@ -286,7 +286,11 @@ const reviewLines = bridge().review.lines;
 const reviewImage = bridge().review.image;
 const reviewRevert = bridge().review.revert;
 const reviewEdit = bridge().review.edit;
-const reviewOpen = bridge().review.open;
+const reviewOpen = bridge().review.openChange;
+const reviewDrafted = () =>
+  void bridge()
+    .review.draftsKept()
+    .catch((err: unknown) => bridge().viewFailed("your review's drafts", errorText(err)));
 const spendByDay = bridge().spendByDay;
 const appErrors = bridge().errors;
 /** What a pull request's review asks of main, in Pull requests and in a review session. */
@@ -3450,6 +3454,7 @@ function App({ views }: { views: SessionViews }) {
               revert={reviewRevert}
               edit={reviewEdit}
               open={reviewOpen}
+              onDrafts={reviewDrafted}
               ask={askIn(route.session)}
               onAskShown={landed}
               approvalWaiting={kept.approval ?? null}

@@ -500,6 +500,8 @@ const bridge: MoonVaneBridge = {
     putBack: (sessionId, messageId, paths, seen) =>
       ipcRenderer.invoke("review:put-back", sessionId, messageId, paths, seen),
     open: (sessionId, path, line) => ipcRenderer.invoke("review:open", sessionId, path, line),
+    openChange: (sessionId, path, line) => ipcRenderer.invoke("review:open-change", sessionId, path, line),
+    draftsKept: () => ipcRenderer.invoke("review:drafts-kept"),
   },
   handoff: {
     write: (sessionId) => ipcRenderer.invoke("handoff:write", sessionId),

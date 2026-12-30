@@ -240,6 +240,29 @@ describe("Claude's answers in Review", () => {
     expect(send.mock.calls[0]?.[0]).toContain("(on your answer to comment 1)");
   });
 
+  it("tells main of each change to the drafts, whose words else reach the disk seconds later", async () => {
+    const onDrafts = vi.fn();
+    view([RENAME], { onDrafts });
+    fireEvent.click(await row("Call it new"));
+    await writeReply("src/a.ts", "Newer.");
+    expect(onDrafts).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
+    expect(onDrafts).toHaveBeenCalledOnce();
+  });
+
+  it("puts the open answer away as you approve", async () => {
+    view([RENAME]);
+    fireEvent.click(await row("Call it new"));
+    await card();
+    fireEvent.click(screen.getByRole("button", { name: /^Approve/ }));
+    noCard();
+  });
+
+  it("names a comment in its row without Markdown signs", async () => {
+    view([{ ...RENAME, text: "Make this **clearer**, in `a.ts`." }]);
+    expect(await row("Make this clearer, in a.ts")).toBeTruthy();
+  });
+
   it("shows a reply with its comment also in a scope without its line", async () => {
     const elsewhere = { ...FILE, path: "src/b.ts" };
     const diff = async (_id: string, scope: unknown) => [scope === "session" ? elsewhere : FILE];

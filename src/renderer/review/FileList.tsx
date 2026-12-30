@@ -61,7 +61,7 @@ type Props = {
   comments: ReadonlyMap<string, number>;
   /** A click on a file: go to it in the diffs. */
   onPick: (f: FileDiff) => void;
-  /** Opens the file in the editor, as the bridge's `moonvane.review.open` does; none where no folder has the file. */
+  /** Opens the file in the editor, as the bridge's `moonvane.review.openChange` does; none where no folder has the file. */
   onOpen?: (f: FileDiff) => Promise<void>;
   /** The filter box, which the review's keys focus. */
   filter: RefObject<HTMLInputElement | null>;

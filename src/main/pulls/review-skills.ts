@@ -31,10 +31,13 @@ export function isRepositoryOf(address: string, pull: Repo & Pick<InboxPull, "re
   );
 }
 
-/** Whether a skill reviews code: its name says so, or its description says it reviews a change. */
+/** What a description starts with when reviewing is what the skill does: many others name a review further on. */
+const REVIEWS =
+  /^(use (this )?(when|to|for) |(runs?|does|performs?) an? )?(code review\b|(PR |pull request )?review(s|ing)?\b[^.]{0,40}\b(pull requests?|PRs?|code|changes?|diffs?|branch(es)?)\b)/i;
+
+/** Whether a skill reviews code: its name says so, or its description starts by saying it. */
 const reviews = ({ name, description }: Pick<ReviewSkill, "name" | "description">) =>
-  /(^|[^a-z])review/i.test(name) ||
-  /\breview(s|ing)?\b[^.]{0,40}\b(pull requests?|PRs?|code|changes?|diffs?|branch(es)?)\b/i.test(description);
+  /(^|[^a-z])review/i.test(name) || REVIEWS.test(description.trim());
 
 /** The skills `folder` holds for Claude Code. */
 const skillsOf = (folder: string) => skillsIn(join(folder, ".claude", "skills"));

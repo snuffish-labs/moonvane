@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -63,6 +64,21 @@ describe("Reviews", { timeout: 20_000 }, () => {
     writeFileSync(join(cwd, "second-turn.txt"), "2\n");
     expect(paths(await reviews.diff("1", "turn"))).toEqual(["second-turn.txt"]);
     expect(paths(await reviews.diff("1", "session"))).toEqual(["first-turn.txt", "second-turn.txt"]);
+  });
+
+  it("opens a changed file from the repository's root, also in a session started below it", async () => {
+    const top = realpathSync(repo());
+    const cwd = join(top, "packages", "shop");
+    mkdirSync(cwd, { recursive: true });
+    writeFileSync(join(cwd, "cart.js"), "1\n");
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    const link = `antigravity-ide://file${join(cwd, "cart.js")}:1`;
+    expect(await reviews.changeLink("1", "packages/shop/cart.js", 1)).toBe(link);
+    // A file the chat names is from the session's own folder.
+    expect(reviews.editorLink("1", "cart.js", 1)).toBe(link);
+    await expect(reviews.changeLink("1", "../elsewhere.js", 1)).rejects.toThrow("isn't a file in");
+    await expect(reviews.changeLink("2", "a.txt", 1)).rejects.toThrow("No session 2");
   });
 
   it("keeps This turn and Since I looked on the last work when a turn changes nothing, as a question does", async () => {

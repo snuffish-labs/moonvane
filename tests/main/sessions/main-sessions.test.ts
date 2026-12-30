@@ -236,6 +236,9 @@ function createHarness(
     sinceMessage: vi.fn(async () => null),
     putBack: vi.fn(async () => {}),
     editorLink: vi.fn(() => "antigravity://file/repo-a/a.ts:10"),
+    changeLink: vi.fn(
+      async (_id: string, path: string, line: number | null) => `antigravity://file/top/${path}:${line}`,
+    ),
   };
   const looked = { look: vi.fn() };
   const forecasts = { landOn: vi.fn(async () => undefined), targetsOf: vi.fn(async () => ["main"]) };
@@ -275,6 +278,7 @@ function createHarness(
   });
   const controlWindow = vi.fn();
   const openExternal = vi.fn(async () => {});
+  const keepPageStorage = vi.fn();
   const settings = {
     openAt: vi.fn(() => "home" as const),
     notifications: vi.fn(() => true),
@@ -373,6 +377,7 @@ function createHarness(
     pickFolder,
     controlWindow,
     openExternal,
+    keepPageStorage,
     settings,
     sessionHostPath: () => join(root, "session-host.js"),
     home,
@@ -445,6 +450,7 @@ function createHarness(
     flushNeedsYou,
     controlWindow,
     openExternal,
+    keepPageStorage,
     settings,
     readDefaultModel,
     searchHistory,
@@ -1293,6 +1299,11 @@ describe("serveSessions IPC handlers", () => {
     expect(() => h.invoke("review:changed", 1)).toThrow(/review request/);
     await h.invoke("review:open", "1", "a.ts", 10);
     expect(h.openExternal).toHaveBeenCalledWith("antigravity://file/repo-a/a.ts:10");
+    await h.invoke("review:open-change", "1", "web/a.ts", 3);
+    expect(h.openExternal).toHaveBeenLastCalledWith("antigravity://file/top/web/a.ts:3");
+    await expect(h.invoke("review:open-change", "1", "a.ts", "3")).rejects.toThrow(/open-in-editor/);
+    await h.invoke("review:drafts-kept");
+    expect(h.keepPageStorage).toHaveBeenCalledOnce();
 
     h.invoke("workspace:activate", "1");
     expect(h.workspaceStore.activate).toHaveBeenCalledWith("1");

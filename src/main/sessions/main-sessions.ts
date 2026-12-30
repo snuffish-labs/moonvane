@@ -201,6 +201,8 @@ const REVIEW_EDIT = "review:edit";
 const REVIEW_SINCE_MESSAGE = "review:since-message";
 const REVIEW_PUT_BACK = "review:put-back";
 const REVIEW_OPEN = "review:open";
+const REVIEW_OPEN_CHANGE = "review:open-change";
+const REVIEW_DRAFTS_KEPT = "review:drafts-kept";
 /** Plan runs and handoffs (plan M4). */
 const PLAN_OPEN = "plan:open";
 const PLAN_RUN = "plan:run";
@@ -437,6 +439,7 @@ export interface MainSessionsDeps<
     | "sinceMessage"
     | "putBack"
     | "editorLink"
+    | "changeLink"
   >;
   looked: Pick<Looked, "look">;
   forecasts: Pick<Forecasts, "landOn" | "targetsOf">;
@@ -468,6 +471,8 @@ export interface MainSessionsDeps<
   pickFolder: (title: string) => Promise<string | null>;
   controlWindow: (action: WindowControlAction) => void;
   openExternal: (url: string) => Promise<void>;
+  /** Writes the page's storage to disk. */
+  keepPageStorage: () => void;
   settings: {
     openAt: () => OpenAt;
     notifications: () => boolean;
@@ -564,6 +569,7 @@ export function serveSessions<
     pickFolder,
     controlWindow,
     openExternal,
+    keepPageStorage,
     settings,
     sessionHostPath,
     home,
@@ -1313,6 +1319,11 @@ export function serveSessions<
     const open = parseReviewOpenArg(sessionId, path, line);
     return openExternal(reviews.editorLink(open.sessionId, open.path, open.line));
   });
+  handle(REVIEW_OPEN_CHANGE, async (sessionId, path, line) => {
+    const open = parseReviewOpenArg(sessionId, path, line);
+    return openExternal(await reviews.changeLink(open.sessionId, open.path, open.line));
+  });
+  handle(REVIEW_DRAFTS_KEPT, () => keepPageStorage());
 
   // --- Plans & Handoffs ---
   handle(PLAN_OPEN, (cwd) => plans.open(cwd));
