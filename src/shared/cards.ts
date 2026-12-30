@@ -78,11 +78,18 @@ export type PlanEntry = { card: { id: string; kind: "plan" }; since: number; pla
 /** A question Claude asked in a session's chat (plan AW2), until that session gets a message. */
 export type AskedEntry = { card: { id: string; kind: "asked" }; since: number; asked: AskedInChat };
 
+/** One that the session's work is stuck on: it counts and alerts as a card does. `name`: the session's. */
+export type StuckEntry = {
+  card: { id: string; kind: "stuck" };
+  since: number;
+  asked: AskedInChat & { name: string };
+};
+
 /** What a coordinator decided without you (plan CO6), until you look at its conversation. */
 export type DecidedEntry = { card: { id: string; kind: "decided" }; since: number; decided: DecidedAlone };
 
 /** One thing Needs you lists: `card` says which and of what kind, `since` when it began to wait, if that is known. */
-export type Entry = Waiting | PlanEntry | DevOpsEntry | CloudEntry | AskedEntry | DecidedEntry;
+export type Entry = Waiting | PlanEntry | DevOpsEntry | CloudEntry | AskedEntry | StuckEntry | DecidedEntry;
 
 /** The kinds that are quiet: in no count, badge, notification, menu or panel, and never what another app brings you to. */
 const QUIET = ["asked", "decided"] as const;
@@ -215,6 +222,7 @@ type Subject = { [K in Ask["kind"]]: Extract<Ask, { kind: K }> } & {
   comments: NewComments;
   cloud: CloudAsk;
   asked: AskedInChat;
+  stuck: StuckEntry["asked"];
   decided: DecidedAlone;
 };
 
@@ -344,6 +352,13 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
     title: `${cut(ask.name, 60)} asks you`,
     body: cut(plainText(ask.said.text), 200),
   }),
+  stuck: ({ name, question }) => ({
+    kind: "Question",
+    row: question,
+    menu: line(question),
+    title: `${cut(name, 60)} asks you`,
+    body: question,
+  }),
   asked: ({ question }) => ({ kind: "Asked in the chat", row: `“${question}”` }),
   decided: ({ count }) => ({ kind: "Decided without you", row: `Decided without you · ${count}` }),
 };
@@ -355,7 +370,7 @@ export function wordsOf(entry: Counted): Words;
 export function wordsOf(entry: Entry): Pick<Words, "kind" | "row">;
 export function wordsOf(entry: Entry): Pick<Words, "kind" | "row"> {
   if ("plan" in entry) return wordsFor("plan", entry.plan);
-  if ("asked" in entry) return wordsFor("asked", entry.asked);
+  if ("asked" in entry) return "name" in entry.asked ? wordsFor("stuck", entry.asked) : wordsFor("asked", entry.asked);
   if ("decided" in entry) return wordsFor("decided", entry.decided);
   if ("mention" in entry) return wordsFor("mention", entry.mention);
   if ("build" in entry) return wordsFor("build", entry.build);
@@ -379,7 +394,8 @@ function commentedOn([first, ...more]: NewComments): string {
 export const numbered = ({ repositoryId, pull }: NewComment) => numberOfKey({ repositoryId, id: pull });
 
 /** What an entry that waits outside the sessions is about: its plan, work item, branch, review, pull request or cloud session. */
-export function itemOf(entry: PlanEntry | DevOpsEntry | CloudEntry): string {
+export function itemOf(entry: PlanEntry | DevOpsEntry | CloudEntry | StuckEntry): string {
+  if ("asked" in entry) return entry.asked.name;
   if ("plan" in entry) return entry.plan.plan;
   if ("cloud" in entry) return entry.cloud.name;
   if ("mention" in entry) return `#${entry.mention.id}`;

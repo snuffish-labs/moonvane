@@ -1166,6 +1166,9 @@ two permissions this takes should be its alone ([decision 2451](decisions/2451-a
 folder. On Linux, `LinuxApps` (`linux-apps.ts`) does the same in main itself, over the desktop's accessibility service:
 `dbus.ts` is a small D-Bus client of our own, and `InstalledApps` (`linux-installed.ts`) says which apps there are and which
 running program is which ([decision 2539](decisions/2539-linux-apps-through-the-accessibility-service.md)). Linux gives no picture of a window, so there `OtherAppPane` shows what it holds in words (`AppWords`), as Claude read it.
+You can share the window for a live picture (`other-app:share`): `shareWindow` (`shared-window.ts`) has the portal ask you which one, reads in the
+portal's permission store which app's window that is, and takes the pictures with GStreamer. `ClaudesOtherApps` shows them only while it is
+the window Claude uses ([decision 2620](decisions/2620-a-shared-window-shows-when-it-is-surely-the-apps.md)). `PortalSession` (`portal.ts`) speaks with the portal, for this and the stop key.
 Claude has four tools for it ([decision 2485](decisions/2485-claude-uses-an-app-you-allowed.md)), which the session
 host offers when main starts it with `--other-apps`, so on Linux, and on a Mac where App Control is. They ask main with the same `app`
 message as the running app's, and `ClaudesOtherApps` answers: it checks that an app is what its card said, lets the guard
@@ -1405,6 +1408,9 @@ asks once the entry has stood open for 250 ms, so J and K don't read all they pa
 A question Claude ends a turn with, given with its report or as plain text, is not in the queue. The host finds it in its transcript
 (core's `chat-question.ts`) and posts `asked` whenever it changes, `Sessions` keeps it on the session's `SessionInfo`,
 and `Entries` takes it from there as a quiet entry, so no count or alert sees it ([decision 0064](decisions/0064-chat-questions-by-a-plain-rule.md)).
+One given with a report as `stuck` is an entry of the queue instead, kind `stuck`: it counts, and is news once, unless it was there
+when MoonVane started ([decision 2624](decisions/2624-a-question-that-holds-up-the-work-counts-and-alerts.md)). It has no card to answer, so a phone's row and its
+notification open the session.
 
 ### Alerts
 
@@ -1528,7 +1534,8 @@ In a plan session, `phase_done` sends `phase-done` with an `ask` id to main and 
 **Writing a handoff.** Main forks core's `read-only-host` in the session's folder. It resumes the session's Claude Code
 conversation as a fork (`forkSession`, `persistSession: false`), so the session and History are untouched, with
 Read, Grep and Glob only, no settings or memory, and a JSON schema for the outline. The child stops itself after 5 minutes, and
-`askHost` stops a wedged process 10 seconds past that limit. Main adds its
+`askHost` stops a wedged process 10 seconds past that limit. When Claude can't fill the outline's form, main asks once
+more before it says so. Main adds its
 own checks (branch, last commit, uncommitted paths, tokens, last test run, open pull request), and saves the handoff as
 Markdown in `<repo>/docs/handoffs/<session title>/<from>-to-<to>.md`, adding `/docs/handoffs/` once to the
 repository's `.git/info/exclude`. A handoff written mid-phase puts the phase's open boxes first in its next steps.
@@ -1537,12 +1544,14 @@ another path.
 
 **Starting from a handoff.** `handoff.start` starts a fresh session in the same folder, without `--resume`, so
 CLAUDE.md and the settings load again. Its first message asks Claude to read the handoff and the files under *read
-first*. The new session carries a `HandoffLink` that main keeps across restarts and launches. Ask phase N forks the
+first*. Main refuses it while the turn of the session before runs, and when an open session already has the plan's next
+phase. The new session carries a `HandoffLink` that main keeps across restarts and launches. Ask phase N forks the
 writing session again, read-only, for one plain-text answer, taking its folder from that session's transcript rather
 than from the page.
 
 **Holding a compact.** Main tells a host when it runs a plan's phase. `@moonvane/core`'s `PreCompact` hook then blocks the first
-automatic compact once and asks "Hand off or compact?" as a card. Either answer lets the next automatic compact run;
+automatic compact once and asks "Hand off or compact?" as a card. *Write handoff* also interrupts the turn, since Claude
+Code works on when a hook only blocks the compact. Either answer lets the next automatic compact run;
 a manual `/compact` is never held, and Claude Code compacts anyway when the conversation can't go on otherwise.
 
 ## History
@@ -1598,7 +1607,9 @@ agent or a command they cover the frontmatter that runs or allows something (`sk
 known to do neither ([decision 2501](decisions/2501-trust-covers-what-a-skill-can-run.md)). The fingerprint goes by the file's lines and the card by what the `yaml` package reads in them.
 Skills in the subfolders of where the session starts load once Claude works there. In a git repository `skillFoldersBelow`
 (`nested-skills.ts`) finds them with `git ls-files`, and those that run or allow something count too
-([decision 2538](decisions/2538-trust-covers-skills-in-subfolders.md)).
+([decision 2538](decisions/2538-trust-covers-skills-in-subfolders.md)). Outside one `skillFoldersWithoutGit` goes through the
+folders itself, nearest first and at most 10,000 of them, but not through the whole home folder, and the card says when it
+left some out ([decision 2599](decisions/2599-trust-looks-through-a-folder-outside-git.md)).
 
 A worktree MoonVane made has its repository's trust ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)).
 At each start main asks `worktreeRepository` whether the session's folder is one, and passes `--worktree-of` with the
@@ -2080,7 +2091,8 @@ the log or the window. A repository is known by GitHub's number for it, so one t
 
 One read asks who the sign-in is and which of the tracked repositories it still reaches, then searches for the open
 pull requests you wrote, that ask you or a team of yours, or that you reviewed (`pulls.ts`). GitHub answers for every
-repository you reach, so the ones you don't track are dropped before the details are read. GitHub says itself who is
+repository you reach, so the ones you don't track are dropped before the details are read. The search finds a new pull
+request only after some minutes, so main names those MoonVane opened in the last half hour. GitHub says itself who is
 waited for: a request goes away once you review, and a review names its commit. So the group each pull request is in
 comes from GitHub, with no file of MoonVane's own.
 

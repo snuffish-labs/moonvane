@@ -1,9 +1,9 @@
 // The phone's service worker (plan PH6): shows what MoonVane sends, and opens what it is about. It caches nothing.
 
 self.addEventListener("push", (event) => {
-  const { title, session, card } = event.data.json();
-  // One for each card: with the session's alone, a later card would take its place without a sound.
-  const about = { tag: `${session} ${card}`, data: { session, card }, icon: "/phone-icon.png" };
+  const { title, session, card, entry } = event.data.json();
+  // One for each thing that waits: with the session's alone, a later one would take its place without a sound.
+  const about = { tag: `${session} ${entry}`, data: { session, card }, icon: "/phone-icon.png" };
   event.waitUntil(self.registration.showNotification(title, about));
 });
 

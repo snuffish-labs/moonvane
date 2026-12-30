@@ -80,9 +80,9 @@ This still comes to you:
   **Always** and the next calls of the same kind in that repository go without a card. A force push, a push to `main` and a merge are kinds of
   their own ([decision 2301](../decisions/2301-always-covers-one-kind-of-call.md)). MoonVane can't see inside a script, so one that
   pushes runs as the session's mode says.
-- **Questions in a session's chat.** When nothing you said covers one, the coordinator passes it on. It stands in Needs
-  you under **Asked in the chat**, but isn't counted in Needs you's number and never notifies you, so look there now and
-  then. Press **Reply to #4215** (↵) under the coordinator's turn to answer in that session. The question stands over its
+- **Questions in a session's chat.** When nothing you said covers one, the coordinator passes it on. When the work
+  can't go on without your answer, it is counted in Needs you and notifies you, as a question card does. Any other stands
+  there under **Asked in the chat**, isn't counted and never notifies you, so look there now and then. Press **Reply to #4215** (↵) under the coordinator's turn to answer in that session. The question stands over its
   message box: press one of the answers there, or write your own.
 
 ![The coordinator passes on a question #4215 asked in its chat, with Reply to #4215 and Make it a rule under it](images/coordinator-passes-on.png#gh-dark-mode-only)

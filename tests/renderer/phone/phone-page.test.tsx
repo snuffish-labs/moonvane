@@ -188,6 +188,16 @@ const press = (name: string) => act(async () => void fireEvent.click(screen.getB
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const session = { ...SESSION, id: "1", name: "Refund table", ring: "waiting" as const };
 
+it("opens the session, not a card, for what is asked in its chat", async () => {
+  paired = true;
+  render(<PhonePage />);
+  await screen.findByText("Refund table");
+  act(() => streams.at(-1)?.say({ ...LIST, waiting: LIST.waiting.map((row) => ({ ...row, inChat: true as const })) }));
+  fireEvent.click(screen.getByRole("button", { name: /Refund table/ }));
+  await act(async () => undefined);
+  expect(streams.at(-1)?.path).toBe("/api/list?session=1");
+});
+
 it("shows a card's whole command and Claude's last words, and goes back to the list once it is allowed", async () => {
   await open("Refund table", { card: CARD, session });
   expect(streams.at(-1)?.path).toBe("/api/list?session=1&card=c1");

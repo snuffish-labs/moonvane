@@ -20,6 +20,10 @@ function isSingle(e: KeyboardEvent, key: string): boolean {
   return pressed(e, shift ? key.slice(1) : key) && e.shiftKey === shift && !e.metaKey && !e.ctrlKey && !e.altKey;
 }
 
+/** The list a field opens under itself, such as the message box's / menu. */
+const listOf = (field: EventTarget | null) =>
+  field instanceof Element ? document.getElementById(field.getAttribute("aria-controls") ?? "") : null;
+
 /** Hears a press that `is` says is its own, anywhere in the window but in a text field or under a sheet or menu. */
 function usePress(on: boolean, is: (e: KeyboardEvent) => boolean, onPress: () => void) {
   useEffect(() => {
@@ -53,18 +57,37 @@ export function useShortcut(on: boolean, id: ShortcutId, onPress: () => void, ma
 /**
  * ⌘↵ gives the open card's main answer from anywhere in the window while `on`. It never answers a card under a sheet or
  * menu, whose own ⌘↵ it may be, nor one that just took the place of another, so a held or doubled ⌘↵ answers only one.
+ * In a text field it is that field's, but for one that `writesIn` names, where it answers in place of what it does there.
  */
-export function useAnswerKey(on: boolean, mac: boolean, onAnswer: () => void) {
+export function useAnswerKey(
+  on: boolean,
+  mac: boolean,
+  onAnswer: () => void,
+  writesIn?: (field: EventTarget | null) => boolean,
+) {
   const [shownAt] = useState(Date.now);
   useEffect(() => {
     if (!on) return;
+    const isIts = (e: KeyboardEvent, list?: Element | null) =>
+      windowKey(e, mac) === "enter" && !e.defaultPrevented && !layerOpen(list);
+    const isRead = () => Date.now() - shownAt >= UNREAD_MS;
     const onKey = (e: KeyboardEvent) => {
-      if (windowKey(e, mac) !== "enter" || e.defaultPrevented || e.repeat || typing(e.target) || layerOpen()) return;
-      if (Date.now() - shownAt < UNREAD_MS) return;
+      if (!isIts(e) || e.repeat || typing(e.target) || !isRead()) return;
       e.preventDefault();
       onAnswer();
     };
+    // Before the field hears it. A press too soon does nothing there either, as it was meant for a card.
+    const onWriting = (e: KeyboardEvent) => {
+      if (e.isComposing || !typing(e.target) || !writesIn?.(e.target) || !isIts(e, listOf(e.target))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat && isRead()) onAnswer();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [on, mac, shownAt, onAnswer]);
+    window.addEventListener("keydown", onWriting, true);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onWriting, true);
+    };
+  }, [on, mac, shownAt, onAnswer, writesIn]);
 }

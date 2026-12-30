@@ -638,6 +638,11 @@ describe("older turns", () => {
       "MoonVane · notes: Notes. For Claude to know, not to answer.",
     ],
     [
+      "that someone switched its folder's branch",
+      [{ ...you("u", "Your folder is on main."), metadata: { [SAID_FLAG]: { who: "moonvane", label: "branch" } } }],
+      "MoonVane · branch: Your folder is on main. For Claude to know, not to answer.",
+    ],
+    [
       "a reply from a surface",
       [you("u", 'reply "receipt" {\n  note "Ship it"\n}'), claude("a", [said("Shipped")])],
       "Your note on receipt: Ship it. Shipped.",

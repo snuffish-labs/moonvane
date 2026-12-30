@@ -144,7 +144,7 @@ it("reads the repositories you track, then again every few minutes with a token 
   gitHub.follow();
   expect(told).toEqual([{ state: "on", read: null, error: null }]);
   await say({ type: "ready" });
-  expect(child().sent).toEqual([{ token: "made-up", tracked: web }]);
+  expect(child().sent).toEqual([{ token: "made-up", tracked: web, opened: [] }]);
   await say(read("501", "501"));
   expect(gitHub.state()).toMatchObject({ read: { account, pulls: { "501": 2 } }, error: null });
   await vi.advanceTimersByTimeAsync(SYNC_EVERY);
@@ -160,7 +160,7 @@ it("opens a draft in a repository you don't track, reads again, and does neither
   const docs = { id: 777, name: "docs", owner: { login: "harbor" } };
   fetched.mockImplementation(async (url, init) => {
     if (url.endsWith("/docs")) return Response.json(docs);
-    return Response.json(init?.method === "POST" ? { number: 518 } : []);
+    return Response.json(init?.method === "POST" ? { number: 518, node_id: "P518" } : []);
   });
   const ask = {
     organization: "harbor",
@@ -173,6 +173,8 @@ it("opens a draft in a repository you don't track, reads again, and does neither
   const opened = { pull: { organization: "harbor", repositoryId: "777", id: 518 }, already: false };
   expect(await gitHub.openDraft(ask)).toEqual(opened);
   await vi.advanceTimersByTimeAsync(0);
+  // GitHub's search doesn't have it for some minutes.
+  expect(child().sent.at(-1)).toMatchObject({ opened: ["P518"] });
   expect(child().sent).toHaveLength(2);
   settings.gitHub = false;
   gitHub.follow();

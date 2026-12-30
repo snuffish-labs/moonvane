@@ -10,7 +10,7 @@ import type {
   TrustCard,
 } from "@moonvane/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { approvalAsks, denyAsks, type Sending } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
@@ -134,6 +134,27 @@ function AlwaysAllows(props: { card: ApprovalCard; wide: string | undefined; onW
 }
 
 /**
+ * The chat's ⌘↵ on an approval, from anywhere in the window and from the message box under it. Drawn only while the key is
+ * on, so a card you just came to, or took back, has to stand its unread time again.
+ */
+function AllowKey(props: { button: RefObject<HTMLButtonElement | null>; mac: boolean; onAllow: () => void }) {
+  const { button, mac, onAllow } = props;
+  const allowIfSeen = () => {
+    // A pane over the chat hides the card, and nothing is allowed unseen.
+    if (button.current?.checkVisibility?.() ?? true) onAllow();
+  };
+  const inMessageBox = useCallback(
+    (field: EventTarget | null) => {
+      const box = field instanceof Element ? field.closest(".kd-composer") : null;
+      return box !== null && box.closest(".kd-column") === button.current?.closest(".kd-column");
+    },
+    [button],
+  );
+  useAnswerKey(true, mac, allowIfSeen, inMessageBox);
+  return null;
+}
+
+/**
  * A tool call waiting for the user's yes: Allow, Always (allows that kind of call in the repository) or Deny with a note. In the
  * chat it also offers the session's Review tab on This turn, to look at what Claude changed before answering.
  */
@@ -141,14 +162,17 @@ export function Approval(props: {
   card: ApprovalCard;
   onAnswer: (answer: ApprovalAnswer) => void;
   onReview?: (() => void) | undefined;
-  /** Needs you's ⌘↵, which allows from anywhere in the window. */
+  /** Needs you's keys, from anywhere in the window: ⌘↵ allows, and a long change opens whole. */
   keys?: boolean;
+  /** The shown chat's: ⌘↵ allows, also from its message box. */
+  allowKey?: boolean | undefined;
   band?: Band | undefined;
   /** The chat's: what you write in the message box denies it. */
   closes?: boolean | undefined;
   mac?: boolean;
 }) {
-  const { card, onAnswer, onReview, keys = false, band, mac = isMac() } = props;
+  const { card, onAnswer, onReview, keys = false, allowKey = false, band, mac = isMac() } = props;
+  const button = useRef<HTMLButtonElement>(null);
   const [denying, setDenying] = useState(false);
   const [note, setNote] = useState("");
   // Word for word it would ask again for the next one, so there the narrowest pattern is picked from the start.
@@ -159,6 +183,7 @@ export function Approval(props: {
   useAnswerKey(keys && !denying, mac, allow);
   return (
     <Card label={band && denying ? denyAsks(card) : approvalAsks(card)} ring="waiting" band={band}>
+      {allowKey && !denying && <AllowKey button={button} mac={mac} onAllow={allow} />}
       <Asked card={card} keys={keys} mac={mac} />
       {card.app && <OpensApp app={card.app} mac={mac} />}
       <AlwaysAllows card={card} wide={wide} onWide={setWide} />
@@ -205,7 +230,12 @@ export function Approval(props: {
                 Always
               </Button>
             )}
-            <Button variant="primary" {...(keys ? { kbd: modKey(mac, "↵") } : {})} onClick={allow}>
+            <Button
+              ref={button}
+              variant="primary"
+              {...(keys || allowKey ? { kbd: modKey(mac, "↵") } : {})}
+              onClick={allow}
+            >
               Allow
             </Button>
           </>
@@ -387,6 +417,8 @@ type CardViewProps = {
   onReview?: () => void;
   /** Needs you's keys from anywhere in the window: ⌘↵ answers, and a question or a proposal has keys of its own. */
   keys?: boolean;
+  /** The shown chat's: ⌘↵ allows an approval, also from the message box. */
+  allowKey?: boolean;
   /** The chat's: how it is answered in Needs you, which holds the answer so you can undo it; null while it isn't. */
   held?: Sending | null | undefined;
   /** The chat's: what you write in the message box closes it unanswered. */
@@ -417,6 +449,7 @@ function OpenCard(props: CardViewProps) {
       <Approval
         card={card}
         keys={props.keys ?? false}
+        allowKey={props.allowKey}
         onAnswer={(a) => answer(card.id, a)}
         onReview={props.onReview}
         band={band}

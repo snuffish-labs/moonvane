@@ -45,6 +45,7 @@ const CHIP: Record<Kind, Filter> = {
   comments: "devops",
   cloud: "cloud",
   asked: "questions",
+  stuck: "questions",
 };
 
 /** Whether the filter shows the entry, or an earlier ask of its kind. */
@@ -56,7 +57,7 @@ export const filtered = (queue: readonly Listed[], filter: Filter): readonly Lis
 
 /** The list's groups, in the order main lists what is in them, so J and K go down the rows as they stand. */
 const GROUPS: readonly [title: string, kinds: readonly Kind[]][] = [
-  ["Your sessions", ["question", "approval", "trust", "compact", "proposal", "surface", "plan"]],
+  ["Your sessions", ["question", "approval", "trust", "compact", "proposal", "surface", "stuck", "plan"]],
   ["Mentions", ["mention"]],
   ["Failed builds", ["build"]],
   ["In the cloud", ["cloud"]],

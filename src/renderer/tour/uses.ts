@@ -129,7 +129,11 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "note-on-text": [...press("{session.note}", { in: SESSION }), inside(".kd-noting, .kd-noting-over")],
   "folded-turns": [inside(".kd-fold:not([data-compact], [data-removed])"), ...click("Jump to latest")],
-  "waiting-band": [inside(".kd-band"), ...press("⌘↵", { in: ".kd-band", alone: true })],
+  "waiting-band": [
+    inside(".kd-band"),
+    ...press("⌘↵", { in: ".kd-band", alone: true }),
+    ...press("⌘↵", { in: ".kd-column[data-waiting] .kd-composer", alone: true }),
+  ],
   "always-allow": click("Always"),
   "allow-a-group": click("Add · Save", ".kd-settings-rows"),
   "model-effort-mode": [inside(".kd-session-menu-choices, .kd-session-menu-older")],
@@ -153,6 +157,7 @@ export const USES: Record<string, readonly Use[]> = {
     inside(".kd-app"),
   ],
   "other-app": click("Allow · Always", '[aria-label^="Let Claude use"]'),
+  "share-an-apps-picture": click("Share its picture"),
   aside: [...press("⌥↵", { at: COMPOSER }), ...click("Ask on the side"), inside(".kd-aside-card, .kd-aside-pane")],
   terminal: [...press("{session.shell} · {leader} {space.shell}", { in: SESSION }), inside(".kd-terminals")],
   "mcp-servers": [...press("{session.mcp}", { in: SESSION }), ...click("MCP"), inside(".kd-mcp")],
@@ -193,7 +198,10 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Undo", ".kd-band-held"),
   ],
   "next-card": [...press("{window.nextCard} · {leader} {space.nextCard}")],
-  "asked-in-the-chat": [...press("↵", { in: needs("asked") }), ...click("Answer", needs("asked"))],
+  "asked-in-the-chat": ["asked", "stuck"].flatMap((kind) => [
+    ...press("↵", { in: needs(kind) }),
+    ...click("Answer", needs(kind)),
+  ]),
   mentions: [
     ...press("{queue.notNow} · ↵", { in: needs("mention") }),
     ...click("Open the item · Open the pull request · Not now", needs("mention")),

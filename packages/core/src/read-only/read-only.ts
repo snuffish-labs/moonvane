@@ -110,7 +110,11 @@ function openedFiles() {
   return { files, note };
 }
 
+/** What `runReadOnly` says when Claude can't put its answer in `schema`; asking again often works. */
+export const wrongForm = (what: string) => `${what} didn't come back in the form MoonVane asked for`;
+
 function resultOf(msg: Extract<SDKMessage, { type: "result" }>, what: string): ReadOnlyResult {
+  if (msg.subtype === "error_max_structured_output_retries") throw new Error(wrongForm(what));
   if (msg.subtype !== "success") throw new Error(`${what} stopped: ${msg.subtype}`);
   const result = typeof msg.result === "string" ? msg.result : "";
   return msg.structured_output === undefined ? { result } : { result, structuredOutput: msg.structured_output };

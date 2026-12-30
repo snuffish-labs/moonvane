@@ -20,9 +20,10 @@ const port = (process as unknown as { parentPort?: ParentPort }).parentPort;
 if (!port) throw new Error("The GitHub sync runs only as MoonVane's utilityProcess");
 
 function requestOf(data: unknown): SyncRequest {
-  const { token, tracked } = isObject(data) ? data : {};
-  if (typeof token !== "string" || !isObject(tracked)) throw new Error("The GitHub sync got no sync request");
-  return { token, tracked: tracked as Record<string, string> };
+  const { token, tracked, opened } = isObject(data) ? data : {};
+  if (typeof token !== "string" || !isObject(tracked) || !Array.isArray(opened))
+    throw new Error("The GitHub sync got no sync request");
+  return { token, tracked: tracked as Record<string, string>, opened };
 }
 
 const knownDiscussions: KnownDiscussions = new Map();
@@ -35,10 +36,10 @@ const orWhy = <T>(reading: Promise<T>): Promise<T | { error: string }> =>
     return { error: err instanceof Error ? err.message : String(err) };
   });
 
-async function read({ token, tracked }: SyncRequest): Promise<SyncReply> {
+async function read({ token, tracked, opened }: SyncRequest): Promise<SyncReply> {
   try {
     const account = await whoAmI(token, fetch);
-    const pulls = await readPulls(tracked, account.login, token, fetch);
+    const pulls = await readPulls(tracked, account.login, token, fetch, opened);
     const yours = await orWhy(readIssues(pulls.tracked, token, fetch));
     const { login } = account;
     const discussions = await orWhy(readDiscussions(pulls.tracked, login, token, fetch, knownDiscussions));

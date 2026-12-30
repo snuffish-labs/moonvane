@@ -13,7 +13,7 @@ interface Act {
 }
 
 /** The app's window as it is now: a picture, or what it holds in words. */
-type Seen = Pick<OtherAppShown, "picture"> | Required<Pick<OtherAppShown, "read">>;
+type Seen = Pick<OtherAppShown, "picture"> | Required<Pick<OtherAppShown, "read" | "live">>;
 
 export class OtherApps {
   private readonly shown = new Map<string, OtherAppShown>();
@@ -54,6 +54,11 @@ export class OtherApps {
         if (this.showing.get(session) === doing) this.change(session, { act: null, at: null, on: null });
       }
     });
+  }
+
+  /** Shows a live picture of the app that shows, or that there is none any more. */
+  live(session: string, { id }: OtherApp, live: string | null): void {
+    if (this.of(session)?.app.id === id) this.change(session, { live });
   }
 
   /** Follows the session's turns: `work` is also said where one goes on from a stopped one without a pause. */

@@ -1,7 +1,9 @@
 import type { ExplainedBuild, InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
 import { hostOf, numberOf, onGitHub } from "./host.js";
+import { asksYou } from "./open-threads.js";
 
 type Told = Pick<InboxPull, "repositoryId" | "id" | "title" | "source" | "target">;
+type Yours = Told & Pick<InboxPull, "author">;
 
 const quote = (text: string) =>
   text
@@ -31,10 +33,10 @@ export function saidIn({ comments: [first, ...rest], ...thread }: PullThread): s
  * Claude may do; for Fix it (YP6), just the one-line change. It commits and stops there; pushing and replying stay with
  * you (decision 0023).
  */
-export function fixMessage(pull: Told, thread: PullThread, oneLine = false): string {
+export function fixMessage(pull: Yours, thread: PullThread, oneLine = false): string {
   const there = inHost(pull);
   return [
-    `Fix a reviewer's comment on my pull request ${numberOf(pull)} "${pull.title}" (${pull.source} → ${pull.target}).`,
+    `Fix ${asksYou(pull, thread) ? "a reviewer's comment" : "what my own comment says"} on my pull request ${numberOf(pull)} "${pull.title}" (${pull.source} → ${pull.target}).`,
     ...saidIn(thread),
     oneLine
       ? "It is a one-line change: make just that change, nothing around it, and commit it with a message that says " +

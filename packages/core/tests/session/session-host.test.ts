@@ -280,6 +280,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     done();
   } else if (m.type === "control_request") {
     if (m.request.subtype === "initialize") hooks = m.request.hooks;
+    if (m.request.subtype === "interrupt") appendFileSync("told", '"interrupt"\\n');
     const response = { commands: [], models: [], account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" } };
     say({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
   } else if (m.type === "user") {
@@ -422,6 +423,9 @@ describe("a plan session's automatic compact", () => {
       id: secondCard,
       outcome: { answer: { compact: false } },
     });
+    // Before the hook's answer, on which Claude Code would work on.
+    expect(readFileSync(join(s.project, "told"), "utf8").trim().split("\n").at(-2)).toBe('"interrupt"');
+    expect(s.posted.filter((m) => m.type === "interrupted")).toHaveLength(1);
     await s.stop();
   }, 20_000);
 

@@ -137,6 +137,9 @@ type GitHubLog = { info(text: string): void; warn(text: string): void; error(con
 const asksYou = (pull: Pick<InboxPull, "author">, { comments: [said] }: PullThread, later: PullThread[]) =>
   !said?.bot && !later.some((t) => t.status === "comment" && t.comments[0]?.authorId === pull.author.id);
 
+/** By then GitHub's search has long found a new pull request. */
+const SEARCH_LAGS = 30 * 60_000;
+
 export class GitHub {
   private readonly sync: GitHubSync;
   private on = false;
@@ -184,6 +187,8 @@ export class GitHub {
   private search: AbortController | null = null;
   /** What is known of the runs, which are asked for again and again. */
   private knownRuns: KnownRuns = noRunsKnown();
+  /** When MoonVane opened each pull request that the search may not find yet, by its id in GraphQL. */
+  private readonly opened = new Map<string, number>();
   /** Why a step of a run failed, as you asked Claude, by the run, its job and the step. */
   private readonly runCauses = new Map<string, Promise<BuildCause>>();
 
@@ -250,7 +255,9 @@ export class GitHub {
       deps.forkSync,
       async () => {
         this.waits.asked();
-        return { token: await deps.token(), tracked: deps.settings().tracked };
+        const token = await deps.token();
+        for (const [node, at] of this.opened) if (Date.now() - at > SEARCH_LAGS) this.opened.delete(node);
+        return { token, tracked: deps.settings().tracked, opened: [...this.opened.keys()] };
       },
       {
         read: (read) => {
@@ -908,10 +915,11 @@ export class GitHub {
   }
 
   // A write to GitHub: only your press on a button that says it opens a draft may lead here (decision 0088).
-  async openDraft(ask: DraftPull): Promise<OpenedPull> {
-    const opened = await this.whileOn((token) => openDraft(ask, token, this.deps.fetch));
+  async openDraft(ask: DraftPull): Promise<Omit<OpenedPull, "node">> {
+    const { node, ...opened } = await this.whileOn((token) => openDraft(ask, token, this.deps.fetch));
     const how = opened.already ? "found" : ask.ready ? "opened" : "opened draft";
     this.deps.log.info(`github: ${how} pull request ${opened.pull.id} from ${ask.source}`);
+    this.opened.set(node, Date.now());
     this.readNow();
     return opened;
   }

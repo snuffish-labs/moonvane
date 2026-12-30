@@ -118,6 +118,7 @@ const bridge: MoonVaneBridge = {
       }),
     stop: (session) => ipcRenderer.invoke("other-app:stop", session),
     close: (session) => ipcRenderer.invoke("other-app:close", session),
+    share: (session) => ipcRenderer.invoke("other-app:share", session),
   },
   terminal: {
     list: (session, fn) =>

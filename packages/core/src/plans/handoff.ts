@@ -2,7 +2,7 @@
 // outline as data, MoonVane adds what it checks itself, and the whole is kept as Markdown in the repository, where
 // the next session reads it.
 
-import type { ReadOnlyRequest } from "../read-only/read-only.js";
+import { type ReadOnlyRequest, wrongForm } from "../read-only/read-only.js";
 
 /** What Claude writes, to the outline on canvas page I, board 2. */
 export type HandoffOutline = {
@@ -54,6 +54,8 @@ export type AskRequest = { cwd: string; sessionId: string; question: string };
 /** A handoff or Ask phase N query that runs longer than this is stopped and shown as failed. */
 export const HANDOFF_TIMEOUT_MS = 5 * 60_000;
 
+/** What the read-only query is called in its errors. */
+const HANDOFF = "Claude's handoff";
 const list = (description: string) => ({ type: "array", description, items: { type: "string" } });
 
 const schemaFor = (inPlan: boolean) => ({
@@ -112,7 +114,7 @@ function checked(output: unknown, text: (s: string) => string): HandoffOutline {
   const o = isObject(output) ? output : {};
   const lists = ["decisions", "didntWork", "next", "readFirst", "questions"] as const;
   if (typeof o.goal !== "string" || typeof o.done !== "string" || lists.some((k) => !Array.isArray(o[k])))
-    throw new Error("Claude's handoff came back without its outline");
+    throw new Error(wrongForm(HANDOFF));
   const items = (k: (typeof lists)[number]) =>
     (o[k] as unknown[])
       .filter((s): s is string => typeof s === "string")
@@ -139,7 +141,7 @@ export function handoffReadRequest({ cwd, sessionId, inPlan = true }: HandoffReq
     forkSession: true,
     maxTurns: 20,
     timeoutMs: HANDOFF_TIMEOUT_MS,
-    what: "Claude's handoff",
+    what: HANDOFF,
   };
 }
 
