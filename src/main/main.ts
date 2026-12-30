@@ -195,7 +195,7 @@ import { KILL_MS, SessionPool } from "./sessions/session-pool.js";
 import { type ReviewPull, Sessions } from "./sessions/sessions.js";
 import { spendFile } from "./sessions/spend.js";
 import { WaitingMessages } from "./sessions/waiting-messages.js";
-import { branchIn, WorkLeft, workLeftIn } from "./sessions/work-left.js";
+import { folderReads, WorkLeft, workLeftIn } from "./sessions/work-left.js";
 import { allowedIn } from "./settings/allowed-in.js";
 import { Always } from "./settings/always.js";
 import { ClaudePlugins } from "./settings/claude-plugins.js";
@@ -1250,9 +1250,8 @@ async function workedIn(): Promise<string[]> {
 const workLeft = new WorkLeft({
   before: () => sessions?.stopGone(),
   sessions: () => sessions?.list() ?? [],
-  read: workLeftIn,
+  ...folderReads(),
   note: (cwd, left, at) => sessions?.noteWorkLeft(cwd, left, at),
-  readBranch: branchIn,
   noteBranch: (cwd, branch, shared) => sessions?.noteBranch(cwd, branch, shared),
   noteWorkBranch: (cwd, branch) => sessions?.noteWorkBranch(cwd, branch),
   switchedBy: (cwd, since, branch) => editors.switchedBy(cwd, since, branch),
