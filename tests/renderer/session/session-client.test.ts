@@ -587,6 +587,9 @@ describe("SessionClient chat queue", () => {
     socks[0]?.receive({ type: "auth", auth: "failed", error: "Not signed in" });
     expect(messages()).toEqual([]);
     expect(client.getSnapshot().queue.map((q) => q.text)).toEqual(["Fix the login", "And the logout"]);
+    // Main hears that none of them goes, so a quit doesn't wait for them.
+    const counts = socks[0]?.sent.map((m) => JSON.parse(m)).flatMap((m) => (m.type === "queued" ? [m.count] : []));
+    expect(counts).toEqual([1, 2, 0]);
 
     // Start again: another process, with a thread of its own.
     client.close();

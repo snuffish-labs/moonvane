@@ -4,8 +4,6 @@ import type { SprintFound, TokenRights } from "@moonvane/azure-devops/protocol";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { draftOfFix } from "../../src/renderer/devops/start/item-draft.js";
-import { messageWith } from "../../src/renderer/devops/start/message.js";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import {
   failedBuild,
@@ -73,12 +71,9 @@ const found51 = sprint51(now);
 const noSprint = { team, sprints: [], sprint: null };
 const toSprint = (p: Page) => p.getByRole("tab", { name: "Sprint" }).click();
 
-/** What the session of board follow-fix starts with. */
+/** The folder of the session that board follow-fix starts. */
 const cwd = "/Users/me/work/shop-api";
 const builds = failedBuild(now);
-const [build] = builds.state === "synced" ? builds.items : [];
-if (!build?.step || "error" in build.step) throw new Error("The failed build has no step that failed");
-const fix = await draftOfFix(build, build.step, { start: async () => ({ folder: cwd, discussions: true }) }, null);
 
 /** Opens an item from My work's list; the panel beside it may name the same item as a task. */
 const toItem = (title: string) => (p: Page) =>
@@ -314,12 +309,7 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
           {
             ...{ type: "hello", auth: "subscription", threadId: "fix" },
             context: { cwd, forkOf: null, sessionId: null },
-            messages: [
-              {
-                ...{ id: "u1", role: "user", metadata: { mvTurn: { startedAt: now - 8_000 } } },
-                parts: [{ type: "text", content: messageWith(fix.words, fix.parts, fix.host) }],
-              },
-            ],
+            messages: [],
           },
         ],
       },

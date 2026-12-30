@@ -88,9 +88,9 @@ type Changes = {
 
 /**
  * Opens the window with `data`, and main answering as `changes` says; `heard` is what the page said
- * to each session, and `say` sends the page what a session says.
+ * to each session, and `say` sends the page what a session says. A session says `greets` first.
  */
-async function open(data: Partial<BridgeData>, changes: Changes = {}) {
+async function open(data: Partial<BridgeData>, changes: Changes = {}, greets: object = hello) {
   const sessions = [...(data.sessions ?? [])];
   // Each window is a new page, which starts without a bridge.
   Reflect.deleteProperty(window, "moonvane");
@@ -113,7 +113,7 @@ async function open(data: Partial<BridgeData>, changes: Changes = {}) {
       settings = { ...settings, [setting]: msg[setting] };
       port1.postMessage(JSON.stringify({ type: "settings", settings }));
     };
-    port1.postMessage(JSON.stringify(hello));
+    port1.postMessage(JSON.stringify(greets));
     ports.set(id, port1);
     const told = { type: "moonvane:session-port", sessionId: id, port: port2 };
     window.dispatchEvent(new MessageEvent("message", { data: told, source: window, origin: location.origin }));
@@ -278,6 +278,27 @@ describe("starting a session", () => {
     // The next one starts blank.
     await press("n", { ctrlKey: true });
     expect(within(await newSession()).getByRole<HTMLTextAreaElement>("textbox").value).toBe("");
+  });
+
+  it("keeps the first message when Claude Code doesn't start, and sends it once it does", async () => {
+    const greets = { ...hello, auth: "starting" };
+    const w = await open({ sessions: two }, { start: vi.fn(async () => "c") }, greets);
+    await press("n", { ctrlKey: true });
+    writeIn(within(await newSession()).getByRole("textbox"), "Fix the login");
+    await click(/^Send/, await newSession());
+    await w.list([...two, info("c")]);
+    const waits = () => within(document.body).queryByRole("list", { name: "Queued messages" })?.textContent;
+    await waitFor(() => expect(waits()).toContain("Fix the login"));
+    expect(row("Session c").textContent).toContain("Working");
+    await w.say("c", { type: "auth", auth: "failed", error: "Not signed in" });
+    expect(row("Session c").textContent).not.toContain("Working");
+    expect(w.heard.filter(([, m]) => m.type === "send")).toEqual([]);
+
+    // Start again: another process, with a thread of its own.
+    Object.assign(greets, { auth: "subscription", threadId: "t2" });
+    await w.list([...two, info("c", { state: "starting" })]);
+    await w.list([...two, info("c")]);
+    await waitFor(() => expect(w.heard).toContainEqual(["c", { type: "send", text: "Fix the login" }]));
   });
 
   it("starts a session from a work item in the palette, with the item and what Claude reads of it", async () => {

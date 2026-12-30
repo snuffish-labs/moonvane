@@ -39,6 +39,8 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
       unreachable: false,
       busy: busy.has(id),
       stopped: false,
+      started: true,
+      auth: "subscription",
       cards: [],
       subagents: [
         { id: "done", status: "completed" },
@@ -57,8 +59,8 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
       open: () => calls.open++,
       close: () => calls.close++,
       showPast: (past: Record<string, unknown>) => sent.push({ id, type: "past", ...past }),
-      sendChat: (text: string, _images: unknown[] = [], behind = false) =>
-        sent.push({ id, type: "chat", text, ...(behind ? { behind } : {}) }),
+      sendChat: (text: string, images: unknown[] = [], behind = false) =>
+        sent.push({ id, type: "chat", text, ...(images.length > 0 && { images }), ...(behind && { behind }) }),
       send: (m: Record<string, unknown>) => {
         sent.push({ id, ...m });
         if (m.type === "send" || m.type === "bash") return;
@@ -78,7 +80,7 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
           checklist: lists.get(id) ?? [],
           cards: unsettled.get(id)?.asks ? [{ id: "c", kind: "trust" }] : state.cards,
         },
-        ...{ cut: null, unsent: [], taken: null },
+        ...{ cut: null, queue: [], unsent: [], taken: null },
       }),
     };
   },
@@ -220,7 +222,7 @@ describe("SessionViews", () => {
     views.sync([info("1", "running")]);
     await Promise.all([unlisted, starting]);
     expect(sent).toEqual([
-      { id: "1", type: "send", text: "Fix the login" },
+      { id: "1", type: "chat", text: "Fix the login" },
       { id: "1", type: "chat", text: "And the logout", behind: true },
     ]);
     await views.sendFirst("1", "Thanks");
@@ -261,7 +263,7 @@ describe("SessionViews", () => {
     views.sync([info("1", "running")]);
     await wrote;
     expect(restart).toHaveBeenCalledWith("1");
-    expect(sent).toEqual([{ id: "1", type: "send", text: "Go on" }]);
+    expect(sent).toEqual([{ id: "1", type: "chat", text: "Go on" }]);
     restart.mockRejectedValueOnce(new Error("Session 1 is still starting"));
     await expect(views.startAgain("1", { text: "Hello", images: [] })).rejects.toThrow("still starting");
     expect(sent).toHaveLength(1);
@@ -285,9 +287,9 @@ describe("SessionViews", () => {
     // With an image it goes to Claude, `!` or not.
     await views.sendFirst("3", "! this", [image]);
     expect(sent).toEqual([
-      { id: "1", type: "send", text: "Like this", images: [image] },
+      { id: "1", type: "chat", text: "Like this", images: [image] },
       { id: "2", type: "bash", command: "npm test" },
-      { id: "3", type: "send", text: "! this", images: [image] },
+      { id: "3", type: "chat", text: "! this", images: [image] },
     ]);
   });
 
@@ -299,7 +301,7 @@ describe("SessionViews", () => {
     await first;
     await views.sendWhenRunning("1", "And the logout");
     expect(sent).toEqual([
-      { id: "1", type: "send", text: "Fix the login" },
+      { id: "1", type: "chat", text: "Fix the login" },
       { id: "1", type: "chat", text: "And the logout" },
     ]);
   });
@@ -321,7 +323,7 @@ describe("SessionViews", () => {
     for (const id of ["2", "3"]) unsettled.set(id, { asks: true });
     for (const id of ["1", "2", "3"]) report.get(id)?.();
     expect(sent).toEqual([
-      { id: "1", type: "send", text: "Fix the login" },
+      { id: "1", type: "chat", text: "Fix the login" },
       // It waits in the chat for your answer, where a quit makes it a draft; a command isn't a message.
       { id: "2", type: "chat", text: "And the logout", behind: true },
     ]);

@@ -686,7 +686,7 @@ failed (`Wakes.opened`, [decision 0089](decisions/0089-a-cut-session-goes-on-onl
 **Quitting while sessions are busy.** `QuitAsk` (`src/main/app/quit-ask.ts`) decides on each `before-quit` whether
 `QuitSequence` may go on. While `Alerts.atWork` has sessions it asks in the window (`quit:changed`, `QuitView.tsx`), and a
 second quit while it asks goes ahead, so a window that doesn't answer can't keep the app open. When you let them finish, it
-quits once none is busy, and none still starts that a first message waits for, and that has held for a moment. Where
+quits once none is busy, and none still starts that a message of yours waits for, and that has held for a moment. Where
 closing the window quits, its `close` asks `mayQuit` first, since a closed window can't ask. `NeedsYou.takeBackAllowed` then takes back the held answers that
 would start work, and the others are sent as before.
 
@@ -694,9 +694,10 @@ would start work, and the others are sent as before.
 main keep them in `waiting-messages.json` (`WaitingMessages`), by the session's link. The next launch gives them to the
 message box as a draft, which is kept the same way until you send or delete it. A review has no box, so its questions
 wait among its lines again, `held` so that no turn's end sends them. The first message of a session that is still
-starting is kept too, and goes to it once it has read its folder's settings (`SessionClient.settled`). What you send in
-the session's own view waits longer, until Claude Code is ready (`started`), so it also outlives a start that fails or a
-trust card you haven't answered: the session host would only hold it, and lose it. The file is frozen as MoonVane quits: stopping a
+starting is kept too, and joins those in its chat once the session has read its folder's settings
+(`SessionClient.settled`). All of them wait there until Claude Code is ready (`started`), so they also outlive a start
+that fails or a trust card you haven't answered: the session host would only hold them, and lose them.
+Meanwhile the row, the Dock icon and a phone show the session at work (`Alerts.beginning`). The file is frozen as MoonVane quits: stopping a
 session ends its turn, and the window would then send what waited to a session that is about to go.
 
 **When a coordinator or its session stops.** A host that lives on says so with `failed`, before the `idle` that ends the

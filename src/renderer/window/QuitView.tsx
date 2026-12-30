@@ -11,7 +11,7 @@ import { phaseOf } from "../chat/ChatLog.js";
 import { toolResults } from "../chat/turn.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
-import type { SessionClientSnapshot } from "../session/session-client.js";
+import { isStarting, type SessionClientSnapshot } from "../session/session-client.js";
 import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
 import { counted, nameOf } from "./sessions.js";
 import "./quit-view.css";
@@ -23,6 +23,7 @@ export function cutWords({ allowed, asks }: Omit<QuitSession, "id">, snap: Sessi
   const does = () => {
     if (state.busy) return `${phaseOf(messages, toolResults(messages), 0)}.`;
     if (agents > 0) return agents === 1 ? "A subagent works on." : `${agents} subagents work on.`;
+    if (isStarting(state)) return "Starting.";
     return "Something it started still runs.";
   };
   const words = () => {
