@@ -2,7 +2,7 @@
 // a line for each, and the figures of the whole piece of work. No turn is spent on any of it.
 
 import { summaryOf } from "../../shared/cards.js";
-import { goesOnIn, isCommitted, isCounted, isToPush } from "../../shared/landing.js";
+import { goesOnIn, isCommitted, isCounted, isToPush, worksOf } from "../../shared/landing.js";
 import { atItsLimit, type Limits, type Wait, waitsFor } from "../../shared/limits.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { clockTime } from "../clock.js";
@@ -14,9 +14,11 @@ import { ASKED_YOU, counted } from "../window/sessions.js";
 /** The most of a session's task, or of what it asks in its chat, its line shows: a first prompt can be pages long. */
 const LINE_MAX = 80;
 
-/** The sessions the coordinator `id` started, in the order they started. */
-export const startedBy = (sessions: readonly SessionSnapshot[], id: string) =>
-  sessions.filter((s) => s.info.startedBy === id);
+/** The sessions the work of the coordinator `id` is in now, in the order that work started. */
+export function startedBy(sessions: readonly SessionSnapshot[], id: string): SessionSnapshot[] {
+  const infos = sessions.map((s) => s.info);
+  return worksOf(infos, id).flatMap((info) => sessions.find((s) => s.info === info) ?? []);
+}
 
 /** The session that goes on with the work of `session`, such as with the next phase of its plan; else itself. */
 export function nowIn(session: SessionSnapshot, sessions: readonly SessionSnapshot[]): SessionSnapshot {

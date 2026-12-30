@@ -28,7 +28,7 @@ import { waitsForReply } from "../../shared/cards.js";
 import { ownPart } from "../../shared/copied.js";
 import type { AtWork } from "../../shared/decided.js";
 import { foldersOf } from "../../shared/folders.js";
-import type { WayOut } from "../../shared/landing.js";
+import { type WayOut, worksOf } from "../../shared/landing.js";
 import {
   atItsLimit,
   type Limits,
@@ -664,7 +664,9 @@ export class Coordinators {
   follow(list: readonly SessionInfo[]): void {
     const known = list.flatMap((s): [string, number | null][] => {
       if (!s.coordinator || s.link === undefined) return [];
-      const open = list.filter((one) => one.startedBy === s.id && (!isOver(one) || one.unheard)).map((one) => one.id);
+      const open = worksOf(list, s.id)
+        .filter((one) => !isOver(one) || one.unheard)
+        .map((one) => one.id);
       const was = this.#open.get(s.id);
       const ended = was?.ids.filter((id) => !open.includes(id)).map((id) => this.#overAt(id, list)) ?? [];
       const over = Math.max(was?.over ?? 0, ...ended);

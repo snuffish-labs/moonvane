@@ -34,7 +34,7 @@ import type {
   PastSession,
   WindowControlAction,
 } from "../../shared/ipc.js";
-import type { Shown } from "../../shared/landing.js";
+import { type Shown, worksOf } from "../../shared/landing.js";
 import { QUIT_ANSWERS } from "../../shared/quitting.js";
 import type { Schedule, ScheduleAsk } from "../../shared/schedule.js";
 import type { OpenAt } from "../../shared/settings.js";
@@ -940,9 +940,9 @@ export function serveSessions<
     const coordinator = coordinators.of(folder);
     if (!coordinator) return { ...read, cloud };
     const its = itsFolders(coordinator).find((one) => repositoryIn(one) === repositoryIn(folder));
-    const running = sessions
-      .list()
-      .filter((s) => s.startedBy === coordinator.id && (s.state === "starting" || s.state === "running")).length;
+    const running = worksOf(sessions.list(), coordinator.id).filter(
+      (s) => s.state === "starting" || s.state === "running",
+    ).length;
     return { ...read, cloud, coordinator: { folder: its ?? coordinator.cwd, running, ...coordinator.coordinator } };
   });
   handle(CLOUD_OPEN, async (arg) => {

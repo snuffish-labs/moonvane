@@ -743,7 +743,13 @@ export class Sessions {
     coordinator: StartsWith | null = null,
     folders: string[] = [],
   ): Promise<string> {
-    return this.begin({ ...FRESH, cwd, mode, resume, title, model, handoff, item, coordinator, folders }, null);
+    const start = { ...FRESH, cwd, mode, resume, title, model, handoff, item, coordinator, folders };
+    // One that goes on in the worktree of a coordinator's session is that coordinator's too, and asks before it sends.
+    const before =
+      handoff && this.list().find((s) => s.cwd === cwd && s.startedBy !== undefined && s.state !== "queued");
+    if (!before?.startedBy) return this.begin(start, null);
+    const { startedBy, startedIn = null } = before;
+    return this.begin({ ...start, startedIn, begunAt: Date.now() }, null, startedBy);
   }
 
   /**

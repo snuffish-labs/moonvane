@@ -279,7 +279,10 @@ belongs to (`costs` in `src/shared/limits.ts`), which adds it up by the coordina
 and `Wakes` holds what it has to say. At midnight, or when you raise the number, both go on. `waitsFor` has what a
 queued session waits for, in the one order that main and the window say it in.
 
-`Sessions` keeps which coordinator started a session (`startedBy`) until that coordinator is archived.
+`Sessions` keeps which coordinator started a session (`startedBy`) until that coordinator is archived. A session started
+from a handoff in the worktree of one, such as the next phase of its plan, gets the same `startedBy` and `startedIn`.
+`src/shared/landing.ts` has them as one piece of work: `worksOf` gives the last of each, which takes the place and is in the
+overview, and `firstsOf` the first, which has the place in Landing's order.
 `open-sessions.json` names it by its place in the list, since ids start again at 1 each launch. `list_sessions` and
 `read_session` say `startedByYou` from it, and each start passes `--started-by-coordinator`, with which the host adds a
 paragraph to the system prompt: a coordinator may write to the session, and isn't the person it works for.

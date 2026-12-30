@@ -10,6 +10,7 @@ import { NoDrafts } from "@moonvane/github";
 import type { PullKey } from "@moonvane/pulls";
 import { foldersOf, startedInOf } from "../../shared/folders.js";
 import {
+  firstsOf,
   goesOnIn,
   isCommitted,
   type Landing,
@@ -199,10 +200,10 @@ export class Landings {
     return [...this.#known.values()].flatMap((known) => (known.id === id && known.landing) || []);
   }
 
-  /** The sessions coordinator `id` started for `folder`. */
+  /** The sessions coordinator `id` started for `folder`, one for each worktree. */
   #itsIn({ id, folder }: Known, list = this.#list()): SessionInfo[] {
     const home = list.find((s) => s.id === id);
-    return list.filter((s) => home && s.startedBy === id && startedInOf(s, home) === folder);
+    return firstsOf(list, id).filter((s) => home && startedInOf(s, home) === folder);
   }
 
   /**

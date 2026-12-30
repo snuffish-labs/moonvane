@@ -91,7 +91,7 @@ import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
 import { waitsOnGitHub } from "../shared/github-waits.js";
 import type { KeyMap, VimKeys } from "../shared/key-map.js";
-import type { OpenPull, WayOut } from "../shared/landing.js";
+import { type OpenPull, type WayOut, worksOf } from "../shared/landing.js";
 import type { Limits } from "../shared/limits.js";
 import type { NewerBuild } from "../shared/newer-build.js";
 import type { Place } from "../shared/place.js";
@@ -1352,10 +1352,11 @@ function StageStrip({
 } & ComponentProps<typeof PlanStrip>) {
   if (shown?.info.coordinator) {
     const { id } = shown.info;
-    const its = sessions.filter(({ info }) => info.startedBy === id && info.state !== "queued");
+    const infos = sessions.map((s) => s.info);
+    const its = worksOf(infos, id).filter((info) => info.state !== "queued");
     const folders = foldersOf(shown.info).map((folder) => ({
       folder,
-      worktrees: its.filter(({ info }) => startedInOf(info, shown.info) === folder).length,
+      worktrees: its.filter((info) => startedInOf(info, shown.info) === folder).length,
     }));
     return (
       <Suspense fallback={<div className="kd-plan-strip" />}>

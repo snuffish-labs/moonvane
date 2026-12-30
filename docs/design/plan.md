@@ -2615,6 +2615,24 @@ search that filters both. The tracking issue is [#2476](https://github.com/snuff
 
 - ✓ **SF4.** The guide, its pictures and the Tour, and how fast it is now ([#2475](https://github.com/snuffish-labs/moonvane/issues/2475)).
 
+## CP · A coordinator runs a plan of phases
+
+A coordinator can propose a piece of work as a plan of phases, and every phase's session stays under it. Phases are for
+the work that suits them: an ordinary session stays the usual way. *A · One row per plan* was picked from three directions
+on 2026-12-30. The tracking issue is [#2576](https://github.com/snuffish-labs/moonvane/issues/2576).
+
+- ✓ **CP1.** The session that goes on from a coordinator's session stays the coordinator's
+  ([#2577](https://github.com/snuffish-labs/moonvane/issues/2577)).
+
+- **CP2.** A coordinator's plan shows as one row, with its phases in the overview
+  ([#2578](https://github.com/snuffish-labs/moonvane/issues/2578)).
+
+- **CP3.** A coordinator proposes a plan of phases when the work suits one
+  ([#2579](https://github.com/snuffish-labs/moonvane/issues/2579)).
+
+- **CP4.** A coordinator follows its plan to the end, and the guide says how
+  ([#2580](https://github.com/snuffish-labs/moonvane/issues/2580)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

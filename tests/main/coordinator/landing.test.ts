@@ -484,17 +484,19 @@ describe("the order a coordinator's sessions land in", () => {
     expect(out("filter")).toBeUndefined();
   });
 
-  it("tells the one that goes on in its worktree too, until the first one is archived", async () => {
+  it("tells the one that goes on in its worktree too, and has it in the order once the first one is archived", async () => {
     const s = await setup("filter");
     change(s.at("filter"), { "src/a.ts": "a\n" });
     const handoff = { file: "/h.md", phase: 1, tokens: 1, from: "claude-1", at: Date.now() };
     const next = await s.sessions().start(s.at("filter"), null, null, "Phase 2", null, handoff);
     await s.order();
     const list = () => s.sessions().list();
-    expect(list().find((one) => one.id === next)?.wayOut).toMatchObject({ next: "push" });
+    const row = () => list().find((one) => one.id === next);
+    // One worktree goes out once, whichever of the two is asked.
+    expect(row()?.wayOut).toEqual({ next: "push", others: 0, opens: false });
     await s.sessions().archive(s.ids.filter ?? "");
-    await s.landings().look();
-    expect(list().find((one) => one.id === next)).not.toHaveProperty("wayOut");
+    await s.order();
+    expect(row()?.wayOut).toMatchObject({ next: "push", others: 0 });
   });
 
   it("isn't told again by a push that runs on once its coordinator is archived", async () => {

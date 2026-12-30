@@ -1,5 +1,5 @@
 import { startedInOf } from "../../shared/folders.js";
-import { goesOnIn, isCounted, isToPush, type WayOut } from "../../shared/landing.js";
+import { isCounted, isToPush, type WayOut, worksOf } from "../../shared/landing.js";
 import { heldByWindow, type Limits, spentUpBy, waitsFor } from "../../shared/limits.js";
 import { clockTime } from "../clock.js";
 import type { SessionSnapshot } from "../session/session-views.js";
@@ -179,9 +179,9 @@ export function coordinatorRows(
     const [wait] = limits ? waitsFor(infos, by, id, limits) : [];
     if (wait?.for === "day") return ` · ${spentWords(wait.spent)}`;
     if (wait?.for === "window") return ` · window at ${wait.window.used}%`;
-    const placed = infos.map((s) => (s.startedBy === by ? goesOnIn(s, infos) : null)).filter((s) => s && takesPlace(s));
+    const placed = worksOf(infos, by).filter(takesPlace);
     // One that rests has its place until it is done, and "running" would hide that.
-    const resting = placed.some((s) => rows.find((r) => r.id === s?.id)?.ring === "idle");
+    const resting = placed.some((s) => rows.find((r) => r.id === s.id)?.ring === "idle");
     return placed.length > 0 ? ` · ${placed.length} ${resting ? "not done" : "running"}` : "";
   };
   return rows.map((row) => {

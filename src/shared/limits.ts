@@ -1,7 +1,7 @@
 // The limits MoonVane holds a coordinator's sessions to (decision 0087), as main gives them to the window, and which of
 // its sessions take a place or wait for one.
 
-import { goesOnIn } from "./landing.js";
+import { worksOf } from "./landing.js";
 
 /** How far Raise for today lifts the share of the 5-hour window, in percent. */
 export const RAISED_SHARE = 90;
@@ -52,10 +52,7 @@ type Placed = {
  * whose work is finished and only has to be committed, unless a session you handed it to goes on in its worktree.
  */
 export const openOf = <T extends Placed>(list: readonly T[], id: string): T[] =>
-  list.filter((s) => {
-    const { done, finished } = goesOnIn(s, list);
-    return s.startedBy === id && !done && !finished && s.state !== "queued";
-  });
+  worksOf(list, id).filter((s) => !s.done && !s.finished && s.state !== "queued");
 
 /** Those that wait for one, oldest first. One that couldn't start waits for the user instead. */
 export const queueOf = <T extends Placed>(list: readonly T[], id: string): T[] =>

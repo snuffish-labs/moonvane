@@ -497,11 +497,12 @@ it("keeps a place taken while a session it was handed to goes on in its worktree
   const { id, cwd } = c.named("a");
   const handoff = { file: "2-to-3.md", phase: 2, tokens: 1, from: "a", at: Date.now() };
   const next = await c.sessions.start(cwd, null, null, "a, phase 2", null, handoff);
-  c.sessions.markDone(id, true);
   await c.worktrees.make([], () => undefined);
-  expect(c.its()).toEqual(["a done", "b queued"]);
+  expect(c.its()).toEqual(["a running", "b queued", "a, phase 2 running"]);
+  // The two are one piece of work: the first needn't be done for its place to be free.
   c.sessions.markDone(next, true);
-  await c.settles(["a done", "b running"]);
+  await c.settles(["a running", "b running", "a, phase 2 done"]);
+  expect(c.sessions.list().find((s) => s.id === id)?.done).toBeUndefined();
 });
 
 it("brings the other sessions back when a coordinator that you stopped leaves its queue behind", async () => {

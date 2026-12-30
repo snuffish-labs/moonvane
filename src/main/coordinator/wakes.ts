@@ -30,7 +30,7 @@ import {
   STOPPED,
 } from "../../shared/facts.js";
 import { FOUND_CONFLICT } from "../../shared/forecast.js";
-import { goesOnIn, isCommitted } from "../../shared/landing.js";
+import { firstsOf, goesOnIn, isCommitted, worksOf } from "../../shared/landing.js";
 import { atItsLimit, type Limits, pausedBy, spentUpBy } from "../../shared/limits.js";
 import { shortName } from "../../shared/session-name.js";
 import { awaited } from "../../shared/still-runs.js";
@@ -440,7 +440,7 @@ export class Wakes {
 
   /** What the sessions of coordinator `id` would conflict with now, each pair once: the text, by what conflicts where. */
   #clashesOf(id: string, list: readonly SessionInfo[]): Map<string, { session: string; text: string }> {
-    const its = list.filter((s) => s.startedBy === id);
+    const its = firstsOf(list, id);
     return new Map(
       its.flatMap((s) =>
         (s.wouldConflict ?? []).flatMap((clash) => {
@@ -490,8 +490,7 @@ export class Wakes {
 
   /** The sessions its own go on in. */
   #its(id: string): SessionInfo[] {
-    const list = this.#sessions()?.list() ?? [];
-    return list.filter((s) => s.startedBy === id).map((s) => goesOnIn(s, list));
+    return worksOf(this.#sessions()?.list() ?? [], id);
   }
 
   #tellAllDone(id: string): void {
