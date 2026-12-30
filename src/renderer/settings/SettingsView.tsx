@@ -2,7 +2,8 @@
 // rows on one page in the rest of the window. Saved as you change; there is no Apply.
 
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type ReactNode, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
+import type { Holder } from "../../shared/shortcut-list.js";
 import { ageOf } from "../clock.js";
 import "./settings.css";
 import type { Kind } from "@moonvane/core/protocol";
@@ -28,9 +29,10 @@ import { AccentSwatches } from "./AccentSwatches.js";
 import { HowItIsSent, LocalCheckouts, type OptOut } from "./Accounts.js";
 import { CodePreview } from "./CodePreview.js";
 import { type KeyChanges, useKeyBox } from "./KeyBox.js";
-import { AllKeys, KEYS_START, KeyboardKeys, KeyGroups } from "./KeyboardKeys.js";
+import { AllKeys, KeyGroups, KeysIntro } from "./KeyboardKeys.js";
 import { PhoneSettings } from "./Phone.js";
 import { type SettingsAt, topOf } from "./place.js";
+import { SectionGroups } from "./SectionGroups.js";
 import { ON_OFF, SECTIONS, type Section, type Setting, sectionsOn, type VimKey } from "./sections.js";
 import { TextSizeControl } from "./TextSizeControl.js";
 import { useScrollPlace } from "./use-scroll-place.js";
@@ -348,7 +350,7 @@ export function SettingsView({
   const { section: shown, query } = at;
   const chips = useKeys(mac);
   const [error, setError] = useState<string | null>(null);
-  const [keysAt, setKeysAt] = useState(KEYS_START);
+  const [keyRow, setKeyRow] = useState<Holder | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const page = useRef<HTMLDivElement>(null);
 
@@ -427,51 +429,66 @@ export function SettingsView({
     mac,
     bridge: keyBridge,
     shownError: reportError,
-    onShow: ({ tab, name }) => {
+    onShow: (row) => {
       // Its focus brings the row into sight, wherever in the section it is.
       onAt(() => ({ section: "keyboard", down: null, query: "" }));
-      setKeysAt({ tab, find: "", row: name });
+      setKeyRow({ ...row });
     },
   };
   const resetKeys = () => reportError(onAction("resetKeyMap"));
   const openKeys = () => reportError(onAction("openKeyMap"));
+  const rowsOf = (g: Section["groups"][number]) => (
+    <div key={g.title} className="kd-settings-rows">
+      {g.rows.map((r) =>
+        "options" in r ? (
+          <SettingRow
+            key={r.key}
+            row={effortRow(r, effort)}
+            current={rowValue(settings, r.key, effort)}
+            mac={mac}
+            onPick={change}
+          />
+        ) : (
+          <VimKeyRow key={r.key} row={r} changes={changes} />
+        ),
+      )}
+      {g.forget && settings.tourMarks && <ForgetTour onForget={() => shownError(onForgetTour())} />}
+    </div>
+  );
   const groupsOf = (s: Section) =>
     s.groups.map((g) => (
       <div key={g.title} className="kd-settings-group">
         <h2 className="kd-settings-caps">{g.title}</h2>
-        <div className="kd-settings-rows">
-          {g.rows.map((r) =>
-            "options" in r ? (
-              <SettingRow
-                key={r.key}
-                row={effortRow(r, effort)}
-                current={rowValue(settings, r.key, effort)}
-                mac={mac}
-                onPick={change}
-              />
-            ) : (
-              <VimKeyRow key={r.key} row={r} changes={changes} />
-            ),
-          )}
-          {g.forget && settings.tourMarks && <ForgetTour onForget={() => shownError(onForgetTour())} />}
-        </div>
+        {rowsOf(g)}
       </div>
     ));
 
-  const foundKeys = () => (
+  const keyGoal = { row: keyRow, onLeft: () => setKeyRow(null) };
+  const allKeys = (s: Section) => (
     <>
+      <KeysIntro keys={settings.keyMap} onReset={resetKeys} onOpen={openKeys} />
+      <KeyGroups groups={keys} changes={changes} goal={keyGoal} everywhere={s.groups.map(rowsOf)} />
+    </>
+  );
+  const foundKeys = (s: Section) => (
+    <>
+      {groupsOf(s)}
       {fuzzyMatches(q, KEY_MAP_WORDS) && (
         <div className="kd-key-bar">
           <AllKeys onReset={resetKeys} onOpen={openKeys} />
         </div>
       )}
-      <KeyGroups groups={findShortcuts(keys, q)} changes={changes} />
+      <KeyGroups groups={findShortcuts(keys, q)} changes={changes} goal={keyGoal} />
     </>
   );
 
   return (
     <div className="kd-settings">
-      <nav className="kd-settings-nav" aria-label="Settings sections" data-nav-list=".kd-settings-section">
+      <nav
+        className="kd-settings-nav"
+        aria-label="Settings sections"
+        data-nav-list=".kd-settings-section, .kd-settings-to-group"
+      >
         <Button variant="secondary" kbd="Esc" onClick={onBack}>
           Back to your sessions
         </Button>
@@ -498,19 +515,21 @@ export function SettingsView({
           <Kbd keys={chips("window.find")} />
         </div>
         {all.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            className="kd-settings-section"
-            aria-current={!q && s.id === shown ? "page" : undefined}
-            data-view-focus={(!q && s.id === shown) || undefined}
-            onClick={() => onAt(() => topOf(s.id))}
-          >
-            <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true" className="kd-settings-icon">
-              {ICONS[s.id]}
-            </svg>
-            {s.title}
-          </button>
+          <Fragment key={s.id}>
+            <button
+              type="button"
+              className="kd-settings-section"
+              aria-current={!q && s.id === shown ? "page" : undefined}
+              data-view-focus={(!q && s.id === shown) || undefined}
+              onClick={() => onAt(() => topOf(s.id))}
+            >
+              <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true" className="kd-settings-icon">
+                {ICONS[s.id]}
+              </svg>
+              {s.title}
+            </button>
+            {!q && s.id === shown && <SectionGroups section={s.id} title={s.title} />}
+          </Fragment>
         ))}
         <button
           type="button"
@@ -545,13 +564,17 @@ export function SettingsView({
             >
               <header className="kd-settings-head">
                 <h1 id={`kd-settings-${s.id}`}>{s.title}</h1>
-                {!s.advanced && !s.projects && <span className="kd-settings-saved">{savedWhere(s, settings)}</span>}
+                {!s.advanced && !s.projects && (
+                  <span className="kd-settings-saved" title={savedWhere(s, settings)}>
+                    {savedWhere(s, settings)}
+                  </span>
+                )}
               </header>
               {s.accounts && <WhenNear hidden={!matchesAccounts}>{accounts}</WhenNear>}
               {s.servers && <WhenNear hidden={!matchesServers}>{servers}</WhenNear>}
               {/* A search is for a row, so it leaves the preview out. */}
               {s.code && !q && <CodePreview look={codeLookOf(settings)} />}
-              {(!s.keys || q) && groupsOf(s)}
+              {!s.keys && groupsOf(s)}
               {s.phone && (
                 <WhenNear hidden={!matchesPhone}>
                   <PhoneSettings bridge={phone} shownError={reportError} />
@@ -577,18 +600,7 @@ export function SettingsView({
                   )}
                 </>
               )}
-              {s.keys && !q && (
-                <KeyboardKeys
-                  groups={keys}
-                  changes={changes}
-                  at={keysAt}
-                  onAt={setKeysAt}
-                  onReset={resetKeys}
-                  onOpen={openKeys}
-                  everywhere={groupsOf(s)}
-                />
-              )}
-              {s.keys && q && foundKeys()}
+              {s.keys && (q ? foundKeys(s) : allKeys(s))}
               {s.advanced && <Actions actions={actionsFor(q)} run={(a) => shownError(onAction(a))} />}
               {s.accounts && (
                 <WhenNear hidden={!matchesAccounts}>
@@ -741,7 +753,9 @@ function RowControl({
     return (
       <span className="kd-settings-spinner">
         {/* The pick, running beside its menu. */}
-        <Spark size={16} spinner={spinnerOf(value)} />
+        <span className="kd-settings-spins">
+          <Spark size={16} spinner={spinnerOf(value)} />
+        </span>
         <span className="kd-select">
           <select
             className="kd-settings-pick"

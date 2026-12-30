@@ -2279,9 +2279,9 @@ describe("a review session", () => {
     await pickMore(page, "Settings");
     await page.getByRole("heading", { level: 1, name: "General" }).waitFor();
     expect(await region.isVisible()).toBe(false);
-    // Keys are Settings' now: j walks its sections, and moves nothing in the review behind.
+    // Keys are Settings' now: j walks its list, and moves nothing in the review behind.
     await page.keyboard.press("j");
-    expect(await page.evaluate("document.activeElement.textContent")).toBe("Appearance");
+    expect(await page.evaluate("document.activeElement.textContent")).toBe("Start");
     await page.keyboard.press("Escape");
     await region.waitFor();
     expect(await region.getByRole("textbox", { name: "Reply in thread 7" }).innerText()).toBe("Azure asks for it");

@@ -1,15 +1,12 @@
-// Settings › Keyboard's list of every key, by the tabs of the `?` sheet, each in a box that changes it (boards KB-keys,
-// KB-find and KB-everywhere).
+// Settings › Keyboard's list of every key, a group for each tab of the `?` sheet, each key in a box that changes it (boards
+// SF-keyboard and KB-keys).
 
-import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, useEffect, useRef } from "react";
 import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
-import { systemText } from "../../shared/key-map.js";
-import type { Fixed, Tab } from "../../shared/shortcut-list.js";
+import { type KeyMap, systemText } from "../../shared/key-map.js";
+import type { Fixed, Holder } from "../../shared/shortcut-list.js";
 import { Button } from "../../ui/components/Button.js";
-import { Kbd } from "../../ui/components/Kbd.js";
-import { findShortcuts, type Shortcut, type ShortcutGroup } from "../shortcuts/shortcut-groups.js";
-import { stepTabs } from "../tabs.js";
+import type { Shortcut, ShortcutGroup } from "../shortcuts/shortcut-groups.js";
 import { type KeyChanges, leaves, useKeyBox } from "./KeyBox.js";
 
 const WHY: Record<Fixed, string> = {
@@ -20,103 +17,18 @@ const WHY: Record<Fixed, string> = {
   typed: "Typed in the text",
 };
 
-/** Where you are in the list: a tab, what you look for in all of them, and the row to go to, by its name. */
-export type KeysAt = { tab: Tab; find: string; row?: string };
-export const KEYS_START: KeysAt = { tab: "Everywhere", find: "" };
+/** The row to go to, and what to do once you leave it. */
+export type KeyGoal = { row: Holder | null; onLeft: () => void };
 
-export function KeyboardKeys({
-  groups,
-  changes,
-  at,
-  onAt,
-  onReset,
-  onOpen,
-  everywhere,
-}: {
-  groups: ShortcutGroup[];
-  changes: KeyChanges;
-  at: KeysAt;
-  onAt: (at: KeysAt) => void;
-  onReset: () => void;
-  onOpen: () => void;
-  /** What else is about the keys that work everywhere, over that tab's list. */
-  everywhere: ReactNode;
-}) {
-  const { tab, find } = at;
-  const isFinding = find.trim() !== "";
-  const changed = (Object.keys(DEFAULT_KEYS) as ShortcutId[]).filter(
-    (id) => changes.keys[id] !== DEFAULT_KEYS[id],
-  ).length;
-  const tabs = groups.map((g) => g.title);
-  const pick = (next: Tab) => onAt({ tab: next, find: "" });
-  const shown = groups.find((g) => g.title === tab);
+/** What is over the list: how to change a key, how many you did, and what acts on them all. */
+export function KeysIntro({ keys, onReset, onOpen }: { keys: KeyMap; onReset: () => void; onOpen: () => void }) {
+  const changed = (Object.keys(DEFAULT_KEYS) as ShortcutId[]).filter((id) => keys[id] !== DEFAULT_KEYS[id]).length;
   return (
-    <>
-      <div className="kd-key-bar">
-        <input
-          type="search"
-          className="kd-key-find"
-          aria-label="Find a shortcut"
-          placeholder="Find a shortcut in every tab"
-          value={find}
-          onChange={(e) => onAt({ tab, find: e.target.value })}
-          onKeyDown={(e) => {
-            if (stepTabs(e, tabs, tab, pick) || e.key !== "Escape") return;
-            e.preventDefault();
-            e.stopPropagation();
-            if (find) pick(tab);
-            else e.currentTarget.blur();
-          }}
-        />
-        {changed > 0 && <span className="kd-key-why">{changed} changed</span>}
-        <AllKeys onReset={onReset} onOpen={onOpen} />
-      </div>
-      <div className="kd-key-bar">
-        <RadioGroup
-          className="kd-segmented"
-          aria-label="Where the keys work"
-          // What a search finds comes from every tab, so none is picked.
-          value={isFinding ? "" : tab}
-          onValueChange={(v) => pick(tabs.find((t) => t === v) ?? tab)}
-        >
-          {tabs.map((t) => (
-            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-            <label key={t} className="kd-segment">
-              <Radio value={t} className="kd-sr-only" />
-              {t}
-            </label>
-          ))}
-        </RadioGroup>
-        <Kbd keys="⇥" />
-      </div>
-      {isFinding ? (
-        <KeyGroups
-          groups={findShortcuts(groups, find)}
-          changes={changes}
-          none={`No shortcut matches “${find.trim()}”.`}
-        />
-      ) : (
-        <>
-          {tab === "Everywhere" && everywhere}
-          <p className="kd-settings-note">Press a key's box to change it. A key without a box is fixed.</p>
-          {shown && (
-            <Rows title={tab} rows={shown.rows.slice(0, shown.sub?.from)} changes={changes} at={at} onAt={onAt} />
-          )}
-          {shown?.sub && (
-            <div className="kd-settings-group">
-              <h2 className="kd-settings-caps">{shown.sub.title}</h2>
-              <Rows
-                title={shown.sub.title}
-                rows={shown.rows.slice(shown.sub.from)}
-                changes={changes}
-                at={at}
-                onAt={onAt}
-              />
-            </div>
-          )}
-        </>
-      )}
-    </>
+    <div className="kd-key-bar">
+      <p className="kd-settings-note">Press a key's box to change it. A key without a box is fixed.</p>
+      {changed > 0 && <span className="kd-key-why">{changed} changed</span>}
+      <AllKeys onReset={onReset} onOpen={onOpen} />
+    </div>
   );
 }
 
@@ -134,35 +46,49 @@ export function AllKeys({ onReset, onOpen }: { onReset: () => void; onOpen: () =
   );
 }
 
-/** What a search found, each tab's under its name. */
-export function KeyGroups({ groups, changes, none }: { groups: ShortcutGroup[]; changes: KeyChanges; none?: string }) {
-  if (groups.length === 0) return none && <p className="kd-settings-note">{none}</p>;
+/** Every key by where it works, or what a search found of them. `everywhere` stands over the keys that work everywhere. */
+export function KeyGroups({
+  groups,
+  changes,
+  goal,
+  everywhere,
+}: {
+  groups: ShortcutGroup[];
+  changes: KeyChanges;
+  goal: KeyGoal;
+  everywhere?: ReactNode;
+}) {
   return groups
-    .flatMap(({ title, rows, sub }) => [
-      { title: title as string, rows: rows.slice(0, sub?.from) },
-      ...(sub ? [{ title: `${title}, ${sub.title}`, rows: rows.slice(sub.from) }] : []),
+    .flatMap(({ title: tab, rows, sub }) => [
+      { title: tab as string, tab, rows: rows.slice(0, sub?.from) },
+      ...(sub ? [{ title: `${tab}, ${sub.title}`, tab, rows: rows.slice(sub.from) }] : []),
     ])
     .filter((g) => g.rows.length > 0)
     .map((g) => (
       <div key={g.title} className="kd-settings-group">
         <h2 className="kd-settings-caps">{g.title}</h2>
-        <Rows title={g.title} rows={g.rows} changes={changes} />
+        {g.title === "Everywhere" && everywhere}
+        <Rows title={g.title} rows={g.rows} changes={changes} goal={goal.row?.tab === g.tab ? goal : null} />
       </div>
     ));
 }
 
-function Rows(props: {
+function Rows({
+  title,
+  rows,
+  changes,
+  goal,
+}: {
   title: string;
   rows: Shortcut[];
   changes: KeyChanges;
-  at?: KeysAt;
-  onAt?: (at: KeysAt) => void;
+  goal: KeyGoal | null;
 }) {
-  const { title, rows, changes, at, onAt } = props;
   // The place itself, so going to the same row again goes there again.
-  const goal = (name: string) => (at?.row !== undefined && systemText(at.row, changes.mac) === name ? at : undefined);
+  const goalOf = (name: string) =>
+    goal?.row && systemText(goal.row.name, changes.mac) === name ? goal.row : undefined;
   // Once you leave the row, nothing brings you back to it.
-  const onLeft = () => at && onAt?.({ tab: at.tab, find: at.find });
+  const onLeft = () => goal?.onLeft();
   return (
     <ul className="kd-key-rows" aria-label={title}>
       {rows.map((r) =>
@@ -172,11 +98,11 @@ function Rows(props: {
             id={r.id}
             name={r.name}
             changes={changes}
-            goal={goal(r.name)}
+            goal={goalOf(r.name)}
             onLeft={onLeft}
           />
         ) : (
-          <FixedRow key={`${r.keys} ${r.name}`} {...r} goal={goal(r.name)} onLeft={onLeft} />
+          <FixedRow key={`${r.keys} ${r.name}`} {...r} goal={goalOf(r.name)} onLeft={onLeft} />
         ),
       )}
     </ul>
@@ -193,7 +119,7 @@ function ChangeableRow({
   id: ShortcutId;
   name: string;
   changes: KeyChanges;
-  goal: KeysAt | undefined;
+  goal: Holder | undefined;
   onLeft: () => void;
 }) {
   const { row, note, box, focus } = useKeyBox(id, name, changes);
@@ -230,7 +156,7 @@ function FixedRow({
   name: string;
   keys: string;
   why: Fixed;
-  goal: KeysAt | undefined;
+  goal: Holder | undefined;
   onLeft: () => void;
 }) {
   const row = useRef<HTMLLIElement>(null);

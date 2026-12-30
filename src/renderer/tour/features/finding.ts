@@ -262,13 +262,13 @@ export const FINDING: FeatureGroup = {
         from: "your settings, with no key changed",
         steps: [
           {
-            says: "Settings › Keyboard has every shortcut, by the tabs of the shortcuts sheet.",
+            says: "Settings › Keyboard has every shortcut, under the names of the shortcuts sheet's tabs.",
             does: [{ click: "More" }, { click: "Settings", in: "More" }, { click: "Keyboard" }],
             shows: "Press a key's box to change it",
           },
           {
             says: "Press the box of Rename the session, and it waits for a key.",
-            does: [{ click: "Session", in: "Where the keys work" }, { click: "Rename the session:" }],
+            does: [{ click: "Session", in: "Keyboard" }, { click: "Rename the session:" }],
             shows: "Press the new key",
           },
           {

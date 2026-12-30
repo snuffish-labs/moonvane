@@ -159,6 +159,9 @@ describe("Settings", () => {
     ).toEqual([
       "Back to your sessionsEsc",
       "General",
+      // The section you are in has its groups under it.
+      "Start",
+      "Tour",
       "Appearance",
       "Code and diffs",
       "Sessions",
@@ -428,7 +431,7 @@ describe("Settings", () => {
       { onRemoveAlways },
     );
     fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
-    const titles = screen.getAllByText(/^Always allowed in/).map((e) => e.textContent);
+    const titles = screen.getAllByRole("heading", { name: /^Always allowed in/ }).map((e) => e.textContent);
     expect(titles).toEqual([
       "Always allowed in api",
       "Always allowed in shop",
@@ -1073,7 +1076,6 @@ describe("CS5 keyboard, search, select, and project guards", () => {
     expect(screen.getByRole("combobox", { name: "Show what comes next after" }).closest(".kd-select")).not.toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Keyboard" }));
-    fireEvent.click(screen.getByRole("radio", { name: "Surface" }));
     expect(screen.getByText("Accept recommended option")).toBeTruthy();
     expect(screen.queryByText(/session's own shortcuts sheet/)).toBeNull();
   });

@@ -2609,7 +2609,7 @@ search that filters both. The tracking issue is [#2476](https://github.com/snuff
 
 - ✓ **SF1.** One page, loaded as you come near it ([#2472](https://github.com/snuffish-labs/moonvane/issues/2472)).
 
-- **SF2.** The list unfolds the section you are in, and the headings stay over their rows ([#2473](https://github.com/snuffish-labs/moonvane/issues/2473)).
+- ✓ **SF2.** The list unfolds the section you are in, and the headings stay over their rows ([#2473](https://github.com/snuffish-labs/moonvane/issues/2473)).
 
 - **SF3.** The search filters the page and the list in place, with counts ([#2474](https://github.com/snuffish-labs/moonvane/issues/2474)).
 
