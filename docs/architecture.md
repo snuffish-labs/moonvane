@@ -1446,8 +1446,10 @@ from main:
 
 A session's Review tab diffs the folder with git. A point in time is a git tree written from a copy of the index, so
 untracked files count and the user's own staging is untouched
-([decision 0009](decisions/0009-diff-snapshots.md)). `Reviews` keeps each session's first snapshot, which survives a
-restart, and a snapshot as each turn starts (the host posts `turn`):
+([decision 0009](decisions/0009-diff-snapshots.md)). `Reviews` keeps each session's first snapshot, and one as each
+turn starts (the host posts `turn`). Where each scope starts is in `review-points.json` (`ReviewPoints`) by the session's
+link, so it survives a restart of the session and of MoonVane. The trees are objects that no branch leads to, which git
+clears out after some weeks: a scope whose tree is gone starts from the folder as the launch found it.
 
 | Scope | Diffs from |
 | --- | --- |

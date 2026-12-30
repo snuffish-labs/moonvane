@@ -191,6 +191,7 @@ import { Looked } from "./sessions/looked.js";
 import { serveSessions } from "./sessions/main-sessions.js";
 import { folderOnGitHub } from "./sessions/repository.js";
 import { hasStart, Reviews } from "./sessions/review.js";
+import { ReviewPoints } from "./sessions/review-points.js";
 import { SessionNames } from "./sessions/session-names.js";
 import { KILL_MS, SessionPool } from "./sessions/session-pool.js";
 import { type ReviewPull, Sessions } from "./sessions/sessions.js";
@@ -1241,8 +1242,20 @@ const editors = new FolderEditors({
   projects: PROJECTS_ROOT,
 });
 
+const reviewPoints = new ReviewPoints(
+  join(app.getPath("userData"), "review-points.json"),
+  showFailure("Review may start over after a restart", "writing review-points.json"),
+);
+
 /** What each session changed, for the Review tab (plan step 6). */
-const reviews = new Reviews((id, since, committed) => editors.since(id, since, committed));
+const reviews = new Reviews((id, since, committed) => editors.since(id, since, committed), {
+  of: (id) => reviewPoints.of(sessions?.linkOf(id) ?? ""),
+  keep: (id, starts) => {
+    const list = sessions?.list() ?? [];
+    const link = list.find((s) => s.id === id)?.link;
+    if (link) reviewPoints.keep(link, starts, new Set(list.flatMap((s) => s.link ?? [])));
+  },
+});
 
 /** The folders of the open sessions, and those you worked in before: one of them has the repository of a worktree that is gone. */
 async function workedIn(): Promise<string[]> {
@@ -1726,6 +1739,7 @@ const quitSequence = new QuitSequence({
     looked.quit();
     workspaceStore.freezeForQuit();
     waitingMessages.freezeForQuit();
+    reviewPoints.freezeForQuit();
     settingsStore.dispose();
     alerts.clearAll();
     devOps.stop();
@@ -1743,6 +1757,7 @@ const quitSequence = new QuitSequence({
     Promise.allSettled([
       workspaceStore.flushed(),
       waitingMessages.flushed(),
+      reviewPoints.flushed(),
       settingsStore.flushed(),
       always.flushed(),
       scheduler?.flushed(),
@@ -2300,6 +2315,13 @@ app.whenReady().then(async () => {
         reportError(
           "MoonVane can't read the messages that waited",
           withErrorId(`They don't come back. ${err instanceof Error ? err.message : String(err)}`, id),
+        );
+      }),
+      reviewPoints.load().catch((err: unknown) => {
+        const id = log.error("reading review-points.json", err);
+        reportError(
+          "MoonVane can't read where your reviews start from",
+          withErrorId(`They start over. ${err instanceof Error ? err.message : String(err)}`, id),
         );
       }),
       claudeAccount.load(),

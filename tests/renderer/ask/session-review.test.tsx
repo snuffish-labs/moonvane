@@ -53,7 +53,7 @@ const vat = (above: string[] = [], code = CODE): FileDiff => {
     ],
   };
 };
-const JUST_ASKING = "This is a question: answer it, and change nothing unless I ask you to.\n\n";
+const JUST_ASKING = "If this is a question, just answer it. Change something only if I ask for a change here.\n\n";
 const about = (which: string, ...code: string[]) =>
   `About \`src/vat.ts\`, ${which}:\n\n\`\`\`\n${code.join("\n")}\n\`\`\`\n\n${JUST_ASKING}`;
 const LINES = about("lines 2–3, which read", "  const vat = sum(lines);", "  return vat;");
