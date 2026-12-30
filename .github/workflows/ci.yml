@@ -193,8 +193,7 @@ jobs:
       - run: npm ci
       # Some tests read the workspace packages' builds.
       - run: npm run build
-      # A file on each of the machine's four processors. Vitest leaves one free, which nothing else uses here.
-      - run: npm test -- --coverage --maxWorkers=4 --reporter=default --reporter=blob --shard=${{ matrix.shard }}/2
+      - run: npm test -- --coverage --reporter=default --reporter=blob --shard=${{ matrix.shard }}/2
       - uses: actions/upload-artifact@v7
         with:
           name: unit-${{ matrix.shard }}

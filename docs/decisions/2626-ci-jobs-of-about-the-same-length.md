@@ -18,10 +18,9 @@ that is no longer the slowest.
 
 ## Decision
 
-- **The unit tests are two jobs of their own**, on all four of a machine's processors (13 % less time than on the three
-  Vitest takes by itself). A *Coverage* job puts their two reports together and holds them to the floors
-  ([0036](0036-test-coverage-floors.md)). *MoonVane* keeps types, lint, the packages' suites, the build, the app launch and
-  the budgets.
+- **The unit tests are two jobs of their own.** A *Coverage* job puts their two reports together and holds them to the
+  floors ([0036](0036-test-coverage-floors.md)). *MoonVane* keeps types, lint, the packages' suites, the build, the app
+  launch and the budgets.
 - **Five visual jobs, dealt by time.** `tests/visual/seconds.json` lists how long each file took in CI, and
   `tests/visual/deal.ts` gives the longest file left to the job with the least to do. A list that is out of date makes the
   jobs uneven and nothing else: every file still goes to one job.
@@ -35,6 +34,8 @@ Tried and left out:
   `content-visibility` holds back, so the tests of both fail in it.
 - One browser context for all pages of a file: about 14 % less, but its pages would share `localStorage`.
 - More test files at once in the visual jobs: no gain, since the processors are busy.
+- Unit tests on all four of a machine's processors instead of the three Vitest takes: 13 % faster on another machine, but
+  in CI each test then took up to twice as long, and one ran past its 5 seconds.
 - Vitest's threads for the unit tests: two tests fail.
 
 ## Consequences
