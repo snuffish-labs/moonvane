@@ -7,7 +7,7 @@ import { BandHead } from "../../ui/components/Card.js";
 import { useWaited } from "./WaitingBand.js";
 
 export interface AskedQuestion {
-  /** Who asks: `#4215`. */
+  /** Who asks, by its short name. */
   name: string;
   question: string;
   /** What one press answers; none for a question Claude only wrote in its reply. */
