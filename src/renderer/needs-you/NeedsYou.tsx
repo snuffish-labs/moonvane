@@ -525,8 +525,10 @@ export function NeedsYou(props: NeedsYouProps) {
         e.target.closest("button, input, textarea, select, a, label, summary")
       )
         return;
-      // A held key would undo one answer after another, or run through the cards. In the sidebar, j/k walk its rows.
-      if (!act || e.defaultPrevented || e.repeat || typing(e.target) || inList(e.target) || layerOpen()) return;
+      // A held key would undo one answer after another, or run through the cards. In the sidebar, j/k walk its rows, and
+      // U still undoes, as the line about the answer says.
+      const listsKey = inList(e.target) && !isKey(e, "queue.undo", mac);
+      if (!act || e.defaultPrevented || e.repeat || typing(e.target) || listsKey || layerOpen()) return;
       e.preventDefault();
       act();
     };

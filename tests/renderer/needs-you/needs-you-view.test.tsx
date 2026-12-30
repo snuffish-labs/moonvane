@@ -264,12 +264,21 @@ describe("Needs you", () => {
     expect(answer).toHaveBeenCalledWith(trust, { trusted: true });
   });
 
-  it("folds an answer in the outbox to a Sending row that Undo or U takes back", () => {
+  it("folds an answer in the outbox to a Held row that Undo or U takes back", () => {
     const { undo } = view([approval], [trust]);
     expect(screen.getByText("Held · session 1")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
     fireEvent.keyDown(window, { key: "u" });
     expect(undo.mock.calls).toEqual([["t"], ["t"]]);
+  });
+
+  it("undoes with U from the sidebar too, whose rows keep J and K", () => {
+    const { undo } = view([approval], [trust]);
+    const sidebar = document.body.appendChild(document.createElement("nav"));
+    sidebar.setAttribute("data-nav-list", "");
+    fireEvent.keyDown(sidebar, { key: "u" });
+    sidebar.remove();
+    expect(undo).toHaveBeenCalledExactlyOnceWith("t");
   });
 
   it("leaves U to a sheet open over it, and ignores a held U", () => {
@@ -650,13 +659,41 @@ describe("the window's side of the outbox", () => {
       expect(send).not.toHaveBeenCalled();
     });
 
-    it("waits for the key itself while only ⇧, ⌃, ⌥ or ⌘ is down, and while a menu that may hold Undo is walked", async () => {
+    it.each([
+      ["a key that does nothing by itself", { key: "Shift" }, "<p>"],
+      ["Caps Lock", { key: "CapsLock" }, "<p>"],
+      ["Tab, on its way to Undo", { key: "Tab" }, "<p>"],
+      ["the key that opens a row's menu", { key: "F10", shiftKey: true }, "<p>"],
+      ["a key that walks a menu", { key: "ArrowDown" }, '<p role="menu">'],
+      ["Enter on a button, whose click comes after it", { key: "Enter" }, "<button>"],
+      ["U where it can't undo", { key: "u" }, "<p>"],
+      ["the key that quits", { key: "q", metaKey: true }, "<p>"],
+      ["a key in the question about quitting", { key: "Enter" }, '<p class="kd-quit">'],
+    ])("holds the answer on %s", async (_, init, html) => {
       const { send } = await answered();
-      for (const only of ["Shift", "Control", "Alt", "Meta"]) await key({ key: only });
-      const menu = document.body.appendChild(document.createElement("div"));
-      menu.setAttribute("role", "menu");
-      await key({ key: "ArrowDown" }, menu);
-      menu.remove();
+      const holder = document.body.appendChild(document.createElement("div"));
+      holder.innerHTML = html;
+      await key(init, holder.firstElementChild ?? holder);
+      holder.remove();
+      expect(send).not.toHaveBeenCalled();
+      await key({ key: "j" });
+      expect(send).toHaveBeenCalledOnce();
+    });
+
+    it("sends on U written in a text field", async () => {
+      const { send } = await answered();
+      const field = document.body.appendChild(document.createElement("textarea"));
+      await key({ key: "u" }, field);
+      field.remove();
+      expect(send).toHaveBeenCalledOnce();
+    });
+
+    it("leaves an answer from the phone to the same card, after this one was taken back there", async () => {
+      const { hook, send } = await answered();
+      hook.rerender({ sending: [trust] });
+      hook.rerender({ sending: [] });
+      hook.rerender({ sending: [trust] });
+      await key({ key: "j" });
       expect(send).not.toHaveBeenCalled();
     });
 
