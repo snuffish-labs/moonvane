@@ -169,6 +169,7 @@ import { SavedPlans } from "./plans/saved-plans.js";
 import { bothHosts } from "./pulls/both-hosts.js";
 import { PullFindings } from "./pulls/findings.js";
 import { Follows, followAnswerOf, sessionBranch } from "./pulls/follows.js";
+import { LastSkills } from "./pulls/last-skills.js";
 import {
   serveClaudeAccount,
   serveDevOps,
@@ -2220,6 +2221,7 @@ const pullFindings = new PullFindings({
   },
   onChange: (reports) => win?.webContents.send(PULLS_FINDINGS_CHANGED, reports),
 });
+const lastSkills = new LastSkills(join(app.getPath("userData"), "pull-skills.json"));
 const items = bothItems(devOps, gitHub, issueWrites);
 
 /** What to do to the work items of the sessions whose pull requests opened or were merged (plan DO16). */
@@ -2428,6 +2430,12 @@ app.whenReady().then(async () => {
       "tour.json",
       "MoonVane can't read what the Tour marks",
       "Every feature counts as not tried until you use it again.",
+    );
+    load(
+      lastSkills,
+      "pull-skills.json",
+      "MoonVane can't read which review skills you used",
+      "The Reviews panel lists them by name until you start one.",
     );
     load(
       newerBuilds,
@@ -2812,6 +2820,8 @@ app.whenReady().then(async () => {
         isTeammates: hosts.isTeammates,
         mayRead: hosts.mayRead,
         start: (folder, skill, message) => showStart(all.startSkill(folder, skill, message), skill.name),
+        last: lastSkills,
+        notKept: showFailure("MoonVane can't keep which review skill you used last", "writing pull-skills.json"),
       }),
       startReview: (found) => startReview(found, null),
       startOwn: (found) => {
