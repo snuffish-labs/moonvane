@@ -590,3 +590,8 @@ from the build in Mocha and Latte on 2026-12-29, after the direction *A lane for
 `SL-rest` and `SL-pointer` show the app's scrollbar beside a long Needs you, at rest and under the pointer. They are taken
 from the build in Mocha and Latte on 2026-12-30, after direction A, *Slim line, always there*, that Snuffish picked that day
 for [#2505](https://github.com/snuffish-labs/moonvane/issues/2505). They are for the scrollbar; the other boards draw none.
+
+`AQ-changed` is `AQ-answer` once Claude has changed the lines asked about. It is taken from the build in Mocha and Latte on
+2026-12-30, after direction A, *The box stays*, that Snuffish picked that day for
+[#2630](https://github.com/snuffish-labs/moonvane/issues/2630). The drawing's note named Claude; the build says only that the
+lines have changed, since you can change them too.

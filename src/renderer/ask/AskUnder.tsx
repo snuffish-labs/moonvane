@@ -182,12 +182,7 @@ export function AskUnder(props: AskUnderProps) {
           tabIndex={-1}
           onKeyDown={onKeyDown}
         >
-          <header className="kd-ask-under-head">
-            <Spark size={12} />
-            <b>Ask Claude</b>
-            <span className="kd-ask-under-lines">{lines}</span>
-            <span className="kd-ask-note">{words.note}</span>
-          </header>
+          <Head lines={lines} note={words.note} rewritten={props.rewritten} />
           {turns.length > 0 && (
             <ol className="kd-ask-turns">
               {turns.map((t, i) => (
@@ -250,6 +245,17 @@ export function AskUnder(props: AskUnderProps) {
         </section>
       </FilePlaceContext.Provider>
     </FileLinkContext.Provider>
+  );
+}
+
+function Head({ lines, note, rewritten }: { lines: string; note: string; rewritten: boolean }) {
+  return (
+    <header className="kd-ask-under-head">
+      <Spark size={12} />
+      <b>Ask Claude</b>
+      <span className="kd-ask-under-lines">{lines}</span>
+      <span className="kd-ask-note">{rewritten ? "These lines have changed since" : note}</span>
+    </header>
   );
 }
 

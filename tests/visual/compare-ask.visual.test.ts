@@ -6,8 +6,10 @@ import type { Locator, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import type { BridgeData } from "../../src/renderer/example/bridge.js";
 import { questionText } from "../../src/renderer/review/question.js";
+import type { MoonVaneBridge } from "../../src/shared/ipc.js";
 import { builtPages, cursorOn } from "./diff-page.js";
 import { sideBySide } from "./side-by-side.js";
+import { windowReady } from "./window-ready.js";
 
 /** Asking Claude in a session's Review beside its boards (AQ3, AQ4), part of `npm run compare`. */
 const root = resolve(import.meta.dirname, "..", "..");
@@ -56,6 +58,15 @@ const vat: FileDiff = {
   removed: 2,
   blob: "vat",
   hunks: [{ oldStart: 14, oldLines: old - 14, newStart: 14, newLines: now - 14, section: "", lines }],
+};
+/** The same once Claude has changed line 25. */
+const floorless: FileDiff = {
+  ...vat,
+  blob: "vat2",
+  hunks: vat.hunks.map((h) => ({
+    ...h,
+    lines: h.lines.map((l) => ({ ...l, text: l.text.replace("Math.floor", "Math.trunc") })),
+  })),
 };
 const cwd = "/Users/me/work/shop-web";
 const said = (content: string) => ({ type: "text" as const, content });
@@ -126,6 +137,22 @@ const session = (busy: boolean): BridgeData => ({
 
 async function review(mode: "mocha" | "latte", busy = false) {
   const page = await open(mode, "mac", session(busy));
+  // The window keeps the bridge's functions as it starts, so the diff after Claude's edit has to wait in them.
+  await page.addInitScript(
+    (files) => {
+      const { review } = (window as unknown as { moonvane: MoonVaneBridge }).moonvane;
+      const { diff, lines } = review;
+      const isEdited = () => Reflect.has(window, "edited");
+      review.diff = async (...of) => (isEdited() ? files : diff(...of));
+      review.lines = async (...of) =>
+        isEdited()
+          ? files.flatMap((f) => f.hunks.flatMap((h) => h.lines.flatMap((l) => (l.new ? [l.text] : []))))
+          : lines(...of);
+    },
+    [floorless],
+  );
+  await page.reload();
+  await windowReady(page);
   await page.setViewportSize({ width: 1440, height: 1200 });
   await page.locator(".kd-session", { hasText: "Cart total rounding" }).click();
   await page.keyboard.press("Shift+Meta+r");
@@ -139,6 +166,23 @@ async function select(page: Page, article: Locator, from: number, to: number) {
   await cursorOn(article, from);
   for (let n = from; n < to; n++) await page.keyboard.press("Shift+ArrowDown");
   await page.keyboard.press("Shift+End");
+}
+
+/** Opens the box on what was said of lines 25 to 27. */
+async function answered(page: Page, article: Locator) {
+  await select(page, article, 25, 27);
+  await page.keyboard.press("Meta+l");
+  const box = article.getByRole("region", { name: "Ask Claude about lines 25–27" });
+  await box.getByText("Is that tested for a refund").waitFor();
+  await accessible(page);
+  // From an empty question on to the chat, and by the place over a question back to what was said, as the board has it.
+  await page.keyboard.press("Meta+l");
+  await page
+    .getByRole("button", { name: /^Open src\/cart\/vat\.ts line 25 in Review/ })
+    .first()
+    .click({ timeout: 5_000 });
+  await box.getByRole("button", { name: /^Turn into comment/ }).waitFor();
+  return box;
 }
 
 /** The board and the file's top in the build, cut as the board is. */
@@ -210,19 +254,20 @@ describe.each(["mocha", "latte"] as const)("asking Claude in Review beside its b
 
   it("shows what was said of the lines as AQ-answer", async () => {
     const { page, article } = await review(mode);
-    await select(page, article, 25, 27);
-    await page.keyboard.press("Meta+l");
-    const box = article.getByRole("region", { name: "Ask Claude about lines 25–27" });
+    await answered(page, article);
+    await compare(page, article, "AQ-answer", mode);
+  });
+
+  it("stays when Claude has changed the lines as AQ-changed", async () => {
+    const { page, article } = await review(mode);
+    const box = await answered(page, article);
+    await page.evaluate("window.edited = true");
+    // Another scope reads the diff again.
+    await page.getByRole("button", { name: "Whole session" }).click();
+    await box.getByText("These lines have changed since").waitFor();
     await box.getByText("Is that tested for a refund").waitFor();
     await accessible(page);
-    // From an empty question on to the chat, and by the place over a question back to what was said, as the board has it.
-    await page.keyboard.press("Meta+l");
-    await page
-      .getByRole("button", { name: /^Open src\/cart\/vat\.ts line 25 in Review/ })
-      .first()
-      .click({ timeout: 5_000 });
-    await box.getByRole("button", { name: /^Turn into comment/ }).waitFor();
-    await compare(page, article, "AQ-answer", mode);
+    await compare(page, article, "AQ-changed", mode);
   });
 
   it("waits for the turn Claude is in as AQ-waits", async () => {

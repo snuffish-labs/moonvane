@@ -383,11 +383,25 @@ describe("what was said of lines in a session's Review", () => {
     vi.useRealTimers();
   });
 
-  it("closes when its code is gone, and what was said stays in the chat", async () => {
-    const { edit, claude } = await answered();
+  it("stays when Claude has changed its lines, says so, and asks about them as they are now", async () => {
+    const { edit, agent } = await answered();
+    expect(screen.queryByText("These lines have changed since")).toBeNull();
+    edit(vat(["// VAT"], [CODE[0] ?? "", "  const vat = round(sum(lines));", "  return vat;", "}"]));
+    await screen.findByText("These lines have changed since");
+    expect(lineOver()).toBe("4");
+    expect(within(under("lines 3–4")).getByText("The lines are whole.")).toBeTruthy();
+    expect(document.activeElement).toBe(under("lines 3–4"));
+    cmdL();
+    ask("And now?");
+    expect(agent.send.mock.calls.at(-1)?.[0]).toContain("  const vat = round(sum(lines));");
+    expect(within(under("lines 3–4")).getByText("Why not round it?")).toBeTruthy();
+    expect(within(under("lines 3–4")).getByText("And now?")).toBeTruthy();
     edit(vat([], ["export const orderVat = sum;"]));
-    await waitFor(noBox);
-    expect(claude.getSnapshot().messages).toHaveLength(2);
+    await waitFor(() => expect(lineOver()).toBe("1"));
+    expect(within(under("line 1")).getByText("The lines are whole.")).toBeTruthy();
+    expect(within(under("line 1")).getByText("And now?")).toBeTruthy();
+    press("Escape");
+    noBox();
   });
 
   it("comes back on the same lines after a restart, and isn't shown on the same code elsewhere", async () => {
