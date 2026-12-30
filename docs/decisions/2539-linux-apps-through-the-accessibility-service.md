@@ -29,7 +29,7 @@ What we didn't pick:
 
 - **The add-on.** It has no limit for each app and no key that stops it, and all we would use of it is the accessibility service.
 - **A GNOME extension of our own.** It would give places and pictures, on GNOME alone, and runs inside the desktop itself.
-- **A D-Bus package from npm.** We call about 20 methods, and need no signals and offer nothing.
+- **A D-Bus package from npm.** We call about 20 methods and offer nothing.
 
 ## Consequences
 

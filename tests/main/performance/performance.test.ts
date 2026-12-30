@@ -109,6 +109,25 @@ it("names each of MoonVane's own processes by what it is for", async () => {
   expect(await partOf("GPU", "GPU", "GPU")).toBe("graphics");
 }, 20_000);
 
+it.runIf(process.platform === "linux")(
+  "counts what forks of one program share once",
+  async () => {
+    // A subshell is a fork of its shell that starts no program of its own, as Chromium's processes are of one another.
+    const its = spawn("bash", ["-c", `x=$(printf '%0100000000d' 0); (read; :) <&0 & (read; :) <&0 & echo up; wait`], {
+      stdio: ["pipe", "pipe", "inherit"],
+    });
+    started.push(its);
+    await once(its.stdout, "data");
+    const performance = new Performance(process.pid, processTable(MAC_PROCESSES), () => nothing);
+    performance.startedIn("a", its.pid ?? 0, false);
+    const reading = of(await performance.reader()(), "a");
+    expect(reading?.processes).toHaveLength(3);
+    expect(reading?.memory).toBeGreaterThan(90_000_000);
+    expect(reading?.memory).toBeLessThan(150_000_000);
+  },
+  20_000,
+);
+
 it.runIf(process.platform === "darwin")(
   "never tells the environment of a process that changed its arguments",
   async () => {
@@ -133,6 +152,13 @@ it.runIf(process.platform === "darwin")(
 it("names a program by its file and its script, never by what else it was given", () => {
   expect(programOf(["/usr/bin/node", "--max-old-space-size=4096", "/a/node_modules/.bin/vitest", "--token=x"])).toBe(
     "node vitest",
+  );
+  expect(programOf(["node", "--require", "/a/suppress-warnings.cjs", "--trace-exit", "/a/workers/forks.js"])).toBe(
+    "node forks.js",
+  );
+  // As Chromium's helpers say it on Linux.
+  expect(programOf(["/opt/chrome/chrome --type=renderer --user-data-dir=/tmp/profile-a --no-first-run", ""])).toBe(
+    "chrome",
   );
   expect(programOf(["/bin/bash", "-lc", "curl -H secret"])).toBe("bash");
   expect(programOf(["node", "-e", "secret()"])).toBe("node");

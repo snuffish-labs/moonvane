@@ -347,13 +347,15 @@ forgotten it. `session:make-folder` calls `Worktrees.makeAgain`, which leaves wh
 the session again. Claude then hears that what it hadn't committed is most likely lost. A session that never ran since the launch has no process to tell its conversation, so the window reads
 it with `session:conversation`, and the checklist that was kept with it.
 
-With `--started-by-coordinator` the host also gives the session a tool, `report({ done, left, learned })`, beside `work_done`
+With `--started-by-coordinator` the host also gives the session a tool, `report({ done, left, learned, asks })`, beside `work_done`
 (`reportTool` in core's `coordinator.ts`); no other session has it. It runs without a card, as it only tells. A `done`
 that says nothing is refused, and so is a subagent's call. The host posts `report`, which main parses with `reportOf` and hands to `Wakes`. A report
 marks nothing: `work_done` stays the one way a session says it is done. Main keeps no copy. `read_session` finds the last
 report (`lastReport`) in the stored conversation, as it does the last answer: a rewind to before it drops it, and so can
 a compact. The chat draws it from the call (`turnParts` in `src/renderer/chat/turn-steps.ts`), at the end of the
-turn's answer.
+turn's answer. `asks` is a question to the user with up to three answers
+([decision 2563](decisions/2563-a-session-gives-its-question-with-its-report.md)). It reaches main as `asked`, as a question the reply ends on does, and
+`AskedBand` in `src/renderer/chat` puts it over the message box.
 
 The same flag gives the session the hooks of core's `sends.ts`
 ([decision 0090](decisions/0090-a-coordinators-session-asks-before-it-sends.md)). Before each tool call `PreToolUse` reads whether it
@@ -792,6 +794,15 @@ window is in front. It never fetches: a commit counts as pushed when a remote-tr
 clones, a pull request's branch or target as it was fetched. A folder with no remote has no commits to push. Read-only sessions are left out,
 and a folder git can't read is logged once and shown as `?`.
 
+What depends on the branches (the branch, whether it is pushed, the commits left) is asked of git again only once a
+branch, `HEAD` or the repository's settings changed since the last read (`folderReads`). So a folder where nothing moved
+costs three git starts, four with files not committed, and not a dozen or more.
+
+**Which git.** Core's `git` (`packages/core/src/review/diff.ts`) starts the `git` first on the `PATH`. On a Mac where
+that is Apple's `/usr/bin/git`, a launcher that looks up the real one at every start, `gitProgram`
+(`packages/core/src/review/git-program.ts`) asks `xcrun --find git` once and starts that one: it takes a third of the
+CPU. It asks again when that git is gone, as after an update of Xcode, and starts `git` when xcrun finds none.
+
 The same poll reads the folder's branch, and `Sessions.noteBranch` keeps it as `workBranch`, unless it is the
 repository's default one. Where only read-only sessions and coordinators are, it reads nothing but the branch, and
 `Sessions.noteWorkBranch` keeps it for the grouped list alone.
@@ -1138,9 +1149,9 @@ loads with the first App tab, not with the window.
 
 **Other apps on the computer.** What guards you while Claude uses one is in `src/main/other-apps/`
 ([decision 2405](decisions/2405-you-allow-each-app-claude-uses.md)). `AppGuard` knows which apps each session may use and which
-none may. It holds the stop key through Electron's `globalShortcut`, from a turn's first use of an app until the session's
-host says `idle`; between turns no app can be used. The key, and Stop beside the app (`other-app:stop`), ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
-passes each call through the guard and keeps what shows of it: the app, its window as a picture, what Claude does and where.
+none may. It holds the stop key (`stop-key.ts`), from a turn's first use of an app until the session's
+host says `idle`; between turns no app can be used. Electron's `globalShortcut` holds the key on a Mac and on X11; on Wayland `portalKey` asks the desktop's portal for it over D-Bus, and Claude waits for the answer ([decision 2559](decisions/2559-linux-stop-key-through-the-portal.md)). The key, and Stop beside the app (`other-app:stop`), ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
+passes each call through the guard and keeps what shows of it: the app, its window as a picture or in words, what Claude does and where.
 The window hears of that on `other-app:changed`; `OtherAppPane` draws it, and `useOtherAppTab`
 (`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. On the Mac, MoonVane
 App Control (`native/app-control`, in Swift) sees and uses the app: a small app of its own in `Contents/Helpers`, since the
@@ -1148,9 +1159,9 @@ two permissions this takes should be its alone ([decision 2451](decisions/2451-a
 `AppControl` (`app-control.ts`) copies it to the profile's `app-control`, starts it there when first asked and speaks lines of JSON with it over a socket in a private
 folder. On Linux, `LinuxApps` (`linux-apps.ts`) does the same in main itself, over the desktop's accessibility service:
 `dbus.ts` is a small D-Bus client of our own, and `InstalledApps` (`linux-installed.ts`) says which apps there are and which
-running program is which ([decision 2539](decisions/2539-linux-apps-through-the-accessibility-service.md)). Claude isn't offered it yet: the guard has no words, blocked apps and key for Linux.
+running program is which ([decision 2539](decisions/2539-linux-apps-through-the-accessibility-service.md)). Linux gives no picture of a window, so there `OtherAppPane` shows what it holds in words (`AppWords`), as Claude read it.
 Claude has four tools for it ([decision 2485](decisions/2485-claude-uses-an-app-you-allowed.md)), which the session
-host offers when main starts it with `--other-apps`, so only where App Control is. They ask main with the same `app`
+host offers when main starts it with `--other-apps`, so on Linux, and on a Mac where App Control is. They ask main with the same `app`
 message as the running app's, and `ClaudesOtherApps` answers: it checks that an app is what its card said, lets the guard
 allow it, and does each step through `OtherApps`. A hook of the session host's asks before an app is opened
 (`askBeforeOpening` in `packages/core/src/cards/sends.ts`), and in a scheduled run also for one you always allow
@@ -1383,7 +1394,7 @@ session's words and edits come from its conversation in the window (`SessionView
 and `items.read`, and the lines a comment is on from the pull request's `diff`, or `lines` for one far from a change. It
 asks once the entry has stood open for 250 ms, so J and K don't read all they pass.
 
-A question Claude asks as plain text at the end of a turn is not in the queue. The host finds it in its transcript
+A question Claude ends a turn with, given with its report or as plain text, is not in the queue. The host finds it in its transcript
 (core's `chat-question.ts`) and posts `asked` whenever it changes, `Sessions` keeps it on the session's `SessionInfo`,
 and `Entries` takes it from there as a quiet entry, so no count or alert sees it ([decision 0064](decisions/0064-chat-questions-by-a-plain-rule.md)).
 
@@ -2029,7 +2040,8 @@ first reads when they change. An answer about a worktree that moved to another c
   sentences about at most 20 lines of a changed file, with notes on lines and a likely bug or a question. Claude names
   the lines and never quotes them, so the window can show the real code. The prompt holds the changed lines (`changes.ts`),
   since Claude's tools can't show what was removed: up to 60,000 characters, the smallest files first, without
-  generated files. When the diff is of a newer push than the worktree is at, the read waits for the next sync. The read also keeps what Claude saw of each file, from its Read calls and not from what it says, and how many of its changed lines the prompt left out. A
+  generated files. It also holds the repository's own rules for those files (`.claude/rules`), as the target branch has
+  them (`rules.ts` in core and in `reads/`, [decision 2561](decisions/2561-the-first-read-goes-by-the-target-branchs-rules.md)). When the diff is of a newer push than the worktree is at, the read waits for the next sync. The read also keeps what Claude saw of each file, from its Read calls and not from what it says, and how many of its changed lines the prompt left out. A
   big pull request, with more than 20 files to read or too many changes for one prompt, is read in parts (`big-read.ts`,
   [decision 2284](decisions/2284-big-pull-requests-are-read-in-chapters.md)): one ask splits it into chapters, each
   chapter gets an ask of its own, three at a time, and a last one looks across them. A chapter that fails
@@ -2217,7 +2229,7 @@ nearest one over it that is known, and stays there when that one ends. A reading
 a command leaves running when it ends within 30 seconds can be missed. Known are Electron's own processes
 (`electron-processes.ts` says which is the window, a drawing or a host), each session's Claude Code, its terminals and
 its app's servers. The hosts are shared by all sessions, so they count as MoonVane's. CPU is the difference in CPU time since the
-reading before, and memory what would come free ([decision 2452](decisions/2452-moonvane-keeps-what-it-uses.md)).
+reading before, and memory what would come free, with what forks share split between them ([decision 2452](decisions/2452-moonvane-keeps-what-it-uses.md)).
 
 **Where the numbers come from.** On Linux from `/proc`. On macOS from `dist/native/mac-processes`, which
 `scripts/mac-processes.ts` builds from C and main runs once per reading. A process's name comes from its arguments, read once

@@ -9,7 +9,7 @@ const at = { x: 0.5, y: 0.25, width: 0.2, height: 0.1 };
 const seen = "data:image/png;base64,iVBO";
 
 function setUp() {
-  const guard = new AppGuard({ register: () => true, unregister: () => undefined }, vi.fn());
+  const guard = new AppGuard({ hold: async () => undefined }, vi.fn());
   const told: [string, OtherAppShown | null][] = [];
   const apps = new OtherApps(guard, (session, shown) => told.push([session, shown]));
   guard.allow("1", calculator);
@@ -20,17 +20,17 @@ function setUp() {
 it("shows what Claude does and where while it does it, and keeps the last picture", async () => {
   const { apps, told } = setUp();
   const use = apps.use("1", calculator, { act: "clicks %", at }, async (_signal, see) => {
-    see(seen);
+    see({ picture: seen });
     return "20";
   });
   await expect(use).resolves.toBe("20");
   expect(told).toEqual([
-    ["1", { app: calculator, picture: null, act: "clicks %", at, using: true }],
-    ["1", { app: calculator, picture: seen, act: "clicks %", at, using: true }],
-    ["1", { app: calculator, picture: seen, act: null, at: null, using: true }],
+    ["1", { app: calculator, picture: null, act: "clicks %", at, on: null, using: true }],
+    ["1", { app: calculator, picture: seen, act: "clicks %", at, on: null, using: true }],
+    ["1", { app: calculator, picture: seen, act: null, at: null, on: null, using: true }],
   ]);
   apps.heard("1", { type: "idle" });
-  expect(apps.of("1")).toEqual({ app: calculator, picture: seen, act: null, at: null, using: false });
+  expect(apps.of("1")).toEqual({ app: calculator, picture: seen, act: null, at: null, on: null, using: false });
 });
 
 it("shows nothing of an app the user didn't allow", async () => {
@@ -42,12 +42,12 @@ it("shows nothing of an app the user didn't allow", async () => {
 it("never shows one app's window as another's", async () => {
   const { guard, apps } = setUp();
   guard.allow("1", notes);
-  let late: (picture: string) => void = () => undefined;
+  let late: (seen: { picture: string }) => void = () => undefined;
   await apps.use("1", calculator, { act: "looks" }, async (_signal, see) => {
-    see(seen);
+    see({ picture: seen });
     late = see;
   });
-  await apps.use("1", notes, { act: "looks" }, async () => late(seen));
+  await apps.use("1", notes, { act: "looks" }, async () => late({ picture: seen }));
   expect(apps.of("1")).toMatchObject({ app: notes, picture: null });
 });
 

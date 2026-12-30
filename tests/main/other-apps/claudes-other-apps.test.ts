@@ -1,5 +1,5 @@
 import type { OtherAppCall } from "@moonvane/core/protocol";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AppLook, FoundApp } from "../../../src/main/other-apps/app-control.js";
 import { ClaudesOtherApps } from "../../../src/main/other-apps/claudes-other-apps.js";
 import { AppGuard } from "../../../src/main/other-apps/guard.js";
@@ -25,7 +25,7 @@ const click = (name: string): OtherAppCall => ({
 });
 
 /** The guard and what shows are the real ones; only what App Control does on a Mac isn't. */
-function setUp({ found = [calculator], allowed = true, may = true } = {}) {
+function setUp({ found = [calculator], allowed = true, may = true, pictures = true } = {}) {
   const hands = {
     allows: vi.fn(async () => ({ accessibility: allowed, recording: true })),
     askToBeAllowed: vi.fn(async () => ({ accessibility: false, recording: true })),
@@ -39,11 +39,16 @@ function setUp({ found = [calculator], allowed = true, may = true } = {}) {
     press: vi.fn(async () => undefined),
     type: vi.fn(async () => undefined),
   };
-  const guard = new AppGuard({ register: () => true, unregister: () => undefined }, vi.fn());
+  const guard = new AppGuard({ hold: async () => undefined }, vi.fn());
   const told: (OtherAppShown | null)[] = [];
   const apps = new OtherApps(guard, (_session, shown) => told.push(shown));
   apps.heard("1", { type: "turn" });
-  const claudes = new ClaudesOtherApps(guard, apps, hands, () => may);
+  const claudes = new ClaudesOtherApps(
+    guard,
+    apps,
+    pictures ? hands : { ...hands, picture: null, read: hands.look },
+    () => may,
+  );
   return { claudes, apps, hands, told, ask: (call: OtherAppCall) => claudes.answer("1", call) };
 }
 
@@ -213,6 +218,49 @@ it("shows what a step did that failed halfway", async () => {
   });
   expect(await ask(click("7"))).toHaveProperty("error");
   expect(told.at(-1)?.picture).toBe("data:a-dialog");
+});
+
+describe("where there are no pictures of windows", () => {
+  const [text, seven] = window.parts;
+  if (!text || !seven) throw new Error("The window has two parts");
+
+  it("shows you what Claude reads, with the part it uses marked where that stands now", async () => {
+    const { ask, hands, told } = setUp({ pictures: false });
+    await ask(open);
+    expect(told.at(-1)).toMatchObject({ picture: null, read: { title: "Calculator", parts: window.parts } });
+    // The step before moved it down.
+    const after = [text, { ...seven, name: "8" }, seven];
+    hands.look.mockResolvedValue({ ...window, look: 6, parts: after });
+    const sevens = [1, 2].map(() => ({ do: "click" as const, on: 1, name: "7" }));
+    expect(await ask({ tool: "use_other_app", ...its, look: 5, steps: sevens })).toHaveProperty("text");
+    const marks = told.flatMap((shown) =>
+      typeof shown?.on === "number" ? [[shown.on, shown.read?.parts.length]] : [],
+    );
+    expect(marks).toEqual([
+      [1, 2],
+      [2, 3],
+    ]);
+    expect(told.at(-1)).toMatchObject({ read: { parts: after }, on: null });
+  });
+
+  it("marks none of two parts with one name once the window holds more", async () => {
+    const { ask, hands, told } = setUp({ pictures: false });
+    await ask(open);
+    hands.look.mockResolvedValue({ ...window, look: 6, parts: [text, seven, seven] });
+    const sevens = [1, 2].map(() => ({ do: "click" as const, on: 1, name: "7" }));
+    await ask({ tool: "use_other_app", ...its, look: 5, steps: sevens });
+    expect(told.filter((shown) => typeof shown?.on === "number")).toHaveLength(1);
+  });
+
+  it("tells Claude so when it asks for one", async () => {
+    const { ask } = setUp({ pictures: false });
+    await ask(open);
+    const answer = await ask({ tool: "look_at_other_app", ...its, show: ["picture"] });
+    expect(answer).toEqual({ text: expect.stringContaining("no pictures of windows on Linux") });
+    // What it did get isn't lost with it.
+    const both = await ask({ tool: "look_at_other_app", ...its, show: ["window", "picture"] });
+    expect(both).toEqual({ text: expect.stringMatching(/button "7"[\s\S]*no pictures of windows on Linux/) });
+  });
 });
 
 it("tells Claude that a field holds something it isn't told", async () => {

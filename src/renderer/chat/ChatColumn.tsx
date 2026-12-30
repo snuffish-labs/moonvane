@@ -16,6 +16,7 @@ import { btwOf } from "../session/aside.js";
 import { bashCommand } from "../session/session-client.js";
 import type { ChatSlotProps } from "../session/types.js";
 import { uncoverChat } from "../window/maximize.js";
+import { AskedBand, type AskedQuestion } from "./AskedBand.js";
 import { OpenAskedContext } from "./AskedPlace.js";
 import { useArrival } from "./arrival.js";
 import { ChatLog, type ChatLogProps } from "./ChatLog.js";
@@ -94,12 +95,53 @@ function afterCards(
   return following ? followKey(following.offer) : "";
 }
 
-/** What stands there once no phase is done: a paused plan, else work items, else what the cloud pushed since. */
+/**
+ * What stands there: what the session asked, else a finished phase, a paused plan, work items, or what the cloud pushed
+ * since.
+ */
 function lastInBand(
-  { busy, working, fromCloud, plan, onContinuePaused, onLeavePaused }: ChatColumnProps,
+  props: ChatColumnProps,
   after: string,
+  { phase, putAway }: ReturnType<typeof usePhaseDone>,
   following: ReturnType<typeof useFollow>,
+  send: { send: (text: string) => void; sendBeside: (text: string) => void },
 ): { key: string; card: ReactNode } {
+  const { askedYou, busy, working, fromCloud, plan, onContinuePaused, onLeavePaused } = props;
+  if (askedYou) {
+    return {
+      key: `asked ${askedYou.at} ${askedYou.question}`,
+      card: (
+        <AskedBand
+          asked={askedYou}
+          disabled={!props.live}
+          failed={props.errors.length > 0}
+          onAnswer={send.sendBeside}
+        />
+      ),
+    };
+  }
+  if (phase) {
+    return {
+      key: after,
+      card: (
+        <PhaseDoneCard
+          done={phase}
+          now={Date.now()}
+          onWrite={() => props.onWriteHandoff()}
+          onReview={props.onReviewPlan}
+          onKeep={() => {
+            putAway();
+            if (phase.plan !== null) props.onClosePlanDone?.();
+            else void props.onLeavePaused?.();
+          }}
+          onCompact={() => {
+            putAway();
+            send.send("/compact");
+          }}
+        />
+      ),
+    };
+  }
   if (plan?.paused && !busy && !working && onContinuePaused && onLeavePaused) {
     return {
       key: after,
@@ -182,6 +224,8 @@ export type ChatColumnProps = ChatSlotProps &
     watchWaits: WatchWaits;
     /** What to do to the session's work item when its pull request opens or is merged (plan DO16). */
     follow: FollowSource;
+    /** What the session asked as its last turn ended, over the message box until you answer; null for nothing. */
+    askedYou?: AskedQuestion | null;
     /** What a cloud session pushed after it was brought home to this one, and a name for it; null for nothing. */
     fromCloud?: { key: string; card: ReactNode } | null;
     /** The Phase done card's Write the handoff: the handoff sheet, as Hand off (⇧⌘H) opens it. */
@@ -285,10 +329,9 @@ export function ChatColumn(props: ChatColumnProps) {
   );
   const [waits, setWaits] = useState(NO_WAITS);
   useEffect(() => watchWaits((since, held) => setWaits({ since, held })), [watchWaits]);
-  const { phase, putAway } = usePhaseDone(props.watchPhases);
+  const phases = usePhaseDone(props.watchPhases);
   const following = useFollow(props.follow);
-  const after = afterCards(phase, props.plan, busy, props.working, following);
-  const last = lastInBand(props, after, following);
+  const after = afterCards(phases.phase, props.plan, busy, props.working, following);
   const [oldest] = props.cards;
   const since = oldest && waits.since.get(oldest.id);
   // Remounting the turn for each Ask phase N starts it on an empty question.
@@ -303,7 +346,9 @@ export function ChatColumn(props: ChatColumnProps) {
     else go(text);
   };
   const send = counted(props.send);
-  const noted = useNotes(props, { send, sendBeside: counted(props.sendBeside) });
+  const sendBeside = counted(props.sendBeside);
+  const last = lastInBand(props, after, phases, following, { send, sendBeside });
+  const noted = useNotes(props, { send, sendBeside });
   const files = useFiles(props, pathOnDisk);
   const [missed, setMissed] = useState(false);
   const isEmpty = messages.length === 0 && !props.working;
@@ -396,6 +441,7 @@ export function ChatColumn(props: ChatColumnProps) {
                   archiving={props.archiving}
                   onKeep={props.onKeep}
                   asks={props.asks === true}
+                  asksBelow={Boolean(props.askedYou)}
                   ended={props.ended}
                   cards={props.inlineSurfaces}
                   holds={noted.writing !== null}
@@ -434,30 +480,12 @@ export function ChatColumn(props: ChatColumnProps) {
           props.answer(id, { compact: false });
         }}
       >
-        {phase ? (
-          <PhaseDoneCard
-            done={phase}
-            now={Date.now()}
-            onWrite={() => props.onWriteHandoff()}
-            onReview={props.onReviewPlan}
-            onKeep={() => {
-              putAway();
-              if (phase.plan !== null) props.onClosePlanDone?.();
-              else void props.onLeavePaused?.();
-            }}
-            onCompact={() => {
-              putAway();
-              send("/compact");
-            }}
-          />
-        ) : (
-          last.card
-        )}
+        {last.card}
       </WaitingBand>
       {props.above}
       <HoldNotice phase={holdingPhase} />
       <Composer
-        oneLine={isOneLine(oldest, after, missed)}
+        oneLine={isOneLine(oldest, props.askedYou ? "" : after, missed)}
         value={props.draft}
         onChange={props.setDraft}
         onSend={(words) => {

@@ -7,6 +7,7 @@ import type { SettingKey } from "../../../shared/ipc.js";
 import { type KeyMap, keyText, systemText } from "../../../shared/key-map.js";
 import type { DevOpsTab } from "../../devops/place.js";
 import type { Start } from "../../example/start.js";
+import { stopKey } from "../../keys.js";
 import type { SECTION_NAMES } from "../../settings/section-names.js";
 import type { ShortcutGroup } from "../../shortcuts/shortcut-groups.js";
 import type { View } from "../../window/route.js";
@@ -89,4 +90,6 @@ export interface FeatureGroup {
 
 /** A feature's text with this computer's keys, each shortcut's as it is bound. */
 export const written = (text: string, mac: boolean, keys: KeyMap): string =>
-  systemText(text, mac).replace(/\{([\w.]+)\}/g, (_, id: ShortcutId) => keyText(keys[id], mac));
+  systemText(text.replaceAll(stopKey(true), stopKey(mac)), mac).replace(/\{([\w.]+)\}/g, (_, id: ShortcutId) =>
+    keyText(keys[id], mac),
+  );
