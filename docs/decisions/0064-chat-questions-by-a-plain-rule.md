@@ -1,6 +1,6 @@
 # 0064. A question in the chat is found by a plain rule
 
-- **Status:** Accepted
+- **Status:** Accepted; one a session's work is stuck on counts and alerts since [9999](9999-a-question-that-holds-up-the-work-counts-and-alerts.md)
 - **Date:** 2026-12-23
 
 ## Context

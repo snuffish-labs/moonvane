@@ -1346,6 +1346,19 @@ export function passesOn(): BridgeData {
   };
 }
 
+/** The same question, given with its report as one #4215 can't go on without, just asked (board CO-needs-stuck). */
+export function stuckOnYou(): BridgeData {
+  const before = passesOn();
+  const question = "The PDF library is not in the project. Should I add it?";
+  const asked = {
+    question,
+    at: clockAt(12, 40),
+    answers: ["Yes, add it", "No, find another way"],
+    stuck: true as const,
+  };
+  return { ...before, sessions: changed(before, { "4": { asked } }) };
+}
+
 /** What two of its sessions learned (board CO-notes). */
 export function itsNotes(): BridgeData {
   const lockfile = {

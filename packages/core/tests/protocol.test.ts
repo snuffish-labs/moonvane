@@ -215,6 +215,9 @@ describe("protocol edge parsers", () => {
     const asks = { question: "Change both?", answers: ["Yes", "No"] };
     expect(asksOf(asks)).toEqual(asks);
     expect(asksOf({ ...asks, answers: [] })).toEqual({ ...asks, answers: [] });
+    expect(asksOf({ ...asks, stuck: true })).toEqual({ ...asks, stuck: true });
+    expect(asksOf({ ...asks, stuck: false })).toEqual(asks);
+    expect(asksOf({ ...asks, stuck: "yes" })).toBeNull();
     for (const wrong of [
       { question: " " },
       { question: "One?\nTwo?" },

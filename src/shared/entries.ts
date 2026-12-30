@@ -8,6 +8,7 @@ import type { SessionInfo } from "../main/sessions/sessions.js";
 import {
   type AskedEntry,
   type AskedInChat,
+  asksYou,
   type BuildEntry,
   buildId,
   type CloudEntry,
@@ -22,6 +23,7 @@ import {
   type PlanEntry,
   type PlanNeed,
   type PushEntry,
+  type StuckEntry,
   type Waiting,
   type WaitingPush,
   waitingBuilds,
@@ -86,6 +88,13 @@ export const askedEntry = (asked: AskedInChat): AskedEntry => ({
   asked,
 });
 
+/** With the id it has as a quiet one, so it is the same entry however it is told. */
+export const stuckEntry = (asked: StuckEntry["asked"]): StuckEntry => ({
+  ...askedEntry(asked),
+  card: { id: askedEntry(asked).card.id, kind: "stuck" },
+  asked,
+});
+
 export const decidedEntry = (decided: DecidedAlone): DecidedEntry => ({
   card: { id: `decided:${decided.sessionId}`, kind: "decided" },
   since: decided.at,
@@ -139,6 +148,10 @@ export class Entries {
   /** The cards whose answer is in the outbox: they no longer wait, and still are what their session asks. */
   private sending: readonly Waiting[] = [];
   private asked: readonly AskedEntry[] = [];
+  private stuck: readonly StuckEntry[] = [];
+  /** Those told of, as one comes back when its session starts again; what was asked before MoonVane started is no news. */
+  private readonly toldStuck = new Set<string>();
+  private readonly startedAt = Date.now();
   private pushes: readonly PushEntry[] = [];
   /** The sessions as last heard of: a push one is brought back with at launch is no news. */
   private known: ReadonlySet<string> = new Set();
@@ -159,6 +172,7 @@ export class Entries {
     // A session whose card waits lists only the card, which is the ask to answer.
     const asking = new Set([...this.cards, ...this.sending].map((c) => c.sessionId));
     const asked = this.asked.filter((e) => !asking.has(e.asked.sessionId));
+    const stuck = this.stuck.filter((e) => !asking.has(e.asked.sessionId));
     const cards = this.cards.map((c) => {
       const planTitle = this.planTitle(c.sessionId);
       return planTitle === null ? c : { ...c, planTitle };
@@ -168,7 +182,18 @@ export class Entries {
     const mentions = counts.mentions ? [...this.mentions.devOps, ...this.mentions.gitHub] : [];
     const builds = counts.builds ? [...this.builds.devOps, ...this.builds.gitHub] : [];
     const comments = counts.comments ? this.comments : [];
-    return [...cards, ...plans, ...mentions, ...builds, ...cloud, ...asked, ...pushes, ...comments, ...decided];
+    return [
+      ...cards,
+      ...stuck,
+      ...plans,
+      ...mentions,
+      ...builds,
+      ...cloud,
+      ...asked,
+      ...pushes,
+      ...comments,
+      ...decided,
+    ];
   }
 
   /** Settings changed what counts: what comes back has waited all along, so it is no news. */
@@ -187,7 +212,7 @@ export class Entries {
     const before = this.list;
     this.cards = waiting;
     this.sending = sending;
-    this.tell(before, opened);
+    this.tell(before, [...opened, ...this.stuckNews()]);
   }
 
   /** Plans waiting for you (PL8): each newly appearing state alerts once. */
@@ -232,25 +257,44 @@ export class Entries {
 
   /**
    * The sessions as they are now. A push waits in one until you open it, what Claude asked in its chat until it gets a
-   * message, and what a coordinator decided until you look at its conversation. One that doesn't run can't take an answer.
+   * message, and what a coordinator decided until you look at its conversation. One that doesn't run can't take an answer,
+   * and what a session you are done with is stuck on is as quiet as the rest.
    */
-  onSessions(list: readonly Pick<SessionInfo, "id" | "state" | "push" | "asked" | "decided">[]): void {
+  onSessions(
+    list: readonly Pick<
+      SessionInfo,
+      "id" | "state" | "push" | "asked" | "decided" | "startedBy" | "stoppedAt" | "done"
+    >[],
+  ): void {
     const before = this.list;
-    this.asked = list
-      .flatMap(({ id, state, asked }) =>
-        asked && state === "running" ? [askedEntry({ ...asked, sessionId: id })] : [],
-      )
-      .sort((a, b) => a.since - b.since);
+    const asked = list
+      .flatMap((s) => (s.asked && s.state === "running" ? [{ ...s.asked, sessionId: s.id }] : []))
+      .sort((a, b) => a.at - b.at);
+    const waits = new Set(list.filter((s) => asksYou(s) && s.asked.stuck).map((s) => s.id));
+    this.asked = asked.filter((a) => !waits.has(a.sessionId)).map(askedEntry);
+    this.stuck = asked
+      .filter((a) => waits.has(a.sessionId))
+      .map((a) => stuckEntry({ ...a, name: this.sessionName(a.sessionId) }));
     this.decided = list.flatMap(({ id, decided }) => (decided ? [decidedEntry({ ...decided, sessionId: id })] : []));
     this.pushes = list.flatMap(({ id, push }) =>
       push ? [pushEntry({ sessionId: id, name: this.sessionName(id), push })] : [],
     );
     const had = new Set(before.map(entryKey));
-    const news = this.pushes.filter((p) => this.known.has(p.push.sessionId) && !had.has(entryKey(p)));
+    const pushed = this.pushes.filter((p) => this.known.has(p.push.sessionId) && !had.has(entryKey(p)));
     this.known = new Set(list.map((s) => s.id));
     // The sessions change with every turn, and what waits in them seldom does.
     if (isSame(before, this.list)) return;
-    this.tell(before, news);
+    this.tell(before, [...this.stuckNews(), ...pushed]);
+  }
+
+  /** What a session is stuck on and nobody was told of. One behind a card of its session waits for that to go. */
+  private stuckNews(): StuckEntry[] {
+    const listed = this.list;
+    const news = this.stuck.filter(
+      (e) => e.since >= this.startedAt && !this.toldStuck.has(e.card.id) && listed.includes(e),
+    );
+    for (const e of news) this.toldStuck.add(e.card.id);
+    return news;
   }
 
   /**

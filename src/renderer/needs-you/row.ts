@@ -1,6 +1,6 @@
 // What an entry's row in the list says: what it is about, and under it what is new or asked.
 
-import { type AskedEntry, commandOf, numbered, type Waiting, wordsOf } from "../../shared/cards.js";
+import { type AskedEntry, commandOf, numbered, type StuckEntry, type Waiting, wordsOf } from "../../shared/cards.js";
 import { ageOf, clockTime } from "../clock.js";
 import type { Listed } from "./place.js";
 
@@ -15,7 +15,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 /** `asked 11:02 · waits 2h 10m`; only when it was asked in its first minute. */
-export function whenAsked({ asked: { at } }: AskedEntry, now: number): string {
+export function whenAsked({ asked: { at } }: AskedEntry | StuckEntry, now: number): string {
   const asked = `asked ${clockTime(at, now)}`;
   const ms = now - at;
   if (ms < MINUTE) return asked;

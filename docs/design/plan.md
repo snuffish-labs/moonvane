@@ -1648,8 +1648,8 @@ the design of CT1, CT2, CT3, CT5, CT7 and CT15 on 2026-12-26.
 - ✓ **CT16.** The coordinator has a session find out what it doesn't know, instead of asking you
   ([#2145](https://github.com/snuffish-labs/moonvane/issues/2145)).
 
-- **CT17.** A session's question stands over its message box with the answers, boards `CO-session-asks` and
-  `CO-session-asked`. Left: only one the work is stuck on counts and alerts
+- ✓ **CT17.** A session's question stands over its message box with the answers, and one the work is stuck on counts and
+  alerts, boards `CO-session-asks`, `CO-session-asked` and `CO-needs-stuck`
   ([#2558](https://github.com/snuffish-labs/moonvane/issues/2558)).
 
 ## WL · The workspaces list

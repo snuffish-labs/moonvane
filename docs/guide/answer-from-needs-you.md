@@ -97,6 +97,9 @@ to open the session with the message box focused. The row goes once you send tha
 when Claude goes on by itself. When a coordinator left the question to you, the row says so, and its conversation has the
 same question with **Reply to** and **Make it a rule**, which starts a rule for the next time. These rows are quiet: they aren't in the count, and they never notify you.
 
+A question that a coordinator's session can't go on without isn't one of them. It stands under **Your sessions**, counts
+and notifies you as a card does, and ↵ (**Answer**) opens the session with the answers over its message box.
+
 ![Needs you: the list at the left with an approval and two questions in the group Asked in the chat, the first of them open beside it with Answer at the foot](images/needs-you-asked.png#gh-dark-mode-only)
 ![Needs you: the list at the left with an approval and two questions in the group Asked in the chat, the first of them open beside it with Answer at the foot](images/needs-you-asked-latte.png#gh-light-mode-only)
 

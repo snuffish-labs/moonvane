@@ -166,7 +166,7 @@ export const NEEDS_YOU: FeatureGroup = {
     {
       id: "asked-in-the-chat",
       name: "Asked in the chat",
-      does: "Questions Claude wrote as plain text stand as quiet rows. They aren't counted and never alert you.",
+      does: "Questions Claude wrote as plain text stand as quiet rows. Only one a coordinator's session can't go on without is counted and alerts you.",
       wayIn: "After the cards in Needs you.",
       keys: "↵ answers",
       place: "needs-you",

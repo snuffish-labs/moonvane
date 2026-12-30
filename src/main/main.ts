@@ -154,7 +154,7 @@ import { SUMMARY_MS, summary } from "./performance/summary.js";
 import { KeepAwake } from "./phone/keep-awake.js";
 import { PhoneFollows } from "./phone/phone-follows.js";
 import { PHONE_PORT, PhoneLink } from "./phone/phone-link.js";
-import { linkOf, phoneShownOf, sessionOf, takesMessages } from "./phone/phone-list.js";
+import { cardIdOf, linkOf, phoneShownOf, sessionOf, takesMessages } from "./phone/phone-list.js";
 import { PhoneMessages } from "./phone/phone-messages.js";
 import { PhonePushes } from "./phone/phone-pushes.js";
 import { phoneSends } from "./phone/phone-sends.js";
@@ -1123,7 +1123,10 @@ const alerts = new Alerts({
     if (!settingsStore.current.phone) return;
     const id = sessionOf(e);
     const session = linkOf(id, { sessions: sessions?.list() ?? [] });
-    void phonePushes.tell(id === null ? null : sessionMeta(id).sessionName, { session, card: e.card.id });
+    void phonePushes.tell(id === null ? null : sessionMeta(id).sessionName, {
+      ...{ session, card: cardIdOf(e) },
+      entry: e.card.id,
+    });
   },
   updateTray: (count, entries) => showTray(count, entries),
   jumpTo,
