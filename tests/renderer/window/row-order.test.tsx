@@ -2,6 +2,7 @@
 import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { csvHome } from "../../../src/renderer/example/cloud-csv-data.js";
+import { narrowTo } from "../../../src/renderer/places/narrowed.js";
 import type { Block } from "../../../src/renderer/window/blocks.js";
 import { STILL_MS, useRowOrder } from "../../../src/renderer/window/row-order.js";
 import { oneRowEach, underCloud, workspaceRows } from "../../../src/renderer/window/sessions.js";
@@ -11,20 +12,22 @@ import type { Place } from "../../../src/shared/place.js";
 import { counter, move, sync } from "../../../src/shared/workspaces.js";
 import "../../helpers/setup-ui-sdk.js";
 
-const entry = (id: string, activeAt: number): SessionEntry => ({
+const NOW = Date.now();
+/** A session where something last happened `later` ms from now, so one with more is the more recent. */
+const entry = (id: string, later: number): SessionEntry => ({
   id,
   name: id,
   ring: "idle",
   status: "Idle",
   age: "now",
   path: "~/p",
-  activeAt,
+  activeAt: NOW + later,
 });
 
 /** The list as words: "a api( b feature( c d ) )". */
 const told = (blocks: readonly Block[]): string =>
   blocks
-    .map((b) => (b.parts ? `${b.heading?.name}( ${told(b.parts)} )` : b.rows.map((r) => r.focus.id).join(" ")))
+    .map((b) => (b.parts ? `${b.heading?.name || b.id}( ${told(b.parts)} )` : b.rows.map((r) => r.focus.id).join(" ")))
     .join(" ");
 
 /** Each block that can be moved, with its heading or its session's id. */
@@ -40,9 +43,11 @@ interface ListProps {
   dragged?: boolean;
   row?: string | null;
   place?: (ids: string[]) => Promise<boolean>;
+  /** The session that is open. */
+  open?: string | null;
 }
-function List({ rows, dragged = false, row = null, place = async () => true }: ListProps) {
-  const order = useRowOrder(rows, { on: dragged || row !== null, row }, place);
+function List({ rows, dragged = false, row = null, place = async () => true, open = null }: ListProps) {
+  const order = useRowOrder(rows, { on: dragged || row !== null, row }, place, open);
   return (
     <>
       <ViewMenu {...order} />
@@ -63,6 +68,14 @@ function List({ rows, dragged = false, row = null, place = async () => true }: L
         ))}
       </div>
       <output>{told(order.blocks)}</output>
+      <p data-testid="listed">{order.listed.map((r) => r.focus.id).join(" ")}</p>
+      {order.blocks
+        .filter((b) => b.heading)
+        .map(({ id, heading }) => (
+          <button type="button" key={id} onClick={() => order.onFold(id, !order.folded.has(id))}>
+            {`turn ${heading?.name || id}`}
+          </button>
+        ))}
       {movable(order.blocks).map(([id, name]) => {
         const nudge = order.nudge(id);
         return (["up", "down"] as const).map((way) => (
@@ -80,7 +93,8 @@ const shown = () => [...list().children].map((c) => c.textContent).join(" ");
 
 function pick(name: string) {
   fireEvent.click(screen.getByRole("button", { name: "List view" }));
-  fireEvent.click(screen.getByRole("menuitemradio", { name }));
+  // What shows has its count after its name.
+  fireEvent.click(screen.getByRole("menuitemradio", { name: new RegExp(`^${name}`) }));
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
 }
 
@@ -104,6 +118,244 @@ describe("the workspaces' order", () => {
     expect(shown()).toBe("b c a");
     pick("Your order");
     expect(shown()).toBe("a b c");
+  });
+
+  describe("with only some to show", () => {
+    const works: SessionEntry = { ...entry("works", 1), ring: "working" };
+    const asks: SessionEntry = { ...entry("asks", 2), ring: "waiting" };
+    const edits: SessionEntry = { ...entry("edits", 3), workLeft: { files: 0, commits: 2 } };
+    const unread: SessionEntry = { ...entry("unread", 3), workLeft: null };
+    const idle: SessionEntry = { ...entry("idle", 4), workLeft: { files: 0, commits: 0 } };
+    const rows = oneRowEach([works, idle, edits, asks, unread]);
+    const told = () => screen.getByRole("status").textContent;
+
+    it("lists those and what needs you, and all again with ⌫", () => {
+      render(<List rows={rows} />);
+      expect(told()).toBe("asks works idle edits unread");
+      pick("Working");
+      expect(told()).toBe("asks works");
+      pick("Unsent changes");
+      expect(told()).toBe("asks edits unread");
+      pick("Needs you");
+      expect(told()).toBe("asks");
+      fireEvent.click(screen.getByRole("button", { name: "List view" }));
+      fireEvent.keyDown(screen.getByRole("menu"), { key: "Backspace" });
+      expect(told()).toBe("asks works idle edits unread");
+    });
+
+    it("says in the menu how many each choice is for, and marks its button while some are left out", () => {
+      render(<List rows={rows} />);
+      const button = screen.getByRole("button", { name: "List view" });
+      fireEvent.click(button);
+      const choices = screen.getAllByRole("menuitemradio").slice(-4);
+      expect(choices.map((c) => c.textContent)).toEqual(["All5", "Needs you1", "Working1", "Unsent changes2"]);
+      expect(button.hasAttribute("data-changed")).toBe(false);
+      fireEvent.click(screen.getByRole("menuitemradio", { name: /^Working/ }));
+      expect(button.hasAttribute("data-changed")).toBe(true);
+    });
+
+    it("keeps the one you have open, and the others too while you reach for one", () => {
+      const { rerender } = render(<List rows={rows} open="works" />);
+      pick("Working");
+      const over = oneRowEach([{ ...works, ring: "idle" }, idle, edits, asks, unread]);
+      rerender(<List rows={over} open="works" />);
+      expect(told()).toBe("asks works");
+      fireEvent.pointerMove(list());
+      rerender(<List rows={over} />);
+      expect(told()).toBe("asks works");
+      fireEvent.pointerLeave(list());
+      expect(told()).toBe("asks");
+    });
+
+    it("keeps the heading of a branch while one session on it is listed, and moves a row among those listed", () => {
+      const at = { repository: { id: "api", name: "api" }, folder: "/api", branch: "dates" };
+      const place = vi.fn(async () => true);
+      const on = [works, edits, { ...works, id: "more", name: "more", at: { ...at, branch: "other" } }, idle];
+      render(<List rows={oneRowEach(on.map((s) => ({ at, ...s })))} place={place} />);
+      pick("Project");
+      pick("Working");
+      expect(told()).toBe("api( dates( works ) more )");
+      fireEvent.click(screen.getByRole("button", { name: "down dates" }));
+      expect(told()).toBe("api( more dates( works ) )");
+      expect(place).toHaveBeenCalledTimes(1);
+    });
+
+    it("moves a heading with those of its own that are left out, and a row past the ones between", async () => {
+      const on = (id: string, repository: string, ring: SessionEntry["ring"] = "working") => ({
+        ...{ ...entry(id, 1), ring },
+        at: { repository: { id: repository, name: repository }, folder: `/${repository}` },
+      });
+      const rows = oneRowEach([
+        on("a1", "a", "idle"),
+        on("a2", "a"),
+        on("b1", "b"),
+        on("b2", "b", "idle"),
+        on("b3", "b"),
+      ]);
+      const ids = new Map(rows.map((r) => [r.id, r.focus.id]));
+      const place = vi.fn(async (_: string[]) => true);
+      render(<List rows={rows} place={place} />);
+      const asked = () => place.mock.lastCall?.[0].map((id) => ids.get(id)).join(" ");
+      pick("Working");
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "down b1" })));
+      expect(asked()).toBe("a1 a2 b2 b3 b1");
+      pick("Project");
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "down a" })));
+      expect(asked()).toBe("b1 b2 b3 a1 a2");
+    });
+
+    it("counts what never went out of a session whose pull request ended", () => {
+      render(<List rows={oneRowEach([{ ...idle, unsent: true }, works])} />);
+      pick("Unsent changes");
+      expect(told()).toBe("idle");
+    });
+
+    it("is kept for the next start", () => {
+      render(<List rows={rows} />);
+      pick("Working");
+      cleanup();
+      render(<List rows={rows} />);
+      expect(told()).toBe("asks works");
+    });
+
+    it("still gives the window every workspace", () => {
+      render(<List rows={rows} />);
+      pick("Needs you");
+      expect(shown()).toBe("asks works idle edits unread");
+    });
+  });
+
+  describe("with those idle for a day folded away", () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const old = Date.now() - DAY - 1000;
+    const quiet = (id: string, more: Partial<SessionEntry> = {}): SessionEntry => ({
+      ...entry(id, 0),
+      activeAt: old,
+      ...more,
+    });
+    const told = () => screen.getByRole("status").textContent;
+
+    it("folds only what has nothing going on and nothing of its own", () => {
+      const rows = oneRowEach([
+        quiet("idle"),
+        quiet("done", { ring: "done" }),
+        quiet("resumes", { starting: true }),
+        quiet("today", { activeAt: old + 60_000 }),
+        quiet("unknown", { activeAt: 0 }),
+        quiet("asks", { asks: true }),
+        quiet("works", { ring: "working" }),
+        quiet("failed", { ring: "error" }),
+        quiet("crashed", { failed: true }),
+        quiet("ended", { unsent: true }),
+        quiet("edits", { workLeft: { files: 1, commits: 0 } }),
+        quiet("unread", { workLeft: null }),
+        quiet("open"),
+        quiet("pinned"),
+      ]).map((r) => (r.focus.id === "pinned" ? { ...r, pinned: 1 } : r));
+      render(<List rows={rows} open="open" />);
+      expect(told()).toBe(
+        "pinned asks today unknown works failed crashed ended edits unread open idle( idle done resumes )",
+      );
+    });
+
+    it("takes them out of their projects, and leaves them there when you turn it off, which ⌫ undoes", () => {
+      const at = { repository: { id: "api", name: "api" }, folder: "/api" };
+      render(<List rows={oneRowEach([quiet("old", { at }), { ...entry("new", 0), at }])} />);
+      pick("Project");
+      expect(told()).toBe("api( new ) idle( old )");
+      fireEvent.click(screen.getByRole("button", { name: "List view" }));
+      fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Fold away idle for a day" }));
+      expect(told()).toBe("api( old new )");
+      fireEvent.keyDown(screen.getByRole("menu"), { key: "Backspace" });
+      expect(told()).toBe("new idle( old )");
+    });
+
+    it("moves a project with its idle ones, so that one coming back leaves it where you put it", async () => {
+      const on = (id: string) => ({ repository: { id, name: id }, folder: `/${id}` });
+      const rows = oneRowEach([
+        quiet("a1", { at: on("a") }),
+        { ...entry("a2", 0), at: on("a") },
+        { ...entry("b1", 0), at: on("b") },
+      ]);
+      const place = vi.fn(async (_: string[]) => true);
+      render(<List rows={rows} place={place} />);
+      pick("Project");
+      expect(told()).toBe("a( a2 ) b( b1 ) idle( a1 )");
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "down a" })));
+      expect(place).toHaveBeenLastCalledWith([rows[2]?.id, rows[1]?.id, rows[0]?.id]);
+      // Moving the other over it is the same.
+      cleanup();
+      render(<List rows={rows} place={place} />);
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "up b" })));
+      expect(place).toHaveBeenLastCalledWith([rows[2]?.id, rows[1]?.id, rows[0]?.id]);
+    });
+
+    it("folds one as the time passes, but not while you reach for a row", () => {
+      vi.useFakeTimers();
+      const rows = () => oneRowEach([quiet("a", { activeAt: old + 60_000 }), entry("b", 0)]);
+      const { rerender } = render(<List rows={rows()} />);
+      fireEvent.pointerMove(list());
+      vi.setSystemTime(Date.now() + 120_000);
+      rerender(<List rows={rows()} />);
+      expect(told()).toBe("a b");
+      fireEvent.pointerLeave(list());
+      expect(told()).toBe("b idle( a )");
+      // A turn that starts in it takes it out.
+      rerender(<List rows={oneRowEach([{ ...entry("a", 0), ring: "working" }, entry("b", 0)])} />);
+      expect(told()).toBe("a b");
+    });
+  });
+
+  describe("while the title bar picks one place", () => {
+    const on = (id: string, repository: string, more: Partial<SessionEntry> = {}) => ({
+      ...{ ...entry(id, 0), ...more },
+      at: { repository: { id: repository, name: repository.split("/").at(-1) ?? "" }, folder: `/${repository}` },
+    });
+    const AZURE = "dev.azure.com/contoso/shop";
+    const rows = oneRowEach([
+      on("api", `${AZURE}/api`),
+      on("web", `${AZURE}/web`),
+      on("notes", "/home/me/notes"),
+      // A review from before its project was kept.
+      on("review", "dev.azure.com/contoso/1f0c"),
+      on("site", "dev.azure.com/contoso/shop-site/site"),
+      on("asks", "/home/me/notes", { asks: true }),
+      entry("starts", 0),
+    ]);
+    const keyed = () => screen.getByTestId("listed").textContent;
+    const turn = (name: string) => fireEvent.click(screen.getByRole("button", { name: `turn ${name}` }));
+    const narrow = (place: Place | null) => act(() => narrowTo(place));
+
+    it("folds the projects elsewhere to their headings, and hides nothing that waits or has no place", () => {
+      render(<List rows={rows} />);
+      pick("Project");
+      narrow({ id: AZURE, name: "shop" });
+      expect(screen.getByRole("status").textContent).toBe(
+        "asks starts api( api ) web( web ) notes( notes ) 1f0c( review ) site( site )",
+      );
+      expect(keyed()).toBe("asks starts api web review");
+    });
+
+    it("lets you open and fold them meanwhile, and has your own folds back everywhere", () => {
+      render(<List rows={rows} />);
+      pick("Project");
+      turn("api");
+      expect(keyed()).toBe("asks starts web notes review site");
+      narrow({ id: AZURE, name: "shop" });
+      turn("notes");
+      turn("web");
+      expect(keyed()).toBe("asks starts api notes review");
+      narrow(null);
+      expect(keyed()).toBe("asks starts web notes review site");
+      narrow({ id: AZURE, name: "shop" });
+      expect(keyed()).toBe("asks starts api web review");
+    });
+
+    it("leaves a list without headings as it is", () => {
+      render(<List rows={rows} />);
+      narrow({ id: AZURE, name: "shop" });
+      expect(keyed()).toBe("asks api web notes review site starts");
+    });
   });
 
   it("counts a workspace as its most recently active session", () => {
@@ -259,7 +511,7 @@ describe("the workspaces' order", () => {
 
 /** A list that notes the order of every render, so a test sees one that is drawn only for a moment. */
 function Watched({ row, drawn }: { row: string | null; drawn: string[] }) {
-  const order = useRowOrder(before, { on: row !== null, row }, async () => true);
+  const order = useRowOrder(before, { on: row !== null, row }, async () => true, null);
   drawn.push(order.rows.map((r) => r.focus.id).join(" "));
   return (
     <div data-testid="list" {...order.hold}>
@@ -297,6 +549,22 @@ describe("dragging a workspace up or down", () => {
     expect(shown()).toBe("b c a");
     fireEvent.dragLeave(list());
     expect(shown()).toBe("a b c");
+    expect(place).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing for one put back beside a row that is left out", () => {
+    const place = vi.fn(async () => true);
+    const works = (id: string, later: number) => ({ ...entry(id, later), ring: "working" as const });
+    const rows = oneRowEach([works("x", 3), entry("left", 2), works("y", 1)]);
+    const { rerender } = render(<List rows={rows} place={place} />);
+    pick("Recent activity");
+    pick("Working");
+    rerender(<List rows={rows} row="wx" place={place} />);
+    at("dragOver", 70);
+    expect(shown()).toBe("y x left");
+    at("dragOver", 10);
+    expect(shown()).toBe("x y left");
+    at("drop", 10);
     expect(place).not.toHaveBeenCalled();
   });
 

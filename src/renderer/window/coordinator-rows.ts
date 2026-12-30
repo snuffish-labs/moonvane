@@ -15,6 +15,9 @@ export const stoppedAlone = ({ stoppedAt, error }: SessionSnapshot["info"]) =>
 /** Whether a queued session couldn't start at its turn, so that you have to have it try again. */
 export const cannotStart = ({ state, error }: SessionSnapshot["info"]) => state === "queued" && error !== undefined;
 
+/** Whether a session failed, which its ring says only under a coordinator. */
+export const hasFailed = (info: SessionSnapshot["info"]) => stoppedAlone(info) || cannotStart(info);
+
 /** What decides a coordinator's words. */
 interface CoordinatorNow {
   /** Its row as any session's: what its own process, card or turn says. Its ring is an error when it stopped by itself. */

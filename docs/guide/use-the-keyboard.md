@@ -45,8 +45,8 @@ With a sheet open, only the sheet gets labels.
 
 ## Run a command
 
-![The command line after typing :se: COMMAND in the status bar, and the matching commands above it, session, settings, search and send-feedback, each with what it does and its ⌘ key](images/command-line.png#gh-dark-mode-only)
-![The command line after typing :se: COMMAND in the status bar, and the matching commands above it, session, settings, search and send-feedback, each with what it does and its ⌘ key](images/command-line-latte.png#gh-light-mode-only)
+![The command line after typing :se: COMMAND in the status bar, and the matching commands above it, session, settings, setup, search and send-feedback, each with what it does and its key](images/command-line.png#gh-dark-mode-only)
+![The command line after typing :se: COMMAND in the status bar, and the matching commands above it, session, settings, setup, search and send-feedback, each with what it does and its key](images/command-line-latte.png#gh-light-mode-only)
 
 1. Press `:`. The command line opens in the status bar, which says COMMAND.
 2. Type a few letters. They only need to come in order, so `ny` finds `needs-you`

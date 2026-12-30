@@ -37,6 +37,7 @@ async function home(changes: Partial<HomeProps> = {}) {
     readFiles: vi.fn(async (folder: string) => [{ folder, paths: ["src/total.ts"] }]),
     busy: [],
     onStart: vi.fn(async () => undefined),
+    onSchedule: vi.fn(async () => undefined),
     onOpenCloud: vi.fn(async () => undefined),
     openPlans: vi.fn(async (): Promise<OpenPlan[]> => []),
     onRunPlan: vi.fn(async () => undefined),
@@ -89,6 +90,117 @@ async function pickCloud() {
 }
 const at = (cwd: string, mode: string | null = null, model: string | null = null) => ({
   ...{ cwd, folders: [], mode, model },
+});
+
+/** The clock's menu, of when the session starts. */
+async function clock() {
+  fireEvent.click(await screen.findByRole("button", { name: /^When it starts/ }));
+  return screen.findByRole("dialog", { name: "When it starts" });
+}
+
+describe("a session on a schedule", () => {
+  it("is scheduled for weekdays at the time you write, with what the session starts with", async () => {
+    // As a browser does with a box that is turned off while main takes the message.
+    const onSchedule = vi.fn(async () => box().blur());
+    const { onStart } = await home({ onSchedule });
+    pickMode("3");
+    write("Update the dependencies");
+    const menu = await clock();
+    fireEvent.keyDown(within(menu).getByRole("button", { name: /^Now/ }), { key: "4" });
+    const time = within(menu).getByLabelText("Time");
+    expect(document.activeElement).toBe(time);
+    fireEvent.change(time, { target: { value: "09:30" } });
+    fireEvent.keyDown(time, { key: "Enter" });
+    expect(document.querySelector(".kd-sky-path")?.textContent).toMatch(/ on main, weekdays at 0?9[:.]30/);
+    await act(async () => void fireEvent.keyDown(box(), { key: "Enter" }));
+    expect(document.activeElement).toBe(box());
+    expect(onSchedule).toHaveBeenCalledExactlyOnceWith({
+      ...{ message: "Update the dependencies", folder: KLADLER, folders: [], mode: "acceptEdits", model: null },
+      ...{ worktree: false, when: { days: [1, 2, 3, 4, 5], time: "09:30" } },
+    });
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("takes a day for Once and Every week, and keeps the time from one to the other", async () => {
+    const onSchedule = vi.fn<HomeProps["onSchedule"]>(async () => undefined);
+    await home({ onSchedule });
+    write("Read new crash reports");
+    let menu = await clock();
+    fireEvent.click(within(menu).getByRole("button", { name: /^Once/ }));
+    fireEvent.change(within(menu).getByLabelText("Date"), { target: { value: "2099-03-02" } });
+    fireEvent.change(within(menu).getByLabelText("Time"), { target: { value: "17:15" } });
+    await act(async () => void fireEvent.click(button(/^Schedule/)));
+    expect(onSchedule.mock.lastCall?.[0].when).toEqual({ at: new Date(2099, 2, 2, 17, 15).getTime() });
+    menu = await clock();
+    fireEvent.click(within(menu).getByRole("button", { name: /^Every week/ }));
+    fireEvent.change(within(menu).getByLabelText("Day"), { target: { value: "0" } });
+    await act(async () => void fireEvent.click(button(/^Schedule/)));
+    expect(onSchedule.mock.lastCall?.[0].when).toEqual({ days: [0], time: "17:15" });
+  });
+
+  it("keeps the last whole date while a year is written too long", async () => {
+    await home();
+    write("Read new crash reports");
+    const menu = await clock();
+    fireEvent.click(within(menu).getByRole("button", { name: /^Once/ }));
+    fireEvent.change(within(menu).getByLabelText("Date"), { target: { value: "2099-03-02" } });
+    fireEvent.change(within(menu).getByLabelText("Date"), { target: { value: "20990-03-02" } });
+    expect(document.querySelector(".kd-sky-path")?.textContent).toMatch(/once, 2 March at 0?8[:.]00/);
+  });
+
+  it("runs no plan while a time is picked, since a plan starts now", async () => {
+    const openPlans = async () => [{ file: "/p/orders.md", title: "Orders", next: { n: 1, name: "Emails" }, of: 2 }];
+    const { onRunPlan } = await home({ openPlans: openPlans as unknown as HomeProps["openPlans"] });
+    fireEvent.click(within(await clock()).getByRole("button", { name: /^Every day/ }));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    fireEvent.keyDown(await where(), { key: "p" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Choose a plan file/ }));
+    expect((await screen.findByRole("alert")).textContent).toContain("A plan starts now");
+    expect(onRunPlan).not.toHaveBeenCalled();
+  });
+
+  it("starts at once again after Now", async () => {
+    const { onSchedule, onStart } = await home();
+    write("Fix the build");
+    const menu = await clock();
+    fireEvent.click(within(menu).getByRole("button", { name: /^Every day/ }));
+    fireEvent.click(within(menu).getByRole("button", { name: /^Now/ }));
+    await act(async () => void fireEvent.click(button(/^Send/)));
+    expect(onStart).toHaveBeenCalledOnce();
+    expect(onSchedule).not.toHaveBeenCalled();
+  });
+
+  it("keeps a command in the box, which nobody would be there to see run", async () => {
+    const { onSchedule } = await home();
+    write("!npm test");
+    fireEvent.click(within(await clock()).getByRole("button", { name: /^Every day/ }));
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect((await screen.findByRole("alert")).textContent).toContain("A schedule takes a message for Claude");
+    expect(onSchedule).not.toHaveBeenCalled();
+    expect(box().value).toBe("!npm test");
+  });
+
+  it("says why main didn't take it, and keeps the message", async () => {
+    await home({ onSchedule: async () => Promise.reject(new Error("That time has passed. Pick a later one.")) });
+    write("Fix the build");
+    fireEvent.click(within(await clock()).getByRole("button", { name: /^Once/ }));
+    await act(async () => void fireEvent.click(button(/^Schedule/)));
+    expect(screen.getByRole("alert").textContent).toContain("That time has passed");
+    expect(box().value).toBe("Fix the build");
+  });
+
+  it("offers no time for a coordinator's message, and says so", async () => {
+    const { onStart } = await home();
+    write("Split the work");
+    fireEvent.click(within(await clock()).getByRole("button", { name: /^Every day/ }));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    fireEvent.keyDown(await where(), { key: "2" });
+    const menu = await clock();
+    expect(menu.textContent).toContain("A coordinator gets its message now");
+    expect(within(menu).queryByRole("button")).toBeNull();
+    await act(async () => void fireEvent.keyDown(box(), { key: "Enter" }));
+    expect(onStart).toHaveBeenCalledOnce();
+  });
 });
 
 describe("home", () => {
@@ -918,6 +1030,7 @@ describe("home", () => {
             readFiles={async () => []}
             busy={[]}
             onStart={onStart}
+            onSchedule={async () => undefined}
             onOpenCloud={onOpenCloud}
             openPlans={vi.fn(async () => [])}
             onRunPlan={vi.fn(async () => undefined)}
@@ -976,6 +1089,7 @@ describe("home", () => {
               readFiles={async () => []}
               busy={[]}
               onStart={vi.fn(async () => undefined)}
+              onSchedule={async () => undefined}
               onOpenCloud={vi.fn(async () => undefined)}
               openPlans={vi.fn(async () => [])}
               onRunPlan={vi.fn(async () => undefined)}

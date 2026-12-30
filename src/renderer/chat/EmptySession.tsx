@@ -148,6 +148,8 @@ export function Sky({ earlier, draft, loaded }: { earlier: number; draft: string
   );
 }
 
+const Starts = ({ says }: { says: string | undefined }) => says !== undefined && `, ${says}`;
+
 /**
  * Over the message box: the Crescent Vane as the moon, a star for each earlier session, and the question. Home has no
  * `cwd` until a folder is picked.
@@ -164,6 +166,8 @@ export function EmptySky(props: {
   place?: string | undefined;
   /** On home, with New worktree picked: the session gets a worktree of `cwd`. */
   inWorktree?: boolean;
+  /** On home, when it starts by itself: "weekdays at 08:00". */
+  starts?: string | undefined;
 }) {
   const { cwd, folder, start, inWorktree = false } = props;
   return (
@@ -198,6 +202,7 @@ export function EmptySky(props: {
                 : "Choose a folder and describe a task."
               : `${inWorktree ? "new worktree of " : ""}${shortPath(cwd)}`}
             {folder?.branch && `${inWorktree ? " · from" : " on"} ${folder.branch}`}
+            <Starts says={props.starts} />
           </>
         )}
       </p>

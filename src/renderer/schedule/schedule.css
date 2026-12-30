@@ -1,0 +1,102 @@
+/* A session on a schedule (DESIGN.md, "Empty session", Home): the clock beside Send, its menu, and the sidebar's list. */
+
+.kd-when {
+  flex: none;
+  margin-left: auto;
+  padding: 0 var(--space-2);
+}
+.kd-when > svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--stroke-3);
+  stroke-linecap: round;
+}
+.kd-when[data-on] {
+  border-color: var(--pick);
+  color: var(--pick);
+}
+.kd-when-menu {
+  gap: 0;
+  width: var(--usage);
+}
+.kd-when-choice {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.kd-when-choice:hover {
+  background: var(--surface-high);
+}
+.kd-when-choice[aria-pressed="true"] {
+  background: var(--surface-high);
+  box-shadow: inset calc(2 * var(--rule)) 0 0 var(--pick);
+}
+.kd-when-choice:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-when-fields {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) 0;
+}
+.kd-when-field {
+  box-sizing: border-box;
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+.kd-when-field:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-when-field option {
+  background: var(--surface-raised);
+}
+/* The time is written, not picked: Chromium's own clock would be a second one. */
+.kd-when-field[type="time"]::-webkit-calendar-picker-indicator {
+  display: none;
+}
+.kd-when-says {
+  margin: 0;
+  padding: var(--space-2);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-ui);
+}
+
+.kd-scheduled > .kd-sidebar-caps {
+  padding: var(--space-3) var(--space-3) var(--space-1);
+}
+.kd-scheduled-says {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-1);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-ui);
+}
+.kd-window:not([data-rail="true"]) .kd-scheduled .kd-rail-word {
+  display: none;
+}
+/* The rail has no room for words: a rule tells the list from the workspaces, as the heading does. */
+.kd-window[data-rail="true"] {
+  .kd-scheduled {
+    border-top: var(--rule) solid var(--line-control);
+  }
+  .kd-scheduled > .kd-sidebar-caps {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .kd-scheduled-says {
+    display: none;
+  }
+}

@@ -1,0 +1,78 @@
+// The sidebar's Scheduled list (plan LD9, board New-session-when): the sessions that start by themselves, and when each
+// is next. It loads once there is one.
+
+import type { MouseEvent } from "react";
+import type { Schedule, Schedules } from "../../shared/schedule.js";
+import { ContextMenu } from "../../ui/components/Menu.js";
+import { RailWord } from "../../ui/components/SessionRow.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
+import { folderName } from "../window/sessions.js";
+import { howOften, saysNext, timeOf } from "./words.js";
+import "./schedule.css";
+
+/** When it is next, or why it isn't: its last run is still at work, or it had only one, which starts or couldn't. */
+function nextWords({ next, error }: Schedule, now: number): string {
+  if (next === null) return error === undefined ? "Starting" : "Won't run again";
+  return next > now ? saysNext(next, now) : "Waits for its last run";
+}
+
+/** A click opens the row's menu where you pointed, as a right-click does; Enter opens it at the row. */
+function openMenu(e: MouseEvent<HTMLButtonElement>) {
+  const row = e.currentTarget;
+  const box = row.getBoundingClientRect();
+  const pointed = e.detail > 0;
+  row.dispatchEvent(
+    new window.MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: pointed ? e.clientX : box.left,
+      clientY: pointed ? e.clientY : box.bottom,
+    }),
+  );
+}
+
+export function Scheduled(props: {
+  schedules: Schedules;
+  now: number;
+  onRun: (id: string) => void;
+  onRemove: (id: string) => void;
+}) {
+  const { list, untilQuit } = props.schedules;
+  return (
+    <section className="kd-scheduled" aria-labelledby="kd-scheduled">
+      <h2 id="kd-scheduled" className="kd-sidebar-caps">
+        Scheduled
+      </h2>
+      {untilQuit && (
+        <p className="kd-scheduled-says">These go when MoonVane quits. It can't keep them safe on this computer.</p>
+      )}
+      {list.map((s) => {
+        const name = s.message.split("\n", 1)[0] ?? "";
+        const ring = s.error === undefined ? "idle" : "error";
+        return (
+          <ContextMenu
+            key={s.id}
+            className="kd-workspace"
+            top={{ kind: "header", ring, name, folder: folderName(s.folder) }}
+            groups={[
+              [{ label: "Run now", onSelect: () => props.onRun(s.id) }],
+              [{ label: "Remove", destructive: true, onSelect: () => props.onRemove(s.id) }],
+            ]}
+          >
+            <button type="button" className="kd-session" aria-haspopup="menu" title={s.message} onClick={openMenu}>
+              <StatusRing state={ring} size={14} />
+              <RailWord word={s.next === null ? undefined : timeOf(new Date(s.next))} />
+              <span className="kd-session-words">
+                <span className="kd-session-name">{name}</span>
+                <span className="kd-session-status" data-wrap>
+                  {`${nextWords(s, props.now)} · ${howOften(s.when)}`}
+                </span>
+                {s.error !== undefined && <span className="kd-session-since">{`Didn't start: ${s.error}`}</span>}
+              </span>
+            </button>
+          </ContextMenu>
+        );
+      })}
+    </section>
+  );
+}

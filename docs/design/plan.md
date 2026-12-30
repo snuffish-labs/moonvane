@@ -1678,13 +1678,13 @@ Asked for by Snuffish on 2026-12-29: more than the sort at the list's heading. T
 - ✓ **WL7.** Group the list by repository, and by a branch that sessions share, boards `WV-list`, `WV-no-branch`, `WV-menu`
   and `WV-rail` ([#2463](https://github.com/snuffish-labs/moonvane/issues/2463)).
 
-- **WL8.** The list follows the title bar's switch: the other repositories fold to their headings, board `WV-place`
+- ✓ **WL8.** The list follows the title bar's switch: the other repositories fold to their headings, board `WV-place`
   ([#2464](https://github.com/snuffish-labs/moonvane/issues/2464)).
 
-- **WL9.** Show only the sessions that need you, that work or that have unsent changes, board `WV-filter`
+- ✓ **WL9.** Show only the sessions that need you, that work or that have unsent changes, board `WV-filter`
   ([#2465](https://github.com/snuffish-labs/moonvane/issues/2465)).
 
-- **WL10.** Fold away the sessions that have been idle for a day
+- ✓ **WL10.** Fold away the sessions that have been idle for a day
   ([#2466](https://github.com/snuffish-labs/moonvane/issues/2466)).
 
 ## AR · After the architecture review
@@ -2511,7 +2511,7 @@ Each view waits for a pick from three directions.
 
 - ✓ **LD8.** A session that works in more folders than one ([#2375](https://github.com/snuffish-labs/moonvane/issues/2375)).
 
-- **LD9.** Sessions that start on a schedule ([#2376](https://github.com/snuffish-labs/moonvane/issues/2376)).
+- ✓ **LD9.** Sessions that start on a schedule ([#2376](https://github.com/snuffish-labs/moonvane/issues/2376)).
 
 - ✓ **LD10.** A notice when a newer build is out ([#2377](https://github.com/snuffish-labs/moonvane/issues/2377)).
 
@@ -2543,7 +2543,7 @@ guards it: you allow each app, and one key stops Claude. The tracking issue is [
 
 - **CU5.** The same on Linux ([#2401](https://github.com/snuffish-labs/moonvane/issues/2401)).
 
-- **CU6.** The guide, its pictures and the Tour ([#2402](https://github.com/snuffish-labs/moonvane/issues/2402)).
+- ✓ **CU6.** The guide, its pictures and the Tour ([#2402](https://github.com/snuffish-labs/moonvane/issues/2402)).
 
 ## PI · Pipelines and their runs
 
@@ -2576,9 +2576,9 @@ Snuffish asked for a new look on 2026-12-29. The tracking issue is
 
 - ✓ **NY2.** A bare `#123` or `!123` in what people wrote is a link ([#2439](https://github.com/snuffish-labs/moonvane/issues/2439)).
 
-- **NY3.** The new layout: a list with the open entry beside it, picked by Snuffish on 2026-12-29 ([#2440](https://github.com/snuffish-labs/moonvane/issues/2440)).
+- ✓ **NY3.** The new layout: a list with the open entry beside it, picked by Snuffish on 2026-12-29 ([#2440](https://github.com/snuffish-labs/moonvane/issues/2440)).
 
-- **NY4.** The guide and its pictures ([#2441](https://github.com/snuffish-labs/moonvane/issues/2441)).
+- ✓ **NY4.** The guide and its pictures ([#2441](https://github.com/snuffish-labs/moonvane/issues/2441)).
 
 - ✓ **NY5.** A comment only a program wrote no longer needs you, picked by Snuffish on 2026-12-29 ([#2449](https://github.com/snuffish-labs/moonvane/issues/2449)).
 

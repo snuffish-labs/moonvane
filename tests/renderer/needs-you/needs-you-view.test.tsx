@@ -102,6 +102,7 @@ function NeedsYou({
       repositoryOf={() => null}
       onOpenMentioned={() => undefined}
       picture={async () => ""}
+      about={() => null}
       onOpenCloud={() => undefined}
       earlier={[]}
       onReopen={() => undefined}

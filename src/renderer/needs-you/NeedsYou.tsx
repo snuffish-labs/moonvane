@@ -1,7 +1,7 @@
 import type { Discussion, ExplainedBuild, FailedStep, NewComment } from "@moonvane/azure-devops/protocol";
 import type { ProposalCard } from "@moonvane/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   aboutOf,
   type Counted,
@@ -37,6 +37,7 @@ import { ageOf } from "../clock.js";
 import { useActiveInView } from "../in-view.js";
 import { modKey, typing } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
+import { useWindow } from "../list/room.js";
 import { fixable, logUrl } from "../parts/FailedBuild.js";
 import { Nowhere } from "../places/Nowhere.js";
 import { narrowTo } from "../places/narrowed.js";
@@ -59,6 +60,9 @@ const CloudAskView = lazyView(async () => (await import("./Cloud.js")).CloudAskV
 const Mentioned = lazyView(async () => (await import("./Words.js")).Mentioned);
 const Commented = lazyView(async () => (await import("./Words.js")).Commented);
 const CommentList = lazyView(async () => (await import("./Words.js")).CommentList);
+
+/** From here the window has room for what the open entry is about, beside it. */
+const ABOUT_ROOM = "(min-width: 2400px)";
 
 /** How the sessions' cards are ordered, matching Settings › Needs you & alerts › Order. */
 const ORDER_LABEL: Record<QueueOrder, string> = {
@@ -207,6 +211,20 @@ function OpenBody(props: {
       }}
     />
   );
+}
+
+/** What the open entry is about, where the window has room for it. */
+function Beside({
+  item,
+  back,
+  about,
+}: {
+  item: Listed | undefined;
+  back: string | null;
+  about: NeedsYouProps["about"];
+}) {
+  const room = useWindow(ABOUT_ROOM);
+  return item && room ? about(item, back) : null;
 }
 
 /** Beside the list while no entry is open. */
@@ -369,6 +387,8 @@ interface NeedsYouProps {
   covered?: boolean;
   /** Opens a comment's pull request in the author view, on its thread. */
   onOpenComment: (comment: NewComment) => void;
+  /** What the open entry is about, for a wide window; `back` is the link in it that you came back to. */
+  about: (item: Listed, back: string | null) => ReactNode;
   /** The asks that left the queue, newest first: the Earlier list below everything waiting. */
   earlier: readonly PastAsk[];
   /** Opens an earlier ask's Claude Code session. */
@@ -409,6 +429,7 @@ export function NeedsYou(props: NeedsYouProps) {
     onOpenComment,
     onOpenMentioned,
     picture,
+    about,
     earlier,
     onReopen,
   } = props;
@@ -697,6 +718,7 @@ export function NeedsYou(props: NeedsYouProps) {
             />
           )}
         </div>
+        <Beside item={current} back={back} about={about} />
       </div>
       {shown.length + decided.length > 0 && (
         <KeysFooter

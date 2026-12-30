@@ -90,6 +90,7 @@ function opens(entry: Entry): unknown {
         onOpenMentioned: went,
         picture: async () => "",
         repositoryOf: () => null,
+        about: () => null,
         mac: true,
         now: NOW,
       }}

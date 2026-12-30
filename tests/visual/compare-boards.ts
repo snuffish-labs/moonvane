@@ -116,7 +116,7 @@ export function writesBesideBoards(all: Board[]) {
           reducedMotion: "reduce",
           userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
           // Their boards tell the time in 24 hours.
-          ...(/^C[OL]-/.test(board) ? { locale: "en-GB" } : {}),
+          ...(/^(C[OL]-|New-session-when)/.test(board) ? { locale: "en-GB" } : {}),
         });
         const errors: string[] = [];
         page.on("pageerror", (e) => errors.push(e.message));
@@ -148,7 +148,17 @@ export function writesBesideBoards(all: Board[]) {
         expect(await brokenLabels(page)).toEqual([]);
         const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
         const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
-        await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`));
+        // A board of a wide window sets its own size as it opens.
+        const { width, height } = page.viewportSize() ?? {};
+        await sideBySide(
+          page,
+          `${board} · ${mode}`,
+          render,
+          build,
+          resolve(out, `${board}-${mode}.png`),
+          width,
+          height,
+        );
         await page.close();
         expect(errors).toEqual([]);
       },

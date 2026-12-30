@@ -181,6 +181,11 @@ twice the pixels: a sketch of the group alone, so the build beside it is the who
 after two picks of Snuffish's for [#2375](https://github.com/snuffish-labs/moonvane/issues/2375): *A · Tick them in the folder's
 menu*, then *A · The row starts there, its box adds it* from [three](https://claude.ai/artifact/WHwqL5QSBtTaQYrVkB7xMA).
 
+`New-session-when` is New session with the clock's menu open on Weekdays and a session on a schedule in the sidebar, taken
+from the build on 2026-12-29 after Snuffish picked *A · Pick when, on New session* from
+[three](https://claude.ai/artifact/LRKAAaQkqsTCWVN6G2ihwD) for [#2376](https://github.com/snuffish-labs/moonvane/issues/2376).
+Its clock before Send wins over the row without one on every older board of home.
+
 `New-session-mode` is New session with the mode's menu open, drawn from the build on 2026-12-27 after Snuffish asked for it
 in the layout of the model's.
 `New-session-model` is New session with the model's menu open, drawn from the build on 2026-12-26 after Snuffish asked for it
@@ -347,7 +352,8 @@ window behind the sheet is filler.
 The `NY-*` boards are the whole of Needs you (NY3), drawn over the built window on 2026-12-29 at 1440×900 in both themes, after
 direction *A · List with the open one beside it* of [three layouts](https://claude.ai/artifact/V3cGtL3je6CdoYkFvCdNCQ), which
 Snuffish picked that day ([#2440](https://github.com/snuffish-labs/moonvane/issues/2440)): a question, an edit that asks, a mention
-and the new comments on a pull request open. They win over the older boards that draw this view (`C-queue`, `F-Empty-Needs`,
+and the new comments on a pull request open. `NY-wide-question`, `NY-wide-mention` and `NY-wide-comments` are the same drawing in
+a window of 3440×1360, with what the open entry is about at the right. They win over the older boards that draw this view (`C-queue`, `F-Empty-Needs`,
 `G-Needs`, `AC-*`, `CL-asks`, `CO-needs-*`, `GH-needs-you`, `PL8-needs-you-plans`, `PW-needs-you`, *needs-you* and
 *needs-you-build*) on where the list, the open entry and its buttons stand; what the cards on those say holds.
 
