@@ -726,7 +726,7 @@ describe("starting a session", () => {
 
 describe("what Azure DevOps refused of a pull request", () => {
   /** Opens the pull request in Pull requests, as one whose code Claude may not read; `anew` empties the inbox. */
-  const openPull = async (group: InboxPull["group"], calls: Changes["pulls"]) => {
+  const openPull = async (group: InboxPull["group"], calls: Changes["pulls"], more: Changes = {}) => {
     let push: (inbox: Inbox) => void = () => undefined;
     const inbox: Inbox = { state: "synced", at, pulls: [pullOf(group)], failures: [], error: null };
     const onChange = (fn: (inbox: Inbox) => void) => {
@@ -734,7 +734,8 @@ describe("what Azure DevOps refused of a pull request", () => {
       fn(inbox);
       return () => undefined;
     };
-    await open({ sessions: [] }, { pulls: { review: async () => null, own: async () => null, onChange, ...calls } });
+    const pulls = { review: async () => null, own: async () => null, onChange, ...calls };
+    await open({ sessions: [] }, { pulls, ...more });
     await click(/^Pull requests/, sidebar());
     // The view's code loads as it first opens.
     const opens = { name: group === "yours" ? /^Work through comments/ : /^Start review/ };
@@ -763,6 +764,17 @@ describe("what Azure DevOps refused of a pull request", () => {
     await within(view).findByText(/main said no/);
     await anew();
     await says("Your reply on !7: main said no");
+  });
+
+  it.each(["yours", "waiting"] as const)("shows the picture in a comment (%s, #2534)", async (group) => {
+    const src = "https://dev.azure.com/contoso/_apis/git/repositories/r/pullRequests/7/attachments/clip.png";
+    const comments = [{ id: 1, author: "Jonas B", text: `It is cut off: ![Clipped](${src})`, published: at }];
+    const picture = vi.fn(async () => "data:image/png;base64,AAAA");
+    await openPull(group, { threads: async () => [{ ...question, comments }] }, { items: { picture } });
+    if (group === "waiting") fireEvent.click(await screen.findByRole("tab", { name: /^Threads/ }));
+    const [img] = await screen.findAllByRole("img", { name: "Clipped" });
+    expect(img?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
+    expect(picture).toHaveBeenCalledWith("contoso", src);
   });
 
   /** A call main refuses once `refuse` is called. */

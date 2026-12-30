@@ -12,9 +12,13 @@
   width: var(--ring-sm);
   height: var(--ring-sm);
 }
-/* The ring and the key say enough where the breadcrumb needs the room. */
+/* The ring and the key say enough where the breadcrumb needs the room. Its words are still spoken, as .kd-sr-only's. */
 @media (max-width: 899px) {
   .kd-button.kd-runs-button > span {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }

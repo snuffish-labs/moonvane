@@ -1823,8 +1823,8 @@ ones (`newMentions` in `src/shared/cards.ts`) join the one list of what waits on
 **One work item.** Opening an item reads it straight from main (`item.ts`), as a pull request's threads are: its text,
 discussion, tasks, pull requests and attachments, of which all but the text fail alone. Main keeps each opened item until
 sign-out, so it shows at once the next time and is then read again. A picture in its text goes through main too, by its
-attachment's id only, so the token never goes to an address someone wrote. So does one in a pull request's new comment in
-Needs you, by the repository, the pull request and the file's name.
+attachment's id only, so the token never goes to an address someone wrote. So does one in a comment on a
+pull request, in Needs you, on your own page and in a review, by the repository, the pull request and the file's name.
 
 **All items.** A search (`search.ts`) goes straight from main too, in the project of the team you follow. It asks for
 the numbers of all that match and then for 200 items at a time. The words you type are quoted text in the query, so they

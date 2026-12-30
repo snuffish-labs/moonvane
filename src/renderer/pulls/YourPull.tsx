@@ -29,6 +29,7 @@ import { Findable } from "../find/Findable.js";
 import { FIELDS, isMac, modKey, typing } from "../keys.js";
 import { useWritingBox } from "../markdown/Box.js";
 import { Avatar } from "../parts/Avatar.js";
+import { Picture } from "../parts/Picture.js";
 import { WithCode } from "../parts/WithCode.js";
 import { useSplit } from "../review/code-look.js";
 import { Diffs, useDiffs } from "../review/Diffs.js";
@@ -972,7 +973,7 @@ function Card(props: {
             </span>
           )}
         </p>
-        <CommentMarkdown source={first.text} onOpenFile={onOpenFile} />
+        <CommentMarkdown source={first.text} onOpenFile={onOpenFile} picture={Picture} />
         {replies > 0 && <p className="kd-yours-replies">{replies === 1 ? "1 reply" : `${replies} replies`}</p>}
         {suggestion && (
           <p className="kd-yours-claude">

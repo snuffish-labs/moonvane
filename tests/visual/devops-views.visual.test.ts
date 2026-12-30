@@ -81,7 +81,7 @@ type View = {
   data: BridgeData;
   open: (p: Page) => Promise<void>;
   ready: (p: Page) => ReturnType<Page["locator"]>;
-  /** What axe looks at: a sheet without the page under it, whose keys the sheet has. */
+  /** What axe looks at: a sheet without the page under it, whose keys the sheet has, or the view and its button. */
   of?: string;
 };
 const VIEWS: View[] = [
@@ -118,7 +118,7 @@ const VIEWS: View[] = [
       await p.getByRole("button", { name: "Show VAT on every line" }).click();
     },
     ready: (p) => p.getByText("shows VAT per line"),
-    of: "main",
+    of: "main, .kd-runs-button",
   },
   {
     name: "sprint-previous",
@@ -202,4 +202,16 @@ describe.each([
     },
     30_000,
   );
+});
+
+it("keeps the Pipelines button's words in its spoken name where a narrow window hides them", async () => {
+  const window = await browser.newPage({ viewport: { width: 800, height: 812 }, reducedMotion: "reduce" });
+  await window.addInitScript(installBridge, withEntries({ ...base, pipelines: { runs: pipelineRuns(now), jobs: {} } }));
+  await window.goto(url);
+  await windowReady(window);
+  const button = window.getByRole("button", { name: /^Pipelines: 2 failed · 2 run / });
+  await button.waitFor();
+  // Its ring and its key are all that is seen.
+  expect((await button.boundingBox())?.width).toBeLessThan(80);
+  await window.close();
 });

@@ -1,13 +1,15 @@
 // A review left over a link in it comes back on its tab, with the reply you were writing.
 
 import type { PushRange } from "@moonvane/azure-devops/protocol";
-import { createContext, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, type RefObject, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Linked } from "../linked.js";
 import { wordsIn } from "../markdown/Box.js";
+import { ReadPicture, ReadPictures } from "../parts/Picture.js";
 import type { Spot } from "../review/comments.js";
 import { backToWriting } from "../review/range.js";
 import type { PullKey } from "../window/came-from.js";
 import { WrittenOn } from "../written.js";
+import { onGitHub } from "./host.js";
 import { keepsPage } from "./keep-page.js";
 import { keyOf } from "./next.js";
 import type { Filter, ReviewTab } from "./Threads.js";
@@ -128,10 +130,15 @@ export function useFocusBack(root: RefObject<HTMLElement | null>): "" | undefine
   return back ? undefined : "";
 }
 
-/** Around a pull request that is open: its links keep how it is when you follow one. */
+/** Around a pull request that is open: its links keep how it is when you follow one, and pictures in it show. */
 export function KeepsReview({ pull, children }: { pull: PullKey; children: ReactNode }) {
   const key = keyOf(pull);
   const links = useContext(Linked);
+  const { organization } = pull;
+  const pictures = useContext(ReadPictures);
+  // Main reads pictures from Azure DevOps only.
+  const reads = onGitHub(pull) ? null : pictures;
+  const picture = useMemo(() => reads && ((src: string) => reads(organization, src)), [reads, organization]);
   const returned = links?.returned === key;
   const [left] = useState(() => {
     const was = lefts.get(key) ?? FRESH;
@@ -180,7 +187,7 @@ export function KeepsReview({ pull, children }: { pull: PullKey; children: React
     <Linked value={keeping}>
       <Keeping value={{ left, listed, now, writing }}>
         <WrittenOn on={{ pull }} back={left.back}>
-          {children}
+          <ReadPicture value={picture}>{children}</ReadPicture>
         </WrittenOn>
       </Keeping>
     </Linked>

@@ -63,12 +63,14 @@ it("puts a busy process on the session it runs under, and on no other", async ()
 
 it("puts a command that ended before it was read on the session that ran it, for each reader", async () => {
   const command = "const until = Date.now() + 1500; while (Date.now() < until);";
-  const runs = `process.stdin.once("data", () => {
+  const runs = `console.log("up"); process.stdin.once("data", () => {
     const c = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(command)}]);
     console.log(c.pid); c.once("exit", () => console.log("ended"));
   });`;
   const host = spawn(process.execPath, ["-e", runs], { stdio: ["pipe", "pipe", "inherit"] });
   started.push(host);
+  // Node takes nearly 0.1 s to start, which would count as the host's own work below.
+  await once(host.stdout, "data");
   const electron = { ...{ pid: host.pid ?? 0, type: "Utility", name: "moonvane session" }, serviceName: NODE };
   const performance = new Performance(process.pid, processTable(MAC_PROCESSES), () => ({
     ...nothing,
@@ -84,7 +86,7 @@ it("puts a command that ended before it was read on the session that ran it, for
     const reading = await read();
     expect(of(reading, "a")).toMatchObject({ processes: [{ name: "Ended commands" }] });
     expect((of(reading, "a")?.cpu ?? 0) * (reading.seconds ?? 0)).toBeGreaterThan(0.3);
-    // The host's own work: starting node and the command, which takes longer on a busy computer.
+    // The host's own work: starting the command.
     expect((reading.parts.find(({ part }) => part === "sessions")?.cpu ?? 1) * (reading.seconds ?? 0)).toBeLessThan(
       0.1,
     );

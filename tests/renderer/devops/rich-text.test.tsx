@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { listOf, ReadPicture, RichText } from "../../../src/renderer/devops/item/RichText.js";
+import { listOf, RichText } from "../../../src/renderer/devops/item/RichText.js";
+import { ReadPicture } from "../../../src/renderer/parts/Picture.js";
 
 afterEach(cleanup);
 

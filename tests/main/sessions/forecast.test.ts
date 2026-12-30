@@ -462,7 +462,7 @@ describe("which sessions' work would conflict", () => {
     vi.stubEnv("PATH", `${bin}${delimiter}${process.env.PATH}`);
     writeFileSync(join(a, "sidebar.ts"), "a\n");
     writeFileSync(join(main, "sidebar.ts"), "main\n");
-    const { forecasts, said, start } = setup({ "1": a, "2": main });
+    const { forecasts, said, start, compared } = setup({ "1": a, "2": main });
     for (const id of ["1", "2", "1", "2"]) forecasts.turnEnded(id);
     await said({ "1": [{ session: "2", files: ["sidebar.ts"] }], "2": [{ session: "1", files: ["sidebar.ts"] }] });
     // A session that joins is compared last, so any forecast too many has run once its row is told.
@@ -474,7 +474,9 @@ describe("which sessions' work would conflict", () => {
     });
     expect(readFileSync(merges, "utf8")).toBe("merge\nmerge\n");
     forecasts.turnEnded("1");
-    await vi.waitFor(() => expect(readFileSync(merges, "utf8")).toBe("merge\nmerge\nmerge\n"), { timeout: 10_000 });
+    // Git still writes in the folder until the forecast is over, after its merge.
+    await compared(3);
+    expect(readFileSync(merges, "utf8")).toBe("merge\nmerge\nmerge\n");
   });
 
   it("says once why it can't forecast with a git too old for it, and marks no row", async () => {

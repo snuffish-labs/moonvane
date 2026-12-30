@@ -31,7 +31,8 @@ function repo(): string {
 
 const paths = (files: { path: string }[]) => files.map((f) => f.path);
 
-describe("Reviews", () => {
+// A test runs up to 130 real git commands, which take longer than the default where other suites run beside it.
+describe("Reviews", { timeout: 20_000 }, () => {
   it("keeps the start of your own pull request's session once its branch is checked out, and none of a read-only one or a coordinator", () => {
     const pull = { organization: "o", repositoryId: "r", id: 7, title: "t", repository: "web", source: "s" };
     const s: SessionInfo = { id: "1", cwd: "/p", state: "starting", startedAt: 0 };
@@ -310,8 +311,7 @@ describe("Reviews", () => {
     expect(generated(await reviews.diff("1", "branch"))).toEqual(["deps.lock"]);
   });
 
-  // Each test runs dozens of real git commands, which take longer than the default where other suites run beside it.
-  describe("when main moves", { timeout: 20_000 }, () => {
+  describe("when main moves", () => {
     /** A clone the session works in, and a colleague's clone that pushes to the same main. */
     function clones() {
       const origin = mkdtempSync(join(tmpdir(), "kladler-origin-"));
