@@ -769,7 +769,8 @@ export const IN_A_SESSION: FeatureGroup = {
         steps: [
           {
             says: "Claude works, and you wonder about something. Write it, and press ⌥↵ instead of ↵.",
-            does: [{ press: "{session.message}" }, { write: "Which files round money today?" }, { press: "⌥↵" }],
+            // A click waits for the message box. {session.message} does nothing before the chat is there.
+            does: [{ click: "Message Claude" }, { write: "Which files round money today?" }, { press: "⌥↵" }],
             shows: "Claude is answering",
           },
           {
