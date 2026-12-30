@@ -610,3 +610,8 @@ for [#2505](https://github.com/snuffish-labs/moonvane/issues/2505). They are for
 are drawn over the build in Mocha and Latte on 2026-12-30, after directions *A list beside the code* and *A tab of its own*,
 which Snuffish picked together that day for [#2554](https://github.com/snuffish-labs/moonvane/issues/2554). The skill and what
 it found are made up.
+
+`RV-reviews` and `RV-running` show the Reviews panel of a pull request's review: the review skills you can start, and one that
+runs. They are drawn over the build in Mocha and Latte on 2026-12-30, after direction *One Reviews panel, on every tab*, which
+Snuffish picked that day for [#2555](https://github.com/snuffish-labs/moonvane/issues/2555). The diffs beside it are filler, and
+the skills are made up. The panel's key is ⇧R, as R is Reply's in Threads.
