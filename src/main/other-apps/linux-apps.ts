@@ -145,7 +145,7 @@ export class LinuxApps implements Hands {
     const found = await this.installed.find(what);
     return Promise.all(
       found.map(async (app) => ({
-        ...{ id: app.id, name: app.name, path: app.path },
+        ...{ id: app.id, name: app.name, path: app.path, program: app.program },
         running: (await this.rootOf(app)) !== null,
       })),
     );

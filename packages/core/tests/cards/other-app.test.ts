@@ -59,6 +59,15 @@ describe("opening another app", () => {
     expect(last().app).toEqual({ id: "com.jetbrains.WebStorm", name: "WebStorm", runsCommands: true });
   });
 
+  it.each(["org.gnome.Terminal", "/usr/bin/konsole", "code_code", "debian-xterm", "/opt/idea/bin/idea.sh"])(
+    "says so of %s on Linux",
+    (id) => {
+      const { before, last } = session();
+      void before(OPEN_OTHER_APP_TOOL, { id, name: "An app" });
+      expect(last().app).toMatchObject({ runsCommands: true });
+    },
+  );
+
   it("goes without a card after Always, for that app alone", async () => {
     const { broker, cards, before, canUse, last } = session();
     const first = before(OPEN_OTHER_APP_TOOL, calculator);
