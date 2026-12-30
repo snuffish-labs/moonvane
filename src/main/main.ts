@@ -661,7 +661,8 @@ function sendTrusted(all: Sessions, to: string): void {
 
 function handleTrustMsg(all: Sessions, id: string, msg: Extract<HostMsg, { type: "trust" }>): void {
   if (msg.remember === false) {
-    for (const other of plans.trustFolder(id, msg.cwd, msg.fingerprint)) sendTrusted(all, other);
+    const sessionsOfPlan = plans.trustFolder(id, msg.cwd, msg.fingerprint, all.trustPlaces(id));
+    for (const other of sessionsOfPlan) sendTrusted(all, other);
     return;
   }
   settingsStore.rememberTrust(msg.cwd, msg.fingerprint, () => {
@@ -1869,7 +1870,10 @@ const settingsStore = new MainSettings({
   },
   onGitHubChanged: () => gitHub.follow(),
   onClaudeDefaultsChanged: () => invalidateModelLabel(),
-  onForgotFolder: (place) => sessions?.forgetTrust(place),
+  onForgotFolder: (place) => {
+    sessions?.forgetTrust(place);
+    plans.forgetTrust(place);
+  },
   claudeModels,
   env: process.env,
   repositories,
