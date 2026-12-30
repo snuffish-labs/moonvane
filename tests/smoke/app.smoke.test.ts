@@ -366,7 +366,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
     const page = await app.firstWindow();
     const promptDir = join(home, "first-prompt-check");
     mkdirSync(promptDir);
-    // Project settings hold agent startup at the trust card so SessionHub stays alive without a real claude binary.
+    // Project settings hold agent startup at the trust card, which the message waits for too.
     writeFileSync(join(promptDir, "CLAUDE.md"), "# First prompt smoke\n");
     await app.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
@@ -420,7 +420,24 @@ sandbox label="Another" "<p>Beside it</p>"`,
         })
         .toBe("running");
 
-      // The first prompt must survive the async MessagePort handshake and flush right after hello.
+      // While the folder's trust card waits, so does the message: in the chat, and on disk for the next launch.
+      const chat = page.locator(".kd-session-view:visible");
+      await chat.getByText("Load this folder's settings?").waitFor();
+      const waits = chat.getByRole("list", { name: "Queued messages" });
+      await expect.poll(() => waits.innerText()).toContain("Queued, goes in once you answer\nSmoke test first prompt");
+      expect(await waits.getByRole("button").allTextContents()).toEqual(["Delete"]);
+      const kept = () => readFileSync(join(profileDir, "waiting-messages.json"), "utf8");
+      await expect.poll(kept).toContain("Smoke test first prompt");
+      await page.evaluate(`new Promise((resolve) => {
+        const off = moonvane.needsYou.onQueue((queue) => {
+          const mine = queue.find((w) => w.sessionId === ${JSON.stringify(createdId)});
+          if (!mine) return;
+          off();
+          resolve(moonvane.needsYou.answer(mine.sessionId, { type: "answer", id: mine.card.id, answer: { trusted: true } }));
+        });
+      })`);
+
+      // Then it goes to the session, after hello.
       await expect
         .poll(
           () =>
@@ -433,14 +450,16 @@ sandbox label="Another" "<p>Beside it</p>"`,
 
       const events = (await page.evaluate(
         `(window.__firstPromptWire ?? []).filter((e) => e.sid === ${JSON.stringify(createdId)})`,
-      )) as { dir: string; msg: { type: string; text?: string } }[];
+      )) as { dir: string; msg: { type: string; text?: string; message?: string } }[];
       const helloAt = events.findIndex((e) => e.dir === "in" && e.msg.type === "hello");
       const sendAt = events.findIndex(
         (e) => e.dir === "out" && e.msg.type === "send" && e.msg.text === "Smoke test first prompt",
       );
       expect(helloAt).toBeGreaterThanOrEqual(0);
       expect(sendAt).toBeGreaterThan(helloAt);
-      expect(events.some((e) => e.dir === "in" && e.msg.type === "error")).toBe(false);
+      // Without a Claude Code, as in CI, the session can have stopped by the time the message comes.
+      const errors = events.filter((e) => e.dir === "in" && e.msg.type === "error").map((e) => e.msg.message);
+      expect(errors.filter((e) => !e?.startsWith("Claude Code has stopped."))).toEqual([]);
     } finally {
       await page.evaluate("window.__restorePost?.(); window.__removePortWatch?.();");
       if (createdId) await page.evaluate(`moonvane.archive(${JSON.stringify(createdId)})`);

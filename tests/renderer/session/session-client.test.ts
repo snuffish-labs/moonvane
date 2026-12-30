@@ -542,6 +542,26 @@ describe("SessionClient chat queue", () => {
     ]);
   });
 
+  it("keeps what you write while it asks for trust in its folder, and sends it once you answered", () => {
+    const sock = makeSocket();
+    const client = new SessionClient(() => sock);
+    client.open();
+    sock.openNow();
+    const asks = { id: "c1", kind: "trust", cwd: "/p", settings: {} };
+    sock.receive(hello("t1", { auth: "starting", projectSettings: null, cards: [asks] }));
+    client.sendChat("Fix the login");
+    // The connection comes back while the card still waits.
+    sock.receive(hello("t1", { auth: "starting", projectSettings: null, cards: [asks] }));
+    expect(client.getSnapshot().queue).toMatchObject([{ text: "Fix the login" }]);
+    const messages = () => sock.sent.map((m) => JSON.parse(m)).filter((m) => m.type === "send");
+    expect(messages()).toEqual([]);
+    sock.receive({ type: "card-closed", id: "c1", outcome: { answer: { trusted: true } } });
+    sock.receive({ type: "project-settings", loaded: true });
+    expect(messages()).toMatchObject([{ text: "Fix the login" }]);
+    expect(client.getSnapshot().queue).toEqual([]);
+    client.close();
+  });
+
   it("never buffers queued counts in the offline outbox, and dequeues a queued message when hello reconnects idle", () => {
     const { client, sock, sends } = connected();
     client.sendChat("first");

@@ -672,7 +672,8 @@ would start work, and the others are sent as before.
 main keep them in `waiting-messages.json` (`WaitingMessages`), by the session's link. The next launch gives them to the
 message box as a draft, which is kept the same way until you send or delete it. A review has no box, so its questions
 wait among its lines again, `held` so that no turn's end sends them. The first message of a session that is still
-starting is kept too. The file is frozen as MoonVane quits: stopping a
+starting is kept too. A message goes to a session only once it has read its folder's settings (`SessionClient.settled`).
+While it asks you to trust them, what you write waits in the chat, since the session host would only hold it, and lose it. The file is frozen as MoonVane quits: stopping a
 session ends its turn, and the window would then send what waited to a session that is about to go.
 
 **When a coordinator or its session stops.** A host that lives on says so with `failed`, before the `idle` that ends the

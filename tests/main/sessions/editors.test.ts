@@ -74,6 +74,17 @@ describe("FolderEditors (SS7)", () => {
     expect(by?.("src/asks.ts")).toEqual({ self: false, others: [] });
   });
 
+  it("counts an edit whose result Claude Code repeats on a line without a time", async () => {
+    const at = folder();
+    at.edit(CART, join(at.cwd, "a.ts"), 100);
+    const result = { type: "tool_result", tool_use_id: "call-1", is_error: false };
+    const again = { type: "api-request-blob", message: { content: [result] } };
+    appendFileSync(join(at.projects, "shop", `${CART}.jsonl`), `${JSON.stringify(again)}\n`);
+    const { of } = editors(at, [session("cart", at.cwd), session("refund", at.cwd)]);
+    expect((await of.since("cart", null))?.("a.ts").self).toBe(true);
+    expect((await of.since("cart", 50))?.("a.ts").self).toBe(true);
+  });
+
   it("counts only edits since the scope began, and reads what was written after the last time", async () => {
     const at = folder();
     at.edit(CART, join(at.cwd, "a.ts"), 100);
