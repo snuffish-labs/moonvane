@@ -7,6 +7,7 @@ do.
 | Word | Means |
 | --- | --- |
 | Another app | A program on the computer that Claude opens, sees, clicks and types in, once you allow it for the session. Not the running app. |
+| Answer | What Claude says to one comment of your review of a session: that it fixed it, that it didn't, or that it disagrees, with why and where to look. Review lists them under *Answers*, and you settle each ([decision 2654](decisions/2654-claude-answers-each-comment-of-your-review.md)). |
 | Approval | A card that asks you to allow or deny something Claude wants to do, such as running a command. |
 | Asked in the chat | Needs you's quiet group of questions Claude ended a turn with, as plain text or with its report, instead of with a question card ([decision 0064](decisions/0064-chat-questions-by-a-plain-rule.md)). One of a coordinator's session also stands under the coordinator's turn, and says *passed on by the coordinator* once it left the question to you. One the work can't go on without isn't quiet: it stands under *Your sessions* and counts ([decision 2624](decisions/2624-a-question-that-holds-up-the-work-counts-and-alerts.md)). |
 | Band | What waits on you in a session, between its turns and the message box: an approval, a question, folder trust, a phase that is done or what a session asked as its turn ended ([decision 0046](decisions/0046-chat-in-two-sides.md)). |

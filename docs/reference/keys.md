@@ -261,6 +261,8 @@ Shared diff, file-tree and navigation shortcuts across the Review tab, Cloud rev
 | ⇥ / ⇧⇥ | Take the cursor to Split's new side, or back to its old one | |
 | ⌘G | Suggest a change to the new lines, in a comment box | `review.suggest` |
 | W | Wrap the file's diff lines, or unwrap them | `review.wrap` |
+| N | Go to Claude's next answer to your comments, in a session's Review | `review.nextAnswer` |
+| X | Settle the comment whose answer is open, and go to the next answer, in a session's Review | `review.settle` |
 | R | Show the newest, once files have changed under a session's Review | `review.newest` |
 | ⌘L | Ask Claude about the code selected in the diff, or the cursor's line, in a session's Review, or in zen mode about the change, and ask more in its box; outside the code, or in an empty question, go to the chat's message box | `session.message` |
 | C | Turn Claude's answer to a question about lines into your comment on them | `pull.commentAnswer` |

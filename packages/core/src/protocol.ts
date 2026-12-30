@@ -255,8 +255,8 @@ export type HostMsg =
   | { type: "feed"; ask: number; name: MainFeed }
   /** A coordinator called one of its tools; main answers with a `CoordinatedMsg` that has the same `ask`. */
   | { type: "coordinate"; ask: number; call: CoordinateCall }
-  /** Claude called one of its tools for the running app or another app on the computer, or handed in findings; main answers with an `AppAnsweredMsg` that has the same `ask`. */
-  | { type: "app"; ask: string; call: AppCall | OtherAppCall | FindingsCall }
+  /** Claude called one of its tools for the running app or another app on the computer, handed in findings or answered a review; main answers with an `AppAnsweredMsg` that has the same `ask`. */
+  | { type: "app"; ask: string; call: AnyAppCall }
   /** The user stopped Claude: main does no more of what these calls asked for, and answers nobody. */
   | { type: "app-stop" };
 
@@ -371,6 +371,22 @@ export type FindingsCall = {
   by: string;
   findings: Finding[];
 };
+
+/** What a session answers the comments of your review with (plan RV4). */
+export const ANSWERS_SERVER = "moonvane-review";
+export const ANSWER_COMMENTS_TOOL = `mcp__${ANSWERS_SERVER}__answer_comments`;
+
+export const ANSWER_STATES = ["fixed", "not-fixed", "disagrees"] as const;
+export type AnswerState = (typeof ANSWER_STATES)[number];
+
+/** Claude's answer to a comment, and where to look: the change that did it, or the code that shows why not. */
+export type Answer = { state: AnswerState; text: string; changed: { path: string; line: number }[] };
+
+/** `comment` is the number the review's message gave it. */
+export type AnswersCall = { tool: "answer_comments"; answers: (Answer & { comment: number })[] };
+
+/** Every call that goes to main as an `app` message. */
+export type AnyAppCall = AppCall | OtherAppCall | FindingsCall | AnswersCall;
 
 /** What Claude can look at in another app. */
 export const OTHER_APP_SIGHTS = ["window", "picture", "menus"] as const;
@@ -851,16 +867,39 @@ function findingsCallOf({ pull, commit, by, findings }: Record<string, unknown>)
   return whole.length === findings.length ? { tool: "hand_in_findings", pull, commit, by, findings: whole } : null;
 }
 
-function eitherAppCallOf(c: Record<string, unknown>): AppCall | OtherAppCall | FindingsCall | null {
+/** An answer to a comment as a session or a file has it; null when it isn't whole. */
+export function answerOf(v: unknown): Answer | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { state, text, changed } = v as Record<string, unknown>;
+  if (!isOneOf(ANSWER_STATES, state) || !isText(text) || !Array.isArray(changed)) return null;
+  const places = changed.flatMap((at: unknown) => {
+    const { path, line } = typeof at === "object" && at !== null ? (at as Record<string, unknown>) : {};
+    return isText(path) && isCount(line) ? [{ path, line }] : [];
+  });
+  return places.length === changed.length ? { state, text, changed: places } : null;
+}
+
+function answersCallOf({ answers }: Record<string, unknown>): AnswersCall | null {
+  if (!Array.isArray(answers)) return null;
+  const whole = answers.flatMap((v: unknown) => {
+    const answer = answerOf(v);
+    const { comment } = answer ? (v as Record<string, unknown>) : {};
+    return answer && isCount(comment) ? [{ ...answer, comment }] : [];
+  });
+  return whole.length === answers.length ? { tool: "answer_comments", answers: whole } : null;
+}
+
+function anyAppCallOf(c: Record<string, unknown>): AnyAppCall | null {
   if (!isText(c.tool)) return null;
   if (c.tool === "hand_in_findings") return findingsCallOf(c);
+  if (c.tool === "answer_comments") return answersCallOf(c);
   if (Object.hasOwn(APP_CALLS, c.tool)) return APP_CALLS[c.tool as AppCall["tool"]](c);
   return Object.hasOwn(OTHER_APP_CALLS, c.tool) ? OTHER_APP_CALLS[c.tool as OtherAppCall["tool"]](c) : null;
 }
 
 function appCallOf({ ask, call }: Record<string, unknown>): HostMsg | null {
   if (!isText(ask) || typeof call !== "object" || call === null) return null;
-  const whole = eitherAppCallOf(call as Record<string, unknown>);
+  const whole = anyAppCallOf(call as Record<string, unknown>);
   return whole && { type: "app", ask, call: whole };
 }
 

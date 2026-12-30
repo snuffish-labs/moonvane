@@ -1,0 +1,97 @@
+// Rows in groups that stand in the file list's place: the findings of a review (plan RV2), and Claude's answers to yours
+// (plan RV4).
+
+import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
+import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
+
+export type GroupedRow = {
+  key: string;
+  title: string;
+  path: string;
+  /** Its file's name and line. */
+  place: string;
+  /** What stands at the right of its place. */
+  end?: string;
+  /** What its menu says of where it is. */
+  at: string;
+  /** Nothing is left to do with it. */
+  isDone: boolean;
+  menu: MenuAction[][];
+  onPick: (from: Element) => void;
+};
+
+/** Each group under its `head`, with ↑ and ↓ between the rows. A group without rows doesn't show. */
+export function GroupedRows(props: {
+  groups: readonly { key: string; head: ReactNode; rows: readonly GroupedRow[] }[];
+  /** The key of the row shown or gone to last. */
+  current: string | null;
+  /** Where picking only shows a row's own, the row you are on is the one shown, which the keys act on. */
+  picksOnMove: boolean;
+}) {
+  const { groups, current, picksOnMove } = props;
+  const list = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another current row is why it scrolls.
+  useEffect(() => {
+    list.current?.querySelector("[aria-current]")?.scrollIntoView?.({ block: "nearest" });
+  }, [current]);
+  const onKeyDown = (e: KeyboardEvent) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (step === undefined || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const rows = [...(list.current?.querySelectorAll<HTMLElement>(".kd-listed-row") ?? [])];
+    const next = rows[rows.indexOf(document.activeElement as HTMLElement) + step];
+    if (!next) return;
+    e.preventDefault();
+    e.stopPropagation();
+    next.focus();
+    if (picksOnMove) next.click();
+  };
+  const rowOf = (r: GroupedRow) => (
+    <button
+      type="button"
+      className="kd-listed-row"
+      aria-current={r.key === current || undefined}
+      data-listed={r.key}
+      data-done={r.isDone || undefined}
+      onClick={(e) => r.onPick(e.currentTarget)}
+    >
+      {r.title}
+      <span className="kd-listed-where">
+        <span title={r.path}>{r.place}</span>
+        {r.end && <span className="kd-listed-end">{r.end}</span>}
+      </span>
+    </button>
+  );
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: ↑ and ↓ between its rows, which are buttons
+    <div ref={list} className="kd-listed" onKeyDown={onKeyDown}>
+      {groups.map(
+        (g) =>
+          g.rows.length > 0 && (
+            <section key={g.key}>
+              <h3 className="kd-listed-group">
+                {g.head}
+                {g.rows.length}
+              </h3>
+              <ul>
+                {g.rows.map((r) => (
+                  <li key={r.key}>
+                    {r.menu.length === 0 ? (
+                      rowOf(r)
+                    ) : (
+                      <ContextMenu
+                        className="kd-listed-menu"
+                        top={{ kind: "title", title: r.path, at: r.at }}
+                        groups={r.menu}
+                      >
+                        {rowOf(r)}
+                      </ContextMenu>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ),
+      )}
+    </div>
+  );
+}

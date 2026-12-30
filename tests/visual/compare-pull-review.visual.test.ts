@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import type { FileDiff } from "@moonvane/core";
 import type { Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
+import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import { file, line } from "../../src/renderer/example/diff-lines.js";
 import { phaseHello } from "../../src/renderer/example/plans-data.js";
@@ -68,6 +69,55 @@ const diffs: FileDiff[] = [
   file("tests/SplitHeader.test.tsx", "added", 41, 0),
   file("docs/CHANGELOG.md", "modified", 2, 0),
 ];
+
+/** The RV-answers board: what Claude answered to each comment of your review of it (plan RV4). */
+const answered: SessionInfo[] = sessions.map((s) =>
+  s.title === "Account header"
+    ? {
+        ...s,
+        comments: [
+          {
+            ...{ n: 1, path: "src/settings/AccountPage.tsx", line: 45, removed: false },
+            text: "The buttons should stay in view on a long page.",
+            answer: {
+              state: "fixed",
+              text: "They stick to the top now, and a new test scrolls the page to see it.",
+              changed: [{ path: "src/settings/SaveCancel.tsx", line: 6 }],
+            },
+          },
+          {
+            ...{
+              n: 2,
+              path: "src/settings/AccountPage.tsx",
+              line: 46,
+              removed: false,
+              before: ["      <FormActions />"],
+            },
+            text: "Take FormActions out of the repository too.",
+            answer: {
+              state: "not-fixed",
+              text: "The billing page still uses it, so I left the component. It can go when that page has the new header.",
+              changed: [{ path: "src/billing/BillingPage.tsx", line: 18 }],
+            },
+          },
+          {
+            ...{ n: 3, path: "src/settings/SplitHeader.tsx", line: 12, removed: false },
+            text: "Call this prop buttons.",
+            answer: {
+              state: "disagrees",
+              text: "Toolbar and Page both say actions, and a second word for the same thing would be harder to find.",
+              changed: [{ path: "src/layout/Toolbar.tsx", line: 9 }],
+            },
+          },
+          {
+            ...{ n: 4, path: "src/settings/SaveCancel.tsx", line: 4, removed: false },
+            text: "Esc should cancel.",
+            answer: { state: "fixed", text: "It does now, also from inside a field.", changed: [] },
+          },
+        ],
+      }
+    : s,
+);
 
 /** The same, its first hunk's head with the numbers its lines have, which the lines around a change are read by. */
 const numbered = diffs.map((f, i) =>
@@ -444,6 +494,17 @@ const BOARDS: Board[] = [
     keys: ["Meta+3", "Meta+Shift+r"],
     open: (p) => p.getByRole("article", { name: "src/settings/AccountPage.tsx" }).locator(".kd-code").first().waitFor(),
     data: { past, sessions, waiting: [], inbox: { state: "signed-out" }, diffs },
+  },
+  {
+    board: "RV-answers",
+    keys: ["Meta+3", "Meta+Shift+r"],
+    open: async (p) => {
+      await p.getByRole("button", { name: /^Take FormActions out/ }).click();
+      await p.getByText("The billing page still uses it").waitFor();
+      await p.getByRole("article", { name: "src/settings/AccountPage.tsx" }).locator(".kd-code").first().waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: { past, sessions: answered, waiting: [], inbox: { state: "signed-out" }, diffs },
   },
   {
     board: "V-edit",

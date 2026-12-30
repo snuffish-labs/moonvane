@@ -8,6 +8,7 @@ import { SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { allTokens, storedUsage } from "@moonvane/core/stored-usage";
 import type { PassedOn } from "../../shared/cards.js";
+import { sentCommentsOf } from "../../shared/sent-comments.js";
 import {
   activate,
   counter,
@@ -343,6 +344,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     folders = [],
     schedule,
     skill,
+    comments,
     startedBy = null,
     startedIn = null,
     brief = null,
@@ -398,6 +400,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     folders: textsIn(folders, "folders are not a list of folders", file),
     ...scheduleIn(schedule, file),
     ...skillIn(skill, file),
+    ...commentsIn(comments, file),
     startedBy: placeOf(startedBy, file),
     startedIn: textOf(startedIn, "startedIn is not a folder", file),
     // Files written before a coordinator could start sessions have no brief.
@@ -450,6 +453,14 @@ function skillIn(skill: unknown, file: string): Pick<OpenSession, "skill"> {
   const its = pullOf(pull, file);
   if (typeof name !== "string" || its === null) throw new Error(`${file}: a session's review skill is not one`);
   return { skill: { name, pull: its } };
+}
+
+/** What you asked for changes with in a session's Review; not there for most. */
+function commentsIn(comments: unknown, file: string): Pick<OpenSession, "comments"> {
+  if (comments === undefined) return {};
+  const whole = sentCommentsOf(comments);
+  if (!whole) throw new Error(`${file}: the comments of a session's review are not ones`);
+  return { comments: whole };
 }
 
 /** The commit a session has yet to hear that its branch was pushed up to; not there for most. */

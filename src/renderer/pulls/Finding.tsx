@@ -29,7 +29,7 @@ export const FindingName = ({ finding }: { finding: Finding }) => (
   <>
     <SeverityTag of={finding.severity} />
     <span className="kd-finding-name">{finding.title}</span>
-    <span className="kd-draft-note kd-finding-sure">{sureOf(finding)} · only you see it</span>
+    <span className="kd-draft-note kd-listed-end">{sureOf(finding)} · only you see it</span>
   </>
 );
 

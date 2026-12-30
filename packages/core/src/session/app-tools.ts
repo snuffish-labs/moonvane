@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { createSdkMcpServer, type McpSdkServerConfigWithInstance, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import {
+  type AnyAppCall,
   APP_KEYS,
   APP_SERVER,
   APP_SIGHTS,
@@ -12,9 +13,7 @@ import {
   type AppAnsweredMsg,
   type AppCall,
   type AppStep,
-  type FindingsCall,
   type HostMsg,
-  type OtherAppCall,
 } from "../protocol.js";
 
 export const APP_PROMPT = `## The app beside the chat
@@ -31,7 +30,7 @@ export class AppCalls {
 
   constructor(private post: (msg: HostMsg) => void) {}
 
-  ask(call: AppCall | OtherAppCall | FindingsCall): Promise<AppAnsweredMsg> {
+  ask(call: AnyAppCall): Promise<AppAnsweredMsg> {
     const ask = randomUUID();
     return new Promise((resolve) => {
       this.waiting.set(ask, resolve);
@@ -73,7 +72,7 @@ const step = z.discriminatedUnion("do", [
 ]);
 
 /** What a tool gives Claude of main's answer. */
-export async function answered(calls: AppCalls, call: AppCall | OtherAppCall | FindingsCall) {
+export async function answered(calls: AppCalls, call: AnyAppCall) {
   const answer = await calls.ask(call);
   if ("error" in answer) return { content: [{ type: "text" as const, text: answer.error }], isError: true };
   const { text, picture } = answer;

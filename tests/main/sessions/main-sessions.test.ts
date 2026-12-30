@@ -125,6 +125,8 @@ function createHarness(
     stop: vi.fn(async () => {}),
     restart: vi.fn(async () => {}),
     saysFirst: vi.fn(() => false),
+    commentsSent: vi.fn(),
+    settleComment: vi.fn(),
     rename: vi.fn(),
     markDone: vi.fn(),
     seePush: vi.fn(),
@@ -1376,7 +1378,9 @@ describe("what the page asks of main", () => {
     ["workspace:order", [["w2", "w1"]], (h) => h.workspaceStore.order, [["w2", "w1"]]],
     ["workspace:resize", [{ split: "s1", ratio: 0.4 }], (h) => h.workspaceStore.resize, ["s1", 0.4]],
     ["workspace:even", ["w1"], (h) => h.workspaceStore.even, ["w1"]],
-    ["review:done", ["1"], (h) => h.reviews.reviewed, ["1"]],
+    ["review:done", ["1", []], (h) => h.reviews.reviewed, ["1"]],
+    ["review:done", ["1", [SENT]], (h) => h.sessions.commentsSent, ["1", [SENT]]],
+    ["review:settle", ["1", 2], (h) => h.sessions.settleComment, ["1", 2]],
     ["history:preview", [PAST], (h) => h.historyPreview, [PAST]],
     ["history:archive", [{ id: PAST, archived: true }], (h) => h.settings.archivePastSession, [PAST, true]],
   ])("%s reaches what does it", async (channel, args, does, told) => {
@@ -1429,7 +1433,9 @@ describe("what the page asks of main", () => {
     const h = createHarness();
     expect(() => h.invoke("session:stop", 1)).toThrow("A session id must be a string");
     expect(() => h.invoke("session:look", undefined)).toThrow("A session id must be a string");
-    expect(() => h.invoke("review:done", null)).toThrow("MoonVane got a review it can't read.");
+    expect(() => h.invoke("review:done", null, [])).toThrow("MoonVane got a review it can't read.");
+    expect(() => h.invoke("review:done", "1", [{ ...SENT, n: "1" }])).toThrow("MoonVane got a review it can't read.");
+    expect(() => h.invoke("review:settle", "1", "2")).toThrow("MoonVane got a comment it can't read.");
     expect(() => h.invoke("history:preview", { id: PAST })).toThrow("A past session's id must be a string");
     expect(h.sessions.stop).not.toHaveBeenCalled();
     expect(h.reviews.reviewed).not.toHaveBeenCalled();
@@ -1437,6 +1443,7 @@ describe("what the page asks of main", () => {
   });
 });
 
+const SENT = { path: "a.ts", line: 3, removed: false, text: "Why?", n: 1 };
 const PAST = "11111111-1111-1111-1111-111111111111";
 /** The Claude Code session that the one running session goes on with. */
 const OPEN = "33333333-3333-3333-3333-333333333333";

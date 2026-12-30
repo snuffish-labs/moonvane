@@ -2,6 +2,7 @@
 // Pure, so the chat log, the receipt and the tests share it.
 
 import {
+  ANSWER_COMMENTS_TOOL,
   CHECKLIST_TOOL,
   CHOICE_TOOL,
   COMPACT_FLAG,
@@ -120,6 +121,7 @@ const OWN_DOING: Partial<Record<string, string>> = {
   [START_APP_TOOL]: "Starting a server",
   [STOP_APP_TOOL]: "Stopping a server",
   [HAND_IN_FINDINGS_TOOL]: "Handing in the findings",
+  [ANSWER_COMMENTS_TOOL]: "Answering your review",
 };
 
 /** What a running call does, in Claude's own words where it gave some: `Running the tests`, else `Running Bash`. */

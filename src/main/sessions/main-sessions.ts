@@ -37,6 +37,7 @@ import type {
 import { type Shown, worksOf } from "../../shared/landing.js";
 import { QUIT_ANSWERS } from "../../shared/quitting.js";
 import type { Schedule, ScheduleAsk } from "../../shared/schedule.js";
+import { sentCommentsOf } from "../../shared/sent-comments.js";
 import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
@@ -192,6 +193,7 @@ const REVIEW_DIFF = "review:diff";
 const REVIEW_CHANGED = "review:changed";
 const REVIEW_NEWER = "review:newer";
 const REVIEW_DONE = "review:done";
+const REVIEW_SETTLE = "review:settle";
 const REVIEW_LINES = "review:lines";
 const REVIEW_IMAGE = "review:image";
 const REVIEW_REVERT = "review:revert";
@@ -1270,9 +1272,16 @@ export function serveSessions<
     if (typeof sessionId !== "string") throw new Error("MoonVane got a review request it can't read.");
     return reviews.newer(sessionId);
   });
-  handle(REVIEW_DONE, (sessionId) => {
-    if (typeof sessionId !== "string") throw new Error("MoonVane got a review it can't read.");
+  handle(REVIEW_DONE, (sessionId, sent) => {
+    const comments = sentCommentsOf(sent);
+    if (typeof sessionId !== "string" || !comments) throw new Error("MoonVane got a review it can't read.");
+    sessions.commentsSent(sessionId, comments);
     return reviews.reviewed(sessionId);
+  });
+  handle(REVIEW_SETTLE, (sessionId, n) => {
+    if (typeof sessionId !== "string" || typeof n !== "number")
+      throw new Error("MoonVane got a comment it can't read.");
+    sessions.settleComment(sessionId, n);
   });
   handle(REVIEW_LINES, (sessionId, blob) => {
     if (typeof sessionId !== "string" || typeof blob !== "string")

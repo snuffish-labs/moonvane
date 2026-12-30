@@ -540,5 +540,37 @@ export const REVIEWING: FeatureGroup = {
         ],
       },
     },
+    {
+      id: "claudes-answers-to-your-review",
+      name: "Claude's answer to each comment",
+      does: "Says for each comment whether Claude fixed it, didn't or disagrees. You settle it or reply.",
+      wayIn: "Answers, over the file list in Review, once you have asked for changes.",
+      keys: "{review.nextAnswer} · {review.settle}",
+      shortcuts: [
+        "Review: Go to Claude's next answer to your comments, in a session's Review",
+        "Review: Settle the comment whose answer is open, and go to the next answer, in a session's Review",
+      ],
+      place: "review",
+      demonstration: {
+        from: "answers to your review",
+        steps: [
+          {
+            says: "Claude is done with your review. Its answers stand where the files do, with what needs you most first.",
+            does: [{ press: "{session.review}" }],
+            shows: "0 of 2 settled",
+          },
+          {
+            says: "{review.nextAnswer} goes to the next answer and shows it under its line. Here Claude would rather not.",
+            does: [{ press: "{review.nextAnswer}" }],
+            shows: "Leave it",
+          },
+          {
+            says: "{review.settle} settles it and goes on to the next. Reply would send Claude another word with your next review.",
+            does: [{ press: "{review.settle}" }],
+            shows: "1 of 2 settled",
+          },
+        ],
+      },
+    },
   ],
 };

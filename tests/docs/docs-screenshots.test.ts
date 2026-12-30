@@ -35,6 +35,7 @@ const PICTURES = [
   ["subagent", "compare/build/SG-open"],
   ["mcp-servers", "compare/build/MC-list"],
   ["review", "compare/build/V-Review"],
+  ["review-answers", "compare/build/RV-answers"],
   ["ask-in-review", "compare/build/AQ-answer"],
   ["find", "compare/build/FN-diff"],
   ["pr-inbox", "compare/build/PL-list"],

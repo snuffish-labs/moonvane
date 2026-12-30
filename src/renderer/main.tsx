@@ -98,6 +98,7 @@ import type { NewerBuild } from "../shared/newer-build.js";
 import type { Place } from "../shared/place.js";
 import type { Quitting } from "../shared/quitting.js";
 import type { Schedules } from "../shared/schedule.js";
+import type { SentComment } from "../shared/sent-comments.js";
 import { type CodeLook, codeLookOf, DEFAULT_SETTINGS, type QueueOrder, vimOf, type Zoom } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
 import { layerOpen, sheetOpen, underSheet } from "../ui/sheet-open.js";
@@ -280,6 +281,7 @@ const mac = navigator.userAgent.includes("Macintosh");
 const reviewDiff = bridge().review.diff;
 const reviewNewer = bridge().review.newer;
 const reviewed = bridge().review.reviewed;
+const reviewSettle = bridge().review.settle;
 const reviewLines = bridge().review.lines;
 const reviewImage = bridge().review.image;
 const reviewRevert = bridge().review.revert;
@@ -2985,9 +2987,9 @@ function App({ views }: { views: SessionViews }) {
   const acts = useRef(asks);
   acts.current = asks;
   // The review went to the session, so what it does with it is in the chat.
-  const reviewSent = (id: string) => {
+  const reviewSent = (id: string, sent: SentComment[]) => {
     answerInChat(id);
-    return reviewed(id).catch((err: unknown) => {
+    return reviewed(id, sent).catch((err: unknown) => {
       setNotice(`Since my review didn't move: ${errorText(err)}`);
       throw err;
     });
@@ -3442,6 +3444,7 @@ function App({ views }: { views: SessionViews }) {
               diff={reviewDiff}
               newer={reviewNewer}
               reviewed={reviewSent}
+              kept={{ sent: kept.info.comments, settle: reviewSettle }}
               send={(text) => views.send(kept.info.id, text)}
               lines={reviewLines}
               revert={reviewRevert}

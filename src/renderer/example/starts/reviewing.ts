@@ -1,15 +1,40 @@
 // What the demonstrations of the group Reviewing Claude's changes start from.
 
 import type { FileDiff } from "@moonvane/core";
+import type { SentComment } from "../../../shared/sent-comments.js";
 import { allocator } from "../diff-data.js";
 import { orchard } from "../file-tree-data.js";
 import { changed, longFile, pictures, rename, renamed, repository, switchAdded, takesReview } from "../review-data.js";
-import type { Start } from "../start.js";
+import { list, type Start } from "../start.js";
 
 const takesCopies = () =>
   Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => undefined }, configurable: true });
 
 const lines = (files: FileDiff[]) => files.reduce((n, f) => n + f.added, 0);
+
+const APPEARANCE = { path: "src/settings/Appearance.tsx", removed: false };
+/** Two comments on the switch, and what Claude answered to each. */
+const ANSWERED: SentComment[] = [
+  {
+    ...{ ...APPEARANCE, n: 1, line: 17, before: ['        label="Dark mode"'] },
+    text: "Call it Dark theme, like the other choices.",
+    answer: {
+      ...{ state: "fixed", text: "It is called Dark theme now." },
+      changed: [{ path: APPEARANCE.path, line: 17 }],
+    },
+  },
+  {
+    ...{ ...APPEARANCE, n: 2, line: 18, before: ['        checked={theme === "dark"}'] },
+    text: "Follow the computer's setting too.",
+    answer: {
+      ...{
+        state: "disagrees",
+        text: "Then the switch would show a choice nobody made. System is a choice of its own.",
+      },
+      changed: [],
+    },
+  },
+];
 
 export const starts: Record<string, () => Start> = {
   "a dark mode switch": () => {
@@ -62,6 +87,21 @@ export const starts: Record<string, () => Start> = {
           change("review", [rename]);
         },
         "Claude gets it": () => takesReview("Thanks. That was all of it."),
+      },
+    };
+  },
+  "answers to your review": () => {
+    const { answers } = repository({ review: [rename] });
+    const data = switchAdded({ comments: ANSWERED });
+    return {
+      data,
+      answers: (bridge) => {
+        answers(bridge);
+        let now = ANSWERED;
+        bridge.review.settle = async (_session, n) => {
+          now = now.map((c) => (c.n === n ? { ...c, settled: true } : c));
+          list(switchAdded({ comments: now }).sessions);
+        };
       },
     };
   },

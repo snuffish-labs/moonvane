@@ -301,8 +301,8 @@ export function useSuggestions({ pull, asked, found, pullKey, ready, isShown, on
 
   /** The suggestion the focus is in, or whose row in the list has it, else the current one; -1 for neither. */
   const indexOf = (target: Element) => {
-    const { suggestion, finding } = target.closest<HTMLElement>("[data-suggestion], [data-finding]")?.dataset ?? {};
-    const inFocus = suggestion ?? finding ?? current;
+    const { suggestion, listed } = target.closest<HTMLElement>("[data-suggestion], [data-listed]")?.dataset ?? {};
+    const inFocus = suggestion ?? listed ?? current;
     return offered.findIndex((c) => suggestionKey(c) === inFocus);
   };
   const cardOf = (key: string, target: Element) => {

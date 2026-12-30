@@ -21,24 +21,29 @@ const inList = (el: Element, selector: string) =>
   el.closest(".kd-review-files")?.querySelector<HTMLElement>(selector) ?? null;
 
 /**
- * The filter over a review's file list (boards FT-filter and FT-suggested), with how many files it keeps. ↓ goes into the
- * list, ↵ to the first match and Esc clears it; on an empty filter Esc leaves it, as it leaves every text field.
+ * The filter over what stands in the file list's place. ↓ goes to the `first` row, ↵ picks it and Esc clears the text; on
+ * an empty filter Esc leaves it, as it leaves every text field.
  */
-export function FileFilter(props: {
-  filter: Filter;
-  files: FileDiff[];
-  /** ↵: go to the first file shown. */
-  onEnter: () => void;
-  box?: RefObject<HTMLInputElement | null>;
+export function ListFilter(props: {
+  /** What it is called, also while it is empty. */
+  label: string;
+  text: string;
+  onText: (text: string) => void;
+  /** Finds the first row in the list. */
+  first: string;
+  /** ↵, where it does something else than pick the first row. */
+  onEnter?: () => void;
+  /** How many it keeps, told as it changes. */
+  count?: string;
+  box?: RefObject<HTMLInputElement | null> | undefined;
 }) {
-  const { filter, files, onEnter, box } = props;
-  // As over the list, the generated files aren't in the count.
-  const count = (list: FileDiff[]) => list.filter((f) => !isGenerated(f)).length;
+  const { label, text, onText, first, onEnter, count, box } = props;
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    const firstRow = () => inList(e.currentTarget, first);
     const keys: Record<string, () => void> = {
-      ArrowDown: () => inList(e.currentTarget, ".kd-file-go")?.focus(),
-      Enter: onEnter,
-      ...(filter.text !== "" && { Escape: () => filter.setText("") }),
+      ArrowDown: () => firstRow()?.focus(),
+      Enter: onEnter ?? (() => firstRow()?.click()),
+      ...(text !== "" && { Escape: () => onText("") }),
     };
     const act = keys[e.key];
     if (!act || e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing) return;
@@ -52,22 +57,48 @@ export function FileFilter(props: {
       <input
         ref={box}
         type="search"
-        aria-label="Filter files"
-        placeholder="Filter files"
-        value={filter.text}
+        aria-label={label}
+        placeholder={label}
+        value={text}
         onChange={(e) => {
-          filter.setText(e.target.value);
+          onText(e.target.value);
           // What it found shows from its first row.
           const list = inList(e.currentTarget, ".kd-review-files-list");
           if (list) list.scrollTop = 0;
         }}
         onKeyDown={onKeyDown}
       />
-      <span className="kd-tree-count" aria-live="polite">
-        {filter.query !== "" && `${count(filter.matches)} of ${count(files)}`}
-      </span>
+      {count !== undefined && (
+        <span className="kd-tree-count" aria-live="polite">
+          {count}
+        </span>
+      )}
       <Kbd keys={useKeys()("review.filter")} />
     </label>
+  );
+}
+
+/** The filter over a review's file list (boards FT-filter and FT-suggested), with how many files it keeps. */
+export function FileFilter(props: {
+  filter: Filter;
+  files: FileDiff[];
+  /** ↵: go to the first file shown. */
+  onEnter: () => void;
+  box?: RefObject<HTMLInputElement | null>;
+}) {
+  const { filter, files, onEnter, box } = props;
+  // As over the list, the generated files aren't in the count.
+  const count = (list: FileDiff[]) => list.filter((f) => !isGenerated(f)).length;
+  return (
+    <ListFilter
+      label="Filter files"
+      text={filter.text}
+      onText={filter.setText}
+      first=".kd-file-go"
+      onEnter={onEnter}
+      count={filter.query === "" ? "" : `${count(filter.matches)} of ${count(files)}`}
+      box={box}
+    />
   );
 }
 
