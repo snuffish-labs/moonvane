@@ -2345,6 +2345,20 @@ describe("the session menu", () => {
     expect(await screen.findByText(says)).toBeTruthy();
   });
 
+  it("doesn't ask what home would show before it knows whether home is what shows", async () => {
+    const claudeDefaultModel = vi.fn(async () => "Opus 5.6");
+    let list: (sessions: SessionInfo[]) => void = () => undefined;
+    const sessions: MoonVaneBridge["sessions"] = (fn) => {
+      list = fn;
+      return () => undefined;
+    };
+    await open({}, { claudeDefaultModel, sessions });
+    await act(async () => undefined);
+    expect(claudeDefaultModel).not.toHaveBeenCalled();
+    await act(async () => list([]));
+    expect(claudeDefaultModel).toHaveBeenCalledTimes(1);
+  });
+
   it("says on Default why it can't be told", async () => {
     await open({ sessions: two }, { claudeDefaultModel: async () => Promise.reject(new Error("no such folder")) });
     await menu();
