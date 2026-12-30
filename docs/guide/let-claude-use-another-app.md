@@ -49,10 +49,24 @@ Claude does nothing in the app until you have, and stops if you take the key awa
 
 Claude reads and uses the app through the desktop's accessibility service, which can do less than a person at the keyboard:
 
-- It gives no pictures, so neither you nor Claude sees how the window looks.
+- It gives no pictures, so Claude doesn't see how the window looks. You can, when you [share it](#see-it-live-on-linux).
 - Claude can't scroll, and presses no other key than Enter.
 - An app made with Electron or Chromium tells what its pages hold only when it was started with
   `--force-renderer-accessibility`. Claude can click there, but not type.
+
+## See it live on Linux
+
+Press **Share its picture** above what Claude reads. Your desktop asks which window to share: pick the one Claude uses,
+and leave *Remember this selection* on. The live picture then takes the words' place.
+
+The picture shows only when MoonVane is sure that you picked that window. GNOME tells it which one you picked; other
+desktops don't, so there you keep the words. MoonVane says why when it can't show the picture. Claude doesn't get it.
+
+It needs GStreamer with its PipeWire part, which GNOME's own screen recorder uses too. On Arch and Manjaro that is
+`gst-plugin-pipewire` and `gst-plugins-good`, on Ubuntu `gstreamer1.0-tools`, `gstreamer1.0-pipewire` and
+`gstreamer1.0-plugins-good`.
+
+To stop, close the app's tab when Claude is done, or press the sharing sign in GNOME's top bar.
 
 ## Stop it
 

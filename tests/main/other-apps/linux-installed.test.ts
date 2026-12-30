@@ -49,7 +49,8 @@ it("finds an installed app by its id, its name, its entry and its program", asyn
   const { apps, program, entry, home } = setUp();
   const calc = program("calc");
   const path = entry("org.test.Calculator", "Name=Calculator\nName[sv]=Kalkylator\nExec=calc --new %U");
-  const its = { id: "org.test.Calculator", name: "Calculator", path, program: calc };
+  const names = { id: "org.test.Calculator", entry: "org.test.Calculator.desktop", name: "Calculator" };
+  const its = { ...names, path, program: calc };
   for (const what of ["org.test.calculator", "Org.Test.Calculator.desktop", "calculator", path, calc])
     expect(await apps.find(what)).toEqual([{ ...its, byEntry: true, start: { command: [calc, "--new"], cwd: home } }]);
   expect(await apps.find("Kalk")).toEqual([]);
@@ -65,6 +66,13 @@ it("names one from your home folder by the program it runs, whatever it calls it
   expect((await apps.find("org.test.Calculator")).map(({ program }) => program)).toEqual([
     expect.stringMatching(/calc$/),
   ]);
+});
+
+it("knows what the desktop calls one in a folder of its own", async () => {
+  const { apps, program, entry, own } = setUp();
+  program("paint");
+  entry("tools/paint", "Name=Paint\nExec=paint", own);
+  expect(await apps.find("Paint")).toMatchObject([{ entry: "tools-paint.desktop" }]);
 });
 
 it("leaves out one from your home folder that hides what it runs", async () => {
@@ -159,7 +167,7 @@ it.runIf(process.platform === "linux")("knows an app by its program, but no app 
   const sleep = spawn("sleep", ["30"], { stdio: "ignore" });
   try {
     const pid = sleep.pid ?? 0;
-    const app = { id: "a", name: "A", path: "/a", byEntry: false, start: null };
+    const app = { id: "a", name: "A", path: "/a", entry: null, byEntry: false, start: null };
     const exe = realpathSync(`/proc/${pid}/exe`);
     await vi.waitFor(async () => expect(await apps.runs({ ...app, program: exe }, pid)).toBe(true));
     expect(await apps.runs({ ...app, program: "/other" }, pid)).toBe(false);

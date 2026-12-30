@@ -650,6 +650,8 @@ export interface OtherAppBridge {
   stop(session: string): Promise<void>;
   /** Closes what shows, and not the app; rejects while Claude uses it. */
   close(session: string): Promise<void>;
+  /** On Linux: has the desktop ask which window to share, and rejects when that isn't surely the one Claude uses. */
+  share(session: string): Promise<void>;
 }
 
 /** The terminals of a session (plan LD6). Each is the user's own shell, in the session's folder. */

@@ -42,6 +42,8 @@ export interface AppPart {
 export interface AppLook {
   /** Which look it is, for `PartRef`. */
   look: number;
+  /** Which of the app's windows it is, where a live picture of one can be shared. */
+  window?: string;
   title: string;
   size: [number, number];
   parts: AppPart[];

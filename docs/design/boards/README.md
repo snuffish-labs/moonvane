@@ -20,7 +20,8 @@ The `CU-*` boards are another app on the computer beside a session (CU2), while 
 build in Mocha and Latte on 2026-12-29, after Snuffish picked direction A, *Beside the chat*, that day
 ([#2398](https://github.com/snuffish-labs/moonvane/issues/2398)). The calculator is a drawing. `CU-read` is the same on Linux,
 where there is no picture (CU5): direction A, *What Claude reads, live*, drawn on the build and picked by Snuffish on
-2026-12-30 ([#2401](https://github.com/snuffish-labs/moonvane/issues/2401)).
+2026-12-30 ([#2401](https://github.com/snuffish-labs/moonvane/issues/2401)). `CU-shared` is that with direction C, *A live picture you
+share*, which they picked with it; the bar over the words in `CU-read` is C's too.
 
 `MB-waiting` is the menu bar's icon with nothing waiting and with something, on a tinted, a dark and a light Mac bar and a Linux
 panel, and enlarged. It is drawn from the icon's own paths on 2026-12-29, after direction *C · An orange tile* that Snuffish
