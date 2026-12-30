@@ -119,7 +119,7 @@ never cancelled, so every merge is checked.
 (`gh pr merge --auto --squash`) puts a green pull request in the queue; the queue runs the whole workflow
 (`merge_group`) on the pull request on top of the latest `main` and the PRs ahead of it, and squash-merges it when
 `check` passes. The merge pushes that very commit to `main`, so nothing runs again there
-([decision NNNN](decisions/NNNN-main-is-checked-in-the-merge-queue.md)). A pull request doesn't need to be up to date with `main` to join the queue. One that conflicts with
+([decision 2619](decisions/2619-main-is-checked-in-the-merge-queue.md)). A pull request doesn't need to be up to date with `main` to join the queue. One that conflicts with
 `main` still has to merge `main` in and resolve it first; one that fails in the queue leaves it, and has to be queued again once fixed.
 
 A checkout of the repository that stalls is stopped after a minute and done once more (the *Check out again after a stall*
