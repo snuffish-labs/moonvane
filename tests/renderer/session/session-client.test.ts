@@ -606,6 +606,47 @@ describe("SessionClient chat queue", () => {
     client.close();
   });
 
+  it("sends what you wrote during the start after what the session already does, and keeps it when the start fails", () => {
+    const start = () => {
+      const sock = makeSocket();
+      const client = new SessionClient(() => sock);
+      client.open();
+      sock.openNow();
+      sock.receive(hello("t1", { auth: "starting" }));
+      sock.receive({ type: "busy", busy: true });
+      client.sendChat("Now the docs");
+      const run = (type: string) => sock.receive({ type: "agui", chunk: { type } });
+      const sent = () => sock.sent.map((m) => JSON.parse(m)).filter((m) => m.type === "send");
+      return { sock, client, run, sent };
+    };
+    // The first message's turn begins only once Claude Code is ready.
+    const first = start();
+    first.sock.receive({ type: "auth", auth: "subscription" });
+    first.client.sendChat("And a test");
+    expect(first.sent()).toEqual([]);
+    first.run("RUN_STARTED");
+    first.sock.receive({ type: "busy", busy: false });
+    expect(first.sent()).toEqual([]);
+    first.run("RUN_FINISHED");
+    expect(first.sent()).toMatchObject([{ text: "Now the docs" }]);
+    first.client.close();
+
+    // A `!` command is no turn: it only stops being busy.
+    const command = start();
+    command.sock.receive({ type: "auth", auth: "subscription" });
+    command.sock.receive({ type: "busy", busy: false });
+    expect(command.sent()).toMatchObject([{ text: "Now the docs" }]);
+    command.client.close();
+
+    const failed = start();
+    failed.run("RUN_STARTED");
+    failed.run("RUN_ERROR");
+    failed.sock.receive({ type: "auth", auth: "failed", error: "Not signed in" });
+    expect(failed.sent()).toEqual([]);
+    expect(failed.client.getSnapshot().queue.map((q) => q.text)).toEqual(["Now the docs"]);
+    failed.client.close();
+  });
+
   it("doesn't ask on the side what you closed before Claude Code was ready", () => {
     const sock = makeSocket();
     const client = new SessionClient(() => sock);

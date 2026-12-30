@@ -132,7 +132,7 @@ function chat(
   let decide: (decided: Decided[]) => void = () => undefined;
   const slot: ChatSlotProps = {
     ...{ messages, busy: more.busy ?? false, working: more.busy ?? false, errors: [], queued: [] },
-    ...{ sendQueuedNow: vi.fn(), deleteQueued: vi.fn(), live: true, loaded: true, visible: true },
+    ...{ covered: false, sendQueuedNow: vi.fn(), deleteQueued: vi.fn(), live: true, loaded: true, visible: true },
     ...{ draft: "", rewind: undefined, commands: [], history: [], attachments: [], focusSignal: 0 },
     ...{
       setDraft: vi.fn(),

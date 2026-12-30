@@ -70,6 +70,8 @@ export interface ChatSlotProps {
   visible: boolean;
   /** The session has ended. */
   stopped: boolean;
+  /** The start stands over the chat, which takes no clicks or keys. */
+  covered: boolean;
   /** What says that Claude Code starts, over the message box; what you send meanwhile waits. Null once it is ready. */
   starting: ReactNode;
   draft: string;
@@ -88,7 +90,8 @@ export interface ChatSlotProps {
   commands: { name: string; description: string; argumentHint: string }[];
   history: string[];
   queued: readonly { id: string; text: string; held?: true | undefined }[];
-  sendQueuedNow: (id: string) => void;
+  /** Null until Claude Code is ready: there is nobody to send one to. */
+  sendQueuedNow: ((id: string) => void) | null;
   deleteQueued: (id: string) => void;
   /** Why an image, a request or a proposal's Start didn't go through, shown until the user does something else. */
   errors: readonly string[];

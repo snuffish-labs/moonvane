@@ -159,8 +159,8 @@ interface ComposerProps {
   queueWaits?: "answer" | "start" | undefined;
   /** Says over the box that Claude Code starts, while it does. */
   starting?: ReactNode;
-  /** Send now on a queued message: it goes into the running turn instead of after it. */
-  onSendNow: (id: string) => void;
+  /** Send now on a queued message: it goes into the running turn instead of after it. Null while nobody can take it. */
+  onSendNow: ((id: string) => void) | null;
   /** Delete on a queued message: it is never sent. */
   onDelete: (id: string) => void;
   /** Slash commands and skills for the `/` menu. */
@@ -411,8 +411,7 @@ function queuedLabel(
 function Queued(props: {
   messages: ComposerProps["queued"];
   waits: ComposerProps["queueWaits"];
-  /** Null while there is nobody to send one to. */
-  onSendNow: ((id: string) => void) | null;
+  onSendNow: ComposerProps["onSendNow"];
   holdingPhase?: number | null | undefined;
   onDelete: (id: string) => void;
 }) {
@@ -605,7 +604,7 @@ export function Composer(props: ComposerProps) {
           messages={props.queued}
           waits={props.queueWaits}
           holdingPhase={props.holdingPhase}
-          onSendNow={props.queueWaits || props.starting ? null : props.onSendNow}
+          onSendNow={props.onSendNow}
           onDelete={(id) => {
             props.onDelete(id);
             // The button goes away with its message, so the focus would be lost.

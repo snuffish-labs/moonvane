@@ -77,6 +77,8 @@ export type SurfaceStageProps = SurfaceCallbacks & {
   onClose?: () => void;
   /** The user has hidden the stage, which is in the page only for the drawings it holds. */
   away?: boolean;
+  /** Its surfaces take no answer yet, since nobody would hear it. */
+  inert?: boolean;
   /** What else has a tab here, first to last: the running app (plan LD3), another one that Claude uses (CU2), questions on the side (LD13). */
   views?: readonly StageView[];
 };
@@ -346,6 +348,7 @@ function ActiveStageSurface({
 
 function PinnedSurfaceDock({
   dockRef,
+  inert,
   pinned,
   activePinned,
   drafts,
@@ -360,6 +363,7 @@ function PinnedSurfaceDock({
   onHostAction,
 }: {
   dockRef: React.RefObject<HTMLElement | null>;
+  inert: boolean;
   pinned: readonly SurfaceSnapshotItem[];
   activePinned: SurfaceSnapshotItem;
   drafts: SurfaceStore["drafts"];
@@ -376,7 +380,7 @@ function PinnedSurfaceDock({
   const activity = surfaceActivityLabel(pendingAction, patching);
   const held = useHeldSurfaces(pinned, activePinned.id);
   return (
-    <section ref={dockRef} className="kd-stage-dock" aria-label="Pinned surface">
+    <section ref={dockRef} className="kd-stage-dock" aria-label="Pinned surface" inert={inert}>
       <div className="kd-stage-dock-header">
         <span className="kd-stage-meta-info">
           <span className="kd-stage-dock-label">Pinned · {activePinned.summary.title || activePinned.id}</span>
@@ -585,6 +589,7 @@ export function SurfaceStage({
   onMaximize,
   onClose,
   away = false,
+  inert = false,
   views = [],
 }: SurfaceStageProps) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
@@ -658,7 +663,7 @@ export function SurfaceStage({
         </p>
       )}
 
-      <div ref={primaryRef} className="kd-stage-primary" tabIndex={-1}>
+      <div ref={primaryRef} className="kd-stage-primary" tabIndex={-1} inert={inert}>
         {viewingStreaming && stageStreaming && (
           <StreamingStagePreview streaming={stageStreaming} onHostAction={onHostAction} />
         )}
@@ -704,6 +709,7 @@ export function SurfaceStage({
       {hasPrimary && activePinned && (
         <PinnedSurfaceDock
           dockRef={dockRef}
+          inert={inert}
           pinned={snap.pinned}
           activePinned={activePinned}
           drafts={store.drafts}

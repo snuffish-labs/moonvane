@@ -126,6 +126,8 @@ export function QueuedQuestion(props: {
   text: string;
   held?: true | undefined;
   stopped: boolean | undefined;
+  /** Claude Code can take it; until then it waits for the start. */
+  started: boolean;
   onSend: () => void;
 }) {
   return (
@@ -136,9 +138,11 @@ export function QueuedQuestion(props: {
           ? "Not sent: Claude isn't running"
           : props.held
             ? "Not sent yet"
-            : "Goes in when Claude finishes"}
+            : props.started
+              ? "Goes in when Claude finishes"
+              : "Goes in when Claude Code is ready"}
       </span>
-      <Button variant="secondary" disabled={props.stopped} onClick={props.onSend}>
+      <Button variant="secondary" disabled={props.stopped || !props.started} onClick={props.onSend}>
         Send now
       </Button>
     </div>

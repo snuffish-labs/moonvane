@@ -67,6 +67,7 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
       {...{ messages: [you("u", { [TURN_FLAG]: turn }), claude], busy: false, working: false, errors: [], queued: [] }}
       {...{
         sendQueuedNow: vi.fn(),
+        covered: false,
         deleteQueued: vi.fn(),
         live: false,
         loaded: true,

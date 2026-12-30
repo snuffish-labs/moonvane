@@ -28,9 +28,9 @@ export function useCoordinatorTab(shown: SessionSnapshot | undefined, page: Page
   const show = useCallback((next: Page) => id !== undefined && go({ view: "session", id, page: next }), [id, go]);
   const { tab } = page;
   const onPage = tab !== "Conversation";
-  // What a start asks of you, such as a folder's trust, is in the conversation. Only as it starts or fails, so that you
-  // can look at another tab meanwhile.
-  const start = shown?.covered ? "covers" : shown?.starting ? "starts" : null;
+  // What a start asks of you, such as a folder's trust, is in the conversation. Only as it starts, asks or fails, so
+  // that you can look at another tab meanwhile.
+  const start = shown?.card?.kind === "trust" ? "asks" : shown?.covered ? "covers" : shown?.starting ? "starts" : null;
   const toConversation = useEffectEvent(() => onPage && show(CONVERSATION));
   useLayoutEffect(() => {
     if (id !== undefined && start !== null) toConversation();

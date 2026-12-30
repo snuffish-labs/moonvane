@@ -551,6 +551,7 @@ export function SessionView({
                     visible,
                     stopped: snap.state.stopped,
                     starting: overBox,
+                    covered,
                     draft,
                     setDraft,
                     send: sendMessage,
@@ -579,7 +580,7 @@ export function SessionView({
                     aside: aside.slot,
                     history,
                     queued: snap.queue.map((q) => ({ id: q.id, text: q.text, held: q.held })),
-                    sendQueuedNow: (id) => client.sendQueuedNow(id),
+                    sendQueuedNow: snap.state.started ? (id) => client.sendQueuedNow(id) : null,
                     deleteQueued: (id) => {
                       const text = snap.queue.find((q) => q.id === id)?.text;
                       client.deleteQueued(id);
@@ -627,8 +628,7 @@ export function SessionView({
                   {...(showStage ? { className: "kd-session-stage-pane" } : { hidden: true })}
                   tabIndex={-1}
                   data-maximized={maximized || undefined}
-                  // An answer on a surface would be lost: Claude Code isn't there to take it yet.
-                  inert={showStarting}
+                  inert={stage !== undefined && showStarting}
                 >
                   {stage ? (
                     stage(
@@ -651,6 +651,7 @@ export function SessionView({
                       onMaximize={toggleMaximized}
                       onClose={() => setStageHidden(true)}
                       away={!showStage}
+                      inert={showStarting}
                       views={[
                         appOnStage(apps.own, aside.front, {
                           ...{ session: sessionId, busy: snap.state.busy },
