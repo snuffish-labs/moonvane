@@ -2021,7 +2021,8 @@ first reads when they change. An answer about a worktree that moved to another c
   sentences about at most 20 lines of a changed file, with notes on lines and a likely bug or a question. Claude names
   the lines and never quotes them, so the window can show the real code. The prompt holds the changed lines (`changes.ts`),
   since Claude's tools can't show what was removed: up to 60,000 characters, the smallest files first, without
-  generated files. When the diff is of a newer push than the worktree is at, the read waits for the next sync. The read also keeps what Claude saw of each file, from its Read calls and not from what it says, and how many of its changed lines the prompt left out. A
+  generated files. It also holds the repository's own rules for those files (`.claude/rules`), as the target branch has
+  them (`rules.ts` in core and in `reads/`, [decision 2561](decisions/2561-the-first-read-goes-by-the-target-branchs-rules.md)). When the diff is of a newer push than the worktree is at, the read waits for the next sync. The read also keeps what Claude saw of each file, from its Read calls and not from what it says, and how many of its changed lines the prompt left out. A
   big pull request, with more than 20 files to read or too many changes for one prompt, is read in parts (`big-read.ts`,
   [decision 2284](decisions/2284-big-pull-requests-are-read-in-chapters.md)): one ask splits it into chapters, each
   chapter gets an ask of its own, three at a time, and a last one looks across them. A chapter that fails
