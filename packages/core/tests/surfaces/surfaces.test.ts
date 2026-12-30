@@ -845,6 +845,20 @@ describe("surface tools", () => {
     expect((await call("surface_patch", { dsl: 'patch "p" { remove @map }' })).text).not.toContain("<sandbox>");
   });
 
+  it("keeps a drawing with code that went off, until Claude closes it a second time", async () => {
+    const broker = new SurfaceBroker({ onChunk: () => undefined });
+    const call = await connectTools(broker);
+    broker.codeAllowed = true;
+    await call("surface_open", { dsl: 'surface "p" wait=false { sandbox "<p>Map</p>" label="Map" }' });
+    await call("surface_open", { dsl: 'surface "q" wait=false { text "Hi" }' });
+    broker.codeAllowed = false;
+    const kept = await call("surface_close", { id: "p" });
+    expect(kept).toMatchObject({ isError: true, text: expect.stringContaining('"p" is still open') });
+    expect((await call("surface_close", { id: "q" })).isError).toBe(false);
+    expect(broker.snapshot().map((s) => s.id)).toEqual(["p"]);
+    expect((await call("surface_close", { id: "p" })).isError).toBe(false);
+  });
+
   it("answers a non-blocking open at once, passing its data on", async () => {
     const broker = new SurfaceBroker({ onChunk: () => undefined });
     const call = await connectTools(broker);

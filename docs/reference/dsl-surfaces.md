@@ -202,7 +202,7 @@ A link opens in the browser, only on a click or Enter, by the same rule as a lin
 | --- | --- |
 | `surface_open` | Parses and validates a `surface` block, emits `moonvane.surface.open` and blocks when `wait` is true. |
 | `surface_patch` | Applies a `patch` block (`data /path = val`, `set @id.prop val`, `append @id { ... }`, `replace @id { ... }`, `remove @id`) and emits `moonvane.surface.patch` and RFC-6902 `STATE_DELTA`. |
-| `surface_close` | Closes an open surface and emits `moonvane.surface.close`. |
+| `surface_close` | Closes an open surface and emits `moonvane.surface.close`. While drawings with code are off, the first try at one that holds a `sandbox` is refused, since it couldn't come back. |
 
 The tools are always in Claude's view (`alwaysLoad`), never behind tool search. `SURFACE_PROMPT` tells Claude to open a
 surface for every answer that can be shown, also when nobody asked for one
