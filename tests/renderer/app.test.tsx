@@ -2448,6 +2448,22 @@ describe("the session menu", () => {
     expect(claudeDefaultModel).toHaveBeenCalled();
   });
 
+  it("tells main that it is drawn only once it knows the sessions and shows them", async () => {
+    const drawn = vi.fn();
+    let list: (sessions: SessionInfo[]) => void = () => undefined;
+    const sessions: MoonVaneBridge["sessions"] = (fn) => {
+      list = fn;
+      return () => undefined;
+    };
+    await open({}, { drawn, sessions });
+    await act(async () => undefined);
+    expect(screen.queryByRole("region", { name: "New session" })).toBeNull();
+    expect(drawn).not.toHaveBeenCalled();
+    await act(async () => list([]));
+    expect(await screen.findByRole("region", { name: "New session" })).toBeTruthy();
+    await waitFor(() => expect(drawn).toHaveBeenCalledTimes(1));
+  });
+
   it("still draws the window when main can't say which sessions there are, and logs why", async () => {
     const viewFailed = vi.fn(async () => "e1");
     const sessions: MoonVaneBridge["sessions"] = (_fn, onError) => {
