@@ -2,8 +2,10 @@
 import { type Card, EMPTY_USAGE, type ProposalCard } from "@moonvane/core/protocol";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PlanView } from "../../../src/main/plans/plans.js";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { CoordinatorOverview } from "../../../src/renderer/coordinator/Overview.js";
+import { installBridge } from "../../../src/renderer/example/bridge.js";
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
 import type { WayOut } from "../../../src/shared/landing.js";
 import type { Limits } from "../../../src/shared/limits.js";
@@ -47,7 +49,11 @@ function show(
   tokens = 0,
   wakes = 0,
   limits: Limits | null = { sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null },
+  plans: Record<string, PlanView> = {},
 ) {
+  // A test can draw it more than once.
+  Reflect.deleteProperty(window, "moonvane");
+  installBridge({ sessions: [], past: [], waiting: [], inbox: { state: "signed-out" }, diffs: [], plans });
   vi.useFakeTimers({ now: NOW });
   const all = [
     snap("co", { coordinator: { mode: null, model: null }, link: "c00d1a7e", tokens, wakes }, co),
@@ -281,6 +287,17 @@ describe("CoordinatorOverview", () => {
     }
   });
 
+  it("has work that was handed on once, by the session that does it now, and the one before while that waits for you", () => {
+    const handoff = { file: "/h.md", phase: 1, tokens: 1, from: "claude-1", at: NOW };
+    const first = { cwd: "/trees/a", title: "Phase 1", begunAt: NOW - DAY };
+    const next = lane("2", { cwd: "/trees/a", title: "Phase 2", handoff }, working);
+    show([lane("1", first), next]);
+    expect(titles()).toEqual(["Working · 1", "Since yesterday"]);
+    cleanup();
+    show([lane("1", first, { ring: "waiting", status: "Waiting for you" }), next]);
+    expect(titles()).toEqual(["Needs you · 1", "Working · 1", "Since yesterday"]);
+  });
+
   it("names the last card after the day its first session started, which a restart doesn't move", () => {
     show([lane("1", { begunAt: NOW - DAY }), lane("2", {})]);
     expect(titles().at(-1)).toBe("Since yesterday");
@@ -294,5 +311,45 @@ describe("CoordinatorOverview", () => {
     const spark = document.querySelector(".kd-coordinator-overview .kd-spark");
     expect(spark).not.toBeNull();
     expect(spark?.getAttribute("data-spinner")).toBe("none");
+  });
+});
+
+describe("a session that runs a plan's phase", () => {
+  const plan = (current: number, more: Partial<PlanView> = {}): PlanView => ({
+    ...{ file: "docs/plan.md", path: "/docs/plan.md", title: "#4215 Report export", handoffs: [], error: null },
+    phases: ["Map", "Service", "Button"].map((name, i) => ({ number: i + 1, name, done: i + 1 < current })),
+    current,
+    ...more,
+  });
+  const rings = () =>
+    [...document.querySelectorAll(".kd-plan-ring")].map((r) => [
+      r.querySelector("svg")?.getAttribute("data-state") ?? "working",
+      r.hasAttribute("data-current"),
+    ]);
+
+  it("is one row, named for the plan, with the phase it is on and a ring for each", () => {
+    show([lane("3", { title: "Next phase", task: "Putting it in", turns: 4 }, working)], {}, 0, 0, null, {
+      "3": plan(2),
+    });
+    expect(titles()[0]).toBe("Working · 1");
+    expect(line("#4215 Report export")).toBe("Phase 2/3 · Service · 4 turns");
+    expect(rings()).toEqual([
+      ["done", false],
+      ["working", true],
+      ["idle", false],
+    ]);
+  });
+
+  it("needs you while its next phase waits for you to go on", () => {
+    show([lane("3", { title: "Map" }, done)], {}, 0, 0, null, { "3": plan(1, { waits: true }) });
+    expect(titles()[0]).toBe("Needs you · 1");
+    expect(line("#4215 Report export")).toBe("Phase 1/3 · Map · Plan paused");
+  });
+
+  it("has no ring for each phase when they are more than twelve", () => {
+    const phases = Array.from({ length: 13 }, (_, i) => ({ number: i + 1, name: `P${i + 1}`, done: false }));
+    show([lane("3", {}, working)], {}, 0, 0, null, { "3": plan(1, { phases }) });
+    expect(line("#4215 Report export")).toBe("Phase 1/13 · P1");
+    expect(rings()).toEqual([]);
   });
 });

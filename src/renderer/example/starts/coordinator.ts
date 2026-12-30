@@ -23,6 +23,7 @@ import {
   itsRules,
   passesOn,
   proposesPictures,
+  proposesPlan,
   proposesSessions,
   REOPENED_AT,
   sessionAsks,
@@ -204,6 +205,7 @@ export const starts: Record<string, () => Start> = {
       },
     };
   },
+  "it proposes a plan": () => ({ data: proposesPlan(), at: clockAt(8, 41) }),
   "it passes pictures on": () => ({ data: proposesPictures(), at: clockAt(8, 41) }),
   "three at work": () => {
     const data = briefedSessions();

@@ -15,8 +15,8 @@ import { PLANS_FOLDER } from "./plans.js";
 /** What follows a phase of a plan in a folder: Settings' At the end of a phase, and whether git can keep a handoff. */
 export type PhaseEnding = { phaseEnd: PhaseEnd; git: boolean };
 
-/** The page's draft, checked where it enters main. */
-function planDraftOf(value: unknown): PlanDraft {
+/** A plan draft of the page or of the profile, checked where it enters main. */
+export function planDraftOf(value: unknown): PlanDraft {
   const { name, goal, phases } = isObject(value) ? value : {};
   if (typeof name !== "string" || (goal !== null && typeof goal !== "string") || !Array.isArray(phases))
     throw new Error("MoonVane got a plan it can't read.");
@@ -72,13 +72,18 @@ export class SavedPlans {
   async save(cwd: unknown, draft: unknown, file: unknown): Promise<string> {
     const folder = this.#folder(cwd);
     const plan = planDraftOf(draft);
-    const markdown = planMarkdown(plan);
     if (file !== null) {
       if (typeof file !== "string" || !this.#files.has(file))
         throw new Error("MoonVane writes only over a plan it saved since it started.");
-      await writeFile(file, markdown);
+      await writeFile(file, planMarkdown(plan));
       return file;
     }
+    return this.saveIn(folder, plan);
+  }
+
+  /** Saves `plan` as a new file in `folder`, one of main's own. */
+  async saveIn(folder: string, plan: PlanDraft): Promise<string> {
+    const markdown = planMarkdown(plan);
     const plans = join(folder, PLANS_FOLDER);
     await mkdir(plans, { recursive: true });
     const real = await realpath(plans);

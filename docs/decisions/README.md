@@ -217,6 +217,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2456. A coordinator's workspace is for its own sessions](2456-a-coordinators-workspace-is-for-its-own-sessions.md) | Accepted | 2026-12-29 |
 | [2501. Trust covers what a skill, an agent or a command can run](2501-trust-covers-what-a-skill-can-run.md) | Accepted | 2026-12-30 |
 | [2538. Trust covers the skills in subfolders that can run something](2538-trust-covers-skills-in-subfolders.md) | Accepted | 2026-12-30 |
+| [2590. What goes on from a coordinator's session is the coordinator's too](2590-what-goes-on-from-a-coordinators-session-is-its-too.md) | Accepted | 2026-12-30 |
 | [2599. Trust looks through a folder outside git too](2599-trust-looks-through-a-folder-outside-git.md) | Accepted | 2026-12-30 |
 | [2500. The workspaces fold for the title bar's place, and are never left out without a sign](2500-the-workspaces-fold-for-the-place.md) | Accepted | 2026-12-30 |
 | [2563. A session gives its question with its report, and MoonVane asks it over the message box](2563-a-session-gives-its-question-with-its-report.md) | Accepted; for one the work is stuck on by 2624 | 2026-12-30 |

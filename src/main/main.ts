@@ -561,11 +561,17 @@ const plans = new Plans({
     entries.refreshPlans();
     alerts.refreshTray();
   },
-  onPhaseLinked: (id, before) => workspaceStore.sharePin(before, id),
+  onPhaseLinked: (id, before) => {
+    workspaceStore.sharePin(before, id);
+    wakes.phaseStarted(id);
+  },
   onPlanTrusted: (id) => {
     if (sessions) sendTrusted(sessions, id);
   },
-  onNeedsChanged: (needs, quiet) => entries.onPlans(needs, quiet),
+  onNeedsChanged: (needs, quiet) => {
+    entries.onPlans(needs, quiet);
+    wakes.plansWait(needs, quiet);
+  },
   onPhaseDone: (id, done) => win?.webContents.send(PHASE_DONE, id, done),
   onPhaseNext: (step) => win?.webContents.send(PHASE_NEXT, step),
   onRunError: (err) => {
@@ -892,6 +898,10 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           log.error(`looking for the branch of ${cwd}, which is gone`, err);
           return null;
         }),
+      async startPlan(id, cwd, { draft, commits, file: saved }) {
+        const file = saved !== undefined && existsSync(saved) ? saved : await savedPlans.saveIn(cwd, draft);
+        return { file, message: await plans.begin(id, file, cwd, commits) };
+      },
       beforeBrief(id) {
         try {
           return coordinators.notesFor(id);
@@ -1172,7 +1182,7 @@ const needsYou = new NeedsYou(
   (sessionId, msg) =>
     // Main starts a coordinator's sessions itself, on this press alone: no session is told of it to start them.
     msg.type === "answer" && "start" in msg.answer
-      ? coordinators.startProposal(sessionId, msg.id, msg.answer.start, msg.answer.leftOut)
+      ? coordinators.startProposal(sessionId, msg.id, msg.answer.start, msg.answer.leftOut, msg.answer.phases)
       : (sessions?.send(sessionId, msg) ?? false),
   () => ({
     outboxMs: settingsStore.current.undoWindow * 1000,
@@ -1432,6 +1442,8 @@ const THUMBNAIL = 96;
 const coordinators = new Coordinators({
   sessions: () => sessions,
   nameOf: (id) => sessionMeta(id).sessionName,
+  planOf: (id) => plans.view(id),
+  phaseEnd: () => settingsStore.current.phaseEnd,
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
   limits: () => limits.now(),
@@ -1472,6 +1484,8 @@ const wakes = new Wakes({
   checked: (claude, cwd) => checkedIn(claude, cwd, PROJECTS_ROOT),
   workLeft: workLeftIn,
   words,
+  planOf: (id) => plans.view(id),
+  afterPhase: (id) => plans.afterPhase(id),
   limits: () => limits.now(),
   failed: (id, err) => log.error(`reading what session ${id} did, for its coordinator`, err),
 });

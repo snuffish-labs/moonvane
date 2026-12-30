@@ -162,6 +162,19 @@ describe("the rows of a coordinator and its sessions", () => {
     expect(rows[3]).toEqual(row("x"));
   });
 
+  it("counts work that was handed on once, by the session that does it now, unless the one before waits for you", () => {
+    const handoff = { file: "/h.md", phase: null, tokens: 1, from: "claude-1", at: 1 };
+    const all = [
+      coordinator,
+      info("a", { startedBy: "c", cwd: "/trees/a" }),
+      info("b", { startedBy: "c", cwd: "/trees/a", handoff, branch: { name: "lanes/a", pushed: false } }),
+    ];
+    const say = (first: Partial<SessionEntry>) =>
+      coordinatorRows([own, row("a", first), row("b", { ring: "done", status: "Done" })], all)[0]?.status;
+    expect(say({})).toBe("1 done · nothing pushed");
+    expect(say({ ring: "waiting", status: "Waiting for you" })).toBe("1 needs you · 1 done");
+  });
+
   it("says which of its coordinator's repositories a session works in", () => {
     const branch = { name: "lanes/4211-date-filter", pushed: false };
     const both = { ...coordinator, info: { ...coordinator.info, folders: ["/home/me/code/shop-api"] } };
