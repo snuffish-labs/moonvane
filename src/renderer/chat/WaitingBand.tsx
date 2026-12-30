@@ -26,7 +26,7 @@ interface WaitingBandProps {
   since: number | undefined;
   answer: (id: string, answer: CardAnswer) => void;
   onReview: () => void;
-  /** The session is the shown one, so a proposal's keys act from anywhere in the window. */
+  /** The session is the shown one, so a proposal's keys and an approval's ⌘↵ act from anywhere in the window. */
   keys?: boolean;
   /** The oldest one as answered in Needs you, which still holds the answer; null while it waits on you. */
   held?: Sending | null;
@@ -53,8 +53,9 @@ function Waits({ cards, since, card, ...on }: WaitingBandProps & { card: Card })
         answer={on.answer}
         onReview={on.onReview}
         onHandOff={() => on.onHandOff(card.id)}
-        // The other cards' keys in the chat are the message box's too.
+        // The other cards' keys in the chat are the message box's too, but for ⌘↵ on an approval.
         keys={card.kind === "proposal" && on.keys === true}
+        allowKey={on.keys === true && !on.held}
         held={on.held}
         closes={!on.held && !on.command && closesWithWords(card)}
         {...(on.inPlan ? { inPlan: true } : {})}

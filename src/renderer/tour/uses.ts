@@ -129,7 +129,11 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "note-on-text": [...press("{session.note}", { in: SESSION }), inside(".kd-noting, .kd-noting-over")],
   "folded-turns": [inside(".kd-fold:not([data-compact], [data-removed])"), ...click("Jump to latest")],
-  "waiting-band": [inside(".kd-band"), ...press("⌘↵", { in: ".kd-band", alone: true })],
+  "waiting-band": [
+    inside(".kd-band"),
+    ...press("⌘↵", { in: ".kd-band", alone: true }),
+    ...press("⌘↵", { in: ".kd-column[data-waiting] .kd-composer", alone: true }),
+  ],
   "always-allow": click("Always"),
   "model-effort-mode": [inside(".kd-session-menu-choices, .kd-session-menu-older")],
   "compact-context": [...click("Compact context")],

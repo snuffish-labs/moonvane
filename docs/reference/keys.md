@@ -194,6 +194,7 @@ more than one press.
 | E | Archive or go to a terminal once the turn ends, when asked | `session.archiveLater` |
 | Esc | Keep the session, when Archive asks | |
 | ↵ | Send the message | |
+| ⌘↵ | Allow what the card over the message box asks, also while you write | |
 | ⌥↵ | Ask on the side, outside the conversation | |
 | Esc | Close what you asked on the side | |
 | ↑ ↓ | Step through messages you sent | |

@@ -440,6 +440,8 @@ export const IN_A_SESSION: FeatureGroup = {
       name: "What waits on you, in the session",
       does: "An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. What you write instead denies an approval and closes a question.",
       wayIn: "Shows by itself when Claude asks.",
+      keys: "⌘↵ allows",
+      shortcuts: ["Session: Allow what the card over the message box asks, also while you write"],
       place: "session",
       demonstration: {
         from: "Claude works",
@@ -451,8 +453,8 @@ export const IN_A_SESSION: FeatureGroup = {
             shows: "git push -u origin cart-rounding",
           },
           {
-            says: "Allow it, and Claude goes on.",
-            does: [{ click: "Allow" }, { happens: "Claude goes on" }],
+            says: "⌘↵ allows it, also while you write, and Claude goes on.",
+            does: [{ press: "⌘↵" }, { happens: "Claude goes on" }],
             shows: "The branch is pushed.",
           },
         ],
