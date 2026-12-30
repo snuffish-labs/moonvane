@@ -373,6 +373,8 @@
 .kd-settings-rule {
   flex: 1;
   min-width: 0;
+  padding: 0;
+  background: none;
   overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-size: var(--text-sm);

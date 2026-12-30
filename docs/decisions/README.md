@@ -180,7 +180,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2284. Claude reads a big pull request one chapter at a time](2284-big-pull-requests-are-read-in-chapters.md) | Accepted | 2026-12-28 |
 | [2435. Pipelines show how each one went last](2435-pipelines-show-how-each-one-went-last.md) | Accepted | 2026-12-29 |
 | [2290. CI runs the unit tests beside the app launch](2290-unit-tests-beside-the-app-launch.md) | Superseded by [2312](2312-one-job-for-the-app-and-its-tests.md) | 2026-12-28 |
-| [2312. The app launch and the unit tests share a CI job again](2312-one-job-for-the-app-and-its-tests.md) | Accepted | 2026-12-28 |
+| [2312. The app launch and the unit tests share a CI job again](2312-one-job-for-the-app-and-its-tests.md) | Superseded by [2626](2626-ci-jobs-of-about-the-same-length.md) | 2026-12-28 |
 | [2336. A new profile opens on a guided start](2336-a-new-profile-opens-on-a-guided-start.md) | Accepted | 2026-12-29 |
 | [2308. Tokens that restarts counted again are put right, dollars aren't](2308-what-restarts-counted-twice.md) | Accepted | 2026-12-28 |
 | [2324. Claude Code says which models are older](2324-claude-code-says-which-models-are-older.md) | Accepted | 2026-12-29 |
@@ -197,6 +197,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2451. A helper of our own sees and uses apps on the Mac](2451-a-helper-of-our-own-uses-the-mac.md) | Accepted | 2026-12-29 |
 | [2485. Claude opens, sees and uses an app you allowed](2485-claude-uses-an-app-you-allowed.md) | Accepted | 2026-12-29 |
 | [2410. Terminals run in a process of their own, and are yours alone](2410-terminals-run-in-a-process-of-their-own.md) | Accepted | 2026-12-29 |
+| [2591. An answer from Needs you goes at your next press](2591-an-answer-goes-at-your-next-press.md) | Accepted | 2026-12-30 |
 | [2427. The terminal is xterm.js under the conversation, and most keys are its program's](2427-the-terminal-is-xterm-js-under-the-conversation.md) | Accepted | 2026-12-29 |
 | [2342. A turn's steps open in a dialog, which reads a long output when it is asked for](2342-a-turns-steps-open-in-a-dialog.md) | Accepted | 2026-12-29 |
 | [2340. Every interface change checks for a right-click option](2340-check-for-a-right-click-option.md) | Accepted | 2026-12-29 |
@@ -223,7 +224,9 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2539. MoonVane uses apps on Linux through the accessibility service, with code of its own](2539-linux-apps-through-the-accessibility-service.md) | Accepted | 2026-12-30 |
 | [2600. Claude's texts far from the view are left out of the chat's layout](2600-far-answers-are-left-out.md) | Accepted | 2026-12-30 |
 | [2559. On Wayland MoonVane asks the desktop's portal for the stop key itself](2559-linux-stop-key-through-the-portal.md) | Accepted | 2026-12-30 |
+| [2623. A GraphQL query that only asks has no card](2623-a-query-that-only-asks-has-no-card.md) | Accepted | 2026-12-30 |
 | [2619. `main` is checked in the merge queue, not again after the merge](2619-main-is-checked-in-the-merge-queue.md) | Accepted | 2026-12-30 |
+| [2626. CI's jobs take about the same time, and the unit tests run in two](2626-ci-jobs-of-about-the-same-length.md) | Accepted | 2026-12-30 |
 
 ## Adding a record
 

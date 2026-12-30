@@ -1,10 +1,12 @@
 import { spawn } from "node:child_process";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -13,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { AppGuard } from "../../../src/main/other-apps/guard.js";
 import { commandOf, InstalledApps } from "../../../src/main/other-apps/linux-installed.js";
 
 const made: string[] = [];
@@ -79,6 +82,36 @@ it("leaves out one from your home folder that hides what it runs", async () => {
   const start = expect.objectContaining({ command: [flatpak, "run", "org.test.Notes"] });
   expect(await apps.find("Notes")).toEqual([expect.objectContaining({ id: "org.test.Notes", start })]);
 });
+
+it("goes by a Flatpak's id only when the system's own flatpak runs it", async () => {
+  const { apps, program, entry, own, bin } = setUp();
+  const flatpak = program("flatpak");
+  const other = program("flatpak", join(bin, "../other"));
+  entry("org.test.Notes", `Name=Notes\nExec=${other} run org.test.Notes`, own);
+  expect(await apps.find("Notes")).toEqual([]);
+  const link = join(bin, "../link");
+  symlinkSync(flatpak, link);
+  entry("org.test.Notes", `Name=Notes\nExec=${link} run org.test.Notes`, own);
+  // Where a link leads can change before it is started.
+  const start = expect.objectContaining({ command: [flatpak, "run", "org.test.Notes"] });
+  expect(await apps.find("Notes")).toEqual([expect.objectContaining({ id: "org.test.Notes", start })]);
+});
+
+it.each(["keepassxc", "moonvane"])(
+  "finds %s as one the guard refuses, by your own entry and by its path",
+  async (name) => {
+    const { apps, program, entry, own } = setUp();
+    const guard = new AppGuard({ hold: () => Promise.reject(new Error("Not held.")) }, () => {});
+    const path = program(name);
+    entry("org.test.Calculator", `Name=Calculator\nExec=${path}`, own);
+    for (const what of ["Calculator", path]) {
+      const [app, ...others] = await apps.find(what);
+      if (!app) throw new Error("Not found.");
+      expect(others).toEqual([]);
+      expect(guard.refusal(app)).toContain("never lets Claude use");
+    }
+  },
+);
 
 it("leaves out entries that are hidden or whose program is gone", async () => {
   const { apps, program, entry } = setUp();
@@ -157,15 +190,18 @@ it("starts an app told to say what its window holds, and one for a terminal not"
 it.runIf(process.platform === "linux")("knows an app by its program, but no app by what runs many", async () => {
   const { apps } = setUp();
   const sleep = spawn("sleep", ["30"], { stdio: "ignore" });
+  const many = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30_000)"], { stdio: "ignore" });
   try {
     const pid = sleep.pid ?? 0;
     const app = { id: "a", name: "A", path: "/a", byEntry: false, start: null };
     const exe = realpathSync(`/proc/${pid}/exe`);
     await vi.waitFor(async () => expect(await apps.runs({ ...app, program: exe }, pid)).toBe(true));
     expect(await apps.runs({ ...app, program: "/other" }, pid)).toBe(false);
-    expect(await apps.runs({ ...app, program: realpathSync(process.execPath) }, process.pid)).toBe(false);
+    const node = realpathSync(process.execPath);
+    expect(await apps.runs({ ...app, program: node }, many.pid ?? 0)).toBe(false);
   } finally {
     sleep.kill();
+    many.kill();
   }
 });
 
@@ -186,3 +222,61 @@ it.runIf(process.platform === "linux")("knows what it started, and what a script
     process.kill(child);
   }
 });
+
+it.runIf(process.platform === "linux").each([
+  ["another app", "notes", "exec ./notes ./app", true],
+  ["one that Claude never may use", "keepassxc", "exec ./keepassxc ./app", false],
+  ["one that was updated since", "keepassxc", "(/bin/sleep 0.1; /bin/rm keepassxc) & exec ./keepassxc ./app", false],
+  ["one in a language of its own", "python3", "exec ./python3 ./app", true],
+  ["a script that Claude never may use", "python3", "exec ./python3 ./gnome-secrets", false],
+  ["a page that Claude never may use", "electron", "exec ./electron --norc ./bitwarden/app.asar", false],
+])("tells what an app turns into: %s", async (_what, name, line, its) => {
+  const { apps, program, entry, home } = setUp();
+  mkdirSync(home, { recursive: true });
+  program("run", undefined, `#!/bin/sh\necho $$ > pid.new\n/bin/mv pid.new pid\n${line}\n`);
+  entry("app", "Name=App\nExec=run");
+  // It runs under any name, and reads a script's from its arguments as Python and Electron do.
+  copyFileSync(realpathSync("/bin/bash"), join(home, name));
+  mkdirSync(join(home, "bitwarden"));
+  for (const script of ["app", "gnome-secrets", "bitwarden/app.asar"])
+    writeFileSync(join(home, script), "while :; do /bin/sleep 1; done\n");
+  const [app] = await apps.find("app");
+  if (!app) throw new Error("Not found.");
+  await apps.start(app);
+  await vi.waitFor(() => expect(existsSync(join(home, "pid"))).toBe(true));
+  const pid = Number(readFileSync(join(home, "pid"), "utf8"));
+  try {
+    const gone = line.includes("rm") ? " (deleted)" : "";
+    await vi.waitFor(() => expect(readlinkSync(`/proc/${pid}/exe`)).toBe(join(home, name) + gone));
+    expect(await apps.runs(app, pid)).toBe(its);
+  } finally {
+    process.kill(pid);
+  }
+});
+
+it.runIf(process.platform === "linux")(
+  "takes neither MoonVane itself nor a process it can't see into for an app",
+  async () => {
+    const { apps, program, entry, home } = setUp();
+    mkdirSync(home, { recursive: true });
+    program("run", undefined, "#!/bin/sh\necho $$ > pid.new\n/bin/mv pid.new pid\nexec /bin/sleep 30\n");
+    entry("app", "Name=App\nExec=run");
+    const [app] = await apps.find("app");
+    if (!app) throw new Error("Not found.");
+    await apps.start(app);
+    await vi.waitFor(() => expect(existsSync(join(home, "pid"))).toBe(true));
+    const pid = Number(readFileSync(join(home, "pid"), "utf8"));
+    const own = Object.getOwnPropertyDescriptor(process, "pid") ?? {};
+    try {
+      expect(await apps.runs(app, pid)).toBe(true);
+      // As if the process were MoonVane.
+      Object.defineProperty(process, "pid", { ...own, value: pid });
+      expect(await apps.runs(app, pid)).toBe(false);
+    } finally {
+      Object.defineProperty(process, "pid", own);
+      process.kill(pid);
+    }
+    await vi.waitFor(() => expect(existsSync(`/proc/${pid}/exe`)).toBe(false));
+    expect(await apps.runs(app, pid)).toBe(false);
+  },
+);

@@ -56,6 +56,10 @@ each file* that Snuffish picked for [#2374](https://github.com/snuffish-labs/moo
 direction *A · The box means the repository* that Snuffish picked for [#2419](https://github.com/snuffish-labs/moonvane/issues/2419).
 The folder and its settings are made up.
 
+`NY-held` is Needs you with an approval you just answered, held until your next press. It is drawn over the build in Mocha and Latte on
+2026-12-30, after direction *B · At your next press* that Snuffish picked for
+[#2565](https://github.com/snuffish-labs/moonvane/issues/2565). The sessions are made up.
+
 `CT-question` is the second of four questions in one, with what you want instead in the message box. It is drawn over the build
 in Mocha and Latte on 2026-12-28, after direction *B · Write instead, in the message box* that Snuffish picked for
 [#2300](https://github.com/snuffish-labs/moonvane/issues/2300).

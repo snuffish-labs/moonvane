@@ -1058,7 +1058,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             card: { id: "s", kind: "approval", tool: "Edit", detail: "src/app.ts", rule: null },
           },
         ]}
-        said="Your answer goes to moonvane in 8 seconds. U undoes it."
+        said="Your answer goes to moonvane at your next press, or in 8 seconds. U undoes it."
         at={needsAt}
         onAt={setNeedsAt}
         answer={() => undefined}
