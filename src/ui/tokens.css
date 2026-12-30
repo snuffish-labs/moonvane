@@ -26,6 +26,9 @@
   --line-frame: light-dark(#acb0be, #585b70);
   --line-pop: light-dark(#9ca0b0, #45475a);
   --line-disabled: light-dark(#ccd0da, #313244);
+  --scroll-thumb: var(--line-control); /* a scrollbar's */
+  --scroll-thumb-tinted: var(--fg-3); /* what a tinted ground sets it to, where --line-control is too faint */
+  --scroll-thumb-on: var(--fg-3); /* under the pointer */
 
   /* Text. --fg-3 never sits on --surface-high. */
   --fg: light-dark(#4c4f69, #cdd6f4);
@@ -307,6 +310,7 @@
   --radius-3: 10px; /* a tile in a surface */
   --radius-full: 999px;
   --rule: 1px;
+  --scroll-edge: var(--space-half); /* the clear edge that makes a scrollbar's thumb a thin line at rest */
   --focus-width: 2px;
   --focus-offset: 2px;
 
@@ -329,6 +333,23 @@
   --spin-orbit: 1.8s;
   --spin-breathe: 3.2s;
   --spin-ripple: 1.2s;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --scroll-thumb: var(--fg-2);
+    --scroll-thumb-tinted: var(--fg-2);
+    --scroll-thumb-on: var(--fg);
+    --scroll-edge: 0;
+  }
+}
+@media (forced-colors: active) {
+  :root {
+    --scroll-thumb: CanvasText;
+    --scroll-thumb-tinted: CanvasText;
+    --scroll-thumb-on: Highlight;
+    --scroll-edge: 0;
+  }
 }
 
 [data-theme="mocha"] {

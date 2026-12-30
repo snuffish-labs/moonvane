@@ -62,6 +62,7 @@ Each colour token is `light-dark(<Latte>, <Mocha>)`, so the mode follows `color-
 | `--fg-2` | `#bac2de` subtext1 | `#5c5f77` subtext1 | Secondary text |
 | `--fg-3` | `#a6adc8` subtext0 | `#65687e` ‡ | Meta, timestamps |
 | `--line-number` | `#81869e` | `#656879` | The numbers of a diff's unchanged lines, 4.5:1 on `--surface` and `--surface-raised` |
+| `--scroll-thumb` / `-tinted` / `-on` | `--line-control` / `--fg-3` / `--fg-3` | the same | A [scrollbar's](#scrollbar) thumb, one on a tinted ground, and one under the pointer |
 | `--fg-disabled` / `--line-disabled` | `#6c7086` / `#313244` | `#9ca0b0` / `#ccd0da` | Disabled text and edges |
 | `--accent` | `#cba6f7` mauve | `#8737ed` ‡ | Links, pick labels |
 | `--pick` / `--pick-surface` | `#cba6f7` / `#3d3652` | `#8839ef` / `#e1d7f4` | Picks on screens, the open topic, the user's side of the chat |
@@ -120,6 +121,7 @@ match another series. Text beside a mark stays in `--fg` and `--fg-2`; the swatc
 | `--waiting` / `--working` / `--done` / `--error` | 9.27 / 7.79 / 11.03 / 7.08 | 4.69 / 4.92 / 4.80 / 5.14 |
 | each state on its own `-surface` | ≥ 5.32 | ≥ 4.50 |
 | `--line-control` (UI, 3:1) | 3.36 | 3.03 |
+| `--fg-3` on a tinted ground (UI, 3:1) | 4.94 | 3.83 |
 | `--series-1` / `-2` / `-3` (UI, 3:1) | 8.07 / 9.27 / 11.01 | 4.45 / 4.56 / 4.56 |
 | `--focus` (UI, 3:1) | 9.17 | 3.01 |
 
@@ -590,6 +592,15 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
 - On the sidebar's rail (boards `SR-rail-*`) a row is its ring, stacked rings or pane map, centred, with a word of the session's name `--space-half` under it: `--text-xs` weight 600 in the UI font, `--fg-2`, `--fg` on a hovered or selected row, cut with an ellipsis where it doesn't fit. A `--space-half` `--line-frame` line down the left joins a coordinator and its sessions, with no rule between them. How many wait stands `--space-3` right of the middle of Needs you's ring, in mono `--text-xs` weight 600 `--waiting`, and `--fg` on a hovered or selected entry; none at 0. The list draws no scrollbar there.
 - Pointing at a row or an entry on the rail, or reaching it with the keyboard, shows what the full sidebar says of it in a card `--space-2` to its right (upwards from a row low in the list): `--sidebar` wide on `--surface-raised` with a `--line-pop` border and `--radius-2`, padding `--space-2` by `--space-3`, the name in `--text-sm` weight 600 with the key chip at the right, then the row's other lines. Needs you says how many wait there in words (`2 wait`). It comes in as a slide-out does, belongs to its button, and is gone while the button is pressed and while a right-click menu is open. A group or split keeps its slide-out, where the member its row opens has the row's key chip. "Drop here for its own row" is `--text-xs` there, `--space-1` from the edges.
 - Dragging (WS4): every row but a cloud session's and each slide-out member drag (a grab cursor; a member ends in a 14px six-dot grip in `--fg-3`, and the slide-out's foot starts with "Drag onto a pane to place it"). The dragged row is a gap where it would land in the list, as high as the row (board `WO-move`): empty, with a `--rule` dashed `--pick` edge, `--radius-2`, `--space-1` by `--space-2` inside the row's box. The others move at once, without motion, and none lights up or slides out meanwhile. Away from the list it stands back in its place with its words in `--fg-3` (board `WO-join`). Under the rows, while a session that shares its workspace is dragged, "Drop here for its own row": `--text-sm` `--fg-2`, centred, padding `--space-3`, margin `--space-2`, a `--rule` dashed `--line-frame` edge (`--pick` while a session is over it), `--radius-2`.
+
+### Scrollbar
+
+- One look for everything that scrolls, up and down and sideways, on Linux and the Mac ([decision 2508](docs/decisions/2508-the-app-draws-its-own-scrollbars.md), boards `SL-rest` and `SL-pointer`). It is in `src/ui/components.css`; a view adds no scrollbar rules of its own.
+- A lane `--space-2` wide with nothing drawn in it but the thumb: no arrows, track or frame. The thumb is a line half that wide in `--scroll-thumb`, `--radius-full`, and at least `--space-8` long. It always shows, so you see that there is more and where you are.
+- Under the pointer and while it is dragged, the thumb fills the lane in `--scroll-thumb-on`, at once. The clear edge round the line (`--scroll-edge`, `--space-half`) belongs to it, so it is as easy to grab before.
+- On a tinted ground, such as the empty session, your side of the chat, the message box, an error or what waits on you, the view sets `--scroll-thumb` to `--scroll-thumb-tinted` (`--fg-3`), since `--line-control` is under 3:1 there.
+- When the desktop asks for more contrast, the thumb always fills its lane, in `--fg-2`, and `--fg` under the pointer. With forced colours it is `CanvasText`, and `Highlight` under the pointer.
+- The terminal draws a scrollbar itself. `terminal.css` gives it this look, once it holds more than it shows. A drawing with code has it too, unless it styles its own. The sidebar's rail has none, and the App pane shows its page's own.
 
 ### Divider
 
@@ -1079,7 +1090,7 @@ Something moves in the chat only when Claude or you did something, once, and nev
 - A list the keys move through while focus stays in a field (the palette, the `:` line, the slash command menu, the files and people `@` lists) marks the highlighted row with a `--surface-high` fill and a two-rule `--pick` edge on its left, so it shows in Latte too, and scrolls the least way that keeps that row in sight.
 - The palette's pull request rows start with the id (`!1482`) in mono `--text-xs` `--fg-2` before the title, as Pull requests and the breadcrumb write it (board F *6*). Once there are any, the search's end says what its prefix finds (`! PRs`) in `--text-xs` `--fg-3`, as the placeholder is.
 - In a pull request's review (⌘P), the palette's rows are one line each. They start with the file's A (`--done`), M (`--waiting`) or D (`--error`), or a symbol's mark (`ƒ` for a function, else its kind's first letter, with the kind in words for screen readers), in mono `--text-xs` weight 600; the letters the search matched are `--accent` weight 600 and underlined; and at the right, in mono `--text-xs` `--fg-2`, stand the file's folder and chapter (`src/payments · ch 2`) and its +n −n in `--done` and `--error`, or the symbol's `new` or `changed` and its `path:line`. Its search starts with the title bar's search icon and ends with the ⌘P chip, and a foot over a `--line` hairline lists its keys, `@ symbols` and `: go to line` in mono `--text-xs` `--fg-3`.
-- A list in a dialog that can outgrow it, such as the shortcuts sheet's, scrolls on its own below the dialog's fixed top, and draws its scrollbar always: `--space-2` wide, a `--line-control` thumb with `--radius-1`, so a long list shows there is more below.
+- A list in a dialog that can outgrow it, such as the shortcuts sheet's, scrolls on its own below the dialog's fixed top, and always has its [scrollbar's](#scrollbar) lane, so the keys stay in line.
 
 ### On a phone
 

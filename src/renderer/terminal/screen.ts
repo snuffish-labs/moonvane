@@ -23,17 +23,22 @@ function theme(): ITheme {
     ...{ ...plain, ...bright, brightBlack: role("--fg-3"), brightWhite: role("--fg") },
     ...{ background: role("--surface"), foreground: role("--fg"), cursor: role("--fg") },
     ...{ cursorAccent: role("--surface"), selectionBackground: role("--pick-surface") },
+    ...{ scrollbarSliderBackground: role("--scroll-thumb"), scrollbarSliderHoverBackground: role("--scroll-thumb-on") },
+    ...{ scrollbarSliderActiveBackground: role("--scroll-thumb-on") },
   };
 }
 
-/** Calls `fn` each time the theme or the accent may have changed. */
+/** What the tokens' colours follow in the system. */
+const SYSTEM = ["(prefers-color-scheme: dark)", "(prefers-contrast: more)", "(forced-colors: active)"];
+
+/** Calls `fn` each time the theme, the accent or the contrast may have changed. */
 function onLook(fn: () => void): () => void {
-  const dark = matchMedia("(prefers-color-scheme: dark)");
-  dark.addEventListener("change", fn);
+  const system = SYSTEM.map((query) => matchMedia(query));
+  for (const asked of system) asked.addEventListener("change", fn);
   const styles = new MutationObserver(fn);
   styles.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class", "data-theme"] });
   return () => {
-    dark.removeEventListener("change", fn);
+    for (const asked of system) asked.removeEventListener("change", fn);
     styles.disconnect();
   };
 }
@@ -113,6 +118,10 @@ export function drawTerminal(
   term.loadAddon(fit);
   term.open(box);
   shareKeys(box, term);
+  // xterm hides its scrollbar until the pointer comes; terminal.css shows it for as long as there is more above.
+  const more = () => box.toggleAttribute("data-scrolls", term.buffer.active.baseY > 0);
+  for (const on of [term.onWriteParsed, term.onResize, term.buffer.onBufferChange]) on(more);
+  more();
   let size = "";
   const measure = () => {
     // One that isn't in sight has no room, and keeps the size it had.

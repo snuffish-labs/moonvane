@@ -453,6 +453,9 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
 
 - **Breakpoints:** 1200px and up is the full window; 960–1199 moves the inspector into a sheet; below 960 the sidebar is always a rail and split is off. The session's name stays whole in the title bar down to 640px, unless it is a long one: under 1200px the ⌘K search leaves the middle and shrinks, down to its icon and key, then the folder does, and under 720px "MoonVane" goes.
 
+- **Scrollbars:** everything that scrolls has the app's own slim scrollbar, always there while there is more to see
+  (boards *SL-rest*, *SL-pointer*; *Scrollbar* in `DESIGN.md`).
+
 - **Contrast:** never put `--fg-3` on `--surface-high`; use `--fg-2`. Recheck Latte pairs on every colour change.
 
 ## Decisions log
