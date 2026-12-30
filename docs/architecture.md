@@ -123,7 +123,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `keep-awake.ts`, `phone-follows.ts`, `phone-messages.ts`, `phone-pushes.ts`, `web-push.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 
-- **Spend.** `src/main/sessions/spend.ts`. Dollars spent per day, for the usage popover. [Settings](#settings)
+- **Spend.** `src/main/sessions/spend.ts`, `src/main/sessions/ask-spend.ts`. Dollars the sessions spent per day, for the usage popover, and what MoonVane's own asks cost, by kind. [Settings](#settings)
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`packages/pulls/src/inbox/comments.ts`). [Azure DevOps](#azure-devops)
 
@@ -1634,6 +1634,10 @@ press, those of the menu too, and lets go of the key that works from any app. Sp
 `spend.json` for a week, from the cost each host reports after each turn. Claude Code reports a session's totals, those from
 before it was resumed too, so the host first reads where they start from the transcript (`storedUsage` in
 `packages/core/src/conversation/stored-usage.ts`) and tells main only what came on top.
+
+MoonVane's own asks have no session, so the popover doesn't count them. Each names its `kind`, the read-only host says in
+its answer what it cost (`spent`), also when the ask failed, and `countingAsks` (`src/main/sessions/ask-spend.ts`), which
+every such host goes through, adds it to `ask-spend.json`.
 
 **Claude subscription token.** `ClaudeAccountStore` (`src/main/settings/claude-token.ts`) keeps a `claude setup-token` OAuth token in
 `claude-token.json` (mode 600), encrypted with Electron's `safeStorage`, and falls back to

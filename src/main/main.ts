@@ -184,6 +184,7 @@ import { servePipelines } from "./pulls/pipelines.js";
 import { pullChecks } from "./pulls/pull-checks.js";
 import { LOOK_EVERY_MS, Scheduler } from "./schedule/schedules.js";
 import { serveSchedules } from "./schedule/serve-schedules.js";
+import { askSpendFile, countingAsks } from "./sessions/ask-spend.js";
 import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
 import { FolderEditors } from "./sessions/editors.js";
 import { Forecasts } from "./sessions/forecast.js";
@@ -531,6 +532,8 @@ const workspaceStore = new WorkspaceStore({
 });
 /** What sessions spent each day, for the usage popover. */
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));
+/** What MoonVane's own asks of Claude cost each day, by kind. */
+const askSpend = askSpendFile(join(app.getPath("userData"), "ask-spend.json"));
 /** Session display details for Needs you's Earlier history and the Status ring tray. */
 function sessionMeta(id: string): { sessionName: string; cwd: string; place?: string; claudeSession: string | null } {
   const info = sessions?.list().find((s) => s.id === id);
@@ -1317,7 +1320,7 @@ const readOnlyHosts = new HostRegistry();
 function forkHost(path: string, name: string, cwd: string): HostProcess {
   if (!existsSync(path)) throw new Error(`${name} is not built: ${path} is missing. Run npm run build.`);
   const child = readOnlyHosts.track(utilityProcess.fork(path, [], { stdio: "pipe", serviceName: name, cwd }));
-  return {
+  const host: HostProcess = {
     get pid() {
       return child.pid;
     },
@@ -1331,6 +1334,9 @@ function forkHost(path: string, name: string, cwd: string): HostProcess {
     once: (event, fn) => child.once(event as never, fn as never),
     kill: () => child.kill(),
   };
+  return countingAsks(host, (kind, spent) => {
+    askSpend.add(kind, spent, Date.now()).catch((err: unknown) => log.error("adding what an ask cost", err));
+  });
 }
 
 /**
