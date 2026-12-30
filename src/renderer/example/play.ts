@@ -450,8 +450,9 @@ function shownHere(shown: Shown, keys: KeyMap): Shown {
 /** Plays one step, and ends once what it shows is there; throws in words for the user what was missing. */
 export async function play({ does, shows: wanted }: Step, stage: Stage): Promise<void> {
   const shows = shownHere(wanted, stage.keys);
-  // Else the step would pass without having done anything.
-  if (does.length > 0 && find(shows)) throw new Error(`What it should show was there before it.`);
+  // Else the step would pass without having done anything. The app may still be drawing the step before: Settings has only
+  // the section you went to at first, so what this step takes away can come late.
+  if (does.length > 0) await until(() => !find(shows) || undefined, "What it should show was there before it.");
   if (does.length > 0) await still();
   for (const one of does) await act(one, stage);
   const there = await until(() => find(shows), wordsFor(shows));

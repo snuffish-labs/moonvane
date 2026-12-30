@@ -321,6 +321,8 @@ export type SettingsSnapshot = Settings & {
 /** A folder Claude Code worked in, with the model and mode it sets for itself (Settings › Projects). */
 export type Project = RecentFolder & {
   overrides: ProjectOverrides | { error: string };
+  /** Where an Always in it counts, a key of `always` in the settings; null in a clone made for a pull request. */
+  place: string | null;
   /** Whether its new sessions start in a new worktree unless you pick another place; absent outside git. */
   newWorktree?: boolean;
 };
@@ -383,6 +385,11 @@ export type SettingsBridge = {
   removeRule(list: RuleList, rule: string): Promise<void>;
   /** Asks again for a kind of call that Always allowed in `repository`; rejects when it no longer is. */
   removeAlways(repository: string, key: string): Promise<void>;
+  /**
+   * Always allows the commands `pattern` covers, such as `gh pr *`, in a repository the settings list; with `was` in place
+   * of the one with that key. Rejects when it isn't a pattern.
+   */
+  putAlways(repository: string, pattern: string, was?: string): Promise<void>;
   /** Forgets a folder the trust card remembered: its next session asks again. */
   forgetFolder(cwd: string): Promise<void>;
   /** The repositories of the pull requests in the inbox, for Accounts' Per-repo opt out; none until a sync. */

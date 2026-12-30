@@ -151,6 +151,7 @@ export function draftRequest(
     schema: DRAFT_SCHEMA,
     maxTurns: READ_MAX_TURNS,
     timeoutMs: READ_TIMEOUT_MS,
+    kind: "reply-draft",
     what: "Claude's draft of a reply",
     // Without code, everything is in the prompt.
     ...(source ? {} : { noTools: true }),
@@ -208,6 +209,7 @@ export function summaryRequest(cwd: string, item: Discussed, upTo: number): Read
     maxTurns: 5,
     noTools: true,
     timeoutMs: 2 * 60_000,
+    kind: "discussion-summary",
     what: "Claude's summary of a discussion",
   };
 }

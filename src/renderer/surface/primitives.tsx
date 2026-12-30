@@ -667,14 +667,15 @@ export function ProgressBar(props: { label: string; value: number; max: number; 
 }
 
 /** A row's icon in its tile, and its title over the subtitle. */
-export function RowWords(props: { icon?: ReactNode; title: ReactNode; subtitle?: ReactNode }) {
-  const { icon, title, subtitle } = props;
+export function RowWords(props: { icon?: ReactNode; title: ReactNode; subtitle?: ReactNode; under?: ReactNode }) {
+  const { icon, title, subtitle, under } = props;
   return (
     <>
       {icon && <span className="kd-surf-row-icon">{icon}</span>}
       <span className="kd-surf-row-body">
         <span className="kd-surf-row-title">{title}</span>
         {subtitle && <span className="kd-surf-row-sub">{subtitle}</span>}
+        {under}
       </span>
     </>
   );

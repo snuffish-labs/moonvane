@@ -40,6 +40,10 @@
   color: var(--fg-2);
   font: 400 var(--text-xs) / var(--leading-sm) var(--font-mono);
 }
+/* What the work is split into is to be read before Start, as its brief is. */
+.kd-lines .kd-lines-phases {
+  color: var(--fg);
+}
 /* It takes the focus only from a picture that was left out, and is nothing to press. */
 .kd-lines:focus {
   outline: none;

@@ -185,6 +185,7 @@ import { servePipelines } from "./pulls/pipelines.js";
 import { pullChecks } from "./pulls/pull-checks.js";
 import { LOOK_EVERY_MS, Scheduler } from "./schedule/schedules.js";
 import { serveSchedules } from "./schedule/serve-schedules.js";
+import { askSpendFile, countingAsks } from "./sessions/ask-spend.js";
 import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
 import { FolderEditors } from "./sessions/editors.js";
 import { Forecasts } from "./sessions/forecast.js";
@@ -533,6 +534,8 @@ const workspaceStore = new WorkspaceStore({
 });
 /** What sessions spent each day, for the usage popover. */
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));
+/** What MoonVane's own asks of Claude cost each day, by kind. */
+const askSpend = askSpendFile(join(app.getPath("userData"), "ask-spend.json"));
 /** Session display details for Needs you's Earlier history and the Status ring tray. */
 function sessionMeta(id: string): { sessionName: string; cwd: string; place?: string; claudeSession: string | null } {
   const info = sessions?.list().find((s) => s.id === id);
@@ -560,11 +563,17 @@ const plans = new Plans({
     entries.refreshPlans();
     alerts.refreshTray();
   },
-  onPhaseLinked: (id, before) => workspaceStore.sharePin(before, id),
+  onPhaseLinked: (id, before) => {
+    workspaceStore.sharePin(before, id);
+    wakes.phaseStarted(id);
+  },
   onPlanTrusted: (id) => {
     if (sessions) sendTrusted(sessions, id);
   },
-  onNeedsChanged: (needs, quiet) => entries.onPlans(needs, quiet),
+  onNeedsChanged: (needs, quiet) => {
+    entries.onPlans(needs, quiet);
+    wakes.plansWait(needs, quiet);
+  },
   onPhaseDone: (id, done) => win?.webContents.send(PHASE_DONE, id, done),
   onPhaseNext: (step) => win?.webContents.send(PHASE_NEXT, step),
   onRunError: (err) => {
@@ -891,6 +900,10 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           log.error(`looking for the branch of ${cwd}, which is gone`, err);
           return null;
         }),
+      async startPlan(id, cwd, { draft, commits, file: saved }) {
+        const file = saved !== undefined && existsSync(saved) ? saved : await savedPlans.saveIn(cwd, draft);
+        return { file, message: await plans.begin(id, file, cwd, commits) };
+      },
       beforeBrief(id) {
         try {
           return coordinators.notesFor(id);
@@ -1171,7 +1184,7 @@ const needsYou = new NeedsYou(
   (sessionId, msg) =>
     // Main starts a coordinator's sessions itself, on this press alone: no session is told of it to start them.
     msg.type === "answer" && "start" in msg.answer
-      ? coordinators.startProposal(sessionId, msg.id, msg.answer.start, msg.answer.leftOut)
+      ? coordinators.startProposal(sessionId, msg.id, msg.answer.start, msg.answer.leftOut, msg.answer.phases)
       : (sessions?.send(sessionId, msg) ?? false),
   () => ({
     outboxMs: settingsStore.current.undoWindow * 1000,
@@ -1319,7 +1332,7 @@ const readOnlyHosts = new HostRegistry();
 function forkHost(path: string, name: string, cwd: string): HostProcess {
   if (!existsSync(path)) throw new Error(`${name} is not built: ${path} is missing. Run npm run build.`);
   const child = readOnlyHosts.track(utilityProcess.fork(path, [], { stdio: "pipe", serviceName: name, cwd }));
-  return {
+  const host: HostProcess = {
     get pid() {
       return child.pid;
     },
@@ -1333,6 +1346,9 @@ function forkHost(path: string, name: string, cwd: string): HostProcess {
     once: (event, fn) => child.once(event as never, fn as never),
     kill: () => child.kill(),
   };
+  return countingAsks(host, (kind, spent) => {
+    askSpend.add(kind, spent, Date.now()).catch((err: unknown) => log.error("adding what an ask cost", err));
+  });
 }
 
 /**
@@ -1428,6 +1444,8 @@ const THUMBNAIL = 96;
 const coordinators = new Coordinators({
   sessions: () => sessions,
   nameOf: (id) => sessionMeta(id).sessionName,
+  planOf: (id) => plans.view(id),
+  phaseEnd: () => settingsStore.current.phaseEnd,
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
   limits: () => limits.now(),
@@ -1468,6 +1486,8 @@ const wakes = new Wakes({
   checked: (claude, cwd) => checkedIn(claude, cwd, PROJECTS_ROOT),
   workLeft: workLeftIn,
   words,
+  planOf: (id) => plans.view(id),
+  afterPhase: (id) => plans.afterPhase(id),
   limits: () => limits.now(),
   failed: (id, err) => log.error(`reading what session ${id} did, for its coordinator`, err),
 });
@@ -1853,7 +1873,12 @@ const settingsStore = new MainSettings({
   isPackaged: app.isPackaged,
   linuxExecPath,
   log,
-  always: { all: () => always.all(), remove: (repository, key) => always.remove(repository, key) },
+  always: {
+    all: () => always.all(),
+    remove: (repository, key) => always.remove(repository, key),
+    put: (repository, kind, was) => always.put(repository, kind, was),
+  },
+  placeOf: (folder) => (hosts.reviewedIn(folder) ? null : allowedIn(folder, null).place),
   onError: (title, detail) => reportError(title, detail),
   onErrorGone: (title) => errorBanners.dismissAll(title),
   setThemeSource: (source) => {

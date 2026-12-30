@@ -123,7 +123,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `keep-awake.ts`, `phone-follows.ts`, `phone-messages.ts`, `phone-pushes.ts`, `web-push.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 
-- **Spend.** `src/main/sessions/spend.ts`. Dollars spent per day, for the usage popover. [Settings](#settings)
+- **Spend.** `src/main/sessions/spend.ts`, `src/main/sessions/ask-spend.ts`. Dollars the sessions spent per day, for the usage popover, and what MoonVane's own asks cost, by kind. [Settings](#settings)
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`packages/pulls/src/inbox/comments.ts`). [Azure DevOps](#azure-devops)
 
@@ -281,10 +281,19 @@ belongs to (`costs` in `src/shared/limits.ts`), which adds it up by the coordina
 and `Wakes` holds what it has to say. At midnight, or when you raise the number, both go on. `waitsFor` has what a
 queued session waits for, in the one order that main and the window say it in.
 
-`Sessions` keeps which coordinator started a session (`startedBy`) until that coordinator is archived.
+`Sessions` keeps which coordinator started a session (`startedBy`) until that coordinator is archived. A session started
+from a handoff in the worktree of one, such as the next phase of its plan, gets the same `startedBy` and `startedIn`, and `workLink`,
+the `link` of the first one there, which Landing's files go by.
+`src/shared/landing.ts` has them as one piece of work: `worksOf` gives the last of each, which takes the place and is in the
+overview, and `firstsOf` the first, which has the place in Landing's order.
 `open-sessions.json` names it by its place in the list, since ids start again at 1 each launch. `list_sessions` and
-`read_session` say `startedByYou` from it, and each start passes `--started-by-coordinator`, with which the host adds a
+`read_session` say `startedByYou` from it and `phase` from the plan it runs (`Plans.view`) and `goesOnIn` when another went on with its work, and each start passes `--started-by-coordinator`, with which the host adds a
 paragraph to the system prompt: a coordinator may write to the session, and isn't the person it works for.
+
+**A plan of phases.** A session a coordinator proposes can have `phases`. It then starts with a `plan` (`PlanToRun`), kept in
+`open-sessions.json` as long as its brief is. Before its process starts, `Sessions` asks main (`startPlan`), which saves the
+plan in the worktree (`SavedPlans.saveIn`) and links the session to the first phase (`Plans.begin`). So a queued one makes its
+plan at its turn, and one whose process failed goes on with the same file. The next phases start as in any plan.
 
 **A coordinator in several repositories.** Beside its own folder a coordinator's session has `folders`, one per repository,
 and each session it starts for one of those has it as `startedIn`
@@ -366,6 +375,9 @@ hook answers "ask", and `canUseTool` lets that one call through. `PreSkillShellC
 **Always.** `kindsOf` in core's `cards/kinds.ts` says which kinds of call a tool call is
 ([decision 2301](decisions/2301-always-covers-one-kind-of-call.md)), and `push-kinds.ts` asks git what a push sends where. `CardBroker` keeps the
 kinds the user pressed Always for, and lets a call through when it has every one of the call's.
+A pattern such as `gh api *` (`cards/patterns.ts`, [decision 2639](decisions/2639-always-can-cover-a-pattern.md)) is a kind
+too: it covers a command line when each command in it starts with a pattern's words or changes nothing. The card offers up to
+two (`wider`), the answer names the one picked by its key, and Settings adds and edits them (`putAlways`).
 A card that waits already stays, since what it is about can have changed. Claude Code isn't told. `canUseTool` doesn't hear where a call runs or in which mode, so a `PreToolUse` hook (`seeCalls`)
 notes both for each call.
 
@@ -588,7 +600,7 @@ Needs you, and each process that ended, and holds a fact for:
 - your answer to one, and for a question what you picked. A card you answer before the wake that would tell of it wakes
   nobody, and neither does your answer to an approval: both go with the next wake (`aside`);
 
-- a message you sent the session;
+- a message you sent the session, but not the one a session starts with from a handoff you didn't edit, which MoonVane writes;
 
 - its process that ended, or Claude Code in it: the error, how many turns it had run, its branch and how many files aren't
   committed;
@@ -606,6 +618,11 @@ Needs you, and each process that ended, and holds a fact for:
 - a queued session that started, or that couldn't, with why;
 
 - a session that reached Turns per session, and the 5-hour window reaching the share past which none starts;
+
+- in a plan of phases, what the end of a turn ended (`Plans.afterPhase`): which phase, and whether the next one starts by
+  itself, waits for you, or there is none. When it starts by itself that turn wakes nobody (`aside`), and neither does the
+  next phase's session as it starts (`Wakes.phaseStarted`). A plan that stopped wakes it, once, with why, from what the plan
+  has in Needs you (`Wakes.plansWait`; at a launch that wakes nobody), and is dropped once you went on with it. All sessions aren't done while a phase is left;
 
 - a branch you pushed from Landing (`Wakes.pushed`), which wakes nobody either. The session itself gets a `context`
   message (`Sessions.tellPushed`), which starts no turn. It is sent again at each start until the host answers `told`;
@@ -1634,6 +1651,10 @@ press, those of the menu too, and lets go of the key that works from any app. Sp
 `spend.json` for a week, from the cost each host reports after each turn. Claude Code reports a session's totals, those from
 before it was resumed too, so the host first reads where they start from the transcript (`storedUsage` in
 `packages/core/src/conversation/stored-usage.ts`) and tells main only what came on top.
+
+MoonVane's own asks have no session, so the popover doesn't count them. Each names its `kind`, the read-only host says in
+its answer what it cost (`spent`), also when the ask failed, and `countingAsks` (`src/main/sessions/ask-spend.ts`), which
+every such host goes through, adds it to `ask-spend.json`.
 
 **Claude subscription token.** `ClaudeAccountStore` (`src/main/settings/claude-token.ts`) keeps a `claude setup-token` OAuth token in
 `claude-token.json` (mode 600), encrypted with Electron's `safeStorage`, and falls back to

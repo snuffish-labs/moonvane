@@ -10,6 +10,7 @@ import {
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type { PlanView } from "../../../src/main/plans/plans.js";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { UNREAD_MS } from "../../../src/renderer/answer-key.js";
 import { clockTime } from "../../../src/renderer/clock.js";
@@ -109,8 +110,21 @@ function chat(
     onRaise?: () => Promise<void>;
     cards?: Card[];
     land?: Land;
+    /** The plan each session runs a phase of, by its id. */
+    plans?: Record<string, PlanView>;
   } = {},
 ) {
+  Object.assign(window, {
+    moonvane: {
+      plan: {
+        watch(id: string, set: (view: PlanView | null) => void) {
+          const plan = more.plans?.[id];
+          if (plan) set(plan);
+          return () => undefined;
+        },
+      },
+    },
+  });
   const self = { ...co, info: { ...co.info, ...more.self } };
   const startAgain = vi.fn<(id: string) => Promise<void>>(async () => undefined);
   let sessions: readonly SessionSnapshot[] = [self, ...(more.sessions ?? [filter(), upgrade])];
@@ -428,6 +442,45 @@ describe("a coordinator whose sessions are all done", () => {
     );
   const messages = [woken(0), claude("a", text("All are done."))];
   const open = () => screen.queryByRole("button", { name: /^Open Landing/ });
+
+  it("shows a plan it names as it goes on in the next phase's session, and opens that one", () => {
+    const handoff = { file: "/h.md", phase: 1, tokens: 1, from: "c", at: NOW };
+    const at = { cwd: "/trees/a", startedBy: "co" };
+    const first = snap("1", { ...at, title: "Map", link: "11nk0001" });
+    const next = snap(
+      "2",
+      { ...at, title: "Service", link: "11nk0002", handoff },
+      { ring: "working", status: "Working" },
+    );
+    const told = [woken(0), claude("a", text("It goes on.\n\n- [#421](session:11nk0001) is on phase 2."))];
+    const { onOpen } = chat(told, { sessions: [first, next] });
+    fireEvent.click(screen.getByText("#421"));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("2");
+  });
+
+  it("shows a plan whose next phase waits for you as waiting", () => {
+    const plan: PlanView = {
+      ...{ file: "docs/plan.md", path: "/docs/plan.md", title: "Export", handoffs: [], error: null, current: 1 },
+      phases: [1, 2].map((number) => ({ number, name: `P${number}`, done: number === 1 })),
+      waits: true,
+    };
+    const map = snap("1", { startedBy: "co", title: "Map", link: "11nk0001" }, { ring: "idle", status: "Idle" });
+    const told = [woken(0), claude("a", text("It waits.\n\n- [#421](session:11nk0001) waits for you."))];
+    chat(told, { sessions: [map], plans: { "1": plan } });
+    expect(screen.getByText("Plan paused:")).toBeTruthy();
+  });
+
+  it("isn't done while a phase of a plan is left, though its session is", () => {
+    const plan = (current: number): PlanView => ({
+      ...{ file: "docs/plan.md", path: "/docs/plan.md", title: "Export", handoffs: [], error: null, current },
+      phases: [1, 2].map((number) => ({ number, name: `P${number}`, done: number < current })),
+    });
+    chat(messages, { sessions: [done("1", false, 3)], plans: { "1": plan(1) } });
+    expect(open()).toBeNull();
+    cleanup();
+    chat(messages, { sessions: [done("1", false, 3)], plans: { "1": plan(2) } });
+    expect(open()).not.toBeNull();
+  });
 
   it("is done, and opens Landing by its button and ⌘↵ while commits wait to be pushed", () => {
     const { onLanding } = chat(messages, { sessions: [done("1", false, 3), done("2", false, 1)] });

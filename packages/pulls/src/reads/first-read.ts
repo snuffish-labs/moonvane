@@ -237,6 +237,7 @@ export function firstReadRequest(cwd: string, ask: FirstReadAsk): ReadOnlyReques
     schema: SCHEMA,
     maxTurns: READ_MAX_TURNS,
     timeoutMs: READ_TIMEOUT_MS,
+    kind: "first-read",
     what: "Claude's first read",
   };
 }

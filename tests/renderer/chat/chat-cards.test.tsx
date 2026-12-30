@@ -63,6 +63,26 @@ describe("Approval", () => {
     expect(screen.queryByRole("button", { name: "Always" })).toBeNull();
   });
 
+  it("picks how wide Always goes, from the start the narrowest pattern where it would cover one command alone", () => {
+    const wider = [
+      { key: "a", text: "gh api graphql *" },
+      { key: "b", text: "gh api *" },
+    ];
+    const onAnswer = vi.fn();
+    const card = { ...bash, rule: "gh api graphql -f query=x", wider };
+    render(<Approval card={{ ...card, exact: true }} onAnswer={onAnswer} />);
+    const picked = () => screen.getAllByRole("radio").map((r) => r.getAttribute("aria-checked") === "true");
+    expect(picked()).toEqual([false, true, false]);
+    fireEvent.click(button("Always"));
+    expect(onAnswer).toHaveBeenLastCalledWith({ decision: "always", wider: "a" });
+    fireEvent.click(screen.getByRole("radio", { name: "Only this" }));
+    fireEvent.click(button("Always"));
+    expect(onAnswer).toHaveBeenLastCalledWith({ decision: "always" });
+    cleanup();
+    render(<Approval card={card} onAnswer={onAnswer} />);
+    expect(picked()).toEqual([true, false, false]);
+  });
+
   it("says how long Always holds, and doesn't repeat a whole call", () => {
     const { container, rerender } = render(<Approval card={bash} onAnswer={vi.fn()} />);
     const said = () => container.querySelector(".kd-card-note")?.textContent;

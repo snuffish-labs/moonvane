@@ -20,6 +20,7 @@ import { StatusRing } from "../../ui/components/StatusRing.js";
 import { ErrorBoundary } from "../ErrorBoundary.js";
 import { lazyView } from "../lazy-view.js";
 import type { Standing } from "../pulls/next.js";
+import { PlanRings, whereIn } from "./PlanRings.js";
 
 const ContextDetails = lazyView(async () => (await import("./ContextDetails.js")).ContextDetails);
 
@@ -77,9 +78,6 @@ export function PlanStrip(props: {
   );
 }
 
-/** A longer plan has no rings on the strip: they would leave no room for the words, which say the same. */
-const MOST_RINGS = 12;
-
 /**
  * Where the session is in its plan, in one button that shows or hides the Plan pane, which lists the phases: the plan's
  * name, a ring per phase with this session's outlined, and `Phase 2/5 · Payment service`.
@@ -95,9 +93,7 @@ function Where({
   onPane: () => void;
   pausedCompact: boolean;
 }) {
-  const { phases, current } = plan;
-  const name = phases.find((p) => p.number === current)?.name;
-  const at = `Phase ${current}${phases.length > 0 ? `/${phases.length}` : ""}${name ? ` · ${name}` : ""}`;
+  const at = whereIn(plan);
   const called = plan.title ?? plan.file;
   return (
     <>
@@ -109,16 +105,7 @@ function Where({
         onClick={onPane}
       >
         <PlanIcon />
-        <span className="kd-plan-name">{called}</span>{" "}
-        {phases.length <= MOST_RINGS && (
-          <span className="kd-plan-rings" aria-hidden="true">
-            {phases.map((p) => (
-              <span key={p.number} className="kd-plan-ring" data-current={p.number === current || undefined}>
-                <StatusRing state={p.done ? "done" : "idle"} size={14} />
-              </span>
-            ))}
-          </span>
-        )}
+        <span className="kd-plan-name">{called}</span> <PlanRings plan={plan} />
         <span className="kd-plan-at">{at}</span>
       </button>
       {pausedCompact && (

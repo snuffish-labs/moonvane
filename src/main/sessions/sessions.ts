@@ -7,6 +7,7 @@ import { type Again, heardOf, isFinished, notAgain } from "./done-again.js";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed, WorkItemKey } from "@moonvane/azure-devops/protocol";
+import type { PlanDraft } from "@moonvane/core/plan";
 import {
   type ChatQuestion,
   type CutBy,
@@ -22,6 +23,7 @@ import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { ChatAsk, PassedOn } from "../../shared/cards.js";
 import { foldersOf } from "../../shared/folders.js";
 import { isCommitted, type WayOut } from "../../shared/landing.js";
+import { startedAt } from "../../shared/limits.js";
 import type { Place } from "../../shared/place.js";
 import { pullTrustKey, repositoryOfTrust } from "../../shared/pull-trust.js";
 import type { Schedule } from "../../shared/schedule.js";
@@ -48,6 +50,9 @@ export type SessionItem = WorkItemKey & { project: string; title: string; fixesB
 
 /** What the sessions a coordinator starts run with: the Mode and Model picked for it last; null is the user's own. */
 export type StartsWith = { mode: PermissionMode | null; model: string | null };
+
+/** A plan a session is to run from its first phase: whether each phase commits its work, and its `file` once saved. */
+export type PlanToRun = { draft: PlanDraft; commits: boolean; file?: string };
 
 /** A session as saved in `open-sessions.json` and passed to `Sessions.bringBack` on the next launch. */
 export type OpenSession = {
@@ -125,10 +130,14 @@ export type OpenSession = {
   cutBeside: boolean;
   /** The checkout that MoonVane made its worktree from, to make that again should it go; absent for any other folder. */
   checkout?: string;
+  /** The plan it runs the first phase of, kept as long as its brief is; absent for one that runs none. */
+  plan?: PlanToRun;
   /** The files of the pictures its brief comes with, kept as long as that is; absent for none. */
   pictures?: string[];
   /** The commit you pushed its branch up to from Landing, while Claude Code may not have heard so; absent once it has. */
   pushUntold?: string;
+  /** `SessionInfo.workLink`; absent for the first session of its work. */
+  workLink?: string;
   /** The fingerprint of its folder's settings that you trusted on its card; absent for none. */
   trusted?: string;
 };
@@ -296,6 +305,8 @@ export type SessionInfo = {
   schedule?: string;
   /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
   startedBy?: string;
+  /** For one that goes on with the work of another session of its coordinator, in that one's worktree: the `link` of the first there. */
+  workLink?: string;
   /** Its number from 2 among the sessions of the same name, in the order they started; absent on the first. */
   sameName?: number;
   /** What the worktree it works in is of, when MoonVane made that; absent for any other session. */
@@ -402,6 +413,11 @@ export type SessionEvents = {
   lostFrom?(info: SessionInfo): Promise<LostTree | null>;
   /** What a session gets to know right before its brief; null for nothing. */
   beforeBrief?(id: string): string | null;
+  /**
+   * Saves the plan session `id` is to run in its folder `cwd`, unless it is there, and links the session to its first
+   * phase. Resolves with the plan's file and what that phase asks of the session.
+   */
+  startPlan?(id: string, cwd: string, plan: PlanToRun): Promise<{ file: string; message: string }>;
   /** A picture its brief comes with couldn't be read: it starts without. */
   pictureLost?(id: string, err: unknown): void;
   /** A push to a session's pull request couldn't be fetched; the next sync tries again. */
@@ -449,6 +465,9 @@ type Entry = {
   failed: string | null;
   /** The first message a coordinator gave it, until Claude Code keeps the conversation it is in; null for none. */
   brief: string | null;
+  /** The plan whose first phase it is to run, kept as long as `brief` is, and what that phase asks once it is linked. */
+  plan: PlanToRun | null;
+  phase: string | null;
   /** The files of the pictures `brief` comes with, kept as long as that is. */
   pictures: string[];
   /** The first message main sends it as yours, kept as long as `brief` is; null for none. */
@@ -516,9 +535,32 @@ function atFirst(queued: string | null, brief: string | null): Pick<SessionInfo,
 }
 
 /** The folders a session has beside its own, and which of them a session one started is for. */
-const worksIn = (folders: string[], startedIn: string | null): Pick<SessionInfo, "folders" | "startedIn"> => ({
+/** What a session that goes on in `cwd` has of its coordinator's session there: it is that one's too, and asks before it sends. */
+function ledIn(
+  cwd: string,
+  list: readonly SessionInfo[],
+): (Pick<SessionInfo, "startedIn" | "workLink"> & { startedBy: string }) | null {
+  const first = startedAt(list, cwd);
+  if (first?.startedBy === undefined) return null;
+  const { startedBy, startedIn, link, workLink = link } = first;
+  return { startedBy, ...(startedIn !== undefined && { startedIn }), ...(workLink !== undefined && { workLink }) };
+}
+
+const worksIn = (
+  folders: string[],
+  startedIn: string | null,
+  workLink?: string,
+): Pick<SessionInfo, "folders" | "startedIn" | "workLink"> => ({
   ...(folders.length > 0 ? { folders } : {}),
   ...(startedIn !== null ? { startedIn } : {}),
+  ...(workLink !== undefined ? { workLink } : {}),
+});
+
+/** What a session is to be told first by its coordinator, as it is kept: its brief, with the plan and pictures of that. */
+const toldFirst = ({ brief, plan, pictures }: Entry): Pick<OpenSession, "brief" | "plan" | "pictures"> => ({
+  brief,
+  ...(plan !== null && { plan }),
+  ...(pictures.length > 0 && { pictures }),
 });
 
 /** What a session has run, as it is kept. */
@@ -750,7 +792,18 @@ export class Sessions {
     coordinator: StartsWith | null = null,
     folders: string[] = [],
   ): Promise<string> {
-    return this.begin({ ...FRESH, cwd, mode, resume, title, model, handoff, item, coordinator, folders }, null);
+    const start = { ...FRESH, cwd, mode, resume, title, model, handoff, item, coordinator, folders };
+    const led = handoff && ledIn(cwd, this.list());
+    if (!led) return this.begin(start, null);
+    const { startedBy, startedIn = null, workLink } = led;
+    return this.begin({ ...start, startedIn, ...(workLink && { workLink }), begunAt: Date.now() }, null, startedBy);
+  }
+
+  /** What you picked for the sessions of the coordinator whose work is in `cwd`, for one MoonVane starts there by itself. */
+  pickedIn(cwd: string): { mode: PermissionMode | null; model: string | null } {
+    const led = ledIn(cwd, this.list());
+    const picked = led && this.entries.get(led.startedBy)?.info.coordinator;
+    return { mode: picked?.mode ?? null, model: picked?.model ?? null };
   }
 
   /**
@@ -803,8 +856,9 @@ export class Sessions {
     brief: string,
     folder?: string,
     pictures: string[] = [],
+    plan?: PlanToRun,
   ): Promise<string> {
-    return this.begin({ ...this.startOf(by, title, brief, folder), cwd, pictures }, null, by);
+    return this.begin({ ...this.startOf(by, title, brief, folder), cwd, pictures, ...(plan && { plan }) }, null, by);
   }
 
   /** What a session of coordinator `by` for its `folder` starts with. */
@@ -844,8 +898,16 @@ export class Sessions {
   }
 
   /** Lists a session as `startFor` starts one, which waits for `startQueued`, also across launches. Gives its id. */
-  queue(by: string, branch: string, title: string, brief: string, folder?: string, pictures: string[] = []): string {
-    const start = { ...this.startOf(by, title, brief, folder), queued: branch, pictures };
+  queue(
+    by: string,
+    branch: string,
+    title: string,
+    brief: string,
+    folder?: string,
+    pictures: string[] = [],
+    plan?: PlanToRun,
+  ): string {
+    const start = { ...this.startOf(by, title, brief, folder), queued: branch, pictures, ...(plan && { plan }) };
     const { id } = this.register(start, null, by).info;
     this.changed();
     return id;
@@ -964,6 +1026,18 @@ export class Sessions {
       const [entry, by] = [batch[i], startedBy === null ? undefined : batch[startedBy]];
       if (entry && by) entry.info = { ...entry.info, startedBy: by.info.id };
     }
+    // One that went on before MoonVane kept whose it is.
+    for (const entry of batch) {
+      const { handoff, startedBy, cwd } = entry.info;
+      if (handoff && startedBy === undefined)
+        Object.assign(
+          entry.info,
+          ledIn(
+            cwd,
+            batch.map((e) => e.info),
+          ),
+        );
+    }
     this.batching = true;
     try {
       return batch.map((entry) => ({
@@ -1005,7 +1079,9 @@ export class Sessions {
       folders,
       schedule,
       startedIn,
+      workLink,
       brief,
+      plan = null,
       pictures = [],
       firstMessage,
       activeAt,
@@ -1039,7 +1115,7 @@ export class Sessions {
         ...(push ? { push } : {}),
         ...(item ? { item } : {}),
         ...(coordinator ? { coordinator } : {}),
-        ...worksIn(folders, startedIn),
+        ...worksIn(folders, startedIn, workLink),
         ...bySchedule(schedule),
         ...(startedBy !== null ? { startedBy } : {}),
         ...(begunAt !== null ? { begunAt } : {}),
@@ -1073,6 +1149,8 @@ export class Sessions {
       again: notAgain(wasDone),
       failed: null,
       brief,
+      plan,
+      phase: null,
       pictures,
       firstMessage,
       pushUntold,
@@ -1220,7 +1298,7 @@ export class Sessions {
       ...bySchedule(e.info.schedule),
       startedBy: placeOf(e.info.startedBy),
       startedIn: e.info.startedIn ?? null,
-      brief: e.brief,
+      ...toldFirst(e),
       firstMessage: e.firstMessage,
       activeAt: e.info.activeAt ?? null,
       ...ranOf(e.info),
@@ -1230,8 +1308,8 @@ export class Sessions {
       passedOn: e.passedOn,
       cut: cutNow(e),
       cutBeside: besideNow(e),
+      ...(e.info.workLink !== undefined && { workLink: e.info.workLink }),
       ...(e.checkout !== undefined && { checkout: e.checkout }),
-      ...(e.pictures.length > 0 && { pictures: e.pictures }),
       ...(e.pushUntold !== null && { pushUntold: e.pushUntold }),
       ...(e.trusted !== null && { trusted: e.trusted }),
     }));
@@ -1711,7 +1789,7 @@ export class Sessions {
     entry.child?.kill();
     // A coordinator's sessions go on as ordinary ones: no other coordinator started them.
     for (const other of [...this.entries.values()]) {
-      const { startedBy, startedIn: _, asked, ...info } = other.info;
+      const { startedBy, startedIn: _, workLink: __, asked, ...info } = other.info;
       if (startedBy !== id) continue;
       // Nothing would start this one any more.
       if (info.state === "queued") this.entries.delete(info.id);
@@ -1801,8 +1879,31 @@ export class Sessions {
   }
 
   private spawn(entry: Entry): Promise<void> {
-    entry.ready = this.fresh(entry);
+    // Making a plan's folder would bring one that is gone back without its files.
+    const plan = this.events.isGone?.(entry.info.cwd) ? null : entry.plan;
+    entry.ready = plan ? this.onPlan(entry, plan) : this.fresh(entry);
     return entry.ready;
+  }
+
+  /** Starts a session on the first phase of `plan`: linked before its process runs, so a Restart goes on with it. */
+  private async onPlan(entry: Entry, plan: PlanToRun): Promise<void> {
+    const { error: _, ...info } = entry.info;
+    entry.info = { ...info, state: "starting" };
+    entry.stopping = false;
+    this.changed();
+    const { id, cwd } = info;
+    try {
+      if (!this.events.startPlan) throw new Error("This MoonVane can't run a plan");
+      const { file, message } = await this.events.startPlan(id, cwd, plan);
+      entry.plan = { ...plan, file };
+      entry.phase = message;
+      if (entry.stopping || this.entries.get(id) !== entry) throw notReady(id, true, "", 0);
+    } catch (err) {
+      entry.info = { ...ended(entry.info), ...(entry.stopping ? {} : { error: errorOf(err) }) };
+      this.changed();
+      throw err;
+    }
+    await this.fresh(entry);
   }
 
   /** What a session hears first once it runs: its other folders, that its files are gone, its first message, a coordinator's brief after the notes. */
@@ -1818,9 +1919,11 @@ export class Sessions {
     if (entry.pushUntold !== null)
       this.send(id, { type: "context", id: PUSHED, text: pushedText(entry.pushUntold), by: byMoonVane(PUSHED) });
     if (entry.firstMessage !== null) this.send(id, { type: "write", id: "first", text: entry.firstMessage });
-    if (entry.brief === null) return;
-    const text = this.events.beforeBrief?.(id) ?? null;
+    const { startedBy, handoff } = entry.info;
+    const goesOn = startedBy !== undefined && handoff !== undefined && entry.resume === null;
+    const text = entry.brief !== null || goesOn ? (this.events.beforeBrief?.(id) ?? null) : null;
     if (text !== null) this.send(id, { type: "context", id: "notes", text, by: byMoonVane("notes") });
+    if (entry.brief === null) return;
     const images = entry.pictures.flatMap((file) => {
       try {
         return [readPicture(file)];
@@ -1829,7 +1932,8 @@ export class Sessions {
         return [];
       }
     });
-    const brief = { type: "say", text: entry.brief, by: { who: "coordinator", label: "brief" } } as const;
+    const words = entry.phase === null ? entry.brief : `${entry.brief}\n\n${entry.phase}`;
+    const brief = { type: "say", text: words, by: { who: "coordinator", label: "brief" } } as const;
     this.send(id, { ...brief, ...(images.length > 0 ? { images } : {}) });
   }
 
@@ -2077,6 +2181,7 @@ export class Sessions {
       entry.model = null;
       // A restart goes on with the conversation, brief and all.
       entry.brief = null;
+      entry.plan = null;
       entry.pictures = [];
       entry.firstMessage = null;
       // Rewound, it may no longer hold the turn that was cut off.

@@ -108,6 +108,7 @@ export function pushReadRequest(cwd: string, ask: PushReadAsk): ReadOnlyRequest 
     schema: PUSH_SCHEMA,
     maxTurns: READ_MAX_TURNS,
     timeoutMs: READ_TIMEOUT_MS,
+    kind: "push-read",
     what: "Claude's read of the push",
   };
 }
@@ -225,6 +226,7 @@ export function threadsReadRequest(cwd: string, ask: ThreadsAsk): ReadOnlyReques
     schema: THREADS_SCHEMA,
     maxTurns: READ_MAX_TURNS,
     timeoutMs: READ_TIMEOUT_MS,
+    kind: "next-steps",
     what: "Claude's next steps",
   };
 }

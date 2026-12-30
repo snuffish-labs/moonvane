@@ -136,6 +136,8 @@ const SHOTS = {
   "coordinator-new-latte.png": "compare/build/CO-new-latte.png",
   "coordinator-proposal.png": "compare/build/CO-proposes-mocha.png",
   "coordinator-proposal-latte.png": "compare/build/CO-proposes-latte.png",
+  "coordinator-plan.png": "compare/build/CO-proposes-plan-mocha.png",
+  "coordinator-plan-latte.png": "compare/build/CO-proposes-plan-latte.png",
   "coordinator-working.png": "compare/build/CO-working-mocha.png",
   "coordinator-working-latte.png": "compare/build/CO-working-latte.png",
   "coordinator-passes-on.png": "compare/build/CO-passes-on-mocha.png",

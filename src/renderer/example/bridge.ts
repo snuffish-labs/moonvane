@@ -847,6 +847,7 @@ export function installBridge(data: BridgeData): void {
       zoom: refused,
       removeRule: refused,
       removeAlways: refused,
+      putAlways: refused,
       forgetFolder: refused,
       effort: refused,
       repos: async () => [],

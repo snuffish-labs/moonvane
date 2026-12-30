@@ -90,6 +90,43 @@ export const COORDINATOR: FeatureGroup = {
       },
     },
     {
+      id: "its-phases",
+      name: "A session that runs in phases",
+      does: "For work too big for one session, or when you ask for phases, the coordinator proposes a session that runs as a plan. Each phase gets a new session, one after another, in the same worktree. They show as one row that says which phase it is on.",
+      wayIn: "Ask the coordinator to do something in phases. They stand under the session's brief in the proposal.",
+      keys: "{briefs.edit} opens them to read and change",
+      needs: "A coordinator.",
+      place: "home",
+      demonstration: {
+        from: "it proposes a plan",
+        steps: [
+          {
+            says: "The other two are ordinary sessions. #4215 runs in five phases, named under its brief.",
+            does: [],
+            shows: "5 phases: 1 Map the report list",
+          },
+          {
+            says: "{briefs.edit} opens the briefs, with the name and the steps of each phase under them.",
+            does: [{ press: "{briefs.edit}" }],
+            shows: "Phase 5",
+          },
+          {
+            says: "Write in one to change that phase. One you empty is left out.",
+            does: [
+              { click: "Phase 5" },
+              { write: "Clean up\nTake out the old CSV code\nUpdate the guide, with a picture of the new button" },
+            ],
+            shows: "with a picture of the new button",
+          },
+          {
+            says: "Esc is done with them. Nothing starts before you press Start.",
+            does: [{ press: "Esc" }],
+            shows: "Edit a brief",
+          },
+        ],
+      },
+    },
+    {
       id: "its-pictures",
       name: "A picture for a session it starts",
       does: "The coordinator passes a picture you sent on to the sessions whose work it is about. You see who gets which before you press Start, and can leave one out.",

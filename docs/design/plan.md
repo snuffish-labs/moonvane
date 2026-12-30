@@ -2448,6 +2448,24 @@ couldn't open one. Snuffish asked for it on 2026-12-28. The tracking issue is
 - ✓ **OP10.** You choose which sessions go out from Landing
   ([#2424](https://github.com/snuffish-labs/moonvane/issues/2424)).
 
+## CP · A coordinator runs a plan of phases
+
+A coordinator can propose a piece of work as a plan of phases, and every phase's session stays under it. Phases are for
+the work that suits them: an ordinary session stays the usual way. *A · One row per plan* was picked from three directions
+on 2026-12-30. The tracking issue is [#2576](https://github.com/snuffish-labs/moonvane/issues/2576).
+
+- ✓ **CP1.** The session that goes on from a coordinator's session stays the coordinator's
+  ([#2577](https://github.com/snuffish-labs/moonvane/issues/2577)).
+
+- ✓ **CP2.** A coordinator's plan shows as one row, with its phases in the overview
+  ([#2578](https://github.com/snuffish-labs/moonvane/issues/2578)).
+
+- ✓ **CP3.** A coordinator proposes a plan of phases when the work suits one
+  ([#2579](https://github.com/snuffish-labs/moonvane/issues/2579)).
+
+- ✓ **CP4.** A coordinator follows its plan to the end, and the guide says how
+  ([#2580](https://github.com/snuffish-labs/moonvane/issues/2580)).
+
 ## BR · Big pull requests read whole
 
 On a big pull request the later files got no suggestions from Claude, and nothing said whether it had read them.
@@ -2489,9 +2507,9 @@ allowed. The tracking issue is [#2622](https://github.com/snuffish-labs/moonvane
 - ✓ **WR1.** Commands of `gh` and `az` that only read don't ask, and naming the repository or folder a command runs in
   anyway doesn't make it another kind.
 
-- **WR2.** How wide Always goes, on the card, for any command. Waits for a pick from three directions.
+- ✓ **WR2.** How wide Always goes, on the card, for any command, board `WR-card`.
 
-- **WR3.** Add and edit what is allowed, in Settings › Permissions. The same pick.
+- ✓ **WR3.** Add and edit what is allowed, in Settings › Permissions, board `WR-settings`.
 
 ## GS · The guided start
 
@@ -2656,11 +2674,11 @@ step's issue has its number before, its target and the command that checks it. T
 
 - ✓ **FM8.** A run with the real Claude Code that can be repeated ([#2584](https://github.com/snuffish-labs/moonvane/issues/2584)).
 
-- **FM9.** Count what MoonVane's own asks cost ([#2585](https://github.com/snuffish-labs/moonvane/issues/2585)).
+- ✓ **FM9.** Count what MoonVane's own asks cost ([#2585](https://github.com/snuffish-labs/moonvane/issues/2585)).
 
 - ✓ **FM10.** No second Claude Code at launch ([#2586](https://github.com/snuffish-labs/moonvane/issues/2586)).
 
-- **FM11.** The two surface cases that fail the eval ([#2587](https://github.com/snuffish-labs/moonvane/issues/2587)).
+- ✓ **FM11.** The two surface cases that fail the eval ([#2587](https://github.com/snuffish-labs/moonvane/issues/2587)).
 
 ## RV · Your team's own review skills and rules
 

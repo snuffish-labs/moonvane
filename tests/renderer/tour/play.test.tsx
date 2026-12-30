@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { keyEvent, keysFor } from "../../../src/renderer/example/play.js";
+import { keyEvent, keysFor, play as playStep } from "../../../src/renderer/example/play.js";
 import { isMac } from "../../../src/renderer/keys.js";
 import { usePlay } from "../../../src/renderer/tour/play.js";
 import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
@@ -173,6 +173,36 @@ describe("a demonstration", () => {
     act(() => getByRole("button").click());
     goAway();
     expect(run()).toBe("1");
+  });
+});
+
+describe("a step that takes something away", () => {
+  const LAUNCH = "Open at launch";
+  const row = () => document.body.append(Object.assign(document.createElement("p"), { textContent: LAUNCH }));
+  const happens = { search: () => document.body.replaceChildren() };
+  const step = { says: "A word.", does: [{ happens: "search" }], shows: { gone: LAUNCH } };
+  beforeEach(() => {
+    // jsdom lays nothing out, so everything in the page counts as drawn.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 20));
+    Object.assign(Element.prototype, { checkVisibility: () => true, scrollIntoView: () => undefined });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    for (const name of ["checkVisibility", "scrollIntoView"]) Reflect.deleteProperty(Element.prototype, name);
+    document.body.replaceChildren();
+  });
+
+  it("waits for that to be drawn first", async () => {
+    const played = playStep(step, { keys: DEFAULT_KEYS, happens });
+    setTimeout(row, 1000);
+    await vi.advanceTimersByTimeAsync(5000);
+    await expect(played).resolves.toBeUndefined();
+  });
+
+  it("fails when it never was there", async () => {
+    const played = expect(playStep(step, { keys: DEFAULT_KEYS, happens })).rejects.toThrow("was there before it");
+    await vi.advanceTimersByTimeAsync(5000);
+    await played;
   });
 });
 

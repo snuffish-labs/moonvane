@@ -182,6 +182,24 @@ export function goesOnIn<T extends { cwd: string; state: string; handoff?: { at:
   return all.reduce((last, one) => (from(one) > from(last) ? one : last), s);
 }
 
+/**
+ * The sessions the work of coordinator `id` is in now, one for each piece of it: of those that went on from one another
+ * in a worktree, such as the phases of a plan, only the last.
+ */
+export const worksOf = <T extends { cwd: string; state: string; startedBy?: string; handoff?: { at: number } }>(
+  list: readonly T[],
+  id: string,
+): T[] => [...new Set(list.filter((s) => s.startedBy === id).map((s) => goesOnIn(s, list)))];
+
+/** The sessions coordinator `id` started, without those that go on in the worktree of an earlier one. */
+export const firstsOf = <T extends { cwd: string; state: string; startedBy?: string; handoff?: { at: number } }>(
+  list: readonly T[],
+  id: string,
+): T[] => {
+  const its = list.filter((s) => s.startedBy === id);
+  return its.filter((s) => !s.handoff || its.find((o) => o.state !== "queued" && o.cwd === s.cwd) === s);
+};
+
 /** Whether everything in a session's folder is committed; not when that couldn't be read. */
 export const isCommitted = ({ workLeft }: { workLeft?: { files: number } | null }): boolean =>
   workLeft === undefined || (workLeft !== null && workLeft.files === 0);

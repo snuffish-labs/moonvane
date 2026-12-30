@@ -1,7 +1,7 @@
 // The limits MoonVane holds a coordinator's sessions to (decision 0087), as main gives them to the window, and which of
 // its sessions take a place or wait for one.
 
-import { goesOnIn } from "./landing.js";
+import { worksOf } from "./landing.js";
 
 /** How far Raise for today lifts the share of the 5-hour window, in percent. */
 export const RAISED_SHARE = 90;
@@ -52,14 +52,15 @@ type Placed = {
  * whose work is finished and only has to be committed, unless a session you handed it to goes on in its worktree.
  */
 export const openOf = <T extends Placed>(list: readonly T[], id: string): T[] =>
-  list.filter((s) => {
-    const { done, finished } = goesOnIn(s, list);
-    return s.startedBy === id && !done && !finished && s.state !== "queued";
-  });
+  worksOf(list, id).filter((s) => !s.done && !s.finished && s.state !== "queued");
 
 /** Those that wait for one, oldest first. One that couldn't start waits for the user instead. */
 export const queueOf = <T extends Placed>(list: readonly T[], id: string): T[] =>
   list.filter((s) => s.startedBy === id && s.state === "queued" && s.error === undefined);
+
+/** The session a coordinator started in `cwd`, whose work the others there go on with. */
+export const startedAt = <T extends Placed>(list: readonly T[], cwd: string): T | undefined =>
+  list.find((s) => s.cwd === cwd && s.startedBy !== undefined && s.state !== "queued");
 
 /**
  * The coordinator that session `id` costs its dollars: itself, or the one that started it or the session whose work it
@@ -68,9 +69,7 @@ export const queueOf = <T extends Placed>(list: readonly T[], id: string): T[] =
 export function costs<T extends Placed & { coordinator?: unknown }>(list: readonly T[], id: string): T | undefined {
   const session = list.find((s) => s.id === id);
   if (!session || session.coordinator) return session;
-  const by =
-    session.startedBy ??
-    list.find((s) => s.cwd === session.cwd && s.startedBy !== undefined && s.state !== "queued")?.startedBy;
+  const by = session.startedBy ?? startedAt(list, session.cwd)?.startedBy;
   return list.find((s) => s.id === by);
 }
 

@@ -104,6 +104,8 @@ async function launch() {
     limits: () => ({ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null }),
   };
   const coordinators: Coordinators = new Coordinators({
+    phaseEnd: () => "auto",
+    planOf: () => null,
     pictures: new Pictures(join(root, "coordinator-pictures"), (err) => {
       throw err;
     }),
@@ -115,6 +117,7 @@ async function launch() {
     leftQueue: (id, error) => wakes.leftQueue(id, error),
   });
   const wakes: Wakes = new Wakes({
+    ...{ planOf: () => null, afterPhase: () => null },
     ...{ ...reads, checked: async () => null, workLeft: workLeftIn },
     lastCalls: async () => [],
   });

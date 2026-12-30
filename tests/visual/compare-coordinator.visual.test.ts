@@ -24,7 +24,9 @@ import {
   openedAgain,
   passesOn,
   proposesPictures,
+  proposesPlan,
   proposesSessions,
+  runsPlan,
   sessionAsks,
   sessionReports,
   sessionReportsAtLength,
@@ -197,6 +199,25 @@ const BOARDS: Board[] = [
     data: proposesSessions(),
   },
   {
+    board: "CO-proposes-plan",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("5 phases: 1 Map the report list").waitFor();
+      await p.getByText("on Opus 5.5 · high").waitFor();
+    },
+    data: proposesPlan(),
+  },
+  {
+    board: "CO-phases-edit",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("on Opus 5.5 · high").waitFor();
+      await p.keyboard.press("e");
+      await p.getByRole("textbox", { name: "Phase 1 of #4215 Report export" }).focus();
+    },
+    data: proposesPlan(),
+  },
+  {
     board: "CO-pictures",
     keys: ["Meta+1"],
     open: async (p) => {
@@ -216,6 +237,17 @@ const BOARDS: Board[] = [
       await p.getByText("since 08:58, until something happens").waitFor();
     },
     data: briefedSessions(),
+  },
+  {
+    board: "CO-plan",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("3 sessions · 3 working").first().waitFor();
+      await p.clock.fastForward("17:02");
+      await p.getByText("Phase 3/5 · Working · 17m").first().waitFor();
+      await p.getByText("since 08:58, until something happens").waitFor();
+    },
+    data: runsPlan(),
   },
   {
     board: "CO-two",

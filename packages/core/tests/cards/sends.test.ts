@@ -372,8 +372,9 @@ describe("the card before something is sent", () => {
     const s = session();
     const said = s.before("Bash", push, { agent_id: "task7" });
     const itself = { rule: "git push (in /)", exact: true };
+    const wider = [{ key: '["pattern",["git","push"],true]', text: "git push *" }];
     expect(s.cards).toEqual([
-      { id: "c1", kind: "approval", tool: "Bash", detail: "git push", ...itself, agent: "task7" },
+      { id: "c1", kind: "approval", tool: "Bash", detail: "git push", ...itself, wider, agent: "task7" },
     ]);
     s.broker.answer("c1", { decision: "allow" });
     expect(decision(await said)).toBe("ask");

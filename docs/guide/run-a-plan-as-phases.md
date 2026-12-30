@@ -90,7 +90,8 @@ has stopped doesn't count. To run the phase in a new one instead, archive the se
 
 If MoonVane quits or crashes after a phase finishes and before its handoff is written, reopening MoonVane marks the
 plan's row as **Plan paused** and shows a band over the chat offering **Write handoff & continue** (⌘↵) or **Leave
-paused**. Choosing **Run as phases…** when an earlier finished phase has no handoff yet also warns so you can open that
+paused**. If the handoff was saved but the next phase didn't get going, the band offers **Start Phase 2** in place of
+the first, which starts it from that handoff and archives the empty session the crash left. Choosing **Run as phases…** when an earlier finished phase has no handoff yet also warns so you can open that
 session and write its handoff first.
 
 If the folder has its own Claude Code settings, pressing **Trust and load** on the first phase carries across all later
@@ -166,6 +167,8 @@ What happens next is Settings › Sessions' **At the end of a phase**:
   the plan meanwhile.
 - **Ask**: when you are looking at the phase, the handoff sheet opens as Write the handoff does. While you are in another view, the waiting handoff lands in Needs you under **Plans** with **Open handoff** (↵) instead of popping over what you are looking at.
 - **Off**: only the card.
+
+With Ask or Off, the plan's row in the sidebar says **Plan paused** until you start the next phase.
 
 If Claude Code is about to compact a plan session on its own, MoonVane pauses Claude in `PreCompact`, shows **Paused
 before compact** on the plan strip, and asks **Hand off or compact?** over the chat and in Needs you. **Write handoff**
