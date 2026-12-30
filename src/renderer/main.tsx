@@ -282,6 +282,7 @@ const reviewDiff = bridge().review.diff;
 const reviewNewer = bridge().review.newer;
 const reviewed = bridge().review.reviewed;
 const reviewSettle = bridge().review.settle;
+const reviewBlobs = bridge().review.blobs;
 const reviewLines = bridge().review.lines;
 const reviewImage = bridge().review.image;
 const reviewRevert = bridge().review.revert;
@@ -3448,7 +3449,7 @@ function App({ views }: { views: SessionViews }) {
               diff={reviewDiff}
               newer={reviewNewer}
               reviewed={reviewSent}
-              kept={{ sent: kept.info.comments, settle: reviewSettle }}
+              kept={{ sent: kept.info.comments, settle: reviewSettle, blobs: reviewBlobs }}
               send={(text) => views.send(kept.info.id, text)}
               lines={reviewLines}
               revert={reviewRevert}

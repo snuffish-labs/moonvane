@@ -25,7 +25,7 @@ import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { cursorRow, isSelecting, letGo, useCursor } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
-import { type SentKept, useAnswers } from "./answers.js";
+import { useAnswers } from "./answers.js";
 import { type AskBoxProps, type AskKey, standsIn, useAskLines } from "./ask-lines.js";
 import { useSplit } from "./code-look.js";
 import {
@@ -49,7 +49,9 @@ import { backToWriting, commentOnSelection, linesToAsk, selectedLines } from "./
 import { SessionZenBelow, sessionZenHints } from "./SessionZen.js";
 import { readDrafts, readViewed, writeDrafts, writeViewed } from "./session-kept.js";
 import { LayoutPick, ShellBody, shellKeys, useShell } from "./shell.js";
+import { type SentKept, useLeft, useTold } from "./told.js";
 import { inListOrder } from "./tree.js";
+import type { ShownFile } from "./unchanged.js";
 import { useEditing } from "./use-editing.js";
 import { isChanged, isViewed, type Viewed } from "./viewed.js";
 import { WhoseNote } from "./WhoseNote.js";
@@ -57,15 +59,19 @@ import { whoseOf } from "./whose.js";
 import { ZenMap } from "./ZenStage.js";
 import { useZen } from "./zen.js";
 
-const SCOPES: { scope: ReviewScope; label: string }[] = [
-  { scope: "turn", label: "This turn" },
-  { scope: "looked", label: "Since I looked" },
-  { scope: "review", label: "Since my review" },
-  { scope: "session", label: "Whole session" },
-  { scope: "branch", label: "Branch vs main" },
-  { scope: "parted", label: "Since they parted" },
-  { scope: "uncommitted", label: "Not committed" },
+/** The scopes, and what each says of a file that didn't change in it. */
+const SCOPES: { scope: ReviewScope; label: string; unchanged: string }[] = [
+  { scope: "turn", label: "This turn", unchanged: "unchanged this turn" },
+  { scope: "looked", label: "Since I looked", unchanged: "unchanged since you looked" },
+  { scope: "review", label: "Since my review", unchanged: "unchanged since your review" },
+  { scope: "session", label: "Whole session", unchanged: "unchanged in the session" },
+  { scope: "branch", label: "Branch vs main", unchanged: "unchanged on the branch" },
+  { scope: "parted", label: "Since they parted", unchanged: "unchanged since they parted" },
+  { scope: "uncommitted", label: "Not committed", unchanged: "unchanged since the last commit" },
 ];
+
+const wordsOf = (scope: ReviewScope) =>
+  SCOPES.find((s) => s.scope === scope) ?? { label: scope, unchanged: "unchanged" };
 
 /** ⌘↵ approves and ⇧⌘↵ asks for changes, also from a box. */
 const verdictOf = (e: KeyboardEvent): Verdict | null =>
@@ -103,6 +109,12 @@ type Loaded =
   | { state: "error"; message: string; of: string; round: number }
   /** `of`: the scope, and for Since they parted the line it is about. */
   | { state: "ready"; files: SessionDiff[]; of: string; round: number; at: number };
+
+/** There is nothing to take back of another session's, or in a file that didn't change. */
+const canRevert = (f: ShownFile) => !f.unchanged && whoseOf(f) !== "others";
+
+/** A file folds once you have viewed it; the one an answer is on shows, also when you viewed it before. */
+const isFolded = (viewed: Viewed, f: ShownFile) => !f.unchanged && isViewed(viewed, f);
 
 /** What to finish before the lines may move under it. */
 const firstOf = (writing: Spot | null, editing: Editing | null) =>
@@ -143,7 +155,7 @@ type ReviewProps = {
    * comments changes were asked for with, `sent`, for Claude's answers.
    */
   reviewed: (sessionId: string, sent: SentComment[]) => Promise<void>;
-  /** Those comments, as the session keeps them, and the bridge's `moonvane.review.settle`: you are done with one. */
+  /** Those comments, as the session keeps them, and the bridge's `moonvane.review.settle` and `moonvane.review.blobs`. */
   kept?: SentKept;
   /** Sends a message to the session, as the message box does. */
   send: (text: string) => void;
@@ -179,11 +191,16 @@ type ReviewProps = {
 };
 
 const NONE: Viewed = new Map();
-const NOTHING_KEPT: SentKept = { sent: undefined, settle: async () => undefined };
+const NOTHING_KEPT: SentKept = {
+  sent: undefined,
+  settle: async () => undefined,
+  blobs: async (_id, paths) => paths.map(() => null),
+};
 
 type Latest = {
   drafts: DraftComment[];
   lines: ReviewProps["lines"];
+  blobs: SentKept["blobs"];
   setDrafts: (next: DraftComment[]) => void;
   asking: Pick<ReturnType<typeof useAskLines>, "asked" | "isAt" | "moveTo" | "rewrittenIn">;
 };
@@ -193,22 +210,28 @@ type Latest = {
  * with moves them there.
  */
 async function followLines(latest: { current: Latest }, files: readonly FileDiff[], id: string): Promise<() => void> {
-  const { drafts, lines, asking } = latest.current;
+  const { drafts, lines, blobs, asking } = latest.current;
   const asked = asking.asked();
   const inBox: DraftComment | null = asked && { ...asked, text: "" };
   const kept = inBox ? [...drafts, inBox] : drafts;
   const moves = new Map<DraftComment, DraftComment>();
   let isRewritten = false;
+  // One that isn't among the changes can read otherwise too, as after a pull from main.
+  const others = [...new Set(kept.map((d) => d.path))].filter((path) => !files.some((f) => f.path === path));
+  // Unread, their drafts keep their numbers, as below.
+  const ids = others.length > 0 ? await blobs(id, others).catch(() => []) : [];
   await Promise.all(
-    files.map(async ({ path, blob, binary }) => {
-      const here = kept.filter((d) => d.path === path && !d.removed);
-      if (!blob || binary || here.length === 0) return;
-      // Unread, a draft keeps its number, and its lines still tell Claude where it belongs.
-      const now = await lines(id, blob).catch(() => null);
-      if (!now) return;
-      for (const d of here) moves.set(d, movedTo(d, now));
-      if (inBox && here.includes(inBox)) isRewritten = standsIn(now, inBox, inBox.before?.join("\n") ?? "") === null;
-    }),
+    [...files, ...others.map((path, i) => ({ path, blob: ids[i] ?? null, binary: false }))].map(
+      async ({ path, blob, binary }) => {
+        const here = kept.filter((d) => d.path === path && !d.removed);
+        if (!blob || binary || here.length === 0) return;
+        // Unread, a draft keeps its number, and its lines still tell Claude where it belongs.
+        const now = await lines(id, blob).catch(() => null);
+        if (!now) return;
+        for (const d of here) moves.set(d, movedTo(d, now));
+        if (inBox && here.includes(inBox)) isRewritten = standsIn(now, inBox, inBox.before?.join("\n") ?? "") === null;
+      },
+    ),
   );
   return () => {
     const { drafts, setDrafts, asking } = latest.current;
@@ -449,7 +472,6 @@ export function ReviewView(props: ReviewProps) {
     keepDiffs.current = true;
     setRound((n) => n + 1);
   }, []);
-  const since = useNewer(shown, loaded, countNewer, showNewest);
 
   const mark = (marked: FileDiff[], on: boolean) => {
     const next = new Map(viewed);
@@ -473,7 +495,22 @@ export function ReviewView(props: ReviewProps) {
     changes: drafts.length === 0,
   };
 
-  const diffs = useDiffs(files, viewed);
+  const told = useTold({ sessionId, kept, lines, files: loaded.state === "ready" ? files : null });
+  const found = useMemo(() => [...files, ...told.left], [files, told.left]);
+  const asking = useAskLines({
+    files: found,
+    box: askBox && ((box) => askBox({ ...box, changed, onGo })),
+    key: "session.message",
+    onDraft: (d) => setDrafts([...drafts, d]),
+    refocus: () => refocus(),
+  });
+  const { label, unchanged } = wordsOf(scope);
+  const left = useLeft(told, files, { drafts, at: [writing, asking.at], words: unchanged });
+  const diffs = useDiffs(
+    useMemo((): ShownFile[] => [...left, ...files], [left, files]),
+    viewed,
+  );
+  const since = useNewer(shown, loaded, countNewer, diffs.files.length === 0, showNewest);
   const { pane, refocus } = diffs;
   const editing = useEditing({
     ...{ sessionId, files, pane, refocus, edit, mac },
@@ -497,8 +534,6 @@ export function ReviewView(props: ReviewProps) {
     }
     wasShown.current = shown;
   }, [shown, first]);
-
-  const label = SCOPES.find((s) => s.scope === scope)?.label ?? scope;
 
   const finish = (verdict: Verdict) => {
     if (nothingToSend[verdict] || holdsEdit()) return;
@@ -586,20 +621,12 @@ export function ReviewView(props: ReviewProps) {
   const onGo = (path: string, line: number | null) => {
     if (!go({ path, line })) throw new Error("Review shows only the files that changed.");
   };
-  const asking = useAskLines({
-    files,
-    box: askBox && ((box) => askBox({ ...box, changed, onGo })),
-    key: "session.message",
-    onDraft: (d) => setDrafts([...drafts, d]),
-    refocus,
-  });
-
   // As they are once a read has come back, which can be long after it was asked for.
-  const latest = useRef({ drafts, lines, setDrafts, asking });
-  latest.current = { drafts, lines, setDrafts, asking };
+  const latest = useRef({ drafts, lines, blobs: kept.blobs, setDrafts, asking });
+  latest.current = { drafts, lines, blobs: kept.blobs, setDrafts, asking };
 
   // The branch's changes show instead, or the session's where there are none.
-  const isOpen = files.some((f) => [writing, editing.at, asking.at].some((at) => at?.path === f.path));
+  const isOpen = diffs.files.some((f) => [writing, editing.at, asking.at].some((at) => at?.path === f.path));
   useLeaveParted(parted.isGone, isOpen, () => {
     // Nobody asked for the branch, so one that can't be read, as without a main branch, isn't shown as an error.
     orSession.current = "unread";
@@ -638,7 +665,7 @@ export function ReviewView(props: ReviewProps) {
   const inLines = useCursor(() => pane.current?.contains(cursorRow()) === true);
   const selecting = useCursor(() => isSelecting() && pane.current?.contains(document.activeElement) === true);
   const asked = useFindAsked({
-    files: cameTo(loaded, parted.key, round, files),
+    files: told.isRead ? cameTo(loaded, parted.key, round, found) : null,
     scope,
     onScope: setScope,
     read: (blob) => lines(sessionId, blob),
@@ -709,9 +736,9 @@ export function ReviewView(props: ReviewProps) {
     },
   };
   const answers = useAnswers({
-    ...{ kept, sessionId, drafts, shown, root, go, refocus, writing, acts: draftActs, mac },
+    ...{ told, left, sessionId, drafts, shown, root, go, refocus, writing, acts: draftActs, mac },
+    settle: kept.settle,
     files: loaded.state === "ready" ? files : null,
-    lines: (f) => lines(sessionId, f.blob ?? ""),
     zen: zen.on,
     filter: shell.filter,
     open: (path, line) => open(sessionId, path, line),
@@ -839,10 +866,10 @@ export function ReviewView(props: ReviewProps) {
                 notes={drafts.map((d) => ({ ...d, kind: "draft" }))}
                 file={(f) => ({
                   ...asking.onFile(f.path),
-                  folded: !zen.on && isViewed(viewed, f),
+                  folded: !zen.on && isFolded(viewed, f),
                   ...answers.onFile(f),
                   // Zen mode has its own under the change.
-                  ...(whoseOf(f) !== "others" && !zen.on && { revert: revertHunk }),
+                  ...(canRevert(f) && !zen.on && { revert: revertHunk }),
                   edits: editing.of(f),
                   onOpen: openFile,
                   split,

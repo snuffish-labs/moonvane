@@ -70,7 +70,30 @@ const diffs: FileDiff[] = [
   file("docs/CHANGELOG.md", "modified", 2, 0),
 ];
 
-/** The RV-answers board: what Claude answered to each comment of your review of it (plan RV4). */
+/** The file Claude left as it was, on the RV-answers board. */
+const toolbar = [
+  'import type { ReactNode } from "react";',
+  'import { Heading } from "../type/Heading";',
+  "",
+  "// The top of a page: its own heading, and what acts on all of it.",
+  "",
+  "type ToolbarProps = {",
+  "  title: string;",
+  "  /** What stands at its end. */",
+  "  actions?: ReactNode;",
+  "};",
+  "",
+  "export function Toolbar({ title, actions }: ToolbarProps) {",
+  "  return (",
+  '    <header className="toolbar">',
+  "      <Heading>{title}</Heading>",
+  "      {actions}",
+  "    </header>",
+  "  );",
+  "}",
+];
+
+/** The RV-answers board: what Claude answered to each comment of your review of it (plans RV4 and RV5). */
 const answered: SessionInfo[] = sessions.map((s) =>
   s.title === "Account header"
     ? {
@@ -101,18 +124,23 @@ const answered: SessionInfo[] = sessions.map((s) =>
             },
           },
           {
-            ...{ n: 3, path: "src/settings/SplitHeader.tsx", line: 12, removed: false },
+            ...{ n: 3, path: "src/layout/Toolbar.tsx", line: 9, removed: false, before: ["  actions?: ReactNode;"] },
             text: "Call this prop buttons.",
             answer: {
               state: "disagrees",
-              text: "Toolbar and Page both say actions, and a second word for the same thing would be harder to find.",
-              changed: [{ path: "src/layout/Toolbar.tsx", line: 9 }],
+              text: "SplitHeader and Page both say actions, and a second word for the same thing would be harder to find.",
+              changed: [{ path: "src/settings/SplitHeader.tsx", line: 12 }],
             },
           },
           {
             ...{ n: 4, path: "src/settings/SaveCancel.tsx", line: 4, removed: false },
             text: "Esc should cancel.",
             answer: { state: "fixed", text: "It does now, also from inside a field.", changed: [] },
+          },
+          {
+            ...{ n: 5, path: "src/settings/SaveCancel.tsx", line: 6, removed: false },
+            text: "Does the page scroll under them?",
+            answer: { state: "answered", text: "Yes, they stand on the page's own background.", changed: [] },
           },
         ],
       }
@@ -499,12 +527,15 @@ const BOARDS: Board[] = [
     board: "RV-answers",
     keys: ["Meta+3", "Meta+Shift+r"],
     open: async (p) => {
-      await p.getByRole("button", { name: /^Take FormActions out/ }).click();
-      await p.getByText("The billing page still uses it").waitFor();
+      await p.getByRole("button", { name: /^Call this prop/ }).click();
+      await p.getByText("SplitHeader and Page both").waitFor();
       await p.getByRole("article", { name: "src/settings/AccountPage.tsx" }).locator(".kd-code").first().waitFor();
       await p.mouse.move(0, 0);
     },
-    data: { past, sessions: answered, waiting: [], inbox: { state: "signed-out" }, diffs },
+    data: {
+      ...{ past, sessions: answered, waiting: [], inbox: { state: "signed-out" }, diffs },
+      unchanged: { "src/layout/Toolbar.tsx": toolbar },
+    },
   },
   {
     board: "V-edit",

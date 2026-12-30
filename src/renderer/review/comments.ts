@@ -114,7 +114,7 @@ function noteOf(d: DraftComment, marker: string): string {
 }
 
 const ANSWER_EACH =
-  "When you are done, answer each comment by its number with MoonVane's answer_comments tool: whether you fixed it, and what you did or why not.";
+  "When you are done, answer each comment by its number with MoonVane's answer_comments tool: whether you fixed it, and what you did or why not, or the answer to what it asks.";
 
 /** `drafts` as they are sent, numbered on from the comments the session still has, so no two have the same number. */
 export function numbered(drafts: readonly DraftComment[], kept: readonly SentComment[] = []): SentComment[] {

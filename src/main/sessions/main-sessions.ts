@@ -194,6 +194,7 @@ const REVIEW_CHANGED = "review:changed";
 const REVIEW_NEWER = "review:newer";
 const REVIEW_DONE = "review:done";
 const REVIEW_SETTLE = "review:settle";
+const REVIEW_BLOBS = "review:blobs";
 const REVIEW_LINES = "review:lines";
 const REVIEW_IMAGE = "review:image";
 const REVIEW_REVERT = "review:revert";
@@ -432,6 +433,7 @@ export interface MainSessionsDeps<
     | "changed"
     | "newer"
     | "reviewed"
+    | "blobs"
     | "lines"
     | "image"
     | "revert"
@@ -1288,6 +1290,11 @@ export function serveSessions<
     if (typeof sessionId !== "string" || typeof n !== "number")
       throw new Error("MoonVane got a comment it can't read.");
     sessions.settleComment(sessionId, n);
+  });
+  handle(REVIEW_BLOBS, (sessionId, paths) => {
+    if (typeof sessionId !== "string" || !Array.isArray(paths) || !paths.every((path) => typeof path === "string"))
+      throw new Error("MoonVane got a list of files it can't read.");
+    return reviews.blobs(sessionId, paths);
   });
   handle(REVIEW_LINES, (sessionId, blob) => {
     if (typeof sessionId !== "string" || typeof blob !== "string")

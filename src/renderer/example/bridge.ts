@@ -232,6 +232,8 @@ export type BridgeData = {
   pullDiffs?: FileDiff[];
   /** Pictures in the diffs, in base64 by blob id. */
   images?: Record<string, string>;
+  /** The lines of files a session left as they were, by path, for Claude's answers on them. */
+  unchanged?: Record<string, string[]>;
   /** Every file's lines in a teammate's pull request, for the gaps between hunks; empty without. */
   pullLines?: string[];
   /** What main finds for a name, for the peek in a pull request's review. */
@@ -748,7 +750,8 @@ export function installBridge(data: BridgeData): void {
       newer: async () => data.newer ?? 0,
       reviewed: async () => undefined,
       settle: async () => undefined,
-      lines: async (_session, blob) => linesOf(diffs, blob),
+      blobs: async (_session, paths) => paths.map((path) => (data.unchanged?.[path] ? path : null)),
+      lines: async (_session, blob) => data.unchanged?.[blob] ?? linesOf(diffs, blob),
       image: async (_session, blob) => data.images?.[blob] ?? refused(),
       revert: refused,
       edit: refused,

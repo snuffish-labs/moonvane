@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { commentWords } from "../../shared/plain-text.js";
 import { Button } from "../../ui/components/Button.js";
 import type { KeyHint } from "../../ui/components/KeysFooter.js";
@@ -21,7 +22,7 @@ import { Spark } from "../../ui/components/Spark.js";
 import { actOf, useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { typing } from "../keys.js";
-import { fileOf, placeIn } from "./answer-places.js";
+import { fileOf } from "./answer-places.js";
 import { codeOf, type DraftComment, lastLine, linesOf, placeKey, type SentComment, type Spot } from "./comments.js";
 import type { Place } from "./Diffs.js";
 import { CommentText, DraftLook, Drafts, type FileComments } from "./Drafts.js";
@@ -30,6 +31,8 @@ import { type GroupedRow, GroupedRows } from "./GroupedRows.js";
 import { isGenerated } from "./generated.js";
 import { backToWriting } from "./range.js";
 import { lineWords } from "./Said.js";
+import type { SentKept, Told } from "./told.js";
+import type { ShownFile } from "./unchanged.js";
 
 type State = AnswerState | "none";
 const stateOf = (c: SentComment): State => c.answer?.state ?? "none";
@@ -38,6 +41,7 @@ const stateOf = (c: SentComment): State => c.answer?.state ?? "none";
 const STATES: readonly { state: State; words: string; tone?: string }[] = [
   { state: "disagrees", words: "Disagrees", tone: "warning" },
   { state: "not-fixed", words: "Not fixed", tone: "warning" },
+  { state: "answered", words: "Answered" },
   { state: "none", words: "No answer yet" },
   { state: "fixed", words: "Fixed", tone: "success" },
 ];
@@ -51,27 +55,20 @@ function StateTag({ of }: { of: State }) {
   );
 }
 
-/** What settling it is called: there is something to be done with only where Claude did it. */
-const settleWords = (c: SentComment) => (stateOf(c) === "fixed" ? "Done" : "Leave it");
+/** What settling it is called: Leave it is for what Claude hasn't done. */
+const settleWords = (c: SentComment) => (["fixed", "answered"].includes(stateOf(c)) ? "Done" : "Leave it");
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-/** Where each comment shows, by its number, null for one with no line here; null while the changes are being read. */
-type Places = ReadonlyMap<number, Spot | null> | null;
-
-/** The comments a session keeps, and what tells it that you are done with one, by its number. */
-export type SentKept = {
-  sent: readonly SentComment[] | undefined;
-  settle: (sessionId: string, n: number) => Promise<void>;
-};
-
 type Props = {
   sessionId: string;
-  kept: SentKept;
+  settle: SentKept["settle"];
+  /** Your comments, where each shows, and which is open. */
+  told: Told;
   /** The changes shown; null while they are being read. */
   files: readonly FileDiff[] | null;
-  /** A file's lines now. */
-  lines: (file: FileDiff) => Promise<string[]>;
+  /** The files Claude left as they were that stand among them. */
+  left: readonly ShownFile[];
   drafts: readonly DraftComment[];
   /** Whether Review shows. */
   shown: boolean;
@@ -84,7 +81,7 @@ type Props = {
   root: RefObject<HTMLElement | null>;
   /** The filter box of whichever list shows. */
   filter: RefObject<HTMLInputElement | null>;
-  go: (place: Place) => void;
+  go: (place: Place) => boolean;
   refocus: () => void;
   /** Opens a file that isn't among the changes. */
   open: (path: string, line: number) => Promise<void>;
@@ -93,40 +90,9 @@ type Props = {
   mac: boolean;
 };
 
-/** `sent` as it was while it says the same: the session's record comes anew each time anything in it changes. */
-function useSame(sent: readonly SentComment[]): readonly SentComment[] {
-  const key = JSON.stringify(sent);
-  const [kept, setKept] = useState({ key, sent });
-  if (kept.key === key) return kept.sent;
-  setKept({ key, sent });
-  return sent;
-}
-
-function usePlaces(sent: readonly SentComment[], files: Props["files"], lines: Props["lines"]): Places {
-  const [places, setPlaces] = useState<Places>(null);
-  const read = useRef(lines);
-  read.current = lines;
-  useEffect(() => {
-    let current = true;
-    if (files === null) return setPlaces(null);
-    const linesOf = async (f: FileDiff) => (f.blob === null || f.binary ? [] : read.current(f));
-    const place = async (c: SentComment): Promise<[number, Spot | null]> => {
-      const file = fileOf(c, files);
-      // Unread, its lines can still be among the ones the change took out.
-      return [c.n, file ? placeIn(c, file, await linesOf(file).catch(() => [])) : null];
-    };
-    void Promise.all(sent.map(place)).then((all) => {
-      if (current) setPlaces(new Map(all));
-    });
-    return () => {
-      current = false;
-    };
-  }, [sent, files]);
-  return places;
-}
-
 /** Whether `c` has no line among the files, which are read by then. */
-const isOff = (places: Places, c: SentComment | undefined) => c !== undefined && places !== null && !places.get(c.n);
+const isOff = (places: Told["places"], c: SentComment | undefined) =>
+  c !== undefined && places !== null && !places.get(c.n);
 
 /** Whether the answers are the list that shows, and the switch to the other one. */
 function useListed(sent: readonly SentComment[], shown: boolean, root: Props["root"]) {
@@ -154,12 +120,11 @@ function useListed(sent: readonly SentComment[], shown: boolean, root: Props["ro
 
 /** Which comment is open, what comes after it, and the ways to go on from one. */
 export function useAnswers(props: Props) {
-  const { sessionId, kept, files, drafts, shown, zen, root, go, refocus, open, closeList, writing, mac } = props;
+  const { sessionId, told, settle, files, left, drafts, shown, zen, root, go, refocus, open, closeList, writing, mac } =
+    props;
   const chips = useKeys(mac);
-  const sent = useSame(kept.sent ?? []);
-  const places = usePlaces(sent, files, props.lines);
+  const { sent, places, openN, setOpenN } = told;
   const { isListed, switchTo } = useListed(sent, shown, root);
-  const [openN, setOpenN] = useState<number | null>(null);
   const [replying, setReplying] = useState<{ n: number; spot: Spot } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Its card takes the focus only when you went to it, and only where it stands under no line that would.
@@ -199,12 +164,16 @@ export function useAnswers(props: Props) {
   const pick = (c: SentComment) => {
     if (c.n !== openN && staysAtReply()) return;
     closeList();
-    setOpenN(c.n);
     const place = placeOf(c);
-    if (place) return go(place);
     const isOpen = c.n === openN;
-    toCard.current = !isOpen;
-    if (isOpen) root.current?.querySelector<HTMLElement>("[data-answer]")?.focus();
+    toCard.current = !place && !isOpen;
+    // At once: a file that shows only for the open one is drawn before the review goes there.
+    flushSync(() => setOpenN(c.n));
+    if (place) {
+      go(place);
+      // The line goes to the middle, which can leave the end of a long answer out of sight.
+      root.current?.querySelector("[data-answer]")?.scrollIntoView?.({ block: "nearest" });
+    } else if (isOpen) root.current?.querySelector<HTMLElement>("[data-answer]")?.focus();
   };
   const settleIt = (c: SentComment) => {
     if (c.n === openN) {
@@ -217,7 +186,7 @@ export function useAnswers(props: Props) {
       }
     }
     setError(null);
-    kept.settle(sessionId, c.n).catch((err: unknown) => setError(`Couldn't settle the comment: ${errorText(err)}`));
+    settle(sessionId, c.n).catch((err: unknown) => setError(`Couldn't settle the comment: ${errorText(err)}`));
   };
   const reply = (c: SentComment) => {
     // Another box with text in it stays the one you write in, and stays the reply it is.
@@ -229,7 +198,7 @@ export function useAnswers(props: Props) {
     props.acts.onWrite(spot);
   };
   const goTo = (path: string, line: number) => {
-    const file = files && fileOf({ path }, files);
+    const file = files && fileOf({ path }, [...files, ...left]);
     if (file && file.status !== "deleted") go({ path: file.path, line });
     else open(path, line).catch((err: unknown) => setError(`Couldn't open ${path}: ${errorText(err)}`));
   };
@@ -286,7 +255,7 @@ export function useAnswers(props: Props) {
   );
 
   return {
-    error,
+    error: error ?? told.error,
     close: () => setOpenN(null),
     /** What the filter's key filters. */
     filters: isListed && sent.length > 0 ? "filter comments" : "filter files",

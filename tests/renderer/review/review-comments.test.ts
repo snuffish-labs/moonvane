@@ -11,7 +11,7 @@ import {
 
 /** What asking for changes ends with. */
 const ANSWER_EACH =
-  "When you are done, answer each comment by its number with MoonVane's answer_comments tool: whether you fixed it, and what you did or why not.";
+  "When you are done, answer each comment by its number with MoonVane's answer_comments tool: whether you fixed it, and what you did or why not, or the answer to what it asks.";
 const messageOf = (verdict: Verdict, scope: string, drafts: DraftComment[]) =>
   reviewMessage(verdict, scope, numbered(drafts));
 

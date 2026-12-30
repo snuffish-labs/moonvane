@@ -244,6 +244,7 @@ sending to the page, which listens with `on`.
 | `review:done` | ask | `review.reviewed(sessionId, sent)` | Moves Since my review to now, and has the session keep the comments you asked for changes with (`sent`, none once you approve) for Claude's answers. |
 | `review:settle` | ask | `review.settle(sessionId, n)` | You are done with the comment that has number `n`. |
 | `review:newer` | ask | `review.newer(sessionId)` | How many files have changed since Review last read the session's folder. |
+| `review:blobs` | ask | `review.blobs(sessionId, paths)` | The git blob id of each file as Review last read the folder, null for one that isn't there, for the files Claude left as they were. |
 | `review:lines` | ask | `review.lines(sessionId, blob)` | A file's lines, for the unchanged lines between hunks. |
 | `review:image` | ask | `review.image(sessionId, blob)` | A changed picture's bytes in base64, as it is now or was before. |
 | `review:revert` | ask | `review.revert(sessionId, path, hunk)` | Takes one hunk back out of a file. |

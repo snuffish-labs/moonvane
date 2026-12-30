@@ -8,11 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SentComment } from "../../../src/renderer/review/comments.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
-import "../../helpers/setup-ui-sdk.js";
+import { windowOf } from "../../helpers/setup-ui-sdk.js";
 import { writeIn } from "../../helpers/write-in.js";
 
 beforeEach(() => localStorage.clear());
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 /** Line 2 was "old", and is "new" now. */
 const FILE: FileDiff = {
@@ -50,6 +53,9 @@ const WAITS = on(4, 1, "first", "Add a test.");
 /** The same functions at each draw, as the bridge's are: another one reads the changes again. */
 const READS = { diff: async () => [FILE], newer: async () => 0, lines: async () => ["first", "new", "last"] };
 
+/** No file but the changed ones is there. */
+const KEPT = { settle: async () => undefined, blobs: async (_id: string, paths: string[]) => paths.map(() => null) };
+
 type Props = Partial<ComponentProps<typeof ReviewView>>;
 function view(sent: SentComment[], more: Props = {}) {
   const settle = vi.fn(async (_id: string, _n: number) => undefined);
@@ -62,7 +68,7 @@ function view(sent: SentComment[], more: Props = {}) {
       revert={async () => undefined}
       onChat={() => undefined}
       mac
-      {...{ send: spies.send, reviewed: spies.reviewed, open: spies.open, kept: { sent: now, settle } }}
+      {...{ send: spies.send, reviewed: spies.reviewed, open: spies.open, kept: { ...KEPT, sent: now, settle } }}
       {...more}
       {...props}
     />
@@ -83,6 +89,13 @@ const noCard = () => expect(screen.queryByRole("article", { name: /^Your comment
 /** The line it stands under. */
 const lineOver = (el: HTMLElement) => el.closest("[data-hunk], .kd-review-hunk") && el.parentElement?.parentElement;
 const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
+
+/** Presses Reply on the open answer and writes in its box. */
+const writeReply = async (path: string, text: string) => {
+  fireEvent.click(within(await card(path)).getByRole("button", { name: "Reply" }));
+  writeIn(await screen.findByRole("textbox", { name: new RegExp(`^Comment on ${path}`) }), text);
+};
+const written = () => screen.getByRole("textbox", { name: /^Comment on/ }).textContent;
 
 describe("Claude's answers in Review", () => {
   it("lists the comments by what Claude answered, with what needs you most first", async () => {
@@ -121,6 +134,18 @@ describe("Claude's answers in Review", () => {
     expect(within(await card()).getByText("line 3")).toBeTruthy();
   });
 
+  it("ends with the whole card in sight, once its line is", async () => {
+    const seen: Element[] = [];
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this);
+    };
+    view([RENAME, DROP]);
+    fireEvent.click(await row("Drop this line"));
+    expect(seen.at(-1)).toBe(await card());
+    Element.prototype.scrollIntoView = was;
+  });
+
   it("goes over the files with one whose file isn't in the changes, with the code it was on", async () => {
     view([ELSEWHERE]);
     fireEvent.click(await row("Can this fail"));
@@ -128,6 +153,172 @@ describe("Claude's answers in Review", () => {
     expect(within(it).getByText("src/pay.ts:7 · not in these changes")).toBeTruthy();
     expect(within(it).getByText("charge(order);")).toBeTruthy();
     expect(document.activeElement).toBe(it);
+  });
+
+  describe("on a file Claude left as it was", () => {
+    const PAY = Array.from({ length: 30 }, (_, i) => (i === 6 ? "charge(order);" : `pay ${i + 1}`));
+    const ANSWERED: SentComment = {
+      ...on(5, 20, "pay 20", "Is this rounded?"),
+      path: "src/pay.ts",
+      answer: { state: "answered", text: "Yes, to the cent.", changed: [] },
+    };
+    /** `src/pay.ts` is there and didn't change. */
+    const there = (sent: SentComment[], more: Props = {}) => {
+      const settle = vi.fn(async (_id: string, _n: number) => undefined);
+      const blobs = async (_id: string, paths: string[]) => paths.map((path) => (path === "src/pay.ts" ? "p1" : null));
+      const lines = async (_id: string, blob: string) => (blob === "p1" ? PAY : ["first", "new", "last"]);
+      const kept = (now: SentComment[]) => ({ kept: { sent: now, settle, blobs } });
+      const { now, ...spies } = view(sent, { lines, ...kept(sent), ...more });
+      return { ...spies, settle, now: (next: SentComment[], props?: Props) => now(next, { ...kept(next), ...props }) };
+    };
+    const pay = () => screen.findByRole("article", { name: "src/pay.ts" });
+    const noPay = () => waitFor(() => expect(screen.queryByRole("article", { name: "src/pay.ts" })).toBeNull());
+    const linesIn = (el: HTMLElement) =>
+      [...el.querySelectorAll<HTMLElement>(".kd-review-row")].map((r) => Number(r.dataset.line));
+
+    it("shows the file among the changes with the answer under its line, and doesn't count it", async () => {
+      there([ELSEWHERE, ANSWERED]);
+      const file = await pay();
+      expect(within(file).getByText("unchanged since your review")).toBeTruthy();
+      expect(within(file).getByText("lines 4–10")).toBeTruthy();
+      expect(linesIn(file)).toEqual([4, 5, 6, 7, 8, 9, 10, 17, 18, 19, 20, 21, 22, 23]);
+      expect(within(file).queryByRole("checkbox")).toBeNull();
+      expect(within(file).queryByRole("button", { name: /Revert/ })).toBeNull();
+      expect(within(file).queryByText(/hunk 1/)).toBeNull();
+      expect(screen.getByRole("button", { name: "Files 1" })).toBeTruthy();
+      fireEvent.click(await row("Can this fail"));
+      const it = await card("src/pay.ts");
+      expect(file.contains(it)).toBe(true);
+      expect(lineOver(it)?.textContent).toContain("charge(order);");
+      expect(within(it).getByText("line 7")).toBeTruthy();
+    });
+
+    it("says since when in each scope", async () => {
+      there([ELSEWHERE]);
+      await pay();
+      fireEvent.click(screen.getByRole("button", { name: "Not committed" }));
+      expect(await screen.findByText("unchanged since the last commit")).toBeTruthy();
+    });
+
+    it("shows it until its answers are settled, and again for one you open", async () => {
+      const { now } = there([RENAME, ELSEWHERE]);
+      await pay();
+      now([RENAME, { ...ELSEWHERE, settled: true }]);
+      await noPay();
+      fireEvent.click(await row("Can this fail"));
+      expect((await pay()).contains(await card("src/pay.ts"))).toBe(true);
+      expect(document.activeElement?.textContent).toContain("charge(order);");
+      fireEvent.click(await row("Call it new"));
+      await noPay();
+    });
+
+    it("keeps it for a reply you are writing, and for its draft", async () => {
+      const { now, send } = there([RENAME, ELSEWHERE]);
+      fireEvent.click(await row("Can this fail"));
+      await writeReply("src/pay.ts", "Catch it.");
+      now([RENAME, { ...ELSEWHERE, settled: true }]);
+      fireEvent.click(await row("Call it new"));
+      expect(written()).toBe("Catch it.");
+      fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
+      expect(within(await pay()).getByText("Catch it.")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: /^Request changes · 1/ }));
+      expect(send.mock.calls[0]?.[0]).toContain("`src/pay.ts:7` (on your answer to comment 3)");
+      await noPay();
+    });
+
+    it("has nothing for V to mark there, and gives Approve nothing to approve", async () => {
+      there([ELSEWHERE], { diff: async () => [] });
+      (await pay()).focus();
+      press("v");
+      expect((screen.getByRole("button", { name: /^Approve/ }) as HTMLButtonElement).disabled).toBe(true);
+      expect(localStorage.length).toBe(0);
+    });
+
+    it("doesn't count it among the files to view in a narrow window", async () => {
+      vi.stubGlobal("matchMedia", windowOf(true));
+      there([ELSEWHERE]);
+      await pay();
+      expect(screen.getByText("0 of 1 files viewed")).toBeTruthy();
+    });
+
+    it("stands still while files change, though it shows nothing else", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const diff = vi.fn(async () => []);
+        there([ELSEWHERE], { diff, newer: async () => 1 });
+        fireEvent.click(await row("Can this fail"));
+        await writeReply("src/pay.ts", "Catch it.");
+        await vi.advanceTimersByTimeAsync(6_000);
+        expect(await screen.findByText(/^1 file has changed/)).toBeTruthy();
+        expect(diff).toHaveBeenCalledTimes(1);
+        expect(written()).toBe("Catch it.");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("stays in Since they parted while you write in it", async () => {
+      const clashes = [{ id: "2", name: "2", file: "a.ts", path: "a.ts", more: 0, parted: "a1" }];
+      const { now } = there([ELSEWHERE], { clashes });
+      fireEvent.click(await screen.findByRole("button", { name: "Since they parted" }));
+      await screen.findByText("unchanged since they parted");
+      fireEvent.click(await row("Can this fail"));
+      await writeReply("src/pay.ts", "Catch it.");
+      now([ELSEWHERE], { clashes: [] });
+      expect(written()).toBe("Catch it.");
+      expect(screen.getByText("unchanged since they parted")).toBeTruthy();
+    });
+
+    it("moves a draft along when its lines stand elsewhere, as after a pull from main", async () => {
+      let main: string[] = [];
+      const blobs = async (_id: string, paths: string[]) =>
+        paths.map((p) => (p === "src/pay.ts" ? `p${main.length}` : null));
+      const lines = async (_id: string, blob: string) =>
+        blob.startsWith("p") ? [...main, ...PAY] : ["first", "new", "last"];
+      const kept = { sent: [ELSEWHERE], settle: async () => undefined, blobs };
+      const { send, now } = view([ELSEWHERE], { lines, kept, shown: true });
+      fireEvent.click(await row("Can this fail"));
+      await writeReply("src/pay.ts", "Catch it.");
+      fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
+      main = ["from", "main"];
+      now([ELSEWHERE], { shown: false });
+      now([ELSEWHERE], { shown: true });
+      await waitFor(async () => expect(within(await pay()).getByText("lines 6–12")).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: /^Request changes · 1/ }));
+      expect(send.mock.calls[0]?.[0]).toContain("`src/pay.ts:9`");
+    });
+
+    it("is found again by the place of a question about it in the chat", async () => {
+      const askBox: Props["askBox"] = ({ at }) => <p className="kd-ask-under">About line {at.line}</p>;
+      const ask = { asked: { path: "src/pay.ts", line: 7, removed: false }, code: "charge(order);" };
+      const settled: SentComment = { ...ELSEWHERE, settled: true };
+      there([settled], { askBox, ask, diff: async () => [FILE] });
+      expect((await pay()).contains(await screen.findByText("About line 7"))).toBe(true);
+      expect(screen.getByRole("button", { name: "Since my review" }).getAttribute("aria-pressed")).toBe("true");
+    });
+
+    it("stands over the files when its line isn't there any more, or the file can't be read", async () => {
+      there([{ ...ELSEWHERE, before: ["gone();"] }]);
+      fireEvent.click(await row("Can this fail"));
+      expect((await card("src/pay.ts")).textContent).toContain("not in these changes");
+      cleanup();
+      const lines = async () => Promise.reject(new Error("no such blob"));
+      there([ELSEWHERE], { lines, diff: async () => [] });
+      expect((await screen.findByRole("alert")).textContent).toBe(
+        "Couldn't read the files Claude left as they were: no such blob",
+      );
+      fireEvent.click(await row("Can this fail"));
+      expect((await card("src/pay.ts")).textContent).toContain("not in these changes");
+    });
+  });
+
+  it("gives a question Claude answered a group of its own, and Done", async () => {
+    const asked: SentComment = { ...DROP, answer: { state: "answered", text: "Yes, the page does.", changed: [] } };
+    view([RENAME, asked, ELSEWHERE, WAITS]);
+    expect(await groups()).toEqual(["Not fixed1", "Answered1", "No answer yet1", "Fixed1"]);
+    fireEvent.click(await row("Drop this line"));
+    expect(within(await card()).getByText("Answered")).toBeTruthy();
+    expect(within(await card()).getByRole("button", { name: /^Done/ })).toBeTruthy();
   });
 
   it("shows them also when Claude changed nothing", async () => {
@@ -164,7 +355,7 @@ describe("Claude's answers in Review", () => {
 
   it("says when one couldn't be settled", async () => {
     const settle = async () => Promise.reject(new Error("the session is gone"));
-    view([RENAME], { kept: { sent: [RENAME], settle } });
+    view([RENAME], { kept: { ...KEPT, sent: [RENAME], settle } });
     fireEvent.click(await row("Call it new"));
     fireEvent.click(within(await card()).getByRole("button", { name: /^Done/ }));
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't settle the comment: the session is gone");
@@ -204,13 +395,6 @@ describe("Claude's answers in Review", () => {
     press("i");
     expect(settle).toHaveBeenCalledExactlyOnceWith("1", 2);
   });
-
-  /** Presses Reply on the open answer and writes in its box. */
-  const writeReply = async (path: string, text: string) => {
-    fireEvent.click(within(await card(path)).getByRole("button", { name: "Reply" }));
-    writeIn(await screen.findByRole("textbox", { name: new RegExp(`^Comment on ${path}`) }), text);
-  };
-  const written = () => screen.getByRole("textbox", { name: /^Comment on/ }).textContent;
 
   it("goes back to a reply you are writing over the files, rather than on without it", async () => {
     const { settle } = view([DROP, ELSEWHERE]);

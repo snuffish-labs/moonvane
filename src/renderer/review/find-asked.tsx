@@ -3,6 +3,7 @@
 
 import type { FileDiff } from "@moonvane/core";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { ReviewScope } from "../../main/sessions/review.js";
 import { standsAt, standsIn, type useAskLines } from "./ask-lines.js";
 import { lastLine, linesOf, type Spot } from "./comments.js";
@@ -66,8 +67,9 @@ export function useFindAsked(props: {
       }
       const { file, lines } = found;
       if (isViewed(of.viewed, file)) of.reveal(file);
+      // First and at once: a file that Claude left as it was may show only for this.
+      flushSync(() => openAgain(lines, finding.code));
       of.go({ path: file.path, line: lastLine(lines), removed: lines.removed }, true);
-      openAgain(lines, finding.code);
     });
     return () => {
       current = false;

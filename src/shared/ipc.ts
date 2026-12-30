@@ -201,6 +201,8 @@ export type ReviewBridge = {
   reviewed(sessionId: string, sent: SentComment[]): Promise<void>;
   /** The user is done with comment `n` of theirs. */
   settle(sessionId: string, n: number): Promise<void>;
+  /** The blob id of each file as `diff` last read the folder, by its path from the repository's root; null for one not there. */
+  blobs(sessionId: string, paths: string[]): Promise<(string | null)[]>;
   /** A file's lines by its blob id (`FileDiff.blob`), for "show more lines". */
   lines(sessionId: string, blob: string): Promise<string[]>;
   /** A changed picture's bytes in base64, by its blob id now or before (`FileDiff.blob`, `oldBlob`). */

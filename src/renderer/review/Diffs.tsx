@@ -1,7 +1,6 @@
 // The diffs of a review: its files one under another with their lines, notes and drafts, the ruler at their edge, and
 // what the review asks of them. The review around them keeps its own keys, header, file list and panels.
 
-import type { FileDiff } from "@moonvane/core";
 import { type ComponentProps, Fragment, type ReactNode, useCallback, useRef, useState } from "react";
 import { backToCode, goToTop, land } from "../code/code-field.js";
 import { articleOf, pathAt } from "../code/file-at.js";
@@ -15,6 +14,7 @@ import { type Kind, move } from "./move.js";
 import { WithRuler } from "./Ruler.js";
 import type { RulerNote } from "./ruler-marks.js";
 import { SelectionComment } from "./SelectionComment.js";
+import type { ShownFile } from "./unchanged.js";
 import { isChanged, isViewed, type Viewed } from "./viewed.js";
 
 /** Where to go in the diffs: a file, at its top or at one of its lines now, or with `removed`, at one it lost. */
@@ -32,7 +32,7 @@ export function rowAt(pane: ParentNode | null, { path, line, removed }: Place): 
 const center = (row: HTMLElement) => row.scrollIntoView?.({ block: "center" });
 
 /** A review's hold on its diffs, which `Diffs` draws: where they are, and the ways to go in them. */
-export function useDiffs(files: readonly FileDiff[], viewed: Viewed) {
+export function useDiffs(files: readonly ShownFile[], viewed: Viewed) {
   const pane = useRef<HTMLElement | null>(null);
   const inView = useFileInView(files);
   const { onShown } = inView;
@@ -51,7 +51,7 @@ export function useDiffs(files: readonly FileDiff[], viewed: Viewed) {
     views,
     /** The lines of each file's open gaps, by path. */
     gaps,
-    onGaps: (f: FileDiff, opened: OpenGaps) => setGaps((was) => new Map(was).set(f.path, opened)),
+    onGaps: (f: ShownFile, opened: OpenGaps) => setGaps((was) => new Map(was).set(f.path, opened)),
     /** The path of the file ⌘F went into, which stays open and drawn until it goes into another. */
     revealed: revealed?.path ?? null,
     /**
@@ -59,7 +59,7 @@ export function useDiffs(files: readonly FileDiff[], viewed: Viewed) {
      * would lose its text.
      */
     held: (path: string, writing: { path: string } | null) => path === revealed?.path || path === writing?.path,
-    reveal: (f: FileDiff) => setRevealed({ path: f.path, viewed: isViewed(viewed, f) }),
+    reveal: (f: ShownFile) => setRevealed({ path: f.path, viewed: isViewed(viewed, f) }),
     /** The pane's ref. */
     draw: useCallback(
       (drawn: HTMLElement | null) => {
@@ -100,9 +100,14 @@ export function useDiffs(files: readonly FileDiff[], viewed: Viewed) {
     move: (kind: Kind, by: 1 | -1, wrap: boolean) => {
       if (pane.current) move(pane.current, kind, by, wrap);
     },
-    /** What V marks, pressed at `at`: the file it is in, else the first not viewed, so pressing it again walks down them. */
-    fileForV: (at: Element): FileDiff | undefined =>
-      files.find((f) => f.path === pathAt(at)) ?? files.find((f) => !isViewed(viewed, f)),
+    /**
+     * What V marks, pressed at `at`: the file it is in, else the first not viewed, so pressing it again walks down them.
+     * One that didn't change has no mark.
+     */
+    fileForV: (at: Element): ShownFile | undefined => {
+      const its = files.find((f) => f.path === pathAt(at)) ?? files.find((f) => !f.unchanged && !isViewed(viewed, f));
+      return its?.unchanged ? undefined : its;
+    },
     /** Gives the focus back once the box or button that had it has gone: to the line the cursor was on, else to `or`. */
     refocus: (or: HTMLElement | null = pane.current) => backToCode(pane.current) || or?.focus({ preventScroll: true }),
   };
@@ -120,9 +125,9 @@ export function Diffs(props: {
   /** What the ruler marks beside the changes, on any file. */
   notes: readonly RulerNote[];
   /** What a file shows of the review's own: whether it is folded, its drafts, and what can be done with it. */
-  file: (f: FileDiff) => Omit<FileProps, "file" | "viewed" | "changed" | "writing" | "acts" | "views">;
+  file: (f: ShownFile) => Omit<FileProps, "file" | "viewed" | "changed" | "writing" | "acts" | "views">;
   /** What stands over one file. */
-  over?: (f: FileDiff) => ReactNode;
+  over?: (f: ShownFile) => ReactNode;
   /** What stands over the files and scrolls with them. */
   above?: ReactNode;
   /** What stands under the files and scrolls with them. */
@@ -139,7 +144,7 @@ export function Diffs(props: {
   const acts = useFileActs({ ...props.acts, onRead: inView.onRead, onGaps: of.onGaps });
   const chars = useRef<HTMLDivElement>(null);
   const sizes = useSizes(of.pane, chars);
-  const opened = (f: FileDiff) => {
+  const opened = (f: ShownFile) => {
     const own = file(f);
     return of.held(f.path, writing) || f.path === editing?.path ? { ...own, folded: false, keepDrawn: true } : own;
   };

@@ -2699,6 +2699,9 @@ directions; all three were made the same day.
 - ✓ **RV4.** An answer to each comment after Request changes
   ([#2556](https://github.com/snuffish-labs/moonvane/issues/2556)).
 
+- ✓ **RV5.** An answer on a file Claude left as it was shows under its line too, and an answered question says so
+  ([#2662](https://github.com/snuffish-labs/moonvane/issues/2662)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
