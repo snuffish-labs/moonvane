@@ -2638,7 +2638,7 @@ describe("what a session's chat asks of the window", () => {
   it("goes back to the chat once a review is sent, while Claude works too, and says when main couldn't keep it", async () => {
     const hunk = { oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, section: "", lines: [] };
     const file = { path: "a.ts", status: "added" as const, binary: false, added: 1, removed: 0, blob: "1" };
-    const reviewed = vi.fn((_id: string) => Promise.resolve());
+    const reviewed = vi.fn((_id: string, _sent: unknown) => Promise.resolve());
     const w = await open({ sessions: two, diffs: [{ ...file, hunks: [hunk] }] }, { review: { reviewed } });
     await w.say("a", { type: "agui", chunk: { type: "RUN_STARTED", threadId: "t", runId: "r" } });
     const approve = async () => {
@@ -2650,7 +2650,7 @@ describe("what a session's chat asks of the window", () => {
       expect(await screen.findByRole("textbox", { name: /^Message/ })).toBeTruthy();
     };
     await approve();
-    expect(reviewed).toHaveBeenCalledExactlyOnceWith("a");
+    expect(reviewed).toHaveBeenCalledExactlyOnceWith("a", []);
     reviewed.mockRejectedValue(new Error("git failed"));
     await approve();
     await screen.findByText("Since my review didn't move: git failed");

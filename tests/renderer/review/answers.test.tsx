@@ -7,6 +7,7 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SentComment } from "../../../src/renderer/review/comments.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import "../../helpers/setup-ui-sdk.js";
 import { writeIn } from "../../helpers/write-in.js";
 
@@ -188,6 +189,20 @@ describe("Claude's answers in Review", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Request changes · 1/ }));
     expect(send.mock.calls[0]?.[0]).toContain(`${comment.n + 1}. ${said}`);
     expect(reviewed).toHaveBeenCalledWith("1", [expect.objectContaining({ n: comment.n + 1, replyTo: comment.n })]);
+  });
+
+  it("goes by the keys you chose for the next answer and for settling", async () => {
+    bindKeys({ "review.nextAnswer": "U", "review.settle": "I" });
+    const { settle } = view([RENAME, DROP]);
+    fireEvent.click(await row("Call it new"));
+    press("n");
+    press("x");
+    expect(settle).not.toHaveBeenCalled();
+    press("u");
+    await waitFor(async () => expect((await card()).textContent).toContain("Drop this line."));
+    expect(within(await card()).getByRole("button", { name: /I$/ })).toBeTruthy();
+    press("i");
+    expect(settle).toHaveBeenCalledExactlyOnceWith("1", 2);
   });
 
   /** Presses Reply on the open answer and writes in its box. */
