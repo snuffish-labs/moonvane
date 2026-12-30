@@ -287,7 +287,8 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
 - **Compare.** The side-by-sides below.
 
 Opening the app is what these tests cost most, so they open it as seldom as they can. A test file gets its browser from
-`launch` in `tests/visual/pages.ts`, which keeps a page a test closes, emptied, for the next one. A board is shot in Latte
+`launch` in `tests/visual/pages.ts`, which keeps a page a test closes, emptied, for the next one
+([decision 2678](decisions/2678-visual-tests-keep-their-pages.md)). A board is shot in Latte
 and Mocha from one page (`writeBoth` in `compare-boards.ts`), since the app follows the system's theme while it is open.
 
 CI spreads the files over five jobs, *Visual 1/5* to *5/5*, with Vitest's `--shard`
