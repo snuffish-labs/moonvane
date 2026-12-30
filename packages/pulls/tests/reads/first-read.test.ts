@@ -24,6 +24,7 @@ const ask: FirstReadAsk = {
     { path: "README.md", status: "modified", added: 1, removed: 0 },
   ],
   diffs: [diffOf("src/pay.ts", ["-charge()", "+retry()"]), diffOf("src/retry.ts", ["+wait()"])],
+  rules: [],
 };
 
 const CWD = "/clones/shop/r1-pr-7";
@@ -68,6 +69,18 @@ describe("Claude's first read", () => {
     expect(prompt).toContain('"Retry failed card payments" by Ana');
     expect(prompt).toContain("- src/retry.ts (added, +40 −0)");
     expect(prompt).toContain("\t-charge()");
+  });
+
+  it("goes by the repository's own rules, and says which didn't fit", () => {
+    const files = ["src/pay.ts"];
+    const long = { path: ".claude/rules/long.md", text: "x".repeat(60_000), files };
+    const rules = [long, { path: ".claude/rules/pay.md", text: "Log each charge.", files }];
+    const { prompt } = firstReadRequest(CWD, { ...ask, rules });
+    expect(prompt).toContain("as main has them");
+    expect(prompt).toContain("=== .claude/rules/pay.md\nLog each charge.");
+    expect(prompt).toContain("don't fit here, so say nothing of them: .claude/rules/long.md");
+    expect(prompt).not.toContain("xxxx");
+    expect(firstReadRequest(CWD, ask).prompt).not.toContain("own rules");
   });
 
   it("keeps Claude's order of the changed files, drops paths that aren't changed, and adds the ones it left out", async () => {

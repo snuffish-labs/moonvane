@@ -89,6 +89,10 @@ read is done, the panel says so, and you can start without it. If the read fails
 **Read again** (R) has Claude try once more. Settings › Accounts can turn this off, for every repository or
 for one.
 
+If your repository has rules for Claude in `.claude/rules`, Claude goes by those that cover the changed files, and names
+the rule when it comments on one that is broken. It takes them from the branch the pull request goes into, so a pull
+request can't change the rules it is reviewed by.
+
 ## Pull requests on GitHub
 
 Once you [track repositories on GitHub](change-settings.md#track-github-repositories), their pull requests stand in the

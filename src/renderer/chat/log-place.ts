@@ -3,6 +3,7 @@
 
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { uncoverChat } from "../window/maximize.js";
+import { measureAnew } from "./far-replies.js";
 import { mayMove } from "./motion.js";
 
 /** How close to the bottom, in pixels, still counts as reading the newest output. */
@@ -95,6 +96,31 @@ export function useLogPlace({ follows, inView, holds, messages, cards, working, 
     end.current?.scrollIntoView({ block: "end" });
     endedAt.current = log.current?.scrollTop ?? 0;
   }, []);
+  /** The frame that ends what follows the log's end, and whether more came since it last went there. */
+  const following = useRef<{ frame: number; more: boolean } | null>(null);
+
+  /**
+   * Follows what comes: at once, and for all that comes in the same frame once more before it is painted, since each
+   * time lays the log out. The frame is asked for first, so what a turn's end moves then finds the log at its end.
+   */
+  const follow = useCallback(() => {
+    if (following.current) {
+      following.current.more = true;
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const more = following.current?.more;
+      following.current = null;
+      if (more && pinned.current && !now.current.holds) toEnd();
+    });
+    following.current = { frame, more: false };
+    toEnd();
+  }, [toEnd]);
+  const leave = useCallback(() => {
+    if (following.current) cancelAnimationFrame(following.current.frame);
+    following.current = null;
+  }, []);
+  useEffect(() => leave, [leave]);
   const settled = useCallback(() => {
     settling.current?.disconnect();
     settling.current = null;
@@ -110,14 +136,24 @@ export function useLogPlace({ follows, inView, holds, messages, cards, working, 
   const onScroll = useCallback(() => {
     // A scroll just before you switch away is told of once the log is hidden, where every place is its bottom.
     if (!log.current?.clientHeight) return;
+    measureAnew(log.current);
     // While you drag the sidebar's edge, the last width's scroll is told of once the log has its next width.
     goOn();
-    pinned.current = atBottom(log.current);
+    // What came since the log went to its end stands under it until the frame goes on; only a scroll up leaves it.
+    const behind = following.current?.more === true && log.current.scrollTop >= endedAt.current - 1;
+    pinned.current = (behind && pinned.current) || atBottom(log.current);
+    if (!pinned.current) leave();
     // Growth alone leaves the log where it was; you, or a screen reader, moved it up.
     if (!pinned.current && log.current.scrollTop < endedAt.current) settled();
     reading.current = pinned.current ? null : readingIn(log.current);
     if (!isBelow(newest.current, log.current)) setMissed(false);
-  }, [goOn, settled]);
+  }, [goOn, leave, settled]);
+
+  /** Looks where the log is after something other than a scroll of yours moved it, or what is in it. */
+  const look = useCallback(() => {
+    leave();
+    onScroll();
+  }, [leave, onScroll]);
 
   /** Goes to the newest turn's start, in a glide you can stop by scrolling, or at once where nothing may move. */
   const jump = useCallback(() => {
@@ -140,8 +176,8 @@ export function useLogPlace({ follows, inView, holds, messages, cards, working, 
     // A short turn stops lower, at the log's end, with those rows or more over it already.
     const over = newest.current.getBoundingClientRect().top - log.current.getBoundingClientRect().top;
     log.current.scrollTop -= Math.max(0, rowsOver(newest.current, log.current) - over);
-    onScroll();
-  }, [onScroll, toEnd]);
+    look();
+  }, [look, toEnd]);
 
   /**
    * Goes to what `find` finds, then calls `then`. A turn that was opened for it isn't drawn yet, and the log goes to its
@@ -155,18 +191,18 @@ export function useLogPlace({ follows, inView, holds, messages, cards, working, 
           settled();
           find()?.scrollIntoView({ block: "center" });
           // The browser tells of it a frame later, and until then the log follows its end when anything is drawn again.
-          onScroll();
+          look();
           then();
         });
       });
       return () => cancelAnimationFrame(frame);
     },
-    [onScroll, settled],
+    [look, settled],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: new output or cards move the bottom.
   useEffect(() => {
-    if (follows && !holds && pinned.current) toEnd();
+    if (follows && !holds && pinned.current) follow();
   }, [messages, cards, working, holds]);
 
   // What stands under the log (a queued message, a growing message box) takes its height from the log's bottom. A
@@ -193,7 +229,7 @@ export function useLogPlace({ follows, inView, holds, messages, cards, working, 
       toEnd();
       settle();
     };
-    const follow = () => {
+    const stay = () => {
       if (pinned.current && !now.current.holds) toEnd();
       else goOn();
     };
@@ -202,10 +238,11 @@ export function useLogPlace({ follows, inView, holds, messages, cards, working, 
         left ??= now.current.messages;
         return;
       }
+      if (log.current) measureAnew(log.current);
       // Scrolled up behind one of the session's own tabs, or a maximized stage, you go on where you were, unless
       // something has happened since.
       if (left && (pinned.current || left !== now.current.messages)) land();
-      else follow();
+      else stay();
       left = null;
     });
     if (log.current) resized.observe(log.current);
@@ -223,8 +260,10 @@ export function useLogPlace({ follows, inView, holds, messages, cards, working, 
   useLayoutEffect(() => {
     if (was.current === news) return;
     was.current = news;
-    setMissed(news !== null && isBelow(newest.current, log.current));
+    // One that came in the frame the log is about to follow isn't missed.
+    const follows = following.current?.more === true && !now.current.holds;
+    setMissed(news !== null && !follows && isBelow(newest.current, log.current));
   }, [news]);
 
-  return { log, end, newest, pinned: pinned as RefObject<boolean>, missed, onScroll, jump, goTo };
+  return { log, end, newest, pinned: pinned as RefObject<boolean>, missed, onScroll, look, jump, goTo };
 }

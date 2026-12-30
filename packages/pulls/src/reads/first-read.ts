@@ -3,9 +3,11 @@
 
 import type { FileDiff } from "@moonvane/core/diff";
 import type { OpenedFile, ReadOnlyRequest } from "@moonvane/core/read-only";
+import type { RuleFile } from "@moonvane/core/rules";
 import { type Numbered, numberOf } from "../number.js";
 import type { Pull } from "../protocol.js";
 import { changesOf, type Seen, seenOf, wasRead } from "./changes.js";
+import { rulesSay } from "./rules.js";
 
 /** What Claude is told about the pull request; it opens the files in the worktree it runs in. */
 export type FirstReadAsk = {
@@ -18,6 +20,8 @@ export type FirstReadAsk = {
   files: { path: string; status: string; added: number; removed: number }[];
   /** The same files with their changed lines, which the worktree can't show. */
   diffs: FileDiff[];
+  /** The repository's own rules for those files, as the target branch has them. */
+  rules: RuleFile[];
 };
 
 /** A comment Claude suggests on a line of a changed file as the pull request has it (the new side). */
@@ -218,6 +222,7 @@ function promptFor(ask: FirstReadAsk): string {
     HOW_TO_WALK,
     "Changed files:",
     fileList(ask.files),
+    ...rulesSay(ask.rules, ask.target),
     "",
     CHANGES_SAY,
     changesOf(ask.diffs).text,

@@ -334,13 +334,13 @@ export function ChatLog(props: ChatLogProps) {
   const must = turns.filter((t) => [newest, live, reads].includes(t) || asksOn(t)).map(keyOf);
   const replied = Boolean(newest?.user && surfaceReplyOf(newest.user));
   const folding = useFolding({ log: place.log, must, sent: props.sent, replied, pinned: place.pinned });
-  const { onScroll, missed } = place;
+  const { look: lookAgain, missed } = place;
   const { onMissed } = props;
   useEffect(() => onMissed(missed), [missed, onMissed]);
   // Opening an older turn puts more under you, or less, without a scroll.
   useLayoutEffect(() => {
-    if (folding.opened > 0) onScroll();
-  }, [folding.opened, onScroll]);
+    if (folding.opened > 0) lookAgain();
+  }, [folding.opened, lookAgain]);
   const today = new Date().toDateString();
   const { about, ask, putBack, rewind } = useTurnQuestion(props, turns);
 

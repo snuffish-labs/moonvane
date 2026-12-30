@@ -96,7 +96,8 @@
 .kd-steps-title > p > * {
   flex: none;
 }
-.kd-steps-title > p > * + *:not(.kd-sr-only)::before {
+/* Not `* + *`: with that, the browser styles all of a long chat again for each element that comes into it. */
+.kd-steps-title > p > :where(:not(:first-child)):not(.kd-sr-only)::before {
   color: var(--fg-2);
   content: "·";
   margin-right: var(--space-2);

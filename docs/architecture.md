@@ -1149,7 +1149,7 @@ loads with the first App tab, not with the window.
 ([decision 2405](decisions/2405-you-allow-each-app-claude-uses.md)). `AppGuard` knows which apps each session may use and which
 none may. It holds the stop key (`stop-key.ts`), from a turn's first use of an app until the session's
 host says `idle`; between turns no app can be used. Electron's `globalShortcut` holds the key on a Mac and on X11; on Wayland `portalKey` asks the desktop's portal for it over D-Bus, and Claude waits for the answer ([decision 2559](decisions/2559-linux-stop-key-through-the-portal.md)). The key, and Stop beside the app (`other-app:stop`), ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
-passes each call through the guard and keeps what shows of it: the app, its window as a picture, what Claude does and where.
+passes each call through the guard and keeps what shows of it: the app, its window as a picture or in words, what Claude does and where.
 The window hears of that on `other-app:changed`; `OtherAppPane` draws it, and `useOtherAppTab`
 (`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. On the Mac, MoonVane
 App Control (`native/app-control`, in Swift) sees and uses the app: a small app of its own in `Contents/Helpers`, since the
@@ -1157,9 +1157,9 @@ two permissions this takes should be its alone ([decision 2451](decisions/2451-a
 `AppControl` (`app-control.ts`) copies it to the profile's `app-control`, starts it there when first asked and speaks lines of JSON with it over a socket in a private
 folder. On Linux, `LinuxApps` (`linux-apps.ts`) does the same in main itself, over the desktop's accessibility service:
 `dbus.ts` is a small D-Bus client of our own, and `InstalledApps` (`linux-installed.ts`) says which apps there are and which
-running program is which ([decision 2539](decisions/2539-linux-apps-through-the-accessibility-service.md)). Claude isn't offered it yet: the window has nothing to show in place of a picture.
+running program is which ([decision 2539](decisions/2539-linux-apps-through-the-accessibility-service.md)). Linux gives no picture of a window, so there `OtherAppPane` shows what it holds in words (`AppWords`), as Claude read it.
 Claude has four tools for it ([decision 2485](decisions/2485-claude-uses-an-app-you-allowed.md)), which the session
-host offers when main starts it with `--other-apps`, so only where App Control is. They ask main with the same `app`
+host offers when main starts it with `--other-apps`, so on Linux, and on a Mac where App Control is. They ask main with the same `app`
 message as the running app's, and `ClaudesOtherApps` answers: it checks that an app is what its card said, lets the guard
 allow it, and does each step through `OtherApps`. A hook of the session host's asks before an app is opened
 (`askBeforeOpening` in `packages/core/src/cards/sends.ts`), and in a scheduled run also for one you always allow
@@ -2038,7 +2038,8 @@ first reads when they change. An answer about a worktree that moved to another c
   sentences about at most 20 lines of a changed file, with notes on lines and a likely bug or a question. Claude names
   the lines and never quotes them, so the window can show the real code. The prompt holds the changed lines (`changes.ts`),
   since Claude's tools can't show what was removed: up to 60,000 characters, the smallest files first, without
-  generated files. When the diff is of a newer push than the worktree is at, the read waits for the next sync. The read also keeps what Claude saw of each file, from its Read calls and not from what it says, and how many of its changed lines the prompt left out. A
+  generated files. It also holds the repository's own rules for those files (`.claude/rules`), as the target branch has
+  them (`rules.ts` in core and in `reads/`, [decision 2561](decisions/2561-the-first-read-goes-by-the-target-branchs-rules.md)). When the diff is of a newer push than the worktree is at, the read waits for the next sync. The read also keeps what Claude saw of each file, from its Read calls and not from what it says, and how many of its changed lines the prompt left out. A
   big pull request, with more than 20 files to read or too many changes for one prompt, is read in parts (`big-read.ts`,
   [decision 2284](decisions/2284-big-pull-requests-are-read-in-chapters.md)): one ask splits it into chapters, each
   chapter gets an ask of its own, three at a time, and a last one looks across them. A chapter that fails
