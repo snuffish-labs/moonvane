@@ -266,6 +266,10 @@
   --plan-pane: 640px; /* the Plan pane beside a session's chat */
   --item-panel: 400px; /* the picked item beside its list */
   --item-panel-wide: 480px; /* from 2200px in DevOps, 1800px in Pull requests */
+  --needs-list: 376px; /* what needs you, beside the open one */
+  --needs-list-wide: 520px; /* from 2000px */
+  --needs-entry: 920px; /* the open one, at its widest */
+  --needs-entry-wide: 1040px;
   --item-text: 720px; /* a work item's text, at its widest */
   --empty-picture: 144px; /* a view's empty picture, 3:2 */
   --empty-picture-sm: 96px; /* the sidebar's */

@@ -4,6 +4,7 @@ import axe from "axe-core";
 import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { UNREAD_MS } from "../../src/renderer/answer-key.js";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import { failedBuild } from "../../src/renderer/example/devops-data.js";
 import { discussions, THREADS, work } from "../../src/renderer/example/thread-data.js";
@@ -68,7 +69,7 @@ it.each([
     await window.goto(url);
     await windowReady(window);
     await window.keyboard.press("Meta+0");
-    await window.getByRole("heading", { name: /^Should the email/ }).waitFor();
+    await window.getByRole("heading", { name: /^Retry declined card payments/ }).waitFor();
     await window.addScriptTag({ content: axe.source });
     for (const width of [1440, 900]) {
       await window.setViewportSize({ width, height: 900 });
@@ -89,10 +90,10 @@ it.each([
     await clean();
     // Skip wraps to the first.
     await window.keyboard.press("s");
-    await window.getByRole("heading", { name: /^Should the email/ }).waitFor();
+    await window.getByRole("heading", { name: /^Retry declined card payments/ }).waitFor();
     // ⌘J walks the mentions too, and ↵ opens the item with Threads behind it.
     await window.keyboard.press("Meta+j");
-    await window.getByRole("heading", { name: /^Can I clean the logs/ }).waitFor();
+    await window.getByRole("heading", { name: /^Refund webhook writes/ }).waitFor();
     await window.keyboard.press("Enter");
     await window.getByRole("region", { name: /#9052$/ }).waitFor();
     await window.keyboard.press("Escape");
@@ -129,6 +130,8 @@ describe("Fix in a session", () => {
     await windowReady(window);
     await window.evaluate(before);
     await window.keyboard.press("Control+0");
+    // A card this new takes no click yet.
+    await window.waitForTimeout(UNREAD_MS);
     await window.getByRole("button", { name: /^Fix in a session/ }).click();
     return window;
   };

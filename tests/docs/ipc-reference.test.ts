@@ -36,11 +36,14 @@ it("lists every channel main answers, and main answers every channel the page ha
   const main = `${read("src/main/main.ts")}\n${read("src/main/sessions/main-sessions.ts")}\n${read("src/main/pulls/main-pulls.ts")}\n${read("src/main/phone/serve-phone.ts")}\n${read("src/main/github/serve-github.ts")}\n${read("src/main/app-pane/serve-app.ts")}\n${read("src/main/terminal/serve-terminal.ts")}\n${read("src/main/settings/serve-servers.ts")}\n${read("src/main/performance/serve-performance.ts")}`;
   const named = new Map([...main.matchAll(/const ([A-Z_]+)\s*=\s*"([a-z-]+:[a-z-]+)"/g)].map(([, n, c]) => [n, c]));
   const answered = [
-    ...main.matchAll(/(?:ipcMain\.(?:handle|on|once)|(?<![.\w])handle)\(\s*(?:"([a-z-]+:[a-z-]+)"|([A-Z_]+))/g),
+    ...`${main}\n${read("src/main/pulls/pipelines.ts")}`.matchAll(
+      /(?:ipcMain\.(?:handle|on|once)|(?<![.\w])handle)\(\s*(?:"([a-z-]+:[a-z-]+)"|([A-Z_]+))/g,
+    ),
   ].map(([, literal, name = ""]) => literal ?? named.get(name) ?? `${name} (no channel name found)`);
   const asked = new Set([
     ...channels(preload, /\.(?:invoke|send)\(\s*"([a-z-]+:[a-z-]+)"/g),
     ...subscribed.map(({ get }) => get),
   ]);
-  expect([...new Set(answered)].sort()).toEqual([...page].filter((c) => asked.has(c)).sort());
+  const schedules = channels(read("src/main/schedule/serve-schedules.ts"), /(?<!\w)handle\(\s*"([a-z-]+:[a-z-]+)"/g);
+  expect([...new Set([...answered, ...schedules])].sort()).toEqual([...page].filter((c) => asked.has(c)).sort());
 });

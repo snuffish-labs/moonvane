@@ -93,7 +93,10 @@ const row = (name: string) => {
 /** The box with a shortcut's key. */
 const box = (name: string) => within(row(name)).getByRole("button", { name: new RegExp(`^${name}: `) });
 const tab = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
-const shownTab = () => screen.getAllByRole("radio").find((r) => r.getAttribute("aria-checked") === "true");
+const shownTab = () =>
+  within(screen.getByRole("radiogroup", { name: "Where the keys work" }))
+    .getAllByRole("radio")
+    .find((r) => r.getAttribute("aria-checked") === "true");
 const labelOf = (radio: Element | undefined) => radio?.closest("label")?.textContent;
 
 describe("Settings › Keyboard", () => {
@@ -335,7 +338,7 @@ describe("Settings › Keyboard", () => {
     fireEvent.click(screen.getByRole("switch", { name: "Next waiting card from any app" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("systemJump", "off"));
     tab("Session");
-    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Next waiting card from any app" })).toBeNull();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "keys.json" } });
     fireEvent.click(screen.getByRole("button", { name: "Open keys.json" }));
     expect(screen.getByRole("button", { name: "Reset all" })).toBeTruthy();
@@ -363,8 +366,8 @@ describe("Settings › Vim", () => {
     pressKey(",", key("Hint key"));
     await waitFor(() => expect(key("Hint key").textContent).toBe(","));
     expect(bindKey.mock.calls).toEqual([["hints", ","]]);
-    expect(screen.getByText("was F")).toBeTruthy();
-    expect(screen.queryByText("Your key map")).toBeNull();
+    // Keyboard, on the same page, says it too.
+    expect(within(screen.getByRole("region", { name: "Vim" })).getByText("was F")).toBeTruthy();
   });
 
   it("goes to Keyboard for what has the key", () => {
@@ -372,7 +375,7 @@ describe("Settings › Vim", () => {
     fireEvent.click(key("Leader key"));
     pressKey("Mod+D", key("Leader key"));
     fireEvent.click(screen.getByRole("button", { name: DONE }));
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Keyboard");
+    expect(screen.getByRole("button", { name: "Keyboard" }).getAttribute("aria-current")).toBe("page");
     expect(labelOf(shownTab())).toBe("Session");
     expect(document.activeElement).toBe(box(DONE));
   });

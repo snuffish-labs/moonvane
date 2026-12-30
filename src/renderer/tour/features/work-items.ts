@@ -41,7 +41,7 @@ export const WORK_ITEMS: FeatureGroup = {
           {
             says: "Follow your team, and Work shows its sprint.",
             does: [{ click: "Follow shop / Payments" }],
-            shows: "Change",
+            shows: { gone: "Pick the team whose sprint you follow." },
           },
         ],
       },
@@ -783,6 +783,69 @@ export const WORK_ITEMS: FeatureGroup = {
       },
     },
     {
+      id: "pipelines",
+      name: "Pipelines",
+      does: "What runs on GitHub and in Azure DevOps, whoever started it: the jobs, the log of each step, and why it failed.",
+      wayIn: "The Pipelines tab in Work.",
+      keys: "↵ · {devops.why} · {devops.start} fixes · {devops.log} opens it there",
+      needs: EITHER,
+      shortcuts: ["Work: Open the run, in Pipelines", "Work: Have Claude say why the picked run failed, in Pipelines"],
+      place: "devops:pipelines",
+      demonstration: {
+        from: "a pipeline that failed",
+        steps: [
+          {
+            says: "Pipelines has what runs now, what failed last and what passed last, in both places.",
+            does: [{ press: "{window.devops}" }, { click: "Pipelines", in: "Work" }],
+            shows: "main is failing in shop-web.",
+          },
+          {
+            says: "Open a run that failed. The step it failed in is open, with its log.",
+            does: [{ click: "Show VAT on every line", twice: true }],
+            shows: "1 of 212 tests failed",
+          },
+          {
+            says: "{devops.why} has Claude say why, from the log.",
+            does: [{ press: "{devops.why}" }],
+            shows: "The price formatter now writes a point",
+          },
+          {
+            says: "Esc goes back to the list. MoonVane only reads: it never starts or stops a pipeline.",
+            does: [{ press: "Esc" }],
+            shows: "2 runs go on now and 1 waits to start.",
+          },
+        ],
+      },
+    },
+    {
+      id: "pipelines-in-the-title-bar",
+      name: "Pipelines in the title bar",
+      does: "Says from every view how many pipelines failed last and how many run, with a short list that leads to them.",
+      wayIn: "The button at the title bar's end, once a pipeline has run.",
+      keys: "{window.pipelines} · ↵ opens a run · {pipelines.all} shows all",
+      needs: EITHER,
+      shortcuts: [
+        "Everywhere: Show how the pipelines do, under the title bar",
+        "Work: Show all of them in Work, from the pipelines under the title bar",
+      ],
+      place: "devops:pipelines",
+      demonstration: {
+        from: "a pipeline that failed",
+        steps: [
+          {
+            says: "The title bar says how the pipelines do in every view. {window.pipelines} lists what runs and what failed last.",
+            does: [{ press: "{window.pipelines}" }],
+            shows: "5 more passed last",
+          },
+          {
+            says: "A press on a run, or ↵, opens it in Work with its jobs and its log.",
+            does: [{ click: "Show VAT on every line" }],
+            shows: "1 of 212 tests failed",
+          },
+        ],
+      },
+    },
+    {
       id: "one-place",
       name: "One repository or project",
       does: "Shows one repository or project in every list, until you pick everywhere again.",
@@ -864,7 +927,7 @@ export const WORK_ITEMS: FeatureGroup = {
       keys: "L opens it · {devops.log} the log · {devops.start} fixes it",
       needs: EITHER,
       shortcuts: [
-        "Work: Open the log of the failed build, in My work and on a work item's page",
+        "Work: Open the log of the failed build, in My work and on a work item's page, or the run where it ran, in Pipelines",
         "Work: Open a row in place, or close it, in My work",
       ],
       place: "devops",
@@ -1010,7 +1073,7 @@ export const WORK_ITEMS: FeatureGroup = {
       keys: "{devops.refresh}",
       needs: DEVOPS,
       shortcuts: [
-        "Work: Read your work, the sprint, your discussions, all items or the open work item from Azure DevOps again",
+        "Work: Read your work, the sprint, your discussions, all items, the pipelines or the open work item again",
       ],
       place: "devops",
       demonstration: {

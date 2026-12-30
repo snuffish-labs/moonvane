@@ -1,0 +1,7 @@
+/* The ring that fills as a run's jobs end, also in the title bar, so apart from Work's own styles. */
+.kd-run-ring > circle {
+  stroke: var(--line-control);
+}
+.kd-run-ring > circle + circle {
+  stroke: var(--accent);
+}

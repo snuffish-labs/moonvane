@@ -63,7 +63,13 @@ function sidebarData(): BridgeData {
     ...{ ...about, id: `m${i}`, title, startedBy: "co", branch: { name: `lanes/${branch}`, pushed: false } },
     ...(done ? { done: true as const } : {}),
   }));
-  const co = { ...about, id: "co", title: "Coordinator · shop-web", coordinator: { mode: null, model: null } };
+  const co = {
+    ...about,
+    id: "co",
+    title: "Coordinator · shop-web",
+    link: "a7d20c4e",
+    coordinator: { mode: null, model: null },
+  };
   const sessions = [co, ...led, ...plain.sessions];
   const working = ["m3", "m4", "m5", "2"];
   const hello = (id: string) => ({
@@ -121,6 +127,40 @@ describe.each(["mocha", "latte"] as const)("the sidebar beside its boards, in %s
     const build = await page.screenshot({ path: resolve(out, "build", `${name}.png`), clip });
     const list = await page.locator(".kd-sidebar-list").evaluate((el) => el.clientHeight);
     expect(list).toBeGreaterThanOrEqual(board === "SM-rail" ? 510 : 545);
+    await page.addScriptTag({ content: axe.source });
+    const results = (await page.evaluate("axe.run('.kd-sidebar')")) as axe.AxeResults;
+    const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    const drawn = readFileSync(resolve(boards, `${name}.png`));
+    await sideBySide(page, name, drawn, build, resolve(out, `${name}.png`), 400, 800);
+    await page.close();
+  });
+});
+
+describe.each(["mocha", "latte"] as const)("a coordinator's fold beside its boards, in %s", (mode) => {
+  it.each(["CO-folded", "CO-unfolded"] as const)("looks as %s", async (board) => {
+    const page = await open(mode);
+    const fold = page.getByRole("button", { name: "Fold its sessions" });
+    const show = page.getByRole("button", { name: "Show its sessions" });
+    const first = page.locator(".kd-sidebar").getByRole("button", { name: /^Money two decimals/ });
+    await fold.click();
+    await first.waitFor({ state: "hidden" });
+    // It is kept: another start of the window has it folded still.
+    await page.reload();
+    await windowReady(page);
+    await page.keyboard.press("Meta+1");
+    await show.waitFor();
+    expect(await first.count()).toBe(0);
+    if (board === "CO-unfolded") {
+      await show.click();
+      await first.waitFor();
+    }
+    await page.locator('.kd-session[aria-current="true"]').waitFor();
+    // Off the arrow, which is brighter under the pointer.
+    await page.mouse.move(900, 400);
+    const name = `${board}-${mode}`;
+    const clip = { x: 0, y: 0, width: 400, height: 800 };
+    const build = await page.screenshot({ path: resolve(out, "build", `${name}.png`), clip });
     await page.addScriptTag({ content: axe.source });
     const results = (await page.evaluate("axe.run('.kd-sidebar')")) as axe.AxeResults;
     const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");

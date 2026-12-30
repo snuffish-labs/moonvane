@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BuildCauses, causeOf, causeRequest, MentionNotes } from "@moonvane/pulls";
 import type { CodeReads } from "@moonvane/pulls/code-reads";
-import type { Discussion, ExplainedBuild, FailedBuild, SetAside } from "@moonvane/pulls/protocol";
+import type { BuildCause, Discussion, ExplainedBuild, FailedBuild, SetAside } from "@moonvane/pulls/protocol";
 import type { BuildsRead } from "./builds.js";
 import type { DiscussionsRead } from "./discussions.js";
 
@@ -39,7 +39,7 @@ export class Waits {
   ) {
     this.mentions = new MentionNotes(deps.file);
     this.causes = new BuildCauses(
-      (build) =>
+      async (build) =>
         this.causeOf(build).catch((err: unknown) => {
           deps.log.error("Claude's read of a failed run on GitHub", err);
           throw err;
@@ -103,8 +103,13 @@ export class Waits {
     this.causes.want(this.builds.filter(this.deps.mayRead));
   }
 
-  private async causeOf({ step }: FailedBuild) {
+  private causeOf({ step }: FailedBuild) {
     if (!step || "error" in step) throw new Error("A run without a log has nothing to read");
+    return this.explain(step);
+  }
+
+  /** Why a step failed, from its log alone. */
+  async explain(step: Parameters<typeof causeRequest>[1]): Promise<BuildCause> {
     const cwd = await mkdtemp(join(tmpdir(), "moonvane-run-"));
     try {
       return await this.deps.reads.ask(causeRequest(cwd, step), causeOf);

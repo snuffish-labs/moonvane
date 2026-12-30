@@ -13,6 +13,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { approvalAsks, denyAsks, type Sending } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
+import { CardActions } from "../../ui/components/CardActions.js";
 import { Change, isLong } from "../../ui/components/Change.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { QuestionCard as QuestionView } from "../../ui/components/QuestionCard.js";
@@ -28,15 +29,12 @@ export function Question(props: {
   onAnswer: (answer: QuestionAnswer) => void;
   /** Needs you's keys, from anywhere in the window: 1–9, the recommended option's and ⌘↵. */
   keys?: boolean;
-  /** Needs you's Skip and Open, in the answer row. */
-  onSkip?: (() => void) | undefined;
-  onOpen?: (() => void) | undefined;
   band?: Band | undefined;
   /** The chat's: what you write in the message box closes it unanswered. */
   closes?: boolean | undefined;
   mac?: boolean;
 }) {
-  const { card, onAnswer, keys = false, onSkip, onOpen, band, closes = false, mac } = props;
+  const { card, onAnswer, keys = false, band, closes = false, mac } = props;
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [step, setStep] = useState(0);
   const q = card.questions[step];
@@ -62,8 +60,6 @@ export function Question(props: {
       band={band && card.coordinator ? { ...band, who: "The coordinator" } : band}
       closes={closes ? count : undefined}
       onAnswer={answer}
-      {...(onSkip ? { onSkip } : {})}
-      {...(onOpen ? { onOpen } : {})}
       {...(mac !== undefined ? { mac } : {})}
     />
   );
@@ -147,7 +143,7 @@ export function Approval(props: {
           onKeyDown={(e) => e.key === "Enter" && deny()}
         />
       )}
-      <footer className="kd-card-actions">
+      <CardActions className="kd-card-actions">
         {denying ? (
           <>
             <Button variant="secondary" onClick={() => setDenying(false)}>
@@ -177,7 +173,7 @@ export function Approval(props: {
             </Button>
           </>
         )}
-      </footer>
+      </CardActions>
     </Card>
   );
 }
@@ -270,7 +266,7 @@ export function FolderTrust({
           Your user settings load either way.
         </p>
         {!band && remembers}
-        <footer className="kd-card-actions">
+        <CardActions className="kd-card-actions">
           {band && remembers}
           <Button variant="secondary" onClick={() => onAnswer({ trusted: false })}>
             User settings only
@@ -278,7 +274,7 @@ export function FolderTrust({
           <Button variant="primary" kbd={modKey(mac, "↵")} onClick={trust}>
             Trust and load
           </Button>
-        </footer>
+        </CardActions>
       </Card>
     </div>
   );
@@ -310,14 +306,14 @@ export function CompactHold({
         Claude is paused before compacting this session. Hand off to a fresh session with a written brief, or let Claude
         compact and continue here.
       </p>
-      <footer className="kd-card-actions">
+      <CardActions className="kd-card-actions">
         <Button variant="secondary" onClick={() => onAnswer({ compact: true })}>
           Compact &amp; continue
         </Button>
         <Button variant="primary" {...(keys ? { kbd: modKey(mac, "↵") } : {})} onClick={onHandOff}>
           Write handoff
         </Button>
-      </footer>
+      </CardActions>
     </Card>
   );
 }
@@ -357,9 +353,6 @@ type CardViewProps = {
   held?: Sending | null | undefined;
   /** The chat's: what you write in the message box closes it unanswered. */
   closes?: boolean;
-  /** Needs you's: the answers' row of a question or a proposal also holds Skip and Open. */
-  onSkip?: (() => void) | undefined;
-  onOpen?: (() => void) | undefined;
   /** A held compact's Hand off: in the window, the answer and the handoff sheet for the card's session. */
   onHandOff: () => void;
   /** The chat's: the card stands in the band over the message box. */
@@ -411,8 +404,6 @@ function OpenCard(props: CardViewProps) {
         keys={props.keys ?? false}
         held={Boolean(props.held)}
         onStart={(a) => answer(card.id, a)}
-        onSkip={props.onSkip}
-        onOpen={props.onOpen}
         band={band}
         mac={mac}
       />
@@ -421,8 +412,6 @@ function OpenCard(props: CardViewProps) {
     <Question
       card={card}
       keys={props.keys ?? false}
-      onSkip={props.onSkip}
-      onOpen={props.onOpen}
       band={band}
       closes={props.closes}
       onAnswer={(a) => answer(card.id, a)}

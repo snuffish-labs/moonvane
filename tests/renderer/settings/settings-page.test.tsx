@@ -32,6 +32,14 @@ it("reads the settings again when the window gets the focus, since the CLI may h
     return () => void listening--;
   };
   vi.stubGlobal("moonvane", { settings: { onChange, projects: async () => [], effort: async () => none } });
+  // Nothing comes near: what asks outside the window as it is drawn would need a bridge this one doesn't have.
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe = () => undefined;
+      disconnect = () => undefined;
+    },
+  );
   const at = { ...SETTINGS_START, section: "sessions" };
   const page = render(<SettingsPage at={at} onAt={vi.fn()} onBack={vi.fn()} mac />);
   const picked = (name: string) =>

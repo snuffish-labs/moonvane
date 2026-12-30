@@ -10,6 +10,7 @@ export const UNCLAIMED: readonly (Claims & { why: string })[] = [
     shortcuts: [
       "Surface: Leave comment or edit mode",
       "Work: Leave the work item for what it was opened from",
+      "Work: Leave the run for the list, in Pipelines",
       "Review: Back to the pull requests; in zen mode, out of it first",
     ],
     why: "The way back out of a feature. The feature itself is listed.",
@@ -17,7 +18,7 @@ export const UNCLAIMED: readonly (Claims & { why: string })[] = [
   {
     shortcuts: [
       "Everywhere: Step through the tabs or filters: the palette, the shortcuts sheet, History, Performance, Work, the pull requests and a pull request's review",
-      "Work: Step between My work, Sprint, Threads and All items",
+      "Work: Step between My work, Sprint, Threads, All items and Pipelines",
     ],
     why: "How tabs work everywhere. What each tab shows is listed.",
   },

@@ -23,7 +23,7 @@ import { linksOf } from "../../src/renderer/window/came-from.js";
 import { useViewFocus } from "../../src/renderer/window/focus.js";
 import { type Route, type To, useRoute } from "../../src/renderer/window/route.js";
 import { windowAt } from "../helpers/setup-ui-sdk.js";
-import { NOTHING_WAITS } from "./devops/no-outbox.js";
+import { NOTHING_RAN, NOTHING_WAITS } from "./devops/no-outbox.js";
 import { details } from "./devops/work-item-details.js";
 
 const NOW = Date.parse("2026-12-26T12:00:00Z");
@@ -108,11 +108,19 @@ function Views() {
   const main = useRef<HTMLElement>(null);
   useViewFocus(main, view);
   return (
-    <Linked value={linksOf(route, move, inbox, (id) => `Session ${id}`)}>
+    <Linked value={linksOf(route, move, inbox, work, (id) => `Session ${id}`)}>
       <main ref={main} tabIndex={-1}>
         {view === "pulls" && <PullsView {...calls} inbox={inbox} now={NOW} at={at} onAt={change.pulls} />}
         {view === "devops" && (
-          <DevOpsView {...devOps} outbox={outbox} work={work} now={NOW} at={devops} onAt={change.devops} />
+          <DevOpsView
+            {...devOps}
+            outbox={outbox}
+            pipelines={NOTHING_RAN}
+            work={work}
+            now={NOW}
+            at={devops}
+            onAt={change.devops}
+          />
         )}
         {view === "session" && (
           <section aria-label={`Session ${route.session.id}, ${route.session.over ?? "chat"}`}>
@@ -187,7 +195,7 @@ describe("a link to a pull request", () => {
     const links = (pull: InboxPull, to: Partial<To> = {}) => {
       const both = { ...inbox, pulls: [pull] } as Inbox;
       const at = { view: "session", session: { id: "7", over: null } } as unknown as Route;
-      return linksOf(at, vi.fn(), both, () => "").toPull({ organization, id: 1482, ...to });
+      return linksOf(at, vi.fn(), both, work, () => "").toPull({ organization, id: 1482, ...to });
     };
     expect(links(pull1482)).not.toBeNull();
     expect(links(hub)).toBeNull();
@@ -198,6 +206,27 @@ describe("a link to a pull request", () => {
     expect(links(hub, { repositoryId: "501" })).not.toBeNull();
     expect(links(hub, { repositoryId: "502" })).toBeNull();
   });
+});
+
+describe("a bare number", () => {
+  const hub = { ...pull1482, host: "github" as const, organization: "harbor", repository: "web", repositoryId: "501" };
+  const { addressOf } = linksOf({} as Route, vi.fn(), { ...inbox, pulls: [pull1482, hub] } as Inbox, work, String);
+  const { repositoryId } = pull1482;
+
+  it.each([
+    ["#", 7, { organization }, `https://dev.azure.com/${organization}/_workitems/edit/7`],
+    ["#", 7, { organization, repositoryId, id: 1 }, `https://dev.azure.com/${organization}/_workitems/edit/7`],
+    ["!", 1482, { organization }, pull1482.url],
+    // Only a pull request in the inbox says its repository.
+    ["!", 7, { organization }, null],
+    ["!", 1482, { organization: "fabrikam" }, null],
+    ["#", 7, { organization: "harbor/web" }, "https://github.com/harbor/web/issues/7"],
+    ["#", 7, { organization: "harbor", repositoryId: "501", id: 1482 }, "https://github.com/harbor/web/issues/7"],
+    ["#", 7, { organization: "harbor", repositoryId: "501", id: 9 }, null],
+    ["!", 1482, { organization: "harbor/web" }, null],
+  ] as const)("%s%i within %j is %j", (sign, id, within, address) =>
+    expect(addressOf({ sign, id }, within)).toBe(address),
+  );
 });
 
 describe("a work item's pull request", () => {

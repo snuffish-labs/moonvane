@@ -56,6 +56,15 @@ it("says when a phone was really seen, also with Settings left open", () => {
   expect(screen.queryByText(/seen just now/)).toBeNull();
 });
 
+it("says itself why it couldn't look for Tailscale, and stops saying it once a look works", async () => {
+  const { bridge } = view({ tailscale: "looking", address: { state: "waiting" }, code: null, phones: [] });
+  bridge.look.mockRejectedValueOnce(new Error("tailscale: permission denied"));
+  fireEvent.focus(window);
+  expect((await screen.findByRole("alert")).textContent).toBe("tailscale: permission denied");
+  await act(async () => void fireEvent.focus(window));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 it("goes through the steps, each with what it needs from you", () => {
   const base = { code: null, phones: [] };
   const { bridge, show } = view({ ...base, tailscale: "missing", address: { state: "waiting" } });

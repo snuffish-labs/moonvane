@@ -172,7 +172,7 @@ it("leaves to the computer what isn't one answer, opens another app, or comes fr
     {
       card: { id: "m", kind: "mention" },
       since: 1,
-      mention: { id: 7, comment: { author: { name: "Kim" }, text: "Hi" } },
+      mention: { id: 7, comments: [], comment: { author: { name: "Kim" }, text: "Hi" } },
     },
     {
       card: { id: "plan:1", kind: "plan" },

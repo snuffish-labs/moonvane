@@ -5,6 +5,7 @@
 export { signInFile, signInOf } from "./account/account.js";
 export { inboxRepos, neverReadChange } from "./account/never-read.js";
 export { avatarRefOf } from "./api/avatar.js";
+export { SignInRefused, Unreachable } from "./api/get.js";
 export { AzureDevOps } from "./azure-devops.js";
 export { mergeOf } from "./pulls/merge.js";
 export type { DraftPull } from "./pulls/open-pull.js";

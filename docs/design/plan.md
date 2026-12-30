@@ -2539,17 +2539,33 @@ title bar. It covers GitHub Actions and Azure Pipelines, and only reads. The tra
 
 - ✓ **PI1.** Read the runs, jobs and logs on both hosts ([#2413](https://github.com/snuffish-labs/moonvane/issues/2413)).
 
-- **PI2.** The Pipelines tab in Work lists the runs ([#2414](https://github.com/snuffish-labs/moonvane/issues/2414)).
+- ✓ **PI2.** The Pipelines tab in Work lists the runs ([#2414](https://github.com/snuffish-labs/moonvane/issues/2414)).
 
-- **PI3.** A run opens to its jobs, steps and log ([#2415](https://github.com/snuffish-labs/moonvane/issues/2415)).
+- ✓ **PI3.** A run opens to its jobs, steps and log ([#2415](https://github.com/snuffish-labs/moonvane/issues/2415)).
 
-- **PI4.** The panel in the title bar; its look waits for a pick from three directions ([#2416](https://github.com/snuffish-labs/moonvane/issues/2416)).
+- ✓ **PI4.** The panel in the title bar, a short list that leads to the tab ([#2416](https://github.com/snuffish-labs/moonvane/issues/2416)).
 
 - **PI5.** The guide, its pictures and the Tour ([#2417](https://github.com/snuffish-labs/moonvane/issues/2417)).
 
 ## MB · The menu bar icon
 
 - ✓ **MB1.** The menu bar icon turns into an orange tile while something waits, on the Mac and on Linux ([#2406](https://github.com/snuffish-labs/moonvane/issues/2406)).
+
+## NY · Needs you with room
+
+Needs you is a narrow column in a wide window, showed comments as raw text, and a number such as `#123` in one led nowhere.
+Snuffish asked for a new look on 2026-12-29. The tracking issue is
+[#2437](https://github.com/snuffish-labs/moonvane/issues/2437).
+
+- ✓ **NY1.** Mentions and comments show as they were written, and their links open in MoonVane ([#2438](https://github.com/snuffish-labs/moonvane/issues/2438)).
+
+- ✓ **NY2.** A bare `#123` or `!123` in what people wrote is a link ([#2439](https://github.com/snuffish-labs/moonvane/issues/2439)).
+
+- **NY3.** The new layout: a list with the open entry beside it, picked by Snuffish on 2026-12-29 ([#2440](https://github.com/snuffish-labs/moonvane/issues/2440)).
+
+- **NY4.** The guide and its pictures ([#2441](https://github.com/snuffish-labs/moonvane/issues/2441)).
+
+- ✓ **NY5.** A comment only a program wrote no longer needs you, picked by Snuffish on 2026-12-29 ([#2449](https://github.com/snuffish-labs/moonvane/issues/2449)).
 
 ## PM · What MoonVane and its sessions use
 
@@ -2569,6 +2585,20 @@ better. It only shows, and nothing leaves the computer. The tracking issue is
 - ✓ **PM5.** Improve MoonVane with Claude: a session in its checkout, with the readings ([#2447](https://github.com/snuffish-labs/moonvane/issues/2447)).
 
 - ✓ **PM6.** The guide, its pictures and the Tour ([#2448](https://github.com/snuffish-labs/moonvane/issues/2448)).
+
+## SF · Settings as one page you scroll
+
+Settings shows one section at a time, and a click in the list swaps the page. Snuffish asked on 2026-12-29 for it to
+flow as the settings of the Antigravity editor do: all on one page, with headings that stay, a list that follows, and a
+search that filters both. The tracking issue is [#2476](https://github.com/snuffish-labs/moonvane/issues/2476).
+
+- ✓ **SF1.** One page, loaded as you come near it ([#2472](https://github.com/snuffish-labs/moonvane/issues/2472)).
+
+- **SF2.** The list unfolds the section you are in, and the headings stay over their rows ([#2473](https://github.com/snuffish-labs/moonvane/issues/2473)).
+
+- **SF3.** The search filters the page and the list in place, with counts ([#2474](https://github.com/snuffish-labs/moonvane/issues/2474)).
+
+- **SF4.** The guide, its pictures and the Tour, and how fast it is now ([#2475](https://github.com/snuffish-labs/moonvane/issues/2475)).
 
 ## Docs
 

@@ -26,7 +26,7 @@ export const THE_APP: FeatureGroup = {
           {
             says: "{window.find} and a word leave the settings it fits, from every section.",
             does: [{ press: "{window.find}" }, { write: "quiet" }],
-            shows: "Badge only: no bounce",
+            shows: { gone: "Open at launch" },
           },
           {
             says: "A change is saved as you make it. This example keeps it to itself: your own settings stay as they are.",
@@ -133,7 +133,7 @@ export const THE_APP: FeatureGroup = {
           {
             says: "On makes the mark stand still and stops other motion, whatever your computer says.",
             does: [{ click: "On", in: "Reduce motion" }],
-            shows: { picked: "On" },
+            shows: { picked: "On", in: "Reduce motion" },
           },
         ],
       },
@@ -260,7 +260,7 @@ export const THE_APP: FeatureGroup = {
             does: [{ click: "Failed builds" }],
             shows: "waiting 1",
           },
-          { says: "Back in Needs you, only the mention is left.", does: [{ press: "Esc" }], shows: "least sure first" },
+          { says: "Back in Needs you, only the mention is left.", does: [{ press: "Esc" }], shows: "Open the item" },
         ],
       },
     },

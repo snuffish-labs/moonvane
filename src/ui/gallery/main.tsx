@@ -902,7 +902,6 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             { label: "Icon assets", description: "The Dock and menu-bar images" },
           ]}
           onAnswer={() => undefined}
-          onSkip={() => undefined}
         />
         <QuestionCard
           session="moonvane"
@@ -910,7 +909,6 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           options={[]}
           answered="Base components (recommended)"
           onAnswer={() => undefined}
-          onSkip={() => undefined}
         />
       </div>
       <h2 className="gallery-caps">WINDOW</h2>
@@ -993,6 +991,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         onNotNow={() => undefined}
         repositoryOf={() => null}
         onOpenMentioned={() => undefined}
+        picture={async () => ""}
         onOpenComment={() => undefined}
         onOpenCloud={() => undefined}
         earlier={[]}

@@ -36,6 +36,8 @@ const COMPOSER = ".kd-composer";
 const STAGE = ".kd-session-stage-pane";
 const CHAT = ".kd-chat";
 const NEEDS = ".kd-needs";
+/** The open entry of a kind, with the bar of its buttons. */
+const needs = (kind: string) => `.kd-needs-read[data-kind="${kind}"]`;
 /** Review of a session, not of a pull request or a cloud session's branch. */
 const REVIEW = '.kd-review:not(.kd-pull-review, .kd-yours, [aria-label="Review the branch"])';
 const COORDINATOR = '.kd-works-in[aria-label="Works in"]';
@@ -53,6 +55,8 @@ const ITEM = ".kd-item";
 /** A text edited as it looks, or as markdown. */
 const WRITING = ".kd-prose-ways";
 const THREADS = ".kd-work .kd-thread-row";
+/** A pipeline's run, beside its list or on its own page. */
+const RUNS = ".kd-run";
 const SEARCH = ".kd-search";
 const HISTORY = ".kd-history";
 const PANES = ".kd-workspace-panes";
@@ -181,27 +185,21 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Undo", ".kd-band-held"),
   ],
   "next-card": [...press("{window.nextCard} · {leader} {space.nextCard}")],
-  "asked-in-the-chat": [
-    ...press("↵", { in: ".kd-needs-open.kd-needs-asked" }),
-    inside(".kd-needs-asked .kd-needs-actions"),
+  "asked-in-the-chat": [...press("↵", { in: needs("asked") }), ...click("Answer", needs("asked"))],
+  mentions: [
+    ...press("{queue.notNow} · ↵", { in: needs("mention") }),
+    ...click("Open the item · Open the pull request · Not now", needs("mention")),
   ],
-  mentions: [...press("{queue.notNow}", { in: NEEDS }), inside(".kd-needs-said-to-you")],
   "failed-builds": [
     ...press("{queue.log} · ⌘↵", { in: `${NEEDS} .kd-build-log` }),
     ...click("Open the log · Fix in a session", NEEDS),
   ],
-  "a-push-to-your-review": [
-    ...press("↵", { in: '[aria-label="Your reviews"] .kd-needs-open' }),
-    inside('[aria-label="Your reviews"] .kd-needs-actions'),
-  ],
+  "a-push-to-your-review": [...press("↵", { in: needs("push") }), ...click("Open the review", needs("push"))],
   "comments-on-your-pull-requests": [
-    ...press("↵", { in: '[aria-label="Your pull requests"] .kd-needs-open' }),
-    inside('[aria-label="Your pull requests"] .kd-needs-actions'),
+    ...press("↵", { in: needs("comments") }),
+    ...click("Open the pull request", needs("comments")),
   ],
-  "a-cloud-session-asks": [
-    ...press("↵", { in: ".kd-needs-open .kd-needs-cloud-from" }),
-    ...click("Cloud", ".kd-needs-chips"),
-  ],
+  "a-cloud-session-asks": [...press("↵", { in: needs("cloud") }), ...click("Cloud", ".kd-needs-chips")],
   "a-coordinators-proposal": [...press("{briefs.edit}", { in: NEEDS }), inside(`${NEEDS} .kd-proposal-actions`)],
   "decided-without-you": [
     ...press("↵", { in: `${NEEDS}:not(:has(.kd-needs-open)) [aria-label="Quiet, not counted"]` }),
@@ -285,6 +283,10 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Move up · Move down", '.kd-ctx:not([aria-label="This row"])'),
   ],
   "pin-a-workspace": [...click("Pin workspace · Unpin workspace")],
+  "fold-its-sessions": [
+    ...click("Fold its sessions · Show its sessions"),
+    ...press("← · →", { at: ".kd-workspace-led" }),
+  ],
   "step-into-a-workspace": [...press("L · H", { at: SIDEBAR }), inside(".kd-workspace-member")],
   "merge-forecast": [...click("Would conflict with…")],
   "lands-on": [...click("Lands on")],
@@ -468,6 +470,15 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "a-long-discussion": [...press("{devops.earlier}", { in: THREADS }), inside(".kd-thread-earlier")],
   "all-items": [...press("{devops.find} · {devops.itemsView}", { in: SEARCH }), ...click("All items", ".kd-work-tabs")],
+  pipelines: [
+    ...press("↵ · {devops.why} · {devops.start} · {devops.log}", { in: RUNS }),
+    ...click("Pipelines", ".kd-work-tabs"),
+  ],
+  "pipelines-in-the-title-bar": [
+    ...press("{window.pipelines}"),
+    ...press("{pipelines.all} · ↵", { in: ".kd-runs" }),
+    inside(".kd-runs-button, .kd-runs"),
+  ],
   "one-place": [...press("{window.place}"), inside(".kd-place-switch")],
   "stand-up": [...press("{devops.standUp}", { in: WORK }), ...click("Stand-up", WORK)],
   "a-failed-build-on-my-work": [

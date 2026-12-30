@@ -15,3 +15,13 @@ that asks, Claude asks you first.
 Images you drop or paste still go as images, which Claude sees at once. A file attached twice is there once. MoonVane
 says why a file can't go over the box: it isn't on disk (a file from a web page), it can't be read (a folder), or it
 is over 32 MB. A message carries at most 10 files.
+
+## Name a file in the session's folder
+
+A file that is already in the session's folder needs no attaching. Name it in your message, and Claude reads it:
+
+1. Type `@` and a few letters of its name or path, in a session or on New session. The files and folders they could mean
+   show over the box, those Claude changed first.
+2. Press ↵ or ⇥ to write the path of the marked one in your message, or ↑ and ↓ to mark another.
+
+Files that git ignores aren't listed. You can still write their path yourself.

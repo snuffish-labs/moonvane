@@ -22,9 +22,12 @@ export const FILTERS = [
 ] as const;
 type Filter = (typeof FILTERS)[number]["value"];
 
-/** `open`: the open entry's card id; the first is open when it is null or gone. */
-export type NeedsYouAt = { open: string | null; filter: Filter };
-export const NEEDS_YOU_START: NeedsYouAt = { open: null, filter: "all" };
+/**
+ * `open`: the open entry's card id; the first is open when it is null or gone. `linked`: the address of the link in it
+ * that you came back to.
+ */
+export type NeedsYouAt = { open: string | null; filter: Filter; linked?: string | null };
+export const NEEDS_YOU_START: NeedsYouAt = { open: null, filter: "all", linked: null };
 
 /** Which chip an entry, or an earlier ask, falls under. */
 const CHIP: Record<Kind, Filter> = {
@@ -51,6 +54,23 @@ export const fits = (card: { kind: Kind }, filter: Filter) => filter === "all" |
 export const filtered = (queue: readonly Listed[], filter: Filter): readonly Listed[] =>
   filter === "all" ? queue : queue.filter((w) => fits(w.card, filter));
 
+/** The list's groups, in the order main lists what is in them, so J and K go down the rows as they stand. */
+const GROUPS: readonly [title: string, kinds: readonly Kind[]][] = [
+  ["Your sessions", ["question", "approval", "trust", "compact", "proposal", "surface", "plan"]],
+  ["Mentions", ["mention"]],
+  ["Failed builds", ["build"]],
+  ["In the cloud", ["cloud"]],
+  ["Asked in the chat", ["asked"]],
+  ["Your reviews", ["push"]],
+  ["Your pull requests", ["comments"]],
+];
+
+/** The groups that hold any of `shown`, each with what it holds. */
+export const groupsOf = (shown: readonly Listed[]) =>
+  GROUPS.map(([title, kinds]) => ({ title, items: shown.filter(({ card }) => kinds.includes(card.kind)) })).filter(
+    ({ items }) => items.length > 0,
+  );
+
 /** The entry Needs you shows open: the picked one while it waits, else the first. */
 export const shownCard = (queue: readonly Listed[], open: string | null): Listed | undefined =>
   queue.find((w) => w.card.id === open) ?? queue[0];
@@ -60,3 +80,13 @@ export const opening = (card: Listed["card"], { filter }: NeedsYouAt): NeedsYouA
   open: card.id,
   filter: fits(card, filter) ? filter : "all",
 });
+
+/** Needs you with the entry it shows named, so that coming back to it opens that one, whatever came meanwhile. */
+export const named = (queue: readonly Entry[], at: NeedsYouAt): NeedsYouAt => ({
+  ...at,
+  open: shownCard(filtered(listed(queue), at.filter), at.open)?.card.id ?? null,
+});
+
+/** The link you came back to in the entry `shown`; it went with its entry when that one is gone. */
+export const linkIn = (shown: Entry | undefined, { open, linked }: NeedsYouAt): string | null =>
+  (shown?.card.id === open && linked) || null;

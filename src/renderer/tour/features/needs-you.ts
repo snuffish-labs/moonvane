@@ -29,9 +29,9 @@ export const NEEDS_YOU: FeatureGroup = {
             shows: "waiting 2",
           },
           {
-            says: "{window.needsYou} opens the queue. Both are in one list, and the first is open.",
+            says: "{window.needsYou} opens the queue. Both are in one list, and the first is open beside it.",
             does: [{ press: "{window.needsYou}" }],
-            shows: "least sure first",
+            shows: "Your sessions",
           },
         ],
       },
@@ -40,7 +40,7 @@ export const NEEDS_YOU: FeatureGroup = {
       id: "filter-what-waits",
       name: "Filter what waits",
       does: "Show only questions, approvals, surfaces, plans, or what comes from Work or the cloud.",
-      wayIn: "The chips over the cards.",
+      wayIn: "The chips over the list.",
       keys: "{queue.filters}",
       shortcuts: ["Needs you: Go to the filters"],
       place: "needs-you",
@@ -63,7 +63,7 @@ export const NEEDS_YOU: FeatureGroup = {
       id: "answer-with-keys",
       name: "Answer a card with keys",
       does: "Go through the cards, pick an answer and send it without the mouse.",
-      wayIn: "The keys stand under the cards.",
+      wayIn: "The keys stand under the list.",
       keys: "J K · 1–9 · {question.recommended} · ⌘↵ · {queue.skip} skips",
       shortcuts: [
         "Needs you: Answer the open card: allow, trust and load, send, start a coordinator's sessions, or fix a failed build in a session",
@@ -77,7 +77,7 @@ export const NEEDS_YOU: FeatureGroup = {
       demonstration: {
         steps: [
           {
-            says: "The first card is open. The keys for it stand under the cards.",
+            says: "The first card is open. The keys for it stand under the list.",
             does: [{ press: "{window.needsYou}" }],
             shows: "One day (Recommended)",
           },
@@ -118,7 +118,7 @@ export const NEEDS_YOU: FeatureGroup = {
           },
           { says: "2 picks an answer. Nothing is sent yet.", does: [{ press: "2" }], shows: { picked: "One day" } },
           {
-            says: "The card folds with Undo while the answer waits. Press {queue.undo}, or let it go.",
+            says: "The answer waits at the top of the list, with Undo. Press {queue.undo}, or let it go.",
             does: [{ press: "⌘↵" }],
             shows: "Sending · Retry failed webhooks",
           },
@@ -195,7 +195,7 @@ export const NEEDS_YOU: FeatureGroup = {
           {
             says: "{queue.notNow} says Not now. It leaves the queue and stays in Work.",
             does: [{ press: "{queue.notNow}" }],
-            shows: "Retry declined card payments before the order is cancelled",
+            shows: "Mention · #9012",
           },
           {
             says: "↵ opens the other one's discussion, where you answer.",
@@ -331,7 +331,7 @@ export const NEEDS_YOU: FeatureGroup = {
       id: "decided-without-you",
       name: "Decided without you",
       does: "A quiet row says how often a coordinator wrote to its sessions since you last looked.",
-      wayIn: "Under Quiet · not counted in Needs you, then Look.",
+      wayIn: "Under Quiet · not counted in Needs you.",
       needs: "A coordinator.",
       place: "needs-you",
       demonstration: {
@@ -388,7 +388,7 @@ export const NEEDS_YOU: FeatureGroup = {
             shows: "Answered: The one refunds use",
           },
           {
-            says: "The chips over the cards filter it too.",
+            says: "The chips over the list filter it too.",
             does: [{ click: "Approvals", in: "Show" }],
             shows: "Nothing here. 1 waiting under All.",
           },

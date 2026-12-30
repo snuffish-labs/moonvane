@@ -340,6 +340,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     item: from = null,
     coordinator = null,
     folders = [],
+    schedule,
     startedBy = null,
     startedIn = null,
     brief = null,
@@ -391,6 +392,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     coordinator: startsWithOf(coordinator, file),
     // Files written before a coordinator could work in several repositories have neither.
     folders: textsIn(folders, "folders are not a list of folders", file),
+    ...scheduleIn(schedule, file),
     startedBy: placeOf(startedBy, file),
     startedIn: textOf(startedIn, "startedIn is not a folder", file),
     // Files written before a coordinator could start sessions have no brief.
@@ -419,6 +421,13 @@ function checkoutIn(checkout: unknown, file: string): Pick<OpenSession, "checkou
   if (checkout === undefined) return {};
   if (typeof checkout !== "string") throw new Error(`${file}: a session's checkout is not a folder`);
   return { checkout };
+}
+
+/** The schedule that started a session; not there for most. */
+function scheduleIn(schedule: unknown, file: string): Pick<OpenSession, "schedule"> {
+  if (schedule === undefined) return {};
+  if (typeof schedule !== "string") throw new Error(`${file}: a session's schedule is not one`);
+  return { schedule };
 }
 
 /** The commit a session has yet to hear that its branch was pushed up to; not there for most. */

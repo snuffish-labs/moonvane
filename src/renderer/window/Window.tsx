@@ -37,6 +37,7 @@ import { dispatchSurfaceCommand } from "../surface/surface-commands.js";
 import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js";
 import type { SessionDrag } from "./drag.js";
 import { focusMessageBox, focusPane, keepFocus, moveBy, normalKey, useKeyMode, useViewFocus } from "./focus.js";
+import { isShown, listed, useFolded } from "./folded.js";
 import { HintLayer, useHints } from "./hints.js";
 import { useLeader } from "./leader.js";
 import { MoreMenu } from "./MoreMenu.js";
@@ -105,6 +106,8 @@ export interface SessionEntry {
   readOnly?: boolean;
   /** A coordinator (decision 0071): it changes no file, so it has no Review tab and is neither handed off nor run as phases. */
   coordinator?: boolean;
+  /** What a coordinator is known by across launches, as its `id` isn't: what its fold is kept under. */
+  link?: string;
   /** The coordinator that started it, whose row it stays in. */
   startedBy?: string;
   /** It waits to start (plan CO10): with no folder yet it has no Review tab, and can't be marked done or run as phases. */
@@ -262,6 +265,8 @@ interface WindowProps {
   newerBuild: ReactNode;
   /** A banner across the window under the title bar, such as the plan's limit; usually nothing. */
   banner: ReactNode;
+  /** How the pipelines do, in the title bar; nothing while none has run. */
+  pipelines?: ReactNode;
   /** The shown session's menu (model · effort · ctx), at the status bar's right end; nothing outside a session. */
   sessionMenu?: ReactNode;
   /** What is dragged (WS4): a row up or down the list, or a session onto a pane or "Drop here for its own row". */
@@ -333,6 +338,8 @@ type KeyProps = OnShown &
     at: string | null;
     /** Settings › Vim's Wrap at the ends. */
     wrap: boolean;
+    /** Whether a row is a coordinator's whose sessions are folded. */
+    folded: (row: WorkspaceEntry) => boolean;
     /** Keeps the rows still, since you step through them. */
     onStep: () => void;
   };
@@ -388,12 +395,12 @@ function sessionAct(id: SessionKey, p: KeyProps): (() => void) | undefined {
 }
 
 /**
- * Shows the session below the shown one (1) or above it (-1), of all that the sidebar lists: a coordinator's, a group's
- * and a split's one by one. From a view that shows none, the first or the last.
+ * Shows the session below the shown one (1) or above it (-1), of all that the sidebar lists: a coordinator's unless they
+ * are folded, a group's and a split's one by one. From a view that shows none, the first or the last.
  */
 function stepSession(by: -1 | 1, p: KeyProps): void {
-  const all = p.rows.flatMap((row) => row.sessions);
-  const from = all.findIndex((s) => s.id === p.at || s.earlierPhases?.some((e) => e.id === p.at));
+  const all = listed(p.rows, p.folded, p.at);
+  const from = all.findIndex((s) => isShown(s, p.at));
   const to = from === -1 ? all.at(by === 1 ? 0 : -1) : all[moveBy(by, from, all.length, p.wrap)];
   p.onStep();
   if (to && to !== all[from]) p.onPick(to.id);
@@ -1062,6 +1069,9 @@ function Breadcrumb(
   );
 }
 
+/** What zen mode takes away with its keys, not only out of sight. */
+const OutsideZen = ({ zen, children }: Pick<WindowProps, "zen"> & { children: ReactNode }) => (zen ? null : children);
+
 /** The title bar's end in zen mode (board ZM-change): how far through the changes you are, and the way out. */
 function ZenEnd({ zen, mac }: Pick<WindowProps, "zen" | "mac">) {
   const chips = useKeys(mac);
@@ -1237,6 +1247,7 @@ export function Window(props: WindowProps) {
   const onRemoveCloud = useMemo(() => (cloud === null ? null : () => rowActions.archive(cloud)), [cloud, rowActions]);
   const over = overOf(route);
   const at = rowOf(route);
+  const folded = useFolded();
   // A key can go to a session whose row a long list has out of sight.
   useEffect(() => {
     if (at !== null)
@@ -1276,7 +1287,7 @@ export function Window(props: WindowProps) {
     onFeedback,
     onShortcuts,
     onSidebar,
-    ...{ at, wrap: vim.listWrap, onStep: order.onStep },
+    ...{ at, wrap: vim.listWrap, folded, onStep: order.onStep },
     onPanes,
     zen: props.zen,
     onCommandLine: openCommand,
@@ -1325,7 +1336,7 @@ export function Window(props: WindowProps) {
         onFeedback,
         onShortcuts,
         onSidebar,
-        ...{ at, wrap: vim.listWrap, onStep },
+        ...{ at, wrap: vim.listWrap, folded, onStep },
         onPanes,
       });
       if (!act) return;
@@ -1360,6 +1371,7 @@ export function Window(props: WindowProps) {
     onFeedback,
     onSidebar,
     at,
+    folded,
     onStep,
     onPanes,
     vim,
@@ -1414,6 +1426,7 @@ export function Window(props: WindowProps) {
         </button>
         <div className="kd-titlebar-end">
           <DragHint drag={drag} rows={rows} shown={paneSession} />
+          <OutsideZen zen={props.zen}>{props.pipelines}</OutsideZen>
           {waiting > 0 && (
             <button type="button" className="kd-titlebar-waiting" onClick={() => go({ view: "needs-you" })}>
               <StatusRing state="waiting" size={12} />

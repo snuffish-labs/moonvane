@@ -8,7 +8,7 @@ import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { NeedsYou } from "../../../src/renderer/needs-you/NeedsYou.js";
 import { Palette } from "../../../src/renderer/palette/Palette.js";
-import { NOTHING_WAITS } from "./no-outbox.js";
+import { NOTHING_RAN, NOTHING_WAITS } from "./no-outbox.js";
 
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
 afterEach(cleanup);
@@ -96,6 +96,7 @@ describe("honest offline notes across Work, Needs you and Palette", () => {
           look: never,
         }}
         outbox={NOTHING_WAITS}
+        pipelines={NOTHING_RAN}
         items={itemsStub}
         claude={{ sessions: [], onStart: () => {}, onSession: () => {} }}
         onWords={() => {}}
@@ -137,6 +138,7 @@ describe("honest offline notes across Work, Needs you and Palette", () => {
           look: never,
         }}
         outbox={NOTHING_WAITS}
+        pipelines={NOTHING_RAN}
         items={itemsStub}
         claude={{ sessions: [], onStart: () => {}, onSession: () => {} }}
         onWords={() => {}}
@@ -178,6 +180,7 @@ describe("honest offline notes across Work, Needs you and Palette", () => {
         onOpenComment={vi.fn()}
         repositoryOf={() => null}
         onOpenMentioned={vi.fn()}
+        picture={vi.fn()}
         earlier={[]}
         onReopen={vi.fn()}
       />,

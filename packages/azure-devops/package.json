@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "description": "MoonVane's Azure DevOps feature: the sign-in, the sync process and the PR inbox, reviews and fixes main runs.",
   "exports": {
     ".": {

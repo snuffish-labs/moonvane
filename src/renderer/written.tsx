@@ -14,14 +14,14 @@ import {
   useState,
 } from "react";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
-import { Linked, type Links } from "./linked.js";
+import { Linked, type Links, SignedIn, type Within } from "./linked.js";
 import type { LinkPlace, PullKey } from "./window/came-from.js";
 
-/** The organizations the sign-in reaches: a link to any other opens outside the app. */
-export const SignedIn = createContext<readonly string[]>([]);
-
-/** What a text is written on. `onItem` opens another item from there; a pull request's opens over the window's links. */
-type On = { item: WorkItemKey; onItem: (item: OpenItem) => void } | { pull: PullKey };
+/**
+ * What a text is written on. `onItem` opens another item from there; a pull request's opens over the window's links. In
+ * a `list` you aren't on what the text is about, so a link to that opens too; it says what the text is within.
+ */
+type On = { item: WorkItemKey; onItem: (item: OpenItem) => void } | { pull: PullKey } | { list: Within };
 
 /** `back`: the address of the link you came back to, until it has had the focus. */
 const Written = createContext<{ on: On; back: RefObject<string | null> } | null>(null);
@@ -54,6 +54,9 @@ function pathOf({ protocol, host, pathname }: URL): string | null {
 /** A pull request on GitHub, also its files, where a comment on them can be linked to. */
 const GITHUB_PULL = /^\/([^/]+)\/([^/]+)\/pull\/([1-9]\d{0,9})(?:\/(?:files|changes))?\/?$/;
 
+/** An issue on GitHub, or a pull request by an issue's address: the two share their numbers. */
+const GITHUB_ISSUE = /^\/([^/]+)\/([^/]+)\/issues\/([1-9]\d{0,9})\/?$/;
+
 /** The one comment a pull request's address on GitHub is of. A comment's number there has outgrown ten digits. */
 const GITHUB_COMMENT = /^#(?:issuecomment-|discussion_r|r)([1-9]\d{0,14})$/;
 
@@ -66,22 +69,23 @@ function placeIn(query: URLSearchParams): LinkPlace | null {
   return path && !path.endsWith("/") ? { path } : null;
 }
 
-/** `repository`: a pull request's by its name on GitHub, where `organization` is its owner. */
+/** `repository`: by its name on GitHub, where `organization` is its owner. */
 type Target = {
-  kind: "item" | "pull";
+  kind: "item" | "pull" | "issue";
   organization: string;
   repository?: string;
   id: number;
   place?: LinkPlace;
 };
 
-/** The pull request an address on GitHub is of; null for any other page there. */
+/** The pull request or the issue an address on GitHub is of; null for any other page there. */
 function onGitHubOf({ pathname, hash }: URL): Target | null {
-  const [, organization, repository, id] = GITHUB_PULL.exec(pathname) ?? [];
+  const issue = GITHUB_ISSUE.exec(pathname);
+  const [, organization, repository, id] = issue ?? GITHUB_PULL.exec(pathname) ?? [];
   if (organization === undefined || repository === undefined) return null;
   const [, comment] = GITHUB_COMMENT.exec(hash) ?? [];
   const place = comment === undefined ? {} : { place: { thread: Number(comment) } };
-  return { kind: "pull", organization, repository, id: Number(id), ...place };
+  return { kind: issue ? "issue" : "pull", organization, repository, id: Number(id), ...place };
 }
 
 /** The work item or the pull request an address in Azure DevOps or on GitHub is of; null for any other address. */
@@ -104,16 +108,22 @@ function openerOf(href: string, on: On, links: Links, organizations: readonly st
   if (!target) return null;
   const { kind, id, place = null, repository } = target;
   const pull = "pull" in on ? on.pull : undefined;
+  const toItem = (item: OpenItem) => {
+    if (!("item" in on)) return () => links.onItem(item, pull, href);
+    const itself = on.item.organization === item.organization && on.item.id === item.id;
+    return itself ? null : () => on.onItem({ ...item, link: href });
+  };
   // The inbox has only repositories you track, so it says which are yours to open.
-  if (repository !== undefined)
-    return links.toPull({ organization: target.organization, repository, id, place }, pull, href);
+  if (repository !== undefined) {
+    const open = links.toPull({ organization: target.organization, repository, id, place }, pull, href);
+    const issue = kind === "issue" ? links.issueOf(`${target.organization}/${repository}`, id) : null;
+    return issue ? toItem(issue) : open;
+  }
   // Azure DevOps ignores case in it. From here on it is spelled as the sign-in has it, as everything read is.
   const organization = organizations.find((one) => one.toLowerCase() === target.organization.toLowerCase());
   if (organization === undefined) return null;
   if (kind === "pull") return links.toPull({ organization, id, place }, pull, href);
-  if ("item" in on && on.item.organization === organization && on.item.id === id) return null;
-  const item = { organization, id, title: "" };
-  return "pull" in on ? () => links.onItem(item, pull, href) : () => on.onItem({ ...item, link: href });
+  return toItem({ organization, id, title: "" });
 }
 
 /** A link in a text. With a modifier key it opens outside the app, wherever it leads. */
@@ -127,6 +137,9 @@ export function WrittenLink({ href = "", ...rest }: AnchorHTMLAttributes<HTMLAnc
   useEffect(() => {
     if (!back || at?.back.current !== href) return;
     at.back.current = null;
+    // A link in a closed fold can't take the focus.
+    for (let fold = link.current?.closest("details"); fold; fold = fold.parentElement?.closest("details"))
+      fold.open = true;
     link.current?.focus();
   }, [back, at, href]);
   const onClick = (e: MouseEvent) => {
@@ -146,4 +159,15 @@ export function WrittenLink({ href = "", ...rest }: AnchorHTMLAttributes<HTMLAnc
       onClick={onClick}
     />
   );
+}
+
+const withinOf = (on: On): Within => ("item" in on ? on.item : "pull" in on ? on.pull : on.list);
+
+/** A bare number in a text: a link to what it is of, or only the number where that can't be told. */
+export function WrittenNumber({ sign, number, children }: { sign?: string; number?: string; children?: ReactNode }) {
+  const at = useContext(Written);
+  const links = useContext(Linked);
+  const said = { sign: sign === "!" ? ("!" as const) : ("#" as const), id: Number(number) };
+  const href = at && links?.addressOf(said, withinOf(at.on));
+  return href ? <WrittenLink href={href}>{children}</WrittenLink> : children;
 }

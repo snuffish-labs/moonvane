@@ -93,8 +93,8 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | The queue | Every question, approval and screen from every session waits in one list, least sure first. | Needs you in the sidebar. | ⌘0 · Space N | |
-| Filter what waits | Show only questions, approvals, surfaces, plans, or what comes from Work or the cloud. | The chips over the cards. | / | |
-| Answer a card with keys | Go through the cards, pick an answer and send it without the mouse. | The keys stand under the cards. | J K · 1–9 · ⇧R · ⌘↵ · S skips | |
+| Filter what waits | Show only questions, approvals, surfaces, plans, or what comes from Work or the cloud. | The chips over the list. | / | |
+| Answer a card with keys | Go through the cards, pick an answer and send it without the mouse. | The keys stand under the list. | J K · 1–9 · ⇧R · ⌘↵ · S skips | |
 | Undo an answer | An answer from Needs you waits 8 seconds before it is sent. U takes it back. | Undo on the answered card, there and in its session's chat. Settings › Needs you & alerts sets how long it waits. | U | |
 | Go to the next card that waits | Takes you from any view to what waits, one card after the other. | “next” in ⌘K, or the key from any view. | ⌘J · Space J | |
 | Asked in the chat | Questions Claude wrote as plain text stand as quiet rows. They aren't counted and never alert you. | After the cards in Needs you. | ↵ answers | |
@@ -104,7 +104,7 @@ claims.
 | New comments on your pull requests | What reviewers wrote on a pull request of yours, gathered in one card. | Under Your pull requests in Needs you. | ↵ opens it | An Azure DevOps sign-in. |
 | A cloud session that asks you | Shows what Claude asked on its pull request. You answer on claude.ai. | Under the Cloud chip in Needs you. | ↵ opens claude.ai | A cloud session. |
 | A coordinator's proposal | Read and change the briefs of the sessions a coordinator wants to start, and start them from here. | Under the Approvals chip in Needs you. | E edits a brief · P goes to the next picture · ⌘↵ starts them | A coordinator. |
-| Decided without you | A quiet row says how often a coordinator wrote to its sessions since you last looked. | Under Quiet · not counted in Needs you, then Look. | | A coordinator. |
+| Decided without you | A quiet row says how often a coordinator wrote to its sessions since you last looked. | Under Quiet · not counted in Needs you. | | A coordinator. |
 | Hand off or compact? | When a plan's session is about to compact by itself, Claude pauses until you pick a handoff or compact. | A card under the Approvals chip in Needs you. | | A plan run as phases. |
 | Earlier: what left the queue | What was asked, how it ended and what you answered, for the last 30 days. A row opens its session. | Below everything that waits in Needs you. | | |
 
@@ -177,6 +177,7 @@ claims.
 | Its proposal of sessions | A coordinator proposes sessions, each with a brief, the paths it owns and a branch. Nothing starts before you press Start. | A card in its conversation, and in Needs you. | E edits a brief · ⌘↵ starts them | A coordinator. |
 | A picture for a session it starts | The coordinator passes a picture you sent on to the sessions whose work it is about. You see who gets which before you press Start, and can leave one out. | Paste a picture in a message to a coordinator. It stands under the session's brief in the proposal. | P goes to the next picture · ↵ leaves it out | A coordinator. |
 | Its sessions, each in a worktree | Each works in a folder and on a branch of its own, and tells the coordinator how it went. Type “open PR” or “merge it” to the coordinator, and it has the session do that once you allow it. | Indented under the coordinator's row in the sidebar. | | A coordinator. |
+| Fold its sessions | Folds the sessions under a coordinator to its one row in the sidebar, which still counts how they do and says when one needs you. It stays so when you start MoonVane again. | The arrow on the coordinator's row in the sidebar. | ← · → | A coordinator with sessions. |
 | Overview | Its sessions by what they need, and what they cost today. It uses no tokens. | Beside the coordinator's conversation. | | A coordinator. |
 | Wakes | MoonVane tells the coordinator what happened in its sessions, a minute after. Between wakes it runs nothing. | “MoonVane woke it” in its conversation; click for all it was told. | | A coordinator. |
 | Decided without you, and Take back | Lists what it told its sessions on your word, and which word. Take back ends that word, and asks first while the session works on it. | Under one of its turns; Take back undoes the newest. | U takes back the newest | A coordinator. |
@@ -271,6 +272,8 @@ claims.
 | Draft a reply with Claude | Claude writes an answer from the item and its code. Only you see it until you send it. | Draft with Claude, in Threads or on an item's page. | D · E edits | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | A long discussion summed up | Claude puts the earlier comments in a few sentences. You can still read them all. | On top of a discussion with more than ten comments, in Threads. | P shows them all | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | All items | Every open item of your team's project, with a search that finds done ones too. | The All items tab in Work. | / · V | An Azure DevOps sign-in, or repositories you track on GitHub. |
+| Pipelines | What runs on GitHub and in Azure DevOps, whoever started it: the jobs, the log of each step, and why it failed. | The Pipelines tab in Work. | ↵ · W · S fixes · O opens it there | An Azure DevOps sign-in, or repositories you track on GitHub. |
+| Pipelines in the title bar | Says from every view how many pipelines failed last and how many run, with a short list that leads to them. | The button at the title bar's end, once a pipeline has run. | ⇧I · ↵ opens a run · A shows all | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | One repository or project | Shows one repository or project in every list, until you pick everywhere again. | The first button in the title bar, once your work is in more than one place. | ⇧F | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Stand-up | Claude writes what you did, what you do today and what is in the way, for you to change and copy. | Stand-up, on My work. | U · E edits · C copies | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | A failed build on My work | Stands on top with why it failed. Open the log, or fix it in a session. | Under the Needs you group on My work. | L opens it · O the log · S fixes it | An Azure DevOps sign-in, or repositories you track on GitHub. |

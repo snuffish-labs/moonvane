@@ -122,6 +122,7 @@ const PRIVILEGED_TOP_KEYS = [
   "setFolders",
   "filesAt",
   "cloud",
+  "schedules",
   "pathOf",
   "workspaces",
   "pickFolder",

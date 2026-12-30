@@ -10,7 +10,7 @@ import {
   toWorkThrough,
   writeSeenComments,
 } from "../../src/inbox/comments.js";
-import type { Pull, PullThread } from "../../src/protocol.js";
+import type { Pull, PullThread, ThreadComment } from "../../src/protocol.js";
 
 const pull = {
   organization: "contoso",
@@ -71,6 +71,16 @@ describe("new reviewer comments on your own pull request (plan M6, YP8)", () => 
     ]);
     expect(fresh[0]).toMatchObject({ organization: "contoso", repositoryId: "r1", pull: 1507, title: "Retry status" });
     expect(newComments(pull, later, allSeen(pull, later)).fresh).toEqual([]);
+  });
+
+  it("leaves out what a program wrote, but not what a person answers it", () => {
+    const answered = thread(5, [[2, "Jonas B", "Why did it drop?", "2026-12-17T10:10:00Z"]]);
+    const coverage: ThreadComment = {
+      ...{ id: 1, author: "Pipelines", authorId: "svc", bot: true },
+      ...{ text: "Coverage check succeeded.", published: "2026-12-17T10:00:00Z" },
+    };
+    const both = { ...answered, comments: [coverage, ...answered.comments] };
+    expect(newComments(pull, [both], []).fresh.map((c) => c.text)).toEqual(["Why did it drop?"]);
   });
 
   it("counts the open threads a reviewer started as the ones to work through (#586)", () => {

@@ -240,6 +240,7 @@ describe("WorkspaceStore", () => {
         brief: null,
         firstMessage: "Go on with the export.",
         pushUntold: "4f2a90c1d3",
+        schedule: "weekdays",
         activeAt: 1_766_000_000_000,
       },
     ];
@@ -359,6 +360,7 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"brief":1}]', /brief is not text/],
       ['[{"cwd":"/a","resume":null,"mode":null,"firstMessage":1}]', /firstMessage is not text/],
       ['[{"cwd":"/a","resume":null,"mode":null,"pushUntold":true}]', /pushUntold is not a commit/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"schedule":true}]', /schedule is not one/],
       ['[{"cwd":"/a","resume":null,"mode":null,"trusted":true}]', /trusted is not a fingerprint/],
       ['[{"cwd":"/a","resume":null,"mode":null,"begunAt":"now"}]', /begunAt is not a time/],
       ['[{"cwd":"/a","resume":null,"mode":null,"turns":null}]', /turns is not a number/],

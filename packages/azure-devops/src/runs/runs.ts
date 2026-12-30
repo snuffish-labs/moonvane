@@ -2,7 +2,7 @@
 // and logs. Read by main while the window shows them. No Electron import: callers pass `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
-import { aroundFailure, isGoing, jobsDone, mergeRuns } from "@moonvane/pulls";
+import { aroundFailure, failedName, isGoing, jobsDone, mergeRuns, runKey, worthAsking } from "@moonvane/pulls";
 import type { PipelineRun, RunJob, RunKey, RunLog, RunState, RunsRead } from "@moonvane/pulls/protocol";
 import { DevOpsRefused, get as fetchFrom, type Json, SignInRefused, send, Unreachable } from "../api/get.js";
 import { listed, text } from "../pulls/pulls.js";
@@ -34,18 +34,28 @@ export class AskedToWait extends Error {
   }
 }
 
+/** A run's repository, null for one outside Azure Repos, and when it ended. */
+type Seen = { repositoryId: string | null; finished: string | null };
 /** A project's runs as last read. */
 type KnownProject = { at: number; runs: PipelineRun[] };
 /**
- * What is kept between reads: each organization's projects, each project's runs, by address, and until when Azure DevOps
- * wants to be left alone, in milliseconds.
+ * What is kept between reads: each organization's projects; each project's runs, by address; where each run failed, by
+ * when it did; what is known of each run by its key, which says what may be opened; the last read that worked; and until
+ * when Azure DevOps wants to be left alone, in milliseconds.
  */
 export type KnownRuns = {
   projects: Map<string, { at: number; names: string[] }>;
   runs: Map<string, KnownProject>;
+  failed: Map<string, string | null>;
+  seen: Map<string, Seen>;
+  last: RunsRead | null;
   heldUntil: number;
 };
-export const noRunsKnown = (): KnownRuns => ({ projects: new Map(), runs: new Map(), heldUntil: 0 });
+export const noRunsKnown = (): KnownRuns => ({
+  ...{ projects: new Map(), runs: new Map(), failed: new Map(), seen: new Map() },
+  ...{ last: null, heldUntil: 0 },
+});
+const failure = (run: PipelineRun) => `${runKey(run)} ${run.finished}`;
 
 /** How a build, a job or a step stands: a job's and a step's words for it are Azure DevOps's own for each. */
 function stateOf({ status, state = status, result }: Json): RunState {
@@ -78,13 +88,15 @@ function runOf(b: Json, organization: string, project: string, defaults: Default
     pipeline: text(pipeline, "a pipeline"),
     title: wordOf(about["ci.message"]) || wordOf(about["pr.title"]) || number,
     branch: source && source.replace(HEADS, ""),
+    // Only the pull request tells one fork from another.
+    fork: about["pr.isFork"] === "True" ? `!${pull}` : null,
     onDefault: defaults.get(repositoryId) === ref,
     pull: pull === undefined ? null : Number(pull),
     by: wordOf(inside(b.requestedFor).displayName) ?? "Azure Pipelines",
     scheduled: b.reason === "schedule",
     commit: wordOf(b.sourceVersion),
     state,
-    jobs: null,
+    ...{ jobs: null, failedIn: null },
     queued: text(b.queueTime, "when a build was asked for"),
     started: wordOf(b.startTime),
     finished: wordOf(b.finishTime),
@@ -140,7 +152,7 @@ const isForbidden = (err: unknown) => err instanceof DevOpsRefused && err.status
 const whyNot = (what: string, err: unknown) =>
   err instanceof AskedToWait ? err.message : `${what} couldn't be read: ${reason(err)}`;
 
-async function projectRuns(organization: string, project: string, auth: string, get: typeof fetch, say: Say) {
+async function projectRuns(organization: string, project: string, { auth, get, known, say }: Reading) {
   const url = `${orgUrl(organization)}/${at(project)}/_apis`;
   const builds = (more: string) =>
     listed(`${url}/build/builds?$top=${LAST}&queryOrder=queueTimeDescending${more}&${API}`, auth, get);
@@ -157,7 +169,11 @@ async function projectRuns(organization: string, project: string, auth: string, 
   return mergeRuns(
     [...last, ...onMain.flat()].flatMap((b) => {
       try {
-        return [runOf(b, organization, project, defaults)];
+        const run = runOf(b, organization, project, defaults);
+        // Settings names a repository on GitHub by GitHub's id for it, which a build of it here doesn't say.
+        const own = inside(b.repository).type === "TfsGit";
+        known.seen.set(runKey(run), { repositoryId: own ? run.repositoryId : null, finished: run.finished });
+        return [run];
       } catch (err) {
         // One that MoonVane can't read doesn't hide the others.
         say(whyNot(`A build in ${project}`, err));
@@ -218,7 +234,7 @@ async function organizationRuns(organization: string, reading: Reading): Promise
     const before = known.runs.get(key);
     if (before && !isDue(before, now)) return before.runs;
     try {
-      const its = await projectRuns(organization, project, auth, get, say);
+      const its = await projectRuns(organization, project, reading);
       known.runs.set(key, { at: now, runs: its });
       return its;
     } catch (err) {
@@ -257,17 +273,29 @@ export async function readRuns(
       say(whyNot(`Builds in ${organization}`, err));
     }
   }
-  const counted = await together(mergeRuns(runs), async (run) => {
-    if (run.state !== "running") return run;
+  const all = mergeRuns(runs);
+  const failures = new Set(all.map(failure));
+  for (const key of known.failed.keys()) if (!failures.has(key)) known.failed.delete(key);
+  // Kept before the jobs are asked for, so the list shows when the network goes halfway.
+  const last = all.map((run) => ({ ...run, failedIn: known.failed.get(failure(run)) ?? null }));
+  known.last = { at: new Date(now).toISOString(), runs: last, missing: [...missing] };
+  const worth = worthAsking(last);
+  const told = await together(last, async (run) => {
+    if (!worth.has(run) || known.failed.has(failure(run))) return run;
     try {
-      return { ...run, jobs: jobsDone(jobsOf(await recordsOf(run, auth, get))) };
+      const jobs = jobsOf(await recordsOf(run, auth, get));
+      if (run.state === "running") return { ...run, jobs: jobsDone(jobs) };
+      const failedIn = failedName(jobs);
+      known.failed.set(failure(run), failedIn);
+      return { ...run, failedIn };
     } catch (err) {
       if (err instanceof Unreachable) throw err;
       say(whyNot(`The jobs of ${run.pipeline} in ${run.project}`, err));
       return run;
     }
   });
-  return { runs: counted, missing: [...missing] };
+  known.last = { at: new Date(now).toISOString(), runs: told, missing: [...missing] };
+  return known.last;
 }
 
 /** The build's jobs by stage, in the order they run. */
@@ -280,5 +308,5 @@ export async function readLog(run: RunKey, part: string, auth: string, get: type
   if (!its) throw new Error("Azure DevOps doesn't have that step any more");
   if (!isObject(its.log)) throw new Error("It has no log yet");
   const log = await send(`${buildUrl(run)}/logs/${Number(its.log.id)}?${API}`, auth, get, { accept: "text/plain" });
-  return aroundFailure(await log.text());
+  return { name: text(its.name, "a step"), ...aroundFailure(await log.text()) };
 }

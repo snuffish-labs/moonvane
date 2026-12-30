@@ -1,36 +1,30 @@
 /* Needs you (docs/design/README.md, "Needs you"). Role tokens only. */
 
-/* The page scrolls over the keys at the view's foot. */
+/* The list and the open entry stand side by side over the keys at the view's foot, and each scrolls by itself. */
 .kd-needs {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   height: 100%;
   min-height: 0;
+  container: kd-needs / inline-size;
 }
-.kd-needs-page {
+.kd-needs-parts {
+  display: grid;
+  grid-template-columns: var(--needs-list) minmax(0, 1fr);
+  min-height: 0;
+}
+.kd-needs-list {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  width: var(--composer);
-  max-width: 100%;
-  margin: 0 auto;
   padding: var(--space-6) var(--space-4);
-  box-sizing: border-box;
+  border-right: var(--rule) solid var(--line);
   overflow-y: auto;
-  max-height: 100%;
-}
-.kd-needs-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
+  scroll-padding-block: var(--space-6);
 }
 .kd-needs-title {
   margin: 0;
   font: 600 var(--text-2xl) / var(--leading-2xl) var(--font-ui);
-}
-.kd-needs-order {
-  color: var(--fg-2);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 /* Board C-queue: the filters are pill chips, the picked one filled. */
 .kd-needs-chips {
@@ -79,12 +73,13 @@
   white-space: nowrap;
 }
 .kd-needs-said {
-  /* Its least height would let a long page squeeze a second line of it under the filters. */
-  flex: none;
-  min-height: calc(var(--text-sm) * var(--leading-sm));
   margin: 0;
   color: var(--fg-2);
   font-size: var(--text-sm);
+}
+/* It stays where a screen reader listens, and takes no room, not even the list's gap. */
+.kd-needs-said:empty {
+  margin-top: calc(-1 * var(--space-2));
 }
 /* What the picked place leaves out (board PW-needs-you). */
 .kd-needs-elsewhere {
@@ -98,22 +93,66 @@
   margin: 0;
   color: var(--fg-2);
 }
-.kd-needs-open {
+.kd-needs-read {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: var(--rule) solid var(--accent);
-  border-radius: var(--radius-2);
-  background: var(--surface-raised);
+  min-width: 0;
+  min-height: 0;
 }
-/* Board PL8-needs-you-plans: plan stops, Ask handoffs, and failed final tests carry a left bar and status pill. */
-.kd-needs-open[data-plan-state="handoff"] {
-  border-left: var(--focus-width) solid var(--waiting);
+.kd-needs-read > .kd-needs-menu {
+  display: flex;
+  flex: 1;
+  min-height: 0;
 }
-.kd-needs-open[data-plan-state="stopped"],
-.kd-needs-open[data-plan-state="tests-failed"] {
-  border-left: var(--focus-width) solid var(--error);
+.kd-needs-open {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-6) var(--space-8);
+  overflow-y: auto;
+}
+/* Its row shows that the open entry has the focus: a ring round so large a part would say less. */
+.kd-needs-open:focus-visible {
+  outline: none;
+}
+.kd-needs-parts:has(> .kd-needs-read .kd-needs-open:focus-visible) .kd-needs-row[aria-current] {
+  outline: var(--focus-width) solid var(--focus);
+}
+.kd-needs-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--needs-entry);
+  margin-inline: auto;
+}
+.kd-needs-none {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  padding: var(--space-6);
+}
+/* What answers the open entry stays in sight, however long the entry is. */
+.kd-needs-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  /* Its ends stand in line with the entry's. */
+  padding: var(--space-3) max(var(--space-8), calc((100% - var(--needs-entry)) / 2));
+  border-top: var(--rule) solid var(--line);
+}
+.kd-needs-answers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+.kd-needs-answers > span:empty {
+  display: none;
+}
+.kd-needs-where {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
 }
 .kd-needs-plan-title {
   min-width: 0;
@@ -145,66 +184,53 @@
 .kd-needs-kind[data-tone="error"] {
   color: var(--error);
 }
-.kd-needs-session,
-.kd-needs-row-session {
-  color: var(--fg-2);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-}
-.kd-needs-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-}
-/* Board needs-you: the way to the item at the start, what moves on at the end. */
-.kd-needs-actions[data-spread] {
-  justify-content: space-between;
-}
-.kd-needs-actions[data-spread] > span {
-  display: flex;
-  gap: var(--space-2);
-}
 .kd-needs-said-to-you {
   margin: 0;
   font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
 }
+/* What people wrote reads at the card's text size. */
+.kd-needs-words .kd-md {
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+/* The card's own gaps stand after it. */
+.kd-needs-words .kd-md > :last-child {
+  margin-bottom: 0;
+}
 .kd-needs-why {
   margin: 0;
 }
-/* Board NY-comments: the new comments on one pull request, each on a line with where it is and who wrote it. */
+/* Board NY-comments: the new comments on one pull request, each under who wrote it and where. */
 .kd-needs-comments {
-  display: grid;
-  grid-template-columns: fit-content(28%) fit-content(18%) minmax(0, 1fr);
-  column-gap: var(--space-6);
   margin: 0;
   padding: 0;
   list-style: none;
   overflow-wrap: anywhere;
 }
 .kd-needs-comments > li {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: baseline;
-  padding-block: calc(var(--space-1) + var(--space-half));
+  padding-block: var(--space-3) var(--space-4);
   border-top: var(--rule) solid var(--line);
-  font: var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-needs-comment-from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-1);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
 }
 .kd-needs-comment-place {
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-.kd-needs-comment-author {
-  color: var(--fg-2);
-  font-size: var(--text-sm);
-}
 .kd-needs-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
   padding: var(--space-2) var(--space-3);
-  border: var(--rule) solid var(--line-control);
-  border-radius: var(--radius-1);
-  background: var(--surface-raised);
+  border: 0;
+  border-radius: var(--radius-2);
+  background: none;
   color: var(--fg);
   font: inherit;
   text-align: left;
@@ -213,62 +239,94 @@
 .kd-needs-row:hover {
   background: var(--surface-high);
 }
-/* --waiting falls under AA on --surface-high in Latte. What doesn't wait keeps its quiet tone. */
-button.kd-needs-row:not(.kd-needs-past):hover > .kd-needs-kind {
-  color: var(--fg);
+.kd-needs-row[aria-current] {
+  outline: var(--rule) solid var(--pick);
+  background: var(--pick-surface);
 }
-.kd-needs-row:focus-visible,
-.kd-needs-open:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
+.kd-needs-row-top {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
 }
-/* The menu area is the card's width; a right-click outlines the card its menu is open on, in --pick. */
-.kd-needs-menu > .kd-needs-row {
-  box-sizing: border-box;
-  width: 100%;
-}
-.kd-needs-menu[data-open] > .kd-needs-row,
-.kd-needs-menu[data-open] > .kd-needs-open {
-  outline: var(--focus-width) solid var(--pick);
-  outline-offset: var(--focus-offset);
-}
-.kd-needs-row-text {
+.kd-needs-row-title {
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* An approval's row is the command it would run (SS12), as tall as the rows with words. */
+.kd-needs-row-text {
+  display: block;
+  overflow: hidden;
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* An approval's row has the command it would run (SS12), as tall as the rows with words. */
 .kd-needs-row-command {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
 }
-/* A long name or title leaves the entry's own words half the row, and is cut before how long it has waited. */
 .kd-needs-row-about {
   display: flex;
-  max-width: 50%;
-  white-space: pre;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-.kd-needs-row-about > span {
+.kd-needs-row-where {
   overflow: hidden;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* --fg-2 and --waiting fall under AA on these grounds in Latte. */
+.kd-needs-row:is([aria-current], :hover:not(.kd-needs-past))
+  :is(.kd-needs-row-text, .kd-needs-row-about, .kd-needs-row-where, .kd-needs-age, .kd-needs-kind) {
+  color: var(--fg);
+}
+.kd-needs-row:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+}
+/* A right-click outlines the row its menu is open on. */
+.kd-needs-menu[data-open] > .kd-needs-row {
+  outline: var(--focus-width) solid var(--pick);
 }
 .kd-needs-sent {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   cursor: default;
 }
 .kd-needs-sent:hover {
-  background: var(--surface-raised);
+  background: none;
+}
+.kd-needs-sent-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
 .kd-needs-count {
   color: var(--fg-2);
   font-variant-numeric: tabular-nums;
 }
-/* Board C-queue: the open card is one card, so the card inside it drops its frame and its label reads as the ask. */
+/* The open entry has no frame, nor has the card in it, whose label reads as the ask. */
 .kd-needs-open .kd-card {
   padding: 0;
   border: 0;
   background: none;
+}
+/* A proposal's rows are as wide as the entry they are in. */
+.kd-needs-open .kd-lines {
+  max-width: none;
+}
+/* The pane has the ground that the box had in a card. */
+.kd-needs-open .kd-card-detail {
+  background: var(--surface-raised);
 }
 .kd-needs-open .kd-card-label {
   font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
@@ -294,55 +352,30 @@ button.kd-needs-row:not(.kd-needs-past):hover > .kd-needs-kind {
   white-space: nowrap;
 }
 
-/* Pushes to your reviews, and your own pull requests' new comments (plan M6, YP8), below the cards. */
-.kd-needs-pulls {
+.kd-needs-group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
 }
-.kd-needs-pulls-title {
-  margin: var(--space-3) 0 0;
+.kd-needs-group-title {
+  margin: var(--space-3) var(--space-3) var(--space-1);
   color: var(--fg-2);
   font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
-
-/* Earlier (issue 518): asks that left the queue, quieter than those that wait. */
-.kd-needs-earlier {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+.kd-needs-group-title > span {
+  font-weight: 400;
 }
-.kd-needs-past {
-  background: none;
-}
-.kd-needs-past .kd-needs-kind {
+/* What left the queue, or never waited, is quieter than what waits. */
+:is(.kd-needs-past, .kd-needs-quiet) .kd-needs-row-title {
   color: var(--fg-2);
+  font-weight: 400;
 }
 .kd-needs-past:disabled {
-  color: var(--fg-2);
   cursor: default;
 }
 .kd-needs-past:disabled:hover {
   background: none;
-}
-/* How it left keeps its own column, so a long question can't push it out of sight. */
-.kd-needs-outcome {
-  flex: 0 1 auto;
-  max-width: 30%;
-  overflow: hidden;
-  color: var(--fg-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* A long session name gives way too; the question it asked keeps the most room. */
-.kd-needs-past-session {
-  flex: 0 1 auto;
-  max-width: 28%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Where a cloud session's question comes from (board CL-asks), set off from the comment over it and from the buttons under it. */
@@ -353,8 +386,43 @@ button.kd-needs-row:not(.kd-needs-past):hover > .kd-needs-kind {
 .kd-cloud-words:has(+ .kd-needs-cloud-from) > .kd-md > :last-child {
   margin-bottom: 0;
 }
-.kd-needs-cloud-where {
-  align-self: center;
+/* A question from a chat waits for nobody's count, so it isn't in --waiting. */
+.kd-needs-kind[data-tone="quiet"] {
   color: var(--fg-2);
-  font-size: var(--text-sm);
+}
+.kd-needs-asked-mark {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  fill: none;
+  stroke: var(--info);
+  stroke-width: var(--stroke-3);
+  stroke-linejoin: round;
+}
+
+@media (min-width: 2000px) {
+  .kd-needs-parts {
+    grid-template-columns: var(--needs-list-wide) minmax(0, 1fr);
+  }
+  .kd-needs-entry {
+    max-width: var(--needs-entry-wide);
+  }
+  .kd-needs-foot {
+    padding-inline: max(var(--space-8), calc((100% - var(--needs-entry-wide)) / 2));
+  }
+}
+/* No room for both side by side: the list stands over the open entry. A container query can't read a token. */
+@container kd-needs (max-width: 719px) {
+  .kd-needs-parts {
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kd-needs-list {
+    border-right: 0;
+    border-bottom: var(--rule) solid var(--line);
+  }
+  .kd-needs-open,
+  .kd-needs-foot {
+    padding-inline: var(--space-4);
+  }
 }

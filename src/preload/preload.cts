@@ -162,6 +162,12 @@ const bridge: MoonVaneBridge = {
     on: (fn, onError) => subscribe("newer-build:changed", "newer-build:get", fn, onError),
     notThis: (commit) => ipcRenderer.invoke("newer-build:not-this", commit),
   },
+  schedules: {
+    on: (fn, onError) => subscribe("schedules:changed", "schedules:list", fn, onError),
+    add: (ask) => ipcRenderer.invoke("schedules:add", ask),
+    remove: (id) => ipcRenderer.invoke("schedules:remove", id),
+    run: (id) => ipcRenderer.invoke("schedules:run", id),
+  },
   connect: (id) => ipcRenderer.send("session:connect", id),
   sessions: (fn) => subscribe("sessions:changed", "sessions:list", fn),
   start: (cwd, mode, model, item, coordinate, worktree, folders) =>
@@ -351,6 +357,14 @@ const bridge: MoonVaneBridge = {
     },
     send: (report) => ipcRenderer.invoke("feedback:send", report),
     ask: () => ipcRenderer.send("feedback:ask"),
+  },
+  pipelines: {
+    runs: () => ipcRenderer.invoke("pipelines:runs"),
+    jobs: ({ organization, project, id }) => ipcRenderer.invoke("pipelines:jobs", { organization, project, id }),
+    log: ({ organization, project, id }, job, step) =>
+      ipcRenderer.invoke("pipelines:log", { organization, project, id }, job, step),
+    explain: ({ organization, project, id }, job, step) =>
+      ipcRenderer.invoke("pipelines:explain", { organization, project, id }, job, step),
   },
   sprint: {
     onTeam: (fn, onError) => subscribe("sprint:team-changed", "sprint:team", fn, onError),

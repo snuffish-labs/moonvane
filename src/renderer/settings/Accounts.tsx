@@ -802,6 +802,7 @@ export function LocalCheckouts({
   shownError: (work: Promise<void>) => void;
 }) {
   const [repos, setRepos] = useState<InboxRepo[]>([]);
+  const [unread, setUnread] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     optOut.repos().then(
@@ -809,13 +810,13 @@ export function LocalCheckouts({
         if (active) setRepos(list);
       },
       (err: unknown) => {
-        if (active) shownError(Promise.reject(err));
+        if (active) setUnread(errorText(err));
       },
     );
     return () => {
       active = false;
     };
-  }, [optOut, shownError]);
+  }, [optOut]);
 
   const names = new Map(repos.map((r) => [r.key, r.name]));
   const items = [...new Set([...repos.map((r) => r.key), ...Object.keys(repoCheckouts)])]
@@ -838,7 +839,14 @@ export function LocalCheckouts({
             </span>
           </div>
         </div>
-        {items.length === 0 && (
+        {unread && (
+          <div className="kd-settings-row">
+            <span className="kd-settings-note kd-settings-error" role="alert">
+              {unread}
+            </span>
+          </div>
+        )}
+        {items.length === 0 && !unread && (
           <div className="kd-settings-row">
             <span className="kd-settings-note">
               No repositories synced yet. Repos show here once the pull request inbox has synced them.

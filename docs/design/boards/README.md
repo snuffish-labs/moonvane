@@ -197,6 +197,11 @@ direction the user picked ([decision 1747](../../decisions/1747-a-new-pick-count
 `CO-session-report` are a session the coordinator started, and `CO-needs-card`, `CO-needs-asked` and `CO-needs-quiet` are Needs you. The others are the
 coordinator's own view; `CO-two` is `CO-working` with a second folder in *Works in*.
 
+`CO-folded` and `CO-unfolded` are the sidebar's left 400px with a coordinator's sessions folded and not. They were drawn over
+the build on 2026-12-29, after direction *A · Arrow on the coordinator* that Snuffish picked from three for
+[#2459](https://github.com/snuffish-labs/moonvane/issues/2459). Its arrow is on every coordinator's row, which the older
+boards draw without one.
+
 `CO-still-runs` was drawn over the build on 2026-12-28, after direction *A · It works, and says on what* that Snuffish picked
 from three for [#2248](https://github.com/snuffish-labs/moonvane/issues/2248).
 
@@ -339,10 +344,12 @@ Snuffish picked: History in the state every view that couldn't be shown has. `F-
 ([#1739](https://github.com/snuffish-labs/moonvane/issues/1739)): Coordinator, Surface and Review are tabs of their own. The
 window behind the sheet is filler.
 
-The `NY-*` boards come from [*A push and a comment in Needs you*](https://claude.ai/artifact/HaqzBW6Vc8ZbaRoiK27KQA),
-direction 2 ([#1505](https://github.com/snuffish-labs/moonvane/issues/1505)), in both themes at twice the pixels. They draw
-Needs you's column alone, 760px wide, with a push open and with the comments on a pull request open. They are for those
-two cards and their rows; the title and the chips are filler, and the column is 648px wide in the app.
+The `NY-*` boards are the whole of Needs you (NY3), drawn over the built window on 2026-12-29 at 1440×900 in both themes, after
+direction *A · List with the open one beside it* of [three layouts](https://claude.ai/artifact/V3cGtL3je6CdoYkFvCdNCQ), which
+Snuffish picked that day ([#2440](https://github.com/snuffish-labs/moonvane/issues/2440)): a question, an edit that asks, a mention
+and the new comments on a pull request open. They win over the older boards that draw this view (`C-queue`, `F-Empty-Needs`,
+`G-Needs`, `AC-*`, `CL-asks`, `CO-needs-*`, `GH-needs-you`, `PL8-needs-you-plans`, `PW-needs-you`, *needs-you* and
+*needs-you-build*) on where the list, the open entry and its buttons stand; what the cards on those say holds.
 
 The `SE-*` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
 ([#1661](https://github.com/snuffish-labs/moonvane/issues/1661)), after direction *2 · Settings takes the sidebar's place*
@@ -529,6 +536,15 @@ direction A that Snuffish picked on 2026-12-27 for [#1320](https://github.com/sn
 name open, and a file with one use. They are drawn over the build in Mocha and Latte on 2026-12-27 after direction A that
 Snuffish picked for [#2119](https://github.com/snuffish-labs/moonvane/issues/2119). They are for that section; the rest of
 the window is filler.
+
+`PI-runs` is Work's Pipelines tab with a run that failed on `main` picked. It is drawn over the build in Mocha and Latte on
+2026-12-29 after direction A that Snuffish picked for [#2411](https://github.com/snuffish-labs/moonvane/issues/2411). In
+the build a run that waits says *waits to start*, since neither host says what it waits for, and your own runs have your
+name rather than *You*.
+
+`PI-short` is the short list of the pipelines under the title bar, over My work, with a run that failed picked. It is panel 1
+that Snuffish picked for the same issue on 2026-12-29, drawn over the build in Mocha and Latte. In the build a failed run
+names the step alone, since the hosts give no more without its log, and a run that waits says *waits to start*.
 
 `PM-lanes` and `PM-foot` show Performance at a slow moment, and the card of the line at the sidebar's foot. They are taken
 from the build in Mocha and Latte on 2026-12-29, after the direction *A lane for each* that Snuffish picked that day for

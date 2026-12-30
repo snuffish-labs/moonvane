@@ -125,6 +125,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1817. Landing commits what a session left, and a folder that is gone is made again on your press](1817-landing-commits-and-a-gone-folder-comes-back.md) | Accepted | 2026-12-26 |
 | [1852. Top-level lists have underlined tabs, as a review has](1852-top-level-lists-have-underlined-tabs.md) | Accepted | 2026-12-26 |
 | [1873. View code stays in the renderer, behind boundaries a test checks](1873-views-stay-behind-boundaries.md) | Accepted | 2026-12-26 |
+| [2434. A scheduled run asks before it sends, and only you can schedule one](2434-a-scheduled-run-asks-before-it-sends.md) | Accepted | 2026-12-29 |
 | [1997. Any shortcut that is one key for one thing can be changed, by its id, in keys.json](1997-any-shortcut-can-change.md) | Accepted | 2026-12-26 |
 | [1975. Nothing in a drawing with code is copied](1975-nothing-in-a-drawing-is-copied.md) | Accepted | 2026-12-26 |
 | [2008. A question asked in a session's Review is a turn in its chat](2008-a-question-in-review-is-a-turn-in-the-sessions-chat.md) | Accepted | 2026-12-26 |
@@ -155,7 +156,9 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2242. A push after the approval is yours to see first](2242-a-push-after-the-approval-is-yours-to-see.md) | Accepted; what counts as seen amended by 2352 | 2026-12-28 |
 | [2352. A push after the approval counts as seen wherever you read it](2352-reading-a-late-push-anywhere-counts.md) | Accepted | 2026-12-29 |
 | [2218. One pick narrows every list to a repository or project](2218-one-place-for-the-whole-window.md) | Accepted | 2026-12-28 |
+| [2491. Needs you is a list with the open entry beside it](2491-needs-you-is-a-list-with-the-open-entry-beside-it.md) | Accepted | 2026-12-29 |
 | [2243. Only the title bar picks the place](2243-only-the-title-bar-picks-the-place.md) | Accepted | 2026-12-28 |
+| [2453. What a program wrote doesn't need you](2453-programs-dont-need-you.md) | Accepted | 2026-12-29 |
 | [2118. The merge button says how it merges on GitHub](2118-the-merge-button-says-how-it-merges-on-github.md) | Accepted | 2026-12-27 |
 | [2205. What came before a compact is read from the transcript](2205-what-came-before-a-compact-is-read-from-the-transcript.md) | Accepted | 2026-12-28 |
 | [2232. An open chat shows a compact as a reopened one does](2232-an-open-chat-shows-a-compact-as-a-reopened-one-does.md) | Accepted | 2026-12-28 |
@@ -174,6 +177,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2251. A coordinator's sessions stay in its workspace](2251-a-coordinators-sessions-stay-with-it.md) | Accepted; other sessions beside them amended by 2456 | 2026-12-28 |
 | [2285. Design directions are drawn on the running app](2285-directions-are-drawn-on-the-running-app.md) | Accepted | 2026-12-28 |
 | [2284. Claude reads a big pull request one chapter at a time](2284-big-pull-requests-are-read-in-chapters.md) | Accepted | 2026-12-28 |
+| [2435. Pipelines show how each one went last](2435-pipelines-show-how-each-one-went-last.md) | Accepted | 2026-12-29 |
 | [2290. CI runs the unit tests beside the app launch](2290-unit-tests-beside-the-app-launch.md) | Superseded by [2312](2312-one-job-for-the-app-and-its-tests.md) | 2026-12-28 |
 | [2312. The app launch and the unit tests share a CI job again](2312-one-job-for-the-app-and-its-tests.md) | Accepted | 2026-12-28 |
 | [2336. A new profile opens on a guided start](2336-a-new-profile-opens-on-a-guided-start.md) | Accepted | 2026-12-29 |
@@ -199,6 +203,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2409. The menu bar icon is an orange tile while something waits](2409-an-orange-tile-while-something-waits.md) | Accepted | 2026-12-29 |
 | [2408. A session can use Claude Code's own login, when you choose it](2408-a-session-can-use-claude-codes-own-login.md) | Accepted | 2026-12-29 |
 | [2428. You untick on Landing what stays out of a push](2428-you-untick-what-stays-out-of-landing.md) | Accepted | 2026-12-29 |
+| [2478. Settings is one page, and what asks outside the window waits until you come near it](2478-settings-loads-as-you-come-near.md) | Accepted | 2026-12-29 |
 | [2471. Performance shows a lane for each session and part](2471-performance-shows-a-lane-for-each.md) | Accepted | 2026-12-29 |
 | [2452. MoonVane keeps what it and its sessions use, on this computer](2452-moonvane-keeps-what-it-uses.md) | Accepted | 2026-12-29 |
 | [2431. MoonVane writes its own desktop entry on Linux](2431-moonvane-writes-its-own-desktop-entry.md) | Accepted | 2026-12-29 |

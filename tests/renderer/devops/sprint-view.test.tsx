@@ -34,7 +34,7 @@ import { bindKeys } from "../../helpers/bind-keys.js";
 import { findWord } from "../../helpers/find.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { windowAt, windowOf } from "../../helpers/setup-ui-sdk.js";
-import { NOTHING_WAITS } from "./no-outbox.js";
+import { NOTHING_RAN, NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
 
 // As the window does for every view.
@@ -202,6 +202,7 @@ async function show(...answers: (SprintRead | Error)[]) {
       discussions={{ state: "syncing" }}
       onSetAside={() => {}}
       outbox={NOTHING_WAITS}
+      pipelines={NOTHING_RAN}
       now={NOW}
       onStandUp={vi.fn()}
       keeping={{ onKept: () => () => {}, keep: vi.fn() }}

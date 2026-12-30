@@ -150,6 +150,13 @@ export function moved(from: Route, { returned, ...to }: To): Route {
   return { ...placed(from, to), returned };
 }
 
+/** What a view knows of a link you followed or came back to, which any other way there forgets. */
+const LINKED: { [V in View]?: Partial<Places[V]> } = {
+  "needs-you": { linked: null },
+  pulls: { from: null, place: null },
+  devops: { from: null, linked: null },
+};
+
 function placed(from: Route, to: Place): Route {
   if (to.view === "session") {
     const session = inSession(from, to);
@@ -165,7 +172,7 @@ function placed(from: Route, to: Place): Route {
   }
   const { view, ...open } = to;
   // Esc goes back over a link only while you are where it took you.
-  const linked = view === "pulls" ? { from: null, place: null } : view === "devops" ? { from: null, linked: null } : {};
+  const linked = LINKED[view] ?? {};
   return { ...from, session: left(from.session), view, [view]: { ...from[view], ...linked, ...open } };
 }
 

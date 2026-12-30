@@ -8,6 +8,7 @@ import { computerOf, type PairingCode, type Phone, type PhoneState } from "../..
 import { Button } from "../../ui/components/Button.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { clockTime } from "../clock.js";
+import { errorText } from "../error-text.js";
 
 /** How long ago a phone may have asked for something and still be here now; main notes it once a minute. */
 const NOW_MS = 2 * 60_000;
@@ -45,7 +46,16 @@ export function PhoneSettings({
       }),
     [bridge],
   );
-  const look = useCallback(() => shownError(bridge.look()), [bridge, shownError]);
+  // Nobody asked for this look, so why it failed stands here and leaves what the page says of a change alone.
+  const [unseen, setUnseen] = useState<string | null>(null);
+  const look = useCallback(
+    () =>
+      void bridge.look().then(
+        () => setUnseen(null),
+        (err: unknown) => setUnseen(errorText(err)),
+      ),
+    [bridge],
+  );
   // Coming back from Tailscale's app or page is when a step has changed.
   useEffect(() => {
     look();
@@ -60,11 +70,17 @@ export function PhoneSettings({
   }, [code]);
 
   const tailscale = state && TAILSCALE[state.tailscale];
-  if (!state) return null;
+  const failed = unseen && (
+    <p className="kd-settings-error" role="alert">
+      {unseen}
+    </p>
+  );
+  if (!state) return failed;
   const { address, phones } = state;
   const host = address.state === "works" ? address.host : null;
   return (
     <>
+      {failed}
       {tailscale && (
         <div className="kd-settings-group">
           <h2 className="kd-settings-caps">Set up</h2>

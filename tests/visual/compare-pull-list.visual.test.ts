@@ -7,6 +7,7 @@ import { type BridgeData, installBridge } from "../../src/renderer/example/bridg
 import { foundWork, myWork, sprint51 } from "../../src/renderer/example/devops-data.js";
 import { CAN_GET_ONE, issuePage, SUB_ISSUES } from "../../src/renderer/example/issue-page.js";
 import { commented, pushed } from "../../src/renderer/example/needs-you-data.js";
+import { FAILED_JOBS, FAILED_LOG, pipelineRuns } from "../../src/renderer/example/pipelines-data.js";
 import {
   fourPulls,
   missingList,
@@ -201,6 +202,32 @@ const BOARDS: Board[] = [
     data: bothWork,
   },
   {
+    board: "PI-runs",
+    keys: ["Meta+Shift+d"],
+    open: async (p) => {
+      await p.getByRole("tab", { name: "Pipelines" }).click();
+      await p.getByRole("button", { name: "Show VAT on every line" }).click();
+      await p.getByText("shows VAT per line").waitFor();
+    },
+    data: {
+      ...bothWork,
+      pipelines: { runs: pipelineRuns(now), jobs: { 3127: FAILED_JOBS }, log: FAILED_LOG },
+    },
+  },
+  {
+    board: "PI-short",
+    keys: ["Meta+Shift+d"],
+    open: async (p) => {
+      // Work takes the focus as it loads, which would close the list.
+      await p.getByRole("tab", { name: /^Pipelines/ }).waitFor();
+      await p.keyboard.press("Shift+I");
+      await p.getByRole("button", { name: /^Turn the compass with the map/ }).waitFor();
+      // To the one the board has picked.
+      for (const _ of [1, 2, 3]) await p.keyboard.press("j");
+    },
+    data: { ...bothWork, pipelines: { runs: pipelineRuns(now), jobs: {} } },
+  },
+  {
     board: "PW-switch",
     keys: ["Meta+Shift+d"],
     open: async (p) => {
@@ -257,7 +284,7 @@ const BOARDS: Board[] = [
   {
     board: "GH-needs-you",
     keys: ["Meta+0"],
-    open: (p) => p.getByRole("heading", { name: /^Should the email/ }).waitFor(),
+    open: (p) => p.getByRole("heading", { name: /^Retry declined card payments/ }).waitFor(),
     data: withEntries(needsBoth),
   },
   ...([false, true] as const).map((hasQueue) => ({

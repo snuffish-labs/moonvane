@@ -3,9 +3,10 @@
 import type { TrustCard } from "@moonvane/core/protocol";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Sending } from "../../shared/cards.js";
+import { Fresh } from "../../ui/components/Fresh.js";
 import { CardView } from "../chat/Cards.js";
 import type { WatchWaits } from "../chat/ChatColumn.js";
-import { Fresh, useWaited } from "../chat/WaitingBand.js";
+import { useWaited } from "../chat/WaitingBand.js";
 import type { SessionClient } from "../session/session-client.js";
 
 export function TrustBand({ card, claude, watch }: { card: TrustCard; claude: SessionClient; watch: WatchWaits }) {

@@ -30,15 +30,19 @@ export const START: Place = {
 /** What All items looks for, and the row last moved to, by its item's key. */
 export type AllAt = WorkSearch & { picked: string | null };
 
+/** The run last moved to in Pipelines, by `runKey`, and whether its page shows in place of the list. */
+export type RunsAt = { picked: string | null; open: boolean };
+
 export const threadKey = (d: { organization: string; id: number }) => `${d.organization}/${d.id}`;
 
 /** The view's tabs. */
-export type DevOpsTab = "work" | "sprint" | "threads" | "all";
+export type DevOpsTab = "work" | "sprint" | "threads" | "all" | "pipelines";
 export const TAB_NAMES: Record<DevOpsTab, string> = {
   work: "My work",
   sprint: "Sprint",
   threads: "Threads",
   all: "All items",
+  pipelines: "Pipelines",
 };
 
 /**
@@ -59,6 +63,7 @@ export type DevOpsAt = {
   place: Place;
   thread: string | null;
   all: AllAt;
+  pipelines: RunsAt;
   drafts: Readonly<Record<string, Draft | undefined>>;
   edits: Readonly<Record<string, Editing | undefined>>;
 };
@@ -72,6 +77,7 @@ export const DEVOPS_START: DevOpsAt = {
   place: START,
   thread: null,
   all: { words: "", order: "created", done: false, picked: null },
+  pipelines: { picked: null, open: false },
   drafts: {},
   edits: {},
 };

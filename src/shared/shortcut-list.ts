@@ -50,6 +50,8 @@ type Place =
   | "old item"
   | "sprint"
   | "all items"
+  | "pipelines"
+  | "short pipelines"
   | "discussions"
   | "work item";
 
@@ -126,7 +128,7 @@ const SESSION = ["session", "review", "sidebar", ...COORDINATOR] as const;
 const OVER_SESSION = [...SESSION, "own pull"] as const;
 const DIFFS = ["review", "cloud review", "files", "own pull"] as const;
 const PULL = ["files", "overview", "threads", "iterations"] as const;
-const LISTS = ["sidebar", "history", "performance", "pulls", ...DEVOPS] as const;
+const LISTS = ["sidebar", "history", "performance", "pulls", ...DEVOPS, "pipelines"] as const;
 /** Where a discussion of an item can be answered. */
 const ANSWERS = [...ITEMS, "discussions", "work item"] as const;
 /** The box under a line in Files, where the review's motions go on. */
@@ -157,10 +159,12 @@ const everywhere: Row[] = [
     "my work",
     "discussions",
     "all items",
+    "pipelines",
     "pulls",
     "queue",
     "history",
   ]),
+  change("window.pipelines", "Show how the pipelines do, under the title bar", EVERYWHERE),
   fixed("go", "⌘↵", "Continue a past session or handoff, in History", ["history"]),
   fixed("together", "⌘1–9", "Show workspace 1 to 9", EVERYWHERE),
   change("window.sessionBelow", "Show the session below, in the sidebar", EVERYWHERE),
@@ -216,6 +220,7 @@ const everywhere: Row[] = [
     "sidebar",
     "history",
   ]),
+  fixed("together", "← / →", "Fold a coordinator's sessions under its row in the sidebar, or show them", ["sidebar"]),
   fixed("together", "V / S / T", "Place the sidebar's session beside, below or as a tab of the shown one", ["sidebar"]),
   fixed("together", "⌥↑ / ⌥↓", "Move the workspace up or down, on its row in the sidebar", ["sidebar"]),
   change("sidebar.diff", "Show the diff since you looked, on a sidebar row that counts one", ["sidebar"]),
@@ -475,8 +480,8 @@ const devops: Row[] = [
   fixed("go", "↵", "Open the work item", DEVOPS),
   change(
     "devops.start",
-    "Start a session from the work item, fix its failed build, or go to the session that is open",
-    DEVOPS,
+    "Start a session from the work item, fix its failed build or run, or go to the session that is open",
+    [...DEVOPS, "pipelines"],
   ),
   change("devops.reply", "Write in the discussion, on a work item's page and in Threads", ANSWERS),
   fixed("typed", "@", "Name someone, in a comment on a work item", DEVOPS),
@@ -499,7 +504,7 @@ const devops: Row[] = [
     "Open the next part of a long description on a work item's page, or fold the last one; with ⇧, all of them",
     ["work item"],
   ),
-  fixed("app", "⇥ / ⇧⇥", "Step between My work, Sprint, Threads and All items", DEVOPS),
+  fixed("app", "⇥ / ⇧⇥", "Step between My work, Sprint, Threads, All items and Pipelines", [...DEVOPS, "pipelines"]),
   change("devops.nextDiscussion", "Go to the next discussion that waits for you, in Threads", ["discussions"]),
   change(
     "devops.notNow",
@@ -514,10 +519,15 @@ const devops: Row[] = [
   change("devops.details", "Show or hide a work item's details, in a narrow window", ["work item"]),
   change("devops.history", "Show or hide a work item's history, on its page", ["work item"]),
   change("devops.standUp", "Write your stand-up, in My work", ["my work", "old item"]),
-  change("devops.log", "Open the log of the failed build, in My work and on a work item's page", [
-    "my work",
-    "work item",
-  ]),
+  fixed("go", "↵", "Open the run, in Pipelines", ["pipelines"]),
+  fixed("app", "Esc", "Leave the run for the list, in Pipelines", ["pipelines"]),
+  change("pipelines.all", "Show all of them in Work, from the pipelines under the title bar", ["short pipelines"]),
+  change("devops.why", "Have Claude say why the picked run failed, in Pipelines", ["pipelines"]),
+  change(
+    "devops.log",
+    "Open the log of the failed build, in My work and on a work item's page, or the run where it ran, in Pipelines",
+    ["pipelines", "my work", "work item"],
+  ),
   fixed("together", "L / H", "Open a row in place, or close it, in My work", ["my work", "old item"]),
   change("devops.keep", "Keep the open item that nobody has touched for over a month, in My work", ["old item"]),
   fixed(
@@ -541,8 +551,8 @@ const devops: Row[] = [
   change("devops.itemsView", "Pick the order and whether done items show, in All items", ["all items"]),
   change(
     "devops.refresh",
-    "Read your work, the sprint, your discussions, all items or the open work item from Azure DevOps again",
-    DEVOPS,
+    "Read your work, the sprint, your discussions, all items, the pipelines or the open work item again",
+    [...DEVOPS, "pipelines"],
   ),
 ];
 

@@ -322,6 +322,15 @@ describe("an MCP tool in a session a coordinator started", () => {
     expect(asks(tool, input)).toBe(false);
   });
 
+  it("asks before a claude.ai connector does more than read", () => {
+    const more = { mcp_server: { name: "claude.ai Mail", source: "claudeai" } };
+    expect(asks("mcp__claude_ai_Mail__send_message", { to: "a@example.com" }, more)).toBe(true);
+    expect(asks("mcp__claude_ai_Mail__createDraft", {}, more)).toBe(true);
+    expect(asks("mcp__claude_ai_Mail__search_threads", { query: "send" }, more)).toBe(false);
+    // One you set up yourself is as before.
+    expect(asks("mcp__mail__send_message", {}, { mcp_server: { name: "mail", source: "user" } })).toBe(false);
+  });
+
   it("never holds MoonVane's own tools, which name the hosts in what they show", () => {
     const more = { mcp_server: { name: "kladler_ui", source: "sdk" } };
     expect(asks("mcp__kladler_ui__surface_open", { dsl: "https://github.com/o/r" }, more)).toBe(false);

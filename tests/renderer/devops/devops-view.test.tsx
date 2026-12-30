@@ -45,7 +45,7 @@ import { placeOfItem } from "../../../src/shared/place.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { windowAt } from "../../helpers/setup-ui-sdk.js";
-import { NOTHING_WAITS } from "./no-outbox.js";
+import { NOTHING_RAN, NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
 
 // As the window does for every view.
@@ -109,6 +109,7 @@ const OTHERS = {
   discussions: { state: "syncing" } as Discussions,
   onSetAside: () => {},
   outbox: NOTHING_WAITS,
+  pipelines: NOTHING_RAN,
   sprint: {
     onTeam: () => () => {},
     read: never,
@@ -1277,7 +1278,7 @@ it("uses underlined tabs with middot counts, roving tabIndex, and Arrow/Home/End
   expect(tablist.className).toContain("kd-tab-strip");
   const workTab = screen.getByRole("tab", { name: "My work · 2" });
   const sprintTab = screen.getByRole("tab", { name: "Sprint" });
-  const allTab = screen.getByRole("tab", { name: "All items" });
+  const last = screen.getByRole("tab", { name: "Pipelines" });
   expect(workTab.tabIndex).toBe(0);
   expect(sprintTab.tabIndex).toBe(-1);
   workTab.focus();
@@ -1286,13 +1287,13 @@ it("uses underlined tabs with middot counts, roving tabIndex, and Arrow/Home/End
   expect(sprintTab.tabIndex).toBe(0);
   expect(document.activeElement).toBe(sprintTab);
   fireEvent.keyDown(tablist, { key: "End" });
-  expect(allTab.getAttribute("aria-selected")).toBe("true");
-  expect(document.activeElement).toBe(allTab);
+  expect(last.getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(last);
   fireEvent.keyDown(tablist, { key: "Home" });
   expect(workTab.getAttribute("aria-selected")).toBe("true");
   expect(document.activeElement).toBe(workTab);
   fireEvent.keyDown(tablist, { key: "ArrowLeft" });
-  expect(allTab.getAttribute("aria-selected")).toBe("true");
+  expect(last.getAttribute("aria-selected")).toBe("true");
 });
 
 it("opens the session when opening a With Claude row", () => {
@@ -1365,6 +1366,7 @@ it("formats non-Error failures from onLooks and onKept with errorText", () => {
   render(
     <DevOpsView
       work={{ state: "syncing" }}
+      pipelines={NOTHING_RAN}
       discussions={discussed([])}
       onSetAside={vi.fn()}
       now={NOW}
@@ -1688,7 +1690,12 @@ describe("with issues on GitHub", () => {
 
   it("has no sprint for one who has only GitHub", () => {
     show(alone);
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["My work · 4", "Threads", "All items"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+      "My work · 4",
+      "Threads",
+      "All items",
+      "Pipelines",
+    ]);
     expect(rows()).toHaveLength(4);
     expect(screen.getByRole("button", { name: /^Stand-up/ })).toBeTruthy();
   });

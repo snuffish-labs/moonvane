@@ -12,8 +12,8 @@ const TARGET = "[data-view-focus]";
 /** How long a view may take to draw what it wants focused, such as History reading its rows. */
 const LATE_MS = 2000;
 
-/** Whether an element is in the shown view: none that steps aside, nor a pane's beside the shown one (WS3). */
-const drawn = (el: Element) => !isAside(el) && el.closest("[data-quiet]") === null;
+/** Whether an element is in the shown view: none that is hidden or steps aside, nor a pane's beside the shown one (WS3). */
+const drawn = (el: Element) => !isAside(el) && el.closest("[data-quiet], [hidden]") === null;
 
 /** The shown view's focus target in the window's main region, if it has drawn one. */
 function targetIn(main: HTMLElement): HTMLElement | null {
@@ -336,14 +336,18 @@ function panes(main: HTMLElement): HTMLElement[] {
   return [...(side ? [side] : []), ...(inner.length > 0 ? inner : [main])];
 }
 
-/** What takes focus in a pane: its picked row or focus target, else its first control, else the pane itself. */
-function focusIn(pane: HTMLElement): void {
+/**
+ * What takes focus in a pane: its picked row or focus target, else its first control, else the pane itself. In a long
+ * one (`data-long-pane`) it is the first control in sight or under it, so the pane stays where you scrolled it.
+ */
+export function focusIn(pane: HTMLElement): void {
   const marked = [...pane.querySelectorAll<HTMLElement>("[aria-current], [data-view-focus]")].find(drawn);
+  const top = pane.hasAttribute("data-long-pane") ? pane.getBoundingClientRect().top : Number.NEGATIVE_INFINITY;
   const first = [
     ...pane.querySelectorAll<HTMLElement>(
       "button:not(:disabled), a[href], textarea, [contenteditable='true'], input, iframe",
     ),
-  ].find(drawn);
+  ].find((el) => drawn(el) && el.getBoundingClientRect().top >= top);
   const to = marked ?? first;
   if (to) to.focus();
   else pane.focus({ preventScroll: true });

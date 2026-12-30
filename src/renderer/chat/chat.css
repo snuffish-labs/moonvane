@@ -82,7 +82,8 @@
   color: inherit;
   text-decoration: none;
 }
-.kd-md .kd-file-link-code > code {
+/* Latte's accent falls under 4.5:1 on the ground of code. */
+.kd-md :is(a, .kd-file-link-code) > code {
   color: var(--fg);
   text-decoration: underline;
   text-decoration-color: var(--accent);
@@ -121,6 +122,30 @@
 }
 .kd-md img {
   max-width: 100%;
+}
+
+/* A comment's Markdown at the size the thread's other text is; tables scroll inside it (.kd-md table). */
+.kd-comment-md {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-comment-md summary {
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.kd-comment-md summary:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-comment-md details[open] > summary {
+  margin-bottom: var(--space-2);
+}
+/* A cell breaks between words, so the table shares its width by them; a long path or link may still break anywhere. */
+.kd-comment-md :is(th, td) {
+  overflow-wrap: normal;
+}
+.kd-comment-md :is(th, td) a {
+  overflow-wrap: anywhere;
 }
 
 /* The code view (board A, decision 0024): one frame for every code block, its header over the coloured code. */

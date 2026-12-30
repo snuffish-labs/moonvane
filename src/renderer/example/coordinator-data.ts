@@ -251,6 +251,7 @@ export function briefedSessions(): BridgeData {
         ...open,
         id: "2",
         title: "Coordinator · shop-web",
+        link: "5e0a94b1",
         coordinator: { mode: null, model: null },
         tokens: 5000,
         wakes: 2,
@@ -452,6 +453,7 @@ function proposes(card: ProposalCard, words: UIMessage["parts"]): BridgeData {
     sessions: [
       {
         ...{ id: "2", title: "Coordinator · shop-web", cwd: WEB, state: "running", startedAt },
+        link: "5e0a94b1",
         coordinator: { mode: null, model: null },
         tokens: 3000,
       },

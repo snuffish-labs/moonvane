@@ -1,11 +1,10 @@
 import type { ExplainedBuild, FailedStep } from "@moonvane/azure-devops/protocol";
 import { buildWords } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
-import { Kbd } from "../../ui/components/Kbd.js";
+import { CardActions } from "../../ui/components/CardActions.js";
 import { useAnswerKey } from "../answer-key.js";
-import { useKeys } from "../bound-keys.js";
 import { modKey } from "../keys.js";
-import { BuildLog, buildWay, fixable, logUrl, whyOf } from "../parts/FailedBuild.js";
+import { BuildLog, fixable, whyOf } from "../parts/FailedBuild.js";
 
 /** The open build: what went wrong, why, and the log around it. */
 export function BuildView(props: {
@@ -14,10 +13,8 @@ export function BuildView(props: {
   keys: boolean;
   mac: boolean;
   onFix: (build: ExplainedBuild, step: FailedStep) => void;
-  skip: (() => void) | null;
 }) {
-  const { build, keys, mac, onFix, skip } = props;
-  const chips = useKeys(mac);
+  const { build, keys, mac, onFix } = props;
   const step = fixable(build);
   const fix = () => step && onFix(build, step);
   useAnswerKey(keys && step !== null, mac, fix);
@@ -26,24 +23,13 @@ export function BuildView(props: {
       <h2 className="kd-needs-said-to-you">{buildWords(build)}</h2>
       <p className="kd-needs-why">{whyOf(build)}</p>
       <BuildLog build={build} />
-      <div className="kd-needs-actions" data-spread="">
-        <a className="kd-button" data-variant="quiet" href={logUrl(build)} target="_blank" rel="noreferrer">
-          {buildWay(build)} ↗
-          <Kbd keys={chips("queue.log")} />
-        </a>
-        <span>
-          {skip && (
-            <Button variant="secondary" kbd={chips("queue.skip")} onClick={skip}>
-              Skip
-            </Button>
-          )}
-          {step && (
-            <Button variant="primary" kbd={modKey(mac, "↵")} onClick={fix}>
-              Fix in a session
-            </Button>
-          )}
-        </span>
-      </div>
+      {step && (
+        <CardActions className="kd-card-actions">
+          <Button variant="primary" kbd={modKey(mac, "↵")} onClick={fix}>
+            Fix in a session
+          </Button>
+        </CardActions>
+      )}
     </>
   );
 }

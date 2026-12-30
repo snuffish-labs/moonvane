@@ -86,6 +86,8 @@ type ParsedArgs = {
   readOnly: boolean;
   coordinator: boolean;
   startedByCoordinator: boolean;
+  /** MoonVane started it on a schedule, with nobody there. */
+  scheduled: boolean;
   codeDrawings: boolean;
   /** The repository whose worktree MoonVane made the folder as; null for any other folder. */
   worktreeOf: string | null;
@@ -144,6 +146,7 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     readOnly: hasFlag(argv, "--read-only"),
     coordinator: hasFlag(argv, "--coordinator"),
     startedByCoordinator: hasFlag(argv, "--started-by-coordinator"),
+    scheduled: hasFlag(argv, "--scheduled"),
     codeDrawings: hasFlag(argv, "--code-drawings"),
     worktreeOf: null,
     trustFor: null,
@@ -291,8 +294,10 @@ function buildCombinedFeature(
   app: ReturnType<typeof appServer>,
   cards: CardBroker,
   readAskRules: () => Promise<void>,
-  /** Null for a session no coordinator started: it has nobody to report to, no notes, and sends as its mode says. */
-  started: { tools: ReturnType<typeof startedTools>; hooks: ReturnType<typeof askBeforeSending> } | null,
+  /** Null for a session no coordinator started: it has nobody to report to, and no notes. */
+  started: ReturnType<typeof startedTools> | null,
+  /** Whether it asks before it sends something, whatever its mode says. */
+  asksToSend: boolean,
 ): Feature {
   const phaseServer = createSdkMcpServer({
     name: "kladler-phase",
@@ -313,10 +318,11 @@ function buildCombinedFeature(
           return { content: [{ type: "text", text: "Noted by MoonVane. Nothing more is needed for it." }] };
         },
       ),
-      ...(started?.tools ?? []),
+      ...(started ?? []),
     ],
   });
 
+  const sending = asksToSend ? askBeforeSending(cards) : null;
   const hooks: Options["hooks"] = {
     UserPromptSubmit: [
       {
@@ -328,8 +334,8 @@ function buildCombinedFeature(
         ],
       },
     ],
-    ...started?.hooks,
-    PreToolUse: [...(started?.hooks.PreToolUse ?? seeCalls(cards)), ...askBeforeOpening(cards)],
+    ...sending,
+    PreToolUse: [...(sending?.PreToolUse ?? seeCalls(cards)), ...askBeforeOpening(cards)],
     PreCompact: [
       {
         timeout: COMPACT_PAUSE_SECONDS,
@@ -1229,15 +1235,13 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
           hub.cards,
           readAskRules,
           args.startedByCoordinator
-            ? {
-                tools: startedTools(
-                  hub.coordinatorCalls,
-                  (report) => opts.host.postMessage({ type: "report", ...report }),
-                  (toolUseId) => hub.askerFor(toolUseId),
-                ),
-                hooks: askBeforeSending(hub.cards),
-              }
+            ? startedTools(
+                hub.coordinatorCalls,
+                (report) => opts.host.postMessage({ type: "report", ...report }),
+                (toolUseId) => hub.askerFor(toolUseId),
+              )
             : null,
+          args.startedByCoordinator || args.scheduled,
         );
 
   const launch = launcher({

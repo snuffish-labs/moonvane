@@ -77,6 +77,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **More folders in a session.** `src/renderer/home/FolderMenu.tsx`, `src/renderer/session-menu/FoldersMenu.tsx`; `workIn` in `packages/core/src/session/session-host.ts`. The page sends the folders with `session:start` or `session:folders`, and main checks that it handed each one out. The session keeps them in `open-sessions.json` and tells its host once that is ready, before the first message, and at each change (`FoldersMsg`). The host gives them to Claude Code as the flag settings' `additionalDirectories`, which it can take back and which loads nothing of theirs ([decision 2412](decisions/2412-another-folder-gives-its-files-not-its-settings.md)).
 
+- **Sessions on a schedule.** `src/main/schedule/schedules.ts` (`Scheduler`), `serve-schedules.ts`, `src/shared/schedule.ts` (`nextOf`). Keep what you scheduled in the encrypted `schedules.json`, look every 20 s whether one is due, and start it. [Sessions on a schedule](#sessions-on-a-schedule)
+
 - **Files for `@`.** `src/main/sessions/folder-files.ts` (`folderFiles`), `src/renderer/chat/file-names.ts`, `use-file-names.ts`. The message box asks main for the files of every folder the session works in each time you type an `@` (`session:files`, or `folders:files` on New session), and matches what you type on the page. Main runs `git ls-files` in a repository and walks a folder outside one. Claude Code reads a file that a message names with `@`; MoonVane only writes the path.
 
 - **Example data.** `src/renderer/example`: `installBridge` in `bridge.ts` gives a page with no bridge one that only answers from made-up data, and the files beside it are that data. The Tour's example, the visual tests and `npm run demo` use this one copy. The window itself never loads it.
@@ -126,6 +128,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`packages/pulls/src/inbox/comments.ts`). [Azure DevOps](#azure-devops)
 
 - **GitHub.** `packages/github` (`GitHub` in `github.ts`, `sync-child.ts`, `account/`, `pulls/`, `issues/`, `waits/`, `runs/`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/main/github/issues.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests and issues in them, with the mentions and the failed runs that wait for you. [GitHub](#github)
+
+- **Pipelines.** `src/main/pulls/pipelines.ts` (`servePipelines`), `src/renderer/devops/pipelines/`, `runs/` in `packages/azure-devops`, `packages/github` and `packages/pulls`. The last runs of the pipelines on both hosts for the title bar (`RunsButton.tsx`) and Work's Pipelines tab, a run's jobs, steps and logs, and why one failed. It only reads. [Azure DevOps](#azure-devops)
 
 - **Any pull request.** `packages/pulls` (`inbox/`, `review/`, `reads/`, `clones/`, `waits/`, `runs/`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads, the files you viewed and a review on its way out, and beside it who a discussion waits for, why a build failed and what a pipeline ran ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
 
@@ -907,6 +911,24 @@ Where the turn was stands a message with `REMOVED_FLAG`, until something is said
 whole conversation is then in History only. A session that was a copy without a turn of its own gets another copy, since
 main would start it afresh otherwise.
 
+### Sessions on a schedule
+
+What you schedule is in `schedules.json`, encrypted, and `Scheduler` (`src/main/schedule/schedules.ts`) starts it
+([decision 2434](decisions/2434-a-scheduled-run-asks-before-it-sends.md)). The page sends the message, the folders, the mode, the model and the time
+with `schedules:add`. `checkSchedule` in `main-sessions.ts` checks the folders as for any start, and names the mode that
+counts now. Once the sessions are back after a launch, main looks every 20 s which ones are due. A time that passed while
+MoonVane was closed or the computer slept is due as well, and `nextOf` then counts from now, so it runs once.
+
+`startScheduled` makes a new worktree when you asked for one and calls `Sessions.startScheduled`. That is a session like any
+other, with the message as its `firstMessage` and the schedule's id as `schedule`. Each start of it passes `--scheduled`, with which
+the host asks before the session sends something, as for a coordinator's. `Sessions.scheduleGoes` says whether a run
+isn't over: Claude works in it or waits on a card, something it started still runs (but for a server), a quit cut it off,
+or Claude hasn't got its message. The next one is held until then.
+
+A run whose folder is gone, or whose worktree can't be made, has no session. A banner says why, the schedule keeps it as `error`, and one
+for a single time stays, so you can run it again. Once the session is listed it is the run, also when its process fails:
+its row says why, and it gets its message with a Restart or at the next launch.
+
 ### The session port
 
 The page talks to a session over a `MessageChannelMain` port, not a socket. The page asks with `moonvane.connect(id)`;
@@ -969,10 +991,17 @@ opened over another keeps the address of the link that opened it (`link`), which
 A link written in a description or a discussion is untrusted text. `src/renderer/written.tsx` parses its address once
 (`targetOf`), and takes only `https://dev.azure.com` or the older `https://<organization>.visualstudio.com`, an
 organization the sign-in reaches, in upper or lower case, and a work item's or a pull request's own path, or
-`https://github.com` with a pull request's path, which opens when the inbox has it by its owner, repository and number. Any other
+`https://github.com` with a pull request's path, which opens when the inbox has it by its owner, repository and number. An issue's path there opens when Work has the issue,
+or as the pull request with that number. Any other
 address goes to the browser, as every link did. `App` asks main for the organizations after each sync that worked
 (`SignedIn`). A view says what its texts are written on with `WrittenOn`; a
 text outside one, such as a cloud session's, and one you are about to send have links to the browser only.
+
+A bare number in such a text (`#12`, `!12`) becomes an address first, and then goes the same way (`WrittenNumber`,
+`addressOf` in `src/renderer/window/came-from.ts`). `referencesIn` finds it, in Markdown through
+`src/renderer/chat/number-refs.ts`. In a text on GitHub it is of that repository; in Azure DevOps `#` is an item of the
+organization, and `!` a pull request of it only when the inbox has that one, since its address names a repository. A
+number whose place can't be told stays text, as every number in Claude's own chat does.
 
 An address of one comment or file in a pull request (`discussionId`, or `_a=files` with `path`; on GitHub only a
 comment's, which can be a reply's) carries that as a
@@ -1503,7 +1532,8 @@ in an inline error banner and the defaults hold. Settings, a view of the main wi
 main window's own page ([decision 1666](decisions/1666-the-main-window-changes-the-settings.md)), checks each change (`changeOf`), and applies it to every window as
 it saves: the theme as `nativeTheme.themeSource`, text size as zoom (⌘+ and ⌘− step it, caught in main so they work inside a drawing's frame too), reduce motion through Chromium's media emulation,
 and density, code font and accent as inserted CSS. Each key is on the
-[settings reference](reference/settings.md).
+[settings reference](reference/settings.md). The view draws every section on one page, and one that asks main something
+as it is drawn waits until you come near it ([decision 2478](decisions/2478-settings-loads-as-you-come-near.md)).
 
 Claude Code's own settings (model, mode, permissions, projects) are read from its files each time Settings opens or
 the window gets focus, since the CLI may change them, and written in place, keeping every other key and the file's mode. A file
@@ -1733,6 +1763,13 @@ keeps what was read before; without the Build (Read) scope the answer says so. W
 build's are. Only a build in a project that a read has brought can be opened. GitHub's are in the same shape
 (`packages/pulls/src/runs/runs.ts`), under [GitHub](#github). A pipeline that builds a repository outside Azure Repos has its
 builds listed too, but MoonVane doesn't know which of its branches is the main one.
+`servePipelines` in main asks both hosts at once and gives the window a list for each. When one can't be read, it gives
+what that one brought last and why. The window joins the two lists and asks for them every minute (`usePipelines.ts`), since
+the title bar says how they do in every view: every 15 seconds while you look at the tab or the title bar's list and a run
+goes on, and at once when a sign-in comes or goes. While the window is hidden or minimised main asks nobody and answers
+once it is back (`when-seen.ts`), since the page itself runs on at full speed. A run's jobs are read again with the runs while
+it goes on. Claude says why a run failed only when you ask, from the log alone and without tools, as for a failed build,
+and never where Settings › Accounts keeps the code from it; you still see the log. Nothing here reaches Needs you.
 
 **Item history.** `history.ts` in main reads an item's updates only when its page asks for them: the last 200 or so, and
 200 before those each time after. Fields that Azure DevOps keeps for itself are left out, and so is an update with
