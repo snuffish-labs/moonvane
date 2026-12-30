@@ -742,6 +742,9 @@ describe("a coordinator's notes", () => {
     expect(s.forked.get(s.own)?.posted).toMatchObject([{ type: "say", text: "Upgrade." }]);
     s.notes.add(s.web, { subject: "Reports", text: "It takes 4 minutes.", from: null });
     const next = await s.sessions.startFor(s.id, s.web, "#4215 CSV export", "Export.");
+    const handoff = { file: "/h.md", phase: 1, tokens: 1, from: "claude-1", at: 1 };
+    const phase = await s.sessions.start(s.web, null, null, "Phase 2", null, handoff);
+    expect(s.forked.get(phase)?.posted).toMatchObject([{ type: "context", id: "notes" }]);
     expect(s.forked.get(next)?.posted).toEqual([
       {
         ...{ type: "context", id: "notes", by: { who: "moonvane", label: "notes" } },

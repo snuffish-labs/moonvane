@@ -129,6 +129,8 @@ export type OpenSession = {
   pictures?: string[];
   /** The commit you pushed its branch up to from Landing, while Claude Code may not have heard so; absent once it has. */
   pushUntold?: string;
+  /** `SessionInfo.workLink`; absent for the first session of its work. */
+  workLink?: string;
   /** The fingerprint of its folder's settings that you trusted on its card; absent for none. */
   trusted?: string;
 };
@@ -296,6 +298,8 @@ export type SessionInfo = {
   schedule?: string;
   /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
   startedBy?: string;
+  /** For one that goes on with the work of another session of its coordinator, in that one's worktree: the `link` of the first there. */
+  workLink?: string;
   /** Its number from 2 among the sessions of the same name, in the order they started; absent on the first. */
   sameName?: number;
   /** What the worktree it works in is of, when MoonVane made that; absent for any other session. */
@@ -512,9 +516,25 @@ function atFirst(queued: string | null, brief: string | null): Pick<SessionInfo,
 }
 
 /** The folders a session has beside its own, and which of them a session one started is for. */
-const worksIn = (folders: string[], startedIn: string | null): Pick<SessionInfo, "folders" | "startedIn"> => ({
+/** What a session that goes on in `cwd` has of its coordinator's session there: it is that one's too, and asks before it sends. */
+function ledIn(
+  cwd: string,
+  list: readonly SessionInfo[],
+): (Pick<SessionInfo, "startedIn" | "workLink"> & { startedBy: string }) | null {
+  const first = list.find((s) => s.cwd === cwd && s.startedBy !== undefined && s.state !== "queued");
+  if (first?.startedBy === undefined) return null;
+  const { startedBy, startedIn, link, workLink = link } = first;
+  return { startedBy, ...(startedIn !== undefined && { startedIn }), ...(workLink !== undefined && { workLink }) };
+}
+
+const worksIn = (
+  folders: string[],
+  startedIn: string | null,
+  workLink?: string,
+): Pick<SessionInfo, "folders" | "startedIn" | "workLink"> => ({
   ...(folders.length > 0 ? { folders } : {}),
   ...(startedIn !== null ? { startedIn } : {}),
+  ...(workLink !== undefined ? { workLink } : {}),
 });
 
 /** What a session has run, as it is kept. */
@@ -744,12 +764,10 @@ export class Sessions {
     folders: string[] = [],
   ): Promise<string> {
     const start = { ...FRESH, cwd, mode, resume, title, model, handoff, item, coordinator, folders };
-    // One that goes on in the worktree of a coordinator's session is that coordinator's too, and asks before it sends.
-    const before =
-      handoff && this.list().find((s) => s.cwd === cwd && s.startedBy !== undefined && s.state !== "queued");
-    if (!before?.startedBy) return this.begin(start, null);
-    const { startedBy, startedIn = null } = before;
-    return this.begin({ ...start, startedIn, begunAt: Date.now() }, null, startedBy);
+    const led = handoff && ledIn(cwd, this.list());
+    if (!led) return this.begin(start, null);
+    const { startedBy, startedIn = null, workLink } = led;
+    return this.begin({ ...start, startedIn, ...(workLink && { workLink }), begunAt: Date.now() }, null, startedBy);
   }
 
   /**
@@ -963,6 +981,18 @@ export class Sessions {
       const [entry, by] = [batch[i], startedBy === null ? undefined : batch[startedBy]];
       if (entry && by) entry.info = { ...entry.info, startedBy: by.info.id };
     }
+    // One that went on before MoonVane kept whose it is.
+    for (const entry of batch) {
+      const { handoff, startedBy, cwd } = entry.info;
+      if (handoff && startedBy === undefined)
+        Object.assign(
+          entry.info,
+          ledIn(
+            cwd,
+            batch.map((e) => e.info),
+          ),
+        );
+    }
     this.batching = true;
     try {
       return batch.map((entry) => ({
@@ -1004,6 +1034,7 @@ export class Sessions {
       folders,
       schedule,
       startedIn,
+      workLink,
       brief,
       pictures = [],
       firstMessage,
@@ -1038,7 +1069,7 @@ export class Sessions {
         ...(push ? { push } : {}),
         ...(item ? { item } : {}),
         ...(coordinator ? { coordinator } : {}),
-        ...worksIn(folders, startedIn),
+        ...worksIn(folders, startedIn, workLink),
         ...bySchedule(schedule),
         ...(startedBy !== null ? { startedBy } : {}),
         ...(begunAt !== null ? { begunAt } : {}),
@@ -1227,6 +1258,7 @@ export class Sessions {
       passedOn: e.passedOn,
       cut: cutNow(e),
       cutBeside: besideNow(e),
+      ...(e.info.workLink !== undefined && { workLink: e.info.workLink }),
       ...(e.checkout !== undefined && { checkout: e.checkout }),
       ...(e.pictures.length > 0 && { pictures: e.pictures }),
       ...(e.pushUntold !== null && { pushUntold: e.pushUntold }),
@@ -1705,7 +1737,7 @@ export class Sessions {
     entry.child?.kill();
     // A coordinator's sessions go on as ordinary ones: no other coordinator started them.
     for (const other of [...this.entries.values()]) {
-      const { startedBy, startedIn: _, asked, ...info } = other.info;
+      const { startedBy, startedIn: _, workLink: __, asked, ...info } = other.info;
       if (startedBy !== id) continue;
       // Nothing would start this one any more.
       if (info.state === "queued") this.entries.delete(info.id);
@@ -1809,10 +1841,12 @@ export class Sessions {
     if (switched) this.send(id, { type: "context", id: "branch", text: switchedText(switched) });
     if (entry.pushUntold !== null) this.send(id, { type: "context", id: PUSHED, text: pushedText(entry.pushUntold) });
     if (entry.firstMessage !== null) this.send(id, { type: "write", id: "first", text: entry.firstMessage });
-    if (entry.brief === null) return;
-    const text = this.events.beforeBrief?.(id) ?? null;
+    const { startedBy, handoff } = entry.info;
+    const goesOn = startedBy !== undefined && handoff !== undefined && entry.resume === null;
+    const text = entry.brief !== null || goesOn ? (this.events.beforeBrief?.(id) ?? null) : null;
     const by: SaidBy = { who: "moonvane", label: "notes" };
     if (text !== null) this.send(id, { type: "context", id: "notes", text, by });
+    if (entry.brief === null) return;
     const images = entry.pictures.flatMap((file) => {
       try {
         return [readPicture(file)];

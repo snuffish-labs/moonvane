@@ -189,11 +189,14 @@ export function coordinatorRows(
     const by = info?.startedBy === undefined ? undefined : byId.get(info.startedBy)?.info;
     if (info && by) return startedRow(row, startedInOf(info, by), info, waitsOf(info));
     if (!info || !row.coordinator) return row;
+    const works = new Set(worksOf(infos, row.id));
     const its = rows.flatMap((other) => {
       const { id, status, earlierPhases = [] } = other;
       // One you ran as phases goes on in the newest phase's session, on whose row it is.
       const phases = [id, ...earlierPhases.map((e) => e.id)].map((phase) => byId.get(phase)?.info);
-      const started = phases.find((s) => s?.startedBy === row.id);
+      // Of one that handed its work on only a card or question of its own counts.
+      const counts = other.ring === "waiting" || phases.some((s) => s && works.has(s));
+      const started = counts ? phases.find((s) => s?.startedBy === row.id) : undefined;
       const stopped = status === "Stopped";
       const now = byId.get(id)?.info ?? started;
       // What keeps it from being done, such as a file that isn't committed, is no matter for one that stays.

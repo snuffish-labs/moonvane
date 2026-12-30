@@ -357,6 +357,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     cut = false,
     cutBeside = false,
     checkout,
+    workLink,
     pictures,
     pushUntold,
     trusted,
@@ -410,10 +411,17 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     cut,
     cutBeside,
     ...checkoutIn(checkout, file),
+    ...workLinkIn(workLink, file),
     ...picturesIn(pictures, file),
     ...pushUntoldIn(pushUntold, file),
     ...trustedIn(trusted, file),
   };
+}
+
+function workLinkIn(workLink: unknown, file: string): Pick<OpenSession, "workLink"> {
+  if (workLink === undefined) return {};
+  if (typeof workLink !== "string") throw new Error(`${file}: a session's workLink is not a link`);
+  return { workLink };
 }
 
 /** The checkout a session's worktree was made from; none for any other folder, and in files from before it was kept. */

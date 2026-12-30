@@ -90,7 +90,12 @@ function PieceOfWork(props: {
     now,
   );
   return (
-    <Card title={sinceWords(members, now)}>
+    <Card
+      title={sinceWords(
+        all.filter((s) => s.info.startedBy === info.id),
+        now,
+      )}
+    >
       <div className="kd-surf-row">
         <div className="kd-surf-row-main">
           <RowWords

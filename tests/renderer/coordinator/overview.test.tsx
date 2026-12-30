@@ -281,6 +281,17 @@ describe("CoordinatorOverview", () => {
     }
   });
 
+  it("has work that was handed on once, by the session that does it now, and the one before while that waits for you", () => {
+    const handoff = { file: "/h.md", phase: 1, tokens: 1, from: "claude-1", at: NOW };
+    const first = { cwd: "/trees/a", title: "Phase 1", begunAt: NOW - DAY };
+    const next = lane("2", { cwd: "/trees/a", title: "Phase 2", handoff }, working);
+    show([lane("1", first), next]);
+    expect(titles()).toEqual(["Working · 1", "Since yesterday"]);
+    cleanup();
+    show([lane("1", first, { ring: "waiting", status: "Waiting for you" }), next]);
+    expect(titles()).toEqual(["Needs you · 1", "Working · 1", "Since yesterday"]);
+  });
+
   it("names the last card after the day its first session started, which a restart doesn't move", () => {
     show([lane("1", { begunAt: NOW - DAY }), lane("2", {})]);
     expect(titles().at(-1)).toBe("Since yesterday");

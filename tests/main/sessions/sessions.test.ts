@@ -1842,13 +1842,27 @@ describe("starting from a handoff", () => {
       const id = await started;
       return sessions.list().find((s) => s.id === id);
     };
-    expect(await goOn("/trees/b", handoff)).toMatchObject({ startedBy: by, startedIn: "/work/b" });
+    const workLink = sessions.linkOf(await first);
+    const next = await goOn("/trees/b", handoff);
+    expect(next).toMatchObject({ startedBy: by, startedIn: "/work/b", workLink });
     expect(starts[2]).toMatchObject({ mode: "auto", startedByCoordinator: true });
     // One of yours in that worktree goes on from nothing, and a handoff elsewhere isn't the coordinator's.
     expect(await goOn("/trees/b", null)).not.toHaveProperty("startedBy");
     expect(await goOn("/work/a", handoff)).not.toHaveProperty("startedBy");
     expect(starts.slice(3)).toMatchObject([{ startedByCoordinator: false }, { startedByCoordinator: false }]);
     expect(forked).toHaveLength(5);
+
+    // The next launch knows it, also from a file that a MoonVane before this wrote.
+    const saved = sessions.open();
+    const old = saved.map(({ workLink: _, ...s }) => ({ ...s, startedBy: s.handoff ? null : s.startedBy }));
+    for (const file of [saved, old]) {
+      const launched = setup();
+      launched.sessions.bringBack(file);
+      const [lead, , again, yours, elsewhere] = launched.sessions.list();
+      expect(again).toMatchObject({ startedBy: lead?.id, startedIn: "/work/b", workLink });
+      expect([yours?.startedBy, elsewhere?.startedBy]).toEqual([undefined, undefined]);
+      expect(launched.starts[2]).toMatchObject({ startedByCoordinator: true });
+    }
   });
 
   it("counts a session's turns and tokens, and keeps when its coordinator started it, across a restart and a launch", async () => {

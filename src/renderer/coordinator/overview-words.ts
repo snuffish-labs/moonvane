@@ -14,10 +14,15 @@ import { ASKED_YOU, counted } from "../window/sessions.js";
 /** The most of a session's task, or of what it asks in its chat, its line shows: a first prompt can be pages long. */
 const LINE_MAX = 80;
 
-/** The sessions the work of the coordinator `id` is in now, in the order that work started. */
+/** The sessions the work of the coordinator `id` is in now, and those that handed theirs on but still wait for you. */
 export function startedBy(sessions: readonly SessionSnapshot[], id: string): SessionSnapshot[] {
-  const infos = sessions.map((s) => s.info);
-  return worksOf(infos, id).flatMap((info) => sessions.find((s) => s.info === info) ?? []);
+  const works = new Set(
+    worksOf(
+      sessions.map((s) => s.info),
+      id,
+    ),
+  );
+  return sessions.filter((s) => works.has(s.info) || (s.info.startedBy === id && s.ring === "waiting"));
 }
 
 /** The session that goes on with the work of `session`, such as with the next phase of its plan; else itself. */

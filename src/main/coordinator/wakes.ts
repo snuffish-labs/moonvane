@@ -449,7 +449,7 @@ export class Wakes {
           // The person's sessions in one folder conflict as one, and as they come and go it is the same conflict.
           const other = "branch" in clash ? clash.branch : list.find((o) => o.id === clash.session)?.cwd;
           const text = `${words}, in ${quote(clash.files.join(", "))}`;
-          return [[JSON.stringify([s.id, other, clash.files]), { session: s.id, text }] as const];
+          return [[JSON.stringify([s.cwd, other, clash.files]), { session: s.id, text }] as const];
         }),
       ),
     );

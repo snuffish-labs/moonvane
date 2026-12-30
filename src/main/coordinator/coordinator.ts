@@ -664,9 +664,10 @@ export class Coordinators {
   follow(list: readonly SessionInfo[]): void {
     const known = list.flatMap((s): [string, number | null][] => {
       if (!s.coordinator || s.link === undefined) return [];
-      const open = worksOf(list, s.id)
-        .filter((one) => !isOver(one) || one.unheard)
-        .map((one) => one.id);
+      // One that handed its work on is over with it, unless a message is on its way to it.
+      const goesOn = new Set(worksOf(list, s.id).filter((one) => !isOver(one)));
+      const toGet = (one: SessionInfo) => one.unheard || this.#sessions().openedFrom(one.id) !== undefined;
+      const open = list.filter((one) => one.startedBy === s.id && (goesOn.has(one) || toGet(one))).map((one) => one.id);
       const was = this.#open.get(s.id);
       const ended = was?.ids.filter((id) => !open.includes(id)).map((id) => this.#overAt(id, list)) ?? [];
       const over = Math.max(was?.over ?? 0, ...ended);

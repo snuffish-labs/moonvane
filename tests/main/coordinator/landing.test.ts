@@ -494,8 +494,16 @@ describe("the order a coordinator's sessions land in", () => {
     const row = () => list().find((one) => one.id === next);
     // One worktree goes out once, whichever of the two is asked.
     expect(row()?.wayOut).toEqual({ next: "push", others: 0, opens: false });
+    const handedOn = { ...handoff, at: Date.now() + 1 };
+    const last = await s.sessions().start(s.at("filter"), null, null, "Phase 3", null, handedOn);
+    await s.landings().leaveOut(s.coordinator, s.ids.filter ?? "", true);
+    const outs = () => list().flatMap((one) => (one.startedBy ? [[one.id, one.wayOut?.stays]] : []));
+    expect(outs()).toEqual([s.ids.filter, next, last].map((id) => [id, "left-out"]));
     await s.sessions().archive(s.ids.filter ?? "");
     await s.order();
+    // It is the same work, so it stays here until you put it back.
+    expect(outs()).toEqual([next, last].map((id) => [id, "left-out"]));
+    await s.landings().leaveOut(s.coordinator, next, false);
     expect(row()?.wayOut).toMatchObject({ next: "push", others: 0 });
   });
 
