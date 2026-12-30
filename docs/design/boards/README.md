@@ -407,8 +407,8 @@ The `WV-*` boards are the sidebar's list grouped by repository ([#2462](https://
 400×900 at twice the pixels, drawn over the build on 2026-12-29 after direction *A · Projects, with branches inside* that
 Snuffish picked from [three](https://claude.ai/artifact/KZKCndgqbnD4rhKSr39Dp4). `WV-list` has two sessions on one branch
 under it, and `WV-no-branch` sessions with no branch to name, right under their project. `WV-menu` is the View menu open,
-560px wide, `WV-place` the list with one place picked in the title bar, `WV-filter` only the sessions that work, and
-`WV-rail` the narrow sidebar.
+560px wide, `WV-place` the list with one place picked in the title bar, `WV-filter` only the sessions that work, also
+under a coordinator since 2026-12-30, and `WV-rail` the narrow sidebar.
 
 The `FN-*` boards come from [the *Find* canvas](https://claude.ai/artifact/3DG8jKNrNDaWzVAMRnEutA), direction *1 · Box in the
 pane* ([#1711](https://github.com/snuffish-labs/moonvane/issues/1711)), at 1440×900 in both themes: `FN-diff` over a review,

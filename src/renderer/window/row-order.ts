@@ -7,7 +7,7 @@ import { useNarrowedPlace } from "../places/narrowed.js";
 import { alone, type Block, belongs, byProject, IDLE, listed, some, withIdle } from "./blocks.js";
 import type { SessionDrag } from "./drag.js";
 import { isShown } from "./folded.js";
-import type { WorkspaceEntry } from "./Window.js";
+import type { SessionEntry, WorkspaceEntry } from "./Window.js";
 
 export type Sort = "own" | "recent";
 export type Grouping = "none" | "project";
@@ -53,22 +53,23 @@ const keepFold = (id: string, folded: boolean) => {
 const showIn = (text: string | null): Show =>
   text === "waiting" || text === "working" || text === "unsent" ? text : "all";
 
-/** A row's sessions, with the earlier phases of a plan, which have no row. */
-const allIn = (row: WorkspaceEntry) => row.sessions.flatMap((s) => [s, ...(s.earlierPhases ?? [])]);
+/** A session with the earlier phases of its plan, which have no row. */
+const phasesOf = (s: SessionEntry) => [s, ...(s.earlierPhases ?? [])];
+
+const allIn = (row: WorkspaceEntry) => row.sessions.flatMap(phasesOf);
 
 const activeAt = (row: WorkspaceEntry) => Math.max(...allIn(row).map((s) => s.activeAt ?? 0));
 
-const waits = (row: WorkspaceEntry) => allIn(row).some((s) => s.ring === "waiting" || s.asks);
+const asksYou = (session: SessionEntry) => phasesOf(session).some((s) => s.ring === "waiting" || s.asks);
 
-/** Which workspaces each choice of Show is for. Work that couldn't be read may be unsent. */
-const SHOWS: Record<Show, (row: WorkspaceEntry) => boolean> = {
+const waits = (row: WorkspaceEntry) => row.sessions.some(asksYou);
+
+/** Which sessions each choice of Show is for. Work that couldn't be read may be unsent. */
+const SHOWS: Record<Show, (session: SessionEntry) => boolean> = {
   all: () => true,
-  waiting: waits,
-  working: (row) => row.sessions.some((s) => s.ring === "working"),
-  unsent: (row) =>
-    row.sessions.some(
-      ({ workLeft: left, unsent }) => unsent || left === null || (left && left.files + left.commits > 0) === true,
-    ),
+  waiting: asksYou,
+  working: (s) => s.ring === "working",
+  unsent: ({ workLeft: left, unsent }) => unsent || left === null || (left && left.files + left.commits > 0) === true,
 };
 
 /**
@@ -78,7 +79,9 @@ const SHOWS: Record<Show, (row: WorkspaceEntry) => boolean> = {
 function isIdle(row: WorkspaceEntry, now: number): boolean {
   const at = activeAt(row);
   const quiet = row.sessions.every((s) => (s.ring === "idle" || s.ring === "done") && !s.queued && !s.failed);
-  return quiet && at > 0 && now - at > IDLE_MS && row.pinned === undefined && !waits(row) && !SHOWS.unsent(row);
+  return (
+    quiet && at > 0 && now - at > IDLE_MS && row.pinned === undefined && !waits(row) && !row.sessions.some(SHOWS.unsent)
+  );
 }
 
 /** Pinned rows, then those with a session that waits for you, then the rest. */
@@ -291,8 +294,9 @@ function useFolds() {
  * over the list, the keyboard walks it, hints label it or something is dragged. A dragged row makes room for itself where
  * it would land, and a drop asks `placeAt` to put the rows with these ids in that order.
  *
- * With only some picked to show, a workspace that needs you is listed too, and the one with the session `open`. Those
- * idle for a day are folded away under one line at the end, which starts folded each time.
+ * With only some picked to show, a workspace that needs you is listed too, and the one with the session `open`; under a
+ * coordinator the same goes for each of its sessions. Those idle for a day are folded away under one line at the end,
+ * which starts folded each time.
  */
 export function useRowOrder(
   all: readonly WorkspaceEntry[],
@@ -320,7 +324,7 @@ export function useRowOrder(
     were: ReadonlySet<string>;
   }>({
     ...{ sort, grouping, show, foldIdle, blocks: [] },
-    // Those that were listed, of all in `blocks`.
+    // The sessions that were listed, of all in `blocks`.
     were: new Set(),
   });
   const pinning = useRef(false);
@@ -345,7 +349,8 @@ export function useRowOrder(
   const still = (atWork || hinted || drag.on) && !picked;
   const were = still ? shown.current.were : new Set<string>();
   const isOpen = (r: WorkspaceEntry) => r.sessions.some((s) => isShown(s, open));
-  const shows = (r: WorkspaceEntry) => SHOWS[show](r) || waits(r) || were.has(r.id) || isOpen(r);
+  const shows = (s: SessionEntry) =>
+    SHOWS[show](s) || asksYou(s) || phasesOf(s).some(({ id }) => were.has(id)) || isShown(s, open);
   const now = Date.now();
   const how: How = {
     grouping,
@@ -355,7 +360,14 @@ export function useRowOrder(
   const wanted = sorted(all, sort, how);
   const every = still ? asShown(flat(wanted), shownAs(shown.current.blocks), how) : wanted;
   const base = some(every, shows);
-  shown.current = { sort, grouping, show, foldIdle, blocks: every, were: new Set(shownAs(base).ids) };
+  shown.current = {
+    sort,
+    grouping,
+    show,
+    foldIdle,
+    blocks: every,
+    were: new Set(flat(base).flatMap((r) => r.sessions.map((s) => s.id))),
+  };
   const blocks = landing ? some(asShown(flat(every), { ...shownAs(every), ids: landing.all }, how), shows) : base;
   // From where the rows stood before the drag, so that one put back where it was has not moved.
   const lists: Lists = { every, blocks: base, kept: flat(wanted) };
@@ -413,9 +425,10 @@ export function useRowOrder(
     },
   };
   const { folded, onFold } = foldsOf(every);
-  const there = flat(blocks);
+  const there = flat(blocks).flatMap(({ id }) => all.find((r) => r.id === id) ?? []);
+  const countOf = (choice: Show) => all.filter((r) => r.sessions.some(SHOWS[choice])).length;
   return {
-    // The ones left out come last: the window knows them all, and only the list leaves some out.
+    // Whole, and the ones left out come last: the window knows them all, and only the list leaves some out.
     rows: [...there, ...all.filter((r) => !there.includes(r))],
     blocks,
     listed: listed(blocks, folded),
@@ -423,8 +436,8 @@ export function useRowOrder(
     onFold,
     /** How many workspaces each choice of Show is for. */
     counts: {
-      ...{ all: all.length, waiting: all.filter(SHOWS.waiting).length },
-      ...{ working: all.filter(SHOWS.working).length, unsent: all.filter(SHOWS.unsent).length },
+      ...{ all: all.length, waiting: countOf("waiting") },
+      ...{ working: countOf("working"), unsent: countOf("unsent") },
     },
     onPin,
     nudge,

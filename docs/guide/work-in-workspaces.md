@@ -36,7 +36,8 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - **Sort**, in the same menu, puts the rows in **Your order**, or by **Recent activity**, the one where Claude last
   started or ended a turn first. ⌘1–9 follow the order you see. Rows keep still while you point at the list.
 - **Show**, in the same menu, lists only the sessions that work, that have unsent changes or that need you. Those that
-  need you and the one you have open are always listed. Press **Only working ×** under the heading to have all back.
+  need you and the one you have open are always listed. A coordinator's sessions are picked the same way, and its own row
+  stays over them. Press **Only working ×** under the heading to have all back.
 - Sessions where nothing happened for a day fold away under one line at the bottom, such as **4 idle for over a day**.
   Click it to see them. Those you pinned, those with unsent changes and the one you have open stay in the list. To keep
   them all there, turn off **Fold away idle for a day** in the same menu.

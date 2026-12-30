@@ -49,8 +49,9 @@ The coordinator proposes sessions, each with a name, a brief, the paths it owns 
    order you sent them. Press × to leave one out, or P to go to the next × and ↵ to press it.
 4. Press **Start 3 sessions** (⌘↵), here or in Needs you.
 
-To turn a proposal down, press Esc to stop the coordinator, or write what you want instead. When something is in the
-way, such as a branch that exists already, nothing starts and the card says why.
+To turn a proposal down, press Esc to stop the coordinator, or write what you want instead. The coordinator only
+proposes branches with a free name. When something has come in the way since, such as a branch made while the card waited,
+nothing starts and the card says why. Then write to the coordinator to propose again with another name.
 
 ## Leave it alone
 

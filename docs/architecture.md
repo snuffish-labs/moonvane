@@ -245,7 +245,9 @@ phone is told of the proposal, never of its pictures.
 
 **A coordinator's sessions.** `Coordinators.startProposal` starts sessions for a coordinator, each in a new worktree of
 the folder its proposal names ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)). `Worktrees.make` (`src/main/coordinator/worktrees.ts`) checks every session's folder and branch first, then
-makes the branches and worktrees in the profile's `worktrees` folder, one git command at a time. When one fails,
+makes the branches and worktrees in the profile's `worktrees` folder, one git command at a time. `Worktrees.check` does
+the same checks when the coordinator proposes, before there is a card, so it hears that a branch is taken and picks
+another name. A branch that is made while the card waits is still found on Start, and the card says so. When one fails,
 the coordinator is archived or MoonVane quits meanwhile, it takes back those it made, and no session starts.
 While it makes one, a `.<branch>.starting.json` beside it says so. After a crash the next launch finds that and takes
 back the branch and worktree before any session starts (`clearUnfinished`). A branch that moved since stays. `Sessions.startFor` then starts each in the mode and on the model kept with the
