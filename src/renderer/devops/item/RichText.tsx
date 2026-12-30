@@ -31,7 +31,7 @@ const DROPPED = new Set(
 const NO_TEXT = new Set(["table", "thead", "tbody", "tr", "ul", "ol"]);
 
 /** A picture once main has read it. One it can't is named with why, and linked, so opening it is your choice. */
-function Picture({ src = "", alt }: { src?: string; alt?: string }) {
+export function Picture({ src = "", alt }: { src?: string; alt?: string }) {
   const read = useContext(ReadPicture);
   const [got, setGot] = useState<{ picture: string } | { error: string } | null>(null);
   useEffect(() => {

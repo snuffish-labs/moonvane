@@ -1496,7 +1496,7 @@ export class AzureDevOps {
     return { item, you, auth };
   }
 
-  /** A picture in a work item's text as a data URL; one outside the organization's attachments is refused. */
+  /** A picture in a work item's text or a pull request's comment as a data URL; one outside the organization's attachments is refused. */
   async itemPicture(organization: string, src: string): Promise<string> {
     return this.withAuth((auth) => itemPicture(organization, src, auth, this.deps.fetch));
   }

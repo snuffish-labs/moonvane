@@ -5,61 +5,59 @@ import type { Discussion, NewComment } from "@moonvane/azure-devops/protocol";
 import { type ReactNode, useCallback } from "react";
 import { commentPlace, saidIn } from "../../shared/cards.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
-import { ReadPicture, RichText } from "../devops/item/RichText.js";
+import { Picture, ReadPicture, RichText } from "../devops/item/RichText.js";
 import type { Within } from "../linked.js";
 import { WrittenOn } from "../written.js";
 
 const pullOf = ({ organization, repositoryId, pull: id }: NewComment) => ({ organization, repositoryId, id });
 
-/** Around what people wrote: its links open here, and `back` is the one you came back to. */
-const Written = ({ within, back, children }: { within: Within; back: string | null; children: ReactNode }) => (
-  <WrittenOn on={{ list: within }} back={back}>
-    <div className="kd-needs-words">{children}</div>
-  </WrittenOn>
-);
-
-/** The comment that mentions you. */
-export function Mentioned(props: {
-  mention: Discussion;
+type From = {
+  /** Reads a picture in what someone wrote in `organization`, as a data URL. */
   picture: (organization: string, src: string) => Promise<string>;
+  /** The link you came back to. */
   back: string | null;
-}) {
-  const { mention, picture, back } = props;
-  const { organization } = mention;
-  const said = saidIn(mention);
+};
+
+/** Around what people wrote: its links open here, and its pictures show. */
+function Written({ within, picture, back, children }: From & { within: Within; children: ReactNode }) {
+  const { organization } = within;
   const read = useCallback((src: string) => picture(organization, src), [picture, organization]);
   return (
     <ReadPicture value={read}>
-      <Written within={{ organization }} back={back}>
-        {said ? <RichText text={said} /> : <p>{mention.comment.text}</p>}
-      </Written>
+      <WrittenOn on={{ list: within }} back={back}>
+        <div className="kd-needs-words">{children}</div>
+      </WrittenOn>
     </ReadPicture>
   );
 }
 
+/** The comment that mentions you. */
+export function Mentioned({ mention, ...from }: From & { mention: Discussion }) {
+  const said = saidIn(mention);
+  return (
+    <Written within={{ organization: mention.organization }} {...from}>
+      {said ? <RichText text={said} /> : <p>{mention.comment.text}</p>}
+    </Written>
+  );
+}
+
 /** A new comment that is alone on its pull request. */
-export const Commented = ({ comment, back }: { comment: NewComment; back: string | null }) => (
-  <Written within={pullOf(comment)} back={back}>
-    <CommentMarkdown source={comment.text} />
+export const Commented = ({ comment, ...from }: From & { comment: NewComment }) => (
+  <Written within={pullOf(comment)} {...from}>
+    <CommentMarkdown source={comment.text} picture={Picture} />
   </Written>
 );
 
 /** The new comments on one pull request of yours (board NY-comments): who wrote each, where and what. */
-export const CommentList = ({
-  comments,
-  back,
-}: {
-  comments: readonly [NewComment, ...NewComment[]];
-  back: string | null;
-}) => (
-  <Written within={pullOf(comments[0])} back={back}>
+export const CommentList = ({ comments, ...from }: From & { comments: readonly [NewComment, ...NewComment[]] }) => (
+  <Written within={pullOf(comments[0])} {...from}>
     <ul className="kd-needs-comments">
       {comments.map((c) => (
         <li key={`${c.thread}.${c.comment}`}>
           <p className="kd-needs-comment-from">
             {c.author} <span className="kd-needs-comment-place">{commentPlace(c) ?? "The pull request"}</span>
           </p>
-          <CommentMarkdown source={c.text} />
+          <CommentMarkdown source={c.text} picture={Picture} />
         </li>
       ))}
     </ul>
