@@ -231,6 +231,7 @@ function launch() {
     limits: () => ({ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null }),
   };
   const coordinators: Coordinators = new Coordinators({
+    phaseEnd: () => "auto",
     planOf: () => null,
     pictures: new Pictures(join(root, "coordinator-pictures"), (err) => {
       throw err;

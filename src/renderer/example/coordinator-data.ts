@@ -280,6 +280,14 @@ export function briefedSessions(): BridgeData {
   };
 }
 
+const PHASES = [
+  { name: "Map the report list", steps: ["Read how the list builds its rows", "Write down what a PDF needs of them"] },
+  { name: "PDF service", steps: ["Make the PDF from the list's rows", "Test it with an empty list and a long one"] },
+  { name: "Export button", steps: ["Put Export in the toolbar", "Hand it the filter"] },
+  { name: "Long reports", steps: ["Split a report over pages, with a header on each"] },
+  { name: "Clean up", steps: ["Take out the old CSV code", "Update the guide"] },
+];
+
 /** #4215 is on the third phase of its plan of five (board CO-plan). */
 export function runsPlan(): BridgeData {
   const before = briefedSessions();
@@ -290,7 +298,6 @@ export function runsPlan(): BridgeData {
       "is on phase 3 of 5, the export button.",
     ),
   };
-  const names = ["Map the report list", "PDF service", "Export button", "Long reports", "Clean up"];
   const file = "docs/plans/report-export.md";
   return {
     ...before,
@@ -299,7 +306,7 @@ export function runsPlan(): BridgeData {
     plans: {
       "4": {
         ...{ file, path: `${WEB}-4215/${file}`, title: "#4215 Report export", error: null },
-        phases: names.map((name, i) => ({ number: i + 1, name, done: i < 2 })),
+        phases: PHASES.map(({ name }, i) => ({ number: i + 1, name, done: i < 2 })),
         current: 3,
         handoffs: [1, 2].map((number) => ({ number, file: `/handoffs/${number}.md`, tokens: number * 100_000 })),
       },
@@ -436,6 +443,16 @@ const pictures = [
 
 /** The coordinator proposes its first three sessions, which wait for Start (board CO-proposes). */
 export const proposesSessions = (): BridgeData => proposes(proposal, [{ type: "text", content: COORDINATE_GOAL }]);
+
+/** The same three, with #4215 in five phases (board CO-proposes-plan). */
+export const proposesPlan = (): BridgeData =>
+  proposes(
+    {
+      ...{ ...proposal, phaseEnd: "auto" },
+      sessions: proposal.sessions.map((s) => (s.name.startsWith("#4215") ? { ...s, phases: PHASES } : s)),
+    },
+    [{ type: "text", content: COORDINATE_GOAL }],
+  );
 
 /** The same three, with a picture each for the two that you sent one about (board CO-pictures). */
 export function proposesPictures(): BridgeData {

@@ -2627,7 +2627,7 @@ on 2026-12-30. The tracking issue is [#2576](https://github.com/snuffish-labs/mo
 - ✓ **CP2.** A coordinator's plan shows as one row, with its phases in the overview
   ([#2578](https://github.com/snuffish-labs/moonvane/issues/2578)).
 
-- **CP3.** A coordinator proposes a plan of phases when the work suits one
+- ✓ **CP3.** A coordinator proposes a plan of phases when the work suits one
   ([#2579](https://github.com/snuffish-labs/moonvane/issues/2579)).
 
 - **CP4.** A coordinator follows its plan to the end, and the guide says how

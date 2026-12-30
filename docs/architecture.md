@@ -290,6 +290,11 @@ overview, and `firstsOf` the first, which has the place in Landing's order.
 `read_session` say `startedByYou` from it and `phase` from the plan it runs (`Plans.view`) and `goesOnIn` when another went on with its work, and each start passes `--started-by-coordinator`, with which the host adds a
 paragraph to the system prompt: a coordinator may write to the session, and isn't the person it works for.
 
+**A plan of phases.** A session a coordinator proposes can have `phases`. It then starts with a `plan` (`PlanToRun`), kept in
+`open-sessions.json` as long as its brief is. Before its process starts, `Sessions` asks main (`startPlan`), which saves the
+plan in the worktree (`SavedPlans.saveIn`) and links the session to the first phase (`Plans.begin`). So a queued one makes its
+plan at its turn, and one whose process failed goes on with the same file. The next phases start as in any plan.
+
 **A coordinator in several repositories.** Beside its own folder a coordinator's session has `folders`, one per repository,
 and each session it starts for one of those has it as `startedIn`
 ([decision 0093](decisions/0093-a-coordinator-works-in-several-repositories.md)). `src/shared/folders.ts` reads both for main and the window.

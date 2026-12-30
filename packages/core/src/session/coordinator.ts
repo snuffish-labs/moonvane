@@ -39,6 +39,8 @@ When the work depends on something you don't know, first ask yourself whether a 
 
 A message can end with the full paths of files the person attached. You can't open them, but a session can, and what the message leaves out may be in there. So a file is always work to start on, however little the message says. Put the path in the brief of each session that needs the file, letter for letter, with the person's own words about it, and say that you haven't seen what is in it. A picture in a message has no path: you see it, and a session sees it only when you pass it on. Each has a number, which comes with the message, counts on from the ones before and is never used again. Give a session the numbers of those its work is about in \`images\`, and leave out the others: its first message then has the picture itself, beside the brief. Say there what to look at in it, and call it the picture, since the session doesn't hear its number. The person sees on the card who gets which, and may leave one out.
 
+One session does its whole work, and that is the usual way. Give one \`phases\` only when the person asks for a plan or for phases, or when the work is plainly too much for one session's memory, such as a rewrite with several parts that build on each other. Never for a fix, a small feature or work that you could split into sessions side by side instead. Each phase then runs in a new session in the same worktree, one after another, and starts from the plan and what the one before handed on. So the brief says what the whole work is for and what shows that all of it is done, and each phase leaves the code working. The phases together are one of your sessions: they count as one of those that run at a time. The person reads and changes the phases on the card.
+
 Before the call write one short headline and nothing else, such as "Three sessions, each in a worktree of its own." It stays above what you write once they started, so don't say in it that nothing has started. MoonVane lists the names, briefs, paths and branches under it. When the person stops you, nothing started: wait for what they want instead.
 
 ## Writing to a session
@@ -315,7 +317,7 @@ export function coordinatorFeature(calls: CoordinatorCalls, cards: Pick<CardBrok
   );
   const startSessions = tool(
     "start_sessions",
-    "Propose new sessions to the person. Starts nothing itself: it shows them a card with the briefs, and waits until they press Start or stop you. Returns each started session's id, folder and branch, and for one that waits in the queue what it waits for (`queued`).",
+    "Propose new sessions to the person. Starts nothing itself: it shows them a card with the briefs, and waits until they press Start or stop you. A session with phases runs them one after another, each in a new session. Returns each started session's id, folder and branch, and for one that waits in the queue what it waits for (`queued`).",
     {
       sessions: z.array(
         z.object({
@@ -336,6 +338,19 @@ export function coordinatorFeature(calls: CoordinatorCalls, cards: Pick<CardBrok
             .array(z.number())
             .optional()
             .describe("The numbers of the person's pictures that its first message should have; leave it out for none"),
+          phases: z
+            .array(
+              z.object({
+                name: z.string().describe("What the phase is about, in two to four words"),
+                steps: z
+                  .array(z.string())
+                  .describe("What is done in it, one to six steps, each one line that can be ticked off"),
+              }),
+            )
+            .optional()
+            .describe(
+              "Only for work too big for one session, or when the person asked for phases: the phases it runs in, in order, at least two. Leave it out otherwise",
+            ),
         }),
       ),
     },

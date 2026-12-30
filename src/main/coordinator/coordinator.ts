@@ -8,8 +8,10 @@ import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { Unpushed } from "@moonvane/azure-devops/protocol";
 import { git } from "@moonvane/core/diff";
+import { planMarkdown } from "@moonvane/core/plan";
 import {
   type CoordinateCall,
+  draftPhasesOf,
   type HostMsg,
   type ImageInput,
   MESSAGE_CHARS,
@@ -42,12 +44,13 @@ import {
 } from "../../shared/limits.js";
 import type { FolderNotes } from "../../shared/notes.js";
 import type { Rules } from "../../shared/rules.js";
+import type { PhaseEnd } from "../../shared/settings.js";
 import { awaited } from "../../shared/still-runs.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { PlanView } from "../plans/plans.js";
 import { onDisk, repositoryIn, repositoryOf } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
-import type { SessionInfo, SessionItem, Sessions, StartsWith } from "../sessions/sessions.js";
+import type { PlanToRun, SessionInfo, SessionItem, Sessions, StartsWith } from "../sessions/sessions.js";
 import { indexFor, type Notes } from "./notes.js";
 import { type Pictures, readPicture } from "./pictures.js";
 import { doneSince, noLongerStands } from "./take-back.js";
@@ -93,6 +96,8 @@ type CoordinatorsDeps = {
   nameOf: (id: string) => string;
   /** Where a session is in the plan it runs a phase of; null when it runs none. */
   planOf: (id: string) => PlanView | null;
+  /** Settings' At the end of a phase. */
+  phaseEnd: () => PhaseEnd;
   /** Whether a card or screen in the session waits for the user. */
   cardWaits: (id: string) => boolean;
   /** The messages of a Claude Code session, as stored on disk. */
@@ -301,12 +306,22 @@ function waitText(wait: Wait, limits: Limits): string {
 const YOU_OWN = "You own ";
 
 /** What a session is told first: its brief, the paths to keep to, which nothing else holds it to, to commit and to report. */
-const briefOf = ({ brief, owns, uncommitted }: ProposedSession) => {
+const briefOf = ({ brief, owns, uncommitted, phases }: ProposedSession) => {
+  if (phases)
+    return `${brief.trim()}\n\n${YOU_OWN}${owns.trim()}: change nothing else, and push nothing. The work runs in ${phases.length} phases, each in a session of its own, and you do only the first. Report when you are stuck, not when your phase is done.`;
   const commits = uncommitted
     ? "Leave your work uncommitted"
     : "Commit your work on this branch once it is finished, unless you were told not to above";
   return `${brief.trim()}\n\n${YOU_OWN}${owns.trim()}: change nothing else. ${commits}, and push nothing. Report when you are done or stuck.`;
 };
+
+/** The plan `session` runs, with what holds for all of its phases: each later one knows only this and the handoffs. */
+function planToRun({ name, brief, owns, uncommitted, phases }: ProposedSession): PlanToRun | undefined {
+  if (!phases) return undefined;
+  const end = "Report when the last phase is done, or when you are stuck.";
+  const goal = `${brief.trim()} ${YOU_OWN}${owns.trim()}: change nothing else, and push nothing. ${end}`;
+  return { draft: { name, goal, phases }, commits: !uncommitted };
+}
 
 /** The brief in a session's stored conversation, without what MoonVane put under it; empty when it is no longer there. */
 export function briefIn(messages: readonly UIMessage[]): string {
@@ -333,6 +348,12 @@ function checkWhole(session: ProposedSession): void {
     if (!session[field].trim()) throw new Error(`${session.name.trim() || "A session"} has no ${field}.`);
   if (briefOf(session).length > MESSAGE_CHARS)
     throw new Error(`${session.name}: its brief is longer than the ${MESSAGE_CHARS} characters a message may have.`);
+  if (!session.phases) return;
+  try {
+    planMarkdown({ name: session.name, goal: null, phases: session.phases });
+  } catch (err) {
+    throw new Error(`${session.name}: ${errorOf(err)}.`);
+  }
 }
 
 export class Coordinators {
@@ -425,10 +446,10 @@ export class Coordinators {
 
   /**
    * The user pressed Start on proposal `cardId` of coordinator `id`: starts its sessions with `briefs`, one each in the
-   * card's order, and without the pictures `leftOut` names for each. False when it doesn't wait for that any more, or
+   * card's order, without the pictures `leftOut` names for each and with the `phases` each runs in. False when it doesn't wait for that any more, or
    * either isn't its. What then goes wrong is on the card, which stays open.
    */
-  startProposal(id: string, cardId: string, briefs: unknown, leftOut: unknown = []): boolean {
+  startProposal(id: string, cardId: string, briefs: unknown, leftOut: unknown = [], phases: unknown = []): boolean {
     const proposal = this.#proposals.get(id);
     if (!proposal || proposal.card.id !== cardId || proposal.card.starting) return false;
     const { problem: _, ...card } = proposal.card;
@@ -437,7 +458,13 @@ export class Coordinators {
     // A start that lost what you took out would send it after all.
     if (!Array.isArray(leftOut) || !leftOut.every(isNumbers)) return false;
     if (leftOut.length > 0 && leftOut.length !== card.sessions.length) return false;
-    const sessions = card.sessions.map((s, i) => ({ ...without(s, leftOut[i] ?? []), brief: texts[i] ?? s.brief }));
+    const inPhases = Array.isArray(phases) ? phases.map(draftPhasesOf) : [null];
+    if (inPhases.includes(null) || (inPhases.length > 0 && inPhases.length !== card.sessions.length)) return false;
+    const sessions = card.sessions.map((s, i) => ({
+      ...without(s, leftOut[i] ?? []),
+      brief: texts[i] ?? s.brief,
+      ...(s.phases && { phases: inPhases[i] ?? s.phases }),
+    }));
     proposal.card = { ...card, sessions, starting: true };
     this.#show(id, proposal);
     void this.#start(id, proposal);
@@ -805,6 +832,10 @@ export class Coordinators {
       const images = [...new Set(one.images)];
       const w = { ...without({ ...one, images }, []), brief: this.#deps.words.withPaths(link, one.brief) };
       checkWhole(w);
+      if (w.phases && w.phases.length < 2)
+        throw new Error(
+          `${w.name}: a plan has at least two phases. Leave \`phases\` out for work that one session does.`,
+        );
       this.#picturesOf(link, w);
       const folder = folders.find((one) => onDisk(one) === onDisk(w.folder));
       if (folder !== undefined) return { ...w, folder };
@@ -822,6 +853,7 @@ export class Coordinators {
     const card: ProposalCard = {
       ...{ id: randomUUID(), kind: "proposal", ...this.#coordinator(id).coordinator, sessions },
       ...this.#thumbnails(link, sessions),
+      ...(sessions.some((s) => s.phases) && { phaseEnd: this.#deps.phaseEnd() }),
       ...this.#waitWords(id, wanted.length),
     };
     const proposal = { ...asked, card };
@@ -944,7 +976,15 @@ export class Coordinators {
   #queue(id: string, session: ProposedSession): StartedSession {
     const { name, branch } = session;
     const pictures = this.#picturesOf(this.#sessions().linkOf(id), session);
-    const queued = this.#sessions().queue(id, branch, name, briefOf(session), session.folder, pictures);
+    const queued = this.#sessions().queue(
+      id,
+      branch,
+      name,
+      briefOf(session),
+      session.folder,
+      pictures,
+      planToRun(session),
+    );
     const limits = this.#deps.limits();
     const waits = waitsFor(this.#sessions().list(), id, queued, limits).map((wait) => waitText(wait, limits));
     return {
@@ -957,7 +997,9 @@ export class Coordinators {
     const { name, branch } = session;
     try {
       const pictures = this.#picturesOf(this.#sessions().linkOf(id), session);
-      const started = await this.#sessions().startFor(id, folder, name, briefOf(session), session.folder, pictures);
+      const started = await this.#sessions().startFor(
+        ...([id, folder, name, briefOf(session), session.folder, pictures, planToRun(session)] as const),
+      );
       return { name, folder, branch, id: this.#sessions().linkOf(started) };
     } catch (err) {
       return { name, folder, branch, error: errorOf(err) };

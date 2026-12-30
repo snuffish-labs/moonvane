@@ -102,6 +102,7 @@ function setup() {
   const worktrees = new Worktrees(join(root, "worktrees"));
   const notes = new Notes(join(root, "coordinator-notes"), () => undefined);
   const coordinators: Coordinators = new Coordinators({
+    phaseEnd: () => "auto",
     planOf: (id) => plans.get(id) ?? null,
     pictures: new Pictures(join(root, "coordinator-pictures"), (err) => {
       throw err;

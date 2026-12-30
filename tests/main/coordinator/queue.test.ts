@@ -122,6 +122,7 @@ async function launch(broken = new Set<string>()) {
   };
   const worktrees = new Worktrees(join(root, "worktrees"));
   const coordinators: Coordinators = new Coordinators({
+    phaseEnd: () => "auto",
     planOf: () => null,
     pictures: new Pictures(join(root, "coordinator-pictures"), (err) => {
       throw err;

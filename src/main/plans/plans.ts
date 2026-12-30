@@ -1426,6 +1426,18 @@ export class Plans {
     return { id, cwd: info.cwd };
   }
 
+  /**
+   * Has session `id`, which is about to start in `cwd`, run the first phase of the plan `file` that isn't done.
+   * Resolves with what that phase asks of it.
+   */
+  async begin(id: string, file: string, cwd: string, commitEachPhase: boolean): Promise<string> {
+    const { phase, name, message } = await this.#nextPhase(file, cwd, commitEachPhase);
+    this.#refuseTaken(id, file, { phase, name });
+    // It is saved once the session's conversation is known, with the phase.
+    await this.#link(id, file, cwd, phase, name, { commitEachPhase, saveCommit: false });
+    return message;
+  }
+
   /** Has open session `id` run `phase`, whatever it did before: the phases it ran keep their records. */
   async #join(
     id: string,

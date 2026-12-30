@@ -23,6 +23,7 @@ import {
   openedAgain,
   passesOn,
   proposesPictures,
+  proposesPlan,
   proposesSessions,
   runsPlan,
   sessionAsks,
@@ -194,6 +195,25 @@ const BOARDS: Board[] = [
       await p.getByText("on Opus 5.5 · high").waitFor();
     },
     data: proposesSessions(),
+  },
+  {
+    board: "CO-proposes-plan",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("5 phases: 1 Map the report list").waitFor();
+      await p.getByText("on Opus 5.5 · high").waitFor();
+    },
+    data: proposesPlan(),
+  },
+  {
+    board: "CO-phases-edit",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("on Opus 5.5 · high").waitFor();
+      await p.keyboard.press("e");
+      await p.getByRole("textbox", { name: "Phase 1" }).focus();
+    },
+    data: proposesPlan(),
   },
   {
     board: "CO-pictures",

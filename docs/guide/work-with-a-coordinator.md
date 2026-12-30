@@ -53,6 +53,22 @@ To turn a proposal down, press Esc to stop the coordinator, or write what you wa
 proposes branches with a free name. When something has come in the way since, such as a branch made while the card waited,
 nothing starts and the card says why. Then write to the coordinator to propose again with another name.
 
+### Work that runs in phases
+
+One session does a piece of work from start to end, and that is the usual way. When the work is too big for one, or when
+you ask for it, as in "do #4215 in phases", the coordinator proposes that session as a plan. Its phases stand under its
+brief.
+
+![A coordinator's proposal of three sessions, where #4215 has five phases named under its brief and the card says that each starts by itself when the one before is done](images/coordinator-plan.png#gh-dark-mode-only)
+![A coordinator's proposal of three sessions, where #4215 has five phases named under its brief and the card says that each starts by itself when the one before is done](images/coordinator-plan-latte.png#gh-light-mode-only)
+
+**Edit a brief** (E) opens the phases too, each in a box with its name and then a step on each line. Empty a box to leave
+that phase out. Don't want phases? Write that to the coordinator instead of pressing Start.
+
+Each phase runs in a new session in the same worktree and starts from what the one before handed on, as
+[Run a plan as phases](run-a-plan-as-phases.md) says. The plan is one row under the coordinator, which says which phase
+it is on, and it takes one of the places for sessions that run at a time. The **Overview** shows how far it is.
+
 ## Leave it alone
 
 The sessions stand under the coordinator's row in the sidebar. The **Overview** beside the conversation groups them by

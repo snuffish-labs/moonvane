@@ -1,6 +1,8 @@
 // The shapes the core shares with a page: cards, subagents, transcript messages, the session's model and usage, and
 // past sessions. No runtime imports, so a browser bundle and its typecheck can use it (`@moonvane/core/protocol`).
 
+import type { DraftPhase } from "./plans/plan.js";
+
 export type QuestionOption = { label: string; description: string; preview?: string };
 export type Question = { question: string; header: string; multiSelect: boolean; options: QuestionOption[] };
 
@@ -106,6 +108,8 @@ export type ProposedSession = {
   uncommitted?: boolean | undefined;
   /** The pictures of the person's that its first message has, by the numbers main gave them; absent for none. */
   images?: number[] | undefined;
+  /** The phases the work runs in, a session each, one after another; absent for work that one session does. */
+  phases?: DraftPhase[] | undefined;
 };
 /** A picture of the person's as a proposal shows it: small, as main keeps the one a session gets. */
 export type ProposedImage = ImageInput & { number: number };
@@ -127,6 +131,8 @@ export type ProposalCard = {
   spentToday?: number;
   /** When the plan's 5-hour window resets, while it lets none of them start before that. */
   waitsUntil?: number;
+  /** What Settings has follow a phase, while one of the sessions runs in phases. */
+  phaseEnd?: "auto" | "ask" | "off";
   /** Start was pressed, and main is making the worktrees. */
   starting?: true;
   /** Why the last Start started nothing. */
@@ -142,9 +148,10 @@ export type TrustAnswer = { trusted: boolean; remember?: boolean };
 export type CompactAnswer = { compact: boolean };
 /**
  * `start`: the brief each proposed session starts with, in the card's order, as the user left it. `leftOut`, in the same
- * order: the pictures they took from each one; absent when they took none.
+ * order: the pictures they took from each one; absent when they took none. `phases`, in the same order: the phases each
+ * runs in, none for one that runs in none; absent when none does.
  */
-export type StartAnswer = { start: string[]; leftOut?: number[][] };
+export type StartAnswer = { start: string[]; leftOut?: number[][]; phases?: DraftPhase[][] };
 export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer | CompactAnswer | StartAnswer;
 /** How a card closed: with the answer the session took, or cancelled (interrupted, stopped, its tab lost) and why. */
 export type CardOutcome = { answer: CardAnswer } | { cancelled: string };
@@ -621,12 +628,29 @@ const isText = (v: unknown): v is string => typeof v === "string";
 
 const isNumbers = (v: unknown): v is number[] => Array.isArray(v) && v.every((n) => typeof n === "number");
 
+/** The phases of a plan as a page or a tool gave them, or null when they aren't whole. */
+export function draftPhasesOf(v: unknown): DraftPhase[] | null {
+  if (!Array.isArray(v)) return null;
+  const phases = v.map((one: unknown) => {
+    const { name, steps } = typeof one === "object" && one !== null ? (one as Record<string, unknown>) : {};
+    return isText(name) && Array.isArray(steps) && steps.every(isText) ? { name, steps } : null;
+  });
+  return phases.every((one) => one !== null) ? phases : null;
+}
+
 function wantedSessionOf(v: unknown): ProposedSession | null {
   if (typeof v !== "object" || v === null) return null;
-  const { name, brief, folder, branch, owns, uncommitted, images } = v as Record<string, unknown>;
+  const { name, brief, folder, branch, owns, uncommitted, images, phases } = v as Record<string, unknown>;
   const ok = isText(name) && isText(brief) && isText(folder) && isText(branch) && isText(owns);
   if (!ok || (images !== undefined && !isNumbers(images))) return null;
-  return { name, brief, folder, branch, owns, ...(uncommitted === true && { uncommitted }), ...(images && { images }) };
+  const inPhases = phases === undefined ? undefined : draftPhasesOf(phases);
+  if (inPhases === null) return null;
+  return {
+    ...{ name, brief, folder, branch, owns },
+    ...(uncommitted === true && { uncommitted }),
+    ...(images && { images }),
+    ...(inPhases && { phases: inPhases }),
+  };
 }
 
 type Tool = CoordinateCall["tool"];
