@@ -191,20 +191,30 @@ export class Alerts {
   private awaiting = new Set<string>();
   /** Those whose turn failed, until it ends. */
   private failed = new Set<string>();
+  /** Those with a message of yours that waits for Claude Code to start, or for the turn to end. */
+  private queued = new Set<string>();
   private doneUnseen = false;
   private dockShown = "";
 
   constructor(private host: AlertsHost) {}
 
-  /** The sessions quitting would cut off: those in a turn, which one that asks you is too, or with background work. */
+  /**
+   * The sessions quitting would cut off: those in a turn, which one that asks you is too, or with background work, and
+   * those about to begin on a message of yours. One that waits for your answer first isn't: it may never begin.
+   */
   get atWork(): string[] {
-    return [...new Set([...this.working, ...this.background])];
+    const { asking } = this;
+    const begins = [...this.queued].filter((id) => !asking.includes(id));
+    return [...new Set([...this.working, ...this.background, ...begins])];
   }
 
-  /** How many sessions are busy: those in a turn, with background work, or with a card that waits. */
+  /** How many sessions are busy: those at work, or with a card that waits. */
   get busySessions(): number {
-    const asking = this.entries.flatMap((e) => ("sessionId" in e ? [e.sessionId] : []));
-    return new Set([...this.working, ...this.background, ...asking]).size;
+    return new Set([...this.atWork, ...this.asking]).size;
+  }
+
+  private get asking(): string[] {
+    return this.entries.flatMap((e) => ("sessionId" in e ? [e.sessionId] : []));
   }
 
   /** Applies a change to what Needs you lists: closes the notices of what is gone, and alerts for what is news. */
@@ -245,6 +255,12 @@ export class Alerts {
     this.failed.add(sessionId);
   }
 
+  /** How many messages of yours wait to go to a session changed. */
+  onQueued(sessionId: string, count: number): void {
+    if (count > 0) this.queued.add(sessionId);
+    else this.queued.delete(sessionId);
+  }
+
   /** Says that a session is done with its turn, when Settings › Needs you & alerts asks for it. */
   private notifyFinish(sessionId: string): void {
     const s = this.host.readSettings();
@@ -272,7 +288,7 @@ export class Alerts {
 
   /** Drops sessions that no longer run from those at work, and names each by its name of now in the menu bar. */
   onSessionsChanged(list: readonly Pick<SessionInfo, "id" | "state">[]): void {
-    for (const ids of [this.working, this.background, this.awaiting, this.failed]) {
+    for (const ids of [this.working, this.background, this.awaiting, this.failed, this.queued]) {
       for (const id of [...ids]) if (!list.some((s) => s.id === id && s.state === "running")) ids.delete(id);
     }
     for (const key of [...this.notices.keys()]) {

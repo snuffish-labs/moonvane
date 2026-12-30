@@ -704,7 +704,9 @@ export class SessionClient {
   private postQueued(): void {
     // Ephemeral state frame: never buffer into `outbox`, which is for user actions and reports dropped messages on thread change.
     if (this.ready && this.socket?.readyState === SOCKET_OPEN) {
-      const count = this.snap.queue.filter((q) => !q.held).length;
+      // Behind a start that failed nothing goes, so a plan or a quit doesn't wait for it either.
+      const goes = this.snap.state.started || this.snap.state.auth !== "failed";
+      const count = goes ? this.snap.queue.filter((q) => !q.held).length : 0;
       this.socket.send(JSON.stringify({ type: "queued", count }));
     }
   }
@@ -764,6 +766,7 @@ export class SessionClient {
       this.emit();
     }
     this.sendWaiting(!started);
+    if (msg.type === "auth" && !this.snap.state.started && this.snap.queue.length > 0) this.postQueued();
   }
 
   /** Sends what you wrote while Claude Code started, as it `starts` or once it is done with what it began with. */

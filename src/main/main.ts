@@ -657,6 +657,7 @@ function tellAlerts(id: string, msg: HostMsg): void {
   if (msg.type === "turn" || msg.type === "idle") alerts.onTurn(id, msg.type === "turn", wakes.onWake(id));
   if (msg.type === "failed") alerts.onFailed(id);
   if (msg.type === "background") alerts.onBackground(id, msg.tasks);
+  if (msg.type === "queued") alerts.onQueued(id, msg.count);
   keepAwake.look();
   quitAsk.look(msg.type === "background" && msg.tasks.length === 0 ? READS_MS : undefined);
 }

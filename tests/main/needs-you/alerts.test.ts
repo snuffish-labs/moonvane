@@ -1101,6 +1101,19 @@ describe("Alerts Dock state machine and Status ring entries", () => {
     expect(h.alerts.busySessions).toBe(0);
   });
 
+  it("has quitting ask about a session that is about to begin on your message, not one that waits for your answer first", () => {
+    const h = harness();
+    h.alerts.onQueued("1", 1);
+    h.alerts.onQueued("2", 2);
+    h.entries.onCards([waiting("2", approval)], [], []);
+    expect(h.alerts.atWork).toEqual(["1"]);
+    h.alerts.onQueued("1", 0);
+    expect(h.alerts.atWork).toEqual([]);
+    h.alerts.onQueued("1", 1);
+    h.alerts.onSessionsChanged([{ id: "1", state: "stopped" }]);
+    expect(h.alerts.atWork).toEqual([]);
+  });
+
   it("shows a session at work, and not done, until what it started ends and Claude has read it", () => {
     const h = harness({ finishNotices: true });
     h.alerts.onTurn("1", true);

@@ -28,8 +28,7 @@ export type First = { text: string; images: ImageInput[] };
 function sendFirstTo(session: Session, { text, images }: First, behind: boolean): void {
   const command = images.length === 0 ? bashCommand(text) : null;
   if (command !== null) session.send({ type: "bash", command });
-  else if (behind) session.sendChat(text, images, true);
-  else session.send({ type: "send", text, ...(images.length > 0 ? { images } : {}) });
+  else session.sendChat(text, images, behind);
 }
 
 /** What a session at work does once you archive it, or go on with it in a terminal, which archives it here too. */
@@ -452,9 +451,15 @@ export class SessionViews {
   }
 
   private snapOf(view: View, info: SessionInfo): SessionSnapshot {
-    const { state, cut, unsent, taken } = view.session.getSnapshot();
+    const { state, cut, queue, unsent, taken } = view.session.getSnapshot();
     const agents = agentsAtWork(state.subagents);
-    const { ring, status } = rowStatus(info, state, { cut, drafted: unsent.length > 0 || taken !== null, agents });
+    // A message that goes once Claude Code is ready is work under way, unless it didn't start.
+    const goes = isStarting(state) && !startCovers(state, info.state) && queue.some((q) => !q.held);
+    const { ring, status } = rowStatus(info, goes ? { ...state, busy: true } : state, {
+      cut,
+      drafted: unsent.length > 0 || taken !== null,
+      agents,
+    });
     const changed = status === view.snap.status ? view.snap.since : Date.now();
     // Idle since its last turn, which main keeps across launches, not since the window opened.
     const before = ((status.startsWith("Idle") || cut !== null) && info.activeAt) || changed;
