@@ -28,6 +28,7 @@ import type { ReviewPull } from "../sessions/sessions.js";
 import type { spendFile } from "../sessions/spend.js";
 import { type ClaudeAccountStore, claudeTokenOf } from "../settings/claude-token.js";
 import type { MainSettings } from "../settings/main-settings.js";
+import type { SkillReviews } from "./review-skills.js";
 import { openSessionPull, sessionPull } from "./session-pull.js";
 
 /** Non-modal runtime error banners (src/shared/ipc.ts's ErrorsBridge; written in src/preload/preload.cts too). */
@@ -69,6 +70,8 @@ const PULLS_MERGE = "pulls:merge";
 const PULLS_SUGGEST = "pulls:suggest";
 const PULLS_COMMENTS = "pulls:comments";
 const PULLS_FINDINGS = "pulls:findings";
+const PULLS_SKILLS = "pulls:skills";
+const PULLS_START_SKILL = "pulls:start-skill";
 const PULLS_SEEN = "pulls:seen";
 const PULLS_READ = "pulls:read";
 const PULLS_READ_AGAIN = "pulls:read-again";
@@ -130,6 +133,13 @@ export function parsePushReadArg(value: unknown): { key: PullKey; range: PushRan
   const range = rangeIn(value);
   if (!range) throw new Error("Claude reads a push against another one");
   return { key, range };
+}
+
+/** A review skill to start on a pull request, and what you wrote after its name. */
+function skillStartOf(value: unknown): { key: PullKey; name: string; more: string } {
+  const { name, more } = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+  if (typeof name !== "string" || typeof more !== "string") throw new Error("A review skill has a name");
+  return { key: pullKeyOf(value), name, more };
 }
 
 /** A banner id the page sent to `errors:dismiss`. */
@@ -251,6 +261,8 @@ export interface ServePullsDeps {
   comments: () => NewComment[];
   /** What review skills found in the pull requests you review. */
   findings: () => Promise<ReviewReports>;
+  /** The review skills you can start on a pull request, and the way to start one (plan RV3). */
+  skills: Pick<SkillReviews, "of" | "start">;
   /** Shows or starts the read-only session of a pull request `review` found; its id. */
   startReview: (found: NonNullable<ReturnType<AzureDevOps["review"]>>) => string;
   /** Shows or starts the session that works on your own pull request `own` found; its id. */
@@ -277,6 +289,7 @@ export function servePulls(deps: ServePullsDeps): void {
     gitHub,
     comments,
     findings,
+    skills,
     startReview,
     startOwn,
     reviewSent,
@@ -337,6 +350,11 @@ export function servePulls(deps: ServePullsDeps): void {
   });
   handle(PULLS_COMMENTS, () => comments());
   handle(PULLS_FINDINGS, () => findings());
+  handle(PULLS_SKILLS, (value) => skills.of(pullKeyOf(value)));
+  handle(PULLS_START_SKILL, (value) => {
+    const { key, name, more } = skillStartOf(value);
+    return skills.start(key, name, more);
+  });
   handle(PULLS_SEEN, (value) => {
     const key = pullKeyOf(value);
     return at(key).seen(key);

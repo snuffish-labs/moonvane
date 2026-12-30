@@ -72,6 +72,7 @@ import type { NewerBuild } from "../../shared/newer-build.js";
 import type { FolderNotes } from "../../shared/notes.js";
 import type { OtherAppShown } from "../../shared/other-app.js";
 import type { Timeline, UsedBy } from "../../shared/performance.js";
+import type { ReviewSkills } from "../../shared/review-skills.js";
 import type { FilesSince } from "../../shared/rewind-files.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Schedule } from "../../shared/schedule.js";
@@ -175,6 +176,8 @@ export type BridgeData = {
   comments?: NewComment[];
   /** What review skills found in the pull requests; none without it. */
   findings?: ReviewReports;
+  /** The review skills you can start on a pull request. */
+  reviewSkills?: ReviewSkills;
   diffs: SessionDiff[];
   /** What Performance and the line at the sidebar's foot show, and what is used right now; neither shows without it. */
   performance?: { day: Timeline; hour: Timeline };
@@ -1073,6 +1076,8 @@ export function installBridge(data: BridgeData): void {
         fn(data.comments ?? []);
         return () => undefined;
       },
+      skills: async () => data.reviewSkills ?? { folder: null, skills: [] },
+      startSkill: refused,
       onFindings: (fn) => {
         fn(data.findings ?? {});
         return () => undefined;

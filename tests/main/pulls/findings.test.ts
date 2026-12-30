@@ -40,7 +40,8 @@ function open(
   const listed: ListedPulls = { azure: at([AZURE]), github: at([ON_GITHUB]) };
   const onChange = vi.fn<(reports: ReviewReports) => void>();
   const folder = clone(...[remotes].flat());
-  const findings = new PullFindings({ file, folderOf: () => folder, listed: () => listed, onChange });
+  const skillOf = (session: string) => (session === "started" ? "team-review" : null);
+  const findings = new PullFindings({ file, folderOf: () => folder, skillOf, listed: () => listed, onChange });
   return { file, listed, onChange, findings };
 }
 
@@ -72,6 +73,12 @@ it("puts a skill's next report in the place of its last, and another skill's bes
     ["team-review", 0],
     ["security-review", 1],
   ]);
+});
+
+it("knows a report by the skill you started, whatever Claude calls it", async () => {
+  const { findings } = open();
+  await findings.handIn("started", call({ by: "review" }));
+  expect((await findings.all())["contoso/r-1/7"]?.map((r) => r.by)).toEqual(["team-review"]);
 });
 
 it("tells Claude when the pull request has moved on, and when MoonVane has no such pull request", async () => {
