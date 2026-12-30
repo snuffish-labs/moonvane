@@ -1534,12 +1534,14 @@ another path.
 
 **Starting from a handoff.** `handoff.start` starts a fresh session in the same folder, without `--resume`, so
 CLAUDE.md and the settings load again. Its first message asks Claude to read the handoff and the files under *read
-first*. The new session carries a `HandoffLink` that main keeps across restarts and launches. Ask phase N forks the
+first*. Main refuses it while the turn of the session before runs, and when an open session already has the plan's next
+phase. The new session carries a `HandoffLink` that main keeps across restarts and launches. Ask phase N forks the
 writing session again, read-only, for one plain-text answer, taking its folder from that session's transcript rather
 than from the page.
 
 **Holding a compact.** Main tells a host when it runs a plan's phase. `@moonvane/core`'s `PreCompact` hook then blocks the first
-automatic compact once and asks "Hand off or compact?" as a card. Either answer lets the next automatic compact run;
+automatic compact once and asks "Hand off or compact?" as a card. *Write handoff* also interrupts the turn, since Claude
+Code works on when a hook only blocks the compact. Either answer lets the next automatic compact run;
 a manual `/compact` is never held, and Claude Code compacts anyway when the conversation can't go on otherwise.
 
 ## History

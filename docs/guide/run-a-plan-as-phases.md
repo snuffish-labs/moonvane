@@ -160,7 +160,8 @@ What happens next is Settings › Sessions' **At the end of a phase**:
   it and start again. If that phase already modified files in the folder, Stop and Edit pause it and show a banner
   offering **Revert Phase N edits** (reverting only the files changed since that phase started) or **Keep files & edit
   handoff** (⌘↵). Once you run another phase in that session both are gone, since ending it would end that work too. If
-  another open session already runs the next phase, MoonVane keeps the handoff and starts none.
+  another open session already runs the next phase, MoonVane keeps the handoff and starts none. **Start** in a handoff
+  sheet you had open says so too.
 - **Ask**: when you are looking at the phase, the handoff sheet opens as Write the handoff does. While you are in another view, the waiting handoff lands in Needs you under **Plans** with **Open handoff** (↵) instead of popping over what you are looking at.
 - **Off**: only the card.
 

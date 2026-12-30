@@ -807,6 +807,17 @@ describe("Plans", () => {
       await other.h.cleanup();
     });
 
+    it("starts no second session from a handoff on a phase that MoonVane has started by itself", async () => {
+      const h = await ranPhase2({ phaseEnd: "auto" });
+      const { file } = await h.plans.writeHandoff("1");
+      await h.untilPhaseNexts(1);
+      expect(h.phaseNexts).toMatchObject([{ step: "started", id: "2" }]);
+      await h.learn("2", OTHER);
+      await expect(h.plans.startHandoff(file, null, null)).rejects.toThrow("Phase 3 already runs in the session");
+      expect(h.started).toHaveLength(2);
+      await h.cleanup();
+    });
+
     it("starts no next phase on its own while a run of the plan starts it", async () => {
       let answer = () => {};
       const asking = new Promise<void>((resolve) => (answer = resolve));

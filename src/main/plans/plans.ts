@@ -405,8 +405,11 @@ function phaseMessage(phase: { number: number; name: string }, file: string, com
   return `Do phase ${phase.number} of ${file}: ${phase.name}. Tick its checkboxes in the file as you finish them${commit}, then call phase_done.`;
 }
 
-/** The phase a session is to run after a handoff: its plan file, the run's folder, its number, name and first message. */
-type NextPhase = { file: string; cwd: string; phase: number; name: string; message: string };
+/**
+ * The phase a session is to run after a handoff: its plan file, the run's folder, its number, name and first message,
+ * and whether it is the phase the handoff was written in the middle of.
+ */
+type NextPhase = { file: string; cwd: string; phase: number; name: string; message: string; midPhase: boolean };
 
 /**
  * A plan file as last read, whether its last edit left it with fewer phases, as a half-written file has, and how to stop
@@ -647,6 +650,7 @@ export class Plans {
       phase: paused.nextPhase,
       name: paused.nextName,
       message: "",
+      midPhase: false,
     };
     const alreadyTaken = this.#hasNext(id, target);
     if (alreadyTaken !== null) {
@@ -1168,6 +1172,8 @@ export class Plans {
     if (!source) throw refused;
     // Read before the start: a plan file that can't be read leaves the new session outside the run, not unstarted.
     const next = await this.#nextAfter(file, source.from);
+    // MoonVane can have started it by itself since the sheet opened. A phase handed off midway is still its writer's.
+    if (next && !next.midPhase) this.#refuseTaken(null, next.file, next);
     return this.#startOn(next, () => {
       // Re-check after awaiting the plan file in case a turn started meanwhile.
       refuseBusy();
@@ -1335,6 +1341,7 @@ export class Plans {
       phase: phase.number,
       name: phase.name,
       message: phaseMessage(phase, relative(run.cwd, run.file), run.commitEachPhase),
+      midPhase: isMidPhase,
     };
   }
 
