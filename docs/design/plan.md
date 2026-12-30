@@ -2634,6 +2634,18 @@ step's issue has its number before, its target and the command that checks it. T
 
 - **FM5.** The session you just started has the focus in its message box ([#2569](https://github.com/snuffish-labs/moonvane/issues/2569)).
 
+- **FM6.** Write while Claude Code starts; waits for a pick ([#2582](https://github.com/snuffish-labs/moonvane/issues/2582)).
+
+- **FM7.** The same work takes no more turns through MoonVane ([#2583](https://github.com/snuffish-labs/moonvane/issues/2583)).
+
+- **FM8.** A run with the real Claude Code that can be repeated ([#2584](https://github.com/snuffish-labs/moonvane/issues/2584)).
+
+- **FM9.** Count what MoonVane's own asks cost ([#2585](https://github.com/snuffish-labs/moonvane/issues/2585)).
+
+- **FM10.** No second Claude Code at launch ([#2586](https://github.com/snuffish-labs/moonvane/issues/2586)).
+
+- **FM11.** The two surface cases that fail the eval ([#2587](https://github.com/snuffish-labs/moonvane/issues/2587)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
@@ -2712,6 +2724,9 @@ Snuffish on 2026-12-16. Each item is one PR.
 ## Ideas
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.
+
+- **A shorter prompt for surfaces**, after FM8 and FM11: MoonVane adds 6 to 11 % to a request, read from the cache
+  after a session's first, and the surfaces eval is at its floor, so not yet.
 
 - **End what a session left running**, after PM: a process that uses much, from the view that shows it.
 
