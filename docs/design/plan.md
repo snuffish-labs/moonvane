@@ -2448,6 +2448,24 @@ couldn't open one. Snuffish asked for it on 2026-12-28. The tracking issue is
 - ✓ **OP10.** You choose which sessions go out from Landing
   ([#2424](https://github.com/snuffish-labs/moonvane/issues/2424)).
 
+## CP · A coordinator runs a plan of phases
+
+A coordinator can propose a piece of work as a plan of phases, and every phase's session stays under it. Phases are for
+the work that suits them: an ordinary session stays the usual way. *A · One row per plan* was picked from three directions
+on 2026-12-30. The tracking issue is [#2576](https://github.com/snuffish-labs/moonvane/issues/2576).
+
+- ✓ **CP1.** The session that goes on from a coordinator's session stays the coordinator's
+  ([#2577](https://github.com/snuffish-labs/moonvane/issues/2577)).
+
+- ✓ **CP2.** A coordinator's plan shows as one row, with its phases in the overview
+  ([#2578](https://github.com/snuffish-labs/moonvane/issues/2578)).
+
+- ✓ **CP3.** A coordinator proposes a plan of phases when the work suits one
+  ([#2579](https://github.com/snuffish-labs/moonvane/issues/2579)).
+
+- ✓ **CP4.** A coordinator follows its plan to the end, and the guide says how
+  ([#2580](https://github.com/snuffish-labs/moonvane/issues/2580)).
+
 ## BR · Big pull requests read whole
 
 On a big pull request the later files got no suggestions from Claude, and nothing said whether it had read them.
@@ -2618,24 +2636,6 @@ search that filters both. The tracking issue is [#2476](https://github.com/snuff
 - ✓ **SF3.** The search filters the page and the list in place, with counts ([#2474](https://github.com/snuffish-labs/moonvane/issues/2474)).
 
 - ✓ **SF4.** The guide, its pictures and the Tour, and how fast it is now ([#2475](https://github.com/snuffish-labs/moonvane/issues/2475)).
-
-## CP · A coordinator runs a plan of phases
-
-A coordinator can propose a piece of work as a plan of phases, and every phase's session stays under it. Phases are for
-the work that suits them: an ordinary session stays the usual way. *A · One row per plan* was picked from three directions
-on 2026-12-30. The tracking issue is [#2576](https://github.com/snuffish-labs/moonvane/issues/2576).
-
-- ✓ **CP1.** The session that goes on from a coordinator's session stays the coordinator's
-  ([#2577](https://github.com/snuffish-labs/moonvane/issues/2577)).
-
-- ✓ **CP2.** A coordinator's plan shows as one row, with its phases in the overview
-  ([#2578](https://github.com/snuffish-labs/moonvane/issues/2578)).
-
-- ✓ **CP3.** A coordinator proposes a plan of phases when the work suits one
-  ([#2579](https://github.com/snuffish-labs/moonvane/issues/2579)).
-
-- ✓ **CP4.** A coordinator follows its plan to the end, and the guide says how
-  ([#2580](https://github.com/snuffish-labs/moonvane/issues/2580)).
 
 ## RV · Your team's own review skills and rules
 
