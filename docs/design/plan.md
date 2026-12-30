@@ -2523,7 +2523,7 @@ Each view waits for a pick from three directions.
 
 - ✓ **LD14.** Edit a file in MoonVane ([#2381](https://github.com/snuffish-labs/moonvane/issues/2381)).
 
-- **LD15.** The guide, its pictures and the Tour ([#2382](https://github.com/snuffish-labs/moonvane/issues/2382)).
+- ✓ **LD15.** The guide, its pictures and the Tour ([#2382](https://github.com/snuffish-labs/moonvane/issues/2382)).
 
 - ✓ **LD16.** A button that opens the running app ([#2386](https://github.com/snuffish-labs/moonvane/issues/2386)).
 

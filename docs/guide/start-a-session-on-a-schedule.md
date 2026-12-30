@@ -28,9 +28,12 @@ and its row says **Waits for its last run**. Go on with that session, or archive
 
 ## What it does without you
 
-A run works in the mode you scheduled it with. In every mode, it asks you before it pushes, merges, writes to GitHub or
-Azure DevOps, or uses a claude.ai connector for more than reading. What you pressed **Always** for goes on. The card waits
-in [Needs you](answer-from-needs-you.md).
+A run works in the mode you scheduled it with. In every mode it asks you, with a card that waits in
+[Needs you](answer-from-needs-you.md):
+
+- before it pushes, merges, writes to GitHub or Azure DevOps, or uses a claude.ai connector for more than reading. What
+  you pressed **Always** for goes on.
+- each time before it opens another app on the Mac, also one you always allow.
 
 MoonVane can't see everything: a script that pushes, or a server of your own, can still send something. Pick **Ask first**
 for a run that uses those.
