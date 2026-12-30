@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Reports } from "../../../src/renderer/pulls/findings.js";
 import { keyOf } from "../../../src/renderer/pulls/next.js";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
-import { SkillRuns } from "../../../src/renderer/pulls/runs.js";
+import { SkillRuns } from "../../../src/renderer/pulls/skill-runs.js";
 import type { ReviewReport } from "../../../src/shared/findings.js";
 import type { ReviewSkills } from "../../../src/shared/review-skills.js";
 import { bindKeys } from "../../helpers/bind-keys.js";

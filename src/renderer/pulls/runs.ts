@@ -1,51 +1,13 @@
 // The review skills you started on the pull requests (plan RV3), as the window's sessions have them.
 
-import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { TurnInfo } from "@moonvane/core/protocol";
-import { createContext, useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import type { ReviewSkills } from "../../shared/review-skills.js";
 import { groupTurns } from "../chat/turn.js";
 import { errorText } from "../error-text.js";
 import type { SessionClient } from "../session/session-client.js";
-import type { SessionSnapshot } from "../session/session-views.js";
 import { samePull } from "./same-pull.js";
-
-type PullKey = Pick<InboxPull, "organization" | "repositoryId" | "id">;
-
-/** How a run goes: at work, waiting for your answer, over, or stopped before it was done. */
-type RunState = "works" | "waits" | "over" | "stopped";
-
-export type Run = {
-  id: string;
-  skill: string;
-  state: RunState;
-  /** Its session runs, so it takes a message. */
-  isRunning: boolean;
-  /** Since when it is so, in ms since the epoch. */
-  since: number;
-  /** Why it stopped, where that is known. */
-  error: string | undefined;
-  claude: SessionClient;
-};
-
-export type SkillCalls = {
-  skills: (pull: PullKey) => Promise<ReviewSkills>;
-  /** Answers with the session's id. */
-  start: (pull: PullKey, name: string, more: string) => Promise<string>;
-  /** Has a run review again, also one whose session stopped. */
-  again: (run: Run, message: string) => Promise<void>;
-  /** Goes to its session. */
-  open: (id: string) => void;
-};
-
-type Started = Pick<SessionSnapshot, "info" | "ring" | "status" | "since">;
-
-/** The window's sessions, and what the Reviews panel asks of it; null where none can start. */
-export const SkillRuns = createContext<{
-  sessions: readonly Started[];
-  client: (id: string) => SessionClient;
-  calls: SkillCalls;
-} | null>(null);
+import { type PullKey, type Run, type RunState, type SkillCalls, SkillRuns, type Started } from "./skill-runs.js";
 
 /** The last turn of its session, whose times `since` doesn't know after a restart. */
 const lastTurn = (claude: SessionClient) => groupTurns(claude.getSnapshot().messages).at(-1)?.info ?? undefined;

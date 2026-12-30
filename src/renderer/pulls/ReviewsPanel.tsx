@@ -22,7 +22,7 @@ import { REVIEWS, WithSidePanel } from "../review/panels.js";
 import { shortPath } from "../window/sessions.js";
 import { numberOf } from "./host.js";
 import { AskBox } from "./ReviewChat.js";
-import type { Run } from "./runs.js";
+import type { Run } from "./skill-runs.js";
 import type { useReviewsPanel } from "./use-reviews-panel.js";
 
 type Panel = ReturnType<typeof useReviewsPanel>;

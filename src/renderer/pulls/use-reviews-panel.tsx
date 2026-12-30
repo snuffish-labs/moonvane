@@ -9,7 +9,8 @@ import { errorText } from "../error-text.js";
 import { typing } from "../keys.js";
 import { useLeft, useStays } from "./left.js";
 import { useQuestion } from "./ReviewChat.js";
-import { type Run, useRuns, useSkills } from "./runs.js";
+import { useRuns, useSkills } from "./runs.js";
+import type { Run } from "./skill-runs.js";
 import type { ReviewTab } from "./Threads.js";
 
 /**
