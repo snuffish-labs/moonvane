@@ -443,6 +443,21 @@ describe("a coordinator whose sessions are all done", () => {
   const messages = [woken(0), claude("a", text("All are done."))];
   const open = () => screen.queryByRole("button", { name: /^Open Landing/ });
 
+  it("shows a plan it names as it goes on in the next phase's session, and opens that one", () => {
+    const handoff = { file: "/h.md", phase: 1, tokens: 1, from: "c", at: NOW };
+    const at = { cwd: "/trees/a", startedBy: "co" };
+    const first = snap("1", { ...at, title: "Map", link: "11nk0001" });
+    const next = snap(
+      "2",
+      { ...at, title: "Service", link: "11nk0002", handoff },
+      { ring: "working", status: "Working" },
+    );
+    const told = [woken(0), claude("a", text("It goes on.\n\n- [#421](session:11nk0001) is on phase 2."))];
+    const { onOpen } = chat(told, { sessions: [first, next] });
+    fireEvent.click(screen.getByText("#421"));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("2");
+  });
+
   it("isn't done while a phase of a plan is left, though its session is", () => {
     const plan = (current: number): PlanView => ({
       ...{ file: "docs/plan.md", path: "/docs/plan.md", title: "Export", handoffs: [], error: null, current },

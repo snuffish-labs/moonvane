@@ -178,12 +178,14 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
   const isAllDone = landed !== null;
   const find = useCallback(
     (link: string) => {
-      const session = sessions.find((s) => s.info.link === link);
-      if (!session) return null;
-      const { wayOut } = session.info;
+      const named = sessions.find((s) => s.info.link === link);
+      if (!named) return null;
+      // Its work may go on in another session by now, such as its plan's next phase, unless it still waits for you itself.
+      const session = named.ring === "waiting" ? named : nowIn(named, sessions);
+      const { wayOut } = named.info;
       // While others still work, what it left to push is no news.
       const now = isAllDone && wayOut && (
-        <WayOutLine info={{ ...nowIn(session, sessions).info, wayOut }} onPull={onPull} />
+        <WayOutLine info={{ ...nowIn(named, sessions).info, wayOut }} onPull={onPull} />
       );
       return { ring: ringOf(session), status: session.status, open: () => onOpen(session.info.id), now };
     },

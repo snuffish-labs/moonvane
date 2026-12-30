@@ -595,7 +595,7 @@ Needs you, and each process that ended, and holds a fact for:
 - your answer to one, and for a question what you picked. A card you answer before the wake that would tell of it wakes
   nobody, and neither does your answer to an approval: both go with the next wake (`aside`);
 
-- a message you sent the session;
+- a message you sent the session, but not the one a session starts with from a handoff you didn't edit, which MoonVane writes;
 
 - its process that ended, or Claude Code in it: the error, how many turns it had run, its branch and how many files aren't
   committed;

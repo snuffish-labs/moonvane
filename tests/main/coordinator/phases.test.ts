@@ -336,6 +336,8 @@ describe("what a coordinator hears of its plan", () => {
     await c.endPhase("2");
     await vi.waitFor(() => expect(c.plans.view("3")).toMatchObject({ current: 2 }));
     expect(c.sessions.list().at(-1)).toMatchObject({ startedBy: c.id });
+    // The page sends the phase's own message, and Claude takes it up as yours.
+    c.say("3", { type: "sent", text: "Go on from the handoff the last phase wrote: read docs/handoffs/x.md first." });
     await aMinute();
     expect(c.woken()).toEqual([]);
 
