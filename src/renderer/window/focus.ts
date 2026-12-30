@@ -2,7 +2,7 @@
 // text field on Esc.
 import { type RefObject, useEffect } from "react";
 import type { VimSettings } from "../../shared/settings.js";
-import { isAside } from "../../ui/sheet-open.js";
+import { isAside, underSheet } from "../../ui/sheet-open.js";
 import { isSelecting, useCursor } from "../code/code-field.js";
 import { typing } from "../keys.js";
 
@@ -38,7 +38,8 @@ export function useViewFocus(main: RefObject<HTMLElement | null>, shown: string)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `shown` is the trigger: focus moves each time the view changes.
   useEffect(() => {
     const region = main.current;
-    if (!region || sheetOver(region)) return;
+    // ⌘K is drawn inside `main`, but dims the whole window. Once it closes, `keepFocus` moves the focus into the view.
+    if (!region || sheetOver(region) || underSheet()) return;
     const target = targetIn(region);
     if (target && (target === document.activeElement || !typing(target))) return target.focus();
     region.focus({ preventScroll: true });

@@ -395,6 +395,27 @@ describe("starting a session", () => {
     expect(document.activeElement?.className).not.toBe("kd-composer-box");
   });
 
+  it("keeps the focus in ⌘K when a session that starts comes under it, and goes to that session once ⌘K closes", async () => {
+    let start: (id: string) => void = () => undefined;
+    await open(
+      { sessions: [info("a"), info("b")] },
+      { start: () => new Promise<string>((done) => void (start = done)) },
+    );
+    await press("n", { ctrlKey: true });
+    writeIn(within(await newSession()).getByRole("textbox"), "Add a refund date");
+    await click(/^Send/, await newSession());
+    act(() => row("Session a").focus());
+    await press("k", { ctrlKey: true });
+    const find = await screen.findByRole("combobox");
+    await waitFor(() => expect(document.activeElement).toBe(find));
+    await act(async () => start("b"));
+    await waitFor(() => expect(document.querySelector('[data-session="b"] .kd-composer-box')).not.toBeNull());
+    await act(async () => undefined);
+    expect(document.activeElement).toBe(find);
+    await press("Escape");
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector("main")));
+  });
+
   it("starts in a new worktree named after the message once that is picked, here for the session at work beside it", async () => {
     const start = vi.fn(async () => "b");
     const worktree = { always: false, beside: ["a"], brings: { names: [], more: 0 }, misses: { names: [], more: 0 } };
