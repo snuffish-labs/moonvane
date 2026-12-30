@@ -11,7 +11,7 @@ export interface ProcessUse {
   name: string;
   /** How much of one core it used since the reading before, 1 for a whole one; null at the first reading. */
   cpu: number | null;
-  /** The bytes that would come free if it ended: what it shares with other processes isn't in it. */
+  /** The bytes that would come free if it ended, and its share of those that forks of one program hold together. */
   memory: number;
 }
 
