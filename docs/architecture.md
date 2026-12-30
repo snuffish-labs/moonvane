@@ -1595,7 +1595,9 @@ agent or a command they cover the frontmatter that runs or allows something (`sk
 known to do neither ([decision 2501](decisions/2501-trust-covers-what-a-skill-can-run.md)). The fingerprint goes by the file's lines and the card by what the `yaml` package reads in them.
 Skills in the subfolders of where the session starts load once Claude works there. In a git repository `skillFoldersBelow`
 (`nested-skills.ts`) finds them with `git ls-files`, and those that run or allow something count too
-([decision 2538](decisions/2538-trust-covers-skills-in-subfolders.md)).
+([decision 2538](decisions/2538-trust-covers-skills-in-subfolders.md)). Outside one `skillFoldersWithoutGit` goes through the
+folders itself, nearest first and at most 10,000 of them, but not through the whole home folder, and the card says when it
+left some out ([decision 2599](decisions/2599-trust-looks-through-a-folder-outside-git.md)).
 
 A worktree MoonVane made has its repository's trust ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)).
 At each start main asks `worktreeRepository` whether the session's folder is one, and passes `--worktree-of` with the

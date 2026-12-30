@@ -385,6 +385,62 @@ describe("a skill in a subfolder", () => {
   });
 });
 
+describe("a skill in a subfolder of a folder that isn't in a git repository", () => {
+  const TIDY = ".claude/skills/tidy/SKILL.md";
+  const hooked = skill(HOOK);
+  const skillFiles = (cwd: string) => folderSettings(cwd).files.filter((file) => file.endsWith(".md"));
+
+  it("is on the card with its hook, and asks again when the hook comes", () => {
+    const cwd = folder({ [`shop-web/${TIDY}`]: skill(""), "shop-web/.git/HEAD": "" });
+    const first = trustFingerprint(cwd);
+    expect(folderSettings(cwd).files).toEqual([]);
+    writeFileSync(join(cwd, `shop-web/${TIDY}`), hooked);
+    expect(folderSettings(cwd)).toMatchObject({
+      files: ["shop-web/.claude/skills", `shop-web/${TIDY}`],
+      hooks: [{ command: "echo tidy >> log" }],
+      unreadable: [],
+    });
+    expect(trustFingerprint(cwd)).not.toBe(first);
+  });
+
+  it("is found at any depth, hidden, ignored by its own repository and through links, but not in packages", () => {
+    const outside = folder({ [`lib/${TIDY}`]: hooked });
+    const cwd = folder({
+      [`a/b/c/${TIDY}`]: hooked,
+      [`.hidden/${TIDY}`]: hooked,
+      "web/.git/HEAD": "",
+      "web/.gitignore": "out\n",
+      [`web/out/${TIDY}`]: hooked,
+      [`web/node_modules/pkg/${TIDY}`]: hooked,
+    });
+    symlinkSync(outside, join(cwd, "linked"));
+    symlinkSync(cwd, join(cwd, "web/back"));
+    symlinkSync("nowhere", join(cwd, "web/broken"));
+    symlinkSync("itself", join(cwd, "itself"));
+    // Nearest first.
+    expect(skillFiles(cwd)).toEqual([`.hidden/${TIDY}`, `linked/lib/${TIDY}`, `web/out/${TIDY}`, `a/b/c/${TIDY}`]);
+  });
+
+  it("isn't looked for in the whole home folder, and the card says so", () => {
+    const home = folder({ "CLAUDE.md": "x", [`projects/web/${TIDY}`]: hooked });
+    vi.stubEnv("HOME", home);
+    try {
+      expect(folderSettings(home).unreadable).toEqual(["Skills in subfolders: the whole home folder isn't searched"]);
+      expect(skillFiles(join(home, "projects"))).toContain(`web/${TIDY}`);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("says so when there are too many folders to go through, with what it found nearest", () => {
+    const cwd = folder({ [`app/${TIDY}`]: hooked });
+    for (let i = 0; i < 10_000; i++) mkdirSync(join(cwd, `d${i}`));
+    const { files, unreadable } = folderSettings(cwd);
+    expect(files).toContain(`app/${TIDY}`);
+    expect(unreadable).toEqual(["Skills in subfolders: only the nearest 10000 folders were searched"]);
+  });
+});
+
 describe("folder-settings.ts trustFingerprint", () => {
   it("changes when a parent folder's MCP file changes, not when its CLAUDE.md is edited", () => {
     const top = folder({ "CLAUDE.md": "# one", ".mcp.json": '{"mcpServers":{}}', "app/index.ts": "" });
