@@ -25,6 +25,9 @@ that is no longer the slowest.
 - **Five visual jobs, dealt by time.** `tests/visual/seconds.json` lists how long each file took in CI, and
   `tests/visual/deal.ts` gives the longest file left to the job with the least to do. A list that is out of date makes the
   jobs uneven and nothing else: every file still goes to one job.
+- **A run that the merge queue dropped stops at once.** The queue starts a new run when something ahead changes, and the
+  old one's jobs went on: on 2026-12-30, 45 runs tested 26 pull requests. Cancelling them would need a permission to write
+  to Actions, so each job looks whether its branch is still there instead.
 
 Tried and left out:
 

@@ -123,6 +123,11 @@ never cancelled, so every merge is checked.
 ([decision 2619](decisions/2619-main-is-checked-in-the-merge-queue.md)). A pull request doesn't need to be up to date with `main` to join the queue. One that conflicts with
 `main` still has to merge `main` in and resolve it first; one that fails in the queue leaves it, and has to be queued again once fixed.
 
+When something ahead of a pull request leaves the queue, GitHub tests it again in a new run and drops the old one, whose
+jobs would still wait for machines and run. Each job that tests first looks whether its run's branch is still there, and
+stops when it isn't (*Stop if the merge queue started over*). So a red run in the queue with only that step failed says
+nothing about the pull request.
+
 A checkout of the repository that stalls is stopped after a minute and done once more (the *Check out again after a stall*
 step in `ci.yml`), so its job doesn't stand still until its time is up. A new job that checks out uses the same two steps:
 `*checkout` and `*checkout-again`, or `*checkout-all` and `*checkout-all-again` when it needs the whole history.
