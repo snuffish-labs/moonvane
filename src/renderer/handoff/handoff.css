@@ -91,7 +91,8 @@
 .kd-handoff-section .kd-comment-md > * {
   margin-block: 0;
 }
-.kd-handoff-section .kd-comment-md > * + * {
+/* Not `* + *`: with that, the browser styles all of a long chat again for each element that comes into it. */
+.kd-handoff-section .kd-comment-md > :where(:not(:first-child)) {
   margin-top: var(--space-2);
 }
 .kd-handoff-section .kd-comment-md :is(ul, ol) {

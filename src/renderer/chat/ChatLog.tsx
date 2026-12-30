@@ -214,6 +214,8 @@ export interface ChatLogProps {
   onKeep?: (() => void) | undefined;
   /** An older turn that ended with a question in the chat says so on its row. */
   asks?: boolean;
+  /** What the newest turn's report asks stands over the message box, so the report leaves it out. */
+  asksBelow?: boolean;
   /** The session stopped; undefined while it can go on. */
   ended?: Stopped | undefined;
 }
@@ -288,6 +290,10 @@ function useTurnQuestion(props: ChatLogProps, turns: readonly Turn[]) {
   return { about, ask: removing.ask, putBack: removing.putBack, rewind };
 }
 
+/** Whether what the turn's report asks stands over the message box: only the `settled` one's does. */
+const standsBelow = (t: Turn, settled: Turn | null | undefined, { asksBelow }: Pick<ChatLogProps, "asksBelow">) =>
+  t === settled && asksBelow === true;
+
 /**
  * The conversation in two sides, a row per turn, oldest first: your words and how the turn goes on the left, what
  * Claude did on the right, the older ones folded. It follows new output only while the reader is at the bottom.
@@ -334,13 +340,13 @@ export function ChatLog(props: ChatLogProps) {
   const must = turns.filter((t) => [newest, live, reads].includes(t) || asksOn(t)).map(keyOf);
   const replied = Boolean(newest?.user && surfaceReplyOf(newest.user));
   const folding = useFolding({ log: place.log, must, sent: props.sent, replied, pinned: place.pinned });
-  const { onScroll, missed } = place;
+  const { look: lookAgain, missed } = place;
   const { onMissed } = props;
   useEffect(() => onMissed(missed), [missed, onMissed]);
   // Opening an older turn puts more under you, or less, without a scroll.
   useLayoutEffect(() => {
-    if (folding.opened > 0) onScroll();
-  }, [folding.opened, onScroll]);
+    if (folding.opened > 0) lookAgain();
+  }, [folding.opened, lookAgain]);
   const today = new Date().toDateString();
   const { about, ask, putBack, rewind } = useTurnQuestion(props, turns);
 
@@ -449,6 +455,7 @@ export function ChatLog(props: ChatLogProps) {
                 info={t.info}
                 listed={did !== null}
                 folderGone={t === gone}
+                asksBelow={standsBelow(t, settled, props)}
               />
             </NewestTurnContext.Provider>
           )}

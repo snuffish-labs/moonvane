@@ -730,10 +730,11 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "other-app",
       name: "Let Claude use another app",
-      does: "Claude opens, sees, clicks and types in an app on your computer, such as one you built and want tested. You allow each app by name, and its window shows beside the chat while Claude works in it.",
+      does: "Claude opens, sees, clicks and types in an app on your computer, such as one you built and want tested. You allow each app by name, and its window shows beside the chat while Claude works in it: a picture on a Mac, and what it holds in words on Linux.",
       wayIn: 'Ask Claude for it in a message, such as "Try it in Calculator".',
       keys: "⌃⌥⎋ stops Claude, from any program",
-      needs: "MoonVane installed as an app on a Mac, and two permissions that macOS asks for the first time.",
+      needs:
+        "On a Mac, MoonVane installed as an app and two permissions that macOS asks for. On Linux, a desktop that gives MoonVane the key that stops Claude, such as GNOME 48 or later.",
       place: "session",
       demonstration: {
         from: "Claude tests an app",

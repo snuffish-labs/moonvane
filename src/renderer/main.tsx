@@ -2621,6 +2621,7 @@ function App({ views }: { views: SessionViews }) {
             : { type: "answer", id: item.card.id, answer: a },
         ),
       undo: (cardId) => bridge().needsYou.undo(cardId),
+      send: (item) => bridge().needsYou.send(item.sessionId, item.card.id),
     },
     queue.sending,
     needsSessionName,

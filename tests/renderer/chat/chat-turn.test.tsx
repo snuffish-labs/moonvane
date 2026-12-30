@@ -301,6 +301,23 @@ describe("outcomeOf", () => {
     expect(ended("npm run lint", "error", "Exit code 2\nbad")).toEqual(["error", "exit code 2"]);
     expect(ended("grep passed notes.md", "done", " Tests  212 passed (212)")).toEqual(["done", ""]);
   });
+
+  it("reads a command's output for its tests once, and again when there is more of it", () => {
+    const command = bash("b", "npm test");
+    let reads = 0;
+    Object.defineProperty(command, "input", {
+      get: () => {
+        reads++;
+        return { command: "npm test" };
+      },
+    });
+    const word = (output: string) => outcomeOf(command, "done", output).word;
+    expect(word(" Tests  2 passed (2)")).toBe("2 passed");
+    const once = reads;
+    expect(word(" Tests  2 passed (2)")).toBe("2 passed");
+    expect(reads).toBe(once);
+    expect(word(" Tests  3 passed (3)")).toBe("3 passed");
+  });
 });
 
 describe("a coordinator's start_sessions", () => {

@@ -1648,6 +1648,10 @@ the design of CT1, CT2, CT3, CT5, CT7 and CT15 on 2026-12-26.
 - ✓ **CT16.** The coordinator has a session find out what it doesn't know, instead of asking you
   ([#2145](https://github.com/snuffish-labs/moonvane/issues/2145)).
 
+- **CT17.** A session's question stands over its message box with the answers, boards `CO-session-asks` and
+  `CO-session-asked`. Left: only one the work is stuck on counts and alerts
+  ([#2558](https://github.com/snuffish-labs/moonvane/issues/2558)).
+
 ## WL · The workspaces list
 
 Asked for by Snuffish on 2026-12-24: sort the sidebar's workspaces by recent activity, and with it tell same-named ones
@@ -2638,7 +2642,7 @@ step's issue has its number before, its target and the command that checks it. T
 
 - **FM7.** The same work takes no more turns through MoonVane ([#2583](https://github.com/snuffish-labs/moonvane/issues/2583)).
 
-- **FM8.** A run with the real Claude Code that can be repeated ([#2584](https://github.com/snuffish-labs/moonvane/issues/2584)).
+- ✓ **FM8.** A run with the real Claude Code that can be repeated ([#2584](https://github.com/snuffish-labs/moonvane/issues/2584)).
 
 - **FM9.** Count what MoonVane's own asks cost ([#2585](https://github.com/snuffish-labs/moonvane/issues/2585)).
 

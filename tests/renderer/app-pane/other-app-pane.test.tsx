@@ -44,3 +44,33 @@ it("is closed once Claude's turn is over, and says why when it can't be", async 
   expect(close.mock.calls).toEqual([["s1"]]);
   expect(screen.getByRole("alert").textContent).toContain("Stop it first");
 });
+
+it("shows what the window holds in words, where there is no picture of it", () => {
+  const button = (name: string) => ({ role: "button", name, enabled: true });
+  const read = {
+    ...{ title: "Sign in", cut: false },
+    parts: [
+      { role: "label", name: "Welcome", enabled: true },
+      { role: "text box", name: "Name", value: "Åsa", enabled: true },
+      { role: "text box", name: "Password", untold: true as const, enabled: true },
+      ...["OK", "Cancel"].map(button),
+      { role: "spin button", name: "Age", value: "7", enabled: true },
+      { role: "text", name: "Town", value: "", enabled: true },
+      { role: "check box", name: "Remember me", value: "off", enabled: true },
+    ],
+  };
+  Element.prototype.scrollIntoView = vi.fn();
+  mount({ picture: null, at: null, read, on: 3, act: "clicks OK" });
+  const words = screen.getByLabelText("What Claude reads");
+  const rows = [...words.querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+  expect(rows).toEqual([
+    ["Window", "Sign in"],
+    ["Text", "Welcome"],
+    ["Fields", "NameÅsaPassword holds something that isn't read: it can be a password"],
+    ["Buttons", "OKCancel"],
+    ["Number", "Age, 7"],
+    ["Field", "Townempty"],
+    ["Switch", "Remember me, off"],
+  ]);
+  expect(words.querySelector("[aria-current]")?.textContent).toBe("OK");
+});

@@ -3542,6 +3542,8 @@ describe("the moon of an empty session (CT11)", () => {
     };
     await page.addInitScript(installBridge, data);
     await page.goto(url);
+    // Before the moon rises: how long a move lasts is read once.
+    await page.addStyleTag({ content: ":root { --motion-send: 60000ms; --motion-rise: 50000ms; }" });
     await page
       .getByRole("button", { name: /shop-web/ })
       .first()
@@ -3549,7 +3551,7 @@ describe("the moon of an empty session (CT11)", () => {
     const box = page.getByRole("textbox", { name: "Message Claude" });
     await box.waitFor();
     await page.addStyleTag({
-      content: `.kd-column { flex: none; width: ${width}px; height: 784px; } :root { --motion-send: 60000ms; --motion-rise: 50000ms; }`,
+      content: `.kd-column { flex: none; width: ${width}px; height: 784px; }`,
     });
     await box.fill("Gift cards skip the cart total. Fix it.");
     await box.press("Enter");

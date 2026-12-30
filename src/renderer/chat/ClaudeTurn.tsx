@@ -1,8 +1,9 @@
 import type { Report, TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
-import { Fragment, memo, useContext, useState } from "react";
+import { Fragment, memo, useContext, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Answered } from "./Answered.js";
+import { useFar } from "./far-replies.js";
 import { CodePreview, ReplyMarkdown } from "./Markdown.js";
 import { outcomeOf } from "./outcome.js";
 import { PeekedContext } from "./peeked.js";
@@ -31,8 +32,10 @@ function Reply({
   const [open, setOpen] = useState(false);
   const [everOpened, setEverOpened] = useState(false);
   const previews = useContext(SessionLinksContext) === null;
+  const reply = useRef<HTMLDivElement>(null);
+  useFar(reply, text);
   return (
-    <div className="kd-reply">
+    <div ref={reply} className="kd-reply">
       <div className="kd-msg kd-read">
         <ReplyMarkdown source={text} titled={titled} />
       </div>
@@ -61,12 +64,13 @@ const said = (text: string) => text.trim().replace(/^(nothing|none)\.?$/i, "");
  * What the session told its coordinator, under the label a coordinator's own messages have. Plain text but for code: as
  * Markdown, a path such as `src/**` would lose its stars.
  */
-function ReportLine({ report }: { report: Report }) {
-  const parts = [
+function ReportLine({ report, asksBelow }: { report: Report; asksBelow: boolean }) {
+  const parts: [name: string, text: string][] = [
     ["Done", said(report.done)],
     ["Left", said(report.left)],
     ["Learned", said(report.learned)],
-  ] as const;
+    ...(report.asks && !asksBelow ? [["Asked", report.asks.question] satisfies [string, string]] : []),
+  ];
   return (
     <div className="kd-told">
       <p className="kd-said-by">Report · to the coordinator</p>
@@ -103,11 +107,13 @@ interface ClaudeTurnProps {
   listed?: boolean;
   /** Its session's folder is gone, and with it the files the receipt would list. */
   folderGone?: boolean;
+  /** What its report asks you stands over the message box. */
+  asksBelow?: boolean;
 }
 
 function sameTurn(prev: ClaudeTurnProps, next: ClaudeTurnProps): boolean {
   if (prev.live !== next.live || prev.result !== next.result || prev.listed !== next.listed) return false;
-  if (prev.folderGone !== next.folderGone) return false;
+  if (prev.folderGone !== next.folderGone || prev.asksBelow !== next.asksBelow) return false;
   if (prev.info?.end !== next.info?.end || prev.info?.error !== next.info?.error) return false;
   if (prev.messages.length !== next.messages.length) return false;
   return prev.messages.every(
@@ -171,7 +177,8 @@ export const ClaudeTurn = memo(function ClaudeTurn(props: ClaudeTurnProps) {
       {shown.map((s) => {
         if (s.kind === "note") return <SessionNote key={s.key} message={s.message} />;
         if (s.kind === "answers") return <Answered key={s.key} what="answered" words={s.answers.join(" · ")} />;
-        if (s.kind === "report") return <ReportLine key={s.key} report={s.report} />;
+        if (s.kind === "report")
+          return <ReportLine key={s.key} report={s.report} asksBelow={props.asksBelow === true} />;
         if (s.kind === "started")
           return (
             <Answered key={s.key} what="started" words={`${s.sessions} ${s.sessions === 1 ? "session" : "sessions"}`} />

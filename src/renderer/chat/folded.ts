@@ -1,6 +1,6 @@
 // What a turn folded to one row says (DESIGN.md "Chat log"), and which words the chat uses for how it went. Pure.
 
-import { closingQuestion } from "@moonvane/core/chat-question";
+import { closingQuestion, reportedQuestion } from "@moonvane/core/chat-question";
 import { BASH_FLAG, type BashResult, type StartedAgain } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { taskIn } from "../../shared/home-task.js";
@@ -191,7 +191,7 @@ export function foldedTurn(
     command,
     ring: info?.end === "stopped" ? "idle" : (info?.end ?? null),
     title: outcomeTitle(turn, reply),
-    facts: factsOf(info, steps.length, files, asks && closingQuestion(reply) !== null),
+    facts: factsOf(info, steps.length, files, asks && (reportedQuestion(rest) ?? closingQuestion(reply)) !== null),
     ...(then !== undefined && { facts: cut(then) }),
     ...decidedFacts(rest),
     ...outcome,
