@@ -1,5 +1,5 @@
 // What sessions started that a crash left running: Claude Code finishes the command it is in before it sees that
-// MoonVane is gone, while the chat says it stopped (decision 0000). No Electron import, so tests end real processes.
+// MoonVane is gone, while the chat says it stopped (decision 2658). No Electron import, so tests end real processes.
 
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { alive, processStart } from "@moonvane/core/process";

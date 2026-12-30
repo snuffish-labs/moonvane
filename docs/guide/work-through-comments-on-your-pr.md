@@ -150,6 +150,7 @@ same view, with the same keys. What differs:
 - The reviewers' line says *approved*, *requested changes* or *commented*, where Azure DevOps has votes.
 - **Push *n* commits** pushes to the branch you opened the pull request from, also when it is in a fork.
 - **Set Waiting for Reviewer** adds a label of that name. GitHub makes the label the first time you set it in a repository.
+- **Finish review** sends what you wrote as comments, with no verdict to pick: GitHub takes none on your own.
 - Comments on the whole pull request stand under the threads, with yours among them. Nobody can resolve one on GitHub,
   so they don't count as comments to work through. **Reply** (R) posts your answer as one more comment.
 - **Checks** doesn't say which checks must pass: GitHub doesn't tell. A failed one that GitHub Actions ran for you says why,
