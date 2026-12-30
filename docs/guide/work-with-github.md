@@ -31,6 +31,7 @@ Everything stands where the same thing from Azure DevOps does:
 | Pull requests that ask you, and your own | [Pull requests](review-a-teammates-pr.md#pull-requests-on-github) (⇧⌘P) |
 | Issues assigned to you | [Work](see-your-work-in-azure-devops.md#issues-on-github) (⇧⌘D) |
 | New comments, mentions and failed runs | [Needs you](answer-from-needs-you.md) (⌘0) |
+| What GitHub Actions runs | [Pipelines](watch-your-pipelines.md), in Work and the title bar (⇧I) |
 
 ![The pull requests of both places in one list: the groups, each row with its whole title over the repository, the number and why it stands there, and the picked pull request beside the list](images/github-pulls.png#gh-dark-mode-only)
 ![The pull requests of both places in one list: the groups, each row with its whole title over the repository, the number and why it stands there, and the picked pull request beside the list](images/github-pulls-latte.png#gh-light-mode-only)
@@ -38,8 +39,8 @@ Everything stands where the same thing from Azure DevOps does:
 Each row names its repository. A pull request on GitHub is written `#214`, and one on Azure DevOps `!1482`. To
 open one there, press **GitHub ↗** on it.
 
-To see only one repository or project, press ⇧F and pick it. Work, Pull requests, Needs you and History then show
-only what is there, also after a restart. **Everywhere**, in the same menu, brings the rest back.
+To see only one repository or project, press ⇧F and pick it. Work, Pull requests, Needs you, History and the pipelines
+in the title bar then show only what is there, also after a restart. **Everywhere**, in the same menu, brings the rest back.
 
 ## Do the work
 
