@@ -100,7 +100,7 @@ claims.
 | What an entry is about | What led a session to its question, the item a mention is on, or the lines a comment is on, beside the open entry. | At the right of the open entry in Needs you, in a window at least 2400 px wide. | | |
 | Undo an answer | An answer from Needs you is sent at your next press, or after 8 seconds. U as that press takes it back. | Undo on the answered card. Settings › Needs you & alerts sets how long it waits when you press nothing. | U | |
 | Go to the next card that waits | Takes you from any view to what waits, one card after the other. | “next” in ⌘K, or the key from any view. | ⌘J · Space J | |
-| Asked in the chat | Questions Claude wrote as plain text stand as quiet rows. They aren't counted and never alert you. | After the cards in Needs you. | ↵ answers | |
+| Asked in the chat | Questions Claude wrote as plain text stand as quiet rows. Only one a coordinator's session can't go on without is counted and alerts you. | After the cards in Needs you. | ↵ answers | |
 | Mentions of you on work items and issues | Someone who names you in a discussion shows up here until you answer or say Not now. | After the cards in Needs you. | ↵ opens · X not now | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Failed builds on your branches | Says why a build failed as Claude read it from the log, with the lines around the error. | After the mentions in Needs you. | O opens the log · ⌘↵ fixes it | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | A push to a pull request you review | Says who pushed and how many of your threads the push answers. | Under Your reviews in Needs you. | ↵ opens the review | An Azure DevOps sign-in and a review you started. |

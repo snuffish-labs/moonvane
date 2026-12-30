@@ -1,8 +1,9 @@
 import { expect, it } from "vitest";
 import type { Answered } from "../../../src/main/needs-you/needs-you.js";
-import { phoneListOf, phoneShownOf } from "../../../src/main/phone/phone-list.js";
+import { cardIdOf, phoneListOf, phoneShownOf } from "../../../src/main/phone/phone-list.js";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import type { Entry, Waiting } from "../../../src/shared/cards.js";
+import { stuckEntry } from "../../../src/shared/entries.js";
 
 const TESTS = { id: "b1", kind: "shell", description: "Run the tests", startedAt: 5 };
 const SERVER = { ...TESTS, id: "b2", description: "Start the dev server", server: true as const };
@@ -54,6 +55,15 @@ it("puts what needs you on top in Needs you's order, and lists its session once"
     },
   ]);
   expect(sessions.map((s) => s.id)).toEqual(["3"]);
+});
+
+it("has a question a session is stuck on open its chat, as no card holds it", () => {
+  const asked = { sessionId: "1", name: "Session 1", question: "A4?", at: 5, answers: ["Yes"], stuck: true as const };
+  const entry = stuckEntry(asked);
+  const { waiting, sessions } = from([session("1")], [entry]);
+  expect(waiting).toMatchObject([{ session: "link-1", name: "Session 1", line: "A4?", ring: "waiting", inChat: true }]);
+  expect(sessions).toEqual([]);
+  expect(cardIdOf(entry)).toBeNull();
 });
 
 it("says which sessions MoonVane cut off, and leaves a coordinator's to the coordinator, as the sidebar does", () => {

@@ -98,7 +98,7 @@ export function ListPage({ list, notify, onOpen, onSaid, ...heard }: Props) {
         </section>
       )}
       {list.waiting.length > 0 ? (
-        rows(list.waiting, ({ session, id }) => ({ session, card: id }))
+        rows(list.waiting, ({ session, id, inChat }) => ({ session, card: inChat ? null : id }))
       ) : (
         <p className="kp-rows kp-none">Nothing needs you.</p>
       )}

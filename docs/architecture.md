@@ -1402,6 +1402,9 @@ asks once the entry has stood open for 250 ms, so J and K don't read all they pa
 A question Claude ends a turn with, given with its report or as plain text, is not in the queue. The host finds it in its transcript
 (core's `chat-question.ts`) and posts `asked` whenever it changes, `Sessions` keeps it on the session's `SessionInfo`,
 and `Entries` takes it from there as a quiet entry, so no count or alert sees it ([decision 0064](decisions/0064-chat-questions-by-a-plain-rule.md)).
+One given with a report as `stuck` is an entry of the queue instead, kind `stuck`: it counts, and is news once, unless it was there
+when MoonVane started ([decision 2624](decisions/2624-a-question-that-holds-up-the-work-counts-and-alerts.md)). It has no card to answer, so a phone's row and its
+notification open the session.
 
 ### Alerts
 

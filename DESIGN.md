@@ -255,6 +255,8 @@ The open entry in Needs you for several new comments on one pull request of your
 The quiet group in Needs you (board [*5A*](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp#artboard-P5A)), under the same caps heading as the other groups, with its count.
 
 - A row is the list's: the question in quotes, `asked 11:02 · waits 2h 10m`, then the session, in `--fg-2`, since it counts nowhere. One a coordinator left to you says `passed on by the coordinator` before the session (board `CO-needs-asked`), with why as its hover text.
+- One that a coordinator's session can't go on without counts, so it isn't here (board `CO-needs-stuck`): it is a row under *Your sessions* with the kind *Question* and no quotes, and open it starts with the waiting ring.
+
 - The open one starts with a `--icon-sm` speech bubble in `--info` (`--stroke-3`), never a ring, since a ring counts. Answer (`↵`) is the bar's primary.
 
 ### Quiet, not counted

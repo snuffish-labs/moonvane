@@ -192,7 +192,10 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Undo", ".kd-band-held"),
   ],
   "next-card": [...press("{window.nextCard} · {leader} {space.nextCard}")],
-  "asked-in-the-chat": [...press("↵", { in: needs("asked") }), ...click("Answer", needs("asked"))],
+  "asked-in-the-chat": ["asked", "stuck"].flatMap((kind) => [
+    ...press("↵", { in: needs(kind) }),
+    ...click("Answer", needs(kind)),
+  ]),
   mentions: [
     ...press("{queue.notNow} · ↵", { in: needs("mention") }),
     ...click("Open the item · Open the pull request · Not now", needs("mention")),

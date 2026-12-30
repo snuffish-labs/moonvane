@@ -207,7 +207,7 @@ on the older `New-session`, `New-session-folders`, `First-run`, `F-Empty-Start` 
 with another mode and model picked than the repository's coordinator has, drawn over the build on 2026-12-25 after the
 direction the user picked ([decision 1747](../../decisions/1747-a-new-pick-counts-for-a-coordinator-that-exists.md)).
 `CO-session`, `CO-session-asks`, `CO-session-asked`, `CO-session-ended`, `CO-folder-gone`, `CO-session-taken-back`, `CO-session-done` and
-`CO-session-report` are a session the coordinator started, and `CO-needs-card`, `CO-needs-asked` and `CO-needs-quiet` are Needs you. The others are the
+`CO-session-report` are a session the coordinator started, and `CO-needs-card`, `CO-needs-asked`, `CO-needs-stuck` and `CO-needs-quiet` are Needs you. The others are the
 coordinator's own view; `CO-two` is `CO-working` with a second folder in *Works in*.
 
 `CO-folded` and `CO-unfolded` are the sidebar's left 400px with a coordinator's sessions folded and not. They were drawn over
@@ -242,7 +242,9 @@ coordinator is a block under the answer. They were then taken from that build, w
 `CO-session-asks` is a session's question with its answers, taken from the build in Mocha and Latte on 2026-12-30, which
 matched direction *B · MoonVane asks, over the message box* that Snuffish picked from three for
 [#2558](https://github.com/snuffish-labs/moonvane/issues/2558). `CO-session-asked` was taken again then: its question is only
-in Claude's words, so it has no buttons.
+in Claude's words, so it has no buttons. `CO-needs-stuck` is Needs you with such a question the work can't go on without,
+taken from the build in both on 2026-12-30: it is the row and the open entry of `CO-needs-asked`, with the ring and the
+group of a question card.
 
 `CT-rewind-asks` is `CT-wide` after Rewind to here on its newest message. It is drawn over the build in Mocha and Latte on
 2026-12-29 after *A · Asks first, with the files*, which Snuffish picked from

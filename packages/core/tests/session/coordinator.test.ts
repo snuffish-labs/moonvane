@@ -473,7 +473,7 @@ describe("a session's report", () => {
       (r) => reports.push(r),
       () => ({ kind: "main" }),
     );
-    const asks = { question: "Change both?", answers: ["Yes, change both", "No, leave them"] };
+    const asks = { question: "Change both?", answers: ["Yes, change both", "No, leave them"], stuck: true };
     const report = { done: "The export", left: "", learned: "", asks };
     expect(await handler(report, {})).not.toHaveProperty("isError");
     expect(reports).toEqual([report]);
