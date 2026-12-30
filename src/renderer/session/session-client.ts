@@ -134,6 +134,10 @@ function droppedNotice(reason: "session-changed" | "outbox-full", count: number)
     : `${n} could not be queued while offline. Wait for the connection, then send again.`;
 }
 
+/** Whether the session waits for your answer on its folder's settings, before Claude Code starts. */
+export const asksTrust = ({ cards }: Pick<SessionClientState, "cards">): boolean =>
+  cards.some((c) => c.kind === "trust");
+
 /** The thread of what was said before; a process has one of its own. */
 const PAST_THREAD = "past";
 
@@ -422,6 +426,8 @@ export class SessionClient {
   private thread: string | null = null;
   /** Ready once the current socket's hello has arrived: until then outbound messages wait in `outbox`. */
   private ready = false;
+  /** Whether it has read its folder's settings, or was told not to: Claude Code starts then, and takes messages. */
+  settled = false;
   /** Explicit close(): never auto-reconnect until open() is called again. */
   private closed = false;
   private delay = MIN_RECONNECT_MS;
@@ -558,7 +564,8 @@ export class SessionClient {
   /** Sends a user chat message, queuing locally if a turn is currently running, or about to when `behind` one sent. */
   sendChat(text: string, images: ImageInput[] = [], behind = false): void {
     this.clearError();
-    if (this.running || behind) {
+    // Before you answer the trust card the session has nobody to give it to, and a quit would lose it there.
+    if (this.running || behind || asksTrust(this.snap.state)) {
       this.snap = {
         ...this.snap,
         queue: [...this.snap.queue, { id: newLocalId("q"), text, images }],
@@ -728,10 +735,13 @@ export class SessionClient {
       this.surfaces.clearPendingActions();
     }
     const nextState = reduceSessionEvent(this.snap.state, msg);
+    const settles = msg.type === "project-settings" && !this.settled;
+    if (settles) this.settled = true;
     if (nextState !== this.snap.state) {
       this.snap = { ...this.snap, state: nextState };
       this.emit();
     }
+    if (settles && !this.running) this.dequeueNext();
   }
 
   private handleHello(msg: Record<string, unknown>): void {
@@ -744,12 +754,13 @@ export class SessionClient {
     const messages = Array.isArray(msg.messages) ? (msg.messages as UIMessage[]) : this.snap.messages;
     this.running = nextState.busy;
     this.beforeRun = null;
+    this.settled = msg.projectSettings !== null;
     this.snap = { ...this.snap, state: nextState };
     this.show(messages);
     this.emit();
     this.flushOutbox(nextState.threadId);
     if (nextState.stopped || !this.snap.queue.some((q) => !q.held)) return;
-    if (!nextState.busy) this.dequeueNext();
+    if (!nextState.busy && this.settled) this.dequeueNext();
     else this.postQueued();
   }
 
@@ -778,6 +789,7 @@ export class SessionClient {
       if (this.socket !== sock) return;
       this.socket = null;
       this.ready = false;
+      this.settled = false;
       if (!opened) this.failures += 1;
       this.patchState({ connected: false, unreachable: this.failures >= UNREACHABLE_AFTER });
       this.lostAside();
@@ -798,6 +810,7 @@ export class SessionClient {
       this.timer = null;
     }
     this.ready = false;
+    this.settled = false;
     const sock = this.socket;
     this.socket = null;
     sock?.close();

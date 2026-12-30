@@ -476,6 +476,7 @@ export function ChatColumn(props: ChatColumnProps) {
         send={sendName}
         hint={hint}
         errors={[...props.errors, ...files.problems]}
+        asksTrust={props.cards.some((c) => c.kind === "trust")}
         queued={props.queued.map((q) => ({ id: q.id, text: gistOf(q.text), held: q.held }))}
         holdingPhase={holdingPhase}
         onSendNow={props.sendQueuedNow}

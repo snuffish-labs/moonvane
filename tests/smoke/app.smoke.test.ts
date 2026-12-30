@@ -420,7 +420,24 @@ sandbox label="Another" "<p>Beside it</p>"`,
         })
         .toBe("running");
 
-      // The first prompt must survive the async MessagePort handshake and flush right after hello.
+      // While the folder's trust card waits, so does the message: in the chat, and on disk for the next launch.
+      const chat = page.locator(".kd-session-view:visible");
+      await chat.getByText("Load this folder's settings?").waitFor();
+      const waits = chat.getByRole("list", { name: "Queued messages" });
+      await expect.poll(() => waits.innerText()).toContain("Queued, goes in once you answer\nSmoke test first prompt");
+      expect(await waits.getByRole("button").allTextContents()).toEqual(["Delete"]);
+      const kept = () => readFileSync(join(profileDir, "waiting-messages.json"), "utf8");
+      await expect.poll(kept).toContain("Smoke test first prompt");
+      await page.evaluate(`new Promise((resolve) => {
+        const off = moonvane.needsYou.onQueue((queue) => {
+          const mine = queue.find((w) => w.sessionId === ${JSON.stringify(createdId)});
+          if (!mine) return;
+          off();
+          resolve(moonvane.needsYou.answer(mine.sessionId, { type: "answer", id: mine.card.id, answer: { trusted: true } }));
+        });
+      })`);
+
+      // Then it goes to the session, after hello.
       await expect
         .poll(
           () =>
