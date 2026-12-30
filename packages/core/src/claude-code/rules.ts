@@ -1,9 +1,8 @@
 // A repository's own rules for Claude (`.claude/rules`) at a commit, and which of some files each is about. Claude Code
 // loads them by itself only in a session that takes the folder's settings, and only as the folder has them now.
 
-import { parse } from "yaml";
 import { git } from "../review/diff.js";
-import { frontmatterOf } from "./skill-settings.js";
+import { fieldsOf } from "./frontmatter.js";
 
 /** A rule file: its path, its text, and those of the asked files it is about. */
 export type RuleFile = { path: string; text: string; files: string[] };
@@ -90,24 +89,6 @@ function patternsIn(line: string): string[] {
     else patterns.push(`${patterns.pop()}${c}`);
   }
   return patterns.map((p) => p.trim()).filter(Boolean);
-}
-
-/** A rule's frontmatter. A pattern is often written without quotes, and a star or a brace first is then no YAML. */
-function fieldsOf(text: string): unknown {
-  const front = frontmatterOf(text);
-  try {
-    return parse(front);
-  } catch {
-    const quoted = front.replace(/^(\s*(?:-|[\w-]+:)[^\S\n]+)([^\s"'[#].*)$/gm, (_, field: string, value: string) =>
-      field.concat(JSON.stringify(value.trim())),
-    );
-    try {
-      return parse(quoted);
-    } catch {
-      // Claude Code too takes a rule whose frontmatter it can't read as one without `paths`.
-      return null;
-    }
-  }
 }
 
 /** The patterns in a rule's `paths`; null when it has none, or none that can be read, and so holds for every file. */

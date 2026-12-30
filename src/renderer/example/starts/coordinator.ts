@@ -393,10 +393,11 @@ export const starts: Record<string, () => Start> = {
         bridge.restart = async () => {
           const becomes = (rest: SessionInfo) => list(data.sessions.map((s) => (s.id === EXPORT ? rest : s)));
           const running = again.sessions.find((s) => s.id === EXPORT);
-          if (!running || !data.said) return;
+          if (!running || !data.said) return false;
           data.said[EXPORT] = [helloOf(again, EXPORT)];
           becomes({ ...running, state: "starting" });
           setTimeout(() => becomes(running), 300);
+          return false;
         };
       },
     };

@@ -104,6 +104,7 @@ export const DEFAULT_KEYS = {
   "pull.rail": "Mod+\\",
   "pull.chapter": "Shift+C",
   "pull.zen": "Shift+Z",
+  "pull.reviews": "Shift+R",
   "pull.onlyNew": "N",
   "pull.start": "S",
   "pull.reply": "R",

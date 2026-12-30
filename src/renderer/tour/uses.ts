@@ -401,6 +401,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Comment · Suggestion", PULL),
     ...click("Edit", `${PULL} .kd-draft-acts`),
   ],
+  "review-skills": [...press("{pull.reviews}", { in: PULL }), ...click("Reviews", PULL), inside(".kd-reviews")],
   "a-reviews-findings": [
     ...click("Findings · Open the full report", PULL),
     inside(`${PULL} [aria-label="Findings tab"], .kd-findings`),

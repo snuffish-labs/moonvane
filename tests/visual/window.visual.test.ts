@@ -2194,8 +2194,8 @@ describe("a review session", () => {
     await page.setViewportSize({ width: 1920, height: 900 });
     await tree.waitFor();
     expect(await rail.count()).toBe(0);
-    // Wider still: the rail comes too.
-    await page.setViewportSize({ width: 2560, height: 900 });
+    // Wider still: the rail comes too, and the progress fits the header beside Reviews and Finish review.
+    await page.setViewportSize({ width: 2720, height: 900 });
     await rail.waitFor();
     await review.locator(".kd-pull-progress").waitFor();
     // In the narrowest pane, the review's tabs that don't fit go to a second row.

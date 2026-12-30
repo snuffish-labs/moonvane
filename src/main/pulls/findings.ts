@@ -9,6 +9,8 @@ import { hostOfKey, numberOfKey, viewedKey } from "@moonvane/pulls";
 import type { ReviewReport, ReviewReports } from "../../shared/findings.js";
 import { azureRepoOf } from "../plans/phase-checks.js";
 import { gitHubName, remotesOf, repositoryOf } from "../sessions/repository.js";
+import type { SkillRun } from "../sessions/sessions.js";
+import { isRepositoryOf } from "./review-skills.js";
 
 /** What a host lists now, and whether one with `key` that isn't there may be open all the same, as when a read failed. */
 type Listed = { pulls: readonly InboxPull[]; mayMiss: (key: string) => boolean };
@@ -20,13 +22,13 @@ interface FindingsDeps {
   file: string;
   /** The session's working folder; null when MoonVane no longer has it. */
   folderOf: (session: string) => string | null;
+  /** The review skill you started it with; null for one you had review in the chat. */
+  skillOf: (session: string) => SkillRun | null;
+  /** Whether a session in `folder` has a skill named so. */
+  hasSkill: (folder: string, name: string) => boolean;
   listed: () => ListedPulls;
   onChange: (reports: ReviewReports) => void;
 }
-
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-const isIn = (p: InboxPull, repo: Pick<InboxPull, "organization" | "project" | "repository">) =>
-  same(p.organization, repo.organization) && same(p.project, repo.project) && same(p.repository, repo.repository);
 
 function reportOf(v: unknown): ReviewReport | null {
   if (!isObject(v) || typeof v.by !== "string" || typeof v.commit !== "string" || typeof v.at !== "string") return null;
@@ -67,7 +69,8 @@ export class PullFindings {
       const pull = this.#pullOf(session, call);
       await this.#load();
       const key = viewedKey(pull);
-      const { by, commit, findings } = call;
+      const { commit, findings } = call;
+      const by = this.#byOf(session, pull, call.by);
       const others = (this.#reports[key] ?? []).filter((r) => r.by !== by);
       const report = { by, commit, at: new Date().toISOString(), findings };
       this.#reports = { ...this.#open(), [key]: [report, ...others] };
@@ -80,25 +83,36 @@ export class PullFindings {
   }
 
   /**
+   * Whose report it is. The skill the session was started with, whatever Claude calls it, so the Reviews panel finds it;
+   * but you can have the same session run another skill, or review another pull request.
+   */
+  #byOf(session: string, pull: InboxPull, by: string): string {
+    const run = this.deps.skillOf(session);
+    const folder = this.deps.folderOf(session);
+    if (run === null || viewedKey(run.pull) !== viewedKey(pull)) return by;
+    return folder !== null && this.deps.hasSkill(folder, by) ? by : run.name;
+  }
+
+  /**
    * The pull request with that number in one of the repositories the session's folder has as a remote, as MoonVane
    * lists it. In a fork's clone two can have it; the one at the commit the review read is meant.
    */
   #pullOf(session: string, { pull: id, commit }: FindingsCall): InboxPull {
     const folder = this.deps.folderOf(session);
     const { azure, github } = this.deps.listed();
-    const places = (folder === null ? [] : remotesOf(repositoryOf(folder))).flatMap((address) => {
-      const devOps = azureRepoOf(address);
-      if (devOps) return [{ in: azure, isIts: (p: InboxPull) => isIn(p, devOps) }];
-      const name = gitHubName(address);
-      return name ? [{ in: github, isIts: (p: InboxPull) => same(`${p.organization}/${p.repository}`, name) }] : [];
-    });
-    const pulls = places.flatMap((place) => place.in?.pulls.filter((p) => p.id === id && place.isIts(p)) ?? []);
+    // One without a host is neither on GitHub nor in Azure DevOps.
+    const hosts = (folder === null ? [] : remotesOf(repositoryOf(folder))).flatMap((address) =>
+      azureRepoOf(address) ? { address, list: azure } : gitHubName(address) ? { address, list: github } : [],
+    );
+    const pulls = hosts.flatMap(
+      ({ address, list }) => list?.pulls.filter((p) => p.id === id && isRepositoryOf(address, p)) ?? [],
+    );
     const pull = pulls.find((p) => p.head === commit) ?? pulls[0];
     if (pull) return pull;
-    if (places.some((place) => place.in === null))
+    if (hosts.some(({ list }) => list === null))
       throw new Error("MoonVane hasn't read the list of pull requests yet. Hand your findings in again in a minute.");
     const why =
-      places.length > 0
+      hosts.length > 0
         ? `it lists no pull request ${id} in this repository`
         : "the working folder's repository is neither on GitHub nor in Azure DevOps";
     throw new Error(`MoonVane can't show these: ${why}. Give the user your findings in the chat.`);

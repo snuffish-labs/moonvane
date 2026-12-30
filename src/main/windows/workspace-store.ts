@@ -342,6 +342,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     coordinator = null,
     folders = [],
     schedule,
+    skill,
     startedBy = null,
     startedIn = null,
     brief = null,
@@ -396,6 +397,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     // Files written before a coordinator could work in several repositories have neither.
     folders: textsIn(folders, "folders are not a list of folders", file),
     ...scheduleIn(schedule, file),
+    ...skillIn(skill, file),
     startedBy: placeOf(startedBy, file),
     startedIn: textOf(startedIn, "startedIn is not a folder", file),
     // Files written before a coordinator could start sessions have no brief.
@@ -439,6 +441,15 @@ function scheduleIn(schedule: unknown, file: string): Pick<OpenSession, "schedul
   if (schedule === undefined) return {};
   if (typeof schedule !== "string") throw new Error(`${file}: a session's schedule is not one`);
   return { schedule };
+}
+
+/** The review skill a session was started with; not there for most. */
+function skillIn(skill: unknown, file: string): Pick<OpenSession, "skill"> {
+  if (skill === undefined) return {};
+  const { name, pull = null } = typeof skill === "object" && skill !== null ? (skill as Record<string, unknown>) : {};
+  const its = pullOf(pull, file);
+  if (typeof name !== "string" || its === null) throw new Error(`${file}: a session's review skill is not one`);
+  return { skill: { name, pull: its } };
 }
 
 /** The commit a session has yet to hear that its branch was pushed up to; not there for most. */

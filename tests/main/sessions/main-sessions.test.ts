@@ -124,6 +124,7 @@ function createHarness(
     worksIn: vi.fn((_cwd: string) => false),
     stop: vi.fn(async () => {}),
     restart: vi.fn(async () => {}),
+    saysFirst: vi.fn(() => false),
     rename: vi.fn(),
     markDone: vi.fn(),
     seePush: vi.fn(),
