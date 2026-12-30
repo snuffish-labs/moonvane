@@ -330,6 +330,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...press("{coordinator.makeRule}", { in: COORDINATOR }),
     ...click("Reply to #…"),
     ...click("Reply", ".kd-under-actions"),
+    inside(".kd-asked-you"),
   ],
   "coordinator-notes": [
     ...press("{notes.add} · {notes.edit}", { in: '[aria-label="Notes"]' }),

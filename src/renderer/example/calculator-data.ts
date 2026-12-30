@@ -24,3 +24,24 @@ export const calculator: OtherAppShown = {
   at: { x: PERCENT.x / 330, y: PERCENT.y / 471, width: PERCENT.width / 330, height: PERCENT.height / 471 },
   using: true,
 };
+
+/** The same on Linux, which gives no picture: its window in words. */
+export const calculatorInWords: OtherAppShown = {
+  app: { id: "org.gnome.Calculator", name: "Calculator" },
+  picture: null,
+  read: {
+    title: "Calculator",
+    parts: [
+      { role: "label", name: "200 + 10%", enabled: true },
+      { role: "text box", name: "", value: "20", enabled: true },
+      ...KEYS.map((name) => ({ role: "button", name, enabled: true })),
+      { role: "switch", name: "Scientific", value: "off", enabled: true },
+      ...["File", "Edit", "View", "Help"].map((name) => ({ role: "menu item", name, enabled: true })),
+    ],
+    cut: false,
+  },
+  act: "clicks %",
+  at: null,
+  on: 4,
+  using: true,
+};

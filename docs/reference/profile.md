@@ -88,4 +88,6 @@ what was slow or busy, and what a change did.
 
 `readings-<time>.jsonl` has the same lines for the time a session was asked to look at.
 
-`cpu` is a share of one core, so 1 is a whole one and 2 are two. `mb` is the memory that would come free if it ended.
+`cpu` is a share of one core, so 1 is a whole one and 2 are two. `mb` is the memory that would come free if it ended, with what forks of one
+program share split between them. Lines from before 2026-12-31 have that once for each on Linux, which is up to a fifth
+too much for browsers, and name those by their arguments.

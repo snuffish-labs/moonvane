@@ -576,6 +576,32 @@ describe("a session as a phone follows it", () => {
     expect(latest()).toEqual([]);
   });
 
+  it("says what Claude asks with its report, which isn't in its words", () => {
+    const { hub, main, latest } = following();
+    const asks = { question: "Change both?", answers: ["Yes", "No"] };
+    const call = { type: "tool-call", id: "r", name: REPORT_TOOL, arguments: "", state: "input-complete" } as const;
+    hub.reset(CONTEXT, [
+      {
+        ...{ id: "u", role: "user", parts: [{ type: "text", content: "Do it" }] },
+        metadata: { [TURN_FLAG]: { startedAt: 1, endedAt: 7, end: "done" } },
+      },
+      {
+        ...{ id: "a", role: "assistant" },
+        parts: [
+          { ...call, input: { done: "It", left: "", learned: "", asks } },
+          { type: "tool-result", toolCallId: "r", content: "", state: "complete" },
+          { type: "text", content: "It is in." },
+        ],
+      },
+    ]);
+    main({ type: "follow", on: true });
+    expect(latest()[0]?.words).toEqual([
+      { from: "you", text: "Do it" },
+      { from: "claude", text: "It is in." },
+      { from: "claude", text: "Change both?" },
+    ]);
+  });
+
   it("doesn't say that Claude has what still waits when the session stops", () => {
     const { hub, tab, sent, calls, main, posted } = following();
     hub.handle(tab, { type: "send", text: "First this" });
@@ -1453,10 +1479,10 @@ describe("SessionHub control messages", () => {
 
   describe("what Claude asks at the end of the chat", () => {
     const chunk = (more: object) => ({ threadId: "t", runId: "r", timestamp: 7, ...more }) as unknown as StreamChunk;
-    function asking() {
+    function asking(now = () => 7) {
       const told: HostMsg[] = [];
       const all = setup({
-        clock: { now: () => 7, setTimeout, clearTimeout } as unknown as Clock,
+        clock: { now, setTimeout, clearTimeout } as unknown as Clock,
         onHostMsg: (m) => void (m.type === "asked" && told.push(m)),
         shell: async (command) => ({ command, output: "", exitCode: 0, timedOut: false }),
       });
@@ -1521,6 +1547,73 @@ describe("SessionHub control messages", () => {
       } as const;
       hub.reset(CONTEXT, [...history, { id: "r", role: "assistant", parts: [report] }]);
       expect(told).toEqual([which, none, which]);
+    });
+
+    it("is what it reported, with its answers, until you write or it reports again, also after a restart", () => {
+      const { hub, told } = asking();
+      const turn = { [TURN_FLAG]: { startedAt: 1, endedAt: 7, end: "done", stored: true } };
+      const you = (id: string): UIMessage => ({
+        ...{ id, role: "user", metadata: turn },
+        parts: [{ type: "text", content: "Do it" }],
+      });
+      const asks = { question: "Change both?", answers: ["Yes", "No"] };
+      const report = (id: string, more: object, closing: string): UIMessage => ({
+        ...{ id, role: "assistant" },
+        parts: [
+          {
+            ...{ type: "tool-call", id, name: REPORT_TOOL, arguments: "", state: "input-complete" },
+            input: { done: "It", left: "", learned: "", ...more },
+          },
+          { type: "tool-result", toolCallId: id, content: "", state: "complete" },
+          { type: "text", content: closing },
+        ],
+      });
+      const wentOn: UIMessage = {
+        id: "on",
+        role: "assistant",
+        parts: [{ type: "text", content: "The build passed." }],
+      };
+      const its = { type: "asked", asked: { ...asks, at: 7 } };
+      const first = [you("a"), report("r", { asks }, "Two things are as they were. Or not?")];
+      hub.reset(CONTEXT, first);
+      expect(told).toEqual([its]);
+      hub.reset(CONTEXT, [...first, wentOn]);
+      expect(told).toEqual([its]);
+      hub.reset(CONTEXT, [...first, you("b"), wentOn]);
+      expect(told).toEqual([its, none]);
+      hub.reset(CONTEXT, first);
+      hub.reset(CONTEXT, [...first, report("s", {}, "All is in.")]);
+      expect(told).toEqual([its, none, its, none]);
+    });
+
+    it("waits as it did when Claude went on by itself, also when that was stopped or failed", () => {
+      let at = 7;
+      const { hub, told, tab } = asking(() => at);
+      const input = { done: "It", left: "", learned: "", asks: { question: "Change both?", answers: ["Yes", "No"] } };
+      hub.handle(tab, { type: "send", text: "Do it" });
+      const call = { toolCallId: "r", toolCallName: REPORT_TOOL, toolName: REPORT_TOOL };
+      hub.onAgentChunk(chunk({ type: EventType.TOOL_CALL_START, ...call }));
+      hub.onAgentChunk(chunk({ type: EventType.TOOL_CALL_ARGS, ...call, delta: JSON.stringify(input) }));
+      hub.onAgentChunk(chunk({ type: EventType.TOOL_CALL_END, ...call }));
+      hub.onAgentChunk(chunk({ type: EventType.TOOL_CALL_RESULT, ...call, messageId: "x", content: "Sent" }));
+      hub.onAgentChunk(chunk({ type: EventType.RUN_FINISHED }));
+      hub.setBusy(false);
+      const its = { type: "asked", asked: { ...input.asks, at: 7 } };
+      expect(told).toEqual([its]);
+      for (const end of [
+        { type: EventType.RUN_FINISHED },
+        { type: EventType.RUN_ERROR, message: "Overloaded" },
+        { type: EventType.RUN_ERROR, message: "", code: STOPPED_CODE },
+      ]) {
+        at += 10;
+        hub.onAgentChunk(chunk({ type: EventType.RUN_STARTED }));
+        expect(told.at(-1)).toEqual(none);
+        hub.onAgentChunk(chunk(end));
+        hub.setBusy(false);
+        expect(told.at(-1)).toEqual(its);
+      }
+      hub.handle(tab, { type: "send", text: "Yes" });
+      expect(told.at(-1)).toEqual(none);
     });
   });
 

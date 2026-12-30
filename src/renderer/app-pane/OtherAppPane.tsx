@@ -10,6 +10,7 @@ import { StatusRing } from "../../ui/components/StatusRing.js";
 import { bridge } from "../bridge.js";
 import { errorText } from "../error-text.js";
 import { isMac, stopKey } from "../keys.js";
+import { AppWords } from "./AppWords.js";
 import "./app-pane.css";
 
 const share = (part: number) => `${part * 100}%`;
@@ -30,7 +31,7 @@ export function OtherAppPane(props: {
   mac?: boolean;
 }) {
   const { session, shown, head, mac = isMac() } = props;
-  const { app, picture, at, using } = shown;
+  const { app, picture, read, at, on, using } = shown;
   const [error, setError] = useState<string | null>(null);
   const ask = (what: "stop" | "close") => () => {
     setError(null);
@@ -61,8 +62,10 @@ export function OtherAppPane(props: {
         </p>
       )}
       <div className="kd-app-page kd-app-window">
-        {picture === null ? (
-          <p className="kd-app-note">No picture of its window yet</p>
+        {read ? (
+          <AppWords read={read} on={on ?? null} />
+        ) : picture === null ? (
+          <p className="kd-app-note">Nothing seen of its window yet</p>
         ) : (
           <div className="kd-app-seen">
             <img src={picture} alt={`The window of ${app.name}`} />

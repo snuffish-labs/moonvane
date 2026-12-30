@@ -1,0 +1,131 @@
+import type { Page } from "playwright-core";
+import { describe, expect, it } from "vitest";
+import type { BridgeData } from "../../src/renderer/example/bridge.js";
+import { cartHello } from "../../src/renderer/example/cart.js";
+import { builtPages } from "./diff-page.js";
+
+/**
+ * A long conversation leaves Claude's texts far from the view out of the page's layout (#2566), each with the height it
+ * had, so the log scrolls as if all of them were laid out.
+ */
+const openWindow = builtPages(4216);
+
+const now = Date.now();
+const words = (n: number) =>
+  `Answer ${n}. ${"The refund goes back to the card it came from. ".repeat(2 + ((n * 7) % 9))}`;
+const parts = Array.from({ length: 80 }, (_, n) => ({
+  type: "text" as const,
+  content: `${words(n)}\n\n\`\`\`ts\nexport const refund${n} = ${n};\n\`\`\``,
+}));
+const messages = [
+  { id: "u1", role: "user" as const, parts: [{ type: "text" as const, content: "Go through the refunds" }] },
+  { id: "a1", role: "assistant" as const, parts },
+];
+const data: BridgeData = {
+  past: [],
+  sessions: [{ id: "1", title: "Refunds", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now }],
+  waiting: [],
+  inbox: { state: "signed-out" },
+  diffs: [],
+  said: { "1": [{ ...cartHello(now, false), messages, subagents: [] }] },
+};
+
+const log = (page: Page) => page.locator(".kd-chat").first();
+const far = (page: Page) => page.locator(".kd-reply[data-far]").count();
+/** The first of Claude's texts under the log's top, and how far down it stands. */
+const read = (page: Page) =>
+  log(page).evaluate((el) => {
+    const { top } = el.getBoundingClientRect();
+    const at = [...el.querySelectorAll(".kd-reply")].find((r) => r.getBoundingClientRect().bottom > top + 1);
+    return { text: at?.textContent?.slice(0, 10), down: Math.round((at?.getBoundingClientRect().top ?? 0) - top) };
+  });
+/** How far the log's height is from what it is with every text laid out. */
+const offBy = (page: Page) =>
+  log(page).evaluate((el) => {
+    const marked = [...el.querySelectorAll<HTMLElement>(".kd-reply[data-far]")];
+    const height = el.scrollHeight;
+    for (const reply of marked) delete reply.dataset.far;
+    const whole = el.scrollHeight;
+    for (const reply of marked) reply.dataset.far = "";
+    return Math.abs(height - whole);
+  });
+
+async function openLong(): Promise<Page> {
+  const page = await openWindow("mocha", "mac", data);
+  await page.keyboard.press("Meta+1");
+  await page.getByText("Answer 79.").waitFor();
+  await expect.poll(() => far(page)).toBeGreaterThan(40);
+  return page;
+}
+
+describe("a long conversation", () => {
+  it("leaves out the texts far from the view, and is as tall as with all of them", async () => {
+    const page = await openLong();
+    expect(await offBy(page)).toBeLessThanOrEqual(1);
+    await log(page).evaluate((el) => el.scrollTo(0, 0));
+    await expect.poll(() => page.locator(".kd-reply:not([data-far])").first().textContent()).toContain("Answer 0.");
+    expect(await far(page)).toBeGreaterThan(40);
+    expect(await offBy(page)).toBeLessThanOrEqual(1);
+    await page.close();
+  });
+
+  it("keeps what you read at its place when the window gets another width", async () => {
+    const page = await openLong();
+    await log(page).evaluate((el) => el.scrollTo(0, el.scrollHeight / 2));
+    await expect.poll(async () => (await read(page)).text).toMatch(/^Answer [34]/);
+    await page.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
+    const before = await read(page);
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await expect.poll(async () => (await read(page)).text).toBe(before.text);
+    await expect.poll(() => far(page)).toBeGreaterThan(40);
+    expect(await offBy(page)).toBeLessThanOrEqual(1);
+    expect((await read(page)).text).toBe(before.text);
+    await page.close();
+  });
+
+  it("keeps what you read at its place when a text above it comes near at another height", async () => {
+    const page = await openLong();
+    await page.addStyleTag({ content: ".kd-reply .kd-code-block { margin-top: 40px; }" });
+    const moved = await log(page).evaluate(async (el) => {
+      const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const off: number[] = [];
+      for (let i = 0; i < 12; i++) {
+        const { top } = el.getBoundingClientRect();
+        const at = [...el.querySelectorAll(".kd-reply")].find((r) => r.getBoundingClientRect().bottom > top + 1);
+        const down = at?.getBoundingClientRect().top ?? 0;
+        el.scrollBy(0, -300);
+        await frames();
+        off.push(Math.round((at?.getBoundingClientRect().top ?? 0) - down - 300));
+      }
+      return off;
+    });
+    expect(moved).toEqual(moved.map(() => 0));
+    await page.close();
+  });
+
+  it("grows with what Claude writes while you read further up", async () => {
+    const page = await openLong();
+    await log(page).evaluate((el) => el.scrollTo(0, 0));
+    await expect.poll(() => page.locator(".kd-reply").last().getAttribute("data-far")).toBe("");
+    const height = () => log(page).evaluate((el) => el.scrollHeight);
+    const before = await height();
+    const longer = parts.map((p, n) => (n === 79 ? { ...p, content: `${p.content}\n\n${words(5).repeat(9)}` } : p));
+    const chunk = { type: "MESSAGES_SNAPSHOT", messages: [messages[0], { ...messages[1], parts: longer }] };
+    await page.evaluate(`window.say(${JSON.stringify({ type: "agui", chunk })})`);
+    await expect.poll(height).toBeGreaterThan(before + 200);
+    await expect.poll(() => page.locator(".kd-reply").last().getAttribute("data-far")).toBe("");
+    expect(await offBy(page)).toBeLessThanOrEqual(1);
+    expect(await log(page).evaluate((el) => el.scrollTop)).toBe(0);
+    await page.close();
+  });
+
+  it("stays at its end when the window gets another width", async () => {
+    const page = await openLong();
+    await page.setViewportSize({ width: 1000, height: 900 });
+    const left = () => log(page).evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+    await expect.poll(left).toBe(0);
+    await expect.poll(() => far(page)).toBeGreaterThan(40);
+    expect(await left()).toBe(0);
+    await page.close();
+  });
+});
