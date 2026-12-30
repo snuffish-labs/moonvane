@@ -1,7 +1,7 @@
 // Claude Code's model list, kept in the profile. Only a Claude Code can say it, and starting one for that alone at every
 // launch costs its start and its hooks. The list changes with Claude Code, with who pays and now and then by itself.
 
-import { accessSync, constants, realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { delimiter, isAbsolute, join } from "node:path";
 import type { ModelInfo } from "@moonvane/core/default-model";
@@ -19,26 +19,22 @@ function keptOf(data: unknown): Kept | null {
   return data as Kept;
 }
 
-/** Which install `claude` is, by its file and when that was written: another one after each update. */
-export function installOf(claude: string, path = process.env.PATH ?? ""): string {
+/** Which install `claude` is, by its file and when that was written: another one after each update. Null when it isn't found. */
+export function installOf(claude: string, path = process.env.PATH ?? ""): string | null {
   const places = isAbsolute(claude) ? [claude] : path.split(delimiter).map((folder) => join(folder, claude));
-  const found = places.find((place) => {
-    try {
-      accessSync(place, constants.X_OK);
-      return true;
-    } catch {
-      return false;
-    }
-  });
-  if (!found) throw new Error(`There is no ${claude}`);
+  const found = places.find((place) => existsSync(place));
+  if (!found) return null;
   const file = realpathSync(found);
   return `${file} ${statSync(file).mtimeMs}`;
 }
 
-/** The model list in `file`, or from `ask`, which starts a Claude Code, when there is none for this install from today. */
+/**
+ * The model list in `file`, or from `ask`, which starts a Claude Code, when there is none for this install from today.
+ * While `install` says null, a list counts for this launch only.
+ */
 export function keptModels(deps: {
   file: string;
-  install: () => string;
+  install: () => string | null;
   ask: () => Promise<ModelInfo[]>;
   warn: (text: string) => void;
   now?: () => number;
@@ -68,7 +64,7 @@ export function keptModels(deps: {
       const entry = { until: now() + KEEP_MS, models: Promise.resolve<ModelInfo[]>([]) };
       const find = async () => {
         const claude = install();
-        const kept = await read(claude);
+        const kept = claude === null ? null : await read(claude);
         if (kept) {
           entry.until = kept.at + KEEP_MS;
           return kept.models;
@@ -76,7 +72,7 @@ export function keptModels(deps: {
         const at = now();
         const models = await ask();
         // Forgotten meanwhile: it is another account's.
-        if (asked === entry) write(() => writeJsonAtomic(file, { at, claude, models }));
+        if (claude !== null && asked === entry) write(() => writeJsonAtomic(file, { at, claude, models }));
         return models;
       };
       asked = entry;

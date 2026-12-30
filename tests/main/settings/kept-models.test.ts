@@ -10,7 +10,7 @@ const OPUS = { value: "opus", resolvedModel: "claude-opus-5-6", displayName: "Op
 /** Launches of MoonVane that share a profile. */
 function profile() {
   const file = join(mkdtempSync(join(tmpdir(), "moonvane-models-")), "models.json");
-  const at = { now: 1_000_000, install: "claude 1" };
+  const at: { now: number; install: string | null } = { now: 1_000_000, install: "claude 1" };
   const ask = vi.fn(async () => [OPUS]);
   const warn = vi.fn();
   const launch = () => keptModels({ file, install: () => at.install, ask, warn, now: () => at.now });
@@ -46,6 +46,18 @@ describe("keptModels", () => {
     expect(ask).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps nothing for the next launch when it can't tell whose list it is", async () => {
+    const { file, at, ask, launch } = profile();
+    at.install = null;
+    const models = launch();
+    await models.get();
+    await models.get();
+    expect(ask).toHaveBeenCalledTimes(1);
+    await launch().get();
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(existsSync(file)).toBe(false);
+  });
+
   it("asks when the file can't be read, says so, and doesn't keep a failure", async () => {
     const { file, ask, warn, launch } = profile();
     writeFileSync(file, "{");
@@ -59,7 +71,8 @@ describe("keptModels", () => {
 
 it("tells one install of Claude Code from the next by its file", () => {
   const folder = mkdtempSync(join(tmpdir(), "moonvane-install-"));
-  writeFileSync(join(folder, "claude"), "", { mode: 0o755 });
+  // A script needs no permission to run: the SDK starts it with Node.
+  writeFileSync(join(folder, "claude"), "", { mode: 0o644 });
   expect(installOf("claude", folder)).toBe(installOf(join(folder, "claude")));
-  expect(() => installOf("claude", join(folder, "none"))).toThrow("There is no claude");
+  expect(installOf("claude", join(folder, "none"))).toBeNull();
 });

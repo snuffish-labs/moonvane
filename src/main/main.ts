@@ -2030,7 +2030,8 @@ function signInChanged(): void {
 /** Claude Code's model list, kept over launches: it takes a Claude Code process. */
 const claudeModels = keptModels({
   file: join(app.getPath("userData"), "models.json"),
-  install: () => installOf(claudePath()),
+  // Claude Code's own login can become another account's in a terminal, where MoonVane doesn't see it.
+  install: () => (settingsStore.current.claudeLogin ? null : installOf(claudePath())),
   ask: () => claudeSources(buildSdkEnv(process.env, signIn())).models(),
   warn: (text) => log.warn(text),
 });
