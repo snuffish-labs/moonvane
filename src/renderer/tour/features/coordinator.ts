@@ -111,6 +111,14 @@ export const COORDINATOR: FeatureGroup = {
             shows: "Phase 5",
           },
           {
+            says: "Write in one to change that phase. One you empty is left out.",
+            does: [
+              { click: "Phase 5" },
+              { write: "Clean up\nTake out the old CSV code\nUpdate the guide, with a picture of the new button" },
+            ],
+            shows: "with a picture of the new button",
+          },
+          {
             says: "Esc is done with them. Nothing starts before you press Start.",
             does: [{ press: "Esc" }],
             shows: "Edit a brief",
