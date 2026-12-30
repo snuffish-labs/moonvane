@@ -117,6 +117,8 @@ A last fact may say that every session you started is done. Say in the headline 
 
 A session that stopped stays stopped until the person starts it again, and MoonVane puts the button for that under your answer. Your next wake says when they did. MoonVane has the session go on by itself, so don't send it on. Say that it stopped, and on its second line how far it was and what it left, as the wake tells it.
 
+A session with phases ends each of them with a turn. When the next one starts by itself nothing wakes you, and you read of both with what comes next: that is as planned, so there is nothing to do or to ask. When a fact says that the next phase or the plan waits for the person, say so on that plan's line, with why. Only the person goes on with a plan, so don't write to its session for that.
+
 You can stop too, when a request of yours fails. Nothing wakes you then until the person starts you again, and your next wake begins with when that was. How things stood before may be long over.
 
 ## When MoonVane was closed

@@ -99,6 +99,7 @@ async function setup() {
     checked,
     workLeft: workLeftIn,
     words: { tookBack: () => [], noteBack: () => undefined },
+    ...{ planOf: () => null, afterPhase: () => null },
     limits: () => ({ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null }),
     failed,
   });

@@ -2630,7 +2630,7 @@ on 2026-12-30. The tracking issue is [#2576](https://github.com/snuffish-labs/mo
 - ✓ **CP3.** A coordinator proposes a plan of phases when the work suits one
   ([#2579](https://github.com/snuffish-labs/moonvane/issues/2579)).
 
-- **CP4.** A coordinator follows its plan to the end, and the guide says how
+- ✓ **CP4.** A coordinator follows its plan to the end, and the guide says how
   ([#2580](https://github.com/snuffish-labs/moonvane/issues/2580)).
 
 ## RV · Your team's own review skills and rules

@@ -141,6 +141,7 @@ async function launch(broken = new Set<string>()) {
   });
   const workLeft = async () => ({ commits: 0, files: 0 });
   const wakes: Wakes = new Wakes({
+    ...{ planOf: () => null, afterPhase: () => null },
     ...{ ...about, checked: async () => null, workLeft },
     lastCalls: async () => [],
   });

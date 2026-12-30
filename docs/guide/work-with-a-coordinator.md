@@ -67,7 +67,11 @@ that phase out. Don't want phases? Write that to the coordinator instead of pres
 
 Each phase runs in a new session in the same worktree and starts from what the one before handed on, as
 [Run a plan as phases](run-a-plan-as-phases.md) says. The plan is one row under the coordinator, which says which phase
-it is on, and it takes one of the places for sessions that run at a time. The **Overview** shows how far it is.
+it is on, and it takes one of the places for sessions that run at a time. The **Overview** shows how far it is. The
+coordinator tells you when the whole plan is done, and before that only when it waits for you or has stopped.
+
+A plan that has begun goes on also when the 5-hour window or the day's dollars in [the limits](#set-the-limits) are reached, as a
+running session does.
 
 ## Leave it alone
 

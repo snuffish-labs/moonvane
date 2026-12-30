@@ -555,11 +555,17 @@ const plans = new Plans({
     entries.refreshPlans();
     alerts.refreshTray();
   },
-  onPhaseLinked: (id, before) => workspaceStore.sharePin(before, id),
+  onPhaseLinked: (id, before) => {
+    workspaceStore.sharePin(before, id);
+    wakes.phaseStarted(id);
+  },
   onPlanTrusted: (id) => {
     if (sessions) sendTrusted(sessions, id);
   },
-  onNeedsChanged: (needs, quiet) => entries.onPlans(needs, quiet),
+  onNeedsChanged: (needs, quiet) => {
+    entries.onPlans(needs, quiet);
+    wakes.plansWait(needs);
+  },
   onPhaseDone: (id, done) => win?.webContents.send(PHASE_DONE, id, done),
   onPhaseNext: (step) => win?.webContents.send(PHASE_NEXT, step),
   onRunError: (err) => {
@@ -1466,6 +1472,8 @@ const wakes = new Wakes({
   checked: (claude, cwd) => checkedIn(claude, cwd, PROJECTS_ROOT),
   workLeft: workLeftIn,
   words,
+  planOf: (id) => plans.view(id),
+  afterPhase: (id) => plans.afterPhase(id),
   limits: () => limits.now(),
   failed: (id, err) => log.error(`reading what session ${id} did, for its coordinator`, err),
 });

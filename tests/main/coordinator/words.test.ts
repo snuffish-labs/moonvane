@@ -247,6 +247,7 @@ function launch() {
     failed,
   });
   const wakes: Wakes = new Wakes({
+    ...{ planOf: () => null, afterPhase: () => null },
     ...about,
     words,
     checked: async () => null,

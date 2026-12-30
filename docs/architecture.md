@@ -614,6 +614,11 @@ Needs you, and each process that ended, and holds a fact for:
 
 - a session that reached Turns per session, and the 5-hour window reaching the share past which none starts;
 
+- in a plan of phases, what the end of a turn ended (`Plans.afterPhase`): which phase, and whether the next one starts by
+  itself, waits for you, or there is none. When it starts by itself that turn wakes nobody (`aside`), and neither does the
+  next phase's session as it starts (`Wakes.phaseStarted`). A plan that stopped wakes it, once, with why, from what the plan
+  has in Needs you (`Wakes.plansWait`), and is dropped once you went on with it. All sessions aren't done while a phase is left;
+
 - a branch you pushed from Landing (`Wakes.pushed`), which wakes nobody either. The session itself gets a `context`
   message (`Sessions.tellPushed`), which starts no turn. It is sent again at each start until the host answers `told`;
 

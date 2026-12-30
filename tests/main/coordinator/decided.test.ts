@@ -117,6 +117,7 @@ async function launch() {
     leftQueue: (id, error) => wakes.leftQueue(id, error),
   });
   const wakes: Wakes = new Wakes({
+    ...{ planOf: () => null, afterPhase: () => null },
     ...{ ...reads, checked: async () => null, workLeft: workLeftIn },
     lastCalls: async () => [],
   });

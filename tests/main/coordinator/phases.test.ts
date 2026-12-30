@@ -5,16 +5,18 @@ import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { MainMsg, ProposalCard } from "@moonvane/core/protocol";
+import type { HostMsg, MainMsg, ProposalCard } from "@moonvane/core/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
 import { Notes } from "../../../src/main/coordinator/notes.js";
 import { Pictures } from "../../../src/main/coordinator/pictures.js";
+import { WAKE_MS, Wakes } from "../../../src/main/coordinator/wakes.js";
 import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees, worktreeOf } from "../../../src/main/coordinator/worktrees.js";
 import { Plans } from "../../../src/main/plans/plans.js";
 import { SavedPlans } from "../../../src/main/plans/saved-plans.js";
 import { type OpenSession, type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
+import { workLeftIn } from "../../../src/main/sessions/work-left.js";
 
 /** A session's host process, ready at once unless it ends first: only what crosses the process boundary is faked. */
 class FakeProcess extends EventEmitter implements SessionProcess {
@@ -42,6 +44,11 @@ const EXPORT = {
     { name: "Export button", steps: ["Put Export in the toolbar"] },
   ],
 };
+const OUTLINE = {
+  ...{ goal: "Export reports.", done: "The PDF service.", decisions: [], didntWork: [], next: [], readFirst: [] },
+  questions: [],
+};
+const CHECKS = { branch: "lanes/4215-export", commit: "abc1234", tests: null, uncommitted: 0, pull: null, tokens: 100 };
 const FILTER = { name: "#4211 Date filter", brief: "Fix it.", branch: "lanes/4211", owns: "reports/filters" };
 
 let root: string;
@@ -68,9 +75,10 @@ const fails = (err: unknown) => {
 };
 
 /** MoonVane as it runs with `atATime` places for a coordinator's sessions. */
-function setup(atATime = 3) {
+function setup(atATime = 3, phaseEnd: "auto" | "ask" | "off" = "auto") {
   const forked = new Map<string, FakeProcess>();
   let breaks = false;
+  let handsOff = true;
   const worktrees = new Worktrees(join(root, "worktrees"));
   const saved = new SavedPlans({ folder: (cwd) => cwd, phaseEnd: () => "auto", hasRun: () => false });
   const sessions: Sessions = new Sessions(
@@ -81,6 +89,12 @@ function setup(atATime = 3) {
     },
     {
       ...{ forked: () => {}, changed: () => {}, died: () => {} },
+      // As main has it.
+      message: (id, msg) => {
+        if (msg.type === "turn") plans.turnStarted(id);
+        wakes.heard(id, msg);
+        if (msg.type === "idle") plans.turnEnded(id);
+      },
       worktreeOf: (cwd) => worktreeOf(join(root, "worktrees"), cwd),
       // As main has it.
       async startPlan(id, cwd, { draft, commits, file: before }) {
@@ -94,9 +108,16 @@ function setup(atATime = 3) {
     },
   );
   const plans: Plans = new Plans({
-    ...{ file: join(root, "plans.json"), sessions: () => sessions, folder: (cwd) => cwd, phaseEnd: () => "auto" },
-    ...{ ask: () => Promise.reject(new Error("Nothing asks here")), pickPlan: async () => null, yourPulls: () => null },
-    ...{ onPlanChanged: () => {}, onPhaseLinked: () => {}, onPhaseDone: () => {}, onPhaseNext: () => {} },
+    ...{ file: join(root, "plans.json"), sessions: () => sessions, folder: (cwd) => cwd, phaseEnd: () => phaseEnd },
+    ask: async (_request, parse) => {
+      if (!handsOff) throw new Error("Claude is overloaded.");
+      return parse({ type: "done", result: "", structuredOutput: OUTLINE });
+    },
+    ...{ check: async () => CHECKS, claudeProjects: join(root, "projects") },
+    onPhaseLinked: (id) => wakes.phaseStarted(id),
+    onNeedsChanged: (needs) => wakes.plansWait(needs),
+    ...{ pickPlan: async () => null, yourPulls: () => null },
+    ...{ onPlanChanged: () => {}, onPhaseDone: () => {}, onPhaseNext: () => {} },
     onRunError: fails,
     log: { error: (_what: string, err: unknown) => fails(err) } as never,
   });
@@ -112,12 +133,23 @@ function setup(atATime = 3) {
     }),
     ...{ catchUp: () => null, tookBack: () => undefined, leftQueue: () => undefined, failed: () => undefined },
   });
-  return { sessions, plans, coordinators, forked, breakNext: (on: boolean) => (breaks = on) };
+  const wakes: Wakes = new Wakes({
+    ...{ sessions: () => sessions, planOf: (id) => plans.view(id), afterPhase: (id) => plans.afterPhase(id) },
+    ...{ nameOf: (id) => sessions.list().find((s) => s.id === id)?.title ?? "Export", cardWaits: () => false },
+    ...{ conversation: async () => [], lastCalls: async () => [], checked: async () => null, workLeft: workLeftIn },
+    words: { tookBack: () => [], noteBack: () => undefined },
+    limits: () => ({ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null }),
+    failed: (_id, err) => fails(err),
+  });
+  return {
+    ...{ sessions, plans, wakes, coordinators, forked, breakNext: (on: boolean) => (breaks = on) },
+    failHandoffs: () => (handsOff = false),
+  };
 }
 
 /** A coordinator in a repository of its own, and what its host heard. */
-async function coordinator(atATime?: number) {
-  const s = setup(atATime);
+async function coordinator(atATime?: number, phaseEnd?: "auto" | "ask" | "off") {
+  const s = setup(atATime, phaseEnd);
   const web = repo();
   const id = await s.coordinators.start(web, { mode: "auto", model: "opus" });
   const heard = () => s.forked.get(id)?.posted ?? [];
@@ -134,7 +166,24 @@ async function coordinator(atATime?: number) {
     return heard().at(-1);
   };
   const said = (session: string) => s.forked.get(session)?.posted.find((m) => m.type === "say")?.text ?? "";
-  return { ...s, web, id, heard, card, propose, start, said };
+  const say = (session: string, msg: HostMsg) => s.forked.get(session)?.emit("message", msg);
+  /** A turn in which Claude finishes the phase `session` runs, and says so. */
+  const endPhase = async (session: string) => {
+    const claude = `11111111-1111-4111-8111-11111111111${session}`;
+    mkdirSync(join(root, "projects", "-shop-web"), { recursive: true });
+    writeFileSync(join(root, "projects", "-shop-web", `${claude}.jsonl`), "");
+    say(session, { type: "session", id: claude });
+    say(session, { type: "work" });
+    say(session, { type: "turn" });
+    const view = s.plans.view(session);
+    const [before, own = ""] = readFileSync(view?.path ?? "", "utf8").split(new RegExp(`(?=## ${view?.current}\\.)`));
+    const [phase = "", ...rest] = own.split(/(?=\n## )/);
+    writeFileSync(view?.path ?? "", [before, phase.replaceAll("- [ ]", "- [x]"), ...rest].join(""));
+    expect(await s.plans.calledDone(session)).toEqual({ ok: true, ended: true });
+    say(session, { type: "idle" });
+  };
+  const woken = () => heard().flatMap((m) => (m.type === "say" ? [m.text] : []));
+  return { ...s, web, id, heard, card, propose, start, said, say, endPhase, woken };
 }
 
 const folderOf = (sessions: Sessions, id: string) => sessions.list().find((s) => s.id === id)?.cwd ?? "";
@@ -260,5 +309,81 @@ describe("work a coordinator proposes in phases", () => {
     await c.propose({ ...EXPORT, phases: [...EXPORT.phases, { name: " ", steps: ["Clean up"] }] });
     expect(c.heard().at(-1)).toMatchObject({ error: "#4215 Report export: Phase 3 has steps but no name." });
     expect(c.heard().some((m) => m.type === "proposed")).toBe(false);
+  });
+});
+
+describe("what a coordinator hears of its plan", () => {
+  beforeEach(() => {
+    // Only what the wakes wait on: git and files run on.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: new Date(2026, 11, 30, 14, 0) });
+  });
+  afterEach(() => vi.useRealTimers());
+  const aMinute = () => vi.advanceTimersByTimeAsync(WAKE_MS);
+
+  it("isn't woken by a phase the next one follows by itself, and hears of both once the plan is done", async () => {
+    const c = await coordinator();
+    await c.propose(EXPORT);
+    await c.start();
+    await c.endPhase("2");
+    await vi.waitFor(() => expect(c.plans.view("3")).toMatchObject({ current: 2 }));
+    expect(c.sessions.list().at(-1)).toMatchObject({ startedBy: c.id });
+    await aMinute();
+    expect(c.woken()).toEqual([]);
+
+    await c.endPhase("3");
+    await aMinute();
+    await vi.waitFor(() => expect(c.woken()).toHaveLength(1));
+    const lines = c.woken()[0]?.split("\n") ?? [];
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toContain(
+      "ended a turn. That ended phase 1 of 2, “PDF service”. The next one starts by itself, in a new session.",
+    );
+    expect(lines[1]).toContain("is the session its plan goes on in: it runs phase 2 of 2, “Export button”.");
+    expect(lines[2]).toContain("That ended phase 2 of 2, “Export button”. No phase of its plan is left.");
+  });
+
+  it("is woken once when the next phase couldn't start, with why, and not when you went on with it", async () => {
+    const c = await coordinator();
+    c.failHandoffs();
+    await c.propose(EXPORT);
+    await c.start();
+    await c.endPhase("2");
+    await vi.waitFor(() => expect(c.plans.needs()).toHaveLength(1));
+    await aMinute();
+    await vi.waitFor(() => expect(c.woken()).toHaveLength(1));
+    expect(c.woken()[0]).toContain(
+      "has a plan that waits for the person, at phase 1 of 2: “Couldn't start the next phase: Claude is overloaded.",
+    );
+
+    c.say(c.id, { type: "said" });
+    c.say(c.id, { type: "idle" });
+    c.plans.turnFailed("2", "Overloaded");
+    c.say("2", { type: "turn" });
+    await aMinute();
+    expect(c.woken()).toHaveLength(1);
+  });
+
+  it.each(["ask", "off"] as const)("is woken once by a phase whose next one waits for you, on %s", async (phaseEnd) => {
+    const c = await coordinator(3, phaseEnd);
+    await c.propose(EXPORT);
+    await c.start();
+    await c.endPhase("2");
+    await aMinute();
+    await vi.waitFor(() => expect(c.woken()).toHaveLength(1));
+    expect(c.woken()[0]).toContain("“PDF service”. The next one waits until the person starts it.");
+    expect(c.woken()[0]?.split("\n")).toHaveLength(1);
+  });
+
+  it("isn't told that all are done while a phase is left, though Claude said that its work is", async () => {
+    const c = await coordinator(3, "off");
+    await c.propose(EXPORT);
+    await c.start();
+    c.say("2", { type: "work" });
+    c.say("2", { type: "idle" });
+    c.sessions.markDone("2", true);
+    c.wakes.settled();
+    await aMinute();
+    await vi.waitFor(() => expect(c.woken()).toHaveLength(1));
+    expect(c.woken()[0]).not.toContain("Every session you started is done");
   });
 });

@@ -148,6 +148,12 @@ async function pastHandoff(file: string, cwd: string): Promise<PastHandoff> {
   }
 }
 
+export type AfterPhase = "next" | "you" | "nothing";
+
+/** Whether a phase after the one its session runs is left to do. */
+export const hasPhaseLeft = ({ phases, current }: PlanView): boolean =>
+  phases.some((p) => p.number > current && !p.done);
+
 /** What the plan is called once every phase but `phase`, which just ended, is done; null while another one is left. */
 function finished(view: PlanView, phase: number): string | null {
   // A plan that can't be read has no phases, which says nothing about it being done.
@@ -924,6 +930,18 @@ export class Plans {
     if (waiting.holding) this.#pushSession(id);
     if (this.#running.get(id) !== waiting.running || this.#lost(id, waiting.running)) return;
     this.#finishPhase(id, waiting.running, waiting.state);
+  }
+
+  /**
+   * What comes after the phase that ended in the turn session `id` just ended, asked before `turnEnded` goes on with it:
+   * the next one by itself, the next one once the user starts it, or nothing. Null when no phase ended in it.
+   */
+  afterPhase(id: string): AfterPhase | null {
+    const waiting = this.#waitingTurn.get(id);
+    const view = this.#view(id);
+    if (!waiting || !view || this.#running.get(id) !== waiting.running || this.#lost(id, waiting.running)) return null;
+    if (!hasPhaseLeft(view)) return "nothing";
+    return this.#deps.phaseEnd() === "auto" && !waiting.state.advanced && !this.#interrupted.has(id) ? "next" : "you";
   }
 
   /** Session `id`'s turn ended: hold handoff while user messages are queued, else run deferred phase checks and handoff. */

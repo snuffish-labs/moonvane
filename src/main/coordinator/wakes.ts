@@ -15,7 +15,7 @@ import {
   type TurnInfo,
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
-import { type Ask, summaryOf } from "../../shared/cards.js";
+import { type Ask, type PlanNeed, summaryOf } from "../../shared/cards.js";
 import {
   A_SCREEN,
   ENDED,
@@ -35,6 +35,7 @@ import { atItsLimit, type Limits, pausedBy, spentUpBy } from "../../shared/limit
 import { shortName } from "../../shared/session-name.js";
 import { awaited } from "../../shared/still-runs.js";
 import type { Checked } from "../../shared/test-runs.js";
+import { type AfterPhase, hasPhaseLeft, type PlanView } from "../plans/plans.js";
 import type { SessionInfo, Sessions, WouldConflict } from "../sessions/sessions.js";
 import { checkedWords, counted, lastAnswerOf, leftWords, timeOf } from "./coordinator.js";
 import type { TookBack, Words } from "./words.js";
@@ -64,6 +65,10 @@ type WakesDeps = {
   workLeft: (cwd: string) => Promise<Unpushed>;
   /** What the user took back of what each coordinator decided, and whether it heard so. */
   words: Pick<Words, "tookBack" | "noteBack">;
+  /** The plan session `id` runs a phase of, with all its phases; null without one. */
+  planOf: (id: string) => PlanView | null;
+  /** What comes after the phase that ended in the turn session `id` just ended; null when none did. */
+  afterPhase: (id: string) => AfterPhase | null;
   /** What its sessions are held to now. */
   limits: () => Limits;
   /** Something a fact about session `id` tells couldn't be read; the fact says so too. */
@@ -82,6 +87,18 @@ function tookBackWords({ text, quote: word, rule, back }: TookBack): string {
       : `so their standing rule ${quote(rule)} covers nothing more there`;
   return `The person took back what you told it, ${quote(text)}, ${what}.${back.stopped ? " They stopped the turn it was in." : ""}`;
 }
+
+/** `phase 2 of 5, “PDF service”`, for the phase of `plan` its session runs. */
+function phaseWords({ phases, current }: PlanView): string {
+  const name = phases.find((p) => p.number === current)?.name;
+  return `phase ${current} of ${phases.length}${name ? `, ${quote(name)}` : ""}`;
+}
+
+const AFTER_PHASE: Record<AfterPhase, string> = {
+  next: "The next one starts by itself, in a new session.",
+  you: "The next one waits until the person starts it.",
+  nothing: "No phase of its plan is left.",
+};
 
 /** Something that happened, for the coordinator to hear of. */
 type Fact = {
@@ -112,6 +129,8 @@ type Fact = {
   ranOut?: true;
   /** What would conflict, by its key in `#clashes`. It is told only while that is so. */
   clash?: string;
+  /** Its plan waits for the user since then. It is told only while that is so. */
+  planWaits?: number;
   /** MoonVane opened again, after it was quit at `closedAt`, or ended without a quit. */
   opened?: { closedAt?: number };
   /** How MoonVane opening found the session, told with `opened`: whether that still holds. */
@@ -327,6 +346,8 @@ export class Wakes {
   #unfinished = new Set<string>();
   /** What the last merge forecast found for each coordinator, by what conflicts and in which files. */
   #clashes = new Map<string, ReadonlySet<string>>();
+  /** The plans that wait for the user, as Needs you has them. */
+  #plansWait: readonly PlanNeed[] = [];
   /** The sessions whose coordinator heard, or knew at the launch, that they ran as many turns as it may write to them in. */
   #ranOut = new Set<string>();
   /**
@@ -435,6 +456,8 @@ export class Wakes {
       ({ clash }, i) =>
         clash === undefined || (now?.has(clash) && !held.facts.some((f, j) => j > i && f.clash === clash)),
     );
+    // You went on with it.
+    held.facts = held.facts.filter((f) => !f.planWaits || this.#plansWait.some((n) => n.at === f.planWaits));
     if (!held.facts.some(wakes)) held.due = false;
   }
 
@@ -485,7 +508,12 @@ export class Wakes {
     const rests = (s: SessionInfo) =>
       s.state === "running" && s.stoppedAt === undefined && this.#sessions()?.working(s.id) === false;
     const isOver = (s: SessionInfo) => isThrough(s) && (s.wayOut?.stays !== undefined || isCommitted(s));
-    return its.length > 0 && its.every((s) => isOver(s) && rests(s) && !this.#deps.cardWaits(s.id));
+    /** Claude can say that all is done when only its phase is. */
+    const goesOn = (s: SessionInfo) => {
+      const plan = this.#deps.planOf(s.id);
+      return plan !== null && hasPhaseLeft(plan);
+    };
+    return its.length > 0 && its.every((s) => isOver(s) && rests(s) && !goesOn(s) && !this.#deps.cardWaits(s.id));
   }
 
   /** The sessions its own go on in. */
@@ -523,6 +551,31 @@ export class Wakes {
     const on =
       builtOn > 0 ? ` ${counted(builtOn, "session")} built on that ${builtOn === 1 ? "stays" : "stay"} too.` : "";
     return `${done} ${waits} to be pushed, which is the person's to do or to ask for.${left}${on}`;
+  }
+
+  /** Session `id` started on a later phase of its plan. That is as planned, so it goes with what comes next. */
+  phaseStarted(id: string): void {
+    const session = this.#session(id);
+    const plan = this.#deps.planOf(id);
+    if (session?.startedBy === undefined || !plan) return;
+    const text = `is the session its plan goes on in: it runs ${phaseWords(plan)}.`;
+    this.#note(session, session.startedBy, `runs phase ${plan.current}`, text, { aside: true });
+  }
+
+  /**
+   * The plans that wait for the user are `needs` now. The coordinator hears of one that is new, unless it reads that
+   * already: the end of the phase says that the next one waits for the user, and a session that stopped is told as that.
+   */
+  plansWait(needs: readonly PlanNeed[]): void {
+    const before = this.#plansWait;
+    this.#plansWait = needs;
+    for (const { sessionId, state, phase, phases, message, at } of needs) {
+      const session = this.#session(sessionId);
+      if (session?.startedBy === undefined || session.state === "stopped" || session.stoppedAt !== undefined) continue;
+      if (state === "handoff" || before.some((n) => n.sessionId === sessionId && n.at === at)) continue;
+      const text = `has a plan that waits for the person, at phase ${phase} of ${phases}: ${quote(message)}`;
+      this.#note(session, session.startedBy, "waits with its plan", text, { planWaits: at });
+    }
   }
 
   /** A session that waited in the queue started at its turn, or couldn't and why. */
@@ -879,7 +932,7 @@ export class Wakes {
     by: string,
     what: string,
     text: string,
-    more: Pick<Fact, "ranOut" | "aside" | "card"> = {},
+    more: Pick<Fact, "ranOut" | "aside" | "card" | "planWaits"> = {},
   ): void {
     const name = this.#deps.nameOf(session.id);
     this.#hold(by, {
@@ -899,7 +952,14 @@ export class Wakes {
     const link = this.#linkTo(id, name);
     const at = Date.now();
     const turn = done ? "done" : "ended";
-    const fact: Fact = { at, headline: `${shortName(name)} ${what}`, text: null, session: id, turn };
+    const plan = this.#deps.planOf(id);
+    const after = plan && this.#deps.afterPhase(id);
+    const phase = plan && after ? [`That ended ${phaseWords(plan)}. ${AFTER_PHASE[after]}`] : [];
+    const fact: Fact = {
+      ...{ at, headline: `${shortName(name)} ${what}`, text: null, session: id, turn },
+      // The plan goes on as the person had it, so there is nothing to decide.
+      ...(after === "next" ? { aside: true } : {}),
+    };
     this.#hold(by, fact);
     const claude = this.#sessions()?.claudeSession(id) ?? null;
     const read = (of: string, words: Promise<string>) =>
@@ -918,6 +978,7 @@ export class Wakes {
     if (asks) fact.headline += " with a question";
     fact.text = [
       asks ? `${link} ${ENDED_ASKING}: ${quote(asked.question)}.` : `${link} ${what}.`,
+      ...phase,
       ...(runs.length === 0 ? [] : [`${STILL_RUNS}: ${runs.map((t) => quote(t.description)).join(", ")}.`]),
       ...(work === null ? [] : [work]),
       ...(task === undefined ? [] : [`Its task: ${quote(task)}.`]),
