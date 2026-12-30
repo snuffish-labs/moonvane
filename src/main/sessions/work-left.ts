@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Unpushed } from "@moonvane/azure-devops/protocol";
-import { git, hasLanded, landingBranch } from "@moonvane/core/diff";
+import { git, hasLanded, headOf, landingBranch } from "@moonvane/core/diff";
 import { gitStatus } from "@moonvane/core/git-feeds";
 import { checkoutOf, configOf, onDisk, repositoryOf } from "./repository.js";
 import { inGit } from "./session-folder.js";
@@ -20,21 +20,29 @@ const FETCHED = "refs/kladler";
  * The commits of what is checked out that no remote has, as of the last fetch or push; 0 with nowhere to push to, and
  * once origin's main line holds what they changed: a branch squashed into it and then deleted there is on no remote.
  */
-async function commitsLeft(cwd: string): Promise<number> {
+async function commitsLeft(cwd: string, unsure?: () => void): Promise<number> {
   const [remotes, fetched, head] = await Promise.all([
     git(cwd, ["remote"]),
     git(cwd, ["for-each-ref", "--count=1", FETCHED]),
     // Before the first commit there is no HEAD to count from.
-    git(cwd, ["rev-parse", "--verify", "-q", "HEAD"]).catch(() => ""),
+    headOf(cwd),
   ]);
   if (!head || (!remotes && !fetched)) return 0;
   const left = Number(await git(cwd, ["rev-list", "--count", "HEAD", "--not", "--remotes", `--glob=${FETCHED}/*`]));
-  // A git before 2.38 can't tell what has landed. Then they count, as any other commit does.
-  return left > 0 && (await hasLanded(cwd).catch(() => false)) ? 0 : left;
+  if (left === 0) return 0;
+  const landed = await hasLanded(cwd).catch(() => {
+    // A git before 2.38 can't tell what has landed. Then they count, as any other commit does.
+    unsure?.();
+    return false;
+  });
+  return landed ? 0 : left;
 }
 
 /** The files not committed and the commits not pushed in `cwd`; none outside git. Rejects when git can't be read. */
-export async function workLeftIn(cwd: string, commitsIn = commitsLeft): Promise<Unpushed> {
+export async function workLeftIn(
+  cwd: string,
+  commitsIn: (cwd: string) => Promise<number> = commitsLeft,
+): Promise<Unpushed> {
   if (!inGit(cwd)) return { commits: 0, files: 0 };
   const [{ changed }, commits] = await Promise.all([gitStatus(cwd), commitsIn(cwd)]);
   return { commits, files: changed };
@@ -45,19 +53,20 @@ async function refsIn(cwd: string): Promise<string> {
   const format = "--format=%(HEAD) %(objectname) %(refname) %(symref)";
   const refs = await git(cwd, ["for-each-ref", format, "refs/heads", "refs/remotes", FETCHED]);
   // git marks the branch that is checked out; without one, HEAD is a commit itself, or a branch with none yet.
-  const head = refs.startsWith("*") || refs.includes("\n*") ? "" : await headIn(cwd);
+  const head =
+    refs.startsWith("*") || refs.includes("\n*")
+      ? ""
+      : ((await headOf(cwd)) ?? (await git(cwd, ["branch", "--show-current"])));
   const config = configOf(repositoryOf(cwd));
   const changed = existsSync(config) ? statSync(config).mtimeMs : null;
   return JSON.stringify([refs, head, rebasedIn(cwd), changed]);
 }
 
-async function headIn(cwd: string): Promise<string> {
-  const commit = await git(cwd, ["rev-parse", "--verify", "-q", "HEAD"]).catch(() => "");
-  return commit || (await git(cwd, ["branch", "--show-current"]));
-}
-
-/** `ask`, but git is asked again only once a branch, HEAD or the remotes of the folder have changed since its answer. */
-function untilMoved<T>(ask: (cwd: string) => Promise<T>): (cwd: string) => Promise<T> {
+/**
+ * `ask`, but git is asked again only once a branch, HEAD or the remotes of the folder have changed since its answer. One
+ * that `ask` calls unsure is not kept.
+ */
+function untilMoved<T>(ask: (cwd: string, unsure?: () => void) => Promise<T>): (cwd: string) => Promise<T> {
   const last = new Map<string, { refs: string; answer: T }>();
   return async (cwd) => {
     if (!inGit(cwd)) return ask(cwd);
@@ -65,8 +74,11 @@ function untilMoved<T>(ask: (cwd: string) => Promise<T>): (cwd: string) => Promi
     const refs = await refsIn(cwd);
     const was = last.get(cwd);
     if (was?.refs === refs) return was.answer;
-    const answer = await ask(cwd);
-    last.set(cwd, { refs, answer });
+    let sure = true;
+    const answer = await ask(cwd, () => {
+      sure = false;
+    });
+    if (sure) last.set(cwd, { refs, answer });
     return answer;
   };
 }

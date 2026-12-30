@@ -84,24 +84,51 @@ describe("folderReads", () => {
     expect(await read(cwd)).toEqual({ files: 1, commits: 1 });
   });
 
-  it("answers anew once the branch, its commits or the remotes change", async () => {
-    const cwd = lane();
+  /** What the reads say after git ran in the folder: the branch, and the commits left. */
+  function readsAfter(cwd: string) {
     const { read, readBranch } = folderReads();
-    const readAfter = async (...args: string[]) => {
+    return async (...args: string[]) => {
       git(cwd, ...args);
       return [await readBranch(cwd), (await read(cwd)).commits];
     };
+  }
+
+  it("answers anew once the branch has a new commit or is pushed", async () => {
+    const readAfter = readsAfter(lane());
     expect(await readAfter("status")).toEqual([{ name: "lane", pushed: false }, 1]);
     expect(await readAfter("commit", "-q", "--allow-empty", "-m", "c")).toEqual([{ name: "lane", pushed: false }, 2]);
     expect(await readAfter("push", "-q", "origin", "lane")).toEqual([{ name: "lane", pushed: true }, 0]);
+  });
+
+  it("answers anew once HEAD moves without a branch, or another branch is the one to land on", async () => {
+    const cwd = lane();
+    const readAfter = readsAfter(cwd);
+    expect(await readAfter("checkout", "-q", "--detach")).toEqual([null, 1]);
     // On no branch, only HEAD says that a commit was made.
-    expect(await readAfter("checkout", "-q", "--detach")).toEqual([null, 0]);
-    writeFileSync(join(cwd, "d"), "d");
-    git(cwd, "add", "d");
-    expect(await readAfter("commit", "-qm", "d")).toEqual([null, 1]);
+    expect(await readAfter("commit", "-q", "--allow-empty", "-m", "d")).toEqual([null, 2]);
     expect(await readAfter("checkout", "-q", "main")).toEqual([{ name: "main", pushed: true, main: true }, 0]);
-    // The same commits, and another branch to land on.
-    expect(await readAfter("remote", "set-head", "origin", "lane")).toEqual([{ name: "main", pushed: true }, 0]);
+    git(cwd, "update-ref", "refs/remotes/origin/next", "main");
+    expect(await readAfter("remote", "set-head", "origin", "next")).toEqual([{ name: "main", pushed: true }, 0]);
+  });
+
+  it("doesn't keep a count from when git couldn't say what has landed", async () => {
+    const cwd = lane();
+    // Main holds the lane's work, squashed.
+    git(cwd, "checkout", "-q", "main");
+    git(cwd, "merge", "-q", "--squash", "lane");
+    git(cwd, "commit", "-qm", "Lane");
+    git(cwd, "push", "-q", "origin", "main");
+    git(cwd, "checkout", "-q", "lane");
+    const { read } = folderReads();
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    const bin = mkdtempSync(join(root, "bin-"));
+    const failing = `case "$*" in *merge-tree*) exit 128;; esac`;
+    writeFileSync(join(bin, "git"), `#!/bin/sh\n${failing}\nexec "${real}" "$@"\n`, { mode: 0o755 });
+    vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+    onTestFinished(() => void vi.unstubAllEnvs());
+    expect(await read(cwd)).toEqual({ files: 0, commits: 1 });
+    vi.unstubAllEnvs();
+    expect(await read(cwd)).toEqual({ files: 0, commits: 0 });
   });
 
   it("counts the commits once the folder gets a remote, which moves no branch", async () => {

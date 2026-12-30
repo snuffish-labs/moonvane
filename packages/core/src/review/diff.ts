@@ -226,7 +226,7 @@ async function answer(cwd: string, args: string[], signal?: AbortSignal): Promis
 type Folder = { cwd: string; tree: string };
 
 /** The commit `cwd`'s `HEAD` names; none on a branch that has no commit yet, which has nothing to merge from. */
-async function headOf(cwd: string): Promise<string | undefined> {
+export async function headOf(cwd: string): Promise<string | undefined> {
   const head = await answer(cwd, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
   return head.ok ? head.out.trim() : undefined;
 }
@@ -760,12 +760,7 @@ export async function branchBase(cwd: string): Promise<string> {
 
 async function firstRef(cwd: string, refs: string[]): Promise<string | undefined> {
   for (const ref of refs) {
-    // rev-parse fails for a ref that isn't there, which is the answer here, not an error.
-    const found = await git(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).then(
-      () => true,
-      () => false,
-    );
-    if (found) return ref;
+    if ((await answer(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])).ok) return ref;
   }
   return undefined;
 }
