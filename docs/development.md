@@ -102,7 +102,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Startup budget | `scripts/startup-budget.ts` ([Performance budgets](#performance-budgets)) | A startup time over its budget in `perf-budgets.json` |
 | Memory budget | `scripts/memory-budget.ts` ([Performance budgets](#performance-budgets)) | Memory over its budget in `perf-budgets.json` |
 | Bundle budget | `scripts/bundle-budget.ts` ([Performance budgets](#performance-budgets)) | The renderer's first paint, largest chunk or syntax colours over their budgets in `perf-budgets.json`; its total JS only reports |
-| Performance trend | `scripts/perf-trend.ts`, on pushes to `main` only ([Performance budgets](#performance-budgets)) | Nothing: a trend only reports |
+| Performance trend | `scripts/perf-trend.ts`, in the merge queue only ([Performance budgets](#performance-budgets)) | Nothing: a trend only reports |
 | Visual and accessibility | `npm run test:visual` ([Visual and accessibility checks](#visual-and-accessibility-checks)) | A serious or critical axe issue, or a view that throws a page error |
 | Dependencies | `npm audit --omit=dev` | A high-severity advisory in what MoonVane or `@moonvane/core` ships |
 | Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load the session host, the Azure DevOps sync or the read-only host, misses an icon, packs the workspace packages' sources, or quits within 20 s of a start with a fresh profile |
@@ -112,13 +112,14 @@ CI runs these as parallel jobs: the docs check, the visual checks (four jobs tha
 checks (including `@moonvane/dsl`, `@moonvane/core`, `@moonvane/pulls` and `@moonvane/azure-devops`). One job, `check`, gathers their results, and it is the status branch protection requires. A
 pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
 the root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else,
-the workflow included, runs them all. A push to `main` always runs everything. A newer push to a pull request cancels
-its older run; runs on `main` are never cancelled, so every merge is checked.
+the workflow included, runs them all. A newer push to a pull request cancels its older run; runs in the merge queue are
+never cancelled, so every merge is checked.
 
 `main` has a merge queue, so two pull requests that pass on their own can't break `main` together. Auto-merge
 (`gh pr merge --auto --squash`) puts a green pull request in the queue; the queue runs the whole workflow
 (`merge_group`) on the pull request on top of the latest `main` and the PRs ahead of it, and squash-merges it when
-`check` passes. A pull request doesn't need to be up to date with `main` to join the queue. One that conflicts with
+`check` passes. The merge pushes that very commit to `main`, so nothing runs again there
+([decision 2619](decisions/2619-main-is-checked-in-the-merge-queue.md)). A pull request doesn't need to be up to date with `main` to join the queue. One that conflicts with
 `main` still has to merge `main` in and resolve it first; one that fails in the queue leaves it, and has to be queued again once fixed.
 
 A checkout of the repository that stalls is stopped after a minute and done once more (the *Check out again after a stall*
@@ -181,8 +182,8 @@ one is over its budget. Why budgets fail the build and trends don't is in
   `dist/perf/bundle.json` for the trend ([decision 2176](decisions/2176-total-js-only-reports.md)). A PR that has to
   raise a size budget sets it about 5 % over the new size, not just above it, so the next PR doesn't hit it. Shiki and its grammars, in `dist/renderer/assets/highlight`, load only
   when code is first coloured, so they have a budget of their own.
-- **Performance trend.** On pushes to `main` only, `scripts/perf-trend.ts` downloads the `perf` artifacts of `main`'s
-  last 10 finished runs (the MoonVane job reads Actions for this). It writes each startup and memory number and the total JS, its median
+- **Performance trend.** In the merge queue only, `scripts/perf-trend.ts` downloads the `perf` artifacts of the queue's
+  last 10 green runs (the MoonVane job reads Actions for this). It writes each startup and memory number and the total JS, its median
   over those runs and this run's change in per cent to the job summary. The step can't fail the job.
 
 **One run to compare with.** `npm run perf` starts the built app in a throwaway home, with a stand-in for Claude Code, and
@@ -219,8 +220,9 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
 - **Every demonstration.** `tests/visual/demonstrations-<group>.visual.test.ts` plays each one in a group of the Tour's
   list to its last step, in the example as the Tour frames it. A step does what a person would and names what must be on
   screen after it, so a key that was rebound or a button that was renamed fails there, by the feature's name. The last
-  step's picture is in `dist/screenshots/demonstrations/`. The steps stand with the feature in
-  `src/renderer/tour/features/`, and what they start from in `src/renderer/example/starts/`.
+  step's picture is in `dist/screenshots/demonstrations/`. When `queue-and-limits` gives no answer at all, as it has in
+  CI, the failure says whether its page is locked, where its script was and which errors the page had. The steps stand
+  with the feature in `src/renderer/tour/features/`, and what they start from in `src/renderer/example/starts/`.
 - **Settings.** At 1120×800, opened from the sidebar in the main window, with a stub of main's bridge: each section in Mocha and Latte, and
   axe over each.
 - **The main window.** At 1440×900, with a typed stub of main's bridge (`src/renderer/example/bridge.ts`, beside the example data): each view in Mocha and Latte, and axe over
@@ -253,6 +255,7 @@ npm run test:visual -- --shard=2/4
 ```
 
 The screenshots go to `dist/screenshots`. CI gathers the four jobs' in one `screenshots` artifact with each PR.
+A merge queue run draws no side-by-sides and keeps the screenshots only of a job that failed, since nobody reviews it.
 
 #### Compare a view with its board
 

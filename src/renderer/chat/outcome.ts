@@ -1,7 +1,7 @@
 // What a finished call came to, read from its input and what the tool answered: a file's lines, a test run's count, an
 // exit code. What can't be read is left out, never guessed. Pure.
 
-import { isTestCommand, testCounts } from "../../shared/test-runs.js";
+import { isTestCommand, type TestCounts, testCounts } from "../../shared/test-runs.js";
 import { commonWords } from "../review/word-diff.js";
 import { isDenied, type ToolCall, type ToolStatus, toolInput } from "./turn.js";
 
@@ -98,9 +98,20 @@ function linesIn(call: ToolCall, output: string): Lines | null {
   return lines;
 }
 
-function commandOutcome(call: ToolCall, status: "done" | "error", output: string): Outcome {
+/** A command's output is read for its tests once too, and again only when it changed. */
+const tested = new WeakMap<ToolCall, { output: string; tests: TestCounts | null }>();
+
+function testsIn(call: ToolCall, output: string): TestCounts | null {
+  const known = tested.get(call);
+  if (known?.output === output) return known.tests;
   const command = toolInput(call).command;
   const tests = typeof command === "string" && isTestCommand(command) ? testCounts(output) : null;
+  tested.set(call, { output, tests });
+  return tests;
+}
+
+function commandOutcome(call: ToolCall, status: "done" | "error", output: string): Outcome {
+  const tests = testsIn(call, output);
   // `npm test | tail` ends well whatever the tests did, so the count decides.
   if (tests && tests.failed > 0) return { status: "error", word: `${tests.failed} failed`, lines: null };
   if (status === "error") {

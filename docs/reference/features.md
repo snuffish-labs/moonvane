@@ -189,7 +189,7 @@ claims.
 | Wakes | MoonVane tells the coordinator what happened in its sessions, a minute after. Between wakes it runs nothing. | “MoonVane woke it” in its conversation; click for all it was told. | | A coordinator. |
 | Decided without you, and Take back | Lists what it told its sessions on your word, and which word. Take back ends that word, and asks first while the session works on it. | Under one of its turns; Take back undoes the newest. | U takes back the newest | A coordinator. |
 | Rules | What it may settle without you: your standing rules, your words for this work, and what no rule can change. | The Rules tab over its conversation. | A adds a rule | A coordinator. |
-| Reply to a session that asks | Answer a question the coordinator left to you, or make a rule of it for the next time. | Under the coordinator's turn. | ↵ replies · ⇧R makes it a rule | A coordinator. |
+| Reply to a session that asks | Answer a question the coordinator left to you, with one press where the session gave answers, or make a rule of it. | Under the coordinator's turn. | ↵ replies · ⇧R makes it a rule | A coordinator. |
 | Notes | What its sessions learned about the repository, for the next ones to read. | The Notes tab over its conversation. | N writes one · E edits | A coordinator. |
 | Landing | The order to push its sessions in, worked out from git, with why each stands where it does. Commit keeps what one left uncommitted. | The Landing tab over its conversation. | J K move a session, C commits | A coordinator. |
 | Push and open drafts | Pushes each branch after the other, and opens a draft pull request for each on GitHub or in Azure DevOps. | The button on Landing. | ⌘↵ | A coordinator; GitHub or Azure DevOps for the pull requests. |

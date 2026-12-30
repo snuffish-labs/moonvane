@@ -80,9 +80,11 @@ compacted* that Snuffish picked for [#2166](https://github.com/snuffish-labs/moo
 itself in a turn. Both are drawn over the build in Mocha and Latte on 2026-12-28, after direction *A · The same row, right
 away* that Snuffish picked for [#2214](https://github.com/snuffish-labs/moonvane/issues/2214).
 
-`TD-steps` is every step of a turn in the large dialog, and `TD-row` one step in the small popup at its row in the receipt. Both
+`TD-steps` is every step of a turn in its dialog, and `TD-row` one step in the small popup at its row in the receipt. Both
 are drawn over the build in Mocha and Latte on 2026-12-29, after directions *D · List and step* and *F · Small popup at the row*,
-both of which Snuffish picked for [#2338](https://github.com/snuffish-labs/moonvane/issues/2338). The turn is made up.
+both of which Snuffish picked for [#2338](https://github.com/snuffish-labs/moonvane/issues/2338). `TD-steps` was drawn again on
+2026-12-30, after direction *A · The same window, only smaller* that Snuffish picked for
+[#2606](https://github.com/snuffish-labs/moonvane/issues/2606). The turn is made up.
 
 The `TL-*` boards come from [Three looks for MoonVane surfaces](https://claude.ai/artifact/E6qBbMJW8jAt91kUWUKG9u),
 direction *Tiles* ([decision 0057](../../decisions/0057-surfaces-in-tiles.md)). Each shows one group of surface
@@ -201,7 +203,7 @@ state. `CO-new` is home with Coordinate picked, and `CO-where` has the menu open
 on the older `New-session`, `New-session-folders`, `First-run`, `F-Empty-Start` and `PN-menu` boards. `CO-pick` is home
 with another mode and model picked than the repository's coordinator has, drawn over the build on 2026-12-25 after the
 direction the user picked ([decision 1747](../../decisions/1747-a-new-pick-counts-for-a-coordinator-that-exists.md)).
-`CO-session`, `CO-session-asked`, `CO-session-ended`, `CO-folder-gone`, `CO-session-taken-back`, `CO-session-done` and
+`CO-session`, `CO-session-asks`, `CO-session-asked`, `CO-session-ended`, `CO-folder-gone`, `CO-session-taken-back`, `CO-session-done` and
 `CO-session-report` are a session the coordinator started, and `CO-needs-card`, `CO-needs-asked` and `CO-needs-quiet` are Needs you. The others are the
 coordinator's own view; `CO-two` is `CO-working` with a second folder in *Works in*.
 
@@ -233,6 +235,11 @@ sessions say, from "all are done" to its open pull request.
 that Snuffish picked from three for [#2130](https://github.com/snuffish-labs/moonvane/issues/2130): the report to the
 coordinator is a block under the answer. They were then taken from that build, which matched the drawing.
 `CO-session-report` is a longer report, with something left.
+
+`CO-session-asks` is a session's question with its answers, taken from the build in Mocha and Latte on 2026-12-30, which
+matched direction *B · MoonVane asks, over the message box* that Snuffish picked from three for
+[#2558](https://github.com/snuffish-labs/moonvane/issues/2558). `CO-session-asked` was taken again then: its question is only
+in Claude's words, so it has no buttons.
 
 `CT-rewind-asks` is `CT-wide` after Rewind to here on its newest message. It is drawn over the build in Mocha and Latte on
 2026-12-29 after *A · Asks first, with the files*, which Snuffish picked from

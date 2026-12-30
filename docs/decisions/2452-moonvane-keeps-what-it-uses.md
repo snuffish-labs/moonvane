@@ -20,7 +20,9 @@ the system alone knows, and they are where most of the CPU goes.
   between two readings, with that of processes that ended meanwhile where the system still tells it.
 - **Memory is what would come free if the process ended.** On macOS that is the footprint, which Activity Monitor calls
   Memory; on Linux the process's own pages, in memory and swapped out. The usual resident size counts what processes
-  share once for each: for one session on Linux it said 870 MB where 391 were used.
+  share once for each: for one session on Linux it said 870 MB where 391 were used. Processes that are forks of one
+  another, as a browser's are on Linux, also share pages of their own, which are split between them: 60 browsers of a
+  test run had 6.2 GB before that, where the computer used 5.2.
 - **A small program of our own reads it on macOS,** `src/native/mac-processes.c`, built by `npm run build`. It asks the
   system about every process in about 5 ms.
 - **A reading every 30 seconds, always,** in the profile's `performance` folder: a file per day, seven days, 30 MB at

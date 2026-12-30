@@ -4,8 +4,9 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { access, constants, open, readdir, readFile, realpath } from "node:fs/promises";
-import { basename, delimiter, isAbsolute, join, relative, sep } from "node:path";
+import { access, constants, open, readdir, readFile, readlink, realpath } from "node:fs/promises";
+import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { isNever } from "./guard.js";
 
 /** An app as its entry says, or a program by itself. */
 export interface Installed {
@@ -115,17 +116,22 @@ export class InstalledApps {
     const cwd = fields.get("Path") || this.home;
     const start = (command: string[]) => (fields.get("Terminal") === "true" ? null : { command, cwd });
     if (isSystems) return { ...base, id: entry, byEntry: true, start: start([its.found, ...args]) };
-    if (await this.isFlatpaks(its.program, args, entry))
+    const flatpak = await this.flatpakOf(its.program, args, entry);
+    if (flatpak)
       // Without the entry's own options, which could have it run something else.
-      return { ...base, id: entry, byEntry: true, start: start([its.found, "run", entry]) };
+      return { ...base, id: entry, byEntry: true, start: start([flatpak, "run", entry]) };
     if (RUNS_ANOTHER.test(basename(its.program))) return null;
     return { ...base, id: its.program, byEntry: false, start: start([its.found, ...args]) };
   }
 
-  /** Flatpak itself sees to it that what runs is the app of that id. */
-  private async isFlatpaks(program: string, [run, ...args]: string[], entry: string): Promise<boolean> {
-    if (basename(program) !== "flatpak" || run !== "run" || (await this.isAtHome(program))) return false;
-    return args.find((arg) => !arg.startsWith("-")) === entry;
+  /**
+   * The system's flatpak, when that is what runs the app of the entry's id: it sees to it that what runs is that app. Any
+   * other program can have its name.
+   */
+  private async flatpakOf(program: string, [run, ...args]: string[], entry: string): Promise<string | null> {
+    if (run !== "run" || args.find((arg) => !arg.startsWith("-")) !== entry) return null;
+    const systems = await this.programOf("flatpak", true);
+    return systems?.program === program ? systems.found : null;
   }
 
   private async all(): Promise<Installed[]> {
@@ -178,11 +184,13 @@ export class InstalledApps {
 
   /** Whether the process is the app: MoonVane started it, it runs the app's program, or the desktop started it as the app. */
   async runs({ id, path, program, byEntry }: Installed, pid: number): Promise<boolean> {
+    const runs = await programIn(pid);
+    // What an app starts can be another one, which the guard knows only by its own program. One that hides it is none.
+    if (runs === null || (await isGuarded(pid, runs))) return false;
     const its = this.started.get(path);
     if (its?.has(pid)) return true;
     // What another app opens, such as a file manager, is in that one's group too, so only a script's counts.
     if (its?.has(await groupOf(pid)) && (await isScript(program))) return true;
-    const runs = await unlessMissing(realpath(`/proc/${pid}/exe`));
     if (runs === program && !RUNS_ANOTHER.test(basename(program))) return true;
     return byEntry && (await isInGroupOf(id, pid));
   }
@@ -198,6 +206,21 @@ async function isScript(program: string): Promise<boolean> {
 }
 
 const procFile = (pid: number, file: string) => unlessMissing(readFile(`/proc/${pid}/${file}`, "utf8"));
+
+/** The program a process runs, also when an update has replaced it since; null when the process doesn't let us see. */
+async function programIn(pid: number): Promise<string | null> {
+  return (await unlessMissing(readlink(`/proc/${pid}/exe`)))?.replace(/ \(deleted\)$/, "") ?? null;
+}
+
+/** Whether a process is MoonVane itself, or an app that Claude may never use. */
+async function isGuarded(pid: number, runs: string): Promise<boolean> {
+  if (pid === process.pid || isNever({ id: runs })) return true;
+  if (!RUNS_ANOTHER.test(basename(runs))) return false;
+  const [, ...args] = ((await procFile(pid, "cmdline")) ?? "").split("\0");
+  const file = args.find((arg) => arg !== "" && !arg.startsWith("-"));
+  // Electron's is the same in every app, such as `/usr/lib/bitwarden/app.asar`, so its folder counts too.
+  return file !== undefined && [file, dirname(file)].some((id) => isNever({ id }));
+}
 
 /** The process group: a program and what it starts share it, but not what a shell in a terminal starts. */
 async function groupOf(pid: number): Promise<number> {
