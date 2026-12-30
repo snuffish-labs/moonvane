@@ -3,12 +3,11 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { Unpushed } from "@moonvane/azure-devops/protocol";
 import { git, hasLanded, headOf, landingBranch } from "@moonvane/core/diff";
 import { gitStatus } from "@moonvane/core/git-feeds";
 import { checkoutOf, configOf, onDisk, repositoryOf } from "./repository.js";
 import { inGit } from "./session-folder.js";
-import { type Branch, hasWork, type SessionInfo, type Switcher } from "./sessions.js";
+import { type Branch, type FolderLeft, hasWork, type SessionInfo, type Switcher } from "./sessions.js";
 
 /** How long after one read of the folders the next one starts, while the window is in front. */
 export const WORK_LEFT_MS = 10_000;
@@ -17,17 +16,18 @@ export const WORK_LEFT_MS = 10_000;
 const FETCHED = "refs/kladler";
 
 /**
- * The commits of what is checked out that no remote has, as of the last fetch or push; 0 with nowhere to push to, and
- * once origin's main line holds what they changed: a branch squashed into it and then deleted there is on no remote.
+ * The commits of what is checked out that no remote has, as of the last fetch or push; null with nowhere to push to, and
+ * 0 once origin's main line holds what they changed: a branch squashed into it and then deleted there is on no remote.
  */
-async function commitsLeft(cwd: string, unsure?: () => void): Promise<number> {
+async function commitsLeft(cwd: string, unsure?: () => void): Promise<number | null> {
   const [remotes, fetched, head] = await Promise.all([
     git(cwd, ["remote"]),
     git(cwd, ["for-each-ref", "--count=1", FETCHED]),
     // Before the first commit there is no HEAD to count from.
     headOf(cwd),
   ]);
-  if (!head || (!remotes && !fetched)) return 0;
+  if (!remotes && !fetched) return null;
+  if (!head) return 0;
   const left = Number(await git(cwd, ["rev-list", "--count", "HEAD", "--not", "--remotes", `--glob=${FETCHED}/*`]));
   if (left === 0) return 0;
   const landed = await hasLanded(cwd).catch(() => {
@@ -41,11 +41,11 @@ async function commitsLeft(cwd: string, unsure?: () => void): Promise<number> {
 /** The files not committed and the commits not pushed in `cwd`; none outside git. Rejects when git can't be read. */
 export async function workLeftIn(
   cwd: string,
-  commitsIn: (cwd: string) => Promise<number> = commitsLeft,
-): Promise<Unpushed> {
+  commitsIn: (cwd: string) => Promise<number | null> = commitsLeft,
+): Promise<FolderLeft> {
   if (!inGit(cwd)) return { commits: 0, files: 0 };
   const [{ changed }, commits] = await Promise.all([gitStatus(cwd), commitsIn(cwd)]);
-  return { commits, files: changed };
+  return { commits: commits ?? 0, files: changed, ...(commits === null && { noRemote: true }) };
 }
 
 /** What HEAD names, where each branch is and when git's settings changed: what the branch and its commits left go by. */
@@ -124,10 +124,10 @@ type WorkLeftOptions = {
   /** The folders are about to be read. */
   before: () => void;
   sessions: () => readonly SessionInfo[];
-  read: (cwd: string) => Promise<Unpushed>;
+  read: (cwd: string) => Promise<FolderLeft>;
   /** Every session in `cwd` has `left`; null when it couldn't be read. */
   /** `at` is when the read began. */
-  note: (cwd: string, left: Unpushed | null, at: number) => void;
+  note: (cwd: string, left: FolderLeft | null, at: number) => void;
   readBranch: (cwd: string) => Promise<Branch | null>;
   /** The sessions in `cwd` are on `branch`; `shared` where they work side by side. */
   noteBranch: (cwd: string, branch: Branch | null, shared?: { by: Switcher | null }) => void;

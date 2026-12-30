@@ -135,7 +135,7 @@ describe("folderReads", () => {
     const cwd = repo();
     commit(cwd, "a");
     const { read } = folderReads();
-    expect(await read(cwd)).toEqual({ files: 0, commits: 0 });
+    expect(await read(cwd)).toEqual({ files: 0, commits: 0, noRemote: true });
     git(cwd, "remote", "add", "origin", join(root, "remote.git"));
     expect(await read(cwd)).toEqual({ files: 0, commits: 1 });
   });
@@ -166,7 +166,7 @@ describe("workLeftIn", () => {
     expect(await workLeftIn(cwd)).toEqual({ files: 1, commits: 0 });
     git(cwd, "remote", "remove", "origin");
     commit(cwd, "new");
-    expect(await workLeftIn(cwd)).toEqual({ files: 0, commits: 0 });
+    expect(await workLeftIn(cwd)).toEqual({ files: 0, commits: 0, noRemote: true });
   });
 
   it("has nothing to push once main holds a branch that was squashed into it and deleted there", async () => {

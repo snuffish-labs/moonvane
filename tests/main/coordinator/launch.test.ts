@@ -233,7 +233,7 @@ describe("the wake at a launch", () => {
     expect(more).toEqual([]);
     expect(wake?.text.split("\n")).toEqual([
       "08:05 MoonVane opened. The person had quit it at 2026-12-23 17:40, so it was closed for 14 hours.",
-      `08:05 ${report} was cut off in the middle of a turn when MoonVane closed, and has done nothing since. The last tool it called there is Edit. Its task: “Add a PDF export”.`,
+      `08:05 ${report} was cut off in the middle of a turn when MoonVane closed, and has done nothing since. The last tool it called there is Edit.`,
       `08:05 ${build} was cut off in the middle of a turn when MoonVane closed, and has done nothing since.`,
     ]);
     const at = new Date(2026, 11, 24, 8, 5).getTime();

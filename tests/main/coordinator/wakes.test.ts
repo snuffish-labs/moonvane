@@ -14,7 +14,13 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WAKE_MS, Wakes } from "../../../src/main/coordinator/wakes.js";
-import { GONE_MS, type SessionProcess, Sessions, type WouldConflict } from "../../../src/main/sessions/sessions.js";
+import {
+  type FolderLeft,
+  GONE_MS,
+  type SessionProcess,
+  Sessions,
+  type WouldConflict,
+} from "../../../src/main/sessions/sessions.js";
 import { workLeftIn } from "../../../src/main/sessions/work-left.js";
 import type { Checked } from "../../../src/shared/test-runs.js";
 
@@ -206,7 +212,7 @@ describe("waking a coordinator", () => {
     const [first] = await s.wokenTimes(1);
     const link = `[#4220 Dependency upgrade](session:${s.sessions.linkOf(s.upgrade)})`;
     expect(first).toEqual({
-      text: `08:58 ${link} ended a turn. Its task: “Upgrade the dependencies”. Its last answer: “Installed. Done.”`,
+      text: `08:58 ${link} ended a turn. Its last answer: “Installed. Done.”`,
       by: wakeBy("#4220 ended a turn"),
     });
     expect(s.conversation).toHaveBeenCalledWith(CLAUDE);
@@ -238,6 +244,19 @@ describe("waking a coordinator", () => {
     expect((await s.wokenTimes(1))[0]?.text).toContain("ended a turn. What it started still runs: “Run the tests”.");
   });
 
+  it("says that there is nowhere to push to, and that a command can have made edits it doesn't see", async () => {
+    const s = await setup();
+    git(s.web, "init", "-q", "-b", "main");
+    git(s.web, "commit", "-q", "--allow-empty", "-m", "First");
+    s.checked.mockResolvedValue(null);
+    s.say(s.upgrade, { type: "session", id: CLAUDE });
+    s.turn(s.upgrade, { type: "work-done" });
+    await s.wait(WAKE_MS);
+    expect((await s.wokenTimes(1))[0]?.text).toContain(
+      "MoonVane checked: no edits seen, though a command can have made some; nothing left to commit, and no remote to push to.",
+    );
+  });
+
   it("says a session is done with what MoonVane's check found and what isn't pushed", async () => {
     const s = await setup();
     git(s.web, "init", "-q", "-b", "main");
@@ -256,7 +275,7 @@ describe("waking a coordinator", () => {
     expect(first?.text).toContain(
       "reported that it is done. MoonVane checked: 318 tests passed after its last edit; 2 commits not pushed, 1 file not committed.",
     );
-    expect(s.checked).toHaveBeenCalledWith(CLAUDE, s.web);
+    expect(s.checked).toHaveBeenCalledWith(CLAUDE, s.web, null);
     s.wakeTurn();
 
     // More work after it said so: that turn's end is an ordinary one.
@@ -487,8 +506,8 @@ describe("waking a coordinator", () => {
     expect(await s.wokenTimes(1)).toEqual([
       {
         text: [
-          `08:58 ${link(s.filter, "#4211 Date filter")} stopped: its process ended. “claude exited with code 137” It was 1 turn in; its work is in lanes/4211-date-filter; 1 file not committed.`,
-          `08:58 ${link(s.upgrade, "#4220 Dependency upgrade")} stopped: its process ended. “Error: out of memory” It was 0 turns in; its work is in lanes/4211-date-filter; 1 file not committed.`,
+          `08:58 ${link(s.filter, "#4211 Date filter")} stopped: its process ended. “claude exited with code 137” It was 1 turn in; its work is in lanes/4211-date-filter; 1 file not committed, and no remote to push to.`,
+          `08:58 ${link(s.upgrade, "#4220 Dependency upgrade")} stopped: its process ended. “Error: out of memory” It was 0 turns in; its work is in lanes/4211-date-filter; 1 file not committed, and no remote to push to.`,
         ].join("\n"),
         by: wakeBy("#4211's process ended", 1),
       },
@@ -749,7 +768,7 @@ describe("waking a coordinator", () => {
     /** Both sessions finish, with `commits` each to push, and MoonVane reads their folders after each end. */
     async function finishing() {
       const s = await setup();
-      const settle = (left: { commits: number; files: number } = { commits: 1, files: 0 }) => {
+      const settle = (left: FolderLeft = { commits: 1, files: 0 }) => {
         s.sessions.noteWorkLeft(s.web, left);
         s.sessions.markFinished(() => false);
         s.wakes.settled();
@@ -781,6 +800,15 @@ describe("waking a coordinator", () => {
       s.settle({ commits: 0, files: 0 });
       await s.wait(WAKE_MS);
       expect((await s.lines(2)).at(-1)).toContain(`${DONE} Nothing waits to be pushed`);
+    });
+
+    it("says that nothing is pushed where the repository has no remote", async () => {
+      const s = await finishing();
+      s.finish(s.filter);
+      s.finish(s.upgrade);
+      s.settle({ commits: 0, files: 0, noRemote: true });
+      await s.wait(WAKE_MS);
+      expect((await s.lines(1)).at(-1)).toBe(`08:58 ${DONE} None of it is pushed, as there is no remote to push to.`);
     });
 
     it("waits for no commit or push of one you left out, and says that it stays", async () => {
