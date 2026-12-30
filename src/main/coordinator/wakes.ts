@@ -915,8 +915,9 @@ export class Wakes {
     const { task, asked, background } = this.#session(id) ?? {};
     const runs = awaited(background);
     // Its host says what it asks beside the turn's end, so only now is that known.
-    const asks = !done && asked !== undefined;
-    if (asks) fact.headline += " with a question";
+    // One that asks with its report isn't done until it has the answer.
+    const asks = asked !== undefined && (!done || asked.answers !== undefined);
+    if (asks) Object.assign(fact, { headline: `${shortName(name)} ${ENDED} with a question`, turn: "ended" });
     fact.text = [
       asks ? `${link} ${ENDED_ASKING}: ${quote(asked.question)}.` : `${link} ${what}.`,
       ...(runs.length === 0 ? [] : [`${STILL_RUNS}: ${runs.map((t) => quote(t.description)).join(", ")}.`]),

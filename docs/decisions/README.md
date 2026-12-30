@@ -217,6 +217,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2501. Trust covers what a skill, an agent or a command can run](2501-trust-covers-what-a-skill-can-run.md) | Accepted | 2026-12-30 |
 | [2538. Trust covers the skills in subfolders that can run something](2538-trust-covers-skills-in-subfolders.md) | Accepted | 2026-12-30 |
 | [2500. The workspaces fold for the title bar's place, and are never left out without a sign](2500-the-workspaces-fold-for-the-place.md) | Accepted | 2026-12-30 |
+| [2563. A session gives its question with its report, and MoonVane asks it over the message box](2563-a-session-gives-its-question-with-its-report.md) | Accepted | 2026-12-30 |
 | [2561. Claude's first read goes by the target branch's rules](2561-the-first-read-goes-by-the-target-branchs-rules.md) | Accepted | 2026-12-30 |
 | [2539. MoonVane uses apps on Linux through the accessibility service, with code of its own](2539-linux-apps-through-the-accessibility-service.md) | Accepted | 2026-12-30 |
 | [2591. An answer from Needs you goes at your next press](2591-an-answer-goes-at-your-next-press.md) | Accepted | 2026-12-30 |

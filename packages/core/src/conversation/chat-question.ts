@@ -1,4 +1,8 @@
-// Finds the question Claude leaves at the end of a reply (decision 0064): a plain rule on its last paragraph, no model.
+// Finds the question Claude leaves you at the end of a turn: the one it gave with its report, else the one its reply ends
+// on (decision 0064), by a plain rule on the last paragraph, no model.
+
+import type { UIMessage } from "@tanstack/ai";
+import { type Asks, REPORT_TOOL, reportOf } from "../protocol.js";
 
 /** A code block, which may be left open at the end. */
 const FENCED = /^[ \t]*(`{3,}|~{3,}).*\n(?:[\s\S]*?^[ \t]*\1[`~]*[ \t]*$|[\s\S]*)/gm;
@@ -21,4 +25,25 @@ export function closingQuestion(reply: string): string | null {
       (_, _ticks, code?: string) => code ?? "",
     );
   return [...SENTENCES.segment(plain)].at(-1)?.segment.trim() ?? null;
+}
+
+/** The question in the newest report in `messages` that went, and that `call`'s id; null when it asks nothing. */
+export function reportedQuestion(messages: readonly UIMessage[]): { call: string; asks: Asks } | null {
+  const parts = messages.flatMap((m) => m.parts);
+  const went = new Set(parts.flatMap((p) => (p.type === "tool-result" && p.state !== "error" ? [p.toolCallId] : [])));
+  const call = parts.findLast((p) => p.type === "tool-call" && p.name === REPORT_TOOL && went.has(p.id));
+  if (call?.type !== "tool-call") return null;
+  const asks = reportOf(inputOf(call))?.asks;
+  return asks ? { call: call.id, asks } : null;
+}
+
+/** A call's input, which one that just ran has as its arguments' text alone. */
+function inputOf({ input, arguments: text }: Extract<UIMessage["parts"][number], { type: "tool-call" }>): unknown {
+  if (input !== undefined) return input;
+  try {
+    return JSON.parse(text);
+  } catch {
+    // Cut short while it was written, so nothing was reported.
+    return null;
+  }
 }

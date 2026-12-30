@@ -54,7 +54,7 @@ export interface Board {
 /** When the window opened on the boards drawn a while after 08:41. */
 const OPENED_AT: Record<string, number> = {
   ...{ "CO-card": clockAt(9, 15), "CO-needs-card": clockAt(9, 15), "CO-stopped": clockAt(12, 56) },
-  ...{ "CO-session-asked": clockAt(12, 35), "CO-session-done": clockAt(14, 0) },
+  ...{ "CO-session-asked": clockAt(12, 35), "CO-session-asks": clockAt(12, 35), "CO-session-done": clockAt(14, 0) },
   ...{ "CO-session-report": clockAt(14, 0) },
   ...{ "CO-passes-on": clockAt(12, 35), "CO-rule-draft": clockAt(12, 35), "CO-needs-asked": clockAt(12, 35) },
   ...{ "CO-needs-quiet": clockAt(12, 0), "CO-rules": clockAt(12, 8), "CO-notes": clockAt(12, 8) },
