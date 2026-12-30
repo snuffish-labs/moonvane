@@ -2638,7 +2638,7 @@ side by side and never blended into one number, and a step is worth building onl
 step's issue has its number before, its target and the command that checks it. The tracking issue is
 [#2557](https://github.com/snuffish-labs/moonvane/issues/2557).
 
-- **FM0.** Time the things you do most, and count their presses ([#2564](https://github.com/snuffish-labs/moonvane/issues/2564)).
+- ✓ **FM0.** Time the things you do most, and count their presses ([#2564](https://github.com/snuffish-labs/moonvane/issues/2564)).
 
 - **FM1.** An answer from Needs you goes at your next press ([#2565](https://github.com/snuffish-labs/moonvane/issues/2565)).
 
