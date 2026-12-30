@@ -671,6 +671,12 @@ const startAt = ({ cwd, folders, mode, model }: StartIn, item?: SessionItem, whe
     where === "coordinate" ? undefined : folders,
   );
 
+/** Starts a session in a folder without home, in a new worktree named after `words` where that folder always gets one. */
+async function startIn(cwd: string, folders: string[], words: string, item?: SessionItem): Promise<string> {
+  const { worktree } = await bridge().folderAt(cwd);
+  return startAt({ cwd, folders, mode: null, model: null }, item, worktree?.always ? "worktree" : "folder", words);
+}
+
 /** What home had when a plan was picked: its folder, picks, message and work item. */
 type PlanFrom = { at: StartIn; first: FirstMessage; item: SessionItem | undefined };
 /** For the New plan sheet, home's message apart: it is the plan's goal, and `first` what came with it. */
@@ -2449,13 +2455,22 @@ function useRuns(entries: readonly SessionEntry[], sessions: readonly SessionSna
 
 function PerformancePage({
   shown,
+  improving,
   ...props
-}: Omit<ComponentProps<typeof PerformanceView>, "performance"> & { shown: boolean }) {
+}: Omit<ComponentProps<typeof PerformanceView>, "performance" | "improving"> & {
+  shown: boolean;
+  improving: Omit<ComponentProps<typeof PerformanceView>["improving"], "starting" | "onStarting">;
+}) {
+  const [starting, setStarting] = useState(false);
   if (!shown) return null;
   return (
     <ErrorBoundary view="Performance">
       <Suspense fallback={null}>
-        <PerformanceView performance={bridge().performance} {...props} />
+        <PerformanceView
+          performance={bridge().performance}
+          improving={{ ...improving, starting, onStarting: setStarting }}
+          {...props}
+        />
       </Suspense>
     </ErrorBoundary>
   );
@@ -2709,12 +2724,7 @@ function App({ views }: { views: SessionViews }) {
     const starting = `Starting a session for ${draft.name}…`;
     setNotice(starting);
     homeDraft.setStarting(true);
-    const start = async () => {
-      const { worktree } = await bridge().folderAt(folder);
-      const where = worktree?.always ? "worktree" : "folder";
-      return startAt({ cwd: folder, folders: [], mode: null, model: null }, draft.item ?? undefined, where, words);
-    };
-    start()
+    startIn(folder, [], words, draft.item ?? undefined)
       .then(
         (id) => {
           setNotice({ over: starting });
@@ -3319,6 +3329,11 @@ function App({ views }: { views: SessionViews }) {
           at={route.performance}
           onAt={change.performance}
           onSession={goToSession}
+          improving={{
+            start: startIn,
+            onStarted: (id, message, stays) => (stays ? started : sendFirst)(id, message),
+            onFailed: (why) => setNotice(`The session that improves MoonVane didn't start: ${why}`),
+          }}
         />
         {behind.view === "needs-you" && (
           <ErrorBoundary view="Needs you">

@@ -2597,9 +2597,9 @@ better. It only shows, and nothing leaves the computer. The tracking issue is
 
 - ✓ **PM4.** The view with a lane for each session and part, and the line at the foot of the sidebar ([#2446](https://github.com/snuffish-labs/moonvane/issues/2446)).
 
-- **PM5.** Improve MoonVane with Claude: a session in its checkout, with the readings ([#2447](https://github.com/snuffish-labs/moonvane/issues/2447)).
+- ✓ **PM5.** Improve MoonVane with Claude: a session in its checkout, with the readings ([#2447](https://github.com/snuffish-labs/moonvane/issues/2447)).
 
-- **PM6.** The guide, its pictures and the Tour ([#2448](https://github.com/snuffish-labs/moonvane/issues/2448)).
+- ✓ **PM6.** The guide, its pictures and the Tour ([#2448](https://github.com/snuffish-labs/moonvane/issues/2448)).
 
 ## SF · Settings as one page you scroll
 
@@ -2622,7 +2622,7 @@ side by side and never blended into one number, and a step is worth building onl
 step's issue has its number before, its target and the command that checks it. The tracking issue is
 [#2557](https://github.com/snuffish-labs/moonvane/issues/2557).
 
-- **FM0.** Time the things you do most, and count their presses ([#2564](https://github.com/snuffish-labs/moonvane/issues/2564)).
+- ✓ **FM0.** Time the things you do most, and count their presses ([#2564](https://github.com/snuffish-labs/moonvane/issues/2564)).
 
 - **FM1.** An answer from Needs you goes at your next press ([#2565](https://github.com/snuffish-labs/moonvane/issues/2565)).
 
@@ -2645,6 +2645,24 @@ step's issue has its number before, its target and the command that checks it. T
 - **FM10.** No second Claude Code at launch ([#2586](https://github.com/snuffish-labs/moonvane/issues/2586)).
 
 - **FM11.** The two surface cases that fail the eval ([#2587](https://github.com/snuffish-labs/moonvane/issues/2587)).
+
+## RV · Your team's own review skills and rules
+
+A team's own review skills and rules know its code better than a recipe of MoonVane's could, and what they find should
+land where you review. Snuffish asked for it on 2026-12-30. The tracking issue is
+[#2552](https://github.com/snuffish-labs/moonvane/issues/2552). RV2 to RV4 each wait for a pick from three directions.
+
+- ✓ **RV1.** Claude's first read goes by the repository's own rules
+  ([#2553](https://github.com/snuffish-labs/moonvane/issues/2553)).
+
+- **RV2.** A review skill's findings show on their lines in Review
+  ([#2554](https://github.com/snuffish-labs/moonvane/issues/2554)).
+
+- **RV3.** Pick a review skill per repository, and start it from a pull request or a session that is done
+  ([#2555](https://github.com/snuffish-labs/moonvane/issues/2555)).
+
+- **RV4.** An answer to each comment after Request changes
+  ([#2556](https://github.com/snuffish-labs/moonvane/issues/2556)).
 
 ## Docs
 

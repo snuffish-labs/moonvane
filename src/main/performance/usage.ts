@@ -38,8 +38,8 @@ const keyOf = ({ pid, start }: SystemProcess) => `${pid} ${start}`;
 const nameOf = (owner: Owner) => ("part" in owner ? `part ${owner.part}` : `session ${owner.session}`);
 
 /**
- * What commands used that have ended has a row of its own: main starts short ones, such as git, which aren't its own
- * work, and the session host starts those you run with `!`.
+ * What commands used that have ended has a row of its own in each part and session. Who started one didn't do its work:
+ * main starts short ones, such as git, the session host those you run with `!`, and Claude Code whatever Claude runs.
  */
 const ENDED: Pick<ProcessUse, "pid" | "parent" | "name" | "memory"> = {
   pid: 0,
@@ -47,9 +47,8 @@ const ENDED: Pick<ProcessUse, "pid" | "parent" | "name" | "memory"> = {
   name: "Ended commands",
   memory: 0,
 };
-/** Keys for it, beside those of the processes. */
-const MAINS = "ended of main";
-const SESSIONS = "ended of the sessions";
+/** The key of its seconds for the session host while sessions had it start something, beside those of the owners. */
+const SESSIONS = "of the sessions";
 const passedOn = (owner: Owner): Owner => ("part" in owner && owner.part === "main" ? { part: "other" } : owner);
 
 export class Usage {
@@ -69,7 +68,7 @@ export class Usage {
     endedIn: readonly string[],
   ): Omit<Reading, "at"> {
     const seconds = this.before && at - this.before.at;
-    const used = seconds ? this.used(placed, endedIn.length > 0) : null;
+    const { used, ended } = this.used(placed, endedIn.length > 0);
     this.before = { at, placed };
 
     const by = new Map<string, { owner: Owner; processes: ProcessUse[] }>();
@@ -82,13 +81,12 @@ export class Usage {
       add(owner, {
         pid: process.pid,
         parent: parent && nameOf(parent.owner) === nameOf(owner) ? parent.process.pid : null,
-        cpu: used && seconds ? (used.get(key) ?? 0) / seconds : null,
+        cpu: seconds ? (used.get(key) ?? 0) / seconds : null,
         // Without one it ended between the two looks.
         ...(looked.get(process.pid) ?? { name: process.file, memory: 0 }),
       });
     }
-    if (used && seconds)
-      for (const [owner, took] of ofEnded(used, endedIn)) add(owner, { ...ENDED, cpu: took / seconds });
+    if (seconds) for (const [owner, took] of ofEnded(ended, endedIn)) add(owner, { ...ENDED, cpu: took / seconds });
     const all = [...by.values()];
     return {
       seconds,
@@ -128,44 +126,57 @@ export class Usage {
   }
 
   /**
-   * The seconds each process took since the reading before. The system adds what a process took to who started it once
-   * it has ended, all of it at once, so what earlier readings had of that is taken off again. What main started is
-   * under `MAINS`, and with `inSessions` what the session host started under `SESSIONS`.
+   * The seconds each process took since the reading before, and those of the ones that ended, by whose they were. The
+   * system adds what a process took to who started it once it has ended, all of it at once, so what earlier readings had
+   * of that is taken off again. Who started one may not have asked how it ended yet: the system hasn't added it then, and
+   * what is left for that process is under nothing and doesn't count. With `inSessions` what the session host started is under `SESSIONS`.
    */
-  private used(placed: ReadonlyMap<string, Placed>, inSessions: boolean): Map<string, number> {
+  private used(placed: ReadonlyMap<string, Placed>, inSessions: boolean) {
     const before = this.before?.placed ?? new Map<string, Placed>();
     const used = new Map<string, number>();
-    const add = (key: string, seconds: number) => used.set(key, (used.get(key) ?? 0) + seconds);
-    const endedKey = ({ process, owner }: Placed) => {
-      if (process.pid === this.root) return MAINS;
-      return inSessions && "part" in owner && owner.part === "sessions" ? SESSIONS : keyOf(process);
-    };
+    const under = new Map<string, number>();
     for (const [key, its] of placed) {
       const was = before.get(key)?.process;
-      add(key, its.process.cpuSeconds - (was?.cpuSeconds ?? 0));
-      add(endedKey(its), its.process.endedSeconds - (was?.endedSeconds ?? 0));
+      used.set(key, Math.max(its.process.cpuSeconds - (was?.cpuSeconds ?? 0), 0));
+      under.set(key, its.process.endedSeconds - (was?.endedSeconds ?? 0));
     }
     for (const [key, { process, parent }] of before) {
       if (placed.has(key)) continue;
       let left = parent;
       while (left && !placed.has(keyOf(left.process))) left = left.parent;
-      if (left) add(endedKey(left), -process.cpuSeconds - process.endedSeconds);
+      const starter = left && keyOf(left.process);
+      if (starter) under.set(starter, (under.get(starter) ?? 0) - process.cpuSeconds - process.endedSeconds);
     }
-    // Who started it may not have asked how it ended yet, and then the system hasn't added it either.
-    return new Map([...used].map(([key, seconds]) => [key, Math.max(seconds, 0)]));
+    return { used, ended: byOwner(under, placed, inSessions) };
   }
 }
 
+/** The seconds of those that ended, summed for each owner of who started them. */
+function byOwner(under: ReadonlyMap<string, number>, placed: ReadonlyMap<string, Placed>, inSessions: boolean) {
+  const ended = new Map<string, { owner: Owner; seconds: number }>();
+  for (const [starter, seconds] of under) {
+    const owner = placed.get(starter)?.owner;
+    if (!owner || seconds <= 0) continue;
+    const theirs = passedOn(owner);
+    const key = inSessions && "part" in owner && owner.part === "sessions" ? SESSIONS : nameOf(theirs);
+    ended.set(key, { owner: theirs, seconds: (ended.get(key)?.seconds ?? 0) + seconds });
+  }
+  return ended;
+}
+
 /** Whose the ended commands were, and the seconds they took. */
-function ofEnded(used: ReadonlyMap<string, number>, endedIn: readonly string[]): [Owner, number][] {
-  const main = used.get(MAINS) ?? 0;
-  const theirs = used.get(SESSIONS) ?? 0;
-  // The system has one sum for all of them, so sessions that each had one share it alike.
-  const shares = [...new Set(endedIn)].map((session): [Owner, number] => [
-    { session },
-    (theirs * endedIn.filter((one) => one === session).length) / endedIn.length,
-  ]);
-  return [[passedOn({ part: "main" }), main] as [Owner, number], ...shares].filter(([, took]) => took > 0);
+function ofEnded(
+  ended: ReadonlyMap<string, { owner: Owner; seconds: number }>,
+  endedIn: readonly string[],
+): [Owner, number][] {
+  return [...ended].flatMap(([key, { owner, seconds }]): [Owner, number][] => {
+    if (key !== SESSIONS) return [[owner, seconds]];
+    // The system has one sum for all of them, so sessions that each had one share it alike.
+    return [...new Set(endedIn)].map((session) => [
+      { session },
+      (seconds * endedIn.filter((one) => one === session).length) / endedIn.length,
+    ]);
+  });
 }
 
 function sum(processes: ProcessUse[]): Use {

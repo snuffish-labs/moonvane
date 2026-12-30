@@ -3274,6 +3274,16 @@ describe("the sidebar's workspaces", () => {
       expect(goes(up, { vim })).toEqual(["s2", ...ORDER.slice(0, -1)]);
     });
 
+    it("pass over a coordinator's session that the list leaves out", () => {
+      localStorage.setItem("moonvane.workspacesShow", "working");
+      const works = (s: SessionEntry): SessionEntry => (s.id === "s2" ? { ...s, ring: "working" } : s);
+      const rows = everyKind().map((r) => ({ ...r, sessions: r.sessions.map(works) }));
+      const onPick = show(onSession("k"), { rows });
+      expect(list().queryByRole("button", { name: /^Date filter/ })).toBeNull();
+      press("J");
+      expect(onPick.mock.calls).toEqual([["s2"]]);
+    });
+
     it("go to the first or the last from a view that shows no session", () => {
       const onPick = show(NEEDS_YOU);
       press("J");

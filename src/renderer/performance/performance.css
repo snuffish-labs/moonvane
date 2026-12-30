@@ -13,8 +13,8 @@
   border-bottom: var(--rule) solid var(--line);
   box-sizing: border-box;
 }
-.kd-performance-head > .kd-button {
-  margin-left: auto;
+.kd-performance-spans {
+  margin-right: auto;
 }
 .kd-performance-title {
   margin: 0;
@@ -55,6 +55,10 @@
   background: var(--surface-raised);
   color: var(--fg-2);
   font: var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-performance-slow > p {
+  flex: 1;
+  margin: 0;
 }
 .kd-performance-slow b {
   color: var(--fg);
@@ -112,8 +116,19 @@
 .kd-performance .kd-list-row {
   cursor: default;
 }
+/* A long name gives way before the arrow that says the row opens. */
+.kd-performance .kd-list-title:has(> .kd-performance-name) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.kd-performance-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .kd-performance .kd-list-chevron {
-  vertical-align: middle;
+  flex: none;
 }
 .kd-lane {
   display: block;

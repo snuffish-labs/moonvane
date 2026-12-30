@@ -345,7 +345,7 @@ claims.
 | What Claude can read | Keep Claude from the code of your pull requests or from discussions, everywhere or for one repository. | Settings › Accounts. | | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Usage meters | How much of your plan's 5-hour and weekly windows is used, and by which session. | The foot of the sidebar; click for the details. | | |
 | A banner at the limit | Says when your sessions go on. You can read, review and answer meanwhile. | Shows by itself. | | |
-| Performance | How much CPU and memory each session and each part of MoonVane uses, now and up to seven days back, and when MoonVane stood still. | The CPU line at the foot of the sidebar; point at it for the busiest sessions. Also in More. | H L earlier, later · [ ] slow moments · O processes · M memory · N now | |
+| Performance | How much CPU and memory each session and each part of MoonVane uses, now and up to seven days back, and when MoonVane stood still. Improve MoonVane with Claude starts a session in your checkout of it with those readings. | The CPU line at the foot of the sidebar; point at it for the busiest sessions. Also in More. | H L earlier, later · [ ] slow moments · O processes · M memory · N now · I improve | |
 | A newer build | Says when there is a newer MoonVane, what is new in it and where to download it. | Shows by itself at the foot of the sidebar. | | A MoonVane you downloaded, not one you started from its code. |
 | Send feedback | Mark what is wrong on a picture of the window, and file it as an issue. | Help › Send feedback…. | ⇧⌘F · Space F | |
 | Logs and diagnostics | Shows the log files, or copies versions and the end of the log for a bug report. | Settings › Advanced, or the Help menu. | | |

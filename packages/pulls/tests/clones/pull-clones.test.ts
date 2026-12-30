@@ -18,6 +18,7 @@ import {
   bringInFix,
   checkoutFix,
   checkoutPull,
+  fetchTarget,
   fixState,
   inPullWorktree,
   keepHeads,
@@ -95,6 +96,19 @@ describe("MoonVane's clones of teammates' pull requests", () => {
     const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
     const tree = await checkoutPull(root, pull("0".repeat(40)), "Bearer t", origin.dir);
     expect(git(tree, "rev-parse", "HEAD")).toBe(git(origin.dir, "rev-parse", "HEAD"));
+  });
+
+  it("fetches the target branch as the host has it now, and has none once it is deleted", async () => {
+    const origin = teammate();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const into = { ...pull(null), target: "main" };
+    git(origin.dir, "checkout", "--quiet", "main");
+    const tree = await checkoutPull(root, into, "Bearer t", origin.dir);
+    const next = origin.commit("on main\n");
+    expect(await fetchTarget(root, into, "Bearer t", origin.dir)).toBe(next);
+    expect(git(tree, "show", `${next}:a.txt`)).toBe("on main");
+    expect(await fetchTarget(root, { ...into, target: "gone" }, "Bearer t", origin.dir)).toBeNull();
+    await expect(fetchTarget(root, into, "Bearer t", `${origin.dir}-moved`)).rejects.toThrow("fetch");
   });
 
   it("takes the branch's tip when Azure DevOps sent no commit, and keeps no sign-in in the clone", async () => {

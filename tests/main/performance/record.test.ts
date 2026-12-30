@@ -29,12 +29,13 @@ const reading = (now: string): Reading & { seconds: number } => ({
 const moment = (ms: number): SlowMoment => ({
   ...{ at: at("2026-12-29T10:00:00Z"), where: "main", ms, busyMs: ms, doing: "pulls:diff" },
 });
-const line = (now: string, moments: SlowMoment[] = []): RecordLine => lineOf(reading(now), moments, "0.1.0 abc1234");
+const line = (now: string, moments: SlowMoment[] = []): RecordLine =>
+  lineOf(reading(now), moments, { build: "0.1.0 abc1234", inFront: true });
 
 it("keeps each part and session, the processes that use something, and the longest moments", () => {
   const kept = line("2026-12-29T10:00:00Z", [300, 900, 400, 500, 600, 700].map(moment));
   expect(kept).toMatchObject({
-    ...{ at: "2026-12-29T10:00:00.000Z", build: "0.1.0 abc1234", seconds: 30 },
+    ...{ at: "2026-12-29T10:00:00.000Z", build: "0.1.0 abc1234", seconds: 30, inFront: true },
     parts: { main: { cpu: 0.01, mb: 180 } },
     sessions: { "34db4cb9": { cpu: 1.52, mb: 490 } },
     processes: [
@@ -75,7 +76,9 @@ it("stays small enough for a week in a busy app", async () => {
     sessions: Array.from({ length: 30 }, (_, i) => ({ session: `34db4c${i + 10}`, ...use(...many) })),
   };
   const dir = folder();
-  await new PerformanceRecord(dir).add(lineOf(busy, Array(50).fill(moment(400)), "0.1.0 abc1234"));
+  await new PerformanceRecord(dir).add(
+    lineOf(busy, Array(50).fill(moment(400)), { build: "0.1.0 abc1234", inFront: true }),
+  );
   const [file = ""] = readdirSync(dir);
   // A day has 2880 readings.
   expect(statSync(join(dir, file)).size * 2880).toBeLessThan(15_000_000);
@@ -89,6 +92,7 @@ it("has main's standing still in the record, with what it did", async () => {
       read: async () => reading(new Date().toISOString()),
       record,
       build: async () => "b",
+      inFront: () => false,
       recorded: () => undefined,
       failed: vi.fn(),
     },
@@ -102,8 +106,10 @@ it("has main's standing still in the record, with what it did", async () => {
   });
   await new Promise((resolve) => setTimeout(resolve, 200));
   recorder.start();
-  const moments = async () => (await record.since(60_000, Date.now())).flatMap(({ slow }) => slow.longest);
+  const lines = () => record.since(60_000, Date.now());
+  const moments = async () => (await lines()).flatMap(({ slow }) => slow.longest);
   await vi.waitFor(async () => expect(await moments()).toHaveLength(1), { timeout: 5_000 });
+  expect((await lines())[0]?.inFront).toBe(false);
   const [its] = await moments();
   expect(its).toMatchObject({ where: "main", doing: "pulls:diff" });
   expect(its?.ms).toBeGreaterThan(550);
@@ -132,6 +138,20 @@ it("takes neither a nap in the background nor the computer's sleep for a slow mo
   expect(onSlow).toHaveBeenCalledOnce();
 });
 
+it("passes a line on once it can be read", async () => {
+  const dir = folder();
+  const record = new PerformanceRecord(dir);
+  const found: Promise<number>[] = [];
+  const recorded = () => found.push(record.since(60_000, Date.now()).then((lines) => lines.length));
+  const read = async () => reading(new Date().toISOString());
+  new Recorder(
+    { read, record, build: async () => "b", inFront: () => false, recorded, failed: () => undefined },
+    1e6,
+  ).start();
+  await vi.waitFor(() => expect(found).toHaveLength(1));
+  expect(await found[0]).toBe(1);
+});
+
 it("passes a line on that it can't write, so the window doesn't show the one before as now", async () => {
   const recorded = vi.fn();
   const record = new PerformanceRecord(folder());
@@ -139,7 +159,10 @@ it("passes a line on that it can't write, so the window doesn't show the one bef
     throw new Error("disk full");
   };
   const read = async () => reading(new Date().toISOString());
-  new Recorder({ read, record, build: async () => "b", recorded, failed: () => undefined }, 20).start();
+  new Recorder(
+    { read, record, build: async () => "b", inFront: () => false, recorded, failed: () => undefined },
+    20,
+  ).start();
   await vi.waitFor(() => expect(recorded.mock.calls.length).toBeGreaterThan(1));
 });
 
@@ -149,7 +172,14 @@ it("tells why it can't record once, until that changes", async () => {
     throw new Error("no table");
   });
   new Recorder(
-    { read, record: new PerformanceRecord(folder()), build: async () => "b", recorded: () => undefined, failed },
+    {
+      read,
+      record: new PerformanceRecord(folder()),
+      build: async () => "b",
+      inFront: () => false,
+      recorded: () => undefined,
+      failed,
+    },
     20,
   ).start();
   await vi.waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(3));
@@ -176,4 +206,22 @@ it("sums a day up for a public report without a name in it", () => {
   expect(text).toContain("stood still 2 times: main 900 ms at most");
   expect(text).not.toMatch(/secret|34db4cb9|pulls:diff/);
   expect(summary([])).toEqual(["  no readings yet"]);
+});
+
+it("takes the readings of a time out to a file of their own, and keeps the last three such", async () => {
+  const dir = folder();
+  const record = new PerformanceRecord(dir);
+  for (const minute of ["01", "02", "03", "04"]) await record.add(line(`2026-12-29T10:${minute}:00Z`));
+  const [from, to] = [at("2026-12-29T10:02:00Z"), at("2026-12-29T10:03:00Z")];
+  const files: string[] = [];
+  for (let second = 0; second < 4; second++)
+    files.push(await record.takeOut(from, to, at("2026-12-29T10:05:00Z") + second * 1000));
+  const lines = readFileSync(files[3] ?? "", "utf8")
+    .trim()
+    .split("\n");
+  expect(lines.map((one) => JSON.parse(one).at)).toEqual(["2026-12-29T10:02:00.000Z", "2026-12-29T10:03:00.000Z"]);
+  expect(readdirSync(dir).filter((file) => file.startsWith("readings-"))).toHaveLength(3);
+  // They are no days of the record.
+  expect(await record.since(3_600_000, at("2026-12-29T10:05:00Z"))).toHaveLength(4);
+  await expect(record.takeOut(from - 3_600_000, from - 1_800_000, to)).rejects.toThrow("no readings of that time");
 });

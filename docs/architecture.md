@@ -245,7 +245,9 @@ phone is told of the proposal, never of its pictures.
 
 **A coordinator's sessions.** `Coordinators.startProposal` starts sessions for a coordinator, each in a new worktree of
 the folder its proposal names ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)). `Worktrees.make` (`src/main/coordinator/worktrees.ts`) checks every session's folder and branch first, then
-makes the branches and worktrees in the profile's `worktrees` folder, one git command at a time. When one fails,
+makes the branches and worktrees in the profile's `worktrees` folder, one git command at a time. `Worktrees.check` does
+the same checks when the coordinator proposes, before there is a card, so it hears that a branch is taken and picks
+another name. A branch that is made while the card waits is still found on Start, and the card says so. When one fails,
 the coordinator is archived or MoonVane quits meanwhile, it takes back those it made, and no session starts.
 While it makes one, a `.<branch>.starting.json` beside it says so. After a crash the next launch finds that and takes
 back the branch and worktree before any session starts (`clearUnfinished`). A branch that moved since stays. `Sessions.startFor` then starts each in the mode and on the model kept with the
@@ -790,6 +792,15 @@ window is in front. It never fetches: a commit counts as pushed when a remote-tr
 clones, a pull request's branch or target as it was fetched. A folder with no remote has no commits to push. Read-only sessions are left out,
 and a folder git can't read is logged once and shown as `?`.
 
+What depends on the branches (the branch, whether it is pushed, the commits left) is asked of git again only once a
+branch, `HEAD` or the repository's settings changed since the last read (`folderReads`). So a folder where nothing moved
+costs three git starts, four with files not committed, and not a dozen or more.
+
+**Which git.** Core's `git` (`packages/core/src/review/diff.ts`) starts the `git` first on the `PATH`. On a Mac where
+that is Apple's `/usr/bin/git`, a launcher that looks up the real one at every start, `gitProgram`
+(`packages/core/src/review/git-program.ts`) asks `xcrun --find git` once and starts that one: it takes a third of the
+CPU. It asks again when that git is gone, as after an update of Xcode, and starts `git` when xcrun finds none.
+
 The same poll reads the folder's branch, and `Sessions.noteBranch` keeps it as `workBranch`, unless it is the
 repository's default one. Where only read-only sessions and coordinators are, it reads nothing but the branch, and
 `Sessions.noteWorkBranch` keeps it for the grouped list alone.
@@ -1136,15 +1147,18 @@ loads with the first App tab, not with the window.
 
 **Other apps on the computer.** What guards you while Claude uses one is in `src/main/other-apps/`
 ([decision 2405](decisions/2405-you-allow-each-app-claude-uses.md)). `AppGuard` knows which apps each session may use and which
-none may. It holds the stop key through Electron's `globalShortcut`, from a turn's first use of an app until the session's
-host says `idle`; between turns no app can be used. The key, and Stop beside the app (`other-app:stop`), ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
+none may. It holds the stop key (`stop-key.ts`), from a turn's first use of an app until the session's
+host says `idle`; between turns no app can be used. Electron's `globalShortcut` holds the key on a Mac and on X11; on Wayland `portalKey` asks the desktop's portal for it over D-Bus, and Claude waits for the answer ([decision 2559](decisions/2559-linux-stop-key-through-the-portal.md)). The key, and Stop beside the app (`other-app:stop`), ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
 passes each call through the guard and keeps what shows of it: the app, its window as a picture, what Claude does and where.
 The window hears of that on `other-app:changed`; `OtherAppPane` draws it, and `useOtherAppTab`
 (`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. On the Mac, MoonVane
 App Control (`native/app-control`, in Swift) sees and uses the app: a small app of its own in `Contents/Helpers`, since the
 two permissions this takes should be its alone ([decision 2451](decisions/2451-a-helper-of-our-own-uses-the-mac.md)).
 `AppControl` (`app-control.ts`) copies it to the profile's `app-control`, starts it there when first asked and speaks lines of JSON with it over a socket in a private
-folder. Claude has four tools for it ([decision 2485](decisions/2485-claude-uses-an-app-you-allowed.md)), which the session
+folder. On Linux, `LinuxApps` (`linux-apps.ts`) does the same in main itself, over the desktop's accessibility service:
+`dbus.ts` is a small D-Bus client of our own, and `InstalledApps` (`linux-installed.ts`) says which apps there are and which
+running program is which ([decision 2539](decisions/2539-linux-apps-through-the-accessibility-service.md)). Claude isn't offered it yet: the window has nothing to show in place of a picture.
+Claude has four tools for it ([decision 2485](decisions/2485-claude-uses-an-app-you-allowed.md)), which the session
 host offers when main starts it with `--other-apps`, so only where App Control is. They ask main with the same `app`
 message as the running app's, and `ClaudesOtherApps` answers: it checks that an app is what its card said, lets the guard
 allow it, and does each step through `OtherApps`. A hook of the session host's asks before an app is opened
@@ -1564,7 +1578,8 @@ A session keeps its own yes too ([decision 2420](decisions/2420-a-session-keeps-
 the next worktree you remember takes that one's place. The host's `trust` message has the fingerprint (`own` with *Remember*), and `Sessions` saves it with the session in
 `open-sessions.json`. The next start of that session passes it as `--trusted-before`, and the host skips the card while
 the folder's fingerprint is that one. A card that opens in the session ends it, whatever you answer, and so does Forget
-for its folder or for the repository of its worktree (`Sessions.forgetTrust`).
+for its folder or for the repository of its worktree (`Sessions.forgetTrust`). A yes in a phase of a plan also holds for
+the plan's other phases while the plan runs (`Plans.trustFolder`), and the same Forget ends that (`Plans.forgetTrust`).
 
 The card and the fingerprint cover what Claude Code loads from other folders too (`folderSettings`): instructions,
 rules and `.mcp.json` from every folder above, skills, agents and commands up to the repository's folder, and
@@ -2021,7 +2036,8 @@ first reads when they change. An answer about a worktree that moved to another c
   sentences about at most 20 lines of a changed file, with notes on lines and a likely bug or a question. Claude names
   the lines and never quotes them, so the window can show the real code. The prompt holds the changed lines (`changes.ts`),
   since Claude's tools can't show what was removed: up to 60,000 characters, the smallest files first, without
-  generated files. When the diff is of a newer push than the worktree is at, the read waits for the next sync. The read also keeps what Claude saw of each file, from its Read calls and not from what it says, and how many of its changed lines the prompt left out. A
+  generated files. It also holds the repository's own rules for those files (`.claude/rules`), as the target branch has
+  them (`rules.ts` in core and in `reads/`, [decision 2561](decisions/2561-the-first-read-goes-by-the-target-branchs-rules.md)). When the diff is of a newer push than the worktree is at, the read waits for the next sync. The read also keeps what Claude saw of each file, from its Read calls and not from what it says, and how many of its changed lines the prompt left out. A
   big pull request, with more than 20 files to read or too many changes for one prompt, is read in parts (`big-read.ts`,
   [decision 2284](decisions/2284-big-pull-requests-are-read-in-chapters.md)): one ask splits it into chapters, each
   chapter gets an ask of its own, three at a time, and a last one looks across them. A chapter that fails
@@ -2218,8 +2234,9 @@ when it is new, and only the program's name or script is kept.
 **What a session started.** The Agent SDK starts Claude Code and doesn't say so. Core listens to Node's `child_process`
 channel in the session host, and the session that is running at that moment tells main the pid (`started`). So does a
 command you run with `!`. What main itself starts, such as git, is `other`. The system adds what a process used to who
-started it once it ends, so "Ended commands" is a row of its own: main's under `other`, and the session host's under the
-session whose command ended (sessions that each had one share it alike).
+started it once it ends, so "Ended commands" is a row of its own in each part and session, and Claude Code isn't charged
+for the tests it ran. Main's is under `other`, and the session host's under the session whose command ended (sessions
+that each had one share it alike).
 
 **The record.** `Recorder` writes a line every 30 seconds to the profile's `performance` folder, with the slow moments
 since the last one. [Its fields](reference/profile.md#performance) are documented so that a session can read it. A
@@ -2235,6 +2252,10 @@ the most of it, so a short burst shows in a week too. The Performance view asks 
 and every two seconds for what is used now, with a reader of its own, so it takes nothing from the record. The line at
 the sidebar's foot gets the last hour with each reading. Main keeps that hour in memory; the rest is read from the files
 when it is asked for, 500 lines at a time, so that nothing else has to wait.
+
+**A session that improves MoonVane** starts on a press alone. Main finds the checkout among the folders you worked in, by
+its remote on GitHub, and writes the readings of that time beside the record (`performance:improve`). The window then
+starts a session there that may read the record's folder too, and sends it the task of `src/renderer/performance/task.ts`.
 
 ## Core and features
 
