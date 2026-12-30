@@ -171,7 +171,8 @@ export class AppControl {
   }
 
   /** Presses a key in the app, such as `Enter` or `Shift+Tab`. */
-  async press(path: string, key: string): Promise<void> {
+  async press(path: string, key: string, signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted();
     await this.ask({ do: "press", path, key });
   }
 

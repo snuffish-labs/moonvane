@@ -4,7 +4,7 @@
 import type { AppLook, AppPart, FoundApp, PartRef } from "./app-control.js";
 import type { Hands } from "./claudes-other-apps.js";
 import { Bus, DBusError, type Variant } from "./dbus.js";
-import { type Installed, type InstalledApps, runs } from "./linux-installed.js";
+import type { Installed, InstalledApps } from "./linux-installed.js";
 
 /** An object in an app: the app's name on the bus, and the object's path. */
 type Ref = [string, string];
@@ -117,12 +117,13 @@ function insideOf({ role }: Node, above: Above, menus: boolean): Pick<Above, "al
 
 export class LinuxApps implements Hands {
   private buses: Promise<{ session: Bus; apps: Bus }> | null = null;
-  /** What MoonVane started, by the app's path. */
-  private readonly started = new Map<string, Set<number>>();
   private readonly told = new Map<number, { path: string; parts: Node[] }>();
   private looks = 0;
-  /** The field that was clicked last in each app, by its path: typing goes there. */
-  private readonly clicked = new Map<string, Ref>();
+  /**
+   * The field that was clicked or typed in last in each app, by its path: typing goes there. GTK 4 lets no other program
+   * move its cursor, and leaves it before what was typed, so `at` says where the text goes on then.
+   */
+  private readonly typing = new Map<string, { ref: Ref; at: number | null }>();
 
   constructor(
     private readonly installed: InstalledApps,
@@ -151,9 +152,7 @@ export class LinuxApps implements Hands {
   }
 
   async start(path: string): Promise<void> {
-    const app = await this.at(path);
-    const its = this.started.get(path) ?? new Set();
-    this.started.set(path, its.add(await this.installed.start(app)));
+    await this.installed.start(await this.at(path));
   }
 
   async look(path: string, menus = false): Promise<AppLook> {
@@ -179,10 +178,11 @@ export class LinuxApps implements Hands {
 
   async click(path: string, part: PartRef): Promise<void> {
     const node = await this.part(path, part);
-    this.clicked.delete(path);
+    this.typing.delete(path);
     if (isField(node)) {
-      this.clicked.set(path, node.ref);
-      return this.focus(node);
+      const at = (await this.focus(node)) ? null : await this.lengthOf(node.ref);
+      this.typing.set(path, { ref: node.ref, at });
+      return;
     }
     const action = await this.actionOf(node, CLICKS);
     if (action !== null) return this.act(node, action, "click");
@@ -205,7 +205,7 @@ export class LinuxApps implements Hands {
       return;
     }
     checkWritable(node);
-    if (((await this.property(node.ref, TEXT, "CharacterCount", "i")) as number) > MOST_LETTERS)
+    if ((await this.lengthOf(node.ref)) > MOST_LETTERS)
       throw new Error("It holds more than you were told, and all of it would be replaced. Type in it instead.");
     await this.did(this.ask(node.ref, `${EDITABLE}.SetTextContents`, { types: "s", args: [text], gives: "b" }), "text");
   }
@@ -217,9 +217,11 @@ export class LinuxApps implements Hands {
   }
 
   /** Only what the focused part does at Enter: Linux lets no program press keys in another. */
-  async press(path: string, key: string): Promise<void> {
+  async press(path: string, key: string, signal: AbortSignal): Promise<void> {
     if (key !== "Enter") throw new Error("Only Enter can be pressed on Linux. Click the button or menu item instead.");
-    await this.enter(await this.focused(path));
+    const node = await this.focused(path);
+    signal.throwIfAborted();
+    await this.enter(node);
   }
 
   async type(path: string, text: string, signal: AbortSignal): Promise<void> {
@@ -230,11 +232,20 @@ export class LinuxApps implements Hands {
     for (const [i, piece] of pieces.entries()) {
       signal.throwIfAborted();
       if (i > 0) await this.enter(field);
-      if (piece === "") continue;
-      const at = await this.property(field.ref, TEXT, "CaretOffset", "i");
-      const insert = { types: "isi", args: [at, piece, Buffer.byteLength(piece)], gives: "b" };
-      await this.did(this.ask(field.ref, `${EDITABLE}.InsertText`, insert), "text");
+      if (piece !== "") await this.insert(path, field.ref, piece);
     }
+  }
+
+  private async insert(path: string, ref: Ref, piece: string): Promise<void> {
+    const cursor = async () => (await this.property(ref, TEXT, "CaretOffset", "i")) as number;
+    const before = await cursor();
+    const its = this.typing.get(path);
+    const kept = its?.ref[1] === ref[1] ? its.at : null;
+    const at = Math.min(kept ?? before, await this.lengthOf(ref));
+    const insert = { types: "isi", args: [at, piece, Buffer.byteLength(piece)], gives: "b" };
+    await this.did(this.ask(ref, `${EDITABLE}.InsertText`, insert), "text");
+    const moved = (await cursor()) !== before;
+    this.typing.set(path, { ref, at: moved ? null : at + [...piece].length });
   }
 
   private async enter(node: Node): Promise<void> {
@@ -246,12 +257,21 @@ export class LinuxApps implements Hands {
   // The buses ---------------------------------------------------------------------------------------------------------
 
   private async connected(): Promise<{ session: Bus; apps: Bus }> {
-    const now = await this.buses?.catch(() => null);
-    if (now && !now.session.closed && !now.apps.closed) return now;
-    now?.session.close();
-    now?.apps.close();
-    this.buses = this.connect();
-    return this.buses;
+    this.buses ??= this.connect();
+    const asked = this.buses;
+    // All who ask at once share it, and the next ask after it is gone is for a new one.
+    const lost = () => {
+      if (this.buses === asked) this.buses = null;
+    };
+    const now = await asked.catch((err: unknown) => {
+      lost();
+      throw err;
+    });
+    if (!now.session.closed && !now.apps.closed) return now;
+    lost();
+    now.session.close();
+    now.apps.close();
+    return this.connected();
   }
 
   private async connect(): Promise<{ session: Bus; apps: Bus }> {
@@ -317,11 +337,11 @@ export class LinuxApps implements Hands {
       }
     };
     // A Flatpak's process is one between it and the bus, the same for both buses.
-    const named = app.entry?.includes(".") ? await pidOf(session, app.entry) : null;
+    const named = app.byEntry && app.id.includes(".") ? await pidOf(session, app.id) : null;
     for (const root of await this.children(DESKTOP)) {
       const pid = await pidOf(apps, root[0]);
       if (pid === null) continue;
-      if (pid === named || (await runs(app, pid, this.started.get(app.path) ?? new Set()))) return root;
+      if (pid === named || (await this.installed.runs(app, pid))) return root;
     }
     return null;
   }
@@ -370,10 +390,14 @@ export class LinuxApps implements Hands {
     return has.includes(TEXT) ? await this.textOf(label) : "";
   }
 
+  private async lengthOf(ref: Ref): Promise<number> {
+    return (await this.property(ref, TEXT, "CharacterCount", "i")) as number;
+  }
+
   /** The beginning of its text. */
   private async textOf(ref: Ref): Promise<string> {
     // GTK 4 takes -1 for the end in some fields only.
-    const count = (await this.property(ref, TEXT, "CharacterCount", "i")) as number;
+    const count = await this.lengthOf(ref);
     const range = { types: "ii", args: [0, Math.min(count, MOST_LETTERS)], gives: "s" };
     const [text] = (await this.ask(ref, `${TEXT}.GetText`, range)) as [string];
     // It stands for a picture or a link, which is a part of its own.
@@ -391,10 +415,10 @@ export class LinuxApps implements Hands {
     if (state) return { value: state };
     if (node.has.has(VALUE)) return { value: String(await this.property(node.ref, VALUE, "CurrentValue", "d")) };
     if (!node.has.has(TEXT) || (node.name && !isField(node))) return {};
-    const count = (await this.property(node.ref, TEXT, "CharacterCount", "i")) as number;
+    const count = await this.lengthOf(node.ref);
     if (count === 0) return {};
     // GTK 4 gives a password as plain text, and nothing tells its field from any other of one line.
-    const oneLine = isField(node) && !node.states.has(STATE.manyLines);
+    const oneLine = (isField(node) || node.has.has(EDITABLE)) && !node.states.has(STATE.manyLines);
     if (oneLine && (await this.attributes(node.ref)).get("toolkit") === "GTK") return { untold: true };
     const value = await this.textOf(node.ref);
     return { ...(value && { value }), ...(count > MOST_LETTERS && { more: true as const }) };
@@ -419,10 +443,19 @@ export class LinuxApps implements Hands {
         nodes.push(node);
       }
       const below = part ? { depth: above.depth + 1, name: node.name, ...inside } : { ...above, ...inside };
-      for (const child of await this.children(ref)) await walk(child, deep + 1, below);
+      for (const child of await this.children(ref)) await walkIn(child, deep + 1, below);
+    };
+    const walkIn = async (ref: Ref, deep: number, above: Above): Promise<void> => {
+      try {
+        await walk(ref, deep, above);
+      } catch (err) {
+        // It has gone meanwhile, as in a list that is drawn again.
+        if (!(err instanceof DBusError)) throw err;
+        cut = true;
+      }
     };
     const top = { depth: 0, name: "", all: false, bar: false };
-    for (const child of await this.children(window.ref)) await walk(child, 0, top);
+    for (const child of await this.children(window.ref)) await walkIn(child, 0, top);
     return { parts, nodes, cut };
   }
 
@@ -455,21 +488,23 @@ export class LinuxApps implements Hands {
 
   /** Where typing goes: the field that was clicked, or what the app says has the focus. */
   private async focused(path: string): Promise<Node> {
-    const clicked = this.clicked.get(path);
-    const field = clicked && (await this.node(clicked).catch(() => null));
-    if (field) return field;
+    const typing = this.typing.get(path);
+    const field = typing && (await this.node(typing.ref).catch(() => null));
+    if (field && [STATE.showing, STATE.sensitive].every((state) => field.states.has(state))) return field;
     const { nodes } = await this.gather(await this.windowOf(path), false);
     const node = nodes.find(({ states }) => states.has(STATE.focused));
     if (!node) throw new Error("The app doesn't say where its keys go. Click a field first.");
     return node;
   }
 
-  /** GTK 4 lets no other program move its cursor. What is typed goes to the field all the same. */
-  private async focus({ ref }: Node): Promise<void> {
+  /** False when the app lets no other program do that, as GTK 4. What is typed goes to the field all the same. */
+  private async focus({ ref }: Node): Promise<boolean> {
     try {
       await this.did(this.ask(ref, `${COMPONENT}.GrabFocus`, { gives: "b" }), "click");
+      return true;
     } catch (err) {
       if (!(err instanceof DBusError && err.kind.endsWith(".NotSupported"))) throw err;
+      return false;
     }
   }
 

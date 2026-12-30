@@ -1146,7 +1146,7 @@ two permissions this takes should be its alone ([decision 2451](decisions/2451-a
 `AppControl` (`app-control.ts`) copies it to the profile's `app-control`, starts it there when first asked and speaks lines of JSON with it over a socket in a private
 folder. On Linux, `LinuxApps` (`linux-apps.ts`) does the same in main itself, over the desktop's accessibility service:
 `dbus.ts` is a small D-Bus client of our own, and `InstalledApps` (`linux-installed.ts`) says which apps there are and which
-running program is which (decision NNNN). Claude isn't offered it yet: the guard has no words, blocked apps and key for Linux.
+running program is which ([decision 2539](decisions/2539-linux-apps-through-the-accessibility-service.md)). Claude isn't offered it yet: the guard has no words, blocked apps and key for Linux.
 Claude has four tools for it ([decision 2485](decisions/2485-claude-uses-an-app-you-allowed.md)), which the session
 host offers when main starts it with `--other-apps`, so only where App Control is. They ask main with the same `app`
 message as the running app's, and `ClaudesOtherApps` answers: it checks that an app is what its card said, lets the guard

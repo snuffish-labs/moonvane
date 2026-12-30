@@ -223,3 +223,18 @@ it("tells Claude that a field holds something it isn't told", async () => {
   });
   expect(await ask(open)).toEqual({ text: expect.stringContaining('text box "Who" holds something, not told') });
 });
+
+it("says why the window can't be read when the app has no menus to read either", async () => {
+  vi.useFakeTimers();
+  try {
+    const { ask, hands } = setUp();
+    hands.look.mockImplementation(async (_path, menus) => {
+      throw new Error(menus ? "It has no menu bar." : "It tells nothing.");
+    });
+    const answer = ask(open);
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(await answer).toEqual({ error: "It tells nothing." });
+  } finally {
+    vi.useRealTimers();
+  }
+});

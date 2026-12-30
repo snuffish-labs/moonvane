@@ -151,7 +151,11 @@ export class ClaudesOtherApps {
       if (app.path.endsWith(".app") || !app.running) await this.hands.start(app.path);
       const open = `${name} is open, and the user lets you use it in this session.`;
       const shown = await this.firstWindow(its, signal);
-      if (!shown) return `${open} It shows no window.\n\n${inWords("Its menus", await this.told(its, true))}`;
+      if ("why" in shown) {
+        // The window's own reason says more than the menus'.
+        const menus = await this.told(its, true).catch(() => Promise.reject(shown.why));
+        return `${open} It shows no window.\n\n${inWords("Its menus", menus)}`;
+      }
       const unseen = await this.shows(its, see);
       return [open, inWords("Its window", shown), ...unseen].join("\n\n");
     });
@@ -184,16 +188,15 @@ export class ClaudesOtherApps {
     );
   }
 
-  /** Null when it shows none in time. */
-  private async firstWindow(its: Opened, signal: AbortSignal): Promise<AppLook | null> {
+  /** Or why it shows none in time. */
+  private async firstWindow(its: Opened, signal: AbortSignal): Promise<AppLook | { why: unknown }> {
     const until = Date.now() + WINDOW_MS;
-    while (Date.now() < until) {
+    for (;;) {
       signal.throwIfAborted();
-      const look = await this.told(its).catch(() => null);
-      if (look) return look;
+      const look = await this.told(its).catch((why: unknown) => ({ why }));
+      if (!("why" in look) || Date.now() >= until) return look;
       await wait(SETTLE_MS);
     }
-    return null;
   }
 
   private async told(its: Opened, menus = false): Promise<AppLook> {
@@ -280,7 +283,7 @@ export class ClaudesOtherApps {
       case "type":
         return this.hands.type(path, step.text, signal);
       case "press":
-        return this.hands.press(path, step.key);
+        return this.hands.press(path, step.key, signal);
       case "scroll":
         return this.hands.scroll(path, { ...step, look }, step.pages);
     }

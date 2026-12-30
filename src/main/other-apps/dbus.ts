@@ -314,12 +314,13 @@ export class Bus {
     }
     const bus = new Bus(socket, patience);
     bus.listen();
-    await bus.call({
-      to: "org.freedesktop.DBus",
-      path: "/org/freedesktop/DBus",
-      method: "org.freedesktop.DBus.Hello",
-      gives: "s",
-    });
+    const names = { to: "org.freedesktop.DBus", path: "/org/freedesktop/DBus" };
+    try {
+      await bus.call({ ...names, method: "org.freedesktop.DBus.Hello", gives: "s" });
+    } catch (err) {
+      bus.close();
+      throw err;
+    }
     return bus;
   }
 

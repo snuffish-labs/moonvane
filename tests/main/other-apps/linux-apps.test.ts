@@ -38,15 +38,18 @@ const words = (states: number[]) => {
 
 const calculator: Installed = {
   ...{ id: "org.test.Calculator", name: "Calculator", path: "/share/org.test.Calculator.desktop" },
-  ...{ program: "/bin/none", entry: "org.test.Calculator", command: ["none"] },
+  ...{ program: "/bin/none", byEntry: true, start: null },
 };
 
 /** The apps on the disk are given; the rest is asked of a real bus, where `app` answers as an app does. */
 class Given extends InstalledApps {
-  override find = async (what: string) => ([calculator.path, calculator.id].includes(what) ? [calculator] : []);
+  constructor(private readonly app: Installed) {
+    super({});
+  }
+  override find = async (what: string) => ([this.app.path, calculator.id].includes(what) ? [this.app] : []);
 }
 
-async function setUp(app: App) {
+async function setUp(app: App, installed = calculator) {
   const done: string[] = [];
   const ref = (name: string) => [":1.5", `/its/${name}`];
   const interfacesOf = ({ text, value, can, has = [] }: Its) => [
@@ -56,7 +59,8 @@ async function setUp(app: App) {
   const propertyOf = (its: Its, name: string): [string, unknown] => {
     if (name === "Name") return ["s", its.name ?? ""];
     if (name === "CharacterCount") return ["i", [...(its.text ?? "")].length];
-    if (name === "CaretOffset") return ["i", 1];
+    // As GTK 4, whose cursor stays before what another program types.
+    if (name === "CaretOffset") return ["i", 0];
     if (name === "CurrentValue") return ["d", its.value];
     if (name === "NActions") return ["i", its.can?.length];
     return ["(so)", ref(Object.keys(app).find((one) => app[one]?.holds?.includes(name)) ?? "root")];
@@ -87,6 +91,11 @@ async function setUp(app: App) {
     GrabFocus: () => {
       throw Object.assign(new Error("No."), { name: "org.freedesktop.DBus.Error.NotSupported" });
     },
+    InsertText: (its, name, [at, text]) => {
+      const now = [...(its.text ?? "")];
+      its.text = [...now.slice(0, Number(at)), text, ...now.slice(Number(at))].join("");
+      return does(`typed in ${name}`);
+    },
     DoAction: (its, name, [at]) => does(`${its.can?.[Number(at)]} ${name}`),
   };
   const says = ({ to, path, method, args }: Asked): [string, ...unknown[]] => {
@@ -100,7 +109,7 @@ async function setUp(app: App) {
     return answers[what]?.(its, name, args) ?? does(`${what} ${name} ${args.join(" ")}`);
   };
   const bus = await fakeBus(says);
-  const apps = new LinuxApps(new Given({}), bus.address);
+  const apps = new LinuxApps(new Given(installed), bus.address);
   closing.push(bus.close);
   const at = calculator.path;
   /** The part of a name, as the look that just was tells of it. */
@@ -165,13 +174,15 @@ it("never tells what a password field holds, nor a GTK 4 field that can be one",
     inWindow({
       secret: { ...field, role: "password text", name: "Secret", text: "hunter2" },
       line: { ...field, name: "Line", text: "hunter2", attributes: gtk },
+      shown: { ...field, states: SHOWN, text: "hunter2", attributes: gtk },
       notes: { ...field, name: "Notes", text: "one\ntwo", states: [...field.states, MANY_LINES], attributes: gtk },
     }),
   );
   const { parts } = await apps.look(at);
   expect(JSON.stringify(parts)).not.toContain("hunter2");
   expect(parts[1]).toHaveProperty("untold", true);
-  expect(parts[2]).toHaveProperty("value", "one\ntwo");
+  expect(parts[2]).toHaveProperty("untold", true);
+  expect(parts[3]).toHaveProperty("value", "one\ntwo");
   await expect(apps.fill(at, await part("Secret"), "x")).rejects.toThrow("password");
   await apps.click(at, await part("Secret"));
   await expect(apps.type(at, "x", new AbortController().signal)).rejects.toThrow("password");
@@ -240,20 +251,55 @@ it("fills in fields and numbers, but no field that holds more than was told", as
   expect(done).toEqual(["SetTextContents who Åsa", "set sound 7"]);
 });
 
-it("types in the field that was clicked, and otherwise in the one with the focus", async () => {
-  const { apps, at, part, done } = await setUp(
-    inWindow({
-      who: { ...field, name: "Who", text: "Bo", can: ["Activate"] },
-      notes: { ...field, name: "Notes", text: "", states: [...field.states, MANY_LINES, FOCUSED] },
-    }),
-  );
+it("types in the field that was clicked, and otherwise in the one with the focus, and goes on after that", async () => {
+  const app = inWindow({
+    who: { ...field, name: "Who", text: "Bo", can: ["Activate"] },
+    notes: { ...field, name: "Notes", text: "", states: [...field.states, MANY_LINES, FOCUSED] },
+  });
+  const { apps, at, part, done } = await setUp(app);
   const { signal } = new AbortController();
-  await apps.type(at, "å\nb", signal);
-  await apps.click(at, await part("Who"));
   await apps.type(at, "å\n", signal);
-  await apps.press(at, "Enter");
-  await expect(apps.press(at, "Tab")).rejects.toThrow("Only Enter");
-  expect(done).toEqual(["InsertText notes 1 å\nb 4", "InsertText who 1 å 2", "Activate who", "Activate who"]);
+  await apps.type(at, "b", signal);
+  expect(app.notes?.text).toBe("å\nb");
+  await apps.click(at, await part("Who"));
+  await apps.type(at, " 😀", signal);
+  await apps.type(at, "å\n", signal);
+  expect(app.who?.text).toBe("Bo 😀å");
+  await apps.press(at, "Enter", signal);
+  await expect(apps.press(at, "Tab", signal)).rejects.toThrow("Only Enter");
+  expect(done.slice(-3)).toEqual(["typed in who", "Activate who", "Activate who"]);
+});
+
+it("knows an app from your home folder by its process alone, not by the name on the bus", async () => {
+  const { apps } = await setUp(inWindow({}), { ...calculator, id: "/home/me/notes", byEntry: false });
+  expect(await apps.find(calculator.id)).toEqual([expect.objectContaining({ running: false })]);
+});
+
+it("goes on with the rest when a part has gone meanwhile, and says there was more", async () => {
+  const app = inWindow({ gone: { role: "button", name: "Gone" }, stays: { role: "button", name: "Stays" } });
+  delete app.gone;
+  const { apps, at } = await setUp(app);
+  expect(await apps.look(at)).toMatchObject({ parts: [{ name: "Stays" }], cut: true });
+});
+
+it("types no more in a clicked field that doesn't show", async () => {
+  const app = inWindow({ who: { ...field, name: "Who", text: "" } });
+  const { apps, at, part, done } = await setUp(app);
+  await apps.click(at, await part("Who"));
+  app.who = { ...field, name: "Who", text: "", states: [SENSITIVE, EDITABLE] };
+  await expect(apps.type(at, "x", new AbortController().signal)).rejects.toThrow("Click a field first");
+  expect(done).toEqual([]);
+});
+
+it("presses nothing after you stopped it", async () => {
+  const { apps, at, done } = await setUp(
+    inWindow({ send: { role: "button", name: "Send", can: ["Click"], states: [...SHOWN, FOCUSED] } }),
+  );
+  const stop = new AbortController();
+  const pressed = apps.press(at, "Enter", stop.signal);
+  stop.abort(new Error("Stopped."));
+  await expect(pressed).rejects.toThrow("Stopped.");
+  expect(done).toEqual([]);
 });
 
 it("says so when the app tells nothing, isn't open, or the service is gone", async () => {
