@@ -2640,7 +2640,7 @@ step's issue has its number before, its target and the command that checks it. T
 
 - **FM6.** Write while Claude Code starts ([#2582](https://github.com/snuffish-labs/moonvane/issues/2582)).
 
-- **FM7.** The same work takes no more turns through MoonVane ([#2583](https://github.com/snuffish-labs/moonvane/issues/2583)).
+- ✓ **FM7.** The same work takes no more turns through MoonVane ([#2583](https://github.com/snuffish-labs/moonvane/issues/2583)).
 
 - ✓ **FM8.** A run with the real Claude Code that can be repeated ([#2584](https://github.com/snuffish-labs/moonvane/issues/2584)).
 
