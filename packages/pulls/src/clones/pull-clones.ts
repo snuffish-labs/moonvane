@@ -377,6 +377,28 @@ async function fetchRef(root: string, p: Named, from: string, ref: string, auth:
   return repo;
 }
 
+/**
+ * The tip of the branch a pull request goes into, fetched into the clone; null when the host has no such branch, as when
+ * the pull request it was stacked on was merged and its branch deleted.
+ */
+export function fetchTarget(
+  root: string,
+  p: Named & Pick<Pull, "target">,
+  auth: string,
+  remote: string,
+): Promise<string | null> {
+  return inRepo(repoDir(root, p), async () => {
+    const ref = targetRef(p);
+    try {
+      const repo = await fetchRef(root, p, `refs/heads/${p.target}`, ref, auth, remote);
+      return (await git(repo, ["rev-parse", ref])).trim();
+    } catch (err) {
+      if (err instanceof Error && NOT_THERE.test(err.message)) return null;
+      throw err;
+    }
+  });
+}
+
 /** The pull request's source branch fetched into the clone: the clone, and the commit to use. */
 async function fetchPull(root: string, p: PullCheckout, auth: string, remote: string) {
   const ref = pullRef(p);
@@ -420,6 +442,9 @@ export function keepHeads(
   });
 }
 
+/** Git's words for what the host doesn't have; anything else, such as no network, is a failure to tell. */
+const NOT_THERE = /not our ref|no such remote ref|couldn't find remote ref/i;
+
 /** Whether the clone has a commit, fetched when it doesn't; false when the host has it no longer. */
 async function hasCommit(repo: string, commit: string, auth: string, remote: string): Promise<boolean> {
   const here = await git(repo, ["cat-file", "-e", `${commit}^{commit}`]).then(
@@ -435,9 +460,7 @@ async function fetchCommit(repo: string, commit: string, auth: string, remote: s
     await apart(repo, auth, remote, (signed) => signed(["fetch", ...QUIETLY, remote, commit]));
     return true;
   } catch (err) {
-    // Git's words for a commit the host doesn't have; anything else, such as no network, is a failure to tell.
-    if (err instanceof Error && /not our ref|no such remote ref|couldn't find remote ref/i.test(err.message))
-      return false;
+    if (err instanceof Error && NOT_THERE.test(err.message)) return false;
     throw err;
   }
 }

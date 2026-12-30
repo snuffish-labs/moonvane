@@ -7,6 +7,7 @@ export {
   bringInFix,
   checkoutFix,
   checkoutPull,
+  fetchTarget,
   fixDir,
   fixState,
   headOf,

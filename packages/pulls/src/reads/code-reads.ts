@@ -6,6 +6,7 @@ import { relative } from "node:path";
 import { type FileDiff, git, withGenerated } from "@moonvane/core/diff";
 import { askHost, type HostProcess } from "@moonvane/core/host-ask";
 import { type OpenedFile, type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only";
+import { rulesFor } from "@moonvane/core/rules";
 import { headOf } from "../clones/pull-clones.js";
 import type { PullKey } from "../inbox/inbox.js";
 import { type Numbered, numberOf } from "../number.js";
@@ -13,6 +14,7 @@ import type { InboxPull, Pull } from "../protocol.js";
 import type { PushRange } from "../review/pushes.js";
 import type { PullThread } from "../review/threads.js";
 import { type ChapterAt, isBig, type Parts, readBig } from "./big-read.js";
+import { toRead } from "./changes.js";
 import { type FirstRead, type FirstReadAsk, firstReadOf, firstReadRequest } from "./first-read.js";
 import {
   type AskThread,
@@ -26,12 +28,16 @@ import {
   threadsReadRequest,
   unreadPushContext,
 } from "./pull-ask.js";
+import { rulesIn } from "./rules.js";
 
 /** What this needs of main's log. `error` logs and returns the message as the user sees it, with its error id. */
 type ReadsLog = { info(text: string): void; warn(text: string): void; error(context: string, err: unknown): string };
 
 /** How a source gives a pull request's code: its branch put in its worktree, and the files a read is about. */
 export type PullCode = { checkout: () => Promise<string>; files: () => Promise<FileDiff[]> };
+
+/** The same for a first read, with the commit its target branch is at in that clone; null when that branch is gone. */
+type FirstReadCode = PullCode & { target: () => Promise<string | null> };
 
 /** A pull request to open in a session: the folder its worktree has, and what puts its branch there. */
 export type PullSession = { pull: InboxPull; cwd: string; checkout: () => Promise<string> };
@@ -136,7 +142,7 @@ export class CodeReads {
   }
 
   /** Claude's first read, of a big pull request in parts. */
-  firstRead(pull: Pull, code: PullCode, progress: Progress): Promise<FirstRead> {
+  firstRead(pull: Pull, code: FirstReadCode, progress: Progress): Promise<FirstRead> {
     const { title, author, source, target } = pull;
     return this.read(pull, code, async ({ cwd, files, diffs: changed, still }) => {
       if (!(await ofThisCode(cwd, changed)))
@@ -144,7 +150,15 @@ export class CodeReads {
           `${numberOf(pull)} got new commits since the last sync. Claude reads them after the next.`,
         );
       const diffs = await withGenerated(cwd, changed);
-      const ask: FirstReadAsk = { title, author: author.name, source, target, files, diffs };
+      const at = await code.target();
+      const paths = toRead(diffs).map((d) => d.path);
+      const rules = at ? await rulesFor(cwd, at, paths) : [];
+      const { left } = rulesIn(rules);
+      if (left.length > 0)
+        this.deps.log.warn(`Claude's first read of ${numberOf(pull)} didn't get all of the rules: ${left.join(", ")}`);
+      // The target may have taken minutes too.
+      await still();
+      const ask: FirstReadAsk = { title, author: author.name, source, target, files, diffs, rules };
       const roots = [...new Set([cwd, await realpath(cwd)])];
       // Claude names files by their whole path, which can be that of the folder a link leads to.
       const inChange = (opened: OpenedFile[]) =>
