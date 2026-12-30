@@ -18,9 +18,11 @@ import {
   CHOICE_TOOL,
   type ChatQuestion,
   type Doing,
+  FIND_OTHER_APP_TOOL,
   type HostMsg,
   type ImageInput,
   LOOK_AT_APP_TOOL,
+  LOOK_AT_OTHER_APP_TOOL,
   type McpServerInfo,
   type Noted,
   PERMISSION_MODES,
@@ -160,6 +162,9 @@ export const MOONVANE_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   CHOICE_TOOL,
   LOOK_AT_APP_TOOL,
   STOP_APP_TOOL,
+  FIND_OTHER_APP_TOOL,
+  // Main shows only an app whose card you allowed.
+  LOOK_AT_OTHER_APP_TOOL,
 ]);
 
 const RUN_ID = /^[A-Za-z0-9_.:-]{1,100}$/;

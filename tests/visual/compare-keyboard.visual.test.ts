@@ -4,7 +4,6 @@ import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { TABS } from "../../src/shared/shortcut-list.js";
 import { brokenLabels } from "./labels.js";
 import { settingsStubFor, showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
@@ -34,17 +33,17 @@ afterAll(async () => {
   await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
 });
 
-const tab = (page: Page, name: string) => page.locator(".kd-key-bar .kd-segment", { hasText: name }).click();
+const group = (page: Page, name: string) =>
+  page.getByRole("group", { name: "Keyboard" }).getByRole("button", { name, exact: true }).click();
 const box = (page: Page, name: string) => page.locator(".kd-key-row", { hasText: name }).locator(".kd-key");
 
 const BOARDS = [
-  { board: "KB-everywhere", section: "Keyboard", open: async () => {} },
-  { board: "KB-keys", section: "Keyboard", open: (p: Page) => tab(p, "Session") },
+  { board: "KB-keys", section: "Keyboard", open: (p: Page) => group(p, "Session") },
   {
     board: "KB-listening",
     section: "Keyboard",
     open: async (p: Page) => {
-      await tab(p, "Session");
+      await group(p, "Session");
       await box(p, "Mark the session done").click();
     },
   },
@@ -52,15 +51,10 @@ const BOARDS = [
     board: "KB-taken",
     section: "Keyboard",
     open: async (p: Page) => {
-      await tab(p, "Session");
+      await group(p, "Session");
       await box(p, "Show the subagents").click();
       await p.keyboard.press("Meta+j");
     },
-  },
-  {
-    board: "KB-find",
-    section: "Keyboard",
-    open: (p: Page) => p.getByRole("searchbox", { name: "Find a shortcut" }).fill("review"),
   },
   {
     board: "KB-vim",
@@ -98,14 +92,21 @@ describe.each([
     await page.close();
   });
 
-  it("keeps every tab, name and key inside the narrowest window", async () => {
+  it("reads as well on a row under the pointer", async () => {
+    const page = await settings("Keyboard");
+    await group(page, "Session");
+    await page.locator(".kd-key-row", { hasText: "Rename the session" }).hover();
+    await page.addScriptTag({ content: axe.source });
+    const { violations } = (await page.evaluate("axe.run('.kd-key-row:hover')")) as axe.AxeResults;
+    expect(violations.map((v) => v.id)).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps every name and key inside the narrowest window", async () => {
     const page = await settings("Keyboard", 720);
-    for (const { title } of TABS) {
-      await tab(page, title);
-      expect(await brokenLabels(page), title).toEqual([]);
-      const wide = await page.locator(".kd-settings-main").evaluate((el) => el.scrollWidth - el.clientWidth);
-      expect(wide, `${title} scrolls sideways`).toBe(0);
-    }
+    expect(await brokenLabels(page)).toEqual([]);
+    const wide = await page.locator(".kd-settings-main").evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(wide, "scrolls sideways").toBe(0);
     await page.screenshot({ path: resolve(out, "build", `KB-narrow-${mode}.png`) });
     await page.close();
   });

@@ -95,6 +95,7 @@ claims.
 | The queue | Every question, approval and screen from every session waits in one list, least sure first. | Needs you in the sidebar. | ⌘0 · Space N | |
 | Filter what waits | Show only questions, approvals, surfaces, plans, or what comes from Work or the cloud. | The chips over the list. | / | |
 | Answer a card with keys | Go through the cards, pick an answer and send it without the mouse. | The keys stand under the list. | J K · 1–9 · ⇧R · ⌘↵ · S skips | |
+| What an entry is about | What led a session to its question, the item a mention is on, or the lines a comment is on, beside the open entry. | At the right of the open entry in Needs you, in a window at least 2400 px wide. | | |
 | Undo an answer | An answer from Needs you waits 8 seconds before it is sent. U takes it back. | Undo on the answered card, there and in its session's chat. Settings › Needs you & alerts sets how long it waits. | U | |
 | Go to the next card that waits | Takes you from any view to what waits, one card after the other. | “next” in ⌘K, or the key from any view. | ⌘J · Space J | |
 | Asked in the chat | Questions Claude wrote as plain text stand as quiet rows. They aren't counted and never alert you. | After the cards in Needs you. | ↵ answers | |
@@ -144,7 +145,8 @@ claims.
 | Maximize a pane | One pane fills the workspace until you restore it. The others go on meanwhile. | Maximize in the pane's tab strip. | Space W Z | A workspace with several panes. |
 | Fold the sidebar | The sidebar becomes a rail of icons with a word for each session, and the view gets the room. | Fold sidebar in More, the menu at its foot, or drag its edge all the way in. | ⇧⌘B · Space B | |
 | Resize the sidebar and panels | Give any part more room. The sizes are kept. | Drag an edge; double-click it to put it back. | ← → on a focused edge | |
-| Sort workspaces | By where something last happened, or in your own order. | The button at the WORKSPACES heading. | | |
+| Sort workspaces | By where something last happened, or in your own order. | Sort, in the menu of the button at the WORKSPACES heading. | | |
+| Group workspaces by project | A heading for each repository, and one for a branch that several sessions share. They fold. | Group by, in the menu of the button at the WORKSPACES heading. | ← → on a heading | |
 | Order workspaces by hand | Put the rows in the order you like, by dragging or with keys. The order is kept. | Drag a row up or down the list, or Move up and Move down in its right-click menu. | ⌥↑ · ⌥↓ on a row | |
 | Pin a workspace | A pinned row stays on top, so its number stays the same. | Pin workspace, in its row's right-click menu. | | |
 | Step into a workspace | Its sessions slide out beside the row, so you can open the one you want. | Point at a row that has several sessions. | L in · H out | A workspace with several sessions. |

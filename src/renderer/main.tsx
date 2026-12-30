@@ -204,6 +204,7 @@ import {
 import type { RowActions } from "./window/row-menu.js";
 import { useRowOrder } from "./window/row-order.js";
 import {
+  atOf,
   branchLines,
   cloudRows,
   commentsOn,
@@ -229,6 +230,7 @@ import {
 import { type SessionEntry, Window, type WorkspaceEntry } from "./window/Window.js";
 
 // Views and sheets the window doesn't show at first paint load on first use, so its main chunk stays small (PB5).
+const AboutEntry = lazyView(async () => (await import("./needs-you/About.js")).About);
 const OpenCloud = lazyView(async () => (await import("./cloud/OpenCloud.js")).OpenCloud);
 const ErrorBanner = lazyView(async () => (await import("./window/ErrorBanner.js")).ErrorBanner);
 const FeedbackView = lazyView(async () => (await import("./feedback/FeedbackView.js")).FeedbackView);
@@ -1136,6 +1138,7 @@ function useRows(
   reviews: ReadonlyMap<string, Reviewing>,
   comments: readonly NewComment[],
   limits: Limits | null,
+  inbox: Inbox,
 ): SessionEntry[] {
   const found = new Map(sessions.flatMap((s) => (s.info.wouldConflict ? [[s.info.id, s.info.wouldConflict]] : [])));
   const rows = planRows(
@@ -1148,6 +1151,7 @@ function useRows(
         age: ageOf(Math.max(0, now - s.since)),
         steps: s.steps,
         path: placeOf(s.info),
+        at: atOf(s.info, inbox),
         ...((s.info.worktreeOf ?? s.info.branch) !== undefined && { folder: shortPath(s.info.cwd) }),
         branch: branchLines(s.info, now),
         activeAt: s.info.activeAt ?? 0,
@@ -2446,7 +2450,10 @@ function App({ views }: { views: SessionViews }) {
   const [reviews, onReviewing] = useReviews();
   const comments = useNewComments(setNotice);
   const plans = usePlans(sessions.map((s) => s.info.id));
-  const entries = useRows(sessions, plans, now, reviews, comments, views.limits);
+  const { inbox: azure, syncNow: syncPulls } = useInbox(setNotice);
+  const gitHub = useGitHub();
+  const inbox = useUnseen(useMemo(() => bothInboxes(azure, gitHub), [azure, gitHub]));
+  const entries = useRows(sessions, plans, now, reviews, comments, views.limits, inbox);
   const local = useWorkspaceRows(entries, setNotice);
   const { resizeTo } = local;
   const { cloud, remove: removeCloud } = useCloudSessions(setNotice);
@@ -2480,9 +2487,6 @@ function App({ views }: { views: SessionViews }) {
     async (past: string) => goToSession(await bridge().history.reopen(past)),
     [goToSession],
   );
-  const { inbox: azure, syncNow: syncPulls } = useInbox(setNotice);
-  const gitHub = useGitHub();
-  const inbox = useUnseen(useMemo(() => bothInboxes(azure, gitHub), [azure, gitHub]));
   const organizations = useOrganizations(azure, setNotice);
   const azureWork = useWork(setNotice);
   const work = useMemo(() => bothWork(azureWork, gitHub), [azureWork, gitHub]);
@@ -2567,6 +2571,10 @@ function App({ views }: { views: SessionViews }) {
   const needsSessionName = (id: string) => {
     const p = plans.get(id);
     return p ? (p.title ?? p.file) : sessionName(id);
+  };
+  const withClient = (id: string) => {
+    const info = sessions.find((s) => s.info.id === id)?.info;
+    return info && views.has(id) ? { info, client: views.client(id) } : null;
   };
   const outbox = useOutbox(
     {
@@ -3297,6 +3305,16 @@ function App({ views }: { views: SessionViews }) {
                 repositoryOf={(item) => repositoryIn(item, inbox, sessions)}
                 onOpenMentioned={openMentioned}
                 picture={bridge().items.picture}
+                about={(item, back) => (
+                  <Suspense fallback={null}>
+                    <AboutEntry
+                      key={item.card.id}
+                      {...{ item, back }}
+                      sessionName={needsSessionName}
+                      from={{ session: withClient, inbox, items: bridge().items, pulls: bridge().pulls }}
+                    />
+                  </Suspense>
+                )}
                 onFix={(build, step) => startFix(build, step, null)}
                 onNotNow={(d) => setAside(d, true)}
                 onOpenComment={(c) => openPullOf(keyOf({ ...c, id: c.pull }), c.thread)}
@@ -3432,7 +3450,7 @@ function App({ views }: { views: SessionViews }) {
           mac,
           queue: cards,
           sessions: order.rows.flatMap((r) => r.sessions),
-          numbered: order.rows.map((r) => r.focus.id),
+          numbered: order.listed.map((r) => r.focus.id),
           visited,
           session,
           reviewable: !bare,

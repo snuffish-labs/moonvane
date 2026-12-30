@@ -6,11 +6,9 @@ type Place = { section: string; down: number };
 
 const sectionsIn = (page: HTMLElement) => [...page.querySelectorAll<HTMLElement>("[data-section]:not([hidden])")];
 
-/** How far a section's top is under where it stands when you go to it. */
-function under(page: HTMLElement, section: HTMLElement): number {
-  const inset = Number.parseFloat(getComputedStyle(page).paddingTop) || 0;
-  return section.getBoundingClientRect().top - page.getBoundingClientRect().top - inset;
-}
+/** How far a section's top is under the page's, where it stands when you go to it. */
+const under = (page: HTMLElement, section: HTMLElement) =>
+  section.getBoundingClientRect().top - page.getBoundingClientRect().top;
 
 /** The last section whose top has come to the page's, with a pixel to spare for a zoom that rounds. */
 function placeIn(page: HTMLElement): Place | null {

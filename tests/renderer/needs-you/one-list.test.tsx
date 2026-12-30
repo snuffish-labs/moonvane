@@ -105,6 +105,7 @@ it("shows what waits in one order and number in Needs you, the panel, the menu b
         onOpenMentioned: nothing,
         picture: async () => "",
         repositoryOf: () => null,
+        about: () => null,
         onOpenCloud: nothing,
         onReopen: nothing,
       }}

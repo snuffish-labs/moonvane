@@ -1672,6 +1672,21 @@ apart, keep those that need you at the top and pin the ones you always want. Tra
 - ✓ **WL6.** Keys to the session above and below, through a coordinator's sessions too
   ([#2316](https://github.com/snuffish-labs/moonvane/issues/2316)).
 
+Asked for by Snuffish on 2026-12-29: more than the sort at the list's heading. Tracked in
+[#2462](https://github.com/snuffish-labs/moonvane/issues/2462), which has the picked direction's rules.
+
+- ✓ **WL7.** Group the list by repository, and by a branch that sessions share, boards `WV-list`, `WV-no-branch`, `WV-menu`
+  and `WV-rail` ([#2463](https://github.com/snuffish-labs/moonvane/issues/2463)).
+
+- **WL8.** The list follows the title bar's switch: the other repositories fold to their headings, board `WV-place`
+  ([#2464](https://github.com/snuffish-labs/moonvane/issues/2464)).
+
+- **WL9.** Show only the sessions that need you, that work or that have unsent changes, board `WV-filter`
+  ([#2465](https://github.com/snuffish-labs/moonvane/issues/2465)).
+
+- **WL10.** Fold away the sessions that have been idle for a day
+  ([#2466](https://github.com/snuffish-labs/moonvane/issues/2466)).
+
 ## AR · After the architecture review
 
 A review on 2026-12-24 of what was built since 2026-12-20 looked for what parallel lanes did twice or left half-joined.
@@ -2524,7 +2539,7 @@ guards it: you allow each app, and one key stops Claude. The tracking issue is [
 
 - ✓ **CU3.** The helper on the Mac sees and uses one app ([#2399](https://github.com/snuffish-labs/moonvane/issues/2399)).
 
-- **CU4.** Claude's tools for an app ([#2400](https://github.com/snuffish-labs/moonvane/issues/2400)).
+- ✓ **CU4.** Claude's tools for an app ([#2400](https://github.com/snuffish-labs/moonvane/issues/2400)).
 
 - **CU5.** The same on Linux ([#2401](https://github.com/snuffish-labs/moonvane/issues/2401)).
 
@@ -2561,9 +2576,9 @@ Snuffish asked for a new look on 2026-12-29. The tracking issue is
 
 - ✓ **NY2.** A bare `#123` or `!123` in what people wrote is a link ([#2439](https://github.com/snuffish-labs/moonvane/issues/2439)).
 
-- **NY3.** The new layout: a list with the open entry beside it, picked by Snuffish on 2026-12-29 ([#2440](https://github.com/snuffish-labs/moonvane/issues/2440)).
+- ✓ **NY3.** The new layout: a list with the open entry beside it, picked by Snuffish on 2026-12-29 ([#2440](https://github.com/snuffish-labs/moonvane/issues/2440)).
 
-- **NY4.** The guide and its pictures ([#2441](https://github.com/snuffish-labs/moonvane/issues/2441)).
+- ✓ **NY4.** The guide and its pictures ([#2441](https://github.com/snuffish-labs/moonvane/issues/2441)).
 
 - ✓ **NY5.** A comment only a program wrote no longer needs you, picked by Snuffish on 2026-12-29 ([#2449](https://github.com/snuffish-labs/moonvane/issues/2449)).
 
@@ -2594,7 +2609,7 @@ search that filters both. The tracking issue is [#2476](https://github.com/snuff
 
 - ✓ **SF1.** One page, loaded as you come near it ([#2472](https://github.com/snuffish-labs/moonvane/issues/2472)).
 
-- **SF2.** The list unfolds the section you are in, and the headings stay over their rows ([#2473](https://github.com/snuffish-labs/moonvane/issues/2473)).
+- ✓ **SF2.** The list unfolds the section you are in, and the headings stay over their rows ([#2473](https://github.com/snuffish-labs/moonvane/issues/2473)).
 
 - **SF3.** The search filters the page and the list in place, with counts ([#2474](https://github.com/snuffish-labs/moonvane/issues/2474)).
 

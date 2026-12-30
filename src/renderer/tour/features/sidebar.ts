@@ -239,7 +239,7 @@ export const SIDEBAR: FeatureGroup = {
       id: "sort-workspaces",
       name: "Sort workspaces",
       does: "By where something last happened, or in your own order.",
-      wayIn: "The button at the WORKSPACES heading.",
+      wayIn: "Sort, in the menu of the button at the WORKSPACES heading.",
       place: "session",
       demonstration: {
         from: "sessions at different times",
@@ -247,7 +247,7 @@ export const SIDEBAR: FeatureGroup = {
           { says: "The rows are in your own order.", does: [], shows: "Refund emails⌘1" },
           {
             says: "The button at WORKSPACES has the other order.",
-            does: [{ click: "Sort workspaces" }],
+            does: [{ click: "List view" }],
             shows: "Recent activity",
           },
           {
@@ -255,6 +255,31 @@ export const SIDEBAR: FeatureGroup = {
             does: [{ click: "Recent activity" }],
             shows: "Cart totals⌘1",
           },
+        ],
+      },
+    },
+    {
+      id: "group-workspaces",
+      name: "Group workspaces by project",
+      does: "A heading for each repository, and one for a branch that several sessions share. They fold.",
+      wayIn: "Group by, in the menu of the button at the WORKSPACES heading.",
+      keys: "← → on a heading",
+      place: "session",
+      demonstration: {
+        from: "sessions in two projects",
+        steps: [
+          { says: "Three workspaces, each with its repository.", does: [], shows: "Refund emails⌘1" },
+          {
+            says: "The button at WORKSPACES can group them.",
+            does: [{ click: "List view" }],
+            shows: "Group by",
+          },
+          {
+            says: "Each project has a heading, and two sessions on one branch stand under it.",
+            does: [{ click: "Project" }, { press: "Escape" }],
+            shows: "refund-emails",
+          },
+          { says: "A click on a heading folds it.", does: [{ click: "shop-web" }], shows: "Cart totals⌘1" },
         ],
       },
     },

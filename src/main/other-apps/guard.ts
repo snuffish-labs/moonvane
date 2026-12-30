@@ -93,6 +93,13 @@ export class AppGuard {
     return done;
   }
 
+  /** Says when the turn that runs now is stopped. A call takes it as it comes: a later turn isn't its own. */
+  turnOf(session: string): AbortSignal {
+    const turn = this.turns.get(session);
+    if (!turn) throw new Error("Other apps can be used only during a turn, while the user can stop it.");
+    return turn.stop.signal;
+  }
+
   /** The user stopped the session's turn: nothing more is done in it. */
   stop(session: string): void {
     this.turns.get(session)?.stop.abort(stopped());

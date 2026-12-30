@@ -179,6 +179,7 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "filter-what-waits": [...press("{queue.filters}", { in: NEEDS }), inside(".kd-needs-chips")],
   "answer-with-keys": [...press("J · K · 1–9 · {question.recommended} · ⌘↵ · {queue.skip}", { in: NEEDS })],
+  "what-an-entry-is-about": [inside(".kd-needs-about")],
   "undo-an-answer": [
     ...press("{queue.undo}", { in: NEEDS }),
     ...click("Undo", NEEDS),
@@ -276,7 +277,8 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Fold sidebar · Unfold sidebar", MORE),
   ],
   resize: [inside('[role="separator"]'), ...press("← · →", { at: '[role="separator"]' })],
-  "sort-workspaces": [...click("Sort workspaces")],
+  "sort-workspaces": [...click("Your order · Recent activity")],
+  "group-workspaces": [...click("Nothing · Project"), inside(".kd-headed-line")],
   "order-workspaces": [
     drop('.kd-sidebar-list:has([data-dragged="gap"])'),
     ...press("⌥↑ · ⌥↓", { at: SIDEBAR }),

@@ -19,6 +19,8 @@ export type NewComment = {
   /** The file and line, the file, or null for the whole pull request. */
   path: string | null;
   line: number | null;
+  /** The line is one that the pull request took out, so it is counted in the file as it was. */
+  removed?: true;
   /** ISO time. */
   published: string;
 };
@@ -61,6 +63,7 @@ export function newComments(
       text: c.text,
       path: t.path,
       line: t.line,
+      ...(t.removed && { removed: true as const }),
       published: c.published,
     }))
     .sort((a, b) => a.published.localeCompare(b.published));

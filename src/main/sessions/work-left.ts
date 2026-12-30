@@ -4,11 +4,11 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Unpushed } from "@moonvane/azure-devops/protocol";
-import { git, hasLanded } from "@moonvane/core/diff";
+import { git, hasLanded, landingBranch } from "@moonvane/core/diff";
 import { gitStatus } from "@moonvane/core/git-feeds";
 import { checkoutOf, onDisk } from "./repository.js";
 import { inGit } from "./session-folder.js";
-import { type Branch, hasWork, namesBranch, type SessionInfo, type Switcher } from "./sessions.js";
+import { type Branch, hasWork, type SessionInfo, type Switcher } from "./sessions.js";
 
 /** How long after one read of the folders the next one starts, while the window is in front. */
 export const WORK_LEFT_MS = 10_000;
@@ -67,7 +67,8 @@ export async function branchIn(cwd: string): Promise<Branch | null> {
   const on = name || rebased;
   if (!on) return null;
   const remote = await git(cwd, ["for-each-ref", "--count=1", `refs/remotes/*/${on}`]);
-  return { name: on, pushed: remote.trim() !== "", ...(rebased && { rebasing: true }) };
+  const main = (await landingBranch(cwd))?.branch === on;
+  return { name: on, pushed: remote.trim() !== "", ...(rebased && { rebasing: true }), ...(main && { main }) };
 }
 
 type WorkLeftOptions = {
@@ -79,8 +80,10 @@ type WorkLeftOptions = {
   /** `at` is when the read began. */
   note: (cwd: string, left: Unpushed | null, at: number) => void;
   readBranch: (cwd: string) => Promise<Branch | null>;
-  /** The sessions in `cwd` are on `branch`, which is null too where no row says it; `shared` where they work side by side. */
+  /** The sessions in `cwd` are on `branch`; `shared` where they work side by side. */
   noteBranch: (cwd: string, branch: Branch | null, shared?: { by: Switcher | null }) => void;
+  /** The same, for the sessions in a `cwd` where none has work of its own. */
+  noteWorkBranch: (cwd: string, branch: Branch | null) => void;
   /** The session that brought `cwd` to `branch` between `since` and now (ms since the epoch); null when none is known to. */
   switchedBy: (cwd: string, since: number, branch: string | null) => Promise<Switcher | null>;
   /** A folder that could be read before, or never was, can't be read now. */
@@ -112,12 +115,16 @@ export class WorkLeft {
     do {
       this.again = false;
       this.opts.before();
-      const sessions = this.opts.sessions().filter(hasWork);
+      const all = this.opts.sessions();
+      const sessions = all.filter(hasWork);
       const folders = new Set(sessions.map((s) => s.cwd));
-      const named = new Set(sessions.filter(namesBranch).map((s) => s.cwd));
       const shared = sharedIn(sessions);
       for (const cwd of this.branches.keys()) if (!shared.has(cwd)) this.branches.delete(cwd);
-      await Promise.all([...folders].map((cwd) => this.readOne(cwd, named.has(cwd), shared.has(cwd))));
+      const idle = all.filter((s) => s.state !== "queued" && s.folderGone === undefined && !folders.has(s.cwd));
+      await Promise.all([
+        ...[...folders].map((cwd) => this.readOne(cwd, shared.has(cwd))),
+        ...[...new Set(idle.map((s) => s.cwd))].map((cwd) => this.readIdle(cwd)),
+      ]);
     } while (this.again);
     this.reading = false;
     this.opts.settled();
@@ -134,19 +141,33 @@ export class WorkLeft {
     this.branches.set(cwd, { name, at });
   }
 
-  private async readOne(cwd: string, named: boolean, shared: boolean): Promise<void> {
+  private async readOne(cwd: string, shared: boolean): Promise<void> {
     // A push while git reads is later than what git finds.
     const at = Date.now();
     try {
       if (shared) await this.readShared(cwd);
-      else this.opts.noteBranch(cwd, named || rebasedIn(cwd) ? await this.opts.readBranch(cwd) : null);
+      else this.opts.noteBranch(cwd, await this.opts.readBranch(cwd));
       const left = await this.opts.read(cwd);
       this.broken.delete(cwd);
       this.opts.note(cwd, left, at);
     } catch (err) {
-      if (!this.broken.has(cwd)) this.opts.failed(cwd, err);
-      this.broken.add(cwd);
+      this.failed(cwd, err);
       this.opts.note(cwd, null, at);
     }
+  }
+
+  /** Reads only the branch, where no session has work of its own. */
+  private async readIdle(cwd: string): Promise<void> {
+    try {
+      this.opts.noteWorkBranch(cwd, await this.opts.readBranch(cwd));
+      this.broken.delete(cwd);
+    } catch (err) {
+      this.failed(cwd, err);
+    }
+  }
+
+  private failed(cwd: string, err: unknown): void {
+    if (!this.broken.has(cwd)) this.opts.failed(cwd, err);
+    this.broken.add(cwd);
   }
 }

@@ -39,6 +39,24 @@ writesBesideBoards(
         await p.getByRole("link", { name: "keepsRunCompleted" }).waitFor();
       },
     },
+    // The third part of a wide window: what the open entry is about.
+    ...(
+      [
+        ["NY-wide-question", 0, "Which formats should the search take?", "Changed so far"],
+        ["NY-wide-mention", 3, /^Retry declined card payments/, "Named here"],
+        ["NY-wide-comments", 6, "5 new comments from Jonas B. and Mira K.", "Where it stands"],
+      ] as const
+    ).map(([board, steps, heading, last]) => ({
+      board,
+      open: async (p: Page) => {
+        await p.setViewportSize({ width: 3440, height: 1360 });
+        await downTo(steps, heading)(p);
+        await p.getByRole("complementary", { name: "What it is about" }).getByText(last).waitFor();
+        if (board === "NY-wide-mention") await p.getByText("Show VAT per line on the receipt email").waitFor();
+        if (board === "NY-wide-comments")
+          await p.getByRole("figure", { name: "RefundTemplate.ts, line 106" }).waitFor();
+      },
+    })),
   ].map((board) => ({ ...board, keys: ["Meta+0"], data: needsYou })),
 );
 
@@ -76,7 +94,7 @@ it.each([
       for (const width of [800, 1440, 3440]) {
         await page.setViewportSize({ width, height: 700 });
         const held = await page.evaluate(() => {
-          const cut = [...document.querySelectorAll(".kd-needs-open, .kd-needs-list, .kd-needs-foot")];
+          const cut = [...document.querySelectorAll(".kd-needs-open, .kd-needs-list, .kd-needs-foot, .kd-needs-about")];
           return {
             sideways: cut.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.className),
             under: [...document.querySelectorAll(".kd-needs-foot .kd-button")].filter(
@@ -87,9 +105,9 @@ it.each([
         expect({ i, kind, width, ...held }).toEqual({ i, kind, width, sideways: [], under: 0 });
         await page.screenshot({ path: resolve(shots, `needs-you-${i}-${kind}-${width}-${mode}.png`) });
       }
-      await page.setViewportSize({ width: 1440, height: 700 });
       const results = (await page.evaluate("axe.run('.kd-needs')")) as axe.AxeResults;
       expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+      await page.setViewportSize({ width: 1440, height: 700 });
     }
     await page.close();
   },

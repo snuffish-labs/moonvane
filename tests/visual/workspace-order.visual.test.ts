@@ -104,7 +104,7 @@ it.each([
   const names = () => page.locator(".kd-sidebar-list .kd-session-name").allTextContents();
   await page.locator(".kd-sidebar-list").getByText("Idle · 1d").waitFor();
   expect((await names())[0]).toBe("Quieter status bar");
-  await page.getByRole("button", { name: "Sort workspaces" }).click();
+  await page.getByRole("button", { name: "List view" }).click();
   await page.getByRole("menuitemradio", { name: "Recent activity" }).waitFor();
   await page.screenshot({ path: resolve(shots, `workspace-sort-menu-${mode}.png`) });
   await page.getByRole("menuitemradio", { name: "Recent activity" }).click();
@@ -116,11 +116,12 @@ it.each([
       "Fall back to the built-in browser",
       "Quieter status bar",
     ]);
+  await page.keyboard.press("Escape");
   await page.getByRole("menu").waitFor({ state: "hidden" });
   await page.mouse.move(900, 500);
   await page.screenshot({ path: resolve(shots, `workspace-sorted-${mode}.png`) });
   await page.setViewportSize({ width: 900, height: 900 });
   // The window folds the sidebar to its rail a frame after the resize.
-  await page.getByRole("button", { name: "Sort workspaces" }).waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "List view" }).waitFor({ state: "hidden" });
   await page.close();
 });

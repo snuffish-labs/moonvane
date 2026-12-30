@@ -336,18 +336,23 @@ function panes(main: HTMLElement): HTMLElement[] {
   return [...(side ? [side] : []), ...(inner.length > 0 ? inner : [main])];
 }
 
+/** A length the browser gives in pixels; one it doesn't is none. */
+const px = (length: string) => Number.parseFloat(length) || 0;
+
 /**
  * What takes focus in a pane: its picked row or focus target, else its first control, else the pane itself. In a long
- * one (`data-long-pane`) it is the first control in sight or under it, so the pane stays where you scrolled it.
+ * one (`data-long-pane`) it is the first control under what stays at its top, so the pane stays where you scrolled it.
  */
 export function focusIn(pane: HTMLElement): void {
   const marked = [...pane.querySelectorAll<HTMLElement>("[aria-current], [data-view-focus]")].find(drawn);
-  const top = pane.hasAttribute("data-long-pane") ? pane.getBoundingClientRect().top : Number.NEGATIVE_INFINITY;
+  const top = pane.hasAttribute("data-long-pane")
+    ? pane.getBoundingClientRect().top + px(getComputedStyle(pane).scrollPaddingTop)
+    : Number.NEGATIVE_INFINITY;
   const first = [
     ...pane.querySelectorAll<HTMLElement>(
       "button:not(:disabled), a[href], textarea, [contenteditable='true'], input, iframe",
     ),
-  ].find((el) => drawn(el) && el.getBoundingClientRect().top >= top);
+  ].find((el) => drawn(el) && el.getBoundingClientRect().top - px(getComputedStyle(el).scrollMarginTop) >= top);
   const to = marked ?? first;
   if (to) to.focus();
   else pane.focus({ preventScroll: true });

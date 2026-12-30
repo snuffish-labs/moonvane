@@ -1,11 +1,16 @@
 // Asks a packaged MoonVane App Control for Calculator, in CI on a Mac (.github/workflows/package.yml): `answered` where
-// this runs as the MoonVane it is packed in, `refused` where it doesn't.
+// this runs signed as MoonVane, `refused` where it doesn't.
 
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AppControl } from "../dist/main/other-apps/app-control.js";
 
-const control = new AppControl(join(process.env.APP, "Contents", "Helpers", "MoonVane App Control.app"));
+const control = new AppControl(
+  join(process.env.APP, "Contents", "Helpers", "MoonVane App Control.app"),
+  mkdtempSync(join(tmpdir(), "app-control-")),
+);
 if (process.argv[2] === "refused") {
   await assert.rejects(control.find("Calculator"));
 } else {

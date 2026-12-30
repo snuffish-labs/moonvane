@@ -287,7 +287,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     appendFileSync("got", JSON.stringify(text) + "\\n");
     if (m.shouldQuery === false) return;
     const [, name, input] = /^(phase_done|work_done|report|read_notes) ?(.*)$/.exec(text) ?? [];
-    if (name) ask({ subtype: "mcp_message", server_name: "kladler-phase", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: JSON.parse(input || "{}") } } });
+    if (text === "find Calculator") ask({ subtype: "mcp_message", server_name: "moonvane-other-apps", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "find_other_app", arguments: { what: "Calculator" } } } });
+    else if (name) ask({ subtype: "mcp_message", server_name: "kladler-phase", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: JSON.parse(input || "{}") } } });
     else if (text.startsWith("run ")) hook("PreToolUse", { tool_name: "Bash", tool_input: { command: text.slice(4) }, tool_use_id: "t1" });
     else if (text === "compacted" || text === "compacted-manual") hook("PostCompact", { trigger: text === "compacted" ? "auto" : "manual", compact_summary: "" });
     else hook("PreCompact", { trigger: text, custom_instructions: null });
@@ -543,6 +544,21 @@ describe("Claude's report tool", () => {
     expect(JSON.stringify(await s.turn(`report ${JSON.stringify(report)}`))).toContain("report not found");
     expect(reports(s)).toEqual([]);
     await s.stop();
+  }, 20_000);
+});
+
+describe("Claude's tools for the other apps on the computer", () => {
+  it("ask main where there is something that can use them, and aren't there elsewhere", async () => {
+    const s = sessionOn(OBEDIENT_CLI, {}, ["--other-apps"], (msg, reply) => {
+      if (msg.type === "app") reply({ type: "app-answered", ask: msg.ask, text: `asked ${JSON.stringify(msg.call)}` });
+    });
+    expect(JSON.stringify(await s.turn("find Calculator"))).toContain("find_other_app");
+    await s.stop();
+    const without = sessionOn(OBEDIENT_CLI);
+    // Claude Code's ask for a server that isn't there has an error and no response, which the fake can't write down.
+    await expect(without.turn("find Calculator")).rejects.toThrow("undefined");
+    expect(without.posted.filter(({ type }) => type === "app")).toEqual([]);
+    await without.stop();
   }, 20_000);
 });
 

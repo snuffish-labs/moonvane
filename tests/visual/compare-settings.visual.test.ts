@@ -16,6 +16,10 @@ builtWindow(4476);
 const SETTINGS_BOARDS = [
   { board: "SE-settings", section: "Appearance", mode: "mocha" },
   { board: "SE-settings", section: "Appearance", mode: "latte" },
+  { board: "SF-sessions", section: "Sessions", mode: "mocha" },
+  { board: "SF-sessions", section: "Sessions", mode: "latte" },
+  { board: "SF-keyboard", section: "Keyboard", mode: "mocha" },
+  { board: "SF-keyboard", section: "Keyboard", mode: "latte" },
   { board: "SE-code", section: "Code and diffs", mode: "mocha" },
   { board: "SE-code", section: "Code and diffs", mode: "latte" },
   { board: "F-Set-General", section: "General", mode: "mocha" },
@@ -32,6 +36,12 @@ const SETTINGS_BOARDS = [
   { board: "SE-servers", section: "Servers and plugins", mode: "mocha" },
   { board: "SE-servers", section: "Servers and plugins", mode: "latte" },
 ] as const;
+
+/** Where the boards of the scrolled page stand: how far into which group, and the row under the pointer. */
+const SCROLLED: Record<string, { name: string; passed: number; hovered: string }> = {
+  "SF-sessions": { name: "Handoffs between phases", passed: 14, hovered: "Dollars per day" },
+  "SF-keyboard": { name: "Needs you", passed: 76, hovered: "Keyboard" },
+};
 
 describe("the Settings boards beside the build", () => {
   it.each(SETTINGS_BOARDS)(
@@ -51,6 +61,12 @@ describe("the Settings boards beside the build", () => {
         const line = "claude mcp add --transport http linear https://mcp.linear.app/mcp";
         await page.getByRole("textbox", { name: "Add an MCP server" }).fill(line);
         await page.getByText("commit-commands", { exact: true }).waitFor();
+      }
+      const group = SCROLLED[board];
+      if (group) {
+        await page.locator(".kd-settings-to-group", { hasText: group.name }).click();
+        await page.locator(".kd-settings-main").evaluate((el, by) => el.scrollBy(0, by), group.passed);
+        await page.locator(".kd-settings").getByText(group.hovered, { exact: true }).first().hover();
       }
       if (section === "Code and diffs") await page.locator(".kd-settings-code .kd-code").first().waitFor();
       if (board === "GH-track") {

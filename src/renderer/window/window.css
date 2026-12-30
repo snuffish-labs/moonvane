@@ -488,7 +488,7 @@ body,
 .kd-sidebar-title .kd-sidebar-caps {
   padding-right: var(--space-1);
 }
-.kd-sidebar-sort {
+.kd-sidebar-view {
   display: flex;
   padding: var(--space-1);
   border: 0;
@@ -497,7 +497,7 @@ body,
   color: var(--fg-2);
   cursor: pointer;
 }
-.kd-sidebar-sort svg {
+.kd-sidebar-view-icon {
   width: var(--icon-sm);
   height: var(--icon-sm);
   fill: none;
@@ -506,15 +506,15 @@ body,
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.kd-sidebar-sort:hover,
-.kd-sidebar-sort[data-open] {
+.kd-sidebar-view:hover,
+.kd-sidebar-view[data-open] {
   color: var(--fg);
 }
 /* Sorted by something else than your own order. */
-.kd-sidebar-sort[data-sorted] {
+.kd-sidebar-view[data-changed] {
   color: var(--accent);
 }
-.kd-sidebar-sort:focus-visible {
+.kd-sidebar-view:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-width));
 }
@@ -523,6 +523,86 @@ body,
   flex: 1;
   flex-direction: column;
   overflow-y: auto;
+}
+/* A heading over the rows of a project, or of a branch they share (board WV-list). */
+.kd-headed-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-bottom: var(--rule) solid var(--line);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-headed[data-kind="branch"] > .kd-headed-line > .kd-headed-head {
+  border-bottom-color: transparent;
+  background: none;
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  padding-top: var(--space-1);
+}
+.kd-headed[data-kind="branch"] > .kd-headed-line > .kd-headed-head[aria-expanded="false"] {
+  border-bottom-color: var(--line);
+}
+/* Folded over the session shown, it stands for that row. */
+.kd-headed > .kd-headed-line > .kd-headed-head:is(:hover, [data-holds]) {
+  background: var(--surface-high);
+  color: var(--fg);
+}
+.kd-headed-head:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
+.kd-headed-line[data-open] > .kd-headed-head {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
+.kd-headed-chevron {
+  flex: none;
+  width: var(--ring-md);
+  height: var(--ring-md);
+  fill: none;
+  stroke: var(--fg-2);
+  stroke-width: var(--stroke-3);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kd-headed-head[aria-expanded="true"] > .kd-headed-chevron {
+  transform: rotate(90deg);
+}
+.kd-headed-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-headed-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-headed-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+/* Those on one branch stand in from it, their rings in its words' column. */
+.kd-window:not([data-rail="true"]) .kd-headed[data-kind="branch"] {
+  & :is(.kd-session, .kd-workspace-row) {
+    padding-left: calc(var(--space-3) + var(--ring-md) + var(--space-2));
+  }
+  & .kd-workspace-under {
+    padding-left: calc(var(--space-3) + 2 * (var(--ring-md) + var(--space-2)));
+  }
 }
 /* SESSIONS while there are none: a dashed place to drop a folder. */
 .kd-sidebar-empty {
@@ -1673,6 +1753,44 @@ body,
     padding: var(--space-2) 0;
     font-size: var(--text-xs);
     text-align: center;
+  }
+  /* A project is its name over its rings, and one ring of each kind while it is folded (board WV-rail). */
+  .kd-headed-head {
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-half);
+    min-height: 0;
+    padding: var(--space-1) var(--space-half);
+    font: 600 var(--text-xs) / var(--leading-xs) var(--font-ui);
+  }
+  .kd-headed-head[aria-expanded="true"] > .kd-headed-end,
+  .kd-headed-chevron,
+  .kd-headed-number,
+  .kd-headed-end > .kd-session-left {
+    display: none;
+  }
+  .kd-headed-name {
+    max-width: 100%;
+  }
+  .kd-headed-end {
+    gap: var(--space-1);
+    margin-left: 0;
+  }
+  /* A branch is a line down the left of its rows, and has its name while it is folded. */
+  .kd-headed[data-kind="branch"] {
+    position: relative;
+    /* Over the rows, so the shown one's ground doesn't cut it. */
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: var(--space-half);
+      background: var(--line-frame);
+      pointer-events: none;
+    }
+  }
+  .kd-headed[data-kind="branch"] > .kd-headed-line > .kd-headed-head[aria-expanded="true"] {
+    display: none;
   }
   .kd-sidebar .kd-session {
     grid-template-columns: minmax(0, 1fr);

@@ -26,6 +26,8 @@ export type ApprovalCard = {
   change?: ApprovalChange;
   /** The app of the computer's that Claude wants to open, on the card of that alone. */
   app?: OtherApp & { runsCommands?: true };
+  /** The app you allowed that Claude wants to click and type in, on the card of that alone. */
+  uses?: OtherApp;
   /** What "Always" would allow in this repository, e.g. `Bash(npm test)`; null when it can't be offered. */
   rule: string | null;
   /** Always would allow only this call as it stands, not a kind of call. */
@@ -234,8 +236,8 @@ export type HostMsg =
   | { type: "feed"; ask: number; name: MainFeed }
   /** A coordinator called one of its tools; main answers with a `CoordinatedMsg` that has the same `ask`. */
   | { type: "coordinate"; ask: number; call: CoordinateCall }
-  /** Claude called one of its tools for the running app; main answers with an `AppAnsweredMsg` that has the same `ask`. */
-  | { type: "app"; ask: string; call: AppCall }
+  /** Claude called one of its tools for the running app, or for another app on the computer; main answers with an `AppAnsweredMsg` that has the same `ask`. */
+  | { type: "app"; ask: string; call: AppCall | OtherAppCall }
   /** The user stopped Claude: main does no more of what these calls asked for, and answers nobody. */
   | { type: "app-stop" };
 
@@ -286,7 +288,9 @@ export const START_APP_TOOL = `mcp__${APP_SERVER}__start_app`;
 export const STOP_APP_TOOL = `mcp__${APP_SERVER}__stop_app`;
 
 /** Claude's tools for the other apps on the computer (plan CU). */
-const OTHER_APPS_SERVER = "moonvane-other-apps";
+export const OTHER_APPS_SERVER = "moonvane-other-apps";
+export const FIND_OTHER_APP_TOOL = `mcp__${OTHER_APPS_SERVER}__find_other_app`;
+export const LOOK_AT_OTHER_APP_TOOL = `mcp__${OTHER_APPS_SERVER}__look_at_other_app`;
 export const OPEN_OTHER_APP_TOOL = `mcp__${OTHER_APPS_SERVER}__open_other_app`;
 export const USE_OTHER_APP_TOOL = `mcp__${OTHER_APPS_SERVER}__use_other_app`;
 
@@ -308,6 +312,25 @@ export type AppStep =
   | { do: "open"; address: string }
   | { do: "back" }
   | { do: "reload" };
+
+/** What Claude can look at in another app. */
+export const OTHER_APP_SIGHTS = ["window", "picture", "menus"] as const;
+export type OtherAppSight = (typeof OTHER_APP_SIGHTS)[number];
+
+/** One thing Claude does in another app. `on` and `name` are a part's number and name, as the window's text has them. */
+export type OtherAppStep =
+  | Extract<AppStep, { do: "click" | "fill" | "press" }>
+  | { do: "type"; text: string }
+  /** Moves what the part lies in by so many pages, up when negative. */
+  | { do: "scroll"; on: number; name: string; pages: number };
+
+/** A call of one of the tools for the other apps on the computer. */
+export type OtherAppCall =
+  | { tool: "find_other_app"; what: string }
+  | { tool: "open_other_app"; id: string; name: string; path?: string }
+  | { tool: "look_at_other_app"; id: string; name: string; show: OtherAppSight[] }
+  /** `look` is the number of the look that the steps' parts are from. */
+  | { tool: "use_other_app"; id: string; name: string; look: number; steps: OtherAppStep[] };
 
 /** A call of one of these tools. `command` is what the card showed, so that nothing else starts. */
 export type AppCall =
@@ -680,10 +703,59 @@ const APP_CALLS: { [T in AppCall["tool"]]: (call: Record<string, unknown>) => Ex
   stop_app: ({ server }) => (isText(server) ? { tool: "stop_app", server } : null),
 };
 
+const OTHER_STEPS: {
+  [D in OtherAppStep["do"]]: (step: Record<string, unknown>) => Extract<OtherAppStep, { do: D }> | null;
+} = {
+  click: STEPS.click,
+  fill: STEPS.fill,
+  press: STEPS.press,
+  type: ({ text }) => (isText(text) ? { do: "type", text } : null),
+  scroll: ({ on, name, pages }) =>
+    typeof on === "number" && isText(name) && typeof pages === "number" ? { do: "scroll", on, name, pages } : null,
+};
+
+/** One of `use_other_app`'s steps, checked where it comes in; null for anything else. */
+export function otherAppStepOf(v: unknown): OtherAppStep | null {
+  if (typeof v !== "object" || v === null) return null;
+  const step = v as Record<string, unknown>;
+  return isText(step.do) && Object.hasOwn(OTHER_STEPS, step.do)
+    ? OTHER_STEPS[step.do as OtherAppStep["do"]](step)
+    : null;
+}
+
+const OTHER_APP_CALLS: {
+  [T in OtherAppCall["tool"]]: (call: Record<string, unknown>) => Extract<OtherAppCall, { tool: T }> | null;
+} = {
+  find_other_app: ({ what }) => (isText(what) ? { tool: "find_other_app", what } : null),
+  open_other_app: ({ id, name, path }) => {
+    if (!isText(id) || !isText(name) || (path !== undefined && !isText(path))) return null;
+    return { tool: "open_other_app", id, name, ...(path !== undefined && { path }) };
+  },
+  look_at_other_app: ({ id, name, show }) =>
+    isText(id) && isText(name) && Array.isArray(show) && show.every((one) => isOneOf(OTHER_APP_SIGHTS, one))
+      ? { tool: "look_at_other_app", id, name, show }
+      : null,
+  use_other_app: ({ id, name, look, steps }) => {
+    const whole = Array.isArray(steps) ? steps.map(otherAppStepOf).filter((step) => step !== null) : [];
+    if (!isText(id) || !isText(name) || typeof look !== "number") return null;
+    return Array.isArray(steps) && whole.length === steps.length
+      ? { tool: "use_other_app", id, name, look, steps: whole }
+      : null;
+  },
+};
+
+export const isOtherAppCall = (call: AppCall | OtherAppCall): call is OtherAppCall =>
+  Object.hasOwn(OTHER_APP_CALLS, call.tool);
+
+function eitherAppCallOf(c: Record<string, unknown>): AppCall | OtherAppCall | null {
+  if (!isText(c.tool)) return null;
+  if (Object.hasOwn(APP_CALLS, c.tool)) return APP_CALLS[c.tool as AppCall["tool"]](c);
+  return Object.hasOwn(OTHER_APP_CALLS, c.tool) ? OTHER_APP_CALLS[c.tool as OtherAppCall["tool"]](c) : null;
+}
+
 function appCallOf({ ask, call }: Record<string, unknown>): HostMsg | null {
   if (!isText(ask) || typeof call !== "object" || call === null) return null;
-  const c = call as Record<string, unknown>;
-  const whole = isText(c.tool) && Object.hasOwn(APP_CALLS, c.tool) ? APP_CALLS[c.tool as AppCall["tool"]](c) : null;
+  const whole = eitherAppCallOf(call as Record<string, unknown>);
   return whole && { type: "app", ask, call: whole };
 }
 
