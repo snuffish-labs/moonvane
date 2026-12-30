@@ -75,6 +75,18 @@ it("puts back the files asked for, and doesn't take that for your change later",
   expect([read("a.txt"), read("b.txt")]).toEqual(["a\n", "b\n"]);
 });
 
+it("counts what you change right after it put files back as yours, however long it takes to read them", async () => {
+  const { cwd, turns, turn, write, since } = session();
+  await turn("one", { "a.txt": "A\n" });
+  const slowly = async () => {
+    await new Promise((done) => setTimeout(done, 100));
+    return pointNow(cwd);
+  };
+  await turns.putBack(cwd, "one", ["a.txt"], await pointNow(cwd), slowly);
+  write({ "a.txt": "mine\n" });
+  expect(await since("one")).toEqual(["a.txt outside"]);
+});
+
 it("knows a file that was renamed by its old name too", async () => {
   const { cwd, turn, turns, since } = session();
   await turn("one", { "a.txt": "a longer text, so git sees the same file\n" });
