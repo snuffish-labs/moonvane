@@ -182,8 +182,14 @@ const FIRST_STYLE = [
     ::-webkit-scrollbar-corner{background:transparent}
     ::-webkit-scrollbar-thumb{min-width:32px;min-height:32px;border:2px solid transparent;border-radius:999px;background:var(--line-control) padding-box}
     ::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{border-width:0;background-color:var(--fg-3)}
-    @media (prefers-contrast:more){::-webkit-scrollbar-thumb{border-width:0;background-color:var(--fg-2)}}
-    @media (forced-colors:active){::-webkit-scrollbar-thumb{forced-color-adjust:none;border-width:0;background-color:CanvasText}}
+    @media (prefers-contrast:more){
+      ::-webkit-scrollbar-thumb{border-width:0;background-color:var(--fg-2)}
+      ::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background-color:var(--fg)}
+    }
+    @media (forced-colors:active){
+      ::-webkit-scrollbar-thumb{forced-color-adjust:none;border-width:0;background-color:CanvasText}
+      ::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background-color:Highlight}
+    }
   }`,
 ].join("\n");
 

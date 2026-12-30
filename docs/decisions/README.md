@@ -211,6 +211,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2450. Remember in a worktree holds for its whole repository](2450-a-worktrees-remember-holds-for-its-repository.md) | Accepted | 2026-12-29 |
 | [2430. Claude Code adds its own servers and plugins; MoonVane asks it to](2430-claude-code-adds-its-servers-and-plugins.md) | Accepted | 2026-12-29 |
 | [2470. Workspaces can stand under their repository, and under a branch they share](2470-workspaces-under-their-repository.md) | Accepted | 2026-12-29 |
+| [2508. The app draws its own scrollbars](2508-the-app-draws-its-own-scrollbars.md) | Accepted | 2026-12-30 |
 | [2456. A coordinator's workspace is for its own sessions](2456-a-coordinators-workspace-is-for-its-own-sessions.md) | Accepted | 2026-12-29 |
 
 ## Adding a record

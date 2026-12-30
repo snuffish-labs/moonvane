@@ -4,7 +4,7 @@
   min-height: 0;
   max-height: 60%;
   overflow-y: auto;
-  --scroll-thumb: var(--fg-3);
+  --scroll-thumb: var(--scroll-thumb-tinted);
 }
 /* Its answers' row, at least. */
 .kd-band-slot:has(.kd-band) {

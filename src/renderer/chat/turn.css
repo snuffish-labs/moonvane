@@ -25,6 +25,7 @@
 .kd-turn-mine {
   background: var(--pick-surface);
   color: var(--fg);
+  --scroll-thumb: var(--scroll-thumb-tinted);
 }
 /* What isn't yours never stands on your colour: the coordinator's words, or MoonVane's, as where it was compacted. */
 .kd-turn-mine:is([data-said], [data-compact]) {

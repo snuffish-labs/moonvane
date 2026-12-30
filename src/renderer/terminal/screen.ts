@@ -28,14 +28,17 @@ function theme(): ITheme {
   };
 }
 
-/** Calls `fn` each time the theme or the accent may have changed. */
+/** What the tokens' colours follow in the system. */
+const SYSTEM = ["(prefers-color-scheme: dark)", "(prefers-contrast: more)", "(forced-colors: active)"];
+
+/** Calls `fn` each time the theme, the accent or the contrast may have changed. */
 function onLook(fn: () => void): () => void {
-  const dark = matchMedia("(prefers-color-scheme: dark)");
-  dark.addEventListener("change", fn);
+  const system = SYSTEM.map((query) => matchMedia(query));
+  for (const asked of system) asked.addEventListener("change", fn);
   const styles = new MutationObserver(fn);
   styles.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class", "data-theme"] });
   return () => {
-    dark.removeEventListener("change", fn);
+    for (const asked of system) asked.removeEventListener("change", fn);
     styles.disconnect();
   };
 }

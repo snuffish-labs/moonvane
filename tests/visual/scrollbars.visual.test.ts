@@ -131,6 +131,10 @@ describe.each([
   it("fills its lane in a lighter or darker colour, without a frame, when the desktop asks for more contrast", async () => {
     const { page, list } = await longList({ colorScheme, contrast: "more" });
     expect(await across(page, list, 60)).toEqual(full(await colour(list, "var(--fg-2)")));
+    const box = await list.boundingBox();
+    if (!box) throw new Error("The list isn't in sight");
+    await page.mouse.move(box.x + box.width - 5, box.y + 60);
+    await expect.poll(() => across(page, list, 60)).toEqual(full(await colour(list, "var(--fg)")));
     expect(await across(page, list, -4)).toEqual(full(await colour(list, "var(--surface)")));
     await page.close();
   });
@@ -152,13 +156,20 @@ const alone = (messages = cartHello(Date.now(), false).messages): BridgeData => 
   said: { "1": [{ ...cartHello(Date.now(), false), messages }] },
 });
 
-it("is lighter on a tinted ground, where the usual line is too faint", async () => {
-  const page = await opened(alone([]), { colorScheme: "dark", viewport: { width: 1440, height: 480 } });
+it.each([
+  { asks: "nothing", options: {}, thumb: "var(--fg-3)" },
+  { asks: "more contrast", options: { contrast: "more" }, thumb: "var(--fg-2)" },
+  { asks: "forced colours", options: { forcedColors: "active" }, thumb: "CanvasText" },
+] as const)("is stronger on a tinted ground when the desktop asks for $asks", async ({ options, thumb }) => {
+  const page = await opened(alone([]), {
+    ...{ colorScheme: "dark", viewport: { width: 1440, height: 480 } },
+    ...options,
+  });
   await page.keyboard.press("Control+1");
   const sky = page.locator(".kd-column[data-empty]");
   await sky.getByText("What’s next").or(sky.getByText("What's next")).waitFor();
   await sky.evaluate((el) => el.scrollTo(0, 0));
-  expect((await across(page, sky, 40)).slice(2, 6)).toEqual(Array(4).fill(await colour(sky, "var(--fg-3)")));
+  expect((await across(page, sky, 40)).slice(2, 6)).toEqual(Array(4).fill(await colour(sky, thumb)));
   await page.close();
 });
 
@@ -177,6 +188,9 @@ it("is the terminal's too, once it holds more than it shows", async () => {
   const ground = await colour(terminal, "var(--surface)");
   const thumb = line(ground, await colour(terminal, "var(--line-control)"));
   await expect.poll(() => across(page, terminal, -12)).toEqual(thumb);
+  await page.emulateMedia({ contrast: "more" });
+  await expect.poll(() => across(page, terminal, -12)).toEqual(full(await colour(terminal, "var(--fg-2)")));
+  await page.emulateMedia({ contrast: "no-preference" });
   await page.getByRole("tab", { name: /short/ }).click();
   await terminal.getByText("line 2", { exact: true }).waitFor();
   expect(await across(page, terminal, -12)).toEqual(full(ground));

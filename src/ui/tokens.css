@@ -26,7 +26,8 @@
   --line-frame: light-dark(#acb0be, #585b70);
   --line-pop: light-dark(#9ca0b0, #45475a);
   --line-disabled: light-dark(#ccd0da, #313244);
-  --scroll-thumb: var(--line-control); /* a scrollbar's; --fg-3 on a tinted ground, where --line-control is too faint */
+  --scroll-thumb: var(--line-control); /* a scrollbar's */
+  --scroll-thumb-tinted: var(--fg-3); /* what a tinted ground sets it to, where --line-control is too faint */
   --scroll-thumb-on: var(--fg-3); /* under the pointer */
 
   /* Text. --fg-3 never sits on --surface-high. */
@@ -337,12 +338,15 @@
 @media (prefers-contrast: more) {
   :root {
     --scroll-thumb: var(--fg-2);
+    --scroll-thumb-tinted: var(--fg-2);
+    --scroll-thumb-on: var(--fg);
     --scroll-edge: 0;
   }
 }
 @media (forced-colors: active) {
   :root {
     --scroll-thumb: CanvasText;
+    --scroll-thumb-tinted: CanvasText;
     --scroll-thumb-on: Highlight;
     --scroll-edge: 0;
   }

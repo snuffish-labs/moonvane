@@ -1,7 +1,7 @@
 /* An empty session as a sky (DESIGN.md "Empty state"): the whole chat on your colour, scrolling as one. */
 .kd-column[data-empty] {
   overflow-y: auto;
-  --scroll-thumb: var(--fg-3);
+  --scroll-thumb: var(--scroll-thumb-tinted);
   background: var(--pick-surface);
   color: var(--fg);
 }
