@@ -1,4 +1,4 @@
-# 9999. A question that holds up the work counts and alerts
+# 2624. A question that holds up the work counts and alerts
 
 - **Status:** Accepted
 - **Date:** 2026-12-30
