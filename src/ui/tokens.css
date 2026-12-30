@@ -247,6 +247,8 @@
   --palette: 720px; /* all its tabs on one row */
   --peek: 600px; /* a name's definition over the diff */
   --steps-list: 440px; /* the steps of a turn, beside the picked one */
+  --steps-w: 1160px; /* their dialog, at its widest */
+  --steps-h: 720px; /* and at its tallest */
   --find-box: 416px; /* the find box over a pane */
   --usage: 320px; /* the usage popover */
   --search: 320px; /* the title bar's ⌘K search */
