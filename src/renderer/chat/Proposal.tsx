@@ -275,6 +275,8 @@ function Briefs(props: {
         <label key={n} className="kd-brief kd-brief-phase">
           Phase {n + 1}
           <textarea
+            // Two of the sessions can run in phases.
+            aria-label={`Phase ${n + 1} of ${s.name}`}
             readOnly={going}
             value={text}
             onChange={(e) => setPhase(i, n, e.target.value)}

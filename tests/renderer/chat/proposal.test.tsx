@@ -223,12 +223,12 @@ describe("a coordinator's proposal", () => {
       const { answer } = chat(inPhases());
       press({ key: "e" });
       const box = (name: string) => screen.getByRole<HTMLTextAreaElement>("textbox", { name });
-      expect(box("Phase 1").value).toBe("PDF service\nMake the PDF\nTest it");
-      fireEvent.change(box("Phase 1"), { target: { value: "PDF\n\n  Make it  " } });
-      fireEvent.change(box("Phase 2"), { target: { value: " " } });
+      expect(box("Phase 1 of #4215 Report export").value).toBe("PDF service\nMake the PDF\nTest it");
+      fireEvent.change(box("Phase 1 of #4215 Report export"), { target: { value: "PDF\n\n  Make it  " } });
+      fireEvent.change(box("Phase 2 of #4215 Report export"), { target: { value: " " } });
       expect(rows()[1]).toContain("2 phases: 1 PDF · 2 Clean up");
       expect(terms()).toContain("#4215 runs in 2 phases");
-      press(enter, box("Phase 3"));
+      press(enter, box("Phase 3 of #4215 Report export"));
       const phases = [
         { name: "PDF", steps: ["Make it"] },
         { name: "Clean up", steps: [] },
@@ -242,7 +242,9 @@ describe("a coordinator's proposal", () => {
       const { answer } = chat(inPhases());
       press({ key: "e" });
       for (const n of [1, 3])
-        fireEvent.change(screen.getByRole("textbox", { name: `Phase ${n}` }), { target: { value: "" } });
+        fireEvent.change(screen.getByRole("textbox", { name: `Phase ${n} of #4215 Report export` }), {
+          target: { value: "" },
+        });
       expect(button(/^Start 2 sessions/).disabled).toBe(true);
       press(enter);
       expect(answer).not.toHaveBeenCalled();
