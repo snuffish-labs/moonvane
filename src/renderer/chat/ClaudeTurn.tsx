@@ -1,8 +1,9 @@
 import type { Report, TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
-import { Fragment, memo, useContext, useState } from "react";
+import { Fragment, memo, useContext, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Answered } from "./Answered.js";
+import { useFar } from "./far-replies.js";
 import { CodePreview, ReplyMarkdown } from "./Markdown.js";
 import { outcomeOf } from "./outcome.js";
 import { PeekedContext } from "./peeked.js";
@@ -31,8 +32,10 @@ function Reply({
   const [open, setOpen] = useState(false);
   const [everOpened, setEverOpened] = useState(false);
   const previews = useContext(SessionLinksContext) === null;
+  const reply = useRef<HTMLDivElement>(null);
+  useFar(reply, text);
   return (
-    <div className="kd-reply">
+    <div ref={reply} className="kd-reply">
       <div className="kd-msg kd-read">
         <ReplyMarkdown source={text} titled={titled} />
       </div>

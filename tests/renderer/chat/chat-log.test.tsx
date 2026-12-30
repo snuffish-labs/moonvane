@@ -766,6 +766,31 @@ describe("older turns", () => {
     expect(landings).toEqual(["end"]);
   });
 
+  it("follow what comes at once, and all the rest of a frame in one go, unless you scroll up", async () => {
+    const { scrollTo, grow, landings } = layout({ u1: [-300, 900] });
+    const frame = () => new Promise(requestAnimationFrame);
+    const more = (n: number) => ({ messages: [first, claude("a1", [said("One. ".repeat(n))])] });
+    const again = chat({ messages: [first], working: true, busy: true });
+    await act(frame);
+    landings.length = 0;
+    for (const n of [1, 2, 3, 4]) again(more(n));
+    expect(landings).toEqual(["end"]);
+    await act(frame);
+    expect(landings).toEqual(["end", "end"]);
+    // The browser tells of the first go's scroll once more stands under it, and you are still at the end.
+    fireEvent.keyDown(document.body, { key: "Shift" });
+    for (const n of [5, 6]) again(more(n));
+    grow();
+    scrollTo(1400);
+    await act(frame);
+    expect(landings).toEqual(["end", "end", "end", "end"]);
+    for (const n of [7, 8]) again(more(n));
+    scrollTo(300);
+    landings.length = 0;
+    await act(frame);
+    expect(landings).toEqual([]);
+  });
+
   it("leave the log to go to the message you send when they are out of view", () => {
     const { scrollTo, landings } = layout({ u1: [-900, -100] });
     const again = chat({ messages: [first, answer] });
