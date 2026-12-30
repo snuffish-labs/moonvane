@@ -456,7 +456,7 @@ describe("a coordinator's host", () => {
 describe("a session's report", () => {
   it("is the main agent's to make, not a subagent's", async () => {
     const reports: Report[] = [];
-    const report = { done: "The export", left: "", learned: "" };
+    const report = { done: "The export", left: "", learned: "", asks: undefined };
     const { handler } = reportTool(
       (r) => reports.push(r),
       (id) => (id === "toolu_sub" ? { kind: "subagent", id: "t1" } : { kind: "main" }),
@@ -465,5 +465,20 @@ describe("a session's report", () => {
     expect(reports).toEqual([]);
     expect(await handler(report, { _meta: { "claudecode/toolUseId": "toolu_main" } })).not.toHaveProperty("isError");
     expect(reports).toEqual([report]);
+  });
+
+  it("carries a question with its answers, and says why one that can't be shown wasn't sent", async () => {
+    const reports: Report[] = [];
+    const { handler } = reportTool(
+      (r) => reports.push(r),
+      () => ({ kind: "main" }),
+    );
+    const asks = { question: "Change both?", answers: ["Yes, change both", "No, leave them"] };
+    const report = { done: "The export", left: "", learned: "", asks };
+    expect(await handler(report, {})).not.toHaveProperty("isError");
+    expect(reports).toEqual([report]);
+    const refused = await handler({ ...report, asks: { ...asks, answers: ["/clear"] } }, {});
+    expect(refused).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("`asks`") }] });
+    expect(reports).toHaveLength(1);
   });
 });

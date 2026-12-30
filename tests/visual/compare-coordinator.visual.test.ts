@@ -5,6 +5,7 @@ import {
   allFourLanded,
   allFourPushed,
   asksWhichFirst,
+  asksWithItsReport,
   backAfterQuit,
   beforeCoordinator,
   briefedSessions,
@@ -673,9 +674,19 @@ const BOARDS: Board[] = [
       await p.mouse.move(0, 0);
       await p.getByText("Your word: “#4211 goes first if two collide”").waitFor();
       await askedYou(p);
-      await p.getByText("1 min ago, in the chat").waitFor();
+      await p.getByText("1 min ago, over the message box").waitFor();
     },
     data: toldUnderWord(),
+  },
+  {
+    board: "CO-session-asks",
+    keys: [],
+    open: async (p) => {
+      await itsReport(p);
+      await askedYou(p);
+      await p.getByRole("button", { name: "Yes, change both" }).waitFor();
+    },
+    data: asksWithItsReport(),
   },
   { board: "CO-session-done", keys: [], open: itsReport, data: sessionReports() },
   { board: "CO-session-report", keys: [], open: itsReport, data: sessionReportsAtLength() },

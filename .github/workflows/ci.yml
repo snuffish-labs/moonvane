@@ -1,8 +1,7 @@
 name: CI
 
+# A merge pushes to main the very commit the merge queue checked, so that push runs nothing here.
 on:
-  push:
-    branches: [main]
   pull_request:
   # The merge queue checks each queued PR on top of the latest main before it merges.
   merge_group:
@@ -11,15 +10,16 @@ on:
 permissions:
   contents: read
 
-# A newer push to a PR replaces its run; every push to main gets its own group, so each merge is checked.
+# A newer push to a PR replaces its run; every merge queue run gets its own group, so each merge is checked.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # A pull request that only changes prose skips the builds and tests below; a push to main and a merge queue run
-  # always run them.
+  # A pull request that only changes prose skips the builds and tests below. A merge queue run always runs them, so it
+  # skips this job instead of waiting for a machine to say so.
   scope:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -49,12 +49,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            git diff --name-only "$BASE...$HEAD" | tee /dev/stderr > changed.txt
-            build=$(node --experimental-strip-types --no-warnings scripts/ci-scope.ts < changed.txt)
-          else
-            build=true
-          fi
+          git diff --name-only "$BASE...$HEAD" | tee /dev/stderr > changed.txt
+          build=$(node --experimental-strip-types --no-warnings scripts/ci-scope.ts < changed.txt)
           echo "Build and test: $build"
           echo "build=$build" >> "$GITHUB_OUTPUT"
 
@@ -87,10 +83,10 @@ jobs:
   kladler:
     name: MoonVane
     needs: scope
-    if: needs.scope.outputs.build == 'true'
+    if: ${{ !cancelled() && (github.event_name == 'merge_group' || needs.scope.outputs.build == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Reading Actions lets the performance trend download main's earlier perf artifacts.
+    # Reading Actions lets the performance trend download the merge queue's earlier perf artifacts.
     permissions:
       contents: read
       actions: read
@@ -138,16 +134,16 @@ jobs:
       - name: Memory budget
         shell: bash
         run: node --experimental-strip-types --no-warnings scripts/memory-budget.ts | tee -a "$GITHUB_STEP_SUMMARY"
-      # On main, this run's startup and memory beside their median over main's last 10 finished runs, from the perf
-      # artifacts those runs kept. A trend only reports (decision 0021), so this step never fails the job.
+      # In the merge queue, this run's startup and memory beside their median over the queue's last 10 green runs, from the
+      # perf artifacts those runs kept. A trend only reports (decision 0021), so this step never fails the job.
       - name: Performance trend
-        if: github.event_name == 'push'
+        if: github.event_name == 'merge_group'
         continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=10" --jq '.workflow_runs[].id')
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=10" --jq '.workflow_runs[].id')
           for run in $runs; do
             gh run download "$run" -R "$GITHUB_REPOSITORY" -n perf -D "dist/perf-history/$run" || echo "Run $run kept no perf artifact"
           done
@@ -157,7 +153,7 @@ jobs:
         run: |
           npm audit --omit=dev --audit-level=high --workspaces=false
           npm audit --omit=dev --audit-level=high --workspace @moonvane/core
-      # Each run's measured numbers, kept so later runs on main can show how they move.
+      # Each run's measured numbers, kept so later runs in the merge queue can show how they move.
       - name: Upload the performance numbers
         if: always()
         uses: actions/upload-artifact@v7
@@ -171,7 +167,7 @@ jobs:
   visual:
     name: Visual ${{ matrix.shard }}/4
     needs: scope
-    if: needs.scope.outputs.build == 'true'
+    if: ${{ !cancelled() && (github.event_name == 'merge_group' || needs.scope.outputs.build == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -194,8 +190,9 @@ jobs:
       - run: npm run gallery
       - name: Visual and accessibility checks
         run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual -- --shard=${{ matrix.shard }}/4
+      # Whoever reviews the pull request looks at them. Nobody reviews a merge queue run, so it keeps only a failed one's.
       - name: Upload the screenshots
-        if: always()
+        if: ${{ failure() || (always() && github.event_name == 'pull_request') }}
         uses: actions/upload-artifact@v7
         with:
           name: screenshots-${{ matrix.shard }}
@@ -206,7 +203,7 @@ jobs:
   screenshots:
     name: Gather the screenshots
     needs: visual
-    if: ${{ !cancelled() && needs.visual.result != 'skipped' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.visual.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -217,7 +214,8 @@ jobs:
           delete-merged: true
 
   # The one status branch protection requires. It always reports, so a skipped job can't leave a pull request waiting,
-  # and it fails when any job failed or was cancelled, or was skipped although the change needed it.
+  # and it fails when any job failed or was cancelled, or was skipped although the change needed it. A merge queue run
+  # skips only `scope`.
   check:
     needs: [scope, docs, kladler, visual]
     if: always()
@@ -225,12 +223,13 @@ jobs:
     timeout-minutes: 5
     steps:
       - env:
-          BUILD: ${{ needs.scope.outputs.build }}
+          BUILD: ${{ github.event_name == 'merge_group' || needs.scope.outputs.build }}
           RESULTS: ${{ toJSON(needs) }}
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          bad=$(echo "$RESULTS" | jq -r --arg build "$BUILD" \
-            '[to_entries[] | .value.result | select(. != "success" and (. != "skipped" or $build == "true"))] | length')
+          bad=$(echo "$RESULTS" | jq -r --arg build "$BUILD" --arg event "$GITHUB_EVENT_NAME" \
+            '[to_entries[] | select(.key != "scope" or $event != "merge_group") | .value.result
+              | select(. != "success" and (. != "skipped" or $build == "true"))] | length')
           if [ "$bad" != 0 ]; then
             echo "::error::A CI job failed, was cancelled, or was skipped though the change needs it."
             exit 1
