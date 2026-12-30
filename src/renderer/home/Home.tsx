@@ -23,7 +23,6 @@ import type { ItemDraft } from "../devops/start/item-draft.js";
 import { messageWith } from "../devops/start/message.js";
 import { errorText } from "../error-text.js";
 import { lazyView } from "../lazy-view.js";
-import { WhenMenu } from "../schedule/WhenMenu.js";
 import { saysWhen } from "../schedule/words.js";
 import { bashCommand } from "../session/session-client.js";
 import { MODELS, MODES } from "./choices.js";
@@ -50,6 +49,8 @@ const CloudNote = lazyView(async () => (await import("./CloudNote.js")).CloudNot
 const WorktreeNote = lazyView(async () => (await import("./WorktreeNote.js")).WorktreeNote);
 // Only a message for a coordinator that is there needs it.
 const CoordinatorNote = lazyView(async () => (await import("./CoordinatorNote.js")).CoordinatorNote);
+// The window opens on home. The clock comes right after its first paint, alone at its end of the row, so nothing moves.
+const WhenMenu = lazyView(async () => (await import("../schedule/WhenMenu.js")).WhenMenu);
 
 const pathOnDisk = (file: File) => bridge().filePath(file);
 
@@ -577,17 +578,19 @@ export function Home(props: HomeProps) {
                 written={draft.message.trim() !== ""}
                 onNew={() => folder !== null && startsNow() && newPlan(folder)}
               />
-              <WhenMenu
-                when={wait.when}
-                cant={wait.cant}
-                disabled={draft.starting}
-                now={Date.now()}
-                onPick={(to) => {
-                  draft.setWhen(to);
-                  setError(null);
-                }}
-                onDone={draft.focus}
-              />
+              <Suspense fallback={null}>
+                <WhenMenu
+                  when={wait.when}
+                  cant={wait.cant}
+                  disabled={draft.starting}
+                  now={Date.now()}
+                  onPick={(to) => {
+                    draft.setWhen(to);
+                    setError(null);
+                  }}
+                  onDone={draft.focus}
+                />
+              </Suspense>
             </div>
           }
         />

@@ -94,7 +94,7 @@ const at = (cwd: string, mode: string | null = null, model: string | null = null
 
 /** The clock's menu, of when the session starts. */
 async function clock() {
-  fireEvent.click(button(/^When it starts/));
+  fireEvent.click(await screen.findByRole("button", { name: /^When it starts/ }));
   return screen.findByRole("dialog", { name: "When it starts" });
 }
 
