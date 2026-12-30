@@ -25,7 +25,7 @@ import { stoppedAlone } from "../window/coordinator-rows.js";
 import { nameOf } from "../window/sessions.js";
 import { type Asked, Decided, decidedIn } from "./Decided.js";
 import { limitNotice, wakesAt } from "./limit-words.js";
-import { allDone, nowIn, ringOf, startedBy } from "./overview-words.js";
+import { allDone, inPlan, nowIn, ringOf, startedBy } from "./overview-words.js";
 import { draftKey, type RuleDrafts } from "./rule-drafts.js";
 import { UnderTurn } from "./UnderTurn.js";
 import { WayOutLine } from "./WayOutLine.js";
@@ -187,9 +187,10 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
       const now = isAllDone && wayOut && (
         <WayOutLine info={{ ...nowIn(named, sessions).info, wayOut }} onPull={onPull} />
       );
-      return { ring: ringOf(session), status: session.status, open: () => onOpen(session.info.id), now };
+      const shown = inPlan(session, plans.get(session.info.id));
+      return { ring: ringOf(shown), status: shown.status, open: () => onOpen(session.info.id), now };
     },
-    [sessions, onOpen, onPull, isAllDone],
+    [sessions, plans, onOpen, onPull, isAllDone],
   );
   const asleep = (endedAt: number): TurnWords =>
     again

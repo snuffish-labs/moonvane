@@ -458,6 +458,18 @@ describe("a coordinator whose sessions are all done", () => {
     expect(onOpen).toHaveBeenCalledExactlyOnceWith("2");
   });
 
+  it("shows a plan whose next phase waits for you as waiting", () => {
+    const plan: PlanView = {
+      ...{ file: "docs/plan.md", path: "/docs/plan.md", title: "Export", handoffs: [], error: null, current: 1 },
+      phases: [1, 2].map((number) => ({ number, name: `P${number}`, done: number === 1 })),
+      waits: true,
+    };
+    const map = snap("1", { startedBy: "co", title: "Map", link: "11nk0001" }, { ring: "idle", status: "Idle" });
+    const told = [woken(0), claude("a", text("It waits.\n\n- [#421](session:11nk0001) waits for you."))];
+    chat(told, { sessions: [map], plans: { "1": plan } });
+    expect(screen.getByText("Plan paused:")).toBeTruthy();
+  });
+
   it("isn't done while a phase of a plan is left, though its session is", () => {
     const plan = (current: number): PlanView => ({
       ...{ file: "docs/plan.md", path: "/docs/plan.md", title: "Export", handoffs: [], error: null, current },
