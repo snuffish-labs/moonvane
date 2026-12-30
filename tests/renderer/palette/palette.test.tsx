@@ -905,6 +905,25 @@ describe("the palette in a pull request's review (RX8)", () => {
     expect(onGo).toHaveBeenCalledTimes(1);
   });
 
+  it("goes to a symbol once the files are read when ↵ came first, but not past one that couldn't be read", async () => {
+    let read: { resolve: (lines: string[]) => void; reject: (err: Error) => void } | undefined;
+    const lines = () => new Promise<string[]>((resolve, reject) => (read = { resolve, reject }));
+    const { onGo, box, type } = open(lines);
+    type("@stop");
+    expect(screen.getByText("Reading the symbols…")).toBeTruthy();
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onGo).not.toHaveBeenCalled();
+    read?.resolve(whole);
+    await waitFor(() => expect(onGo).toHaveBeenCalledExactlyOnceWith({ path: worker.path, line: 43 }, false));
+    // Back at the files, and at @ again: the best match may be in the file that is missing.
+    for (const typed of ["", "@"]) type(typed);
+    fireEvent.keyDown(box, { key: "Enter" });
+    read?.reject(new Error("offline"));
+    await screen.findByRole("alert");
+    expect(rows()).toHaveLength(1);
+    expect(onGo).toHaveBeenCalledOnce();
+  });
+
   it("doesn't take one file's failed read for another's", async () => {
     const { box, type } = open(() => Promise.reject(new Error("offline")));
     type(":7");
