@@ -114,6 +114,7 @@ import { AppServers } from "./app-pane/app-servers.js";
 import { ClaudesApp } from "./app-pane/claudes-app.js";
 import { PROXY_HOST } from "./app-pane/pane-proxy.js";
 import { serveApp } from "./app-pane/serve-app.js";
+import { shellPath } from "./app-pane/shell-path.js";
 import { readAzurePull } from "./cloud/cloud-azure.js";
 import { draftPull } from "./cloud/cloud-pull-draft.js";
 import { openAzurePull } from "./cloud/cloud-pull-open.js";
@@ -2274,6 +2275,7 @@ app.whenReady().then(async () => {
     fromSettings,
     servers: new ClaudeServers({
       run,
+      shellPath,
       folders: () => settingsStore.projects(),
       open: () => sessions?.list().map((s) => s.cwd) ?? [],
     }),

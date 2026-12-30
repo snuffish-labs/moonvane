@@ -10,6 +10,7 @@ let shop: string;
 let api: string;
 const run = vi.fn<RunClaude>();
 let servers: ClaudeServers;
+const shellPath = vi.fn<() => Promise<string>>();
 
 const write = (file: string, data: unknown) => writeFileSync(file, JSON.stringify(data));
 
@@ -21,11 +22,12 @@ beforeEach(() => {
   mkdirSync(shop);
   mkdirSync(api);
   run.mockReset().mockResolvedValue("");
+  shellPath.mockReset().mockResolvedValue("/nowhere");
   const folders = async () => [
     { path: shop, name: "shop" },
     { path: api, name: "api" },
   ];
-  servers = new ClaudeServers({ run, folders, open: () => ["/tmp/tree"], home });
+  servers = new ClaudeServers({ run, shellPath, folders, open: () => ["/tmp/tree"], home });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -93,6 +95,19 @@ describe("ClaudeServers", () => {
     expect(run.mock.calls[1]?.[1]).toBe(home);
     await servers.add({ text: "npx a-mcp", scope: "local", folder: "/tmp/tree" });
     expect(run.mock.calls[2]?.[1]).toBe("/tmp/tree");
+  });
+
+  it("finds a program on your shell's PATH too, and refuses none when that can't be read", async () => {
+    const bin = join(home, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "my-mcp"), "", { mode: 0o755 });
+    const add = () => servers.add({ text: "my-mcp", scope: "user" });
+    await expect(add()).rejects.toThrow("no program called my-mcp");
+    shellPath.mockResolvedValue(bin);
+    await add();
+    shellPath.mockRejectedValue(new Error("No shell"));
+    await add();
+    expect(run).toHaveBeenCalledTimes(2);
   });
 
   it("adds nothing in a folder that isn't a project, or from no server", async () => {

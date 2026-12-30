@@ -11,6 +11,8 @@ import { pastedServer, SERVER_SCOPES } from "../../shared/pasted-server.js";
 import { type RunClaude, readClaudeFile } from "./run-claude.js";
 
 export interface ClaudeServersDeps {
+  /** Your shell's PATH. */
+  shellPath: () => Promise<string>;
   run: RunClaude;
   /** The folders Claude Code worked in, newest first. */
   folders: () => Promise<{ path: string; name: string }[]>;
@@ -36,19 +38,27 @@ const serversIn = (read: unknown, scope: KeptServer["scope"], folder: string | n
     ? Object.entries(read.mcpServers).map(([name, config]) => ({ name, scope, folder, runs: runsOf(config) }))
     : [];
 
-/** Whether a command, such as `npx`, is a program here. One with a folder in it can be relative to where it will run. */
-async function isProgram(command: string): Promise<boolean> {
-  if (/[\\/]/.test(command)) return true;
-  const places = (process.env.PATH ?? "").split(delimiter).map((folder) => join(folder, command));
+/** Whether one of `path`'s folders has the program `command`. */
+async function isOn(path: string, command: string): Promise<boolean> {
   const found = await Promise.all(
-    places.map((file) =>
-      access(file, constants.X_OK).then(
+    path.split(delimiter).map((folder) =>
+      access(join(folder, command), constants.X_OK).then(
         () => true,
         () => false,
       ),
     ),
   );
   return found.includes(true);
+}
+
+/** Whether a command, such as `npx`, is a program here. One with a folder in it can be relative to where it will run. */
+async function isProgram(command: string, shellPath: () => Promise<string>): Promise<boolean> {
+  if (/[\\/]/.test(command) || (await isOn(process.env.PATH ?? "", command))) return true;
+  // Opened from the Dock, MoonVane has a short PATH. Where your shell's can't be read, nothing says that it isn't one.
+  return shellPath().then(
+    (path) => isOn(path, command),
+    () => true,
+  );
 }
 
 export class ClaudeServers {
@@ -94,7 +104,7 @@ export class ClaudeServers {
     const known = [...this.deps.open(), ...(await this.deps.folders()).map((f) => f.path)].find((f) => f === folder);
     if (scope !== "user" && !known) throw new Error(`${String(folder)} is not one of your projects`);
     // Any words read as a command, so this is what tells a sentence from one.
-    if (server.config.type === "stdio" && !(await isProgram(server.config.command))) {
+    if (server.config.type === "stdio" && !(await isProgram(server.config.command, this.deps.shellPath))) {
       throw new Error(`There is no program called ${server.config.command} on this computer.`);
     }
     // On stdin, as a key in it would show in the computer's list of processes.
