@@ -5,9 +5,11 @@ import type { Card, ModelOption, SubagentInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../../main/sessions/sessions.js";
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
+import type { OtherAppShown } from "../../../shared/other-app.js";
 import type { FilesSince } from "../../../shared/rewind-files.js";
 import { shop } from "../app-data.js";
 import type { BridgeData } from "../bridge.js";
+import { calculator } from "../calculator-data.js";
 import {
   cartChecklist,
   cartHello,
@@ -102,6 +104,12 @@ const push: Card = {
   tool: "Bash",
   detail: "git push -u origin cart-rounding",
   rule: "pushes of a session's own branch to github.com/acme/shop-web",
+};
+
+const openCalculator: Card = {
+  ...{ id: "calculator", kind: "approval", tool: "mcp__moonvane-other-apps__open_other_app" },
+  ...{ detail: calculator.app.id, app: calculator.app },
+  rule: `opening ${calculator.app.name} (${calculator.app.id})`,
 };
 
 const agent = (id: string, description: string, rest: Partial<SubagentInfo>): SubagentInfo => ({
@@ -353,6 +361,36 @@ export const starts: Record<string, () => Start> = {
   }),
   "a shell": () => ({ data: { ...withCart(done()), shell: shell() } }),
   "a shop you can start": () => ({ data: { ...withCart(done()), app: shop() } }),
+  "Claude tests an app": () => {
+    const says = working();
+    const session = playedSession(CART, says.messages);
+    let show: (shown: OtherAppShown | null) => void = () => undefined;
+    return {
+      data: withCart(says),
+      happens: {
+        "Claude asks for Calculator": () => {
+          say(CART, { type: "card", card: openCalculator });
+          queue([{ sessionId: CART, since: Date.now(), card: openCalculator }]);
+        },
+        "Claude uses it": () => {
+          say(CART, { type: "card-closed", id: openCalculator.id });
+          queue([]);
+          show(calculator);
+        },
+      },
+      answers: (bridge) => {
+        bridge.otherApp.shown = (session, fn) => {
+          if (session === CART) show = fn;
+          fn(null);
+          return () => undefined;
+        };
+        bridge.otherApp.stop = async () => {
+          show({ ...calculator, act: null, at: null, using: false });
+          session.ends("stopped");
+        };
+      },
+    };
+  },
   "an error ended the turn": () => {
     const says = cart(endedHello(now, "error"));
     const data = withCart(says);

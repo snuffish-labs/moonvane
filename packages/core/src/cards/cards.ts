@@ -247,16 +247,17 @@ export class CardBroker {
 
   /**
    * Asks before a tool call that sends something (decision 0090), whatever the permission mode: null once the user allows
-   * it or an Always of theirs covers it, else why not. `canUseTool` then lets this one call through.
+   * it or an Always of theirs covers it, else why not. `canUseTool` then lets this one call through. With `everyTime` no
+   * Always counts, and the card offers none.
    */
   async askFirst(
     toolUseId: string,
     tool: string,
     input: Record<string, unknown>,
     signal: AbortSignal,
-    { cwd = this.cwd, ...agent }: { agent?: string; cwd?: string },
+    { cwd = this.cwd, everyTime = false, ...agent }: { agent?: string; cwd?: string; everyTime?: boolean },
   ): Promise<string | null> {
-    const kinds = kindsOf({ tool, input, cwd, folder: this.cwd });
+    const kinds = everyTime ? [] : kindsOf({ tool, input, cwd, folder: this.cwd });
     const always = this.covers(kinds);
     const about = { ...agent, ...wholeOf(tool, input), kinds, passes: true };
     const result = await this.askUnlessAllowed(tool, input, signal, about);

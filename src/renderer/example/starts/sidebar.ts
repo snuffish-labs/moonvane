@@ -136,6 +136,10 @@ export const starts: Record<string, () => Start> = {
     const shared = { ...at("shop-web"), workBranch: "refund-emails" };
     return start(three([shared, shared, at("shop-api")]));
   },
+  "a session idle for days": () => {
+    const now = { activeAt: Date.now() };
+    return start(three([now, now, { activeAt: Date.now() - 4 * 24 * 60 * MIN }]));
+  },
   "work not committed": () => {
     const data = three([{ workLeft: { files: 3, commits: 2 } }, { workLeft: { files: 0, commits: 1 } }]);
     const commits = () =>

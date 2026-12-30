@@ -1,6 +1,7 @@
 # 2218. One pick narrows every list to a repository or project
 
-- **Status:** Accepted; the pills over My work and Pull requests went in [2243](2243-only-the-title-bar-picks-the-place.md)
+- **Status:** Accepted; the pills over My work and Pull requests went in [2243](2243-only-the-title-bar-picks-the-place.md);
+  the sidebar's workspaces follow the pick since [2500](2500-the-workspaces-fold-for-the-place.md)
 - **Date:** 2026-12-28
 
 ## Context

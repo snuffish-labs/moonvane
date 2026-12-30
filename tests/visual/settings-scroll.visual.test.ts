@@ -52,16 +52,16 @@ it("marks the section at the page's top as you scroll, to the last one, and asks
   expect(await asked(page)).toEqual([]);
 
   await scroller(page).hover();
-  const passed: (string | null)[] = [];
-  const isLeft = () => scroller(page).evaluate((el) => el.scrollTop + el.clientHeight < el.scrollHeight - 1);
-  while (await isLeft()) {
-    // Less than the shortest section, so none is passed in one step.
-    await page.mouse.wheel(0, 150);
-    await page.waitForTimeout(50);
-    const name = await current(page).textContent();
-    if (name !== passed.at(-1)) passed.push(name);
+  const [first = "", ...rest] = await page.locator(".kd-settings-section").allTextContents();
+  const inset = await under(page, first);
+  for (const name of rest) {
+    // Again while it isn't marked: the page still fills in. On a slow computer the scroll comes late, and the mark later.
+    const scrollTo = async () => {
+      await page.mouse.wheel(0, (await under(page, name)) - inset);
+      return current(page).textContent();
+    };
+    await expect.poll(scrollTo, { interval: 200 }).toBe(name);
   }
-  expect(passed).toEqual(await page.locator(".kd-settings-section").allTextContents());
   expect(await asked(page)).toEqual(["Azure DevOps", "Claude Code", "GitHub", "phone", "plugins", "servers"]);
   await page.close();
 });
@@ -101,6 +101,25 @@ it("comes back to where you were after a search, and when you open Settings agai
   await pickMore(page, "Settings");
   await page.getByRole("heading", { level: 1, name: "Sessions" }).waitFor();
   await expect.poll(() => under(page, "Sessions")).toBe(place);
+  await page.close();
+});
+
+it("goes to a section or group among what a search found, also one that hasn't loaded, and keeps the search", async () => {
+  const page = await open("General");
+  const search = page.getByRole("searchbox", { name: "Search settings" });
+  await search.fill("a");
+  const list = page.getByRole("navigation", { name: "Settings sections" });
+  await list.getByRole("button", { name: /^Vim \d/ }).click();
+  await expect.poll(() => under(page, "Vim")).toBeLessThan(700);
+  await list.getByRole("button", { name: /^Sessions \d/ }).click();
+  await expect.poll(() => under(page, "Sessions")).toBe(0);
+  expect(await search.inputValue()).toBe("a");
+  // Until you come near what hasn't loaded, the sum says that there is more.
+  expect(await list.getByRole("status").textContent()).toMatch(/^\d+\+ found$/);
+  expect(await asked(page)).not.toContain("plugins");
+  await list.getByRole("button", { name: /^Servers and plugins/ }).click();
+  await list.getByRole("button", { name: /^Servers and plugins \d+$/ }).waitFor();
+  await expect.poll(() => under(page, "Servers and plugins")).toBe(0);
   await page.close();
 });
 
@@ -182,7 +201,7 @@ it("goes from the list into the section you are in, and into what a search shows
   await search.fill("bug report");
   await page.getByRole("heading", { level: 1, name: "Advanced" }).waitFor();
   await expect.poll(() => page.getByText("sam@example.com").first().isVisible()).toBe(false);
-  await list.focus();
+  await page.getByRole("button", { name: /^Advanced \d/ }).focus();
   await page.keyboard.press("Space");
   await page.keyboard.press("l");
   await expect.poll(focused).toBe("advanced");

@@ -178,7 +178,7 @@ import {
   warnsOfWaiting,
 } from "./window/actions.js";
 import { useCloses } from "./window/closes.js";
-import { coordinatorRows } from "./window/coordinator-rows.js";
+import { coordinatorRows, hasFailed } from "./window/coordinator-rows.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
 import { stageAvailable, stageShows, uncoverChat, useEscRestores } from "./window/maximize.js";
 import { type News, type Say, useStatusMessages } from "./window/messages.js";
@@ -214,6 +214,7 @@ import {
   isCloud,
   movedSince,
   nameOf,
+  neverSent,
   oneRowEach,
   ownRow,
   placeOf,
@@ -1195,6 +1196,8 @@ function useRows(
         ...(s.info.checked && s.status === "Done" && { checked: s.info.checked }),
         // Once its pull request ended, the status line says it in words.
         ...(s.info.workLeft !== undefined && !s.info.ended && { workLeft: s.info.workLeft }),
+        unsent: neverSent(s.info),
+        failed: hasFailed(s.info),
       };
       if (s.info.pull) return reviewRow(row, s.info.pull, reviews.get(s.info.id));
       return s.info.own ? ownRow(row, s.info.own, comments) : row;
@@ -2757,16 +2760,20 @@ function App({ views }: { views: SessionViews }) {
     [goToSession, setNotice, pane.restore],
   );
   const drag = useSessionDrag(moveTo);
-  const order = useRowOrder(rows, drag, (ids) =>
-    bridge()
-      .workspaces.order(ids)
-      .then(
-        () => true,
-        (err: unknown) => {
-          setNotice(`Couldn't move the workspace: ${errorText(err)}`);
-          return false;
-        },
-      ),
+  const order = useRowOrder(
+    rows,
+    drag,
+    (ids) =>
+      bridge()
+        .workspaces.order(ids)
+        .then(
+          () => true,
+          (err: unknown) => {
+            setNotice(`Couldn't move the workspace: ${errorText(err)}`);
+            return false;
+          },
+        ),
+    rowOf(route),
   );
   useLooked(shown?.info, pages.onPage, setNotice);
   useEndedReviews(sessions, setNotice);

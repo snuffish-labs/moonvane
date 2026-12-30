@@ -33,6 +33,17 @@ export const repositoryIn = (project: Place, name: string): Place => ({
   name,
 });
 
+/**
+ * Whether a repository is in a place: it is the place, or one of a project's in Azure DevOps. One there whose project
+ * isn't known, which has only its organization before it, may be.
+ */
+export function isIn(repository: string, { id }: Place): boolean {
+  if (repository === id) return true;
+  const [host, organization, ...rest] = repository.split("/");
+  if (host !== "dev.azure.com") return false;
+  return rest.length === 1 ? id.startsWith(`${host}/${organization}/`) : repository.startsWith(`${id}/`);
+}
+
 /** The repository a cloud session works in: `owner/name` on GitHub, or `dev.azure.com/organization/project/name`. */
 export function repositoryInCloud(repository: string): Place {
   const [first = "", second = "", project, name] = repository.split("/");
