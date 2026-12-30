@@ -20,7 +20,7 @@ export interface SystemProcess {
 /** What is looked up of MoonVane's own processes only. */
 export interface Looked {
   name: string;
-  /** The bytes that would come free if it ended. */
+  /** The bytes that would come free if it ended, and its share of those that forks of one program hold together. */
   memory: number;
 }
 
