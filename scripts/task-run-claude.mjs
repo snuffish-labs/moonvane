@@ -71,24 +71,27 @@ function longTurn(n) {
   say({ type: "user", uuid: keep("user", result), message: result, parent_tool_use_id: null });
 }
 
-const RESULT = {
+let turns = 0;
+// A session's cost so far, as Claude Code says it. MoonVane reads the session's name when a turn has cost something,
+// so a turn that costs nothing would leave the row with its folder's name.
+const result = () => ({
   type: "result",
   subtype: "success",
   result: "",
-  total_cost_usd: 0,
+  total_cost_usd: turns / 1000,
   duration_ms: 1,
   usage: {},
   modelUsage: {},
-};
-let turns = 0;
+});
 async function turn(user) {
   const raw = user.message.content;
   const text = typeof raw === "string" ? raw : raw.map((part) => part.text ?? "").join("");
+  // Before it says it started: MoonVane reads the conversation as soon as it knows which one it is.
+  keep("user", user.message);
   if (turns++ === 0) {
     const init = { cwd: process.cwd(), tools: [], mcp_servers: [], model: "stand-in", permissionMode: "default" };
     say({ type: "system", subtype: "init", ...init, slash_commands: [], apiKeySource: "none" });
   }
-  keep("user", user.message);
   if (text.includes("approval")) await ask("Bash", { command: "npm test", description: "Run the tests" });
   if (text.includes("question")) await ask("AskUserQuestion", { questions: [STORE] });
   if (text.includes("change")) changeFiles();
@@ -106,10 +109,11 @@ async function turn(user) {
   event({ type: "content_block_stop", index: 0 });
   say({ type: "assistant", uuid: keep("assistant", message), message, parent_tool_use_id: null });
   event({ type: "message_stop" });
-  say({ ...RESULT, num_turns: 1 });
+  say({ ...result(), num_turns: 1 });
   if (!text.includes("A long one")) return;
   for (let n = 1; n <= 150; n++) longTurn(n);
-  say({ ...RESULT, num_turns: 150 });
+  turns++;
+  say({ ...result(), num_turns: 150 });
 }
 
 let last = Promise.resolve();
