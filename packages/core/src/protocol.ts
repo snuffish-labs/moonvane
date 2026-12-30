@@ -503,6 +503,10 @@ export type SaidBy = {
   again?: StartedAgain;
 };
 
+/** The labels of what MoonVane has Claude know in its own name (`ContextMsg`), which nothing answers. */
+const TO_KNOW: readonly string[] = ["notes", "branch", "folder", "pushed"];
+export const isToKnow = (by: SaidBy | undefined): boolean => by?.who === "moonvane" && TO_KNOW.includes(by.label);
+
 /**
  * When the user started a session again, and what had stopped it: the error that ended its turn after `tries` requests,
  * or with none its process ended. `left`, for any session but a coordinator: how far it was, in the window's words.

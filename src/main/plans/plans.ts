@@ -17,7 +17,7 @@ import {
 import { SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { type Plan, type PlanPhase, readPlan } from "@moonvane/core/plan";
-import { isMarkedReadOnly, type ReadOnlyRequest } from "@moonvane/core/read-only";
+import { isMarkedReadOnly, type ReadOnlyRequest, wrongForm } from "@moonvane/core/read-only";
 import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { PlanNeed } from "../../shared/cards.js";
 import { repositoryOfTrust } from "../../shared/pull-trust.js";
@@ -153,6 +153,19 @@ function finished(view: PlanView, phase: number): string | null {
   // A plan that can't be read has no phases, which says nothing about it being done.
   if (!view.phases.some((p) => p.number === phase)) return null;
   return view.phases.every((p) => p.done || p.number === phase) ? (view.title ?? view.file) : null;
+}
+
+/**
+ * The phase to run after `own`, which stands at `at`: the next one not done, else the first one left before it, as when
+ * one is put first while a later one works. `own` is null once it is out of the plan, and then its place counts.
+ */
+function nextLeft<P extends { number: number; done: boolean }>(
+  phases: readonly P[],
+  own: { number: number } | null,
+  at: number,
+): P | undefined {
+  const left = phases.filter((p) => !p.done && p.number !== own?.number);
+  return left.find((p) => p.number >= at) ?? left[0];
 }
 
 function startedPhaseNext(
@@ -395,18 +408,23 @@ async function readRuns(file: string): Promise<PlanRun[]> {
 const sessionName = (info: SessionInfo) => info.title ?? info.item?.title ?? info.task ?? basename(info.cwd);
 
 /** The first message's line that names a session's phase and asks for its checkboxes, commit policy, and phase_done. */
-function phaseMessage(phase: { number: number; name: string }, file: string, commitEachPhase?: boolean): string {
+function phaseMessage(phase: PlanPhase, file: string, commitEachPhase?: boolean): string {
+  // Else Claude takes the phase whose heading has the number.
+  const headed = phase.headed === undefined ? "" : ` (its heading there says ${phase.headed})`;
   const commit =
     commitEachPhase === true
       ? ", commit this phase's own changes locally"
       : commitEachPhase === false
         ? ", leave your changes uncommitted"
         : "";
-  return `Do phase ${phase.number} of ${file}: ${phase.name}. Tick its checkboxes in the file as you finish them${commit}, then call phase_done.`;
+  return `Do phase ${phase.number} of ${file}${headed}: ${phase.name}. Tick its checkboxes in the file as you finish them${commit}, then call phase_done.`;
 }
 
-/** The phase a session is to run after a handoff: its plan file, the run's folder, its number, name and first message. */
-type NextPhase = { file: string; cwd: string; phase: number; name: string; message: string };
+/**
+ * The phase a session is to run after a handoff: its plan file, the run's folder, its number, name and first message,
+ * and whether it is the phase the handoff was written in the middle of.
+ */
+type NextPhase = { file: string; cwd: string; phase: number; name: string; message: string; midPhase: boolean };
 
 /**
  * A plan file as last read, whether its last edit left it with fewer phases, as a half-written file has, and how to stop
@@ -647,6 +665,7 @@ export class Plans {
       phase: paused.nextPhase,
       name: paused.nextName,
       message: "",
+      midPhase: false,
     };
     const alreadyTaken = this.#hasNext(id, target);
     if (alreadyTaken !== null) {
@@ -1168,6 +1187,8 @@ export class Plans {
     if (!source) throw refused;
     // Read before the start: a plan file that can't be read leaves the new session outside the run, not unstarted.
     const next = await this.#nextAfter(file, source.from);
+    // MoonVane can have started it by itself since the sheet opened. A phase handed off midway is still its writer's.
+    if (next && !next.midPhase) this.#refuseTaken(null, next.file, next);
     return this.#startOn(next, () => {
       // Re-check after awaiting the plan file in case a turn started meanwhile.
       refuseBusy();
@@ -1325,9 +1346,7 @@ export class Plans {
     // A handoff written mid-phase (HO4c) goes on with that phase; one written once it ended goes on to the next not
     // done, even when the ended phase's boxes aren't all ticked yet.
     const isMidPhase = own !== null && !own.done && !ran.ended && !this.#phaseEnded(run.file, own.number, own.name);
-    const phase = isMidPhase
-      ? own
-      : plan.phases.find((p) => (own ? p.number > own.number : p.number >= ran.phase) && !p.done);
+    const phase = isMidPhase ? own : nextLeft(plan.phases, own, ran.phase);
     if (!phase) return null;
     return {
       file: run.file,
@@ -1335,6 +1354,7 @@ export class Plans {
       phase: phase.number,
       name: phase.name,
       message: phaseMessage(phase, relative(run.cwd, run.file), run.commitEachPhase),
+      midPhase: isMidPhase,
     };
   }
 
@@ -1349,10 +1369,14 @@ export class Plans {
     if (isMarkedReadOnly(sessionId)) throw new Error("A read-only session can't hand off: the next one could write.");
     // Kept from here: another phase can start in the session while Claude writes, and the handoff isn't that one's.
     const running = this.#running.get(id);
-    const rawOutline = await this.#deps.ask(
-      handoffReadRequest({ cwd: info.cwd, sessionId, inPlan: Boolean(running) }),
-      handoffReplyOf,
-    );
+    const request = handoffReadRequest({ cwd: info.cwd, sessionId, inPlan: Boolean(running) });
+    const ask = () => this.#deps.ask(request, handoffReplyOf);
+    const rawOutline = await ask().catch((err: unknown) => {
+      // Claude misses the form now and then, and mostly gets it right the next time.
+      if (!(err instanceof Error) || err.message !== wrongForm(request.what)) throw err;
+      this.#deps.log.warn(`asking session ${id} for its handoff again: ${err.message}`);
+      return ask();
+    });
     // Read now: a box Claude ticked or a phase edit a moment ago may not have reached the watcher yet.
     const prev = running ? (this.#followed.get(running.run.file)?.plan?.phases ?? null) : null;
     const plan = running ? await this.#freshPlan(running) : null;
@@ -1683,7 +1707,7 @@ export class Plans {
     if (ran.handoff !== undefined) return undefined;
     const own = locatePhase(running, null, plan.phases);
     if (!own || (!own.done && !ran.ended)) return undefined;
-    const next = plan.phases.find((p) => p.number > own.number && !p.done);
+    const next = nextLeft(plan.phases, own, own.number);
     if (!next) return undefined;
     // If a later phase already ran in this run, the plan moved on already.
     if (running.run.phases.some((p) => p.phase > own.number)) return undefined;
@@ -1752,7 +1776,7 @@ export class Plans {
     const from = own?.number ?? running.phase;
     // Target the next undone phase (matching PlanPane's `Handoff N → N+1` and History's `nextPhase`);
     // repeated handoffs for the same phase (e.g. mid-phase then end-of-phase) disambiguate via `writeExclusive`.
-    const next = plan?.phases.find((p) => p.number > from && !p.done);
+    const next = plan && nextLeft(plan.phases, own, from + 1);
     const to = next?.number ?? from + 1;
     const title =
       info.item?.title.trim() ||
@@ -2094,7 +2118,7 @@ export class Plans {
     const view = this.#view(id);
     if (!view) return false;
     const own = view.phases.find((p) => samePhase({ phase: p.number, name: p.name }, waiting.running)) ?? null;
-    const last = !view.phases.some((p) => (own ? p.number > own.number : p.number >= waiting.running.phase) && !p.done);
+    const last = !nextLeft(view.phases, own, waiting.running.phase);
     const done = own !== null && finished(view, own.number) !== null;
     return !(phaseEnd === "ask" ? done : last);
   }
@@ -2109,7 +2133,7 @@ export class Plans {
     const view = this.#view(id);
     const own = view?.phases.find((p) => samePhase({ phase: p.number, name: p.name }, running)) ?? null;
     // Computed immediately from the live view before any async check runs, so a closed session isn't misread as last.
-    const last = !view?.phases.some((p) => (own ? p.number > own.number : p.number >= running.phase) && !p.done);
+    const last = !nextLeft(view?.phases ?? [], own, running.phase);
     // Checks and next-step progression run concurrently: slow git/PR checks only fill the card and never block go-on.
     void this.#checkPhase(id).catch((err: unknown) =>
       this.#deps.log.error(`checking phase ${running.phase} of session ${id}`, err),
@@ -2127,7 +2151,7 @@ export class Plans {
     );
     const view = this.#view(id);
     const own = view?.phases.find((p) => samePhase({ phase: p.number, name: p.name }, running)) ?? null;
-    const last = !view?.phases.some((p) => (own ? p.number > own.number : p.number >= running.phase) && !p.done);
+    const last = !nextLeft(view?.phases ?? [], own, running.phase);
     const done = view !== null && own !== null && finished(view, own.number) !== null;
     this.#setNeed(
       id,
@@ -2255,7 +2279,8 @@ export class Plans {
   #isActivePhase(id: string, running: Running): boolean {
     if (this.#lost(id, running) || this.#hasEnded(running)) return false;
     for (const [otherId, other] of this.#running) {
-      if (otherId !== id && other.run === running.run && other.phase > running.phase) return false;
+      if (otherId !== id && other.run === running.run && other.phase > running.phase && other.order > running.order)
+        return false;
     }
     return true;
   }
@@ -2266,7 +2291,7 @@ export class Plans {
     if (!view) return;
     const own = view.phases.find((p) => samePhase({ phase: p.number, name: p.name }, running)) ?? null;
     const phase = own?.number ?? running.phase;
-    const next = view.phases.find((p) => p.number > phase && !p.done) ?? view.phases.find((p) => !p.done);
+    const next = nextLeft(view.phases, own, phase + 1);
     const name = own?.name ?? running.name;
     const label = name ? `Phase ${phase} (${name})` : `Phase ${phase}`;
     const target = next ? `to start Phase ${next.number}` : "to continue";
@@ -2389,7 +2414,7 @@ export class Plans {
 /** The first undone phase left in `view` after `after` (or anywhere in `view`), with how many remain (PL15). */
 function nextPhaseLeft(view: PlanView, after: number): NonNullable<PhaseDone["nextPhase"]> | undefined {
   const undone = view.phases.filter((p) => !p.done);
-  const next = undone.find((p) => p.number > after) ?? undone[0];
+  const next = nextLeft(undone, null, after);
   return next ? { number: next.number, name: next.name, remaining: undone.length } : undefined;
 }
 

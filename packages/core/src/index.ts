@@ -119,7 +119,7 @@ export {
 } from "./protocol.js";
 export { askHost, type Host, type HostProcess, WATCHDOG_GRACE_MS } from "./read-only/host-ask.js";
 export type { OpenedFile, ReadOnlyConfig, ReadOnlyReply, ReadOnlyRequest, ReadQuery } from "./read-only/read-only.js";
-export { readOnlyReplyOf, runReadOnly } from "./read-only/read-only.js";
+export { readOnlyReplyOf, runReadOnly, wrongForm } from "./read-only/read-only.js";
 export {
   blobBase64,
   blobLines,

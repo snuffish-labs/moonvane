@@ -193,7 +193,7 @@ describe("handoffReplyOf", () => {
     expect(() => handoffReplyOf({ type: "failed", error: "Claude's handoff stopped: error_max_turns" })).toThrow(
       "error_max_turns",
     );
-    expect(() => handoffReplyOf({ type: "done", result: "" })).toThrow("without its outline");
+    expect(() => handoffReplyOf({ type: "done", result: "" })).toThrow("in the form MoonVane asked for");
     expect(() => handoffReplyOf({ type: "written", outline })).toThrow("unexpected reply");
   });
 });

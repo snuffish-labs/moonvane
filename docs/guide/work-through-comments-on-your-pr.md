@@ -80,12 +80,15 @@ Each open thread from a reviewer is a card: who wrote it, the file and line, and
 many comments there are to work through and how many are resolved. Press N, J or ↓ for the next card, K or ↑ to go
 back, and gg/G (or Home/End) for the ends. The footer lists the active shortcuts and ends with `?` for all keys.
 
+Comments you wrote yourself and haven't resolved stand under those, as **Your own open comments**. They don't count as
+comments to work through, but have the same buttons and keys, so **Fix in a session** gives one to Claude.
+
 A comment that a program posted on the whole pull request can come without a state, so nobody can resolve it. Those
 stand under the threads, as **Comments on the whole pull request**, and don't count as comments to work through. **Reply**
 (R) answers one.
 
-![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it; the reviewers' votes and Set Waiting for Reviewer on the right](images/your-pr.png#gh-dark-mode-only)
-![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it; the reviewers' votes and Set Waiting for Reviewer on the right](images/your-pr-latte.png#gh-light-mode-only)
+![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it, over two of your own; the reviewers' votes and Set Waiting for Reviewer on the right](images/your-pr.png#gh-dark-mode-only)
+![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it, over two of your own; the reviewers' votes and Set Waiting for Reviewer on the right](images/your-pr-latte.png#gh-light-mode-only)
 
 Claude reads the threads against your latest push and suggests a next step for each, shown after the Spark as
 `suggest:`. The cards are sorted by that step: fixes first, then answers, push-backs and one-line changes. Each card

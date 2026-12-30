@@ -807,6 +807,36 @@ describe("Plans", () => {
       await other.h.cleanup();
     });
 
+    it("goes on to a phase that was put first while the last one worked, by the number its heading has", async () => {
+      const h = makeHarness({ phaseEnd: "auto" });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const first = PLAN.replace("## 1.", "## 0. Readme\n- [ ] Write it\n\n## 1.");
+      writeFileSync(h.plan, first);
+      await vi.waitFor(() => expect(h.plans.view("1")).toMatchObject({ current: 3 }));
+      writeFileSync(h.plan, first.replaceAll("[ ]", "[x]").replace("[x] Write it", "[ ] Write it"));
+      await h.untilPhaseNexts(1);
+      expect(h.phaseNexts).toMatchObject([
+        {
+          step: "started",
+          message: expect.stringContaining("Do phase 1 of docs/plan.md (its heading there says 0): Readme."),
+        },
+      ]);
+      expect(h.plans.view("2")).toMatchObject({ current: 1 });
+      await h.cleanup();
+    });
+
+    it("starts no second session from a handoff on a phase that MoonVane has started by itself", async () => {
+      const h = await ranPhase2({ phaseEnd: "auto" });
+      const { file } = await h.plans.writeHandoff("1");
+      await h.untilPhaseNexts(1);
+      expect(h.phaseNexts).toMatchObject([{ step: "started", id: "2" }]);
+      await h.learn("2", OTHER);
+      await expect(h.plans.startHandoff(file, null, null)).rejects.toThrow("Phase 3 already runs in the session");
+      expect(h.started).toHaveLength(2);
+      await h.cleanup();
+    });
+
     it("starts no next phase on its own while a run of the plan starts it", async () => {
       let answer = () => {};
       const asking = new Promise<void>((resolve) => (answer = resolve));
@@ -2303,6 +2333,41 @@ describe("Plans", () => {
       expect(restart.planChanges.length).toBeGreaterThan(beforeCount);
       expect(restart.planChanges.at(-1)?.[1]?.holdingHandoff).toBeUndefined();
       await restart.cleanup();
+    });
+  });
+
+  describe("a handoff that comes back in the wrong form", () => {
+    const formless = { type: "failed", error: "Claude's handoff didn't come back in the form MoonVane asked for" };
+    const answering = (...replies: object[]) => {
+      let asks = 0;
+      const h = makeHarness({ ask: async () => replies[Math.min(asks++, replies.length - 1)] });
+      return { h, asks: () => asks };
+    };
+
+    it("is asked for once more, and says why when that fails too", async () => {
+      const good = { type: "done", result: "", structuredOutput: OUTLINE };
+      const second = answering(formless, good);
+      await second.h.plans.run({ cwd: second.h.cwd });
+      await second.h.learn("1", CLAUDE);
+      expect((await second.h.plans.writeHandoff("1")).outline.goal).toBe(OUTLINE.goal);
+      expect(second.asks()).toBe(2);
+      await second.h.cleanup();
+
+      const never = answering(formless);
+      await never.h.plans.run({ cwd: never.h.cwd });
+      await never.h.learn("1", CLAUDE);
+      await expect(never.h.plans.writeHandoff("1")).rejects.toThrow(formless.error);
+      expect(never.asks()).toBe(2);
+      await never.h.cleanup();
+    });
+
+    it("is not asked for again when it failed for another reason", async () => {
+      const { h, asks } = answering({ type: "failed", error: "Claude's handoff took longer than 5 minutes" });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      await expect(h.plans.writeHandoff("1")).rejects.toThrow("took longer");
+      expect(asks()).toBe(1);
+      await h.cleanup();
     });
   });
 

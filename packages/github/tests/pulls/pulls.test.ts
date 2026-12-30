@@ -104,6 +104,19 @@ describe("your pull requests on GitHub", () => {
     expect(asked.at(-1)?.variables.ids).not.toContain("P3");
   });
 
+  it("has one you just opened before the search finds it, only from you and a repository you track", async () => {
+    const mine = { author: by("sam-l") };
+    const elsewhere = { repository: { databaseId: 777, name: "docs", owner: { login: "harbor" } } };
+    const { get } = github(
+      [pull(1, mine), pull(2), pull(3, { ...mine, ...elsewhere }), pull(4, { ...mine, state: "MERGED" })],
+      {
+        "review-requested:@me": [],
+      },
+    );
+    const { pulls } = await readPulls(WEB, "sam-l", "made-up", get, ["P1", "P2", "P3", "P4"]);
+    expect(pulls.map((p) => [p.id, p.group])).toEqual([[1, "yours"]]);
+  });
+
   it("asks GitHub nothing while you track no repository", async () => {
     const { asked, get } = github([pull(1)]);
     expect(await readPulls({}, "sam-l", "made-up", get)).toEqual({ tracked: [], pulls: [], missing: [] });
