@@ -162,7 +162,6 @@ import { Phones } from "./phone/phones.js";
 import { servePhone } from "./phone/serve-phone.js";
 import { Tailscale } from "./phone/tailscale.js";
 import { PlanDrafts } from "./plans/drafts.js";
-import { originOf } from "./plans/phase-checks.js";
 import { Plans } from "./plans/plans.js";
 import { SavedPlans } from "./plans/saved-plans.js";
 import { bothHosts } from "./pulls/both-hosts.js";
@@ -2136,15 +2135,20 @@ const issueWrites = new IssueWrites({
 /** What review skills found in the pull requests you review (plan RV2). */
 const pullFindings = new PullFindings({
   file: join(app.getPath("userData"), "pull-findings.json"),
-  originOf: async (id) => {
-    const cwd = appFolderOf(id);
-    return cwd === null ? "" : originOf(cwd);
-  },
+  folderOf: appFolderOf,
   listed: () => {
     const [azure, onGitHub] = [devOps.state(), gitHub.state()];
+    const read = onGitHub.state === "on" ? onGitHub.read : null;
     return {
-      azure: azure.state === "synced" && !azure.kept ? azure.pulls : null,
-      github: (onGitHub.state === "on" && onGitHub.read?.open) || null,
+      azure:
+        azure.state === "synced"
+          ? {
+              pulls: azure.pulls,
+              mayMiss: (key) => azure.kept === true || azure.failures.some((f) => key.startsWith(`${f.organization}/`)),
+            }
+          : null,
+      // GitHub doesn't always say which repository it left out.
+      github: read && { pulls: read.open, mayMiss: () => read.missing.length > 0 },
     };
   },
   onChange: (reports) => win?.webContents.send(PULLS_FINDINGS_CHANGED, reports),

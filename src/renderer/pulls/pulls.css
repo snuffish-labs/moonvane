@@ -1380,6 +1380,14 @@
 .kd-finding-name {
   font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
 }
+/* In a folded line the title gives way, never how sure the review is. */
+.kd-draft-folded > b.kd-draft-start {
+  color: var(--fg);
+}
+.kd-draft-folded > b.kd-draft-start + .kd-draft-start,
+.kd-draft-folded > .kd-pulls-tag {
+  flex: none;
+}
 .kd-finding-from {
   overflow: hidden;
   text-overflow: ellipsis;

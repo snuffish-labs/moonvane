@@ -1894,7 +1894,7 @@ offers off (`followPulls`).
 the tool `hand_in_findings` (`findings-tool.ts` in `packages/core`, not a coordinator or a session that only reads,
 [decision NNNN](decisions/NNNN-a-review-skill-hands-its-findings-in.md)), and asks main with the same `app` message as its
 tools for the running app. `PullFindings` (`src/main/pulls/findings.ts`) finds the pull request by its number and the
-address the session's folder is fetched from, among those the two lists have, keeps the report in `pull-findings.json`
+remotes of the session's folder, among those the two lists have, keeps the report in `pull-findings.json`
 and pushes it to the window (`pulls:findings-changed`). Nothing is posted. In the window each finding is one of the
 review's suggestions (`Suggestions.tsx`), so N, A, E and X and what you handled work the same; `FindingsList.tsx` lists
 them in the file list's place and `FindingsTab.tsx` is the report.

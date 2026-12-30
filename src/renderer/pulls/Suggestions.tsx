@@ -191,11 +191,13 @@ export function useSuggestions({ pull, asked, found, pullKey, ready, isShown, on
     if ([...found, ...asked].some((a) => suggestionKey(a) === suggestionKey(c))) ofChat.add(c, isDiscarded);
     setEditing(null);
   };
-  const add = (c: Offered) => {
+  /** Whether it was added: not when you emptied its box. */
+  const add = (c: Offered): boolean => {
     const text = editing?.key === suggestionKey(c) ? editing.text.trim() : c.text;
-    if (!text) return;
+    if (!text) return false;
     onAdd({ ...c, text });
     handle(c, false);
+    return true;
   };
   const discard = (c: Offered) => handle(c, true);
   const edit = (c: Offered) => {
@@ -297,9 +299,10 @@ export function useSuggestions({ pull, asked, found, pullKey, ready, isShown, on
     </section>
   );
 
-  /** The suggestion the focus is in, else the current one; -1 for neither. */
+  /** The suggestion the focus is in, or whose row in the list has it, else the current one; -1 for neither. */
   const indexOf = (target: Element) => {
-    const inFocus = target.closest("[data-suggestion]")?.getAttribute("data-suggestion") ?? current;
+    const { suggestion, finding } = target.closest<HTMLElement>("[data-suggestion], [data-finding]")?.dataset ?? {};
+    const inFocus = suggestion ?? finding ?? current;
     return offered.findIndex((c) => suggestionKey(c) === inFocus);
   };
   const cardOf = (key: string, target: Element) => {

@@ -45,6 +45,8 @@ export function FindingRows(props: {
     e.preventDefault();
     e.stopPropagation();
     next.focus();
+    // Where picking only shows it, the row you are on is the one shown, which the keys act on.
+    if (onFiles) next.click();
   };
   // Its keys act on the current one, so only its menu shows them.
   const menuOf = (c: FoundComment): MenuAction[][] => {
@@ -81,6 +83,7 @@ export function FindingRows(props: {
                       type="button"
                       className="kd-finding-row"
                       aria-current={isCurrent || undefined}
+                      data-finding={suggestionKey(c)}
                       data-handled={answer !== null || undefined}
                       onClick={(e) => onPick(c, e.currentTarget)}
                     >

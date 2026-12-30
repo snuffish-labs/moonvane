@@ -27,15 +27,17 @@ export function useFindings(props: {
   reported: ReturnType<typeof useReported>;
   suggestions: ReturnType<typeof useSuggestions>;
   root: RefObject<HTMLElement | null>;
-  files: readonly FileDiff[];
+  /** The read of the changes. `stale`: what shows is what was asked for before, while this is still being read. */
+  diff: { state: "loading" | "ready" | "error"; stale: boolean; files: readonly FileDiff[] };
   now: number;
   goTo: (place: Place) => void;
   /** Puts away the list where it lies over the diffs, in a narrow review. */
   closeList: () => void;
   onTab: (tab: ReviewTab) => void;
 }) {
-  const { pull, reported, suggestions, root, files, now, goTo, closeList, onTab } = props;
+  const { pull, reported, suggestions, root, diff, now, goTo, closeList, onTab } = props;
   const { reports, found, tab } = reported;
+  const isLoading = diff.stale || diff.state === "loading";
   // Whether they stand in the file list's place, and one the tab opened in Files, shown once Files draws it.
   const [isListed, setListed] = useState(false);
   const [leadsTo, setLeadsTo] = useState<FoundComment | null>(null);
@@ -47,7 +49,7 @@ export function useFindings(props: {
     else goTo({ path: c.path, line: suggestions.isOld(c) ? null : c.line });
   };
   useEffect(() => {
-    if (tab !== "files" || leadsTo === null || root.current === null) return;
+    if (tab !== "files" || isLoading || leadsTo === null || root.current === null) return;
     show(leadsTo, root.current);
     setLeadsTo(null);
   });
@@ -71,13 +73,16 @@ export function useFindings(props: {
   return {
     list,
     hideList: () => setListed(false),
+    /** The suggestions' keys; the tab has them itself, for the finding it shows. */
+    suggestionKeys: tab === "findings" ? <K,>(inner: K) => inner : suggestions.keys,
     /** How far you are, in the header, and the report: null on another tab. */
     progress:
       tab === "findings" ? <span className="kd-pull-progress">{handledWords(handled, found.length)}</span> : null,
     report:
       tab === "findings" ? (
         <FindingsTab
-          {...{ pull, reports, found, files, now }}
+          {...{ pull, reports, found, now }}
+          files={isLoading || diff.state === "error" ? null : diff.files}
           handling={suggestions}
           first={suggestions.current}
           onFiles={(c) => {

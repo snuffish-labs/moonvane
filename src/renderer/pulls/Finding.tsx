@@ -20,7 +20,7 @@ export const sureOf = (f: Finding) => (f.verified ? "Verified" : "Plausible");
 export const FindingTitle = ({ finding }: { finding: Finding }) => (
   <>
     <SeverityTag of={finding.severity} />
-    <b>{finding.title}</b>
+    <b className="kd-draft-start">{finding.title}</b>
   </>
 );
 

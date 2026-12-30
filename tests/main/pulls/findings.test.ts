@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
@@ -23,10 +23,24 @@ const call = (more: Partial<FindingsCall> = {}): FindingsCall => ({
   ...more,
 });
 
-function open(origin = ORIGIN, file = join(mkdtempSync(join(tmpdir(), "findings-")), "pull-findings.json")) {
-  const listed: ListedPulls = { azure: [AZURE], github: [ON_GITHUB] };
+const at = (pulls: InboxPull[], mayMiss = false) => ({ pulls, mayMiss: () => mayMiss });
+/** A folder whose repository has these remotes, `origin` first. */
+function clone(...remotes: string[]): string {
+  const folder = mkdtempSync(join(tmpdir(), "clone-"));
+  mkdirSync(join(folder, ".git"));
+  const config = remotes.map((url, i) => `[remote "${i === 0 ? "origin" : `other${i}`}"]\n\turl = ${url}\n`);
+  writeFileSync(join(folder, ".git", "config"), config.join(""));
+  return folder;
+}
+
+function open(
+  remotes: string | string[] = ORIGIN,
+  file = join(mkdtempSync(join(tmpdir(), "findings-")), "pull-findings.json"),
+) {
+  const listed: ListedPulls = { azure: at([AZURE]), github: at([ON_GITHUB]) };
   const onChange = vi.fn<(reports: ReviewReports) => void>();
-  const findings = new PullFindings({ file, originOf: async () => origin, listed: () => listed, onChange });
+  const folder = clone(...[remotes].flat());
+  const findings = new PullFindings({ file, folderOf: () => folder, listed: () => listed, onChange });
   return { file, listed, onChange, findings };
 }
 
@@ -74,14 +88,35 @@ it("tells Claude when the pull request has moved on, and when MoonVane has no su
   expect(await elsewhere.findings.all()).toEqual({});
 });
 
-it("lets go of a report once its pull request leaves a list that was read", async () => {
-  const { findings, listed } = open();
+it("finds the pull request of the repository a fork is made from, at the commit the review read", async () => {
+  const upstream = "https://github.com/contoso/docs";
+  const { findings, listed } = open(["https://github.com/me/docs", upstream]);
   await findings.handIn("s1", call());
-  Object.assign(listed, { azure: null, github: [ON_GITHUB, { ...ON_GITHUB, id: 9 }] });
-  const other = open("https://github.com/contoso/docs").findings;
-  await other.handIn("s1", call());
-  expect(Object.keys(await findings.all())).toEqual(["contoso/r-1/7"]);
-  Object.assign(listed, { azure: [{ ...AZURE, id: 9 }] });
+  expect(Object.keys(await findings.all())).toEqual(["contoso/42/7"]);
+  const fork = { ...ON_GITHUB, organization: "me", repositoryId: "41" };
+  Object.assign(listed, { github: at([{ ...fork, head: "older" }, ON_GITHUB]) });
+  await findings.handIn("s1", call({ by: "security-review" }));
+  expect((await findings.all())["contoso/42/7"]).toHaveLength(2);
+});
+
+it("asks for them again when the list hasn't been read, and takes them on a list kept from last time", async () => {
+  const { findings, listed } = open();
+  Object.assign(listed, { azure: null });
+  expect(await findings.handIn("s1", call())).toMatchObject({
+    error: expect.stringContaining("hasn't read the list of pull requests yet"),
+  });
+  Object.assign(listed, { azure: at([AZURE], true) });
+  expect(await findings.handIn("s1", call())).toHaveProperty("text");
+});
+
+it("lets go of a report once its pull request leaves a list that was read whole", async () => {
+  const { findings, listed } = open();
+  const next = { ...AZURE, id: 9 };
+  await findings.handIn("s1", call());
+  Object.assign(listed, { azure: at([next], true) });
+  await findings.handIn("s1", call({ pull: 9 }));
+  expect(Object.keys(await findings.all()).sort()).toEqual(["contoso/r-1/7", "contoso/r-1/9"]);
+  Object.assign(listed, { azure: at([next]) });
   await findings.handIn("s1", call({ pull: 9 }));
   expect(Object.keys(await findings.all())).toEqual(["contoso/r-1/9"]);
 });

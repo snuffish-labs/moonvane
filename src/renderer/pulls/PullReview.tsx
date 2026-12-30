@@ -638,6 +638,9 @@ function useLoad<T>(load: () => Promise<T>, key: string): Loading<T> & { key: st
   return loaded;
 }
 
+/** Tabs about the whole pull request, whose line numbers are the head's: opening one ends a comparison. */
+const OF_THE_WHOLE: readonly ReviewTab[] = ["overview", "findings"];
+
 /** The commit at the end of `range`, or the `latest` one for every change; undefined when the pushes don't have it. */
 const headOf = (range: PushRange | null, pushes: PullIteration[], latest: string | null) =>
   range ? pushes.find((p) => p.id === range.to)?.head : latest;
@@ -837,9 +840,8 @@ export function PullReview({
     setRangeNow(r);
     setRangeError(null);
   };
-  // Overview is about the whole pull request, and its steps' line numbers are the head's: it ends a comparison.
   const openTab = (to: ReviewTab) => {
-    if (to === "overview") setRange(null);
+    if (OF_THE_WHOLE.includes(to)) setRange(null);
     setTab(to);
   };
   const diffKeyOf = (r: PushRange | null) => `${key}@${head} ${rangeKey(r)}`;
@@ -1103,7 +1105,8 @@ export function PullReview({
     refocus,
   });
   const findings = useFindings({
-    ...{ pull, reported, suggestions, root, files, now },
+    ...{ pull, reported, suggestions, root, now },
+    diff: { state: loaded.state, stale, files },
     goTo: goTo.to,
     closeList: () => narrow.setWalkOpen(false),
     onTab: openTab,
@@ -1303,7 +1306,7 @@ export function PullReview({
       (zen.on && replyInZen(e, root.current)) || commentOnSelection(e, root.current, setWriting, mac) || onTabKey(e),
   );
   // Esc lets a selection go before it leaves zen.
-  const onSuggestionKey = suggestions.keys((e) => letGo(e) || onZenKey(e));
+  const onSuggestionKey = findings.suggestionKeys((e) => letGo(e) || onZenKey(e));
   const readRest = readAgain?.bind(null, { organization, repositoryId, id });
   const chapterBlock = (
     <ChapterBlock

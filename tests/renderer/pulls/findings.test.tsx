@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
-import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, PullIteration } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { Finding } from "@moonvane/core/protocol";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { foundIn, Reports } from "../../../src/renderer/pulls/findings.js";
 import { keyOf } from "../../../src/renderer/pulls/next.js";
@@ -43,7 +43,8 @@ const report = (findings: Finding[], more: Partial<ReviewReport> = {}): ReviewRe
 });
 
 let nextId = 7300;
-async function open(reports: ReviewReport[]) {
+type Props = Parameters<typeof PullReview>[0];
+async function open(reports: ReviewReport[], given: Partial<Pick<Props, "diff" | "iterations">> = {}) {
   const pull: InboxPull = {
     ...{ organization: "contoso", project: "Shop", repository: "web-shop", projectId: "p", repositoryId: "r" },
     ...{ id: nextId++, title: "Retry payments", author: { id: "anna", name: "Anna Lind" }, draft: false },
@@ -54,8 +55,8 @@ async function open(reports: ReviewReport[]) {
     checks: { build: "passed", policies: { passed: 0, required: 0 }, list: [] },
     ...{ me: "me", askedAs: "me", group: "waiting", toWorkThrough: null, firstRead: null },
   };
-  const review = (given: ReviewReport[]) => (
-    <Reports value={{ [keyOf(pull)]: given }}>
+  const review = (now: ReviewReport[]) => (
+    <Reports value={{ [keyOf(pull)]: now }}>
       <PullReview
         pull={pull}
         now={Date.parse("2026-12-16T12:00:00Z")}
@@ -69,14 +70,15 @@ async function open(reports: ReviewReport[]) {
         onReviewing={() => undefined}
         readYours={undefined}
         onBack={() => undefined}
+        {...given}
       />
     </Reports>
   );
   const { rerender } = render(review(reports));
   await screen.findByRole("region", { name: /^Review !/ });
   openFiles();
-  await screen.findByRole("article", { name: "src/card.ts" });
-  return { handIn: (given: ReviewReport[]) => rerender(review(given)) };
+  if (!given.diff) await screen.findByRole("article", { name: "src/card.ts" });
+  return { handIn: (now: ReviewReport[]) => rerender(review(now)) };
 }
 
 const tabs = () => screen.getAllByRole("tab").map((t) => t.textContent);
@@ -175,6 +177,88 @@ it("reads as a report in a tab of its own, one finding at a time, and goes on to
     "Verified",
     "Plausible",
   ]);
+});
+
+it("does nothing with a finding you handled, and never with one the tab doesn't show", async () => {
+  await open([report([TWICE, SLOW])]);
+  const list = openList();
+  fireEvent.click(list.getByRole("button", { name: /^Slow/ }));
+  pressKey("x");
+  fireEvent.click(list.getByRole("button", { name: /^Charged twice/ }));
+  openTab();
+  pressKey("j");
+  pressKey("x");
+  pressKey("a");
+  expect(screen.getByRole("heading", { name: "Slow" })).toBeTruthy();
+  expect(screen.getByText("1 of 2 handled")).toBeTruthy();
+});
+
+it("moves with ↑ and ↓ in its rows, and the keys act on the row you are on", async () => {
+  await open([report([TWICE, FRAUD, SLOW])]);
+  const list = openList();
+  list.getByRole("button", { name: /^Charged twice/ }).focus();
+  pressKey("ArrowDown");
+  pressKey("x");
+  const said = list.getAllByRole("listitem").map((li) => li.querySelector(".kd-finding-sure")?.textContent);
+  expect(said).toEqual(["Verified", "Discarded", "Plausible"]);
+  openTab();
+  const first = within(screen.getByRole("navigation", { name: "Findings" })).getByRole("button", { name: /^Charged/ });
+  first.focus();
+  fireEvent.click(first);
+  pressKey("ArrowDown");
+  pressKey("ArrowDown");
+  expect(screen.getByRole("heading", { name: "Slow" })).toBeTruthy();
+});
+
+it("stays on a finding whose comment you emptied, which isn't added", async () => {
+  await open([report([TWICE, SLOW])]);
+  openTab();
+  pressKey("e");
+  writeIn(await screen.findByRole("textbox", { name: /^Edit the suggestion/ }), " ");
+  fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
+  expect(screen.getByRole("heading", { name: "Charged twice" })).toBeTruthy();
+  expect(screen.getByText("0 of 2 handled")).toBeTruthy();
+});
+
+it("waits for the diff before it says anything of a line or goes to one", async () => {
+  let read: (now: FileDiff[]) => void = () => undefined;
+  await open([report([TWICE, SLOW])], { diff: () => new Promise((resolve) => (read = resolve)) });
+  openTab();
+  pressKey("j");
+  expect(screen.getByText("Line 4.")).toBeTruthy();
+  pressKey("Enter");
+  expect(currentCard()).toBeUndefined();
+  await act(async () => read(files));
+  expect(currentCard()).toBe("Finding on line 4: Slow");
+});
+
+it("shows the whole pull request's lines after you compared two pushes", async () => {
+  const push = (id: number, head: string): PullIteration => ({
+    ...{
+      id,
+      author: "Anna Lind",
+      description: "",
+      created: "2026-12-16T10:00:00Z",
+      commits: [],
+      base: "base",
+      head,
+      files: 1,
+      paths: ["src/pay.ts"],
+      reviewed: false,
+    },
+  });
+  await open([report([TWICE])], {
+    diff: (_, range) => Promise.resolve(range ? [file("src/pay.ts", "older()")] : files),
+    iterations: () => Promise.resolve([push(1, "one"), push(2, "two"), push(3, "abc")]),
+  });
+  fireEvent.click(await screen.findByRole("tab", { name: /^Iterations · 3/ }));
+  const list = screen.getByRole("tabpanel");
+  fireEvent.click(within(list).getAllByRole("button", { name: /Iteration 2|^2/ })[0] as HTMLElement);
+  pressKey("t");
+  fireEvent.click(screen.getByRole("button", { name: /^Open in Files/ }));
+  await screen.findByText("older()");
+  openTab();
+  expect(await within(screen.getByRole("region", { name: "Findings tab" })).findByText("charge()")).toBeTruthy();
 });
 
 it("changes the comment in the tab before it is added", async () => {

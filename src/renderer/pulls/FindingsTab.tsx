@@ -24,7 +24,8 @@ export function FindingsTab(props: {
   pull: InboxPull;
   reports: readonly ReviewReport[];
   found: readonly FoundComment[];
-  files: readonly FileDiff[];
+  /** The pull request's changes; null until they are read. */
+  files: readonly FileDiff[] | null;
   handling: Handling;
   /** The finding it opens on: the one gone to last in Files. */
   first: string | null;
@@ -45,8 +46,7 @@ export function FindingsTab(props: {
   const shown = current && handling.open(current);
   const acts = shown && {
     onAdd: () => {
-      shown.acts.onAdd();
-      goOn();
+      if (shown.acts.onAdd()) goOn();
     },
     onEdit: shown.acts.onEdit,
     onDiscard: () => {
@@ -107,7 +107,7 @@ export function FindingsTab(props: {
           {...{ pull, shown, acts }}
           of={current}
           place={`${at + 1} of ${found.length}`}
-          file={files.find((f) => f.path === current.path)}
+          files={files}
           answer={handling.answerOf(current)}
           onFiles={() => onFiles(current)}
         />
@@ -130,13 +130,13 @@ function OneFinding(props: {
   of: FoundComment;
   /** Which of the findings it is, such as "1 of 6". */
   place: string;
-  file: FileDiff | undefined;
+  files: readonly FileDiff[] | null;
   shown: ReturnType<Handling["open"]>;
-  acts: ReturnType<Handling["open"]>["acts"];
+  acts: { onAdd: () => void; onEdit: () => void; onDiscard: () => void };
   answer: ReturnType<Handling["answerOf"]>;
   onFiles: () => void;
 }) {
-  const { pull, of, place, file, shown, acts, answer, onFiles } = props;
+  const { pull, of, place, files, shown, acts, answer, onFiles } = props;
   const { finding, path, line } = of;
   const folders = path.split("/");
   const name = folders.pop();
@@ -171,10 +171,16 @@ function OneFinding(props: {
           <p className="kd-threads-meta">Line {line}, as it was before the latest push.</p>
         ) : (
           <LinesAt
-            {...{ file, line }}
+            file={files?.find((f) => f.path === path)}
+            line={line}
             removed={false}
             reach={3}
-            otherwise={<p className="kd-threads-meta">Line {line} isn't among the lines this pull request changes.</p>}
+            otherwise={
+              <p className="kd-threads-meta">
+                Line {line}
+                {files && " isn't among the lines this pull request changes"}.
+              </p>
+            }
           />
         )}
       </article>
