@@ -241,7 +241,8 @@ sending to the page, which listens with `on`.
 | --- | --- | --- | --- |
 | `review:diff` | ask | `review.diff(sessionId, scope)` | A session's changes in one scope. Since they parted is `{ parted }`, the commit from the row's Would conflict line. |
 | `review:changed` | ask | `review.changed(sessionId)` | The files a session has changed since it started, without their diffs, for a mockup's Review changes. |
-| `review:done` | ask | `review.reviewed(sessionId)` | Moves Since my review to now. |
+| `review:done` | ask | `review.reviewed(sessionId, sent)` | Moves Since my review to now, and has the session keep the comments you asked for changes with (`sent`, none once you approve) for Claude's answers. |
+| `review:settle` | ask | `review.settle(sessionId, n)` | You are done with the comment that has number `n`. |
 | `review:newer` | ask | `review.newer(sessionId)` | How many files have changed since Review last read the session's folder. |
 | `review:lines` | ask | `review.lines(sessionId, blob)` | A file's lines, for the unchanged lines between hunks. |
 | `review:image` | ask | `review.image(sessionId, blob)` | A changed picture's bytes in base64, as it is now or was before. |

@@ -68,6 +68,8 @@ const SHOTS = {
   "mcp-servers-latte.png": "compare/build/MC-list-latte.png",
   "review.png": "compare/build/V-Review-mocha.png",
   "review-latte.png": "compare/build/V-Review-latte.png",
+  "review-answers.png": "compare/build/RV-answers-mocha.png",
+  "review-answers-latte.png": "compare/build/RV-answers-latte.png",
   "ask-in-review.png": "compare/build/AQ-answer-mocha.png",
   "ask-in-review-latte.png": "compare/build/AQ-answer-latte.png",
   "find.png": "compare/build/FN-diff-mocha.png",

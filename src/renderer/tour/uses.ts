@@ -234,12 +234,12 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Review", ".kd-titlebar"),
     ...click("Review this turn"),
   ],
-  scopes: [inside(".kd-review-scopes")],
+  scopes: [inside(".kd-review-scopes:not(.kd-review-order)")],
   "diff-since-i-looked": [...press("{sidebar.diff}", { at: SIDEBAR }), ...click("Diff since I looked")],
   "file-tree": [
     ...press("{review.filterToo}", { in: REVIEW }),
-    inside(`${REVIEW} .kd-review-files`),
-    ...press("↑ · ↓ · ← · → · ⇱ · ⇲", { at: `${REVIEW} .kd-review-files` }),
+    inside(`${REVIEW} [aria-label="Changed files"]`),
+    ...press("↑ · ↓ · ← · → · ⇱ · ⇲", { at: `${REVIEW} [aria-label="Changed files"]` }),
   ],
   "mark-viewed": [...press("{review.viewed}", { in: REVIEW }), inside(`${REVIEW} .kd-review-viewed`)],
   "split-and-wrap": [...press("{review.wrap}", { in: REVIEW }), ...click("Unified · Split · Wrap · Unwrap", REVIEW)],
@@ -269,6 +269,10 @@ export const USES: Record<string, readonly Use[]> = {
   "approve-or-request-changes": [
     ...press("⌘↵ · ⇧⌘↵", { in: REVIEW, alone: true }),
     ...click("Approve · Request changes", REVIEW),
+  ],
+  "claudes-answers-to-your-review": [
+    ...press("{review.nextAnswer} · {review.settle}", { in: REVIEW }),
+    inside(`${REVIEW} :is([aria-label="Claude's answers"], .kd-answer)`),
   ],
   workspaces: [...press("⌘1–9 · {leader} 1–9", { in: ".kd-workspace" }), inside(".kd-workspace:not(.kd-scheduled *)")],
   "session-above-or-below": press("{window.sessionBelow} · {window.sessionAbove}"),
