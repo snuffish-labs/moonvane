@@ -211,7 +211,7 @@ const BOARDS: Board[] = [
     open: async (p) => {
       await p.getByText("on Opus 5.5 · high").waitFor();
       await p.keyboard.press("e");
-      await p.getByRole("textbox", { name: "Phase 1" }).focus();
+      await p.getByRole("textbox", { name: "Phase 1 of #4215 Report export" }).focus();
     },
     data: proposesPlan(),
   },
