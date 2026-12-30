@@ -16,6 +16,7 @@ export class Recorder {
       read: () => Promise<Reading>;
       record: PerformanceRecord;
       build: () => Promise<string>;
+      inFront: () => boolean;
       /** Hears each line. */
       recorded: (line: RecordLine) => void;
       failed: (err: unknown) => void;
@@ -42,10 +43,13 @@ export class Recorder {
       // The first has nothing to count from.
       if (seconds !== null) {
         const moments = this.moments.splice(0);
-        const line = lineOf({ ...reading, seconds }, moments, await this.deps.build());
-        // Also when it can't be written, or the window would go on showing the one before as now.
-        this.deps.recorded(line);
-        await this.deps.record.add(line);
+        const line = lineOf({ ...reading, seconds }, moments, {
+          build: await this.deps.build(),
+          inFront: this.deps.inFront(),
+        });
+        // Once it is written, as the view then reads the record again. Also when it can't be, or the window would go on
+        // showing the one before as now.
+        await this.deps.record.add(line).finally(() => this.deps.recorded(line));
       }
       this.failure = null;
     } catch (err) {

@@ -214,3 +214,27 @@ it("shows what a step did that failed halfway", async () => {
   expect(await ask(click("7"))).toHaveProperty("error");
   expect(told.at(-1)?.picture).toBe("data:a-dialog");
 });
+
+it("tells Claude that a field holds something it isn't told", async () => {
+  const { ask, hands } = setUp();
+  hands.look.mockResolvedValue({
+    ...window,
+    parts: [{ role: "text box", name: "Who", untold: true, enabled: true, depth: 0 }],
+  });
+  expect(await ask(open)).toEqual({ text: expect.stringContaining('text box "Who" holds something, not told') });
+});
+
+it("says why the window can't be read when the app has no menus to read either", async () => {
+  vi.useFakeTimers();
+  try {
+    const { ask, hands } = setUp();
+    hands.look.mockImplementation(async (_path, menus) => {
+      throw new Error(menus ? "It has no menu bar." : "It tells nothing.");
+    });
+    const answer = ask(open);
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(await answer).toEqual({ error: "It tells nothing." });
+  } finally {
+    vi.useRealTimers();
+  }
+});

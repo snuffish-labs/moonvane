@@ -356,6 +356,7 @@ sending to the page, which listens with `on`.
 | `view:failed` | ask | `viewFailed(view, text)` | Puts a view that couldn't be drawn in main's log, with its error, and resolves with the id it has there. The window and the answer panel may ask it. |
 | `performance:timeline` | ask | `performance.timeline(span)` | What the [record](profile.md#performance) says of the last 10 minutes, today or 7 days, in at most 160 steps, each with the most that was used in it. |
 | `performance:now` | ask | `performance.now()` | What each part, session and process uses, counted since it was asked last, or over a second when that was more than 10 seconds ago. |
+| `performance:improve` | ask | `performance.improve(from, to)` | Writes the readings between two times to a file of their own, and names it with your checkout of MoonVane, for a session to start from; rejects when none of the folders you worked in is one. |
 | `performance:hour` | ask | `performance.hour(fn)` | The last hour of the record, once, as `fn` subscribes. |
 | `performance:hour-changed` | push | `performance.hour(fn)` | The same after each reading. |
 | `performance:slow` | tell | none, the preload itself | The window stood still for 250 ms or more: for how long, how much of that it worked, the view it showed and how much was style and layout, for the [record](profile.md#performance). |

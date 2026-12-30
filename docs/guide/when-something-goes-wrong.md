@@ -178,6 +178,12 @@ be gone.
 If it ends again within a minute, MoonVane stops trying and says so in a dialog. Quit MoonVane and start it again, then
 [send feedback](#send-feedback) with the id it shows.
 
+## MoonVane is slow, or uses a lot
+
+Open **Performance** from the line at the foot of the sidebar. It says which session or part of MoonVane uses the most,
+now and in the last seven days, and when the window stood still:
+[See what MoonVane uses](see-what-moonvane-uses.md).
+
 ## Find the logs
 
 An error MoonVane shows has a six-character id. The same id is in the logs, with the error's full stack.

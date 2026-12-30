@@ -36,7 +36,7 @@ doesn't list, or one listed here is gone from it.
 | `tour.json` | What the Tour marks: by each feature's id the day you first used it, and the ids the list held when you last closed the Tour. No counts, and nothing of what you typed or opened. It never leaves this computer. Not there while Settings › General has *Mark what you haven't tried* off, and removed by **Forget** there. | `src/main/settings/tour-marks.ts`, in one rename each time you use a feature for the first time or close the Tour. |
 | `newer-build.json` | The commit of the newer build you said **Not this one** to, as `notThis`. Optional; without it you are told of the newest build. | `src/main/updates/newer-build.ts`, in one rename when you turn one down. |
 | `app-control` | MoonVane App Control, on a Mac: the small app that sees and uses other apps, copied out of MoonVane so that macOS gives the permissions to it alone ([decision 2451](../decisions/2451-a-helper-of-our-own-uses-the-mac.md)). | `src/main/other-apps/app-control.ts`, when Claude first uses an app with a build that holds another one. |
-| `performance` | What MoonVane and its sessions used of the computer: `YYYY-MM-DD.jsonl`, a line every 30 seconds, for seven days and at most 30 MB ([below](#performance), [decision 2452](../decisions/2452-moonvane-keeps-what-it-uses.md)). It never leaves this computer by itself. | `src/main/performance/record.ts`, a line at a time. |
+| `performance` | What MoonVane and its sessions used of the computer: `YYYY-MM-DD.jsonl`, a line every 30 seconds, for seven days and at most 30 MB, and `readings-*.jsonl`, the lines the last three sessions from *Improve MoonVane with Claude* got ([below](#performance), [decision 2452](../decisions/2452-moonvane-keeps-what-it-uses.md)). It never leaves this computer by itself. | `src/main/performance/record.ts`, a line at a time. |
 | `needs-you-history.json` | Needs you's Earlier list: each question, approval and surface that left the queue, newest first, kept 30 days and at most 300. One from before surfaces may still hold a `screen`. What it asked (an approval's tool, never its command), how it left, the answer in at most 200 characters, and the session's name, folder, place (its id, when known) and Claude Code session. | `src/main/needs-you/needs-you.ts`, one write at a time. |
 | `spend.json` | What each local day cost at API prices, kept for a week, for the usage popover. | `src/main/sessions/spend.ts`, one write at a time. |
 | `claude-token.json` | The Claude subscription OAuth token, mode 600, encrypted with Electron's `safeStorage`. Refused without a keychain, never kept in the clear. | `src/main/settings/claude-token.ts`. |
@@ -79,9 +79,12 @@ what was slow or busy, and what a change did.
 - `at`: when it was read, in UTC.
 - `build`: MoonVane's version, and its commit where that is known.
 - `seconds`: how long the CPU numbers cover, without the time the computer slept.
+- `inFront`: whether a window of MoonVane was in front when it was read. Some of its work goes on only then. Lines from before 2026-12-30 don't have it.
 - `parts`: MoonVane's own use, by part: `main`, `window`, `graphics`, `sessions` (the host all sessions share), `drawings`, `sync`, `reads`, `terminals` (their host) and `other`.
 - `sessions`: what each session started used, by its link: its Claude Code, terminals and app, and all that those started.
 - `processes`: the busiest, at most 15, of those that used 0.05 of a core or 100 MB: `of` is its part or session, `name` its program.
-- `slow`: the slow moments since the line before: how many `times`, and the `longest` five, each with `where` it was (`main` or `window`), its `ms`, how much of them it worked (`busyMs`) and what it was `doing`, where that is known.
+- `slow`: the slow moments since the line before: how many `times`, and the `longest` five, each with `where` it was (`main` or `window`), its `ms`, how much of them it worked (`busyMs`; at least that for the window, where Chromium counts only what each task took over 50 ms) and what it was `doing`, where that is known.
+
+`readings-<time>.jsonl` has the same lines for the time a session was asked to look at.
 
 `cpu` is a share of one core, so 1 is a whole one and 2 are two. `mb` is the memory that would come free if it ended.

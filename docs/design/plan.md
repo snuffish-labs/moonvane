@@ -2597,9 +2597,9 @@ better. It only shows, and nothing leaves the computer. The tracking issue is
 
 - ✓ **PM4.** The view with a lane for each session and part, and the line at the foot of the sidebar ([#2446](https://github.com/snuffish-labs/moonvane/issues/2446)).
 
-- **PM5.** Improve MoonVane with Claude: a session in its checkout, with the readings ([#2447](https://github.com/snuffish-labs/moonvane/issues/2447)).
+- ✓ **PM5.** Improve MoonVane with Claude: a session in its checkout, with the readings ([#2447](https://github.com/snuffish-labs/moonvane/issues/2447)).
 
-- **PM6.** The guide, its pictures and the Tour ([#2448](https://github.com/snuffish-labs/moonvane/issues/2448)).
+- ✓ **PM6.** The guide, its pictures and the Tour ([#2448](https://github.com/snuffish-labs/moonvane/issues/2448)).
 
 ## SF · Settings as one page you scroll
 

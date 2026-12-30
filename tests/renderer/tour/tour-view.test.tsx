@@ -108,27 +108,27 @@ describe("the Tour", () => {
     expect(within(list()).queryAllByRole("button", { expanded: true })).toEqual([]);
   });
 
-  it("reaches every feature with the keyboard alone, and each shows its way in", () => {
-    show();
-    const main = screen.getByRole("main");
-    // Each group is opened with ↵, which a button takes for a click, and J goes on from there.
-    const enter = () => fireEvent.click(document.activeElement ?? document.body);
-    main.focus();
-    press("j");
-    const seen: string[] = [];
-    for (const group of FEATURE_GROUPS) {
+  // A test for each group, as one through the whole list takes longer with every feature that is added. Each starts on the
+  // last feature of the group before, so together they go through it all.
+  it.each(FEATURE_GROUPS.map((group, i) => ({ ...group, before: FEATURE_GROUPS[i - 1]?.features.at(-1)?.id ?? null })))(
+    "reaches every feature of $name with the keyboard alone, and each shows its way in",
+    ({ name, features, before }) => {
+      show(before);
+      if (before) list().querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+      else screen.getByRole("main").focus();
+      // A group is opened with ↵, which a button takes for a click, and J goes on from there.
+      const enter = () => fireEvent.click(document.activeElement ?? document.body);
+      press("j");
+      expect(document.activeElement?.querySelector(".kd-tour-label")?.textContent).toBe(name);
       if (document.activeElement?.getAttribute("aria-expanded") === "false") enter();
-      for (const feature of group.features) {
+      for (const feature of features) {
         press("j");
         enter();
-        seen.push(feature.id);
         expect(document.activeElement?.getAttribute("aria-current"), feature.id).toBe("page");
         expect(fact("Way in") !== undefined, feature.id).toBe(feature.demonstration === undefined);
       }
-      press("j");
-    }
-    expect(seen).toHaveLength(FEATURE_GROUPS.flatMap((g) => g.features).length);
-  });
+    },
+  );
 
   it("shows a feature's group, keys, sentence and needs, with this computer's keys", () => {
     show("move-an-item");

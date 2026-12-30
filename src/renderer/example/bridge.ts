@@ -707,6 +707,7 @@ export function installBridge(data: BridgeData): void {
     performance: {
       timeline: async () => data.performance?.day ?? refused(),
       now: async () => data.usedNow ?? { parts: {}, sessions: {}, processes: [] },
+      improve: async () => refused(),
       hour: (fn) => {
         if (data.performance) fn(data.performance.hour);
         return () => undefined;

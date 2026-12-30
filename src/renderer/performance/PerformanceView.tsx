@@ -51,6 +51,7 @@ import {
   stepOf,
   sum,
 } from "./rows.js";
+import { type Asked, taskOf, timeOf } from "./task.js";
 import "./performance.css";
 
 const COLUMNS: readonly Column[] = [
@@ -66,13 +67,13 @@ const AGAIN_MS = 10_000;
 const MOST_CPU = 2;
 
 /**
- * Reads with `read` until the view closes, each time once the time that `after` says has passed since the last answer. One
- * that failed says so in the view, and is tried again.
+ * Reads with `read` until the view closes, each time once the time that `after` says has passed since the last answer, and
+ * not again by itself when it says null. One that failed says so in the view, and is tried again.
  */
 function useReads<T>(
   read: () => Promise<T>,
   keep: (its: T) => void,
-  after: (last: T | null) => number,
+  after: (last: T | null) => number | null,
   onError: (why: string | null) => void,
 ) {
   useEffect(() => {
@@ -90,7 +91,8 @@ function useReads<T>(
       } catch (err) {
         if (!gone) onError(errorText(err));
       }
-      if (!gone) timer = setTimeout(look, after(last));
+      const wait = after(last);
+      if (!gone && wait !== null) timer = setTimeout(look, wait);
     };
     void look();
     return () => {
@@ -101,7 +103,9 @@ function useReads<T>(
 }
 
 const everyNow = () => EVERY_MS;
+/** A week is read again for each step only: it is much to read. The others are with each new reading. */
 const everyStep = (last: Timeline | null) => last?.step ?? AGAIN_MS;
+const ifFailed = (last: Timeline | null) => (last ? null : AGAIN_MS);
 
 /** The record over `span`, read again as it grows so that the end of each lane stays now, and what is used now. */
 function useUse(performance: PerformanceBridge, span: Span) {
@@ -109,10 +113,21 @@ function useUse(performance: PerformanceBridge, span: Span) {
   const [now, setNow] = useState<UsedBy | null>(null);
   const [recordFails, setRecordFails] = useState<string | null>(null);
   const [nowFails, setNowFails] = useState<string | null>(null);
-  const readRecord = useCallback(() => performance.timeline(span), [performance, span]);
+  const [readings, setReadings] = useState(0);
+  const each = span !== "7 days";
+  useEffect(() => {
+    if (!each) return;
+    // The line at the sidebar's foot says why when this fails.
+    return performance.hour(
+      () => setReadings((was) => was + 1),
+      () => undefined,
+    );
+  }, [performance, each]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new reading is a reason to read the record again.
+  const readRecord = useCallback(() => performance.timeline(span), [performance, span, readings]);
   const keepRecord = useCallback((timeline: Timeline) => setRead({ span, timeline }), [span]);
   const readNow = useCallback(() => performance.now(), [performance]);
-  useReads(readRecord, keepRecord, everyStep, setRecordFails);
+  useReads(readRecord, keepRecord, each ? ifFailed : everyStep, setRecordFails);
   useReads(readNow, setNow, everyNow, setNowFails);
   const error =
     (recordFails && `Couldn’t read the record: ${recordFails}`) ||
@@ -192,6 +207,48 @@ const cells = (used: ProcessRow["used"]) => [used ? percent(used.cpu) : "–", u
 
 type Session = Runs & { ring: RingState; path: string };
 type Change = (to: Partial<PerformanceAt>) => void;
+/** Starts a session in a folder and has it work in `folders` too; resolves with its id. */
+type Start = (cwd: string, folders: string[], words: string) => Promise<string>;
+
+/** What starting the session that improves MoonVane needs from the window, which outlives this view. */
+interface Improve {
+  start: Start;
+  /** Whether one starts, also from before you went elsewhere and came back. */
+  starting: boolean;
+  onStarting: (starting: boolean) => void;
+  /** Sends the first message to the session that just started, and shows it when `stays`. */
+  onStarted: (id: string, message: string, stays: boolean) => void;
+  /** Says why it didn't start to whoever left this view meanwhile. */
+  onFailed: (why: string) => void;
+}
+
+/** Starts the session that improves MoonVane, on a press alone. `failed` says why it didn't. */
+function useImprove(performance: PerformanceBridge, to: Improve) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const improve = async (asked: Asked, from: number) => {
+    if (to.starting) return;
+    to.onStarting(true);
+    setFailed(null);
+    try {
+      const time = timeOf(asked, from, Date.now());
+      const { checkout, folder, readings } = await performance.improve(time.from, time.to);
+      const message = taskOf(asked, readings);
+      // Starting can take a while, and whoever went elsewhere meanwhile stays there.
+      to.onStarted(await to.start(checkout, [folder], message), message, here.current);
+    } catch (err) {
+      (here.current ? setFailed : to.onFailed)(errorText(err));
+    }
+    to.onStarting(false);
+  };
+  return { failed, improve };
+}
 
 /** One process says nothing that its row doesn't. */
 const opens = (row: Row | undefined): boolean => row !== undefined && row.processes.length > 1;
@@ -206,10 +263,16 @@ export function PerformanceView(props: {
   at: PerformanceAt;
   onAt: (change: (was: PerformanceAt) => PerformanceAt) => void;
   onSession: (id: string) => void;
+  improving: Improve;
 }) {
   const { performance, sessions, at, onAt, onSession } = props;
+  const { starting } = props.improving;
+  const { failed, improve } = useImprove(performance, props.improving);
   const { timeline, now, error } = useUse(performance, at.span);
   const view = useRef<HTMLElement>(null);
+  const list = () => view.current?.querySelector(".kd-performance-lanes");
+  /** Whether a row had the focus as ⇥ took you to another time. */
+  const fromRow = useRef(false);
 
   // A line that stood at a time the record no longer has goes back to now.
   const cut = timeline && at.at !== null && at.at >= timeline.from ? at.at : null;
@@ -231,6 +294,7 @@ export function PerformanceView(props: {
     if (next) change({ at: next.at });
   };
   const chips = useKeys();
+  const improveIt = () => timeline && void improve(slow ? { moment: slow } : { span: at.span }, timeline.from);
   const toNow = () => change({ at: null });
   const earlier = () => goTo(index - 1);
   const later = () => goTo(index + 1);
@@ -241,14 +305,27 @@ export function PerformanceView(props: {
         "performance.memory": () => change({ memory: !at.memory }),
         "performance.now": toNow,
         "performance.open": () => change(toggled(picked, at)),
+        "performance.improve": improveIt,
       },
       fixed: {
         ...{ H: earlier, L: later, ArrowLeft: earlier, ArrowRight: later },
         ...{ "[": () => goToSlow(-1), "]": () => goToSlow(1) },
       },
     },
-    (e) => stepTabs(e, SPANS, at.span, (span) => change({ span, at: null })),
+    (e) =>
+      stepTabs(e, SPANS, at.span, (span) => {
+        fromRow.current ||= list()?.contains(document.activeElement) ?? false;
+        change({ span, at: null });
+      }),
   );
+  // The rows go while another time is read, and the focus with them.
+  useEffect(() => {
+    if (!timeline || !fromRow.current) return;
+    fromRow.current = false;
+    const [has, its] = [document.activeElement, view.current];
+    // Whoever went to something else meanwhile stays there. What the view is in only holds the focus for it.
+    if (its && (has?.contains(its) || its.contains(has))) its.querySelector<HTMLElement>("[data-view-focus]")?.focus();
+  }, [timeline]);
 
   return (
     <section ref={view} className="kd-performance" aria-label="Performance">
@@ -274,6 +351,14 @@ export function PerformanceView(props: {
         <Button variant="quiet" kbd={chips("performance.now")} disabled={cut === null} onClick={toNow}>
           Now
         </Button>
+        <Button
+          variant="secondary"
+          disabled={!timeline || starting}
+          {...(!slow && { kbd: chips("performance.improve") })}
+          onClick={() => timeline && void improve({ span: at.span }, timeline.from)}
+        >
+          Improve MoonVane with Claude
+        </Button>
       </header>
       <div className="kd-performance-main">
         {error && (
@@ -281,7 +366,17 @@ export function PerformanceView(props: {
             {error}
           </p>
         )}
-        {slow && <Slow moment={slow} />}
+        {failed && (
+          <p className="kd-performance-error" role="alert">
+            Couldn’t start a session: {failed}
+          </p>
+        )}
+        {starting && (
+          <p className="kd-performance-note" role="status">
+            Starting a session in your checkout of MoonVane…
+          </p>
+        )}
+        {slow && <Slow moment={slow} starting={starting} onImprove={improveIt} />}
         {timeline ? (
           <Lanes {...{ timeline, rows, sessions, picked, at, index, change, goTo, onSession }}>
             {noteOf(timeline, all, cut, props.now, at.memory)}
@@ -297,6 +392,10 @@ export function PerformanceView(props: {
 
 const mostMb = (rows: readonly Row[]) => Math.max(250, ...rows.flatMap(({ lane }) => lane.map((its) => its?.mb ?? 0)));
 
+/** With seconds where a step is less than a minute, so that each has a time of its own. */
+const timeOfLine = ({ step }: Timeline, cut: number, now: number) =>
+  step < 60_000 ? new Date(cut).toLocaleTimeString([], { timeStyle: "medium" }) : clockTime(cut, now);
+
 /** What the lanes and the numbers are, in words. */
 function noteOf(timeline: Timeline, rows: readonly Row[], cut: number | null, now: number, memory: boolean): string {
   const used = sum(rows.map((row) => row.used));
@@ -306,7 +405,7 @@ function noteOf(timeline: Timeline, rows: readonly Row[], cut: number | null, no
     memory
       ? `The lanes show memory, up to ${size(mostMb(rows))}.`
       : "The lanes show CPU, up to 200 %, which is two cores.",
-    `The numbers are those ${cut === null ? "now" : `at the line, ${clockTime(cut, now)}`}${total}.`,
+    `The numbers are those ${cut === null ? "now" : `at the line, ${timeOfLine(timeline, cut, now)}`}${total}.`,
     ...(minutes > 1 ? [`Each step has the most of ${minutes} minutes.`] : []),
   ].join(" ");
 }
@@ -417,7 +516,7 @@ function OneRow(props: {
       {...(opens(row) && {
         marked: (
           <>
-            {row.name} <Chevron open={open} />
+            <span className="kd-performance-name">{row.name}</span> <Chevron open={open} />
           </>
         ),
         body: open ? <Processes rows={row.processes} laneOf={laneOf} /> : null,
@@ -444,15 +543,19 @@ function hintsOf(chips: Chips, row: Row | undefined, slow: boolean, memory: bool
   ];
 }
 
-function Slow({ moment }: { moment: SlowMoment }) {
-  const { what, why } = slowWords(moment);
+function Slow(props: { moment: SlowMoment; starting: boolean; onImprove: () => void }) {
+  const { what, why } = slowWords(props.moment);
+  const chips = useKeys();
   return (
-    <p className="kd-performance-slow" role="status">
+    <div className="kd-performance-slow">
       <TriangleAlert aria-hidden="true" />
-      <span>
+      <p role="status">
         <b>{what}</b> {why}
-      </span>
-    </p>
+      </p>
+      <Button variant="primary" kbd={chips("performance.improve")} disabled={props.starting} onClick={props.onImprove}>
+        Improve this with Claude
+      </Button>
+    </div>
   );
 }
 

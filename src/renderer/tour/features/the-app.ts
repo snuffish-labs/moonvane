@@ -537,15 +537,16 @@ export const THE_APP: FeatureGroup = {
     {
       id: "performance",
       name: "Performance",
-      does: "How much CPU and memory each session and each part of MoonVane uses, now and up to seven days back, and when MoonVane stood still.",
+      does: "How much CPU and memory each session and each part of MoonVane uses, now and up to seven days back, and when MoonVane stood still. Improve MoonVane with Claude starts a session in your checkout of it with those readings.",
       wayIn: "The CPU line at the foot of the sidebar; point at it for the busiest sessions. Also in More.",
-      keys: "H L earlier, later · [ ] slow moments · {performance.open} processes · {performance.memory} memory · {performance.now} now",
+      keys: "H L earlier, later · [ ] slow moments · {performance.open} processes · {performance.memory} memory · {performance.now} now · {performance.improve} improve",
       shortcuts: [
         "Everywhere: Go to a time before or after, in Performance; ← and → too",
         "Everywhere: Go to the slow moment before or after, in Performance",
         "Everywhere: Go back to now, in Performance",
         "Everywhere: Show memory or CPU over time, in Performance",
         "Everywhere: Open a row to its processes, in Performance",
+        "Everywhere: Improve MoonVane with Claude, in Performance",
       ],
       commands: ["performance"],
       line: ["performance"],

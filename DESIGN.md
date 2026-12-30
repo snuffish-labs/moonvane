@@ -838,7 +838,8 @@ What each row of a list used over time, all on one time (boards `PM-lanes` and `
   `--waiting` triangle for each slow moment, which is a button. A `--rule` line in `--fg` goes down through every lane at the
   time the numbers are from.
 - **A slow moment** you are at has a box over the lanes: `--surface-raised`, `--radius-3`, the triangle, what stood still
-  in weight 600 and why in `--fg-2`.
+  in weight 600 and why in `--fg-2`, and at the right the view's one primary button, which then has the key of the
+  secondary one in the head.
 - **An open row** has its processes under it as rows without a mark, their names `--space-4` in and in weight 400.
 
 ### Keys footer

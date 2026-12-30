@@ -1144,7 +1144,10 @@ The window hears of that on `other-app:changed`; `OtherAppPane` draws it, and `u
 App Control (`native/app-control`, in Swift) sees and uses the app: a small app of its own in `Contents/Helpers`, since the
 two permissions this takes should be its alone ([decision 2451](decisions/2451-a-helper-of-our-own-uses-the-mac.md)).
 `AppControl` (`app-control.ts`) copies it to the profile's `app-control`, starts it there when first asked and speaks lines of JSON with it over a socket in a private
-folder. Claude has four tools for it ([decision 2485](decisions/2485-claude-uses-an-app-you-allowed.md)), which the session
+folder. On Linux, `LinuxApps` (`linux-apps.ts`) does the same in main itself, over the desktop's accessibility service:
+`dbus.ts` is a small D-Bus client of our own, and `InstalledApps` (`linux-installed.ts`) says which apps there are and which
+running program is which ([decision 2539](decisions/2539-linux-apps-through-the-accessibility-service.md)). Claude isn't offered it yet: the guard has no words, blocked apps and key for Linux.
+Claude has four tools for it ([decision 2485](decisions/2485-claude-uses-an-app-you-allowed.md)), which the session
 host offers when main starts it with `--other-apps`, so only where App Control is. They ask main with the same `app`
 message as the running app's, and `ClaudesOtherApps` answers: it checks that an app is what its card said, lets the guard
 allow it, and does each step through `OtherApps`. A hook of the session host's asks before an app is opened
@@ -2219,8 +2222,9 @@ when it is new, and only the program's name or script is kept.
 **What a session started.** The Agent SDK starts Claude Code and doesn't say so. Core listens to Node's `child_process`
 channel in the session host, and the session that is running at that moment tells main the pid (`started`). So does a
 command you run with `!`. What main itself starts, such as git, is `other`. The system adds what a process used to who
-started it once it ends, so "Ended commands" is a row of its own: main's under `other`, and the session host's under the
-session whose command ended (sessions that each had one share it alike).
+started it once it ends, so "Ended commands" is a row of its own in each part and session, and Claude Code isn't charged
+for the tests it ran. Main's is under `other`, and the session host's under the session whose command ended (sessions
+that each had one share it alike).
 
 **The record.** `Recorder` writes a line every 30 seconds to the profile's `performance` folder, with the slow moments
 since the last one. [Its fields](reference/profile.md#performance) are documented so that a session can read it. A
@@ -2236,6 +2240,10 @@ the most of it, so a short burst shows in a week too. The Performance view asks 
 and every two seconds for what is used now, with a reader of its own, so it takes nothing from the record. The line at
 the sidebar's foot gets the last hour with each reading. Main keeps that hour in memory; the rest is read from the files
 when it is asked for, 500 lines at a time, so that nothing else has to wait.
+
+**A session that improves MoonVane** starts on a press alone. Main finds the checkout among the folders you worked in, by
+its remote on GitHub, and writes the readings of that time beside the record (`performance:improve`). The window then
+starts a session there that may read the record's folder too, and sends it the task of `src/renderer/performance/task.ts`.
 
 ## Core and features
 

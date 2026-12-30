@@ -188,6 +188,7 @@ const everywhere: Row[] = [
   change("performance.now", "Go back to now, in Performance", ["performance"]),
   change("performance.memory", "Show memory or CPU over time, in Performance", ["performance"]),
   change("performance.open", "Open a row to its processes, in Performance", ["performance"]),
+  change("performance.improve", "Improve MoonVane with Claude, in Performance", ["performance"]),
   change("window.feedback", "Send feedback", EVERYWHERE),
   change("window.shortcuts", "Show keyboard shortcuts", EVERYWHERE),
   fixed(
