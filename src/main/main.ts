@@ -191,6 +191,7 @@ import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
 import { FolderEditors } from "./sessions/editors.js";
 import { Forecasts } from "./sessions/forecast.js";
 import { LandsOnFile } from "./sessions/lands-on.js";
+import { LeftRunning } from "./sessions/left-running.js";
 import { Looked } from "./sessions/looked.js";
 import { serveSessions } from "./sessions/main-sessions.js";
 import { folderOnGitHub } from "./sessions/repository.js";
@@ -868,7 +869,10 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           void appAnswer(id, call).then((said) => all.send(id, { type: "app-answered", ask, ...said }));
         }
         if (msg.type === "app-stop") claudesApp.stop(id);
-        if (msg.type === "started") usage.startedIn(all.linkOf(id), msg.pid, msg.claude);
+        if (msg.type === "started") {
+          usage.startedIn(all.linkOf(id), msg.pid, msg.claude);
+          leftRunning.started(msg.pid);
+        }
         otherApps.heard(id, msg);
         if (msg.type === "card-closed") coordinators.drop(id, msg.id);
         coordinators.heard(id, msg);
@@ -1263,6 +1267,11 @@ const editors = new FolderEditors({
 const reviewPoints = new ReviewPoints(
   join(app.getPath("userData"), "review-points.json"),
   showFailure("Review may start over after a restart", "writing review-points.json"),
+);
+
+const leftRunning = new LeftRunning(
+  join(app.getPath("userData"), "session-processes.json"),
+  showFailure("A crash may leave Claude Code running for a while", "writing session-processes.json"),
 );
 
 /** What each session changed, for the Review tab (plan step 6). */
@@ -2455,6 +2464,15 @@ app.whenReady().then(async () => {
           withErrorId(`Their rows are missing from the sidebar. ${why}`, id),
         );
       });
+    // Before a session comes back, or two Claude Codes would work in it.
+    await leftRunning
+      .end()
+      .then((pids) => {
+        if (pids.length > 0) log.info(`ended what the last run left running (pid ${pids.join(", ")})`);
+      })
+      .catch(
+        showFailure("MoonVane can't end what its last run left running", "ending what session-processes.json lists"),
+      );
     const { first, failures, quitAt } = await workspaceStore.restore(all, {
       dir: launchDir,
       baseDir: process.env.INIT_CWD ?? process.cwd(),

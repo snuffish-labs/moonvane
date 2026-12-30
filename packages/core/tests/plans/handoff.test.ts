@@ -69,6 +69,13 @@ describe("handoffReadRequest", () => {
     expect(JSON.stringify(standalone.schema)).toMatch(/constraint|wait|change nothing/i);
   });
 
+  it("asks for no limit that the user didn't set, since the next phase starts by itself (#2598)", () => {
+    const { prompt, schema } = handoffReadRequest(request);
+    expect(prompt).toContain("If the user didn't, add no such limit of your own: the next session starts right away");
+    // Examples of a limit were copied into handoffs where nobody had set one.
+    expect(`${prompt}${JSON.stringify(schema)}`).not.toMatch(/change nothing yet|wait for review/);
+  });
+
   it("puts each item on one line, so the file can hold it", async () => {
     const messy = { ...outline, goal: "Two\nlines", next: ["  First\n  step ", ""] };
     const { query } = fake([init, result({ structured_output: messy })]);

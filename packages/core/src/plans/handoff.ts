@@ -73,7 +73,7 @@ const schemaFor = (inPlan: boolean) => ({
     ),
     didntWork: list("Each approach tried and dropped, and why, so the next session doesn't try it again."),
     next: list(
-      "The next steps, in the order to do them. Put any user wait or do-not-edit constraint first (for example, 'change nothing yet' or 'wait for review').",
+      "The next steps, in the order to do them. If the user said to wait or to leave something alone, that comes first, in the user's words.",
     ),
     readFirst: list("Paths, relative to the folder, the next session should read before it starts."),
     questions: list("Questions still open for the user or the next session."),
@@ -87,18 +87,19 @@ const promptFor = (inPlan: boolean) =>
         "This session's phase of work ends here, and a fresh session will go on from a handoff you write now. It will not",
         "see this conversation, only the handoff. Fill the outline from what happened in this session: the goal of the plan,",
         "what was done, the decisions taken and why, what didn't work, the next steps, the files to read first, and the",
-        "questions still open. Preserve any constraints or wait instructions the user gave (such as not changing files yet",
-        "or saving work for later) and put them first in next steps. Be specific and short. Leave out what every session",
-        "loads anyway: CLAUDE.md, the user's settings and plan.md. Change nothing; read a file only to check a detail.",
+        "questions still open. If the user told you to wait or to leave something alone, put that first in next steps, in the",
+        "user's words. If the user didn't, add no such limit of your own: the next session starts right away, and nobody",
+        "has to approve it first. Be specific and short. Leave out what every session loads anyway: CLAUDE.md, the user's",
+        "settings and plan.md. Change nothing yourself; read a file only to check a detail.",
       ].join("\n")
     : [
         "This session ends here, and a fresh session will go on from a handoff you write now. It will not see this",
         "conversation, only the handoff. Fill the outline from what happened in this session: the goal of this work, what",
         "was done, the decisions taken and why, what didn't work, the next steps, the files to read first, and the",
-        "questions still open. Preserve any constraints, deferrals or wait instructions the user gave (such as 'change",
-        "nothing yet' or 'this is for later') and put them first in next steps so the next session respects them. Be",
-        "specific and short. Leave out what every session loads anyway: CLAUDE.md and the user's settings. Change nothing;",
-        "read a file only to check a detail.",
+        "questions still open. If the user told you to wait, to leave something alone or to keep it for later, put that",
+        "first in next steps, in the user's words, so the next session respects it. If the user didn't, add no such limit of",
+        "your own. Be specific and short. Leave out what every session loads anyway: CLAUDE.md and the user's settings.",
+        "Change nothing yourself; read a file only to check a detail.",
       ].join("\n");
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;

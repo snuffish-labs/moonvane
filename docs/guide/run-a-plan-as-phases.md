@@ -182,7 +182,7 @@ and **Close** puts the card away. If you ask Claude for one more change in that 
 ordinary card comes back naming the added phase left to run. If the final test run failed, Needs you also lists the
 finished plan under **Plans** until you open the session.
 
-If a phase stops on a turn error, ends unexpectedly, pauses on relaunch, or fails to advance to the next phase, Needs you
+If a phase stops on a turn error, ends unexpectedly, was cut off when MoonVane closed, pauses on relaunch, or fails to advance to the next phase, Needs you
 lists it under **Plans** with **Open session** (↵). Every ask from a plan session in Needs you is named after the plan,
 so you can tell plans apart when several run at once.
 

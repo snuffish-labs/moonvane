@@ -1001,7 +1001,8 @@ export class Plans {
     this.#queued.delete(id);
     this.#interrupted.delete(id);
     this.#cancelWait(id);
-    if (!this.#running.get(id)?.paused && this.#needs.get(id)?.state === "stopped") this.#clearNeed(id);
+    const stays = this.#running.get(id)?.paused !== undefined || this.#cutOff(id);
+    if (!stays && this.#needs.get(id)?.state === "stopped") this.#clearNeed(id);
     if (this.#view(id)) this.#deps.sessions()?.send(id, { type: "plan" });
   }
 
@@ -1870,10 +1871,25 @@ export class Plans {
             : `${label} finished before MoonVane closed. Open the phase to write its handoff and continue.`,
           { quiet: true },
         );
-      }
+      } else if (this.#cutOff(id) && this.#openSteps(running, locatePhase(running, null, plan.phases)) !== null)
+        this.#setNeed(
+          id,
+          "stopped",
+          "MoonVane closed while Claude worked on the phase. Open it to go on, or to hand off.",
+          { quiet: true },
+        );
     }
     this.#push(run.file);
     return changed;
+  }
+
+  /** Whether MoonVane closed in the middle of the last turn of session `id`, and nobody went on with it since. */
+  #cutOff(id: string): boolean {
+    const info = this.#deps
+      .sessions()
+      ?.list()
+      .find((s) => s.id === id);
+    return info?.cut !== undefined && info.cutBeside === undefined;
   }
 
   /** Reads `running`'s plan file fresh, falling back to the last parsed plan if the file is gone or unreadable. */

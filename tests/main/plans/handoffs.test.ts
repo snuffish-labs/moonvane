@@ -9,6 +9,7 @@ import {
   estimateTokens,
   handoffChecks,
   handoffReplyOf,
+  isFromHandoff,
   midPhase,
   modifiedSinceBaseline,
   namesAsCode,
@@ -268,7 +269,9 @@ describe("userEditsOf and startFromHandoff", () => {
       null,
       null,
     );
-    expect(unchanged.message).toContain("the handoff the last phase wrote");
+    // Claude Code and hooks name the session after how it begins, so it tells the phases apart.
+    expect(unchanged.message).toMatch(/^Phase 2 of Checkout rewrite\. Go on from the handoff the last phase wrote/);
+    expect(isFromHandoff(unchanged.message)).toBe(true);
     expect(unchanged.message).toContain("first. Then read the files it names:");
     expect(unchanged.message).not.toContain("edited");
 

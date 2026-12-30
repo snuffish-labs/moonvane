@@ -40,8 +40,11 @@ export type PhaseNext =
   | { from: string; step: "taken"; phase: number; session: string }
   | { from: string; step: "failed"; error: string; file: string | null };
 
-/** How the first message of a session begins that starts from a handoff you didn't edit: MoonVane's words, sent as yours. */
-export const GOES_ON_FROM = "Go on from the handoff the";
+/** In the first message of a session that starts from a handoff you didn't edit. */
+const GOES_ON_FROM = "Go on from the handoff the";
+/** Whether `text` is that message: MoonVane's words, sent as yours. */
+export const isFromHandoff = (text: string): boolean =>
+  new RegExp(`^(Phase \\d+ of .+\\. )?${GOES_ON_FROM} `).test(text);
 
 /** Where handoffs go in a repository, and the line that keeps git from seeing them. */
 const FOLDER = join("docs", "handoffs");
@@ -502,9 +505,11 @@ function handoffMessage(handoff: Handoff, file: string, cwd: string, edits: User
   const rel = relative(cwd, file);
   const files = handoff.outline.readFirst.map((f) => `- ${f}`).join("\n");
   const inPlan = handoff.from !== null;
+  // First, since Claude Code and hooks name a session after how its first message begins.
+  const phase = handoff.to === null ? "" : `Phase ${handoff.to} of ${handoff.title}. `;
   if (!edits) {
     const intro = inPlan
-      ? `${GOES_ON_FROM} last phase wrote: read ${rel} first.`
+      ? `${phase}${GOES_ON_FROM} last phase wrote: read ${rel} first.`
       : `${GOES_ON_FROM} earlier session wrote: read ${rel} first, and follow any constraints or wait instructions in it before changing files.`;
     return files ? `${intro} Then read the files it names:\n\n${files}` : intro;
   }
@@ -512,7 +517,7 @@ function handoffMessage(handoff: Handoff, file: string, cwd: string, edits: User
     ? "Wherever the user's edits differ from the plan or the rest of the handoff, follow the user's words — they override both."
     : "Wherever the user's edits differ from the rest of the handoff, follow the user's words — they override it.";
   const parts = [
-    `Go on from the handoff at ${rel}, which the user edited before starting this session. Read ${rel} first. ${override}`,
+    `${phase}Go on from the handoff at ${rel}, which the user edited before starting this session. Read ${rel} first. ${override}`,
   ];
   if (edits.added.length > 0) parts.push(`The user added or changed:\n\n${formatEntries(edits.added)}`);
   if (edits.removed.length > 0) parts.push(`The user removed:\n\n${formatEntries(edits.removed)}`);

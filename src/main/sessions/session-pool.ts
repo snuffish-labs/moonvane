@@ -250,7 +250,8 @@ export class SessionPool {
   }
 }
 
-async function killProcessTree(
+/** SIGKILL to a process and all under it. */
+export async function killProcessTree(
   pid: number,
   cancelled: () => boolean,
 ): Promise<{ killed: boolean; also: number[] | Error }> {

@@ -655,6 +655,11 @@ from the later wakes' text (`thenYou` in `src/renderer/chat/then.ts`): both side
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
 through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.
 
+**After a crash.** Claude Code finishes the command it is in before it sees that MoonVane is gone. So main keeps every
+process a session says it `started` in `session-processes.json` (`LeftRunning`), and the next launch ends those that still
+run, with what runs under them, before a session comes back
+([decision 0000](decisions/0000-a-launch-ends-what-a-crash-left.md)).
+
 **After a quit.** At a launch each coordinator with a session that isn't done gets one wake, once every session has started or
 failed (`Wakes.opened`, [decision 0089](decisions/0089-a-cut-session-goes-on-only-under-your-rule.md)).
 

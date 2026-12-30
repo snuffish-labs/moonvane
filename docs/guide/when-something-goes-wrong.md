@@ -99,6 +99,9 @@ message back in the message box.
 short or may still be running, and never in a conversation you resumed later. Without that line, look at the Review tab
 before you carry on.
 
+After a crash, a command that Claude ran can go on until you open MoonVane again. MoonVane then ends it, as quitting
+would have, so nothing works in the folder that the chat calls stopped.
+
 When Claude Code goes on by itself after an error, the band goes and a line in the conversation says what the error was.
 
 ## A session or a coordinator stopped
