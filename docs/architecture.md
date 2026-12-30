@@ -1942,7 +1942,7 @@ them in the file list's place and `FindingsTab.tsx` is the report.
 **The Reviews panel.** A review skill can also start from the review. `SkillReviews` (`src/main/pulls/review-skills.ts`)
 finds your folder of the repository and the skills in it and in `~/.claude` (`skills.ts` in `packages/core`), never the
 pull request's own version of one, so none starts while that folder has the pull request checked out
-([decision MMMM](decisions/MMMM-a-review-skill-runs-in-your-own-folder.md)). It starts one as an ordinary session there (`Sessions.startSkill`). The session keeps which skill and pull request it is for (`SessionInfo.skill`), so the
+([decision 2653](decisions/2653-a-review-skill-runs-in-your-own-folder.md)). It starts one as an ordinary session there (`Sessions.startSkill`). The session keeps which skill and pull request it is for (`SessionInfo.skill`), so the
 window finds the run among its sessions (`src/renderer/pulls/runs.ts`) and the panel (`ReviewsPanel.tsx`) draws it from the
 session's own connection. The panel stands beside whichever tab shows, in the context rail's place in Files.
 
