@@ -8,7 +8,7 @@ import type { StopKey } from "./stop-key.js";
 type Asked = OtherApp & { program?: string };
 
 /** Whether one of `names` is the app's id or its program's name, or begins it: `org.keepassxc` and `bitwarden-2026.1.AppImage`. */
-const covers = (names: string[], { id, program = "" }: Asked): boolean =>
+const covers = (names: string[], { id, program = "" }: Pick<Asked, "id" | "program">): boolean =>
   // A program without an id goes by its path, and a snap's id holds its name twice (`bitwarden_bitwarden`).
   [id, program]
     .map((its) => its.slice(its.lastIndexOf("/") + 1).toLowerCase())
@@ -51,6 +51,9 @@ const NEVER = [
   ...["lxqt-policykit-agent", "org.kde.polkit-kde-authentication-agent-1"],
 ];
 
+/** Whether no session may ever use the app. */
+export const isNever = (app: Pick<Asked, "id" | "program">): boolean => covers(NEVER, app);
+
 export class AppGuard {
   /** The apps each session may use, by id. */
   private readonly allowed = new Map<string, Set<string>>();
@@ -67,7 +70,7 @@ export class AppGuard {
 
   /** Why no session may use `app`; null when the user can allow it. */
   refusal(app: Asked): string | null {
-    return covers(NEVER, app)
+    return isNever(app)
       ? `MoonVane never lets Claude use ${app.name}: it holds passwords or decides what is allowed.`
       : null;
   }

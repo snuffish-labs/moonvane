@@ -1310,6 +1310,43 @@ describe("a session's dividers", () => {
   );
 });
 
+describe("what a turn did", () => {
+  it.each([
+    { window: { width: 3432, height: 1300 }, box: { x: 1136, y: 290, width: 1160, height: 720 } },
+    { window: { width: 1000, height: 640 }, box: { x: 32, y: 32, width: 936, height: 576 } },
+  ])(
+    "stands in the middle, no larger than it needs, in a window $window.width wide",
+    async ({ window, box }) => {
+      const from = BOARDS.find((b) => b.board === "TD-steps");
+      if (!from) throw new Error("No TD-steps board to take the data from");
+      const page = await browser.newPage({
+        viewport: window,
+        colorScheme: "dark",
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      await page.addInitScript(installBridge, from.data);
+      await page.goto(url);
+      await windowReady(page);
+      for (const key of from.keys) await page.keyboard.press(key);
+      await from.open(page);
+      expect(await page.getByRole("dialog", { name: "What this turn did" }).boundingBox()).toEqual(box);
+      // A step's output opened large keeps the file preview's size.
+      await page.getByRole("dialog").getByRole("button", { name: /^Open/ }).first().click();
+      const preview = page.getByRole("dialog", { name: "File preview" });
+      expect(await preview.boundingBox()).toEqual({
+        x: 32,
+        y: 32,
+        width: window.width - 64,
+        height: window.height - 64,
+      });
+      await page.screenshot({ path: resolve(out, `TD-steps-open-${window.width}.png`) });
+      await page.close();
+    },
+    60_000,
+  );
+});
+
 describe("what is maximized", () => {
   /** The board whose data shows it, how many chats it shows, its Maximize button, what then fills, and the box it fills. */
   const CASES = [

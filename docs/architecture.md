@@ -2241,7 +2241,7 @@ nearest one over it that is known, and stays there when that one ends. A reading
 a command leaves running when it ends within 30 seconds can be missed. Known are Electron's own processes
 (`electron-processes.ts` says which is the window, a drawing or a host), each session's Claude Code, its terminals and
 its app's servers. The hosts are shared by all sessions, so they count as MoonVane's. CPU is the difference in CPU time since the
-reading before, and memory what would come free ([decision 2452](decisions/2452-moonvane-keeps-what-it-uses.md)).
+reading before, and memory what would come free, with what forks share split between them ([decision 2452](decisions/2452-moonvane-keeps-what-it-uses.md)).
 
 **Where the numbers come from.** On Linux from `/proc`. On macOS from `dist/native/mac-processes`, which
 `scripts/mac-processes.ts` builds from C and main runs once per reading. A process's name comes from its arguments, read once

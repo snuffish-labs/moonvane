@@ -10,6 +10,7 @@ import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
 import { exampleFor, lookOf, type Show } from "../../src/shared/example.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
 import { FOCUS_RULE, installAtTop } from "./top-bridge.js";
+import { watchForSilence } from "./why-silent.js";
 import { windowReady } from "./window-ready.js";
 
 const root = resolve(import.meta.dirname, "..", "..");
@@ -28,6 +29,9 @@ const ONLY_TOLD = [
   ...["at-the-limit", "attach-files", "comments-on-your-pull-requests", "earlier"],
   ...["mode-chip", "panes", "setup-checks", "undo-an-answer"],
 ];
+
+/** The one that gave no answer in CI (issue 2436). Only it is watched: a debugger slows the pages with much code. */
+const WENT_SILENT = "queue-and-limits";
 
 /**
  * What the Tour notices you use a feature with (`src/renderer/tour/notice.ts`), as a script for the example's page, which
@@ -120,6 +124,7 @@ export function playsAll(group: FeatureGroup): void {
       { src: place.src },
     );
     await page.evaluate("loaded");
+    const whySilent = id === WENT_SILENT ? await watchForSilence(page, errors) : async () => "Nothing watched it.";
     for (let step = 1; step <= steps; step++) {
       const show: Show = { type: "show", feature: id, step, pace: "skip", look, keys: DEFAULT_KEYS };
       await page.evaluate(
@@ -128,10 +133,15 @@ export function playsAll(group: FeatureGroup): void {
         { show, origin: place.origin },
       );
       const answers = () => page.evaluate<unknown[]>("answers");
-      await expect.poll(answers, { timeout: 25_000 }).toHaveLength(step);
+      const picture = resolve(shots, `${id}-${step}-failed-on-${on}.png`);
+      try {
+        await expect.poll(answers, { timeout: 25_000 }).toHaveLength(step);
+      } catch (cause) {
+        throw new Error(`${id} gave no answer to step ${step}.\n${await whySilent(picture)}`, { cause });
+      }
       const said = (await answers()).at(-1);
       const failed = (said as { type?: string }).type !== "there";
-      if (failed) await page.screenshot({ path: resolve(shots, `${id}-${step}-failed-on-${on}.png`) });
+      if (failed) await page.screenshot({ path: picture });
       expect(said).toEqual({ type: "there", feature: id, step });
     }
     // It never had the keyboard, as in the Tour. A picture counts as the user being in every frame, so it comes last.
