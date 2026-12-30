@@ -105,10 +105,19 @@ export const withIdle = (blocks: readonly Block[], away: readonly Block[]): read
     ? blocks
     : [...blocks, { id: IDLE, rows: rowsOf(away), parts: away, heading: { kind: "idle", name: "" } }];
 
-/** The blocks with only the rows that `shows` says, and only the headings that then head some. */
-export const some = (blocks: readonly Block[], shows: (row: WorkspaceEntry) => boolean): Block[] =>
+/**
+ * The blocks with only the rows that have a session `shows` says, and only the headings that then head some. A
+ * coordinator's row lists its sessions, so it keeps only those of them; the others hold theirs in one row, and keep all.
+ */
+export const some = (blocks: readonly Block[], shows: (session: SessionEntry) => boolean): Block[] =>
   blocks.flatMap((b) => {
-    if (!b.parts) return b.rows.some(shows) ? [b] : [];
+    if (!b.parts) {
+      if (!b.rows.some((r) => r.sessions.some(shows))) return [];
+      const rows = b.rows.map((r) =>
+        isLed(r) ? { ...r, sessions: r.sessions.filter((s, i) => i === 0 || shows(s)) } : r,
+      );
+      return [{ ...b, rows }];
+    }
     const parts = some(b.parts, shows);
     return parts.length > 0 ? [{ ...b, parts, rows: rowsOf(parts) }] : [];
   });
