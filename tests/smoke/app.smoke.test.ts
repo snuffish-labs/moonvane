@@ -366,7 +366,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
     const page = await app.firstWindow();
     const promptDir = join(home, "first-prompt-check");
     mkdirSync(promptDir);
-    // Project settings hold agent startup at the trust card so SessionHub stays alive without a real claude binary.
+    // Project settings hold agent startup at the trust card, which the message waits for too.
     writeFileSync(join(promptDir, "CLAUDE.md"), "# First prompt smoke\n");
     await app.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
@@ -450,14 +450,16 @@ sandbox label="Another" "<p>Beside it</p>"`,
 
       const events = (await page.evaluate(
         `(window.__firstPromptWire ?? []).filter((e) => e.sid === ${JSON.stringify(createdId)})`,
-      )) as { dir: string; msg: { type: string; text?: string } }[];
+      )) as { dir: string; msg: { type: string; text?: string; message?: string } }[];
       const helloAt = events.findIndex((e) => e.dir === "in" && e.msg.type === "hello");
       const sendAt = events.findIndex(
         (e) => e.dir === "out" && e.msg.type === "send" && e.msg.text === "Smoke test first prompt",
       );
       expect(helloAt).toBeGreaterThanOrEqual(0);
       expect(sendAt).toBeGreaterThan(helloAt);
-      expect(events.some((e) => e.dir === "in" && e.msg.type === "error")).toBe(false);
+      // Without a Claude Code, as in CI, the session can have stopped by the time the message comes.
+      const errors = events.filter((e) => e.dir === "in" && e.msg.type === "error").map((e) => e.msg.message);
+      expect(errors.filter((e) => !e?.startsWith("Claude Code has stopped."))).toEqual([]);
     } finally {
       await page.evaluate("window.__restorePost?.(); window.__removePortWatch?.();");
       if (createdId) await page.evaluate(`moonvane.archive(${JSON.stringify(createdId)})`);
