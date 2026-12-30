@@ -72,13 +72,14 @@ function longTurn(n) {
 }
 
 let turns = 0;
+let results = 0;
 // A session's cost so far, as Claude Code says it. MoonVane reads the session's name when a turn has cost something,
 // so a turn that costs nothing would leave the row with its folder's name.
 const result = () => ({
   type: "result",
   subtype: "success",
   result: "",
-  total_cost_usd: turns / 1000,
+  total_cost_usd: ++results / 1000,
   duration_ms: 1,
   usage: {},
   modelUsage: {},
@@ -112,7 +113,6 @@ async function turn(user) {
   say({ ...result(), num_turns: 1 });
   if (!text.includes("A long one")) return;
   for (let n = 1; n <= 150; n++) longTurn(n);
-  turns++;
   say({ ...result(), num_turns: 150 });
 }
 
