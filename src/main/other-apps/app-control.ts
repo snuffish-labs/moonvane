@@ -29,6 +29,8 @@ export interface AppPart {
   value?: string;
   /** Its value is longer than is told. */
   more?: true;
+  /** It holds something that can't be told from a password. */
+  untold?: true;
   enabled: boolean;
   depth: number;
   /** Left, top, width and height, in the window's own points. */
@@ -169,7 +171,8 @@ export class AppControl {
   }
 
   /** Presses a key in the app, such as `Enter` or `Shift+Tab`. */
-  async press(path: string, key: string): Promise<void> {
+  async press(path: string, key: string, signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted();
     await this.ask({ do: "press", path, key });
   }
 

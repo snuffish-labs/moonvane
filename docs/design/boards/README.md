@@ -402,8 +402,8 @@ The `WV-*` boards are the sidebar's list grouped by repository ([#2462](https://
 400×900 at twice the pixels, drawn over the build on 2026-12-29 after direction *A · Projects, with branches inside* that
 Snuffish picked from [three](https://claude.ai/artifact/KZKCndgqbnD4rhKSr39Dp4). `WV-list` has two sessions on one branch
 under it, and `WV-no-branch` sessions with no branch to name, right under their project. `WV-menu` is the View menu open,
-560px wide, `WV-place` the list with one place picked in the title bar, `WV-filter` only the sessions that work, and
-`WV-rail` the narrow sidebar.
+560px wide, `WV-place` the list with one place picked in the title bar, `WV-filter` only the sessions that work, also
+under a coordinator since 2026-12-30, and `WV-rail` the narrow sidebar.
 
 The `FN-*` boards come from [the *Find* canvas](https://claude.ai/artifact/3DG8jKNrNDaWzVAMRnEutA), direction *1 · Box in the
 pane* ([#1711](https://github.com/snuffish-labs/moonvane/issues/1711)), at 1440×900 in both themes: `FN-diff` over a review,
@@ -568,9 +568,7 @@ names the step alone, since the hosts give no more without its log, and a run th
 
 `PM-lanes` and `PM-foot` show Performance at a slow moment, and the card of the line at the sidebar's foot. They are taken
 from the build in Mocha and Latte on 2026-12-29, after the direction *A lane for each* that Snuffish picked that day for
-[#2446](https://github.com/snuffish-labs/moonvane/issues/2446). In the drawing the view also has *Improve MoonVane with
-Claude* in its head and *Improve this with Claude* in the box, which come with
-[#2447](https://github.com/snuffish-labs/moonvane/issues/2447).
+[#2446](https://github.com/snuffish-labs/moonvane/issues/2446).
 
 `SL-rest` and `SL-pointer` show the app's scrollbar beside a long Needs you, at rest and under the pointer. They are taken
 from the build in Mocha and Latte on 2026-12-30, after direction A, *Slim line, always there*, that Snuffish picked that day

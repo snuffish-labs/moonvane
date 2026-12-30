@@ -7,7 +7,7 @@ import type { Reading, Timeline } from "../../../src/shared/performance.js";
 const MINUTE = 60_000;
 const NOW = Date.parse("2026-12-29T12:00:00Z");
 const line = (at: number, cpu: number, more: Partial<RecordLine> = {}): RecordLine => ({
-  ...{ at: new Date(at).toISOString(), build: "0.1.0 abc1234", seconds: 30 },
+  ...{ at: new Date(at).toISOString(), build: "0.1.0 abc1234", seconds: 30, inFront: true },
   ...{ parts: { main: { cpu, mb: 100 } }, sessions: {}, processes: [], slow: { times: 0, longest: [] } },
   ...more,
 });
@@ -76,7 +76,7 @@ it("takes today from midnight, and ten minutes just after it", () => {
 });
 
 /** The window's end of what main serves. */
-function served(readings: Reading[], since: () => Promise<RecordLine[]>) {
+function served(readings: Reading[], since: () => Promise<RecordLine[]>, checkout: string | null = null) {
   const answers = new Map<string, (...args: unknown[]) => unknown>();
   const sent: Timeline[] = [];
   let asked = 0;
@@ -84,7 +84,8 @@ function served(readings: Reading[], since: () => Promise<RecordLine[]>) {
     handle: (channel, answer) => void answers.set(channel, answer),
     changed: (hour) => sent.push(hour),
     read: async () => readings[Math.min(asked++, readings.length - 1)] as Reading,
-    record: { since },
+    record: { since, takeOut: async (from, to) => `/profile/performance/readings-${from}-${to}.jsonl` },
+    checkout: async () => checkout,
   });
   return { recorded, sent, ask: async (channel: string, ...args: unknown[]) => answers.get(channel)?.(...args) };
 }
@@ -135,4 +136,17 @@ it("says what is used now over a second when it was last asked long ago", async 
 
 it("has no other spans than the view's", async () => {
   await expect(served([], async () => []).ask("performance:timeline", "7 years")).rejects.toThrow("No such span");
+});
+
+it("hands out the readings only where there is a checkout to use them in", async () => {
+  await expect(served([], async () => []).ask("performance:improve", 1, 2)).rejects.toThrow(
+    "None of the folders you have worked in is a checkout of snuffish-labs/moonvane.",
+  );
+  const { ask } = served([], async () => [], "/Users/me/moonvane");
+  expect(await ask("performance:improve", 1, 2)).toEqual({
+    checkout: "/Users/me/moonvane",
+    readings: "/profile/performance/readings-1-2.jsonl",
+    folder: "/profile/performance",
+  });
+  await expect(ask("performance:improve", "yesterday", 2)).rejects.toThrow("between two times");
 });

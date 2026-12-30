@@ -105,6 +105,7 @@ more than one press.
 | N | Go back to now, in Performance | `performance.now` |
 | M | Show memory or CPU over time, in Performance | `performance.memory` |
 | O | Open a row to its processes, in Performance | `performance.open` |
+| I | Improve MoonVane with Claude, in Performance | `performance.improve` |
 | ⇧⌘F | Send feedback | `window.feedback` |
 | ? | Show keyboard shortcuts | `window.shortcuts` |
 | ⇥ / ⇧⇥ | Step through the tabs or filters: the palette, the shortcuts sheet, History, Performance, Work, the pull requests and a pull request's review | |

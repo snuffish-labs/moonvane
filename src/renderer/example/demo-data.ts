@@ -7,7 +7,7 @@ import type { SessionInfo } from "../../main/sessions/sessions.ts";
 import type { Waiting } from "../../shared/cards.ts";
 import { SURFACE_EVENTS } from "../session/surface-store.ts";
 import type { BridgeData } from "./bridge.ts";
-import { contextOf } from "./context-data.js";
+import { contextOf } from "./context-data.ts";
 import { pullList } from "./pull-list-data.ts";
 
 export const FOLDER = "/Users/me/Projects/shop-web";
@@ -19,9 +19,10 @@ const now = Date.now();
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 
-/** The session the demo starts, as main lists it. */
+/** The session the demo starts, as main lists it: with a link, which its Review needs. */
 export const started: SessionInfo = {
   id: "4",
+  link: "link-4",
   cwd: FOLDER,
   title: "Dark mode switch in Settings",
   state: "running",
@@ -32,7 +33,7 @@ const sessions: SessionInfo[] = [
   { id: "1", title: "Refund emails", cwd: FOLDER },
   { id: "2", title: "Retry failed webhooks", cwd: "/Users/me/Projects/shop-api" },
   { id: "3", title: "Docs screenshots", cwd: "/Users/me/Projects/docs-site" },
-].map((s, i) => ({ ...s, state: "running", startedAt: now - (i + 1) * 9 * MIN }));
+].map((s, i) => ({ ...s, link: `link-${s.id}`, state: "running", startedAt: now - (i + 1) * 9 * MIN }));
 
 /** What a session says as the window connects to it. */
 export const hello = (cwd: string, task: string, tokens: number, busy = true) => ({
