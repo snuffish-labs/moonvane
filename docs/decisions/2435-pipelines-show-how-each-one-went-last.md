@@ -35,5 +35,7 @@ What we didn't pick:
 ## Consequences
 
 - A pipeline that failed on a branch nobody works on any more stays in *Failed last* until its runs are too old to be
-  read: the last 50 of a repository or project, and the last 50 on its main branches.
+  read: the last 50 of a repository or project, and the last 50 on its main branches. A project in Azure DevOps with more
+  than 50 also has its last 50 of pull requests and the last 5 of each pipeline read
+  ([#2524](https://github.com/snuffish-labs/moonvane/issues/2524)), so that one busy pipeline doesn't hide the others.
 - The title bar's count can be of failures you don't care about. The place in the title bar narrows it.

@@ -1774,7 +1774,9 @@ alone: it gets no tools, as anyone who can push to the branch can write to its l
 branches* and *Per-repo opt out* keep a log from it, and the build still shows.
 
 **Pipelines.** `runs/runs.ts` in main reads the last 50 builds of each project the sign-in reaches, whoever asked for
-them, and the last 50 on its repositories' main branches, at most 5 of each pipeline. It takes no part
+them, and the last 50 on its repositories' main branches, at most 5 of each pipeline. When the project has more than those
+50, it also reads the last 50 of its pull requests and the last 50 with at most 5 of each pipeline, since a pipeline that
+runs every few minutes fills the first 50 alone. It takes no part
 in the sync: it answers only when it is asked. A project where nothing was asked for in the last day is read at most every
 5 minutes, since most projects of a large organization are quiet. A project that can't be read is named in `missing` and
 keeps what was read before; without the Build (Read) scope the answer says so. While Azure DevOps wants to be left alone
