@@ -2634,7 +2634,7 @@ step's issue has its number before, its target and the command that checks it. T
 
 - **FM5.** The session you just started has the focus in its message box ([#2569](https://github.com/snuffish-labs/moonvane/issues/2569)).
 
-- **FM6.** Write while Claude Code starts; waits for a pick ([#2582](https://github.com/snuffish-labs/moonvane/issues/2582)).
+- **FM6.** Write while Claude Code starts ([#2582](https://github.com/snuffish-labs/moonvane/issues/2582)).
 
 - **FM7.** The same work takes no more turns through MoonVane ([#2583](https://github.com/snuffish-labs/moonvane/issues/2583)).
 
