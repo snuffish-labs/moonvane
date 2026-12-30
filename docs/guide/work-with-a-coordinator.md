@@ -49,8 +49,9 @@ The coordinator proposes sessions, each with a name, a brief, the paths it owns 
    order you sent them. Press × to leave one out, or P to go to the next × and ↵ to press it.
 4. Press **Start 3 sessions** (⌘↵), here or in Needs you.
 
-To turn a proposal down, press Esc to stop the coordinator, or write what you want instead. When something is in the
-way, such as a branch that exists already, nothing starts and the card says why.
+To turn a proposal down, press Esc to stop the coordinator, or write what you want instead. The coordinator only
+proposes branches with a free name. When something has come in the way since, such as a branch made while the card waited,
+nothing starts and the card says why. Then write to the coordinator to propose again with another name.
 
 ## Leave it alone
 
@@ -182,7 +183,8 @@ coordinator's turn, or **Landing** at the top right at any time.
 ![The Landing page: four sessions in the order to push them, each ready, with Push and open 4 drafts, Move down and Move up](images/coordinator-landing-latte.png#gh-light-mode-only)
 
 1. Read the order. MoonVane works it out from which branches would conflict, and each row says why it stands there.
-2. To change it, move to a session with Tab and press **Move down** (J) or **Move up** (K).
+2. To change it, click a session's number and press **Move down** (J) or **Move up** (K). Before you pick one, J moves the
+   first session and K the last.
 3. Every session is ticked, so all of them go. Untick one to leave it out.
 4. Read the line over the buttons. It says how many branches are pushed and how many pull requests are opened.
 5. Press **Push and open 4 drafts** (⌘↵). It is on once every session you ticked is done and nothing is in the way.

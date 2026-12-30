@@ -3,7 +3,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
-import { type ShellMsg, Shells, shellEnv } from "../../../src/main/terminal/shells.js";
+import { shellEnv } from "../../../src/main/terminal/shell-env.js";
+import { type ShellMsg, Shells } from "../../../src/main/terminal/shells.js";
 
 const cwd = mkdtempSync(join(tmpdir(), "shells-"));
 

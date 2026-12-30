@@ -139,13 +139,16 @@ import { NeedsYou } from "./needs-you/needs-you.js";
 import { AppControl } from "./other-apps/app-control.js";
 import { ClaudesOtherApps } from "./other-apps/claudes-other-apps.js";
 import { AppGuard } from "./other-apps/guard.js";
+import { LinuxApps } from "./other-apps/linux-apps.js";
+import { InstalledApps } from "./other-apps/linux-installed.js";
 import { OtherApps } from "./other-apps/other-apps.js";
+import { portalKey, systemKey } from "./other-apps/stop-key.js";
 import { pagesOf } from "./performance/electron-processes.js";
 import { Performance } from "./performance/performance.js";
 import { processTable } from "./performance/process-table.js";
 import { PerformanceRecord } from "./performance/record.js";
 import { Recorder } from "./performance/recorder.js";
-import { servePerformance } from "./performance/serve-performance.js";
+import { MOONVANE, servePerformance } from "./performance/serve-performance.js";
 import { MainWatch, slowMomentOf } from "./performance/slow-moments.js";
 import { SUMMARY_MS, summary } from "./performance/summary.js";
 import { KeepAwake } from "./phone/keep-awake.js";
@@ -186,13 +189,14 @@ import { Forecasts } from "./sessions/forecast.js";
 import { LandsOnFile } from "./sessions/lands-on.js";
 import { Looked } from "./sessions/looked.js";
 import { serveSessions } from "./sessions/main-sessions.js";
+import { folderOnGitHub } from "./sessions/repository.js";
 import { hasStart, Reviews } from "./sessions/review.js";
 import { SessionNames } from "./sessions/session-names.js";
 import { KILL_MS, SessionPool } from "./sessions/session-pool.js";
 import { type ReviewPull, Sessions } from "./sessions/sessions.js";
 import { spendFile } from "./sessions/spend.js";
 import { WaitingMessages } from "./sessions/waiting-messages.js";
-import { branchIn, WorkLeft, workLeftIn } from "./sessions/work-left.js";
+import { folderReads, WorkLeft, workLeftIn } from "./sessions/work-left.js";
 import { allowedIn } from "./settings/allowed-in.js";
 import { Always } from "./settings/always.js";
 import { ClaudePlugins } from "./settings/claude-plugins.js";
@@ -206,6 +210,7 @@ import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
 import { serveTerminal } from "./terminal/serve-terminal.js";
+import { shellEnv } from "./terminal/shell-env.js";
 import { Terminals } from "./terminal/terminals.js";
 import { builtFrom, NewerBuilds } from "./updates/newer-build.js";
 import {
@@ -661,7 +666,8 @@ function sendTrusted(all: Sessions, to: string): void {
 
 function handleTrustMsg(all: Sessions, id: string, msg: Extract<HostMsg, { type: "trust" }>): void {
   if (msg.remember === false) {
-    for (const other of plans.trustFolder(id, msg.cwd, msg.fingerprint)) sendTrusted(all, other);
+    const sessionsOfPlan = plans.trustFolder(id, msg.cwd, msg.fingerprint, all.trustPlaces(id));
+    for (const other of sessionsOfPlan) sendTrusted(all, other);
     return;
   }
   settingsStore.rememberTrust(msg.cwd, msg.fingerprint, () => {
@@ -1245,9 +1251,8 @@ async function workedIn(): Promise<string[]> {
 const workLeft = new WorkLeft({
   before: () => sessions?.stopGone(),
   sessions: () => sessions?.list() ?? [],
-  read: workLeftIn,
+  ...folderReads(),
   note: (cwd, left, at) => sessions?.noteWorkLeft(cwd, left, at),
-  readBranch: branchIn,
   noteBranch: (cwd, branch, shared) => sessions?.noteBranch(cwd, branch, shared),
   noteWorkBranch: (cwd, branch) => sessions?.noteWorkBranch(cwd, branch),
   switchedBy: (cwd, since, branch) => editors.switchedBy(cwd, since, branch),
@@ -1563,14 +1568,24 @@ const appFolderOf = (id: string): string | null => {
 };
 const claudesApp = new ClaudesApp(appServers, () => appPages, appFolderOf);
 /** What sessions do in the other apps on the computer (plan CU2), and the guard it all goes through. */
-const appGuard = new AppGuard(globalShortcut, (id) => sessions?.send(id, { type: "stop-turn" }));
-/** What sees and uses them: only a packaged Mac app has it (decision 2451). */
+const SESSION_BUS = process.env.DBUS_SESSION_BUS_ADDRESS ?? `unix:path=${process.env.XDG_RUNTIME_DIR}/bus`;
+const stopKey =
+  // Also when MoonVane itself runs through XWayland: a key held there is heard only over other such windows.
+  process.platform === "linux" && process.env.WAYLAND_DISPLAY
+    ? portalKey(SESSION_BUS, (err) =>
+        log.warn(`the desktop may still hold the stop key: ${err instanceof Error ? err.message : String(err)}`),
+      )
+    : systemKey(globalShortcut, process.platform);
+const appGuard = new AppGuard(stopKey, (id) => sessions?.send(id, { type: "stop-turn" }));
+/** What sees and uses them on a Mac: only a packaged app has it (decision 2451). */
 const APP_CONTROL = join(process.resourcesPath, "..", "Helpers", "MoonVane App Control.app");
 const otherApps = new OtherApps(appGuard, (id, shown) => win?.webContents.send(OTHER_APP_CHANGED, id, shown));
 const claudesOtherApps = new ClaudesOtherApps(
   appGuard,
   otherApps,
-  new AppControl(APP_CONTROL, join(app.getPath("userData"), "app-control")),
+  process.platform === "linux"
+    ? new LinuxApps(new InstalledApps(shellEnv(process.env, "linux")), SESSION_BUS)
+    : new AppControl(APP_CONTROL, join(app.getPath("userData"), "app-control")),
   (id) => appFolderOf(id) !== null,
 );
 /** One message carries both kinds of call: to the session's own app, and to another on the computer. */
@@ -1625,6 +1640,7 @@ const recorder = new Recorder({
     build ??= Promise.resolve(mine?.slice(0, 7) ?? checkoutCommit()).then((commit) => `${app.getVersion()} ${commit}`);
     return build;
   },
+  inFront: () => BrowserWindow.getFocusedWindow() !== null,
   recorded: (line) => performanceShown.recorded(line),
   failed: (err) => log.error("recording what MoonVane uses", err),
 });
@@ -1634,6 +1650,11 @@ const performanceShown = servePerformance({
   // One of its own, so what the view asks takes nothing from the record.
   read: usage.reader(),
   record: performanceRecord,
+  checkout: async () => {
+    const folder = folderOnGitHub(await workedIn(), MOONVANE, hosts.isTeammates);
+    if (folder) knownFolders.hand([folder, performanceRecord.folder]);
+    return folder;
+  },
 });
 const mainWatch = new MainWatch({
   onSlow: (moment) => recorder.slow(moment),
@@ -1869,7 +1890,10 @@ const settingsStore = new MainSettings({
   },
   onGitHubChanged: () => gitHub.follow(),
   onClaudeDefaultsChanged: () => invalidateModelLabel(),
-  onForgotFolder: (place) => sessions?.forgetTrust(place),
+  onForgotFolder: (place) => {
+    sessions?.forgetTrust(place);
+    plans.forgetTrust(place);
+  },
   claudeModels,
   env: process.env,
   repositories,

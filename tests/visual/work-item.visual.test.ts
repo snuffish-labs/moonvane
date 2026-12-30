@@ -328,6 +328,34 @@ describe.each([
   });
 });
 
+it("takes a long comment typed faster than the page draws it", async () => {
+  const window = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: "reduce",
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+  });
+  const wrong: string[] = [];
+  window.on("pageerror", (e) => wrong.push(e.message));
+  // What React leaves for later waits, as on a busy computer, where the browser takes the letters first.
+  await window.addInitScript("window.setImmediate = (later) => setTimeout(later, window.kept ?? 0)");
+  await window.addInitScript(installBridge, data);
+  await window.goto(url);
+  await windowReady(window);
+  await window.keyboard.press("Meta+Shift+d");
+  await openStory(window);
+  await window.getByRole("complementary", { name: "Details" }).waitFor({ state: "attached" });
+  await window.keyboard.press("r");
+  await window.locator(".kd-prose").waitFor();
+  await window.evaluate("window.kept = 2000");
+  // React stops the page after 50 draws in a row that each leave something for later.
+  const text = "The order keeps the language they checked out in. ".repeat(3).trim();
+  await window.keyboard.type(text);
+  await window.evaluate("window.kept = 0");
+  expect(await written(window)).toBe(text);
+  await window.close();
+  expect(wrong).toEqual([]);
+});
+
 it.each([
   ["mocha", "dark"],
   ["latte", "light"],

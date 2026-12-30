@@ -36,9 +36,9 @@ const project = join(dir, "project");
 /**
  * A Claude Code CLI that keeps its conversation in a transcript as the real one does, and answers every message.
  * "hang" is never answered, "die" ends it, "close <id>" closes a surface, "approve" leaves plan mode as an approved plan does, and surface DSL is opened or patched
- * with the surface tools before the answer. Each answer takes 1,000 tokens and a dollar, on top of what the transcript says the session cost before. "checklist {…}" and "note_choice {…}" call that tool. With a file "slow" in the home folder it takes a while to get ready.
+ * with the surface tools before the answer. Each answer takes 1,000 tokens and a dollar, on top of what the transcript says the session cost before. "checklist {…}" and "note_choice {…}" call that tool. With a file "slow" in the home folder it takes a while to get ready. With a file "slow-write" it takes a while over each write to the transcript.
  */
-const CLI = `import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+const CLI = `import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 const argv = process.argv.slice(2);
@@ -52,9 +52,16 @@ appendFileSync(process.env.HOME + "/starts", JSON.stringify({ from, mode, model:
 const entries = from ? readFileSync(folder + "/" + from + ".jsonl", "utf8").trim().split("\\n").filter((l) => l.endsWith("}")).map((l) => JSON.parse(l)) : [];
 let cost = entries.findLast((e) => e.type === "cost-state")?.totalCostUSD ?? 0;
 const say = (m) => console.log(JSON.stringify(m));
+// A copy has nothing in its own transcript yet.
+let saved = id === from ? entries.length : 0;
 const keep = (type, uuid, message) => {
   entries.push({ type, uuid, parentUuid: entries.findLast((e) => e.message)?.uuid ?? null, isSidechain: false, cwd: process.cwd(), timestamp: new Date().toISOString(), message });
-  writeFileSync(folder + "/" + id + ".jsonl", entries.map((e) => JSON.stringify({ ...e, sessionId: id })).join("\\n") + "\\n");
+  // Added to and never written anew: emptied for a moment, the session would not be found by who reads it then.
+  const file = openSync(folder + "/" + id + ".jsonl", "a");
+  if (existsSync(process.env.HOME + "/slow-write")) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+  writeSync(file, entries.slice(saved).map((e) => JSON.stringify({ ...e, sessionId: id })).join("\\n") + "\\n");
+  closeSync(file);
+  saved = entries.length;
 };
 let toolDone = null;
 const useTool = (name, args, server_name = "kladler_ui") => {
@@ -699,6 +706,8 @@ describe("removing a turn", () => {
 
   it("leaves no copy when you go on while it is made", async () => {
     const s = await three();
+    // Claude Code is writing your message down as the copy is made.
+    writeFileSync(join(home, "slow-write"), "");
     s.remove("two");
     s.send({ type: "send", text: "hang" });
     await s.wait(() => expect(s.words().at(-1)).toMatch(/^Couldn't remove the turn: Claude is still working/));

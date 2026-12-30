@@ -25,6 +25,7 @@ const sessions = infos.map(({ id, link = "", title, cwd }) => ({
 const bridge = (more: Partial<PerformanceBridge> = {}): PerformanceBridge => ({
   timeline: vi.fn(async () => day),
   now: vi.fn(async () => usedNow),
+  improve: vi.fn(async () => ({ checkout: "/me/moonvane", readings: "/p/readings-1.jsonl", folder: "/p" })),
   hour: (fn) => {
     fn(hour);
     return () => undefined;
@@ -32,11 +33,21 @@ const bridge = (more: Partial<PerformanceBridge> = {}): PerformanceBridge => ({
   ...more,
 });
 
-function View(props: Partial<ComponentProps<typeof PerformanceView>>) {
+type ViewProps = ComponentProps<typeof PerformanceView>;
+/** In a window that stays when another view shows. */
+function View({
+  improve,
+  away,
+  ...props
+}: Partial<ViewProps> & { improve?: Partial<ViewProps["improving"]>; away?: boolean }) {
   const [at, onAt] = useState(PERFORMANCE_START);
+  const [starting, onStarting] = useState(false);
+  const none = () => undefined;
+  if (away) return null;
   return (
     <PerformanceView
-      {...{ performance: bridge(), sessions, now: NOW, at, onAt, onSession: () => undefined }}
+      {...{ performance: bridge(), sessions, now: NOW, at, onAt, onSession: none }}
+      improving={{ starting, onStarting, start: async () => "9", onStarted: none, onFailed: none, ...improve }}
       {...props}
     />
   );
@@ -44,10 +55,24 @@ function View(props: Partial<ComponentProps<typeof PerformanceView>>) {
 /** An answer that comes when the test says so. */
 function promised<T>() {
   let resolve: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((done) => {
+  let reject: (why: Error) => void = () => undefined;
+  const promise = new Promise<T>((done, failed) => {
     resolve = done;
+    reject = failed;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
+}
+/** The hour as main sends it: once for who listens, then with each reading. */
+function said() {
+  let send: () => void = () => undefined;
+  const hourOf: PerformanceBridge["hour"] = (fn) => {
+    send = () => fn(hour);
+    send();
+    return () => {
+      send = () => undefined;
+    };
+  };
+  return { hour: hourOf, another: () => send() };
 }
 const region = () => screen.getByRole("region", { name: "Performance" });
 const row = (name: string) => screen.getByRole("button", { name }).closest(".kd-list-row") as HTMLElement;
@@ -91,8 +116,72 @@ it("opens a session to its processes, and shows memory", async () => {
   expect(screen.queryByText("vitest")).toBeNull();
 });
 
+it("starts a session in the checkout of MoonVane with the readings of the slow moment, on a press alone", async () => {
+  const [start, onStarted] = [vi.fn(async () => "9"), vi.fn()];
+  const performance = bridge();
+  renderInApp(<View performance={performance} improve={{ start, onStarted }} />);
+  (await screen.findByRole("button", { name: "Window" })).focus();
+  press("[");
+  expect(performance.improve).not.toHaveBeenCalled();
+  press("i");
+  await waitFor(() => expect(onStarted).toHaveBeenCalledOnce());
+  const at = day.slow.at(-1)?.at ?? 0;
+  expect(performance.improve).toHaveBeenCalledWith(at - 300_000, expect.any(Number));
+  const [id, message, stays] = onStarted.mock.calls[0] ?? [];
+  expect(start).toHaveBeenCalledWith("/me/moonvane", ["/p"], message);
+  expect([id, stays]).toEqual(["9", true]);
+  expect(message).toMatch(/^The window stood still for 640 ms at \d{4}-/);
+  expect(message).toContain("/p/readings-1.jsonl");
+  expect(message).toContain("Never write the names, folders or commands of my other projects");
+});
+
+const improveButton = () => screen.findByRole<HTMLButtonElement>("button", { name: /^Improve MoonVane with Claude/ });
+
+it("starts one session at a time, and leaves you where you went meanwhile", async () => {
+  const started = promised<string>();
+  const [start, onStarted] = [vi.fn(() => started.promise), vi.fn()];
+  const performance = bridge();
+  const view = (away: boolean) => <View {...{ performance, away, improve: { start, onStarted } }} />;
+  const { rerender } = renderInApp(view(false));
+  fireEvent.click(await improveButton());
+  await screen.findByText("Starting a session in your checkout of MoonVane…");
+  rerender(view(true));
+  rerender(view(false));
+  expect((await improveButton()).disabled).toBe(true);
+  press("i");
+  await act(async () => started.resolve("9"));
+  expect(start).toHaveBeenCalledOnce();
+  expect(onStarted).toHaveBeenCalledWith("9", expect.stringContaining("in the last 10 minutes"), false);
+  await waitFor(async () => expect((await improveButton()).disabled).toBe(false));
+});
+
+it("says why no session started, also to who left meanwhile", async () => {
+  const none = "None of the folders is a checkout.";
+  const onFailed = vi.fn();
+  const here = renderInApp(
+    <View performance={bridge({ improve: async () => Promise.reject(new Error(none)) })} improve={{ onFailed }} />,
+  );
+  fireEvent.click(await improveButton());
+  expect((await screen.findByRole("alert")).textContent).toBe(`Couldn’t start a session: ${none}`);
+  expect(onFailed).not.toHaveBeenCalled();
+  here.unmount();
+
+  const checkout = promised<never>();
+  const performance = bridge({ improve: () => checkout.promise });
+  const { rerender } = renderInApp(<View performance={performance} improve={{ onFailed }} />);
+  fireEvent.click(await improveButton());
+  rerender(<View away performance={performance} improve={{ onFailed }} />);
+  await act(async () => checkout.reject(new Error(none)));
+  expect(onFailed).toHaveBeenCalledWith(none);
+});
+
 it("answers to the keys you gave it, and has them at its foot", async () => {
-  bindKeys({ "performance.open": "Q", "performance.memory": "Mod+M", "performance.now": "%" });
+  bindKeys({
+    "performance.open": "Q",
+    "performance.memory": "Mod+M",
+    "performance.now": "%",
+    "performance.improve": "F2",
+  });
   renderInApp(<View />);
   (await screen.findByRole("button", { name: /Cart total rounding/ })).focus();
   press("o");
@@ -131,15 +220,71 @@ it("keeps the time you picked last when an answer for another comes late", async
 });
 
 it("keeps the row that has the focus as the picked one when another comes over it", async () => {
-  const timeline = vi.fn(async () => ({ ...day, step: 10 }));
-  renderInApp(<View performance={bridge({ timeline })} />);
+  const timeline = vi.fn(async () => day);
+  const readings = said();
+  renderInApp(<View performance={bridge({ timeline, hour: readings.hour })} />);
   (await screen.findByRole("button", { name: /Cart total rounding/ })).focus();
   const cart = day.sessions.cart ?? [];
   const busier = { ...day.sessions, search: cart.map((its) => its && { ...its, cpu: its.cpu * 2 }) };
   timeline.mockImplementation(async () => ({ ...day, sessions: busier }));
+  act(readings.another);
   const names = () => [...region().querySelectorAll(".kd-list-title")].map((title) => title.textContent?.trim());
   await waitFor(() => expect(names()[0]).toBe("Search filters"));
   expect(row("Cart total rounding").closest("li")?.dataset.picked).toBe("true");
+});
+
+it("reads the record again with each reading, but a week only once a step has passed", async () => {
+  const [readings, timeline] = [said(), vi.fn(async () => day)];
+  renderInApp(<View performance={bridge({ timeline, hour: readings.hour })} />);
+  await screen.findByRole("button", { name: "Window" });
+  const before = timeline.mock.calls.length;
+  await act(async () => readings.another());
+  expect(timeline).toHaveBeenCalledTimes(before + 1);
+  fireEvent.click(screen.getByRole("radio", { name: "7 days" }));
+  await waitFor(() => expect(timeline).toHaveBeenLastCalledWith("7 days"));
+  await act(async () => readings.another());
+  expect(timeline).toHaveBeenCalledTimes(before + 2);
+});
+
+it("stays on the row you were on when ⇥ shows another time, and tells steps of half a minute apart", async () => {
+  renderInApp(<View performance={bridge({ timeline: async () => ({ ...day, step: 30_000 }) })} />);
+  (await screen.findByRole("button", { name: "Main" })).focus();
+  press("h");
+  expect(note()).toMatch(/at the line, \d+:\d\d:\d\d/);
+  press("Tab");
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Main" })));
+});
+
+it("finds the row again after two ⇥ in a row, and leaves you where you went before the record came", async () => {
+  const week = promised<Timeline>();
+  const never = new Promise<Timeline>(() => undefined);
+  const timeline = (span: string) => ({ Today: never, "7 days": week.promise })[span] ?? Promise.resolve(day);
+  // The window's main area takes the focus when a row that had it goes.
+  const { unmount } = renderInApp(
+    <main tabIndex={-1} data-view-focus>
+      <View performance={bridge({ timeline })} />
+    </main>,
+  );
+  (await screen.findByRole("button", { name: "Main" })).focus();
+  press("Tab");
+  press("Tab");
+  await act(async () => week.resolve(day));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Main" }));
+  unmount();
+
+  const today = promised<Timeline>();
+  const slow = (span: string) => (span === "Today" ? today.promise : Promise.resolve(day));
+  renderInApp(
+    <>
+      <View performance={bridge({ timeline: slow })} />
+      <input aria-label="Elsewhere" />
+    </>,
+  );
+  (await screen.findByRole("button", { name: "Main" })).focus();
+  press("Tab");
+  screen.getByLabelText("Elsewhere").focus();
+  await act(async () => today.resolve(day));
+  expect(document.activeElement).toBe(screen.getByLabelText("Elsewhere"));
 });
 
 it("has the times over the lanes when its rows come after the record", async () => {
@@ -157,6 +302,8 @@ it("draws a lone reading at the end inside its lane", () => {
     <Lane lane={[null, null, { cpu: 1, mb: 5 }]} of="cpu" most={2} steps={3} label="one" />,
   );
   expect(container.querySelector(".kd-lane-line")?.getAttribute("d")).toBe("M1 11.00L2 11.00");
+  // Its base ends where the lane does, at now.
+  expect(container.querySelector(".kd-lane-floor")?.getAttribute("d")).toBe("M0 22H2");
 });
 
 it("says why the record can't be read", async () => {
@@ -178,12 +325,28 @@ it("has everything together at the sidebar's foot, which leads to the view and s
   const onOpen = vi.fn();
   renderInApp(<Foot onOpen={onOpen} />);
   const line = screen.getByRole("button", { name: /^Performance: CPU \d+ %, 3\.\d GB$/ });
+  line.focus();
   fireEvent.click(line);
   expect(onOpen).toHaveBeenCalledOnce();
+  // The view's keys would do nothing while the line had the focus.
+  expect(document.activeElement).toBe(document.body);
   act(() => line.focus());
   expect(await screen.findByText("Cart total rounding", undefined, { timeout: 3000 })).toBeTruthy();
   expect(screen.getByText("2 other sessions, 775 MB")).toBeTruthy();
   expect(screen.getByText("The window stood still for 640 ms")).toBeTruthy();
+});
+
+it("keeps its card away when you press before it opens", async () => {
+  renderInApp(<Foot />);
+  const line = screen.getByRole("button", { name: /^Performance: CPU/ });
+  const over = () => fireEvent.pointerEnter(line, { pointerType: "mouse" });
+  over();
+  fireEvent.click(line);
+  await act(() => new Promise((done) => setTimeout(done, 1200)));
+  expect(screen.queryByText("MoonVane itself")).toBeNull();
+  // As after ↵ on it, which has no pointer to leave.
+  over();
+  expect(await screen.findByText("MoonVane itself", undefined, { timeout: 3000 })).toBeTruthy();
 });
 
 it("has no line before the first reading, and says why there is none", () => {

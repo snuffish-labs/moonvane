@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-16
 - **Amended by:** [0050. A teammate's pull request review is a read-only session](0050-review-is-a-read-only-session.md)
+- **Amended by:** [2561. Claude's first read goes by the target branch's rules](2561-the-first-read-goes-by-the-target-branchs-rules.md)
 
 ## Context
 

@@ -17,6 +17,8 @@ export interface FoundApp {
   id: string;
   name: string;
   path: string;
+  /** The program that its entry runs, on Linux. */
+  program?: string;
   /** `apple`, or its maker's team. Absent when nobody vouches for it, such as an app you built. */
   signer?: string;
   running: boolean;
@@ -29,6 +31,8 @@ export interface AppPart {
   value?: string;
   /** Its value is longer than is told. */
   more?: true;
+  /** It holds something that can't be told from a password. */
+  untold?: true;
   enabled: boolean;
   depth: number;
   /** Left, top, width and height, in the window's own points. */
@@ -169,7 +173,8 @@ export class AppControl {
   }
 
   /** Presses a key in the app, such as `Enter` or `Shift+Tab`. */
-  async press(path: string, key: string): Promise<void> {
+  async press(path: string, key: string, signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted();
     await this.ask({ do: "press", path, key });
   }
 

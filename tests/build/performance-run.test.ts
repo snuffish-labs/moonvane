@@ -3,7 +3,7 @@ import { table } from "../../scripts/performance-run.ts";
 import type { RecordLine } from "../../src/main/performance/record.js";
 
 const line = (main: number, sessions: number[], times = 0): RecordLine => ({
-  ...{ at: "2026-12-29T10:00:00.000Z", build: "0.1.0 abc1234", seconds: 30, processes: [] },
+  ...{ at: "2026-12-29T10:00:00.000Z", build: "0.1.0 abc1234", seconds: 30, inFront: true, processes: [] },
   parts: { main: { cpu: main, mb: 50 }, ...(times > 0 && { graphics: { cpu: 0.1, mb: 15 } }) },
   sessions: Object.fromEntries(sessions.map((cpu, i) => [`s${i}`, { cpu, mb: 20 }])),
   slow: { times, longest: [] },

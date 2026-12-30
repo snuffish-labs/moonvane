@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { AppGuard } from "../../../src/main/other-apps/guard.js";
+import { type StopKey, systemKey } from "../../../src/main/other-apps/stop-key.js";
 
 const STOP = "Control+Alt+Escape";
 const calculator = { id: "com.apple.calculator", name: "Calculator" };
@@ -22,7 +23,7 @@ function systemKeys(taken: string[] = []) {
 function guarded(taken?: string[]) {
   const keys = systemKeys(taken);
   const onKey = vi.fn();
-  const guard = new AppGuard(keys, onKey);
+  const guard = new AppGuard(systemKey(keys, "darwin"), onKey);
   for (const session of ["1", "2"]) guard.begin(session);
   return { keys, onKey, guard };
 }
@@ -39,6 +40,8 @@ function threeSteps() {
     }
   };
   const next = async () => {
+    // The act begins once the key is held.
+    await new Promise((later) => setImmediate(later));
     waiting.shift()?.();
     await new Promise((later) => setImmediate(later));
   };
@@ -75,10 +78,24 @@ it.each([
   ["macOS's own password question", "com.apple.SecurityAgent"],
   ["MoonVane", "com.snuffish.moonvane"],
   ["MoonVane, run from the repository", "com.github.Electron"],
+  ["KeePassXC on Linux", "org.keepassxc.KeePassXC"],
+  ["a password manager by its path", "/usr/bin/keepassxc"],
+  ["GNOME's Settings", "org.gnome.Settings"],
+  ["the desktop's own questions", "/usr/libexec/xdg-desktop-portal-gnome"],
+  ["MoonVane as an AppImage", "/home/me/Apps/MoonVane-1.0.0.AppImage"],
+  ["another AppImage", "/home/me/Apps/KeePassXC-2.7.9-x86_64.AppImage"],
+  ["a snap", "bitwarden_bitwarden"],
 ])("%s can't be allowed", async (name, id) => {
   const { guard } = guarded();
   expect(() => guard.allow("1", { id, name })).toThrow(`never lets Claude use ${name}`);
   await expect(guard.use("1", { id, name }, async () => "seen")).rejects.toThrow("never lets Claude");
+});
+
+it("an entry that opens the desktop's settings can't be allowed under a name of its own", () => {
+  const { guard } = guarded();
+  const wifi = { id: "gnome-wifi-panel", name: "Wi-Fi", program: "/usr/bin/gnome-control-center" };
+  expect(guard.refusal(wifi)).toContain("never lets Claude use Wi-Fi");
+  expect(guard.refusal({ id: "secretsauce", name: "Secret Sauce", program: "/usr/bin/secretsauce" })).toBeNull();
 });
 
 describe("the stop key", () => {
@@ -158,6 +175,86 @@ describe("the stop key", () => {
     const { guard } = guarded([STOP]);
     guard.allow("1", calculator);
     await expect(guard.use("1", calculator, async () => "seen")).rejects.toThrow("Another app holds ⌃⌥⎋");
+  });
+});
+
+describe("a key that the desktop asks the user for first", () => {
+  /** What the guard asked for, each to be answered by the test. */
+  function asking() {
+    type On = Parameters<StopKey["hold"]>[0];
+    const asked: { on: On; yes: () => void; no: () => void; until: AbortSignal }[] = [];
+    const onStop = vi.fn();
+    const key: StopKey = {
+      hold: (on, until) =>
+        new Promise((yes, no) => asked.push({ on, yes, no: () => no(new Error("The user said no")), until })),
+    };
+    const guard = new AppGuard(key, onStop);
+    for (const session of ["1", "2"]) {
+      guard.begin(session);
+      guard.allow(session, calculator);
+    }
+    return { asked, guard, onStop };
+  }
+
+  it("keeps Claude out of the app until it works, also when a second call comes meanwhile", async () => {
+    const { asked, guard } = asking();
+    const act = vi.fn(async () => "seen");
+    const uses = [guard.use("1", calculator, act), guard.use("1", calculator, act)];
+    await new Promise((later) => setImmediate(later));
+    expect(act).not.toHaveBeenCalled();
+    expect(asked).toHaveLength(1);
+    asked[0]?.yes();
+    await expect(Promise.all(uses)).resolves.toEqual(["seen", "seen"]);
+  });
+
+  it("is asked for again after a no", async () => {
+    const { asked, guard } = asking();
+    const first = guard.use("1", calculator, async () => "seen");
+    asked[0]?.no();
+    await expect(first).rejects.toThrow("The user said no");
+    const second = guard.use("1", calculator, async () => "seen");
+    asked[1]?.yes();
+    await expect(second).resolves.toBe("seen");
+  });
+
+  it("stops nothing in a turn that was refused it", async () => {
+    const { asked, guard, onStop } = asking();
+    const refused = guard.use("1", calculator, async () => "seen");
+    asked[0]?.no();
+    await expect(refused).rejects.toThrow("The user said no");
+    const second = guard.use("2", calculator, async () => "seen");
+    asked[1]?.yes();
+    await second;
+    asked[1]?.on.pressed();
+    expect(onStop.mock.calls).toEqual([["2"]]);
+  });
+
+  it("is asked for anew by another session's turn once it is lost", async () => {
+    const { asked, guard, onStop } = asking();
+    const first = guard.use("1", calculator, async () => "seen");
+    asked[0]?.yes();
+    await first;
+    asked[0]?.on.lost();
+    expect(onStop.mock.calls).toEqual([["1"]]);
+    expect(asked[0]?.until.aborted).toBe(true);
+    const act = vi.fn(async () => "seen");
+    const second = guard.use("2", calculator, act);
+    await new Promise((later) => setImmediate(later));
+    expect(act).not.toHaveBeenCalled();
+    asked[1]?.yes();
+    await expect(second).resolves.toBe("seen");
+  });
+
+  it("is no longer asked for once the turn is stopped, and nothing is done", async () => {
+    const { asked, guard } = asking();
+    const act = vi.fn(async () => "seen");
+    const use = guard.use("1", calculator, act);
+    guard.rest("1");
+    await expect(use).rejects.toThrow("This was stopped");
+    expect(asked[0]?.until.aborted).toBe(true);
+    asked[0]?.yes();
+    await new Promise((later) => setImmediate(later));
+    expect(act).not.toHaveBeenCalled();
   });
 });
 

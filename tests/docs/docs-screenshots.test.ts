@@ -86,6 +86,8 @@ const PICTURES = [
   ["devops-board", "compare/build/sprint-board"],
   ["devops-threads", "compare/build/threads"],
   ["devops-all-items", "compare/build/all-items"],
+  ["performance", "compare/build/PM-lanes"],
+  ["performance-foot", "compare/build/PM-foot"],
   ["settings-appearance", "settings-appearance"],
   ["settings-alerts", "settings-needs-you"],
 ] as const;
