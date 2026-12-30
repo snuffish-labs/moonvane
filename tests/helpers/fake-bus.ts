@@ -47,6 +47,16 @@ export async function fakeBus(says: (asked: Asked) => Says | "nothing") {
   await new Promise<void>((resolve) => server.listen(join(folder, "bus"), resolve));
   return {
     address: `unix:path=${join(folder, "bus")},guid=1234`,
+    /** A signal, to every connection. */
+    signal: (path: string, name: string, types: string, ...values: unknown[]) => {
+      const dot = name.lastIndexOf(".");
+      const of: [number, { type: string; value: unknown }][] = [
+        [1, { type: "o", value: path }],
+        [2, { type: "s", value: name.slice(0, dot) }],
+        [3, { type: "s", value: name.slice(dot + 1) }],
+      ];
+      for (const socket of sockets) if (!socket.destroyed) socket.write(messageOf(4, 1, of, types, values));
+    },
     /** Every program on it goes, as when the user signs out. */
     drop: () => {
       for (const socket of sockets) socket.destroy();
