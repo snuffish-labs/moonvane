@@ -146,6 +146,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("App", ".kd-stage-strip"),
     inside(".kd-app"),
   ],
+  "other-app": click("Allow · Always", '[aria-label^="Let Claude use"]'),
   aside: [...press("⌥↵", { at: COMPOSER }), ...click("Ask on the side"), inside(".kd-aside-card, .kd-aside-pane")],
   terminal: [...press("{session.shell} · {leader} {space.shell}", { in: SESSION }), inside(".kd-terminals")],
   "mcp-servers": [...press("{session.mcp}", { in: SESSION }), ...click("MCP"), inside(".kd-mcp")],
