@@ -182,6 +182,8 @@ async function coordinator(atATime?: number, phaseEnd?: "auto" | "ask" | "off") 
     expect(await s.plans.calledDone(session)).toEqual({ ok: true, ended: true });
     for (const msg of during) say(session, msg);
     say(session, { type: "idle" });
+    // Its checks read files of the test, which are gone once it ends.
+    await vi.waitFor(() => expect(s.plans.phaseChecks(session)).not.toBeNull());
   };
   const woken = () => heard().flatMap((m) => (m.type === "say" ? [m.text] : []));
   return { ...s, web, id, heard, card, propose, start, said, say, endPhase, woken };
