@@ -326,7 +326,7 @@ If your team has a skill for code review, start it from the review, and what it 
 3. When Claude is done, it hands what it found to MoonVane, which posts none of it. Only you see it. Each finding stands under its line, folded: **Blocking**, **Should fix** or
    **Minor**, what is wrong, and whether the review verified it. Press N for the next one.
 4. Read what happens, the proof and the fix. Then press A to add the comment to your review, E to read and change it
-   first, or X to discard the finding.
+   first, or X to discard the finding. If you discard a comment you added, its finding waits for you again.
 
 ![The Reviews panel beside the code: the command /team-review 1482, what Claude wrote and which files it read, what it does now, and a box to write to it](images/pr-reviews.png#gh-dark-mode-only)
 ![The Reviews panel beside the code: the command /team-review 1482, what Claude wrote and which files it read, what it does now, and a box to write to it](images/pr-reviews-latte.png#gh-light-mode-only)

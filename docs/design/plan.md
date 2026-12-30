@@ -2726,6 +2726,9 @@ directions; all three were made the same day.
 - ✓ **RV7.** The review skill you used last in a repository stands first in the Reviews panel
   ([#2675](https://github.com/snuffish-labs/moonvane/issues/2675)).
 
+- ✓ **RV8.** What a real review skill's run on a pull request showed is wrong in the Reviews panel and Findings
+  ([#2682](https://github.com/snuffish-labs/moonvane/issues/2682)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
