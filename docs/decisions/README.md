@@ -131,7 +131,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1975. Nothing in a drawing with code is copied](1975-nothing-in-a-drawing-is-copied.md) | Accepted | 2026-12-26 |
 | [2008. A question asked in a session's Review is a turn in its chat](2008-a-question-in-review-is-a-turn-in-the-sessions-chat.md) | Accepted | 2026-12-26 |
 | [2654. Claude answers each comment of your review](2654-claude-answers-each-comment-of-your-review.md) | Accepted | 2026-12-30 |
-| [NNNN. An unchanged file shows for the answers on it](NNNN-an-unchanged-file-shows-for-its-answers.md) | Accepted | 2026-12-30 |
+| [2663. An unchanged file shows for the answers on it](2663-an-unchanged-file-shows-for-its-answers.md) | Accepted | 2026-12-30 |
 | [2009. Quitting asks while sessions are busy, and can wait for them](2009-quitting-asks-and-can-wait.md) | Accepted | 2026-12-26 |
 | [1979. A drawing with code keeps its pictures in its own process](1979-a-drawing-keeps-its-pictures-in-its-own-process.md) | Accepted | 2026-12-26 |
 | [1983. Off stops every drawing with code](1983-off-stops-every-drawing-with-code.md) | Accepted | 2026-12-26 |

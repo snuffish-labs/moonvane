@@ -1521,7 +1521,7 @@ with the session (`SessionInfo.comments`, `src/shared/sent-comments.ts`), so the
 `answer-places.ts` finds that line: the one the comment was on, also when Claude took it out, else the change the answer
 names. `useTold` (`told.ts`) looks for the files that aren't among the changes too: main says what they are as Review
 last read the folder (`review:blobs`), and `unchanged.ts` makes each a file of the diffs with the lines around its
-comments ([decision NNNN](decisions/NNNN-an-unchanged-file-shows-for-its-answers.md)). `useLeft` keeps it there until you
+comments ([decision 2663](decisions/2663-an-unchanged-file-shows-for-its-answers.md)). `useLeft` keeps it there until you
 have settled the answers on it. An answer with no line in either stands over the files.
 
 Your drafts and the files you marked viewed stay in the page's `localStorage`, under the session's link
