@@ -89,7 +89,7 @@ const openList = () => {
 };
 const titles = () => screen.getAllByRole("button", { name: /(Verified|Plausible|Added|Discarded)$/ });
 const rows = (from: { getAllByRole: typeof screen.getAllByRole }) =>
-  from.getAllByRole("listitem").map((li) => li.querySelector(".kd-finding-row")?.firstChild?.textContent ?? "");
+  from.getAllByRole("listitem").map((li) => li.querySelector(".kd-listed-row")?.firstChild?.textContent ?? "");
 /** The finding the keys act on, whose line has the cursor. */
 const currentCard = () => document.querySelector('[data-suggestion][data-current="true"]')?.getAttribute("aria-label");
 const draft = (text: string) => screen.findByText(`Could you look at this: ${text}?`);
@@ -172,7 +172,7 @@ it("reads as a report in a tab of its own, one finding at a time, and goes on to
   pressKey("k");
   pressKey("k");
   expect(tab.getByText("You added it to your review.")).toBeTruthy();
-  expect(titles().map((r) => r.querySelector(".kd-finding-sure")?.textContent)).toEqual([
+  expect(titles().map((r) => r.querySelector(".kd-listed-end")?.textContent)).toEqual([
     "Added",
     "Verified",
     "Plausible",
@@ -199,7 +199,7 @@ it("moves with ↑ and ↓ in its rows, and the keys act on the row you are on",
   list.getByRole("button", { name: /^Charged twice/ }).focus();
   pressKey("ArrowDown");
   pressKey("x");
-  const said = list.getAllByRole("listitem").map((li) => li.querySelector(".kd-finding-sure")?.textContent);
+  const said = list.getAllByRole("listitem").map((li) => li.querySelector(".kd-listed-end")?.textContent);
   expect(said).toEqual(["Verified", "Discarded", "Plausible"]);
   openTab();
   const first = within(screen.getByRole("navigation", { name: "Findings" })).getByRole("button", { name: /^Charged/ });

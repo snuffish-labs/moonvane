@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { CardBroker } from "../../src/cards/cards.js";
 import {
+  ANSWER_COMMENTS_TOOL,
   type AppCall,
   type ApprovalCard,
   type Card,
@@ -34,8 +35,9 @@ describe("what Claude may do with the app without asking", () => {
     const { cards, call } = calling();
     expect(await call(LOOK_AT_APP_TOOL, { show: ["page"] })).toMatchObject({ behavior: "allow" });
     expect(await call(STOP_APP_TOOL, { server: "web" })).toMatchObject({ behavior: "allow" });
-    // Findings only show to the user, and post nothing.
+    // Findings and answers only show to the user, and post nothing.
     expect(await call(HAND_IN_FINDINGS_TOOL, { pull: 7 })).toMatchObject({ behavior: "allow" });
+    expect(await call(ANSWER_COMMENTS_TOOL, { answers: [] })).toMatchObject({ behavior: "allow" });
     expect(cards).toEqual([]);
     void call(USE_APP_TOOL, { steps: [{ do: "reload" }] });
     void call(START_APP_TOOL, { server: "web", command: "npm run dev" });

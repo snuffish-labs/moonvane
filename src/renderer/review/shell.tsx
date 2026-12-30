@@ -200,11 +200,11 @@ function keyOf(e: KeyboardEvent, mac: boolean): "list" | "filter" | "viewed" | (
 }
 
 /** The keys above, as a review's foot lists them. */
-export const shellKeys = (chips: Chips): readonly KeyHint[] => [
+export const shellKeys = (chips: Chips, filters = "filter files"): readonly KeyHint[] => [
   [["J", "K"], "hunk"],
   [["[", "]"], "file"],
   [[chips("review.viewed")], "viewed"],
-  [[chips("review.filter")], "filter files"],
+  [[chips("review.filter")], filters],
   [[chips("review.tree")], "file list"],
 ];
 

@@ -826,6 +826,26 @@ button.kd-session-clash:focus-visible {
   color: var(--waiting);
 }
 
+.kd-pulls-tag {
+  flex: none;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--surface-high);
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-pulls-tag[data-tone="error"] {
+  background: var(--error-surface);
+  color: var(--error);
+}
+.kd-pulls-tag[data-tone="warning"] {
+  background: var(--warning-surface);
+  color: var(--warning);
+}
+.kd-pulls-tag[data-tone="success"] {
+  background: var(--success-surface);
+  color: var(--success);
+}
 .kd-comment {
   display: flex;
   flex-direction: column;

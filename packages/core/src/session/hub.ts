@@ -11,6 +11,7 @@ import { CardBroker } from "../cards/cards.js";
 import { attributed, writerOf } from "../conversation/said.js";
 import { Transcript } from "../conversation/transcript.js";
 import {
+  ANSWER_COMMENTS_TOOL,
   answerMsgOf,
   type Card,
   type CardOutcome,
@@ -168,6 +169,7 @@ export const MOONVANE_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   STOP_APP_TOOL,
   FIND_OTHER_APP_TOOL,
   HAND_IN_FINDINGS_TOOL,
+  ANSWER_COMMENTS_TOOL,
   // Main shows only an app whose card you allowed.
   LOOK_AT_OTHER_APP_TOOL,
 ]);

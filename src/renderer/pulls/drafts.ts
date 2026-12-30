@@ -2,7 +2,7 @@
 // Only you see them until Post sends them.
 
 import { hostOfKey, type PostComment, type PostSettle, type SentReview } from "@moonvane/azure-devops/protocol";
-import { type DraftComment, isDraftComment } from "../review/comments.js";
+import { type DraftComment, isDraftComment } from "../../shared/sent-comments.js";
 import { readLists, writeList } from "../review/kept.js";
 
 /**

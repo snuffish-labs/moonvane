@@ -2177,6 +2177,50 @@ describe("starting from a handoff", () => {
     expect(next.sessions.list()).toMatchObject([{ cwd: "/work/a", title: "team-review !7", skill }]);
   });
 
+  it("keeps the comments you asked for changes with, with Claude's answers, until you settle or answer them", async () => {
+    const { sessions, last } = setup();
+    const start = sessions.start("/work/a", null);
+    last().ready();
+    const id = await start;
+    const at = { path: "a.ts", line: 3, removed: false };
+    const comments = () => sessions.list()[0]?.comments;
+    const numbers = () => comments()?.map((c) => c.n);
+    const answer = { state: "fixed" as const, text: "Renamed.", changed: [{ path: "a.ts", line: 4 }] };
+    sessions.commentsSent(id, [
+      { ...at, n: 1, text: "Rename it." },
+      { ...at, n: 2, text: "Why?" },
+      { ...at, n: 3, text: "Test it." },
+    ]);
+
+    const given = sessions.answerComments(id, { tool: "answer_comments", answers: [{ comment: 1, ...answer }] });
+    expect(given).toEqual({ text: "The user sees them in Review. Still without an answer: 2, 3." });
+    expect(comments()).toMatchObject([{ n: 1, answer }, { n: 2 }, { n: 3 }]);
+    const both = [
+      { comment: 2, ...answer },
+      { comment: 9, ...answer },
+    ];
+    expect(sessions.answerComments(id, { tool: "answer_comments", answers: both })).toEqual({
+      error: "The review has no comment 9: they are 1, 2, 3. Nothing was kept.",
+    });
+    expect(comments()?.[1]?.answer).toBeUndefined();
+
+    // The next launch has them still.
+    sessions.settleComment(id, 1);
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    expect(next.sessions.list()[0]?.comments).toEqual(comments());
+    expect(comments()).toMatchObject([{ n: 1, settled: true }, { n: 2 }, { n: 3 }]);
+
+    // Settled ones, and one you reply to, make room for the next review's.
+    sessions.commentsSent(id, [{ ...at, n: 4, text: "Still why?", replyTo: 2 }]);
+    expect(numbers()).toEqual([3, 4]);
+    sessions.commentsSent(id, []);
+    expect(comments()).toBeUndefined();
+    expect(sessions.answerComments(id, { tool: "answer_comments", answers: [{ comment: 3, ...answer }] })).toEqual({
+      error: "The review has no comment 3: there are none. Nothing was kept.",
+    });
+  });
+
   it("knows whether a session it starts again gets its first message then", async () => {
     const { sessions, last } = setup();
     const pull = {

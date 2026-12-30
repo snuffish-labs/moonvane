@@ -160,6 +160,82 @@
   min-height: 0;
   overflow-y: auto;
 }
+/* What stands in the list's place: the files, or Claude's answers. */
+.kd-review-order {
+  flex: none;
+  align-self: flex-start;
+}
+/* Rows in the file list's place, in groups: a review's findings, and Claude's answers to yours. */
+.kd-listed-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-3) var(--space-1);
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-listed ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-listed-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-left: calc(var(--rule) * 2) solid transparent;
+  background: none;
+  color: var(--fg);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-listed-row:hover,
+.kd-listed-row[aria-current] {
+  background: var(--surface-high);
+}
+.kd-listed-row[aria-current] {
+  border-left-color: var(--accent);
+}
+.kd-listed-row[data-done] {
+  color: var(--fg-2);
+}
+.kd-listed-row:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.kd-listed-menu[data-open] > .kd-listed-row {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.kd-listed-where {
+  display: flex;
+  gap: var(--space-2);
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-listed-where > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-listed-from {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-listed-end {
+  margin-left: auto;
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-ui);
+  white-space: nowrap;
+}
 .kd-review-files-foot {
   display: flex;
   flex-wrap: wrap;
@@ -655,6 +731,70 @@
   outline-offset: calc(var(--focus-offset) * -1);
 }
 
+/* Your comment with Claude's answer (board RV-answers), under its line, in from the numbers as the code is. */
+.kd-answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-2);
+  background: var(--surface);
+  color: var(--fg);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-review-span .kd-answer {
+  margin: var(--space-2) var(--space-3) var(--space-2) calc(var(--space-4) + 13ch);
+}
+.kd-answer:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-answer-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-answer-claude {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.kd-answer .kd-comment-md > :last-child {
+  margin-bottom: 0;
+}
+.kd-answer-said {
+  min-width: 0;
+}
+.kd-answer-said > p {
+  margin: 0;
+}
+/* Where to look goes on after Claude's last words. */
+.kd-answer-said > .kd-comment-md:has(> p:last-child),
+.kd-answer-said > .kd-comment-md > p:last-child {
+  display: inline;
+}
+.kd-answer-places > button {
+  margin-left: var(--space-2);
+}
+.kd-answer-head > .kd-listed-end {
+  font-family: var(--font-mono);
+}
+.kd-answer-places > button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: 400 var(--text-xs) / var(--leading-sm) var(--font-mono);
+  cursor: pointer;
+}
+.kd-answer-places > button:hover {
+  text-decoration: underline;
+}
+.kd-answer-places > button:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
 /* A comment being written, and the draft it becomes: a card under its last line. */
 .kd-review-draft {
   margin: var(--space-2);

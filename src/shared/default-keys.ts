@@ -94,6 +94,8 @@ export const DEFAULT_KEYS = {
   "review.suggest": "Mod+G",
   "review.wrap": "W",
   "review.newest": "R",
+  "review.nextAnswer": "N",
+  "review.settle": "X",
   "pull.goTo": "Mod+P",
   "pull.nextSuggestion": "N",
   "pull.addSuggestion": "A",

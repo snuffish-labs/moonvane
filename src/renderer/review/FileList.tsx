@@ -1,5 +1,5 @@
 import type { FileDiff } from "@moonvane/core";
-import { type RefObject, useState } from "react";
+import { type ReactNode, type RefObject, useState } from "react";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { useKeys } from "../bound-keys.js";
 import { FileFilter, NoMatch, useFileFilter } from "./FileFilter.js";
@@ -65,6 +65,8 @@ type Props = {
   onOpen?: (f: FileDiff) => Promise<void>;
   /** The filter box, which the review's keys focus. */
   filter: RefObject<HTMLInputElement | null>;
+  /** The switch to what else can stand in the list's place, at its top; none where there is nothing else. */
+  order?: ReactNode;
 };
 
 /**
@@ -72,7 +74,19 @@ type Props = {
  * ones folded at its end, with Hide viewed and Fold all at its foot. A click goes to the file.
  */
 export function FileList(props: Props) {
-  const { files, here, isViewed, isChanged, onToggleViewed, onMarkAll, comments, onPick, onOpen, filter: box } = props;
+  const {
+    files,
+    here,
+    isViewed,
+    isChanged,
+    onToggleViewed,
+    onMarkAll,
+    comments,
+    onPick,
+    onOpen,
+    filter: box,
+    order,
+  } = props;
   const chips = useKeys();
   const filter = useFileFilter(files);
   const [hideViewed, setHideViewed] = useState(false);
@@ -85,6 +99,7 @@ export function FileList(props: Props) {
   return (
     <nav className="kd-review-files" aria-label="Changed files">
       <div className="kd-review-files-head">
+        {order}
         <FilesProgress files={files} isViewed={isViewed} />
         <FileFilter box={box} filter={filter} files={files} onEnter={() => first && onPick(first.file)} />
       </div>

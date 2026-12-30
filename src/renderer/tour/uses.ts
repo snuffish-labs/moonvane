@@ -404,7 +404,7 @@ export const USES: Record<string, readonly Use[]> = {
   "review-skills": [...press("{pull.reviews}", { in: PULL }), ...click("Reviews", PULL), inside(".kd-reviews")],
   "a-reviews-findings": [
     ...click("Findings · Open the full report", PULL),
-    inside(`${PULL} [aria-label="Findings tab"], .kd-findings`),
+    inside(`${PULL} [aria-label="Findings tab"], ${PULL} .kd-listed`),
   ],
   "claudes-suggested-comments": [
     ...press("{pull.nextSuggestion} · {pull.addSuggestion} · {pull.editSuggestion} · {pull.discard}", {

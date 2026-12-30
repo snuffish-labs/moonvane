@@ -1,23 +1,12 @@
 // The Review tab's line comments (plan step 6c): drafts only the user sees until Approve or Request changes sends them
 // to the session as one message.
 
-/** The code a comment is about, when that isn't its lines whole: from a character of its first line up to one of its last. */
-export type Part = { from: number; to: number; text: string };
+import type { DraftComment, Part, SentComment, Spot } from "../../shared/sent-comments.js";
 
-/**
- * Where a comment goes: a file's line, on the new side unless the line was removed, or with `end` every line from
- * `line` to `end` on that side. With `part`, only the selected code in them (RX20).
- */
-export type Spot = { path: string; line: number; end?: number; removed: boolean; part?: Part };
+export type { DraftComment, Part, SentComment, Spot } from "../../shared/sent-comments.js";
 
 /** `at` without its part: the lines whole. */
 export const wholeLines = <T extends Spot>({ part: _, ...lines }: T): Omit<T, "part"> => lines;
-
-/**
- * A comment on a line of a file, or on a range of them. `before` holds the lines it was written on, whole: Claude finds
- * them by it once they have moved (SS2), and a suggested change (RX17) reads as before and after without the file.
- */
-export type DraftComment = Spot & { text: string; before?: string[] };
 
 /**
  * `d` where the lines it was written on stand in the file now, `lines`: the nearest place that has them all. It stays
@@ -53,36 +42,6 @@ export const linesOf = (at: { line: number; end?: number }): string =>
 export const placeKey = (at: { line: number; end?: number; removed: boolean; part?: Part }): string =>
   `${at.removed} ${linesOf(at)} ${at.part ? `${at.part.from}–${at.part.to}` : ""}`;
 
-/** Whether a stored draft's `end` is one: absent, or a line after its first. */
-const isEnd = (end: unknown, line: number): boolean => end === undefined || (typeof end === "number" && end > line);
-
-/** Whether a stored draft's `part` is one: absent, or its characters and text. */
-function isPart(part: unknown): boolean {
-  if (part === undefined) return true;
-  if (typeof part !== "object" || part === null) return false;
-  const p = part as Record<string, unknown>;
-  return typeof p.from === "number" && typeof p.to === "number" && typeof p.text === "string";
-}
-
-/** Whether a stored draft's `before` is one: absent, or the lines as text. */
-const isBefore = (before: unknown): boolean =>
-  before === undefined || (Array.isArray(before) && before.every((l) => typeof l === "string"));
-
-/** Whether what the page's storage held is a draft comment. */
-export function isDraftComment(v: unknown): v is DraftComment {
-  if (typeof v !== "object" || v === null) return false;
-  const d = v as Record<string, unknown>;
-  return (
-    typeof d.path === "string" &&
-    typeof d.line === "number" &&
-    isEnd(d.end, d.line) &&
-    typeof d.removed === "boolean" &&
-    typeof d.text === "string" &&
-    isPart(d.part) &&
-    isBefore(d.before)
-  );
-}
-
 /** A fence for `text`, longer than any run of backticks in it, so none of them ends it. */
 const fenceFor = (text: string) => "`".repeat(Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length)) + 1);
 
@@ -110,17 +69,17 @@ export function suggestionOf(text: string): { prose: string; after: string[] } |
 }
 
 /** A suggested change for Claude, which can't apply Azure DevOps' block: the lines as they are and as they should be. */
-function beforeAndAfter(before: readonly string[], after: readonly string[]): string {
+function beforeAndAfter(before: readonly string[], after: readonly string[], indent: string): string {
   const fence = fenceFor([...before, ...after].join("\n"));
-  const fenced = (lines: readonly string[]) => [fence, ...lines, fence].map((l) => `  ${l}`).join("\n");
-  return `\n\n  Before:\n${fenced(before)}\n  After:\n${fenced(after)}`;
+  const fenced = (lines: readonly string[]) => [fence, ...lines, fence].map((l) => `${indent}${l}`).join("\n");
+  return `\n\n${indent}Before:\n${fenced(before)}\n${indent}After:\n${fenced(after)}`;
 }
 
 /** The code a comment is about, for Claude: on the comment's own line, or fenced under it when that can't hold it. */
-function aboutCode(text: string, said: string): string {
+function aboutCode(text: string, said: string, indent: string): string {
   if (!/[`\n]/.test(text)) return `, on \`${text}\`: ${said}`;
   const fence = fenceFor(text);
-  const code = [fence, ...text.split("\n"), fence].map((l) => `  ${l}`).join("\n");
+  const code = [fence, ...text.split("\n"), fence].map((l) => `${indent}${l}`).join("\n");
   return `, on the code below: ${said}\n\n${code}`;
 }
 
@@ -139,25 +98,42 @@ export function codeOf({ part, before = [] }: DraftComment): string | null {
 /** Claude may have edited a file since it was read here, and then the numbers point at other lines. */
 const GO_BY_CODE = "The line numbers are from the diff I read. Where the code has moved since, go by the code.";
 
-/** One comment for Claude, under its file and line. */
-function noteOf(d: DraftComment): string {
-  const at = `- \`${d.path}:${linesOf(d)}\``;
+/** One comment for Claude, under its file and line; `marker` is what its place in the list starts with. */
+function noteOf(d: DraftComment, marker: string): string {
+  // What belongs to it stands under its first word.
+  const indent = " ".repeat(marker.length + 1);
+  const again = d.replyTo === undefined ? "" : ` (on your answer to comment ${d.replyTo})`;
+  const at = `${marker} \`${d.path}:${linesOf(d)}\`${again}`;
   const suggested = d.before && !d.removed ? suggestionOf(d.text) : null;
   if (suggested && d.before)
-    return `${at}${suggested.prose ? `: ${suggested.prose}` : ""}${beforeAndAfter(d.before, suggested.after)}`;
+    return `${at}${suggested.prose ? `: ${suggested.prose}` : ""}${beforeAndAfter(d.before, suggested.after, indent)}`;
   const removed = d.removed ? ` (removed ${d.end === undefined ? "line" : "lines"})` : "";
   const code = codeOf(d);
   const said = d.text.trim();
-  return `${at}${removed}${code === null ? `: ${said}` : aboutCode(code, said)}`;
+  return `${at}${removed}${code === null ? `: ${said}` : aboutCode(code, said, indent)}`;
 }
 
-/** The one message a review sends: the verdict, then each comment under its file and line, in file order. */
-export function reviewMessage(verdict: Verdict, scope: string, drafts: readonly DraftComment[]): string {
+const ANSWER_EACH =
+  "When you are done, answer each comment by its number with MoonVane's answer_comments tool: whether you fixed it, and what you did or why not.";
+
+/** `drafts` as they are sent, numbered on from the comments the session still has, so no two have the same number. */
+export function numbered(drafts: readonly DraftComment[], kept: readonly SentComment[] = []): SentComment[] {
+  const last = Math.max(0, ...kept.map((c) => c.n));
+  return drafts.map((d, i) => ({ ...d, n: last + 1 + i }));
+}
+
+/**
+ * The one message a review sends: the verdict, then each comment under its file and line, in file order. Changes are asked
+ * for by number, for Claude to answer each (plan RV4).
+ */
+export function reviewMessage(verdict: Verdict, scope: string, drafts: readonly SentComment[]): string {
   const head =
     verdict === "approve"
       ? `I reviewed your changes (${scope}) and approve them.${drafts.length > 0 ? "\n\nA few notes:" : ""}`
       : `I reviewed your changes (${scope}). Please make these changes:`;
   if (drafts.length === 0) return head;
   const goByCode = drafts.some((d) => codeOf(d) !== null) ? [GO_BY_CODE] : [];
-  return [head, drafts.map(noteOf).join("\n"), ...goByCode].join("\n\n");
+  const isAsked = verdict === "changes";
+  const notes = drafts.map((d) => noteOf(d, isAsked ? `${d.n}.` : "-"));
+  return [head, notes.join("\n"), ...goByCode, ...(isAsked ? [ANSWER_EACH] : [])].join("\n\n");
 }

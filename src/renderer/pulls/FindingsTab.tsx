@@ -153,7 +153,7 @@ function OneFinding(props: {
       <p className="kd-finding-top">
         <SeverityTag of={finding.severity} />
         {sureOf(finding)}
-        <span className="kd-finding-sure">{place}</span>
+        <span className="kd-listed-end">{place}</span>
       </p>
       <h2 className="kd-finding-title">{finding.title}</h2>
       <Facts finding={finding} />

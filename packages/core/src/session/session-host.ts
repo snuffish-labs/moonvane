@@ -37,6 +37,7 @@ import { newestPart } from "../conversation/whole-conversation.js";
 import { callsIn, type TakenOut, withoutTurn } from "../conversation/without-turn.js";
 import type { Feature } from "../feature.js";
 import {
+  ANSWERS_SERVER,
   APP_SERVER,
   COMPACT_FLAG,
   type ContextMsg,
@@ -70,6 +71,7 @@ import {
   readStage,
 } from "../surfaces/history-store.js";
 import { readSurfaceKit } from "../surfaces/kit.js";
+import { answersServer } from "./answers-tool.js";
 import { APP_PROMPT, appServer } from "./app-tools.js";
 import { runShell } from "./bash.js";
 import { CHECKLIST_PROMPT, CHECKLIST_SERVER, checklistServer } from "./checklist.js";
@@ -305,6 +307,7 @@ function buildCombinedFeature(
   /** Null where nothing can use other apps. */
   otherApps: ReturnType<typeof otherAppsServer> | null,
   findings: ReturnType<typeof findingsServer>,
+  answers: ReturnType<typeof answersServer>,
   cards: CardBroker,
   readAskRules: () => Promise<void>,
   /** Null for a session no coordinator started: it has nobody to report to, and no notes. */
@@ -393,6 +396,7 @@ function buildCombinedFeature(
       [APP_SERVER]: app,
       ...(otherApps && { [OTHER_APPS_SERVER]: otherApps }),
       [FINDINGS_SERVER]: findings,
+      [ANSWERS_SERVER]: answers,
     },
     hooks,
   };
@@ -1261,6 +1265,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
           appServer(hub.appCalls),
           args.otherApps ? otherAppsServer(hub.appCalls) : null,
           findingsServer(hub.appCalls),
+          answersServer(hub.appCalls),
           hub.cards,
           readAskRules,
           args.startedByCoordinator

@@ -9,6 +9,7 @@ import { existsSync } from "node:fs";
 import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import type { PlanDraft } from "@moonvane/core/plan";
 import {
+  type AnswersCall,
   type ChatQuestion,
   type CutBy,
   type HostMsg,
@@ -27,6 +28,7 @@ import { startedAt } from "../../shared/limits.js";
 import type { Place } from "../../shared/place.js";
 import { pullTrustKey, repositoryOfTrust } from "../../shared/pull-trust.js";
 import type { Schedule } from "../../shared/schedule.js";
+import type { SentComment } from "../../shared/sent-comments.js";
 import { givenName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { readPicture } from "../coordinator/pictures.js";
@@ -97,6 +99,8 @@ export type OpenSession = {
   schedule?: string;
   /** The review skill you started in it on a pull request (plan RV3); absent for any other session. */
   skill?: SkillRun;
+  /** What you asked for changes with in Review, with Claude's answers (plan RV4); absent for none. */
+  comments?: SentComment[];
   /** The coordinator that started it, by its place in the saved list; null for any other session. */
   startedBy: number | null;
   /** Which of that one's folders it is for; null for its `cwd`, and for any other session. */
@@ -313,6 +317,8 @@ export type SessionInfo = {
   schedule?: string;
   /** The review skill you started in it on a pull request, kept across restarts and launches; absent for any other session. */
   skill?: SkillRun;
+  /** What you asked for changes with in Review, with Claude's answers, kept likewise until you have settled them; absent for none. */
+  comments?: SentComment[];
   /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
   startedBy?: string;
   /** For one that goes on with the work of another session of its coordinator, in that one's worktree: the `link` of the first there. */
@@ -718,6 +724,7 @@ function notReady(id: string, stopped: boolean, stderr: string, code: number): E
 
 const bySchedule = (schedule: string | undefined) => schedule !== undefined && { schedule };
 const bySkill = (skill: SkillRun | undefined) => skill && { skill };
+const withComments = (comments: SentComment[] | undefined) => comments && { comments };
 const scheduledOf = (schedule: string | undefined) => schedule !== undefined && { scheduled: true as const };
 const trustOf = ({ info: { own }, trusted }: Entry): Pick<SessionStart, "trustFor" | "trustedBefore"> => ({
   ...(own && { trustFor: pullTrustKey(own) }),
@@ -1101,6 +1108,7 @@ export class Sessions {
       folders,
       schedule,
       skill,
+      comments,
       startedIn,
       workLink,
       brief,
@@ -1141,6 +1149,7 @@ export class Sessions {
         ...worksIn(folders, startedIn, workLink),
         ...bySchedule(schedule),
         ...bySkill(skill),
+        ...withComments(comments),
         ...(startedBy !== null ? { startedBy } : {}),
         ...(begunAt !== null ? { begunAt } : {}),
         ...(turns > 0 ? { turns } : {}),
@@ -1321,6 +1330,7 @@ export class Sessions {
       folders: e.info.folders ?? [],
       ...bySchedule(e.info.schedule),
       ...bySkill(e.info.skill),
+      ...withComments(e.info.comments),
       startedBy: placeOf(e.info.startedBy),
       startedIn: e.info.startedIn ?? null,
       ...toldFirst(e),
@@ -1412,6 +1422,50 @@ export class Sessions {
     const entry = this.entry(id);
     const { title: _old, ...info } = entry.info;
     entry.info = { ...info, ...titled(title) };
+    this.changed();
+  }
+
+  /**
+   * You sent a review of it: the comments you asked for changes with take the place of those you have settled, and of
+   * those you reply to. None once you approve, which settles them all.
+   */
+  commentsSent(id: string, sent: SentComment[]): void {
+    const entry = this.entry(id);
+    const { comments = [], ...info } = entry.info;
+    const isOver = (c: SentComment) => c.settled || sent.some((s) => s.replyTo === c.n);
+    const open = sent.length > 0 ? [...comments.filter((c) => !isOver(c)), ...sent] : [];
+    entry.info = { ...info, ...(open.length > 0 && { comments: open }) };
+    this.changed();
+  }
+
+  /** Keeps Claude's answers to those comments, and answers what Claude is told. */
+  answerComments(id: string, { answers }: AnswersCall): { text: string } | { error: string } {
+    const entry = this.entry(id);
+    const { comments = [] } = entry.info;
+    const given = new Map(answers.map(({ comment, ...answer }) => [comment, answer]));
+    const unknown = [...given.keys()].filter((n) => !comments.some((c) => c.n === n));
+    if (unknown.length > 0) {
+      const there = comments.length > 0 ? `they are ${comments.map((c) => c.n).join(", ")}` : "there are none";
+      return { error: `The review has no comment ${unknown.join(", ")}: ${there}. Nothing was kept.` };
+    }
+    const now = comments.map((c) => {
+      const answer = given.get(c.n);
+      return answer ? { ...c, answer } : c;
+    });
+    entry.info = { ...entry.info, comments: now };
+    this.changed();
+    const left = now.filter((c) => !c.answer && !c.settled).map((c) => c.n);
+    return {
+      text: `The user sees them in Review.${left.length > 0 ? ` Still without an answer: ${left.join(", ")}.` : ""}`,
+    };
+  }
+
+  /** You are done with comment `n`, whatever Claude answered. */
+  settleComment(id: string, n: number): void {
+    const entry = this.entry(id);
+    const { comments } = entry.info;
+    if (!comments) return;
+    entry.info = { ...entry.info, comments: comments.map((c) => (c.n === n ? { ...c, settled: true } : c)) };
     this.changed();
   }
 

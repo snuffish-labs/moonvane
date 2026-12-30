@@ -1,6 +1,6 @@
 // What you did in a session's review, kept under the session's link: its id is another one at the next launch.
 
-import { type DraftComment, isDraftComment } from "./comments.js";
+import { type DraftComment, isDraftComment } from "../../shared/sent-comments.js";
 import { readLists, writeList } from "./kept.js";
 import type { Viewed } from "./viewed.js";
 

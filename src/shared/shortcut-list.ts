@@ -399,6 +399,10 @@ const review: Row[] = [
   fixed("app", "⇥ / ⇧⇥", "Take the cursor to Split's new side, or back to its old one", DIFFS),
   change("review.suggest", "Suggest a change to the new lines, in a comment box", DIFFS),
   change("review.wrap", "Wrap the file's diff lines, or unwrap them", DIFFS),
+  change("review.nextAnswer", "Go to Claude's next answer to your comments, in a session's Review", ["review"]),
+  change("review.settle", "Settle the comment whose answer is open, and go to the next answer, in a session's Review", [
+    "review",
+  ]),
   change("review.newest", "Show the newest, once files have changed under a session's Review", ["review"]),
   change(
     "session.message",

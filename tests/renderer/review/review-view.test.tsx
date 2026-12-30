@@ -137,7 +137,7 @@ describe("commenting on several lines (RX12)", () => {
     expect(row("new three").parentElement?.textContent).toContain("You · draft lines 21–23");
     fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
     expect(send.mock.calls[0]?.[0]).toContain(
-      "`src/a.ts:21–23`, on the code below: Pull this out\n\n  ```\n  new one\n  new two\n  new three\n  ```",
+      "`src/a.ts:21–23`, on the code below: Pull this out\n\n   ```\n   new one\n   new two\n   new three\n   ```",
     );
   });
 
@@ -241,7 +241,7 @@ describe("commenting on several lines (RX12)", () => {
     writeIn(box, "Keep these");
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
-    expect(send.mock.calls[0]?.[0]).toContain("  old top\n  hidden one\n  hidden two\n  old foot\n");
+    expect(send.mock.calls[0]?.[0]).toContain("   old top\n   hidden one\n   hidden two\n   old foot\n");
   });
 
   it("opens the gap a selection crosses when C comments on it", async () => {
@@ -544,7 +544,7 @@ describe("suggesting a change (RX17)", () => {
     expect(draft.parentElement?.textContent).not.toContain("```");
     fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
     expect(send.mock.calls[0]?.[0]).toContain(
-      "`src/a.ts:21–22`: One loop:\n\n  Before:\n  ```\n      add(scan);\n      add(report);\n  ```\n  After:\n  ```\n      for (const v of all) add(v);\n  ```",
+      "`src/a.ts:21–22`: One loop:\n\n   Before:\n   ```\n       add(scan);\n       add(report);\n   ```\n   After:\n   ```\n       for (const v of all) add(v);\n   ```",
     );
   });
 
@@ -1110,9 +1110,11 @@ describe("ReviewView", () => {
       shiftKey: true,
     });
     expect(send).toHaveBeenCalledWith(
-      "I reviewed your changes (Since my review). Please make these changes:\n\n- `src/a.ts:5`, on `new line`: Keep the old name.\n\nThe line numbers are from the diff I read. Where the code has moved since, go by the code.",
+      "I reviewed your changes (Since my review). Please make these changes:\n\n1. `src/a.ts:5`, on `new line`: Keep the old name.\n\nThe line numbers are from the diff I read. Where the code has moved since, go by the code.\n\nWhen you are done, answer each comment by its number with MoonVane's answer_comments tool: whether you fixed it, and what you did or why not.",
     );
-    expect(reviewed).toHaveBeenCalledWith(sid);
+    expect(reviewed).toHaveBeenCalledWith(sid, [
+      { path: "src/a.ts", line: 5, removed: false, text: "Keep the old name.", before: ["new line"], n: 1 },
+    ]);
     await vi.waitFor(() => expect(diff).toHaveBeenCalledTimes(2));
     expect(screen.queryByText("Keep the old name.")).toBeNull();
   });

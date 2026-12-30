@@ -25,9 +25,19 @@ import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { cursorRow, isSelecting, letGo, useCursor } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
+import { type SentKept, useAnswers } from "./answers.js";
 import { type AskBoxProps, type AskKey, standsIn, useAskLines } from "./ask-lines.js";
 import { useSplit } from "./code-look.js";
-import { commentsByFile, type DraftComment, movedTo, reviewMessage, type Spot, type Verdict } from "./comments.js";
+import {
+  commentsByFile,
+  type DraftComment,
+  movedTo,
+  numbered,
+  reviewMessage,
+  type SentComment,
+  type Spot,
+  type Verdict,
+} from "./comments.js";
 import { Diffs, type Place, useDiffs } from "./Diffs.js";
 import type { Editing } from "./edit-lines.js";
 import { FileList } from "./FileList.js";
@@ -76,9 +86,16 @@ function hintsFor(
   ask: AskKey | undefined,
   selecting: boolean,
   inLines: boolean,
+  answers: { hints: readonly KeyHint[]; filters: string },
 ): KeyHint[] {
   if (selecting) return selectionKeys(chips, mac, ask).map(([k, what]): KeyHint => [[k], what]);
-  return [...shellKeys(chips), [[chips("session.message")], ask && inLines ? "ask Claude" : "chat"]];
+  const keys = shellKeys(chips, answers.filters);
+  return [
+    ...keys.slice(0, 3),
+    ...answers.hints,
+    ...keys.slice(3),
+    [[chips("session.message")], ask && inLines ? "ask Claude" : "chat"],
+  ];
 }
 
 type Loaded =
@@ -121,8 +138,13 @@ type ReviewProps = {
   diff: (sessionId: string, scope: AskedScope) => Promise<SessionDiff[]>;
   /** The bridge's `moonvane.review.newer`. */
   newer: (sessionId: string) => Promise<number>;
-  /** Told once a review is sent: the window closes Review, and main starts Since my review again from now. */
-  reviewed: (sessionId: string) => Promise<void>;
+  /**
+   * Told once a review is sent: the window closes Review, and main starts Since my review again from now and keeps the
+   * comments changes were asked for with, `sent`, for Claude's answers.
+   */
+  reviewed: (sessionId: string, sent: SentComment[]) => Promise<void>;
+  /** Those comments, as the session keeps them, and the bridge's `moonvane.review.settle`: you are done with one. */
+  kept?: SentKept;
   /** Sends a message to the session, as the message box does. */
   send: (text: string) => void;
   /** The bridge's `moonvane.review.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
@@ -155,6 +177,7 @@ type ReviewProps = {
 };
 
 const NONE: Viewed = new Map();
+const NOTHING_KEPT: SentKept = { sent: undefined, settle: async () => undefined };
 
 type Latest = {
   drafts: DraftComment[];
@@ -348,6 +371,7 @@ export function ReviewView(props: ReviewProps) {
     diff,
     newer,
     reviewed,
+    kept = NOTHING_KEPT,
     send,
     lines,
     revert,
@@ -476,8 +500,9 @@ export function ReviewView(props: ReviewProps) {
     if (nothingToSend[verdict] || holdsEdit()) return;
     // Zen mode hides a comment you are still writing at another change: it goes back there, rather than drop it.
     if (zen.on && backToWriting(pane.current)) return;
+    const comments = numbered(drafts, kept.sent);
     try {
-      const message = reviewMessage(verdict, label, drafts);
+      const message = reviewMessage(verdict, label, comments);
       if (message.length > MESSAGE_CHARS)
         throw new Error(`it is longer than the ${MESSAGE_CHARS} characters a message may have.`);
       send(message);
@@ -492,7 +517,7 @@ export function ReviewView(props: ReviewProps) {
     zen.leave();
     // What was just reviewed is settled: the next look is at what came after it.
     setScope("review");
-    reviewed(sessionId).then(
+    reviewed(sessionId, verdict === "changes" ? comments : []).then(
       () => setRound((n) => n + 1),
       (err: unknown) => setSendError(`The review was sent, but Since my review didn't move: ${errorText(err)}`),
     );
@@ -667,10 +692,30 @@ export function ReviewView(props: ReviewProps) {
     setWriting(null);
     editing.start(at);
   };
+  const draftActs = {
+    onWrite: write,
+    onAdd: (d: DraftComment) => {
+      setDrafts([...drafts, answers.asReply(d)]);
+      write(null);
+    },
+    onDiscard: (d: DraftComment) => {
+      setDrafts(drafts.filter((x) => x !== d));
+      refocus();
+    },
+  };
+  const answers = useAnswers({
+    ...{ kept, sessionId, drafts, shown, root, go, refocus, writing, acts: draftActs, mac },
+    files: loaded.state === "ready" ? files : null,
+    lines: (f) => lines(sessionId, f.blob ?? ""),
+    zen: zen.on,
+    filter: shell.filter,
+    open: (path, line) => open(sessionId, path, line),
+    closeList: () => shell.setOpen(false),
+  });
   // Held down after ⌘↵ kept a comment, it would send the review too.
   const finishWithKey = (e: KeyboardEvent, verdict: Verdict) => e.repeat || finish(verdict);
   const onZenKey = zen.keys((e) => {
-    if (commentOnSelection(e, pane.current, write, mac) || editing.onKey(e, startEdit)) return;
+    if (commentOnSelection(e, pane.current, write, mac) || editing.onKey(e, startEdit) || answers.onKey(e)) return;
     const verdict = verdictOf(e);
     if (!verdict) return void shell.onKey(e);
     e.preventDefault();
@@ -702,6 +747,7 @@ export function ReviewView(props: ReviewProps) {
       throw err;
     });
   };
+  const unread = <Unread loaded={loaded} scope={scope} onWhole={() => setScope("session")} />;
   const openFile = useCallback((path: string, line: number | null) => open(sessionId, path, line), [open, sessionId]);
 
   return (
@@ -728,7 +774,7 @@ export function ReviewView(props: ReviewProps) {
           onFinish={finish}
         />,
       )}
-      <Errors of={[sendError, revertError, draftError, viewedError]} />
+      <Errors of={[sendError, revertError, answers.error, draftError, viewedError]} />
       {/* In zen mode what bears on the verdict waits for the end, where it is given. */}
       {(!zen.on || zen.atEnd) && (
         <Notes
@@ -737,16 +783,17 @@ export function ReviewView(props: ReviewProps) {
         />
       )}
       {asked.note}
-      <Unread loaded={loaded} scope={scope} onWhole={() => setScope("session")} />
-      {files.length > 0 && (
+      {!answers.hasBody && unread}
+      {answers.hasBody && (
         <>
           <ZenMap {...zen} chapters={null} byFile />
           <ShellBody
             shell={shell}
             alone={zen.on}
             of={diffs}
-            list={
+            list={answers.list((order) => (
               <FileList
+                order={order}
                 files={files}
                 here={diffs.inView.file?.path}
                 isViewed={(f) => isViewed(viewed, f)}
@@ -758,31 +805,24 @@ export function ReviewView(props: ReviewProps) {
                 onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
                 filter={shell.filter}
               />
-            }
+            ))}
           >
             <div className="kd-review-main">
               <Newer since={since} first={first} onShow={showNewest} refocus={asking.refocus} />
               <Diffs
                 of={diffs}
                 acts={{
+                  ...draftActs,
                   onToggle: toggle,
-                  onWrite: write,
                   ask: asking.ask,
-                  onAdd: (d) => {
-                    setDrafts([...drafts, d]);
-                    write(null);
-                  },
-                  onDiscard: (d) => {
-                    setDrafts(drafts.filter((x) => x !== d));
-                    refocus();
-                  },
                   lines: (f) => lines(sessionId, f.blob ?? ""),
                   edit: { onEdit: startEdit, onSave: editing.onSave, onLeave: editing.onLeave },
                 }}
-                writing={writing}
+                writing={answers.writing}
                 editing={editing.at}
                 over={(f) => (!zen.on || f === zen.file) && <WhoseNote file={f} />}
                 onReveal={zen.show}
+                above={answers.above(unread)}
                 below={
                   <SessionZenBelow
                     {...{ zen, files, viewed, drafts, nothingToSend, first, mac }}
@@ -795,7 +835,7 @@ export function ReviewView(props: ReviewProps) {
                 file={(f) => ({
                   ...asking.onFile(f.path),
                   folded: !zen.on && isViewed(viewed, f),
-                  drafts: drafts.filter((d) => d.path === f.path),
+                  ...answers.onFile(f),
                   // Zen mode has its own under the change.
                   ...(whoseOf(f) !== "others" && !zen.on && { revert: revertHunk }),
                   edits: editing.of(f),
@@ -810,7 +850,7 @@ export function ReviewView(props: ReviewProps) {
           <KeysFooter
             hints={
               sessionZenHints(chips, mac, zen, selecting, asking.ask !== undefined, drafts.length) ??
-              hintsFor(chips, mac, asking.ask?.key, selecting, inLines)
+              hintsFor(chips, mac, asking.ask?.key, selecting, inLines, answers)
             }
           />
         </>

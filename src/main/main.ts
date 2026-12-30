@@ -1637,9 +1637,10 @@ const claudesOtherApps = new ClaudesOtherApps(
   (id) => appFolderOf(id) !== null,
   process.platform === "linux" ? askToShare : null,
 );
-/** One message carries every kind of call: to the session's own app, to another on the computer, and a review's findings. */
-const appAnswer = (id: string, call: Extract<HostMsg, { type: "app" }>["call"]) => {
+/** One message carries every kind of call: to the session's own app, to another on the computer, a review's findings, and answers to yours. */
+const appAnswer = async (id: string, call: Extract<HostMsg, { type: "app" }>["call"]) => {
   if (call.tool === "hand_in_findings") return pullFindings.handIn(id, call);
+  if (call.tool === "answer_comments") return sessions?.answerComments(id, call) ?? { error: "MoonVane is closing." };
   return isOtherAppCall(call) ? claudesOtherApps.answer(id, call) : claudesApp.answer(id, call);
 };
 /** Stops and closes the app and the terminals of each session that is gone. */

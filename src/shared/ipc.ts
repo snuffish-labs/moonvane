@@ -139,6 +139,7 @@ import type { ReviewSkills } from "./review-skills.js";
 import type { FilesSince } from "./rewind-files.js";
 import type { Rules } from "./rules.js";
 import type { ScheduleAsk, Schedules } from "./schedule.js";
+import type { SentComment } from "./sent-comments.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
 import type { Terminal, TerminalSize } from "./terminal.js";
@@ -193,8 +194,13 @@ export type ReviewBridge = {
   changed(sessionId: string): Promise<ChangedFile[]>;
   /** How many files have changed since `diff` last read the session's folder. */
   newer(sessionId: string): Promise<number>;
-  /** The user sent a review: Since my review starts from the folder as it is now. */
-  reviewed(sessionId: string): Promise<void>;
+  /**
+   * The user sent a review: Since my review starts from the folder as it is now, and the session keeps the comments
+   * changes were asked for with, for Claude's answers. None when they approved.
+   */
+  reviewed(sessionId: string, sent: SentComment[]): Promise<void>;
+  /** The user is done with comment `n` of theirs. */
+  settle(sessionId: string, n: number): Promise<void>;
   /** A file's lines by its blob id (`FileDiff.blob`), for "show more lines". */
   lines(sessionId: string, blob: string): Promise<string[]>;
   /** A changed picture's bytes in base64, by its blob id now or before (`FileDiff.blob`, `oldBlob`). */

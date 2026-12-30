@@ -539,6 +539,35 @@ describe("the findings of a review", () => {
   });
 });
 
+describe("the answers to your review", () => {
+  const answer = { comment: 2, state: "fixed", text: "It waits now.", changed: [{ path: "src/pay.ts", line: 4 }] };
+  const call = { tool: "answer_comments", answers: [answer] };
+
+  it("come through whole, also with no place to look", () => {
+    expect(hostMsgOf({ type: "app", ask: "a", call: { ...call, extra: 1 } })).toEqual({ type: "app", ask: "a", call });
+    expect(
+      hostMsgOf({ type: "app", ask: "a", call: { ...call, answers: [{ ...answer, changed: [] }] } }),
+    ).toMatchObject({
+      call: { answers: [{ changed: [] }] },
+    });
+  });
+
+  it("don't come through when one of them isn't whole", () => {
+    for (const wrong of [
+      { state: "maybe" },
+      { comment: 0 },
+      { comment: "2" },
+      { text: null },
+      { changed: "src/pay.ts" },
+      { changed: [{ path: "src/pay.ts", line: 1.5 }] },
+    ])
+      expect(
+        hostMsgOf({ type: "app", ask: "a", call: { ...call, answers: [answer, { ...answer, ...wrong }] } }),
+      ).toBeNull();
+    expect(hostMsgOf({ type: "app", ask: "a", call: { ...call, answers: null } })).toBeNull();
+  });
+});
+
 describe("the tools for the running app", () => {
   it("takes a call only when it is whole", () => {
     const step = { do: "fill", on: 4, name: "Why", text: "Broken" };
