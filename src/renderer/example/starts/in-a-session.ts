@@ -412,6 +412,7 @@ export const starts: Record<string, () => Start> = {
         bridge.restart = async () => {
           list([row({ state: "starting" }), ...others]);
           setTimeout(() => list([row({ startedAt: Date.now() }), ...others]), 300);
+          return false;
         };
       },
     };

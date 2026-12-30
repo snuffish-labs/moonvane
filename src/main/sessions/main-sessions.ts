@@ -756,7 +756,9 @@ export function serveSessions<
     const id = idOf(arg);
     const session = sessions.list().find((s) => s.id === id);
     if (session?.folderGone) await worktrees.takeBack(session.cwd);
+    const says = sessions.saysFirst(id);
     await sessions.restart(id);
+    return says;
   });
   handle(SESSION_CONVERSATION, async (id): Promise<PastConversation> => {
     const claude = sessions.claudeSession(idOf(id));

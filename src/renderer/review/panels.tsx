@@ -34,6 +34,9 @@ export const REVIEWERS: Panel = {
   max: 480,
 };
 
+/** The Reviews panel of a pull request, on every tab of its review. */
+export const REVIEWS: Panel = { name: "pull-reviews", what: "reviews", side: "after", usual: 360, min: 300, max: 560 };
+
 /** What the diffs, or whatever else is beside the panels, keep. */
 const MAIN = 600;
 
@@ -95,7 +98,7 @@ export function ReviewBody(props: {
   );
 }
 
-/** Content with one panel after it, whose drag draws neither again. */
+/** Content with one panel after it, whose drag draws neither again; the content alone while there is no `aside`. */
 export function WithSidePanel(props: { panel: Panel; className: string; aside: ReactNode; children: ReactNode }) {
   const { panel, className, aside, children } = props;
   const root = useRef<HTMLDivElement>(null);
@@ -103,7 +106,7 @@ export function WithSidePanel(props: { panel: Panel; className: string; aside: R
   return (
     <div ref={root} className={className} style={style}>
       {children}
-      {divider}
+      {aside && divider}
       {aside}
     </div>
   );

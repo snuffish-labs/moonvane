@@ -216,6 +216,7 @@ describe("servePulls IPC handlers", () => {
       },
       ...{ suggest: vi.fn(async () => []), seen: vi.fn(async () => {}) },
     };
+    const skills = { of: vi.fn(async () => ({ folder: null, skills: [] })), start: vi.fn(async () => "4") };
 
     servePulls({
       handle(channel, fn) {
@@ -225,6 +226,7 @@ describe("servePulls IPC handlers", () => {
       devOps: real ?? (devOps as never),
       comments: () => [],
       findings: async () => ({}),
+      skills,
       startReview,
       startOwn,
       reviewSent,
@@ -249,6 +251,7 @@ describe("servePulls IPC handlers", () => {
       gitHub,
       startReview,
       startOwn,
+      skills,
       reviewSent,
       leftPull,
       keepPageStorage,
@@ -447,6 +450,11 @@ describe("servePulls IPC handlers", () => {
     await h.invoke("pulls:read-again", VALID_PULL_KEY);
     await h.invoke("pulls:read-next", VALID_PULL_KEY);
     await h.invoke("pulls:suggest", VALID_PULL_KEY);
+    await h.invoke("pulls:skills", VALID_PULL_KEY);
+    expect(h.skills.of).toHaveBeenCalledWith(VALID_PULL_KEY);
+    expect(await h.invoke("pulls:start-skill", { ...VALID_PULL_KEY, name: "team-review", more: "" })).toBe("4");
+    expect(h.skills.start).toHaveBeenCalledWith(VALID_PULL_KEY, "team-review", "");
+    expect(() => h.invoke("pulls:start-skill", { ...VALID_PULL_KEY, more: "" })).toThrow("has a name");
     await h.invoke("pulls:bring-in", VALID_PULL_KEY);
     expect(await h.invoke("pulls:target", VALID_PULL_KEY)).toBe("refs/kladler/targets/7");
     await h.invoke("pulls:iterations", VALID_PULL_KEY);

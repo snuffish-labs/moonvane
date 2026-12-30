@@ -466,6 +466,31 @@ export const PULLS: FeatureGroup = {
       },
     },
     {
+      id: "review-skills",
+      name: "Start your team's review skill",
+      does: "Start a review skill on the pull request you are reading, follow its chat beside the code, and see what each one found. It runs as a session of its own in your folder of the repository.",
+      wayIn: "Reviews in the review's header.",
+      keys: "{pull.reviews} · ↵ starts the first",
+      shortcuts: ["Review: Open or close the Reviews panel: your review skills, and how each goes"],
+      needs: EITHER,
+      place: "pulls",
+      demonstration: {
+        from: "one with findings",
+        steps: [
+          {
+            says: "Reviews opens a panel with your review skills, on every tab of the review.",
+            does: [{ press: "{window.pulls}" }, { click: "Start review" }, { click: "Reviews" }],
+            shows: "MoonVane posts none of it",
+          },
+          {
+            says: "A skill that has reviewed it leads to what it found.",
+            does: [{ click: "See them, team-review" }],
+            shows: "The comment Anna would get",
+          },
+        ],
+      },
+    },
+    {
       id: "a-reviews-findings",
       name: "What a review skill found",
       does: "Have your team's own review skill review a pull request in a session. What it finds shows here: on its lines, as a list beside the code, and as a report in a tab.",

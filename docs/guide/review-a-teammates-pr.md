@@ -318,15 +318,29 @@ already, so ⇧Z does nothing.
 
 ## Have your team's review skill review it
 
-If your team has a skill for code review, what it finds can show in the review:
+If your team has a skill for code review, start it from the review, and what it finds shows there:
 
-1. Start a session in your folder of the repository, and ask for the review as you do in Claude Code, such as
-   `/team-review 1482`. The pull request must be one in your list.
-2. When Claude is done, it hands what it found to MoonVane. Nothing is posted, and only you see it.
-3. Open the review of the pull request. Each finding stands under its line, folded: **Blocking**, **Should fix** or
+1. Open the review of the pull request, and press ⇧R or **Reviews** in the header.
+2. Press **Start** beside the skill, or ↵ for the first one. It runs as a session of its own in your folder of the
+   repository, and its chat shows in the panel. Write in the box to say more, or press **Stop**.
+3. When Claude is done, it hands what it found to MoonVane, which posts none of it. Only you see it. Each finding stands under its line, folded: **Blocking**, **Should fix** or
    **Minor**, what is wrong, and whether the review verified it. Press N for the next one.
 4. Read what happens, the proof and the fix. Then press A to add the comment to your review, E to read and change it
    first, or X to discard the finding.
+
+![The Reviews panel beside the code: the command /team-review 1482, what Claude wrote and which files it read, what it does now, and a box to write to it](images/pr-reviews.png#gh-dark-mode-only)
+![The Reviews panel beside the code: the command /team-review 1482, what Claude wrote and which files it read, what it does now, and a box to write to it](images/pr-reviews-latte.png#gh-light-mode-only)
+
+You can go on reading while it works: the button in the header shows for how long, and says so when it waits for your
+answer. The panel's list has what there is to do next: **Answer**, **See them**, or **Review again** after a newer push.
+Right-click a skill for the rest, such as its session. To give a skill flags, write them in the box at the foot of the
+list, such as `/team-review --strict`. That box is there once you have pressed **Start review**.
+
+The list has the skills in `.claude/skills` in your folder, and yours in `~/.claude/skills`, whose name or description
+says that they review. A skill that the pull request itself adds or changes isn't used until you have it in your folder,
+and none starts while your folder has that pull request checked out: switch it to another branch first.
+When MoonVane knows no folder of the repository, open a session in it once, or pick it in **Settings › Accounts**. You
+can also start the skill yourself in a session there: what it finds shows in the review too.
 
 To see them all, press **Findings** over the file list: they take the files' place, the most serious first, with how
 many you have handled. **Open the full report** opens the **Findings** tab, which shows one at a time with its lines and

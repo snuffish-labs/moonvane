@@ -125,6 +125,10 @@
       "@moonvane/source": "./src/surfaces/kit.ts",
       "default": "./dist/surfaces/kit.js"
     },
+    "./skills": {
+      "@moonvane/source": "./src/claude-code/skills.ts",
+      "default": "./dist/claude-code/skills.js"
+    },
     "./shell-quote": {
       "@moonvane/source": "./src/runtime/shell-quote.ts",
       "default": "./dist/runtime/shell-quote.js"

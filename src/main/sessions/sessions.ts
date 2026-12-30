@@ -48,6 +48,9 @@ export type ReviewPull = Pick<Pull, "organization" | "repositoryId" | "id" | "ti
  */
 export type SessionItem = WorkItemKey & { project: string; title: string; fixesBuild?: true; blockAdoTools?: string[] };
 
+/** The review skill a session was started with, by the name `/` starts it by, and the pull request it reviews (plan RV3). */
+export type SkillRun = { name: string; pull: ReviewPull };
+
 /** What the sessions a coordinator starts run with: the Mode and Model picked for it last; null is the user's own. */
 export type StartsWith = { mode: PermissionMode | null; model: string | null };
 
@@ -92,6 +95,8 @@ export type OpenSession = {
   folders: string[];
   /** The schedule that started it (plan LD9); absent for any other session. */
   schedule?: string;
+  /** The review skill you started in it on a pull request (plan RV3); absent for any other session. */
+  skill?: SkillRun;
   /** The coordinator that started it, by its place in the saved list; null for any other session. */
   startedBy: number | null;
   /** Which of that one's folders it is for; null for its `cwd`, and for any other session. */
@@ -306,6 +311,8 @@ export type SessionInfo = {
   folders?: string[];
   /** The schedule that started it, kept across restarts and launches, also once that is gone; absent for any other session. */
   schedule?: string;
+  /** The review skill you started in it on a pull request, kept across restarts and launches; absent for any other session. */
+  skill?: SkillRun;
   /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
   startedBy?: string;
   /** For one that goes on with the work of another session of its coordinator, in that one's worktree: the `link` of the first there. */
@@ -710,6 +717,7 @@ function notReady(id: string, stopped: boolean, stderr: string, code: number): E
 }
 
 const bySchedule = (schedule: string | undefined) => schedule !== undefined && { schedule };
+const bySkill = (skill: SkillRun | undefined) => skill && { skill };
 const scheduledOf = (schedule: string | undefined) => schedule !== undefined && { scheduled: true as const };
 const trustOf = ({ info: { own }, trusted }: Entry): Pick<SessionStart, "trustFor" | "trustedBefore"> => ({
   ...(own && { trustFor: pullTrustKey(own) }),
@@ -830,6 +838,17 @@ export class Sessions {
     this.refuse(cwd, false);
     const start = { ...FRESH, cwd, mode, model, folders, firstMessage: message, schedule, activeAt: Date.now() };
     const entry = this.register(start, null);
+    return { id: entry.info.id, ready: this.spawn(entry) };
+  }
+
+  /**
+   * Starts a review skill on a pull request, as an ordinary session in `cwd`, your folder of the repository (plan RV3).
+   * Listed at once as `startScheduled` does; throws where none may start.
+   */
+  startSkill(cwd: string, skill: SkillRun, message: string): { id: string; ready: Promise<void> } {
+    this.refuse(cwd, false);
+    const start = { ...FRESH, cwd, title: `${skill.name} ${numberOfKey(skill.pull)}`, firstMessage: message, skill };
+    const entry = this.register({ ...start, activeAt: Date.now() }, null);
     return { id: entry.info.id, ready: this.spawn(entry) };
   }
 
@@ -1081,6 +1100,7 @@ export class Sessions {
       coordinator,
       folders,
       schedule,
+      skill,
       startedIn,
       workLink,
       brief,
@@ -1120,6 +1140,7 @@ export class Sessions {
         ...(coordinator ? { coordinator } : {}),
         ...worksIn(folders, startedIn, workLink),
         ...bySchedule(schedule),
+        ...bySkill(skill),
         ...(startedBy !== null ? { startedBy } : {}),
         ...(begunAt !== null ? { begunAt } : {}),
         ...(turns > 0 ? { turns } : {}),
@@ -1299,6 +1320,7 @@ export class Sessions {
       coordinator: e.info.coordinator ?? null,
       folders: e.info.folders ?? [],
       ...bySchedule(e.info.schedule),
+      ...bySkill(e.info.skill),
       startedBy: placeOf(e.info.startedBy),
       startedIn: e.info.startedIn ?? null,
       ...toldFirst(e),
@@ -1886,6 +1908,11 @@ export class Sessions {
     const plan = this.events.isGone?.(entry.info.cwd) ? null : entry.plan;
     entry.ready = plan ? this.onPlan(entry, plan) : this.fresh(entry);
     return entry.ready;
+  }
+
+  /** Whether session `id` has yet to get its first message, which it then does each time it starts. */
+  saysFirst(id: string): boolean {
+    return this.entry(id).firstMessage !== null;
   }
 
   /** Starts a session on the first phase of `plan`: linked before its process runs, so a Restart goes on with it. */

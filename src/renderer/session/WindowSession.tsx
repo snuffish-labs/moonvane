@@ -123,7 +123,9 @@ function linksOf(id: string, cwd: string, named: string | undefined, acts: RefOb
     onReopenSurface: (message: string) => acts.current.reopenSurface(cwd, message),
     onAppPage: (fn: (page: AppPage | null) => void) => bridge().app.page(id, fn),
     onOtherApp: (fn: (shown: OtherAppShown | null) => void) => bridge().otherApp.shown(id, fn),
-    retry: () => bridge().restart(id),
+    retry: async () => {
+      await bridge().restart(id);
+    },
     onArchive: () => acts.current.archive(id),
     onArchiveNow: () => acts.current.archiveNow(id),
     onTerminalNow: () => acts.current.terminalNow(id),

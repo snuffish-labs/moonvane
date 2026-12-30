@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parse } from "yaml";
+import { frontmatterOf } from "./frontmatter.js";
 
 /**
  * The fields that neither run nor allow anything, as Claude Code 2.1.358 documents them for skills, commands and agents.
@@ -42,15 +43,6 @@ const HARMLESS = new Set([
  * couldn't be read, and `text` says why: Claude Code may still load it.
  */
 type SkillSettings = { file: string; text: string; failed?: true };
-
-/** What is between the `---` lines. One that isn't closed as it should be goes on to the last `---` there is. */
-export function frontmatterOf(words: string): string {
-  const [opening] = /^\s*---[^\S\n]*\n/.exec(words) ?? [];
-  if (opening === undefined) return "";
-  const rest = words.slice(opening.length);
-  const end = rest.search(/^---[^\S\n]*$/m);
-  return rest.slice(0, end === -1 ? Math.max(rest.lastIndexOf("---"), 0) : end);
-}
 
 /**
  * The lines of a file's frontmatter but those of harmless fields; "" for none. They are read as text, so that nothing a

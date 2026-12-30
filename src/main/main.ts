@@ -184,6 +184,7 @@ import {
 } from "./pulls/main-pulls.js";
 import { servePipelines } from "./pulls/pipelines.js";
 import { pullChecks } from "./pulls/pull-checks.js";
+import { hasSkill, SkillReviews } from "./pulls/review-skills.js";
 import { LOOK_EVERY_MS, Scheduler } from "./schedule/schedules.js";
 import { serveSchedules } from "./schedule/serve-schedules.js";
 import { askSpendFile, countingAsks } from "./sessions/ask-spend.js";
@@ -2186,6 +2187,8 @@ const issueWrites = new IssueWrites({
 const pullFindings = new PullFindings({
   file: join(app.getPath("userData"), "pull-findings.json"),
   folderOf: appFolderOf,
+  skillOf: (id) => sessions?.list().find((s) => s.id === id)?.skill ?? null,
+  hasSkill: (folder, name) => hasSkill(homedir(), folder, name),
   listed: () => {
     const [azure, onGitHub] = [devOps.state(), gitHub.state()];
     const read = onGitHub.state === "on" ? onGitHub.read : null;
@@ -2490,6 +2493,8 @@ app.whenReady().then(async () => {
         all.review(found.cwd, reviewPullOf(found), found.checkout, resume),
         `in the review of ${numberOf(found.pull)}`,
       );
+    const checkoutIn = (repository: string) =>
+      new Map(Object.entries(settingsStore.current.repoCheckouts)).get(repository) ?? null;
     const sessionsApi = serveSessions({
       ipcMain: ipc,
       handle,
@@ -2561,8 +2566,7 @@ app.whenReady().then(async () => {
         itemFolder: (item) => settingsStore.itemFolder(item),
         rememberItemFolder: (item, folder) => settingsStore.rememberItemFolder(item, folder),
         startsInWorktree: (folder) => settingsStore.startsInWorktree(folder),
-        checkoutOf: (repository) =>
-          new Map(Object.entries(settingsStore.current.repoCheckouts)).get(repository) ?? null,
+        checkoutOf: checkoutIn,
       },
       sessionHostPath,
       home: app.getPath("home"),
@@ -2767,6 +2771,24 @@ app.whenReady().then(async () => {
       gitHub,
       comments: hosts.comments,
       findings: () => pullFindings.all(),
+      skills: new SkillReviews({
+        home: homedir(),
+        pulls: () => {
+          const [azure, onGitHub] = [devOps.state(), gitHub.state()];
+          return [
+            ...(azure.state === "synced" ? azure.pulls : []),
+            ...((onGitHub.state === "on" && onGitHub.read?.open) || []),
+          ];
+        },
+        checkoutOf: checkoutIn,
+        workedIn: async () => {
+          const list = (sessions?.list() ?? []).toSorted((a, b) => (b.activeAt ?? 0) - (a.activeAt ?? 0));
+          return [...new Set([...list.map((s) => s.cwd), ...(await workedIn())])];
+        },
+        isTeammates: hosts.isTeammates,
+        mayRead: hosts.mayRead,
+        start: (folder, skill, message) => showStart(all.startSkill(folder, skill, message), skill.name),
+      }),
       startReview: (found) => startReview(found, null),
       startOwn: (found) => {
         const started = all.own(found.cwd, reviewPullOf(found), found.checkout);

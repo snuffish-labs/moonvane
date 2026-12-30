@@ -626,6 +626,7 @@ The sizes, in pixels:
 | Review's context rail | 256 | 220 | 480 | The diffs with their ruler, 600 |
 | Threads and Pushes lists | 364 | 340 | 560 | The open thread or push, 600 |
 | Rail on a PR's Overview | 300 | 240 | 480 | The overview, 600 |
+| The Reviews panel | 360 | 300 | 560 | The tab, 600 |
 | Reviewers beside your own PR | 363 | 220 | 480 | The comments or files, 600 |
 | History's list | Three fifths of the view | 400 | All but the preview's 400 | The preview, 400 |
 | A work item's details | 300 | 240 | 480 | |
@@ -927,6 +928,7 @@ The shared shortcut bar at the foot of keyboard-driven views (`src/ui/components
   - Folded (under its line, until it is the current one): one line in the same dashed edge, `--space-1` `--space-3` in: a 12px Spark, "Suggested comment" in bold UI `--text-sm`, then the start of its text in `--fg-2`, cut with an ellipsis; `--surface-high` on hover, no buttons or key chips. A click opens it. Nothing animates.
   - A finding of a review skill (boards `RV-list` and `RV-report`): the same card, its header the Spark, the seriousness as a tag (Blocking `--error`, Should fix `--warning`, Minor plain), what is wrong in `--text-base` 600, and "Verified · only you see it" at the right in `--text-xs` `--fg-2`. Then What happens, Proof and Fix in `--text-sm`, their names in `--fg-2` in a column of their own, `--space-3` from the words. Folded: the tag, what is wrong in bold, and Verified or Plausible.
   - Findings as rows, in the file list's place and down the side of the Findings tab: under a tag and a count for each seriousness, what is wrong in `--text-sm`, then its file and line in mono `--text-xs` with Verified or Plausible at the right, or Added or Discarded once you handled it, and then in `--fg-2`. The current one has `--surface-high` and a 2px `--accent` edge at the left.
+  - The Reviews panel (boards `RV-reviews` and `RV-running`): `--surface-raised` with a `--line` hairline at its left, `--space-3` within. A row is a name in `--text-sm` 600 over what it says in `--fg-2`, two lines of that at most, with its one button at the right, and a hairline between rows. A run's chat is in `--text-sm`: your command at the right in mono on `--surface-high`, `--radius-2`; what Claude read and ran in mono `--text-xs` `--fg-2`; the Spark and what it does now last. Its button in the header is on `--surface-high` while it is open.
   - Gutter mark: a 12px still Spark at the left edge of the line it is about, in a `--space-4` column every row of a teammate's pull request keeps free, so it never moves the line and the + has its own place beside it.
 
 ### Chat text

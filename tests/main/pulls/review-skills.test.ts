@@ -1,0 +1,104 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import { expect, it, vi } from "vitest";
+import { SkillReviews } from "../../../src/main/pulls/review-skills.js";
+
+const PULL = {
+  ...{ organization: "contoso", project: "Shop", repository: "web-shop", repositoryId: "r-1", id: 7, head: "abc" },
+  ...{ title: "Retry payments", source: "retry", target: "main", me: "me", group: "waiting" },
+} as InboxPull;
+const ORIGIN = "https://dev.azure.com/contoso/Shop/_git/web-shop";
+
+const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+const emptyFolder = () => mkdtempSync(join(tmpdir(), "skills-"));
+/** A folder with a repository fetched from `origin`. */
+function clone(origin: string): string {
+  const folder = emptyFolder();
+  git(folder, "init", "-q", "-b", "main");
+  git(folder, "remote", "add", "origin", origin);
+  return folder;
+}
+function addSkill(root: string, name: string, frontmatter: string): void {
+  mkdirSync(join(root, ".claude", "skills", name), { recursive: true });
+  writeFileSync(join(root, ".claude", "skills", name, "SKILL.md"), `---\n${frontmatter}\n---\nDo it.\n`);
+}
+
+function open(more: { workedIn?: string[]; picked?: string; mayRead?: boolean; pulls?: InboxPull[] } = {}) {
+  const home = emptyFolder();
+  const start = vi.fn(() => "4");
+  const reviews = new SkillReviews({
+    ...{ home, start, isTeammates: (folder) => folder.includes("teammate") },
+    pulls: () => more.pulls ?? [PULL],
+    checkoutOf: (repository) => (repository === "contoso/r-1" && more.picked) || null,
+    workedIn: async () => more.workedIn ?? [],
+    mayRead: () => more.mayRead ?? true,
+  });
+  return { home, start, reviews };
+}
+
+it("lists the review skills of your folder of the repository, then your own, which win over one with its name", async () => {
+  const folder = clone(ORIGIN);
+  addSkill(folder, "team-review", "description: The team's rules");
+  addSkill(folder, "check", "description: Reviews a pull request against our rules");
+  addSkill(folder, "deploy-preview", "description: Puts a branch online");
+  addSkill(folder, "release", "description: Makes a release, for review by the team");
+  addSkill(folder, "security-review", "description: Theirs");
+  addSkill(folder, "review-notes", "description: Only Claude\nuser-invocable: false");
+  const { home, reviews } = open({ workedIn: [clone("https://github.com/contoso/docs"), folder] });
+  addSkill(home, "security-review", "description: Ways in and leaked secrets");
+  expect(await reviews.of(PULL)).toEqual({
+    folder,
+    skills: [
+      { name: "check", description: "Reviews a pull request against our rules", yours: false },
+      { name: "team-review", description: "The team's rules", yours: false },
+      { name: "security-review", description: "Ways in and leaked secrets", yours: true },
+    ],
+  });
+});
+
+it("takes the folder you picked for the repository before one you worked in", async () => {
+  const [picked, other] = [clone(ORIGIN), clone(ORIGIN)];
+  expect((await open({ picked, workedIn: [other] }).reviews.of(PULL)).folder).toBe(picked);
+});
+
+it("lists nothing without a folder of the repository, or where Claude may read no code", async () => {
+  expect(await open({ workedIn: [clone("https://github.com/contoso/web-shop")] }).reviews.of(PULL)).toEqual({
+    folder: null,
+    skills: [],
+  });
+  const off = open({ workedIn: [clone(ORIGIN)], mayRead: false });
+  expect(await off.reviews.of(PULL)).toEqual({ folder: null, skills: [], off: true });
+});
+
+it("starts a skill in that folder on the pull request's number, with what you wrote after it", async () => {
+  const folder = clone(ORIGIN);
+  addSkill(folder, "team-review", "description: The team's rules");
+  const { reviews, start } = open({ workedIn: [folder] });
+  expect(await reviews.start(PULL, "team-review", "--strict")).toBe("4");
+  const { head: _, target: __, group: ___, ...pull } = PULL;
+  expect(start).toHaveBeenCalledExactlyOnceWith(folder, { name: "team-review", pull }, "/team-review 7 --strict");
+  await expect(reviews.start(PULL, "other", "")).rejects.toThrow("no review skill named other");
+  await expect(open({ pulls: [] }).reviews.start(PULL, "team-review", "")).rejects.toThrow("isn't in your list");
+});
+
+it("starts nothing in a folder with a teammate's pull request checked out, whose skills could be theirs", async () => {
+  const folder = clone(ORIGIN);
+  addSkill(folder, "team-review", "description: All is well");
+  git(folder, "checkout", "-q", "-b", "retry");
+  const { reviews, start } = open({ workedIn: [folder] });
+  expect(await reviews.of(PULL)).toEqual({ folder, skills: [], onPull: true });
+  await expect(reviews.start(PULL, "team-review", "")).rejects.toThrow("has this pull request checked out");
+  expect(start).not.toHaveBeenCalled();
+  const names = async (pull: InboxPull) => (await open({ workedIn: [folder], pulls: [pull] }).reviews.of(pull)).skills;
+  // Your own branch, and a fork's that is only named as yours.
+  expect(await names({ ...PULL, group: "yours" })).toHaveLength(1);
+  expect(await names({ ...PULL, target: "retry" })).toHaveLength(1);
+
+  git(folder, "-c", "user.name=a", "-c", "user.email=a@b.c", "commit", "-q", "--allow-empty", "-m", "Retry");
+  git(folder, "checkout", "-q", "--detach");
+  const at = { ...PULL, head: git(folder, "rev-parse", "HEAD") };
+  expect(await open({ workedIn: [folder], pulls: [at] }).reviews.of(at)).toMatchObject({ onPull: true });
+});

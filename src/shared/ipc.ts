@@ -135,6 +135,7 @@ import type { PerformanceBridge } from "./performance.js";
 import type { PhoneState } from "./phone.js";
 import type { Place } from "./place.js";
 import type { QuitBridge } from "./quitting.js";
+import type { ReviewSkills } from "./review-skills.js";
 import type { FilesSince } from "./rewind-files.js";
 import type { Rules } from "./rules.js";
 import type { ScheduleAsk, Schedules } from "./schedule.js";
@@ -846,8 +847,11 @@ export type MoonVaneBridge = {
   filePath(file: File): string;
   /** Ends a session's process; it stays listed as stopped. */
   stop(id: string): Promise<void>;
-  /** Stops a session if it runs and starts it again in the same folder, under the same id. */
-  restart(id: string): Promise<void>;
+  /**
+   * Stops a session if it runs and starts it again in the same folder, under the same id. Answers whether main tells it
+   * its first message then, which it never got.
+   */
+  restart(id: string): Promise<boolean>;
   /** What a session that can't start was about, as it was kept: its process, which would tell, never ran. */
   conversationOf(id: string): Promise<PastConversation>;
   /**
@@ -1278,6 +1282,13 @@ export type PullsBridge = {
   onComments(fn: (comments: NewComment[]) => void, onError: (err: Error) => void): () => void;
   /** What review skills found in the pull requests you review (RV2), now and whenever a session hands in more. */
   onFindings(fn: (reports: ReviewReports) => void, onError: (err: Error) => void): () => void;
+  /** The review skills in your folder of a pull request's repository, and your own (RV3). */
+  skills(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<ReviewSkills>;
+  /**
+   * Starts a review skill on a pull request as a session in that folder, with `more` after its number, and answers with
+   * the session's id. Rejects once the folder has no such skill, or the pull request left the list.
+   */
+  startSkill(pull: Pick<Pull, "organization" | "repositoryId" | "id">, name: string, more: string): Promise<string>;
   /** You opened your own pull request: its comments so far are seen, and Needs you stops listing them. */
   seen(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
   /**

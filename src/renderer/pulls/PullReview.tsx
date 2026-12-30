@@ -18,14 +18,13 @@ import type { FileDiff } from "@moonvane/core";
 import { hostOfKey } from "@moonvane/pulls/protocol";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { DEFAULT_KEYS } from "../../shared/default-keys.js";
 import { Button } from "../../ui/components/Button.js";
 import { Comment } from "../../ui/components/Comment.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import { Spark } from "../../ui/components/Spark.js";
-import { boundKeys, type Chips, isBound, isKey, useKeys } from "../bound-keys.js";
+import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { ageOf } from "../clock.js";
 import { inCode, isSelecting, letGo, reveal, useCursor } from "../code/code-field.js";
@@ -116,11 +115,13 @@ import {
   useChanged,
   useQuestion,
 } from "./ReviewChat.js";
+import { ReviewsBeside, ReviewsButton } from "./ReviewsPanel.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
 import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useSettles, useTabs } from "./Threads.js";
 import { arrowTab } from "./tab-keys.js";
 import { useFindings, useReported } from "./use-findings.js";
+import { useReviewsPanel } from "./use-reviews-panel.js";
 import { ViewedRing } from "./ViewedRing.js";
 import { useViewed } from "./viewed.js";
 import { Walkthrough } from "./Walkthrough.js";
@@ -130,20 +131,9 @@ import { ZenBelow } from "./ZenBelow.js";
 export type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 
+/** A key alone, not typed in the file list's filter: there V is text, and Esc leaves it as it leaves every text field. */
 /** ⇧⌘↵, Finish review's key, opens it; so does ⌘↵, which opened Post before it (Ctrl for ⌘ off the Mac). */
 const isPostKey = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.altKey;
-/**
- * What hides or shows the context rail. Some layouts (Swedish, German) type \ with ⌥ or ⇧, so its place on a US keyboard
- * counts too, unless what it types there is another shortcut's key.
- */
-const isRailKey = ({ nativeEvent: e }: KeyboardEvent, mac: boolean) =>
-  isKey(e, "pull.rail", mac) ||
-  (boundKeys()["pull.rail"] === DEFAULT_KEYS["pull.rail"] &&
-    e.code === "Backslash" &&
-    (mac ? e.metaKey : e.ctrlKey) &&
-    !(e.altKey || e.shiftKey || isBound(e, mac)));
-
-/** A key alone, not typed in the file list's filter: there V is text, and Esc leaves it as it leaves every text field. */
 const isPlain = (e: KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typing(e.target));
 
 /** Why Files has no such file, for a link to one. `stale` while it still shows other pushes than those asked for. */
@@ -151,6 +141,9 @@ const notShown = (state: string, stale: boolean, range: PushRange | null) => {
   if (state !== "ready" || stale) return "the changes haven't been read";
   return range ? "the pushes shown in Files don't change it" : "this pull request doesn't change it";
 };
+
+/** The Files tab with files to walk. */
+const walksFiles = (tab: string, files: number) => tab === "files" && files > 0;
 
 /** The Files tab with no files to walk (none, or not read): Ask Claude shows on its own. */
 const askAlone = (box: ReactNode, tab: string, files: number, state: string) =>
@@ -840,9 +833,10 @@ export function PullReview({
     setRangeNow(r);
     setRangeError(null);
   };
-  const openTab = (to: ReviewTab) => {
+  const openTab = (to: ReviewTab): void => {
     if (OF_THE_WHOLE.includes(to)) setRange(null);
     setTab(to);
+    reviews.makeWay();
   };
   const diffKeyOf = (r: PushRange | null) => `${key}@${head} ${rangeKey(r)}`;
   const diffKey = diffKeyOf(range);
@@ -938,7 +932,9 @@ export function PullReview({
   // In a narrow review there is no room beside the diffs, and the rail isn't shown.
   const diffs = useDiffs(listed, viewed);
   const current = diffs.inView.file;
-  const rail = useRail(current, narrow);
+  const reviews = useReviewsPanel({ pull, reports: reported.reports, onTab: openTab, zen, narrow });
+  // The Reviews panel stands in the context rail's place.
+  const rail = useRail(current, reviews.room);
   useChapterInView({ chapters, file: current, open: reading.setAt });
   const checks = useChecks(key, setDraftError);
   useEffect(() => {
@@ -1181,6 +1177,7 @@ export function PullReview({
     onLines: askLines.open,
     change: zen.lines,
     showFiles: zen.leave,
+    inPanel: reviews.isShown,
   });
   const onFolders = (folders: boolean) => {
     findings.hideList();
@@ -1215,7 +1212,7 @@ export function PullReview({
     },
     readAgainKey(mac, tab, root),
     { is: isPostKey, act: () => finish(null) },
-    { is: (e: KeyboardEvent) => isRailKey(e, mac), act: asks.toggleRail },
+    ...reviews.keys(mac, asks.toggleRail),
     ...asks.keys,
     ...listKeys.keys,
   ];
@@ -1359,6 +1356,7 @@ export function PullReview({
       openFile={openMarkdownFile}
     />
   );
+  const hasFiles = walksFiles(tab, files.length);
   const review = (
     <section
       ref={root}
@@ -1405,231 +1403,242 @@ export function PullReview({
             pull={pull}
             mac={mac}
             onFinish={finish}
+            reviews={<ReviewsButton panel={reviews} now={now} />}
           />
         </header>,
       )}
-      <OtherTab tab={tab}>
-        {tab === "iterations" && (
-          <PushesTab
-            pushes={pushes}
-            host={host}
-            target={pull.target}
-            now={now}
-            threads={all}
-            changes={(r) => diff({ organization, repositoryId, id }, r)}
-            pushRead={(r) => pushRead({ organization, repositoryId, id }, r)}
-            onOpen={openPushes}
-            wrap={wrap}
-          />
-        )}
-        {tab === "overview" && (
-          <OverviewTab
-            pull={pull}
-            active={active}
-            files={files}
-            viewed={viewed}
-            drafts={sendable.map(follow.shown)}
-            older={drafts.length - sendable.length}
-            now={now}
-            step={step}
-            onStep={setStep}
-            lines={lines}
-            commentsOn={(path) =>
-              commentsOn(
-                path,
-                drafts.flatMap((d) => {
-                  const stand = follow.stand(d);
-                  const isOn = d.thread === undefined && stand.state === "here" && stand.shown.path === path;
-                  return isOn ? [stand.shown] : [];
-                }),
-              )
-            }
-            mac={mac}
-            onShow={(path, line) => goTo.to({ path, line: line ?? null })}
-            onJump={(d) => jumpToDraft(follow.origin(d))}
-            readAgain={readAgain}
-            pushed={pushed}
-            changed={since.changed}
-            onNew={openPushes}
-            onFinish={() => finish(null)}
-            wrap={wrap}
-          />
-        )}
-        {findings.report}
-        {tab === "threads" && (
-          <ThreadsTab
-            ledTo={ledTo}
-            onLed={() => setLedTo(null)}
-            threads={all}
-            host={host}
-            drafts={drafts.map(follow.shown)}
-            files={files}
-            isLost={(t) => isLost(t, shownRange)}
-            pushes={readyOr(pushes, [])}
-            pushRead={(r) => pushRead({ organization, repositoryId, id }, r)}
-            onReplyWith={(t, text) => repliesOf(t).onAdd(text)}
-            now={now}
-            me={pull.me}
-            thread={(t) => (
-              <Thread
-                {...{ thread: t, host, now, applied: applied.keys }}
-                replies={repliesOf(t)}
-                replyKey
-                onOpenFile={openMarkdownFile}
-              />
-            )}
-            onReply={(t) => repliesOf(t).onWrite(true)}
-            settles={settling.settles}
-            onSettle={settling.settle}
-            onShow={showThread}
-            onOpenFile={openInCheckout}
-            wrap={wrap}
-          />
-        )}
-      </OtherTab>
-      <Notices
-        host={host}
-        waitsFor={waitsFor}
-        goesOn={goesOn}
-        rangeError={rangeError}
-        stepsError={since.error}
-        appliedError={applied.error}
-        onOverview={tab === "overview"}
-        talk={talk.state === "error" ? talk.message : null}
-        draftError={draftError}
-        loaded={loaded}
-        empty={files.length === 0}
-        onFiles={tab === "files"}
-        above={aboveFiles}
-      />
-      {/* Without files there is no walkthrough to hold Ask Claude, so ⌘L would find nothing to focus. */}
-      {askAlone(askBox, tab, files.length, loaded.state)}
-      {tab === "files" && files.length > 0 && (
-        <div className="kd-pull-tabpanel" role="tabpanel" aria-label="Files" data-zen={zen.panel}>
-          <ZenMap {...zen} chapters={suggested} />
-          <ReviewBody
-            files={
-              <ListSlot
-                narrow={narrow.narrow}
-                open={narrow.walkOpen}
-                hidden={treeHidden}
-                onClose={() => {
-                  narrow.setWalkOpen(false);
-                  refocus();
-                }}
-                onLeave={() => narrow.setWalkOpen(false)}
-              >
-                {zen.outside(walk)}
-              </ListSlot>
-            }
-            filesShown={isBeside(narrow.narrow, treeHidden, zen.on)}
-            railShown={isBeside(narrow.narrow, rail.file === undefined, zen.on)}
-            rail={zen.outside(
-              <ContextRail
-                file={rail.file}
-                ask={asks.inRail(askBox)}
-                // Every file, so that "no test" is true while Files reads one chapter; a link brings the others back.
-                files={files}
-                narrowed={range !== null}
-                firstRead={pull.firstRead}
-                threads={all}
-                now={now}
-                chapter={chapterBlock}
-                onGo={(path, line) => goTo.to({ path, line })}
-                onThread={(id) => goToThread(root.current, id)}
-              />,
-            )}
-          >
-            {zen.outside(
-              <NarrowBar
-                narrow={narrow.narrow}
-                seen={seen}
-                files={listed.filter((f) => !isGenerated(f)).length}
-                onFiles={() => narrow.setWalkOpen(true)}
-                onAsk={asks.open}
-              />,
-            )}
-            <Diffs
-              of={diffs}
-              acts={{
-                onToggle: toggle,
-                ...commentActs,
-                ask: askLines.ask,
-                lines: (f) => lines(f.blob ?? ""),
-              }}
-              writing={writing}
-              notes={rulerNotes}
-              hasNotes={anyNotes(rulerNotes, all, drafts, suggestions.paths)}
-              above={zen.above(aboveFiles)}
-              narrowed={listed.length < files.length}
-              over={zen.over}
-              below={
-                <ZenBelow
-                  {...{ zen, suggestions, files: listed, others: aboveFiles }}
-                  drafts={[...inlineDrafts, ...drafts.filter((d) => d.thread !== undefined && !strayReply(d))]}
-                  ready={finishDrafts}
-                  viewed={`${seen} of ${nonGeneratedCount(listed)} files viewed`}
-                  onFinish={() => finish(null)}
-                />
-              }
-              onReveal={(place) => {
-                motions.unfold(place.path);
-                zen.show(place);
-              }}
-              file={(f) => {
-                const noted = hasNotes(f.path);
-                const inline = inlineDrafts.filter((d) => d.path === f.path);
-                return {
-                  folded: isFolded(f),
-                  shut: motions.shut.get(f.path),
-                  drafts: inline,
-                  asked: askLines.at?.path === f.path ? askLines.at : null,
-                  suggestedNote: suggestedNote(pull),
-                  quotesPart: onGitHub(pull),
-                  onOpen: openInCheckout,
-                  keepDrawn: noted || goTo.at === f.path || inline.length > 0,
-                  split,
-                  // They are other ones at each draw, so only a file that has notes takes them.
-                  ...(noted && { notesAt, boxAt: askLines.under, markAt: suggestions.mark }),
-                  ...zen.draws(f),
-                };
-              }}
+      <ReviewsBeside
+        panel={reviews}
+        pull={pull}
+        now={now}
+        onClosed={focusReview}
+        ask={{ claude, stopped, question, changed, onGo }}
+      >
+        <OtherTab tab={tab}>
+          {tab === "iterations" && (
+            <PushesTab
+              pushes={pushes}
+              host={host}
+              target={pull.target}
+              now={now}
+              threads={all}
+              changes={(r) => diff({ organization, repositoryId, id }, r)}
+              pushRead={(r) => pushRead({ organization, repositoryId, id }, r)}
+              onOpen={openPushes}
+              wrap={wrap}
             />
-            <ThreadSheet
-              narrow={narrow.narrow}
-              threads={all.filter((t) => underOf(t) !== undefined)}
+          )}
+          {tab === "overview" && (
+            <OverviewTab
+              pull={pull}
+              active={active}
+              files={files}
+              viewed={viewed}
+              drafts={sendable.map(follow.shown)}
+              older={drafts.length - sendable.length}
+              now={now}
+              step={step}
+              onStep={setStep}
+              lines={lines}
+              commentsOn={(path) =>
+                commentsOn(
+                  path,
+                  drafts.flatMap((d) => {
+                    const stand = follow.stand(d);
+                    const isOn = d.thread === undefined && stand.state === "here" && stand.shown.path === path;
+                    return isOn ? [stand.shown] : [];
+                  }),
+                )
+              }
+              mac={mac}
+              onShow={(path, line) => goTo.to({ path, line: line ?? null })}
+              onJump={(d) => jumpToDraft(follow.origin(d))}
+              readAgain={readAgain}
+              pushed={pushed}
+              changed={since.changed}
+              onNew={openPushes}
+              onFinish={() => finish(null)}
+              wrap={wrap}
+              isAlone={reviews.isShown}
+            />
+          )}
+          {findings.report}
+          {tab === "threads" && (
+            <ThreadsTab
+              ledTo={ledTo}
+              onLed={() => setLedTo(null)}
+              threads={all}
+              host={host}
+              drafts={drafts.map(follow.shown)}
+              files={files}
+              isLost={(t) => isLost(t, shownRange)}
+              pushes={readyOr(pushes, [])}
+              pushRead={(r) => pushRead({ organization, repositoryId, id }, r)}
+              onReplyWith={(t, text) => repliesOf(t).onAdd(text)}
+              now={now}
+              me={pull.me}
               thread={(t) => (
                 <Thread
                   {...{ thread: t, host, now, applied: applied.keys }}
                   replies={repliesOf(t)}
+                  replyKey
                   onOpenFile={openMarkdownFile}
                 />
               )}
-              at={narrow.sheet}
-              onAt={narrow.setSheet}
-              open={narrow.sheetOpen}
-              onOpen={narrow.setSheetOpen}
-              onOpenFile={openMarkdownFile}
+              onReply={(t) => repliesOf(t).onWrite(true)}
+              settles={settling.settles}
+              onSettle={settling.settle}
+              onShow={showThread}
+              onOpenFile={openInCheckout}
+              wrap={wrap}
             />
-          </ReviewBody>
-          <AskSheet
-            open={asks.inSheet}
-            onClose={() => {
-              narrow.setAskOpen(false);
-              refocus();
-            }}
-          >
-            {askBox}
-          </AskSheet>
-          {zen.outside(
-            <Tally
-              left={suggestions.left}
-              found={suggestions.foundLeft}
-              drafts={sendable.length}
-              read={(isAlone) => <WhatClaudeRead firstRead={pull.firstRead} isAlone={isAlone} onReadAgain={readRest} />}
-            />,
           )}
-        </div>
+        </OtherTab>
+        <Notices
+          host={host}
+          waitsFor={waitsFor}
+          goesOn={goesOn}
+          rangeError={rangeError}
+          stepsError={since.error}
+          appliedError={applied.error}
+          onOverview={tab === "overview"}
+          talk={talk.state === "error" ? talk.message : null}
+          draftError={draftError}
+          loaded={loaded}
+          empty={files.length === 0}
+          onFiles={tab === "files"}
+          above={aboveFiles}
+        />
+        {/* Without files there is no walkthrough to hold Ask Claude, so ⌘L would find nothing to focus. */}
+        {askAlone(reviews.elsewhere(askBox), tab, files.length, loaded.state)}
+        {hasFiles && (
+          <div className="kd-pull-tabpanel" role="tabpanel" aria-label="Files" data-zen={zen.panel}>
+            <ZenMap {...zen} chapters={suggested} />
+            <ReviewBody
+              files={
+                <ListSlot
+                  narrow={narrow.narrow}
+                  open={narrow.walkOpen}
+                  hidden={treeHidden}
+                  onClose={() => {
+                    narrow.setWalkOpen(false);
+                    refocus();
+                  }}
+                  onLeave={() => narrow.setWalkOpen(false)}
+                >
+                  {zen.outside(walk)}
+                </ListSlot>
+              }
+              filesShown={isBeside(narrow.narrow, treeHidden, zen.on)}
+              railShown={isBeside(narrow.narrow, rail.file === undefined, zen.on)}
+              rail={zen.outside(
+                <ContextRail
+                  file={rail.file}
+                  ask={asks.inRail(askBox)}
+                  // Every file, so that "no test" is true while Files reads one chapter; a link brings the others back.
+                  files={files}
+                  narrowed={range !== null}
+                  firstRead={pull.firstRead}
+                  threads={all}
+                  now={now}
+                  chapter={chapterBlock}
+                  onGo={(path, line) => goTo.to({ path, line })}
+                  onThread={(id) => goToThread(root.current, id)}
+                />,
+              )}
+            >
+              {zen.outside(
+                <NarrowBar
+                  narrow={narrow.narrow}
+                  seen={seen}
+                  files={listed.filter((f) => !isGenerated(f)).length}
+                  onFiles={() => narrow.setWalkOpen(true)}
+                  onAsk={asks.open}
+                />,
+              )}
+              <Diffs
+                of={diffs}
+                acts={{
+                  onToggle: toggle,
+                  ...commentActs,
+                  ask: askLines.ask,
+                  lines: (f) => lines(f.blob ?? ""),
+                }}
+                writing={writing}
+                notes={rulerNotes}
+                hasNotes={anyNotes(rulerNotes, all, drafts, suggestions.paths)}
+                above={zen.above(aboveFiles)}
+                narrowed={listed.length < files.length}
+                over={zen.over}
+                below={
+                  <ZenBelow
+                    {...{ zen, suggestions, files: listed, others: aboveFiles }}
+                    drafts={[...inlineDrafts, ...drafts.filter((d) => d.thread !== undefined && !strayReply(d))]}
+                    ready={finishDrafts}
+                    viewed={`${seen} of ${nonGeneratedCount(listed)} files viewed`}
+                    onFinish={() => finish(null)}
+                  />
+                }
+                onReveal={(place) => {
+                  motions.unfold(place.path);
+                  zen.show(place);
+                }}
+                file={(f) => {
+                  const noted = hasNotes(f.path);
+                  const inline = inlineDrafts.filter((d) => d.path === f.path);
+                  return {
+                    folded: isFolded(f),
+                    shut: motions.shut.get(f.path),
+                    drafts: inline,
+                    asked: askLines.at?.path === f.path ? askLines.at : null,
+                    suggestedNote: suggestedNote(pull),
+                    quotesPart: onGitHub(pull),
+                    onOpen: openInCheckout,
+                    keepDrawn: noted || goTo.at === f.path || inline.length > 0,
+                    split,
+                    // They are other ones at each draw, so only a file that has notes takes them.
+                    ...(noted && { notesAt, boxAt: askLines.under, markAt: suggestions.mark }),
+                    ...zen.draws(f),
+                  };
+                }}
+              />
+              <ThreadSheet
+                narrow={narrow.narrow}
+                threads={all.filter((t) => underOf(t) !== undefined)}
+                thread={(t) => (
+                  <Thread
+                    {...{ thread: t, host, now, applied: applied.keys }}
+                    replies={repliesOf(t)}
+                    onOpenFile={openMarkdownFile}
+                  />
+                )}
+                at={narrow.sheet}
+                onAt={narrow.setSheet}
+                open={narrow.sheetOpen}
+                onOpen={narrow.setSheetOpen}
+                onOpenFile={openMarkdownFile}
+              />
+            </ReviewBody>
+            <AskSheet
+              open={asks.inSheet}
+              onClose={() => {
+                narrow.setAskOpen(false);
+                refocus();
+              }}
+            >
+              {askBox}
+            </AskSheet>
+          </div>
+        )}
+      </ReviewsBeside>
+      {zen.outside(
+        <Tally
+          isShown={hasFiles}
+          left={suggestions.left}
+          found={suggestions.foundLeft}
+          drafts={sendable.length}
+          read={(isAlone) => <WhatClaudeRead firstRead={pull.firstRead} isAlone={isAlone} onReadAgain={readRest} />}
+        />,
       )}
       {peek.view}
       {goTo.palette({ files, chapters, current, lines })}
@@ -2048,13 +2057,16 @@ function HeadEnd(props: {
   pull: InboxPull;
   mac: boolean;
   onFinish: (vote: Vote | null) => void;
+  /** Opens the Reviews panel. */
+  reviews: ReactNode;
 }) {
-  const { tab, layout, progress, handled, ...finish } = props;
+  const { tab, layout, progress, handled, reviews, ...finish } = props;
   const onOverview = tab === "overview";
   return (
     <>
       {tab === "files" && layout}
       {!onOverview && (handled ?? progress)}
+      {reviews}
       <FinishReview {...finish} variant={onOverview ? "secondary" : "primary"} />
     </>
   );
@@ -2294,6 +2306,8 @@ const leftWords = (found: number, suggested: number) =>
 
 /** Under the diffs (board V-PR): how many of Claude's suggestions are left, and what your review holds so far. */
 function Tally(props: {
+  /** Files shows. */
+  isShown: boolean;
   left: number;
   /** How many of those a review skill found. */
   found: number;
@@ -2302,6 +2316,7 @@ function Tally(props: {
 }) {
   const { left, found, drafts, read } = props;
   const chips = useKeys();
+  if (!props.isShown) return null;
   return (
     <p className="kd-pull-tally">
       {left > 0 && (

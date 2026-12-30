@@ -10,8 +10,11 @@ import type {
   ThreadSuggestion,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
+import { TURN_FLAG } from "@moonvane/core/protocol";
+import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { ReviewReport } from "../../shared/findings.js";
+import type { ReviewSkills } from "../../shared/review-skills.js";
 import { file, line } from "./diff-lines.js";
 
 const now = Date.now();
@@ -365,6 +368,15 @@ export const walkedDiffs: FileDiff[] = [
   ...pullDiffs.filter((f) => f.path.startsWith("tests/") || f.path.startsWith("docs/")),
 ].map(placed);
 
+const reviewPull = {
+  organization: chapteredPull.organization,
+  repositoryId: chapteredPull.repositoryId,
+  repository: chapteredPull.repository,
+  source: chapteredPull.source,
+  id: chapteredPull.id,
+  title: chapteredPull.title,
+};
+
 /** The review session of the board's pull request, as main lists it. */
 export const reviewSession: SessionInfo = {
   id: "9",
@@ -372,15 +384,52 @@ export const reviewSession: SessionInfo = {
   state: "running",
   startedAt: now,
   readOnly: true,
-  pull: {
-    organization: chapteredPull.organization,
-    repositoryId: chapteredPull.repositoryId,
-    repository: chapteredPull.repository,
-    source: chapteredPull.source,
-    id: chapteredPull.id,
-    title: chapteredPull.title,
-  },
+  pull: reviewPull,
 };
+
+/** The review skills the RV boards' panel lists: the repository's, and one of yours. */
+export const reviewSkills: ReviewSkills = {
+  folder: "/Users/me/work/web-shop",
+  skills: [
+    { name: "team-review", description: "The team's rules", yours: false },
+    { name: "security-review", description: "Ways in and leaked secrets", yours: true },
+  ],
+};
+
+/** The session where team-review reads !1482, for four minutes now, and what its host says of it. */
+export const skillSession: SessionInfo = {
+  id: "7",
+  cwd: "/Users/me/work/web-shop",
+  title: "team-review !1482",
+  state: "running",
+  startedAt: now - 4 * 60_000,
+  turns: 0,
+  skill: { name: "team-review", pull: reviewPull },
+};
+const readFiles = (id: string, ...paths: string[]): UIMessage["parts"] =>
+  paths.flatMap((file_path, i) => [
+    {
+      ...{ type: "tool-call", id: `${id}-${i}`, name: "Read", state: "input-complete" },
+      ...{ arguments: JSON.stringify({ file_path }), input: { file_path } },
+    },
+    { type: "tool-result", toolCallId: `${id}-${i}`, content: "", state: "complete" },
+  ]);
+export const skillMessages: UIMessage[] = [
+  {
+    ...{ id: "s1", role: "user", parts: [{ type: "text", content: "/team-review 1482" }] },
+    metadata: { [TURN_FLAG]: { startedAt: now - 4 * 60_000 } },
+  },
+  {
+    id: "s2",
+    role: "assistant",
+    parts: [
+      { type: "text", content: "I read the change and the team's rules for payments first, then the webhook." },
+      ...readFiles("change", "src/payments/PaymentRetryWorker.ts", "src/webhooks/stripe.ts"),
+      { type: "text", content: "Two findings so far. The first is that the card can be charged twice." },
+      ...readFiles("tests", "tests/payments/retry.test.ts"),
+    ],
+  },
+];
 
 /** The PRD-Iterations board's pushes: Anna opened the PR, then pushed three commits. */
 export const boardPushes: PullIteration[] = [
