@@ -129,7 +129,7 @@ export type OpenSession = {
   pictures?: string[];
   /** The commit you pushed its branch up to from Landing, while Claude Code may not have heard so; absent once it has. */
   pushUntold?: string;
-  /** The fingerprint of its folder's settings that you trusted on its card without *Remember*; absent for none. */
+  /** The fingerprint of its folder's settings that you trusted on its card; absent for none. */
   trusted?: string;
 };
 
@@ -1933,13 +1933,15 @@ export class Sessions {
 
   /**
    * Keeps a yes to the session's trust card for its next start. A card that opens ends the yes from before: the settings
-   * changed since, and a "User settings only" on it must hold too. One with Remember is kept by its folder instead.
+   * changed since, and a "User settings only" on it must hold too. One with Remember is kept by its folder too, where
+   * the next one replaces it.
    */
   private onTrust(entry: Entry, msg: HostMsg): void {
     const asks = msg.type === "card" && msg.card.kind === "trust";
-    const yes = msg.type === "trust" && msg.remember === false && msg.cwd === entry.info.cwd;
+    const own = msg.type === "trust" ? (msg.remember === false ? msg : msg.own) : undefined;
+    const yes = own?.cwd === entry.info.cwd;
     if (!asks && !yes) return;
-    const trusted = yes ? msg.fingerprint : null;
+    const trusted = yes && own ? own.fingerprint : null;
     if (trusted === entry.trusted) return;
     entry.trusted = trusted;
     this.changed();

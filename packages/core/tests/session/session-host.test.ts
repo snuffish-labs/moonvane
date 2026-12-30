@@ -715,7 +715,8 @@ describe("trusting a folder", () => {
 
   it("tells main when trusted, marking whether the user asked to remember it", async () => {
     const first = await answered({ trusted: true, remember: true });
-    expect(first.told).toEqual([{ type: "trust", cwd: first.cwd, fingerprint: first.fingerprint, remember: true }]);
+    const its = { cwd: first.cwd, fingerprint: first.fingerprint };
+    expect(first.told).toEqual([{ type: "trust", ...its, remember: true, own: its }]);
     const second = await answered({ trusted: true });
     expect(second.told).toEqual([{ type: "trust", cwd: second.cwd, fingerprint: second.fingerprint, remember: false }]);
     expect((await answered({ trusted: false, remember: true })).told).toEqual([]);

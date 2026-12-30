@@ -1559,15 +1559,17 @@ never a path the window names. Trusted folders ([decision 0011](decisions/0011-r
 as `MOONVANE_TRUSTED`; the host skips the trust card while the folder's fingerprint matches. A session continued from
 a past one (`--fork`) or reopened from History asks like a new one, since the past one may have run without the folder's settings.
 
-A session keeps its own yes too ([decision 2420](decisions/2420-a-session-keeps-its-trust.md)). When you trust the folder
-without *Remember*, the host's `trust` message has the fingerprint, and `Sessions` saves it with the session in
+A session keeps its own yes too ([decision 2420](decisions/2420-a-session-keeps-its-trust.md)), also one with *Remember*:
+the next worktree you remember takes that one's place. The host's `trust` message has the fingerprint (`own` with *Remember*), and `Sessions` saves it with the session in
 `open-sessions.json`. The next start of that session passes it as `--trusted-before`, and the host skips the card while
 the folder's fingerprint is that one. A card that opens in the session ends it, whatever you answer, and so does Forget
 for its folder or for the repository of its worktree (`Sessions.forgetTrust`).
 
 The card and the fingerprint cover what Claude Code loads from other folders too (`folderSettings`): instructions,
 rules and `.mcp.json` from every folder above, skills, agents and commands up to the repository's folder, and
-`.claude/settings.local.json`, with its hooks, from the repository's main checkout, also in a worktree.
+`.claude/settings.local.json`, with its hooks, from the repository's main checkout, also in a worktree. Of a skill, an
+agent or a command they cover the frontmatter that runs or allows something (`skill-settings.ts`): every field but those
+known to do neither ([decision 2501](decisions/2501-trust-covers-what-a-skill-can-run.md)). The fingerprint goes by the file's lines and the card by what the `yaml` package reads in them.
 
 A worktree MoonVane made has its repository's trust ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)).
 At each start main asks `worktreeRepository` whether the session's folder is one, and passes `--worktree-of` with the

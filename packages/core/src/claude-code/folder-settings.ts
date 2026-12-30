@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { FolderSettings } from "../protocol.js";
 import { KIT_DIR, kitFiles } from "../surfaces/kit.js";
+import { fieldsOf, skillSettingsIn } from "./skill-settings.js";
 
 /** Files and folders Claude Code loads from a project's own folder when its project settings are trusted. */
 const PROJECT_FILES = [
@@ -29,6 +30,8 @@ const ANCESTOR_FILES = PROJECT_FILES.filter((f) => !SETTINGS_FILES.includes(f) &
 
 const isSettingsFile = (file: string): boolean => SETTINGS_FILES.some((f) => file === f || file.endsWith(`/${f}`));
 const isMcpFile = (file: string): boolean => basename(file) === ".mcp.json";
+/** A folder of skills, agents or commands. */
+const isSkillDir = (file: string): boolean => REPO_FILES.some((f) => file === f || file.endsWith(`/${f}`));
 
 /** The folders above `dir`, nearest first. */
 function foldersAbove(dir: string): string[] {
@@ -126,13 +129,24 @@ function mcpServersOf(mcp: unknown): FolderSettings["mcpServers"] {
   });
 }
 
+/** An agent's own servers: each the name of one that is configured elsewhere, or a server under its name. */
+function agentServersOf(fields: unknown): FolderSettings["mcpServers"] {
+  const servers = isObj(fields) ? fields.mcpServers : undefined;
+  return (Array.isArray(servers) ? servers : [servers]).flatMap((mcpServers) => mcpServersOf({ mcpServers }));
+}
+
 /** What trusting `folder` would load. Empty `files`: the folder has no project settings, so there is nothing to ask. */
 export function folderSettings(folder: string): FolderSettings {
   // A past session's folder may be gone; its start says so.
   if (!existsSync(folder)) return { files: [], hooks: [], mcpServers: [], unreadable: [] };
   // Claude Code climbs from the folder itself, not from a link to it.
   const cwd = realpathSync(folder);
-  const files = projectFiles(cwd);
+  const loads = projectFiles(cwd);
+  const skills = loads
+    .filter(isSkillDir)
+    .flatMap((dir) => skillSettingsIn(join(cwd, dir)).map((s) => ({ ...s, dir, file: `${dir}/${s.file}` })));
+  // One that runs or allows something is named, or nothing on the card would say why it asks.
+  const files = loads.flatMap((file) => [file, ...skills.filter(({ dir }) => dir === file).map((s) => s.file)]);
   const kitError = kitFiles(cwd).error;
   const unreadable = kitError ? [kitError] : [];
   const read = (file: string): unknown => {
@@ -140,19 +154,29 @@ export function folderSettings(folder: string): FolderSettings {
     if ("error" in r) unreadable.push(r.error);
     return "value" in r ? r.value : undefined;
   };
-  const hooks = files.filter(isSettingsFile).flatMap((f) => hooksOf(read(f)));
+  const fields = skills.map((skill) => {
+    try {
+      return fieldsOf(skill);
+    } catch (err) {
+      unreadable.push(`${skill.file}: ${err instanceof Error ? err.message : String(err)}`);
+      return undefined;
+    }
+  });
+  const hooks = [...loads.filter(isSettingsFile).map(read), ...fields].flatMap(hooksOf);
   // Of two servers with one name, the nearest folder's is the one that starts.
-  const mcpServers = files
+  const mcpServers = loads
     .filter(isMcpFile)
     .flatMap((f) => mcpServersOf(read(f)))
     .filter((server, i, all) => all.findIndex((s) => s.name === server.name) === i);
-  return { files, hooks, mcpServers, unreadable };
+  // An agent's own server starts beside one of the same name.
+  return { files, hooks, mcpServers: [...mcpServers, ...fields.flatMap(agentServersOf)], unreadable };
 }
 
 /**
  * What a remembered "trust this folder" holds to (plan M2, S3): which project files exist and the exact bytes of the
- * ones that run or allow things (settings with hooks and permissions, MCP servers). Any change there asks again;
- * editing CLAUDE.md or a surface template does not.
+ * ones that run or allow things (settings with hooks and permissions, MCP servers), and what the frontmatter of a skill,
+ * an agent or a command runs or allows. Any change there asks again; editing CLAUDE.md, a skill's words or a surface
+ * template does not.
  */
 export function trustFingerprint(folder: string): string {
   const cwd = realpathSync(folder);
@@ -190,6 +214,8 @@ function fingerprintOf(files: { name: string; path: string }[]): string {
   for (const { name, path } of files) {
     hash.update(`${name}\0`);
     if (isSettingsFile(name) || isMcpFile(name)) hash.update(bytesOf(path)).update("\0");
+    // Only those that run or allow something, so a folder without any keeps the answer it had.
+    if (isSkillDir(name)) for (const { file, text } of skillSettingsIn(path)) hash.update(`${name}/${file}\0${text}\0`);
   }
   return hash.digest("hex");
 }

@@ -206,6 +206,11 @@ you trust, with Forget. Reopening or continuing a session from History asks the 
 A session you trusted a folder in keeps that answer without the box too: when MoonVane or the session restarts, it asks
 again only if the folder's settings changed ([decision 2420](../decisions/2420-a-session-keeps-its-trust.md)).
 
+A skill, an agent or a command can have settings of its own at the top of its file: hooks, tools that need no approval, or
+an agent's permission mode and MCP servers. The card lists such a file with its hooks and servers, and asks again when those
+settings change. New words in a skill don't ask again
+([decision 2501](../decisions/2501-trust-covers-what-a-skill-can-run.md)).
+
 The card also lists what Claude Code loads from the folders above, such as `../../CLAUDE.md` when you start in a
 subfolder of a repository. If one of them has an `.mcp.json`, its servers are listed with their
 commands, and so are the hooks in the repository's own `.claude/settings.local.json`.
