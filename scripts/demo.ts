@@ -239,7 +239,9 @@ async function play(page: Page): Promise<Frame[]> {
   await page.getByRole("tab", { name: "Sprint" }).click();
   await page.keyboard.press("b");
   await page.getByRole("region", { name: "In review" }).waitFor();
-  // The panel beside the board reads the picked task a moment after the board shows.
+  await shot(1000);
+  // A clicked card opens the panel beside the board, which reads the task a moment later.
+  await page.getByText("Say when a card has expired").click();
   await page.getByRole("list", { name: "What it has to make true" }).waitFor();
   await shot(3000);
   return out;
