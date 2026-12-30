@@ -27,7 +27,9 @@ import {
   namesByFocus,
   namesSelected,
   namesUnder,
+  onceColoured,
   type Pointer,
+  uncolouredFile,
 } from "../review/name-at.js";
 import { useNear } from "../review/near.js";
 import { openAt, useWholeFile, wholeFileProps } from "../review/whole-file.js";
@@ -218,6 +220,13 @@ export function usePeek(props: {
     }
     const place = turn.current.names[turn.current.at];
     if (!place) return "No name to look up here";
+    const uncoloured = uncolouredFile(place);
+    if (uncoloured) {
+      asked.current += 1;
+      const mine = asked.current;
+      onceColoured(uncoloured, () => asked.current === mine && lookUp());
+      return null;
+    }
     // A peek the pointer opened didn't take the focus, and an open one takes it no more by itself.
     if (open) root.current?.querySelector<HTMLElement>(".kd-peek")?.focus();
     void lookAt(place, "keys", turn.current.names);

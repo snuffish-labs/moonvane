@@ -1,4 +1,5 @@
 import type { InboxPull, SuggestedComment } from "@moonvane/azure-devops/protocol";
+import type { Finding } from "@moonvane/core/protocol";
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { DraftActs, DraftComment, FoldedDraft } from "../../ui/components/Comment.js";
 import { Spark } from "../../ui/components/Spark.js";
@@ -12,6 +13,8 @@ import type { Spot } from "../review/comments.js";
 import { landOn } from "../review/move.js";
 import { lineWords, Said } from "../review/Said.js";
 import { hasSoFar } from "./by-claude.js";
+import { Facts, FindingName, FindingTitle, sureOf } from "./Finding.js";
+import type { FoundComment } from "./findings.js";
 import { type AskedComment, discardedKey, readHandled, suggestionKey, writeHandled } from "./handled-suggestions.js";
 
 const KEYS = {
@@ -52,6 +55,25 @@ function SuggestionBox(props: {
   );
 }
 
+/** What you did with a suggestion. */
+export type Answer = "added" | "discarded";
+
+/**
+ * What a finding's card says: its facts, which are for you. `children`: the comment to its author while you change it,
+ * which else shows once you have added it. In zen mode (`said`) there is no head to name it.
+ */
+const FindingBody = ({ finding, said, children }: { finding: Finding; said: boolean; children: ReactNode }) => (
+  <>
+    {said && (
+      <p className="kd-draft-head">
+        <FindingName finding={finding} />
+      </p>
+    )}
+    <Facts finding={finding} />
+    {children}
+  </>
+);
+
 /** Which suggestions of one source you handled, kept under `at`. */
 function useHandled(at: string, onError: (message: string) => void) {
   const [handled, setHandled] = useState<Set<string>>(() => new Set());
@@ -68,6 +90,10 @@ function useHandled(at: string, onError: (message: string) => void) {
       comments.filter((c) => !handled.has(suggestionKey(c))),
     discarded: <C extends SuggestedComment>(comments: readonly C[]) =>
       comments.filter((c) => handled.has(discardedKey(c))),
+    answerOf: (c: SuggestedComment): Answer | null => {
+      if (!handled.has(suggestionKey(c))) return null;
+      return handled.has(discardedKey(c)) ? "discarded" : "added";
+    },
     add: (c: SuggestedComment, isDiscarded: boolean) => {
       const next = new Set(handled).add(suggestionKey(c));
       if (isDiscarded) next.add(discardedKey(c));
@@ -82,12 +108,29 @@ function useHandled(at: string, onError: (message: string) => void) {
 }
 
 /** `head`: the commit its line is in; absent for the first read's, which are of the latest push. */
-type Offered = SuggestedComment & { head?: string | null };
+type Offered = SuggestedComment & { head?: string | null } & Partial<Pick<FoundComment, "finding">>;
+
+const labelOf = ({ line, finding }: Offered) =>
+  finding ? `Finding on line ${line}: ${finding.title}` : `Claude's suggestion on line ${line}`;
+
+/** What one says while it is folded. */
+const foldedWords = ({ text, finding }: Offered) =>
+  finding ? { head: <FindingTitle finding={finding} />, text: sureOf(finding) } : { text };
+
+/** Where one is that stands above the files. */
+const Whereabouts = ({ of, isOld }: { of: Offered; isOld: boolean }) => (
+  <p className="kd-review-thread-where">
+    {of.path}, line {of.line}
+    {isOld && ` · ${of.finding ? "found" : "suggested"} before the latest push`}
+  </p>
+);
 
 type Options = {
   pull: InboxPull;
   /** What Claude suggested in the review session's conversation (RS3), offered after its first read's. */
   asked: readonly AskedComment[];
+  /** What review skills found (plan RV2), offered before the rest. */
+  found: readonly FoundComment[];
   /** The pull request's key, as its drafts are kept by. */
   pullKey: string;
   /** Whether the diff is read: until then nobody knows which lines show, so none goes above. */
@@ -102,12 +145,12 @@ type Options = {
 };
 
 /**
- * Claude's suggested comments, from its first read of this push (plan M3 T4b) and the conversation, as dashed drafts only you see: under
+ * Claude's suggested comments, from a review skill (plan RV2), its first read of this push (plan M3 T4b) and the conversation, as dashed drafts only you see: under
  * their line, or above the files when the diff doesn't show it. Each one is added to your drafts (A), edited first (E)
  * or discarded (X); N goes to the next. Under its line, one shows folded until it is current (plan RX10), and a dot in
  * the gutter marks the line. Handled ones don't come back.
  */
-export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, onError, refocus }: Options) {
+export function useSuggestions({ pull, asked, found, pullKey, ready, isShown, onAdd, onError, refocus }: Options) {
   const ofRead = useHandled(`${pullKey}@${pull.head}`, onError);
   // The conversation outlives a push, so what you handled there does too.
   const ofChat = useHandled(`${pullKey}#chat@`, onError);
@@ -125,8 +168,10 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
 
   const read = hasSoFar(pull.firstRead)?.comments ?? [];
   const known = new Set(read.map(suggestionKey));
-  const fromChat = asked.filter((c) => !known.has(suggestionKey(c)));
-  const offered: Offered[] = [...ofRead.left(read), ...ofChat.left(fromChat)];
+  const isNew = (c: SuggestedComment) => !known.has(suggestionKey(c));
+  const [fromSkills, fromChat] = [found.filter(isNew), asked.filter(isNew)];
+  const foundLeft = ofChat.left(fromSkills);
+  const offered: Offered[] = [...foundLeft, ...ofRead.left(read), ...ofChat.left(fromChat)];
   // Its line may hold other code since the push, so it never stands under it.
   const isOld = (c: Offered) => c.head !== undefined && c.head !== pull.head;
   const placed = offered.filter((c) => !isOld(c));
@@ -143,14 +188,16 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     setResume(offered.indexOf(c));
     // One in both is kept handled in both: the first read's goes at the next push, the conversation doesn't.
     if (known.has(suggestionKey(c))) ofRead.add(c, isDiscarded);
-    if (asked.some((a) => suggestionKey(a) === suggestionKey(c))) ofChat.add(c, isDiscarded);
+    if ([...found, ...asked].some((a) => suggestionKey(a) === suggestionKey(c))) ofChat.add(c, isDiscarded);
     setEditing(null);
   };
-  const add = (c: Offered) => {
+  /** Whether it was added: not when you emptied its box. */
+  const add = (c: Offered): boolean => {
     const text = editing?.key === suggestionKey(c) ? editing.text.trim() : c.text;
-    if (!text) return;
+    if (!text) return false;
     onAdd({ ...c, text });
     handle(c, false);
+    return true;
   };
   const discard = (c: Offered) => handle(c, true);
   const edit = (c: Offered) => {
@@ -158,32 +205,56 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     setEditing({ key: suggestionKey(c), text: c.text });
   };
 
-  const card = (c: Offered, where: boolean, said = false) => {
+  /** What one says and what you can do with it: its comment, or the box it is changed in, whose keys are `onKeyDown`. */
+  const open = (c: Offered) => {
     const key = suggestionKey(c);
     const text = editing?.key === key ? editing.text : null;
-    // One being edited stays open, so what you typed doesn't go out of sight.
-    const folded = !where && !said && current !== key && text === null;
-    const acts = { onAdd: () => add(c), onEdit: () => edit(c), onDiscard: () => discard(c) };
     // The box goes, so its suggestion takes the focus: A, E, X and N keep working on it.
     const leave = () => {
       document.activeElement?.closest<HTMLElement>("[data-suggestion]")?.focus();
       setEditing(null);
     };
-    const words =
-      text === null ? (
-        <CommentMarkdown source={c.text} />
-      ) : (
-        <SuggestionBox
-          {...{ of: c, text }}
-          onText={(next) => setEditing({ key, text: next })}
-          onAdd={() => add(c)}
-          onLeave={leave}
-        />
-      );
+    return {
+      isEdited: text !== null,
+      words:
+        text === null ? (
+          <CommentMarkdown source={c.text} />
+        ) : (
+          <SuggestionBox
+            {...{ of: c, text }}
+            onText={(next) => setEditing({ key, text: next })}
+            onAdd={() => add(c)}
+            onLeave={leave}
+          />
+        ),
+      acts: { onAdd: () => add(c), onEdit: () => edit(c), onDiscard: () => discard(c) },
+      onKeyDown: (e: KeyboardEvent) => {
+        if (text === null) return;
+        // The review's own keys (A, E, X, N, V) are letters typed here.
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          leave();
+        }
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          add(c);
+        }
+      },
+    };
+  };
+
+  const card = (c: Offered, where: boolean, said = false) => {
+    const key = suggestionKey(c);
+    const { finding } = c;
+    const { isEdited, words, acts, onKeyDown } = open(c);
+    // One being edited stays open, so what you typed doesn't go out of sight.
+    const folded = !where && !said && current !== key && !isEdited;
+    const body = finding ? <FindingBody {...{ finding, said }}>{isEdited && words}</FindingBody> : words;
     return (
       <section
         key={key}
-        aria-label={`Claude's suggestion on line ${c.line}`}
+        aria-label={labelOf(c)}
         className={said ? "kd-zen-said" : "kd-review-suggestion"}
         data-suggestion={key}
         data-current={current === key}
@@ -193,40 +264,21 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
       >
         {folded ? (
           <FoldedDraft
-            text={c.text}
+            {...foldedWords(c)}
             onOpen={(e) => e.currentTarget.closest<HTMLElement>("[data-suggestion]")?.focus()}
           />
         ) : (
           // biome-ignore lint/a11y/noStaticElementInteractions: catches Esc and Cmd+Enter across buttons while editing a suggestion.
-          <div
-            onKeyDown={(e) => {
-              if (text === null) return;
-              // The review's own keys (A, E, X, N, V) are letters typed here.
-              e.stopPropagation();
-              if (e.key === "Escape") {
-                e.preventDefault();
-                leave();
-              }
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                e.preventDefault();
-                add(c);
-              }
-            }}
-          >
+          <div onKeyDown={onKeyDown}>
             {said ? (
               <Said who={<Spark size={12} />} at={lineWords({ line: c.line, removed: false })}>
-                {words}
+                {body}
                 <DraftActs add="secondary" {...acts} />
               </Said>
             ) : (
-              <DraftComment {...acts}>
-                {where && (
-                  <p className="kd-review-thread-where">
-                    {c.path}, line {c.line}
-                    {isOld(c) && " · suggested before the latest push"}
-                  </p>
-                )}
-                {words}
+              <DraftComment {...acts} {...(finding && { head: <FindingName finding={finding} /> })}>
+                {where && <Whereabouts of={c} isOld={isOld(c)} />}
+                {body}
               </DraftComment>
             )}
           </div>
@@ -247,9 +299,10 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     </section>
   );
 
-  /** The suggestion the focus is in, else the current one; -1 for neither. */
+  /** The suggestion the focus is in, or whose row in the list has it, else the current one; -1 for neither. */
   const indexOf = (target: Element) => {
-    const inFocus = target.closest("[data-suggestion]")?.getAttribute("data-suggestion") ?? current;
+    const { suggestion, finding } = target.closest<HTMLElement>("[data-suggestion], [data-finding]")?.dataset ?? {};
+    const inFocus = suggestion ?? finding ?? current;
     return offered.findIndex((c) => suggestionKey(c) === inFocus);
   };
   const cardOf = (key: string, target: Element) => {
@@ -314,14 +367,24 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
   };
 
   // For zen mode's end page, those of this push.
-  const discarded = [...ofRead.discarded(read), ...ofChat.discarded(fromChat)].filter((c) => !isOld(c));
+  const discarded = [...ofRead.discarded(read), ...ofChat.discarded([...fromSkills, ...fromChat])].filter(
+    (c) => !isOld(c),
+  );
   return {
     inline,
     mark,
     above,
     keys,
     next,
+    open,
+    isOld,
+    /** Brings one that is left into sight as the current one, in the review `from` is in. */
+    show: goTo,
+    /** What you did with a finding; null while it is left. */
+    answerOf: ofChat.answerOf,
+    current,
     left: offered.length,
+    foundLeft: foundLeft.length,
     placed,
     discarded,
     paths: new Set(offered.map((c) => c.path)),

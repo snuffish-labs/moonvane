@@ -55,6 +55,23 @@ export function usesOf(file: Element, name: string): StaticRange[] {
   return found;
 }
 
+/**
+ * The file `name` is drawn in while its code has no colours yet: until then any word counts as a name, such as the `if`
+ * a line starts with, and none is marked.
+ */
+export const uncolouredFile = (name: NamePlace | undefined): Element | null =>
+  name?.at.startContainer.parentElement?.closest("[data-colouring]") ?? null;
+
+/** Calls `then` once `file` has its colours, or can't have them. */
+export function onceColoured(file: Element, then: () => void): void {
+  const seen = new MutationObserver(() => {
+    if (file.hasAttribute("data-colouring")) return;
+    seen.disconnect();
+    then();
+  });
+  seen.observe(file, { attributeFilter: ["data-colouring"] });
+}
+
 /** Functions and types first, then the rest, each name once. */
 function inTurn(names: NamePlace[]): NamePlace[] {
   const all = [...names.filter((n) => n.marked), ...names.filter((n) => !n.marked)];

@@ -11,6 +11,7 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
+import type { ReviewReport } from "../../shared/findings.js";
 import { file, line } from "./diff-lines.js";
 
 const now = Date.now();
@@ -178,6 +179,73 @@ export const pullDiffs: FileDiff[] = [
   file("tests/payments/retry.test.ts", "added", 61, 0),
   file("docs/payments.md", "modified", 9, 2),
 ];
+
+/** The RV boards' pull request: what a review skill found is all that is suggested. */
+export const foundPull: InboxPull = {
+  ...chapteredPull,
+  firstRead:
+    chapteredPull.firstRead?.state === "read"
+      ? { state: "read", read: { ...chapteredPull.firstRead.read, comments: [] } }
+      : null,
+};
+
+const WORKER = "src/payments/PaymentRetryWorker.ts";
+/** What the made-up skill team-review found in it. */
+export const teamReview: ReviewReport = {
+  by: "team-review",
+  commit: foundPull.head ?? "",
+  at: new Date(now - 12 * 60_000).toISOString(),
+  findings: [
+    {
+      ...{ path: WORKER, line: 41, severity: "blocking", verified: true },
+      title: "The card can be charged twice",
+      happens: "The bank confirms the first charge while this retry waits. The worker then charges the card again.",
+      proof: "Followed from `stripe.ts:63`, which marks the order paid but leaves the retry in the queue.",
+      fix: "Read the order's status before charging, or send one idempotency key per order.",
+      text: "If the bank confirms the first charge while this retry waits, the card is charged again. Could the worker read the order's status first?",
+    },
+    {
+      ...{ path: "src/webhooks/stripe.ts", line: 21, severity: "blocking", verified: false },
+      title: "Two declines queue two retries",
+      happens: "A second decline for the same order adds a second retry to the queue.",
+      proof: "Nothing in `onDeclined` looks for a retry that already waits. Whether the bank sends two is only likely.",
+      fix: "Name the queued job after the order, so the queue keeps one.",
+      text: "Two declines for one order queue two retries. Could the job take the order's id as its own?",
+    },
+    {
+      ...{ path: WORKER, line: 40, severity: "should-fix", verified: true },
+      title: "Fraud declines are retried",
+      happens: "`isRetryable` lets code 05 through, which many banks use for suspected fraud.",
+      proof: "`errorCodes.ts` lists 05 as temporary.",
+      fix: "Take 05 out of the temporary codes.",
+      text: "`isRetryable` also lets code 05 through, which many banks use for suspected fraud. Should it be retried?",
+    },
+    {
+      ...{ path: "tests/payments/retry.test.ts", line: 1, severity: "should-fix", verified: true },
+      title: "No test for an order paid while it waits",
+      happens: "The case that charges a card twice could come back unseen.",
+      proof: "No test in the file marks an order paid before the worker runs.",
+      fix: "Add one that does, and expect no second charge.",
+      text: "Could you add a test for an order that is paid while its retry waits?",
+    },
+    {
+      ...{ path: "src/webhooks/stripe.ts", line: 23, severity: "minor", verified: true },
+      title: "The log doesn't say which try it is",
+      happens: "Three retries of one order write the same line.",
+      proof: "`audit.log` gets the order's id and nothing else.",
+      fix: "Log the number of the try as well.",
+      text: "Could the log line say which try this is?",
+    },
+    {
+      ...{ path: "docs/payments.md", line: 1, severity: "minor", verified: true },
+      title: "The page doesn't say when retries stop",
+      happens: "A reader can't tell that a cancelled order isn't tried again.",
+      proof: "The page describes the waits, and nothing after them.",
+      fix: "Add a sentence on what ends the retries.",
+      text: "Could the page say when the retries stop?",
+    },
+  ],
+};
 
 /** The PRD-Overview board's pull request: the chaptered one, with Claude's walkthrough of it and the lines it shows. */
 export const walkedPull: InboxPull = {

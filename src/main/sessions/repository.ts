@@ -75,7 +75,7 @@ export function configOf(repoRoot: string): string {
 }
 
 /** The addresses of a repository's remotes, `origin` first; none when git's settings can't be read. */
-function remotesOf(repoRoot: string): string[] {
+export function remotesOf(repoRoot: string): string[] {
   const cfg = configOf(repoRoot);
   if (!existsSync(cfg)) return [];
   let text: string;

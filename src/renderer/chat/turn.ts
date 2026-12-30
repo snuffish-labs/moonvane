@@ -6,6 +6,7 @@ import {
   CHOICE_TOOL,
   COMPACT_FLAG,
   type CompactInfo,
+  HAND_IN_FINDINGS_TOOL,
   LOOK_AT_APP_TOOL,
   REMOVED_FLAG,
   REPORT_TOOL,
@@ -118,6 +119,7 @@ const OWN_DOING: Partial<Record<string, string>> = {
   [USE_APP_TOOL]: "Using the running app",
   [START_APP_TOOL]: "Starting a server",
   [STOP_APP_TOOL]: "Stopping a server",
+  [HAND_IN_FINDINGS_TOOL]: "Handing in the findings",
 };
 
 /** What a running call does, in Claude's own words where it gave some: `Running the tests`, else `Running Bash`. */

@@ -255,8 +255,8 @@ export type HostMsg =
   | { type: "feed"; ask: number; name: MainFeed }
   /** A coordinator called one of its tools; main answers with a `CoordinatedMsg` that has the same `ask`. */
   | { type: "coordinate"; ask: number; call: CoordinateCall }
-  /** Claude called one of its tools for the running app, or for another app on the computer; main answers with an `AppAnsweredMsg` that has the same `ask`. */
-  | { type: "app"; ask: string; call: AppCall | OtherAppCall }
+  /** Claude called one of its tools for the running app or another app on the computer, or handed in findings; main answers with an `AppAnsweredMsg` that has the same `ask`. */
+  | { type: "app"; ask: string; call: AppCall | OtherAppCall | FindingsCall }
   /** The user stopped Claude: main does no more of what these calls asked for, and answers nobody. */
   | { type: "app-stop" };
 
@@ -340,6 +340,37 @@ export type AppStep =
   | { do: "open"; address: string }
   | { do: "back" }
   | { do: "reload" };
+
+/** What an ordinary session hands a review's findings to MoonVane with (plan RV2). */
+export const FINDINGS_SERVER = "moonvane-findings";
+export const HAND_IN_FINDINGS_TOOL = `mcp__${FINDINGS_SERVER}__hand_in_findings`;
+
+/** How serious a finding is, the most serious first. */
+export const SEVERITIES = ["blocking", "should-fix", "minor"] as const;
+export type Severity = (typeof SEVERITIES)[number];
+
+/** What a review found on a line of a pull request. `text` is the comment to the author; the rest only the reviewer sees. */
+export type Finding = {
+  path: string;
+  line: number;
+  text: string;
+  severity: Severity;
+  /** Whether the review showed that it happens, rather than took it to be likely. */
+  verified: boolean;
+  title: string;
+  happens: string;
+  proof: string;
+  fix: string;
+};
+
+/** The whole of what one review found; `by` is the skill that did it, and `commit` the one its lines are in. */
+export type FindingsCall = {
+  tool: "hand_in_findings";
+  pull: number;
+  commit: string;
+  by: string;
+  findings: Finding[];
+};
 
 /** What Claude can look at in another app. */
 export const OTHER_APP_SIGHTS = ["window", "picture", "menus"] as const;
@@ -802,8 +833,27 @@ const OTHER_APP_CALLS: {
 export const isOtherAppCall = (call: AppCall | OtherAppCall): call is OtherAppCall =>
   Object.hasOwn(OTHER_APP_CALLS, call.tool);
 
-function eitherAppCallOf(c: Record<string, unknown>): AppCall | OtherAppCall | null {
+const isCount = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) > 0;
+
+/** A finding as a session or a file has it; null when it isn't whole. */
+export function findingOf(v: unknown): Finding | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { path, line, text, severity, verified, title, happens, proof, fix } = v as Record<string, unknown>;
+  if (!isText(path) || !isCount(line) || !isText(text) || !isOneOf(SEVERITIES, severity)) return null;
+  if (typeof verified !== "boolean" || !isText(title) || !isText(happens) || !isText(proof) || !isText(fix))
+    return null;
+  return { path, line, text, severity, verified, title, happens, proof, fix };
+}
+
+function findingsCallOf({ pull, commit, by, findings }: Record<string, unknown>): FindingsCall | null {
+  if (!isCount(pull) || !isText(commit) || !isText(by) || !Array.isArray(findings)) return null;
+  const whole = findings.map(findingOf).filter((f) => f !== null);
+  return whole.length === findings.length ? { tool: "hand_in_findings", pull, commit, by, findings: whole } : null;
+}
+
+function eitherAppCallOf(c: Record<string, unknown>): AppCall | OtherAppCall | FindingsCall | null {
   if (!isText(c.tool)) return null;
+  if (c.tool === "hand_in_findings") return findingsCallOf(c);
   if (Object.hasOwn(APP_CALLS, c.tool)) return APP_CALLS[c.tool as AppCall["tool"]](c);
   return Object.hasOwn(OTHER_APP_CALLS, c.tool) ? OTHER_APP_CALLS[c.tool as OtherAppCall["tool"]](c) : null;
 }

@@ -771,6 +771,7 @@ export function FileDiffView(props: FileDiffProps) {
       aria-label={file.path}
       tabIndex={-1}
       data-wrap={wrap.data}
+      data-colouring={colours.waiting}
       hidden={only === null}
       style={numbersTo(lastShown(file, open, whole))}
       onKeyDown={wrap.onKeyDown}

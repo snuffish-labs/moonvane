@@ -12,7 +12,6 @@ import {
 } from "react";
 import type { ShortcutId } from "../../shared/default-keys.js";
 import { Button } from "../../ui/components/Button.js";
-import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { ContextMenu, type MenuAction, type MenuTop } from "../../ui/components/Menu.js";
@@ -21,7 +20,6 @@ import { actOf, useKeys } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { commentPreview } from "../chat/markdown-profiles.js";
 import { ageOf } from "../clock.js";
-import { useColours } from "../code/highlight.js";
 import { errorText } from "../error-text.js";
 import { FIELDS } from "../keys.js";
 import { linesOf } from "../review/comments.js";
@@ -29,6 +27,7 @@ import { LIST, useSidePanel } from "../review/panels.js";
 import { nextTab } from "../tabs.js";
 import { type PullDraft, type PullSettle, readSettles, signed, writeSettles } from "./drafts.js";
 import { type PushReading, startRange, usePushRead } from "./Iterations.js";
+import { LinesAt } from "./LinesAt.js";
 import { useLeftList, useStays } from "./left.js";
 import { isOpen, isSettled, isTalk, stateOf } from "./open-threads.js";
 import { endKey } from "./tab-keys.js";
@@ -233,19 +232,6 @@ const menuTop = (t: PullThread): MenuTop => ({
   title: t.path ?? "The pull request",
   ...(t.line ? { at: `line ${t.line}` } : {}),
 });
-
-/** The lines of the diff around the one a thread is on, as the pull request has them now; none when it `isLost`. */
-function linesAround(files: FileDiff[], t: PullThread, isLost: (t: PullThread) => boolean) {
-  const file = files.find((f) => f.path === t.path);
-  if (!file || t.line === null || isLost(t)) return [];
-  const line = t.line;
-  return file.hunks
-    .flatMap((h) => h.lines)
-    .filter((l) => {
-      const at = t.removed ? l.old : l.new;
-      return at !== undefined && Math.abs(at - line) <= 2;
-    });
-}
 
 /** What keeps a key for itself: a field does each, and a link or a button ↵. */
 const ownKeys = (key: string) => (key === "Enter" ? `${FIELDS}, a, button` : FIELDS);
@@ -484,9 +470,6 @@ export function ThreadsTab(props: {
     </p>
   );
   const count = (f: Filter) => threads.filter((t) => isIn(t, f)).length;
-  const around = current ? linesAround(files, current, props.isLost) : [];
-  // Coloured as Files colours them: from the hunks, as the whole file isn't read here.
-  const colours = useColours(files.find((f) => f.path === current?.path) ?? null, null);
   return (
     <section
       ref={root}
@@ -560,38 +543,14 @@ export function ThreadsTab(props: {
             <OpenHeaderActions thread={current} onOpen={openInEditor} onShow={show} />
           </header>
           {error}
-          {around.length > 0 && (
-            <div
-              className="kd-threads-lines"
-              style={numbersTo(Math.max(...around.map((l) => Math.max(l.old ?? 0, l.new ?? 0))))}
-            >
-              <p className="kd-threads-meta">As it is now</p>
-              {colours.error && (
-                <p className="kd-review-error" role="alert">
-                  {colours.error}
-                </p>
-              )}
-              {around.map((l) => (
-                <div
-                  key={`${l.old} ${l.new}`}
-                  data-here={(current.removed ? l.old : l.new) === current.line || undefined}
-                >
-                  <DiffLine kind={l.kind === "context" ? "ctx" : l.kind} oldNo={l.old} newNo={l.new}>
-                    {colours.tokensOf(l).map((t, j) =>
-                      t.role ? (
-                        // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
-                        <Code key={j} kind={t.role}>
-                          {t.text}
-                        </Code>
-                      ) : (
-                        t.text
-                      ),
-                    )}
-                  </DiffLine>
-                </div>
-              ))}
-            </div>
-          )}
+          <LinesAt
+            file={props.isLost(current) ? undefined : files.find((f) => f.path === current.path)}
+            line={current.line}
+            removed={current.removed}
+            reach={2}
+          >
+            <p className="kd-threads-meta">As it is now</p>
+          </LinesAt>
           {thread(current)}
           <ThreadNoteView reading={reading} thread={current} pushes={pushes} onReplyWith={props.onReplyWith} />
           {isOpen(current) && <Settle host={host} status={pending(current)} onSettle={(s) => onSettle(current, s)} />}
@@ -601,8 +560,8 @@ export function ThreadsTab(props: {
   );
 }
 
-/** The review's tabs (boards PRD-Threads and PRD-Iterations). */
-export type ReviewTab = "overview" | "files" | "threads" | "iterations";
+/** The review's tabs (boards PRD-Threads, PRD-Iterations and RV-report). */
+export type ReviewTab = "overview" | "files" | "findings" | "threads" | "iterations";
 
 /** The review's tab, `first` as it opens, and the way from any of them to Ask Claude. */
 export function useTabs(root: RefObject<HTMLElement | null>, first: ReviewTab) {

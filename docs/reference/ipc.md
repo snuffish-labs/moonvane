@@ -271,6 +271,8 @@ sending to the page, which listens with `on`.
 | `pulls:suggest` | ask | `pulls.suggest(pull)` | Claude's next step for each reviewer's open thread on your own pull request (fix, one-line, answer or push back), why, and a draft reply; read-only, refused when Settings has Claude read no code there. |
 | `pulls:comments` | ask | `pulls.onComments(fn, onError)` | The new reviewer comments on your own pull requests, on Azure DevOps and GitHub, as of the last sync. |
 | `pulls:comments-changed` | push | `pulls.onComments(fn, onError)` | The new comments again, after a sync or after you open one of your pull requests. |
+| `pulls:findings` | ask | `pulls.onFindings(fn, onError)` | What review skills found in the pull requests in your list, by pull request, the newest report first. Rejects when the file that keeps them can't be read. |
+| `pulls:findings-changed` | push | `pulls.onFindings(fn, onError)` | The same again, after a session hands findings in. |
 | `pulls:seen` | ask | `pulls.seen(pull)` | You opened your own pull request: its comments so far are seen, and Needs you stops listing them. |
 | `pulls:read` | ask | `pulls.read(pull)` | You opened the review of your own pull request: Claude's first read of it, with its chapters, comes next and again at each push; nothing is read when Settings has Claude read no code there. Refused for a pull request that isn't yours. |
 | `pulls:read-again` | ask | `pulls.readAgain(pull)` | Claude's first read of it again, next in line, after one that failed. Refused when Settings has Claude read no code there. |

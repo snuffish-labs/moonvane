@@ -2684,13 +2684,14 @@ step's issue has its number before, its target and the command that checks it. T
 
 A team's own review skills and rules know its code better than a recipe of MoonVane's could, and what they find should
 land where you review. Snuffish asked for it on 2026-12-30. The tracking issue is
-[#2552](https://github.com/snuffish-labs/moonvane/issues/2552). RV2 to RV4 each wait for a pick from three directions.
+[#2552](https://github.com/snuffish-labs/moonvane/issues/2552). RV2 to RV4 each start with a pick from three
+directions; those of RV2 and RV3 were made the same day.
 
 - ✓ **RV1.** Claude's first read goes by the repository's own rules
   ([#2553](https://github.com/snuffish-labs/moonvane/issues/2553)).
 
-- **RV2.** A review skill's findings show on their lines in Review
-  ([#2554](https://github.com/snuffish-labs/moonvane/issues/2554)).
+- ✓ **RV2.** A review skill's findings show in a pull request's review, on their lines, as a list and as a report
+  ([#2554](https://github.com/snuffish-labs/moonvane/issues/2554)). A session's own Review shows none yet.
 
 - **RV3.** Pick a review skill per repository, and start it from a pull request or a session that is done
   ([#2555](https://github.com/snuffish-labs/moonvane/issues/2555)).

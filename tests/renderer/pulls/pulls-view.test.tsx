@@ -10,11 +10,12 @@ import type {
   PullThread,
   Remark,
 } from "@moonvane/azure-devops/protocol";
-import type { FileDiff } from "@moonvane/core";
+import type { FileDiff, Hunk } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { pointAt } from "../../../src/renderer/code/code-field.js";
+import { colourLinesDirect } from "../../../src/renderer/code/highlight-core.js";
 import { narrowTo } from "../../../src/renderer/places/narrowed.js";
 import { pullsCount, pullsStatus, pullsWords } from "../../../src/renderer/pulls/count.js";
 import { readDrafts, readSettles } from "../../../src/renderer/pulls/drafts.js";
@@ -5813,6 +5814,7 @@ describe("peeking at a definition (RX18)", () => {
     find: (name: string) => Promise<Definitions>,
     files: FileDiff[] = [changed],
     wrapLines = true,
+    first: string | RegExp = "retry",
   ) => {
     const definitions = vi.fn((_pull: unknown, name: string, _path: string) => find(name));
     const onReviewing = vi.fn();
@@ -5851,7 +5853,7 @@ describe("peeking at a definition (RX18)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     openFiles();
     const review = await screen.findByRole("region", { name: "Review !1801" });
-    const [name] = await within(review).findAllByText("retry");
+    const [name] = await within(review).findAllByText(first);
     if (!name) throw new Error("No name");
     const pay = within(review).getByRole("article", { name: "src/pay.ts" });
     /** The cursor on the line whose names gd looks up. */
@@ -5893,6 +5895,36 @@ describe("peeking at a definition (RX18)", () => {
     gd();
     await waitFor(() => expect(definitions).toHaveBeenCalled());
     expect(definitions.mock.lastCall?.[1]).toBe("pay");
+  });
+
+  it("waits for a line's colours, which tell its names from words such as `if`", async () => {
+    const asked: { id: number; code: string; lang: string }[] = [];
+    let answer: (message: { data: unknown }) => void = () => undefined;
+    vi.stubGlobal(
+      "Worker",
+      class {
+        addEventListener(on: string, hear: typeof answer) {
+          if (on === "message") answer = hear;
+        }
+        postMessage(ask: (typeof asked)[number]) {
+          asked.push(ask);
+        }
+      },
+    );
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const hunk = changed.hunks[0] as Hunk;
+    const lines = hunk.lines.map((l) => (l.kind === "add" ? { ...l, text: "if (retry(card)) {" } : l));
+    const file = { ...changed, hunks: [{ ...hunk, lines }] };
+    const { definitions, pay, onLine, gd } = await open(() => found(STEP), [file], true, /^if \(retry/);
+    onLine();
+    gd();
+    await waitFor(() => expect(asked.length).toBeGreaterThan(0));
+    expect(pay.hasAttribute("data-colouring")).toBe(true);
+    expect(definitions).not.toHaveBeenCalled();
+    noPeek();
+    for (const { id, code, lang } of asked) answer({ data: { id, lines: await colourLinesDirect(code, lang) } });
+    await peekOf("retry");
+    expect(definitions.mock.calls.map(([, name]) => name)).toEqual(["retry"]);
   });
 
   it("looks up the line's names in turn with gd, and Esc closes the peek but not the review", async () => {

@@ -149,7 +149,7 @@ export type EnclosingLine = { line: number; label: string; name: string };
 
 /**
  * A diff's lines as tokens, coloured from the whole file once `whole` is read, from its hunks until then. A line is
- * plain while its grammar loads, and for a file with no grammar; `error` says why colouring failed.
+ * plain while its grammar loads (`waiting`), and for a file with no grammar; `error` says why colouring failed.
  */
 export function useColours(file: FileDiff | null, whole: readonly string[] | null) {
   const lang = file && !file.binary ? languageOf(file.path) : null;
@@ -212,7 +212,7 @@ export function useColours(file: FileDiff | null, whole: readonly string[] | nul
     if (!coloured || at === undefined) return [];
     return enclosingAt(coloured.now, at).map((s) => ({ line: s.at + 1, label: s.label, name: s.name }));
   };
-  return { tokensOf, enclosingOf, error };
+  return { tokensOf, enclosingOf, error, waiting: (lang !== null && coloured === null && error === null) || undefined };
 }
 
 const plainLines = (text: string): Token[][] => text.split("\n").map((l) => (l ? [{ text: l }] : []));

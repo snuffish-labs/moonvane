@@ -40,6 +40,7 @@ import {
   APP_SERVER,
   COMPACT_FLAG,
   type ContextMsg,
+  FINDINGS_SERVER,
   type HostMsg,
   type Noted,
   OTHER_APPS_SERVER,
@@ -74,6 +75,7 @@ import { runShell } from "./bash.js";
 import { CHECKLIST_PROMPT, CHECKLIST_SERVER, checklistServer } from "./checklist.js";
 import { keepChecklist, readChecklist } from "./checklist-store.js";
 import { coordinatorFeature, STARTED_PROMPT, startedTools } from "./coordinator.js";
+import { FINDINGS_PROMPT, findingsServer } from "./findings-tool.js";
 import { connectHostPort, isRemembered, rememberedTrustOf } from "./host-port.js";
 import { SessionHub } from "./hub.js";
 import { OTHER_APPS_PROMPT, otherAppsServer } from "./other-app-tools.js";
@@ -301,6 +303,7 @@ function buildCombinedFeature(
   app: ReturnType<typeof appServer>,
   /** Null where nothing can use other apps. */
   otherApps: ReturnType<typeof otherAppsServer> | null,
+  findings: ReturnType<typeof findingsServer>,
   cards: CardBroker,
   readAskRules: () => Promise<void>,
   /** Null for a session no coordinator started: it has nobody to report to, and no notes. */
@@ -378,6 +381,7 @@ function buildCombinedFeature(
       CHECKLIST_PROMPT,
       APP_PROMPT,
       ...(otherApps ? [OTHER_APPS_PROMPT] : []),
+      FINDINGS_PROMPT,
       WORK_DONE_PROMPT,
       ...(started ? [STARTED_PROMPT] : []),
     ].join("\n\n"),
@@ -387,6 +391,7 @@ function buildCombinedFeature(
       [CHECKLIST_SERVER]: checklist,
       [APP_SERVER]: app,
       ...(otherApps && { [OTHER_APPS_SERVER]: otherApps }),
+      [FINDINGS_SERVER]: findings,
     },
     hooks,
   };
@@ -1251,6 +1256,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
           checklistServer(hub.checklist, (toolUseId) => hub.askerFor(toolUseId)),
           appServer(hub.appCalls),
           args.otherApps ? otherAppsServer(hub.appCalls) : null,
+          findingsServer(hub.appCalls),
           hub.cards,
           readAskRules,
           args.startedByCoordinator

@@ -224,6 +224,7 @@ describe("servePulls IPC handlers", () => {
       gitHub,
       devOps: real ?? (devOps as never),
       comments: () => [],
+      findings: async () => ({}),
       startReview,
       startOwn,
       reviewSent,
