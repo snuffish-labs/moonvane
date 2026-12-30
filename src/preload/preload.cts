@@ -169,6 +169,7 @@ const bridge: MoonVaneBridge = {
     remove: (id) => ipcRenderer.invoke("schedules:remove", id),
     run: (id) => ipcRenderer.invoke("schedules:run", id),
   },
+  drawn: () => ipcRenderer.send("window:drawn"),
   connect: (id) => ipcRenderer.send("session:connect", id),
   sessions: (fn) => subscribe("sessions:changed", "sessions:list", fn),
   start: (cwd, mode, model, item, coordinate, worktree, folders) =>

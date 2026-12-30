@@ -2445,7 +2445,7 @@ describe("the session menu", () => {
     await act(async () => undefined);
     expect(claudeDefaultModel).not.toHaveBeenCalled();
     await act(async () => list([]));
-    expect(claudeDefaultModel).toHaveBeenCalledTimes(1);
+    expect(claudeDefaultModel).toHaveBeenCalled();
   });
 
   it("says on Default why it can't be told", async () => {

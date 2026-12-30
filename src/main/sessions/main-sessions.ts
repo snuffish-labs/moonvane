@@ -406,7 +406,6 @@ export interface MainSessionsDeps<
   >;
   /** The folders you work or worked in, for the repository of a worktree that is gone. */
   workedIn: () => Promise<string[]>;
-  first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "order" | "pin" | "resize" | "even">;
   cloudSessions: Pick<
     CloudSessions,
@@ -549,7 +548,6 @@ export function serveSessions<
     landings,
     worktrees,
     workedIn,
-    first,
     workspaceStore,
     cloudSessions,
     cloudWatch,
@@ -670,7 +668,7 @@ export function serveSessions<
 
   // --- Sessions & session port ---
   ipcMain.on(SESSION_CONNECT, (e, id: unknown) => {
-    const target = id === undefined ? first : typeof id === "string" ? id : null;
+    const target = typeof id === "string" ? id : null;
     if (target === null || !fromPage(e)) {
       log.warn(`refused a port to session ${String(target)} for ${e.senderFrame?.url ?? "a frame that is gone"}`);
       // Answer anyway: the page waits for one answer per ask, and shows a refusal as a failed connect.

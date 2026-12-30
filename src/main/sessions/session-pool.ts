@@ -34,6 +34,8 @@ export type KillTree = (pid: number, cancelled: () => boolean) => Promise<{ kill
 export type SessionPoolOptions = {
   fork: () => PoolProcess;
   makeChannel: () => { port1: PoolPort; port2: unknown };
+  /** What every session after the first waits for: many that start at once would hold up a window being drawn. */
+  othersWait?: Promise<void>;
   onPoolLog?: (stream: "stdout" | "stderr", chunk: Buffer | string) => void;
   /** The sole active session in the pool ignored stop for `KILL_MS`, so the pool and its descendants got SIGKILL. */
   onKilled?: (sessionId: string, pid: number, also: number[] | Error) => void;
@@ -48,6 +50,8 @@ class SessionHandle extends EventEmitter implements SessionProcess {
   readonly stderr = new PassThrough();
   ended = false;
   stopping = false;
+  /** Whether the pool has yet to hear of it. */
+  waits = false;
   stopTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -123,18 +127,29 @@ export class SessionPool {
     const { port1, port2 } = this.opts.makeChannel();
     const handle = new SessionHandle(runId, sessionId, proc, port1, (h) => this.stopSession(h));
     this.active.set(runId, handle);
-    proc.postMessage(
-      {
-        type: "spawn",
-        id: runId,
-        cwd,
-        args,
-        trusted,
-        ...(planTrusted !== undefined ? { planTrusted } : {}),
-        ...(signIn !== undefined ? { signIn } : {}),
-      },
-      [port2],
-    );
+    const start = () =>
+      proc.postMessage(
+        {
+          type: "spawn",
+          id: runId,
+          cwd,
+          args,
+          trusted,
+          ...(planTrusted !== undefined ? { planTrusted } : {}),
+          ...(signIn !== undefined ? { signIn } : {}),
+        },
+        [port2],
+      );
+    if (!this.opts.othersWait || runId === "1") {
+      start();
+      return handle;
+    }
+    handle.waits = true;
+    void this.opts.othersWait.then(() => {
+      if (handle.ended || handle.stopping) return;
+      handle.waits = false;
+      start();
+    });
     return handle;
   }
 
@@ -152,7 +167,7 @@ export class SessionPool {
     if (handle.ended) return false;
     if (handle.stopping) return true;
     handle.stopping = true;
-    if (this.pool !== handle.pool) {
+    if (this.pool !== handle.pool || handle.waits) {
       this.active.delete(handle.runId);
       queueMicrotask(() => handle.finish(0));
       return true;

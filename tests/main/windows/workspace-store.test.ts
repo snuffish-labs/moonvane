@@ -269,10 +269,9 @@ describe("WorkspaceStore", () => {
     const renameSpy = vi.mocked(fsPromises.rename);
     renameSpy.mockClear();
 
-    const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir });
+    const { failures } = await store.restore(sessions, { dir: null, baseDir: dir });
     await store.flushed();
 
-    expect(first).toBe("1");
     expect(changedCalls()).toBe(1);
     expect(changes).toHaveLength(1);
     expect(draw(store.list())).toEqual(["([2 3*] | [1*]) @1"]);
@@ -294,10 +293,9 @@ describe("WorkspaceStore", () => {
     writeFileSync(file, '[{"cwd":"/work/a","resume":null,"mode":null}]');
 
     const { store, sessions, forked } = harness(file);
-    const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir });
+    const { failures } = await store.restore(sessions, { dir: null, baseDir: dir });
     await store.flushed();
 
-    expect(first).toBe("1");
     expect(draw(store.list())).toEqual(["[1*] @1"]);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
       sessions: [{ ...A, activeAt: null, link: expect.any(String) }],
@@ -401,11 +399,10 @@ describe("WorkspaceStore", () => {
       const renameSpy = vi.mocked(fsPromises.rename);
       renameSpy.mockClear();
 
-      const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir });
+      const { failures } = await store.restore(sessions, { dir: null, baseDir: dir });
       store.freezeForQuit();
       await store.flushed();
 
-      expect(first).toBeNull();
       expect(changes).toEqual([]);
       expect(renameSpy).not.toHaveBeenCalled();
       expect(readFileSync(file, "utf8")).toBe(content);
@@ -437,8 +434,7 @@ describe("WorkspaceStore", () => {
       writeFileSync(file, JSON.stringify({ sessions: savedSessions, workspaces }));
       const { store, sessions, forked } = harness(file);
 
-      const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir });
-      expect(first).toBe("1");
+      const { failures } = await store.restore(sessions, { dir: null, baseDir: dir });
       expect(draw(store.list())).toEqual(["[1*] @1", "[2*] @2"]);
       for (const f of forked) f.proc.ready();
       expect(await failures).toEqual([
@@ -456,7 +452,6 @@ describe("WorkspaceStore", () => {
     // Case 1: restored session in --dir succeeds -> reused, no second process started.
     const ok = harness(fileOk);
     const resOk = await ok.store.restore(ok.sessions, { dir: projectA, baseDir: tmpdir() });
-    expect(resOk.first).toBe("1");
     expect(ok.forked).toHaveLength(1);
     ok.forked[0]?.proc.ready();
     expect(await resOk.failures).toEqual([]);
@@ -471,7 +466,6 @@ describe("WorkspaceStore", () => {
       dir: projectA,
       baseDir: tmpdir(),
     });
-    expect(resFail.first).toBe("1");
     expect(fail.forked).toHaveLength(1);
 
     fail.forked[0]?.proc.exit(1);
@@ -497,8 +491,7 @@ describe("WorkspaceStore", () => {
     const restoring = store.restore(sessions, { dir: project, baseDir: tmpdir() });
     await vi.waitFor(() => expect(forked).toHaveLength(2));
     for (const f of forked) f.proc.ready();
-    const { first, failures } = await restoring;
-    expect(first).toBe("2");
+    const { failures } = await restoring;
     expect(await failures).toEqual([]);
     expect(sessions.list()).toMatchObject([
       { id: "1", coordinator: {} },
@@ -507,19 +500,20 @@ describe("WorkspaceStore", () => {
     await store.flushed();
   });
 
-  it("starts a new session for a --dir not in saved sessions and makes it first", async () => {
+  it("starts a new session for a --dir not in saved sessions, and lists both before either is ready", async () => {
     const projectA = tempDir("proj-a-");
     const projectB = tempDir("proj-b-");
     const file = join(tempDir(), "open-sessions.json");
     writeFileSync(file, JSON.stringify({ sessions: [{ ...A, cwd: projectA }], workspaces: [] }));
 
     const { store, sessions, forked } = harness(file);
-    const restoring = store.restore(sessions, { dir: projectB, baseDir: tmpdir() });
-    await vi.waitFor(() => expect(forked).toHaveLength(2));
-    forked[1]?.proc.ready();
-    const { first, failures } = await restoring;
-    expect(first).toBe("2");
-    forked[0]?.proc.ready();
+    // The window waits for this list, so it can't wait for a session to start.
+    const { failures } = await store.restore(sessions, { dir: projectB, baseDir: tmpdir() });
+    expect(sessions.list()).toMatchObject([
+      { cwd: projectA, state: "starting" },
+      { cwd: projectB, state: "starting" },
+    ]);
+    for (const f of forked) f.proc.ready();
     expect(await failures).toEqual([]);
     await store.flushed();
     expect(draw(store.list())).toEqual(["[1*] @1", "[2*] @2"]);
@@ -536,7 +530,6 @@ describe("WorkspaceStore", () => {
       baseDir: tmpdir(),
     });
     await clean.store.flushed();
-    expect(r1.first).toBeNull();
     expect(clean.forked).toEqual([]);
     expect(await r1.failures).toEqual([]);
     expect(renameSpy).not.toHaveBeenCalled();
@@ -551,7 +544,6 @@ describe("WorkspaceStore", () => {
     withDir.forked[0]?.proc.ready();
     const r2 = await restorePromise;
     await withDir.store.flushed();
-    expect(r2.first).toBe("1");
     expect(await r2.failures).toEqual([]);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
       sessions: [{ ...A, cwd: project, activeAt: expect.any(Number), link: expect.any(String) }],

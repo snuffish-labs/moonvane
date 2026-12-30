@@ -62,7 +62,6 @@ export type RestoreOptions = {
 };
 
 export type RestoreResult = {
-  first: string | null;
   failures: Promise<LaunchFailure[]>;
   /** When MoonVane quit last; null when it ended without a quit. */
   quitAt: number | null;
@@ -148,10 +147,9 @@ export class WorkspaceStore {
   }
 
   /**
-   * Brings back the sessions open when MoonVane last ran, without waiting for them to be ready, and starts one in
-   * `opts.dir` unless one of those works there; with neither, resolves with `first: null` so the window opens on Home.
-   * Resolves with the session the page shows first, or null when there is none, and `failures`, which resolves once
-   * every session has started or failed, with why each one that didn't come back failed.
+   * Brings back the sessions open when MoonVane last ran, and starts one in `opts.dir` unless one of those works there.
+   * Resolves once they are listed, without waiting for them to be ready. `failures` resolves once every session has
+   * started or failed, with why each one that didn't come back failed.
    */
   async restore(sessions: Sessions, opts: RestoreOptions): Promise<RestoreResult> {
     this.sessions = sessions;
@@ -201,24 +199,15 @@ export class WorkspaceStore {
     }));
     const settled = (...more: Promise<unknown>[]) =>
       Promise.all([...back.map((s) => s.back), ...more]).then(() => failures);
-    if (!opts.dir) return { first: back[0]?.id ?? null, failures: settled(), quitAt };
+    if (!opts.dir) return { failures: settled(), quitAt };
     const cwd = projectFolder(opts.dir, opts.baseDir);
+    const start = () => sessions.start(cwd, null).catch((err: unknown) => fail(`Starting a session in ${cwd}`, err));
     // A coordinator there can't work in the folder, and a queued one doesn't yet, so neither opens the launch.
     const works = (s: OpenSession | undefined) => s && !s.coordinator && s.queued === null;
     const there = back.find((s, i) => s.cwd === cwd && works(saved.sessions[i]));
-    if (there) {
-      // Should it not come back, the launch folder gets a new session all the same.
-      const fresh = there.back.then((ok) =>
-        ok ? null : sessions.start(cwd, null).catch((err: unknown) => fail(`Starting a session in ${cwd}`, err)),
-      );
-      return { first: there.id, failures: settled(fresh), quitAt };
-    }
-    try {
-      return { first: await sessions.start(cwd, null), failures: settled(), quitAt };
-    } catch (err) {
-      fail(`Starting a session in ${cwd}`, err);
-      return { first: back[0]?.id ?? null, failures: settled(), quitAt };
-    }
+    // Should the one there not come back, the launch folder gets a new session all the same.
+    const inDir = there ? there.back.then((ok) => (ok ? undefined : start())) : start();
+    return { failures: settled(inDir), quitAt };
   }
 
   /** A session with no more tokens than Claude Code itself counted in it, where that is known. */
