@@ -4,17 +4,17 @@
 import type { Kind, OtherApp } from "../protocol.js";
 import { OPEN_OTHER_APP_TOOL, USE_OTHER_APP_TOOL } from "../protocol.js";
 
-/** Ids, and beginnings of ids that end in a dot. Allowing one of these allows any command, so its card says so. */
+/** Ids and programs' names, and what begins them. Allowing one of these allows any command, so its card says so. */
 const RUNS_COMMANDS = [
   ...["com.apple.terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "net.kovidgoyal.kitty"],
-  ...["org.alacritty", "com.github.wez.wezterm", "dev.warp."],
+  ...["org.alacritty", "com.github.wez.wezterm", "dev.warp"],
   ...[
     "com.microsoft.vscode",
     "com.microsoft.vscodeinsiders",
     "com.vscodium",
-    "com.jetbrains.",
+    "com.jetbrains",
     "com.apple.dt.xcode",
-    "dev.zed.",
+    "dev.zed",
   ],
   ...["com.apple.scripteditor2", "com.apple.automator", "com.apple.shortcuts", "com.apple.finder"],
   ...["com.google.antigravity", "com.google.antigravity-ide", "com.google.android.studio", "co.zeit.hyper"],
@@ -22,16 +22,44 @@ const RUNS_COMMANDS = [
   ...[
     "com.todesktop.230313mzl4w4u92",
     "com.exafunction.windsurf",
-    "com.sublimetext.",
+    "com.sublimetext",
     "org.vim.macvim",
     "org.gnu.emacs",
   ],
-  ...["com.anthropic.", "com.openai."],
+  ...["com.anthropic", "com.openai"],
+  // Linux: the id of an app's entry, or its program's name.
+  ...["org.gnome.terminal", "gnome-terminal", "gnome-terminal-server", "org.gnome.console", "kgx", "org.gnome.ptyxis"],
+  ...[
+    "app.devsuite.ptyxis",
+    "ptyxis",
+    "org.kde.konsole",
+    "konsole",
+    "org.kde.yakuake",
+    "yakuake",
+    "xterm",
+    "uxterm",
+    "debian-xterm",
+    "debian-uxterm",
+  ],
+  ...["urxvt", "rxvt", "st", "alacritty", "kitty", "ghostty", "foot", "footclient", "org.codeberg.dnkl.foot"],
+  ...["wezterm", "wezterm-gui", "org.wezfurlong.wezterm", "com.gexperts.tilix", "tilix", "terminator", "guake"],
+  ...["xfce4-terminal", "xfce-terminal", "lxterminal", "qterminal", "mate-terminal", "cool-retro-term", "rio"],
+  ...["com.raggesilver.blackbox", "blackbox", "warp-terminal", "tabby", "hyper"],
+  ...["code", "com.visualstudio.code", "codium", "vscodium"],
+  ...["cursor", "windsurf", "antigravity", "zed", "zeditor", "subl", "sublime_text", "emacs", "emacsclient", "gvim"],
+  ...["org.kde.kate", "kate", "org.kde.kdevelop", "kdevelop", "org.gnome.builder", "gnome-builder", "jetbrains"],
+  ...["android-studio", "idea", "pycharm", "webstorm", "goland", "clion", "rider", "rustrover", "phpstorm", "eclipse"],
+  ...["org.gnome.nautilus", "nautilus", "org.kde.dolphin", "dolphin", "nemo", "thunar", "caja", "pcmanfm"],
+  ...["pcmanfm-qt", "krusader", "org.kde.krusader", "org.kde.krunner", "krunner", "rofi", "wofi", "ulauncher"],
+  ...["albert", "claude-desktop"],
 ];
 
 const runsCommands = (id: string): boolean => {
-  const given = id.toLowerCase();
-  return RUNS_COMMANDS.some((one) => (one.endsWith(".") ? given.startsWith(one) : given === one));
+  // A program without an id goes by its path, and a snap's id holds its name twice (`code_code`).
+  const given = id.slice(id.lastIndexOf("/") + 1).toLowerCase();
+  return [given, ...given.split("_")].some((its) =>
+    RUNS_COMMANDS.some((name) => its === name || (its.startsWith(name) && /[-_.]/.test(its.charAt(name.length)))),
+  );
 };
 
 /** The app a call names; null for any other tool, and for one that doesn't name it whole. */

@@ -66,7 +66,7 @@ function urlMatchesAdo(raw: string, org: string, repo: string): boolean {
 }
 
 /** Where a repository's settings are: a bare one is its own git folder, and a submodule's `.git` is a file that names it. */
-function configOf(repoRoot: string): string {
+export function configOf(repoRoot: string): string {
   const dotGit = join(repoRoot, ".git");
   if (!existsSync(dotGit)) return join(repoRoot, "config");
   if (statSync(dotGit).isDirectory()) return join(dotGit, "config");
