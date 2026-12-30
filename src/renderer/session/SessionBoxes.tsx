@@ -1,9 +1,11 @@
 // The sessions' views in the window's main area, each in a box of its own that never moves to another place in the
 // page: moved, it would lose its scroll and its focus, and a frame in it would load again.
 
-import { type CSSProperties, type ReactNode, type RefObject, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useEffect, useEffectEvent, useState } from "react";
 import type { PlanView } from "../../main/plans/plans.js";
 import type { ReviewPull, SessionInfo } from "../../main/sessions/sessions.js";
+import { sheetOpen } from "../../ui/sheet-open.js";
+import { isKey } from "../bound-keys.js";
 import { InViewContext } from "../chat/session-in-view.js";
 import { ErrorBoundary } from "../ErrorBoundary.js";
 import type { Land } from "../window/route.js";
@@ -32,6 +34,21 @@ function useWindowSession(wanted: boolean): typeof WindowSession | null {
   return view;
 }
 
+/** Hears the key of the message box while the shown session's view still loads, which would hear it itself: at launch. */
+function useEarlyKey(waits: string | null, onMessage: (id: string) => void): void {
+  const toMessage = useEffectEvent(onMessage);
+  useEffect(() => {
+    if (waits === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || sheetOpen() || !isKey(e, "session.message")) return;
+      e.preventDefault();
+      toMessage(waits);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [waits]);
+}
+
 /**
  * Every session's view, from the first time it is shown until the session leaves the list, hidden behind the shown one:
  * switching keeps its scroll, its surfaces and a half-written message. In a workspace laid out in panes (WS3) every
@@ -51,13 +68,18 @@ export function SessionBoxes(props: {
   land: Land | null;
   /** A review session's view, which is the review of its pull request (RS2). */
   review: (info: SessionInfo, pull: ReviewPull) => ReactNode;
+  /** Goes to the message box of a session. */
+  onMessage: (id: string) => void;
 }) {
-  const { views, sessions, plans, shown, covered, stage, acts, land, review } = props;
+  const { views, sessions, plans, shown, covered, stage, acts, land, review, onMessage } = props;
   const places = new Map(stage?.panes.map((p) => [p.active.id, p]));
   const opened = useOpened(shown === null || covered ? [] : [...places.keys(), shown], sessions);
   // Also while covered: its Review and a coordinator's tabs are parts of the session, so you haven't left it.
   const inView = new Set(shown === null ? [] : [...places.keys(), shown]);
   const View = useWindowSession(opened.some((info) => !info.pull));
+  // A pull request's review has a view of its own, and hears the key itself.
+  const loads = View === null && !covered && opened.some(({ id, pull }) => id === shown && !pull);
+  useEarlyKey(loads ? shown : null, onMessage);
   return (
     <div className="kd-window-stage" data-split={stage !== null || undefined}>
       {opened.map((info) => {
