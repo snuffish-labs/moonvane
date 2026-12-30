@@ -100,7 +100,7 @@ import type { Quitting } from "../shared/quitting.js";
 import type { Schedules } from "../shared/schedule.js";
 import { type CodeLook, codeLookOf, DEFAULT_SETTINGS, type QueueOrder, vimOf, type Zoom } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
-import { layerOpen, underSheet } from "../ui/sheet-open.js";
+import { layerOpen, sheetOpen, underSheet } from "../ui/sheet-open.js";
 import { boundKeys, setKeys } from "./bound-keys.js";
 import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
@@ -2674,7 +2674,8 @@ function App({ views }: { views: SessionViews }) {
     });
   };
   const started = (id: string, firstMessage: string, images?: ImageInput[]) => {
-    goToSession(id);
+    // A start can take a while, and what you opened meanwhile, such as ⌘K, keeps the focus.
+    go(chatOf(id, sheetOpen() ? null : "message"));
     sendFirst(id, firstMessage, images);
   };
   const [cloudAsked, setCloudAsked] = useState<CloudAsked | null>(null);
