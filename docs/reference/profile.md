@@ -77,6 +77,7 @@ what was slow or busy, and what a change did.
 - `at`: when it was read, in UTC.
 - `build`: MoonVane's version, and its commit where that is known.
 - `seconds`: how long the CPU numbers cover, without the time the computer slept.
+- `inFront`: whether a window of MoonVane was in front when it was read. Some of its work goes on only then. Lines from before 2026-12-30 don't have it.
 - `parts`: MoonVane's own use, by part: `main`, `window`, `graphics`, `sessions` (the host all sessions share), `drawings`, `sync`, `reads`, `terminals` (their host) and `other`.
 - `sessions`: what each session started used, by its link: its Claude Code, terminals and app, and all that those started.
 - `processes`: the busiest, at most 15, of those that used 0.05 of a core or 100 MB: `of` is its part or session, `name` its program.

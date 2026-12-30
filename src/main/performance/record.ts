@@ -24,6 +24,8 @@ export interface RecordLine extends UsedBy {
   build: string;
   /** How long the line covers, without the time the computer slept. */
   seconds: number;
+  /** Whether a window of MoonVane was in front when it was read: some work goes on only then. */
+  inFront: boolean;
   slow: { times: number; longest: (Omit<SlowMoment, "at"> & { at: string })[] };
 }
 
@@ -49,13 +51,14 @@ export function usedBy(reading: Reading): UsedBy {
 export function lineOf(
   reading: Reading & { seconds: number },
   moments: readonly SlowMoment[],
-  build: string,
+  { build, inFront }: Pick<RecordLine, "build" | "inFront">,
 ): RecordLine {
   const { processes, ...rest } = usedBy(reading);
   return {
     at: new Date(reading.at).toISOString(),
     build,
     seconds: Math.round(reading.seconds),
+    inFront,
     ...rest,
     processes: processes.filter(({ cpu, mb }) => cpu >= SOME_CPU || mb >= SOME_MB).slice(0, MOST_PROCESSES),
     slow: {

@@ -1597,6 +1597,7 @@ const recorder = new Recorder({
     build ??= Promise.resolve(mine?.slice(0, 7) ?? checkoutCommit()).then((commit) => `${app.getVersion()} ${commit}`);
     return build;
   },
+  inFront: () => BrowserWindow.getFocusedWindow() !== null,
   recorded: (line) => performanceShown.recorded(line),
   failed: (err) => log.error("recording what MoonVane uses", err),
 });

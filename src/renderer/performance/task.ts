@@ -35,10 +35,12 @@ export const taskOf = (asked: Asked, readings: string): string => `${whatOf(aske
 
 The readings of that time are in ${readings}, a line of JSON for every 30 seconds. docs/reference/profile.md says under "Performance" what each field is. The other files in that folder are the rest of the last seven days, to compare with.
 
-1. Find the cause in the code, and say which readings point to it. If they don't show one, say so and stop there: that is a good answer too. What my sessions run, such as a build or tests, is not MoonVane's own.
+Work in a git worktree of its own, never in this checkout: I and other sessions use it.
+
+1. Find the cause in the code, and tell me what it is and which readings point to it before you go on. If they don't show one, say so and stop there: that is a good answer too. What my sessions run, such as a build or tests, is not MoonVane's own. Some of what MoonVane does goes on only while it is in front, which \`inFront\` says for each line.
 2. Measure it before you change anything: with \`npm run perf\`, or more closely around the code it is about.
 3. Fix it in a pull request, as AGENTS.md says, with the numbers before and after in its description, measured the same way.
 
 The repository is public. In issues, pull requests, comments and commits write only numbers and kinds of processes, such as "Claude Code" or "a test runner". Never write the names, folders or commands of my other projects or sessions there, and never attach the readings.
 
-I'm using this computer and this MoonVane meanwhile: don't stop anything you didn't start.`;
+I'm using this computer and this MoonVane meanwhile: don't stop anything you didn't start, and don't print the environment of programs that run, as it can hold keys.`;

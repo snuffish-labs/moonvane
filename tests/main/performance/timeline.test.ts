@@ -7,7 +7,7 @@ import type { Reading, Timeline } from "../../../src/shared/performance.js";
 const MINUTE = 60_000;
 const NOW = Date.parse("2026-12-29T12:00:00Z");
 const line = (at: number, cpu: number, more: Partial<RecordLine> = {}): RecordLine => ({
-  ...{ at: new Date(at).toISOString(), build: "0.1.0 abc1234", seconds: 30 },
+  ...{ at: new Date(at).toISOString(), build: "0.1.0 abc1234", seconds: 30, inFront: true },
   ...{ parts: { main: { cpu, mb: 100 } }, sessions: {}, processes: [], slow: { times: 0, longest: [] } },
   ...more,
 });
