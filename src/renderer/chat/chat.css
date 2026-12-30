@@ -233,7 +233,7 @@
   inset: 0;
   background: var(--scrim);
 }
-/* The file preview fills the window but for a margin; it is the one dialog wider than --dialog. */
+/* The file preview fills the window but for a margin; a turn's steps look like it but have a size of their own. */
 .kd-preview {
   position: fixed;
   inset: var(--space-8);

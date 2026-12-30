@@ -1,4 +1,10 @@
 /* Every step of a turn in a dialog: the list at the left, the picked step whole at the right (board TD-steps). */
+.kd-preview.kd-steps-dialog {
+  inset: 0;
+  width: min(var(--steps-w), 100% - 2 * var(--space-8));
+  height: min(var(--steps-h), 100% - 2 * var(--space-8));
+  margin: auto;
+}
 .kd-steps-name {
   flex: none;
   margin: 0;
