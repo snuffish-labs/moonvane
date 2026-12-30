@@ -417,9 +417,10 @@ function sessionAct(id: SessionKey, p: KeyProps): (() => void) | undefined {
  */
 function stepSession(by: -1 | 1, p: KeyProps): void {
   // The one shown counts where it is folded away too, so the next is the one after it.
-  const all = p.rows.flatMap((row) =>
-    p.listed.includes(row) ? listed([row], p.folded, p.at) : row.sessions.filter((s) => isShown(s, p.at)),
-  );
+  const all = p.rows.flatMap((row) => {
+    const there = p.listed.find((r) => r.id === row.id);
+    return there ? listed([there], p.folded, p.at) : row.sessions.filter((s) => isShown(s, p.at));
+  });
   const from = all.findIndex((s) => isShown(s, p.at));
   const to = from === -1 ? all.at(by === 1 ? 0 : -1) : all[moveBy(by, from, all.length, p.wrap)];
   p.onStep();

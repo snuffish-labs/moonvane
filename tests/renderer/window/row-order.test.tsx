@@ -88,6 +88,21 @@ function List({ rows, dragged = false, row = null, place = async () => true, ope
   );
 }
 
+/** The list by its sessions, which a coordinator's row lists too. */
+const listedIn = (blocks: readonly Block[]) =>
+  blocks.flatMap((b) => b.rows.flatMap((r) => r.sessions.map((s) => s.id))).join(" ");
+function Led({ rows, open = null }: { rows: readonly WorkspaceEntry[]; open?: string | null }) {
+  const order = useRowOrder(rows, { on: false, row: null }, async () => true, open);
+  return (
+    <>
+      <ViewMenu {...order} />
+      <div data-testid="list" {...order.hold} />
+      <output>{listedIn(order.blocks)}</output>
+      <p data-testid="whole">{order.rows.flatMap((r) => r.sessions.map((s) => s.id)).join(" ")}</p>
+    </>
+  );
+}
+
 const list = () => screen.getByTestId("list");
 const shown = () => [...list().children].map((c) => c.textContent).join(" ");
 
@@ -216,6 +231,37 @@ describe("the workspaces' order", () => {
       cleanup();
       render(<List rows={rows} />);
       expect(told()).toBe("asks works");
+    });
+
+    describe("under a coordinator", () => {
+      const lead: SessionEntry = { ...entry("lead", 5), coordinator: true, ring: "working" };
+      const led = (...its: SessionEntry[]) =>
+        oneRowEach([lead]).map((r) => ({
+          ...r,
+          sessions: [lead, ...its.map((s) => ({ ...s, startedBy: "lead" }))],
+        }));
+
+      it("lists only the sessions the choice is for, what needs you and the open one, under its own row", () => {
+        const { rerender } = render(<Led rows={led(works, idle, edits, unread)} />);
+        expect(told()).toBe("lead works idle edits unread");
+        pick("Unsent changes");
+        expect(told()).toBe("lead edits unread");
+        expect(screen.getByTestId("whole").textContent).toBe("lead works idle edits unread");
+        rerender(<Led rows={led(works, idle, edits, unread)} open="idle" />);
+        expect(told()).toBe("lead idle edits unread");
+        rerender(<Led rows={led(works, asks, idle, edits)} />);
+        expect(told()).toBe("lead asks edits");
+      });
+
+      it("keeps one that leaves the choice while you reach for a row", () => {
+        const { rerender } = render(<Led rows={led(works, edits)} />);
+        pick("Unsent changes");
+        fireEvent.pointerMove(list());
+        rerender(<Led rows={led(works, { ...edits, workLeft: { files: 0, commits: 0 } }, unread)} />);
+        expect(told()).toBe("lead edits unread");
+        fireEvent.pointerLeave(list());
+        expect(told()).toBe("lead unread");
+      });
     });
 
     it("still gives the window every workspace", () => {
