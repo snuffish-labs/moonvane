@@ -321,8 +321,8 @@ already, so ⇧Z does nothing.
 If your team has a skill for code review, start it from the review, and what it finds shows there:
 
 1. Open the review of the pull request, and press ⇧R or **Reviews** in the header.
-2. Press **Start** beside the skill, or ↵ for the first one. It runs as a session of its own in your folder of the
-   repository, and its chat shows in the panel. Write in the box to say more, or press **Stop**.
+2. Press **Start** beside the skill. The one you used last in the repository stands first, and ↵ starts it. It runs as a
+   session of its own in your folder of the repository, and its chat shows in the panel. Write in the box to say more, or press **Stop**.
 3. When Claude is done, it hands what it found to MoonVane, which posts none of it. Only you see it. Each finding stands under its line, folded: **Blocking**, **Should fix** or
    **Minor**, what is wrong, and whether the review verified it. Press N for the next one.
 4. Read what happens, the proof and the fix. Then press A to add the comment to your review, E to read and change it
