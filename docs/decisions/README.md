@@ -180,7 +180,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2284. Claude reads a big pull request one chapter at a time](2284-big-pull-requests-are-read-in-chapters.md) | Accepted | 2026-12-28 |
 | [2435. Pipelines show how each one went last](2435-pipelines-show-how-each-one-went-last.md) | Accepted | 2026-12-29 |
 | [2290. CI runs the unit tests beside the app launch](2290-unit-tests-beside-the-app-launch.md) | Superseded by [2312](2312-one-job-for-the-app-and-its-tests.md) | 2026-12-28 |
-| [2312. The app launch and the unit tests share a CI job again](2312-one-job-for-the-app-and-its-tests.md) | Accepted | 2026-12-28 |
+| [2312. The app launch and the unit tests share a CI job again](2312-one-job-for-the-app-and-its-tests.md) | Superseded by [NNNN](NNNN-ci-jobs-of-about-the-same-length.md) | 2026-12-28 |
 | [2336. A new profile opens on a guided start](2336-a-new-profile-opens-on-a-guided-start.md) | Accepted | 2026-12-29 |
 | [2308. Tokens that restarts counted again are put right, dollars aren't](2308-what-restarts-counted-twice.md) | Accepted | 2026-12-28 |
 | [2324. Claude Code says which models are older](2324-claude-code-says-which-models-are-older.md) | Accepted | 2026-12-29 |
@@ -223,6 +223,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2600. Claude's texts far from the view are left out of the chat's layout](2600-far-answers-are-left-out.md) | Accepted | 2026-12-30 |
 | [2559. On Wayland MoonVane asks the desktop's portal for the stop key itself](2559-linux-stop-key-through-the-portal.md) | Accepted | 2026-12-30 |
 | [2619. `main` is checked in the merge queue, not again after the merge](2619-main-is-checked-in-the-merge-queue.md) | Accepted | 2026-12-30 |
+| [NNNN. CI's jobs take about the same time, and the unit tests run in two](NNNN-ci-jobs-of-about-the-same-length.md) | Accepted | 2026-12-30 |
 
 ## Adding a record
 

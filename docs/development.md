@@ -108,7 +108,8 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load the session host, the Azure DevOps sync or the read-only host, misses an icon, packs the workspace packages' sources, or quits within 20 s of a start with a fresh profile |
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
-CI runs these as parallel jobs: the docs check, the visual checks (four jobs that share the files) and MoonVane's other
+CI runs these as parallel jobs: the docs check, the visual checks (five jobs that share the files), MoonVane's own unit
+tests (two jobs, whose coverage a third puts together, [decision NNNN](decisions/NNNN-ci-jobs-of-about-the-same-length.md)) and its other
 checks (including `@moonvane/dsl`, `@moonvane/core`, `@moonvane/pulls` and `@moonvane/azure-devops`). One job, `check`, gathers their results, and it is the status branch protection requires. A
 pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
 the root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else,
@@ -156,7 +157,8 @@ frame, and that every IPC channel main answers refuses it. A new channel is chec
 
 CI runs each suite's tests with `--coverage` and prints its summary. Each suite's `vitest.config.ts` sets floors for
 lines, statements, functions and branches, about a point under what its tests reached when they were set, and the step
-fails under any of them. `npm run check` doesn't measure coverage. Why, and how the floors move, is in
+fails under any of them. MoonVane's own suite runs in two halves, and the *Coverage* job holds what they reached together to
+its floors. `npm run check` doesn't measure coverage. Why, and how the floors move, is in
 [decision 0036](decisions/0036-test-coverage-floors.md). To see a suite's numbers locally:
 
 ```sh
@@ -241,19 +243,21 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
   page loads any other stylesheet first. The `small` group in `vite.renderer.config.ts` keeps the shared ones first.
 - **Compare.** The side-by-sides below.
 
-CI spreads the files over four jobs, *Visual 1/4* to *4/4*, with Vitest's `--shard`
-([decision 1539](decisions/1539-vitest-runs-every-suite.md)). It deals out whole files by their paths, not by how long they
-take. When one job runs much longer than the others, first give its longest file
-`it.concurrent` for tests that each open a page of their own, as `compare-boards.ts` does, and then split it by area, as
-the `compare-*` files are. Vitest starts the files with the most text first, so a short file whose tests take long starts
-last and the job waits for it: the demonstrations play two at a time for that reason. A new name can put a file in any of the four jobs, and a new file can move its neighbours, so
-look at how long each job took afterwards. To run one job's files:
+CI spreads the files over five jobs, *Visual 1/5* to *5/5*, with Vitest's `--shard`
+([decision 1539](decisions/1539-vitest-runs-every-suite.md)). `tests/visual/deal.ts` deals out whole files by how long each
+took in CI, which `tests/visual/seconds.json` lists, and each job starts with its longest file. A file that isn't in the
+list counts as an average one, so a new file needs no line. When one job runs much longer than the others, put today's
+seconds in the list, from the job's log. A run is never shorter than its longest file: give that one `it.concurrent` for
+tests that each open a page of their own, as `compare-boards.ts` does, and then split it by area, as the `compare-*` files
+are.
+
+To run one job's files:
 
 ```sh
-npm run test:visual -- --shard=2/4
+npm run test:visual -- --shard=2/5
 ```
 
-The screenshots go to `dist/screenshots`. CI gathers the four jobs' in one `screenshots` artifact with each PR.
+The screenshots go to `dist/screenshots`. CI gathers the five jobs' in one `screenshots` artifact with each PR.
 A merge queue run draws no side-by-sides and keeps the screenshots only of a job that failed, since nobody reviews it.
 
 #### Compare a view with its board

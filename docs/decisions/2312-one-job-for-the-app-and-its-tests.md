@@ -1,6 +1,6 @@
 # 2312. The app launch and the unit tests share a CI job again
 
-- **Status:** Accepted
+- **Status:** Superseded by [NNNN](NNNN-ci-jobs-of-about-the-same-length.md)
 - **Date:** 2026-12-28
 
 ## Context
