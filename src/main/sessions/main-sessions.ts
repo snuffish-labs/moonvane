@@ -587,7 +587,8 @@ export function serveSessions<
   const readSurfaces = deps.readSurfaceHistory ?? summarizeSurfaceHistory;
 
   /**
-   * The default model's label, kept a minute once known, since home and the sheet ask as they show. A label only: when Claude Code can't say, the log has why and the picker says "Default model".
+   * The default model's label, kept a minute once known, since home and the sheet ask as they show. A label only: when
+   * Claude Code can't say, the log has why and the picker says "Default model".
    */
   let modelLabel: { at: number; label: Promise<string | null> } | null = null;
   const folderModelLabels = new Map<string, { at: number; key: string; label: Promise<string | null> }>();
