@@ -18,6 +18,8 @@ const lists = vi.hoisted(() => new Map<string, unknown[]>());
 const report = vi.hoisted(() => new Map<string, () => void>());
 /** The sessions that have their process on the line. */
 const online = vi.hoisted(() => new Set<string>());
+/** The sessions that haven't read their folder's settings yet, and whether they ask you to trust them. */
+const unsettled = vi.hoisted(() => new Map<string, { asks: boolean }>());
 /** How the fake session answers a settings change: with the settings it then reports, or not at all. */
 const reply = vi.hoisted(() => ({
   settings: (_m: Record<string, unknown>, s: Record<string, unknown>): Record<string, unknown> | null => s,
@@ -49,6 +51,9 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
     };
     return {
       id,
+      get settled() {
+        return !unsettled.has(id);
+      },
       open: () => calls.open++,
       close: () => calls.close++,
       showPast: (past: Record<string, unknown>) => sent.push({ id, type: "past", ...past }),
@@ -68,7 +73,11 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
       },
       cutOff: () => undefined,
       getSnapshot: () => ({
-        state: { ...state, checklist: lists.get(id) ?? [] },
+        state: {
+          ...state,
+          checklist: lists.get(id) ?? [],
+          cards: unsettled.get(id)?.asks ? [{ id: "c", kind: "trust" }] : state.cards,
+        },
         ...{ cut: null, unsent: [], taken: null },
       }),
     };
@@ -97,6 +106,7 @@ describe("SessionViews", () => {
     const pull = { id: 7 } as NonNullable<SessionInfo["pull"]>;
     views.sync([info("a", "running"), info("b", "running"), { ...info("r", "running"), pull }]);
     busy.clear();
+    unsettled.clear();
     const drawn = vi.fn();
     views.subscribe(drawn);
     expect(["b", "r", "gone"].map((id) => views.asksToArchive(id, "archive"))).toEqual([false, false, false]);
@@ -292,6 +302,36 @@ describe("SessionViews", () => {
       { id: "1", type: "send", text: "Fix the login" },
       { id: "1", type: "chat", text: "And the logout" },
     ]);
+  });
+
+  it("keeps a first message until its session has read its folder's settings, or asks about them", async () => {
+    for (const id of ["1", "2", "3"]) unsettled.set(id, { asks: false });
+    const views = new SessionViews();
+    views.sync([info("1", "running"), info("2", "running"), info("3", "running")]);
+    const all = [
+      views.sendFirst("1", "Fix the login"),
+      views.sendWhenRunning("2", "And the logout"),
+      views.sendFirst("3", "! npm test"),
+    ];
+    expect(sent).toEqual([]);
+    expect(views.firstsOf("1")).toEqual([{ text: "Fix the login", images: [] }]);
+    const heard = vi.fn();
+    views.subscribe(heard);
+    unsettled.delete("1");
+    for (const id of ["2", "3"]) unsettled.set(id, { asks: true });
+    for (const id of ["1", "2", "3"]) report.get(id)?.();
+    expect(sent).toEqual([
+      { id: "1", type: "send", text: "Fix the login" },
+      // It waits in the chat for your answer, where a quit makes it a draft; a command isn't a message.
+      { id: "2", type: "chat", text: "And the logout", behind: true },
+    ]);
+    // What is kept for the next launch is looked at again.
+    expect(heard).toHaveBeenCalled();
+    expect(views.firstsOf("1")).toEqual([]);
+    unsettled.delete("3");
+    report.get("3")?.();
+    await Promise.all(all);
+    expect(sent.at(-1)).toEqual({ id: "3", type: "bash", command: "npm test" });
   });
 
   it("fails a first message when its session stops or leaves the list before it runs", async () => {

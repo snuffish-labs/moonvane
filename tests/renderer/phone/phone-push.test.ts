@@ -24,13 +24,13 @@ function worker(...pages: object[]) {
 }
 const tapped = (data: object) => ({ notification: { data, close: () => undefined } });
 
-it("shows what MoonVane sent, one for each card", async () => {
+it("shows what MoonVane sent, one for each thing that waits", async () => {
   const { self, send } = worker();
-  const sent = { title: "Refund table needs you", session: "3b60ae15", card: "c1" };
+  const sent = { title: "Refund table needs you", session: "3b60ae15", card: null, entry: "asked:1/5" };
   await send("push", { data: { json: () => sent } });
   expect(self.registration.showNotification).toHaveBeenCalledWith("Refund table needs you", {
-    tag: "3b60ae15 c1",
-    data: { session: "3b60ae15", card: "c1" },
+    tag: "3b60ae15 asked:1/5",
+    data: { session: "3b60ae15", card: null },
     icon: "/phone-icon.png",
   });
 });

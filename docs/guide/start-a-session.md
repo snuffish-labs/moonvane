@@ -77,6 +77,7 @@ Type in the message box under the chat (⌘L puts you in it) and press **Send** 
   While Claude works a command can't run: MoonVane says so and keeps it in the box. A command that asks you for
   something needs [a terminal](run-commands-in-a-terminal.md).
 - Press ↑ in an empty box to bring back what you sent before.
+- What you send while MoonVane asks about the folder's settings waits over the box, and goes in once you answer.
 - What you send while Claude works waits over the box and goes in when Claude finishes. **Send now** puts it in the
   running turn instead, and **Delete** drops it.
 - When Claude asks you a question, you don't have to answer it. Write what you want instead and press **Send instead**:
@@ -212,6 +213,9 @@ settings change. New words in a skill don't ask again
 ([decision 2501](../decisions/2501-trust-covers-what-a-skill-can-run.md)).
 In a git repository that goes for skills in subfolders too, such as `packages/web/.claude/skills`, which Claude Code
 loads once Claude works there ([decision 2538](../decisions/2538-trust-covers-skills-in-subfolders.md)).
+It goes for a folder that isn't in one as well, such as one that holds several repositories. The card says so when it
+couldn't look everywhere: in your whole home folder, or below the nearest 10,000 folders
+([decision 2599](../decisions/2599-trust-looks-through-a-folder-outside-git.md)).
 
 The card also lists what Claude Code loads from the folders above, such as `../../CLAUDE.md` when you start in a
 subfolder of a repository. If one of them has an `.mcp.json`, its servers are listed with their

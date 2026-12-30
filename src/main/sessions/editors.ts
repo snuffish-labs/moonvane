@@ -100,7 +100,12 @@ function doneIn(transcript: string, cwd: string): Done {
       .filter((raw) => [...raw.matchAll(RESULT)].some(([, id]) => ids.has(id)))
       .map(readLine)
       .flatMap(({ blocks, at }) =>
-        blocks.flatMap((b) => (b.type === "tool_result" ? [[b.tool_use_id, { at, failed: b.is_error === true }]] : [])),
+        // Claude Code can repeat a result on a line that has no time (`api-request-blob`), which would undo the edit.
+        Number.isNaN(at)
+          ? []
+          : blocks.flatMap((b) =>
+              b.type === "tool_result" ? [[b.tool_use_id, { at, failed: b.is_error === true }]] : [],
+            ),
       ),
   );
   return {

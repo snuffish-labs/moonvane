@@ -41,8 +41,9 @@ function watchOf(log: Element): Watch {
         reply.dataset.far = "";
       });
     },
-    // Two of its heights away. Chromium lays a text out again by itself at one and a half, and this must come first.
-    { root: log, rootMargin: "200% 0px" },
+    // Four of its heights away. Chromium lays a text out again by itself at one and a half heights of the window, which
+    // is taller than the log, and this must come first, also when you scroll a whole screen at once.
+    { root: log, rootMargin: "400% 0px" },
   );
   // It says nothing of a text that was hidden and shows again far away, so it looks anew as one gets a size.
   const sized = new ResizeObserver((entries) => {

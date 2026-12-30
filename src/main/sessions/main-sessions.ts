@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { type AzureDevOps, sessionItemOf } from "@moonvane/azure-devops";
 import { readChecklist } from "@moonvane/core/checklist-store";
-import { claudeSources, defaultModel, type ProjectModelSettings } from "@moonvane/core/default-model";
+import { claudeSources, defaultModel, type ModelInfo, type ProjectModelSettings } from "@moonvane/core/default-model";
 import { blobBase64, blobLines, hunkOf } from "@moonvane/core/diff";
 import { buildSdkEnv, loadToken } from "@moonvane/core/env";
 import {
@@ -493,6 +493,8 @@ export interface MainSessionsDeps<
   exists?: (path: string) => boolean;
   now?: () => number;
   signIn?: () => SignIn;
+  /** Claude Code's model list, which names the default model. */
+  claudeModels: () => Promise<ModelInfo[]>;
   listHistory?: () => Promise<StoredSession[]>;
   searchHistory?: typeof searchHistory;
   historyPreview?: typeof historyPreview;
@@ -585,15 +587,15 @@ export function serveSessions<
   const readSurfaces = deps.readSurfaceHistory ?? summarizeSurfaceHistory;
 
   /**
-   * The default model's label, kept a minute once known: asking takes a Claude Code process, and home and the sheet ask as they
-   * show. A label only: when Claude Code can't say, the log has why and the picker says "Default model".
+   * The default model's label, kept a minute once known, since home and the sheet ask as they show. A label only: when
+   * Claude Code can't say, the log has why and the picker says "Default model".
    */
   let modelLabel: { at: number; label: Promise<string | null> } | null = null;
   const folderModelLabels = new Map<string, { at: number; key: string; label: Promise<string | null> }>();
   const readModelLabel = async (cwd?: string, project?: ProjectModelSettings): Promise<string | null> => {
     try {
       if (deps.readDefaultModel) return await deps.readDefaultModel(cwd);
-      return await defaultModel(claudeSources(buildSdkEnv(env, signIn())), project);
+      return await defaultModel({ ...claudeSources(buildSdkEnv(env, signIn())), models: deps.claudeModels }, project);
     } catch (err) {
       log.warn(`couldn't tell the default model: ${err instanceof Error ? err.message : String(err)}`);
       return null;

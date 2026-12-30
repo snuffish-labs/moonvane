@@ -23,6 +23,7 @@ import {
   mentionEntry,
   planEntry,
   pushEntry,
+  stuckEntry,
 } from "../../../src/shared/entries.js";
 import "../../helpers/setup-ui-sdk.js";
 import { Earlier } from "../../../src/renderer/needs-you/Earlier.js";
@@ -1700,6 +1701,21 @@ function Held(props: { queue: Entry[]; go: Go }) {
   const calls = { answer: vi.fn(), undo: vi.fn(), sessionName: name, onOpen: setCard };
   return <NeedsYou sending={[]} said="" open={card} {...calls} {...props} />;
 }
+
+describe("a question a session is stuck on", () => {
+  it("stands and counts among your sessions' cards, and ↵ goes to its chat", () => {
+    const go = vi.fn();
+    const stuck = stuckEntry({ ...firstAsked, name: "session 1", stuck: true });
+    render(<Held queue={[stuck, askedEntry(secondAsked)]} go={go} />);
+    const group = screen.getByRole("region", { name: "Your sessions" });
+    expect(within(group).getByRole("heading").textContent).toBe("Your sessions 1");
+    expect(group.textContent).toContain(firstAsked.question);
+    expect(group.textContent).toContain("Question");
+    expect(reading().getByRole("heading", { name: firstAsked.question })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(go).toHaveBeenLastCalledWith(chatOf("1", "message"));
+  });
+});
 
 describe("Asked in the chat", () => {
   function open(queue: Waiting[]) {

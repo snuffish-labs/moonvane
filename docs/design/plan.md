@@ -1648,8 +1648,8 @@ the design of CT1, CT2, CT3, CT5, CT7 and CT15 on 2026-12-26.
 - ✓ **CT16.** The coordinator has a session find out what it doesn't know, instead of asking you
   ([#2145](https://github.com/snuffish-labs/moonvane/issues/2145)).
 
-- **CT17.** A session's question stands over its message box with the answers, boards `CO-session-asks` and
-  `CO-session-asked`. Left: only one the work is stuck on counts and alerts
+- ✓ **CT17.** A session's question stands over its message box with the answers, and one the work is stuck on counts and
+  alerts, boards `CO-session-asks`, `CO-session-asked` and `CO-needs-stuck`
   ([#2558](https://github.com/snuffish-labs/moonvane/issues/2558)).
 
 ## WL · The workspaces list
@@ -2499,6 +2499,18 @@ every approval card that counts in future sessions too. The tracking issue is
 
 - ✓ **AL3.** The card says how long it holds, and Settings › Permissions lists and removes each one.
 
+## WR · Always for a whole group of commands
+
+Always often covers one command word for word, so the next one like it asks again, and Settings can only remove what was
+allowed. The tracking issue is [#2622](https://github.com/snuffish-labs/moonvane/issues/2622).
+
+- ✓ **WR1.** Commands of `gh` and `az` that only read don't ask, and naming the repository or folder a command runs in
+  anyway doesn't make it another kind.
+
+- **WR2.** How wide Always goes, on the card, for any command. Waits for a pick from three directions.
+
+- **WR3.** Add and edit what is allowed, in Settings › Permissions. The same pick.
+
 ## GS · The guided start
 
 A new computer has no Claude token, no GitHub and no Azure DevOps, and nothing said what to do about it. Snuffish asked on
@@ -2644,13 +2656,13 @@ side by side and never blended into one number, and a step is worth building onl
 step's issue has its number before, its target and the command that checks it. The tracking issue is
 [#2557](https://github.com/snuffish-labs/moonvane/issues/2557).
 
-- **FM0.** Time the things you do most, and count their presses ([#2564](https://github.com/snuffish-labs/moonvane/issues/2564)).
+- ✓ **FM0.** Time the things you do most, and count their presses ([#2564](https://github.com/snuffish-labs/moonvane/issues/2564)).
 
 - **FM1.** An answer from Needs you goes at your next press ([#2565](https://github.com/snuffish-labs/moonvane/issues/2565)).
 
-- **FM2.** A long conversation stays fast ([#2566](https://github.com/snuffish-labs/moonvane/issues/2566)).
+- ✓ **FM2.** A long conversation stays fast ([#2566](https://github.com/snuffish-labs/moonvane/issues/2566)).
 
-- **FM3.** A view's first open doesn't wait 300 ms ([#2567](https://github.com/snuffish-labs/moonvane/issues/2567)).
+- ✓ **FM3.** A view's first open doesn't wait 300 ms ([#2567](https://github.com/snuffish-labs/moonvane/issues/2567)).
 
 - **FM4.** Allow a command in the session you look at with a key ([#2568](https://github.com/snuffish-labs/moonvane/issues/2568)).
 
@@ -2658,13 +2670,13 @@ step's issue has its number before, its target and the command that checks it. T
 
 - **FM6.** Write while Claude Code starts ([#2582](https://github.com/snuffish-labs/moonvane/issues/2582)).
 
-- **FM7.** The same work takes no more turns through MoonVane ([#2583](https://github.com/snuffish-labs/moonvane/issues/2583)).
+- ✓ **FM7.** The same work takes no more turns through MoonVane ([#2583](https://github.com/snuffish-labs/moonvane/issues/2583)).
 
 - ✓ **FM8.** A run with the real Claude Code that can be repeated ([#2584](https://github.com/snuffish-labs/moonvane/issues/2584)).
 
 - **FM9.** Count what MoonVane's own asks cost ([#2585](https://github.com/snuffish-labs/moonvane/issues/2585)).
 
-- **FM10.** No second Claude Code at launch ([#2586](https://github.com/snuffish-labs/moonvane/issues/2586)).
+- ✓ **FM10.** No second Claude Code at launch ([#2586](https://github.com/snuffish-labs/moonvane/issues/2586)).
 
 - **FM11.** The two surface cases that fail the eval ([#2587](https://github.com/snuffish-labs/moonvane/issues/2587)).
 

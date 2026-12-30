@@ -119,7 +119,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **History.** `src/main/sessions/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
 
-- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/always.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/shared/default-keys.ts`, `src/shared/shortcut-list.ts`, `src/renderer/bound-keys.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, what the user always allows, the key map, the list of every shortcut, the window's look-up of a key and per-window look. [Settings](#settings)
+- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/kept-models.ts`, `src/main/settings/always.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/shared/default-keys.ts`, `src/shared/shortcut-list.ts`, `src/renderer/bound-keys.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, Claude Code's model list, what the user always allows, the key map, the list of every shortcut, the window's look-up of a key and per-window look. [Settings](#settings)
 
 - **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `keep-awake.ts`, `phone-follows.ts`, `phone-messages.ts`, `phone-pushes.ts`, `web-push.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 
@@ -686,7 +686,8 @@ would start work, and the others are sent as before.
 main keep them in `waiting-messages.json` (`WaitingMessages`), by the session's link. The next launch gives them to the
 message box as a draft, which is kept the same way until you send or delete it. A review has no box, so its questions
 wait among its lines again, `held` so that no turn's end sends them. The first message of a session that is still
-starting is kept too. The file is frozen as MoonVane quits: stopping a
+starting is kept too. A message goes to a session only once it has read its folder's settings (`SessionClient.settled`).
+While it asks you to trust them, what you write waits in the chat, since the session host would only hold it, and lose it. The file is frozen as MoonVane quits: stopping a
 session ends its turn, and the window would then send what waited to a session that is about to go.
 
 **When a coordinator or its session stops.** A host that lives on says so with `failed`, before the `idle` that ends the
@@ -828,7 +829,7 @@ start. `FolderEditors` (`src/main/sessions/editors.ts`) reads the sessions' tran
 (a `git` or `gh` command that switches) and for who edited which file, which `Reviews` puts on each file as `editors`.
 Nothing of it is saved. The number after a name that two sessions have is `sameName`, which `Sessions.list` gives.
 
-**Marking itself done.** Claude calls core's `work_done` tool when everything you asked for is finished, and the host posts
+**Marking itself done.** Claude calls core's `work_done` tool, which it has without a tool search, when everything you asked for is finished, and the host posts
 `work-done`. `Sessions` keeps that word until the host posts `work`: Claude itself got something to do, which a `! <cmd>`
 isn't. Each time `WorkLeft` has read the folders,
 `Sessions.markFinished` marks a session done when its turn is over, no card of it waits, and its folder has nothing left
@@ -1066,6 +1067,8 @@ has none). Main hears which session you look at from one place, `look`.
 
 Views the window doesn't show at first paint load on first use through React's `lazy`, and `scripts/bundle-budget.ts`
 holds the largest chunk to its budget ([decision 0021](decisions/0021-performance-budgets.md)).
+History, Pull requests, Work, Settings and Review are read ahead, while the window is idle after launch (`read` in
+`src/renderer/lazy-view.tsx`), since React holds back a view it first had to wait for.
 A started session's first message (`SessionViews.sendFirst`) waits until the window's list shows the session running:
 main sends that list before it answers the start, but a busy machine can deliver the answer first.
 
@@ -1413,6 +1416,9 @@ asks once the entry has stood open for 250 ms, so J and K don't read all they pa
 A question Claude ends a turn with, given with its report or as plain text, is not in the queue. The host finds it in its transcript
 (core's `chat-question.ts`) and posts `asked` whenever it changes, `Sessions` keeps it on the session's `SessionInfo`,
 and `Entries` takes it from there as a quiet entry, so no count or alert sees it ([decision 0064](decisions/0064-chat-questions-by-a-plain-rule.md)).
+One given with a report as `stuck` is an entry of the queue instead, kind `stuck`: it counts, and is news once, unless it was there
+when MoonVane started ([decision 2624](decisions/2624-a-question-that-holds-up-the-work-counts-and-alerts.md)). It has no card to answer, so a phone's row and its
+notification open the session.
 
 ### Alerts
 
@@ -1606,7 +1612,9 @@ agent or a command they cover the frontmatter that runs or allows something (`sk
 known to do neither ([decision 2501](decisions/2501-trust-covers-what-a-skill-can-run.md)). The fingerprint goes by the file's lines and the card by what the `yaml` package reads in them.
 Skills in the subfolders of where the session starts load once Claude works there. In a git repository `skillFoldersBelow`
 (`nested-skills.ts`) finds them with `git ls-files`, and those that run or allow something count too
-([decision 2538](decisions/2538-trust-covers-skills-in-subfolders.md)).
+([decision 2538](decisions/2538-trust-covers-skills-in-subfolders.md)). Outside one `skillFoldersWithoutGit` goes through the
+folders itself, nearest first and at most 10,000 of them, but not through the whole home folder, and the card says when it
+left some out ([decision 2599](decisions/2599-trust-looks-through-a-folder-outside-git.md)).
 
 A worktree MoonVane made has its repository's trust ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)).
 At each start main asks `worktreeRepository` whether the session's folder is one, and passes `--worktree-of` with the

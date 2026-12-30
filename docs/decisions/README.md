@@ -71,7 +71,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0062. A session opens in normal mode, not in its message box](0062-sessions-open-in-normal-mode.md) | Accepted | 2026-12-22 |
 | [0063. A session marks itself done when Claude says so and MoonVane agrees](0063-a-session-marks-itself-done.md) | Accepted | 2026-12-23 |
 | [0065. Panels are resized with one divider, and keep one size per kind](0065-panels-you-can-resize.md) | Accepted | 2026-12-23 |
-| [0064. A question in the chat is found by a plain rule](0064-chat-questions-by-a-plain-rule.md) | Accepted | 2026-12-23 |
+| [0064. A question in the chat is found by a plain rule](0064-chat-questions-by-a-plain-rule.md) | Accepted; for one the work is stuck on by 2624 | 2026-12-23 |
 | [0066. You have looked at a session when the focused window showed it](0066-looked-at-a-session.md) | Accepted | 2026-12-23 |
 | [0067. Closing the window quits, and asks when a session is busy](0067-closing-the-window-quits.md) | Superseded by [0070](0070-closing-leaves-the-menu-bar.md) | 2026-12-23 |
 | [0068. Sessions are told apart, not told: a merge forecast on their rows](0068-forecast-merges-between-sessions.md) | Accepted; which pull request is named superseded by 2059, work that never lands on the default branch by 2101, and the scope the line opens by 2105 | 2026-12-23 |
@@ -180,7 +180,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2284. Claude reads a big pull request one chapter at a time](2284-big-pull-requests-are-read-in-chapters.md) | Accepted | 2026-12-28 |
 | [2435. Pipelines show how each one went last](2435-pipelines-show-how-each-one-went-last.md) | Accepted | 2026-12-29 |
 | [2290. CI runs the unit tests beside the app launch](2290-unit-tests-beside-the-app-launch.md) | Superseded by [2312](2312-one-job-for-the-app-and-its-tests.md) | 2026-12-28 |
-| [2312. The app launch and the unit tests share a CI job again](2312-one-job-for-the-app-and-its-tests.md) | Accepted | 2026-12-28 |
+| [2312. The app launch and the unit tests share a CI job again](2312-one-job-for-the-app-and-its-tests.md) | Superseded by [2626](2626-ci-jobs-of-about-the-same-length.md) | 2026-12-28 |
 | [2336. A new profile opens on a guided start](2336-a-new-profile-opens-on-a-guided-start.md) | Accepted | 2026-12-29 |
 | [2308. Tokens that restarts counted again are put right, dollars aren't](2308-what-restarts-counted-twice.md) | Accepted | 2026-12-28 |
 | [2324. Claude Code says which models are older](2324-claude-code-says-which-models-are-older.md) | Accepted | 2026-12-29 |
@@ -218,13 +218,17 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2501. Trust covers what a skill, an agent or a command can run](2501-trust-covers-what-a-skill-can-run.md) | Accepted | 2026-12-30 |
 | [2538. Trust covers the skills in subfolders that can run something](2538-trust-covers-skills-in-subfolders.md) | Accepted | 2026-12-30 |
 | [2590. What goes on from a coordinator's session is the coordinator's too](2590-what-goes-on-from-a-coordinators-session-is-its-too.md) | Accepted | 2026-12-30 |
+| [2599. Trust looks through a folder outside git too](2599-trust-looks-through-a-folder-outside-git.md) | Accepted | 2026-12-30 |
 | [2500. The workspaces fold for the title bar's place, and are never left out without a sign](2500-the-workspaces-fold-for-the-place.md) | Accepted | 2026-12-30 |
-| [2563. A session gives its question with its report, and MoonVane asks it over the message box](2563-a-session-gives-its-question-with-its-report.md) | Accepted | 2026-12-30 |
+| [2563. A session gives its question with its report, and MoonVane asks it over the message box](2563-a-session-gives-its-question-with-its-report.md) | Accepted; for one the work is stuck on by 2624 | 2026-12-30 |
+| [2624. A question that holds up the work counts and alerts](2624-a-question-that-holds-up-the-work-counts-and-alerts.md) | Accepted | 2026-12-30 |
 | [2561. Claude's first read goes by the target branch's rules](2561-the-first-read-goes-by-the-target-branchs-rules.md) | Accepted | 2026-12-30 |
 | [2539. MoonVane uses apps on Linux through the accessibility service, with code of its own](2539-linux-apps-through-the-accessibility-service.md) | Accepted | 2026-12-30 |
 | [2600. Claude's texts far from the view are left out of the chat's layout](2600-far-answers-are-left-out.md) | Accepted | 2026-12-30 |
 | [2559. On Wayland MoonVane asks the desktop's portal for the stop key itself](2559-linux-stop-key-through-the-portal.md) | Accepted | 2026-12-30 |
+| [2623. A GraphQL query that only asks has no card](2623-a-query-that-only-asks-has-no-card.md) | Accepted | 2026-12-30 |
 | [2619. `main` is checked in the merge queue, not again after the merge](2619-main-is-checked-in-the-merge-queue.md) | Accepted | 2026-12-30 |
+| [2626. CI's jobs take about the same time, and the unit tests run in two](2626-ci-jobs-of-about-the-same-length.md) | Accepted | 2026-12-30 |
 
 ## Adding a record
 

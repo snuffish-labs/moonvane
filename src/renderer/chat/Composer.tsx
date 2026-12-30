@@ -155,6 +155,8 @@ interface ComposerProps {
   queued: readonly { id: string; text: string; held?: true | undefined }[];
   /** When set, the phase's handoff is held until the queued messages are answered. */
   holdingPhase?: number | null;
+  /** The session asks you to trust its folder's settings, and takes no message before you answer. */
+  asksTrust?: boolean | undefined;
   /** Send now on a queued message: it goes into the running turn instead of after it. */
   onSendNow: (id: string) => void;
   /** Delete on a queued message: it is never sent. */
@@ -391,8 +393,13 @@ function Foot(props: {
 }
 
 /** What a waiting message waits for. One kept from before MoonVane closed waits for you, and holds no handoff. */
-function queuedLabel(held: true | undefined, holdingPhase: number | null | undefined): string {
+function queuedLabel(
+  held: true | undefined,
+  asksTrust: boolean | undefined,
+  holdingPhase: number | null | undefined,
+): string {
   if (held) return "Not sent yet";
+  if (asksTrust) return "Queued, goes in once you answer";
   if (holdingPhase != null) return `Queued · Phase ${holdingPhase} handoff waits until Claude answers this`;
   return "Queued, goes in when Claude finishes";
 }
@@ -400,6 +407,7 @@ function queuedLabel(held: true | undefined, holdingPhase: number | null | undef
 /** There while a message waits, so the first one slides out of the box. */
 function Queued(props: {
   messages: ComposerProps["queued"];
+  asksTrust?: boolean | undefined;
   holdingPhase?: number | null | undefined;
   onSendNow: (id: string) => void;
   onDelete: (id: string) => void;
@@ -415,7 +423,7 @@ function Queued(props: {
         <li key={q.id}>
           <span className="kd-queued-text">
             <span className="kd-queued-label" data-holding={(holding && !q.held) || undefined}>
-              {queuedLabel(q.held, props.holdingPhase)}
+              {queuedLabel(q.held, props.asksTrust, props.holdingPhase)}
             </span>
             {/* Only a message of images has no text. */}
             <span className="kd-queued-words">{q.text || "Pasted images"}</span>
@@ -423,9 +431,11 @@ function Queued(props: {
           <Button variant="quiet" onClick={() => props.onDelete(q.id)}>
             Delete
           </Button>
-          <Button variant="secondary" onClick={() => props.onSendNow(q.id)}>
-            Send now
-          </Button>
+          {!props.asksTrust && (
+            <Button variant="secondary" onClick={() => props.onSendNow(q.id)}>
+              Send now
+            </Button>
+          )}
         </li>
       ))}
     </ul>
@@ -587,6 +597,7 @@ export function Composer(props: ComposerProps) {
       {props.queued.length > 0 && (
         <Queued
           messages={props.queued}
+          asksTrust={props.asksTrust}
           holdingPhase={props.holdingPhase}
           onSendNow={props.onSendNow}
           onDelete={(id) => {

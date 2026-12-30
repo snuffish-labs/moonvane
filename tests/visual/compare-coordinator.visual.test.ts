@@ -32,6 +32,7 @@ import {
   sessionReportsAtLength,
   sessionStopped,
   stillRunning,
+  stuckOnYou,
   takenBack,
   takingBack,
   toldUnderWord,
@@ -677,6 +678,17 @@ const BOARDS: Board[] = [
       await p.getByText("passed on by the coordinator").first().waitFor();
     },
     data: passesOn(),
+  },
+  {
+    board: "CO-needs-stuck",
+    keys: [],
+    open: async (p) => {
+      await askedYou(p);
+      await p.getByRole("button", { name: /^Needs you/ }).click();
+      await p.mouse.move(0, 0);
+      await p.getByRole("heading", { name: "The PDF library is not in the project. Should I add it?" }).waitFor();
+    },
+    data: stuckOnYou(),
   },
   {
     board: "CO-session-taken-back",

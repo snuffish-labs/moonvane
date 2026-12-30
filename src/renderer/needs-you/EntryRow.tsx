@@ -39,9 +39,8 @@ export function EntryRow(
         onClick={onOpen}
       >
         <RowLines {...rowOf(item, now)} age={waited}>
-          {"asked" in item ? (
-            item.asked.passedOn && <PassedOn why={item.asked.passedOn.why} />
-          ) : (
+          {"asked" in item && item.asked.passedOn && <PassedOn why={item.asked.passedOn.why} />}
+          {item.card.kind !== "asked" && (
             <span className="kd-needs-kind" data-tone={failed(item) ? "error" : undefined}>
               {wordsOf(item).kind}
             </span>
@@ -58,7 +57,7 @@ export function EntryRow(
 /** The open entry's first line: what it is, where, and how long it has waited. */
 export function EntryHead({ item, place, about, waited }: EntryWhere) {
   const { kind } = wordsOf(item);
-  if ("asked" in item)
+  if (item.card.kind === "asked")
     return (
       <p className="kd-needs-card-head">
         <AskedMark />
