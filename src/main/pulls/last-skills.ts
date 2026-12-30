@@ -1,4 +1,4 @@
-// The review skill you started last in each repository, which stands first in the Reviews panel (decision MMMM). Kept in
+// The review skill you started last in each repository, which stands first in the Reviews panel (decision 2680). Kept in
 // the profile's `pull-skills.json`. No Electron import, so tests run it.
 
 import { existsSync, readFileSync } from "node:fs";
