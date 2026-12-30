@@ -98,7 +98,7 @@ function filesFor(query: string, files: readonly FileDiff[], chapters: readonly 
 /** The symbols `query` matches by name, best first; in the review's order for an empty query. */
 function symbolsFor(query: string, symbols: Symbols): Found {
   const group = "Symbols added or changed";
-  if (symbols === null) return { group, rows: [], none: "Reading the symbols…" };
+  if (symbols === null) return { group, rows: [], none: "Reading the symbols…", reading: true };
   const rows = symbols.list
     .flatMap((s) => {
       const match = fuzzyMatch(query, [s.name]);
@@ -293,14 +293,15 @@ export function GoTo(props: {
       : filesFor(typed, files, chapters);
   const { rows } = found;
   const picked = rows[Math.min(active, rows.length - 1)];
-  // ↵ on a hidden line before the file is read: it goes there once the read says the line is there.
+  // ↵ before what it goes by is read, the symbols or a hidden line's file: it goes once that is read whole.
   const [early, setEarly] = useState<{ keep: boolean } | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the read's end is why it goes; `go` is new on every draw.
   useEffect(() => {
-    if (early === null || whole.state === "reading") return;
+    if (early === null || found.reading) return;
     setEarly(null);
-    if (picked && whole.state === "read") go(picked.place, early.keep);
-  }, [early, whole.state]);
+    const failed = forLine ? whole.state === "error" : symbols?.errors.length !== 0;
+    if (picked && !failed) go(picked.place, early.keep);
+  }, [early, found.reading]);
   const idOf = (row: Row) => `kd-goto-${rows.indexOf(row)}`;
   useActiveInView(picked && idOf(picked), rows.map((r) => r.id).join("\n"));
   const moved = usePointerMoved();
