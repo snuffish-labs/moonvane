@@ -74,3 +74,22 @@ it("shows what the window holds in words, where there is no picture of it", () =
   ]);
   expect(words.querySelector("[aria-current]")?.textContent).toBe("OK");
 });
+
+it("offers a live picture where there are words, and says why when it isn't sure of the window", async () => {
+  const share = vi.fn(async () => {
+    throw new Error("You picked “Notes”, which isn't Calculator's.");
+  });
+  const read = { title: "Calculator", parts: [], cut: false };
+  const words = { ...shown, picture: null, at: null, read, live: null };
+  const { rerender } = render(<OtherAppPane session="s1" shown={words} head={null} />);
+  vi.stubGlobal("moonvane", { otherApp: { share } });
+  await click("Share its picture");
+  expect(share.mock.calls).toEqual([["s1"]]);
+  expect(screen.getByRole("alert").textContent).toContain("isn't Calculator's");
+  expect(screen.getByLabelText("What Claude reads")).toBeTruthy();
+  rerender(<OtherAppPane session="s1" shown={{ ...words, live: "data:image/png;base64,iVBO" }} head={null} />);
+  expect(screen.getByText(/You share the window/).textContent).toBe("You share the window Calculator");
+  expect(screen.getByAltText("The window of Calculator")).toBeTruthy();
+  expect(screen.queryByLabelText("What Claude reads")).toBeNull();
+  expect(screen.getByRole("button", { name: "Pick another window" })).toBeTruthy();
+});

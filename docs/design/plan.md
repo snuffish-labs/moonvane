@@ -2557,7 +2557,7 @@ guards it: you allow each app, and one key stops Claude. The tracking issue is [
 
 - ✓ **CU4.** Claude's tools for an app ([#2400](https://github.com/snuffish-labs/moonvane/issues/2400)).
 
-- **CU5.** The same on Linux ([#2401](https://github.com/snuffish-labs/moonvane/issues/2401)).
+- ✓ **CU5.** The same on Linux ([#2401](https://github.com/snuffish-labs/moonvane/issues/2401)).
 
 - ✓ **CU6.** The guide, its pictures and the Tour ([#2402](https://github.com/snuffish-labs/moonvane/issues/2402)).
 
@@ -2640,13 +2640,13 @@ step's issue has its number before, its target and the command that checks it. T
 
 - ✓ **FM0.** Time the things you do most, and count their presses ([#2564](https://github.com/snuffish-labs/moonvane/issues/2564)).
 
-- **FM1.** An answer from Needs you goes at your next press ([#2565](https://github.com/snuffish-labs/moonvane/issues/2565)).
+- ✓ **FM1.** An answer from Needs you goes at your next press ([#2565](https://github.com/snuffish-labs/moonvane/issues/2565)).
 
 - ✓ **FM2.** A long conversation stays fast ([#2566](https://github.com/snuffish-labs/moonvane/issues/2566)).
 
 - ✓ **FM3.** A view's first open doesn't wait 300 ms ([#2567](https://github.com/snuffish-labs/moonvane/issues/2567)).
 
-- **FM4.** Allow a command in the session you look at with a key ([#2568](https://github.com/snuffish-labs/moonvane/issues/2568)).
+- ✓ **FM4.** Allow a command in the session you look at with a key ([#2568](https://github.com/snuffish-labs/moonvane/issues/2568)).
 
 - **FM5.** The session you just started has the focus in its message box ([#2569](https://github.com/snuffish-labs/moonvane/issues/2569)).
 

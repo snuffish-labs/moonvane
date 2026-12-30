@@ -6,6 +6,7 @@ import type { AppRead, PicturePart } from "../../shared/other-app.js";
 import type { AppControl, AppLook, AppPart, FoundApp } from "./app-control.js";
 import type { AppGuard } from "./guard.js";
 import type { OtherApps } from "./other-apps.js";
+import type { Share } from "./shared-window.js";
 
 type Answer = { text: string; picture?: string } | { error: string };
 type Call<T extends OtherAppCall["tool"]> = Extract<OtherAppCall, { tool: T }>;
@@ -84,6 +85,24 @@ function partOf(shown: AppRead | null, look: AppLook, step: OtherAppStep): numbe
   return same.length === 1 ? (same[0] ?? null) : (same.find((on) => on === step.on) ?? null);
 }
 
+/** Throws when the picked window isn't surely the one that Claude uses. */
+function checkPicked(picked: Share["picked"], used: UsedWindow, name: string): void {
+  if (!picked)
+    throw new Error(
+      `The desktop doesn't say which window you picked, so MoonVane can't be sure that it is ${name}'s. GNOME says it when “Remember this selection” is on.`,
+    );
+  if (picked.entry !== used.entry) throw new Error(`You picked “${picked.title}”, which isn't ${name}'s.`);
+  if (picked.title !== used.title)
+    throw new Error(`You picked “${picked.title}”, and Claude uses another of its windows, “${used.title}”.`);
+  if (!used.alone)
+    throw new Error(
+      `${name} has more than one window called “${used.title}”, so MoonVane can't be sure which one you picked.`,
+    );
+}
+
+/** The live picture, while the window that is shared is the one Claude uses. */
+const liveOf = ({ share, window }: Opened) => (share?.window === window ? (share?.picture ?? null) : null);
+
 type See = Parameters<Parameters<OtherApps["use"]>[3]>[1];
 
 interface Opened {
@@ -91,6 +110,10 @@ interface Opened {
   path: string;
   /** The window as you see it in words, where there are no pictures. */
   shown: AppRead | null;
+  /** Which of its windows that is. */
+  window: string | null;
+  /** The window the user shares a live picture of. */
+  share: { window: string; picture: string; end: () => void } | null;
   /** What Claude was told of it, by the look's number. */
   looks: Map<number, AppLook>;
 }
@@ -99,8 +122,20 @@ type Uses = Pick<
   AppControl,
   "allows" | "askToBeAllowed" | "find" | "start" | "look" | "click" | "fill" | "scroll" | "press" | "type"
 >;
+/** A window of an app, as the desktop could name it. */
+export interface UsedWindow {
+  title: string;
+  /** The app's entry, such as `org.gnome.Calculator.desktop`. */
+  entry: string | null;
+  /** No other window of the app has its title. */
+  alone: boolean;
+}
 /** What uses the apps where the system gives no picture of a window: you see its words instead. */
-export type HandsByWords = Uses & { picture: null; read: (path: string) => Promise<AppRead> };
+export type HandsByWords = Uses & {
+  picture: null;
+  read: (path: string) => Promise<AppRead & Pick<AppLook, "window">>;
+  window: (path: string, which: string) => Promise<UsedWindow>;
+};
 /** What sees and uses the apps on this computer. */
 type Hands = HandsByWords | (Uses & Pick<AppControl, "picture">);
 
@@ -114,6 +149,8 @@ export class ClaudesOtherApps {
     private readonly hands: Hands,
     /** Whether the session may use other apps at all: not a coordinator's, and not one that only reads. */
     private readonly may: (session: string) => boolean,
+    /** Has the user share a window; null where a picture needs no sharing. */
+    private readonly askToShare: (() => Promise<Share | null>) | null,
   ) {}
 
   /** Does what a tool asked for. Never rejects: Claude reads why it couldn't. */
@@ -137,7 +174,55 @@ export class ClaudesOtherApps {
 
   /** Lets go of each session that is gone. */
   prune(open: ReadonlySet<string>): void {
-    for (const session of [...this.opened.keys()]) if (!open.has(session)) this.opened.delete(session);
+    for (const session of [...this.opened.keys()]) {
+      if (open.has(session)) continue;
+      this.endShares(session);
+      this.opened.delete(session);
+    }
+  }
+
+  /** Ends the live pictures of the session's apps. */
+  endShares(session: string): void {
+    for (const its of this.opened.get(session)?.values() ?? []) its.share?.end();
+  }
+
+  /**
+   * Has the user share the window that Claude uses, and shows it live. Rejects when it can't be sure that this is the
+   * one they picked: its words show on then.
+   */
+  async share(session: string): Promise<void> {
+    const app = this.apps.of(session)?.app;
+    const its = app && this.opened.get(session)?.get(app.id);
+    const { hands, askToShare } = this;
+    if (!its || hands.picture || !askToShare) throw new Error("No app shows here that you could share.");
+    const share = await askToShare();
+    if (!share) return;
+    try {
+      const { window } = its;
+      if (window === null) throw new Error("Claude hasn't read a window of it yet.");
+      checkPicked(share.picked, await hands.window(its.path, window), its.name);
+      const now = { window, picture: "", end: share.end };
+      const show = () => this.apps.live(session, app, liveOf(its));
+      await share.pictures((picture) => {
+        now.picture = picture;
+        if (its.share === now) show();
+      });
+      // Claude can have opened it anew meanwhile, or another app, and you can have closed it.
+      const isThere = this.opened.get(session)?.get(app.id) === its && this.apps.of(session)?.app.id === app.id;
+      if (!isThere) throw new Error(`${its.name} was closed or opened again meanwhile. Share it once more.`);
+      its.share?.end();
+      its.share = now;
+      const ended = () => {
+        if (its.share === now) its.share = null;
+        show();
+      };
+      share.over.addEventListener("abort", ended, { once: true });
+      if (share.over.aborted) ended();
+      else show();
+    } catch (err) {
+      share.end();
+      throw err;
+    }
   }
 
   private async find({ what }: Call<"find_other_app">): Promise<string> {
@@ -161,7 +246,8 @@ export class ClaudesOtherApps {
     await this.permitted();
     turn.throwIfAborted();
     this.guard.allow(session, { id, name });
-    const its: Opened = { name, path: app.path, shown: null, looks: new Map() };
+    const its: Opened = { name, path: app.path, shown: null, window: null, share: null, looks: new Map() };
+    this.endShares(session);
     this.opened.set(session, (this.opened.get(session) ?? new Map<string, Opened>()).set(id, its));
     return this.apps.use(session, { id, name }, { act: `opens ${name}` }, async (signal, see) => {
       // Also one that is open: macOS then has it show a window again, as a click in the Dock does. A program can't.
@@ -227,13 +313,14 @@ export class ClaudesOtherApps {
    * Shows you the window as it is, in words by `read` where there are no pictures. What Claude reads goes on without it;
    * the answer is what to tell Claude then.
    */
-  private async shows(its: Opened, see: See, read?: AppRead): Promise<string[]> {
+  private async shows(its: Opened, see: See, read?: AppRead & Pick<AppLook, "window">): Promise<string[]> {
     try {
       if (this.hands.picture) see({ picture: await this.hands.picture(its.path) });
       else {
-        const { title, parts, cut } = read ?? (await this.hands.read(its.path));
+        const { window = null, title, parts, cut } = read ?? (await this.hands.read(its.path));
         its.shown = { title, parts, cut };
-        see({ read: its.shown });
+        its.window = window;
+        see({ read: its.shown, live: liveOf(its) });
       }
       return [];
     } catch (err) {

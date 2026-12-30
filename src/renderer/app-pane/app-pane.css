@@ -19,6 +19,10 @@
 .kd-app-bar .kd-button {
   flex: none;
 }
+.kd-app-share {
+  align-items: center;
+  justify-content: space-between;
+}
 .kd-app-address {
   flex: 1 1 0;
   box-sizing: border-box;

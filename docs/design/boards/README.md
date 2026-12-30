@@ -20,7 +20,8 @@ The `CU-*` boards are another app on the computer beside a session (CU2), while 
 build in Mocha and Latte on 2026-12-29, after Snuffish picked direction A, *Beside the chat*, that day
 ([#2398](https://github.com/snuffish-labs/moonvane/issues/2398)). The calculator is a drawing. `CU-read` is the same on Linux,
 where there is no picture (CU5): direction A, *What Claude reads, live*, drawn on the build and picked by Snuffish on
-2026-12-30 ([#2401](https://github.com/snuffish-labs/moonvane/issues/2401)).
+2026-12-30 ([#2401](https://github.com/snuffish-labs/moonvane/issues/2401)). `CU-shared` is that with direction C, *A live picture you
+share*, which they picked with it; the bar over the words in `CU-read` is C's too.
 
 `MB-waiting` is the menu bar's icon with nothing waiting and with something, on a tinted, a dark and a light Mac bar and a Linux
 panel, and enlarged. It is drawn from the icon's own paths on 2026-12-29, after direction *C · An orange tile* that Snuffish
@@ -67,6 +68,8 @@ in Mocha and Latte on 2026-12-28, after direction *B · Write instead, in the me
 `CT-approval` is an approval and `CT-surface` a surface Claude waits for, both with what you want instead in the message box. They
 are drawn over the build in Mocha and Latte on 2026-12-29, after direction *A · The same as for a question* that Snuffish picked for
 [#2313](https://github.com/snuffish-labs/moonvane/issues/2313).
+`CT-approval` and `CT-app` got ⌘↵ on Allow on 2026-12-30, drawn over the build after direction *A · The same key as in Needs you*
+that Snuffish picked for [#2568](https://github.com/snuffish-labs/moonvane/issues/2568).
 
 `CT-app` is the card that lets Claude use another app on the computer (CU2), drawn over the build on 2026-12-29: an approval
 that names the app, with its id, what you allow, the key that stops Claude, and that this app can run commands.
