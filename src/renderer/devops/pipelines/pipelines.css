@@ -59,6 +59,17 @@ button.kd-run-part:focus-visible {
 .kd-run .kd-build-log {
   font-size: var(--text-xs);
 }
+/* A pipeline and its build can have long names, which leave the panel's button its room. */
+.kd-item-panel.kd-run > header > .kd-list-number {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-item-panel.kd-run > header > .kd-button {
+  flex: none;
+}
 /* On its own page, in place of the list. */
 .kd-run-page {
   display: flex;
