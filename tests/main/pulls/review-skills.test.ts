@@ -59,15 +59,24 @@ it("lists the review skills of your folder of the repository, then your own, whi
   });
 });
 
-it("leaves out a skill that only names a review, which could change the code or post", async () => {
+it.each([
+  ["Use when reviewing a pull request or a branch", true],
+  ["Use this skill when reviewing a pull request", true],
+  ["Use when the user asks to review a PR", true],
+  ["Code review for the shop and its site", true],
+  ["Automated code review for the shop", true],
+  ["Performs a thorough code review", true],
+  // They only name a review, and could change the code or post.
+  ["Fixes what a review of a pull request found", false],
+  ["Fix code review findings in a pull request", false],
+  ["Use to answer PR review comments", false],
+  ["Builds a feature. To review the code, use /look instead", false],
+  ["Posts your answers after someone reviews your changes", false],
+])("lists a skill that says it reviews: %s", async (description, isListed) => {
   const folder = clone(ORIGIN);
-  addSkill(folder, "look", "description: Use when reviewing a pull request or a branch");
-  addSkill(folder, "second-eyes", "description: Code review for the shop and its site");
-  addSkill(folder, "fix-findings", "description: Fixes what a review of a pull request found");
-  addSkill(folder, "build-it", "description: Builds a feature. To review the code, use /look instead");
-  addSkill(folder, "answer", "description: Posts your answers after someone reviews your changes");
+  addSkill(folder, "look", `description: ${description}`);
   const { skills } = await open({ workedIn: [folder] }).reviews.of(PULL);
-  expect(skills.map((s) => s.name)).toEqual(["look", "second-eyes"]);
+  expect(skills.length === 1).toBe(isListed);
 });
 
 it("takes the folder you picked for the repository before one you worked in", async () => {

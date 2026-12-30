@@ -261,6 +261,13 @@ describe("Claude's answers in Review", () => {
   it("names a comment in its row without Markdown signs", async () => {
     view([{ ...RENAME, text: "Make this **clearer**, in `a.ts`." }]);
     expect(await row("Make this clearer, in a.ts")).toBeTruthy();
+    writeIn(screen.getByRole("searchbox", { name: "Filter comments" }), "this clearer");
+    expect(await row("Make this clearer, in a.ts")).toBeTruthy();
+  });
+
+  it("says that a suggestion takes lines out, which has no words of its own", async () => {
+    view([{ ...RENAME, text: "```suggestion\n```" }]);
+    expect(await row("Take these lines out")).toBeTruthy();
   });
 
   it("shows a reply with its comment also in a scope without its line", async () => {

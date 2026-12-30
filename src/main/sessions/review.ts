@@ -354,7 +354,7 @@ export class Reviews {
   async changeLink(id: string, path: string, line: number | null): Promise<string> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
-    return sessionEditorLink(await repoRoot(session.cwd), path, line);
+    return sessionEditorLink(await repoRoot(realpathSync(session.cwd)), path, line);
   }
 
   /** Takes one hunk of what Claude changed back out of `path` in session `id`'s folder. */

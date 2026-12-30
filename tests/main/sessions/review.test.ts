@@ -75,6 +75,10 @@ describe("Reviews", { timeout: 20_000 }, () => {
     await reviews.track("1", cwd);
     const link = `antigravity-ide://file${join(cwd, "cart.js")}:1`;
     expect(await reviews.changeLink("1", "packages/shop/cart.js", 1)).toBe(link);
+    const alias = join(realpathSync(mkdtempSync(join(tmpdir(), "kladler-alias-"))), "shop");
+    symlinkSync(cwd, alias);
+    await reviews.track("3", alias);
+    expect(await reviews.changeLink("3", "packages/shop/cart.js", 1)).toBe(link);
     // A file the chat names is from the session's own folder.
     expect(reviews.editorLink("1", "cart.js", 1)).toBe(link);
     await expect(reviews.changeLink("1", "../elsewhere.js", 1)).rejects.toThrow("isn't a file in");

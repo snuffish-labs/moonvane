@@ -255,7 +255,8 @@ export function useAnswers(props: Props) {
     const settles: MenuAction[] = [{ label: settleWords(c), ...key, onSelect: () => settleIt(c) }];
     return {
       key: String(c.n),
-      title: commentWords(c.text),
+      // A suggestion that only takes lines out has no words.
+      title: commentWords(c.text) || "Take these lines out",
       path: spot.path,
       place: `${nameOf(spot.path)}:${linesOf(spot)}`,
       ...(end && { end }),
@@ -395,7 +396,7 @@ function AnswersList(props: {
   const settled = sent.filter((c) => c.settled).length;
   const rows = sent
     .map((c) => ({ state: stateOf(c), row: rowOf(c), said: `${c.text} ${c.answer?.text ?? ""}` }))
-    .filter(({ row, said }) => `${said} ${row.place}`.toLowerCase().includes(query));
+    .filter(({ row, said }) => `${row.title} ${said} ${row.place}`.toLowerCase().includes(query));
   const groups = STATES.map(({ state }) => ({
     key: state,
     head: <StateTag of={state} />,
