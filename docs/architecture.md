@@ -828,7 +828,8 @@ ask (`sharedRead`, `packages/core/src/review/shared-read.ts`): `gitStatus`, and 
 (`packages/core/src/review/refs.ts`), which reads where every branch is and what is checked out. The branch the work lands on,
 whether a branch is pushed and the commit of `HEAD` are worked out from those refs, and not asked for one by one. An
 answer is never older than the question: a read under way isn't joined, since the folder can have changed after it began.
-Those who ask meanwhile share the read after it.
+Those who ask meanwhile share the read after it
+([decision 2677](decisions/2677-a-shared-git-read-begins-after-you-ask.md)).
 
 **Which git.** Core's `git` (`packages/core/src/review/git.ts`) starts the `git` first on the `PATH`. On a Mac where
 that is Apple's `/usr/bin/git`, a launcher that looks up the real one at every start, `gitProgram`
