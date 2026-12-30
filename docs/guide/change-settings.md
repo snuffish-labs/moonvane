@@ -86,8 +86,8 @@ Under **Needs you & alerts**:
   notifications, a chime, and quiet hours when only the badge changes. **Tell me when a session finishes** sends a
   notification when Claude is done while MoonVane is out of sight; it is off until
   you turn it on, and a coordinator's sessions tell their coordinator instead.
-- **Answering.** The status ring in the menu bar, and the **Undo window**: how long an answer waits before it goes, so
-  U can take it back.
+- **Answering.** The status ring in the menu bar, and the **Undo window**: how long an answer waits when you
+  press nothing after it. Your next press sends it sooner, and U takes it back.
 - **Usage.** At what share of a plan window's use its meter, at the foot of the sidebar, turns amber.
 
 ## Forget a folder you trusted

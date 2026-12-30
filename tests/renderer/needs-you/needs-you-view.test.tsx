@@ -264,12 +264,21 @@ describe("Needs you", () => {
     expect(answer).toHaveBeenCalledWith(trust, { trusted: true });
   });
 
-  it("folds an answer in the outbox to a Sending row that Undo or U takes back", () => {
+  it("folds an answer in the outbox to a Held row that Undo or U takes back", () => {
     const { undo } = view([approval], [trust]);
-    expect(screen.getByText("Sending · session 1")).toBeTruthy();
+    expect(screen.getByText("Held · session 1")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
     fireEvent.keyDown(window, { key: "u" });
     expect(undo.mock.calls).toEqual([["t"], ["t"]]);
+  });
+
+  it("undoes with U from the sidebar too, whose rows keep J and K", () => {
+    const { undo } = view([approval], [trust]);
+    const sidebar = document.body.appendChild(document.createElement("nav"));
+    sidebar.setAttribute("data-nav-list", "");
+    fireEvent.keyDown(sidebar, { key: "u" });
+    sidebar.remove();
+    expect(undo).toHaveBeenCalledExactlyOnceWith("t");
   });
 
   it("leaves U to a sheet open over it, and ignores a held U", () => {
@@ -579,21 +588,152 @@ describe("the window's side of the outbox", () => {
       return held;
     });
     const undo = vi.fn(async (_id: string) => undone);
+    const send = vi.fn(async (_item: Waiting) => undefined);
     const onFailure = vi.fn();
-    const hook = renderHook(({ sending }) => useOutbox({ hold, undo }, sending, name, onFailure), {
+    const hook = renderHook(({ sending }) => useOutbox({ hold, undo, send }, sending, name, onFailure), {
       initialProps: { sending: [] as Waiting[] },
     });
-    return { hook, hold, undo, onFailure };
+    return { hook, hold, undo, send, onFailure };
   }
 
   it("puts an answer in main's outbox and says when it leaves", async () => {
     const { hook, hold } = outbox();
     await act(async () => hook.result.current.put(trust, { trusted: true }));
     expect(hold).toHaveBeenCalledWith(trust, { trusted: true });
-    expect(hook.result.current.said).toBe("Your answer goes to session 1 in 8 seconds. U undoes it.");
+    expect(hook.result.current.said).toBe(
+      "Your answer goes to session 1 at your next press, or in 8 seconds. U undoes it.",
+    );
     bindKeys({ "queue.undo": "F2" });
     await act(async () => hook.result.current.put(trust, { trusted: true }));
-    expect(hook.result.current.said).toBe("Your answer goes to session 1 in 8 seconds. F2 undoes it.");
+    expect(hook.result.current.said).toBe(
+      "Your answer goes to session 1 at your next press, or in 8 seconds. F2 undoes it.",
+    );
+  });
+
+  describe("at your next press", () => {
+    /** Lets the press do its own work, after which the answer goes. */
+    const press = (does: () => void) =>
+      act(async () => {
+        does();
+        await new Promise((done) => setTimeout(done));
+      });
+    const key = (init: KeyboardEventInit, on: Element = document.body) => press(() => void fireEvent.keyDown(on, init));
+    async function answered(held: number | null = 8000) {
+      const box = outbox(held);
+      await act(async () => box.hook.result.current.put(trust, { trusted: true }));
+      return box;
+    }
+
+    it.each([
+      ["a key", () => fireEvent.keyDown(document.body, { key: "j" })],
+      ["a click", () => fireEvent.click(document.body, { detail: 1 })],
+      [
+        "a key that a view keeps to itself",
+        () => {
+          const own = document.body.appendChild(document.createElement("div"));
+          own.addEventListener("keydown", (e) => e.stopPropagation());
+          fireEvent.keyDown(own, { key: "x" });
+          own.remove();
+        },
+      ],
+    ])("sends the answer on %s, once, and drops the line", async (_, does) => {
+      const { hook, send } = await answered();
+      await press(does);
+      expect(send.mock.calls).toEqual([[trust]]);
+      expect(hook.result.current.said).toBe("");
+      await press(does);
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it("doesn't take the press that answered for the next one", async () => {
+      const { hook, send } = outbox();
+      const answer = () => hook.result.current.put(trust, { trusted: true });
+      window.addEventListener("keydown", answer, { once: true });
+      await key({ key: "Enter", metaKey: true });
+      await key({ key: "Enter", metaKey: true, repeat: true });
+      expect(send).not.toHaveBeenCalled();
+      window.addEventListener("click", answer, { once: true });
+      await press(() => void fireEvent.click(document.body, { detail: 1 }));
+      send.mockClear();
+      await press(() => void fireEvent.click(document.body, { detail: 2 }));
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["a key that does nothing by itself", { key: "Shift" }, "<p>"],
+      ["Caps Lock", { key: "CapsLock" }, "<p>"],
+      ["Tab, on its way to Undo", { key: "Tab" }, "<p>"],
+      ["the key that opens a row's menu", { key: "F10", shiftKey: true }, "<p>"],
+      ["a key that walks a menu", { key: "ArrowDown" }, '<p role="menu">'],
+      ["Enter on a button, whose click comes after it", { key: "Enter" }, "<button>"],
+      ["U where it can't undo", { key: "u" }, "<p>"],
+      ["the key that quits", { key: "q", metaKey: true }, "<p>"],
+      ["a key in the question about quitting", { key: "Enter" }, '<p class="kd-quit">'],
+    ])("holds the answer on %s", async (_, init, html) => {
+      const { send } = await answered();
+      const holder = document.body.appendChild(document.createElement("div"));
+      holder.innerHTML = html;
+      await key(init, holder.firstElementChild ?? holder);
+      holder.remove();
+      expect(send).not.toHaveBeenCalled();
+      await key({ key: "j" });
+      expect(send).toHaveBeenCalledOnce();
+    });
+
+    it("sends on U written in a text field", async () => {
+      const { send } = await answered();
+      const field = document.body.appendChild(document.createElement("textarea"));
+      await key({ key: "u" }, field);
+      field.remove();
+      expect(send).toHaveBeenCalledOnce();
+    });
+
+    it("leaves an answer from the phone to the same card, after this one was taken back there", async () => {
+      const { hook, send } = await answered();
+      hook.rerender({ sending: [trust] });
+      hook.rerender({ sending: [] });
+      hook.rerender({ sending: [trust] });
+      await key({ key: "j" });
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("takes the answer back when that press undoes it", async () => {
+      const { hook, undo, send } = await answered();
+      const onU = () => void hook.result.current.undo("t");
+      window.addEventListener("keydown", onU, { once: true });
+      await key({ key: "u" });
+      expect([undo.mock.calls, send.mock.calls]).toEqual([[["t"]], []]);
+      expect(hook.result.current.said).toBe("Undone. The card is open again.");
+      await key({ key: "j" });
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("sends on a press that comes before main has said that it holds the answer", async () => {
+      const { hook, hold, send } = outbox();
+      let holds: (wait: number) => void = () => undefined;
+      hold.mockImplementation(() => new Promise((done) => (holds = done)));
+      act(() => hook.result.current.put(trust, { trusted: true }));
+      await key({ key: "j" });
+      await act(async () => holds(8000));
+      expect(send.mock.calls).toEqual([[trust]]);
+      expect(hook.result.current.said).toBe("");
+    });
+
+    it("sends nothing more for an answer that main didn't take, or that went at once", async () => {
+      for (const held of [null, 0]) {
+        const { send } = await answered(held);
+        await key({ key: "j" });
+        expect(send).not.toHaveBeenCalled();
+      }
+    });
+
+    it("says so when it couldn't be sent then", async () => {
+      const { hook, send, onFailure } = await answered();
+      send.mockRejectedValue(new Error("No reply"));
+      await key({ key: "j" });
+      expect(onFailure).toHaveBeenCalledWith("Not sent yet: No reply");
+      expect(hook.result.current.said).toBe("Not sent yet: No reply");
+    });
   });
 
   it("drops the line once that answer has left, and only that one's", async () => {
@@ -604,7 +744,7 @@ describe("the window's side of the outbox", () => {
     await act(async () => hook.result.current.put(trust, { trusted: true }));
     hook.rerender({ sending: [approval, trust] });
     hook.rerender({ sending: [trust] });
-    expect(said()).toBe("Your answer goes to session 1 in 8 seconds. U undoes it.");
+    expect(said()).toBe("Your answer goes to session 1 at your next press, or in 8 seconds. U undoes it.");
     hook.rerender({ sending: [] });
     expect(said()).toBe("");
   });

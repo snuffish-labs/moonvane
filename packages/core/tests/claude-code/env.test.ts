@@ -12,6 +12,7 @@ import {
   countConnectors,
   loadToken,
   ownLogin,
+  promptWithSubscription,
   STRIPPED_CREDENTIALS,
   STRIPPED_FOR_LOGIN,
 } from "../../src/claude-code/env.js";
@@ -235,4 +236,24 @@ describe("countConnectors", () => {
     const { queryFn } = lists([own]);
     expect(await countConnectors(env, { queryFn, waitMs: 0 })).toBe(0);
   });
+});
+
+it("says what one prompt cost, also when Claude Code stopped before it answered", async () => {
+  const claude = join(mkdtempSync(join(tmpdir(), "moonvane-prompt-")), "claude.mjs");
+  const script = `#!${process.execPath}
+import { createInterface } from "node:readline";
+const say = (msg) => process.stdout.write(JSON.stringify({ session_id: "s", uuid: "u", ...msg }) + "\\n");
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const heard = JSON.parse(line);
+  if (heard.type === "control_request")
+    say({ type: "control_response", response: { subtype: "success", request_id: heard.request_id, response: {} } });
+  if (heard.type !== "user") return;
+  say({ type: "result", subtype: "error_max_turns", is_error: false, total_cost_usd: 0.25, usage: {}, modelUsage: {} });
+}).on("close", () => process.exit());
+`;
+  writeFileSync(claude, script, { mode: 0o755 });
+  const costs: number[] = [];
+  const asked = promptWithSubscription({ prompt: "Hi", token: "stand-in", claude, onCost: (usd) => costs.push(usd) });
+  await expect(asked).rejects.toThrow("Claude Code stopped: error_max_turns");
+  expect(costs).toEqual([0.25]);
 });

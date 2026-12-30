@@ -461,7 +461,7 @@ export const SECTIONS: Section[] = [
           {
             key: "undoWindow",
             label: "Undo window",
-            note: "An answer from Needs you waits this long before it is sent, so U can take it back.",
+            note: "An answer from Needs you goes at your next press, and at the latest after this long. U as that press takes it back.",
             options: [
               { value: "off", label: "Off" },
               ...UNDO_WINDOWS.filter((n) => n > 0).map((n) => ({ value: String(n), label: `${n}s` })),

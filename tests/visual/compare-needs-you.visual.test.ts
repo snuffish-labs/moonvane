@@ -26,6 +26,19 @@ writesBesideBoards(
     { board: "NY-question", open: downTo(0, "Which formats should the search take?") },
     { board: "NY-approval", open: downTo(1, "Edit vat.ts?") },
     {
+      board: "NY-held",
+      open: async (p: Page) => {
+        await downTo(1, "Edit vat.ts?")(p);
+        // The card takes no key until it has stood a moment, and once it has, another press would send the answer.
+        const held = p.getByText("Held · Refund reasons");
+        const allow = async () => {
+          if ((await held.count()) === 0) await p.keyboard.press("Meta+Enter");
+          return held.count();
+        };
+        await expect.poll(allow, { interval: 300 }).toBe(1);
+      },
+    },
+    {
       board: "NY-mention",
       open: async (p: Page) => {
         await downTo(3, /^Retry declined card payments/)(p);

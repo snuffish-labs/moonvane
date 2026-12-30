@@ -1728,16 +1728,20 @@ describe("a card in Needs you", () => {
     card: { id: "q1", kind: "approval", tool: "Bash", detail: "npm test", rule: null },
   };
 
-  it("opens with Ctrl+J, and main gets the answer to hold", async () => {
+  it("opens with Ctrl+J, and main gets the answer to hold until your next press", async () => {
     const hold = vi.fn(async () => 5000);
-    await open({ sessions: two, waiting: [approval] }, { needsYou: { hold } });
+    const send = vi.fn(async () => undefined);
+    await open({ sessions: two, waiting: [approval] }, { needsYou: { hold, send } });
     await press("j", { ctrlKey: true });
     await screen.findByRole("heading", { name: "Needs you" });
     await click(/^Allow/);
     await waitFor(() =>
       expect(hold).toHaveBeenCalledWith("b", { type: "answer", id: "q1", answer: { decision: "allow" } }),
     );
-    await screen.findByText("Your answer goes to Session b in 5 seconds. U undoes it.");
+    await screen.findByText("Your answer goes to Session b at your next press, or in 5 seconds. U undoes it.");
+    expect(send).not.toHaveBeenCalled();
+    await press("k");
+    await waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith("b", "q1"));
   });
 
   it("lists what Claude asked in a chat outside the count, and Answer opens it with the message box focused", async () => {
