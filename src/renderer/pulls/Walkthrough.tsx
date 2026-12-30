@@ -55,6 +55,8 @@ type Props = {
   chapter: ReactNode;
   /** Ask Claude about this PR, at the column's foot; below 960px it is a sheet of its own. */
   ask: ReactNode;
+  /** What review skills found (plan RV2): how many, and the list of them, which takes the files' place while it is `on`. */
+  findings: { count: number; on: boolean; onShow: () => void; list: (order: ReactNode) => ReactNode } | null;
   /** Opens a file in the editor; undefined without a checkout of the repository. */
   openFile: ((path: string, line: number | null) => void) | undefined;
 };
@@ -67,40 +69,64 @@ export function Walkthrough(props: Props) {
   const chips = useKeys();
   const { here, onFoldAll, hideViewed, onHideViewed, onMarkAll, filter } = props;
   const { pull, files, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
-  const { suggested, comments, narrowed, onPick, chapter, asked, ask, openFile } = props;
+  const { suggested, comments, narrowed, onPick, chapter, asked, ask, findings, openFile } = props;
   const read = hasSoFar(pull.firstRead);
   // While it filters every row is open, so a match shows wherever it is.
   const folds = filter.query === "" ? { turned, at } : null;
   const listed = listChapters(pull.firstRead, chapters, files);
   const rows = rowsOf(filter.matches, listed, folds, hideViewed ? isViewed : undefined);
   const first = rows.find((row) => row.kind === "file");
+  const isOn = findings?.on === true;
+  const order = (read || findings) && (
+    <fieldset className="kd-review-scopes kd-pull-walk-order">
+      <legend className="kd-sr-only">Order of the files</legend>
+      {read && (
+        <button
+          type="button"
+          className="kd-review-scope"
+          aria-pressed={chapters !== null && !isOn}
+          title="In the order Claude suggests reading them"
+          onClick={() => onFolders(false)}
+        >
+          <Spark size={12} />
+          Suggested
+          {!findings && <Kbd keys={chips("pull.chapter")} />}
+        </button>
+      )}
+      <button
+        type="button"
+        className="kd-review-scope"
+        aria-pressed={chapters === null && !isOn}
+        onClick={() => onFolders(true)}
+      >
+        Folders
+      </button>
+      {findings && (
+        <button type="button" className="kd-review-scope" aria-pressed={isOn} onClick={findings.onShow}>
+          Findings {findings.count}
+        </button>
+      )}
+    </fieldset>
+  );
+  const foot = (
+    <div className="kd-pull-walk-foot">
+      <a className="kd-button" data-variant="quiet" href={pull.url} target="_blank" rel="noreferrer">
+        {openThere(pull)} ↗
+      </a>
+      {ask}
+    </div>
+  );
+  if (findings?.on)
+    return (
+      <nav className="kd-review-files kd-pull-walk" aria-label="Findings">
+        {findings.list(order)}
+        {foot}
+      </nav>
+    );
   return (
     <nav className="kd-review-files kd-pull-walk" aria-label="Changed files">
       <div className="kd-review-files-head">
-        {read && (
-          <fieldset className="kd-review-scopes kd-pull-walk-order">
-            <legend className="kd-sr-only">Order of the files</legend>
-            <button
-              type="button"
-              className="kd-review-scope"
-              aria-pressed={chapters !== null}
-              title="In the order Claude suggests reading them"
-              onClick={() => onFolders(false)}
-            >
-              <Spark size={12} />
-              Suggested
-              <Kbd keys={chips("pull.chapter")} />
-            </button>
-            <button
-              type="button"
-              className="kd-review-scope"
-              aria-pressed={chapters === null}
-              onClick={() => onFolders(true)}
-            >
-              Folders
-            </button>
-          </fieldset>
-        )}
+        {order}
         {narrowed && (
           <p className="kd-pull-walk-chapter">
             {narrowed.label}
@@ -163,12 +189,7 @@ export function Walkthrough(props: Props) {
           if (filter.query === "") onFoldAll(fold);
         }}
       />
-      <div className="kd-pull-walk-foot">
-        <a className="kd-button" data-variant="quiet" href={pull.url} target="_blank" rel="noreferrer">
-          {openThere(pull)} ↗
-        </a>
-        {ask}
-      </div>
+      {foot}
     </nav>
   );
 }

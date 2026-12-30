@@ -158,13 +158,14 @@ pushes under **Iterations** before you merge.
 
 ## Find your way in
 
-The review has four tabs and opens on Overview; **Review what's new** opens on Files instead. Tab and ⇧Tab step through
+The review has four tabs, five once a review skill [has reviewed it](#have-your-teams-review-skill-review-it), and opens on Overview; **Review what's new** opens on Files instead. Tab and ⇧Tab step through
 them, unless you are typing in a box:
 
 | Tab | Shows |
 | --- | --- |
 | Overview | What the pull request does in a sentence, the author's description, its work items, branches and tags, and Claude's walkthrough of the change step by step, beside your review so far, policies and reviewers. |
 | Files | Every changed file as a tree, under Claude's chapters or by folder. |
+| Findings | What a review skill found, one finding at a time. |
 | Threads | Every comment thread: open, resolved and your drafts. |
 | Iterations | The pushes, newest first, and what changed between two of them. |
 
@@ -314,6 +315,30 @@ to it, or finish your review from there.
 Press ⇧Z or Esc to go back to all the files, at the line you were on. The review's Files stay in zen mode while MoonVane
 runs, until you leave it, and start without it after a restart. In a window narrower than 960px the review is one column
 already, so ⇧Z does nothing.
+
+## Have your team's review skill review it
+
+If your team has a skill for code review, what it finds can show in the review:
+
+1. Start a session in your folder of the repository, and ask for the review as you do in Claude Code, such as
+   `/team-review 1482`. The pull request must be one in your list.
+2. When Claude is done, it hands what it found to MoonVane. Nothing is posted, and only you see it.
+3. Open the review of the pull request. Each finding stands under its line, folded: **Blocking**, **Should fix** or
+   **Minor**, what is wrong, and whether the review verified it. Press N for the next one.
+4. Read what happens, the proof and the fix. Then press A to add the comment to your review, E to read and change it
+   first, or X to discard the finding.
+
+To see them all, press **Findings** over the file list: they take the files' place, the most serious first, with how
+many you have handled. **Open the full report** opens the **Findings** tab, which shows one at a time with its lines and
+the comment the author would get. There J and K move, ↵ opens the finding in Files, and A, E and X work as above.
+Right-click a finding in either list for the same.
+
+![Findings in the file list's place: six findings by how serious they are, each with its file and line, beside the code, where the first one is open under its line with what happens, the proof, the fix, and Add to my review, Edit and Discard](images/pr-findings.png#gh-dark-mode-only)
+![Findings in the file list's place: six findings by how serious they are, each with its file and line, beside the code, where the first one is open under its line with what happens, the proof, the fix, and Add to my review, Edit and Discard](images/pr-findings-latte.png#gh-light-mode-only)
+
+A finding on a line the pull request doesn't change, or from before the latest push, waits above the files. When the same
+skill reviews the pull request again, its new report takes the place of the last one, and what you handled stays
+handled. A review of your own pull request, from **Start review** on it, shows findings in the same way.
 
 ## Settle threads
 

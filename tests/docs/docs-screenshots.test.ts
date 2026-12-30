@@ -43,6 +43,7 @@ const PICTURES = [
   ["review-zen-end", "compare/build/ZS-end"],
   ["pr-zen", "compare/build/ZM-change"],
   ["pr-zen-end", "compare/build/ZM-end"],
+  ["pr-findings", "compare/build/RV-list"],
   ["pr-threads", "compare/build/PRD-Threads"],
   ["pr-iterations", "compare/build/PRD-Iterations"],
   ["github-track", "compare/build/GH-track"],

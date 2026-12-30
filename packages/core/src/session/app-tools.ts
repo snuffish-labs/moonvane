@@ -12,6 +12,7 @@ import {
   type AppAnsweredMsg,
   type AppCall,
   type AppStep,
+  type FindingsCall,
   type HostMsg,
   type OtherAppCall,
 } from "../protocol.js";
@@ -30,7 +31,7 @@ export class AppCalls {
 
   constructor(private post: (msg: HostMsg) => void) {}
 
-  ask(call: AppCall | OtherAppCall): Promise<AppAnsweredMsg> {
+  ask(call: AppCall | OtherAppCall | FindingsCall): Promise<AppAnsweredMsg> {
     const ask = randomUUID();
     return new Promise((resolve) => {
       this.waiting.set(ask, resolve);
@@ -72,7 +73,7 @@ const step = z.discriminatedUnion("do", [
 ]);
 
 /** What a tool gives Claude of main's answer. */
-export async function answered(calls: AppCalls, call: AppCall | OtherAppCall) {
+export async function answered(calls: AppCalls, call: AppCall | OtherAppCall | FindingsCall) {
   const answer = await calls.ask(call);
   if ("error" in answer) return { content: [{ type: "text" as const, text: answer.error }], isError: true };
   const { text, picture } = answer;

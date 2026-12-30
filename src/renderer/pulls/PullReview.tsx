@@ -120,6 +120,7 @@ import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
 import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useSettles, useTabs } from "./Threads.js";
 import { arrowTab } from "./tab-keys.js";
+import { useFindings, useReported } from "./use-findings.js";
 import { ViewedRing } from "./ViewedRing.js";
 import { useViewed } from "./viewed.js";
 import { Walkthrough } from "./Walkthrough.js";
@@ -756,7 +757,9 @@ export function PullReview({
   // A draft Finish review's Jump asked for, shown once Files draws it.
   const [jumping, setJumping] = useState<PullDraft | PostSettle | null>(null);
   // The review's tab: Overview first, unless what was asked for is in Files.
-  const { tab, setTab, ask: askClaude } = useTabs(root, tabFor(asked, left.tab));
+  const { tab: askedTab, setTab, ask: askClaude } = useTabs(root, tabFor(asked, left.tab));
+  const reported = useReported(pull, askedTab);
+  const { found, tabs, tab } = reported;
   useHoldsLinks(() => backToWords(root.current));
   // Below 960px or in a narrow pane (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of
   // beside them.
@@ -789,7 +792,10 @@ export function PullReview({
     );
   }, [readYours, organization, repositoryId, id, head]);
   // Overview's text and the Threads tab take the focus there: their keys (J, K, C, R, X) are not the review's.
-  const ownKeys = () => root.current?.querySelector<HTMLElement>('.kd-overview-text, [aria-label="Threads tab"]');
+  const ownKeys = () =>
+    root.current?.querySelector<HTMLElement>(
+      '.kd-overview-text, [aria-label="Threads tab"], [aria-label="Findings tab"]',
+    );
   const focusReview = () => (ownKeys() ?? root.current)?.focus({ preventScroll: true });
   // The box, its buttons and a draft's Discard go away when used; the cursor goes back to its line, or else the
   // review takes the focus, so Esc and V still work.
@@ -1084,6 +1090,7 @@ export function PullReview({
   const suggestions = useSuggestions({
     pull,
     asked: fromChat,
+    found,
     pullKey: key,
     ready: loaded.state !== "loading",
     isShown: (path, line) => shown(path, line, false) === spotKey(path, line, false),
@@ -1094,6 +1101,12 @@ export function PullReview({
       ]),
     onError: setDraftError,
     refocus,
+  });
+  const findings = useFindings({
+    ...{ pull, reported, suggestions, root, files, now },
+    goTo: goTo.to,
+    closeList: () => narrow.setWalkOpen(false),
+    onTab: openTab,
   });
   // A thread on the whole file, or a draft whose lines are an earlier push's, has no place along the file.
   const rulerNotes: RulerNote[] = [
@@ -1166,8 +1179,12 @@ export function PullReview({
     change: zen.lines,
     showFiles: zen.leave,
   });
+  const onFolders = (folders: boolean) => {
+    findings.hideList();
+    order.onFolders(folders);
+  };
   const suggest = () => {
-    order.onFolders(false);
+    onFolders(false);
     reading.setAt(reading.at);
   };
   const mac = isMac();
@@ -1219,7 +1236,7 @@ export function PullReview({
   // ⇥ and ⇧⇥ step the tabs, but from the code they go to the next control. The tab shown may unmount the element with
   // focus, so the review itself takes it and Tab keeps stepping.
   const onTabKey = (e: KeyboardEvent) => {
-    if (!typing(e.target) && !inCode(e.target) && stepTabs(e, REVIEW_TABS, tab, openTab))
+    if (!typing(e.target) && !inCode(e.target) && stepTabs(e, tabs, tab, openTab))
       root.current?.focus({ preventScroll: true });
     else onKeyDown(e);
   };
@@ -1313,7 +1330,7 @@ export function PullReview({
       filter={filter}
       here={current?.path}
       chapters={order.chapters}
-      onFolders={order.onFolders}
+      onFolders={onFolders}
       turned={order.turned}
       onTurn={order.onTurn}
       onFoldAll={order.onFoldAll}
@@ -1335,6 +1352,7 @@ export function PullReview({
       chapter={narrow.narrow && chapterBlock}
       asked={listKeys.asked}
       ask={narrow.wide(asks.atFoot)}
+      findings={findings.list}
       openFile={openMarkdownFile}
     />
   );
@@ -1368,7 +1386,9 @@ export function PullReview({
           </span>
           <ReviewTabs
             tab={tab}
+            tabs={tabs}
             onTab={openTab}
+            findings={found.length}
             files={nonGeneratedCount(files)}
             threads={countOf(talk)}
             iterations={countOf(pushes)}
@@ -1376,6 +1396,7 @@ export function PullReview({
           <HeadEnd
             tab={tab}
             layout={<LayoutPick split={split} onSplit={setSplit} />}
+            handled={findings.progress}
             progress={<Progress loaded={loaded} narrowed={range !== null} chapters={chapters} viewed={viewed} />}
             drafts={finishDrafts}
             pull={pull}
@@ -1431,6 +1452,7 @@ export function PullReview({
             wrap={wrap}
           />
         )}
+        {findings.report}
         {tab === "threads" && (
           <ThreadsTab
             ledTo={ledTo}
@@ -1599,6 +1621,7 @@ export function PullReview({
           {zen.outside(
             <Tally
               left={suggestions.left}
+              found={suggestions.foundLeft}
               drafts={sendable.length}
               read={(isAlone) => <WhatClaudeRead firstRead={pull.firstRead} isAlone={isAlone} onReadAgain={readRest} />}
             />,
@@ -1943,6 +1966,7 @@ function keysIn(
 ): [string, string][] {
   if (tab === "overview") return overviewKeys(chips, mac, has.stepped);
   if (tab === "threads") return threadKeys(chips, mac);
+  if (tab === "findings") return findingKeys(chips, mac);
   return tab === "iterations" ? iterationKeys(chips) : keysFor(has, focus, chips, mac);
 }
 
@@ -1953,6 +1977,17 @@ const threadKeys = (chips: Chips, mac: boolean): [string, string][] => [
   ["↵", "Files"],
   [chips("pull.reply"), "reply"],
   [chips("pull.discard"), "resolve"],
+  [modKey(mac, "↵", true), "finish review"],
+  ["Esc", "pull requests"],
+];
+
+/** The keys the Findings tab answers to (board RV-report). */
+const findingKeys = (chips: Chips, mac: boolean): [string, string][] => [
+  ["J K", "finding"],
+  ["↵", "Files"],
+  [chips("pull.addSuggestion"), "add to my review"],
+  [chips("pull.editSuggestion"), "edit"],
+  [chips("pull.discard"), "discard"],
   [modKey(mac, "↵", true), "finish review"],
   ["Esc", "pull requests"],
 ];
@@ -2004,17 +2039,19 @@ function HeadEnd(props: {
   /** Unified or Split, for Files. */
   layout: ReactNode;
   progress: ReactNode;
+  /** On the Findings tab, how many findings you have handled instead. */
+  handled: ReactNode;
   drafts: number;
   pull: InboxPull;
   mac: boolean;
   onFinish: (vote: Vote | null) => void;
 }) {
-  const { tab, layout, progress, ...finish } = props;
+  const { tab, layout, progress, handled, ...finish } = props;
   const onOverview = tab === "overview";
   return (
     <>
       {tab === "files" && layout}
-      {!onOverview && progress}
+      {!onOverview && (handled ?? progress)}
       <FinishReview {...finish} variant={onOverview ? "secondary" : "primary"} />
     </>
   );
@@ -2033,7 +2070,8 @@ function Progress(props: {
   return (
     <span className="kd-pull-progress">
       <ViewedRing seen={seen} files={files} />
-      {seen} of {files} viewed{minutes && ` · ~${minutes.left} min left`}
+      {/* The time left stays together, and goes to a line that doesn't show when there is no room for it. */}
+      {seen} of {files} viewed{minutes && ` ·\u00a0~${minutes.left}\u00a0min\u00a0left`}
     </span>
   );
 }
@@ -2076,27 +2114,27 @@ export function PushesTab(
   return <IterationsTab pushes={pushes.value} {...rest} />;
 }
 
-/** The review's tabs in the order they show, which ⇥ and ⇧⇥ step through. */
-const REVIEW_TABS: readonly ReviewTab[] = ["overview", "files", "threads", "iterations"];
-
 /** The review's tabs (boards PRD-Threads and PRD-Iterations), each with how many it holds once they are read. */
 function ReviewTabs(props: {
   tab: ReviewTab;
+  tabs: readonly ReviewTab[];
   onTab: (tab: ReviewTab) => void;
   files: number;
+  findings: number;
   threads: number | null;
   iterations: number | null;
 }) {
-  const { tab, onTab, files, threads, iterations } = props;
+  const { tab, tabs, onTab, files, findings, threads, iterations } = props;
   const list = useRef<HTMLDivElement>(null);
   const labels: Record<ReviewTab, string> = {
     overview: "Overview",
     files: `Files · ${files}`,
+    findings: `Findings · ${findings}`,
     threads: `Threads${threads === null ? "" : ` · ${threads}`}`,
     iterations: `Iterations${iterations === null ? "" : ` · ${iterations}`}`,
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    const next = arrowTab(e.key, REVIEW_TABS, tab);
+    const next = arrowTab(e.key, tabs, tab);
     if (!next) return;
     e.preventDefault();
     e.stopPropagation();
@@ -2107,7 +2145,7 @@ function ReviewTabs(props: {
   return (
     <div className="kd-pull-tabs-bar">
       <div ref={list} className="kd-tab-strip kd-pull-tabs" role="tablist" aria-label="Review" onKeyDown={onKeyDown}>
-        {REVIEW_TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t}
             type="button"
@@ -2244,16 +2282,30 @@ function keysFor(
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
+/** "6 findings and 1 suggestion", without the kind there is none of. */
+const leftWords = (found: number, suggested: number) =>
+  [
+    ...(found > 0 ? [`${found} ${found === 1 ? "finding" : "findings"}`] : []),
+    ...(suggested > 0 ? [`${suggested} ${suggested === 1 ? "suggestion" : "suggestions"}`] : []),
+  ].join(" and ");
+
 /** Under the diffs (board V-PR): how many of Claude's suggestions are left, and what your review holds so far. */
-function Tally({ left, drafts, read }: { left: number; drafts: number; read: (isAlone: boolean) => ReactNode }) {
+function Tally(props: {
+  left: number;
+  /** How many of those a review skill found. */
+  found: number;
+  drafts: number;
+  read: (isAlone: boolean) => ReactNode;
+}) {
+  const { left, found, drafts, read } = props;
   const chips = useKeys();
   return (
     <p className="kd-pull-tally">
       {left > 0 && (
         <span className="kd-pull-tally-left">
           <Spark size={12} />
-          Claude has {left} {left === 1 ? "suggestion" : "suggestions"} in this PR ·{" "}
-          <b>{chips("pull.nextSuggestion")}</b> next suggestion
+          Claude has {leftWords(found, left - found)} in this PR · <b>{chips("pull.nextSuggestion")}</b> next{" "}
+          {found > 0 ? "finding" : "suggestion"}
         </span>
       )}
       {read(left === 0)}

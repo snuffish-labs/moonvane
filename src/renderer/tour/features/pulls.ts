@@ -352,7 +352,7 @@ export const PULLS: FeatureGroup = {
       needs: EITHER,
       shortcuts: [
         "Review: Open the step or the file in Files, in Overview",
-        "Review: Move through the threads, the pushes in Iterations, the steps or files in Overview, or the changes in zen mode",
+        "Review: Move through the threads, the findings, the pushes in Iterations, the steps or files in Overview, or the changes in zen mode",
         "Review: Show only what was pushed since you looked, in Overview",
         "Review: Start with the riskiest file, or go on where you left off, in Overview",
       ],
@@ -461,6 +461,35 @@ export const PULLS: FeatureGroup = {
             says: "Select a few words and press {review.comment}, and the comment is about those.",
             does: [{ select: "setStatus" }, { press: "{review.comment}" }],
             shows: "Add to my review",
+          },
+        ],
+      },
+    },
+    {
+      id: "a-reviews-findings",
+      name: "What a review skill found",
+      does: "Have your team's own review skill review a pull request in a session. What it finds shows here: on its lines, as a list beside the code, and as a report in a tab.",
+      wayIn: "Findings over the review's file list, or its Findings tab, once a session has handed some in.",
+      keys: "J / K · ↵ in the tab · {pull.nextSuggestion} next · {pull.addSuggestion} adds · {pull.editSuggestion} edits · {pull.discard} drops",
+      needs: EITHER,
+      place: "pulls",
+      demonstration: {
+        from: "one with findings",
+        steps: [
+          {
+            says: "A review skill has handed in what it found. The tab has the whole report.",
+            does: [{ press: "{window.pulls}" }, { click: "Start review" }, { click: "Findings" }],
+            shows: "The comment Anna would get",
+          },
+          {
+            says: "↵ opens the finding on its line in Files, with the list beside it.",
+            does: [{ press: "↵" }],
+            shows: "Open the full report",
+          },
+          {
+            says: "{pull.addSuggestion} adds its comment to your review, as a draft of yours.",
+            does: [{ press: "{pull.addSuggestion}" }],
+            shows: "1 comment drafted",
           },
         ],
       },
@@ -763,7 +792,7 @@ export const PULLS: FeatureGroup = {
       shortcuts: [
         "Review: Step through the filters, in Threads",
         "Review: Reply to the thread, in Threads and in zen mode; have Claude read again, in Overview after its read failed and in Files where it missed a chapter",
-        "Review: Show the thread in Files, in Threads; open the pushes in Files, in Iterations",
+        "Review: Show the thread in Files, in Threads, or the finding, in Findings; open the pushes in Files, in Iterations",
       ],
       place: "pulls",
       demonstration: {

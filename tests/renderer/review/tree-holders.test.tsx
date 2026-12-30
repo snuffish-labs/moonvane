@@ -270,7 +270,14 @@ describe("the foot of the list", () => {
   it("hides the viewed files of a pull request, and says when none is left", () => {
     const walk = (viewed: string[], hideViewed: boolean) => (
       <Walkthrough
-        {...{ onFolders: vi.fn(), onTurn: vi.fn(), onFoldAll: vi.fn(), onHideViewed: vi.fn(), onAt: vi.fn() }}
+        {...{
+          onFolders: vi.fn(),
+          findings: null,
+          onTurn: vi.fn(),
+          onFoldAll: vi.fn(),
+          onHideViewed: vi.fn(),
+          onAt: vi.fn(),
+        }}
         {...{ onToggle: vi.fn(), onMarkAll: vi.fn(), onPick: vi.fn(), isChanged: () => false }}
         openFile={undefined}
         pull={{ firstRead: null, url: "https://dev.azure.com" } as InboxPull}

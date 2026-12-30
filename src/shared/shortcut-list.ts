@@ -43,6 +43,7 @@ type Place =
   | "overview"
   | "threads"
   | "iterations"
+  | "findings"
   | "own pull"
   | "answer"
   | "session answer"
@@ -127,7 +128,7 @@ const SESSION = ["session", "review", "sidebar", ...COORDINATOR] as const;
 /** Your own pull request stands over its session, and these go on. */
 const OVER_SESSION = [...SESSION, "own pull"] as const;
 const DIFFS = ["review", "cloud review", "files", "own pull"] as const;
-const PULL = ["files", "overview", "threads", "iterations"] as const;
+const PULL = ["files", "overview", "threads", "iterations", "findings"] as const;
 const LISTS = ["sidebar", "history", "performance", "pulls", ...DEVOPS, "pipelines"] as const;
 /** Where a discussion of an item can be answered. */
 const ANSWERS = [...ITEMS, "discussions", "work item"] as const;
@@ -419,9 +420,9 @@ const pull: Row[] = [
     PULL,
   ),
   change("pull.nextSuggestion", "Go to Claude's next suggestion", ["files"]),
-  change("pull.addSuggestion", "Add the suggestion to your review", ["files"]),
-  change("pull.editSuggestion", "Edit the suggestion before you add it", ["files"]),
-  change("pull.discard", "Discard the suggestion; in Threads, resolve the thread", ["files", "threads"]),
+  change("pull.addSuggestion", "Add the suggestion to your review", ["files", "findings"]),
+  change("pull.editSuggestion", "Edit the suggestion before you add it", ["files", "findings"]),
+  change("pull.discard", "Discard the suggestion; in Threads, resolve the thread", ["files", "findings", "threads"]),
   fixed("go", "↵", "Comment on the selection or the cursor's line", ["files"]),
   change(
     "pull.ask",
@@ -451,8 +452,8 @@ const pull: Row[] = [
   fixed(
     "together",
     "J / K",
-    "Move through the threads, the pushes in Iterations, the steps or files in Overview, or the changes in zen mode",
-    ["files", "threads", "iterations", "overview"],
+    "Move through the threads, the findings, the pushes in Iterations, the steps or files in Overview, or the changes in zen mode",
+    ["files", "threads", "findings", "iterations", "overview"],
   ),
   change("pull.onlyNew", "Show only what was pushed since you looked, in Overview", ["overview"]),
   change("pull.start", "Start with the riskiest file, or go on where you left off, in Overview", ["overview"]),
@@ -461,10 +462,12 @@ const pull: Row[] = [
     "Reply to the thread, in Threads and in zen mode; have Claude read again, in Overview after its read failed and in Files where it missed a chapter",
     ["files", "threads", "overview"],
   ),
-  fixed("go", "↵", "Show the thread in Files, in Threads; open the pushes in Files, in Iterations", [
-    "threads",
-    "iterations",
-  ]),
+  fixed(
+    "go",
+    "↵",
+    "Show the thread in Files, in Threads, or the finding, in Findings; open the pushes in Files, in Iterations",
+    ["threads", "findings", "iterations"],
+  ),
   fixed("together", "F / T", "Pick the pushes to compare from and to, in Iterations", ["iterations"]),
   change("pull.everyChange", "Show every change again, in Iterations", ["iterations", "own pull"]),
   fixed("go", "⌘↵", "Start with Claude, on your own pull request without a session", ["own pull"]),

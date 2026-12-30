@@ -270,7 +270,9 @@ describe("Overview's rail", () => {
       "Files0 of 2 viewedTime~15 min leftVoteNo vote yet1 generated file isn't counted",
     );
     fireEvent.click(screen.getByRole("tab", { name: "Files · 2" }));
-    expect(document.querySelector(".kd-pull-head")?.textContent).toContain("0 of 2 viewed · ~15 min left");
+    expect(document.querySelector(".kd-pull-head")?.textContent).toContain(
+      "0 of 2 viewed ·\u00a0~15\u00a0min\u00a0left",
+    );
     fireEvent.keyDown(screen.getByRole("article", { name: "docs/pay.md" }), { key: "v" });
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     expect(side().textContent).toContain("Files1 of 2 viewedTime~10 min left");

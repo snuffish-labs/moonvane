@@ -11,9 +11,11 @@ import {
   boardPushRead,
   boardThreads,
   chapteredPull,
+  foundPull,
   pullDiffs,
   reviewedPull,
   reviewSession,
+  teamReview,
   walkedDiffs,
   walkedPull,
   yourFailedBuilds,
@@ -24,6 +26,7 @@ import {
   yourPushes,
   yourThreads,
 } from "../../src/renderer/example/pull-review-data.js";
+import { keyOf } from "../../src/renderer/pulls/next.js";
 import { type Board, boards, browser, builtWindow, out, url, writesBesideBoards } from "./compare-boards.js";
 import { inboxOf, lastLine, now, past, pulls, sessions } from "./compare-data.js";
 import { sideBySide } from "./side-by-side.js";
@@ -165,6 +168,14 @@ async function openWebhook(p: Page) {
   return webhook;
 }
 
+/** The RV boards: what a review skill found in !1482 (plan RV2). */
+const foundData: BridgeData = {
+  ...reviewData,
+  inbox: inboxOf([foundPull, ...pulls.slice(1)]),
+  pullDiffs: [...webhookDiffs, file("package-lock.json", "modified", 214, 37)],
+  findings: { [keyOf(foundPull)]: [teamReview] },
+};
+
 const authorData: BridgeData = {
   past,
   sessions,
@@ -192,6 +203,31 @@ const BOARDS: Board[] = [
       await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
     },
     data: reviewData,
+  },
+  {
+    board: "RV-list",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await startReview(p);
+      await p.getByRole("button", { name: "Findings 6" }).click();
+      await p
+        .getByRole("button", { name: /The card can be charged twice/ })
+        .first()
+        .click();
+      await p.getByText("What happens").waitFor();
+    },
+    data: foundData,
+  },
+  {
+    board: "RV-report",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await startReview(p);
+      await p.getByRole("tab", { name: "Findings · 6" }).click();
+      await p.getByRole("heading", { name: "The card can be charged twice" }).waitFor();
+      await p.locator(".kd-finding-file .kd-code").first().waitFor();
+    },
+    data: foundData,
   },
   {
     board: "PRD-Session",

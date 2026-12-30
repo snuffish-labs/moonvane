@@ -17,6 +17,7 @@ import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } 
 import { type GitHub, gitHubLeftOf, gitHubMergeOf, gitHubReviewOf } from "@moonvane/github";
 import { definitionAskOf, hostOfKey, numberOfKey, pullKeyOf, rangeOf, readReply, viewedMarkOf } from "@moonvane/pulls";
 import type { Entries } from "../../shared/entries.js";
+import type { ReviewReports } from "../../shared/findings.js";
 import type { CodeLook } from "../../shared/settings.js";
 import type { ErrorBannerQueue } from "../app/error-banner.js";
 import type { Log } from "../app/log.js";
@@ -67,6 +68,7 @@ const PULLS_WAITING = "pulls:waiting";
 const PULLS_MERGE = "pulls:merge";
 const PULLS_SUGGEST = "pulls:suggest";
 const PULLS_COMMENTS = "pulls:comments";
+const PULLS_FINDINGS = "pulls:findings";
 const PULLS_SEEN = "pulls:seen";
 const PULLS_READ = "pulls:read";
 const PULLS_READ_AGAIN = "pulls:read-again";
@@ -246,6 +248,8 @@ export interface ServePullsDeps {
   >;
   /** The reviewers' new comments on your own pull requests in both places. */
   comments: () => NewComment[];
+  /** What review skills found in the pull requests you review. */
+  findings: () => Promise<ReviewReports>;
   /** Shows or starts the read-only session of a pull request `review` found; its id. */
   startReview: (found: NonNullable<ReturnType<AzureDevOps["review"]>>) => string;
   /** Shows or starts the session that works on your own pull request `own` found; its id. */
@@ -271,6 +275,7 @@ export function servePulls(deps: ServePullsDeps): void {
     devOps,
     gitHub,
     comments,
+    findings,
     startReview,
     startOwn,
     reviewSent,
@@ -330,6 +335,7 @@ export function servePulls(deps: ServePullsDeps): void {
     return hostOfKey(key) === "github" ? gitHub.merge(key, gitHubMergeOf(value)) : devOps.merge(key, mergeOf(value));
   });
   handle(PULLS_COMMENTS, () => comments());
+  handle(PULLS_FINDINGS, () => findings());
   handle(PULLS_SEEN, (value) => {
     const key = pullKeyOf(value);
     return at(key).seen(key);

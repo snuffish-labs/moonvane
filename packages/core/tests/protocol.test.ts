@@ -484,6 +484,30 @@ describe("protocol edge parsers", () => {
   });
 });
 
+describe("the findings of a review", () => {
+  const finding = {
+    ...{ path: "src/pay.ts", line: 4, text: "Could this wait?", severity: "blocking", verified: true },
+    ...{ title: "Charged twice", happens: "It charges again.", proof: "Ran it.", fix: "Wait." },
+  };
+  const call = { tool: "hand_in_findings", pull: 7, commit: "abc", by: "team-review", findings: [finding] };
+
+  it("come through whole, also when there are none", () => {
+    expect(hostMsgOf({ type: "app", ask: "a", call: { ...call, extra: 1 } })).toEqual({ type: "app", ask: "a", call });
+    expect(hostMsgOf({ type: "app", ask: "a", call: { ...call, findings: [] } })).toMatchObject({
+      call: { findings: [] },
+    });
+  });
+
+  it("don't come through when one of them isn't whole", () => {
+    for (const wrong of [{ severity: "huge" }, { line: 0 }, { line: 1.5 }, { verified: "yes" }, { fix: undefined }])
+      expect(
+        hostMsgOf({ type: "app", ask: "a", call: { ...call, findings: [finding, { ...finding, ...wrong }] } }),
+      ).toBeNull();
+    for (const wrong of [{ pull: "7" }, { commit: null }, { by: 1 }, { findings: "none" }])
+      expect(hostMsgOf({ type: "app", ask: "a", call: { ...call, ...wrong } })).toBeNull();
+  });
+});
+
 describe("the tools for the running app", () => {
   it("takes a call only when it is whole", () => {
     const step = { do: "fill", on: 4, name: "Why", text: "Broken" };

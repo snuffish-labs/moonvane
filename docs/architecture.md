@@ -1890,6 +1890,15 @@ shows it on a card, and only its Send sends the ticked lines, one after the othe
 you have answered. A draft waits until it is ready, and an abandoned pull request is forgotten. Settings can turn the
 offers off (`followPulls`).
 
+**Findings of a review skill.** A team's own review skill runs in an ordinary session, in your folder. Such a session has
+the tool `hand_in_findings` (`findings-tool.ts` in `packages/core`, not a coordinator or a session that only reads,
+[decision NNNN](decisions/NNNN-a-review-skill-hands-its-findings-in.md)), and asks main with the same `app` message as its
+tools for the running app. `PullFindings` (`src/main/pulls/findings.ts`) finds the pull request by its number and the
+address the session's folder is fetched from, among those the two lists have, keeps the report in `pull-findings.json`
+and pushes it to the window (`pulls:findings-changed`). Nothing is posted. In the window each finding is one of the
+review's suggestions (`Suggestions.tsx`), so N, A, E and X and what you handled work the same; `FindingsList.tsx` lists
+them in the file list's place and `FindingsTab.tsx` is the report.
+
 **Changes that wait.** Without network, what you approve for a work item isn't refused but kept in `devops-outbox.json`
 (`outbox.ts`), and goes out in that order after the next read of your work that Azure DevOps answers. Online changes
 are written to `devops-outbox.json` as going before they leave and removed once Azure DevOps answers, so quitting before

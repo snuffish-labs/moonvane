@@ -88,6 +88,7 @@ import {
   waitingBuilds,
 } from "../shared/cards.js";
 import { pickedFor } from "../shared/copied.js";
+import type { ReviewReports } from "../shared/findings.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
 import { waitsOnGitHub } from "../shared/github-waits.js";
 import type { KeyMap, VimKeys } from "../shared/key-map.js";
@@ -140,6 +141,7 @@ import type { Asked } from "./pulls/asked.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { onDrafts, putAway } from "./pulls/drafts.js";
 import { forget, spent } from "./pulls/ended.js";
+import { Reports } from "./pulls/findings.js";
 import { buildFixWords, fixMessage } from "./pulls/fix-message.js";
 import { bothInboxes, hostOf as hostOfPull, numberOf, onGitHub } from "./pulls/host.js";
 import { keepPage } from "./pulls/keep-page.js";
@@ -536,6 +538,17 @@ function useNewComments(onError: (message: string) => void): NewComment[] {
     [onError],
   );
   return comments;
+}
+
+/** What review skills found in the pull requests (plan RV2), which main pushes again as a session hands more in. */
+function useFindings(onError: (message: string) => void): ReviewReports {
+  const [reports, setReports] = useState<ReviewReports>({});
+  useEffect(
+    () =>
+      bridge().pulls.onFindings(setReports, (err) => onError(`Couldn't read the reviews' findings: ${err.message}`)),
+    [onError],
+  );
+  return reports;
 }
 
 type Queue = { waiting: readonly Entry[]; sending: readonly Sending[]; order: QueueOrder };
@@ -2483,6 +2496,7 @@ function App({ views }: { views: SessionViews }) {
   const now = useNow();
   const [reviews, onReviewing] = useReviews();
   const comments = useNewComments(setNotice);
+  const reports = useFindings(setNotice);
   const plans = usePlans(sessions.map((s) => s.info.id));
   const { inbox: azure, syncNow: syncPulls } = useInbox(setNotice);
   const gitHub = useGitHub();
@@ -3648,7 +3662,9 @@ function App({ views }: { views: SessionViews }) {
     <CodeLooks value={codeLook}>
       <FolderDrop disabled={drag.on} onDropFolder={dropFolder}>
         <SignedIn value={organizations}>
-          <Linked value={links}>{content}</Linked>
+          <Linked value={links}>
+            <Reports value={reports}>{content}</Reports>
+          </Linked>
         </SignedIn>
       </FolderDrop>
     </CodeLooks>

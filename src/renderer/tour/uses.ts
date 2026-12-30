@@ -390,6 +390,10 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Comment · Suggestion", PULL),
     ...click("Edit", `${PULL} .kd-draft-acts`),
   ],
+  "a-reviews-findings": [
+    ...click("Findings · Open the full report", PULL),
+    inside(`${PULL} [aria-label="Findings tab"], .kd-findings`),
+  ],
   "claudes-suggested-comments": [
     ...press("{pull.nextSuggestion} · {pull.addSuggestion} · {pull.editSuggestion} · {pull.discard}", {
       in: `${PULL} .kd-review-diffs`,

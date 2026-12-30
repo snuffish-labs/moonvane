@@ -123,6 +123,7 @@ import type { Entry, PastAsk, Sending } from "./cards.js";
 import type { PullText } from "./cloud-pull-text.js";
 import type { AtWork, DecidedBy, ItsTurn } from "./decided.js";
 import type { ShortcutId } from "./default-keys.js";
+import type { ReviewReports } from "./findings.js";
 import type { KeyMap, VimKeys } from "./key-map.js";
 import type { Landing, Shown } from "./landing.js";
 import type { Limits } from "./limits.js";
@@ -1264,6 +1265,8 @@ export type PullsBridge = {
    * YP8), `onError` if main can't be asked; returns an unsubscribe.
    */
   onComments(fn: (comments: NewComment[]) => void, onError: (err: Error) => void): () => void;
+  /** What review skills found in the pull requests you review (RV2), now and whenever a session hands in more. */
+  onFindings(fn: (reports: ReviewReports) => void, onError: (err: Error) => void): () => void;
   /** You opened your own pull request: its comments so far are seen, and Needs you stops listing them. */
   seen(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
   /**
