@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { type Browser, type CDPSession, chromium, type Frame } from "playwright-core";
+import { type Browser, chromium } from "playwright-core";
 import { build, preview } from "vite";
 import { afterAll, beforeAll, it } from "vitest";
 import { railData } from "../../src/renderer/example/rail-data.js";
@@ -10,6 +10,7 @@ import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
 import { exampleFor, lookOf, type Show } from "../../src/shared/example.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
 import { FOCUS_RULE, installAtTop } from "./top-bridge.js";
+import { watchForSilence } from "./why-silent.js";
 import { windowReady } from "./window-ready.js";
 
 const root = resolve(import.meta.dirname, "..", "..");
@@ -28,6 +29,9 @@ const ONLY_TOLD = [
   ...["at-the-limit", "attach-files", "comments-on-your-pull-requests", "earlier"],
   ...["mode-chip", "panes", "setup-checks", "undo-an-answer"],
 ];
+
+/** The one that gave no answer in CI (issue 2436). Only it is watched: a debugger slows the pages with much code. */
+const WENT_SILENT = "queue-and-limits";
 
 /**
  * What the Tour notices you use a feature with (`src/renderer/tour/notice.ts`), as a script for the example's page, which
@@ -49,49 +53,6 @@ async function noticing(): Promise<string> {
   return `${out.output[0].code};
     if (location.protocol === "example:" || window !== top)
       tour.notice({ mac: navigator.userAgent.includes("Mac"), keys: () => (${JSON.stringify(DEFAULT_KEYS)}), used: (id) => console.info("used " + id) });`;
-}
-
-/** What `work` gives, or null when that takes longer than `ms`. */
-const within = <T>(ms: number, work: Promise<T>): Promise<T | null> =>
-  Promise.race([work, new Promise<null>((done) => setTimeout(done, ms, null))]);
-
-/**
- * What an example does that gives no answer, for the log of a run that nobody can look into (issue 2436). `debug` is a
- * debugger that was on before: a script that never ends lets no new one in. It named the `scripts` as they loaded.
- */
-async function whySilent(
-  example: Frame,
-  { debug, scripts }: { debug: CDPSession; scripts: Map<string, string> },
-  picture: string,
-  errors: string[],
-): Promise<string> {
-  // First, as nothing is drawn while the script is paused.
-  const drawn = await example
-    .page()
-    .screenshot({ path: picture, timeout: 5000 })
-    .then(
-      () => `Its picture is ${picture}.`,
-      (err: Error) => `It gave no picture: ${err.message.split("\n")[0]}`,
-    );
-  // The app has timers of its own, so where the script is next says little unless it is known to be stuck there.
-  const replies = await within(
-    2000,
-    example.evaluate(() => true),
-  );
-  type Paused = {
-    callFrames: { functionName: string; location: { scriptId: string; lineNumber: number; columnNumber?: number } }[];
-  };
-  const paused = new Promise<Paused>((done) => debug.once("Debugger.paused", done));
-  const found = await within(5000, Promise.all([paused, debug.send("Debugger.pause")]));
-  const stack = found?.[0].callFrames.map(
-    ({ functionName, location: { scriptId, lineNumber, columnNumber = 0 } }) =>
-      `  ${functionName || "(no name)"} ${scripts.get(scriptId) || "(no file)"}:${lineNumber + 1}:${columnNumber + 1}`,
-  );
-  const script = [
-    replies ? "Its page still replies." : "Its page is locked: it gave no reply in 2 s.",
-    ...(stack ? ["Its script was at:", ...stack] : ["Its script did nothing for 5 s."]),
-  ];
-  return [drawn, ...script, `Errors on the page: ${errors.join("; ") || "none"}`].join("\n");
 }
 
 /**
@@ -163,12 +124,7 @@ export function playsAll(group: FeatureGroup): void {
       { src: place.src },
     );
     await page.evaluate("loaded");
-    const example = page.frames().find((frame) => frame.parentFrame());
-    if (!example) throw new Error("The page has no example");
-    const debug = await page.context().newCDPSession(example);
-    const scripts = new Map<string, string>();
-    debug.on("Debugger.scriptParsed", ({ scriptId, url }) => scripts.set(scriptId, url.split("/").at(-1) ?? ""));
-    await debug.send("Debugger.enable");
+    const whySilent = id === WENT_SILENT ? await watchForSilence(page, errors) : async () => "Nothing watched it.";
     for (let step = 1; step <= steps; step++) {
       const show: Show = { type: "show", feature: id, step, pace: "skip", look, keys: DEFAULT_KEYS };
       await page.evaluate(
@@ -181,10 +137,7 @@ export function playsAll(group: FeatureGroup): void {
       try {
         await expect.poll(answers, { timeout: 25_000 }).toHaveLength(step);
       } catch (cause) {
-        const why = await whySilent(example, { debug, scripts }, picture, errors).catch(
-          (err) => `It couldn't be looked into: ${err}`,
-        );
-        throw new Error(`${id} gave no answer to step ${step}.\n${why}`, { cause });
+        throw new Error(`${id} gave no answer to step ${step}.\n${await whySilent(picture)}`, { cause });
       }
       const said = (await answers()).at(-1);
       const failed = (said as { type?: string }).type !== "there";
