@@ -2642,9 +2642,9 @@ step's issue has its number before, its target and the command that checks it. T
 
 - **FM1.** An answer from Needs you goes at your next press ([#2565](https://github.com/snuffish-labs/moonvane/issues/2565)).
 
-- **FM2.** A long conversation stays fast ([#2566](https://github.com/snuffish-labs/moonvane/issues/2566)).
+- ✓ **FM2.** A long conversation stays fast ([#2566](https://github.com/snuffish-labs/moonvane/issues/2566)).
 
-- **FM3.** A view's first open doesn't wait 300 ms ([#2567](https://github.com/snuffish-labs/moonvane/issues/2567)).
+- ✓ **FM3.** A view's first open doesn't wait 300 ms ([#2567](https://github.com/snuffish-labs/moonvane/issues/2567)).
 
 - **FM4.** Allow a command in the session you look at with a key ([#2568](https://github.com/snuffish-labs/moonvane/issues/2568)).
 
