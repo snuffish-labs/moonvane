@@ -270,6 +270,8 @@
   --needs-list-wide: 520px; /* from 2000px */
   --needs-entry: 920px; /* the open one, at its widest */
   --needs-entry-wide: 1040px;
+  --needs-read-wide: 1160px; /* its part of the view, from 2400px */
+  --needs-about: 480px; /* what it is about, at its narrowest */
   --item-text: 720px; /* a work item's text, at its widest */
   --empty-picture: 144px; /* a view's empty picture, 3:2 */
   --empty-picture-sm: 96px; /* the sidebar's */

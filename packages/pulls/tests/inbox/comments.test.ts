@@ -54,6 +54,12 @@ describe("new reviewer comments on your own pull request (plan M6, YP8)", () => 
     expect(newComments(pull, threads, undefined)).toEqual({ fresh: [], seen: ["1.1"] });
   });
 
+  it("says when a comment is on a line that the pull request took out", () => {
+    const at = (removed: boolean) => ({ ...thread(1, [[1, "Jonas B", "Why?", "2026-12-17T10:00:00Z"]]), removed });
+    expect(newComments(pull, [at(true)], []).fresh[0]?.removed).toBe(true);
+    expect(newComments(pull, [at(false)], []).fresh[0]).not.toHaveProperty("removed");
+  });
+
   it("lists reviewers' comments not seen yet, oldest first, and leaves out your own", () => {
     const later = [
       thread(1, [

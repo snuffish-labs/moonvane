@@ -230,6 +230,7 @@ import {
 import { type SessionEntry, Window, type WorkspaceEntry } from "./window/Window.js";
 
 // Views and sheets the window doesn't show at first paint load on first use, so its main chunk stays small (PB5).
+const AboutEntry = lazyView(async () => (await import("./needs-you/About.js")).About);
 const OpenCloud = lazyView(async () => (await import("./cloud/OpenCloud.js")).OpenCloud);
 const ErrorBanner = lazyView(async () => (await import("./window/ErrorBanner.js")).ErrorBanner);
 const FeedbackView = lazyView(async () => (await import("./feedback/FeedbackView.js")).FeedbackView);
@@ -2556,6 +2557,10 @@ function App({ views }: { views: SessionViews }) {
     const p = plans.get(id);
     return p ? (p.title ?? p.file) : sessionName(id);
   };
+  const withClient = (id: string) => {
+    const info = sessions.find((s) => s.info.id === id)?.info;
+    return info && views.has(id) ? { info, client: views.client(id) } : null;
+  };
   const outbox = useOutbox(
     {
       hold: (item, a) =>
@@ -3285,6 +3290,16 @@ function App({ views }: { views: SessionViews }) {
                 repositoryOf={(item) => repositoryIn(item, inbox, sessions)}
                 onOpenMentioned={openMentioned}
                 picture={bridge().items.picture}
+                about={(item, back) => (
+                  <Suspense fallback={null}>
+                    <AboutEntry
+                      key={item.card.id}
+                      {...{ item, back }}
+                      sessionName={needsSessionName}
+                      from={{ session: withClient, inbox, items: bridge().items, pulls: bridge().pulls }}
+                    />
+                  </Suspense>
+                )}
                 onFix={(build, step) => startFix(build, step, null)}
                 onNotNow={(d) => setAside(d, true)}
                 onOpenComment={(c) => openPullOf(keyOf({ ...c, id: c.pull }), c.thread)}

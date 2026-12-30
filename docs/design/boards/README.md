@@ -347,7 +347,8 @@ window behind the sheet is filler.
 The `NY-*` boards are the whole of Needs you (NY3), drawn over the built window on 2026-12-29 at 1440×900 in both themes, after
 direction *A · List with the open one beside it* of [three layouts](https://claude.ai/artifact/V3cGtL3je6CdoYkFvCdNCQ), which
 Snuffish picked that day ([#2440](https://github.com/snuffish-labs/moonvane/issues/2440)): a question, an edit that asks, a mention
-and the new comments on a pull request open. They win over the older boards that draw this view (`C-queue`, `F-Empty-Needs`,
+and the new comments on a pull request open. `NY-wide-question`, `NY-wide-mention` and `NY-wide-comments` are the same drawing in
+a window of 3440×1360, with what the open entry is about at the right. They win over the older boards that draw this view (`C-queue`, `F-Empty-Needs`,
 `G-Needs`, `AC-*`, `CL-asks`, `CO-needs-*`, `GH-needs-you`, `PL8-needs-you-plans`, `PW-needs-you`, *needs-you* and
 *needs-you-build*) on where the list, the open entry and its buttons stand; what the cards on those say holds.
 

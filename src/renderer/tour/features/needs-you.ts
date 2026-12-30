@@ -100,6 +100,14 @@ export const NEEDS_YOU: FeatureGroup = {
       },
     },
     {
+      id: "what-an-entry-is-about",
+      name: "What an entry is about",
+      does: "What led a session to its question, the item a mention is on, or the lines a comment is on, beside the open entry.",
+      wayIn: "At the right of the open entry in Needs you, in a window at least 2400 px wide.",
+      place: "needs-you",
+      noDemonstration: "It shows only in a very wide window, and the Tour plays in a narrower one.",
+    },
+    {
       id: "undo-an-answer",
       name: "Undo an answer",
       does: "An answer from Needs you waits 8 seconds before it is sent. {queue.undo} takes it back.",

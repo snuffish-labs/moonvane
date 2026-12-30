@@ -148,7 +148,17 @@ export function writesBesideBoards(all: Board[]) {
         expect(await brokenLabels(page)).toEqual([]);
         const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
         const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
-        await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`));
+        // A board of a wide window sets its own size as it opens.
+        const { width, height } = page.viewportSize() ?? {};
+        await sideBySide(
+          page,
+          `${board} · ${mode}`,
+          render,
+          build,
+          resolve(out, `${board}-${mode}.png`),
+          width,
+          height,
+        );
         await page.close();
         expect(errors).toEqual([]);
       },
