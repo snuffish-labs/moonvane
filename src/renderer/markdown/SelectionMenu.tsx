@@ -114,9 +114,10 @@ export function SelectionMenu(props: { view: EditorView; onlyLines: boolean; pre
     view.dom.addEventListener("keydown", onKey);
     return () => view.dom.removeEventListener("keydown", onKey);
   }, [view]);
+  // Only when it was true: a set in each letter's effect, even to the same, has React count fast typing as a loop.
   useEffect(() => {
-    if (!isMarkable(state)) setLinking(false);
-  }, [state]);
+    if (linking && !isMarkable(state)) setLinking(false);
+  }, [linking, state]);
   if (!shows) return null;
   const back = () => {
     setLinking(false);

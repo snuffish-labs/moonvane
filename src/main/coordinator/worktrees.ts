@@ -289,6 +289,11 @@ export class Worktrees {
     return this.#inTurn(() => this.#make(wanted, stillWanted, later));
   }
 
+  /** Rejects as `make` would when one of `wanted` can't have its worktree as things are now. Makes nothing. */
+  async check(wanted: readonly Wanted[]): Promise<void> {
+    await this.#inTurn(() => this.#planAll(wanted));
+  }
+
   /**
    * Makes a worktree for one session you start in `folder`, on a new branch at its HEAD named after `words`, your first
    * message, and not by one of `promised`, which queued sessions get: asked at its turn, as a start before it can queue
@@ -667,9 +672,14 @@ export class Worktrees {
     return this.#last;
   }
 
-  async #make(wanted: readonly Wanted[], stillWanted: () => void, later: readonly Wanted[]): Promise<Wanted[]> {
+  async #planAll(wanted: readonly Wanted[]): Promise<Planned[]> {
     const planned: Planned[] = [];
-    for (const w of [...wanted, ...later]) planned.push(await about(w, plan(this.root, w, planned)));
+    for (const w of wanted) planned.push(await about(w, plan(this.root, w, planned)));
+    return planned;
+  }
+
+  async #make(wanted: readonly Wanted[], stillWanted: () => void, later: readonly Wanted[]): Promise<Wanted[]> {
+    const planned = await this.#planAll([...wanted, ...later]);
     planned.length = wanted.length;
     await this.#orNothing(async (undo) => {
       for (const p of planned)

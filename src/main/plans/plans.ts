@@ -406,8 +406,18 @@ function phaseMessage(phase: { number: number; name: string }, file: string, com
 /** The phase a session is to run after a handoff: its plan file, the run's folder, its number, name and first message. */
 type NextPhase = { file: string; cwd: string; phase: number; name: string; message: string };
 
-/** A plan file as last read, and how to stop watching it; null when it can't be watched. */
-type Followed = { plan: Plan | null; error: string | null; stop: (() => void) | null; reading: Promise<void> };
+/**
+ * A plan file as last read, whether its last edit left it with fewer phases, as a half-written file has, and how to stop
+ * watching it; null when it can't be watched.
+ */
+type Followed = {
+  plan: Plan | null;
+  text: string | null;
+  shrank: boolean;
+  error: string | null;
+  stop: (() => void) | null;
+  reading: Promise<void>;
+};
 
 /**
  * A window session's run and the phase it runs; its Claude Code session id comes with its first turn, and `replaced`
@@ -1016,7 +1026,7 @@ export class Plans {
       return { ok: true, ended: false };
     }
     // Sync the followed plan through its serialized queue so `followed.plan` and phase identity are current before checking boxes.
-    await this.#syncFile(running.run.file);
+    await this.#syncFile(running.run.file, true);
     // Session may have stopped, closed, or lost the phase while the plan file was read.
     if (this.#isStopped(id) || this.#running.get(id) !== running || this.#lost(id, running)) {
       return { ok: true, ended: false };
@@ -1755,7 +1765,14 @@ export class Plans {
       await existing.reading;
       return;
     }
-    const followed: Followed = { plan: null, error: null, stop: null, reading: Promise.resolve() };
+    const followed: Followed = {
+      plan: null,
+      text: null,
+      shrank: false,
+      error: null,
+      stop: null,
+      reading: Promise.resolve(),
+    };
     this.#followed.set(file, followed);
     try {
       followed.stop = watchFile(
@@ -1773,13 +1790,17 @@ export class Plans {
   }
 
   /** Serializes read + remap per file so bursty editor saves and `phase_done` never compare against a stale snapshot. */
-  #syncFile(file: string): Promise<void> {
+  #syncFile(file: string, asked = false): Promise<void> {
     const followed = this.#followed.get(file);
     if (!followed) return Promise.resolve();
     followed.reading = followed.reading.then(async () => {
       if (this.#followed.get(file) !== followed) return;
-      const before = followed.plan;
+      const { plan: before, text } = followed;
       await this.#read(file);
+      // The watcher can tell twice of one write, so the same text again doesn't show that the write was whole.
+      if (asked || followed.text !== text) {
+        followed.shrank = (followed.plan?.phases.length ?? 0) < (before?.phases.length ?? 0);
+      }
       this.#edited(file, before);
     });
     return followed.reading;
@@ -1789,7 +1810,9 @@ export class Plans {
     const followed = this.#followed.get(file);
     if (!followed) return;
     try {
-      followed.plan = readPlan(await readFile(file, "utf8"));
+      const text = await readFile(file, "utf8");
+      followed.plan = readPlan(text);
+      followed.text = text;
       followed.error = null;
     } catch (err) {
       followed.error = err instanceof Error ? err.message : String(err);
@@ -1918,7 +1941,7 @@ export class Plans {
     const located = plan ? this.#remap(file, before, plan) : null;
     this.#reconcilePaused(file, plan);
     this.#push(file);
-    const shrank = (plan?.phases.length ?? 0) < (before?.phases.length ?? 0);
+    const shrank = followed?.shrank === true;
     for (const [id, running] of this.#running) {
       if (running.run.file === file) {
         this.#editedSession(id, running, file, plan, shrank, wasDone.get(id) === true, located?.get(id));
