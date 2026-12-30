@@ -662,6 +662,7 @@ Lists that share a view with what is picked in them, in percent of that view, wh
 ### Another app in words
 
 - What another app's window holds, where the system gives no picture of it (board `CU-read`, `src/renderer/app-pane/AppWords.tsx`, `app-pane.css`), on `--surface-sunken` in the page's edge, inset `--space-4`, all `--text-sm`. Two columns `--space-12` apart, `--space-4` between rows: what kind of part in `--fg-3`, then the parts in `--fg`, the window's title in weight 600. What a field holds is mono. A button is drawn as one, `--control-md` with a `--rule` `--line-control` edge on `--surface-raised`, but takes no click. The part Claude uses has the picture's ring, `--focus-width` `--primary`. A disabled part is `--fg-3`.
+- **Sharing.** A bar over it as the App tab's: what you see in `--text-sm` `--fg-2`, and a secondary button at the right (boards `CU-read` and `CU-shared`). A shared window's live picture stands in the words' place as a picture on a Mac does, without its shadow.
 
 ### Terminal
 

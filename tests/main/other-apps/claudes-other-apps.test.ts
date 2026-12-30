@@ -4,6 +4,7 @@ import type { AppLook, FoundApp } from "../../../src/main/other-apps/app-control
 import { ClaudesOtherApps } from "../../../src/main/other-apps/claudes-other-apps.js";
 import { AppGuard } from "../../../src/main/other-apps/guard.js";
 import { OtherApps } from "../../../src/main/other-apps/other-apps.js";
+import type { Share } from "../../../src/main/other-apps/shared-window.js";
 import type { OtherAppShown } from "../../../src/shared/other-app.js";
 
 const calculator: FoundApp = {
@@ -39,6 +40,12 @@ function setUp({ found = [calculator], allowed = true, may = true, pictures = tr
     press: vi.fn(async () => undefined),
     type: vi.fn(async () => undefined),
   };
+  const used = vi.fn(async (_path: string, _which: string) => ({
+    title: "Calculator",
+    entry: "calculator.desktop",
+    alone: true,
+  }));
+  const share: { now: Share | null } = { now: null };
   const guard = new AppGuard({ hold: async () => undefined }, vi.fn());
   const told: (OtherAppShown | null)[] = [];
   const apps = new OtherApps(guard, (_session, shown) => told.push(shown));
@@ -46,10 +53,11 @@ function setUp({ found = [calculator], allowed = true, may = true, pictures = tr
   const claudes = new ClaudesOtherApps(
     guard,
     apps,
-    pictures ? hands : { ...hands, picture: null, read: hands.look },
+    pictures ? hands : { ...hands, picture: null, read: hands.look, window: used },
     () => may,
+    async () => share.now,
   );
-  return { claudes, apps, hands, told, ask: (call: OtherAppCall) => claudes.answer("1", call) };
+  return { share, used, claudes, apps, hands, told, ask: (call: OtherAppCall) => claudes.answer("1", call) };
 }
 
 it("opens the app you allowed, and says what its window holds with a number for each part", async () => {
@@ -285,4 +293,132 @@ it("says why the window can't be read when the app has no menus to read either",
   } finally {
     vi.useRealTimers();
   }
+});
+
+describe("sharing the window's picture on Linux", () => {
+  /** A window the user shares, whose pictures the desktop sends. */
+  function shared(picked: Share["picked"] = { entry: "calculator.desktop", title: "Calculator" }) {
+    const over = new AbortController();
+    let send = (_picture: string): void => undefined;
+    const share: Share = {
+      ...{ picked, over: over.signal, end: () => over.abort() },
+      pictures: async (each) => {
+        send = each;
+        each("first");
+      },
+    };
+    return { share, over, send: (picture: string) => send(picture) };
+  }
+  const inWindow = (which: string): AppLook => ({ ...window, window: which });
+
+  async function opened() {
+    const all = setUp({ pictures: false });
+    all.hands.look.mockResolvedValue(inWindow("w1"));
+    await all.ask(open);
+    return { ...all, live: () => all.told.at(-1)?.live };
+  }
+
+  it("shows it live once the user has picked the window Claude uses", async () => {
+    const { claudes, share, live } = await opened();
+    expect(live()).toBeNull();
+    const its = shared();
+    share.now = its.share;
+    await claudes.share("1");
+    expect(live()).toBe("first");
+    its.send("second");
+    expect(live()).toBe("second");
+    its.over.abort();
+    expect(live()).toBeNull();
+  });
+
+  it.each([
+    ["another app's window", { entry: "editor.desktop", title: "Notes" }, "“Notes”, which isn't Calculator's"],
+    ["another of its windows", { entry: "calculator.desktop", title: "About" }, "another of its windows, “Calculator”"],
+    ["one that the desktop doesn't name", null, "can't be sure that it is Calculator's"],
+  ])("keeps to the words and lets go of it when the user picked %s", async (_what, picked, why) => {
+    const { claudes, share, live } = await opened();
+    const its = shared(picked);
+    share.now = its.share;
+    await expect(claudes.share("1")).rejects.toThrow(why);
+    expect(live()).toBeNull();
+    expect(its.over.signal.aborted).toBe(true);
+  });
+
+  it("keeps to the words when another of its windows has the same title", async () => {
+    const { claudes, share, live, used } = await opened();
+    used.mockResolvedValue({ title: "Calculator", entry: "calculator.desktop", alone: false });
+    share.now = shared().share;
+    await expect(claudes.share("1")).rejects.toThrow("more than one window called “Calculator”");
+    expect(used).toHaveBeenCalledWith(calculator.path, "w1");
+    expect(live()).toBeNull();
+  });
+
+  it("lets go of it when Claude opened the app anew while the desktop asked", async () => {
+    const { claudes, share, ask, live } = await opened();
+    const its = shared();
+    share.now = { ...its.share, pictures: async () => void (await ask(open)) };
+    await expect(claudes.share("1")).rejects.toThrow("opened again meanwhile");
+    expect(its.over.signal.aborted).toBe(true);
+    expect(live()).toBeNull();
+  });
+
+  it("stays with the window you picked when Claude goes to another before the first picture", async () => {
+    const { claudes, share, ask, live, hands } = await opened();
+    const look: OtherAppCall = {
+      tool: "look_at_other_app",
+      id: calculator.id,
+      name: calculator.name,
+      show: ["window"],
+    };
+    const its = shared().share;
+    share.now = {
+      ...its,
+      pictures: async (each) => {
+        hands.look.mockResolvedValue(inWindow("w2"));
+        await ask(look);
+        each("first");
+      },
+    };
+    await claudes.share("1");
+    expect(live()).toBeNull();
+  });
+
+  it("keeps the picture that is there when the user picks no other", async () => {
+    const { claudes, share, live } = await opened();
+    share.now = shared().share;
+    await claudes.share("1");
+    share.now = null;
+    await claudes.share("1");
+    expect(live()).toBe("first");
+  });
+
+  it("shows the words while Claude is in another of the app's windows", async () => {
+    const { claudes, share, live, ask, hands } = await opened();
+    const its = shared();
+    share.now = its.share;
+    await claudes.share("1");
+    const look: OtherAppCall = {
+      ...{ tool: "look_at_other_app", id: calculator.id, name: calculator.name },
+      show: ["window"],
+    };
+    hands.look.mockResolvedValue(inWindow("w2"));
+    await ask(look);
+    its.send("second");
+    expect(live()).toBeNull();
+    hands.look.mockResolvedValue(inWindow("w1"));
+    await ask(look);
+    expect(live()).toBe("second");
+  });
+
+  it("ends when the session is gone, and when what shows is closed", async () => {
+    for (const leave of ["prune", "close"]) {
+      const { claudes, share } = await opened();
+      const its = shared();
+      share.now = its.share;
+      await claudes.share("1");
+      if (leave === "prune") claudes.prune(new Set());
+      else claudes.endShares("1");
+      expect(its.over.signal.aborted).toBe(true);
+    }
+  });
 });

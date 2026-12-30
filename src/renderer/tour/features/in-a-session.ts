@@ -758,6 +758,16 @@ export const IN_A_SESSION: FeatureGroup = {
       },
     },
     {
+      id: "share-an-apps-picture",
+      name: "See the app live on Linux",
+      does: "While Claude uses another app, share its window and see it live beside the chat, in place of what Claude reads in it. It shows only when that is surely the window Claude uses. Claude doesn't get the picture.",
+      wayIn: "Share its picture, above what Claude reads in the app.",
+      needs: "GNOME, as other desktops don't say which window you picked, and GStreamer with its PipeWire part.",
+      place: "session",
+      noDemonstration:
+        "The desktop itself asks which window you share, outside MoonVane's, so the Tour can't play it here.",
+    },
+    {
       id: "aside",
       name: "Ask on the side",
       does: "Ask about the session without a turn in it: the answer stays out of the conversation, and Claude goes on with its work. Ask more about it there, put it in your message, or move it beside the chat, where all you asked on the side stands.",

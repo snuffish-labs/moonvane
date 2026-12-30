@@ -29,6 +29,7 @@ export const calculator: OtherAppShown = {
 export const calculatorInWords: OtherAppShown = {
   app: { id: "org.gnome.Calculator", name: "Calculator" },
   picture: null,
+  live: null,
   read: {
     title: "Calculator",
     parts: [
@@ -44,4 +45,11 @@ export const calculatorInWords: OtherAppShown = {
   at: null,
   on: 4,
   using: true,
+};
+
+/** The same when you share its window: a Linux desktop's picture is as large as the screen, with the window's shadow in it. */
+export const calculatorShared: OtherAppShown = {
+  ...calculatorInWords,
+  live: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900">
+<rect x="50" y="50" width="350" height="491" rx="20" opacity="0.2"/><g transform="translate(60 60)">${picture}</g></svg>`)}`,
 };

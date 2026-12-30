@@ -109,6 +109,9 @@ class Writer {
       case "u":
         this.at(4).writeUInt32LE(value as number);
         return;
+      case "x":
+        this.at(8).writeBigInt64LE(value as bigint);
+        return;
       case "t":
         this.at(8).writeBigUInt64LE(value as bigint);
         return;

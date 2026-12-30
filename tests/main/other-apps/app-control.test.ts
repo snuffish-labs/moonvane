@@ -80,6 +80,17 @@ it("fails what waits when App Control quits, and starts it again for the next", 
   expect(starts()).toBe(2);
 });
 
+it("says it has quit when it goes just as it is asked", async () => {
+  let its: Socket | undefined;
+  const { control } = setUp((_request, socket) => {
+    its = socket;
+    return [];
+  });
+  await control.find("Notes");
+  its?.destroy();
+  await expect(control.find("Notes")).rejects.toThrow("has quit");
+});
+
 it("gives up on one that hangs", async () => {
   const { control } = setUp(() => undefined, 100);
   await expect(control.find("Notes")).rejects.toThrow("doesn't answer");

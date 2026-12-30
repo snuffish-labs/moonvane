@@ -3,7 +3,7 @@
 
 import type { AppRead } from "../../shared/other-app.js";
 import type { AppLook, AppPart, FoundApp, PartRef } from "./app-control.js";
-import type { HandsByWords } from "./claudes-other-apps.js";
+import type { HandsByWords, UsedWindow } from "./claudes-other-apps.js";
 import { Bus, DBusError, type Variant } from "./dbus.js";
 import type { Installed, InstalledApps } from "./linux-installed.js";
 
@@ -174,14 +174,23 @@ export class LinuxApps implements HandsByWords {
     this.told.set(look, { path, parts: nodes });
     this.told.delete(look - KEPT_LOOKS);
     // Wayland tells no program where another's window is, so no part has a place.
-    return { look, title: menus ? "" : window.name, size: [0, 0], parts, cut };
+    return { look, window: window.ref.join(), title: menus ? "" : window.name, size: [0, 0], parts, cut };
   }
 
   /** The window for the user to see between two steps: Claude goes on once it is read, and has no numbers from it. */
-  async read(path: string): Promise<AppRead> {
+  async read(path: string): Promise<AppRead & Pick<AppLook, "window">> {
     const window = await this.windowOf(path);
     const { parts, cut } = await this.gather(window, false, GLANCE_MS);
-    return { title: window.name, parts, cut };
+    return { window: window.ref.join(), title: window.name, parts, cut };
+  }
+
+  /** The window that `read` or `look` told of as `which`, as it is now. */
+  async window(path: string, which: string): Promise<UsedWindow> {
+    const app = await this.at(path);
+    const all = await this.windowsOf(app);
+    const its = all.find(({ ref }) => ref.join() === which);
+    if (!its) throw new Error("The window that Claude used is no longer open.");
+    return { title: its.name, entry: app.entry, alone: all.filter(({ name }) => name === its.name).length === 1 };
   }
 
   async click(path: string, part: PartRef): Promise<void> {
@@ -354,10 +363,14 @@ export class LinuxApps implements HandsByWords {
     return null;
   }
 
-  private async windowOf(path: string): Promise<Node> {
-    const root = await this.rootOf(await this.at(path));
+  private async windowsOf(app: Installed): Promise<Node[]> {
+    const root = await this.rootOf(app);
     if (!root) throw new Error("The app isn't open, or tells no other program what its window holds.");
-    const all = await Promise.all((await this.children(root)).map((ref) => this.node(ref)));
+    return Promise.all((await this.children(root)).map((ref) => this.node(ref)));
+  }
+
+  private async windowOf(path: string): Promise<Node> {
+    const all = await this.windowsOf(await this.at(path));
     const windows = all.filter(({ states }) => states.has(STATE.showing));
     const front = [STATE.active, STATE.modal].map((state) => windows.find(({ states }) => states.has(state)));
     const window = front.find((one) => one !== undefined) ?? windows[0];

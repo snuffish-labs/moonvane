@@ -152,6 +152,7 @@ export const USES: Record<string, readonly Use[]> = {
     inside(".kd-app"),
   ],
   "other-app": click("Allow · Always", '[aria-label^="Let Claude use"]'),
+  "share-an-apps-picture": click("Share its picture"),
   aside: [...press("⌥↵", { at: COMPOSER }), ...click("Ask on the side"), inside(".kd-aside-card, .kd-aside-pane")],
   terminal: [...press("{session.shell} · {leader} {space.shell}", { in: SESSION }), inside(".kd-terminals")],
   "mcp-servers": [...press("{session.mcp}", { in: SESSION }), ...click("MCP"), inside(".kd-mcp")],

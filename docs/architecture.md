@@ -1163,6 +1163,9 @@ two permissions this takes should be its alone ([decision 2451](decisions/2451-a
 folder. On Linux, `LinuxApps` (`linux-apps.ts`) does the same in main itself, over the desktop's accessibility service:
 `dbus.ts` is a small D-Bus client of our own, and `InstalledApps` (`linux-installed.ts`) says which apps there are and which
 running program is which ([decision 2539](decisions/2539-linux-apps-through-the-accessibility-service.md)). Linux gives no picture of a window, so there `OtherAppPane` shows what it holds in words (`AppWords`), as Claude read it.
+You can share the window for a live picture (`other-app:share`): `shareWindow` (`shared-window.ts`) has the portal ask you which one, reads in the
+portal's permission store which app's window that is, and takes the pictures with GStreamer. `ClaudesOtherApps` shows them only while it is
+the window Claude uses ([decision 2620](decisions/2620-a-shared-window-shows-when-it-is-surely-the-apps.md)). `PortalSession` (`portal.ts`) speaks with the portal, for this and the stop key.
 Claude has four tools for it ([decision 2485](decisions/2485-claude-uses-an-app-you-allowed.md)), which the session
 host offers when main starts it with `--other-apps`, so on Linux, and on a Mac where App Control is. They ask main with the same `app`
 message as the running app's, and `ClaudesOtherApps` answers: it checks that an app is what its card said, lets the guard
