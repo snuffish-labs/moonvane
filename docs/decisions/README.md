@@ -126,7 +126,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1852. Top-level lists have underlined tabs, as a review has](1852-top-level-lists-have-underlined-tabs.md) | Accepted | 2026-12-26 |
 | [1873. View code stays in the renderer, behind boundaries a test checks](1873-views-stay-behind-boundaries.md) | Accepted | 2026-12-26 |
 | [2507. A scheduled run asks before it opens another app, also one you always allow](2507-a-scheduled-run-asks-before-each-app.md) | Accepted | 2026-12-30 |
-| [2434. A scheduled run asks before it sends, and only you can schedule one](2434-a-scheduled-run-asks-before-it-sends.md) | Accepted; amended by 2772, 2790 and 2808 | 2026-12-29 |
+| [2434. A scheduled run asks before it sends, and only you can schedule one](2434-a-scheduled-run-asks-before-it-sends.md) | Accepted; amended by 2772, 2790, 2808 and 2872 | 2026-12-29 |
 | [1997. Any shortcut that is one key for one thing can be changed, by its id, in keys.json](1997-any-shortcut-can-change.md) | Accepted | 2026-12-26 |
 | [1975. Nothing in a drawing with code is copied](1975-nothing-in-a-drawing-is-copied.md) | Accepted | 2026-12-26 |
 | [2008. A question asked in a session's Review is a turn in its chat](2008-a-question-in-review-is-a-turn-in-the-sessions-chat.md) | Accepted | 2026-12-26 |
@@ -143,6 +143,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2059. The line names the pull request the conflict came with](2059-the-pull-request-a-conflict-came-with.md) | Accepted | 2026-12-27 |
 | [2057. Azure DevOps and GitHub share one list, and the repository is what tells rows apart](2057-both-places-share-one-list.md) | Accepted | 2026-12-27 |
 | [2110. An issue on GitHub goes through Work's own code, known by its repository](2110-an-issue-goes-through-works-own-code.md) | Accepted | 2026-12-27 |
+| [2839. Claude looks at failed CI runs and at Dependabot's updates once a day](2839-claude-looks-after-ci-and-updates-daily.md) | Accepted | 2026-12-31 |
 | [2074. A session's Review has the zen mode of pull requests](2074-zen-in-a-sessions-review.md) | Accepted | 2026-12-27 |
 | [2653. A review skill runs in your own folder](2653-a-review-skill-runs-in-your-own-folder.md) | Accepted | 2026-12-30 |
 | [2709. A review's findings stay with the session that made the changes](2709-a-reviews-findings-stay-with-the-session.md) | Accepted | 2026-12-31 |
@@ -163,6 +164,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2791. Every pane in a view can be resized, also Settings' sections](2791-every-pane-in-a-view-is-resizable.md) | Accepted | 2026-12-31 |
 | [2790. A schedule's runs are named after it, and only the latest stays in the list](2790-a-schedules-runs-are-named-after-it.md) | Accepted | 2026-12-31 |
 | [2808. Schedule asks for trust first](2808-schedule-asks-for-trust-first.md) | Accepted | 2026-12-31 |
+| [2872. Run now is a one-time schedule's run, and times are in 24 hours](2872-run-now-is-a-one-time-schedules-run-and-times-are-in-24-hours.md) | Accepted | 2026-12-31 |
 | [2176. The renderer's total JS only reports](2176-total-js-only-reports.md) | Accepted | 2026-12-28 |
 | [2160. Claude keeps the checklist and its choices with tools of MoonVane's own](2160-claude-keeps-the-checklist-with-moonvanes-tools.md) | Accepted | 2026-12-28 |
 | [2165. A drawn file far from the view is left out of the browser's work](2165-far-files-are-left-out.md) | Accepted | 2026-12-28 |
@@ -281,6 +283,8 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2846. Main reads an image Claude names, and hands it to the chat](2846-main-reads-an-image-claude-names.md) | Accepted | 2026-12-31 |
 | [2869. Sessions on your own server run in the session host, reached over SSH](2869-sessions-on-your-own-server.md) | Accepted | 2026-12-31 |
 | [2881. `npm run check` runs its parts side by side](2881-the-check-runs-its-parts-side-by-side.md) | Accepted | 2026-12-31 |
+| [2877. CI keeps the installed packages](2877-ci-keeps-the-installed-packages.md) | Accepted | 2026-12-31 |
+| [2871. A server's sessions go on with nobody there, behind a socket they can't open](2871-a-servers-sessions-go-on-with-nobody-there.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 

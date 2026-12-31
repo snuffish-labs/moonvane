@@ -1007,6 +1007,7 @@ function sessionsFor(host: string, extra: string[]) {
         sessionNames.prune(activeIds);
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
         alerts.onSessionsChanged(list);
+        scheduler?.followRuns();
         quitAsk.look();
         moves.look();
         entries.onSessions(list);
@@ -1277,7 +1278,10 @@ const entries = new Entries(
 
 const needsYou = new NeedsYou(
   {
-    changed: (...cards) => entries.onCards(...cards),
+    changed: (...cards) => {
+      entries.onCards(...cards);
+      scheduler?.followRuns();
+    },
     earlierChanged: (asks) => win?.webContents.send(NEEDS_YOU_EARLIER, asks),
   },
   (sessionId, msg) =>
