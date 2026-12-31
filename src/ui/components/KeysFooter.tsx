@@ -6,9 +6,18 @@ export type KeyHint = readonly [keys: readonly string[], label: string];
 
 /**
  * Shared shortcut bar at the foot of keyboard-driven views (DESIGN.md, "Keys footer"): context-aware hints that clip
- * whole when out of room, with `[?] all keys` right-aligned.
+ * whole when out of room, with `[?] all keys` right-aligned, and before it the way to help in a view that has it.
  */
-export function KeysFooter({ hints, className }: { hints: readonly KeyHint[]; className?: string }) {
+export function KeysFooter({
+  hints,
+  className,
+  help,
+}: {
+  hints: readonly KeyHint[];
+  className?: string;
+  help?: { on: boolean; onToggle: () => void };
+}) {
+  const chips = useKeys();
   return (
     <footer className={className ? `kd-keys-bar ${className}` : "kd-keys-bar"}>
       <div className="kd-keys-bar-hints">
@@ -21,8 +30,14 @@ export function KeysFooter({ hints, className }: { hints: readonly KeyHint[]; cl
           </span>
         ))}
       </div>
+      {help && (
+        <button type="button" className="kd-keys-bar-help" aria-pressed={help.on} onClick={help.onToggle}>
+          <Kbd keys={chips("window.help")} />
+          help
+        </button>
+      )}
       <span className="kd-keys-bar-all">
-        <Kbd keys={useKeys()("window.shortcuts")} />
+        <Kbd keys={chips("window.shortcuts")} />
         all keys
       </span>
     </footer>

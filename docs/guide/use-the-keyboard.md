@@ -57,6 +57,16 @@ focus is in a drawing Claude made with code, Space is theirs.
 
 With a sheet open, only the sheet gets labels.
 
+## Get help on a view
+
+Needs you explains itself.
+
+1. Press ⇧F1, or click **help** at the foot of the view. A ? stands on every part, and the status bar says HELP.
+2. Read what the first part does. Press ⇥ for the next one and ⇧⇥ for the one before, or click a ?.
+3. Press ↵ to read the guide's whole section there, or G to open it on the
+   [docs site](https://snuffish-labs.github.io/moonvane/).
+4. Press Esc to end it.
+
 ## Run a command
 
 ![The command line after typing :se: COMMAND in the status bar, and the matching commands above it, session, settings, setup, search and send-feedback, each with what it does and its key](images/command-line.png#gh-dark-mode-only)

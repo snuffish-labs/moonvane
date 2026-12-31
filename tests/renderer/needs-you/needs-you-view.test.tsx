@@ -510,7 +510,8 @@ describe("Needs you", () => {
     fireEvent.click(screen.getByRole("button", { name: "New session⌘N" }));
     expect(onNewSession).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
-    expect(document.querySelector(".kd-keys-bar")).toBeNull();
+    expect(foot()).toEqual([]);
+    expect(screen.getByRole("button", { name: "⇧F1help" })).toBeTruthy();
   });
 
   const past = (id: string, kind: PastAsk["kind"], claudeSession: string | null): PastAsk => ({

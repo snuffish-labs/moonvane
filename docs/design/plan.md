@@ -3028,7 +3028,11 @@ Snuffish on 2026-12-16. Each item is one PR.
   - ✓ D10b. Published on GitHub Pages from `main`.
 
   - D10c. Help in the app that links to it: ⇧F1 puts a ? on every part
-    ([#2833](https://github.com/snuffish-labs/moonvane/issues/2833)).
+    ([#2833](https://github.com/snuffish-labs/moonvane/issues/2833)). Boards `HL-*`.
+
+    - ✓ In Needs you.
+
+    - In the other views.
 
 ## Ideas
 

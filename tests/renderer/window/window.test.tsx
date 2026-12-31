@@ -20,6 +20,7 @@ import type { PlanView } from "../../../src/main/plans/plans.js";
 import type { WouldConflict } from "../../../src/main/sessions/sessions.js";
 import { OPEN_SUBAGENTS } from "../../../src/renderer/chat/open-subagents.js";
 import { ageOf } from "../../../src/renderer/clock.js";
+import { toggleHelp } from "../../../src/renderer/help/helping.js";
 import { FolderDrop } from "../../../src/renderer/home/FolderDrop.js";
 import { TOGGLE_ZEN } from "../../../src/renderer/review/toggle-zen.js";
 import type { SessionState } from "../../../src/renderer/session/types.js";
@@ -2033,6 +2034,14 @@ describe("hints", () => {
     expect([labels(), mode()]).toEqual([["a", "s"], "HINTS"]);
     press("S");
     expect([clicks.mock.calls, labels(), mode()]).toEqual([[["two"]], [], "NORMAL"]);
+  });
+
+  it("says HELP while the parts of a view explain themselves", () => {
+    hintWin(<p>view</p>);
+    act(() => toggleHelp());
+    expect(mode()).toBe("HELP");
+    act(() => toggleHelp());
+    expect(mode()).toBe("NORMAL");
   });
 
   it("labels a radio button of under a pixel, as a zoomed window draws one that its label stands for", () => {

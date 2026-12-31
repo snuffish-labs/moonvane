@@ -18,6 +18,7 @@ however your layout types them, Option included (Swerty on a Mac types its punct
 | VISUAL | Code is selected in a review | Single keys act, and C and ↵ comment on the selection. Esc lets it go. |
 | SPACE | After the leader key | The next key does what the panel says; after W (and W M) the panel shows the pane keys and waits for one more. The panel shows after a pause (400 ms by default). Esc, any other key, a click outside or another app closes it. |
 | HINTS | After F | A label typed clicks what it labels. Backspace takes a letter back; Esc or any other key closes them. |
+| HELP | After ⇧F1, in a view that has it | ⇥ and ⇧⇥ go from part to part, ↵ opens the part's whole section and folds it again, G opens it on the docs site, and Esc ends it. The view's other keys still act. |
 | COMMAND | After : | The command line lists the commands that match, best first, with the palette's matching ([decision 0018](../decisions/0018-fuzzy-search.md)). Tab completes, ↑ and ↓ pick, ↵ runs, Esc closes. |
 
 **Where the window's keys stop.** While a sheet is open, Space is theirs. Space toggles a focused checkbox, ↵ presses
@@ -151,6 +152,7 @@ more than one press.
 | U | Undo the last answer while it waits to send | `queue.undo` |
 | X | Not now, to a mention | `queue.notNow` |
 | / | Go to the filters | `queue.filters` |
+| ⇧F1 | Show help on each part of the view | `window.help` |
 
 ## PRs
 

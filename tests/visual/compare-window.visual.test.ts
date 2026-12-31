@@ -63,6 +63,15 @@ const queue: BridgeData = {
   diffs: [],
 };
 
+/** Help on Needs you, at its last part: the open card. */
+const helpOnTheCard = async (p: Page) => {
+  await p.getByText("Pinned plus recent").waitFor();
+  await p.keyboard.press("Shift+F1");
+  await p.getByRole("note", { name: "What waits here" }).waitFor();
+  await p.keyboard.press("Shift+Tab");
+  await p.getByRole("note", { name: "Answer a card" }).waitFor();
+};
+
 /** Needs you with an approval and two questions Claude asked in the chats (board 5A of the While you're away canvas). */
 const askedQueue: BridgeData = {
   ...queue,
@@ -129,6 +138,29 @@ const BOARDS: Board[] = [
     board: "C-queue",
     keys: ["Meta+0"],
     open: (p) => p.getByRole("heading", { name: "Needs you" }).waitFor(),
+    data: queue,
+  },
+  {
+    // The way to help at the view's foot, which the boards from before lack.
+    board: "HL-rest",
+    keys: ["Meta+0"],
+    open: (p) => p.getByRole("button", { name: "help" }).waitFor(),
+    data: queue,
+  },
+  {
+    board: "HL-on",
+    keys: ["Meta+0"],
+    open: helpOnTheCard,
+    data: queue,
+  },
+  {
+    board: "HL-more",
+    keys: ["Meta+0"],
+    open: async (p) => {
+      await helpOnTheCard(p);
+      await p.keyboard.press("Enter");
+      await p.getByText("For a question, pick an option").waitFor();
+    },
     data: queue,
   },
   {

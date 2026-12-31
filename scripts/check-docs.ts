@@ -7,17 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, normalize } from "node:path";
-
-/** GitHub's id for a heading: its text lowercased, punctuation dropped, spaces as hyphens. */
-export function slug(heading: string): string {
-  return heading
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[`*]/g, "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}_\- ]/gu, "")
-    .replace(/ /g, "-");
-}
+import { slug } from "../src/shared/doc-slug.ts";
 
 /** The Markdown with each fenced block blanked, keeping its lines so line numbers still match. */
 function withoutFences(markdown: string): string {

@@ -28,6 +28,7 @@ import { layerOpen, sheetOpen } from "../../ui/sheet-open.js";
 import { boundKeys, type Chips, isKey, isMenuKey, useKeys, wayOf } from "../bound-keys.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
+import { useHelp } from "../help/helping.js";
 import { modKey, pressed, WAY_KEYS, windowKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
 import { PlaceSwitch } from "../places/PlaceSwitch.js";
@@ -805,7 +806,7 @@ function ModeChip({ chip, vim }: { chip: string; vim: VimSettings }) {
     <span
       className="kd-mode"
       data-mode={chip}
-      title="Keyboard mode: INSERT while you type, NORMAL where keys act, VISUAL while code is selected, SPACE while the leader waits for a key, HINTS while labels show, COMMAND on the command line"
+      title="Keyboard mode: INSERT while you type, NORMAL where keys act, VISUAL while code is selected, SPACE while the leader waits for a key, HINTS while labels show, HELP while each part has a ?, COMMAND on the command line"
     >
       {chip.toUpperCase()}
     </span>
@@ -1490,8 +1491,9 @@ export function Window(props: WindowProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [mac, ordinary, coordinator, session, rowActions]);
 
+  const helping = useHelp() !== null && mode !== "insert";
   const oneFoot = isOneFoot(props);
-  const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;
+  const chip = [command && "command", leader && "space", hints && "hints", helping && "help"].find(Boolean) || mode;
   return (
     <div
       className="kd-window"
