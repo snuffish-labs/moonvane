@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import type { SprintFound, TokenRights } from "@moonvane/azure-devops/protocol";
-import { type Browser, chromium, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
@@ -35,9 +35,10 @@ import {
 import { DRAFT, discussions, SUMMARY, THREADS } from "../../src/renderer/example/thread-data.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { details } from "../renderer/devops/work-item-details.js";
+import { writeBoth } from "./compare-boards.js";
 import { brokenLabels } from "./labels.js";
+import { launch } from "./pages.js";
 import { settingsStub, showSettings } from "./settings-bridge.js";
-import { sideBySide } from "./side-by-side.js";
 import { windowReady } from "./window-ready.js";
 
 /**
@@ -674,7 +675,7 @@ beforeAll(async () => {
   const local = server.resolvedUrls?.local[0];
   if (!local) throw new Error("vite preview printed no local URL");
   url = new URL("index.html", local).href;
-  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  browser = await launch();
   mkdirSync(resolve(out, "build"), { recursive: true });
 }, 60_000);
 
@@ -696,11 +697,11 @@ async function boardOf(board: string, theme: Mode): Promise<Buffer> {
   return shot;
 }
 
-describe.each(["mocha", "latte"] as const)("the Work boards beside the build in %s", (mode) => {
+describe("the Work boards beside the build in both modes", () => {
   const newPage = async (errors: string[]) => {
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
-      colorScheme: mode === "mocha" ? "dark" : "light",
+      colorScheme: "light",
       reducedMotion: "reduce",
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
     });
@@ -710,9 +711,7 @@ describe.each(["mocha", "latte"] as const)("the Work boards beside the build in 
   };
   const write = async (page: Page, board: string, as: string) => {
     expect(await brokenLabels(page)).toEqual([]);
-    // The guide pictures the build alone (scripts/docs-screenshots.ts).
-    const build = await page.screenshot({ path: resolve(out, "build", `${as}-${mode}.png`) });
-    await sideBySide(page, `${as} · ${mode}`, await boardOf(board, mode), build, resolve(out, `${as}-${mode}.png`));
+    await writeBoth(page, as, (mode) => boardOf(board, mode));
     await page.close();
   };
 

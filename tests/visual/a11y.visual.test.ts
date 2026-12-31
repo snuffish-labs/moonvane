@@ -1,12 +1,13 @@
 import { resolve } from "node:path";
 import axe from "axe-core";
-import { type Browser, chromium, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import { contextOf } from "../../src/renderer/example/context-data.js";
 import type { PastSession } from "../../src/shared/ipc.js";
+import { launch } from "./pages.js";
 import { windowReady } from "./window-ready.js";
 
 /**
@@ -164,7 +165,7 @@ beforeAll(async () => {
   const local = server.resolvedUrls?.local[0];
   if (!local) throw new Error("vite preview printed no local URL");
   baseUrl = local;
-  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  browser = await launch();
 }, 60_000);
 
 afterAll(async () => {
