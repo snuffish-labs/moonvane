@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { isAside, layerOpen } from "../../ui/sheet-open.js";
 import { typing } from "../keys.js";
-import { leaderWaits } from "../window/leader.js";
+import { leaderWaits } from "../leader-waits.js";
 
 /** `at`: the mark whose box is open, by its id; none until the first mark is drawn, or once the open one has gone. */
 interface Help {
@@ -51,12 +51,18 @@ export function toggleHelp(): void {
   }
 }
 
+/** Whether an element shows: one in a rail that is folded away, or in a view that has stepped aside, doesn't. */
+const isShown = (el: Element) => !isAside(el) && (el.checkVisibility?.() ?? true);
+
 /** The marks in sight, in the order they stand. */
-const marks = () =>
-  [...document.querySelectorAll<HTMLElement>(".kd-help-mark")].filter(
-    // One in a rail that is folded away can't take the focus.
-    (m) => !isAside(m) && (m.checkVisibility?.() ?? true),
-  );
+const marks = () => [...document.querySelectorAll<HTMLElement>(".kd-help-mark")].filter(isShown);
+
+/** Calls `act` once an element that stays in the page no longer shows; returns how to stop watching it. */
+export function whenHidden(el: Element, act: () => void): () => void {
+  const sized = new ResizeObserver(() => isShown(el) || act());
+  sized.observe(el);
+  return () => sized.disconnect();
+}
 
 /** Opens a mark's box, and gives the mark the focus so that what is around it scrolls into sight. */
 export function openMark(id: string | undefined): void {

@@ -9,6 +9,8 @@ import { StatusRing } from "../../ui/components/StatusRing.js";
 import { useKeys } from "../bound-keys.js";
 import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
+import { HelpMark } from "../help/HelpMark.js";
+import type { HelpPart } from "../help/parts.js";
 import { useRestFocus } from "../list/rest-focus.js";
 import { Avatar } from "../parts/Avatar.js";
 import { WithCode } from "../parts/WithCode.js";
@@ -332,6 +334,12 @@ function Branch({ pull, now }: { pull: InboxPull; now: number }) {
   );
 }
 
+/** What help says of the picked one: what is special about one of your own, or how to read the panel. */
+function helpOf({ pull }: NextPull, step: NextStep): HelpPart {
+  if (pull.group !== "yours" || step === null || typeof step === "string") return "pulls.picked";
+  return step.shortcut === "pulls.merge" ? "pulls.merge" : "pulls.start";
+}
+
 /** The picked pull request beside the list. `wide`: what to read stands beside the rest, with its lines. */
 export function PullPanel(
   props: {
@@ -381,7 +389,10 @@ export function PullPanel(
         </a>
       </header>
       <div className="kd-pull-part">
-        <h2>{pull.title}</h2>
+        <h2>
+          {pull.title}
+          <HelpMark part={helpOf(entry, acts.step)} />
+        </h2>
         {acts.linkedTo && <LinkedBox {...acts.linkedTo} />}
         <Does pull={pull} />
       </div>

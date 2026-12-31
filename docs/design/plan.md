@@ -3035,7 +3035,9 @@ Snuffish on 2026-12-16. Each item is one PR.
 
     - ✓ In History, Performance and Work.
 
-    - In the pull requests, Review and a session.
+    - ✓ In the pull requests, their reviews, your own, and the Review of a session.
+
+    - In the chat of a session, which has no footer to say ⇧F1: where it stands there is to be picked first.
 
 ## Ideas
 

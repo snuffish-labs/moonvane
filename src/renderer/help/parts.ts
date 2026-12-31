@@ -16,6 +16,9 @@ const FIND = "guide/find-anything";
 const PERFORMANCE = "guide/see-what-moonvane-uses";
 const WORK = "guide/see-your-work-in-azure-devops";
 const PIPELINES = "guide/watch-your-pipelines";
+const TEAMMATES = "guide/review-a-teammates-pr";
+const YOURS = "guide/work-through-comments-on-your-pr";
+const CHANGES = "guide/review-changes";
 
 export const PARTS = {
   "needs-you": {
@@ -245,6 +248,138 @@ export const PARTS = {
     says: "{devops.move} picks another state, or a sprint. You see everything that is sent before it goes.",
     page: WORK,
     heading: "Move a work item",
+  },
+  pulls: {
+    title: "Which to look at next",
+    says: "What to do next stands first, and each row says why. {window.pulls} brings you here from anywhere in the window.",
+    page: TEAMMATES,
+    heading: "Pick a pull request",
+  },
+  "pulls.tabs": {
+    title: "Show only some",
+    says: "{⇥} shows the next tab and {⇧⇥} the one before. View, beside them, groups the list another way.",
+    page: TEAMMATES,
+    heading: "Pick a pull request",
+  },
+  "pulls.picked": {
+    title: "The picked one",
+    says: "What it does, how its votes and checks stand, and what to read first. {↵} on its row opens it.",
+    page: TEAMMATES,
+    heading: "Pick a pull request",
+  },
+  "pulls.start": {
+    title: "Have Claude start on it",
+    says: "Something is in the way of this one of yours that Claude can work on. Nothing is pushed or sent: that stays with you.",
+    page: TEAMMATES,
+    heading: "Have Claude start on your own",
+  },
+  "pulls.merge": {
+    title: "Merge it",
+    says: "Merge… first shows who approved it and what will happen. Nothing is merged until you say so there.",
+    page: TEAMMATES,
+    heading: "Merge your own",
+  },
+  "review.tabs": {
+    title: "The parts of a review",
+    says: "{⇥} goes to the next tab and {⇧⇥} to the one before. Read the change in Files, and what was said about it in Threads.",
+    page: TEAMMATES,
+    heading: "Find your way in",
+  },
+  "review.overview": {
+    title: "Get the picture first",
+    says: "What it does, in Claude's words and the author's. Below that, Claude goes through the change step by step once it has read it.",
+    page: TEAMMATES,
+    heading: "Find your way in",
+  },
+  "review.finish": {
+    title: "Finish your review",
+    says: "Your comments and replies wait as drafts, which only you see. Finish review shows them, asks for your verdict and posts it all.",
+    page: TEAMMATES,
+    heading: "Finish your review",
+  },
+  "review.files": {
+    title: "What to read",
+    says: "A click goes to the file, and {review.viewed} marks it viewed. A Spark marks a file Claude suggests a comment on.",
+    page: TEAMMATES,
+    heading: "Read and comment",
+  },
+  "review.file": {
+    title: "The file you are reading",
+    says: "Why Claude put it where it is, who uses what it adds, and its threads. It follows you through the diffs.",
+    page: TEAMMATES,
+    heading: "Read and comment",
+  },
+  "review.findings": {
+    title: "What a review skill found",
+    says: "Only you see these until you add them. Add one to your review, edit it first, or discard it.",
+    page: TEAMMATES,
+    heading: "Have your team's review skill review it",
+  },
+  "review.threads": {
+    title: "What was said",
+    says: "Open, resolved and your own drafts. Replying to a thread or resolving it waits as a draft until you finish your review.",
+    page: TEAMMATES,
+    heading: "Settle threads",
+  },
+  "review.pushes": {
+    title: "What a push changed",
+    says: "Pick two pushes to compare, and Open in Files shows only what changed between them.",
+    page: TEAMMATES,
+    heading: "Compare pushes",
+  },
+  "yours.tabs": {
+    title: "Your pull request",
+    says: "{⇥} goes to the next tab and {⇧⇥} to the one before. Comments has what your reviewers wait for, and Checks what stops the merge.",
+    page: YOURS,
+    heading: "Open your pull request",
+  },
+  "yours.comments": {
+    title: "Work through the comments",
+    says: "Each open thread is a card, with the next step Claude suggests. Nothing is pushed or posted until you say so.",
+    page: YOURS,
+    heading: "Go through the comments",
+  },
+  "yours.checks": {
+    title: "What stops the merge",
+    says: "Every check on it, what stops the merge first. Where a build failed, a session can find the cause and fix it.",
+    page: YOURS,
+    heading: "See what stops the merge",
+  },
+  "yours.pushes": {
+    title: "What you pushed",
+    says: "Pick two pushes to compare, and Open in Files shows only what changed between them.",
+    page: YOURS,
+    heading: "Compare your pushes",
+  },
+  "yours.done": {
+    title: "When you are done",
+    says: "The commits a session made wait here until you push them. After that, tell your reviewers it is their turn.",
+    page: YOURS,
+    heading: "Push the fixes",
+  },
+  "session-review": {
+    title: "Pick what to compare",
+    says: "Each of these starts at another point and ends at the files as they are now. Since my review shows what is new since you last answered.",
+    page: CHANGES,
+    heading: "Pick what to compare",
+  },
+  "session-review.files": {
+    title: "What to read",
+    says: "A click goes to the file, and {review.viewed} marks it viewed. It loses the mark when it changes after that.",
+    page: CHANGES,
+    heading: "Read the files",
+  },
+  "session-review.send": {
+    title: "Answer Claude",
+    says: "Your comments wait as drafts. Request changes sends them all to Claude as one message, and Approve says it looks right.",
+    page: CHANGES,
+    heading: "Comment and send",
+  },
+  "cloud-review": {
+    title: "A cloud session's changes",
+    says: "What its branch changed, as it was last pushed. You can only read here: write to the session on claude.ai.",
+    page: CHANGES,
+    heading: "Review a cloud session",
   },
 } as const satisfies Record<string, Part>;
 

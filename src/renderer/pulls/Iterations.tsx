@@ -7,6 +7,8 @@ import { Spark } from "../../ui/components/Spark.js";
 import { isKey, useKeys } from "../bound-keys.js";
 import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
+import { HelpMark } from "../help/HelpMark.js";
+import type { HelpPart } from "../help/parts.js";
 import { typing } from "../keys.js";
 import { LIST, type Panel, useSidePanel } from "../review/panels.js";
 import { stateOf } from "./open-threads.js";
@@ -151,12 +153,14 @@ export function IterationsTab(props: {
   pushRead: ((range: PushRange) => Promise<PushRead>) | null;
   /** The range it opens on. */
   start?: PushRange | null;
+  /** What help says of the pushes: a review's, or your own. */
+  help: HelpPart;
   /** The panel that sizes the list. */
   panel?: Panel;
   /** Settings › Vim's Wrap at the ends. */
   wrap?: boolean;
 }) {
-  const { pushes, target, now, threads, changes, onOpen, pushRead, panel = LIST, wrap = false } = props;
+  const { pushes, target, now, threads, changes, onOpen, pushRead, help, panel = LIST, wrap = false } = props;
   const chips = useKeys();
   const [range, setRange] = useState(() => props.start ?? startRange(pushes));
   const reading = usePushRead(pushRead, pushRead && upToLatest(range, pushes));
@@ -263,7 +267,10 @@ export function IterationsTab(props: {
       onKeyDown={onKeyDown}
     >
       <nav className="kd-threads-list" aria-label="Pushes">
-        <h3 className="kd-pulls-caps">Pushes, newest first</h3>
+        <h3 className="kd-pulls-caps">
+          Pushes, newest first
+          <HelpMark part={help} />
+        </h3>
         <ol className="kd-iterations">
           {newest.map((p) => (
             <ContextMenu

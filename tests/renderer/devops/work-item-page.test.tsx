@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import "../../helpers/setup-ui-sdk.js";
 import type {
   CriteriaCheck,
   Discussion,

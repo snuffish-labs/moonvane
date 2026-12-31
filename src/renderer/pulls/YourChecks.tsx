@@ -5,6 +5,7 @@ import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { ageOf } from "../clock.js";
 import { Findable } from "../find/Findable.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { BuildLog, buildWay, fixable, logUrl, whyOf } from "../parts/FailedBuild.js";
 import { CardAction, type Fix, mainOf, onCard, type useFixes } from "./CardAction.js";
 import { type Check, checksOf, stopsLine, votesLine } from "./checks.js";
@@ -115,7 +116,10 @@ export function YourChecks(props: {
         {checks.length > 0 && (
           <>
             <div className="kd-yours-title">
-              <h3>{stopsLine(checks, !onGitHub(pull))}</h3>
+              <h3>
+                {stopsLine(checks, !onGitHub(pull))}
+                <HelpMark part="yours.checks" />
+              </h3>
               <span className="kd-pulls-tag">
                 {passed} of {checks.length} passed
               </span>

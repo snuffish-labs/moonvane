@@ -1164,7 +1164,7 @@ that needs the app fails instead of missing the answer.
 
 What several views use has a home of its own in `src/renderer`: `parts/` holds components (`Avatar`, `TypeIcon`,
 `ImageView`, `SendFrame`, a failed build's log), `code/` the code colouring and the field a cursor moves in, `list/` the
-grouped lists, `places/` the one place that shows, `find/` the find box and its marks, and `review/` the diffs. Small helpers without a folder, such as
+grouped lists, `places/` the one place that shows, `find/` the find box and its marks, `help/` the ? on a view's parts, and `review/` the diffs. Small helpers without a folder, such as
 `clock.ts` and `keys.ts`, stand beside `main.tsx`. The views `surface`,
 `devops` and `pulls` never import each other, and what is shared imports no view
 ([decision 1873](decisions/1873-views-stay-behind-boundaries.md)); `tests/build/import-boundary.test.ts` checks both.

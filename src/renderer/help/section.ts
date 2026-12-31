@@ -10,10 +10,13 @@ const PAGES = import.meta.glob<string>(
   [
     "../../../docs/guide/answer-from-needs-you.md",
     "../../../docs/guide/find-anything.md",
+    "../../../docs/guide/review-a-teammates-pr.md",
+    "../../../docs/guide/review-changes.md",
     "../../../docs/guide/run-a-plan-as-phases.md",
     "../../../docs/guide/see-what-moonvane-uses.md",
     "../../../docs/guide/see-your-work-in-azure-devops.md",
     "../../../docs/guide/watch-your-pipelines.md",
+    "../../../docs/guide/work-through-comments-on-your-pr.md",
   ],
   {
     query: "?raw",

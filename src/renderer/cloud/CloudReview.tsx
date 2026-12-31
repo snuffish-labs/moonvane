@@ -8,10 +8,11 @@ import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
-import { KeysFooter } from "../../ui/components/KeysFooter.js";
 import { useKeys } from "../bound-keys.js";
 import { letGo } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
+import { HelpKeys } from "../help/HelpKeys.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { isMac } from "../keys.js";
 import { useSplit } from "../review/code-look.js";
 import { Diffs, useDiffs } from "../review/Diffs.js";
@@ -110,7 +111,10 @@ export function CloudReview(props: {
       onKeyDown={(e) => letGo(e) || shell.onKey(e)}
     >
       <header className="kd-review-bar">
-        <h2 className="kd-review-title">Review</h2>
+        <h2 className="kd-review-title">
+          Review
+          <HelpMark part="cloud-review" />
+        </h2>
         <span>
           {session.branch} against {session.from}
         </span>
@@ -168,7 +172,7 @@ export function CloudReview(props: {
               />
             </div>
           </ShellBody>
-          <KeysFooter hints={shellKeys(chips)} />
+          <HelpKeys hints={shellKeys(chips)} />
         </>
       )}
     </section>
