@@ -94,9 +94,8 @@ async function open(kind: Kind, options: Options = {}): Promise<Page> {
   }
   await page.getByRole("navigation", { name: "Changed files" }).getByText("ColdChainImpact.cs").first().waitFor();
   const seen = named(viewed).length;
-  await expect
-    .poll(() => page.getByRole("progressbar", { name: "Files viewed" }).getAttribute("value"))
-    .toBe(`${seen}`);
+  // Not `expect.poll`: tests that run at the same time each have an `expect` of their own.
+  await page.locator(`progress[aria-label="Files viewed"][value="${seen}"]`).waitFor();
   const box = await page.getByRole("region", { name: REVIEW[kind], exact: true }).boundingBox();
   if (!box) throw new Error("The review isn't shown");
   await page.setViewportSize({ width: 1440 + 1440 - box.width, height: 900 + 900 - box.height });
@@ -179,13 +178,14 @@ const gaps = (page: Page) =>
   );
 
 describe("the file tree beside its boards", () => {
-  it("shoots FT-session", async () => {
+  // Two at a time, each in a page of its own: this is one of the longest files.
+  it.concurrent("shoots FT-session", async ({ expect }) => {
     const page = await open("session");
     expect(await measured(page)).toEqual({ heights: [22], steps: [18] });
     await compare(page, "session", "FT-session");
   }, 60_000);
 
-  it("shoots FT-suggested and FT-folders", async () => {
+  it.concurrent("shoots FT-suggested and FT-folders", async ({ expect }) => {
     const page = await open("pull");
     expect(await measured(page)).toEqual({ heights: [22], steps: [18] });
     await compare(page, "pull", "FT-suggested");
@@ -198,7 +198,9 @@ describe("the file tree beside its boards", () => {
     await compare(folders, "pull", "FT-folders");
   }, 60_000);
 
-  it("shoots FT-missed and FT-reading, then what the foot opens as FT-read and FT-read-so-far", async () => {
+  it.concurrent("shoots FT-missed and FT-reading, then what the foot opens as FT-read and FT-read-so-far", async ({
+    expect,
+  }) => {
     for (const [board, data] of [
       ["FT-missed", missed],
       ["FT-reading", reading],
@@ -222,7 +224,7 @@ describe("the file tree beside its boards", () => {
     }
   }, 90_000);
 
-  it("shoots FT-states", async () => {
+  it.concurrent("shoots FT-states", async () => {
     const five = { data: states, viewed: ["RoomRegistry.cs"], changed: ["UpdatePalletTemplateSubareaEndpoint.cs"] };
     await compare(await open("session", five), "session", "FT-states");
     // Only a pull request has Claude's Spark on a row.
@@ -231,7 +233,7 @@ describe("the file tree beside its boards", () => {
     await compare(pull, "pull", "FT-states", { name: "FT-states-pull" });
   }, 60_000);
 
-  it("shoots FT-folded, the counts of its folders in line", async () => {
+  it.concurrent("shoots FT-folded, the counts of its folders in line", async ({ expect }) => {
     const page = await open("session");
     const list = page.getByRole("navigation", { name: "Changed files" });
     await list.getByRole("button", { name: "Fold all", exact: true }).click();
@@ -253,7 +255,7 @@ describe("the file tree beside its boards", () => {
     await compare(page, "session", "FT-folded", { focused: true });
   }, 60_000);
 
-  it("shoots FT-scrolled, a press on a folder over the list goes to its row", async () => {
+  it.concurrent("shoots FT-scrolled, a press on a folder over the list goes to its row", async ({ expect }) => {
     const page = await open("session");
     const list = page.locator(".kd-review-files-list");
     const over = page.getByRole("navigation", { name: "Folders scrolled away" });
@@ -282,7 +284,7 @@ describe("the file tree beside its boards", () => {
     await compare(page, "session", "FT-scrolled");
   }, 60_000);
 
-  it("shoots FT-narrow, with nothing between a cut name and its ending", async () => {
+  it.concurrent("shoots FT-narrow, with nothing between a cut name and its ending", async ({ expect }) => {
     const page = await open("session");
     const wide = await gaps(page);
     expect(wide.length).toBeGreaterThan(0);
@@ -299,7 +301,7 @@ describe("the file tree beside its boards", () => {
     await compare(page, "session", "FT-narrow");
   }, 60_000);
 
-  it("shoots FT-filter and FT-no-match", async () => {
+  it.concurrent("shoots FT-filter and FT-no-match", async ({ expect }) => {
     const page = await open("session");
     await filterBy(page, "session", "harv");
     await page.getByText("16 of 48", { exact: true }).waitFor();
@@ -544,7 +546,7 @@ const glide = (page: Page, top: number) =>
 describe("the mark on the file in view", () => {
   for (const kind of ["session", "pull"] as const) {
     it(`lies on its row, and the list follows it, in a ${kind}'s review`, async () => {
-      const page = await open(kind, "latte");
+      const page = await open(kind);
       expect(await marked(page)).toEqual({ name: FIRST[kind], inSight: true, scrolled: 0, off: [0, 0, 0] });
       expect(await contrast(page)).toBeGreaterThanOrEqual(4.5);
       expect(await glide(page, 12_000)).toBeNull();
@@ -696,7 +698,7 @@ async function scrollTo(page: Page, row: Locator) {
 describe("the keys in a file list", () => {
   for (const kind of ["session", "pull"] as const)
     it(`walk the whole list in sight, with the diffs left where they are, in a ${kind}'s review`, async () => {
-      const page = await open(kind, "mocha");
+      const page = await open(kind);
       await page.locator(".kd-tree-row[data-here]").focus();
       const seen = { row: "treeitem", inSight: true, wide: true, ring: "2px solid -2px", read: 0 };
       await page.keyboard.press("Home");
