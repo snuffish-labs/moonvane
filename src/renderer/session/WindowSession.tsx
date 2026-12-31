@@ -125,6 +125,7 @@ function linksOf(id: string, cwd: string, named: string | undefined, acts: RefOb
     /** A mockup's Review changes gives the file. */
     onReview: (path?: string) => review(path === undefined ? "turn" : { path }),
     onReopenSurface: (message: string) => acts.current.reopenSurface(cwd, message),
+    onLibrary: () => acts.current.go({ view: "library" }),
     onAppPage: (fn: (page: AppPage | null) => void) => bridge().app.page(id, fn),
     onOtherApp: (fn: (shown: OtherAppShown | null) => void) => bridge().otherApp.shown(id, fn),
     retry: async () => {
@@ -211,6 +212,7 @@ export const WindowSession = memo(function WindowSession(props: {
       onReview={links.onReview}
       onReopenSurface={links.onReopenSurface}
       templates={bridge().templates}
+      onLibrary={links.onLibrary}
       onAppPage={links.onAppPage}
       onOtherApp={links.onOtherApp}
       process={info.state}

@@ -203,6 +203,7 @@ function useTemplatesTab(
     live: boolean;
     send: (text: string, images: [], answered: boolean) => void;
     startNew: ((message: string) => Promise<void>) | undefined;
+    onLibrary: (() => void) | undefined;
     session: string;
     /** The surfaces that wait for the user, and where the stage is: one that starts to wait comes before the tab. */
     waiting: readonly string[];
@@ -223,12 +224,12 @@ function useTemplatesTab(
     () => onSurfaceCommand(its.session, ({ kind }) => TO_A_SURFACE.includes(kind) && setShown(false)),
     [its.session],
   );
-  const { templates, cwd, startNew } = its;
+  const { templates, cwd, startNew, onLibrary } = its;
   if (!templates || cwd === undefined) return beside;
   const send = its.live ? (message: string) => its.send(message, [], false) : undefined;
   const draw = () => (
     <Suspense>
-      <StageTemplates {...{ templates, cwd, send, startNew }} onUsed={behind} />
+      <StageTemplates {...{ templates, cwd, send, startNew, onLibrary }} onUsed={behind} />
     </Suspense>
   );
   const tab: StageView = {
@@ -346,6 +347,7 @@ export function SessionView({
   cwd,
   onReopenSurface,
   templates,
+  onLibrary,
   onAppPage,
   onOtherApp,
   stage,
@@ -364,6 +366,8 @@ export function SessionView({
   onReopenSurface?: (message: string) => Promise<void>;
   /** Your shelves of templates, for the stage's Templates tab; left out where no template can be used. */
   templates?: ComponentProps<typeof StageTemplates>["templates"];
+  /** Shows the Library, from the Templates tab. */
+  onLibrary?: () => void;
   /** Tells of the page of the session's app, now and after each change. */
   onAppPage?: (fn: (page: AppPage | null) => void) => () => void;
   /** Tells what shows of another app that Claude uses, now and after each change. */
@@ -576,7 +580,7 @@ export function SessionView({
     aside.view,
   ].filter((view) => view !== null);
   const stageViews = useTemplatesTab(besideSurfaces, {
-    ...{ templates, cwd, live, send: sendChat, startNew: onReopenSurface },
+    ...{ templates, cwd, live, send: sendChat, startNew: onReopenSurface, onLibrary },
     ...{ session: sessionId, waiting: surfaceSnap.waiting, stage: stagePaneRef },
   });
 

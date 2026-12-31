@@ -846,7 +846,7 @@ function PlanSheet(
 
 /** Home, shown whenever no session is and on ⌘N: what each of its buttons starts. */
 function HomeView(
-  props: Pick<HomeProps, "draft" | "lastFolder" | "covered" | "onContinue" | "onResume" | "onNewPlan"> & {
+  props: Pick<HomeProps, "draft" | "lastFolder" | "covered" | "onContinue" | "onResume" | "onLibrary" | "onNewPlan"> & {
     newPlan: NewPlanFrom | null;
     views: SessionViews;
     onStarted: (id: string, message: string, images?: ImageInput[]) => void;
@@ -3371,7 +3371,13 @@ function App({ views }: { views: SessionViews }) {
       }
     >
       <Cover is="settings" name="Settings" route={route}>
-        <SettingsPage at={route.settings} onAt={covers.settings} onBack={covers.back} mac={mac} />
+        <SettingsPage
+          at={route.settings}
+          onAt={covers.settings}
+          onBack={covers.back}
+          onLibrary={() => go({ view: "library" })}
+          mac={mac}
+        />
       </Cover>
       <Cover is="tour" name="The Tour" route={route}>
         <TourView
@@ -3573,6 +3579,7 @@ function App({ views }: { views: SessionViews }) {
               onReview={(id) => go(reviewOf(id, "uncommitted"))}
               onContinue={continuePast}
               onResume={() => go({ view: "history" })}
+              onLibrary={() => go({ view: "library" })}
               onError={setNotice}
             />
           </ErrorBoundary>

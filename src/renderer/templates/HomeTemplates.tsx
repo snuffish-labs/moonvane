@@ -3,6 +3,8 @@
 
 import { type ReactNode, Suspense } from "react";
 import type { TemplatesBridge } from "../../shared/ipc.js";
+import { Button } from "../../ui/components/Button.js";
+import { useKeys } from "../bound-keys.js";
 import { lazyView } from "../lazy-view.js";
 import type { PickedTemplate } from "../parts/use-template.js";
 import { type Shelved, shelvesFor, useShelves } from "./shelves.js";
@@ -26,9 +28,14 @@ export function HomeTemplates(props: {
   picked: PickedTemplate | null;
   /** Null takes the picked one off again. */
   onPick: (template: PickedTemplate | null) => void;
+  /** Shows the Library, where the rest of them are. */
+  onLibrary: () => void;
+  /** ⌘ on a Mac, Ctrl elsewhere, for the key chip. */
+  mac: boolean;
   children: ReactNode;
 }) {
   const { shelves, error } = useShelves(props.templates);
+  const chips = useKeys(props.mac);
   const { project, own } = shelvesFor(shelves, props.folder);
   const last = [...project, ...own]
     .filter(({ template }) => template.used !== null)
@@ -49,9 +56,14 @@ export function HomeTemplates(props: {
   if (last.length === 0) return props.children;
   return (
     <section className="kd-home-templates" aria-labelledby="kd-home-templates">
-      <h3 id="kd-home-templates" className="kd-templates-caps">
-        Start from a template
-      </h3>
+      <div className="kd-home-templates-head">
+        <h3 id="kd-home-templates" className="kd-templates-caps">
+          Start from a template
+        </h3>
+        <Button variant="quiet" kbd={chips("window.library")} onClick={props.onLibrary}>
+          All {project.length + own.length} in the Library
+        </Button>
+      </div>
       <div className="kd-template-tiles">
         {last.map((shelved) => {
           const { template, at } = shelved;

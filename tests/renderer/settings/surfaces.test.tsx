@@ -7,8 +7,10 @@ import { SETTINGS_START, settingsAt } from "../../../src/renderer/settings/place
 import { SettingsView } from "../../../src/renderer/settings/SettingsView.js";
 import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 import type { SettingsSnapshot } from "../../../src/shared/ipc.js";
+import { keyText } from "../../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
 import type { Shelves, Template } from "../../../src/shared/templates.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 
 afterEach(cleanup);
 
@@ -46,7 +48,7 @@ const shelves: Shelves = {
 };
 
 /** Settings, opened on Surfaces. */
-function View(props: Pick<Parameters<typeof SettingsView>[0], "onChange" | "onAction" | "library">) {
+function View(props: Pick<Parameters<typeof SettingsView>[0], "onChange" | "onAction" | "library" | "onLibrary">) {
   const [at, setAt] = useState({ ...SETTINGS_START, ...settingsAt("Surfaces") });
   return (
     <SettingsView
@@ -91,6 +93,7 @@ function View(props: Pick<Parameters<typeof SettingsView>[0], "onChange" | "onAc
 function open(list: () => Promise<Shelves> = async () => shelves) {
   const onChange = vi.fn(async (_key: string, _value: string | null) => undefined);
   const onAction = vi.fn(async (_action: string) => undefined);
+  const onLibrary = vi.fn();
   let changed = () => undefined as void;
   const library = {
     list,
@@ -99,13 +102,13 @@ function open(list: () => Promise<Shelves> = async () => shelves) {
       return () => undefined;
     },
   };
-  render(<View onChange={onChange} onAction={onAction} library={library} />);
-  return { onChange, onAction, changed: () => act(async () => changed()) };
+  render(<View onChange={onChange} onAction={onAction} library={library} onLibrary={onLibrary} />);
+  return { onChange, onAction, onLibrary, changed: () => act(async () => changed()) };
 }
 
 const surfaces = () => within(screen.getByRole("region", { name: "Surfaces" }));
-/** The text of a row, by its label. */
-const row = (label: string | RegExp) => surfaces().getByText(label).closest(".kd-settings-row")?.textContent;
+/** What a row says, by its label. */
+const row = (label: string | RegExp) => surfaces().getByText(label).closest(".kd-settings-text")?.textContent;
 
 describe("Settings › Surfaces", () => {
   it("counts what the shelves hold and whose the templates are, and names a project it couldn't count", async () => {
@@ -116,6 +119,17 @@ describe("Settings › Surfaces", () => {
         "3 templates in shop-web, 2 of your own." +
         "Not counted, as trust isn't remembered there: shop-api.",
     );
+  });
+
+  it("opens the Library from the row that counts it, with the Library's key on the button", async () => {
+    const { onLibrary } = open();
+    const button = surfaces().getByRole("button", { name: /^Open the Library/ });
+    expect(button.closest(".kd-settings-row")?.textContent).toContain("Templates, macros and tokens");
+    expect(button.querySelector("kbd")?.textContent).toBe(keyText(DEFAULT_KEYS["window.library"], true));
+    bindKeys({ "window.library": "F9" });
+    expect(button.querySelector("kbd")?.textContent).toBe("F9");
+    fireEvent.click(button);
+    expect(onLibrary).toHaveBeenCalledOnce();
   });
 
   it("counts again when a template comes or goes, and says how the first one comes", async () => {

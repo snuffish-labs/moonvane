@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import type { SessionFolder } from "../../../src/main/sessions/session-folder.js";
 import { Home, type HomeProps, useHomeDraft } from "../../../src/renderer/home/Home.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
+import { keyText } from "../../../src/shared/key-map.js";
 import type { Shelves, Template, TemplateRef } from "../../../src/shared/templates.js";
 
 afterEach(cleanup);
@@ -67,12 +69,13 @@ async function home(changes: Partial<Omit<HomeProps, "draft">> & { used?: boolea
     onReview: vi.fn(async () => undefined),
     onContinue: vi.fn(async () => undefined),
     onResume: vi.fn(),
+    onLibrary: vi.fn(),
     templates,
     ...more,
   };
   render(<Held {...props} />);
   await act(async () => undefined);
-  return { onStart, onOpenCloud, templates };
+  return { onStart, onOpenCloud, templates, onLibrary: props.onLibrary };
 }
 
 const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message Claude" });
@@ -88,13 +91,21 @@ describe("New session's templates", () => {
   it("shows the three used last where the starters stand, of the folder's project and your own", async () => {
     await home();
     const names = within(await tiles())
-      .getAllByRole("button")
+      .getAllByRole("button", { pressed: false })
       .map((b) => b.querySelector("strong")?.textContent);
     expect(names).toEqual(["Refund reasons", "Late orders by week", "How an order ships"]);
     expect((await tile(/^Refund reasons/)).textContent).toBe("Refund reasonsWhy orders were refunded.");
     expect(starter()).toBeNull();
     // Each is the surface itself, small.
     expect(await within(await tiles()).findByText("Late on Wednesday")).toBeTruthy();
+  });
+
+  it("counts the folder's templates and your own on a button that shows them all in the Library", async () => {
+    const { onLibrary } = await home({ mac: true });
+    const all = within(await tiles()).getByRole("button", { name: /^All 5 in the Library/ });
+    expect(all.querySelector("kbd")?.textContent).toBe(keyText(DEFAULT_KEYS["window.library"], true));
+    fireEvent.click(all);
+    expect(onLibrary).toHaveBeenCalledOnce();
   });
 
   it("keeps the starters until a template has been used, and while Settings has New session offer none", async () => {
