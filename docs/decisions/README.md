@@ -282,6 +282,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2846. Main reads an image Claude names, and hands it to the chat](2846-main-reads-an-image-claude-names.md) | Accepted | 2026-12-31 |
 | [2869. Sessions on your own server run in the session host, reached over SSH](2869-sessions-on-your-own-server.md) | Accepted | 2026-12-31 |
 | [2871. A server's sessions go on with nobody there, behind a socket they can't open](2871-a-servers-sessions-go-on-with-nobody-there.md) | Accepted | 2026-12-31 |
+| [2883. A server's command has a socket of its own, and a pause stops Claude at once](2883-a-servers-command-has-a-socket-of-its-own.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 

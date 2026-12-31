@@ -201,7 +201,8 @@ session's commands can't reach it, and the host refuses to run on a socket they 
 `sessions.json` in the service's state folder (`packages/core/src/runtime/kept-sessions.ts`), and starts them again with
 the server. MoonVane can't connect to one yet
 ([decision 2871](decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)). A second socket, guarded the same way,
-takes one ask on each line and gives one answer (`packages/core/src/runtime/server-control.ts`). The command's
+takes one ask on each line and gives one answer (`packages/core/src/runtime/server-control.ts`,
+[decision 2883](decisions/2883-a-servers-command-has-a-socket-of-its-own.md)). The command's
 [words](reference/server-command.md) use it (`src/server/words.ts`). A pause, and a session's task until Claude has it,
 are in `sessions.json` too, so both hold through a restart. A session that the command starts gets its folder from
 `src/server/repositories.ts`.
