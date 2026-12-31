@@ -4,6 +4,7 @@ import axe from "axe-core";
 import type { Browser, Locator, Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { keepOnly } from "./gallery-parts.js";
 import { launch } from "./pages.js";
 
 /** A surface's decisions in the built component gallery, used with a real keyboard, in both Mocha and Latte. */
@@ -23,8 +24,9 @@ async function expectNoSeriousAxe(selector: string): Promise<void> {
   expect(issues).toEqual([]);
 }
 
-function surfaceIn(mode: "mocha" | "latte", title: string): { locator: Locator; selector: string } {
+async function surfaceIn(mode: "mocha" | "latte", title: string): Promise<{ locator: Locator; selector: string }> {
   const selector = `[data-theme="${mode}"] section.kd-surf[aria-label="${title}"]`;
+  await keepOnly(page, selector);
   return { locator: page.locator(selector), selector };
 }
 
@@ -49,7 +51,7 @@ describe("surface decisions", () => {
   it.each(["mocha", "latte"] as const)(
     "changes a score and picks an option with the keyboard alone in %s",
     async (mode) => {
-      const { locator: surf, selector } = surfaceIn(mode, "Decisions");
+      const { locator: surf, selector } = await surfaceIn(mode, "Decisions");
       await surf.scrollIntoViewIfNeeded();
       const score = surf.getByRole("combobox", { name: "Score Canary on Clarity" });
       await score.focus();
@@ -79,7 +81,7 @@ describe("surface decisions", () => {
   );
 
   it.each(["mocha", "latte"] as const)("fits long titles and scores out of ten from 300px up in %s", async (mode) => {
-    const { locator: surf, selector } = surfaceIn(mode, "Decisions with long content");
+    const { locator: surf, selector } = await surfaceIn(mode, "Decisions with long content");
     const columns = surf.locator(".kd-surf-matrix thead");
     for (const [width, inColumns] of [
       [300, false],

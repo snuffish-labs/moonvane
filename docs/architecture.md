@@ -848,7 +848,7 @@ and a folder git can't read is logged once and shown as `?`.
 
 The commits left are counted again only once a branch, `HEAD` or the repository's settings changed since the last read
 (`folderReads`). So a folder where nothing moved costs two git starts, three with files not committed. A session's start
-is about 20 in all and a turn's about 9, which `tests/smoke/git-reads.smoke.test.ts` holds.
+is 20 to 28 in all and a turn's 6 to 12, which `tests/smoke/git-reads.smoke.test.ts` holds.
 
 **One git for one question.** Starting a process blocks the main process for a few milliseconds, and your messages and
 Claude's words pass through it. So what is asked of a folder at the same moment is one git process, shared by all who
