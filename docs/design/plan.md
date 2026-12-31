@@ -3158,6 +3158,9 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
   from the latest `main` in place of the folder's HEAD, run a plan's phases in a worktree, and one press that switches
   your folder to an archived session's branch.
 
+- **Mix the answers to a question:** where Claude asks you to choose, tick the answers you like and ask for new ones that
+  combine them, in place of picking one. From Snuffish on 2026-12-31, who works that way with drawn directions.
+
 ## Open questions
 
 - Packaging (picked 2026-12-15): an ad-hoc signed macOS `.app` and a Linux AppImage, no auto-update yet. A Developer ID and notarization can follow without redoing it. Until it lands, notifications stay off on the Mac and the Dock carries the state.

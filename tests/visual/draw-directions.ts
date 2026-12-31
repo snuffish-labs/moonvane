@@ -15,6 +15,8 @@ interface Direction {
 /** What the file given to `npm run draw` exports as its default. */
 interface Directions {
   question: string;
+  /** What the three are called, when it isn't ABC: a mix of A, B and C goes on with DEF. */
+  letters?: string;
   /** The part of the window to show, when the whole of it is too much. */
   clip?: { x: number; y: number; width: number; height: number };
   directions: Direction[];
@@ -30,6 +32,9 @@ async function readDirections(file: string): Promise<Directions> {
     if (![d.name, d.good, d.cost].every(isText) || typeof d.draw !== "function") {
       throw new Error(`Direction ${i + 1} in ${file} needs a name, good, cost and draw`);
     }
+  }
+  if (asked.letters !== undefined && !/^[A-Z]{3}$/.test(asked.letters)) {
+    throw new Error(`${file} needs three capital letters in letters`);
   }
   if (asked.directions.filter((d) => d.recommended).length !== 1) {
     throw new Error(`${file} needs one direction marked recommended`);
@@ -88,12 +93,12 @@ async function drawOn(page: Page, draw: () => void): Promise<() => Promise<void>
  * direction, and a sheet with all four.
  */
 export async function drawDirections(page: Page, file: string, out: string): Promise<void> {
-  const { question, clip, directions } = await readDirections(file);
+  const { question, letters = "ABC", clip, directions } = await readDirections(file);
   mkdirSync(out, { recursive: true });
   const shoot = (name: string) => page.screenshot({ path: resolve(out, `${name}.png`), ...(clip ? { clip } : {}) });
   const shots = [{ title: "Today", lines: [] as string[], png: await shoot("today") }];
   for (const [i, direction] of directions.entries()) {
-    const letter = "ABC".charAt(i);
+    const letter = letters.charAt(i);
     const takeBack = await drawOn(page, direction.draw);
     shots.push({
       title: `${letter}. ${direction.name}${direction.recommended ? " (recommended)" : ""}`,
