@@ -195,10 +195,11 @@ for the session you are about to start (`session:early`), and `EarlyStarts` (`sr
 the pool as `Sessions` would. It keeps what the process says. The session that Send starts takes the process over in place of
 a spawn of its own, and hears all of it. It is only taken for the same folder, arguments, trust and sign-in, and while all
 that its start read is the same (`startFingerprint`): else it isn't used. Another mode or model is set on it (`starts-with`), and one you take back
-starts a new one, since only a start knows your own default. It ends when you empty the box, leave New session, pick another
+starts a new one, since only a start knows your own default. It ends a minute after you empty the box, so that what you write instead finds it ready, and at once when you leave New session, pick another
 folder or a place that has no folder yet, when the page goes, and when MoonVane quits, also when it leaves its sessions to a new build. It also ends when its folder asks for
 trust, before any Claude Code runs there, so the card is always the session's
-([decision 2711](decisions/2711-claude-code-starts-as-you-write.md)). Its session host posts `commands` once Claude Code has listed its
+(decisions [2711](decisions/2711-claude-code-starts-as-you-write.md) and
+[2788](decisions/2788-an-empty-box-keeps-claude-code-a-minute.md)). Its session host posts `commands` once Claude Code has listed its
 slash commands, and main passes them on in `session:early-changed`, where New session's `/` menu gets them. For a session in a new
 worktree or at a set time one starts only once a `/` starts a word, to list them, and ends when it has.
 

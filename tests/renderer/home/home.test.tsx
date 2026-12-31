@@ -131,13 +131,54 @@ describe("Claude Code that starts as you write", () => {
     expect(line()).toBe("✓Claude Code is ready in kladler");
   });
 
-  it("ends when the box is empty, and starts again at the next key", async () => {
+  it("goes on for a minute when you empty the box, so the next key finds it ready", async () => {
+    const { set, says } = await writing();
+    vi.useFakeTimers();
+    try {
+      write("Round");
+      await says({ cwd: KLADLER, since: Date.now(), ready: true, commands: null });
+      write(" ");
+      expect(line()).toBeUndefined();
+      act(() => vi.advanceTimersByTime(59_000));
+      write("Again");
+      expect(line()).toBe("✓Claude Code is ready in kladler");
+      act(() => vi.advanceTimersByTime(59_000));
+      write("");
+      act(() => vi.advanceTimersByTime(59_000));
+      expect(set).not.toHaveBeenCalledWith(null);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(set.mock.lastCall).toEqual([null]);
+      write("Once more");
+      expect(set.mock.lastCall).toEqual([ask()]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks again at the first key after an empty box, since the one that ran may have ended", async () => {
     const { set } = await writing();
     write("Round");
-    write(" ");
-    expect(set.mock.lastCall).toEqual([null]);
+    write("");
+    expect(set.mock.calls).toEqual([[ask()]]);
+    write("A");
     write("Again");
-    expect(set.mock.calls).toEqual([[ask()], [null], [ask()]]);
+    expect(set.mock.calls).toEqual([[ask()], [ask()]]);
+  });
+
+  it("starts nothing while the box is empty: a model waits for the next key, and another folder ends it", async () => {
+    const { set } = await writing();
+    write("Round");
+    write("");
+    pickModel("2");
+    expect(set.mock.calls).toEqual([[ask()]]);
+    write("Again");
+    expect(set.mock.lastCall).toEqual([ask({ model: "opus" })]);
+    write("");
+    const row = rowOf(await folders(), /^dotfiles/);
+    await act(async () => void fireEvent.click(row));
+    expect(set.mock.lastCall).toEqual([null]);
+    write("There");
+    expect(set.mock.lastCall).toEqual([ask({ cwd: DOTFILES, model: "opus" })]);
   });
 
   it("has the mode and model you pick, and ends for a coordinator and a set time", async () => {
@@ -209,6 +250,14 @@ describe("Claude Code that starts as you write", () => {
     type("Round");
     type("/co");
     expect(set).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes on for no minute when it only lists commands: an empty box ends it", async () => {
+    const { set } = await writing();
+    fireEvent.click(within(await clock()).getByRole("button", { name: /^Every day/ }));
+    type("/co");
+    type("");
+    expect(set.mock.calls).toEqual([[ask()], [null]]);
   });
 
   it("starts for no path in a shell line or a code block, where / lists nothing", async () => {
