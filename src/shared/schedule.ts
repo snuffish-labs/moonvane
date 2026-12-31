@@ -23,14 +23,22 @@ export type ScheduleAsk = {
 export type Schedule = ScheduleAsk & {
   id: string;
   mode: PermissionMode;
-  /** When it runs next, in ms since the epoch: a time that has passed was missed, or waits for the run before it. Null once it has no more. */
+  /** When it runs next, in ms since the epoch: a time that has passed was missed, or waits for the usage limit. Null once it has no more. */
   next: number | null;
   /** Why its last run couldn't start. */
   error?: string;
+  /** The last time that passed since its last run began, while that wasn't over: it isn't made up for. */
+  skipped?: Skipped;
 };
 
-/** `untilQuit`: they can't be kept on this computer, so they go when MoonVane quits. */
-export type Schedules = { list: Schedule[]; untilQuit?: true };
+/** `waited`: the run before it waited for the user, and didn't work. */
+export type Skipped = { at: number; waited: boolean };
+
+/**
+ * `untilQuit`: they can't be kept on this computer, so they go when MoonVane quits. `limitOpens`: when the plan's usage
+ * limit resets, in ms since the epoch, while it is full; those that are due wait for that.
+ */
+export type Schedules = { list: Schedule[]; untilQuit?: true; limitOpens?: number };
 
 /** The first time after `after` that `when` names; null for none. */
 export function nextOf(when: When, after: number): number | null {

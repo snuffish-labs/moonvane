@@ -2854,7 +2854,8 @@ app.whenReady().then(async () => {
       canKeep: () => safeStorage.isAsyncEncryptionAvailable(),
       isSafe: (encrypted) => byKeychain(encrypted, process.platform),
       start: async (schedule) => void showStart(await sessionsApi.startScheduled(schedule), "in a scheduled session"),
-      goes: (id) => all.scheduleGoes(id),
+      goes: (id) => all.scheduleGoes(id, (session) => needsYou.waitsIn(session)),
+      fullUntil: () => limits.fullUntil(),
       onChange: () => {
         if (win && !win.isDestroyed()) win.webContents.send(SCHEDULES_CHANGED, schedules.all());
       },

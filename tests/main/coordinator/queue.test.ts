@@ -713,6 +713,42 @@ it("says why coordinator-limits.json can't be read, and goes by the next reading
   );
 });
 
+it("knows until when the plan is full, also after a relaunch, and forgets it with the account", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: AT });
+  const opened = () => {
+    const limits = new CoordinatorLimits({
+      ...{ file: join(root, "coordinator-limits.json"), changed: vi.fn(), failed: vi.fn() },
+      settings: () => ({ sessions: 3, turns: 40, dollars: 30, share: 80 }),
+    });
+    limits.load();
+    return limits;
+  };
+  const limits = opened();
+  const refused = (window: string, hours: number) => ({
+    ...{ window, utilization: null, status: "rejected" as const },
+    resetsAt: AT / 1000 + hours * 3600,
+  });
+  // A model's own limit doesn't stop the others.
+  limits.heard([...window5(99), refused("seven_day_opus", 50)], AT);
+  expect(limits.fullUntil()).toBeNull();
+  limits.heard([refused("five_hour", 2)], AT);
+  limits.heard([refused("seven_day", 30)], AT);
+  expect(limits.fullUntil()).toBe(AT + 30 * 3_600_000);
+  vi.setSystemTime(AT + 3 * 3_600_000);
+  const after = opened();
+  expect(after.fullUntil()).toBe(AT + 30 * 3_600_000);
+  after.forget();
+  expect(after.fullUntil()).toBeNull();
+  // A session that Claude lets work again, as after an upgrade: the window keeps its reset.
+  after.heard([refused("seven_day", 30)], Date.now());
+  after.heard([refused("seven_day", 30), ...window5(10)], Date.now());
+  expect(after.fullUntil()).toBeNull();
+  // One that goes on with extra usage.
+  after.heard([refused("seven_day", 30)], Date.now());
+  after.heard([{ ...refused("seven_day", 30), overage: true }], Date.now());
+  expect(after.fullUntil()).toBeNull();
+});
+
 /** What a session's host says. */
 const says = (c: Awaited<ReturnType<typeof launch>>, id: string, ...msgs: HostMsg[]) => {
   for (const msg of msgs) c.processes.get(id)?.emit("message", msg);

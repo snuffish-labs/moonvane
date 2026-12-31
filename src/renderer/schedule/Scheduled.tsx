@@ -4,16 +4,18 @@
 import type { MouseEvent } from "react";
 import type { Schedule, Schedules } from "../../shared/schedule.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
-import { RailWord } from "../../ui/components/SessionRow.js";
+import { PathLine, RailWord } from "../../ui/components/SessionRow.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
-import { folderName } from "../window/sessions.js";
-import { howOften, saysNext, timeOf } from "./words.js";
+import { folderName, shortPath } from "../window/sessions.js";
+import { howOften, saysNext, saysOpens, saysSkipped, timeOf } from "./words.js";
 import "./schedule.css";
 
-/** When it is next, or why it isn't: its last run is still at work, or it had only one, which starts or couldn't. */
-function nextWords({ next, error }: Schedule, now: number): string {
-  if (next === null) return error === undefined ? "Starting" : "Won't run again";
-  return next > now ? saysNext(next, now) : "Waits for its last run";
+/** When it is next, what it waits for, or that it had only one time, which starts, couldn't or was skipped. */
+function nextWords(schedule: Schedule, { limitOpens }: Schedules, now: number): string {
+  const { next, error, skipped } = schedule;
+  if (next === null) return error === undefined && !skipped ? "Starting" : "Won't run again";
+  if (next > now) return saysNext(next, now);
+  return limitOpens === undefined ? "Starting" : `Waits for the usage limit, opens ${saysOpens(limitOpens, now)}`;
 }
 
 /** A click opens the row's menu where you pointed, as a right-click does; Enter opens it at the row. */
@@ -37,7 +39,7 @@ export function Scheduled(props: {
   onRun: (id: string) => void;
   onRemove: (id: string) => void;
 }) {
-  const { list, untilQuit } = props.schedules;
+  const { list, untilQuit, limitOpens } = props.schedules;
   return (
     <section className="kd-scheduled" aria-labelledby="kd-scheduled">
       <h2 id="kd-scheduled" className="kd-sidebar-caps">
@@ -48,7 +50,8 @@ export function Scheduled(props: {
       )}
       {list.map((s) => {
         const name = s.message.split("\n", 1)[0] ?? "";
-        const ring = s.error === undefined ? "idle" : "error";
+        const waits = s.next !== null && s.next <= props.now && limitOpens !== undefined;
+        const ring = s.error !== undefined ? "error" : waits ? "waiting" : "idle";
         return (
           <ContextMenu
             key={s.id}
@@ -65,9 +68,11 @@ export function Scheduled(props: {
               <span className="kd-session-words">
                 <span className="kd-session-name">{name}</span>
                 <span className="kd-session-status" data-wrap>
-                  {`${nextWords(s, props.now)} · ${howOften(s.when)}`}
+                  {`${nextWords(s, props.schedules, props.now)} · ${howOften(s.when)}`}
                 </span>
                 {s.error !== undefined && <span className="kd-session-since">{`Didn't start: ${s.error}`}</span>}
+                {s.skipped && <span className="kd-session-since">{saysSkipped(s.skipped, props.now)}</span>}
+                <PathLine path={shortPath(s.folder)} folder={s.folder} workLeft={undefined} />
               </span>
             </button>
           </ContextMenu>
