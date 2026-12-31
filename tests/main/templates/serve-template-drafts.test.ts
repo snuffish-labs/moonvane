@@ -1,0 +1,209 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { readSurfaceKit } from "@moonvane/core/surface-kit";
+import { afterEach, expect, it, vi } from "vitest";
+import { serveTemplateDrafts } from "../../../src/main/templates/serve-template-drafts.js";
+import { listShelves } from "../../../src/main/templates/templates.js";
+import type { TemplateDraft } from "../../../src/shared/templates.js";
+
+const LATE = 'surface "late" title="Late orders by week" { text "Week 12 ran late" }';
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+/** A profile's folder of drafts, served; `again` serves the same folder anew, as after a restart. */
+function served(root = realpathSync(mkdtempSync(join(tmpdir(), "mv-drafts-")))) {
+  if (!roots.includes(root)) roots.push(root);
+  const [dir, trash, library] = [join(root, "template-drafts"), join(root, "trash"), join(root, "library")];
+  mkdirSync(trash, { recursive: true });
+  const handlers = new Map<string, (...args: unknown[]) => unknown>();
+  const changed = vi.fn();
+  serveTemplateDrafts({
+    handle: (channel, answer) => void handlers.set(channel, answer),
+    dir,
+    // Name and save is main-sessions' own path, and its tests press it (tests/main/sessions/main-sessions.test.ts).
+    save: async () => {
+      throw new Error("Nothing is saved in these tests");
+    },
+    // Electron's trash is the one thing here that isn't the real one: a folder stands in for it.
+    trash: async (path) => renameSync(path, join(trash, basename(path))),
+    changed,
+  });
+  const ask = async (channel: string, ...args: unknown[]) => handlers.get(channel)?.(...args);
+  const list = async () => (await ask("template-drafts:list")) as TemplateDraft[];
+  const start = async (asked: string) => String(await ask("template-drafts:start", asked));
+  return { root, dir, trash, library, changed, ask, list, start, again: () => served(root) };
+}
+
+it("keeps a draft from the first sentence, with no name and no shelf, and has it after a restart", async () => {
+  const s = served();
+  expect(await s.list()).toEqual([]);
+  const id = await s.start("Which weeks did orders run late?");
+  expect(await s.list()).toEqual([
+    {
+      id,
+      asked: "Which weeks did orders run late?",
+      title: null,
+      drawn: false,
+      changed: expect.any(Number),
+      problem: null,
+    },
+  ]);
+  expect(await s.ask("template-drafts:read", id)).toBe("");
+  expect(readdirSync(s.dir)).toEqual([`${id}.json`]);
+
+  await s.ask("template-drafts:write", id, LATE);
+  const after = s.again();
+  expect(await after.list()).toMatchObject([{ id, title: "Late orders by week", drawn: true, problem: null }]);
+  expect(await after.ask("template-drafts:read", id)).toBe(LATE);
+});
+
+it("keeps what is drawn as the talk goes, also when it can't be shown yet, and says what is wrong with it", async () => {
+  const s = served();
+  const id = await s.start("Which weeks did orders run late?");
+  await s.ask("template-drafts:write", id, 'surface "late" title="Late orders" {\n  nonsense "y"\n}');
+  expect(await s.list()).toMatchObject([
+    { title: "Late orders", drawn: true, problem: { message: expect.stringContaining("nonsense"), line: 2 } },
+  ]);
+  await s.ask("template-drafts:write", id, "not a surface");
+  expect((await s.list())[0]).toMatchObject({ title: null, drawn: true, problem: { message: expect.any(String) } });
+  await s.ask("template-drafts:write", id, LATE);
+  expect(await s.list()).toMatchObject([{ asked: "Which weeks did orders run late?", problem: null }]);
+  // In one rename: no half-written file is left beside it.
+  expect(readdirSync(s.dir)).toEqual([`${id}.json`]);
+});
+
+it("lists a drawing with code as text, like any other", async () => {
+  const s = served();
+  const id = await s.start("A clock that ticks");
+  const code = 'surface "clock" title="Clock" { sandbox "<script>document.title = 1</script>" label="A clock" }';
+  await s.ask("template-drafts:write", id, code);
+  expect(await s.list()).toMatchObject([{ id, title: "Clock", drawn: true, problem: null }]);
+  expect(await s.ask("template-drafts:read", id)).toBe(code);
+});
+
+it("lists the draft changed last first", async () => {
+  const s = served();
+  const first = await s.start("Which weeks did orders run late?");
+  const second = await s.start("How does an order ship?");
+  utimesSync(join(s.dir, `${first}.json`), new Date(2_000_000), new Date(2_000_000));
+  utimesSync(join(s.dir, `${second}.json`), new Date(1_000_000), new Date(1_000_000));
+  expect((await s.list()).map((d) => d.id)).toEqual([first, second]);
+  await s.ask("template-drafts:write", second, LATE);
+  expect((await s.list()).map((d) => d.id)).toEqual([second, first]);
+});
+
+it("is no shelf: no list of templates has a draft, and no session is told of one", async () => {
+  const s = served();
+  const id = await s.start("Which weeks did orders run late?");
+  await s.ask("template-drafts:write", id, LATE);
+  expect(listShelves(s.library, [s.root], {}, [], {})).toMatchObject({ own: [], projects: [{ templates: [] }] });
+  const told = { untold: [], used: [], most: 20, offer: false };
+  expect(readSurfaceKit(s.root, s.library, told)).toMatchObject({ prompt: null, listsOwn: false });
+  expect(existsSync(s.library)).toBe(false);
+});
+
+it("moves a deleted draft to the trash", async () => {
+  const s = served();
+  const id = await s.start("Which weeks did orders run late?");
+  await s.ask("template-drafts:write", id, LATE);
+  await s.ask("template-drafts:delete", id);
+  expect(await s.list()).toEqual([]);
+  expect(JSON.parse(readFileSync(join(s.trash, `${id}.json`), "utf8"))).toEqual({
+    asked: "Which weeks did orders run late?",
+    dsl: LATE,
+  });
+  await expect(s.ask("template-drafts:delete", id)).rejects.toThrow("There is no such draft");
+});
+
+it("tells the window after each change, also one that was refused, and not after a read", async () => {
+  const s = served();
+  const id = await s.start("Which weeks did orders run late?");
+  expect(s.changed).toHaveBeenCalledTimes(1);
+  await s.list();
+  await s.ask("template-drafts:read", id);
+  expect(s.changed).toHaveBeenCalledTimes(1);
+  await s.ask("template-drafts:write", id, LATE);
+  await expect(s.ask("template-drafts:save", id, null, { name: "Late", when: null, shelf: "own" })).rejects.toThrow(
+    "Nothing is saved",
+  );
+  // The save was refused, so the draft is still there.
+  expect(await s.list()).toMatchObject([{ id }]);
+  await s.ask("template-drafts:delete", id);
+  expect(s.changed).toHaveBeenCalledTimes(4);
+});
+
+it("takes only a draft's id, and only text, where they enter main", async () => {
+  const s = served();
+  const id = await s.start("Which weeks did orders run late?");
+  writeFileSync(join(s.root, "secret.json"), JSON.stringify({ asked: "no", dsl: "no" }));
+  for (const bad of ["../secret", `../template-drafts/${id}`, `${id}.json`, "", id.toUpperCase()]) {
+    await expect(s.ask("template-drafts:read", bad)).rejects.toThrow("There is no such draft");
+    await expect(s.ask("template-drafts:write", bad, LATE)).rejects.toThrow("There is no such draft");
+    await expect(s.ask("template-drafts:delete", bad)).rejects.toThrow("There is no such draft");
+  }
+  await expect(s.ask("template-drafts:read", 7)).rejects.toThrow("A draft's id must be text");
+  await expect(s.ask("template-drafts:write", id, { dsl: LATE })).rejects.toThrow("A surface's source must be text");
+  await expect(s.ask("template-drafts:start", null)).rejects.toThrow("What a draft is for must be text");
+  await expect(s.ask("template-drafts:start", "  \n")).rejects.toThrow("starts from what you want");
+  await expect(s.ask("template-drafts:start", "a".repeat(16_001))).rejects.toThrow("more than a draft keeps");
+  await expect(s.ask("template-drafts:write", id, "a".repeat(1_000_001))).rejects.toThrow("more than a draft keeps");
+  expect(readdirSync(s.dir)).toEqual([`${id}.json`]);
+  expect(await s.ask("template-drafts:read", id)).toBe("");
+});
+
+it("lists a draft whose file can't be read with why, so it can be deleted, and reads nothing through a link", async () => {
+  const s = served();
+  const id = await s.start("Which weeks did orders run late?");
+  const [broken, shapeless, linked] = [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222",
+    "33333333-3333-4333-8333-333333333333",
+  ];
+  writeFileSync(join(s.dir, `${broken}.json`), "{ half a file");
+  writeFileSync(join(s.dir, `${shapeless}.json`), JSON.stringify({ asked: 7 }));
+  writeFileSync(join(s.root, "elsewhere.json"), JSON.stringify({ asked: "Not a draft of yours", dsl: LATE }));
+  symlinkSync(join(s.root, "elsewhere.json"), join(s.dir, `${linked}.json`));
+  // What isn't named as a draft is none.
+  writeFileSync(join(s.dir, "notes.txt"), "mine");
+  writeFileSync(join(s.dir, "late-orders.json"), JSON.stringify({ asked: "x", dsl: "" }));
+
+  const listed = Object.fromEntries((await s.list()).map((d) => [d.id, d]));
+  expect(Object.keys(listed).sort()).toEqual([broken, shapeless, linked, id].sort());
+  expect(listed[broken]).toMatchObject({
+    asked: "",
+    drawn: false,
+    problem: { message: expect.stringContaining("JSON") },
+  });
+  expect(listed[shapeless]?.problem?.message).toBe("Its file holds no draft");
+  expect(listed[linked]).toMatchObject({
+    asked: "",
+    title: null,
+    problem: { message: expect.stringContaining("link") },
+  });
+  await expect(s.ask("template-drafts:read", linked)).rejects.toThrow("It is a link");
+  await expect(s.ask("template-drafts:write", linked, LATE)).rejects.toThrow("It is a link");
+  await expect(s.ask("template-drafts:read", broken)).rejects.toThrow("JSON");
+
+  await s.ask("template-drafts:delete", broken);
+  expect(existsSync(join(s.trash, `${broken}.json`))).toBe(true);
+  // The link goes, and not what it points at.
+  await s.ask("template-drafts:delete", linked);
+  expect((await s.list()).map((d) => d.id).sort()).toEqual([shapeless, id].sort());
+  expect(JSON.parse(readFileSync(join(s.root, "elsewhere.json"), "utf8")).asked).toBe("Not a draft of yours");
+});

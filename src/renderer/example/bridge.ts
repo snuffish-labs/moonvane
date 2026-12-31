@@ -564,6 +564,15 @@ export function installBridge(data: BridgeData): void {
       used: refused,
       onChange: () => () => undefined,
     },
+    templateDrafts: {
+      list: async () => [],
+      start: refused,
+      read: refused,
+      write: refused,
+      remove: refused,
+      save: refused,
+      onChange: () => () => undefined,
+    },
     app: appBridge(data.app),
     otherApp: {
       shown: (session, fn) => {

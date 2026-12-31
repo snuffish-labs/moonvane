@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -13,6 +14,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { Noted, StoredSession } from "@moonvane/core/protocol";
+import { readSurfaceKit } from "@moonvane/core/surface-kit";
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
@@ -33,8 +35,10 @@ import {
 } from "../../../src/main/sessions/main-sessions.js";
 import { Reviews } from "../../../src/main/sessions/review.js";
 import type { SessionInfo, SessionItem, Sessions } from "../../../src/main/sessions/sessions.js";
+import { listShelves } from "../../../src/main/templates/templates.js";
 import type { AtWork } from "../../../src/shared/decided.js";
 import type { Schedule } from "../../../src/shared/schedule.js";
+import type { TemplateDraft } from "../../../src/shared/templates.js";
 
 type FakePort = { id: string; closed: boolean; close(): void };
 type FakeEvent = {
@@ -235,7 +239,16 @@ function createHarness(
     })),
   };
   const knownFolders = new KnownFolders(() => [{ cwd: repoA }]);
-  const templates = { library: join(root, "library"), changed: vi.fn() };
+  const templates = {
+    library: join(root, "library"),
+    changed: vi.fn(),
+    drafts: {
+      dir: join(root, "template-drafts"),
+      // Electron's trash is the one thing here that isn't the real one: a name beside the profile stands in for it.
+      trash: vi.fn(async (path: string) => renameSync(path, join(root, `trashed-${basename(path)}`))),
+      changed: vi.fn(),
+    },
+  };
   const reviews = {
     trees: vi.fn(async () => ({ from: "tree1", to: "tree2", at: 1_000 })),
     diff: vi.fn(async () => []),
@@ -1879,6 +1892,52 @@ describe("serveSessions History channels", () => {
     for (const bad of [{ ...as, shelf: "shared" }, { ...as, name: 7 }, { name: "Late orders", shelf: "own" }, "own"])
       await expect(h.invoke("surface:save-template", h.repoB, dsl, bad)).rejects.toThrow(/saved with a name/);
     await expect(h.invoke("surface:save-template", h.repoB, dsl, { ...as, name: " " })).rejects.toThrow(/needs a name/);
+  });
+
+  it("names and saves a draft as a template, the way a surface is saved, and removes it only then", async () => {
+    const h = createHarness();
+    const dsl = 'surface "s" title="Late orders last week" { text "Hi" }';
+    const as = { name: "Late orders by week", when: "To see which weeks ran late.", shelf: "own" };
+    const id = String(await h.invoke("template-drafts:start", "Which weeks did orders run late?"));
+    const drafts = async () => (await h.invoke("template-drafts:list")) as TemplateDraft[];
+    const told = { untold: [], used: [], most: 20, offer: false };
+
+    // With nothing drawn there is no surface to save, and with no name and shelf no way to save it.
+    await expect(h.invoke("template-drafts:save", id, null, as)).rejects.toThrow(/Nothing is drawn in this draft yet/);
+    await h.invoke("template-drafts:write", id, dsl);
+    await expect(h.invoke("template-drafts:save", id, null)).rejects.toThrow(/saved with a name/);
+    await expect(h.invoke("template-drafts:save", id, h.repoB, { ...as, shelf: "project" })).rejects.toThrow(
+      /isn't a folder you picked/,
+    );
+    // Each refusal left the draft, and it is no template: no shelf lists it and no session is told of it.
+    expect(await drafts()).toMatchObject([{ id, title: "Late orders last week", problem: null }]);
+    expect(listShelves(h.templates.library, [h.repoB], {}, [], {})).toMatchObject({
+      own: [],
+      projects: [{ templates: [] }],
+    });
+    expect(readSurfaceKit(h.repoB, h.templates.library, told).prompt).toBeNull();
+    expect(h.templates.changed).not.toHaveBeenCalled();
+
+    const own = join(h.templates.library, "late-orders-by-week.kdl");
+    expect(await h.invoke("template-drafts:save", id, null, as)).toBe(own);
+    expect(readFileSync(own, "utf8")).toBe(
+      `# template: Late orders by week\n# when: To see which weeks ran late.\n${dsl}`,
+    );
+    expect(await drafts()).toEqual([]);
+    expect(listShelves(h.templates.library, [], {}, [], {}).own).toMatchObject([{ name: "Late orders by week" }]);
+    expect(readSurfaceKit(null, h.templates.library, told).prompt).toContain("Late orders by week");
+    expect(h.templates.changed).toHaveBeenCalledOnce();
+    // Saved, not deleted: nothing went to the trash.
+    expect(h.templates.drafts.trash).not.toHaveBeenCalled();
+
+    const second = String(await h.invoke("template-drafts:start", "How does an order ship?"));
+    await h.invoke("template-drafts:write", second, 'surface "s" title="How an order ships" { text "Packed" }');
+    await h.invoke("history:list");
+    expect(
+      await h.invoke("template-drafts:save", second, h.repoB, { ...as, name: "How an order ships", shelf: "project" }),
+    ).toBe(".moonvane/surfaces/how-an-order-ships.kdl");
+    expect(existsSync(join(h.repoB, ".moonvane/surfaces/how-an-order-ships.kdl"))).toBe(true);
+    expect(await drafts()).toEqual([]);
   });
 
   it("hands the page the past decisions and screens", async () => {
