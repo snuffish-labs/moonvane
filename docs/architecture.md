@@ -177,8 +177,8 @@ session process directly ([decision 0031](decisions/0031-session-host-seam-and-p
 `SessionPool` (`src/main/sessions/session-pool.ts`) starts each session in it under a run id of its own
 ([decision 0030](decisions/0030-shared-session-host.md)).
 
-**The socket.** The host listens on a Unix socket in a folder of its own (`session-hosts/` in the profile) that only you
-can open. The first MoonVane that comes is the only one it takes: it stops listening then. Both send lines of JSON
+**The socket.** The host listens on a Unix socket in a new folder in the system's temporary one that only
+you can open. The first MoonVane that comes is the only one it takes: it stops listening then. Both send lines of JSON
 (`packages/core/src/runtime/host-line.ts`), each for the pool, for a session or for a tab of one. The window can't reach
 the socket, so main passes on what a tab and its session say. The sign-in goes this way too, never in an argument or a
 file. What the host writes to its stdout and stderr goes to MoonVane's log

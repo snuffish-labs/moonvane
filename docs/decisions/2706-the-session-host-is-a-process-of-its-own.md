@@ -15,7 +15,8 @@ Electron ends a `utilityProcess` with the app, and its `MessagePort`s can't reac
 
 - The session host is MoonVane started once more without a window: `dist/main/start.js` reads `--session-host=<socket>` and
   runs core's pool in place of the app. The pool and the sessions are as they were.
-- It listens on a Unix socket, 0600 in a folder of its own that is 0700, both in the profile. The first MoonVane that
+- It listens on a Unix socket, 0600 in a new temporary folder that is 0700: a socket's path has room for about 100
+  characters, which a profile's can pass. The first MoonVane that
   comes is the only one: the host stops listening then, and the socket's file goes.
 - MoonVane and the host send lines of JSON (`@moonvane/core/host-line`). A window's messages to its session pass main, since
   a port can't cross a socket.

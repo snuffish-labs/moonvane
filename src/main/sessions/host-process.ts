@@ -3,8 +3,9 @@
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { connect, type Socket } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { type HostLine, hostLines } from "@moonvane/core/host-line";
@@ -188,21 +189,14 @@ export class HostProcess extends EventEmitter implements PoolProcess {
   }
 }
 
-/** Starts a session host in a folder of its own under `folder`, which goes with it. `command` says what to run. */
-export function startSessionHost(
-  folder: string,
-  command: (socket: string) => { file: string; args: string[] },
-): HostProcess {
-  mkdirSync(folder, { recursive: true, mode: 0o700 });
-  // Only this user can open it, and so the socket in it.
-  const own = mkdtempSync(join(folder, "h-"));
-  const socket = join(own, "s");
-  const { file, args } = command(socket);
-  const child = spawn(file, args, {
+/** Starts a session host: `file` with the arguments that `args` gives for its socket. */
+export function startSessionHost(file: string, args: (socket: string) => string[]): HostProcess {
+  // Only this user can open it, and so the socket in it. Not in the profile, whose path may be too long for a socket.
+  const socket = join(mkdtempSync(join(tmpdir(), "moonvane-host-")), "s");
+  const child = spawn(file, args(socket), {
     // Its own group, so Ctrl+C in the terminal that MoonVane runs in reaches it through MoonVane.
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
-  child.once("exit", () => rmSync(own, { recursive: true, force: true }));
   return new HostProcess(child, socket);
 }

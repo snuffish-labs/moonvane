@@ -5,7 +5,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readFile, rm } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { homedir, release, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -190,7 +190,7 @@ import { askSpendFile, countingAsks } from "./sessions/ask-spend.js";
 import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
 import { FolderEditors } from "./sessions/editors.js";
 import { Forecasts } from "./sessions/forecast.js";
-import { hostCommand } from "./sessions/host-command.js";
+import { hostArgs } from "./sessions/host-command.js";
 import { sessionChannel, startSessionHost } from "./sessions/host-process.js";
 import { LandsOnFile } from "./sessions/lands-on.js";
 import { LeftRunning } from "./sessions/left-running.js";
@@ -821,8 +821,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       if (!existsSync(host)) {
         throw new Error(`Session host is not built: ${host} is missing. Run npm run core:build.`);
       }
-      const child = startSessionHost(SESSION_HOSTS, (socket) =>
-        hostCommand(socket, app.isPackaged ? null : app.getAppPath()),
+      const child = startSessionHost(linuxExecPath, (socket) =>
+        hostArgs(socket, app.isPackaged ? null : app.getAppPath()),
       );
       // It ends by itself once MoonVane is gone, unless it is stuck.
       if (child.pid !== undefined) leftRunning.started(child.pid);
@@ -1300,9 +1300,6 @@ const reviewPoints = new ReviewPoints(
   join(app.getPath("userData"), "review-points.json"),
   showFailure("Review may start over after a restart", "writing review-points.json"),
 );
-
-/** Each session host's own folder, with its socket. */
-const SESSION_HOSTS = join(app.getPath("userData"), "session-hosts");
 
 const leftRunning = new LeftRunning(
   join(app.getPath("userData"), "session-processes.json"),
@@ -2354,7 +2351,6 @@ async function bringSessionsBack(all: Sessions, launchDir: string | null): Promi
     .end()
     .then((pids) => {
       if (pids.length > 0) log.info(`ended what the last run left running (pid ${pids.join(", ")})`);
-      return rm(SESSION_HOSTS, { recursive: true, force: true });
     })
     .catch(
       showFailure("MoonVane can't end what its last run left running", "ending what session-processes.json lists"),

@@ -1,6 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter, once } from "node:events";
-import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -118,25 +118,27 @@ it("ends the host when it lets go of it", async () => {
   expect(await ended).toEqual([0]);
 });
 
-it("starts the host in a folder that only this user can open, and that goes with it", async () => {
-  const folder = join(folderOf(), "session-hosts");
-  let own = "";
+it("starts the host in a folder that only this user can open", async () => {
+  let folder = "";
   const waits = "process.stderr.write('up'); process.stdin.resume(); setTimeout(() => {}, 60_000)";
-  const host = startSessionHost(folder, (socket) => {
-    own = dirname(socket);
-    return { file: process.execPath, args: ["-e", waits] };
+  const host = startSessionHost(process.execPath, (socket) => {
+    folder = dirname(socket);
+    folders.push(folder);
+    return ["-e", waits];
   });
   expect(String((await once(host.stderr, "data"))[0])).toBe("up");
-  expect([folder, own].map((path) => statSync(path).mode & 0o777)).toEqual([0o700, 0o700]);
+  expect(statSync(folder).mode & 0o777).toBe(0o700);
   const ended = once(host, "exit");
   if (host.pid === undefined) throw new Error("The host has no process.");
   process.kill(host.pid, "SIGKILL");
   expect(await ended).toEqual([1]);
-  expect(existsSync(own)).toBe(false);
 });
 
 it("says why a host couldn't start", async () => {
-  const host = startSessionHost(folderOf(), () => ({ file: "/nowhere/moonvane", args: [] }));
+  const host = startSessionHost("/nowhere/moonvane", (socket) => {
+    folders.push(dirname(socket));
+    return [];
+  });
   const [ended, said] = [once(host, "exit"), once(host.stderr, "data")];
   expect(await ended).toEqual([1]);
   expect(String((await said)[0])).toMatch(/the session host didn't start: .*ENOENT/);

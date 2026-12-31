@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
 import { afterEach, expect, it, vi } from "vitest";
 import { type HostLine, hostLines } from "../../src/runtime/host-line.js";
 import type { SessionRunOpts, TabPort } from "../../src/runtime/pool.js";
@@ -112,6 +113,33 @@ it("stops its sessions and ends when MoonVane goes, however it goes", async () =
 it("ends when MoonVane never comes", async () => {
   const { ends } = serve(20);
   await vi.waitFor(() => expect(ends).toEqual([0]));
+});
+
+it("hears what comes after a message that fails", async () => {
+  const stream = new PassThrough();
+  const heard: HostLine[] = [];
+  const failed = new Promise((resolve) => {
+    // As main and the host do with an error that nothing caught.
+    const others = process.listeners("uncaughtException");
+    process.removeAllListeners("uncaughtException");
+    process.once("uncaughtException", (err) => {
+      for (const other of others) process.on("uncaughtException", other);
+      resolve(err.message);
+    });
+  });
+  hostLines(stream, (line) => {
+    if (line.to === "pool" && line.msg === "bad") throw new Error("this one fails");
+    heard.push(line);
+  });
+  stream.write('{"to":"pool","msg":"bad"}\n{"to":"pool","msg":1}\n{"to":"po');
+  stream.write('ol","msg":2}\n');
+  expect(await failed).toBe("this one fails");
+  await vi.waitFor(() =>
+    expect(heard).toEqual([
+      { to: "pool", msg: 1 },
+      { to: "pool", msg: 2 },
+    ]),
+  );
 });
 
 it("lets go of a MoonVane that says what it can't read", async () => {

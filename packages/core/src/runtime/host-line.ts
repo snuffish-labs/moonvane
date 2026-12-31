@@ -42,7 +42,14 @@ export function hostLines(stream: Duplex, hear: (line: HostLine) => void): (line
         stream.destroy(err as Error);
         return;
       }
-      hear(line);
+      try {
+        hear(line);
+      } catch (err) {
+        // It is about this message: the ones after it are still heard.
+        queueMicrotask(() => {
+          throw err;
+        });
+      }
     }
     if (from < chunk.length) started.push(chunk.subarray(from));
   });
