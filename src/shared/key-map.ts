@@ -87,12 +87,17 @@ export function keyText(key: string, mac: boolean): string {
   return mods + (NAMES[last] ?? last);
 }
 
-/** The Mac's modifiers, in any text that names a key, as `keyText` writes them on this system. */
+/**
+ * The Mac's modifiers, in any text that names a key, as `keyText` writes them on this system. ⌃⌘ is Back's and Forward's,
+ * which are Alt elsewhere, as in a browser there.
+ */
 export const systemText = (text: string, mac: boolean): string =>
   mac
     ? text
-    : text.replace(
-        /[⇧⌥⌘]+/g,
-        (mods) =>
-          `${mods.includes("⌘") ? "Ctrl" : ""}${mods.includes("⌥") ? "Alt" : ""}${mods.includes("⇧") ? "⇧" : ""}`,
-      );
+    : text
+        .replaceAll("⌃⌘", "⌥")
+        .replace(
+          /[⇧⌥⌘]+/g,
+          (mods) =>
+            `${mods.includes("⌘") ? "Ctrl" : ""}${mods.includes("⌥") ? "Alt" : ""}${mods.includes("⇧") ? "⇧" : ""}`,
+        );

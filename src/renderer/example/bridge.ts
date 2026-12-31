@@ -509,6 +509,7 @@ export function installBridge(data: BridgeData): void {
     terminal: terminalBridge(data.shell),
     toggleTheme: refused,
     controlWindow: refused,
+    onSideButton: () => () => undefined,
     pathOf: () => "",
     filePath: () => "",
     stop: refused,

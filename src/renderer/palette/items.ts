@@ -2,11 +2,13 @@
 
 import type { Inbox, Work, WorkItemDetails, WorkItemKey, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import { summaryOf, type Waiting } from "../../shared/cards.js";
+import type { Way } from "../../shared/ipc.js";
+import { systemText } from "../../shared/key-map.js";
 import type { Zoom } from "../../shared/settings.js";
 import { boundKeys, chipsNow } from "../bound-keys.js";
 import type { OpenItem } from "../devops/item/WorkItemPage.js";
 import { fuzzyScore } from "../fuzzy.js";
-import { modKey } from "../keys.js";
+import { modKey, WAY_KEYS } from "../keys.js";
 import { numberOf } from "../pulls/host.js";
 import { byNext, keyOf } from "../pulls/next.js";
 import { sectionsOn } from "../settings/sections.js";
@@ -215,6 +217,8 @@ export interface PaletteContext {
   go: Go;
   newSession(): void;
   next(): void;
+  /** Goes back or forward through where the window was. */
+  step(way: Way): void;
   review(): void;
   /** Shows the running app beside the session's chat. */
   app(): void;
@@ -440,6 +444,8 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     command("home", "Show home", chips("window.home"), c.newSession, "home start"),
     command("needs-you", "Show Needs you", chips("window.needsYou"), () => c.go({ view: "needs-you" })),
     command("next", "Go to the next card that waits", chips("window.nextCard"), c.next),
+    command("back", "Go back", systemText(WAY_KEYS.back, c.mac), () => c.step("back"), "previous where you were view"),
+    command("forward", "Go forward", systemText(WAY_KEYS.forward, c.mac), () => c.step("forward"), "next view again"),
     command("pulls", "Show Pull requests", chips("window.pulls"), () => c.go({ view: "pulls" }), "pr inbox review"),
     command(
       "devops",

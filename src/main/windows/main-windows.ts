@@ -5,7 +5,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ShortcutId } from "../../shared/default-keys.js";
-import type { WindowControlAction } from "../../shared/ipc.js";
+import type { Way, WindowControlAction } from "../../shared/ipc.js";
 import { fitsMenu, KEYS_ARGUMENT, type KeyMap } from "../../shared/key-map.js";
 import type { Zoom } from "../../shared/settings.js";
 import { type Log, shownWith, withErrorId } from "../app/log.js";
@@ -45,6 +45,8 @@ export interface WindowInputEvent {
   readonly meta?: boolean;
   readonly alt?: boolean;
   readonly shift?: boolean;
+  /** Which button of the mouse. */
+  readonly button?: string;
 }
 
 export type ContextMenuEventParams = ContextParams & {
@@ -123,7 +125,7 @@ export interface WebContentsHandle {
   send(channel: string, ...args: unknown[]): void;
   setWindowOpenHandler(handler: (details: { url: string }) => { action: "deny" }): void;
   on(event: "context-menu", listener: (e: unknown, params: ContextMenuEventParams) => void): unknown;
-  on(event: "before-mouse-event", listener: (e: unknown, mouse: WindowInputEvent) => void): unknown;
+  on(event: "before-mouse-event", listener: (e: { preventDefault(): void }, mouse: WindowInputEvent) => void): unknown;
   on(event: "before-input-event", listener: (e: { preventDefault(): void }, input: WindowInputEvent) => void): unknown;
   on(event: "will-navigate", listener: (e: { preventDefault(): void }, url: string) => void): unknown;
   on(event: "will-frame-navigate", listener: (e: FrameNavigateEvent) => void): unknown;
@@ -204,6 +206,8 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
   openFeedback: () => void;
   /** Steps the zoom of every window and saves it. */
   zoom: (zoom: Zoom) => void;
+  /** A side button of the mouse was pressed over the main window. */
+  sideButton: (way: Way) => void;
   registerAppProtocol: (handler: (request: { readonly url: string }) => Promise<Response>) => void;
   registerDrawingProtocol: (handler: (request: { readonly url: string }) => Promise<Response>) => void;
   registerExampleProtocol: (handler: (request: { readonly url: string }) => Promise<Response>) => void;
@@ -682,6 +686,18 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     });
   }
 
+  /**
+   * Goes back and forward on the mouse's side buttons. Heard here since a press over a drawing's frame never reaches the
+   * page, and `app-command` isn't on a Mac. The press ends here: Chromium would go back in the page by itself too.
+   */
+  private stepOnSideButtons(w: Win): void {
+    w.webContents.on("before-mouse-event", (e, { type, button }) => {
+      if ((button !== "back" && button !== "forward") || (type !== "mouseDown" && type !== "mouseUp")) return;
+      e.preventDefault();
+      if (type === "mouseUp") this.deps.sideButton(button);
+    });
+  }
+
   /** While on, every key goes to the main window's page: the menu's own, and the zoom's. */
   keysToPage(on: boolean): void {
     this.pageHasKeys = on;
@@ -723,6 +739,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     w.once("ready-to-show", () => w.show());
     this.openLinksOnPress(w, (target) => staysInWindow(target, url));
     this.zoomOnKeys(w);
+    this.stepOnSideButtons(w);
     this.attachContextMenu(w);
     w.on("close", (e) => {
       if (onWindowClose(this.deps.platform, this.deps.isQuitting()) === "hide") {

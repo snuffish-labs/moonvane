@@ -70,7 +70,7 @@ interface FakeWindow extends WindowHandle {
   emitClose(): { defaultPrevented: boolean };
   finishLoad(): void;
   emitContextMenu(params: ContextMenuEventParams): void;
-  emitMouse(mouse: WindowInputEvent): void;
+  emitMouse(mouse: WindowInputEvent): { defaultPrevented: boolean };
   emitInput(input: WindowInputEvent): { defaultPrevented: boolean };
   /** Whether the menu's keys go to the page. */
   menuIgnored: boolean;
@@ -260,7 +260,14 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
       for (const fn of wcOn.get("context-menu") ?? []) fn({}, params);
     },
     emitMouse(mouse) {
-      for (const fn of wcOn.get("before-mouse-event") ?? []) fn({}, mouse);
+      let defaultPrevented = false;
+      const e = {
+        preventDefault() {
+          defaultPrevented = true;
+        },
+      };
+      for (const fn of wcOn.get("before-mouse-event") ?? []) fn(e, mouse);
+      return { defaultPrevented };
     },
     emitInput(input) {
       let defaultPrevented = false;
@@ -388,6 +395,7 @@ function createHarness(
   const copyDiagnostics = vi.fn();
   const openFeedback = vi.fn();
   const zoom = vi.fn();
+  const sideButton = vi.fn();
   const onMainWindowFocused = vi.fn();
   const answerFromOutside = vi.fn();
   const refreshTray = vi.fn();
@@ -403,6 +411,7 @@ function createHarness(
     },
     keys: () => overrides.keys ?? DEFAULT_KEYS,
     jumpChannel: "needs-you:jump",
+    sideButton,
     isQuitting: () => quitting,
     mayQuit: () => mayQuit,
     quit,
@@ -500,6 +509,7 @@ function createHarness(
     onWindowLost,
     focusApp,
     openExternal,
+    sideButton,
     writeClipboard,
     revealLogs,
     copyDiagnostics,
@@ -772,6 +782,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       copyDiagnostics: vi.fn(),
       openFeedback: vi.fn(),
       zoom: vi.fn(),
+      sideButton: vi.fn(),
       registerAppProtocol: vi.fn(),
       registerDrawingProtocol: vi.fn(),
       registerExampleProtocol: vi.fn(),
@@ -831,6 +842,29 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
     h.windows.pageEnded(PAGE_URL, "a1b2c3");
     expect(w.loadedUrls).toEqual([PAGE_URL]);
     expect(h.onError).not.toHaveBeenCalled();
+  });
+});
+
+describe("the mouse's side buttons", () => {
+  it("steps once for each press, and keeps it from the page", () => {
+    const h = createHarness();
+    const w = h.windows.createWindow(PAGE_URL);
+    const press = (button: string) =>
+      ["mouseDown", "mouseUp"].map((type) => w.emitMouse({ type, button }).defaultPrevented);
+    expect([press("back"), press("forward")]).toEqual([
+      [true, true],
+      [true, true],
+    ]);
+    expect(h.sideButton.mock.calls).toEqual([["back"], ["forward"]]);
+  });
+
+  it("leaves the other buttons to the page", () => {
+    const h = createHarness();
+    const w = h.windows.createWindow(PAGE_URL);
+    for (const button of ["left", "middle", "right"]) {
+      expect(w.emitMouse({ type: "mouseUp", button }).defaultPrevented).toBe(false);
+    }
+    expect(h.sideButton).not.toHaveBeenCalled();
   });
 });
 

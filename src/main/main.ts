@@ -418,6 +418,7 @@ const SEARCH_ISSUES = "search:issues";
 /** The Needs you queue's push channels (src/shared/ipc.ts's NeedsYouBridge; written in src/preload/preload.cts too). */
 const NEEDS_YOU_QUEUE = "needs-you:queue";
 const NEEDS_YOU_JUMP = "needs-you:jump";
+const SIDE_BUTTON = "window:side-button";
 const NEEDS_YOU_CHIME = "needs-you:chime";
 const NEEDS_YOU_EARLIER = "needs-you:earlier";
 /** How long quitting waits for the outbox's answers to reach their sessions before it stops them. */
@@ -1089,6 +1090,11 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   openFeedback: () => void openFeedback(),
   zoom: (zoom) => {
     settingsStore.set("zoom", zoom).catch(showFailure("MoonVane couldn't save the zoom", "saving the zoom"));
+  },
+  sideButton: (way) => {
+    // The page never hears this button.
+    tourMarks.tried("back-and-forward");
+    if (win && !win.isDestroyed()) win.webContents.send(SIDE_BUTTON, way);
   },
   registerAppProtocol: (handler) => protocol.handle("app", handler),
   registerDrawingProtocol: (handler) => protocol.handle(DRAWING_SCHEME, handler),

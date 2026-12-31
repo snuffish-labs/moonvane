@@ -461,6 +461,8 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
 
 - **Keyboard:** every action has a key and every button shows its key as a `<Kbd>` chip. Single letters work only where they are shown and never while typing; Esc leaves a text field, and the status bar says which mode the keys are in (page J). The full map is on *Motion spec and keyboard map* and the shortcuts sheet; Settings › Keyboard changes them.
 
+- **Back and forward:** the mouse's side buttons, ⌃⌘← and ⌃⌘→ (Alt+← and Alt+→ on Linux), ⌘K and the command line go through the places you have been: a view, a session and what stands over its chat, a coordinator's tab, an open pull request, work item or pipeline run, a tab of Work, Settings and the Tour. Moving in a list, scrolling, searching and folding are no steps. A new place after Back drops what was forward, what is gone is passed over, and nothing happens at either end or under a sheet. It never undoes, sends or closes anything, what you wrote stays, and Esc goes where it always did. It lasts until MoonVane quits ([decision 2703](../decisions/2703-back-and-forward.md)).
+
 - **Messages in the status bar:** news, such as *Archived kladler*, goes by itself after 10 seconds. What failed, what waits for you to do something and what is still going on stay until something replaces them. Every message stays in the list that a click on the bar opens ([pick 2A](https://claude.ai/artifact/LhMDiphXAqi5hXMekNfoq6), Snuffish, 2026-12-27).
 
 - **Answers:** no preselected options or votes. An answer from Needs you waits until your next press, or 8s, so Undo can take it back. An `aria-live` region announces each answer.
