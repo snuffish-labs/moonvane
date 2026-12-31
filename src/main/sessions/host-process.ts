@@ -2,18 +2,23 @@
 // it is what Electron's utilityProcess was. A `MessagePort` can't cross a socket, so a tab's messages pass here.
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { mkdtempSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { type HostLine, hostLines } from "@moonvane/core/host-line";
+import { type HostLine, type HostWord, hostLines, SPEAKS, type Standing } from "@moonvane/core/host-line";
 import type { PoolMainMsg } from "@moonvane/core/protocol";
-import type { PoolPort, PoolProcess } from "./session-pool.js";
+import type { LeftHost, PoolPort, PoolProcess } from "./session-pool.js";
+import type { Held } from "./sessions.js";
 
 /** How often to look for the host's socket while it starts. */
 const LOOK_MS = 15;
+/** How long a host that an earlier MoonVane left may take to answer before it counts as stuck. */
+const ANSWERS_MS = 3_000;
+/** How long one may take to let MoonVane go: less than quitting waits, or the others wouldn't be found again. */
+const LETS_GO_MS = 1_500;
 
 /** The window's end of a tab: Electron's `MessagePortMain`. */
 type TabPort = {
@@ -59,10 +64,11 @@ export function sessionChannel(): { port1: LocalPort; port2: LocalPort } {
   return { port1, port2 };
 }
 
-type Shown = { port: LocalPort; tabs: Map<number, TabPort> };
+/** `held`: what the window wrote since the session is on its way to another host, and from which tab. */
+type Shown = { port: LocalPort; tabs: Map<number, TabPort>; held: { tab: number; text: string }[] | null };
 
 export class HostProcess extends EventEmitter implements PoolProcess {
-  readonly stdout: NodeJS.ReadableStream | null;
+  readonly stdout: NodeJS.ReadableStream | null = null;
   readonly stderr = new PassThrough();
   private line: Socket | null = null;
   private say: ((line: HostLine) => void) | null = null;
@@ -72,12 +78,16 @@ export class HostProcess extends EventEmitter implements PoolProcess {
   private tabs = 0;
   private code: number | null = null;
   private killed = false;
+  private left = false;
 
+  /** `child` is null for a host that an earlier MoonVane left: nothing tells that it ended but its line. */
   constructor(
-    private readonly child: ChildProcess,
-    private readonly socket: string,
+    readonly socket: string,
+    readonly pid: number | undefined,
+    child: ChildProcess | null,
   ) {
     super();
+    if (!child) return;
     this.stdout = child.stdout;
     child.stderr?.on("data", (said: Buffer) => this.stderr.write(said));
     child.once("error", (err) => {
@@ -86,10 +96,6 @@ export class HostProcess extends EventEmitter implements PoolProcess {
     });
     child.once("exit", (code) => this.ended(code ?? 1));
     this.connect();
-  }
-
-  get pid(): number | undefined {
-    return this.child.pid;
   }
 
   postMessage(msg: PoolMainMsg, [port]: unknown[] = []): void {
@@ -105,13 +111,63 @@ export class HostProcess extends EventEmitter implements PoolProcess {
     return true;
   }
 
+  /** Main goes on with session `id` over `port`, which the host runs already. */
+  takes(id: string, port: unknown): void {
+    if (port instanceof LocalPort) this.opens(id, port);
+  }
+
+  holds(id: string): Held {
+    const held: NonNullable<Shown["held"]> = [];
+    const shown = this.sessions.get(id);
+    if (shown) shown.held = held;
+    return {
+      texts: () => held.map(({ text }) => text),
+      letGo: () => {
+        if (shown) shown.held = null;
+        for (const { tab, text } of held.splice(0)) this.tell({ to: "tab", id, tab, text });
+      },
+    };
+  }
+
+  /** Main hears from now on: what the sessions said since the MoonVane before this one left comes first. */
+  hears(): void {
+    this.tell({ to: "host", word: { type: "here" } });
+  }
+
+  /** Lets go of the host for the next MoonVane. Resolves once it keeps what its sessions say for that one. */
+  async leave(): Promise<LeftHost> {
+    const { socket, pid } = this;
+    if (pid === undefined) throw new Error("The session host didn't start.");
+    const left = this.word("left", AbortSignal.timeout(LETS_GO_MS));
+    this.tell({ to: "host", word: { type: "leave" } });
+    await left;
+    this.left = true;
+    this.line?.end();
+    return { socket, pid };
+  }
+
+  /** The sessions that a host an earlier MoonVane left says it runs; null when it speaks otherwise. */
+  async greets(line: Socket): Promise<Standing[] | null> {
+    const hello = this.word("hello", AbortSignal.timeout(ANSWERS_MS));
+    this.joins(line);
+    const said = await Promise.race([hello, once(line, "close").then(() => null)]);
+    if (said?.speaks === SPEAKS) return said.sessions;
+    line.end();
+    return null;
+  }
+
+  private async word<T extends HostWord["type"]>(type: T, signal?: AbortSignal) {
+    const [word] = await once(this, type, signal && { signal });
+    return word as Extract<HostWord, { type: T }>;
+  }
+
   private tell(line: HostLine): void {
     if (this.say) this.say(line);
     else this.early.push(line);
   }
 
   private opens(id: string, port: LocalPort): void {
-    const shown: Shown = { port, tabs: new Map() };
+    const shown: Shown = { port, tabs: new Map(), held: null };
     this.sessions.set(id, shown);
     port.on("message", ({ data, ports: [tab] }: Event) => {
       if (tab) this.opensTab(id, shown, tab as TabPort);
@@ -120,11 +176,16 @@ export class HostProcess extends EventEmitter implements PoolProcess {
     port.start();
   }
 
-  private opensTab(id: string, { tabs }: Shown, port: TabPort): void {
+  private opensTab(id: string, shown: Shown, port: TabPort): void {
+    const { tabs } = shown;
     const tab = ++this.tabs;
     tabs.set(tab, port);
     this.tell({ to: "tab-opens", id, tab });
-    port.on("message", ({ data }) => this.tell({ to: "tab", id, tab, text: String(data) }));
+    port.on("message", ({ data }) => {
+      const text = String(data);
+      if (shown.held) shown.held.push({ tab, text });
+      else this.tell({ to: "tab", id, tab, text });
+    });
     port.on("close", () => {
       if (tabs.delete(tab)) this.tell({ to: "tab-closes", id, tab });
     });
@@ -132,6 +193,10 @@ export class HostProcess extends EventEmitter implements PoolProcess {
   }
 
   private readonly hear = (line: HostLine): void => {
+    if (line.to === "host") {
+      this.emit(line.word.type, line.word);
+      return;
+    }
     if (line.to === "pool") {
       this.emit("message", line.msg);
       const { type, id } = (line.msg ?? {}) as { type?: unknown; id?: unknown };
@@ -160,19 +225,28 @@ export class HostProcess extends EventEmitter implements PoolProcess {
     if (this.code !== null) return;
     const line = connect(this.socket);
     line.once("connect", () => {
-      this.line = line;
-      this.say = hostLines(line, this.hear);
-      for (const said of this.early.splice(0)) this.say(said);
+      this.joins(line);
+      this.hears();
+      const said = this.early.splice(0);
+      for (const one of said) this.tell(one);
       if (this.killed) line.end();
     });
-    line.on("error", (err: NodeJS.ErrnoException) => {
-      // It isn't up yet.
+    // It isn't up yet.
+    line.on("error", () => {
       if (this.line === null) setTimeout(() => this.connect(), LOOK_MS);
-      else this.stderr.write(`moonvane: the line to the session host broke: ${err.message}\n`);
     });
+  }
+
+  private joins(line: Socket): void {
+    this.line = line;
+    this.say = hostLines(line, this.hear);
+    line.on("error", (err) => this.stderr.write(`moonvane: the line to the session host broke: ${err.message}\n`));
     line.on("close", () => {
-      if (this.line !== null && this.code !== null) this.gone();
       this.line = null;
+      if (this.left) return;
+      // Of a host that MoonVane didn't start, this is all that says so.
+      if (this.stdout === null) this.code ??= this.sessions.size > 0 ? 1 : 0;
+      if (this.code !== null) this.gone();
     });
   }
 
@@ -198,5 +272,27 @@ export function startSessionHost(file: string, args: (socket: string) => string[
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
-  return new HostProcess(child, socket);
+  return new HostProcess(socket, child.pid, child);
+}
+
+/**
+ * Comes to a host that an earlier MoonVane left, with the sessions it still runs. Null when it has ended, or speaks
+ * otherwise than this build: it then stops them. Rejects when it is there and doesn't answer.
+ */
+export async function goOnWith({ socket, pid }: LeftHost): Promise<{ host: HostProcess; sessions: Standing[] } | null> {
+  const line = connect(socket);
+  try {
+    await once(line, "connect");
+  } catch {
+    // It waited its time and ended, or something ended it.
+    return null;
+  }
+  const host = new HostProcess(socket, pid, null);
+  try {
+    const sessions = await host.greets(line);
+    return sessions && { host, sessions };
+  } catch (err) {
+    line.destroy();
+    throw err;
+  }
 }

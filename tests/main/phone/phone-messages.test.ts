@@ -40,6 +40,9 @@ it("gives a session's next process what Claude didn't get, also after MoonVane q
     ["a", "And that"],
   ]);
   first.heard("a", { type: "wrote", id: got?.id ?? "" });
+  // One that ran on through a restart still has it.
+  first.heard("a", { type: "ready" }, true);
+  expect(texts()).toEqual([]);
   first.heard("a", { type: "ready" });
   first.heard("b", { type: "ready" });
   expect(texts()).toEqual([["a", "And that"]]);

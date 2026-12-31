@@ -73,7 +73,7 @@ it("puts a command that ended before it was read on the session that ran it, for
   await once(host.stdout, "data");
   const performance = new Performance(process.pid, processTable(MAC_PROCESSES), () => ({
     ...nothing,
-    host: host.pid,
+    hosts: [Number(host.pid)],
   }));
   const readers = [performance.reader(), performance.reader()];
   for (const read of readers) await read();
@@ -101,7 +101,7 @@ it("names each of MoonVane's own processes by what it is for", async () => {
     (await performance(known)).parts.find(({ processes }) => processes.some(({ pid }) => pid === its.pid))?.part;
   const partOf = (name: string, serviceName = NODE, type = "Utility") =>
     partIn({ electron: [{ pid: its.pid, type, name, serviceName }] });
-  expect(await partIn({ host: its.pid })).toBe("sessions");
+  expect(await partIn({ hosts: [Number(its.pid)] })).toBe("sessions");
   expect(await partOf("GitHub sync")).toBe("sync");
   expect(await partOf("Claude's handoff")).toBe("reads");
   expect(await partOf("Network Service", "network.mojom.NetworkService")).toBe("other");

@@ -14,6 +14,7 @@ function harness(...ids: string[]) {
     show: () => (h.shows += 1),
     changed: (quitting) => (h.shown = quitting),
     goes: () => log.push("takes back what you allowed"),
+    leaves: () => log.push("leaves the sessions"),
     quit: () => log.push(ask.mayQuit() ? "quits" : "asks again"),
   });
   const finish = (...left: string[]) => {
@@ -44,6 +45,13 @@ describe("⌘Q", () => {
     vi.advanceTimersByTime(500);
     expect(ask.mayQuit()).toBe(true);
     expect([h.shown, log]).toEqual([null, ["takes back what you allowed"]]);
+  });
+
+  it("quits with the sessions going on, and what you allowed there too", () => {
+    const { ask, log } = harness("a");
+    ask.mayQuit();
+    ask.answer("leave");
+    expect(log).toEqual(["leaves the sessions", "quits"]);
   });
 
   it("says that it waits only from Quit when it is done until you stay, for what starts by itself", () => {

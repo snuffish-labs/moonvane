@@ -1,5 +1,5 @@
 import { type HostMsg, type PoolHostMsg, poolMainMsgOf, type SignIn } from "../protocol.js";
-import { runInSessionContext, type SessionContext } from "./lifecycle.js";
+import { type Clock, runInSessionContext, type SessionContext } from "./lifecycle.js";
 import { lockFork } from "./lock.js";
 
 /** A session's way to a window that shows it, as MoonVane's main process gives it one. */
@@ -135,6 +135,8 @@ export type SessionRunOpts = {
   /** What Claude Code signs in with, from main; absent falls back to `loadToken()`. */
   signIn?: SignIn | undefined;
   host: HostPort;
+  /** What main's time to answer is taken with; the real clock when left out. */
+  mainClock?: Clock | undefined;
   stdout?: (text: string) => void;
   stderr?: (text: string) => void;
   /** Loopback ports reserved across the shared pool (sibling sessions' screen/live ports); never proxied or compared. */
@@ -173,6 +175,7 @@ export type PoolRuntime = {
   liveKey: string;
   runSession: (opts: SessionRunOpts) => Promise<void>;
   onDrainExit: (code?: number) => void;
+  mainClock?: Clock;
 };
 
 /**
@@ -298,6 +301,7 @@ export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime)
             ...(msg.planTrusted !== undefined ? { planTrustedEnv: msg.planTrusted } : {}),
             ...(msg.signIn !== undefined ? { signIn: msg.signIn } : {}),
             host: tracked.host,
+            mainClock: runtime.mainClock,
             stdout: sendStdout,
             stderr: sendStderr,
             reservedPorts: allPoolPorts,

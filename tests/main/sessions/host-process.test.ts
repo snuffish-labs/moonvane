@@ -40,7 +40,7 @@ class Tab extends EventEmitter {
 function pool(runSession: (opts: SessionRunOpts) => Promise<void>) {
   const socket = join(folderOf(), "s");
   const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough() });
-  const process = new HostProcess(child as unknown as ChildProcess, socket);
+  const process = new HostProcess(socket, undefined, child as unknown as ChildProcess);
   // It takes a while to start.
   setTimeout(
     () => serveSessions({ socket, pageOrigin: "app://kladler", runSession, onEnd: (code) => child.emit("exit", code) }),
@@ -99,7 +99,7 @@ it("carries what main, the window and each session say to each other", async () 
 it("ends each session when the host dies", async () => {
   const socket = join(folderOf(), "s");
   const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough() });
-  const host = new HostProcess(child as unknown as ChildProcess, socket);
+  const host = new HostProcess(socket, undefined, child as unknown as ChildProcess);
   const sessions = new SessionPool({ fork: () => host, makeChannel: sessionChannel });
   const server = createServer((line) => {
     server.close();
