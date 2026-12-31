@@ -255,6 +255,7 @@
   --search: 320px; /* the title bar's ⌘K search */
   --session-menu: 320px; /* the session menu */
   --mcp-menu: 416px; /* the MCP servers menu */
+  --template-sheet: 400px; /* Save as template's sheet */
   --menu: 248px; /* the right-click menu */
   --thumb-w: 160px; /* a pasted image in the chat */
   --thumb-h: 120px;
