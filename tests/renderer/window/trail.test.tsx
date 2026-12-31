@@ -2,7 +2,7 @@
 import type { Inbox, InboxPull, Work } from "@moonvane/azure-devops/protocol";
 import { runKey } from "@moonvane/pulls/protocol";
 import { act, renderHook } from "@testing-library/react";
-import { useRef } from "react";
+import { startTransition, useRef } from "react";
 import { describe, expect, it } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import type { Runs } from "../../../src/renderer/devops/pipelines/usePipelines.js";
@@ -187,6 +187,17 @@ describe("where there is a step to take", () => {
     expect(window.ways()).toEqual(["back", "forward"]);
     window.step("back");
     expect(window.ways()).toEqual(["forward"]);
+  });
+
+  it("is told once when you leave Settings before the section you scrolled to is written down", () => {
+    const window = start();
+    window.go({ view: "session", id: "b" }, { view: "settings" });
+    // The scroll is still being drawn when Esc comes, so React works out the way back anew with each draw until then.
+    window.act(({ covers }) => {
+      startTransition(() => covers.settings((was) => ({ ...was, section: "vim" })));
+      covers.back();
+    });
+    expect([window.now(), window.ways()]).toEqual(["b", ["back"]]);
   });
 
   it("is nowhere once all that was there is gone", () => {

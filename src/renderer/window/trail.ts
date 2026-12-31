@@ -235,10 +235,11 @@ export function useTrail(p: {
     return trail.current && stepped(trail.current, way, (stop) => isThere(wentTo(route, stop)));
   }, []);
   const [ways, setWays] = useState({ back: false, forward: false });
-  // After every draw, as what is gone since is no step either.
+  // After every draw, as what is gone since is no step either. Set only on a change: while a transition waits, a set to
+  // the same would draw the window again with its route worked out anew, and so on without end.
   useLayoutEffect(() => {
     const [back, forward] = [next("back") !== null, next("forward") !== null];
-    setWays((was) => (was.back === back && was.forward === forward ? was : { back, forward }));
+    if (ways.back !== back || ways.forward !== forward) setWays({ back, forward });
   });
   const step = useCallback(
     (way: Way) => {
