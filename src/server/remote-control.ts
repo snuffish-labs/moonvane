@@ -7,7 +7,7 @@ import { workLeftIn } from "../main/sessions/work-left.js";
 import { accountsHere } from "./accounts.js";
 import { install, uninstall } from "./install.js";
 import { check, commitsAs, logs, remove, setUp, signIn, update } from "./look-after.js";
-import { leftIn, placeFor, placesIn } from "./repositories.js";
+import { leftIn, placeFor, placesIn, repositoriesIn } from "./repositories.js";
 import { COMMAND_SOCKET, wordText } from "./words.js";
 
 /** Each word, as you type it, and what it does. docs/reference/server-command.md lists the same. */
@@ -55,6 +55,7 @@ async function serve(): Promise<void> {
     pageOrigin: PAGE_ORIGIN,
     onlyHere: workLeftIn,
     accounts: () => accountsHere(claudePath()),
+    repositories: () => repositoriesIn(places.folder),
     placeFor: (repository, task) => placeFor(repository, task, places),
   });
 }

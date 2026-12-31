@@ -6,15 +6,17 @@ import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostMsg } from "@moonvane/core/protocol";
-import type { ServerAccounts } from "@moonvane/core/server-control";
+import type { ServerAccounts, ServerAsk } from "@moonvane/core/server-control";
 import { afterEach, expect, it, vi } from "vitest";
 import { KeptSessions } from "../../packages/core/src/runtime/kept-sessions.js";
 import type { SessionRunOpts } from "../../packages/core/src/runtime/pool.js";
 import { ServerControl, serveControl } from "../../packages/core/src/runtime/server-control.js";
 import { serveSessions } from "../../packages/core/src/runtime/session-server.js";
 import { workLeftIn } from "../../src/main/sessions/work-left.js";
-import { placeFor, placesIn } from "../../src/server/repositories.js";
+import { placeFor, placesIn, repositoriesIn } from "../../src/server/repositories.js";
 import { askServer, lasted, sessionNamed, statusText, wordText } from "../../src/server/words.js";
+
+type Given = Extract<ServerAsk, { word: "answer" }>["given"];
 
 const ends: (() => void)[] = [];
 afterEach(() => {
@@ -61,6 +63,7 @@ function server(before?: object) {
           onlyHere: workLeftIn,
           placeFor: (repository, task) => placeFor(repository, task, places),
           accounts: async () => accounts,
+          repositories: () => repositoriesIn(places.folder),
           titleOf: async () => null,
         });
         ends.push(
@@ -70,7 +73,7 @@ function server(before?: object) {
             (err) => expect(err).toBeNull(),
           ),
         );
-        return (id) => control.heard(id);
+        return (id, msg) => control.heard(id, msg);
       },
     },
   });
@@ -149,6 +152,96 @@ it("pauses the sessions that work, and has only those go on", async () => {
   expect(await says("status")).not.toContain("paused");
 });
 
+const QUESTION = {
+  ...{ question: "Should old carts be put right too?", header: "Carts", multiSelect: false },
+  options: [
+    { label: "Old carts too", description: "" },
+    { label: "Only new carts", description: "" },
+  ],
+};
+
+it("shows the open session's last turn and what it asks, and takes the answer once", async () => {
+  const { command, starts } = server();
+  const cart = await starts("1", "Fix the cart");
+  const look = async (session: string | null) => (await askServer({ word: "look", session }, command)).look;
+  const answer = (given: Given, asked = "c") => askServer({ word: "answer", session: "1", asked, given }, command);
+  expect(await look("1")).toEqual({ limits: [], latest: null, waits: null, repositories: [] });
+  await vi.waitFor(() => expect(cart.told).toEqual([{ type: "follow", on: true }]));
+
+  const turn = { words: [{ from: "claude" as const, text: "Found it." }] };
+  cart.say({ type: "latest", turn });
+  const limits = [{ window: "five_hour", utilization: 41, resetsAt: null, status: "allowed" as const }];
+  cart.say({ type: "rate-limits", rateLimits: limits });
+  cart.say({ type: "card", card: { id: "c", kind: "question", questions: [QUESTION] } });
+  expect(await look("1")).toMatchObject({ limits, latest: turn, waits: { kind: "question", id: "c" } });
+
+  await expect(answer({ allow: true })).rejects.toThrow("That is no answer to what it asks.");
+  await expect(answer({ answers: { other: "x" } })).rejects.toThrow("That is no answer to what it asks.");
+  const long = { answers: { [QUESTION.question]: "x".repeat(2001) } };
+  await expect(answer(long)).rejects.toThrow("An answer has at most 2000 characters.");
+  await expect(answer({ allow: true }, "older")).rejects.toThrow("It no longer waits for that.");
+  const answers = { [QUESTION.question]: "Old carts too" };
+  await answer({ answers });
+  await vi.waitFor(() => expect(cart.told).toContainEqual({ type: "answer", id: "c", answer: { answers } }));
+  cart.say({ type: "card-closed", id: "c" });
+  await expect(answer({ answers })).rejects.toThrow("It no longer waits for that.");
+
+  // Another view with another session open leaves this one's as it is.
+  const other = await starts("2", "Add export");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  ends.push(() => vi.useRealTimers());
+  await look("2");
+  expect(await look("1")).toMatchObject({ latest: turn });
+  vi.advanceTimersByTime(10_000);
+  await vi.waitFor(() => expect(other.told.at(-1)).toEqual({ type: "follow", on: false }));
+});
+
+it("shows what an approval would do and what a folder's settings would run, and answers both", async () => {
+  const { command, starts } = server();
+  const run = await starts("1", "Fix the cart");
+  const waits = async () => (await askServer({ word: "look", session: "1" }, command)).look?.waits;
+  const answer = (asked: string, given: Given) => askServer({ word: "answer", session: "1", asked, given }, command);
+  const settings = {
+    ...{ files: [".claude/settings.json"], unreadable: [] },
+    hooks: [{ event: "Stop", matcher: null, command: "npm test" }],
+    mcpServers: [{ name: "db", run: "npx db" }],
+  };
+  run.say({ type: "card", card: { id: "t", kind: "trust", cwd: "/r", settings } });
+  expect(await waits()).toEqual({
+    ...{ kind: "trust", id: "t", folder: "/r" },
+    runs: ["On Stop: npm test", "The MCP server db: npx db", ".claude/settings.json"],
+  });
+  await answer("t", { trust: true });
+  run.say({ type: "card-closed", id: "t" });
+
+  const lines = [
+    { kind: "del" as const, text: "a" },
+    { kind: "add" as const, text: "b" },
+  ];
+  const change = { path: "src/cart.ts", isNew: false, lines, endings: "LF" as const };
+  run.say({ type: "card", card: { id: "e", kind: "approval", tool: "Edit", detail: "", change, rule: null } });
+  expect(await waits()).toEqual({
+    kind: "approval",
+    id: "e",
+    tool: "Edit",
+    lines: ["src/cart.ts", "Every line will end with LF", "- a", "+ b"],
+  });
+  await answer("e", { deny: "Not that file" });
+  await vi.waitFor(() =>
+    expect(run.told.filter((msg) => (msg as { type: string }).type === "answer")).toEqual([
+      { type: "answer", id: "t", answer: { trusted: true } },
+      { type: "answer", id: "e", answer: { decision: "deny", note: "Not that file" } },
+    ]),
+  );
+  run.say({ type: "card-closed", id: "e" });
+  run.say({ type: "asked", asked: { question: "Which one?", at: 5 } });
+  await expect(answer("chat-4", { words: "The first" })).rejects.toThrow("It no longer waits for that.");
+  await answer("chat-5", { words: "The first" });
+  await vi.waitFor(() =>
+    expect(run.told).toContainEqual(expect.objectContaining({ type: "write", text: "The first" })),
+  );
+});
+
 it("says why it can't reach the server", async () => {
   await expect(askServer({ word: "status" }, "/nowhere/command")).rejects.toThrow(
     "MoonVane doesn't run on this server.",
@@ -174,7 +267,15 @@ it("answers a word it doesn't know, as from a newer command", async () => {
 });
 
 it("names a session only by what is one session's", () => {
-  const one = { state: "idle", why: null, since: 0, stops: false, folder: "/r", onlyHere: null } as const;
+  const one = {
+    state: "idle",
+    why: null,
+    since: 0,
+    stops: false,
+    folder: "/r",
+    repository: null,
+    onlyHere: null,
+  } as const;
   const sessions = [
     { ...one, id: "1", name: "Same" },
     { ...one, id: "2", name: "same" },
