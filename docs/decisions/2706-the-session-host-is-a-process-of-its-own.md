@@ -1,4 +1,4 @@
-# NNNN. The session host is a process of its own
+# 2706. The session host is a process of its own
 
 - **Status:** Accepted
 - **Date:** 2026-12-31

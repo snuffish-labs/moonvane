@@ -1,4 +1,4 @@
-// What Electron runs: MoonVane, or its session host, which is a MoonVane without a window (decision NNNN).
+// What Electron runs: MoonVane, or its session host, which is a MoonVane without a window (decision 2706).
 
 import { hostSocketOf } from "./sessions/host-command.js";
 

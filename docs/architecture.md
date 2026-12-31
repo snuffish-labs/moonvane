@@ -59,7 +59,7 @@ the answer panel.
 
 Every child runs on the app's own Node, so a launch from the Dock needs no Node on `PATH`. All but the session host are
 an Electron `utilityProcess`, which Electron ends when the app quits. The session host is MoonVane itself, started without
-a window, and ends by itself when MoonVane goes ([decision NNNN](decisions/NNNN-the-session-host-is-a-process-of-its-own.md)).
+a window, and ends by itself when MoonVane goes ([decision 2706](decisions/2706-the-session-host-is-a-process-of-its-own.md)).
 
 ## Pieces
 
@@ -182,7 +182,7 @@ can open. The first MoonVane that comes is the only one it takes: it stops liste
 (`packages/core/src/runtime/host-line.ts`), each for the pool, for a session or for a tab of one. The window can't reach
 the socket, so main passes on what a tab and its session say. The sign-in goes this way too, never in an argument or a
 file. What the host writes to its stdout and stderr goes to MoonVane's log
-([decision NNNN](decisions/NNNN-the-session-host-is-a-process-of-its-own.md)).
+([decision 2706](decisions/2706-the-session-host-is-a-process-of-its-own.md)).
 
 A session is ready once its host posts `ready` on its session port. A session that exits first
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying

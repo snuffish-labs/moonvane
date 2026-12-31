@@ -1,4 +1,4 @@
-// How MoonVane starts its session host: itself once more, without a window (decision NNNN).
+// How MoonVane starts its session host: itself once more, without a window (decision 2706).
 
 const SWITCH = "--session-host=";
 

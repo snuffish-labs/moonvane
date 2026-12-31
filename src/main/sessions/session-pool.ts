@@ -1,4 +1,4 @@
-// Runs multiple sessions inside one session host (decisions 0030, 0031, NNNN). Each session keeps its
+// Runs multiple sessions inside one session host (decisions 0030, 0031, 2706). Each session keeps its
 // own data port and stdout/stderr streams; stopping a hung session only SIGKILLs the pool when no
 // sibling session runs inside it.
 
