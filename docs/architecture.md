@@ -2064,7 +2064,7 @@ review's suggestions (`Suggestions.tsx`), so N, A, E and X and what you handled 
 them in the file list's place and `FindingsTab.tsx` is the report. Once a report and a first read of the same push are both
 there, `PullFindings` has Claude say which findings the first read has too (`same-problem.ts`, one ask without tools), and
 keeps that with the report. `foundIn` in the window then gives such a finding its `twin`, the first read's comment, which gets
-no card of its own ([decision 9999](decisions/9999-one-card-for-a-problem-found-twice.md)).
+no card of its own ([decision 2743](decisions/2743-one-card-for-a-problem-found-twice.md)).
 
 **The Reviews panel.** A review skill can also start from the review. `SkillReviews` (`src/main/pulls/review-skills.ts`)
 finds your folder of the repository and the skills in it and in `~/.claude` (`skills.ts` in `packages/core`), never the

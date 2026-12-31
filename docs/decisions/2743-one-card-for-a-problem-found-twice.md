@@ -1,4 +1,4 @@
-# 9999. One card for a problem that the first read and a skill both found
+# 2743. One card for a problem that the first read and a skill both found
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
