@@ -405,6 +405,12 @@ phone's page at 393×852 and twice the pixels, with the space iOS keeps for its 
 The row *Keep this computer awake* was put into those four on 2026-12-25, from direction *A* that Snuffish picked from
 three ([#1650](https://github.com/snuffish-labs/moonvane/issues/1650)).
 
+The `IA-*` boards are the iPhone app's own screens, drawn on the phone's page as the `PH-*` ones are, but with the sizes it
+has under a finger, after direction *A · In steps* that Snuffish picked from
+[three](https://claude.ai/artifact/RuBPnkaVvFNg8DvpbuiMt9) on 2026-12-31
+([#2854](https://github.com/snuffish-labs/moonvane/issues/2854)). `IA-connect` is the first screen, and `IA-lost` the one for
+a computer that doesn't answer.
+
 The `F-Failed` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
 ([#1563](https://github.com/snuffish-labs/moonvane/issues/1563)), after direction *B · Centred, like an empty view* that
 Snuffish picked: History in the state every view that couldn't be shown has. `F-Failed-open` has *What went wrong* open.

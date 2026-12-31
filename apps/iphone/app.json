@@ -19,6 +19,18 @@
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
+      ],
+      [
+        "expo-font",
+        {
+          "ios": {
+            "fonts": [
+              "node_modules/@expo-google-fonts/figtree/400Regular/Figtree_400Regular.ttf",
+              "node_modules/@expo-google-fonts/figtree/600SemiBold/Figtree_600SemiBold.ttf",
+              "node_modules/@expo-google-fonts/figtree/700Bold/Figtree_700Bold.ttf"
+            ]
+          }
+        }
       ]
     ]
   }
