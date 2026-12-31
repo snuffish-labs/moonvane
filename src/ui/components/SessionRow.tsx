@@ -42,6 +42,8 @@ interface SessionRowProps {
   plan?: boolean;
   /** A review session's row (RS2): its name starts with the pull request's icon, and how far it is shows whole. */
   pull?: boolean;
+  /** It started on a schedule: its name starts with a clock. */
+  scheduled?: boolean;
   /** Your own pull request's session: what it says shows whole too. */
   own?: boolean;
   /** Its workspace is pinned: its name starts with a pin. */
@@ -62,6 +64,16 @@ export function PullIcon() {
       <circle cx="3.5" cy="11" r="1.5" />
       <circle cx="10.5" cy="11" r="1.5" />
       <path d="M3.5 4.5v5M10.5 9.5V6a1.5 1.5 0 0 0-1.5-1.5H6.5" />
+    </svg>
+  );
+}
+
+/** A clock, before the name of a session that started on a schedule. */
+export function ClockIcon() {
+  return (
+    <svg width={14} height={14} viewBox="0 0 14 14" role="img" aria-label="Scheduled," className="kd-session-plan">
+      <circle cx="7" cy="7" r="5.25" />
+      <path d="M7 4v3l1.75 1.25" />
     </svg>
   );
 }
@@ -285,6 +297,7 @@ export function SessionRow(props: SessionRowProps) {
             </svg>
           )}
           {pull && <PullIcon />}
+          {props.scheduled && <ClockIcon />}
           {name}
         </span>
         {kbd && <Kbd keys={kbd} />}
