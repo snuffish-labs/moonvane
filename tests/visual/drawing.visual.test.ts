@@ -4,6 +4,7 @@ import axe from "axe-core";
 import type { Browser, Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { keepOnly } from "./gallery-parts.js";
 import { launch } from "./pages.js";
 
 /** Claude's drawings in the built component gallery, in Mocha and Latte. */
@@ -24,6 +25,7 @@ beforeAll(async () => {
   await page.goto(url);
   await page.evaluate("document.fonts.ready");
   await page.addScriptTag({ content: axe.source });
+  await keepOnly(page, "section.kd-surf:has(figure svg[role])");
   mkdirSync(shots, { recursive: true });
 }, 60_000);
 

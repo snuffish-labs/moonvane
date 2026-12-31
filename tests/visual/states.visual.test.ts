@@ -4,6 +4,7 @@ import axe from "axe-core";
 import type { Browser, Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { keepOnly } from "./gallery-parts.js";
 import { launch } from "./pages.js";
 
 /** Every surface in the built component gallery, at the widths a stage has, and the states a surface can be in. */
@@ -36,6 +37,7 @@ beforeAll(async () => {
   await page.goto(url);
   await page.evaluate("document.fonts.ready");
   await page.addScriptTag({ content: axe.source });
+  await keepOnly(page, ".gallery-chat > section.kd-surf");
   mkdirSync(shots, { recursive: true });
 }, 60_000);
 

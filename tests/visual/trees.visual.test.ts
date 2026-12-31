@@ -4,6 +4,7 @@ import axe from "axe-core";
 import type { Browser, Locator, Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { keepOnly } from "./gallery-parts.js";
 import { launch } from "./pages.js";
 
 /** Folder listings of a surface in the built gallery (`npm run gallery`): how notes line up and wrap, and comments by key. */
@@ -23,8 +24,9 @@ async function expectNoSeriousAxe(selector: string): Promise<void> {
   expect(issues).toEqual([]);
 }
 
-function surfaceIn(mode: "mocha" | "latte", title: string): { locator: Locator; selector: string } {
+async function surfaceIn(mode: "mocha" | "latte", title: string): Promise<{ locator: Locator; selector: string }> {
   const selector = `[data-theme="${mode}"] section.kd-surf[aria-label="${title}"]`;
+  await keepOnly(page, selector);
   return { locator: page.locator(selector), selector };
 }
 
@@ -47,7 +49,7 @@ afterAll(async () => {
 
 describe.each(["mocha", "latte"] as const)("folder trees in %s", (mode) => {
   const at = async (width: number) => {
-    const { locator: surf, selector } = surfaceIn(mode, "Folder trees");
+    const { locator: surf, selector } = await surfaceIn(mode, "Folder trees");
     await surf.evaluate((el, w) => Object.assign(el.style, { boxSizing: "border-box", width: `${w}px` }), width);
     return { surf, selector };
   };
