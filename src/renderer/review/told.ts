@@ -33,6 +33,7 @@ type Found = {
   /** The changes this was found for. */
   of: readonly FileDiff[] | null;
 };
+const NONE: readonly SentComment[] = [];
 const NOTHING: Found = { places: null, left: [], error: null, of: null };
 
 /** `sent` as it was while it says the same: the session's record comes anew each time anything in it changes. */
@@ -79,27 +80,28 @@ async function findLeft(
   return (await Promise.all(read)).filter((f) => f !== null);
 }
 
-/** Your comments in `files`, the changes shown, or null while they are being read, and which one is open. */
+/** Your comments in `files`, the changes shown, or null while they are being read, and which one is open. `found`: findings, which show likewise. */
 export function useTold(props: {
   sessionId: string;
   kept: SentKept;
+  found: readonly SentComment[];
   files: readonly FileDiff[] | null;
   lines: Reads["lines"];
 }) {
   const { sessionId, kept, files } = props;
-  const sent = useSame(kept.sent ?? []);
+  const all = useSame([...(kept.sent ?? []), ...props.found]);
   const [openN, setOpenN] = useState<number | null>(null);
-  const [found, setFound] = useState(NOTHING);
+  const [its, setIts] = useState(NOTHING);
   const reads = useRef<Reads>({ lines: props.lines, blobs: kept.blobs });
   reads.current = { lines: props.lines, blobs: kept.blobs };
   useEffect(() => {
     let current = true;
-    if (files === null) return setFound(NOTHING);
+    if (files === null) return setIts(NOTHING);
     const linesOf = (blob: string) => reads.current.lines(sessionId, blob);
     const find = async (): Promise<Found> => {
-      const inChanges = sent.map(async (c) => [c.n, await placeInChanges(c, files, linesOf)] as const);
+      const inChanges = all.map(async (c) => [c.n, await placeInChanges(c, files, linesOf)] as const);
       const places = new Map(await Promise.all(inChanges));
-      const elsewhere = sent.filter((c) => !fileOf(c, files));
+      const elsewhere = all.filter((c) => !fileOf(c, files));
       try {
         const left = await findLeft(elsewhere, (paths) => reads.current.blobs(sessionId, paths), linesOf);
         for (const { of, at } of left.flatMap((f) => f.on)) places.set(of.n, at);
@@ -123,29 +125,30 @@ export function useTold(props: {
       }
     };
     void find().then((now) => {
-      if (current) setFound(now);
+      if (current) setIts(now);
     });
     return () => {
       current = false;
     };
-  }, [sent, files, sessionId]);
-  return { sent, openN, setOpenN, ...found, isRead: found.of === files };
+  }, [all, files, sessionId]);
+  return { sent: kept.sent ?? NONE, found: props.found, openN, setOpenN, ...its, isRead: its.of === files };
 }
 
 export type Told = ReturnType<typeof useTold>;
 
 /**
  * The files Claude left as they were that show, `words` saying since when: each until you have settled the answers on it,
- * and for as long as the open one, a draft or a box you write in (`at`) is there. None that is among `files` by now.
+ * and for as long as a finding, the open one, a draft or a box you write in (`at`) is there. None that is among `files`
+ * by now.
  */
 export function useLeft(
-  { left, sent, openN }: Told,
+  { left, sent, found, openN }: Told,
   files: readonly FileDiff[],
   { drafts, at, words }: { drafts: readonly DraftComment[]; at: readonly ({ path: string } | null)[]; words: string },
 ): ShownFile[] {
   const stays = new Set([
     ...sent.filter((c) => (c.answer && !c.settled) || c.n === openN).map((c) => c.path),
-    ...drafts.map((d) => d.path),
+    ...[...found, ...drafts].map((d) => d.path),
     ...at.flatMap((spot) => (spot ? [spot.path] : [])),
   ]);
   const paths = left.map((f) => f.path).filter((path) => stays.has(path) && !fileOf({ path }, files));

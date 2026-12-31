@@ -1309,10 +1309,12 @@ export function serveSessions<
     if (link === undefined || cwd === undefined) throw new Error("The session isn't open any more.");
     return skillReviews.startOn(cwd, link, name, await reviews.trees(sessionId));
   });
-  handle(REVIEW_TICK, (sessionId, by, n, ticked) => {
-    if (typeof sessionId !== "string" || typeof by !== "string" || typeof n !== "number" || typeof ticked !== "boolean")
+  handle(REVIEW_TICK, (sessionId, by, n, ticked, text) => {
+    const isText = text === undefined || typeof text === "string";
+    if (typeof sessionId !== "string" || typeof by !== "string" || typeof n !== "number")
       throw new Error("MoonVane got a finding it can't read.");
-    sessions.tickFinding(sessionId, by, n, ticked);
+    if (typeof ticked !== "boolean" || !isText) throw new Error("MoonVane got a finding it can't read.");
+    sessions.tickFinding(sessionId, by, n, { ticked, ...(text !== undefined && { text }) });
   });
   handle(REVIEW_OVER, (sessionId, by) => {
     if (typeof sessionId !== "string" || typeof by !== "string")

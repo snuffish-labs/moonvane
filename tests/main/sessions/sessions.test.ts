@@ -2213,8 +2213,10 @@ describe("starting from a handoff", () => {
     expect(reviews()).toEqual([{ by: "team-review", at: expect.any(Number), findings: kept }]);
     expect(sessions.list()[1]?.reviews).toBeUndefined();
 
-    sessions.tickFinding(id, "team-review", 2, true);
+    sessions.tickFinding(id, "team-review", 2, { ticked: true, text: "Name the page in the changelog." });
+    sessions.tickFinding(id, "team-review", 2, { ticked: true });
     expect(reviews()?.[0]?.findings.map((f) => f.ticked)).toEqual([true, true, true]);
+    expect(reviews()?.[0]?.findings[2]?.text).toBe("Name the page in the changelog.");
     const next = setup();
     next.sessions.bringBack(sessions.open());
     expect(next.sessions.list()[0]?.reviews).toEqual(reviews());

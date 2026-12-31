@@ -48,7 +48,7 @@ const isIn = (el: Element | null, at: Element | null) => el !== null && at !== n
  * Where an element of the diffs is, as a stop: its file and the hunk it is in, the file's first one from its own top. Null
  * for what stands over the files.
  */
-function placeOfEl(el: Element): { path: string; hunk: number } | null {
+export function placeOfEl(el: Element): { path: string; hunk: number } | null {
   const path = pathAt(el);
   const head = el.closest(".kd-review-hunk")?.querySelector(HUNK);
   const heads = [...(el.closest(".kd-review-file")?.querySelectorAll(HUNK) ?? [])];
@@ -277,6 +277,8 @@ export function useZen(props: {
   /** Every change of a file has shown, and it was gone on from. */
   onRead: (file: FileDiff) => void;
   onLeave: (to: Place) => void;
+  /** Its key does something else first, as going through findings one at a time. Whether it did. */
+  instead?: () => boolean;
 }) {
   const { key, root, narrow, active, onFiles, files, chapters, viewed, changing } = props;
   const { every, stops, alone, among, readAlone } = useStops(files, chapters, props.diff);
@@ -323,7 +325,7 @@ export function useZen(props: {
     props.toFiles();
   };
   const toggle = () => {
-    if (narrow) return;
+    if (props.instead?.() || narrow) return;
     if (on && onFiles) comeOut();
     else goIn();
   };

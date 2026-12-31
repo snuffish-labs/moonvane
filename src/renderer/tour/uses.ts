@@ -270,7 +270,11 @@ export const USES: Record<string, readonly Use[]> = {
     ...press("⌘↵ · ⇧⌘↵", { in: REVIEW, alone: true }),
     ...click("Approve · Request changes", REVIEW),
   ],
-  "a-skill-on-the-sessions-changes": [inside(".kd-own-reviews")],
+  "a-skill-on-the-sessions-changes": [
+    ...press("{review.fix}", { in: REVIEW }),
+    inside(".kd-own-reviews"),
+    inside(`${REVIEW} :is([aria-label="What a review skill found"], [data-finding])`),
+  ],
   "claudes-answers-to-your-review": [
     ...press("{review.nextAnswer} · {review.settle}", { in: REVIEW }),
     inside(`${REVIEW} :is([aria-label="Claude's answers"], .kd-answer)`),

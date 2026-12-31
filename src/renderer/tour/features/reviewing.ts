@@ -347,7 +347,9 @@ export const REVIEWING: FeatureGroup = {
       does: "Change what Claude wrote where you read it. It is saved in the file, and Claude sees it like any other change.",
       wayIn: "Right-click a line in Review, then Change this line.",
       keys: "{review.edit}",
-      shortcuts: ["Review: Change the code selected in the diff yourself, or the lines the cursor is in"],
+      shortcuts: [
+        "Review: Change the code selected in the diff yourself, or the lines the cursor is in, or what Claude is told of the finding that is open",
+      ],
       place: "review",
       demonstration: {
         from: "a dark mode switch",
@@ -543,9 +545,13 @@ export const REVIEWING: FeatureGroup = {
     {
       id: "a-skill-on-the-sessions-changes",
       name: "Have a review skill read what Claude changed",
-      does: "Start a review skill on a session's own changes. It reads them in a session of its own, and what it finds shows in the chat with a tick for each. Claude fixes the ones you leave ticked.",
-      wayIn: "The review skills under Claude's last answer, once it has changed files.",
-      keys: "↵ from a finding's tick has Claude fix the ticked ones",
+      does: "Start a review skill on a session's own changes. It reads them in a session of its own, and what it finds shows in the chat and on its lines in Review, with a tick for each. Go through them one at a time or all at once, and Claude fixes the ones you leave ticked.",
+      wayIn: "The review skills under Claude's last answer, once it has changed files, and Findings in Review.",
+      keys: "↵ from a finding's tick has Claude fix the ticked ones · {pull.zen} one at a time · in Review {review.nextAnswer} next · {review.fix} fixes · {review.edit} edits · {review.settle} leaves",
+      shortcuts: [
+        "Review: Have Claude fix the finding that is open, and go to the next, in a session's Review",
+        "Review: Have Claude fix the finding that shows alone, and go to the next, in a session's Review",
+      ],
       place: "session",
       demonstration: {
         from: "a skill's findings in the chat",
@@ -553,6 +559,16 @@ export const REVIEWING: FeatureGroup = {
           {
             says: "team-review has read the changes. What should be fixed is ticked, and the rest is for you to pick.",
             does: [],
+            shows: "Have Claude fix 1",
+          },
+          {
+            says: "One at a time shows each under the change it is about. ↵ has it fixed, and X leaves it.",
+            does: [{ click: "One at a time" }],
+            shows: "Fix it",
+          },
+          {
+            says: "After the last one, or with Esc, you are back in the chat with your ticks.",
+            does: [{ press: "Esc" }],
             shows: "Have Claude fix 1",
           },
           {
@@ -570,8 +586,8 @@ export const REVIEWING: FeatureGroup = {
       wayIn: "Answers, over the file list in Review, once you have asked for changes.",
       keys: "{review.nextAnswer} · {review.settle}",
       shortcuts: [
-        "Review: Go to Claude's next answer to your comments, in a session's Review",
-        "Review: Settle the comment whose answer is open, and go to the next answer, in a session's Review",
+        "Review: Go to Claude's next answer to your comments, or a review skill's next finding, in a session's Review",
+        "Review: Settle the comment whose answer is open, or leave the finding that is open, and go to the next, in a session's Review",
       ],
       place: "review",
       demonstration: {
