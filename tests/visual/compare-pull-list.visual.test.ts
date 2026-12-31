@@ -184,6 +184,12 @@ const BOARDS: Board[] = [
     data: bothData,
   },
   {
+    board: "BF-arrows",
+    keys: ["Meta+Shift+p"],
+    open: (p) => p.getByRole("button", { name: /^Tiles: keep/ }).click(),
+    data: bothData,
+  },
+  {
     board: "GH-one-repository",
     keys: ["Meta+Shift+p"],
     open: async (p) => {

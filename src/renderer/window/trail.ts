@@ -3,7 +3,7 @@
 
 import type { Inbox, Work } from "@moonvane/azure-devops/protocol";
 import { runKey } from "@moonvane/pulls/protocol";
-import { type RefObject, useCallback, useLayoutEffect, useRef } from "react";
+import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { Way } from "../../shared/ipc.js";
 import type { CoordinatorTab } from "../coordinator/place.js";
@@ -189,7 +189,7 @@ export function isStillThere(
 }
 
 /**
- * Keeps the trail of what shows, and steps along it. Says whether there was a step to take. `route` is where you went,
+ * Keeps the trail of what shows, and steps along it: `step` says whether there was one to take, and `ways` where there is. `route` is where you went,
  * and `shown` where the window is: another session once that one is gone. `mover`: what made the last move.
  */
 export function useTrail(p: {
@@ -202,7 +202,7 @@ export function useTrail(p: {
   /** Whether a place still is what it was once the window goes there. */
   isThere: (route: Route) => boolean;
   goTo: (stop: Stop) => void;
-}): (way: Way) => boolean {
+}): { step: (way: Way) => boolean; ways: Record<Way, boolean> } {
   const trail = useRef<Trail | null>(null);
   /** The last route that the window showed as you asked. */
   const landed = useRef<Route | null>(null);
@@ -230,12 +230,25 @@ export function useTrail(p: {
     mover.current = null;
     if (isAt) landed.current = route;
   }, [route, shown, behind, mover]);
-  return useCallback((way) => {
-    const { route, isThere, goTo } = latest.current;
-    const next = trail.current && stepped(trail.current, way, (stop) => isThere(wentTo(route, stop)));
-    if (!next) return false;
-    trail.current = next;
-    goTo(next.now);
-    return true;
+  const next = useCallback((way: Way) => {
+    const { route, isThere } = latest.current;
+    return trail.current && stepped(trail.current, way, (stop) => isThere(wentTo(route, stop)));
   }, []);
+  const [ways, setWays] = useState({ back: false, forward: false });
+  // After every draw, as what is gone since is no step either.
+  useLayoutEffect(() => {
+    const [back, forward] = [next("back") !== null, next("forward") !== null];
+    setWays((was) => (was.back === back && was.forward === forward ? was : { back, forward }));
+  });
+  const step = useCallback(
+    (way: Way) => {
+      const to = next(way);
+      if (!to) return false;
+      trail.current = to;
+      latest.current.goTo(to.now);
+      return true;
+    },
+    [next],
+  );
+  return { step, ways };
 }

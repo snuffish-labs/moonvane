@@ -21,8 +21,9 @@ type in its message box. New session (⌘N) starts in its box.
 
 ## Go back and forward
 
-The side buttons of your mouse go back to where you were and forward again, as in a web browser. So do ⌃⌘← and ⌃⌘→ on a
-Mac, Alt+← and Alt+→ on Linux, and **Go back** and **Go forward** in ⌘K.
+The side buttons of your mouse go back to where you were and forward again, as in a web browser. So do the two arrows in
+the title bar, ⌃⌘← and ⌃⌘→ on a Mac, Alt+← and Alt+→ on Linux, and **Go back** and **Go forward** in ⌘K. An arrow is dim
+when there is nowhere to go.
 
 - A step is a place: a view, a session, its Review, an open pull request or work item, Settings. Moving in a list is none.
 - What you wrote stays, and nothing is undone. Something that is gone, such as an archived session, is skipped.

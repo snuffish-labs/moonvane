@@ -151,6 +151,7 @@ function win(
       go={go}
       onNext={onNext}
       onWay={() => false}
+      ways={{ back: false, forward: false }}
       onSideButton={() => () => undefined}
       onNew={onNew}
       onShortcuts={onShortcuts}
@@ -209,6 +210,7 @@ function shown(route: Route, view: ReactNode, vim = VIM) {
       go={vi.fn()}
       onNext={vi.fn()}
       onWay={() => false}
+      ways={{ back: false, forward: false }}
       onSideButton={() => () => undefined}
       onNew={vi.fn()}
       onShortcuts={vi.fn()}
@@ -818,6 +820,7 @@ describe("the window", () => {
       go: vi.fn(),
       onNext: vi.fn(),
       onWay: () => false,
+      ways: { back: false, forward: false },
       onSideButton: () => () => undefined,
       onNew: vi.fn(),
       onShortcuts: vi.fn(),
@@ -885,7 +888,7 @@ describe("the window", () => {
         press.side = fn;
         return () => undefined;
       };
-      win(mac, [entry("a", "kladler")], ...USUAL, { onWay, onSideButton });
+      win(mac, [entry("a", "kladler")], ...USUAL, { onWay, onSideButton, ways: { back: true, forward: true } });
       return { onWay, side: (way: "back" | "forward") => act(() => press.side(way)) };
     }
     const LEFT = { key: "ArrowLeft" };
@@ -936,15 +939,31 @@ describe("the window", () => {
       expect(screen.getByRole("main").contains(document.activeElement)).toBe(true);
     });
 
-    it("stays where it is under a sheet, with the button and with the key", () => {
-      const { onWay, side } = ways(false);
+    it("stays where it is under a sheet, with the button, the key and the arrow", () => {
+      const onWay = vi.fn(() => true);
+      const { side } = ways(false, onWay);
       const sheet = document.createElement("div");
       sheet.setAttribute("role", "dialog");
       document.body.append(sheet);
       onTestFinished(() => sheet.remove());
       side("back");
+      fireEvent.click(screen.getByRole("button", { name: "Go back" }));
       fireEvent.keyDown(document.body, { ...LEFT, altKey: true });
       expect(onWay).not.toHaveBeenCalled();
+    });
+
+    it("goes with the arrows in the title bar, each off where there is nowhere to go, and gives the view the focus", () => {
+      const onWay = vi.fn(() => true);
+      win(false, [entry("a", "kladler")], ...USUAL, { onWay, ways: { back: true, forward: false } });
+      const back = screen.getByRole<HTMLButtonElement>("button", { name: "Go back" });
+      const forward = screen.getByRole<HTMLButtonElement>("button", { name: "Go forward" });
+      expect([back.title, forward.title]).toEqual(["Go back (Alt←)", "Go forward (Alt→)"]);
+      expect([back.disabled, forward.disabled]).toEqual([false, true]);
+      act(() => back.focus());
+      fireEvent.click(back);
+      fireEvent.click(forward);
+      expect(onWay.mock.calls).toEqual([["back"]]);
+      expect(screen.getByRole("main").contains(document.activeElement)).toBe(true);
     });
 
     it("goes from the command line too, which shows the key", () => {
@@ -1590,6 +1609,7 @@ describe("the Space leader", () => {
         pullsStatus={null}
         onNext={vi.fn()}
         onWay={() => false}
+        ways={{ back: false, forward: false }}
         onSideButton={() => () => undefined}
         onNew={vi.fn()}
         onPalette={vi.fn()}
@@ -1914,6 +1934,7 @@ describe("hints", () => {
         go={vi.fn()}
         onNext={vi.fn()}
         onWay={() => false}
+        ways={{ back: false, forward: false }}
         onSideButton={() => () => undefined}
         onNew={vi.fn()}
         onShortcuts={vi.fn()}
@@ -2034,7 +2055,9 @@ describe("hints", () => {
     press("f", screen.getByRole("main"));
     expect(labels().length).toBeGreaterThan(3);
     const row = screen.getByRole("button", { name: /kladler/ });
-    const at = [...document.querySelectorAll<HTMLElement>("button, a[href]")].filter((b) => !b.closest("[hidden]"));
+    const at = [...document.querySelectorAll<HTMLElement>("button:enabled, a[href]")].filter(
+      (b) => !b.closest("[hidden]"),
+    );
     press(labels()[at.indexOf(row)] ?? "");
     expect(onPick).toHaveBeenCalledWith("a");
   });
@@ -2137,6 +2160,7 @@ describe("the command line", () => {
         pullsStatus={null}
         onNext={vi.fn()}
         onWay={() => false}
+        ways={{ back: false, forward: false }}
         onSideButton={() => () => undefined}
         onNew={vi.fn()}
         onTour={vi.fn()}
@@ -4053,6 +4077,7 @@ describe("window-wide folder drop", () => {
           go={vi.fn()}
           onNext={vi.fn()}
           onWay={() => false}
+          ways={{ back: false, forward: false }}
           onSideButton={() => () => undefined}
           onNew={vi.fn()}
           onShortcuts={vi.fn()}

@@ -108,7 +108,7 @@ function howOf(step: Step, at: At, who: Who, failed: Record<Step, boolean>): How
 }
 
 /** All of the window but the title bar's own buttons, which close and minimise it on Linux. */
-const BEHIND = ".kd-window > :not(.kd-titlebar), .kd-titlebar-search, .kd-titlebar-end";
+const BEHIND = ".kd-window > :not(.kd-titlebar), .kd-titlebar-start, .kd-titlebar-search, .kd-titlebar-end";
 
 /** Takes the window behind out of reach, as a modal dialog would, but leaves its Close, Minimize and Maximize. */
 function useWindowBehind() {
