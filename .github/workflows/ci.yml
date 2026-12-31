@@ -226,9 +226,9 @@ jobs:
             "xvfb-run -n 101 npm run test:smoke -- example" \
             "xvfb-run -n 102 npm run test:smoke -- --exclude '**/smoke/{app,break-out,drawing-limits,example}.smoke.test.ts'"
 
-  # MoonVane's own tests, more than half of what the job above did, in six parts. Each keeps what it covered.
+  # MoonVane's own tests, more than half of what the job above did, in five parts. Each keeps what it covered.
   unit:
-    name: Unit tests ${{ matrix.shard }}/6
+    name: Unit tests ${{ matrix.shard }}/5
     needs: scope
     if: needs.scope.outputs.build == 'true'
     runs-on: ubuntu-latest
@@ -237,7 +237,7 @@ jobs:
       # As for the visual checks: one run shows every test that broke.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5]
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
@@ -251,7 +251,7 @@ jobs:
       - run: npm ci
       # Some tests read the workspace packages' builds.
       - run: npm run build
-      - run: npm test -- --coverage --reporter=default --reporter=blob --shard=${{ matrix.shard }}/6
+      - run: npm test -- --coverage --reporter=default --reporter=blob --shard=${{ matrix.shard }}/5
       - uses: actions/upload-artifact@v7
         with:
           name: unit-${{ matrix.shard }}
@@ -259,7 +259,7 @@ jobs:
           include-hidden-files: true
           retention-days: 1
 
-  # What the six parts covered together, against the floors in vitest.config.ts (decision 0036).
+  # What the five parts covered together, against the floors in vitest.config.ts (decision 0036).
   coverage:
     name: Coverage
     needs: unit
@@ -285,10 +285,10 @@ jobs:
       - run: npm test -- --merge-reports --coverage
 
   # Screenshots of the component gallery, each Settings section and the main window's views in Mocha and Latte, and axe
-  # over them: serious or critical issues fail. They take about 20 minutes on one machine, so ten share the files
-  # (tests/visual/deal.ts).
+  # over them: serious or critical issues fail. They take about 20 minutes on one machine, so twelve share the files
+  # (vitest.by-time.ts).
   visual:
-    name: Visual ${{ matrix.shard }}/10
+    name: Visual ${{ matrix.shard }}/12
     needs: scope
     if: needs.scope.outputs.build == 'true'
     runs-on: ubuntu-latest
@@ -297,7 +297,7 @@ jobs:
       # A failure in one leaves the others running, so one run shows every view that broke.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
@@ -311,7 +311,7 @@ jobs:
       # The two windows come from `npm run build`'s dist/renderer. The side-by-sides read the boards.
       - run: scripts/at-once.sh "npm ci && npm run build && npm run gallery" scripts/fetch-pictures.sh
       - name: Visual and accessibility checks
-        run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual -- --shard=${{ matrix.shard }}/10
+        run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual -- --shard=${{ matrix.shard }}/12
       # Whoever reviews the pull request looks at them. Nobody reviews a merge queue run, so it keeps only a failed one's.
       - name: Upload the screenshots
         if: ${{ failure() || (always() && github.event_name == 'pull_request') }}
@@ -321,7 +321,7 @@ jobs:
           path: dist/screenshots
           if-no-files-found: ignore
 
-  # The ten jobs' pictures in one `screenshots` artifact, for whoever reviews the pull request. Not a check.
+  # The twelve jobs' pictures in one `screenshots` artifact, for whoever reviews the pull request. Not a check.
   screenshots:
     name: Gather the screenshots
     needs: visual
