@@ -88,9 +88,10 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Sessions on a schedule.** `src/main/schedule/schedules.ts` (`Scheduler`), `serve-schedules.ts`, `src/shared/schedule.ts` (`nextOf`); `WhenMenu.tsx` and `Scheduled.tsx` in `src/renderer/schedule`. Keep what you scheduled in the encrypted `schedules.json`, look every 20 s whether one is due, and start it. [Sessions on a schedule](#sessions-on-a-schedule)
 
-- **Images Claude names.** `src/main/sessions/named-image.ts` (`namedImage`), `src/renderer/chat/named-images.ts`. The chat
-  finds the images that Claude's text names, and main reads each from the disk and hands it over as a data URL
-  (`session:image`), once it has checked that it is one ([decision 2846](decisions/2846-main-reads-an-image-claude-names.md)).
+- **Images Claude names.** `src/main/sessions/named-image.ts` (`namedImage`), `src/renderer/chat/named-images.ts`,
+  `image-reading.ts`, `NamedImages.tsx`. The chat finds the images that Claude's text names. As one comes near the view, main
+  reads it from the disk, checks that it is an image and hands it over as a data URL (`session:image`)
+  ([decision 2846](decisions/2846-main-reads-an-image-claude-names.md)).
 
 - **Files for `@`.** `src/main/sessions/folder-files.ts` (`folderFiles`), `src/renderer/chat/file-names.ts`, `use-file-names.ts`. The message box asks main for the files of every folder the session works in each time you type an `@` (`session:files`, or `folders:files` on New session), and matches what you type on the page. Main runs `git ls-files` in a repository and walks a folder outside one. Claude Code reads a file that a message names with `@`; MoonVane only writes the path.
 

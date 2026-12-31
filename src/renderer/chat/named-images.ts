@@ -1,7 +1,7 @@
 // The images on this computer that Claude names in its text: as Markdown shows one, or by a path alone. A path within a
 // command or a log stays text.
 
-import type { BlockNode, InlineNode } from "@tanstack/markdown";
+import type { BlockNode, InlineNode, MarkdownDocument } from "@tanstack/markdown";
 
 /** Any image file the chat shows, by its path's end. */
 const IMAGE = /\.(?:png|jpe?g|gif|webp)$/i;
@@ -12,8 +12,8 @@ const IN_TEXT = /(?<![^\s(["'“‘])~?\/[^\s"'”’<>|]*?\.(?:png|jpe?g|gif|we
 
 const isWhole = (path: string) => IMAGE.test(path) && WHOLE.test(path);
 
-/** An address as a path: Claude may write a space in one as %20. Null for one that isn't on this computer. */
-function pathOf(address: string): string | null {
+/** An image's address as a path: Claude may write a space in one as %20. Null for one that isn't on this computer. */
+export function pathOf(address: string): string | null {
   if (address === "" || /^(?!file:)[a-z][a-z\d+.-]*:|^\/\/|^#/i.test(address)) return null;
   const path = address.replace(/^file:\/\/(?:localhost)?/i, "");
   try {
@@ -49,7 +49,7 @@ function inCode(value: string, lang: string | undefined): string[] {
 }
 
 /** The paths of the images a block names, in the order they stand. */
-export function imagesNamed(block: BlockNode): string[] {
+function imagesNamed(block: BlockNode): string[] {
   switch (block.type) {
     case "paragraph":
     case "heading":
@@ -81,4 +81,30 @@ function isOnlyPath(node: InlineNode): boolean {
 export function onlyNamesImages(block: BlockNode): boolean {
   if (block.type !== "code" && (block.type !== "paragraph" || !block.children.every(isOnlyPath))) return false;
   return imagesNamed(block).length > 0;
+}
+
+function component(name: string, attributes: Record<string, string>, children: BlockNode[]) {
+  return { type: "component" as const, name, tagName: `kd-${name}`, attributes, properties: attributes, children };
+}
+
+/**
+ * The text with the images each block names under it, or in its place where it says nothing else. One named again
+ * later isn't shown again.
+ */
+export function withImages(doc: MarkdownDocument): MarkdownDocument {
+  const seen = new Set<string>();
+  const children: BlockNode[] = [];
+  for (const block of doc.children) {
+    const paths = [...new Set(imagesNamed(block))].filter((path) => !seen.has(path));
+    const inPlace = paths.length > 0 && onlyNamesImages(block);
+    if (!inPlace) children.push(block);
+    if (paths.length === 0) continue;
+    for (const path of paths) seen.add(path);
+    const images = paths.map((path) => component("image", { path }, []));
+    const before = children.at(-1);
+    // Paragraphs of one image each make one row.
+    if (inPlace && before?.type === "component" && before.name === "images") before.children.push(...images);
+    else children.push(component("images", {}, images));
+  }
+  return { ...doc, children };
 }

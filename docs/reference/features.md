@@ -69,6 +69,7 @@ claims.
 | A session marks itself done | Once Claude says all is finished, nothing waits and nothing is left to commit or push, its row says Done. | Happens by itself. | | |
 | Open PR | Opens a draft pull request from the branch a session pushed, once you have read its title and description. After that it says how the pull request is doing. | Open PR over the session's conversation. | | A branch on GitHub or in Azure DevOps, and your sign-in there. |
 | A turn that broke | A band says what happened and what you can do. A session that stopped can be started again. | On top of the turn that an error ended. | R starts it again | |
+| Images in an answer | A screenshot or another image on your computer that Claude names shows in its answer. Click it for full size. | Ask Claude for a screenshot. Right-click an image to copy it or its path. | | |
 | Code blocks | Wrap one, open it large or copy it. | The buttons on a code block's head, or right-click it. | W wraps · ↵ opens it | |
 
 ## Answers on the stage

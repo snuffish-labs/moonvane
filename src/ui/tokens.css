@@ -258,6 +258,9 @@
   --menu: 248px; /* the right-click menu */
   --thumb-w: 160px; /* a pasted image in the chat */
   --thumb-h: 120px;
+  --chat-image: 400px; /* an image Claude names, at its tallest */
+  --chat-images: 320px; /* each of several */
+  --chat-images-w: 560px;
   --output-h: 240px; /* a `! <cmd>` output before it scrolls */
   --note: 340px; /* a note written over the conversation */
   --composer-h: 160px; /* the message box before it scrolls */

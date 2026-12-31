@@ -23,6 +23,7 @@ import {
   scrolledHello,
 } from "../cart.js";
 import { FOLDER, hello, start as three } from "../demo-data.js";
+import { imageHello, namedImages } from "../images-data.js";
 import { answersAside, type Chunk, came, playedSession, writes } from "../played-session.js";
 import { shell } from "../shell-data.js";
 import { list, queue, type Start, say } from "../start.js";
@@ -183,6 +184,7 @@ const changedSince: FilesSince = {
 };
 
 export const starts: Record<string, () => Start> = {
+  "Claude names an image": () => ({ data: { ...withCart(cart(imageHello(now))), named: namedImages(now) } }),
   "Claude is done": () => {
     const says = done();
     return {

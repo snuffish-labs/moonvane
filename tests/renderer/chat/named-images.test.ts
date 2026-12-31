@@ -1,12 +1,18 @@
 import { parseMarkdown } from "@tanstack/markdown/parser";
 import { describe, expect, it } from "vitest";
 import { REPLY } from "../../../src/renderer/chat/markdown-profiles.js";
-import { imagesNamed, onlyNamesImages } from "../../../src/renderer/chat/named-images.js";
+import { withImages } from "../../../src/renderer/chat/named-images.js";
 
-const blocks = (source: string) => parseMarkdown(source, REPLY).children;
-const named = (source: string) => blocks(source).flatMap(imagesNamed);
+/** What the chat draws, block by block: its kind, or the paths of a row of images. */
+const drawn = (source: string) =>
+  withImages(parseMarkdown(source, REPLY)).children.map((block) =>
+    block.type === "component"
+      ? block.children.map((image) => (image.type === "component" ? image.attributes.path : image.type))
+      : block.type,
+  );
+const named = (source: string) => drawn(source).filter(Array.isArray).flat();
 
-describe("imagesNamed", () => {
+describe("the images a text names", () => {
   it.each([
     ["a Markdown image", "![The sum](/tmp/sum.png)", ["/tmp/sum.png"]],
     ["one in the session's folder", "![Logo](assets/logo.webp)", ["assets/logo.webp"]],
@@ -47,13 +53,33 @@ describe("imagesNamed", () => {
   });
 });
 
-describe("onlyNamesImages", () => {
-  it.each(["```\n/tmp/a.png\n```", "/tmp/a.png", "`/tmp/a.png`", "**/tmp/a.png**", "![A](/tmp/a.png) ![B](b.png)"])(
-    "holds for %j",
-    (source) => expect(blocks(source).map(onlyNamesImages)).toEqual([true]),
+describe("where the images stand", () => {
+  it.each(["```\n/tmp/a.png\n```", "/tmp/a.png", "`/tmp/a.png`", "**/tmp/a.png**", "![A](/tmp/a.png)"])(
+    "is in place of %j",
+    (source) => expect(drawn(source)).toEqual([["/tmp/a.png"]]),
   );
-  it.each(["Saved to /tmp/a.png", "**Shot: /tmp/a.png**", "[The sum](/tmp/a.png)", "- `/tmp/a.png`", "No image"])(
-    "doesn't for %j, whose words would be lost",
-    (source) => expect(blocks(source).map(onlyNamesImages)).toEqual([false]),
-  );
+
+  it.each([
+    ["paragraph", "Saved to /tmp/a.png"],
+    ["paragraph", "**Shot: /tmp/a.png**"],
+    ["paragraph", "[The sum](/tmp/a.png)"],
+    ["list", "- `/tmp/a.png`"],
+  ])("is under a %s that says more: %j", (kind, source) => expect(drawn(source)).toEqual([kind, ["/tmp/a.png"]]));
+
+  it("is under the block that names them, not at the end", () => {
+    expect(drawn("One is /tmp/a.png.\n\nThe other is /tmp/b.png.")).toEqual([
+      "paragraph",
+      ["/tmp/a.png"],
+      "paragraph",
+      ["/tmp/b.png"],
+    ]);
+  });
+
+  it("is one row for paragraphs of an image each", () => {
+    expect(drawn("![A](/tmp/a.png)\n\n![B](/tmp/b.png)\n\nBoth.")).toEqual([["/tmp/a.png", "/tmp/b.png"], "paragraph"]);
+  });
+
+  it("is where it is named first, once", () => {
+    expect(drawn("Saved to `/tmp/a.png`.\n\n```\n/tmp/a.png\n```")).toEqual(["paragraph", ["/tmp/a.png"], "code"]);
+  });
 });

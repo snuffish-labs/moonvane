@@ -31,7 +31,10 @@ import { Findable } from "../find/Findable.js";
 import { useWholeFile, wholeFileProps } from "../review/whole-file.js";
 import { WrittenLink, WrittenNumber } from "../written.js";
 import { fileRefsExtension } from "./file-links.js";
+import { ImagesContext } from "./image-reading.js";
 import { COMMENT, COMMENT_WITH_PICTURES, FILE, parseFile, REPLY } from "./markdown-profiles.js";
+import { ImageInLine, ImageRow, NamedImage } from "./NamedImages.js";
+import { withImages } from "./named-images.js";
 import { SessionLink, SessionMore, SessionRow, SessionRows } from "./SessionLink.js";
 import { SessionLinksContext, withSessionLinks } from "./session-links.js";
 
@@ -421,6 +424,9 @@ const components = {
   h5: linkBlock("h5"),
   h6: linkBlock("h6"),
   li: ListItem,
+  img: ImageInLine,
+  "kd-images": ImageRow,
+  "kd-image": NamedImage,
   "kd-file-ref": FileRefButton,
   "kd-session-link": SessionLink,
   "kd-session-rows": SessionRows,
@@ -467,20 +473,25 @@ function withoutFirst(doc: MarkdownDocument): MarkdownDocument {
 /**
  * Claude's text in the chat as Markdown, which may still be streaming. Each render parses the whole text; nothing
  * is kept between updates. `titled` leaves out its first paragraph, which `ResultLine` shows on top of the turn.
+ * `showsImages` draws the images on this computer that it names.
  */
 export const ReplyMarkdown = memo(function ReplyMarkdown({
   source,
   titled = false,
+  showsImages = false,
   onOpenFile,
 }: {
   source: string;
   titled?: boolean;
+  showsImages?: boolean;
   onOpenFile?: OpenFileHandler | undefined;
 }) {
   const inherited = useContext(FileLinkContext);
   const open = onOpenFile ?? inherited;
   const options = useReplyOptions(open !== undefined);
-  const doc = parseMarkdown(source, options);
+  const reads = useContext(ImagesContext) !== null;
+  const parsed = parseMarkdown(source, options);
+  const doc = showsImages && reads ? withImages(parsed) : parsed;
   const body = (
     <div className="kd-md">
       <LinkErrors>

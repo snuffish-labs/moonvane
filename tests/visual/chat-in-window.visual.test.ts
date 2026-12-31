@@ -9,6 +9,7 @@ import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import { cartFolder, cartHello, printed, scrolledHello, yoursHello } from "../../src/renderer/example/cart.js";
 import { clockAt, decidedInTurn, queuedSessions, windowFull } from "../../src/renderer/example/coordinator-data.js";
+import { imagesHello, namedImages } from "../../src/renderer/example/images-data.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { drawn } from "./drawn.js";
 import { launch } from "./pages.js";
@@ -1133,6 +1134,89 @@ describe.each([
     await block.scrollIntoViewIfNeeded();
     await page.screenshot({ path: resolve(shots, `chat-code-${mode}.png`) });
     await page.close();
+  });
+});
+
+describe("the images Claude names", () => {
+  const WIDE = "/tmp/shop/wide.png";
+  const filler = (n: number) => Array.from({ length: n }, (_, i) => `Line ${i} of the answer.`).join("\n\n");
+
+  /** A session whose answer is `text`, each of its images read a while after the chat asks for it. */
+  async function answer(text: string) {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+      permissions: ["clipboard-read", "clipboard-write"],
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const page = await context.newPage();
+    const says = imagesHello(now);
+    const messages = says.messages.map((m, i) =>
+      i === says.messages.length - 1 ? { ...m, parts: [{ type: "text" as const, content: text }] } : m,
+    );
+    await page.addInitScript(installBridge, {
+      past,
+      sessions: [{ id: "1", title: "Screenshots", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now }],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [{ ...says, messages }] },
+      named: namedImages(now),
+    } satisfies BridgeData);
+    await page.goto(url);
+    await windowReady(page);
+    await page.evaluate(() => {
+      const read = window.moonvane.imageOf;
+      window.moonvane.imageOf = (id, path) => new Promise((done) => setTimeout(() => done(read(id, path)), 300));
+    });
+    await page.keyboard.press("Meta+1");
+    const log = page.locator(".kd-chat:visible");
+    await log.getByText("That is all.").waitFor();
+    return { page, log };
+  }
+
+  it("leave the chat at its end, and what you read in its place, as they are read", async () => {
+    const { page, log } = await answer(
+      `The first is ${WIDE}.\n\n${filler(60)}\n\nThe last is /tmp/shop/phone.png.\n\nThat is all.`,
+    );
+    const left = () => log.evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+    await page.getByRole("button", { name: "View phone.png" }).waitFor();
+    await expect.poll(left).toBe(0);
+    // The first is far above, so nothing has asked for it.
+    expect(await page.getByRole("button", { name: "View wide.png" }).count()).toBe(0);
+
+    const line = log.getByText("Line 9 of the answer.");
+    await line.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    const at = await line.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    await page.getByRole("button", { name: "View wide.png" }).waitFor({ state: "attached" });
+    expect(await line.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(at);
+    await page.context().close();
+  });
+
+  it("open and are copied from their right-click menu", async () => {
+    const { page } = await answer(`\`${WIDE}\`\n\nThat is all.`);
+    const image = page.getByRole("button", { name: "View wide.png" });
+    await image.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Copy image" }).click();
+    await page.getByText("Copied the image").waitFor();
+    const size = await page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read();
+      const { width, height } = await createImageBitmap((await item?.getType("image/png")) as Blob);
+      return [width, height];
+    });
+    expect(size).toEqual([1280, 580]);
+
+    await image.click({ button: "right" });
+    for (const mode of ["mocha", "latte"] as const) {
+      await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+      await page.screenshot({ path: resolve(shots, `image-menu-${mode}.png`) });
+    }
+    await page.getByRole("menuitem", { name: "Open" }).click();
+    const viewer = page.getByRole("dialog", { name: "wide.png" });
+    await viewer.waitFor();
+    await page.keyboard.press("Escape");
+    await viewer.waitFor({ state: "hidden" });
+    await page.context().close();
   });
 });
 

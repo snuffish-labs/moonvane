@@ -6,6 +6,7 @@ import type { BlockNode, InlineNode, MarkdownDocument, MarkdownExtension, ParseO
 import { streamingMarkdownExtension } from "@tanstack/markdown/extensions/streaming";
 import { parseMarkdown } from "@tanstack/markdown/parser";
 import { commentText, DETAILS_CLOSE, DETAILS_OPEN } from "../../shared/plain-text.js";
+import { onlyNamesImages } from "./named-images.js";
 import { numberRefsExtension } from "./number-refs.js";
 
 /**
@@ -172,11 +173,11 @@ export function openingText(source: string): string {
 
 /**
  * The sentence a reply opens with as plain text, where it is short enough to title its turn. One that ends in a colon
- * introduces what follows, so it stays there.
+ * introduces what follows, so it stays there, as does one that only names images.
  */
 export function openingResult(source: string): string | null {
   const first = opening(source)[0];
-  if (first?.type !== "paragraph") return null;
+  if (first?.type !== "paragraph" || onlyNamesImages(first)) return null;
   const text = inlineText(first.children).trim();
   return text.length > 0 && text.length <= RESULT_MAX && !text.endsWith(":") ? text : null;
 }

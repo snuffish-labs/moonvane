@@ -966,6 +966,28 @@ export const IN_A_SESSION: FeatureGroup = {
       },
     },
     {
+      id: "images-claude-names",
+      name: "Images in an answer",
+      does: "A screenshot or another image on your computer that Claude names shows in its answer. Click it for full size.",
+      wayIn: "Ask Claude for a screenshot. Right-click an image to copy it or its path.",
+      place: "session",
+      demonstration: {
+        from: "Claude names an image",
+        steps: [
+          {
+            says: "Claude was asked for a screenshot. It stands in the answer, where Claude wrote its path.",
+            does: [],
+            shows: "calculator-result.png",
+          },
+          {
+            says: "Click it to see it at full size. Esc closes it.",
+            does: [{ click: "View calculator-result.png" }],
+            shows: "CloseEsc",
+          },
+        ],
+      },
+    },
+    {
       id: "code-blocks",
       name: "Code blocks",
       does: "Wrap one, open it large or copy it.",

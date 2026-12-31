@@ -32,6 +32,7 @@ import { EndedEarly, endedEarly } from "./EndedEarly.js";
 import { FoldRow } from "./FoldRow.js";
 import { newsOf } from "./folded.js";
 import { turnIn, useFolding } from "./folding.js";
+import { GrowsContext } from "./image-reading.js";
 import { useLogPlace } from "./log-place.js";
 import { ResultLine } from "./Markdown.js";
 import { Missed } from "./Missed.js";
@@ -520,7 +521,7 @@ export function ChatLog(props: ChatLogProps) {
   };
 
   return (
-    <>
+    <GrowsContext.Provider value={place.grows}>
       <div ref={place.log} className="kd-chat" tabIndex={-1} aria-live="polite" onScroll={place.onScroll}>
         {turns.map((t, i) => {
           return (
@@ -567,6 +568,6 @@ export function ChatLog(props: ChatLogProps) {
         <div ref={place.end}>{props.over}</div>
       </div>
       <Missed news={missed ? news : null} onJump={jump} />
-    </>
+    </GrowsContext.Provider>
   );
 }

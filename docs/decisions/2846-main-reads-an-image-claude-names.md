@@ -18,7 +18,11 @@ policy lets in no `file:` address and nothing from the web.
   left out: it is text that can hold a document of its own.
 - **A path names an image only where it stands for one:** a Markdown image or link, a whole piece of inline code, an
   absolute path in a sentence, or a code block that holds only paths. One in a command or a log stays text.
+- **It has the app's right-click menu,** with Copy image in it, and not the OS's own as other images do
+  ([decision 0029](0029-right-click-menus.md)): the path is out of sight, so the menu is the way to copy it.
 - **An image at a web address isn't loaded.** Asking for it would tell its server that you read the answer.
+
+How it looks is Snuffish's pick of three drawn directions on 2026-12-31: large, in the text.
 
 ## Consequences
 
