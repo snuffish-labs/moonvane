@@ -198,7 +198,7 @@ const everywhere: Row[] = [
   fixed(
     "app",
     "⇥ / ⇧⇥",
-    "Step through the tabs or filters: the palette, the shortcuts sheet, History, Performance, Work, the pull requests and a pull request's review",
+    "Step through the tabs or filters: the palette, the shortcuts sheet, Needs you, History, Performance, Work, the pull requests and a pull request's review",
     EVERYWHERE,
   ),
   fixed("app", "⇧F10 / Menu", "Open the right-click menu for the focused row", EVERYWHERE),
@@ -220,10 +220,12 @@ const everywhere: Row[] = [
     [...LISTS, "overview", "threads", "iterations", "own pull", "steps"],
     ENDS,
   ),
-  fixed("together", "L / H", "Step into a workspace's sessions in the sidebar or History's preview, or back out", [
-    "sidebar",
-    "history",
-  ]),
+  fixed(
+    "together",
+    "L / H",
+    "Step into a workspace's sessions in the sidebar, History's preview or Needs you's open card, or back out",
+    ["sidebar", "history", "queue"],
+  ),
   fixed("together", "← / →", "Fold a coordinator's sessions under its row in the sidebar, or show them", ["sidebar"]),
   fixed("together", "V / S / T", "Place the sidebar's session beside, below or as a tab of the shown one", ["sidebar"]),
   fixed("together", "⌥↑ / ⌥↓", "Move the workspace up or down, on its row in the sidebar", ["sidebar"]),
