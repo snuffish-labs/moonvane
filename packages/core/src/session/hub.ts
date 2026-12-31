@@ -1021,6 +1021,16 @@ export class SessionHub {
     void this.agent?.interrupt().catch(() => undefined);
   }
 
+  /** Ends what runs beside Claude's turns and would have it go on, so not a server. */
+  stopBeside(): void {
+    for (const { id, description, server } of this.runningTasks()) {
+      if (server) continue;
+      this.agent?.stopTask?.(id).catch((err: unknown) => {
+        this.notice(`Could not stop "${description}": ${err instanceof Error ? err.message : String(err)}`);
+      });
+    }
+  }
+
   /** Shows a coordinator's proposal as main has it now; one whose turn was stopped meanwhile goes back as cancelled. */
   propose({ ask, card }: ProposedMsg): void {
     if (this.coordinatorCalls.wasStopped(ask))

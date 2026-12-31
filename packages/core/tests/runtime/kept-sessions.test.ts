@@ -49,7 +49,7 @@ it("writes no sign-in, for this user alone, and reads what it wrote", () => {
 
 it("doesn't start with none when the file can't be read", () => {
   const file = fileOf();
-  for (const text of ["{", "{}", '[{"type":"spawn"}]']) {
+  for (const text of ["{", "[]", '{"sessions":[]}', '{"sessions":[{"type":"spawn"}],"paused":null}']) {
     writeFileSync(file, text);
     expect(() => new KeptSessions(file)).toThrow();
   }

@@ -1,0 +1,121 @@
+/* Help on a view's parts (DESIGN.md "Help", boards HL-on and HL-more). Role tokens only. */
+
+.kd-help-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--icon);
+  height: var(--icon);
+  margin: 0;
+  padding: 0;
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--fg-3);
+  font: 400 var(--text-xs) / 1 var(--font-ui);
+  letter-spacing: 0;
+  vertical-align: middle;
+  cursor: pointer;
+}
+/* In a line of text, which has no gap of its own. */
+:is(h1, h2) > .kd-help-mark {
+  margin-left: var(--space-2);
+}
+.kd-help-mark:hover {
+  color: var(--fg);
+}
+/* --fg, as on the mode chip: the accent on the pick surface is 4.01:1 in Latte. */
+.kd-help-mark[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: var(--pick-surface);
+  color: var(--fg);
+  anchor-name: --kd-help;
+}
+.kd-help-mark:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+.kd-help-box {
+  position: fixed;
+  position-anchor: --kd-help;
+  top: calc(anchor(bottom) + var(--space-2));
+  /* Clear of the keys at the view's foot, which help changes. */
+  bottom: calc(2 * var(--control-md));
+  left: calc(anchor(left) - var(--space-3));
+  align-self: start;
+  /* On the side with more room, so a long section shows as much as it can. */
+  position-try:
+    most-height flip-block,
+    flip-inline,
+    flip-block flip-inline;
+  z-index: var(--z-flyout);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--help);
+  max-height: stretch;
+  padding: var(--space-4);
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg-2);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-help-title {
+  margin: 0 0 var(--space-1);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+}
+.kd-help-says,
+.kd-help-error {
+  margin: 0;
+}
+.kd-help-error {
+  color: var(--error);
+}
+.kd-help-section {
+  min-height: 0;
+  overflow-y: auto;
+  color: inherit;
+}
+/* The ring goes round the box: round the text it would touch the words. */
+.kd-help-section:focus-visible {
+  outline: none;
+}
+.kd-help-box:has(> .kd-help-section:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+}
+.kd-help-ways {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-help-way {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.kd-help-way > .kd-kbd {
+  color: var(--fg-2);
+}
+.kd-help-way:hover {
+  text-decoration: underline;
+}
+.kd-help-way:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}

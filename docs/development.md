@@ -31,7 +31,8 @@ flowchart TD
 4. **Write the test first where you can.** A bug fix starts with a test that fails. New behaviour comes with tests of
    what the user or the next module sees.
 5. **Build the smallest thing that does the step.** The rules in `AGENTS.md` say how.
-6. **Check it.** Run `npm run check`. For anything visible, put the build beside its board, as
+6. **Check it.** Run `npm run check`. It typechecks and lints first, all at once, then runs every suite's tests together
+   ([decision 2881](decisions/2881-the-check-runs-its-parts-side-by-side.md)). For anything visible, put the build beside its board, as
    [Compare a view with its board](#compare-a-view-with-its-board) says, and use what you added with the keyboard
    only. Every difference you see is fixed or listed under *Follow-ups*. A view marks its picked row with
    `data-view-focus`, and the window then brings a lost focus back to it: don't write a repair for that in the view.
@@ -114,7 +115,8 @@ CI runs these as parallel jobs that take about the same time, some three minutes
 checks (twelve jobs that share the files), MoonVane's own unit tests (five jobs, whose coverage a sixth puts together,
 [decision 2626](decisions/2626-ci-jobs-of-about-the-same-length.md)), the smoke tests, and its other checks with the app
 launch that is measured. One job, `check`, gathers their results, and it is the status branch protection requires. A
-pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
+pull request that only changes prose (`docs/` apart from `docs/design/boards/`, `docs/reference/` and the guide's pages that
+help in the app shows, and Markdown at
 the root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else,
 the workflow included, runs them all. A newer push to a pull request cancels its older run; runs in the merge queue are
 never cancelled, so every merge is checked.

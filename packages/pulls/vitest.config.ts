@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { coverage } from "../../vitest.coverage.ts";
+import { ownGit } from "../../vitest.git.ts";
 
 export default defineConfig({
   // Tests run @moonvane/core from its source, so it needs no build first.
@@ -14,6 +15,7 @@ export default defineConfig({
     ],
   },
   test: {
+    env: ownGit,
     include: ["tests/**/*.test.ts"],
     environment: "node",
     setupFiles: ["tests/setup.ts"],
