@@ -178,7 +178,7 @@ describe("New session's templates", () => {
     write("For last week");
     await send();
     expect(onSchedule.mock.calls[0]?.[0].message).toMatch(
-      /^Start a surface from my template “Late orders by week”\.\n[^]*\n\nFor last week$/,
+      /^Start a surface from my template “Late orders by week”\.\n[\s\S]*\n\nFor last week$/,
     );
     // It asked about the folder's settings first, so nothing is kept yet.
     expect(templates.used).not.toHaveBeenCalled();
