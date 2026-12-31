@@ -48,6 +48,9 @@ shortcut at a time.
   and Enter, Tab, Esc, the arrows, Home, End, Page Up and Page Down. The message names what has the key. On a Mac, also ⌥
   with anything but a letter from A to Z, a digit or an F key, since ⌥ makes another sign of it.
 
+- **⌘H on a Mac.** It shows History, so Hide MoonVane is in the application menu without a key
+  ([decision 2824](../decisions/2824-history-has-the-macs-hide-key.md)). Hide others keeps ⌥⌘H.
+
 - **In a text field.** A key that types a letter or a sign, or that deletes, as ⌘⌫ does, changes the text there, so its
   shortcut works outside one. You press `handoff.save`, `plan.save`, `review.suggest` and
   `write.markdown` while you type, so they can't
@@ -55,6 +58,8 @@ shortcut at a time.
 
 - **When a new shortcut's key was yours already.** If your file gave ⇧⌘J, ⇧⌘K or ⇧I to another shortcut, that one keeps it,
   and `window.sessionBelow`, `window.sessionAbove` or `window.pipelines` is on ⌥⇧⌘J, ⌥⇧⌘K or ⌥⇧⌘I (or a free F key, when you gave those away too) until you give it a key.
+  The same holds for History, whose key was ⌘Y before: if your file gave Ctrl+H to another shortcut, that one keeps it
+  and `window.history` is on ⌘Y.
 
 - **From any app.** `window.nextCardAnywhere` is asked of the system, so it must be an F key, or one of A to Z or a
   digit with ⌘, Ctrl or ⌥. When another app already has the key, a message says so and the last keys that worked stay.

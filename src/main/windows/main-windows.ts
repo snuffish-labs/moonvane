@@ -457,7 +457,7 @@ export function appMenuTemplate(options: {
               { type: "separator" as const },
               { role: "services" as const },
               { type: "separator" as const },
-              // Not the `hide` role, which brings ⌘H with it: that key shows History.
+              // Not the `hide` role, which brings ⌘H with it: that key shows History (decision 2824).
               { label: `Hide ${options.appName}`, click: () => options.hideApp() },
               { role: "hideOthers" as const },
               { role: "unhide" as const },

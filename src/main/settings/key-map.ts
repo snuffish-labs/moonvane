@@ -56,7 +56,7 @@ const MENU: Record<string, string> = {
   "Mod+W": "Close window",
   "Mod+M": "Minimize",
 };
-// Hide MoonVane is in the menu without a key: ⌘H shows History.
+// Hide MoonVane is in the menu without a key: ⌘H shows History (decision 2824).
 const MAC_MENU: Record<string, string> = {
   "Mod+Alt+H": "Hide others",
   "Mod+Alt+I": "Developer tools",

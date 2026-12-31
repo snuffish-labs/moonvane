@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { keysIn, readKeysFile, watchKeyMap, withKey } from "../../../src/main/settings/key-map.js";
-import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
+import { DEFAULT_KEYS, type ShortcutId } from "../../../src/shared/default-keys.js";
+import { holderOf } from "../../../src/shared/shortcut-list.js";
 
 const file = (content?: string) => {
   const f = join(mkdtempSync(join(tmpdir(), "kladler-keys-")), "keys.json");
@@ -149,8 +150,8 @@ describe("the key map", () => {
     // No two shortcuts that work in one place share a key, whatever the file gave away.
     for (const file of [{}, own, older, both]) {
       const { keys } = keysIn(file, false);
-      const everywhere = Object.entries(keys).filter(([id]) => id.startsWith("window."));
-      expect(new Set(everywhere.map(([, key]) => key)).size).toBe(everywhere.length);
+      const ids = Object.keys(keys) as ShortcutId[];
+      expect(ids.flatMap((id) => holderOf(id, keys[id], keys) ?? [])).toEqual([]);
     }
   });
 
