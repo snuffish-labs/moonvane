@@ -11,6 +11,9 @@ export function hostArgs(socket: string, app: string | null, platform = process.
     ...(platform === "linux" ? ["--ozone-platform=headless"] : []),
     ...["--disable-gpu", "--in-process-gpu", "--no-zygote", "--no-sandbox"],
     "--enable-features=NetworkServiceInProcess2",
+    // V8 gives new objects up to 16 MB before it clears them, and keeps that memory. With 2 MB it clears more often: about
+    // a tenth more CPU in a long turn, and 20 MB less held after it.
+    "--js-flags=--max-semi-space-size=2",
     // What Chromium misses without a desktop is no news; what the sessions write still comes.
     "--log-level=3",
   ];
