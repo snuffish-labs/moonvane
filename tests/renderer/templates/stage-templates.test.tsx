@@ -1,0 +1,229 @@
+// @vitest-environment jsdom
+
+import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { rightClick } from "../../helpers/right-click.js";
+import { renderInApp } from "../../helpers/surface-host.js";
+import "../../helpers/setup-ui-sdk.js";
+import { ChatColumn } from "../../../src/renderer/chat/ChatColumn.js";
+import { SessionView } from "../../../src/renderer/session/SessionView.js";
+import { SessionClient, type SessionSocket } from "../../../src/renderer/session/session-client.js";
+import { SURFACE_EVENTS } from "../../../src/renderer/session/surface-store.js";
+import { StageTemplates } from "../../../src/renderer/templates/StageTemplates.js";
+import type { Shelves, Template, TemplateRef } from "../../../src/shared/templates.js";
+
+afterEach(cleanup);
+
+const SHOP = "/work/shop-web";
+const template = (file: string, name: string, when: string | null = null): Template => ({
+  ...{ file, name, when, told: true, used: null, changed: 1, problem: null },
+});
+const SOURCES: Record<string, string> = {
+  "late-orders-by-week.kdl":
+    '# $data: {"note":"9 late on Wednesday"}\nsurface "late" title="Late orders" { code value=$data.note }',
+  "how-an-order-ships.kdl": 'surface "ships" title="How an order ships" { text "Packed, then sent" }',
+  "refund-reasons.kdl": 'surface "refunds" title="Refund reasons" { text "Damaged in the post" }',
+  "store-map.kdl": 'surface "map" title="Store map" { sandbox "<script>parent.ran = true</script>" label="A map" }',
+};
+const listed = (trusted = true): Shelves => ({
+  own: [
+    template("refund-reasons.kdl", "Refund reasons", "Why orders were refunded."),
+    template("store-map.kdl", "Store map"),
+  ],
+  ownProblem: null,
+  projects: [
+    {
+      ...{ folder: SHOP, trusted, macros: [], tokens: [], problems: [] },
+      templates: trusted
+        ? [
+            template("late-orders-by-week.kdl", "Late orders by week", "Shipped and late orders a day as bars."),
+            template("how-an-order-ships.kdl", "How an order ships", "The steps from cart to doorstep."),
+            { ...template("broken.kdl", "broken.kdl"), problem: { message: "Unknown primitive", line: 1, col: 1 } },
+          ]
+        : [],
+    },
+  ],
+});
+
+function bridge(shelves = listed()) {
+  return {
+    list: vi.fn(async () => shelves),
+    read: vi.fn(async (at: TemplateRef) => SOURCES[at.file] ?? ""),
+    used: vi.fn(async (_at: TemplateRef) => undefined),
+    onChange: vi.fn((_fn: () => void) => () => undefined),
+  };
+}
+
+function tab(given: { shelves?: Shelves; send?: ((message: string) => void) | null } = {}) {
+  const templates = bridge(given.shelves);
+  const send = given.send === null ? undefined : (given.send ?? vi.fn());
+  const startNew = vi.fn(async (_message: string) => undefined);
+  const onUsed = vi.fn();
+  renderInApp(<StageTemplates {...{ templates, cwd: SHOP, send, startNew, onUsed }} />);
+  return { templates, send, startNew, onUsed };
+}
+
+const card = (name: string) => screen.findByRole("group", { name });
+const names = () => screen.getAllByRole("group").map((c) => c.getAttribute("aria-label"));
+
+describe("the stage's Templates tab", () => {
+  it("lists the project's templates and your own as cards with a picture, and leaves out one with an error", async () => {
+    const { templates } = tab();
+    await card("Late orders by week");
+    expect(names()).toEqual(["Late orders by week", "How an order ships", "Refund reasons", "Store map"]);
+    expect(screen.getByRole("region", { name: "shop-web" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Yours, in every project" })).toBeTruthy();
+    // The picture is the surface itself, drawn with the example data its file begins with.
+    expect(await within(await card("Late orders by week")).findByText("9 late on Wednesday")).toBeTruthy();
+    expect(templates.read).not.toHaveBeenCalledWith(expect.objectContaining({ file: "broken.kdl" }));
+  });
+
+  it("filters by name and by when to use it, and says when nothing matches", async () => {
+    tab();
+    await card("Late orders by week");
+    const filter = screen.getByRole("searchbox", { name: "Filter templates" });
+    fireEvent.change(filter, { target: { value: "REFUNDED" } });
+    expect(names()).toEqual(["Refund reasons"]);
+    fireEvent.change(filter, { target: { value: "order" } });
+    expect(names()).toEqual(["Late orders by week", "How an order ships", "Refund reasons"]);
+    fireEvent.change(filter, { target: { value: "gift cards" } });
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(screen.getByText("No template matches “gift cards”.")).toBeTruthy();
+  });
+
+  it("uses the pointed template in this session with Enter or its button, and counts the use", async () => {
+    const { templates, send, onUsed } = tab();
+    const first = await card("Late orders by week");
+    // The first card is the pointed one, and the only one with buttons.
+    expect(screen.getAllByRole("button", { name: /^Use here/ })).toHaveLength(1);
+    fireEvent.keyDown(first, { key: "Enter" });
+    await waitFor(() => expect(onUsed).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledWith(
+      expect.stringContaining("Its source is the file `.moonvane/surfaces/late-orders-by-week.kdl` in this folder"),
+    );
+    expect(templates.used).toHaveBeenCalledWith({ shelf: "project", folder: SHOP, file: "late-orders-by-week.kdl" });
+    // The arrows move through the cards, and the buttons go along.
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    fireEvent.keyDown(document.activeElement ?? first, { key: "ArrowDown" });
+    const refunds = await card("Refund reasons");
+    expect(document.activeElement).toBe(refunds);
+    fireEvent.click(within(refunds).getByRole("button", { name: /^Use here/ }));
+    await waitFor(() => expect(templates.used).toHaveBeenCalledWith({ shelf: "own", file: "refund-reasons.kdl" }));
+    expect(send).toHaveBeenLastCalledWith(expect.stringContaining("`surface_template`, file `refund-reasons.kdl`"));
+  });
+
+  it("has a right-click menu on a card, which also uses it in a new session", async () => {
+    const { templates, startNew, onUsed } = tab();
+    const menu = await rightClick(await card("How an order ships"), /How an order ships/);
+    expect(menu.rows).toEqual(["Use here↵", "Use in a new session"]);
+    menu.pick(/Use in a new session/);
+    await waitFor(() => expect(templates.used).toHaveBeenCalledTimes(1));
+    expect(startNew.mock.calls[0]?.[0]).toContain("Start a surface from my template “How an order ships”.");
+    // This session's stage stays on the templates: nothing comes to it.
+    expect(onUsed).not.toHaveBeenCalled();
+  });
+
+  it("never runs a drawing with code for a picture, and says why the card has none", async () => {
+    tab();
+    const map = await card("Store map");
+    expect(await within(map).findByText(/A drawing with code\. It runs when you use the template/)).toBeTruthy();
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(map.textContent).not.toContain("A map");
+  });
+
+  it("reads nothing of a project whose trust isn't remembered, and says so", async () => {
+    const { templates } = tab({ shelves: listed(false) });
+    await card("Refund reasons");
+    expect(names()).toEqual(["Refund reasons", "Store map"]);
+    expect(screen.getByText(/The templates of shop-web aren't read/)).toBeTruthy();
+    expect(templates.read).not.toHaveBeenCalledWith(expect.objectContaining({ shelf: "project" }));
+  });
+
+  it("says why nothing was used when the session takes no message, or the use failed", async () => {
+    tab({ send: null });
+    expect(
+      within(await card("Late orders by week")).getByRole<HTMLButtonElement>("button", { name: /^Use here/ }).disabled,
+    ).toBe(true);
+    expect(screen.getByText(/This session takes no message now/)).toBeTruthy();
+    cleanup();
+    const { templates } = tab({
+      send: () => {
+        throw new Error("The session has ended");
+      },
+    });
+    fireEvent.keyDown(await card("Late orders by week"), { key: "Enter" });
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't use Late orders by week: The session has ended",
+    );
+    expect(templates.used).not.toHaveBeenCalled();
+  });
+});
+
+describe("a session's stage", () => {
+  it("has a Templates tab after its surfaces, and using one there says it in the session", async () => {
+    const sent: string[] = [];
+    const socket: SessionSocket = {
+      ...{ readyState: 1, send: (text) => sent.push(text), close: () => undefined },
+      ...{ onopen: null, onmessage: null, onclose: null, onerror: null },
+    };
+    const client = new SessionClient(() => socket);
+    client.open();
+    socket.onopen?.();
+    client.handleInbound({
+      ...{ type: "hello", threadId: "t1", auth: "subscription", busy: false, stopped: false, cards: [], messages: [] },
+    });
+    const { surface } = parseAndValidateSurface('surface "ships" title="How an order ships" wait=false { text "Hi" }');
+    if (!surface) throw new Error("The test's surface has an error");
+    const value = {
+      ...{ id: "ships", rev: 1, surface, summary: extractSurfaceSummary(surface), data: {} },
+      ...{ asker: { kind: "main" as const }, openedAt: 1 },
+    };
+    client.handleInbound({ type: "chunk", chunk: { type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value, timestamp: 1 } });
+    const templates = bridge();
+    render(
+      <SessionView
+        sessionId="s1"
+        client={client}
+        visible
+        cwd={SHOP}
+        templates={templates}
+        onReview={() => undefined}
+        starting={() => null}
+        chat={(props) => (
+          <ChatColumn
+            empty={{ cwd: SHOP, read: () => new Promise(() => {}), onReview: vi.fn(), onContinue: vi.fn() }}
+            {...props}
+            onReview={() => undefined}
+            handoff={undefined}
+            onOpenHandoff={() => undefined}
+            askPhase={async () => ""}
+            watchPhases={() => () => undefined}
+            follow={{ watch: () => () => undefined, link: vi.fn(), move: vi.fn(), answer: vi.fn() }}
+            watchWaits={() => () => undefined}
+            onWriteHandoff={() => undefined}
+            onReviewPlan={() => undefined}
+            onAsked={() => undefined}
+            onItsOwn={false}
+            onStop={() => undefined}
+          />
+        )}
+      />,
+    );
+    const tabs = () => screen.getAllByRole("tab").map((t) => [t.textContent, t.getAttribute("aria-selected")]);
+    expect(tabs()).toEqual([
+      ["How an order ships", "true"],
+      ["Templates", "false"],
+    ]);
+    fireEvent.click(screen.getByRole("tab", { name: "Templates" }));
+    fireEvent.keyDown(await card("Late orders by week"), { key: "Enter" });
+    await waitFor(() => expect(templates.used).toHaveBeenCalledTimes(1));
+    const said = sent
+      .map((s) => JSON.parse(s) as { type: string; text?: string })
+      .find((m) => m.text?.includes("template"));
+    expect(said?.text).toContain("Start a surface from my template “Late orders by week”.");
+    // The stage is back on its surfaces, where what Claude opens from the template comes.
+    await waitFor(() => expect(tabs()[0]).toEqual(["How an order ships", "true"]));
+  });
+});

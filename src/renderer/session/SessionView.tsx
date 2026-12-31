@@ -2,7 +2,9 @@
 
 import type { ImageInput, StartAnswer } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
+import { Bookmark } from "lucide-react";
 import {
+  type ComponentProps,
   type RefObject,
   Suspense,
   useCallback,
@@ -54,6 +56,7 @@ import "./surface-stage.css";
 
 const AppPane = lazyView(async () => (await import("../app-pane/AppPane.js")).AppPane);
 const OtherAppPane = lazyView(async () => (await import("../app-pane/OtherAppPane.js")).OtherAppPane);
+const StageTemplates = lazyView(async () => (await import("../templates/StageTemplates.js")).StageTemplates);
 
 function extractText(m: UIMessage): string {
   return m.parts
@@ -181,6 +184,38 @@ function otherOnStage(
   return { id: "the other app", name: shown.app.name, front: front && !covered, onShow: show, onOther: behind, draw };
 }
 
+/**
+ * The stage's views with the Templates tab after them (plan LB6), which is left out where no template can be used. One
+ * view stands before the surfaces at a time, and another that came forward by itself goes first.
+ */
+function useTemplatesTab(
+  beside: StageView[],
+  its: {
+    templates: ComponentProps<typeof StageTemplates>["templates"] | undefined;
+    cwd: string | undefined;
+    live: boolean;
+    send: (text: string, images: [], answered: boolean) => void;
+    startNew: ((message: string) => Promise<void>) | undefined;
+  },
+): StageView[] {
+  const [front, setFront] = useState(false);
+  const { templates, cwd, startNew } = its;
+  if (!templates || cwd === undefined) return beside;
+  const send = its.live ? (message: string) => its.send(message, [], false) : undefined;
+  const draw = () => (
+    <Suspense>
+      <StageTemplates {...{ templates, cwd, send, startNew }} onUsed={() => setFront(false)} />
+    </Suspense>
+  );
+  const tab: StageView = {
+    ...{ id: "the templates", name: "Templates", front: front && !beside.some((view) => view.front), draw },
+    last: { icon: <Bookmark className="kd-surf-icon" aria-hidden="true" /> },
+    onShow: () => setFront(true),
+    onOther: () => setFront(false),
+  };
+  return [...beside, tab];
+}
+
 /** The session's commands, with the one that asks on the side where that can be done. */
 const withBtw = (commands: SessionClientState["commands"], offered: AsideSlot | undefined) =>
   offered ? [...commands.filter((c) => c.name !== BTW.name), BTW] : commands;
@@ -286,6 +321,7 @@ export function SessionView({
   onReview,
   cwd,
   onReopenSurface,
+  templates,
   onAppPage,
   onOtherApp,
   stage,
@@ -302,6 +338,8 @@ export function SessionView({
   /** The session's folder as main lists it: the session's own word for it has symlinks resolved, and main refuses that. */
   cwd?: string;
   onReopenSurface?: (message: string) => Promise<void>;
+  /** Your shelves of templates, for the stage's Templates tab; left out where no template can be used. */
+  templates?: ComponentProps<typeof StageTemplates>["templates"];
   /** Tells of the page of the session's app, now and after each change. */
   onAppPage?: (fn: (page: AppPage | null) => void) => () => void;
   /** Tells what shows of another app that Claude uses, now and after each change. */
@@ -505,6 +543,17 @@ export function SessionView({
     { cwd: snap.state.context?.cwd, busy: snap.state.busy },
     onReview,
   );
+  const besideSurfaces = [
+    appOnStage(apps.own, aside.front, {
+      ...{ session: sessionId, busy: snap.state.busy },
+      ...{ live, send: sendChat },
+    }),
+    otherOnStage(apps.otherTab, aside.front, sessionId, apps.other),
+    aside.view,
+  ].filter((view) => view !== null);
+  const stageViews = useTemplatesTab(besideSurfaces, {
+    ...{ templates, cwd, live, send: sendChat, startNew: onReopenSurface },
+  });
 
   return (
     <SourceReviewContext.Provider value={sourceReview}>
@@ -652,14 +701,7 @@ export function SessionView({
                       onClose={() => setStageHidden(true)}
                       away={!showStage}
                       inert={showStarting}
-                      views={[
-                        appOnStage(apps.own, aside.front, {
-                          ...{ session: sessionId, busy: snap.state.busy },
-                          ...{ live, send: sendChat },
-                        }),
-                        otherOnStage(apps.otherTab, aside.front, sessionId, apps.other),
-                        aside.view,
-                      ].filter((view) => view !== null)}
+                      views={stageViews}
                     />
                   )}
                 </div>

@@ -57,7 +57,7 @@ export async function templateMessage(
  * that runs, and once it is sent the template counts as used now. Rejects, with nothing recorded, when the message
  * can't be made or sent.
  */
-export async function useTemplate(
+export async function sendTemplate(
   templates: Pick<TemplatesBridge, "read" | "used">,
   template: PickedTemplate,
   to: { cwd: string | null; wrote: string; send: (message: string) => void | Promise<void> },

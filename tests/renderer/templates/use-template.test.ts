@@ -1,12 +1,17 @@
 import { MESSAGE_CHARS } from "@moonvane/core/protocol";
 import { describe, expect, it, vi } from "vitest";
-import { templateMessage, useTemplate } from "../../../src/renderer/parts/use-template.js";
+import { sendTemplate, templateMessage } from "../../../src/renderer/parts/use-template.js";
 import type { TemplateRef } from "../../../src/shared/templates.js";
 
 const SHOP = "/work/shop-web";
 const LATE = '# $data: {"days":[]}\nsurface "late" title="Late orders by week" {\n  text "Run ```npm test```"\n}\n';
 const own = { shelf: "own", file: "refund-reasons.kdl", name: "Refund reasons" } as const;
-const project = { shelf: "project", folder: SHOP, file: "late-orders-by-week.kdl", name: "Late orders by week" } as const;
+const project = {
+  shelf: "project",
+  folder: SHOP,
+  file: "late-orders-by-week.kdl",
+  name: "Late orders by week",
+} as const;
 const unread = async (): Promise<string> => {
   throw new Error("The message needs no source");
 };
@@ -61,7 +66,7 @@ describe("using a template", () => {
     const did: string[] = [];
     const used = vi.fn(async (_at: TemplateRef) => void did.push("used"));
     const send = vi.fn(async (_message: string) => void did.push("sent"));
-    await useTemplate({ read: unread, used }, own, { cwd: SHOP, wrote: "For week 52", send });
+    await sendTemplate({ read: unread, used }, own, { cwd: SHOP, wrote: "For week 52", send });
     expect(did).toEqual(["sent", "used"]);
     expect(send.mock.calls[0]?.[0]).toContain("file `refund-reasons.kdl`.");
     expect(used).toHaveBeenCalledWith({ shelf: "own", file: "refund-reasons.kdl" });
@@ -73,12 +78,12 @@ describe("using a template", () => {
       throw new Error("There is no template `late-orders-by-week.kdl`");
     };
     const send = vi.fn();
-    await expect(useTemplate({ read: gone, used }, project, { cwd: null, wrote: "", send })).rejects.toThrow(
+    await expect(sendTemplate({ read: gone, used }, project, { cwd: null, wrote: "", send })).rejects.toThrow(
       "There is no template",
     );
     expect(send).not.toHaveBeenCalled();
     const refuses = () => Promise.reject(new Error("The session has ended"));
-    await expect(useTemplate({ read: unread, used }, own, { cwd: SHOP, wrote: "", send: refuses })).rejects.toThrow(
+    await expect(sendTemplate({ read: unread, used }, own, { cwd: SHOP, wrote: "", send: refuses })).rejects.toThrow(
       "The session has ended",
     );
     expect(used).not.toHaveBeenCalled();
