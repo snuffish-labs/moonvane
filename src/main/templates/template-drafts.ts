@@ -7,21 +7,23 @@ import { randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isObject } from "@moonvane/core/json-file";
+import { TEMPLATE_DRAFT_MOST } from "@moonvane/core/protocol";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import type { DraftDrawn, TemplateDraft } from "../../shared/templates.js";
 
-/** What main names a draft by, and its file by: nothing else is a path into the folder. */
+/**
+ * What main names a draft by, and its file by: nothing else is a path into the folder. A Claude Code session's id has
+ * the same form.
+ */
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/** The most a draft holds, in characters: a draft is written as the talk goes, by whatever the window sends. */
+/**
+ * The most a draft holds, in characters: a draft is written as the talk goes, by whatever the window and its session
+ * send.
+ */
 const MOST_ASKED = 16_000;
-const MOST_SOURCE = 1_000_000;
+const { size: MOST_SOURCE, examples: MOST_EXAMPLES, name: MOST_NAME } = TEMPLATE_DRAFT_MOST;
 
 const LINK = "It is a link, and MoonVane reads only a file that is itself in the folder";
-
-/** The most sets of data a draft is tried with, and the longest a set's name is. */
-const MOST_EXAMPLES = 3;
-const MOST_NAME = 80;
-const SESSION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Where a draft's talk with Claude is: its folder, and the Claude Code session it goes on in, null before it has one. */
 export type Talk = { cwd: string; session: string | null };
@@ -57,7 +59,7 @@ function talkOf(talk: unknown): Talk | null {
   if (talk === null) return null;
   if (!isObject(talk) || typeof talk.cwd !== "string") throw new Error(NO_DRAFT);
   const { cwd, session } = talk;
-  if (session !== null && (typeof session !== "string" || !SESSION.test(session))) throw new Error(NO_DRAFT);
+  if (session !== null && (typeof session !== "string" || !ID.test(session))) throw new Error(NO_DRAFT);
   return { cwd, session };
 }
 
@@ -105,6 +107,42 @@ export function writeDraft(dir: string, id: string, part: Partial<Omit<Kept, "as
   keep(path, { ...keptIn(path), ...part });
 }
 
+/**
+ * The id of the surface the draft `id` holds, which its session goes on drawing. Null with nothing drawn that reads
+ * as a surface, and for a draft that is gone or whose file can't be read: the first surface drawn then begins it.
+ */
+function draftSurface(dir: string, id: string): string | null {
+  try {
+    const { surface } = parseAndValidateSurface(readDraft(dir, id).dsl);
+    return surface ? extractSurfaceSummary(surface).id : null;
+  } catch {
+    // Its session starts all the same: the list says what is wrong with the draft.
+    return null;
+  }
+}
+
+/**
+ * The session host's flag for a session that makes the draft `makes`: the surface it goes on drawing. In one word,
+ * since Claude named the surface. None for any other session, and before anything is drawn.
+ */
+export function draftArgs(dir: string, makes: string | undefined): string[] {
+  const surface = makes === undefined ? null : draftSurface(dir, makes);
+  return surface === null ? [] : [`--draft-surface=${surface}`];
+}
+
+/** The draft whose talk goes on in the Claude Code session `session`, by its id; null when that is no draft's talk. */
+export function draftOfTalk(dir: string, session: string): string | null {
+  const its = idsIn(dir).find((id) => {
+    try {
+      return keptIn(join(dir, `${id}.json`)).talk?.session === session;
+    } catch {
+      // A file that can't be read is no session's draft: the list says what is wrong with it.
+      return false;
+    }
+  });
+  return its ?? null;
+}
+
 /** Removes the draft `id` for good: for one that was saved as a template. */
 export const dropDraft = (dir: string, id: string): void => rmSync(draftPath(dir, id));
 
@@ -146,8 +184,8 @@ function draftIn(dir: string, id: string): TemplateDraft | null {
   }
 }
 
-/** Your drafts in `dir`, the one changed last first. A draft whose file can't be read lists with why. */
-export function listDrafts(dir: string): TemplateDraft[] {
+/** The ids of the drafts in `dir`, by their files' names. */
+function idsIn(dir: string): string[] {
   let names: string[];
   try {
     names = readdirSync(dir);
@@ -156,10 +194,15 @@ export function listDrafts(dir: string): TemplateDraft[] {
     if (err instanceof Error && "code" in err && err.code === "ENOENT") return [];
     throw err;
   }
-  return names
-    .flatMap((name) => {
-      const id = name.replace(/\.json$/, "");
-      return name !== id && ID.test(id) ? (draftIn(dir, id) ?? []) : [];
-    })
+  return names.flatMap((name) => {
+    const id = name.replace(/\.json$/, "");
+    return name !== id && ID.test(id) ? [id] : [];
+  });
+}
+
+/** Your drafts in `dir`, the one changed last first. A draft whose file can't be read lists with why. */
+export function listDrafts(dir: string): TemplateDraft[] {
+  return idsIn(dir)
+    .flatMap((id) => draftIn(dir, id) ?? [])
     .sort((a, b) => b.changed - a.changed);
 }

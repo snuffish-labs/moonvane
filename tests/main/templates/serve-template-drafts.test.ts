@@ -16,6 +16,7 @@ import { basename, join } from "node:path";
 import { readSurfaceKit } from "@moonvane/core/surface-kit";
 import { afterEach, expect, it, vi } from "vitest";
 import { serveTemplateDrafts } from "../../../src/main/templates/serve-template-drafts.js";
+import { draftArgs } from "../../../src/main/templates/template-drafts.js";
 import { listShelves } from "../../../src/main/templates/templates.js";
 import type { TemplateDraft } from "../../../src/shared/templates.js";
 
@@ -49,6 +50,7 @@ function served(
     trash: async (path) => renameSync(path, join(trash, basename(path))),
     changed,
     talk,
+    gone: () => undefined,
   });
   const ask = async (channel: string, ...args: unknown[]) => handlers.get(channel)?.(...args);
   const list = async () => (await ask("template-drafts:list")) as TemplateDraft[];
@@ -209,6 +211,20 @@ it("keeps what its session says of a draft, in place of what it had of that, and
     dsl: LATE.replace("Week 12", "Week 13"),
     examples: sets,
   });
+});
+
+it("names the surface a draft holds to the session that goes on drawing it", async () => {
+  const s = served();
+  const id = await s.start("Which weeks did orders run late?");
+  expect(draftArgs(s.dir, id)).toEqual([]);
+  await s.keep(id, { dsl: LATE });
+  expect(draftArgs(s.dir, id)).toEqual(["--draft-surface=late"]);
+  // Any other session has none, and neither has one whose draft is gone or can't be read as a surface.
+  expect(draftArgs(s.dir, undefined)).toEqual([]);
+  await s.keep(id, { dsl: "not a surface" });
+  expect(draftArgs(s.dir, id)).toEqual([]);
+  await s.ask("template-drafts:delete", id);
+  expect(draftArgs(s.dir, id)).toEqual([]);
 });
 
 it("refuses data to try a draft with that is more than three sets, or has a set without a name", async () => {

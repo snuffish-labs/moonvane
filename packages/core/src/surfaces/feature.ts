@@ -5,7 +5,7 @@ import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { type Diagnostic, type JsonObject, printSurface } from "@moonvane/dsl";
 import { z } from "zod";
 import type { Feature } from "../feature.js";
-import type { TemplateExample } from "../protocol.js";
+import { TEMPLATE_DRAFT_MOST, type TemplateExample } from "../protocol.js";
 import type { PendingAsker } from "../session/pending-work.js";
 import type { SurfaceBroker, SurfaceOpenResult, SurfacePatchResult } from "./broker.js";
 import { readTemplate } from "./kit.js";
@@ -89,8 +89,25 @@ function formatPatchResult(res: SurfacePatchResult): ToolTextResult {
   return textResult(`Patched "${res.id}" (rev ${res.rev}, ${res.applied} ops applied).${missing}${unseen}`);
 }
 
+const DRAFT_GONE = "The template's draft was saved or deleted";
+
 const TEMPLATE_CODE_OFF =
   "The user has drawings with code off, so a surface can't hold this template's <sandbox>. Draw that part with `drawing`, or leave it out.";
+
+/** The draft of a session that makes a template, as the session host knows it. */
+export type TemplateMaking = {
+  /**
+   * The id of the draft's surface: the one main named at the start, else the first that Claude itself shows without
+   * waiting for a reply, set here then. Null before any.
+   */
+  surface: string | null;
+  /** The draft was saved or deleted, so nothing more is kept in it. */
+  gone: boolean;
+  /** Gets the draft's source each time its surface opens or is patched. */
+  drew: (dsl: string) => void;
+  /** Gets the sets of data to try the draft with. */
+  examples: (sets: TemplateExample[]) => void;
+};
 
 export type SurfaceFeatureOptions = {
   /** Resolves which asker (main or subagent) invoked a tool call. */
@@ -102,11 +119,8 @@ export type SurfaceFeatureOptions = {
    * one of `untold`, the paths of the templates the user keeps from Claude.
    */
   ownTemplates?: { dir: string; untold: readonly string[] };
-  /**
-   * What hears of the draft in a session that makes a template: `drew` gets the source of a surface Claude itself
-   * shows without waiting for a reply, each time it opens or is patched, and `examples` the data to try it with.
-   */
-  making?: { drew: (dsl: string) => void; examples: (sets: TemplateExample[]) => void };
+  /** In a session that makes a template: its draft, and what hears of it. The host makes one for all its agents. */
+  making?: TemplateMaking;
 };
 
 /** The id of the tool call an MCP tool's handler was called for. */
@@ -121,12 +135,24 @@ export function extractToolUseId(extra: unknown): string | undefined {
 /** Creates the `@moonvane/core` `Feature` that equips a Claude Code session with DSL surfaces over AG-UI. */
 export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeatureOptions = {}): Feature {
   const { making } = opts;
-  /** A subagent's surface, and one that waits for a reply, is a part of the talk and not the template's draft. */
-  const drew = (id: string, asker: PendingAsker | undefined) => {
-    if (!making || asker?.kind === "subagent" || broker.waitingSurfaces().some((s) => s.id === id)) return;
-    const draft = broker.snapshot().find((s) => s.id === id);
-    if (draft) making.drew(printSurface(draft.surface, draft.data));
+  /**
+   * Hands on the draft of a session that makes a template when surface `id` is it, and answers with what Claude is to
+   * know beside the tool's own words. A surface a subagent opened, and one that waits for a reply, is a part of the
+   * talk and never the draft.
+   */
+  const drew = (id: string): string => {
+    const shown = broker.snapshot().find((s) => s.id === id);
+    if (!making || !shown || shown.asker.kind === "subagent") return "";
+    if (broker.waitingSurfaces().some((s) => s.id === id)) return "";
+    making.surface ??= id;
+    if (id !== making.surface)
+      return ` This is not the template's draft: MoonVane keeps "${making.surface}" as that, and no other surface.`;
+    if (making.gone) return ` ${DRAFT_GONE}, and this is not kept in it.`;
+    making.drew(printSurface(shown.surface, shown.data));
+    return "";
   };
+  const noted = (result: ToolTextResult, note: string): ToolTextResult =>
+    note === "" ? result : { ...result, content: [{ type: "text", text: `${result.content[0].text}${note}` }] };
 
   const openTool = tool(
     "surface_open",
@@ -147,8 +173,7 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
         ...(args.replaces ? { replaces: args.replaces } : {}),
         ...(asker ? { asker } : {}),
       });
-      if (res.ok && res.status === "shown") drew(res.id, asker);
-      return formatOpenResult(res);
+      return noted(formatOpenResult(res), res.ok && res.status === "shown" ? drew(res.id) : "");
     },
   );
 
@@ -159,10 +184,8 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
       dsl: z.string().describe('A `patch "<id>" { data /k = v; set @node.prop val; ... }` block'),
     },
     async (args, extra) => {
-      const asker = opts.askerFor?.(extractToolUseId(extra));
-      const res = broker.patch(args.dsl, asker);
-      if (res.ok) drew(res.id, asker);
-      return formatPatchResult(res);
+      const res = broker.patch(args.dsl, opts.askerFor?.(extractToolUseId(extra)));
+      return noted(formatPatchResult(res), res.ok ? drew(res.id) : "");
     },
   );
 
@@ -211,6 +234,8 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
           ),
         ];
 
+  const { name: mostName, examples: mostSets, size: mostSize } = TEMPLATE_DRAFT_MOST;
+  const setName = z.string().max(mostName);
   const examplesTool =
     making === undefined
       ? []
@@ -219,16 +244,16 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
             "template_examples",
             "Name the example data the user can try the template's draft with before they save it.",
             {
-              draft: z.string().describe("The id of the draft's surface"),
-              shown: z.string().describe('A short name for the data the draft shows now, such as "Last week"'),
+              shown: setName.describe('A short name for the data the draft shows now, such as "Last week"'),
               others: z
-                .array(z.object({ name: z.string(), data: z.record(z.string(), z.unknown()) }))
-                .max(2)
+                .array(z.object({ name: setName, data: z.record(z.string(), z.unknown()) }))
+                .max(mostSets - 1)
                 .describe("Up to two more sets, each a short name and a whole $data object of the same shape"),
             },
             async (args) => {
-              const draft = broker.snapshot().find((s) => s.id === args.draft);
-              if (!draft) return textResult(`No open surface "${args.draft}". Draw the draft first.`, true);
+              if (making.gone) return textResult(`${DRAFT_GONE}, so there is nothing to try.`, true);
+              const draft = broker.snapshot().find((s) => s.id === making.surface);
+              if (!draft) return textResult("The draft's surface isn't open. Draw the draft first.", true);
               const sets = [{ name: args.shown, data: draft.data }, ...args.others].map((set) => ({
                 name: set.name.trim(),
                 data: set.data,
@@ -236,8 +261,10 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
               const names = sets.map((set) => set.name);
               if (names.includes("") || new Set(names).size < names.length)
                 return textResult("Each set needs a name of its own, so the user can tell them apart.", true);
+              if (JSON.stringify(sets).length > mostSize)
+                return textResult(`That is more data than a draft keeps: ${mostSize} characters.`, true);
               making.examples(sets);
-              return textResult(`The user can try "${args.draft}" with: ${names.join(", ")}.`);
+              return textResult(`The user can try "${draft.id}" with: ${names.join(", ")}.`);
             },
           ),
         ];

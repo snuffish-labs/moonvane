@@ -26,11 +26,13 @@ export function serveTemplateDrafts(deps: {
    * in `cwd`, which is the window's word for a folder, that begins with `asked`.
    */
   talk: (id: string, asked: string, talk: Talk | null, cwd: unknown) => Promise<string>;
+  /** The draft `id` was saved or deleted: its session makes none any more. */
+  gone: (id: string) => void;
 }): {
   /** Keeps what a session says of the draft it makes, in turn with the window's changes. */
   keep: (id: string, part: Parameters<typeof writeDraft>[2]) => Promise<void>;
 } {
-  const { handle, dir, save, trash, changed, talk } = deps;
+  const { handle, dir, save, trash, changed, talk, gone } = deps;
   let turn: Promise<unknown> = Promise.resolve();
   /**
    * Changes the drafts, and has the window list again: also after a change that failed halfway. One at a time, in the
@@ -66,7 +68,11 @@ export function serveTemplateDrafts(deps: {
   );
   handle(
     "template-drafts:delete",
-    change((id) => trash(draftPath(dir, idOf(id)))),
+    change(async (id) => {
+      const draft = idOf(id);
+      await trash(draftPath(dir, draft));
+      gone(draft);
+    }),
   );
   handle(
     "template-drafts:save",
@@ -83,6 +89,7 @@ export function serveTemplateDrafts(deps: {
         const why = err instanceof Error ? err.message : String(err);
         throw new Error(`The template is saved, as ${path}, but its draft couldn't be removed: ${why}`);
       }
+      gone(draft);
       return path;
     }),
   );

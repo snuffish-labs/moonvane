@@ -465,6 +465,11 @@ export type MainFeed = "azdo.prChecks";
 
 /** A set of example data a template's draft can be tried with, under the name the user picks it by. */
 export type TemplateExample = { name: string; data: Record<string, unknown> };
+/**
+ * The most a template draft keeps: sets of data to try it with, characters in a set's name, and characters of its
+ * source or of those sets as JSON. The session host refuses more where Claude gives it, and main where it is written.
+ */
+export const TEMPLATE_DRAFT_MOST = { examples: 3, name: 80, size: 1_000_000 } as const;
 
 /** A blocking DSL surface waiting for the user's reply, projected into Needs you. */
 export type WaitingSurface = {
@@ -510,6 +515,7 @@ export type MainMsg =
   | AlwaysMsg
   | PhaseDoneReplyMsg
   | CodeDrawingsMsg
+  | TemplateDraftGoneMsg
   | StopTurnMsg
   | FoldersMsg
   | StartsWithMsg
@@ -559,6 +565,8 @@ export type FoldersMsg = { type: "folders"; folders: string[] };
 export type StartsWithMsg = { type: "starts-with"; mode?: PermissionMode; model?: string };
 /** Whether the user has drawings with code on, which counts at once for a session that runs. */
 export type CodeDrawingsMsg = { type: "code-drawings"; on: boolean };
+/** The template draft a session makes was saved or deleted: nothing it draws is kept in one any more. */
+export type TemplateDraftGoneMsg = { type: "template-draft-gone" };
 /**
  * Takes back what an earlier `SayMsg` with this `id` said. While that waits for the running turn it goes no further, and
  * nothing is said; once Claude has it, MoonVane says `instead`. The host decides which, so nothing comes in between.

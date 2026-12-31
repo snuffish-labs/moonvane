@@ -180,13 +180,21 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(fir
     expect(makes.heard()).toContain("This session makes a template");
     await makes.stop();
 
-    rmSync(join(dir, "project", "heard"));
-    const other = sessionIn(dir, false, opens(dsl), []);
-    await vi.waitFor(() => expect(other.heard()).toContain('Surface \\"late\\" opened'), { timeout: 10_000 });
-    expect(other.heard()).not.toContain("This session makes a template");
-    expect(JSON.stringify(other.posted)).not.toContain("template-draft");
-    await other.stop();
-  }, 30_000);
+    // The draft holds another surface already, as main says at the start; or it is gone, as main says later.
+    for (const [argv, gone, answer] of [
+      [["--makes-template", "--draft-surface=weeks"], false, 'MoonVane keeps \\"weeks\\" as that'],
+      [["--makes-template"], true, "The template's draft was saved or deleted"],
+      [[], false, 'Surface \\"late\\" opened'],
+    ] as const) {
+      rmSync(join(dir, "project", "heard"));
+      const other = sessionIn(dir, false, opens(dsl), [...argv]);
+      if (gone) other.toHost({ type: "template-draft-gone" });
+      await vi.waitFor(() => expect(other.heard()).toContain(answer), { timeout: 10_000 });
+      expect(other.heard().includes("This session makes a template")).toBe(argv.length > 0);
+      expect(JSON.stringify(other.posted)).not.toContain("template-draft");
+      await other.stop();
+    }
+  }, 60_000);
 
   it("asks for trust first in a folder that has nothing else to trust", async () => {
     const { posted, heard, stop } = sessionWithKit(false);

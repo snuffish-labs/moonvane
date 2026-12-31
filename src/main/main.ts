@@ -227,6 +227,7 @@ import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
 import { serveTemplates } from "./templates/serve-templates.js";
+import { draftArgs } from "./templates/template-drafts.js";
 import { TemplateUses } from "./templates/template-uses.js";
 import { templateArgs } from "./templates/templates.js";
 import { serveTerminal } from "./terminal/serve-terminal.js";
@@ -884,6 +885,7 @@ function sessionsFor(host: string, extra: string[]) {
       [
         ...sessionArgs(extra, start, worktreeRepository(worktreesDir(), cwd), worktreeOf(worktreesDir(), cwd) !== null),
         ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
+        ...draftArgs(templateDraftsDir(), start.makes),
         ...templateArgs(
           libraryDir(),
           settingsStore.current,
@@ -1532,6 +1534,8 @@ const yourPulls = (): InboxPull[] | null => yourPullsOf(devOps.state());
 const worktreesDir = () => join(app.getPath("userData"), "worktrees");
 /** Your own surface templates, which every session is told of (plan LB2). */
 const libraryDir = () => join(app.getPath("userData"), "library");
+// In the profile and in no project's folder, so a template that isn't done is never committed by accident.
+const templateDraftsDir = () => join(app.getPath("userData"), "template-drafts");
 const worktrees = new Worktrees(worktreesDir());
 
 let sessions: Sessions | null = null;
@@ -2860,8 +2864,7 @@ app.whenReady().then(async () => {
         library: libraryDir(),
         changed: () => win?.webContents.send(TEMPLATES_CHANGED),
         drafts: {
-          // In the profile and in no project's folder, so a template that isn't done is never committed by accident.
-          dir: join(app.getPath("userData"), "template-drafts"),
+          dir: templateDraftsDir(),
           trash: (path) => shell.trashItem(path),
           changed: () => win?.webContents.send(TEMPLATE_DRAFTS_CHANGED),
         },

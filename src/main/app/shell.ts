@@ -170,9 +170,9 @@ const chosenArgs = ({ mode, model, effort }: SessionStart): string[] => [
 ];
 
 /** What it was started for beside its conversation: a review skill to run, or a template to make. */
-const madeForArgs = ({ skill, makesTemplate }: SessionStart): string[] => [
+const madeForArgs = ({ skill, makes }: SessionStart): string[] => [
   ...(skill ? ["--review-skill", skill.name] : []),
-  ...(makesTemplate ? ["--makes-template"] : []),
+  ...(makes !== undefined ? ["--makes-template"] : []),
 ];
 
 /** What you trusted before: your own pull requests' settings, and the folder's in this session. */

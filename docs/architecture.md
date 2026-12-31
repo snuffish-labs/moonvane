@@ -1309,12 +1309,16 @@ A draft is made in a session ([decision 2890](decisions/2890-a-session-that-make
 draft's talk, else a new one in a folder main handed out, whose first message is what you asked for. Main keeps the
 draft's id with that session (`makes`, in `open-sessions.json` too) and starts its host with `--makes-template` each
 time. The host then adds `TEMPLATE_MAKING_PROMPT` to Claude's prompt and gives it one more tool, `template_examples`.
-Each time Claude opens or patches a surface of its own that doesn't wait for a reply, the host sends main the surface's
-source with its data (`template-draft`), and when Claude names the data to try the draft with, those sets
-(`template-examples`). Main checks both where they enter, and writes them into the draft's file in turn with the
-window's changes (`heardMaking` in `src/main/sessions/main-sessions.ts`), with the folder and the Claude Code session
-of the talk, so the draft's session can be had again after it was archived. A message for a draft that is gone is
-noted in the log, and the session goes on as any other. No view starts such a session yet.
+The draft is one surface: the first that Claude itself shows without waiting for a reply, or at a later start the
+one main names (`--draft-surface`, `draftArgs`). Each time it opens or is patched, the host sends main its source with
+its data (`template-draft`), and when Claude names the data to try the draft with, those sets (`template-examples`);
+for any other surface the tool's answer tells Claude that it isn't kept. Main checks both messages where they enter,
+and writes them into the draft's file in turn with the window's changes (`heardMaking` in
+`src/main/sessions/main-sessions.ts`), with the folder and the Claude Code session of the talk, so the draft's session
+can be had again after it was archived: by `template-drafts:talk`, and by History's Reopen of that Claude Code session
+(`draftOfTalk`). A host that runs since an earlier MoonVane says its last draft and example data again (`SoFar`). When
+the draft is saved or deleted, main takes it from the session and tells the host (`template-draft-gone`), and the
+tools' answers then tell Claude that nothing more is kept. No view starts such a session yet.
 
 **Context meter.** Claude Code says how full a session's context is, and after its first answer how large the model's
 window is. Before that answer it can name a larger one, so `AgentStatus` keeps to the window from before a rewind, and

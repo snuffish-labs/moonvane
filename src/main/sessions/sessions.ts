@@ -416,8 +416,8 @@ export type SessionStart = {
   title?: string;
   /** The review skill it was started with, which may do what it allows itself as long as the session runs. */
   skill?: SkillRun | undefined;
-  /** You started it to make a template: Claude is told so, and main keeps what it draws as the template's draft. */
-  makesTemplate?: true;
+  /** The template draft you make in it, by its id: Claude is told that it makes one, and main keeps what it draws there. */
+  makes?: string;
   /** Tool specs to disallow via `--disallow-tool` when the user opted in. */
   disallowedTools?: string[];
   /** What the trust in your own pull request's settings is remembered under (`pullTrustKey`). */
@@ -841,7 +841,6 @@ function notReady(id: string, stopped: boolean, stderr: string, code: number): E
 const bySchedule = (schedule: string | undefined) => schedule !== undefined && { schedule };
 const bySkill = (skill: SkillRun | undefined) => skill && { skill };
 const byDraft = (makes: string | undefined) => makes !== undefined && { makes };
-const makingOf = ({ makes }: Pick<SessionInfo, "makes">) => makes !== undefined && { makesTemplate: true as const };
 const withComments = (comments: SentComment[] | undefined) => comments && { comments };
 const withReviews = (reviews: OwnReview[] | undefined) => reviews && { reviews };
 const scheduledOf = ({ schedule, title }: Pick<SessionInfo, "schedule" | "title">) =>
@@ -2197,25 +2196,50 @@ export class Sessions {
     return entry.info.id;
   }
 
-  /**
-   * The open session that makes the template draft `makes`, started again if it stopped; null when none does.
-   * Resolves with its id.
-   */
-  async making(makes: string): Promise<string | null> {
-    const entry = [...this.entries.values()].find((e) => e.info.makes === makes);
-    if (!entry) return null;
+  /** The open session that makes the template draft `makes`. */
+  private maker(makes: string): Entry | undefined {
+    return [...this.entries.values()].find((e) => e.info.makes === makes);
+  }
+
+  /** A session's id, once it runs again if it had stopped. */
+  private async again(entry: Entry): Promise<string> {
     if (entry.info.state === "stopped") await this.restart(entry.info.id);
     return entry.info.id;
   }
 
   /**
-   * Starts the session in which you and Claude make the template draft `makes`, in `cwd`: one that goes on with the
-   * Claude Code session `resume`, or with none a new one that gets `asked` as your first message. Resolves and rejects
-   * as `start` does.
+   * The open session that makes the template draft `makes`, started again if it stopped; null when none does.
+   * Resolves with its id.
    */
-  startMaking(cwd: string, makes: string, asked: string, resume: string | null): Promise<string> {
-    const talk = resume === null ? { firstMessage: asked } : { resume };
-    return this.begin({ ...FRESH, cwd, title: "New template", ...talk, makes }, null);
+  async making(makes: string): Promise<string | null> {
+    const entry = this.maker(makes);
+    return entry ? this.again(entry) : null;
+  }
+
+  /**
+   * The session in which you and Claude make the template draft `makes`: the open one, as `making` has it, else a new
+   * one in `cwd` that goes on with the Claude Code session `resume`, or that gets `asked` as your first message.
+   * Resolves and rejects as `start` does.
+   */
+  startMaking(cwd: string, makes: string, talk: { asked: string } | { resume: string }): Promise<string> {
+    // Looked for and listed in one go: asked for twice at once, it is still one session.
+    const open = this.maker(makes);
+    if (open) return this.again(open);
+    const from = "resume" in talk ? { resume: talk.resume } : { firstMessage: talk.asked };
+    return this.begin({ ...FRESH, cwd, title: "New template", ...from, makes }, null);
+  }
+
+  /**
+   * The template draft `makes` was saved or deleted: the session that made it is one like any other from here on, and
+   * its host is told, so that Claude hears that what it draws is no longer kept.
+   */
+  draftGone(makes: string): void {
+    const entry = this.maker(makes);
+    if (!entry) return;
+    const { makes: _, ...info } = entry.info;
+    entry.info = info;
+    this.send(info.id, { type: "template-draft-gone" });
+    this.changed();
   }
 
   /** Ends a session's process; it stays in the list as stopped. Resolves once the process has exited. */
@@ -2453,7 +2477,7 @@ export class Sessions {
           ...scheduledOf(info),
           ...trustOf(entry),
           skill: info.skill,
-          ...makingOf(info),
+          ...byDraft(info.makes),
           ...(blocked?.length && { disallowedTools: disallowAdoTools(blocked) }),
           ...(entry.info.handoff ? { handoffFile: entry.info.handoff.file } : {}),
         },

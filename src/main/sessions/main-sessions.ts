@@ -78,6 +78,7 @@ import type { SavedPlans } from "../plans/saved-plans.js";
 import type { SkillReviews } from "../pulls/review-skills.js";
 import { readProjectModelSettings } from "../settings/claude-settings.js";
 import { serveTemplateDrafts } from "../templates/serve-template-drafts.js";
+import { draftOfTalk } from "../templates/template-drafts.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers, disallowAdoTools } from "./ado-tools.js";
 import type { EarlyStarts } from "./early-start.js";
@@ -1406,7 +1407,11 @@ export function serveSessions<
     const past = await pastSession(id);
     const review = reviewedIn(past.cwd);
     if (review) return reopenReview(review.key, past.sessionId);
-    return sessions.reopen(await folderAgain(past.cwd), past.sessionId);
+    const folder = await folderAgain(past.cwd);
+    // The talk of a template draft goes on as that draft's session, which keeps what Claude draws in it.
+    const makes = draftOfTalk(templates.drafts.dir, past.sessionId);
+    if (makes !== null) return sessions.startMaking(folder, makes, { resume: past.sessionId });
+    return sessions.reopen(folder, past.sessionId);
   });
   handle(HISTORY_CONTINUE, async (id) => {
     const past = await pastSession(id);
@@ -1440,15 +1445,14 @@ export function serveSessions<
     ...templates.drafts,
     // Name and save always gives a name and a shelf: a draft is never saved by its surface's title alone.
     save: (cwd, dsl, as) => saveAsTemplate(cwd, dsl, saveAsOf(as)),
-    talk: async (id, asked, talk, cwd) =>
-      (await sessions.making(id)) ??
+    talk: async (id, asked, talk, cwd) => {
+      const open = await sessions.making(id);
+      if (open !== null) return open;
       // Its own folder again, as History reopens a session in its: only a talk that begins needs one handed out.
-      sessions.startMaking(
-        talk ? await folderAgain(talk.cwd) : knownFolders.check(cwd, home),
-        id,
-        asked,
-        talk?.session ?? null,
-      ),
+      const folder = talk ? await folderAgain(talk.cwd) : knownFolders.check(cwd, home);
+      return sessions.startMaking(folder, id, talk?.session ? { resume: talk.session } : { asked });
+    },
+    gone: (id) => sessions.draftGone(id),
   });
   /**
    * Keeps in a template draft what the session that makes it says of it: what Claude drew, the data to try it with, and
@@ -1465,7 +1469,7 @@ export function serveSessions<
           ? { examples: msg.examples }
           : { talk: { cwd: session.cwd, session: msg.id } };
     templateDrafts.keep(session.makes, part).catch((err: unknown) => {
-      // Its draft may be saved or deleted by now, and what it draws after that is a surface like any other.
+      // Too large, or its file was changed or removed by hand: the draft stays as it was.
       const why = err instanceof Error ? err.message : String(err);
       log.warn(`couldn't keep what session ${id} drew in its template draft: ${why}`);
     });

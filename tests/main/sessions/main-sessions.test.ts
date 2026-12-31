@@ -144,6 +144,7 @@ function createHarness(
     continueFrom: vi.fn(async () => "4"),
     making: vi.fn(async (_draft: string): Promise<string | null> => null),
     startMaking: vi.fn(async () => "5"),
+    draftGone: vi.fn(),
     setFolders: vi.fn(),
     open: vi.fn(() => [{ resume: OPEN }]),
     checkoutOf: vi.fn(() => "/work/web"),
@@ -1929,8 +1930,9 @@ describe("serveSessions History channels", () => {
     expect(listShelves(h.templates.library, [], {}, [], {}).own).toMatchObject([{ name: "Late orders by week" }]);
     expect(readSurfaceKit(null, h.templates.library, told).prompt).toContain("Late orders by week");
     expect(h.templates.changed).toHaveBeenCalledOnce();
-    // Saved, not deleted: nothing went to the trash.
+    // Saved, not deleted: nothing went to the trash. Its session is told only now that the draft is gone.
     expect(h.templates.drafts.trash).not.toHaveBeenCalled();
+    expect(h.sessions.draftGone).toHaveBeenCalledExactlyOnceWith(id);
 
     const second = String(await h.invoke("template-drafts:start", "How does an order ship?"));
     await h.invoke("template-drafts:write", second, 'surface "s" title="How an order ships" { text "Packed" }');
@@ -1948,7 +1950,7 @@ describe("serveSessions History channels", () => {
     const id = String(await h.invoke("template-drafts:start", asked));
     await expect(h.invoke("template-drafts:talk", id, h.repoB)).rejects.toThrow(/isn't a folder you picked/);
     expect(await h.invoke("template-drafts:talk", id, h.repoA)).toBe("5");
-    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, asked, null);
+    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, { asked });
 
     const dsl = 'surface "late" title="Late orders by week" { text $data.note }';
     const examples = [
@@ -1974,8 +1976,29 @@ describe("serveSessions History channels", () => {
     expect(await h.invoke("template-drafts:talk", id, h.repoB)).toBe("5");
     expect(h.sessions.startMaking).toHaveBeenCalledOnce();
     expect(await h.invoke("template-drafts:talk", id, h.repoB)).toBe("5");
-    expect(h.sessions.startMaking).toHaveBeenLastCalledWith(h.repoA, id, asked, claude);
+    expect(h.sessions.startMaking).toHaveBeenLastCalledWith(h.repoA, id, { resume: claude });
     expect(h.worktrees.bringBack).toHaveBeenCalledWith(h.repoA);
+  });
+
+  it("reopens the talk of a template draft from History as that draft's session, until the draft is gone", async () => {
+    const kept: StoredSession[] = [];
+    const h = createHarness({ kept });
+    kept.push({ sessionId: OLD, cwd: h.repoA, title: "New template", lastModified: 1, gitBranch: null });
+    const id = String(await h.invoke("template-drafts:start", "Which weeks did orders run late?"));
+    h.sessions.list.mockReturnValue([{ id: "5", cwd: h.repoA, makes: id }]);
+    h.api.heardMaking("5", { type: "session", id: OLD });
+    await vi.waitFor(() => expect(h.templates.drafts.changed).toHaveBeenCalledTimes(2));
+
+    expect(await h.invoke("history:reopen", OLD)).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, { resume: OLD });
+    expect(h.sessions.reopen).not.toHaveBeenCalled();
+
+    // Deleted, its session is told that it makes none, and its talk is a past session like any other.
+    expect(h.sessions.draftGone).not.toHaveBeenCalled();
+    await h.invoke("template-drafts:delete", id);
+    expect(h.sessions.draftGone).toHaveBeenCalledExactlyOnceWith(id);
+    expect(await h.invoke("history:reopen", OLD)).toBe("3");
+    expect(h.sessions.reopen).toHaveBeenCalledExactlyOnceWith(h.repoA, OLD);
   });
 
   it("hands the page the past decisions and screens", async () => {

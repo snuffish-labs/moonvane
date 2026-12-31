@@ -61,7 +61,6 @@ import {
   SAID_FLAG,
   type SignIn,
   type SubagentInfo,
-  type TemplateExample,
   worktreesOf,
 } from "../protocol.js";
 import { followClaudeCode } from "../runtime/claude-process.js";
@@ -77,7 +76,7 @@ import {
 import { type HostPort, type SessionRunOpts, trackTabPorts } from "../runtime/pool.js";
 import { type ControlOpts, ServerControl, serveControl } from "../runtime/server-control.js";
 import { refusesOwn, runSessionServer } from "../runtime/session-server.js";
-import { createSurfaceFeature } from "../surfaces/feature.js";
+import { createSurfaceFeature, type TemplateMaking } from "../surfaces/feature.js";
 import {
   appendShownBefore,
   appendStage,
@@ -140,6 +139,8 @@ type ParsedArgs = {
   offerSaveTemplate: boolean;
   /** The user started it to make a template: main keeps what it draws as the template's draft. */
   makesTemplate: boolean;
+  /** The id of the surface that draft holds so far; null with nothing drawn in it, and for any other session. */
+  draftSurface: string | null;
 };
 
 function takeFlagValue(
@@ -162,6 +163,7 @@ const TEXT_FLAGS = {
   "--review-skill": "reviewSkill",
   "--title": "title",
   "--own-templates": "ownTemplates",
+  "--draft-surface": "draftSurface",
 } as const;
 const isTextFlag = (flag: string): flag is keyof typeof TEXT_FLAGS => Object.hasOwn(TEXT_FLAGS, flag);
 
@@ -228,6 +230,7 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     templatesMost: 20,
     offerSaveTemplate: hasFlag(argv, "--offer-save-template"),
     makesTemplate: hasFlag(argv, "--makes-template"),
+    draftSurface: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const raw = argv[i] ?? "";
@@ -463,6 +466,28 @@ function buildCombinedFeature(
     },
     hooks,
   };
+}
+
+/**
+ * What a session that makes a template gives the surface feature of all its agents, and what main's word that the
+ * draft is gone does. Nothing for any other session, nor for a coordinator or a read-only one, which show no surfaces.
+ */
+function templateMaking(
+  args: ParsedArgs,
+  readOnly: boolean,
+  post: (msg: HostMsg) => void,
+): { options: { making?: TemplateMaking }; gone: () => void } {
+  if (!args.makesTemplate || readOnly || args.coordinator) return { options: {}, gone: () => undefined };
+  const making: TemplateMaking = {
+    surface: args.draftSurface,
+    gone: false,
+    drew: (dsl) => post({ type: "template-draft", dsl }),
+    examples: (examples) => post({ type: "template-examples", examples }),
+  };
+  const gone = () => {
+    making.gone = true;
+  };
+  return { options: { making }, gone };
 }
 
 /**
@@ -1263,6 +1288,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     else told(id);
   };
   hub.surfaces.broker.codeAllowed = args.codeDrawings;
+  const template = templateMaking(args, readOnly, (msg) => opts.host.postMessage(msg));
   let autoTrusting = false;
   /** Those beside its own that main last said it works in: it says so first, once this process is ready. */
   let folders: readonly string[] = [];
@@ -1270,6 +1296,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     codeDrawings: (on) => {
       hub.surfaces.broker.codeAllowed = on;
     },
+    templateDraftGone: template.gone,
     always: (msg) => hub.cards.allow(msg),
     folders: (now) => {
       folders = now;
@@ -1326,13 +1353,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const surfaceOptions = {
     ...useKit(hub, trusted ? cwd : null, shows ? args.ownTemplates : null, lists),
     askerFor: (toolUseId: string | undefined) => hub.askerFor(toolUseId),
-    ...(shows &&
-      args.makesTemplate && {
-        making: {
-          drew: (dsl: string) => opts.host.postMessage({ type: "template-draft", dsl }),
-          examples: (examples: TemplateExample[]) => opts.host.postMessage({ type: "template-examples", examples }),
-        },
-      }),
+    ...template.options,
   };
   // One for each agent: an MCP server serves one connection.
   const featureFor = (): Feature =>
