@@ -242,7 +242,7 @@ import {
   folderFromSecondInstance,
 } from "./windows/dock.js";
 import { launchBanner } from "./windows/launch-failures.js";
-import { writeLauncher } from "./windows/linux-launcher.js";
+import { writeLauncher, writeStopKeyEntry } from "./windows/linux-launcher.js";
 import { MainWindows } from "./windows/main-windows.js";
 import { whenSeen } from "./windows/when-seen.js";
 import { WorkspaceStore } from "./windows/workspace-store.js";
@@ -1753,13 +1753,18 @@ const appFolderOf = (id: string): string | null => {
   return its && !its.coordinator && !its.readOnly && its.state !== "queued" ? its.cwd : null;
 };
 const claudesApp = new ClaudesApp(appServers, () => appPages, appFolderOf);
+/** Where a Linux desktop looks for the user's own entries. */
+const dataHome = () => process.env.XDG_DATA_HOME || join(app.getPath("home"), ".local", "share");
 /** What sessions do in the other apps on the computer (plan CU2), and the guard it all goes through. */
 const SESSION_BUS = process.env.DBUS_SESSION_BUS_ADDRESS ?? `unix:path=${process.env.XDG_RUNTIME_DIR}/bus`;
 const stopKey =
   // Also when MoonVane itself runs through XWayland: a key held there is heard only over other such windows.
   process.platform === "linux" && process.env.WAYLAND_DISPLAY
-    ? portalKey(SESSION_BUS, (err) =>
-        log.warn(`the desktop may still hold the stop key: ${err instanceof Error ? err.message : String(err)}`),
+    ? portalKey(
+        SESSION_BUS,
+        () => writeStopKeyEntry(dataHome()),
+        (err) =>
+          log.warn(`the desktop may still hold the stop key: ${err instanceof Error ? err.message : String(err)}`),
       )
     : systemKey(globalShortcut, process.platform);
 const appGuard = new AppGuard(stopKey, (id) => sessions?.send(id, { type: "stop-turn" }));
@@ -2094,7 +2099,7 @@ function applyLauncher(): Promise<void> {
   launcherWrites = launcherWrites
     .then(() =>
       writeLauncher({
-        dataHome: process.env.XDG_DATA_HOME || join(app.getPath("home"), ".local", "share"),
+        dataHome: dataHome(),
         command: app.isPackaged ? [linuxExecPath] : [linuxExecPath, root],
         icon: join(root, "assets", "icons", iconName),
         iconName,

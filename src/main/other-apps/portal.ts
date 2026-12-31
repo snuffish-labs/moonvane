@@ -24,6 +24,13 @@ export class SaidNo extends Error {
   }
 }
 
+/** It failed, and the portal doesn't tell why. */
+export class NoReason extends Error {
+  constructor() {
+    super("it didn't say why");
+  }
+}
+
 export class PortalSession {
   private asked = 0;
   private session: string | null = null;
@@ -97,7 +104,7 @@ export class PortalSession {
     });
     const [code, said] = (await Promise.race([answer, end.then(() => over.throwIfAborted())])) as [number, Dict];
     if (code === 1) throw new SaidNo();
-    if (code !== 0) throw new Error("it didn't say why");
+    if (code !== 0) throw new NoReason();
     return said;
   }
 

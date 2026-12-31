@@ -246,6 +246,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2600. Claude's texts far from the view are left out of the chat's layout](2600-far-answers-are-left-out.md) | Accepted | 2026-12-30 |
 | [2724. A chat shows with only the texts at its end laid out](2724-a-chat-lays-out-its-end-first.md) | Accepted | 2026-12-31 |
 | [2559. On Wayland MoonVane asks the desktop's portal for the stop key itself](2559-linux-stop-key-through-the-portal.md) | Accepted | 2026-12-30 |
+| [2901. On Linux the stop key asks the desktop by a name of its own](2901-the-stop-key-asks-by-a-name-of-its-own.md) | Accepted | 2026-12-31 |
 | [2620. On Linux a shared window shows only when it is surely the one Claude uses](2620-a-shared-window-shows-when-it-is-surely-the-apps.md) | Accepted | 2026-12-30 |
 | [2623. A GraphQL query that only asks has no card](2623-a-query-that-only-asks-has-no-card.md) | Accepted | 2026-12-30 |
 | [2639. Always can cover every command that starts the same way](2639-always-can-cover-a-pattern.md) | Accepted; a path in another worktree amended by 2719 | 2026-12-30 |

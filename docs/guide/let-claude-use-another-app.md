@@ -45,7 +45,13 @@ To take the permissions back, turn the two switches off.
 
 On a Wayland desktop only the desktop itself can give MoonVane a key that works from every program. The first time Claude
 uses an app, it asks you whether MoonVane may have **Ctrl+Alt+.** for *Stop Claude while it uses another app*. Allow it:
-Claude does nothing in the app until you have, and stops if you take the key away later. GNOME remembers your answer, apart from MoonVane's other key. On X11 nothing asks.
+Claude does nothing in the app until you have, and stops if you take the key away later. On X11 nothing asks.
+
+GNOME remembers that you allowed it, but doesn't list this key in its settings. To take it back, so GNOME asks again, run:
+
+```sh
+gsettings reset org.gnome.settings-daemon.global-shortcuts.application:/org/gnome/settings-daemon/global-shortcuts/moonvane-stop-key/ shortcuts
+```
 
 Claude reads and uses the app through the desktop's accessibility service, which can do less than a person at the keyboard:
 

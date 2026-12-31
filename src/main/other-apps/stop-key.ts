@@ -3,7 +3,7 @@
 // Electron's `globalShortcut` says yes before the desktop has (decision 2559). See
 // https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html.
 
-import { type Dict, inDict, PortalSession, text } from "./portal.js";
+import { type Dict, inDict, NoReason, PortalSession, text } from "./portal.js";
 
 export interface StopKey {
   /** Resolves once the key works, and rejects when it can't. It is held until `until` aborts. */
@@ -71,7 +71,7 @@ async function bind(portal: PortalSession, pressed: () => void, until: AbortSign
   const asked = portal.ask("BindShortcuts", "oa(sa{sv})sa{sv}", [session, [[ID, key]], ""], [], until);
   const bound = await asked.catch((err: unknown) => {
     // Cancel in GNOME's window gives the same answer, but leaves the helper running: that is not asked again.
-    throw quit ? new HelperQuit() : err;
+    throw err instanceof NoReason && quit ? new HelperQuit() : err;
   });
   if (!hasKey(inDict(bound, "shortcuts"))) throw new Error("it gave MoonVane no key");
 }
@@ -95,7 +95,12 @@ async function connectAndBind(
 }
 
 /** The key on a Wayland desktop. */
-export function portalKey(address: string, onError: (err: unknown) => void): StopKey {
+export function portalKey(
+  address: string,
+  /** Writes the entry the desktop knows `APP_ID` by. */
+  writeEntry: () => Promise<void>,
+  onError: (err: unknown) => void,
+): StopKey {
   const { chip } = LINUX;
   /** The hold before this one is wholly over: the desktop could find the key taken by it. */
   let over: Promise<void> = Promise.resolve();
@@ -111,6 +116,7 @@ export function portalKey(address: string, onError: (err: unknown) => void): Sto
       try {
         await before;
         until.throwIfAborted();
+        await writeEntry();
         hold = await connectAndBind(address, pressed, until, onError);
         hold.lost.signal.throwIfAborted();
         until.throwIfAborted();
@@ -121,7 +127,7 @@ export function portalKey(address: string, onError: (err: unknown) => void): Sto
         const advice =
           err instanceof HelperQuit
             ? "The user may have allowed it already. Try once more; if that fails too, tell the user what happened."
-            : "Tell the user to allow the shortcut when the desktop asks. If it doesn't ask, it is under MoonVane in the desktop's settings; GNOME has it since version 48.";
+            : "Tell the user to allow the shortcut when the desktop asks. If it never asks, the desktop may be too old: GNOME can since version 48.";
         throw new Error(
           `The desktop didn't give MoonVane ${chip}, the key that stops Claude, so nothing was done: ${why}. ${advice}`,
         );
