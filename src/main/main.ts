@@ -1547,7 +1547,6 @@ const newerBuilds = new NewerBuilds({
   file: join(app.getPath("userData"), "newer-build.json"),
   mine: builtFrom(join(app.getAppPath(), "package.json")),
   get: (url) => fetch(url),
-  now: Date.now,
   changed: (build) => win?.webContents.send(NEWER_BUILD_CHANGED, build),
 });
 /** Only the log hears of a look that fails, such as one without a network: the next is an hour away. */

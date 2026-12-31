@@ -643,7 +643,7 @@ function useNewerBuild(now: number, onError: (message: string) => void): ReactNo
   if (!build) return null;
   const notThis = () =>
     void bridge()
-      .newerBuild.notThis(build.commit)
+      .newerBuild.notThis(build.tag)
       .catch((err: unknown) => onError(`Couldn't turn that build down: ${errorText(err)}`));
   return (
     <Suspense fallback={null}>
