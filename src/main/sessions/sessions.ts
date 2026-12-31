@@ -751,7 +751,7 @@ const besideNow = (e: Entry) => !e.busy && (cutNow(e) === true || e.info.cutBesi
  * when the turn that was cut off began. Null when none waits.
  */
 const readsFrom = ({ skill, turns, cut, activeAt }: OpenSession) =>
-  (turns === 0 ? skill?.at : undefined) ?? (cut ? activeAt : null);
+  (turns === 0 || (cut && turns === 1) ? skill?.at : undefined) ?? (cut ? activeAt : null);
 
 const notCut = ({ cut: _, cutBeside: __, ...info }: Entry["info"]): Entry["info"] => info;
 

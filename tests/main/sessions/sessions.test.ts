@@ -2322,10 +2322,15 @@ describe("starting from a handoff", () => {
       const call = { tool: "hand_in_findings" as const, by: "team-review", findings: [] };
       vi.setSystemTime(60_000);
       last().emit("message", { type: "turn" });
+      last().emit("message", { type: "work" });
+      const cutOff = setup();
+      cutOff.sessions.bringBack(sessions.open());
       await sessions.handInOwn(run.id, call);
       expect(sessions.list()[0]?.reviews).toMatchObject([{ at: 60_000, from: 1_000 }]);
-      await next.sessions.handInOwn(next.sessions.list()[1]?.id ?? "", call);
-      expect(next.sessions.list()[0]?.reviews).toMatchObject([{ at: 60_000, from: 1_000 }]);
+      for (const { sessions } of [next, cutOff]) {
+        await sessions.handInOwn(sessions.list()[1]?.id ?? "", call);
+        expect(sessions.list()[0]?.reviews).toMatchObject([{ at: 60_000, from: 1_000 }]);
+      }
     } finally {
       vi.useRealTimers();
     }

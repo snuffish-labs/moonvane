@@ -457,10 +457,13 @@ function skillIn(skill: unknown, file: string): Pick<OpenSession, "skill"> {
     name,
     pull = null,
     of,
+    at,
   } = typeof skill === "object" && skill !== null ? (skill as Record<string, unknown>) : {};
   const its = pullOf(pull, file);
   if (typeof name === "string" && its) return { skill: { name, pull: its } };
-  if (typeof name === "string" && typeof of === "string") return { skill: { name, of } };
+  // One saved before `at` was kept has none.
+  if (typeof name === "string" && typeof of === "string" && (at === undefined || typeof at === "number"))
+    return { skill: { name, of, ...(at !== undefined && { at }) } };
   throw new Error(`${file}: a session's review skill is not one`);
 }
 

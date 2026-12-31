@@ -204,6 +204,7 @@ describe("WorkspaceStore", () => {
         cutBeside: false,
         brief: "Fix the dates.",
         firstMessage: null,
+        skill: { name: "team-review", of: "3a1b5c7d", at: 1_765_999_000_000 },
         activeAt: 1_766_000_000_000,
       },
       {
