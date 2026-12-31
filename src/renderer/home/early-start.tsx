@@ -15,9 +15,13 @@ export type EarlyStarter = {
   onChange: (fn: (now: EarlyStart | null) => void) => () => void;
 };
 
+/** How long it goes on once the box is empty, so that what you write instead finds it ready. */
+const EMPTY_MS = 60_000;
+
 /**
  * Has Claude Code start for the session `ask` once `wrote` is called, for as long as something is written and it can
- * start before you send. Leaving ends it, except while a message is being `sent`: what sends that takes it over.
+ * start before you send. An empty box keeps the one it has for a minute, in the same folder. Leaving ends it, except
+ * while a message is being `sent`: what sends that takes it over.
  * With `toList` the session can't use it: it only starts while the folder's commands aren't known, and ends once they are.
  */
 export function useEarlyStart(
@@ -28,6 +32,7 @@ export function useEarlyStart(
 ) {
   const [begun, setBegun] = useState(false);
   const [now, setNow] = useState<EarlyStart | null>(null);
+  const [had, setHad] = useState<EarlyAsk | null>(null);
   /** What the last one to list its commands offered: the next one in that folder takes a while to list them again. */
   const [offered, setOffered] = useState<{ cwd: string; commands: SlashCommandInfo[] } | null>(null);
   useEffect(
@@ -38,17 +43,33 @@ export function useEarlyStart(
       }),
     [onChange],
   );
-  if (begun && !written) setBegun(false);
   const listed = toList && offered?.cwd === ask?.cwd;
-  const wanted = begun && ask && !listed ? JSON.stringify(ask) : null;
+  // An empty box starts nothing, so what you pick meanwhile waits for the next key.
+  const kept = written ? ask : had?.cwd === ask?.cwd ? had : null;
+  const wants = begun && !listed ? kept : null;
+  const wanted = wants && JSON.stringify(wants);
+  if (wanted !== (had && JSON.stringify(had))) setHad(wants);
+  if (begun && !written && !wants) setBegun(false);
+  const empty = begun && !written;
+  const emptied = useRef(false);
+  useEffect(() => {
+    if (!empty) return;
+    emptied.current = true;
+    const t = setTimeout(() => setBegun(false), EMPTY_MS);
+    return () => clearTimeout(t);
+  }, [empty]);
   const asked = useRef<string | null>(null);
   const sending = useRef(false);
   useEffect(() => {
     // Sent before the folder was read: the session starts by itself, and a second start would only slow it.
-    if (sending.current || asked.current === wanted) return;
+    if (sending.current) return;
+    // The first key after an empty box asks again: the one that ran may have ended, or the folder's settings changed.
+    const again = written && emptied.current;
+    if (asked.current === wanted && !again) return;
+    emptied.current = false;
     asked.current = wanted;
     set(wanted === null ? null : (JSON.parse(wanted) as EarlyAsk));
-  }, [wanted, set]);
+  }, [wanted, written, set]);
   const end = useCallback(() => {
     if (sending.current || asked.current === null) return;
     asked.current = null;
@@ -56,7 +77,7 @@ export function useEarlyStart(
   }, [set]);
   useEffect(() => end, [end]);
   return {
-    now: wanted === null ? null : now,
+    now: written && wanted !== null ? now : null,
     offered,
     wrote: () => setBegun(true),
     sent: async (how: () => Promise<void>) => {

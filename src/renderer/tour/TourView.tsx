@@ -8,7 +8,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { isKey, useKeys } from "../bound-keys.js";
 import { typing } from "../keys.js";
-import { Example } from "./Example.js";
+import { Ahead, Example } from "./Example.js";
 import type { Demonstration } from "./features/demonstration.js";
 import { type Feature, type FeatureGroup, written } from "./features/feature.js";
 import { FEATURE_GROUPS } from "./features/index.js";
@@ -174,6 +174,7 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
           />
         ))}
       </nav>
+      <Ahead list={list} keys={keys} />
       {/* An example keeps the keys it started with, so a changed one starts it over. */}
       <div className="kd-tour-main" key={`${feature.id} ${Object.values(keys).join(" ")}`}>
         {feature.demonstration ? (
@@ -332,6 +333,7 @@ function Group(props: {
               key={f.id}
               type="button"
               className="kd-tour-feature"
+              data-feature={f.id}
               aria-current={f.id === picked ? "page" : undefined}
               data-view-focus={f.id === picked || undefined}
               title={say(f.name)}

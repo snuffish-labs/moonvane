@@ -38,6 +38,8 @@ describe("the example bridge", () => {
     const id = await window.moonvane.groups.make("Later", session);
     await window.moonvane.workspaces.pin(session, true);
     expect(rows[0]).toMatchObject({ focus: session, group: id, pinned: 1 });
+    await window.moonvane.workspaces.activate(session);
+    expect(rows[0]).toMatchObject({ focus: session, group: id, pinned: 1 });
     await window.moonvane.groups.remove(id);
     expect(rows[0]).not.toHaveProperty("group");
     expect(rows[0]).toHaveProperty("pinned");

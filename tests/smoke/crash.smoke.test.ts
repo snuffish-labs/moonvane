@@ -73,13 +73,6 @@ beforeAll(() => {
   writeFileSync(claude, CLAUDE, { mode: 0o755 });
 });
 
-it("ends its sessions and their commands when MoonVane crashes", async () => {
-  const app = await launchWithCommand();
-  const host = hostOf(app);
-  await crash(app);
-  await expect.poll(() => alive(command) || alive(host), { timeout: 15_000 }).toBe(false);
-}, 100_000);
-
 it("ends the command that a crash of the session host too left running, once MoonVane opens again", async () => {
   const app = await launchWithCommand();
   process.kill(hostOf(app), "SIGKILL");
@@ -88,6 +81,7 @@ it("ends the command that a crash of the session host too left running, once Moo
 
   const again = await launch();
   await expect.poll(() => alive(command), { timeout: 30_000 }).toBe(false);
-  // Not with app.exit: while its window still opens, Electron can hang on that and never end.
+  // Not with app.exit: while its window still opens, Electron can hang on that and never end. Its host would wait on.
+  for (const pid of sessionHosts(again.process().pid)) process.kill(pid, "SIGKILL");
   await crash(again);
 }, 150_000);

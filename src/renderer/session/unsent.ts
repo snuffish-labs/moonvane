@@ -71,7 +71,7 @@ function follow(
 /** Gives each session of `views` what it hadn't been sent when MoonVane closed, and keeps what it isn't sent from then on. */
 export function keepUnsent(views: SessionViews, { read, keep, onFailure }: Store): void {
   const followed = new Map<string, Followed>();
-  const start = async ({ id, pull, oldBuild }: SessionInfo) => {
+  const start = async ({ id, pull, wentOn }: SessionInfo) => {
     const client = views.client(id);
     const messages = await read(id).catch((err: unknown) => {
       onFailure("the messages that waited", err);
@@ -81,7 +81,7 @@ export function keepUnsent(views: SessionViews, { read, keep, onFailure }: Store
     // A question about code stands under its lines, with a Send of its own, and so does all else in a pull request's
     // review, which has no box for a draft.
     const isAsked = ({ text }: UnsentMessage) => pull !== undefined || askedLines(text) !== null;
-    const goesOn = ({ goes }: UnsentMessage) => goes === true && oldBuild === true;
+    const goesOn = ({ goes }: UnsentMessage) => goes === true && wentOn !== undefined;
     const stay = messages.filter((m) => !goesOn(m));
     client.bringBack(messages.filter(goesOn), "goes");
     client.bringBack(stay.filter(isAsked), "queue");

@@ -17,7 +17,22 @@ export type ScheduleAsk = {
   model: string | null;
   /** Each run starts in a new worktree of the folder. */
   worktree: boolean;
+  /**
+   * Whether its runs load the folder's own settings: the fingerprint of those you trusted, false for your user settings
+   * only. Absent where there were none to ask about, or you trusted them for good.
+   */
+  trusted?: string | false;
   when: When;
+};
+
+/** What trusting the folder's settings would load, asked before a session in it is scheduled. */
+export type TrustAsk = {
+  hooks: number;
+  mcpServers: number;
+  files: number;
+  /** Files that couldn't be read, which Claude Code may still load. */
+  unreadable: number;
+  fingerprint: string;
 };
 
 export type Schedule = ScheduleAsk & {

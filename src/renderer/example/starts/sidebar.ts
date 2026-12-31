@@ -92,7 +92,10 @@ function moved(rows: Workspace[], session: string, to: Target, id: string): Work
 function keepsRows(data: BridgeData) {
   let made = 0;
   // The bridge puts rows in groups itself, so both go by the same ones.
-  const now = (change: (rows: Workspace[]) => Workspace[]) => arrange(change(data.workspaces ?? []));
+  const now = (change: (rows: Workspace[]) => Workspace[]) => {
+    data.workspaces = change(data.workspaces ?? []);
+    arrange(data.workspaces);
+  };
   return ({ workspaces: asked }: MoonVaneBridge) => {
     asked.move = async (session, to) => now((rows) => moved(rows, session, to, `new-${++made}`));
     asked.activate = async (session) =>

@@ -525,6 +525,8 @@ export interface MainSessionsDeps<
   >;
   savedPlans: Pick<SavedPlans, "save" | "ending">;
   drafts: Pick<PlanDrafts, "draft" | "change" | "cancel">;
+  /** What a run of the schedule in folder `at` goes by for its settings: the fingerprint you trust, false for yours only. */
+  scheduleTrust: (at: string, schedule: Schedule) => string | false | null;
   flushNeedsYou: (sessionId: string) => Promise<void>;
   /** Opens the system's folder picker, headed `title`. */
   pickFolder: (title: string) => Promise<string | null>;
@@ -630,6 +632,7 @@ export function serveSessions<
     plans,
     savedPlans,
     drafts,
+    scheduleTrust,
     flushNeedsYou,
     pickFolder,
     controlWindow,
@@ -1523,7 +1526,7 @@ export function serveSessions<
       const folder = knownFolders.check(schedule.folder, home);
       const others = besides(schedule.folders, folder);
       const at = schedule.worktree ? await worktrees.makeFor(folder, schedule.message, promised) : folder;
-      return sessions.startScheduled(at, schedule, others);
+      return sessions.startScheduled(at, schedule, others, scheduleTrust(at, { ...schedule, folder }));
     },
     /** Has the runs of `schedule` before `latest` go to History, and says how many did. */
     putAwayRuns: async (schedule, latest, { hasCard, onFailed }) => {

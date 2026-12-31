@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { FolderSettings } from "../protocol.js";
+import { type FolderSettings, worktreesOf } from "../protocol.js";
 import { KIT_DIR, kitFiles } from "../surfaces/kit.js";
 import { skillFoldersBelow, skillFoldersWithoutGit } from "./nested-skills.js";
 import { fieldsOf, skillSettingsIn } from "./skill-settings.js";
@@ -278,6 +278,29 @@ function fingerprintOf(files: { name: string; path: string }[], failed: string |
   return hash.digest("hex");
 }
 
+/**
+ * Whether a session in `worktree`, the same place as `folder` in another worktree of its repository, loads nothing that
+ * one in `folder` doesn't: it may load less, such as without a file that isn't committed. Each file counts by its place
+ * in the checkout, and those that run or allow something by what they say.
+ */
+export function loadsNothingMore(worktree: string, folder: string): boolean {
+  const from = realpathSync(folder);
+  const at = realpathSync(worktree);
+  const rootOf = (cwd: string) => [cwd, ...foldersAbove(cwd)].find((dir) => existsSync(join(dir, ".git"))) ?? cwd;
+  const [root, theirs] = [rootOf(at), rootOf(from)];
+  const partsOf = (path: string, as: string): string[] => {
+    if (isSettingsFile(as) || isMcpFile(as)) return [`${as}\0${Buffer.from(bytesOf(path)).toString("latin1")}`];
+    return [as, ...(isSkillDir(as) ? skillSettingsIn(path).map(({ file, text }) => `${as}/${file}\0${text}`) : [])];
+  };
+  const [its, known] = [projectFiles(at), projectFiles(from)];
+  if (its.failed !== null || known.failed !== null) return false;
+  const seen = new Set(known.files.map((file) => join(from, file)).flatMap((path) => partsOf(path, path)));
+  return its.files
+    .map((file) => join(at, file))
+    .flatMap((path) => partsOf(path, path.startsWith(root + sep) ? join(theirs, relative(root, path)) : path))
+    .every((part) => seen.has(part));
+}
+
 /** A file's bytes, or why it can't be read: the card names such a file, so it must not stop the card from showing. */
 function bytesOf(path: string): Buffer | string {
   try {
@@ -285,4 +308,56 @@ function bytesOf(path: string): Buffer | string {
   } catch (err) {
     return err instanceof Error ? err.message : String(err);
   }
+}
+
+/** Whether the user trusted `folder` (a real path) with the settings `fingerprint` stands for, also through a link to it. */
+function isRemembered(remembered: ReadonlyMap<string, string>, folder: string, fingerprint: string): boolean {
+  return [...remembered].some(([dir, fp]) => fp === fingerprint && existsSync(dir) && realpathSync(dir) === folder);
+}
+
+/** Whose a folder is and what you trusted there in this session before, as main says. */
+export type Whose = {
+  /** The repository whose worktree MoonVane made the folder as; null for any other folder. */
+  worktreeOf: string | null;
+  /** What your own pull requests in its repository are remembered under; null for any other folder. */
+  trustFor: string | null;
+  /** The fingerprint of the settings you trusted before; null for none. */
+  trustedBefore: string | null;
+};
+
+/** The name `trustFor` ends in. */
+export const repositoryIn = (trustFor: string) => trustFor.slice(trustFor.lastIndexOf("/") + 1);
+
+/** Whether `repository` was remembered on a worktree's card with the settings that `cwd`, it or a worktree of it, loads. */
+function inWorktrees(remembered: ReadonlyMap<string, string>, cwd: string, repository: string): boolean {
+  const kept = remembered.get(worktreesOf(repository));
+  return kept !== undefined && kept === worktreeFingerprint(cwd, repository);
+}
+
+/** Why the folder's settings, which `fp` stands for, need no asking: what the chat says then. Null when they do. */
+export function trustedAlready(
+  cwd: string,
+  { worktreeOf, trustFor, trustedBefore }: Whose,
+  remembered: ReadonlyMap<string, string>,
+  planTrusted: ReadonlyMap<string, string>,
+  fp: string,
+): string | null {
+  if (remembered.get(cwd) === fp) return "Trusted this folder's project settings, as you asked to remember.";
+  const root = realpathSync(cwd);
+  if (inWorktrees(remembered, root, root))
+    return "Trusted this folder's project settings: they are the ones you asked to remember for it and its worktrees.";
+  if (trustFor !== null && remembered.get(trustFor)?.split(" ").includes(fp))
+    return `Trusted this pull request's project settings: they are the ones you asked to remember for ${repositoryIn(trustFor)}.`;
+  // Main says whose worktree it made; whether its settings are the ones trusted there is read from the files here.
+  if (
+    worktreeOf !== null &&
+    (inWorktrees(remembered, cwd, worktreeOf) ||
+      isRemembered(remembered, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
+  )
+    return `Trusted this worktree's project settings: they are the ones you asked to remember for ${worktreeOf}.`;
+  if (planTrusted.get(cwd) === fp) return "Trusted this folder's project settings for this plan.";
+  if (worktreeOf !== null && isRemembered(planTrusted, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
+    return `Trusted this worktree's project settings for this plan (${worktreeOf}).`;
+  if (trustedBefore === fp) return "Trusted this folder's project settings, as you did before in this session.";
+  return null;
 }

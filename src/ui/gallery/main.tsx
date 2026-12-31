@@ -415,7 +415,7 @@ function GalleryHome() {
       readFiles={async () => []}
       busy={[]}
       onStart={async () => undefined}
-      onSchedule={async () => undefined}
+      onSchedule={async () => null}
       onOpenCloud={async () => undefined}
       openPlans={async () => []}
       onRunPlan={async () => undefined}

@@ -22,6 +22,8 @@ export type PoolPort = {
 
 export type PoolProcess = {
   readonly pid?: number | undefined;
+  /** Where the next MoonVane finds it. */
+  readonly socket: string;
   readonly stdout: NodeJS.ReadableStream | null;
   readonly stderr: NodeJS.ReadableStream | null;
   postMessage(msg: PoolMainMsg, transfer?: unknown[]): void;
@@ -37,7 +39,7 @@ export type PoolProcess = {
   leave(): Promise<LeftHost>;
 };
 
-/** A host that MoonVane left as it quit for a new build. */
+/** A host as the next MoonVane finds it, after a quit for a new build or a crash. */
 export type LeftHost = { socket: string; pid: number };
 
 /** Kills a wedged pool process and the processes it started; `cancelled` becomes true if the session exits first. */
@@ -130,6 +132,7 @@ class SessionHandle extends EventEmitter implements NamedProcess {
 
 /** A session that a host goes on running, from an earlier MoonVane: its run there, and by its link who it is. */
 export type LeftSession = { link: string; run: string };
+export type LeftWith = LeftHost & { sessions: LeftSession[] };
 
 export class SessionPool {
   /** The host that new sessions start in. */
@@ -217,18 +220,33 @@ export class SessionPool {
   async leave(
     linkOf: (id: string) => string,
     onStuck: (pid: number | undefined, err: unknown) => void,
-  ): Promise<(LeftHost & { sessions: LeftSession[] })[]> {
+  ): Promise<LeftWith[]> {
     const left = [...this.hosts].map(async (proc) => {
       try {
         const host = await proc.leave();
-        const its = [...this.active.values()].filter((h) => h.pool === proc && !h.waits && !h.stopping);
-        return [{ ...host, sessions: its.map((h) => ({ link: linkOf(h.sessionId), run: h.runId })) }];
+        return [{ ...host, sessions: this.runsIn(proc, linkOf) }];
       } catch (err) {
         onStuck(proc.pid, err);
         return [];
       }
     });
     return (await Promise.all(left)).flat();
+  }
+
+  /** Where the next MoonVane would find every host, should this one crash. */
+  standing(linkOf: (id: string) => string | null): LeftWith[] {
+    return [...this.hosts].flatMap((proc) => {
+      const { socket, pid } = proc;
+      return pid === undefined ? [] : [{ socket, pid, sessions: this.runsIn(proc, linkOf) }];
+    });
+  }
+
+  /** The sessions in `proc`, but for those that `linkOf` doesn't know: Claude Code that started before you sent. */
+  private runsIn(proc: PoolProcess, linkOf: (id: string) => string | null): LeftSession[] {
+    return [...this.active.values()].flatMap((h) => {
+      const link = h.pool === proc && !h.stopping ? linkOf(h.sessionId) : null;
+      return link === null ? [] : [{ link, run: h.runId }];
+    });
   }
 
   /** The processes of its hosts. */
@@ -242,6 +260,11 @@ export class SessionPool {
     this.hosts.clear();
     this.pool = null;
     await Promise.all(hosts.map((proc) => this.letGo(proc)));
+  }
+
+  /** MoonVane exits now, whatever it waited for: a host that isn't told would wait for the next one. */
+  endAll(): void {
+    for (const proc of this.hosts) proc.kill();
   }
 
   private async letGo(proc: PoolProcess): Promise<void> {

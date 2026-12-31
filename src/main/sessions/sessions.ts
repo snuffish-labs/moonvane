@@ -163,8 +163,8 @@ export type OpenSession = {
   pushUntold?: string;
   /** `SessionInfo.workLink`; absent for the first session of its work. */
   workLink?: string;
-  /** The fingerprint of its folder's settings that you trusted on its card; absent for none. */
-  trusted?: string;
+  /** The fingerprint of its folder's settings that you trusted on its card, or false when you said not to load them on its schedule; absent for neither. */
+  trusted?: string | false;
 };
 
 /** What a folder holds that isn't committed or pushed; `noRemote` where its repository has nowhere to push to. */
@@ -297,8 +297,8 @@ export type SessionInfo = {
    * for them stands, though all else is done. Not kept across launches.
    */
   unheard?: readonly string[];
-  /** It still runs in the build you left, until it has nothing left to do there. */
-  oldBuild?: true;
+  /** It went on as MoonVane quit for a new build or crashed, and still runs where it did, until it has nothing left to do. */
+  wentOn?: CutBy;
   /** Its work is finished, and only files that aren't committed keep it from being done. */
   finished?: true;
   /** It can only read (decision 0050), on every start; absent for any other session. */
@@ -416,6 +416,8 @@ export type SessionStart = {
   trustFor?: string;
   /** The fingerprint of the folder's settings you trusted in this session before (`OpenSession.trusted`). */
   trustedBefore?: string;
+  /** You said on its schedule not to load the folder's settings, so it doesn't ask. */
+  userSettings?: true;
   /** The handoff file this session starts from, when any, so main can pass the plan's trusted folders at spawn time. */
   handoffFile?: string;
 };
@@ -556,8 +558,8 @@ type Entry = {
   firstMessage: string | null;
   /** The commit you pushed its branch up to from Landing, until Claude Code says that it has the news. */
   pushUntold: string | null;
-  /** The fingerprint of its folder's settings you trusted in it, until it asks again; null for none. */
-  trusted: string | null;
+  /** `OpenSession.trusted`, until it asks again; null for none. */
+  trusted: string | false | null;
   /** When you last looked at a coordinator's conversation; null before that, and for any other session. */
   lookedAt: number | null;
   /** What it asked in its chat last, until that is answered. A new process reads another time for it from the history. */
@@ -699,7 +701,7 @@ const picksOf = ({ mode, model, effort }: Entry) => ({ mode, model, ...(effort &
 
 /** What Claude is told when its session moved to a newer MoonVane, which ended the `servers` it had started. */
 const movedText = (servers: readonly RunningTask[]) =>
-  `MoonVane was updated and this session moved to the new version, which stopped what you had left running: ${servers.map((s) => `"${s.description}"`).join(", ")}. Start it again if the work still needs it.`;
+  `MoonVane was started again and this session moved to it, which stopped what you had left running: ${servers.map((s) => `"${s.description}"`).join(", ")}. Start it again if the work still needs it.`;
 
 /** What Claude is told when another branch comes to the folder it works in. */
 function switchedText({ from, to, by }: Switched): string {
@@ -834,9 +836,13 @@ const withComments = (comments: SentComment[] | undefined) => comments && { comm
 const withReviews = (reviews: OwnReview[] | undefined) => reviews && { reviews };
 const scheduledOf = ({ schedule, title }: Pick<SessionInfo, "schedule" | "title">) =>
   schedule !== undefined && { scheduled: true as const, ...(title !== undefined && { title }) };
-const trustOf = ({ info: { own }, trusted }: Entry): Pick<SessionStart, "trustFor" | "trustedBefore"> => ({
+const trustOf = ({
+  info: { own },
+  trusted,
+}: Entry): Pick<SessionStart, "trustFor" | "trustedBefore" | "userSettings"> => ({
   ...(own && { trustFor: pullTrustKey(own) }),
-  ...(trusted !== null && { trustedBefore: trusted }),
+  ...(trusted === false && { userSettings: true }),
+  ...(trusted && { trustedBefore: trusted }),
 });
 const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -877,6 +883,8 @@ export class Sessions {
   private entries = new Map<string, Entry>();
   private nextId = 1;
   private batching = false;
+  /** How the MoonVane before this one closed. */
+  private closed: CutBy = "crash";
   /** Whether a session says again what an earlier MoonVane heard: none of it is news. */
   private repeats = false;
   /** The session whose process stops to start again in this build. */
@@ -990,10 +998,11 @@ export class Sessions {
     cwd: string,
     { id: schedule, message, mode, model }: Schedule,
     folders: string[],
+    trusted: string | false | null,
   ): { id: string; ready: Promise<void> } {
     this.refuse(cwd, false);
     const start = { ...FRESH, cwd, title: calledAfter(message), mode, model, folders, firstMessage: message, schedule };
-    const entry = this.register({ ...start, activeAt: Date.now() }, null);
+    const entry = this.register({ ...start, ...(trusted !== null && { trusted }), activeAt: Date.now() }, null);
     return { id: entry.info.id, ready: this.spawn(entry) };
   }
 
@@ -1216,6 +1225,7 @@ export class Sessions {
    */
   bringBack(saved: OpenSession[], closed: CutBy = "crash"): { id: string; cwd: string; ready: Promise<string> }[] {
     if (saved.length === 0) return [];
+    this.closed = closed;
     const batch = saved.map((s) => this.register({ ...s, cut: s.cut === true ? closed : s.cut }, null));
     for (const [i, { startedBy }] of saved.entries()) {
       const [entry, by] = [batch[i], startedBy === null ? undefined : batch[startedBy]];
@@ -2355,7 +2365,7 @@ export class Sessions {
 
   private fresh(entry: Entry): Promise<void> {
     const { exitCode: _code, error: _error, stoppedAt, gone: _gone, folderGone, ...before } = entry.info;
-    const { readingPush: _reading, asked: _asked, worktreeOf: _of, oldBuild: _old, ...info } = before;
+    const { readingPush: _reading, asked: _asked, worktreeOf: _of, wentOn: _went, ...info } = before;
     const { id, cwd } = info;
     entry.stopping = false;
     entry.telling = null;
@@ -2475,7 +2485,7 @@ export class Sessions {
   /** Whether a session runs since an earlier MoonVane: it has all that a start tells it, and nothing of it was cut off. */
   private goesOnIn(entry: Entry, { before }: SessionProcess): boolean {
     if (!before) return false;
-    entry.info = { ...entry.info, oldBuild: true };
+    entry.info = { ...entry.info, wentOn: this.closed };
     if (before.said.length === 0) return false;
     entry.told = true;
     entry.info = notCut(entry.info);
@@ -2501,7 +2511,8 @@ export class Sessions {
   /** Sessions no longer go by the trust you gave in them where `key` says, which you forgot: a key of `trustedFolders`. */
   forgetTrust(key: string): void {
     const place = onDisk(repositoryOfTrust(key));
-    for (const entry of this.entries.values()) if (this.trustPlacesOf(entry).includes(place)) entry.trusted = null;
+    for (const entry of this.entries.values())
+      if (entry.trusted && this.trustPlacesOf(entry).includes(place)) entry.trusted = null;
     this.changed();
   }
 
