@@ -148,12 +148,12 @@ it("goes on with a turn when MoonVane crashes, but not when it crashes again at 
 
   const next = await launch();
   await next.page.getByText("Went on while MoonVane was closed.").waitFor();
-  expect([alive(host.pid), alive(first.pid)]).toEqual([true, true]);
+  expect([alive(host), alive(first.pid)]).toEqual([true, true]);
   expect(startsSoFar().at(-1)).toEqual(first);
   await crash(next.app);
-  expect([alive(host.pid), alive(first.pid)]).toEqual([true, true]);
+  expect([alive(host), alive(first.pid)]).toEqual([true, true]);
 
   await launch();
-  await expect.poll(() => alive(host.pid) || alive(first.pid), { timeout: 20_000 }).toBe(false);
+  await expect.poll(() => alive(host) || alive(first.pid), { timeout: 20_000 }).toBe(false);
   await expect.poll(() => startsSoFar().at(-1)?.pid, { timeout: 20_000 }).not.toBe(first.pid);
 }, 150_000);

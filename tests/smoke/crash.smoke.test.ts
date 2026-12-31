@@ -82,6 +82,6 @@ it("ends the command that a crash of the session host too left running, once Moo
   const again = await launch();
   await expect.poll(() => alive(command), { timeout: 30_000 }).toBe(false);
   // Not with app.exit: while its window still opens, Electron can hang on that and never end. Its host would wait on.
-  for (const { pid } of sessionHosts(again.process().pid)) process.kill(pid, "SIGKILL");
+  for (const pid of sessionHosts(again.process().pid)) process.kill(pid, "SIGKILL");
   await crash(again);
 }, 150_000);
