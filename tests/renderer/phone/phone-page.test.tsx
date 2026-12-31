@@ -114,6 +114,11 @@ it("tells the iPhone app how many cards wait, without the one you just answered"
   const answered = LIST.waiting.map((row) => ({ ...row, until: Date.now() + 8000 }));
   act(() => streams.at(-1)?.say({ ...LIST, waiting: answered }));
   expect(told).toEqual(["0", "1", "0"]);
+  act(() => streams.at(-1)?.say(LIST));
+  vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Load failed")));
+  // What it said before the computer went away is no longer known.
+  await act(async () => streams.at(-1)?.onerror?.());
+  expect(told).toEqual(["0", "1", "0", "1", "0"]);
 });
 
 it("doesn't ask to be put on the Home Screen in the iPhone app, and says why a scanned code didn't work", async () => {

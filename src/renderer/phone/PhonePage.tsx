@@ -47,8 +47,9 @@ export function PhonePage() {
       }),
     [round, at],
   );
-  // One you just answered is still in the list, with Undo.
-  const waiting = shown?.view === "page" ? shown.shown.waiting.filter((row) => row.until === undefined).length : 0;
+  // One you just answered is still in the list, with Undo. A list from before the computer went away says nothing of now.
+  const waiting =
+    shown?.view === "page" && !shown.lost ? shown.shown.waiting.filter((row) => row.until === undefined).length : 0;
   useEffect(() => tellApp(waiting), [waiting]);
   const notify = useNotify(shown?.view === "page");
   useEffect(() => {

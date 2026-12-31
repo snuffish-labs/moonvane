@@ -1,5 +1,5 @@
 // Stand-ins for what only an iPhone has, drawn as web elements: React Native, the web view, the scanner and the disk.
-import type { ReactNode } from "react";
+import { type ReactNode, type Ref, useImperativeHandle } from "react";
 import { vi } from "vitest";
 
 type Kids = { children?: ReactNode };
@@ -62,6 +62,7 @@ export const comeBack = () => {
 };
 
 type WebViewProps = {
+  ref: Ref<{ injectJavaScript: (code: string) => void }>;
   source: { uri: string };
   onLoadStart: () => void;
   onLoadProgress: (event: { nativeEvent: { progress: number } }) => void;
@@ -71,8 +72,12 @@ type WebViewProps = {
 };
 /** Each computer's web view, by its address without a code; the test sends its events itself. */
 export const web = new Map<string, WebViewProps>();
+/** The computers whose page was told to run something, each time. */
+export const told: string[] = [];
 export const WebView = (props: WebViewProps) => {
-  web.set(new URL(props.source.uri).hostname, props);
+  const { hostname } = new URL(props.source.uri);
+  web.set(hostname, props);
+  useImperativeHandle(props.ref, () => ({ injectJavaScript: () => told.push(hostname) }), [hostname]);
   return <main>{props.source.uri}</main>;
 };
 

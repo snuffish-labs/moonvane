@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { nameOf, type Scanned } from "./address";
@@ -27,9 +27,13 @@ export function App() {
   const [shown, setShown] = useState(kept.shown);
 
   const hosts = computers.filter(({ opened }) => opened).map(({ host }) => host);
-  const known = shown !== null && hosts.includes(shown) ? shown : null;
+  const last = useRef(kept.shown);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `hosts` is another array each time, with the same words.
-  useEffect(() => keepComputers({ shown: known, hosts }), [known, hosts.join()]);
+  useEffect(() => {
+    // Not one that is still being connected: the app would open on it without having seen it.
+    if (shown !== null && hosts.includes(shown)) last.current = shown;
+    keepComputers({ shown: hosts.find((host) => host === last.current) ?? null, hosts });
+  }, [shown, hosts.join()]);
 
   const change = useCallback((host: string, to: Partial<Computer>) => {
     setComputers((was) => was.map((one) => (one.host === host ? { ...one, ...to } : one)));
@@ -46,7 +50,9 @@ export function App() {
     setComputers((was) => was.filter((one) => one.host !== host));
     setShown((was) => (was === host ? next : was));
   };
-  const stranger = (host: string) => {
+  const stranger = ({ host, opened }: Computer) => {
+    // It was MoonVane's before, and may be again: what the Can't reach screen says to check is what helps.
+    if (opened) return change(host, { lost: true, waiting: 0 });
     drop(host, null);
     Alert.alert("That isn't MoonVane", `Something else answers at ${host}.`);
   };
@@ -93,7 +99,7 @@ type PlaceProps = {
   computer: Computer;
   on: boolean;
   onChange: (host: string, to: Partial<Computer>) => void;
-  onStranger: (host: string) => void;
+  onStranger: (computer: Computer) => void;
   onOther: () => void;
 };
 
@@ -114,10 +120,11 @@ function Place({ computer, on, onChange, onStranger, onOther }: PlaceProps) {
         <Page
           key={round}
           at={computer}
+          on={on}
           onOpened={() => onChange(host, { opened: true, code: null })}
           onWaiting={(waiting) => onChange(host, { waiting })}
           onLost={() => onChange(host, { lost: true, waiting: 0 })}
-          onStranger={() => onStranger(host)}
+          onStranger={() => onStranger(computer)}
         />
       )}
     </View>

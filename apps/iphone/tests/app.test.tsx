@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { AGAIN_MS, ANSWER_MS } from "../src/keep-asking";
-import { Alert, Camera, CameraView, comeBack, disk, Linking, see, web } from "./native";
+import { Alert, Camera, CameraView, comeBack, disk, Linking, see, told, web } from "./native";
 
 const HOST = "studio-mac.example.ts.net";
 const ask = vi.fn<typeof fetch>();
@@ -23,6 +23,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", ask.mockRejectedValue(new Error("offline")));
   disk.text = null;
   web.clear();
+  told.length = 0;
 });
 afterEach(() => {
   cleanup();
@@ -218,4 +219,32 @@ it("takes a computer out of the row after a long press and a yes, and shows the 
   cleanup();
   render(<App />);
   expect(row()).toEqual(["studio-mac *"]);
+});
+
+it("takes the keyboard from the page it leaves", async () => {
+  disk.text = `${HOST}\n${HOST}`;
+  render(<App />);
+  expect(told).toEqual([]);
+  await press("Connect another computer");
+  expect(told).toEqual([HOST]);
+});
+
+it("opens on the last computer that showed, also when it closed while connecting another", async () => {
+  disk.text = both;
+  const first = render(<App />);
+  await tap("studio-mac");
+  await tap("snuffish-pc");
+  await press("Connect another computer");
+  first.unmount();
+  render(<App />);
+  expect(row()).toEqual(["studio-mac", "snuffish-pc *"]);
+});
+
+it("keeps a computer it knows when something else answers there for a while", async () => {
+  disk.text = both;
+  render(<App />);
+  await loads("Bad gateway", PC);
+  expect(screen.getByText("Can't reach snuffish-pc")).toBeTruthy();
+  expect(row()).toEqual(["studio-mac", "snuffish-pc *"]);
+  expect(Alert.alert).not.toHaveBeenCalled();
 });

@@ -1997,7 +1997,7 @@ itself with the code the app scanned, and to call itself *iPhone app* in Setting
 and which one showed last (`kept-computers.ts`), and never a secret, which stays in each page's cookie. It keeps an address
 only once that address has shown MoonVane's page, told by its title. Every computer's page stays loaded behind the one that
 shows, and tells the app how many cards wait there, a number and nothing else, over the web view's own channel
-(`src/renderer/phone/in-app.ts`, decision DECNUM). When nothing comes within ten seconds, or Tailscale answers with an error in its place, the app
+(`src/renderer/phone/in-app.ts`, [decision 2899](decisions/2899-the-iphone-app-keeps-every-computers-page-loaded.md)). When nothing comes within ten seconds, or Tailscale answers with an error in its place, the app
 shows a screen of its own and asks the computer for the page's headers until it gives them (`keep-asking.ts`). That asks
 without the cookie, and learns only that MoonVane is there. It has a lockfile of its own and is no npm workspace, so
 nothing of Expo reaches the desktop app.

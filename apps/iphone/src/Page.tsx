@@ -10,6 +10,8 @@ const NOTHING_YET = 0.1;
 
 type Props = {
   at: Scanned;
+  /** Whether it shows, or stands behind another computer's. */
+  on: boolean;
   onOpened: () => void;
   onWaiting: (count: number) => void;
   onLost: () => void;
@@ -17,12 +19,16 @@ type Props = {
 };
 
 /** MoonVane's own page for a phone (src/renderer/phone), which pairs, follows and answers by itself. */
-export function Page({ at, onOpened, onWaiting, onLost, onStranger }: Props) {
+export function Page({ at, on, onOpened, onWaiting, onLost, onStranger }: Props) {
   const view = useRef<WebView<object>>(null);
   const late = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The code goes from `at` once the page has it, which must not load the page again.
   const [uri] = useState(() => pageAt(at));
   useEffect(() => () => clearTimeout(late.current), []);
+  useEffect(() => {
+    // The keyboard would stay, and go on writing where you were.
+    if (!on) view.current?.injectJavaScript("document.activeElement?.blur(); true;");
+  }, [on]);
   return (
     <WebView<object>
       ref={view}
