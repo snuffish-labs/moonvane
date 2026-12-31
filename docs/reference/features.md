@@ -27,6 +27,7 @@ claims.
 | Continue the folder's last session | Goes on with the last conversation in the folder, with how it ended shown beside the button. | Continue, under the message box on New session. | | An earlier session in the folder. |
 | Review files not committed | Opens the changes that are already in the folder, before you ask Claude for more. | Review, under the message box on New session. | | A git repository with files not committed. |
 | Starters | Three suggestions that fill the message box, for you to change and send. | The three buttons under an empty message box. | | |
+| Start from a template | The three templates you used last stand where the starters do. The session's surface starts from the one you pick. | Under New session's message box, once you have used a template. Its chip on the message box takes it off again. | | |
 | Drop a folder to start in it | New session opens with the folder you dropped. | Drag a folder from your file manager onto the window or the sidebar. | | |
 | Trust a folder | Lists the hooks, MCP servers and CLAUDE.md a folder would load, before it loads them. You can start without them. | A card on the first session in a folder with settings of its own, and on your own pull request's page. | ⌘↵ trusts and loads | A folder with Claude Code settings. |
 | Setup checks | Says whether Claude Code is found and signed in, whether sessions can start and whether alerts reach you. | The foot of the sidebar, while New session shows. | | |
@@ -89,6 +90,7 @@ claims.
 | Pin a surface as a pane | A pinned surface stays in sight while others come and go on the stage. | Pin in the stage's header. | | |
 | Show or hide the stage | Give the conversation the whole width, bring the stage back, or go to the next surface. | Hide stage and Show stage; “surface” in ⌘K. | | |
 | Save as template | Keeps a surface under a name, with when to use it, for this project or for every one of yours. | Save as template, under the surface. ↵ saves from its sheet. | | |
+| Use a template here | Asks Claude for a surface that starts from a template, the project's or your own, with what this session is about. | The Templates tab on the stage. ↵ uses the marked one, and right-click uses one in a new session. | | |
 | Copy a surface or its reply | Copies a surface's source, or the reply it would send, to paste somewhere else. | Copy DSL in the surface's toolbar; “copy surface reply” in ⌘K. | | |
 | Maximize the stage or the plan | What stands beside the conversation takes all of the session's room until you restore it. | Maximize in its header. | ⇧⌘S · Space W F | |
 

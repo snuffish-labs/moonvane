@@ -266,6 +266,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2747. Trust looks behind links out of a repository](2747-trust-looks-behind-links-out-of-a-repository.md) | Accepted | 2026-12-31 |
 | [2801. No change to a template writes over a file](2801-no-change-to-a-template-writes-over-a-file.md) | Accepted | 2026-12-31 |
 | [2816. A template's last use is kept in the profile, and gives it the prompt's room](2816-a-templates-last-use-is-kept-in-the-profile.md) | Accepted | 2026-12-31 |
+| [2874. A template is used with a message, which carries its source where that fits](2874-a-template-is-used-with-a-message.md) | Accepted | 2026-12-31 |
 | [2795. The window lists a project's kit only where trust is remembered](2795-the-window-lists-a-kit-only-where-trust-is-remembered.md) | Accepted | 2026-12-31 |
 | [2793. Your own templates are in the profile, and Claude gets one from MoonVane](2793-your-own-templates-are-in-the-profile.md) | Accepted | 2026-12-31 |
 | [2784. A template says its name and its use in comment lines](2784-a-template-says-its-name-in-comment-lines.md) | Accepted | 2026-12-31 |
@@ -283,8 +284,11 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2876. Help shows when you ask, from the guide's own text](2876-help-when-you-ask.md) | Accepted | 2026-12-31 |
 | [2846. Main reads an image Claude names, and hands it to the chat](2846-main-reads-an-image-claude-names.md) | Accepted | 2026-12-31 |
 | [2869. Sessions on your own server run in the session host, reached over SSH](2869-sessions-on-your-own-server.md) | Accepted | 2026-12-31 |
+| [2881. `npm run check` runs its parts side by side](2881-the-check-runs-its-parts-side-by-side.md) | Accepted | 2026-12-31 |
 | [2877. CI keeps the installed packages](2877-ci-keeps-the-installed-packages.md) | Accepted | 2026-12-31 |
 | [2871. A server's sessions go on with nobody there, behind a socket they can't open](2871-a-servers-sessions-go-on-with-nobody-there.md) | Accepted | 2026-12-31 |
+| [2883. A server's command has a socket of its own, and a pause stops Claude at once](2883-a-servers-command-has-a-socket-of-its-own.md) | Accepted | 2026-12-31 |
+| [2886. A server gets one file with its own Node](2886-a-server-gets-one-file-with-its-own-node.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 

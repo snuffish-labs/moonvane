@@ -165,7 +165,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Surface DSL.** `packages/dsl` (`@moonvane/dsl`). Indentation-based DSL lexer, parser, typed AST, schema validator, patch engine and reply serializer. [Core and features](#core-and-features)
 
-- **Server.** `src/server/remote-control.ts`, `bin/moonvane.mjs`. `moonvane --remote-control`: the session host on a server of your own, without Electron. [Sessions](#sessions)
+- **Server.** `src/server/`, `bin/moonvane.mjs`. `moonvane --remote-control`: the session host on a server of your own, without Electron, and the [words](reference/server-command.md) that manage it. [Sessions](#sessions)
 
 - **Core.** `packages/core` (`@moonvane/core`). The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge, read-only host (one query) and read-only sessions (`readOnlyOptionsFor` in `agent/agent.ts`, `session/read-only-mark.ts`). [Core and features](#core-and-features)
 
@@ -202,7 +202,12 @@ next MoonVane takes over from one that hangs. systemd opens its socket for a use
 session's commands can't reach it, and the host refuses to run on a socket they can. It keeps its sessions in
 `sessions.json` in the service's state folder (`packages/core/src/runtime/kept-sessions.ts`), and starts them again with
 the server. MoonVane can't connect to one yet
-([decision 2871](decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)).
+([decision 2871](decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)). A second socket, guarded the same way,
+takes one ask on each line and gives one answer (`packages/core/src/runtime/server-control.ts`,
+[decision 2883](decisions/2883-a-servers-command-has-a-socket-of-its-own.md)). The command's
+[words](reference/server-command.md) use it (`src/server/words.ts`). A pause, and a session's task until Claude has it,
+are in `sessions.json` too, so both hold through a restart. A session that the command starts gets its folder from
+`src/server/repositories.ts`.
 
 A session is ready once its host posts `ready` on its session port. A session that exits first
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying
@@ -2601,7 +2606,8 @@ size to their budgets. The full list is in [Development › What CI checks](deve
 
 `electron-builder.yml` builds an ad-hoc signed macOS app (zip) and a Linux AppImage
 ([decision 0003](decisions/0003-tech-stack.md)); the Package workflow builds both from `main` and checks that the
-packaged app starts the packaged session host. MoonVane's code goes in `app.asar`, with its production dependencies in
+packaged app starts the packaged session host. A server gets a `tar.gz` without Electron, with a Node of its own
+(`scripts/server-package.mjs`, [decision 2886](decisions/2886-a-server-gets-one-file-with-its-own-node.md)). MoonVane's code goes in `app.asar`, with its production dependencies in
 `app.asar/node_modules`. Those include the workspace packages main imports (`@moonvane/dsl`, `@moonvane/core`,
 `@moonvane/pulls` and `@moonvane/azure-devops`), which is why they are in the root `dependencies`, not `devDependencies`; the Package workflow
 checks that the packaged main loads all four. `@moonvane/core` and its production dependencies go beside `app.asar` in

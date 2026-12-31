@@ -100,13 +100,16 @@ export function findIn(pane: Element, query: string): Found {
   return found;
 }
 
-/** What `pane` shows of itself but not to find: a sealed drawing, and what other tabs hold. */
+/**
+ * What `pane` shows of itself but not to find: a sealed drawing, and what other tabs hold. A tab marked
+ * `data-find="apart"` holds nothing of the page, as the stage's Templates, so it leaves nothing out.
+ */
 export function unreadIn(pane: Element): string[] {
   const shows = (what: string) =>
     [...pane.querySelectorAll(what)].some((el) => !el.closest("[hidden]:not([data-folded-text])"));
   return [
     ...(shows("iframe") ? ["drawings with code"] : []),
-    ...(shows('[role="tab"][aria-selected="false"]') ? ["tabs that aren't open"] : []),
+    ...(shows('[role="tab"][aria-selected="false"]:not([data-find="apart"])') ? ["tabs that aren't open"] : []),
   ];
 }
 

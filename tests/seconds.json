@@ -1,4 +1,8 @@
 {
+  "azure-devops": 39,
+  "cards/kinds": 5,
+  "clones/pull-clones": 7,
+  "github": 8,
   "main/cloud/cloud-watch": 4,
   "main/coordinator/coordinator": 10,
   "main/coordinator/landing": 51,
@@ -15,6 +19,7 @@
   "main/sessions/review": 10,
   "main/sessions/review-session": 5,
   "main/terminal/shells": 4,
+  "read-only-host": 4,
   "renderer/app": 91,
   "renderer/ask/session-review": 6,
   "renderer/ask/session-zen": 4,
@@ -55,5 +60,8 @@
   "renderer/tour/tour-view": 4,
   "renderer/window/changed-keys": 6,
   "renderer/window/window": 15,
-  "renderer/written": 17
+  "renderer/written": 17,
+  "session/rewind": 16,
+  "session/session-host": 7,
+  "session/worktree-trust": 6
 }

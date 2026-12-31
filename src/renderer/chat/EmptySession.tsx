@@ -306,6 +306,8 @@ export function EmptyMore(props: {
   folder: SessionFolder | null;
   error: string | null;
   onStarter: (text: string) => void;
+  /** What stands where the starters do, given them to show when it has nothing of its own: home's templates. */
+  inPlace?: ((starters: ReactNode) => ReactNode) | undefined;
   onReview: () => void;
   onContinue: EmptyActions["onContinue"];
 }) {
@@ -321,20 +323,23 @@ export function EmptyMore(props: {
       .catch((err: unknown) => setRefused(`Couldn't continue ${title}: ${errorText(err)}`))
       .finally(() => setOpening(false));
   };
+  const starters = (
+    <div className="kd-starters">
+      {STARTERS.map(({ label, text, drawing }) => (
+        <button key={label} type="button" className="kd-starter" onClick={() => props.onStarter(text)}>
+          <svg width={72} height={38} viewBox="0 0 72 38" aria-hidden="true" focusable="false">
+            {drawing}
+          </svg>
+          <strong>{label}</strong>
+          <span>{text.replace(/ $/, "\u00a0…")}</span>
+        </button>
+      ))}
+    </div>
+  );
   return (
     <>
       <div className="kd-empty-more">
-        <div className="kd-starters">
-          {STARTERS.map(({ label, text, drawing }) => (
-            <button key={label} type="button" className="kd-starter" onClick={() => props.onStarter(text)}>
-              <svg width={72} height={38} viewBox="0 0 72 38" aria-hidden="true" focusable="false">
-                {drawing}
-              </svg>
-              <strong>{label}</strong>
-              <span>{text.replace(/ $/, "\u00a0…")}</span>
-            </button>
-          ))}
-        </div>
+        {props.inPlace ? props.inPlace(starters) : starters}
         <FolderErrors folder={folder} error={error} />
         {refused && (
           <p className="kd-empty-error" role="alert">
