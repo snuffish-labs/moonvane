@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, renderHook } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { cursorAt, putCursor, useCodeField } from "../../../src/renderer/code/code-field.js";
 
@@ -18,11 +19,17 @@ beforeEach(() => {
 /** The field with its cursor on line 1, and what React does as colours arrive: new text in each line, then the effects. */
 function field() {
   const article = { current: document.querySelector("article") };
-  const { rerender } = renderHook(() => useCodeField(article));
+  let colour = () => {};
+  const { rerender } = renderHook(() => {
+    useLayoutEffect(() => colour());
+    useCodeField(article);
+  });
   putCursor(row(1), 3);
   document.dispatchEvent(new Event("selectionchange"));
   return () => {
-    for (const at of [1, 2]) code(at).replaceChildren(document.createTextNode(`retry(${at});`));
+    colour = () => {
+      for (const at of [1, 2]) code(at).replaceChildren(document.createTextNode(`retry(${at});`));
+    };
     rerender();
   };
 }
@@ -49,4 +56,12 @@ it("keeps where a selection starts when it grew to another line just before the 
   expect(row(1).contains(selection?.anchorNode ?? null)).toBe(true);
   expect(selection?.anchorOffset).toBe(3);
   expect(cursorAt()?.row).toBe(row(2));
+});
+
+it("keeps what was selected in the cursor's own line just before the lines are drawn anew", () => {
+  const colour = field();
+  const text = code(1).firstChild as Node;
+  window.getSelection()?.setBaseAndExtent(text, 0, text, 5);
+  colour();
+  expect(window.getSelection()?.toString()).toBe("retry");
 });
