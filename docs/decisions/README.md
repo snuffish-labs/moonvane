@@ -246,6 +246,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2626. CI's jobs take about the same time, and the unit tests run in two](2626-ci-jobs-of-about-the-same-length.md) | Accepted | 2026-12-30 |
 | [2658. A launch ends what a crash left running](2658-a-launch-ends-what-a-crash-left.md) | Accepted | 2026-12-30 |
 | [2711. Claude Code starts as you write](2711-claude-code-starts-as-you-write.md) | Accepted | 2026-12-31 |
+| [2788. An empty box keeps Claude Code for a minute](2788-an-empty-box-keeps-claude-code-a-minute.md) | Accepted | 2026-12-31 |
 | [2706. The session host is a process of its own](2706-the-session-host-is-a-process-of-its-own.md) | Accepted | 2026-12-31 |
 | [2703. Back and forward follow what the window shows](2703-back-and-forward.md) | Accepted | 2026-12-31 |
 | [2715. A review and its skill's session stand under their pull request's branch](2715-reviews-stand-with-their-pull-request.md) | Accepted | 2026-12-31 |
@@ -258,7 +259,6 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2761. The visual tests run in seven CI jobs](2761-seven-visual-jobs.md) | Accepted | 2026-12-31 |
 | [2785. A slash starts Claude Code to list its commands](2785-a-slash-starts-claude-code-to-list-commands.md) | Accepted | 2026-12-31 |
 | [2767. The merge queue doesn't test the same files twice](2767-the-queue-reuses-a-run-with-the-same-files.md) | Accepted | 2026-12-31 |
-| [2788. An empty box keeps Claude Code for a minute](2788-an-empty-box-keeps-claude-code-a-minute.md) | Accepted | 2026-12-31 |
 | [2792. A folder's status is read by a copy of its index](2792-status-reads-by-a-copy-of-the-index.md) | Accepted | 2026-12-31 |
 | [2787. Every CI job takes about three minutes](2787-ci-jobs-of-three-minutes.md) | Accepted | 2026-12-31 |
 | [2794. The memory budgets count what a process holds alone](2794-memory-counts-what-a-process-holds-alone.md) | Accepted | 2026-12-31 |
