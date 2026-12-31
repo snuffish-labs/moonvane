@@ -4,7 +4,7 @@
 
 import type { ShortcutId } from "../../shared/default-keys.js";
 import { type KeyMap, keyOf } from "../../shared/key-map.js";
-import { typing } from "../keys.js";
+import { typing, WAY_KEYS, wayKey } from "../keys.js";
 import { CONTROLS, nameOf } from "./control-name.js";
 import type { Claims } from "./features/feature.js";
 import { USES, type Use } from "./uses.js";
@@ -28,6 +28,8 @@ const NAMED: Record<string, string> = {
 
 /** A key as `press` has it, with the Mac's modifiers on every system. */
 function chipOf(e: KeyboardEvent, mac: boolean): string {
+  const way = wayKey(e, mac);
+  if (way) return WAY_KEYS[way];
   // ⌥ on a Mac writes another letter than the key has.
   const letter = e.altKey ? /^Key([A-Z])$/.exec(e.code)?.[1] : undefined;
   const cap = NAMED[e.key] ?? letter ?? e.key.toUpperCase();

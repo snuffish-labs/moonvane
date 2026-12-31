@@ -3,8 +3,9 @@
 
 import { useSyncExternalStore } from "react";
 import type { ShortcutId } from "../shared/default-keys.js";
+import type { Way } from "../shared/ipc.js";
 import { editsText, fitsMenu, type KeyMap, keyOf, keyText } from "../shared/key-map.js";
-import { isMac, terminalKeeps, typing } from "./keys.js";
+import { isMac, terminalKeeps, typing, wayKey } from "./keys.js";
 
 declare global {
   /**
@@ -58,6 +59,10 @@ export function isKey(e: KeyboardEvent, id: ShortcutId, mac = isMac()): boolean 
   const key = now().keys[id];
   return !isPaused && keyOf(e, mac) === key && !(editsText(key) && typing(e.target));
 }
+
+/** Back or forward, when a press is its key and neither a terminal's nor one a row of Settings waits for. */
+export const wayOf = (e: KeyboardEvent, mac = isMac()): Way | null =>
+  isPaused || terminalKeeps(e, mac) ? null : wayKey(e, mac);
 
 /** Whether a press is any shortcut's key: what a text field lets through, though it keeps the keys that move in it. */
 export function isBound(e: KeyboardEvent, mac = isMac()): boolean {

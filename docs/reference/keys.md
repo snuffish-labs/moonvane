@@ -4,7 +4,7 @@ Every key MoonVane's window answers to, from `TABS` in `src/shared/shortcut-list
 sheet shows. How to use them is in [Use the keyboard](../guide/use-the-keyboard.md).
 
 This page shows each shortcut's own key; one you [changed](#rebinding) shows its new key in the app, on its buttons and
-in the `?` sheet. Keys are written for the Mac; on Linux, Ctrl stands in for ⌘, and ⌥⌘J is Ctrl+Alt+J. `:` and `?` work
+in the `?` sheet. Keys are written for the Mac; on Linux, Ctrl stands in for ⌘, ⌥⌘J is Ctrl+Alt+J, and ⌃⌘← is Alt+←. `:` and `?` work
 however your layout types them, Option included (Swerty on a Mac types its punctuation with ⌥).
 
 `tests/docs/keys-reference.test.ts` fails when this page and that list disagree.
@@ -93,6 +93,7 @@ more than one press.
 | ⌘1–9 | Show workspace 1 to 9 | |
 | ⇧⌘J | Show the session below, in the sidebar | `window.sessionBelow` |
 | ⇧⌘K | Show the session above, in the sidebar | `window.sessionAbove` |
+| ⌃⌘← / ⌃⌘→ | Go back to where you were, or forward again; the mouse's side buttons too | |
 | ⇧⌘B | Fold the sidebar to a rail of icons, or unfold it | `window.sidebar` |
 | ⌘+ / ⌘− | Zoom the whole app in or out | |
 | ⌘, | Open Settings | `window.settings` |

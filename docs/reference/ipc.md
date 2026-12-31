@@ -374,6 +374,7 @@ sending to the page, which listens with `on`.
 | `tour:open` | push | `onOpenTour(fn)` | The Help menu's Tour was chosen, so the window shows the Tour. Every other way there stays in the page. |
 | `theme:toggle` | ask | `toggleTheme()` | Flips the theme to the one not showing and saves it. |
 | `window:control` | ask | `controlWindow(action)` | Closes, minimises or toggles maximise on the main window, for platforms where MoonVane draws the traffic lights. |
+| `window:side-button` | push | `onSideButton(fn)` | A side button of the mouse was pressed over the main window: `back` or `forward`. Main hears it, also over a drawing's frame, where the page can't. |
 | `settings:get` | ask | `settings.onChange(fn)` | The settings, once. |
 | `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |
 | `settings:set` | ask | `settings.set`, `zoom`, `removeRule`, `removeAlways`, `putAlways`, `forgetFolder`, `neverRead`, `readAgain`, `follow`, `clearRepoCheckout`, `bindKey`, `resetKeyMap`, and `stop`, `track` and `stopTracking` of `settings.gitHub` | Changes one setting; main checks each change. `zoom` steps `textSize` `in` or `out`, or puts it back with `reset`. `bindKey` gives a shortcut another key in `keys.json`, or its own back with `null`, and `resetKeys` gives every shortcut its own. |

@@ -1029,6 +1029,12 @@ somewhere with its `go`; what `go` isn't told is as you left it. `App` keeps not
 view gets its own place and what changes it (`at` and `onAt`), and nothing else about where the window is. What a sync or a sign-out takes away closes from `closes.ts`, also behind
 another view.
 
+Back and Forward are `src/renderer/window/trail.ts`. It watches what the window shows rather than who asked for it, and
+keeps a short list of *stops*: a view and what is open in it, never what you wrote there, so going back takes nothing
+away. A place that is gone is passed over, and what the app opens by itself is no step. Main hears the mouse's side
+buttons (`before-mouse-event`), stops Chromium from going back in the page by itself, and sends `window:side-button`
+([decision NNNN](decisions/NNNN-back-and-forward.md)).
+
 A link between a pull request and a work item (`src/renderer/linked.tsx`) goes there with `go` too, and leaves the way
 back in the place it goes to (`from`, made by `came-from.ts`). It holds the place it was followed from with that one's own
 way back, so Esc retraces each link. Going to Pull requests or DevOps any other way clears it. Esc back to a pull

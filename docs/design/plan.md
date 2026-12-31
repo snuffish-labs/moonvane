@@ -2720,6 +2720,17 @@ directions; all three were made the same day.
 - ✓ **RV5.** An answer on a file Claude left as it was shows under its line too, and an answered question says so
   ([#2662](https://github.com/snuffish-labs/moonvane/issues/2662)).
 
+## BF · Back and forward
+
+Snuffish asked on 2026-12-31 for a way back and forward through the views, as in a web browser, with the mouse's side
+buttons. The tracking issue is [#2698](https://github.com/snuffish-labs/moonvane/issues/2698).
+
+- **BF1.** The side buttons, the keys, ⌘K and the command line ([#2699](https://github.com/snuffish-labs/moonvane/issues/2699)).
+  Built; a try on a Mac with a real mouse is left.
+
+- **BF2.** Show it in the window ([#2700](https://github.com/snuffish-labs/moonvane/issues/2700)). Waits for a pick from
+  three drawn directions.
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

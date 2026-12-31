@@ -58,6 +58,8 @@ function win(messages: readonly StatusMessage[] = said) {
       pullsStatus={null}
       go={vi.fn()}
       onNext={vi.fn()}
+      onWay={() => false}
+      onSideButton={() => () => undefined}
       onNew={vi.fn()}
       onShortcuts={vi.fn()}
       onPalette={vi.fn()}
@@ -237,6 +239,7 @@ describe("the status bar's earlier messages", () => {
       openDecision: vi.fn(),
       newSession: vi.fn(),
       next: vi.fn(),
+      step: vi.fn(),
       review: vi.fn(),
       app: vi.fn(),
       shell: vi.fn(),
