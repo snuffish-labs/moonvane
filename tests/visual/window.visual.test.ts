@@ -1910,7 +1910,13 @@ describe("Needs you's Earlier list", () => {
       });
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      const data: BridgeData = { past, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [], earlier };
+      const data: BridgeData = {
+        ...{ past, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [], earlier },
+        around: {
+          before: [{ role: "user", text: "Move the export button into the list's header." }],
+          after: [{ role: "assistant", text: "One list, then. `ExportButton` goes in its header." }],
+        },
+      };
       await page.addInitScript(installBridge, data);
       await page.goto(url);
       await windowReady(page);
@@ -1919,6 +1925,10 @@ describe("Needs you's Earlier list", () => {
       await list.waitFor();
       expect(await list.getByRole("button").count()).toBe(5);
       await page.screenshot({ path: resolve(shots, `window-needs-you-earlier-${mode}.png`) });
+      // An approval's row, and what was said around it.
+      await list.getByRole("button", { name: /^Approve Edit/ }).click();
+      await page.getByRole("region", { name: "After it" }).getByText("ExportButton").waitFor();
+      await page.screenshot({ path: resolve(shots, `window-needs-you-earlier-open-${mode}.png`) });
       await page.addScriptTag({ content: axe.source });
       const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
       const issues = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
@@ -1929,8 +1939,8 @@ describe("Needs you's Earlier list", () => {
     60_000,
   );
 
-  /** Needs you with 300 asks in Earlier, the oldest of them `Question 300`; every third is an approval, and the first `unopened` have no session to open. */
-  async function openLong(unopened = 0) {
+  /** Needs you with 300 asks in Earlier, the oldest of them `Question 300`; every third is an approval. */
+  async function openLong() {
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
       reducedMotion: "reduce",
@@ -1939,7 +1949,6 @@ describe("Needs you's Earlier list", () => {
     const long = Array.from({ length: 300 }, (_, i) =>
       ask(`l${i}`, i % 3 === 0 ? "approval" : "question", i + 1, {
         asked: `Question ${i + 1}`,
-        ...(i < unopened && { claudeSession: null }),
       }),
     );
     const data: BridgeData = {
@@ -1978,12 +1987,9 @@ describe("Needs you's Earlier list", () => {
   }, 60_000);
 
   it("reaches a row by the keys and by find while it isn't drawn yet (EL1)", async () => {
-    const keys = await openLong(100);
-    // ↓ goes from the view into the list, past the rows with no session to open, which here are all of the first.
+    const keys = await openLong();
+    // G goes from the view to the end of the list.
     await keys.page.locator(".kd-window-main").focus();
-    await keys.page.keyboard.press("ArrowDown");
-    const first = keys.list.getByRole("button", { name: /^Question 101\b/ });
-    expect(await first.evaluate((el) => el === document.activeElement)).toBe(true);
     await keys.page.keyboard.press("Shift+G");
     expect(await keys.oldest.evaluate((el) => el === document.activeElement)).toBe(true);
     await keys.page.close();
@@ -2003,6 +2009,46 @@ describe("Needs you's Earlier list", () => {
     await find.page.keyboard.press("Escape");
     expect(await find.oldest.count()).toBe(1);
     await find.page.close();
+  }, 60_000);
+
+  it("shows a row's ask on one click, opens its session on two, and comes back to it far down (EL2)", async () => {
+    const { page, list, oldest } = await openLong();
+    const row = (n: number) => list.getByRole("button", { name: new RegExp(`^Question ${n}\\b`) });
+    const isOpen = (n: number) => row(n).getAttribute("aria-current");
+    // The example has no session to go to, and says so once one is asked for.
+    const refused = page.getByText(/Couldn't reopen the session/);
+    await row(2).click();
+    expect(await isOpen(2)).toBe("true");
+    await page.getByRole("region", { name: "Question · Fix the Safari export button" }).waitFor();
+    expect(await refused.count()).toBe(0);
+    await row(3).dblclick();
+    await refused.first().waitFor();
+
+    // From a row, the keys that go to another one show it.
+    await page.keyboard.press("h");
+    await page.keyboard.press("Shift+G");
+    expect(await isOpen(300)).toBe("true");
+    await page.keyboard.press("Meta+y");
+    await list.waitFor({ state: "detached" });
+    await page.keyboard.press("Meta+0");
+    await list.waitFor();
+    expect(await isOpen(300)).toBe("true");
+    await expect.poll(() => oldest.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
+
+    // The rows after it still come as you scroll.
+    await row(150).click();
+    await page.keyboard.press("Meta+y");
+    await list.waitFor({ state: "detached" });
+    await page.keyboard.press("Meta+0");
+    await expect.poll(() => isOpen(150)).toBe("true");
+    expect(await oldest.count()).toBe(0);
+    await row(150).hover();
+    const scrolled = async () => {
+      await page.mouse.wheel(0, 900);
+      return oldest.count();
+    };
+    await expect.poll(scrolled, { interval: 50, timeout: 20_000 }).toBe(1);
+    await page.close();
   }, 60_000);
 });
 

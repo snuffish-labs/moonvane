@@ -319,6 +319,7 @@ function createHarness(
   const readDefaultModel = vi.fn(overrides.readDefaultModel ?? (async () => "Opus · high"));
   const searchHistory = vi.fn(async () => []);
   const historyPreview = vi.fn(async () => ({ first: "hi", recent: [] }));
+  const historyAround = vi.fn(async () => ({ before: [], after: [] }));
   const surfaces = {
     counts: new Map([["11111111-1111-1111-1111-111111111111", { screens: 2, decisions: 1 }]]),
     decisions: [{ id: "a decision" }],
@@ -414,6 +415,7 @@ function createHarness(
     callOutput: overrides.callOutput ?? (async () => null),
     searchHistory,
     historyPreview,
+    historyAround,
     readDefaultModel,
     claudeModels: async () => [],
     // Without this the handlers read the surface history in the real home folder.
@@ -474,6 +476,7 @@ function createHarness(
     readDefaultModel,
     searchHistory,
     historyPreview,
+    historyAround,
     surfaces,
     earlyStarts,
     worktrees,
@@ -1479,6 +1482,7 @@ describe("what the page asks of main", () => {
     ],
     ["review:over", ["1", "team-review"], (h) => h.sessions.reviewOver, ["1", "team-review"]],
     ["history:preview", [PAST], (h) => h.historyPreview, [PAST]],
+    ["history:around", [PAST, 1, 2], (h) => h.historyAround, [PAST, 1, 2]],
     ["history:archive", [{ id: PAST, archived: true }], (h) => h.settings.archivePastSession, [PAST, true]],
   ])("%s reaches what does it", async (channel, args, does, told) => {
     const h = createHarness();
@@ -1555,9 +1559,11 @@ describe("what the page asks of main", () => {
     expect(() => h.invoke("review:tick", "1", "team-review", 2, true, 3)).toThrow("a finding it can't read");
     expect(() => h.invoke("review:over", "1", null)).toThrow("a review it can't read");
     expect(() => h.invoke("history:preview", { id: PAST })).toThrow("A past session's id must be a string");
+    expect(() => h.invoke("history:around", PAST, "1", 2)).toThrow("with when it asked and when that was answered");
     expect(h.sessions.stop).not.toHaveBeenCalled();
     expect(h.reviews.reviewed).not.toHaveBeenCalled();
     expect(h.historyPreview).not.toHaveBeenCalled();
+    expect(h.historyAround).not.toHaveBeenCalled();
   });
 });
 

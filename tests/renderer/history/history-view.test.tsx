@@ -125,6 +125,7 @@ function fakeHistory(
       archived = on ? [...archived, id] : archived.filter((a) => a !== id);
       return archived;
     }),
+    around: async () => ({ before: [], after: [] }),
     preview: vi.fn(async (id: string) => {
       if (id === sessions[1]?.sessionId) throw new Error("The transcript is gone");
       return {

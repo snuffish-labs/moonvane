@@ -1019,6 +1019,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         onOpenCloud={() => undefined}
         earlier={[]}
         onReopen={() => undefined}
+        around={async () => ({ before: [], after: [] })}
         queue={[
           {
             sessionId: "1",

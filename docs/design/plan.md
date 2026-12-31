@@ -2634,7 +2634,8 @@ you scroll. The tracking issue is [#2802](https://github.com/snuffish-labs/moonv
 
 - ✓ **EL1.** Its rows are drawn as you scroll ([#2803](https://github.com/snuffish-labs/moonvane/issues/2803)).
 
-- **EL2.** One click shows an earlier ask beside the list, a double-click opens its session ([#2804](https://github.com/snuffish-labs/moonvane/issues/2804)).
+- ✓ **EL2.** One click shows an earlier ask beside the list, a double-click opens its session ([#2804](https://github.com/snuffish-labs/moonvane/issues/2804)). Snuffish
+  picked *Answer first, conversation under it* on 2026-12-31 (board `NY-earlier`).
 
 - ✓ **EL3.** ⇥ steps through the filters ([#2812](https://github.com/snuffish-labs/moonvane/issues/2812)).
 

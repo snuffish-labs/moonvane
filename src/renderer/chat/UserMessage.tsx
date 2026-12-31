@@ -20,6 +20,7 @@ import { NoteCard } from "./NoteCard.js";
 import { splitNotes } from "./notes.js";
 import { againWords, saidBy, signature, wordLine, writerName } from "./said.js";
 import { type ToolResults, toolResults } from "./turn.js";
+import { UserText } from "./UserText.js";
 import { WakeWords } from "./WakeWords.js";
 
 export const textOf = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.content : "")).join("");
@@ -201,24 +202,6 @@ function FoldedText({ text }: { text: string }) {
           {label}
         </button>
       )}
-    </>
-  );
-}
-
-/** The user's words stay as typed; only their ``` blocks show as code, in the code view. */
-function UserText({ text }: { text: string }) {
-  return (
-    <>
-      {splitFences(text).map((s, i) => {
-        // biome-ignore lint/suspicious/noArrayIndexKey: a sent message's segments never change or reorder.
-        if (s.kind === "text") return <span key={i}>{s.text}</span>;
-        return (
-          // biome-ignore lint/suspicious/noArrayIndexKey: a sent message's segments never change or reorder.
-          <CodeBlock key={i}>
-            <code className={s.lang ? `language-${s.lang}` : undefined}>{s.code}</code>
-          </CodeBlock>
-        );
-      })}
     </>
   );
 }

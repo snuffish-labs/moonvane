@@ -33,7 +33,7 @@ import type {
 import type { FileDiff } from "@moonvane/core";
 import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
-import type { Noted, SessionPreview, SlashCommandInfo } from "@moonvane/core/protocol";
+import type { AskAround, Noted, SessionPreview, SlashCommandInfo } from "@moonvane/core/protocol";
 import type { FoundIssues, GitHubState, Repositories } from "@moonvane/github/protocol";
 import type { BuildCause, RunDetails, RunLog } from "@moonvane/pulls/protocol";
 import type { UIMessage } from "@tanstack/ai";
@@ -193,6 +193,8 @@ export type BridgeData = {
   usedNow?: UsedBy;
   /** History's preview of every past session; a question about Safari without it. */
   preview?: SessionPreview;
+  /** What was said around any earlier ask in Needs you; nothing without. */
+  around?: AskAround;
   /** What a session's host says as the window connects to it (its hello, usage and the rest), by session id. */
   said?: Record<string, unknown[]>;
   /** Where a coordinator works; without, outside git. */
@@ -817,6 +819,7 @@ export function installBridge(data: BridgeData): void {
       archive: async () => [],
       preview: async () =>
         data.preview ?? { first: "The export button does nothing on Safari. Can you look?", recent: [] },
+      around: async () => data.around ?? { before: [], after: [] },
       reopen: refused,
       continueFrom: refused,
       bringBack: async () => undefined,

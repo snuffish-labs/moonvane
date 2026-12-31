@@ -72,6 +72,13 @@ export default defineConfig({
             },
             // The terminal's screen, which loads with the first one you open and has a budget of its own.
             { name: "terminal", test: /node_modules[\\/]@xterm[\\/]/, priority: 1 },
+            // The rows of Needs you's list, which the first paint has too: beside the window's own file, so that one stays
+            // short enough to parse.
+            {
+              name: "needs-you-rows",
+              test: /needs-you[\\/](Earlier|EntryRow|Foot|Past|Quiet|RowLines)\.tsx$/,
+              priority: 1,
+            },
             // What the text editor is made of, in files of their own, so none of them is a long one to parse.
             {
               name: "prosemirror",

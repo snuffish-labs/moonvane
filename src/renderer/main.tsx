@@ -133,6 +133,7 @@ import { useLaunchView } from "./launch-view.js";
 import { belongsTo, splitAt } from "./needs-you/belongs.js";
 import { NeedsYou } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
+import { PastView } from "./needs-you/Past.js";
 import { listed, named, opening } from "./needs-you/place.js";
 import { nextIn } from "./needs-you/ways.js";
 import type { PaletteContext } from "./palette/items.js";
@@ -3463,6 +3464,7 @@ function App({ views }: { views: SessionViews }) {
                 onOpenCloud={openCloudWith(setNotice)}
                 earlier={earlierIn(onlyIn, earlier)}
                 onReopen={reopen}
+                around={bridge().history.around}
                 queue={waiting.here}
                 only={onlyIn}
                 elsewhere={listed(waiting.away).length}
@@ -3823,8 +3825,8 @@ requestIdleCallback(() => void import("./tour/noticing.js"));
 // A review is the first with bold code, and an arrow on a button. Read as it opens, each would lay all of it out again.
 for (const font of ["JetBrains Mono", "Figtree"])
   requestIdleCallback(() => void document.fonts.load(`600 1em "${font}"`, "a↗"));
-// The views you go to by a key, so the first time is as quick as the next.
-for (const view of [HistoryView, PullsView, DevOpsView, SettingsPage, SessionReview]) {
+// The views you go to by a key or a click in a list, so the first time is as quick as the next.
+for (const view of [HistoryView, PullsView, DevOpsView, SettingsPage, SessionReview, PastView]) {
   // One that can't be read is asked for again when it is drawn, which then says why.
   requestIdleCallback(() => void view.read().catch(() => undefined));
 }

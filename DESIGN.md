@@ -272,6 +272,15 @@ The last group in Needs you (board `CO-needs-quiet`), under the same caps headin
 
 - A row is the list's, but nothing on it is `--waiting` and its first line isn't bold: `Decided without you · 2` in `--fg-2`, then `Coordinator · shop-web · the last one at 11:05`. The whole row is the button that looks at it. The rows of *Earlier* look the same.
 
+### What came of an earlier ask
+
+An ask of *Earlier* open beside the list (board `NY-earlier`, `src/renderer/needs-you/PastView.tsx`), under the kind, the age and what it asked, as a card has them.
+
+- A box across the entry: `You answered` in `--text-sm` over the answer in bold. What you did yourself has the look of a picked option; what was dismissed or expired has a `--line` edge and no fill.
+- Under it when it was asked and left, and its folder, in mono `--text-xs` `--fg-2`.
+- Then *Before it* and *After it*, each over a `--rule` `--line` edge with its heading in caps, and who said each part in small caps over the words.
+- The bar at the foot has one button, Open session (primary, `↵`), or why there is no session to open.
+
 ### Question card
 
 A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat the same question stands in the
