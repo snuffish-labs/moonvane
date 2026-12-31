@@ -157,12 +157,20 @@ describe("the Tour's list of features", () => {
     expect(old).toEqual([]);
   });
 
-  it("has a file that plays the demonstrations of each group with some", () => {
-    const files = readdirSync("src/renderer/tour/features").filter((name) =>
+  it("has files that play the demonstrations of each group with some, as on a Mac and as on Linux", () => {
+    const groups = readdirSync("src/renderer/tour/features").filter((name) =>
       readFileSync(`src/renderer/tour/features/${name}`, "utf8").includes("    demonstration: "),
     );
-    expect(files.length).toBeGreaterThan(0);
-    const plays = files.map((name) => `demonstrations-${name.replace(".ts", ".visual.test.ts")}`);
-    expect(readdirSync("tests/visual")).toEqual(expect.arrayContaining(plays));
+    expect(groups.length).toBeGreaterThan(0);
+    const files = readdirSync("tests/visual").filter((name) => name.startsWith("demonstrations-"));
+    const plays = files.map((name) => readFileSync(`tests/visual/${name}`, "utf8"));
+    const unplayed = groups.flatMap((name) => {
+      const its = plays.filter((text) => text.includes(`/tour/features/${name.replace(".ts", ".js")}"`));
+      // A file plays both, or only the one it names.
+      return ["Mac", "Linux"]
+        .filter((on) => !its.some((text) => new RegExp(`^playsAll\\(\\w+(, "${on}")?\\);$`, "m").test(text)))
+        .map((on) => `${name} on ${on}`);
+    });
+    expect(unplayed).toEqual([]);
   });
 });
