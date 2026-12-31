@@ -11,6 +11,7 @@ import { buildSdkEnv, loadToken } from "@moonvane/core/env";
 import {
   callOutput,
   folderHistory,
+  historyAround,
   historyMessages,
   historyPreview,
   historySession,
@@ -192,6 +193,7 @@ const HISTORY_CONTINUE = "history:continue";
 const HISTORY_BRING_BACK = "history:bring-back";
 const HISTORY_KEPT = "history:kept";
 const HISTORY_PREVIEW = "history:preview";
+const HISTORY_AROUND = "history:around";
 const HISTORY_ARCHIVED = "history:archived";
 const HISTORY_ARCHIVE = "history:archive";
 const HISTORY_PLANS = "history:plans";
@@ -577,6 +579,7 @@ export interface MainSessionsDeps<
   listHistory?: () => Promise<StoredSession[]>;
   searchHistory?: typeof searchHistory;
   historyPreview?: typeof historyPreview;
+  historyAround?: typeof historyAround;
   historyMessages?: typeof historyMessages;
   callOutput?: typeof callOutput;
   readChecklist?: typeof readChecklist;
@@ -667,6 +670,7 @@ export function serveSessions<
   const readHistory = deps.listHistory ?? listHistory;
   const searchPast = deps.searchHistory ?? searchHistory;
   const previewPast = deps.historyPreview ?? historyPreview;
+  const readAround = deps.historyAround ?? historyAround;
   const readPast = deps.historyMessages ?? historyMessages;
   const readOutput = deps.callOutput ?? callOutput;
   const readNoted = deps.readChecklist ?? readChecklist;
@@ -1357,6 +1361,11 @@ export function serveSessions<
   handle(HISTORY_PREVIEW, (id) => {
     if (typeof id !== "string") throw new Error("A past session's id must be a string");
     return previewPast(id);
+  });
+  handle(HISTORY_AROUND, (id, since, at) => {
+    if (typeof id !== "string" || !Number.isFinite(since) || !Number.isFinite(at))
+      throw new Error("A past session's id must be a string, with when it asked and when that was answered");
+    return readAround(id, since as number, at as number);
   });
   /** The folder a past session goes on in, with its worktree put back if archiving it removed that. */
   const folderAgain = async (cwd: string) => {

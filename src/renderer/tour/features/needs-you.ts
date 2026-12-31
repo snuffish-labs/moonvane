@@ -68,7 +68,7 @@ export const NEEDS_YOU: FeatureGroup = {
       shortcuts: [
         "Needs you: Answer the open card: allow, trust and load, send, start a coordinator's sessions, or fix a failed build in a session",
         "Needs you: Deny, from the note",
-        "Needs you: Open the next or previous card, or move through the quiet rows when no card is open",
+        "Needs you: Open the next or previous card or earlier ask, or move through the quiet rows when none is open",
         "Needs you: Skip to the next card",
         "Needs you: Pick a question's option",
         "Needs you: Pick the recommended option",
@@ -383,7 +383,7 @@ export const NEEDS_YOU: FeatureGroup = {
     {
       id: "earlier",
       name: "Earlier: what left the queue",
-      does: "What was asked, how it ended and what you answered, for the last 30 days. A row opens its session.",
+      does: "What was asked, how it ended and what you answered, for the last 30 days. A click shows what was said around it, a double-click opens its session.",
       wayIn: "Below everything that waits in Needs you.",
       place: "needs-you",
       demonstration: {
@@ -393,6 +393,11 @@ export const NEEDS_YOU: FeatureGroup = {
             says: "Below what waits is what left the queue: what was asked, and how it ended.",
             does: [{ press: "{window.needsYou}" }],
             shows: "Answered: The one refunds use",
+          },
+          {
+            says: "Click one to read what you answered, with what was said before and after it. ↵ or a double-click opens its session.",
+            does: [{ click: "Which queue should failed webhooks go to?" }],
+            shows: "You answered",
           },
           {
             says: "The chips over the list filter it too.",

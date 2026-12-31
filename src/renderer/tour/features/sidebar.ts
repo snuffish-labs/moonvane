@@ -392,6 +392,35 @@ export const SIDEBAR: FeatureGroup = {
       },
     },
     {
+      id: "clear-sessions",
+      name: "Clear sessions",
+      does: "Archive the sessions you are done with, all at once: finished ones, those you never used, and idle ones you tick. One that works, needs you, is pinned or has unsent changes is never listed.",
+      wayIn:
+        "Clear sessions, in the menu of the button at the WORKSPACES heading, and in the right-click menu of a session with others under it, then for only those.",
+      commands: ["clear"],
+      place: "session",
+      demonstration: {
+        from: "sessions you are done with",
+        steps: [
+          {
+            says: "The button at WORKSPACES says how many you can clear at once.",
+            does: [{ click: "List view" }],
+            shows: "Clear sessions…",
+          },
+          {
+            says: "What you are done with is ticked. One that is only idle isn't.",
+            does: [{ click: "Clear sessions…" }],
+            shows: "Never used",
+          },
+          {
+            says: "↵ archives those ticked. History can reopen them.",
+            does: [{ press: "↵" }],
+            shows: { gone: "Webhook retries" },
+          },
+        ],
+      },
+    },
+    {
       id: "order-workspaces",
       name: "Order workspaces by hand",
       does: "Put the rows in the order you like, by dragging or with keys. The order is kept.",

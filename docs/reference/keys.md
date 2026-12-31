@@ -141,7 +141,7 @@ more than one press.
 | --- | --- | --- |
 | ⌘↵ | Answer the open card: allow, trust and load, send, start a coordinator's sessions, or fix a failed build in a session | |
 | ↵ | Deny, from the note | |
-| J / K | Open the next or previous card, or move through the quiet rows when no card is open | |
+| J / K | Open the next or previous card or earlier ask, or move through the quiet rows when none is open | |
 | S | Skip to the next card | `queue.skip` |
 | O | Open the log of the open failed build | `queue.log` |
 | E | Edit the briefs a coordinator proposes, or show all of a long change | `briefs.edit` |

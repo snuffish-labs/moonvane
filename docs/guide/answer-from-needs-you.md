@@ -55,8 +55,14 @@ what you answered, when it goes and **Undo**.
 
 At the end of the list, **Earlier** shows what left the queue, newest first: what it asked, how it left (answered, approved,
 denied, dismissed by its session, or expired when its session ended or a newer surface took its place) and your
-answer, with the session and when. The filter chips narrow it too. Click a row to open its
-session. With the keys, press H to go to the list and ⇥ until you are in Earlier, walk it with J and K, and press ↵. It keeps the last 30 days, across launches. A command
+answer, with the session and when. The filter chips narrow it too. It keeps the last 30 days, across launches.
+
+1. Click a row, or press J until you are past the last card. What you answered stands beside the list, with what you and
+   Claude said before it, and what Claude said after.
+2. To go on in its session, double-click the row, or press ↵ or **Open session**. A session that ended before it had a
+   conversation can't be opened, and the foot of the view says so.
+
+A command
 you allowed is there in full until MoonVane quits. After that the row says only "Approve Bash?", since a command can hold a
 token and MoonVane doesn't write it to disk.
 
@@ -68,14 +74,14 @@ to every card.
 
 | Key | Does |
 | --- | --- |
-| J, K | Open the next or previous card; with Settings › Vim › **Wrap at the ends** on, they go round from the last to the first |
+| J, K | Open the next or previous card, and on into **Earlier**; with Settings › Vim › **Wrap at the ends** on, they go round from the last to the first |
 | S | Skip to the next card |
 | ⌘J | Go to the next card that waits, from anywhere in the window |
 | ⌥⌘J | The same from any app, when it is on in Settings › Keyboard |
 | ⇥, ⇧⇥ | Show the next or previous filter: All, Questions, Approvals, Surfaces, Plans, Work, Cloud |
 | / | Go to the filter chips |
 | L, H | Go into the open card, where ⇥ goes through its buttons and links, or back to the list |
-| ↵ | Open the card's session, a mention's work item, a push's review, your pull request with new comments, claude.ai for a cloud session, or the chat a question was asked in |
+| ↵, or a double-click on a row | Open the card's session, a mention's work item, a push's review, your pull request with new comments, claude.ai for a cloud session, the chat a question was asked in, or an earlier ask's session |
 | O | Open a failed build's log in Azure DevOps or on GitHub |
 
 ## Mentions on work items

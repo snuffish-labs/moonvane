@@ -83,6 +83,7 @@ function Shown() {
       onSettings={hears("settings")}
       onTour={hears("tour")}
       onSetup={hears("setup")}
+      clear={{ count: () => 0, open: () => undefined }}
       onFeedback={hears("feedback")}
       onShortcuts={hears("shortcuts")}
       rowActions={rowActions({ newIn: hears("new here"), diffSince: hears("diff"), backToCli: hears("terminal") })}

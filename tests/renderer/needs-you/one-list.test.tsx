@@ -108,6 +108,7 @@ it("shows what waits in one order and number in Needs you, the panel, the menu b
         about: () => null,
         onOpenCloud: nothing,
         onReopen: nothing,
+        around: async () => ({ before: [], after: [] }),
       }}
     />,
   );

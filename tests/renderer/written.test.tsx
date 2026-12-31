@@ -163,6 +163,7 @@ const nothing = () => {};
 const needsYou = {
   ...{ sending: [], said: "", buildsTrouble: null, earlier: [], mac: true, wrap: false, now: NOW },
   ...{ answer: nothing, undo: nothing, onFix: nothing, onOpenCloud: nothing, onNotNow: nothing, onReopen: nothing },
+  around: async () => ({ before: [], after: [] }),
   ...{ onOpenComment: nothing, onOpenMentioned: nothing, onHandOff: nothing, onNewSession: nothing },
   ...{ repositoryOf: () => null, about: () => null, sessionName: String, picture: never },
 };

@@ -18,6 +18,7 @@ import {
   callOutput,
   findInTranscript,
   folderHistory,
+  historyAround,
   historyMessages,
   historyPreview,
   historyReader,
@@ -626,6 +627,48 @@ describe("history.ts historyPreview", () => {
       recent: [{ role: "assistant", text: "Summary of earlier work" }],
     });
     await expect(historyPreview("../x", read)).rejects.toThrow("not a session id");
+  });
+});
+
+describe("history.ts historyAround", () => {
+  const at = (time: string, m: SessionMessage) => ({ ...m, timestamp: `2026-12-21T${time}.000Z` }) as SessionMessage;
+  const ms = (time: string) => Date.parse(`2026-12-21T${time}.000Z`);
+  const text = (words: string) => [{ type: "text", text: words }];
+  const asks = (id: string) => [{ type: "tool_use", id, name: "AskUserQuestion", input: {} }];
+  const read = async () => [
+    at("09:00:00", msg("user", "u0", "Tidy the order list")),
+    at("09:01:00", msg("assistant", "a0", text("Tidied."))),
+    at("10:00:00", msg("user", "u1", "Show why a refund failed")),
+    at("10:00:10", msg("assistant", "a1", text("I'll look at the list first."))),
+    at("10:00:20", msg("assistant", "a2", text("There is room in two places."))),
+    at("10:00:21", msg("assistant", "a3", asks("t1"))),
+    at("10:05:00", msg("user", "r1", [{ type: "tool_result", tool_use_id: "t1", content: "Under the row" }])),
+    at("10:05:09", msg("assistant", "a4", text("Under the row it is."))),
+    at("10:05:30", msg("assistant", "a5", text("Done."))),
+  ];
+
+  it("gives your last message and Claude's last words before an ask, and Claude's first words after it", async () => {
+    expect(await historyAround(ID, ms("10:00:22"), ms("10:04:59"), read)).toEqual({
+      before: [
+        { role: "user", text: "Show why a refund failed" },
+        { role: "assistant", text: "There is room in two places." },
+      ],
+      after: [{ role: "assistant", text: "Under the row it is." }],
+    });
+  });
+
+  it("leaves out Claude's words from before your message, and what isn't there", async () => {
+    // Claude asked at once, and nothing has been said since.
+    expect(await historyAround(ID, ms("10:00:05"), ms("11:00:00"), read)).toEqual({
+      before: [{ role: "user", text: "Show why a refund failed" }],
+      after: [],
+    });
+    // From before your message, as a folder's trust is, it is still Claude's words that came after.
+    expect(await historyAround(ID, ms("09:59:00"), ms("09:59:30"), read)).toMatchObject({
+      after: [{ role: "assistant", text: "I'll look at the list first." }],
+    });
+    await expect(historyAround(ID, 0, 1, async () => [])).rejects.toThrow("no longer has this conversation");
+    await expect(historyAround("../x", 0, 1, read)).rejects.toThrow("not a session id");
   });
 });
 

@@ -35,6 +35,7 @@ function paletteCommands(): string[] {
     ...{
       maximize: act,
       newSession: act,
+      clear: act,
       next: act,
       step: act,
       review: act,

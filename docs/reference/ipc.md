@@ -346,6 +346,7 @@ sending to the page, which listens with `on`.
 | `history:decisions` | ask | `history.decisions()` | The surfaces answered in past sessions, each with what was decided. |
 | `history:search` | ask | `history.search(query, ids)` | Sessions whose transcript holds a query. |
 | `history:preview` | ask | `history.preview(sessionId)` | One past session's preview. |
+| `history:around` | ask | `history.around(sessionId, since, at)` | What was said in a past session before and after something it asked, for Needs you's Earlier. |
 | `history:archived` | ask | `history.archived()` | The past sessions archived in History. |
 | `history:archive` | ask | `history.archive(sessionId, archived)` | Archives or restores one. |
 | `history:reopen` | ask | `history.reopen(sessionId)` | Reopens a past session in place; a review session's goes to its pull request's one session, and fails once the pull request has left the inbox. |

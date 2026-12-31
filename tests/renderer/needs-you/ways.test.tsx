@@ -3,7 +3,7 @@ import type { Discussion, ExplainedBuild, NewComment } from "@moonvane/azure-dev
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NeedsYou } from "../../../src/renderer/needs-you/NeedsYou.js";
-import { NEEDS_YOU_START, type NeedsYouAt } from "../../../src/renderer/needs-you/place.js";
+import { NEEDS_YOU_START, type NeedsYouAt, named, pastName } from "../../../src/renderer/needs-you/place.js";
 import { nextAt, nextIn } from "../../../src/renderer/needs-you/ways.js";
 import { chatOf, type To } from "../../../src/renderer/window/route.js";
 import type { Ask, Entry, Waiting } from "../../../src/shared/cards.js";
@@ -97,6 +97,7 @@ function opens(entry: Entry): unknown {
       {...{ sending: [], earlier: [], said: "", buildsTrouble: null, sessionName: (id) => id }}
       {...{ wrap: false, answer: nothing, undo: nothing, onHandOff: nothing, onNewSession: nothing }}
       {...{ onFix: nothing, onNotNow: nothing, onReopen: nothing, onOpenCloud: went }}
+      around={async () => ({ before: [], after: [] })}
     />,
   );
   fireEvent.keyDown(document.body, { key: "build" in entry ? "o" : "Enter" });
@@ -149,6 +150,13 @@ describe("⌘J", () => {
     // The first is open once the one you picked has been answered.
     expect(from({ open: "answered" })).toMatchObject({ open: "q" });
     expect(from({}, [])).toBeNull();
+  });
+
+  it("starts from the first with an earlier ask open, which coming back to Needs you keeps (EL2)", () => {
+    const left = { kind: "question", asked: "Which?", outcome: "answered", said: null, sessionName: "Shop" } as const;
+    const open = pastName({ ...left, id: "q", cwd: "/r", claudeSession: "c1", since: 1, at: 2 });
+    expect(from({ open })).toMatchObject({ open: "t" });
+    expect(named(waiting, { open, filter: "all" })).toEqual({ open, filter: "all" });
   });
 
   it("opens every entry under All when the chip shows none", () => {

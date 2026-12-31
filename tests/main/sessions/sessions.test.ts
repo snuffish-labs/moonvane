@@ -320,6 +320,21 @@ describe("Sessions", () => {
     expect(names()).toEqual(["a", "Fix sheet height", "Fix sheet height (2)"]);
   });
 
+  it("says of a session that something runs in its terminals or for its app, and tells of it once", async () => {
+    const { sessions, last, lists } = setup();
+    const started = sessions.start("/work/a", null);
+    last().ready();
+    await started;
+    const told = lists.length;
+    sessions.noteRunsBeside("1", true);
+    sessions.noteRunsBeside("1", true);
+    expect(sessions.list()[0]?.runsBeside).toBe(true);
+    sessions.noteRunsBeside("1", false);
+    sessions.noteRunsBeside("gone", true);
+    expect(sessions.list()[0]).not.toHaveProperty("runsBeside");
+    expect(lists).toHaveLength(told + 2);
+  });
+
   it("says something to a running session only, with who says it", async () => {
     const { sessions, last } = setup();
     const by = { who: "coordinator", label: "brief" } as const;

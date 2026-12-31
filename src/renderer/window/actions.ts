@@ -81,6 +81,48 @@ export function archive(session: SessionInfo, notice: Say): void {
     );
 }
 
+/**
+ * Archives the `sessions` picked in Clear sessions, one after another: those that stand under another before it, or they
+ * would get rows of their own for a moment. That can take a while, so one that is `busy` when its turn comes stays. The
+ * status bar says what became of them all.
+ */
+export async function clearAll(
+  sessions: readonly SessionInfo[],
+  busy: (id: string) => boolean,
+  notice: Say,
+): Promise<void> {
+  const [only, another] = sessions;
+  if (only && !another) return archive(only, notice);
+  const ends: (WorktreeEnd | null)[] = [];
+  const failed: string[] = [];
+  const kept: string[] = [];
+  for (const session of [...sessions].reverse()) {
+    if (busy(session.id)) {
+      kept.push(`${nameOf(session)} stays, since it is in use again.`);
+      continue;
+    }
+    try {
+      ends.push(await bridge().archive(session.id));
+    } catch (err) {
+      failed.push(`Couldn't archive ${nameOf(session)}: ${errorText(err)}.`);
+    }
+  }
+  const removed = ends.filter((end) => end !== null && "branch" in end).length;
+  const stay = ends.flatMap((end) => (end !== null && "stays" in end ? [end.stays] : []));
+  const all = ends.length === sessions.length;
+  const words = [
+    `Archived ${ends.length}${all ? "" : ` of ${sessions.length}`} sessions.`,
+    ...kept,
+    removed > 0 &&
+      `${removed === 1 ? "A worktree is" : `${removed} worktrees are`} removed; the work stays on its branch.`,
+    stay.length > 0 &&
+      `${stay.length === 1 ? "A worktree stays" : `${stay.length} worktrees stay`}: ${[...new Set(stay)].join("; ")}.`,
+    ends.length > 0 && `History (${chipsNow()("window.history")}) can reopen them.`,
+  ];
+  if (failed.length > 0) return notice([words[0], ...kept, ...failed].join(" "));
+  notice({ news: words.filter(Boolean).join(" ") });
+}
+
 /** What a session has to go on with in a terminal, and the messages that wait here, their ids. */
 type Along = { conversation: string | null; queued: readonly string[] };
 

@@ -387,6 +387,8 @@ export type SessionInfo = {
   wayOut?: WayOut;
   /** What it is told first, while it is queued. */
   brief?: string;
+  /** A command runs in one of its terminals, or an app's server that MoonVane started in it: both end with the session. */
+  runsBeside?: true;
 };
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
@@ -2057,6 +2059,15 @@ export class Sessions {
     if (!entry || JSON.stringify(entry.info.wayOut) === JSON.stringify(out)) return;
     const { wayOut: _, ...info } = entry.info;
     entry.info = out ? { ...info, wayOut: out } : info;
+    this.changed();
+  }
+
+  /** Notes on a session whether its terminals or its app's servers run something; a gone session is left be. */
+  noteRunsBeside(id: string, runs: boolean): void {
+    const entry = this.entries.get(id);
+    if (!entry || (entry.info.runsBeside === true) === runs) return;
+    const { runsBeside: _, ...info } = entry.info;
+    entry.info = runs ? { ...info, runsBeside: true } : info;
     this.changed();
   }
 

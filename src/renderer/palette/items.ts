@@ -216,6 +216,8 @@ export interface PaletteContext {
   openCard(item: Waiting): void;
   go: Go;
   newSession(): void;
+  /** Opens Clear sessions. */
+  clear(): void;
   next(): void;
   /** Goes back or forward through where the window was. */
   step(way: Way): void;
@@ -469,6 +471,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
       () => c.go({ view: "performance" }),
       "cpu memory slow usage monitor",
     ),
+    command("clear", "Clear sessions…", undefined, c.clear, "archive finished done unused idle old remove clean up"),
     ...maximizeCommands,
     ...sessionCommands,
     command(

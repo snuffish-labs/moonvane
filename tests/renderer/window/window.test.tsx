@@ -182,6 +182,7 @@ function win(
       onTour={vi.fn()}
       onSetup={vi.fn()}
       tourCrumb=""
+      clear={{ count: () => 0, open: () => undefined }}
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={null}
@@ -241,6 +242,7 @@ function shown(route: Route, view: ReactNode, vim = VIM) {
       onTour={vi.fn()}
       onSetup={vi.fn()}
       tourCrumb=""
+      clear={{ count: () => 0, open: () => undefined }}
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={null}
@@ -852,6 +854,7 @@ describe("the window", () => {
       onTour: vi.fn(),
       onSetup: vi.fn(),
       tourCrumb: "",
+      clear: { count: () => 0, open: vi.fn() },
       onFeedback: vi.fn(),
       onDropFolder: vi.fn(),
       notice: null,
@@ -1610,6 +1613,7 @@ describe("the Space leader", () => {
       onTour: vi.fn(),
       onSetup: vi.fn(),
       tourCrumb: "",
+      clear: { count: () => 0, open: vi.fn() },
       onFeedback: vi.fn(),
       onTheme: vi.fn(),
       onZoom: vi.fn(),
@@ -1978,6 +1982,7 @@ describe("hints", () => {
         onTour={vi.fn()}
         onSetup={vi.fn()}
         tourCrumb=""
+        clear={{ count: () => 0, open: () => undefined }}
         onFeedback={onFeedback}
         onDropFolder={vi.fn()}
         notice={null}
@@ -2199,6 +2204,7 @@ describe("the command line", () => {
         scheduled={null}
         newerBuild={null}
         banner={null}
+        clear={{ count: () => 0, open: () => undefined }}
         onFeedback={vi.fn()}
         onDropFolder={vi.fn()}
         notice={null}
@@ -3306,6 +3312,18 @@ describe("the sidebar's workspaces", () => {
         expect(screen.queryByRole("menuitem", { name: /its sessions/ })).toBeNull();
       });
 
+      it("clears those under it from its right-click menu, which a row with none under it doesn't have", () => {
+        const clear = vi.fn();
+        const leads = linked.map((s) => (s.id === "c" ? { ...s, leads: true } : s));
+        show("c", { rows: workspaceRows(joined(), leads), rowActions: rowActions({ clear }) });
+        fireEvent.contextMenu(row(/^Date filter/), { button: 2 });
+        expect(screen.queryByRole("menuitem", { name: "Clear sessions…" })).toBeNull();
+        fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+        fireEvent.contextMenu(row(/^Coordinator/), { button: 2 });
+        fireEvent.click(screen.getByRole("menuitem", { name: "Clear sessions…" }));
+        expect(clear).toHaveBeenCalledExactlyOnceWith("c");
+      });
+
       it("lights its row for the one shown, and ⇧⌘J and ⇧⌘K pass over the others", () => {
         localStorage.setItem("moonvane.coordinatorsFolded", "a1");
         const goes = (from: string, key: string) => {
@@ -4288,6 +4306,7 @@ describe("window-wide folder drop", () => {
           onTour={vi.fn()}
           onSetup={vi.fn()}
           tourCrumb=""
+          clear={{ count: () => 0, open: () => undefined }}
           onFeedback={vi.fn()}
           onDropFolder={onDropFolder}
           notice={null}

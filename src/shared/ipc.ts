@@ -74,6 +74,7 @@ import type { PlanChange } from "@moonvane/core/plan-draft";
 import type {
   AnswerMsg,
   AppSize,
+  AskAround,
   EffortLevel,
   ImageInput,
   Kind,
@@ -362,6 +363,8 @@ export type HistoryBridge = {
   archive(sessionId: string, archived: boolean): Promise<string[]>;
   /** A past session's preview: the message it started with and its last few, as plain text. */
   preview(sessionId: string): Promise<SessionPreview>;
+  /** What was said in a past session around an ask that waited from `since` to `at`, in ms since the epoch. */
+  around(sessionId: string, since: number, at: number): Promise<AskAround>;
   /** Goes on with a past session in its folder, in the window's session already resuming it if there is one; resolves
    * with that session's id once it runs. */
   reopen(sessionId: string): Promise<string>;

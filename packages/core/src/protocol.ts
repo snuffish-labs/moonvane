@@ -1735,6 +1735,9 @@ export type PreviewLine = {
 /** History's preview of a past session: the message it started with, and the last ones after it. */
 export type SessionPreview = { first: string | null; recent: PreviewLine[] };
 
+/** What was said in a session around something it asked: your message and Claude's words before it, and Claude's next words. */
+export type AskAround = { before: PreviewLine[]; after: PreviewLine[] };
+
 /** A past session whose conversation mentions the searched words, with the words in context. */
 export type SessionMatch = { sessionId: string; snippet: string };
 

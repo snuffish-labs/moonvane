@@ -52,6 +52,18 @@ writesBesideBoards(
         await p.getByRole("link", { name: "keepsRunCompleted" }).waitFor();
       },
     },
+    {
+      board: "NY-earlier",
+      open: async (p: Page) => {
+        const row = p.getByRole("button", { name: /^Placement of the reason/ });
+        await row.click();
+        await p.getByRole("region", { name: "After it" }).getByText("Under the row it is.").waitFor();
+        // The board has the end of the list.
+        await p.locator(".kd-needs-list").evaluate((list) => {
+          list.scrollTop = list.scrollHeight;
+        });
+      },
+    },
     // The third part of a wide window: what the open entry is about.
     ...(
       [
@@ -99,11 +111,13 @@ it.each([
     await page.addScriptTag({ content: axe.source });
     const rows = page.locator(".kd-needs-group .kd-needs-row:not(.kd-needs-past)");
     await expect.poll(() => rows.count()).toBe(10);
-    for (let i = 0; i < 10; i++) {
+    // The last is the first of Earlier.
+    for (let i = 0; i < 11; i++) {
       if (i > 0) await page.keyboard.press("j");
-      const kind = await page.locator(".kd-needs-read").getAttribute("data-kind");
+      const kind = (await page.locator(".kd-needs-read").getAttribute("data-kind")) ?? "earlier";
       // What people wrote is loaded with the first of them.
       if (kind === "mention" || kind === "comments") await page.locator(".kd-needs-words").first().waitFor();
+      if (kind === "earlier") await page.getByRole("region", { name: "After it" }).waitFor();
       for (const width of [800, 1440, 3440]) {
         await page.setViewportSize({ width, height: 700 });
         const held = await page.evaluate(() => {

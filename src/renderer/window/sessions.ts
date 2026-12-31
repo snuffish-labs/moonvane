@@ -501,9 +501,10 @@ export function underParents(
 ): SessionEntry[] {
   const phases = new Map(rows.map((r) => [r.id, r.earlierPhases?.map((e) => e.id) ?? []]));
   const parents = parentsOf(sessions, (id) => phases.get(id) ?? []);
+  const leads = new Set(parents.values());
   return rows.map((row) => {
     const startedBy = parents.get(row.id);
-    return startedBy === undefined ? row : { ...row, startedBy };
+    return { ...row, ...(startedBy !== undefined && { startedBy }), ...(leads.has(row.id) && { leads: true }) };
   });
 }
 

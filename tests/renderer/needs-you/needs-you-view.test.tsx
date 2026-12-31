@@ -86,7 +86,7 @@ function NeedsYou({
   onOpen,
   ...props
 }: Pick<ViewProps, "queue" | "sending" | "said" | "sessionName" | "answer" | "undo"> &
-  Partial<ViewProps> & { open: string | null; onOpen: (card: string) => void }) {
+  Partial<ViewProps> & { open: string | null; onOpen: (card: string | null) => void }) {
   const [filter, setFilter] = useState<NeedsYouAt["filter"]>(NEEDS_YOU_START.filter);
   const at = { open, filter };
   return (
@@ -107,13 +107,14 @@ function NeedsYou({
       onOpenCloud={() => undefined}
       earlier={[]}
       onReopen={() => undefined}
+      around={async () => ({ before: [], after: [] })}
       {...props}
       now={NOW}
       at={at}
       onAt={(change) => {
         const to = change(at);
         setFilter(to.filter);
-        if (to.open !== null && to.open !== open) onOpen(to.open);
+        if (to.open !== open) onOpen(to.open);
       }}
     />
   );
@@ -512,54 +513,151 @@ describe("Needs you", () => {
     expect(document.querySelector(".kd-keys-bar")).toBeNull();
   });
 
-  it("lists the asks that left under Earlier, narrowed by the chips, and a row opens its session", () => {
-    const past = (id: string, kind: PastAsk["kind"], claudeSession: string | null): PastAsk => ({
-      id,
-      kind,
-      asked: kind === "approval" ? "Approve Bash?" : "Which layout?",
-      outcome: kind === "approval" ? "denied" : "answered",
-      said: kind === "approval" ? "use a temp dir" : "Rail right",
-      sessionName: "kladler",
-      cwd: "/w/kladler",
-      claudeSession,
-      since: NOW - 120_000,
-      at: NOW - 60_000,
-    });
-    const onReopen = vi.fn();
-    render(
-      <NeedsYou
-        queue={[]}
-        sending={[]}
-        said=""
-        open={null}
-        sessionName={name}
-        onOpen={vi.fn()}
-        answer={vi.fn()}
-        undo={vi.fn()}
-        earlier={[
-          past("q", "question", "c1"),
-          past("a", "approval", "c2"),
-          past("t", "trust", null),
-          past("s", "screen", "c3"),
-        ]}
-        onReopen={onReopen}
-      />,
-    );
+  const past = (id: string, kind: PastAsk["kind"], claudeSession: string | null): PastAsk => ({
+    id,
+    kind,
+    asked: kind === "approval" ? "Approve Bash?" : "Which layout?",
+    outcome: kind === "approval" ? "denied" : "answered",
+    said: kind === "approval" ? "use a temp dir" : "Rail right",
+    sessionName: "kladler",
+    cwd: "/Users/me/kladler",
+    claudeSession,
+    since: NOW - 120_000,
+    at: NOW - 60_000,
+  });
+
+  /** Needs you with Earlier under `queue`, which holds what is open as the window does. */
+  function withEarlier(earlier: PastAsk[], queue: Waiting[] = [], more: Partial<ViewProps> = {}) {
+    const spies = { answer: vi.fn(), undo: vi.fn(), go: vi.fn(), onReopen: vi.fn() };
+    const shown = { earlier, ...spies, ...more };
+    const { rerender } = render(<Held queue={queue} {...shown} />);
+    return { ...spies, waits: (queue: Waiting[]) => rerender(<Held queue={queue} {...shown} />) };
+  }
+  const earlierRows = () => [
+    ...screen.getByRole("region", { name: "Earlier" }).querySelectorAll<HTMLButtonElement>(".kd-needs-row"),
+  ];
+  const openRow = () => document.querySelector(".kd-needs-row[aria-current]");
+
+  it("lists the asks that left under Earlier, narrowed by the chips", () => {
+    withEarlier([
+      past("q", "question", "c1"),
+      past("a", "approval", "c2"),
+      past("t", "trust", null),
+      past("s", "screen", "c3"),
+    ]);
     // Nothing waits, so the empty state still says so, with Earlier below it.
     expect(screen.getByText(/Nothing needs you/)).toBeTruthy();
-    const earlier = screen.getByRole("region", { name: "Earlier" });
-    const asks = () => [...earlier.querySelectorAll("button")].map((b) => b.textContent);
+    const asks = () => earlierRows().map((b) => b.textContent);
     const answered = "Which layout?1mAnswered: Rail right · kladler";
     expect(asks()).toEqual([answered, "Approve Bash?1mDenied: use a temp dir · kladler", answered, answered]);
-    fireEvent.click(screen.getByRole("button", { name: /Approve Bash/ }));
-    expect(onReopen).toHaveBeenCalledWith("c2");
-    // A trust prompt answered before its session had a conversation has nothing to open.
-    const disabled = [...earlier.querySelectorAll("button")].map((b) => b.disabled);
-    expect(disabled).toEqual([false, false, true, false]);
     fireEvent.click(screen.getByRole("radio", { name: /Questions/ }));
     expect(asks()).toEqual([answered]);
     fireEvent.click(screen.getByRole("radio", { name: /Surfaces/ }));
     expect(asks()).toEqual([answered]);
+  });
+
+  it("shows an earlier ask on one click, and opens its session on a double-click and ↵ (EL2)", async () => {
+    const { onReopen, answer, waits } = withEarlier(
+      [past("q", "question", "c1"), past("a", "approval", "c2")],
+      [question],
+    );
+    const row = () => earlierRows()[1] as HTMLElement;
+    fireEvent.click(row(), { detail: 1 });
+    expect(onReopen).not.toHaveBeenCalled();
+    expect(openRow()).toBe(row());
+    await reading().findByText("You denied it");
+    expect(document.querySelector(".kd-needs-entry")?.textContent).toContain(
+      "Approve · kladler1mApprove Bash?You denied ituse a temp dir",
+    );
+    expect(document.querySelector(".kd-needs-entry")?.textContent).toMatch(/asked \d.* · denied \d.* · ~\/kladler/);
+    expect(foot()).toEqual(["JKmove", "↵open session"]);
+    // It stays open when a card comes, whose keys answer nothing that doesn't show.
+    waits([question, approval]);
+    expect(openRow()).toBe(row());
+    for (const key of ["1", "s"]) fireEvent.keyDown(document.body, { key });
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
+    expect(answer).not.toHaveBeenCalled();
+    expect(openRow()).toBe(row());
+
+    fireEvent.doubleClick(row());
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    fireEvent.click(reading().getByRole("button", { name: "Open session↵" }));
+    // ↵ on the row itself clicks it without a pointer.
+    fireEvent.click(row(), { detail: 0 });
+    expect(onReopen.mock.calls).toEqual([["c2"], ["c2"], ["c2"], ["c2"]]);
+  });
+
+  it("goes where a waiting card is answered on a double-click on its row (EL2)", () => {
+    const { go } = withEarlier([], [question, approval]);
+    const row = screen.getByRole("button", { name: /Approve Bash/ });
+    fireEvent.click(row, { detail: 1 });
+    expect(go).not.toHaveBeenCalled();
+    fireEvent.doubleClick(row);
+    expect(go).toHaveBeenCalledExactlyOnceWith(to("2"));
+  });
+
+  it("forgets an earlier ask once a chip hides it (EL2)", () => {
+    withEarlier([past("q", "question", "c1")], [approval]);
+    fireEvent.click(earlierRows()[0] as HTMLElement, { detail: 1 });
+    expect(openRow()).toBe(earlierRows()[0]);
+    fireEvent.click(screen.getByRole("radio", { name: /Approvals/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /All/ }));
+    expect(openRow()?.textContent).toContain("Approve Bash?");
+    expect(openRow()).not.toBe(earlierRows()[0]);
+  });
+
+  it("goes on into Earlier with J, and back with K, with the focus along from a row (EL2)", () => {
+    withEarlier([past("q", "question", "c1"), past("a", "approval", "c2")], [question]);
+    const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
+    press("j");
+    expect(openRow()).toBe(earlierRows()[0]);
+    press("h");
+    expect(document.activeElement).toBe(earlierRows()[0]);
+    press("j");
+    press("j");
+    expect(document.activeElement).toBe(earlierRows()[1]);
+    expect(openRow()).toBe(earlierRows()[1]);
+    press("k");
+    press("k");
+    expect(openRow()?.textContent).toContain("Which page first?");
+    expect(document.activeElement).toBe(openRow());
+  });
+
+  it("reads an ask without a session to open, and says why it can't be opened (EL2)", async () => {
+    const around = vi.fn(async () => ({ before: [], after: [] }));
+    const { onReopen } = withEarlier([past("t", "trust", null)], [], { around });
+    // With nothing waiting, J goes to the first of Earlier.
+    fireEvent.keyDown(document.body, { key: "j" });
+    expect(await reading().findByText("Rail right")).toBeTruthy();
+    expect(reading().getByText("Its session ended before it had a conversation to open.")).toBeTruthy();
+    expect(foot()).toEqual([]);
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    fireEvent.doubleClick(earlierRows()[0] as HTMLElement);
+    expect(onReopen).not.toHaveBeenCalled();
+    expect(around).not.toHaveBeenCalled();
+  });
+
+  it("puts what was said around an earlier ask under its answer, or why that can't be read (EL2)", async () => {
+    const around = vi
+      .fn<ViewProps["around"]>()
+      .mockResolvedValueOnce({
+        before: [
+          { role: "user", text: "Show why a refund failed:\n# in __the__ list" },
+          { role: "assistant", text: "The list has room in **two** places." },
+        ],
+        after: [{ role: "assistant", text: "Under the row it is." }],
+      })
+      .mockRejectedValueOnce(new Error("no such file"));
+    withEarlier([past("q", "question", "c1"), past("a", "approval", "c2")], [], { around });
+    fireEvent.click(earlierRows()[0] as HTMLElement, { detail: 1 });
+    expect(await reading().findByText("Reading the conversation…")).toBeTruthy();
+    expect((await screen.findByRole("region", { name: "Before it" })).textContent).toBe(
+      "Before itYouShow why a refund failed:\n# in __the__ listClaudeThe list has room in two places.",
+    );
+    expect(screen.getByRole("region", { name: "After it" }).textContent).toBe("After itClaudeUnder the row it is.");
+    expect(around).toHaveBeenCalledExactlyOnceWith("c1", NOW - 120_000, NOW - 60_000);
+    fireEvent.click(earlierRows()[1] as HTMLElement, { detail: 1 });
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read the conversation: no such file");
   });
 
   it("steps the chips with ⇥ and ⇧⇥ from the open card and the chips, going round (EL3)", () => {
@@ -646,7 +744,9 @@ describe("Needs you", () => {
       ...{ id: "a", kind: "approval", asked: "Approve Bash?", command: "npm run seed \\\n  --env test", said: "Allow" },
       ...{ outcome: "approved", sessionName: "Refund emails", cwd: "/w", claudeSession: "c", since: NOW, at: NOW },
     };
-    const { container } = render(<Earlier asks={[ask]} onReopen={vi.fn()} now={NOW} />);
+    const { container } = render(
+      <Earlier asks={[ask]} open={undefined} onShow={vi.fn()} onPick={vi.fn()} onReopen={vi.fn()} now={NOW} />,
+    );
     const row = within(container).getByRole("button", { name: /seed/ });
     expect(row.textContent).toBe("npm run seed \\ --env testnowApproved: Allow · Refund emails");
     expect(row.title).toContain("npm run seed \\\n  --env test · Approved: Allow");
@@ -1775,7 +1875,7 @@ const firstAsked: AskedInChat = {
 const secondAsked: AskedInChat = { sessionId: "2", question: "A setting or a constant?", at: NOW - 34 * MINUTE };
 
 /** Needs you with the open card held as the window holds it. */
-function Held(props: { queue: Entry[]; go: Go }) {
+function Held(props: Pick<ViewProps, "queue" | "go"> & Partial<ViewProps>) {
   const [card, setCard] = useState<string | null>(null);
   const calls = { answer: vi.fn(), undo: vi.fn(), sessionName: name, onOpen: setCard };
   return <NeedsYou sending={[]} said="" open={card} {...calls} {...props} />;
