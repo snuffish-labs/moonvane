@@ -116,22 +116,23 @@ jobs:
         # An explicit bash adds pipefail, so the script's exit code fails the step through tee.
         shell: bash
         run: node --experimental-strip-types --no-warnings scripts/bundle-budget.ts | tee -a "$GITHUB_STEP_SUMMARY"
-      # Each package's suite runs with coverage and fails under its floors in its vitest config (decision 0036).
-      - name: DSL typecheck and tests
-        run: npm run typecheck -w @moonvane/dsl && npm test -w @moonvane/dsl -- --coverage
-      - name: Core typecheck, tests and build
-        run: npm run typecheck -w @moonvane/core && npm test -w @moonvane/core -- --coverage && npm run core:build
-      - name: Pull requests typecheck and tests
-        run: npm run typecheck -w @moonvane/pulls && npm test -w @moonvane/pulls -- --coverage
-      - name: Azure DevOps typecheck and tests
-        run: npm run typecheck -w @moonvane/azure-devops && npm test -w @moonvane/azure-devops -- --coverage
-      - name: GitHub typecheck and tests
-        run: npm run typecheck -w @moonvane/github && npm test -w @moonvane/github -- --coverage
+      # Each package's suite runs with coverage and fails under its floors in its vitest config (decision 0036). Two rows
+      # at once: one suite alone leaves half of the machine idle.
+      - name: The packages' typecheck and tests
+        run: |
+          scripts/at-once.sh \
+            'for p in core github dsl; do npm run typecheck -w @moonvane/$p && npm test -w @moonvane/$p -- --coverage || exit; done' \
+            'for p in azure-devops pulls; do npm run typecheck -w @moonvane/$p && npm test -w @moonvane/$p -- --coverage || exit; done'
       # The job skips Electron's binary for speed; the smoke test is the one step that launches the real app.
       - name: Launch the built app (smoke test)
         run: |
           node node_modules/electron/install.js
-          xvfb-run -a npm run test:smoke
+          # Alone, since it measures the app.
+          xvfb-run -a npm run test:smoke -- tests/smoke/app.smoke
+          # The two longest, and every other file. A display each, so no window takes another one's focus.
+          scripts/at-once.sh \
+            "xvfb-run -n 101 npm run test:smoke -- break-out example" \
+            "xvfb-run -n 102 npm run test:smoke -- --exclude '**/smoke/{app,break-out,example}.smoke.test.ts'"
       # The smoke test's startup times against perf-budgets.json (decision 0021), times in the job summary.
       - name: Startup budget
         shell: bash
@@ -227,10 +228,10 @@ jobs:
       - run: npm test -- --merge-reports --coverage
 
   # Screenshots of the component gallery, each Settings section and the main window's views in Mocha and Latte, and axe
-  # over them: serious or critical issues fail. They take about 20 minutes on one machine, so five share the files
+  # over them: serious or critical issues fail. They take about 20 minutes on one machine, so six share the files
   # (tests/visual/deal.ts).
   visual:
-    name: Visual ${{ matrix.shard }}/5
+    name: Visual ${{ matrix.shard }}/6
     needs: scope
     if: ${{ !cancelled() && (github.event_name == 'merge_group' || needs.scope.outputs.build == 'true') }}
     runs-on: ubuntu-latest
@@ -239,7 +240,7 @@ jobs:
       # A failure in one leaves the others running, so one run shows every view that broke.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
@@ -255,7 +256,7 @@ jobs:
       - run: npm run build
       - run: npm run gallery
       - name: Visual and accessibility checks
-        run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual -- --shard=${{ matrix.shard }}/5
+        run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual -- --shard=${{ matrix.shard }}/6
       # Whoever reviews the pull request looks at them. Nobody reviews a merge queue run, so it keeps only a failed one's.
       - name: Upload the screenshots
         if: ${{ failure() || (always() && github.event_name == 'pull_request') }}
@@ -265,7 +266,7 @@ jobs:
           path: dist/screenshots
           if-no-files-found: ignore
 
-  # The five jobs' pictures in one `screenshots` artifact, for whoever reviews the pull request. Not a check.
+  # The six jobs' pictures in one `screenshots` artifact, for whoever reviews the pull request. Not a check.
   screenshots:
     name: Gather the screenshots
     needs: visual
