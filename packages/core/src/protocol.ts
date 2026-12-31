@@ -527,8 +527,8 @@ export type ContextMsg = { type: "context"; id: string; text: string; by?: SaidB
 export type SayMsg = { type: "say"; text: string; by: SaidBy; id?: string; images?: ImageInput[] };
 /** A message the user wrote outside the window, on a phone: it goes to Claude as theirs once nothing runs. */
 export type WriteMsg = { type: "write"; id: string; text: string };
-/** The user pressed the key that stops Claude from any program: its turn ends, as by Stop. */
-export type StopTurnMsg = { type: "stop-turn" };
+/** The user pressed the key that stops Claude from any program: its turn ends, as by Stop. `all`: a `!` command does too. */
+export type StopTurnMsg = { type: "stop-turn"; all?: true };
 /** Whether main wants the session's last turn (`latest`), for a phone that shows it. */
 export type FollowMsg = { type: "follow"; on: boolean };
 /** Every folder the user trusts for good, and any folders trusted for the current plan run (PL7). */
@@ -1359,9 +1359,9 @@ export function followMsgOf(data: unknown): FollowMsg | null {
 
 /** The stop key's word, checked where it enters the host; null for anything else. */
 export function stopTurnMsgOf(data: unknown): StopTurnMsg | null {
-  return typeof data === "object" && data !== null && "type" in data && data.type === "stop-turn"
-    ? { type: "stop-turn" }
-    : null;
+  if (typeof data !== "object" || data === null) return null;
+  const { type, all } = data as Record<string, unknown>;
+  return type === "stop-turn" ? { type, ...(all === true && { all }) } : null;
 }
 
 /** The folders the user trusts for good (and for the current plan), checked where it enters the host; null for anything else. */

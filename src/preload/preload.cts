@@ -584,6 +584,7 @@ const bridge: MoonVaneBridge = {
     onChange: (fn) => subscribe("quit:changed", "quit:get", fn),
     answer: (to) => ipcRenderer.invoke("quit:answer", to),
   },
+  moveNow: () => ipcRenderer.invoke("sessions:move-now"),
   errors: {
     onChange: (fn) => subscribe("errors:changed", "errors:get", fn),
     dismiss: (id) => ipcRenderer.invoke("errors:dismiss", id),

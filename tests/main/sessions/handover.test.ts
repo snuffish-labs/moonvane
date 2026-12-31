@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { hostLines, SPEAKS } from "@moonvane/core/host-line";
 import { alive } from "@moonvane/core/process";
-import type { HostMsg, MainMsg } from "@moonvane/core/protocol";
+import type { HostMsg, MainMsg, RunningTask } from "@moonvane/core/protocol";
 import { afterEach, expect, it, vi } from "vitest";
 import type { SessionRunOpts } from "../../../packages/core/src/runtime/pool.js";
 import { serveSessions } from "../../../packages/core/src/runtime/session-server.js";
@@ -248,6 +248,80 @@ it("moves a session to the new build, with what you wrote meanwhile and word of 
   expect(after.all.list()).toMatchObject([{ id, state: "running" }]);
   expect(after.all.list()[0]?.oldBuild).toBeUndefined();
   await vi.waitFor(() => expect(old.ends).toEqual([0]));
+});
+
+it("stops a turn to move its session at once, and has what you wrote meanwhile go in after that", async () => {
+  const a = folderOf();
+  const old = hostIn(folderOf());
+  const before = moonvane(old);
+  const id = await before.all.start(a, null);
+  const [tests, build, server] = ["npm test", "npm run build", "npm run dev"].map((description) => {
+    return { id: description, kind: "shell", description, startedAt: 1 };
+  }) as [RunningTask, RunningTask, RunningTask];
+  old.runIn(a).say({ type: "turn" });
+  old.runIn(a).say({ type: "background", tasks: [tests, build, server] });
+  await vi.waitFor(() => expect(before.all.list()[0]?.background).toEqual([tests, build, server]));
+  const { saved, left } = await before.quits();
+  const own = hostIn(folderOf());
+  const after = moonvane(own);
+  await after.opens(saved, left);
+  await vi.waitFor(() => expect(after.all.working(id)).toBe(true));
+  const tab = new Tab();
+  after.all.connectTab(id, tab);
+
+  const moves = after.all.moveNow(id);
+  await vi.waitFor(() => expect(old.runIn(a).told).toContainEqual({ type: "stop-turn", all: true }));
+  tab.emit("message", { data: "next" });
+  expect(own.runs.size).toBe(0);
+  // The turn's end takes the tests with it. The build ends by itself after that.
+  old.runIn(a).say({ type: "background", tasks: [build, server] });
+  old.runIn(a).say({ type: "idle" });
+  await vi.waitFor(() => expect(after.all.working(id)).toBe(false));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  old.runIn(a).say({ type: "background", tasks: [server] });
+  await moves;
+  await vi.waitFor(() => expect(own.runIn(a).told).toContain("next"));
+  expect(old.runIn(a).told).not.toContain("next");
+  expect(own.runIn(a).told).toContainEqual(
+    expect.objectContaining({
+      type: "context",
+      text: expect.stringContaining('left running: "npm test", "npm run dev".'),
+    }),
+  );
+  await vi.waitFor(() => expect(old.ends).toEqual([0]));
+});
+
+it("leaves a session where it is when a message that waited there begins a turn, or when MoonVane quits", async () => {
+  const a = folderOf();
+  const old = hostIn(folderOf());
+  const before = moonvane(old);
+  const id = await before.all.start(a, null);
+  const { say, told } = old.runIn(a);
+  say({ type: "turn" });
+  await vi.waitFor(() => expect(before.all.working(id)).toBe(true));
+  const { saved, left } = await before.quits();
+  const own = hostIn(folderOf());
+  const after = moonvane(own);
+  await after.opens(saved, left);
+  await vi.waitFor(() => expect(after.all.working(id)).toBe(true));
+  const tab = new Tab();
+  after.all.connectTab(id, tab);
+
+  const stays = after.all.moveNow(id);
+  await vi.waitFor(() => expect(told).toContainEqual({ type: "stop-turn", all: true }));
+  tab.emit("message", { data: "one" });
+  say({ type: "idle" });
+  say({ type: "turn" });
+  await stays;
+  await vi.waitFor(() => expect(told).toContain("one"));
+
+  const quits = after.all.moveNow(id);
+  tab.emit("message", { data: "two" });
+  after.all.stayPut();
+  await quits;
+  await vi.waitFor(() => expect(told).toContain("two"));
+  expect(own.runs.size).toBe(0);
+  expect(after.all.list()[0]).toMatchObject({ state: "running", oldBuild: true });
 });
 
 it("keeps the effort of a session that moves, and what you wrote meanwhile for when it can start", async () => {

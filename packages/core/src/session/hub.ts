@@ -1020,6 +1020,12 @@ export class SessionHub {
     void this.agent?.interrupt().catch(() => undefined);
   }
 
+  /** Ends Claude's turn, and a `!` command that runs. */
+  stopAll(): void {
+    this.bashRun?.abort();
+    this.stopTurn();
+  }
+
   /** Shows a coordinator's proposal as main has it now; one whose turn was stopped meanwhile goes back as cancelled. */
   propose({ ask, card }: ProposedMsg): void {
     if (this.coordinatorCalls.wasStopped(ask))

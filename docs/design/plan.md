@@ -2777,7 +2777,7 @@ directions.
 - ✓ **NB6.** An ordinary quit, a crash and a stuck host leave nothing running
   ([#2696](https://github.com/snuffish-labs/moonvane/issues/2696)).
 
-- **NB7.** How it looks ([#2697](https://github.com/snuffish-labs/moonvane/issues/2697)).
+- ✓ **NB7.** How it looks ([#2697](https://github.com/snuffish-labs/moonvane/issues/2697)).
 
 ## Docs
 

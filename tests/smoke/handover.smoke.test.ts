@@ -98,13 +98,17 @@ it("goes on with a turn in a new build, and moves the session there once that is
   await expect.poll(() => existsSync(join(profileDir, "waiting-messages.json"))).toBe(true);
   const gone = once(app.process(), "exit");
   await app.evaluate((electron) => electron.app.quit());
-  // A string script: tests typecheck without the DOM lib.
-  await page.evaluate(`void moonvane.quit.answer("leave")`);
+  const goesOn = page.getByRole("button", { name: "Quit, it goes on" });
+  await goesOn.waitFor();
+  // It can close the window before Playwright has the click's end.
+  void goesOn.click().catch(() => undefined);
   await gone;
   expect([alive(host.pid), alive(first.pid)]).toEqual([true, true]);
 
   const next = await launch();
   await next.page.getByText("I count the files.").waitFor();
+  const inOldBuild = next.page.getByText("In the build you left. It moves here when the turn ends.");
+  await inOldBuild.waitFor();
   expect(startsSoFar()).toEqual([first]);
   writeFileSync(go, "");
   await next.page.getByText("All of it is counted.").first().waitFor();
@@ -113,6 +117,7 @@ it("goes on with a turn in a new build, and moves the session there once that is
   const heard = readFileSync(told, "utf8").trim().split("\n");
   expect(heard.map((line) => line.startsWith(`${first.pid} `))).toEqual([true, true]);
   expect(heard[1]).toContain("Then the folders.");
+  expect(await inOldBuild.count()).toBe(0);
   // It goes on in the new build's own host, which an ordinary quit ends.
   await write(next.page, "Count them again.");
   await next.page.getByText("There are as many as before.").waitFor();

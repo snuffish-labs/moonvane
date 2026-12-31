@@ -249,6 +249,7 @@ function createHarness(
   const looked = { look: vi.fn() };
   const forecasts = { landOn: vi.fn(async () => undefined), targetsOf: vi.fn(async () => ["main"]) };
   const quitAsk = { quitting: { phase: "asks" as const, sessions: [{ id: "1" }] }, answer: vi.fn() };
+  const moves = { now: vi.fn() };
   const waitingMessages = { of: vi.fn(() => [{ text: "Then the tests", images: [] }]), keep: vi.fn() };
   const plans = {
     phasesBefore: vi.fn(() => []),
@@ -377,6 +378,7 @@ function createHarness(
     forecasts,
     waitingMessages,
     quitAsk,
+    moves,
     plans,
     savedPlans,
     drafts,
@@ -452,6 +454,7 @@ function createHarness(
     forecasts,
     waitingMessages,
     quitAsk,
+    moves,
     plans,
     savedPlans,
     drafts,
@@ -1356,6 +1359,12 @@ describe("what the page asks of main", () => {
     h.invoke("quit:answer", "later");
     expect(h.quitAsk.answer).toHaveBeenCalledExactlyOnceWith("later");
     expect(() => h.invoke("quit:answer", "yes")).toThrow("stay, now or later");
+  });
+
+  it("moves the sessions of the build you left at once when the page asks", () => {
+    const h = createHarness();
+    h.invoke("sessions:move-now");
+    expect(h.moves.now).toHaveBeenCalledOnce();
   });
 
   it("keeps what a session hasn't been sent by its link, and leaves out one that was just archived", async () => {

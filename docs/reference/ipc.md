@@ -365,7 +365,8 @@ sending to the page, which listens with `on`.
 | --- | --- | --- | --- |
 | `quit:get` | ask | `quit.onChange(fn)` | What ⌘Q asks while sessions are busy, once, as `fn` subscribes; null while it asks nothing. |
 | `quit:changed` | push | `quit.onChange(fn)` | The same after each change: the busy sessions, what you allowed there that hasn't left yet, and whether MoonVane asks or waits for them. |
-| `quit:answer` | ask | `quit.answer(to)` | Your answer: `stay`, `now`, or `later`, once they are done. |
+| `quit:answer` | ask | `quit.answer(to)` | Your answer: `stay`, `now`, `later`, once they are done, or `leave`, now with them going on for the next MoonVane. |
+| `sessions:move-now` | ask | `moveNow()` | Stops what the sessions in the build you left still do, and moves them to this one. |
 | `errors:get` | ask | `errors.onChange(fn)` | Active runtime errors buffered in main, once, as `fn` subscribes. |
 | `errors:changed` | push | `errors.onChange(fn)` | The active runtime errors again after one arrives or is dismissed. |
 | `errors:dismiss` | ask | `errors.dismiss(id)` | Dismisses one runtime error banner by id. |

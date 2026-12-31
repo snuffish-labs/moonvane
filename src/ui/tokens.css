@@ -244,6 +244,7 @@
   --inspector: 256px;
   --composer: 680px;
   --dialog: 560px;
+  --dialog-wide: 640px; /* one with four answers on a row */
   --palette: 720px; /* all its tabs on one row */
   --peek: 600px; /* a name's definition over the diff */
   --steps-list: 440px; /* the steps of a turn, beside the picked one */

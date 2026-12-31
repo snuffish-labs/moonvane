@@ -1822,6 +1822,8 @@ const usageSummary = () =>
 
 /** How long quitting waits for sessions and read-only hosts to exit cleanly before killing the shared pool process. */
 const QUIT_DRAIN_MS = 3_000;
+/** The same when MoonVane leaves them to the next build: longer, since one that moves gets there first. */
+const LEAVE_DRAIN_MS = 12_000;
 /** How long quitting waits for queued open-sessions.json and settings writes to land on disk. */
 const STORE_FLUSH_MS = 2_000;
 
@@ -1840,6 +1842,8 @@ const startingWithMessage = () =>
     .filter(({ link, state }) => state === "starting" && waitingMessages.of(link ?? "").length > 0)
     .map(({ id }) => id);
 
+/** How long that waits for a session to start here: the hosts still have to be let go of after it. */
+const MOVES_MS = 8_000;
 /** MoonVane quits for a new build, and leaves its sessions to that. */
 let leaving = false;
 /** Something runs in the session, waits for you, or is on its way there: your answer or what the window has yet to send. */
@@ -1852,9 +1856,9 @@ const movesLater = (id: string) =>
 const moves = new Moves({
   left: () => (sessions?.list() ?? []).filter((s) => s.oldBuild && s.state === "running").map(({ id }) => id),
   busy: movesLater,
-  move: async (id) => {
-    log.info(`session ${id} moves to this build`);
-    await sessions?.move(id, () => movesLater(id));
+  move: async (id, now) => {
+    log.info(`session ${id} moves to this build${now ? ", and stops what it does" : ""}`);
+    await (now ? sessions?.moveNow(id) : sessions?.move(id, () => movesLater(id)));
   },
   onError: (id, err) => {
     // Its row says why. Until now its coordinator was told of no stop.
@@ -1867,6 +1871,8 @@ const leaveSessions = async () => {
   const all = sessions;
   // A proposal that is being started has its card back by then, and the next MoonVane shows it.
   await worktrees.stop();
+  // One that is on its way here gets there first, with what you wrote to it meanwhile.
+  await Promise.race([moves.stop(), new Promise((resolve) => setTimeout(resolve, MOVES_MS))]);
   await new Promise((resolve) => setImmediate(resolve));
   if (!all || !sessionPool) return;
   const left = sessionPool.leave(
@@ -1912,7 +1918,8 @@ const quitSequence = new QuitSequence({
       .then(() => undefined),
   beginShutdown: () => {
     quitting = true;
-    moves.stop();
+    void moves.stop();
+    sessions?.stayPut();
     looked.quit();
     workspaceStore.freezeForQuit();
     if (!leaving) waitingMessages.freezeForQuit();
@@ -1954,7 +1961,9 @@ const quitSequence = new QuitSequence({
   // On the next turn, not in a microtask: Electron ignores a quit until its current quit event handling returns.
   retriggerQuit: () => setImmediate(() => app.quit()),
   unregisterShortcuts: () => globalShortcut.unregisterAll(),
-  drainTimeoutMs: QUIT_DRAIN_MS,
+  get drainTimeoutMs() {
+    return leaving ? LEAVE_DRAIN_MS : QUIT_DRAIN_MS;
+  },
   storeTimeoutMs: STORE_FLUSH_MS,
   logTimeoutMs: LOG_FLUSH_MS,
 });
@@ -2787,6 +2796,7 @@ app.whenReady().then(async () => {
         },
       },
       quitAsk,
+      moves,
       plans,
       savedPlans,
       drafts,

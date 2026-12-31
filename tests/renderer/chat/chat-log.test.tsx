@@ -67,6 +67,16 @@ const openAll = () => {
 /** Each row's two sides as text, without Rewind and Copy: yours, then Claude's. */
 const rows = () => [...document.querySelectorAll(".kd-turn")].map((row) => [...row.children].map(withoutActions));
 
+it("says under Working that the session is still in the build you left, until the turn ends", () => {
+  const props = { messages: [you("u", "Go")], oldBuild: true };
+  const at = "In the build you left. It moves here when the turn ends.";
+  log({ ...props, busy: true, working: true });
+  expect(screen.getByText("Working").parentElement?.textContent).toContain(at);
+  cleanup();
+  log(props);
+  expect(screen.queryByText(at)).toBeNull();
+});
+
 describe("phaseOf", () => {
   it("says what Claude is doing from the newest part", () => {
     expect(phaseOf([you("u", "Go")], new Map(), 0)).toBe("Starting");

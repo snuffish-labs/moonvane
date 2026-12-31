@@ -112,8 +112,12 @@ function Now({ messages, results }: { messages: readonly UIMessage[]; results: T
   );
 }
 
-/** Under your words while Claude works: the chat's one spinner, the time since the turn started, and Stop. */
-function Working({ since, esc, onStop }: { since: number; esc: boolean; onStop: () => void }) {
+/**
+ * Under your words while Claude works: the chat's one spinner, the time since the turn started, and Stop. In the build
+ * you left (`oldBuild`) it says so (board QA-moves).
+ */
+function Working(props: { since: number; esc: boolean; oldBuild: boolean; onStop: () => void }) {
+  const { since, esc, oldBuild, onStop } = props;
   const secs = Math.max(0, Math.floor((useNow() - since) / 1000));
   const line = useBecomesSpark();
   return (
@@ -122,6 +126,7 @@ function Working({ since, esc, onStop }: { since: number; esc: boolean; onStop: 
       <span className="kd-turn-state-text">
         <strong>Working</strong>
         {secs >= 2 && <span className="kd-turn-time">{elapsed(secs)}</span>}
+        {oldBuild && <span className="kd-turn-build">In the build you left. It moves here when the turn ends.</span>}
       </span>
       <Button variant="secondary" {...(esc ? { kbd: "Esc" } : {})} onClick={onStop}>
         Stop
@@ -199,6 +204,8 @@ export interface ChatLogProps {
   rest?: ((endedAt: number) => TurnWords) | undefined;
   /** What runs beside the turns now, which the newest one says once it is over. */
   stillRuns?: readonly RunningTask[] | undefined;
+  /** The session still runs in the build you left. */
+  oldBuild?: boolean | undefined;
   /** What MoonVane shows that a turn did, under Claude's side of it. */
   did?: ((turn: Turn, newest: boolean) => ReactNode) | undefined;
   /** Whether a turn has what Needs you's Look goes to, which is in the newest that does. */
@@ -386,7 +393,12 @@ export function ChatLog(props: ChatLogProps) {
   const state = (t: Turn) => (
     <>
       {working && t === live && (
-        <Working since={t.info?.startedAt ?? busySince} esc={!props.onKeep} onStop={props.onStop} />
+        <Working
+          since={t.info?.startedAt ?? busySince}
+          esc={!props.onKeep}
+          oldBuild={props.oldBuild === true}
+          onStop={props.onStop}
+        />
       )}
       {props.waiting && t === live && <WaitsForYou {...props.waiting} />}
       {t === settled && cut ? (

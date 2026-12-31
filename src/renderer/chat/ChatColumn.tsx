@@ -201,7 +201,18 @@ function TopBanner(props: {
 export type ChatColumnProps = ChatSlotProps &
   Pick<
     ChatLogProps,
-    "rest" | "stillRuns" | "did" | "lookAt" | "land" | "onLanded" | "under" | "archiving" | "onKeep" | "asks" | "ended"
+    | "rest"
+    | "stillRuns"
+    | "oldBuild"
+    | "did"
+    | "lookAt"
+    | "land"
+    | "onLanded"
+    | "under"
+    | "archiving"
+    | "onKeep"
+    | "asks"
+    | "ended"
   > & {
     onReview: () => void;
     /** The files `@` finds in the message box. */
@@ -439,6 +450,7 @@ export function ChatColumn(props: ChatColumnProps) {
                   checklist={props.checklist}
                   rest={props.rest}
                   stillRuns={props.stillRuns}
+                  oldBuild={props.oldBuild}
                   did={props.did}
                   lookAt={props.lookAt}
                   land={props.land}
