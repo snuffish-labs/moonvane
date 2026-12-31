@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { JUST_ASKING } from "../../src/conversation/asked-lines.js";
 import {
   callOutput,
@@ -298,6 +298,45 @@ describe("history.ts", () => {
       rmSync(join(root, "-a", `${ID}.jsonl`));
       expect(await titles(history)).toEqual(["Session 1"]);
       expect(list).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads all of them anew when one that changed went on in another session, or is in two folders", async () => {
+      const { root, history, write, list, info } = projects(ID, ID2);
+      await history();
+      write(ID, `${"x".repeat(100_000)}\n{"type":"continued-in","continuedInSessionId":"${ID2}"}\n`);
+      await history();
+      expect(list).toHaveBeenCalledTimes(2);
+      mkdirSync(join(root, "-b"));
+      writeFileSync(join(root, "-b", `${ID2}.jsonl`), "The same session, elsewhere");
+      await history();
+      expect(list).toHaveBeenCalledTimes(3);
+      expect(info).not.toHaveBeenCalled();
+    });
+
+    it("asks again about one whose name changed in the file beside its transcript", async () => {
+      const { root, history, list, info } = projects(ID, ID2);
+      await history();
+      mkdirSync(join(root, "-a", ID));
+      writeFileSync(join(root, "-a", ID, "custom-title.json"), '{"customTitle":"New name"}');
+      await history();
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(info.mock.calls).toEqual([[ID, {}]]);
+    });
+
+    it("has what Claude Code lists while a project's folder can't be read", async () => {
+      const { root, list, info, titles } = projects(ID);
+      mkdirSync(join(root, "-locked"));
+      chmodSync(join(root, "-locked"), 0o000);
+      onTestFinished(() => chmodSync(join(root, "-locked"), 0o700));
+      expect(await titles(historyReader(root, list, info))).toEqual(["Session 0"]);
+    });
+
+    it("finds sessions kept elsewhere that came after a first read without any", async () => {
+      const { list, info, titles } = projects(ID);
+      const history = historyReader(tempDir(), list, info);
+      list.mockResolvedValueOnce([]);
+      expect(await titles(history)).toEqual([]);
+      expect(await titles(history)).toEqual(["Session 0"]);
     });
 
     it("reads all of them each time when Claude Code keeps them elsewhere", async () => {
