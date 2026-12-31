@@ -137,7 +137,8 @@ function AlwaysAllows(props: { card: ApprovalCard; wide: string | undefined; onW
 }
 
 /**
- * The chat's ⌘↵ on an approval, from anywhere in the window and from the message box under it. Drawn only while the key is
+ * The chat's ⌘↵ on an approval, from anywhere in the window and from the message box under it. In the Reviews panel it is
+ * the card's before it is the review's around it. Drawn only while the key is
  * on, so a card you just came to, or took back, has to stand its unread time again.
  */
 function AllowKey(props: { button: RefObject<HTMLButtonElement | null>; mac: boolean; onAllow: () => void }) {
@@ -146,14 +147,15 @@ function AllowKey(props: { button: RefObject<HTMLButtonElement | null>; mac: boo
     // A pane over the chat hides the card, and nothing is allowed unseen.
     if (button.current?.checkVisibility?.() ?? true) onAllow();
   };
-  const inMessageBox = useCallback(
-    (field: EventTarget | null) => {
-      const box = field instanceof Element ? field.closest(".kd-composer") : null;
-      return box !== null && box.closest(".kd-column") === button.current?.closest(".kd-column");
+  const inItsChat = useCallback(
+    (at: EventTarget | null) => {
+      const within = at instanceof Element ? at.closest(".kd-composer, .kd-reviews") : null;
+      const chat = within?.closest(".kd-column, .kd-reviews");
+      return chat?.contains(button.current) ?? false;
     },
     [button],
   );
-  useAnswerKey(true, mac, allowIfSeen, inMessageBox);
+  useAnswerKey(true, mac, allowIfSeen, inItsChat);
   return null;
 }
 

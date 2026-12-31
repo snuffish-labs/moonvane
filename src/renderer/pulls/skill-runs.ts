@@ -5,6 +5,7 @@ import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { RunningTask } from "@moonvane/core/protocol";
 import { createContext } from "react";
 import type { ReviewSkills } from "../../shared/review-skills.js";
+import type { WatchWaits } from "../chat/ChatColumn.js";
 import type { SessionClient } from "../session/session-client.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 
@@ -44,5 +45,7 @@ export type Started = Pick<SessionSnapshot, "info" | "ring" | "status" | "since"
 export const SkillRuns = createContext<{
   sessions: readonly Started[];
   client: (id: string) => SessionClient;
+  /** Since when each card of a session waits, and what Needs you holds of your answers. */
+  waits: (id: string) => WatchWaits;
   calls: SkillCalls;
 } | null>(null);

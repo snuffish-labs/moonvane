@@ -36,7 +36,7 @@ import { useNotes } from "./use-notes.js";
 import { WaitingBand } from "./WaitingBand.js";
 import { closesWithWords, isCommand, waitsFor } from "./waiting.js";
 
-type Waits = { since: ReadonlyMap<string, number>; held: ReadonlyMap<string, Sending> };
+export type Waits = { since: ReadonlyMap<string, number>; held: ReadonlyMap<string, Sending> };
 
 /** Tells since when each of the session's cards waits, and those answered in Needs you and still held there, by id. */
 export type WatchWaits = (fn: (since: Waits["since"], held: Waits["held"]) => void) => () => void;

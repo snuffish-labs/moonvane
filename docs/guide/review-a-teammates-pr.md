@@ -331,8 +331,10 @@ If your team has a skill for code review, start it from the review, and what it 
 ![The Reviews panel beside the code: the command /team-review 1482, what Claude wrote and which files it read, what it does now, and a box to write to it](images/pr-reviews.png#gh-dark-mode-only)
 ![The Reviews panel beside the code: the command /team-review 1482, what Claude wrote and which files it read, what it does now, and a box to write to it](images/pr-reviews-latte.png#gh-light-mode-only)
 
-You can go on reading while it works: the button in the header shows for how long, and says so when it waits for your
-answer. The panel's list has what there is to do next: **Answer**, **See them**, or **Review again** after a newer push.
+You can go on reading while it works: the button in the header shows for how long. When the skill asks you something, such
+as whether it may run a command, the button says **Review waits**. Press it or ⇧R to go to the question in the panel, and
+answer it there with **Allow**, **Always** or **Deny**, or write what you want instead. ⌘↵ allows it
+while you are in the panel. The panel's list has what there is to do next: **Answer**, **See them**, or **Review again** after a newer push.
 Right-click a skill for the rest, such as its session. To give a skill flags, write them in the box at the foot of the
 list, such as `/team-review --strict`. That box is there once you have pressed **Start review**.
 

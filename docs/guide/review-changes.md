@@ -201,8 +201,8 @@ one to read what happens, the proof and the fix.
 - **One at a time**, or ⇧Z, goes through them here too, and back to the list.
 - **Request changes** sends the ticked ones together with your own comments.
 
-**Reviews** in the header, or ⇧R, lists the review skills in Review too. Start one there and follow its chat beside the
-code.
+**Reviews** in the header, or ⇧R, lists the review skills in Review too. Start one there, follow its chat beside the
+code, and answer what it asks there.
 
 With nothing ticked the button is **Leave them all**. Right-click the findings to tick all, tick none or discard them.
 

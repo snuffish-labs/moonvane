@@ -52,7 +52,7 @@ function show(given: Given = {}) {
         ]
       : [];
     return (
-      <SkillRuns value={{ sessions, client: () => running().claude, calls }}>
+      <SkillRuns value={{ sessions, client: () => running().claude, waits: () => () => () => undefined, calls }}>
         <OwnReviews
           info={{ id: "1", link: LINK, ...(reviews && { reviews }) }}
           {...{ messages: said, busy, live, send, onLine, onReview, onOne }}

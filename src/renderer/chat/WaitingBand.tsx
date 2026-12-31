@@ -25,7 +25,10 @@ interface WaitingBandProps {
   /** When the oldest one started to wait; undefined where main hasn't said. */
   since: number | undefined;
   answer: (id: string, answer: CardAnswer) => void;
-  onReview: () => void;
+  /** Shows what the turn changed; absent where that isn't at hand. */
+  onReview?: () => void;
+  /** Who waits for you, when it isn't Claude itself. */
+  who?: string;
   /** The session is the shown one, so a proposal's keys and an approval's ⌘↵ act from anywhere in the window. */
   keys?: boolean;
   /** The oldest one as answered in Needs you, which still holds the answer; null while it waits on you. */
@@ -49,9 +52,9 @@ function Waits({ cards, since, card, ...on }: WaitingBandProps & { card: Card })
     <div className="kd-band" tabIndex={-1}>
       <CardView
         card={card}
-        band={{ time, more: cards.length - 1 }}
+        band={{ time, more: cards.length - 1, ...(on.who !== undefined && { who: on.who }) }}
         answer={on.answer}
-        onReview={on.onReview}
+        {...(on.onReview && { onReview: on.onReview })}
         onHandOff={() => on.onHandOff(card.id)}
         // The other cards' keys in the chat are the message box's too, but for ⌘↵ on an approval.
         keys={card.kind === "proposal" && on.keys === true}

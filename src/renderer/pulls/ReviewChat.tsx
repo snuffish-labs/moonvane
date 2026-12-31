@@ -181,13 +181,14 @@ export function useChanged(files: readonly FileDiff[] | null, whole: boolean): R
 }
 
 type TurnsProps = Pick<AskedTurnProps, "changed"> & {
+  waits: boolean;
   turns: Turn[];
   busy: boolean;
   Turn: ComponentType<AskedTurnProps>;
 };
 
 /** The conversation, kept at its end as an answer streams in unless you scrolled up. */
-function Turns({ turns, busy, changed, Turn }: TurnsProps) {
+function Turns({ turns, busy, waits, changed, Turn }: TurnsProps) {
   const list = useRef<HTMLOListElement>(null);
   const atEnd = useRef(true);
   useLayoutEffect(() => {
@@ -207,6 +208,7 @@ function Turns({ turns, busy, changed, Turn }: TurnsProps) {
           key={t.user?.id ?? t.rest[0]?.id}
           turn={t}
           live={busy && i === turns.length - 1}
+          waits={waits}
           changed={changed}
           Suggested={SuggestedComments}
         />
@@ -214,6 +216,9 @@ function Turns({ turns, busy, changed, Turn }: TurnsProps) {
     </ol>
   );
 }
+
+/** The card over the box, and whether what you write in the box closes it unanswered. */
+export type Asks = { band: ReactNode; closes: boolean };
 
 type ReviewChatProps = {
   claude: SessionClient;
@@ -228,6 +233,8 @@ type ReviewChatProps = {
   skill?: string;
   /** What stands under the last turn once it is over. */
   after?: ReactNode;
+  /** What it asks you, to answer here. */
+  asks?: Asks;
   /** Draws a turn another way than as a question and its answer. */
   Turn?: ComponentType<AskedTurnProps>;
   placeholder?: string;
@@ -239,7 +246,7 @@ type ReviewChatProps = {
 
 /** Ask Claude: the session's conversation, then the box, whose question carries the lines selected. */
 function ReviewChat(props: ReviewChatProps) {
-  const { claude, stopped, onGo, skill, after, Turn = AskedTurn, shortcut = "pull.ask", onCommand } = props;
+  const { claude, stopped, onGo, skill, after, asks, Turn = AskedTurn, shortcut = "pull.ask", onCommand } = props;
   const { placeholder = skill ? `Message ${skill}` : "Ask Claude about this PR…" } = props;
   const chips = useKeys();
   const { text: written, setText, about, setAbout } = props.question;
@@ -251,6 +258,7 @@ function ReviewChat(props: ReviewChatProps) {
   const error = state.error ?? state.authError;
   // A process that died mid-answer never said that it was done.
   const busy = state.busy && !stopped;
+  const waits = state.cards.length > 0 || state.waitingSurfaces > 0;
   const box = useRef<HTMLInputElement>(null);
   // The buttons that go away when used leave the focus here, so the review still hears its keys.
   const then = (act: () => void) => () => {
@@ -267,7 +275,8 @@ function ReviewChat(props: ReviewChatProps) {
     };
     const ran = onCommand?.(question) ?? null;
     if (ran !== null) return void ran.then((did) => did && clear());
-    claude.sendChat(questionText(question, about));
+    if (asks?.closes) claude.sendInstead(questionText(question, about), []);
+    else claude.sendChat(questionText(question, about));
     clear();
   };
 
@@ -276,7 +285,7 @@ function ReviewChat(props: ReviewChatProps) {
       <FilePlaceContext.Provider value="Files">
         <section className="kd-ask" aria-label={skill ?? "Ask Claude"}>
           <SurfaceTitles.Provider value={titles}>
-            <Turns turns={turns} busy={busy} changed={props.changed} Turn={Turn} />
+            <Turns {...{ turns, busy, Turn }} waits={waits} changed={props.changed} />
           </SurfaceTitles.Provider>
           {!busy && after}
           {queue.map((q) => (
@@ -289,7 +298,7 @@ function ReviewChat(props: ReviewChatProps) {
               onSend={then(() => claude.sendQueuedNow(q.id))}
             />
           ))}
-          <Waits state={state} />
+          {asks && state.cards.length > 0 ? null : <Waits state={state} />}
           {error && (
             <p className="kd-pulls-error" role="alert">
               {error}
@@ -302,6 +311,7 @@ function ReviewChat(props: ReviewChatProps) {
               </Button>
             </span>
           )}
+          {asks?.band}
           {about && (
             <span className="kd-ask-lines">
               <span>

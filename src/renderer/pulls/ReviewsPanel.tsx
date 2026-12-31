@@ -2,12 +2,13 @@
 // the review skills you can start on it, and the one you follow, with its chat. A run is an ordinary session.
 
 import type { FirstReadState, InboxPull } from "@moonvane/azure-devops/protocol";
-import { type ComponentProps, Fragment, type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
+import { type ComponentProps, Fragment, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { ReviewSkill } from "../../shared/review-skills.js";
 import { startedFirst, tasksWords } from "../../shared/still-runs.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
 import { type AskedTurnProps, textOf } from "../ask/AskedTurn.js";
 import { useKeys } from "../bound-keys.js";
 import { useNow } from "../chat/agents.js";
@@ -22,6 +23,7 @@ import { REVIEWS, WithSidePanel } from "../review/panels.js";
 import { shortPath } from "../window/sessions.js";
 import { numberOf } from "./host.js";
 import { AskBox } from "./ReviewChat.js";
+import { useRunAsks } from "./RunAsks.js";
 import type { Run } from "./skill-runs.js";
 import { counted, type Found, type SkillsPanel as Panel, type useReviewsPanel } from "./use-reviews-panel.js";
 import "./pulls.css";
@@ -39,7 +41,13 @@ export function ReviewsButton({ panel, now }: { panel: Panel; now: number }) {
   const waits = runs.some((r) => r.state === "waits");
   const works = runs.find((r) => r.state === "works");
   let said: ReactNode = "Reviews";
-  if (waits) said = "Review waits";
+  if (waits)
+    said = (
+      <>
+        <StatusRing state="waiting" size={14} />
+        Review waits
+      </>
+    );
   else if (works)
     said = (
       <>
@@ -101,7 +109,7 @@ function SkillRow({ skill, panel, from, now }: RowProps) {
   const wordsOf = (a: Act) => (a === "follow" && run?.state !== "works" ? "Open the chat" : ACTS[a]);
   const does: Record<Act, () => void> = {
     start: () => void panel.start(skill.name, ""),
-    answer: () => run && panel.openSession(run),
+    answer: () => panel.follow(skill.name),
     follow: () => panel.follow(skill.name),
     again: () => run && void panel.again(run),
     see: panel.seeFindings,
@@ -276,7 +284,7 @@ const saidIn = ({ rest, info }: AskedTurnProps["turn"]) => {
 };
 
 /** One turn of a run: the command, then what Claude wrote and did, in order (board RV-running). */
-function RunTurn({ turn, live }: AskedTurnProps) {
+function RunTurn({ turn, live, waits }: AskedTurnProps) {
   const now = useNow(live);
   const [results, outputs] = [toolResults(turn.rest), toolOutputs(turn.rest)];
   const outcome = (c: ToolCall) => outcomeOf(c, toolStatus(c, results, live), outputs.get(c.id) ?? "");
@@ -297,7 +305,7 @@ function RunTurn({ turn, live }: AskedTurnProps) {
           })}
         </Fragment>
       ))}
-      {live && (
+      {live && !waits && (
         <p className="kd-reviews-step" role="status">
           <Spark size={14} spinner="working" />
           {phaseOf(turn.rest, results, 0)}
@@ -319,6 +327,9 @@ function GoesOn({ tasks, now }: { tasks: Run["goesOn"]; now: number }) {
   );
 }
 
+/** Whether what it waits for is a card, which you answer here. A surface is answered in its session. */
+const asksHere = (run: Run) => run.state === "waits" && run.claude.getSnapshot().state.cards.length > 0;
+
 function RunView({ panel, run, chat }: { panel: Panel; run: Run; chat: ReactNode }) {
   return (
     <>
@@ -327,7 +338,7 @@ function RunView({ panel, run, chat }: { panel: Panel; run: Run; chat: ReactNode
           ‹ Reviews
         </Button>
         <b>{run.skill}</b>
-        {run.state === "works" ? (
+        {run.state === "works" || asksHere(run) ? (
           <Button variant="quiet" onClick={() => run.claude.send({ type: "interrupt" })}>
             Stop
           </Button>
@@ -349,6 +360,25 @@ function RunView({ panel, run, chat }: { panel: Panel; run: Run; chat: ReactNode
 
 type Asked = ComponentProps<typeof AskBox>;
 
+/** The chat of a run, which asks you in it what it may do. */
+function RunChat(
+  props: { run: Run; panel: Panel; now: number; hasFocus: boolean } & Omit<Asked, "claude" | "stopped">,
+) {
+  const { run, panel, now, hasFocus, ...ask } = props;
+  const openSession = () => panel.openSession(run);
+  return (
+    <AskBox
+      {...ask}
+      claude={run.claude}
+      stopped={!run.isRunning}
+      skill={run.skill}
+      asks={useRunAsks({ run, written: ask.question.text, hasFocus, openSession })}
+      after={run.goesOn.length > 0 && <GoesOn tasks={run.goesOn} now={now} />}
+      Turn={RunTurn}
+    />
+  );
+}
+
 /** `children`, with the panel beside it while it is open, or over it where there is no room. */
 export function SkillsBeside(props: {
   panel: Panel;
@@ -366,15 +396,11 @@ export function SkillsBeside(props: {
 }) {
   const { panel, on, now, onClosed, onGo, changed, shortcut, foot, children } = props;
   const { followed: run, question } = panel;
+  const [hasFocus, setFocus] = useState(false);
   const chat = run && (
-    <AskBox
-      {...{ question, changed, shortcut }}
+    <RunChat
+      {...{ run, panel, now, hasFocus, question, changed, shortcut }}
       key={run.id}
-      claude={run.claude}
-      stopped={!run.isRunning}
-      skill={run.skill}
-      after={run.goesOn.length > 0 && <GoesOn tasks={run.goesOn} now={now} />}
-      Turn={RunTurn}
       // What a link in the chat leads to would open under the panel where that lies over it.
       onGo={(...to) => {
         onGo(...to);
@@ -386,7 +412,7 @@ export function SkillsBeside(props: {
     <WithSidePanel
       panel={REVIEWS}
       className="kd-reviews-beside"
-      aside={panel.isShown && <ReviewsPanel {...{ panel, on, now, onClosed }} chat={chat || foot} />}
+      aside={panel.isShown && <ReviewsPanel {...{ panel, on, now, onClosed }} onFocus={setFocus} chat={chat || foot} />}
     >
       <div className="kd-reviews-main" inert={panel.isOver}>
         {children}
@@ -433,6 +459,23 @@ export function ReviewsBeside(props: {
   );
 }
 
+/** The keys of the panel, before the review around it hears them. */
+function onPanelKey(panel: Panel, e: KeyboardEvent) {
+  // On a card that waits it is never the review's, whose Approve or Post it would be.
+  if (panel.followed && asksHere(panel.followed) && e.key === "Enter" && (e.metaKey || e.ctrlKey))
+    return e.stopPropagation();
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  // ⇥ goes over what is in here, not to the review's next tab.
+  if (e.key === "Tab") return e.stopPropagation();
+  if (e.shiftKey || (e.target as Element).closest(FIELDS)) return;
+  const first = panel.followed === null && e.target === e.currentTarget ? panel.first : undefined;
+  const act = { Escape: panel.close, Enter: first && (() => void panel.start(first, "")) }[e.key];
+  if (!act || e.repeat) return;
+  e.preventDefault();
+  e.stopPropagation();
+  act();
+}
+
 function ReviewsPanel(props: {
   panel: Panel;
   on: On;
@@ -441,8 +484,9 @@ function ReviewsPanel(props: {
   chat: ReactNode;
   /** Gives the review the focus as the panel closes, whose own goes with it. */
   onClosed: () => void;
+  onFocus: (isIn: boolean) => void;
 }) {
-  const { panel, on, now, chat, onClosed } = props;
+  const { panel, on, now, chat, onClosed, onFocus } = props;
   const self = useRef<HTMLElement>(null);
   const isLost = () => document.activeElement === document.body;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it opens and closes.
@@ -456,20 +500,16 @@ function ReviewsPanel(props: {
   useEffect(() => {
     if (isLost()) self.current?.focus({ preventScroll: true });
   });
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    // ⇥ goes over what is in here, not to the review's next tab.
-    if (e.key === "Tab") return e.stopPropagation();
-    if (e.shiftKey || (e.target as Element).closest(FIELDS)) return;
-    const first = panel.followed === null && e.target === self.current ? panel.first : undefined;
-    const act = { Escape: panel.toggle, Enter: first && (() => void panel.start(first, "")) }[e.key];
-    if (!act || e.repeat) return;
-    e.preventDefault();
-    e.stopPropagation();
-    act();
-  };
   return (
-    <aside ref={self} className="kd-reviews" aria-label={on.label} tabIndex={-1} onKeyDown={onKeyDown}>
+    <aside
+      ref={self}
+      className="kd-reviews"
+      aria-label={on.label}
+      tabIndex={-1}
+      onKeyDown={(e) => onPanelKey(panel, e)}
+      onFocus={() => onFocus(true)}
+      onBlur={(e) => onFocus(e.currentTarget.contains(e.relatedTarget))}
+    >
       {panel.followed ? (
         <RunView panel={panel} run={panel.followed} chat={chat} />
       ) : (
