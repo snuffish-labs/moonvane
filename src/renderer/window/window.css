@@ -851,7 +851,7 @@ body,
   .kd-workspace > .kd-session .kd-session-clash {
     display: none;
   }
-  /* A session a coordinator started stands under its row, its ring in that row's words' column. */
+  /* A session that another started stands under its row, its ring in that row's words' column. */
   .kd-workspace-listed > .kd-session {
     padding-left: calc(var(--space-3) + var(--ring-md) + var(--space-2));
   }

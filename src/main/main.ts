@@ -569,6 +569,7 @@ const workspaceStore = new WorkspaceStore({
     );
   },
   onError: (what, err) => log.error(what, err),
+  phasesBefore: (session) => plans.phasesBefore(session),
 });
 /** What sessions spent each day, for the usage popover. */
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));

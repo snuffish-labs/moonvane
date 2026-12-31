@@ -345,6 +345,11 @@ export type SessionInfo = {
   comments?: SentComment[];
   /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
   startedBy?: string;
+  /**
+   * The id of the open session it was started from: the one whose changes its review skill reads, or that handed off to
+   * it. It only stands under that one, which is no coordinator of it. Absent for any other session.
+   */
+  childOf?: string;
   /** For one that goes on with the work of another session of its coordinator, in that one's worktree: the `link` of the first there. */
   workLink?: string;
   /** Its number from 2 among the sessions of the same name, in the order they started; absent on the first. */
@@ -889,12 +894,26 @@ export class Sessions {
       const name = givenName(e.info);
       const sameName = (named.get(name) ?? 0) + 1;
       named.set(name, sameName);
+      const from = this.startedFrom(e.info);
       return {
         ...e.info,
+        ...(from && { childOf: from.info.id }),
         ...(this.isHeldByFolder(e) && { finished: true }),
         ...(sameName > 1 && { sameName }),
       };
     });
+  }
+
+  /** The session one was started from, while that is open. */
+  private startedFrom({ skill, handoff }: SessionInfo): Entry | undefined {
+    const link = skill?.of ?? handoff?.of;
+    return link === undefined ? undefined : this.entryOf(link);
+  }
+
+  /** The handoff with the `link` of the open session it came from, for one that isn't the next phase of a plan. */
+  private handedOffBy(handoff: HandoffLink): HandoffLink {
+    const from = [...this.entries.values()].find((e) => e.resume === handoff.from)?.info.link;
+    return handoff.phase !== null || from === undefined ? handoff : { ...handoff, of: from };
   }
 
   private isHeldByFolder({ claimed, again, settled, turning, info }: Entry): boolean {
@@ -943,7 +962,8 @@ export class Sessions {
     coordinator: StartsWith | null = null,
     folders: string[] = [],
   ): Promise<string> {
-    const start = { ...FRESH, cwd, mode, resume, title, model, handoff, item, coordinator, folders };
+    const from = handoff && this.handedOffBy(handoff);
+    const start = { ...FRESH, cwd, mode, resume, title, model, handoff: from, item, coordinator, folders };
     const led = handoff && ledIn(cwd, this.list());
     if (!led) return this.begin(start, null);
     const { startedBy, startedIn = null, workLink } = led;

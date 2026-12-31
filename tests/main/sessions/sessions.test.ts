@@ -1907,6 +1907,31 @@ describe("starting from a handoff", () => {
     }
   });
 
+  it("says which open session one was started from: what a review reads, or what handed off outside a plan", async () => {
+    const { sessions, last } = setup();
+    const start = async (handoff: HandoffLink | null) => {
+      const started = sessions.start("/work/a", null, null, null, null, handoff);
+      last().ready();
+      return started;
+    };
+    const top = await start(null);
+    last().emit("message", { type: "session", id: OLD });
+    const handoff = { file: "/h.md", phase: null, tokens: 1, from: OLD, at: 1 };
+    const next = await start(handoff);
+    await start({ ...handoff, phase: 1 });
+    sessions.startSkill("/work/a", { name: "team-review", of: sessions.linkOf(next) }, "/team-review");
+    const over = (of: Sessions) => of.list().map((s) => s.childOf);
+    expect(over(sessions)).toEqual([undefined, top, undefined, next]);
+    expect(sessions.list().some((s) => s.startedBy !== undefined)).toBe(false);
+    // `/clear` gives it another conversation, and it is still the one that handed off.
+    const launched = setup();
+    launched.sessions.bringBack(sessions.open().map((s, i) => (i === 0 ? { ...s, resume: null } : s)));
+    for (const proc of launched.forked) proc.ready();
+    expect(over(launched.sessions)).toEqual([undefined, "1", undefined, "2"]);
+    await launched.sessions.archive("1");
+    expect(over(launched.sessions)).toEqual([undefined, undefined, "2"]);
+  });
+
   it("counts a session's turns and tokens, and keeps when its coordinator started it, across a restart and a launch", async () => {
     const { sessions, forked, last } = setup();
     const coordinator = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });

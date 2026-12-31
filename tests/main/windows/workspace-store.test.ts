@@ -99,6 +99,7 @@ function harness(file = join(tempDir(), "open-sessions.json")) {
       errors.push({ what, err });
       return `e${errors.length}`;
     },
+    phasesBefore: () => [],
   });
 
   const sessions = new Sessions(
@@ -658,6 +659,34 @@ describe("WorkspaceStore", () => {
     const last = harness(file);
     await last.store.restore(last.sessions, { dir: null, baseDir: "/" });
     expect(draw(last.store.list())).toEqual(["[1* 3 4] @1", "[2*] @2"]);
+  });
+
+  it("keeps what a session started in its row, through a launch, and gives each its own once it is archived", async () => {
+    const { store, sessions, forked, file } = harness();
+    const first = sessions.start("/work/a", null);
+    forked[0]?.proc.ready();
+    const top = await first;
+    void sessions.start("/work/b", null);
+    const review = (of: string) => {
+      const skill = { name: "team-review", of: sessions.linkOf(of) };
+      return sessions.startSkill("/work/a", skill, "/team-review").id;
+    };
+    review(review(top));
+    review(top);
+    expect(draw(store.list())).toEqual(["[1* 3 4 5] @1", "[2*] @2"]);
+    // It isn't a coordinator: another session has a place beside it, and its own go to no other row.
+    store.move("2", { pane: paneOf(store.list(), "1"), zone: "right" });
+    expect(draw(store.list())).toEqual(["([1* 3 4 5] | [2*]) @2"]);
+    store.move("2", "own");
+    store.move("3", "own");
+    expect(draw(store.list())).toEqual(["[1* 4 5 3] @1", "[2*] @2"]);
+    await store.flushed();
+
+    const next = harness(file);
+    await next.store.restore(next.sessions, { dir: null, baseDir: "/" });
+    expect(draw(next.store.list())).toEqual(["[1* 4 5 3] @1", "[2*] @2"]);
+    await next.sessions.archive("1");
+    expect(draw(next.store.list())).toEqual(["[5*] @5", "[2*] @2", "[3* 4] @3"]);
   });
 
   it("freezes persistence on freezeForQuit so stopAll leaves the last open sessions and layout intact on disk", async () => {

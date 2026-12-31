@@ -77,8 +77,9 @@ describe("workspaces", () => {
     const placed = move(tab, "its", { pane: paneOf(tab, "b"), zone: "bottom" }, newId);
     const mixed = pin(pin(placed, "a", true, alone), "z", true, alone);
     expect(draw(mixed)).toEqual(["([a lead*] | ([b*] / [its*])) @its", "[z*] @z"]);
-    const sessions = [{ id: "a" }, { id: "b" }, { id: "lead", coordinator: {} }, { id: "its", startedBy: "lead" }];
-    const parted = gather(mixed, sessions, newId);
+    const sessions = [{ id: "a" }, { id: "b" }, { id: "lead", coordinator: {} }, { id: "its" }];
+    const parents = new Map([["its", "lead"]]);
+    const parted = gather(mixed, sessions, parents, newId);
     expect(draw(parted)).toEqual(["([lead*] | [its*]) @its", "([a*] | [b*]) @a", "[z*] @z"]);
     // Each has a pin of its own, so they can be ordered apart.
     expect(parted.map((r) => r.pinned)).toEqual([1, 2, 3]);
@@ -86,7 +87,21 @@ describe("workspaces", () => {
     const ids = parted.flatMap((r) => [r.id, r.root.id, ...panes(r.root).map((p) => p.id)]);
     // A pane alone in its row is the row's root too.
     expect(new Set(ids).size).toBe(ids.length - 1);
-    expect(gather(parted, sessions, newId)).toEqual(parted);
+    expect(gather(parted, sessions, parents, newId)).toEqual(parted);
+  });
+
+  it("puts each session in the row of the one over it, which others may share when that is no coordinator", () => {
+    const { newId, rows } = start("a", "b", "its", "deeper");
+    const split = move(rows, "b", { pane: paneOf(rows, "a"), zone: "right" }, newId);
+    const sessions = ["a", "b", "its", "deeper"].map((id) => ({ id }));
+    const parents = new Map([
+      ["its", "a"],
+      ["deeper", "its"],
+    ]);
+    const gathered = gather(split, sessions, parents, newId);
+    expect(draw(gathered)).toEqual(["([a* its deeper] | [b*]) @b"]);
+    const beside = move(gathered, "deeper", { pane: paneOf(gathered, "b"), zone: "bottom" }, newId);
+    expect(gather(beside, sessions, parents, newId)).toEqual(beside);
   });
 
   it("closes the pane a session leaves empty, and the split gives way to the other side", () => {

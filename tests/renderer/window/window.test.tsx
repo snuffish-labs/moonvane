@@ -44,6 +44,7 @@ import {
   shortPath,
   stageOf,
   statusOf,
+  whyNotIn,
   withClashes,
   workspaceRows,
 } from "../../../src/renderer/window/sessions.js";
@@ -3169,8 +3170,8 @@ describe("the sidebar's workspaces", () => {
     const { age: _, ...web } = entry("c", "Coordinator · shop-web");
     const led: SessionEntry[] = [
       { ...web, coordinator: true, ring: "working", status: "2 sessions · 2 working" },
-      { ...entry("s1", "Date filter"), path: "shop-web @ lanes/dates", project: "~/code/shop-web" },
-      entry("s2", "Report export"),
+      { ...entry("s1", "Date filter"), startedBy: "c", path: "shop-web @ lanes/dates", project: "~/code/shop-web" },
+      { ...entry("s2", "Report export"), startedBy: "c" },
       entry("x", "Login"),
     ];
     /** The sessions as tabs of the coordinator's pane, the later one first, and s1 the one main last showed. */
@@ -3289,6 +3290,23 @@ describe("the sidebar's workspaces", () => {
       });
     });
 
+    it("has one of its own once an ordinary session started another, with what that one started in the same list", () => {
+      const [, first, second, other] = led;
+      const top = entry("c", "Account header");
+      const deeper = { ...second, startedBy: "s1" } as SessionEntry;
+      const rows = workspaceRows(joined(), [{ ...top, link: "a1" }, first, deeper, other] as SessionEntry[]);
+      show("x", { rows });
+      const group = screen.getByRole("region", { name: "Account header and its sessions" });
+      const names = () => [...group.querySelectorAll(".kd-session-name")].map((n) => n.textContent);
+      expect(names()).toEqual(["Account header", "Date filter", "Report export"]);
+      fireEvent.click(within(group).getByRole("button", { name: "Fold its sessions" }));
+      expect(names()).toEqual(["Account header"]);
+      // It is no coordinator: another session has a place beside it, and its own stay.
+      const [row, login] = rows as [WorkspaceEntry, WorkspaceEntry];
+      expect(whyNotIn(row, rows, "x")).toBeNull();
+      expect(whyNotIn(login, rows, "s2")).toBe("It stays with the session that started it");
+    });
+
     it("shows its pin once, and unpins from each of its rows", () => {
       const actions = rowActions();
       show("s1", {
@@ -3348,7 +3366,8 @@ describe("the sidebar's workspaces", () => {
 
   describe("the keys to the session above and below", () => {
     const coordinator = { ...entry("k", "Coordinator · shop-web"), coordinator: true };
-    const all = [...sessions, coordinator, entry("s1", "Date filter"), entry("s2", "Report export")];
+    const its = [entry("s1", "Date filter"), entry("s2", "Report export")].map((s) => ({ ...s, startedBy: "k" }));
+    const all = [...sessions, coordinator, ...its];
     const cloud = oneRowEach([{ ...entry("cloud:1", "In the cloud"), cloud: true }]);
     /** A cloud session, a group (a, b), a split (c, d) and a coordinator with two sessions, as the sidebar lists them. */
     function everyKind(): WorkspaceEntry[] {

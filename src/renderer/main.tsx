@@ -232,6 +232,7 @@ import {
   stageOf,
   TRUST,
   underCloud,
+  underParents,
   waitsAloud,
   whyNotIn,
   withClashes,
@@ -1204,7 +1205,7 @@ function useVisited(session: string | null): readonly string[] {
   return visited;
 }
 
-/** The sidebar's rows: a session each, and one per plan for its phases' sessions. */
+/** The sidebar's rows: a session each, and one per plan for its phases' sessions, saying which one it stands under. */
 function useRows(
   sessions: readonly SessionSnapshot[],
   plans: ReadonlyMap<string, PlanView>,
@@ -1236,8 +1237,7 @@ function useRows(
         starting: s.starting,
         readOnly: s.info.readOnly === true,
         coordinator: s.info.coordinator !== undefined,
-        ...(s.info.coordinator && s.info.link !== undefined && { link: s.info.link }),
-        ...(s.info.startedBy !== undefined && { startedBy: s.info.startedBy }),
+        ...(s.info.link !== undefined && { link: s.info.link }),
         queued: s.info.state === "queued",
         ...(s.info.item && { item: s.info.item }),
         ...(s.info.landsOn && { landsOn: s.info.landsOn }),
@@ -1254,7 +1254,7 @@ function useRows(
     }),
     plans,
   );
-  return withClashes(coordinatorRows(rows, sessions, limits), found);
+  return withClashes(coordinatorRows(underParents(rows, infos), sessions, limits), found);
 }
 
 /**

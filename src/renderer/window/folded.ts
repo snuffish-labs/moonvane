@@ -1,4 +1,4 @@
-// The coordinators whose sessions the sidebar folds, by the `link` that stays a session's across launches. Kept on this
+// The sessions whose own ones the sidebar folds, by the `link` that stays a session's across launches. Kept on this
 // computer, as the sidebar's width is.
 
 import { useCallback, useSyncExternalStore } from "react";
@@ -17,23 +17,20 @@ const subscribe = (fn: () => void) => {
 
 const linksIn = (kept: string | null) => (kept ? kept.split(" ") : []);
 
-/** Folds the sessions of the coordinator with this `link`, or shows them. */
+/** Folds what stands under the session with this `link`, or shows it. */
 export function fold(link: string, on: boolean): void {
   const others = linksIn(localStorage.getItem(STORE)).filter((l) => l !== link);
   localStorage.setItem(STORE, [...others, ...(on ? [link] : [])].join(" "));
   for (const fn of listeners) fn();
 }
 
-/** Whether a row is a coordinator's whose sessions are folded. One with no sessions has nothing to fold. */
+/** Whether the sessions a row lists under its first are folded. */
 export function useFolded(): (row: WorkspaceEntry) => boolean {
   const kept = useSyncExternalStore(subscribe, () => localStorage.getItem(STORE));
-  return useCallback(
-    (row) => isLed(row) && row.sessions.length > 1 && linksIn(kept).includes(row.sessions[0]?.link ?? ""),
-    [kept],
-  );
+  return useCallback((row) => isLed(row) && linksIn(kept).includes(row.sessions[0]?.link ?? ""), [kept]);
 }
 
-/** The sessions the sidebar lists, top to bottom: of a folded coordinator's only the one `shown`, which has its place. */
+/** The sessions the sidebar lists, top to bottom: of a folded row's only the one `shown`, which has its place. */
 export const listed = (
   rows: readonly WorkspaceEntry[],
   folded: (row: WorkspaceEntry) => boolean,

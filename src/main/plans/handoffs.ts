@@ -27,10 +27,17 @@ export type WrittenHandoff = Handoff & { file: string };
 
 /**
  * Where a session started from (plan M4, HO1d): the handoff's file, the phase that wrote it (null outside a plan,
- * PL13), about how many tokens it is, the Claude Code session it came from, and when the new session started from it
- * (ms since the epoch).
+ * PL13), about how many tokens it is, the Claude Code session it came from, when the new session started from it (ms
+ * since the epoch), and outside a plan the `link` of the session it came from, which `/clear` leaves as it is.
  */
-export type HandoffLink = { file: string; phase: number | null; tokens: number; from: string; at: number };
+export type HandoffLink = {
+  file: string;
+  phase: number | null;
+  tokens: number;
+  from: string;
+  at: number;
+  of?: string;
+};
 
 /** What follows a phase's end (plan HO4b), as the page hears it on `phase:next`. */
 export type PhaseNext =

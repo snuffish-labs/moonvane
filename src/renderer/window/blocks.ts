@@ -108,8 +108,8 @@ export const withIdle = (blocks: readonly Block[], away: readonly Block[]): read
     : [...blocks, { id: IDLE, rows: rowsOf(away), parts: away, heading: { kind: "idle", name: "" } }];
 
 /**
- * The blocks with only the rows that have a session `shows` says, and only the headings that then head some. A
- * coordinator's row lists its sessions, so it keeps only those of them; the others hold theirs in one row, and keep all.
+ * The blocks with only the rows that have a session `shows` says, and only the headings that then head some. A row that
+ * lists its sessions under its first keeps only those of them; the others hold theirs in one row, and keep all.
  */
 export const some = (blocks: readonly Block[], shows: (session: SessionEntry) => boolean): Block[] =>
   blocks.flatMap((b) => {
