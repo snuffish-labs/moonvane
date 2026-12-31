@@ -86,7 +86,7 @@ function isIdle(row: WorkspaceEntry, now: number): boolean {
 
 /**
  * Pinned rows, then those with a session that waits for you, then the rest. A question in a review's chat keeps its row in
- * place: the review is yours to go on with, and the row doesn't say that Claude asked (decision NNNN).
+ * place: the review is yours to go on with, and the row doesn't say that Claude asked (decision 2715).
  */
 function groupOf(row: WorkspaceEntry): number {
   if (row.pinned !== undefined) return 0;
