@@ -130,12 +130,12 @@ describe("the key map", () => {
     expect(DEFAULT_KEYS["window.history"]).toBe("Mod+H");
     for (const mac of [true, false]) expect(keysIn({}, mac)).toEqual({ keys: DEFAULT_KEYS, wrong: new Map() });
     // Any shortcut can have the key now, on a Mac too; Hide others keeps its own.
-    expect(keysIn({ "window.history": "F2", "window.home": "Mod+H" }, true).wrong.size).toBe(0);
+    expect(keysIn({ "window.history": "F4", "window.home": "Mod+H" }, true).wrong.size).toBe(0);
     expect(() => withKey({}, "window.home", "Mod+Alt+H", true)).toThrow("⌥⌘H can't be used: it is Hide others");
   });
 
   it("keeps the key you chose for History, and gives History its old key while another shortcut has ⌘H", () => {
-    const own = { "window.history": "Mod+Shift+Y" };
+    const own = { "window.history": "Mod+Alt+Y" };
     expect(keysIn(own, true)).toEqual({ keys: { ...DEFAULT_KEYS, ...own }, wrong: new Map() });
     // A file from before could give Ctrl+H to another shortcut, where no menu had it: that one keeps it.
     const older = { "window.home": "Mod+H" };
@@ -144,9 +144,9 @@ describe("the key map", () => {
         keys: { ...DEFAULT_KEYS, ...older, "window.history": "Mod+Y" },
         wrong: new Map(),
       });
-    // With its old key taken as well, History gets the first F key that is free.
+    // With its old key taken as well, History gets the first F key that is free: F2 renames in the Library.
     const both = { ...older, "window.pulls": "Mod+Y" };
-    expect(keysIn(both, false).keys).toEqual({ ...DEFAULT_KEYS, ...both, "window.history": "F2" });
+    expect(keysIn(both, false).keys).toEqual({ ...DEFAULT_KEYS, ...both, "window.history": "F3" });
     // No two shortcuts that work in one place share a key, whatever the file gave away.
     for (const file of [{}, own, older, both]) {
       const { keys } = keysIn(file, false);
