@@ -7,6 +7,12 @@ To render a board again after the canvas changes: serve the board's `.dc.html` w
 HTTP, open it in Playwright at 1440×900, screenshot it as `<Board>-<mocha|latte>.png` here, and say in the PR which
 boards changed.
 
+History's key became ⌘H on 2026-12-31 ([#2818](https://github.com/snuffish-labs/moonvane/issues/2818)). In the
+boards that showed ⌘Y on the History entry at the foot of the sidebar the app had before More's menu (more than 200,
+among them the Tour's with that sidebar in its example frame), only the letter in the key chip was changed that day, in
+the picture itself and in the chip's own colours. Nothing else in those pictures was drawn again: each is as old as it
+was.
+
 The `AP-*` boards are the running app beside a session (LD3), taken from the build in Mocha and Latte on 2026-12-29, after
 Snuffish picked direction A, *Beside the chat*, that day ([#2370](https://github.com/snuffish-labs/moonvane/issues/2370)):
 its page, the page while Claude uses it (LD4, [#2371](https://github.com/snuffish-labs/moonvane/issues/2371)), the page in a phone's size, a server that starts, one that ended, a page nothing answers for, and a project that
