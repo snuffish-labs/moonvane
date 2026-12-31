@@ -59,6 +59,8 @@ const THREADS = ".kd-work .kd-thread-row";
 const RUNS = ".kd-run";
 const SEARCH = ".kd-search";
 const HISTORY = ".kd-history";
+/** The views with help on each part. */
+const HELPS = `${NEEDS}, ${WORK}, ${HISTORY}, .kd-performance`;
 const PANES = ".kd-workspace-panes";
 const PALETTE = ".kd-palette";
 
@@ -192,7 +194,7 @@ export const USES: Record<string, readonly Use[]> = {
     inside(".kd-titlebar-waiting"),
   ],
   "filter-what-waits": [...press("⇥ · {queue.filters}", { in: NEEDS }), inside(".kd-needs-chips")],
-  "help-on-each-part": [...press("{window.help}", { in: NEEDS }), ...click("help", NEEDS)],
+  "help-on-each-part": [...press("{window.help}", { in: HELPS }), ...click("help", HELPS)],
   "answer-with-keys": [...press("J · K · 1–9 · {question.recommended} · ⌘↵ · {queue.skip}", { in: NEEDS })],
   "what-an-entry-is-about": [inside(".kd-needs-about")],
   "undo-an-answer": [

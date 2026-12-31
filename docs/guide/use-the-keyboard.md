@@ -59,7 +59,7 @@ With a sheet open, only the sheet gets labels.
 
 ## Get help on a view
 
-Needs you explains itself.
+Needs you, History, Performance and Work explain themselves.
 
 ![Needs you with a ? on its title, filters, group and open card; the card's box says how to pick and send an answer, over Read more and Guide](images/help.png#gh-dark-mode-only)
 ![Needs you with a ? on its title, filters, group and open card; the card's box says how to pick and send an answer, over Read more and Guide](images/help-latte.png#gh-light-mode-only)

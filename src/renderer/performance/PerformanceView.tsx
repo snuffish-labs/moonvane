@@ -26,13 +26,15 @@ import {
 } from "../../shared/performance.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
+import type { KeyHint } from "../../ui/components/KeysFooter.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { isAside, layerOpen } from "../../ui/sheet-open.js";
 import { actOf, type Chips, useKeys } from "../bound-keys.js";
 import { clockTime, timeOfDay } from "../clock.js";
 import { errorText } from "../error-text.js";
+import { HelpKeys } from "../help/HelpKeys.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { isMac, typing } from "../keys.js";
 import { Chevron, type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
 import { useWidth } from "../panel-size.js";
@@ -326,7 +328,10 @@ export function PerformanceView(props: {
   return (
     <section ref={view} className="kd-performance" aria-label="Performance">
       <header className="kd-performance-head">
-        <h1 className="kd-performance-title">Performance</h1>
+        <h1 className="kd-performance-title">
+          Performance
+          <HelpMark part="performance" />
+        </h1>
         <div className="kd-performance-spans">
           <RadioGroup
             className="kd-tab-strip"
@@ -343,6 +348,7 @@ export function PerformanceView(props: {
             ))}
           </RadioGroup>
           <Kbd keys="⇥" />
+          <HelpMark part="performance.time" />
         </div>
         <Button variant="quiet" kbd={chips("performance.now")} disabled={cut === null} onClick={toNow}>
           Now
@@ -355,6 +361,7 @@ export function PerformanceView(props: {
         >
           Improve MoonVane with Claude
         </Button>
+        <HelpMark part="performance.improve" />
       </header>
       <div className="kd-performance-main">
         {error && (
@@ -381,7 +388,7 @@ export function PerformanceView(props: {
           !error && <p className="kd-performance-note">Reading the record…</p>
         )}
       </div>
-      <KeysFooter hints={hintsOf(chips, picked, (timeline?.slow.length ?? 0) > 0, at.memory)} />
+      <HelpKeys hints={hintsOf(chips, picked, (timeline?.slow.length ?? 0) > 0, at.memory)} />
     </section>
   );
 }

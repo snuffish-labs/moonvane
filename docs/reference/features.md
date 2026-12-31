@@ -98,7 +98,7 @@ claims.
 | --- | --- | --- | --- | --- |
 | The queue | Every question, approval and screen from every session waits in one list, least sure first. | Needs you in the sidebar. | ⌘0 · Space N | |
 | Filter what waits | Show only questions, approvals, surfaces, plans, or what comes from Work or the cloud. | The chips over the list. | ⇥ · / | |
-| Help on each part | Puts a ? on every part of the view. Each says what the part does, and opens its section of the guide. | “help” at the foot of Needs you. | ⇧F1 · ⇥ next part · ↵ read more · G opens the guide | |
+| Help on each part | Puts a ? on every part of the view. Each says what the part does, and opens its section of the guide. | “help” at the foot of a view. | ⇧F1 · ⇥ next part · ↵ read more · G opens the guide | |
 | Answer a card with keys | Go through the cards, pick an answer and send it without the mouse. | The keys stand under the list. | J K · 1–9 · ⇧R · ⌘↵ · S skips | |
 | What an entry is about | What led a session to its question, the item a mention is on, or the lines a comment is on, beside the open entry. | At the right of the open entry in Needs you, in a window at least 2400 px wide. | | |
 | Undo an answer | An answer from Needs you is sent at your next press, or after 8 seconds. U as that press takes it back. | Undo on the answered card. Settings › Needs you & alerts sets how long it waits when you press nothing. | U | |
