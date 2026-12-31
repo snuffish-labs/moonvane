@@ -12,7 +12,7 @@ libraries, over 100 MB in each process, which all of them share and the machine 
 In the night to 2026-12-31 the window went from about 190 to 212 MB
 ([#2721](https://github.com/snuffish-labs/moonvane/issues/2721)). On CI's machines, three launches of each commit, its own
 memory was 52 to 58 MB before the change that did it (#2685) and 52 to 58 after. Only the shared pages had grown, from
-107 to 120 MB up to 141 to 143, because the window now opens at another moment. The budgets had to go up for that, and a
+107 to 120 MB up to 141 to 143, probably since the window now opens at another moment. The budgets had to go up for that, and a
 real rise of the same size would have looked just like it.
 
 ## Decision
