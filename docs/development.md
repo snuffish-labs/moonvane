@@ -500,7 +500,7 @@ in it failed. It does the same for a Release run.
 
 A release has the macOS app and the Linux AppImage, with a version, for anyone to download. The Release workflow
 (`.github/workflows/release.yml`) makes one every Wednesday at about 09:00 in Stockholm, once there is a first one
-([decision 9999](decisions/9999-releases-by-hand-and-every-wednesday.md)).
+([decision 2851](decisions/2851-releases-by-hand-and-every-wednesday.md)).
 
 To make one by hand:
 

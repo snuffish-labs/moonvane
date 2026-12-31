@@ -112,5 +112,5 @@ linux:
 # since 24.04 (decision 2850).
 toolsets:
   appimage: "1.0.3"
-# No auto-update (decision 0003), so the build publishes nothing itself: the Release workflow does (decision 9999).
+# No auto-update (decision 0003), so the build publishes nothing itself: the Release workflow does (decision 2851).
 publish: null

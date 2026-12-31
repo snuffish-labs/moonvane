@@ -1,6 +1,6 @@
 name: Release
 
-# Publishes MoonVane as a GitHub release (decision 9999): every Wednesday, and whenever someone starts it from the Actions
+# Publishes MoonVane as a GitHub release (decision 2851): every Wednesday, and whenever someone starts it from the Actions
 # tab. docs/development.md says how.
 on:
   schedule:

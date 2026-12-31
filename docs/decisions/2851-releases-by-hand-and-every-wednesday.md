@@ -1,4 +1,4 @@
-# 9999. MoonVane is released by hand and every Wednesday
+# 2851. MoonVane is released by hand and every Wednesday
 
 - **Status:** Accepted
 - **Date:** 2026-12-31

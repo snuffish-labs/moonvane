@@ -1,4 +1,4 @@
-// Plans a release (.github/workflows/release.yml, decision 9999): which commit of `main`, which version and what its
+// Plans a release (.github/workflows/release.yml, decision 2851): which commit of `main`, which version and what its
 // notes say. It writes them as the step's outputs; without a `version` there is nothing to release. It changes nothing
 // itself.
 
