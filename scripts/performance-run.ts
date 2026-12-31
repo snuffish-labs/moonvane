@@ -57,6 +57,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     if (JSON.stringify(m).includes("busy")) {
       const child = require("node:child_process").spawn(process.execPath, ["-e", HALF]);
       process.on("exit", () => child.kill());
+      process.on("SIGTERM", () => process.exit());
     }
     answer(0);
   }
