@@ -593,8 +593,10 @@ they take longer.
 ## Dependencies
 
 - Prefer Node, Electron and what is already here. A new runtime dependency is named and justified in the PR.
-- Dependabot opens grouped updates once a week for npm and GitHub Actions. Electron majors and TypeScript majors are
-  reviewed by hand, since they can change behaviour beyond what the tests see.
+- Dependabot opens grouped updates once a week for npm and GitHub Actions. Claude looks at them each morning and merges
+  what is safe: its release notes hold no breaking change for us, its versions have been out for three days (a security
+  fix needn't wait), and `check` is green. Electron and TypeScript majors and the Agent SDK can change behaviour beyond
+  what the tests see, so for those it also runs the built app.
 - Dependabot alerts are on. When a tool of ours still asks for a version with a known hole, `overrides` in `package.json`
   gives it the fixed one. Take an entry out when the tool asks for a fixed version itself.
 - Biome and Knip are pinned exactly, so a formatter update never shows up as noise in a feature PR.
