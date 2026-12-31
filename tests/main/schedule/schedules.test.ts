@@ -24,10 +24,13 @@ const ask = (when: When) => ({
 });
 
 /** MoonVane started on the same profile. `goes` has what the last run of each does that isn't over, by its id. */
-async function opened({ keychain = true, start = async (_schedule: Schedule): Promise<number> => 0 } = {}) {
+async function opened({
+  keychain = true,
+  start = async (_schedule: Schedule): Promise<number> => 0,
+  runs: goes = new Map<string, "works" | "waits">(),
+} = {}) {
   const ran: string[] = [];
   const errors: string[] = [];
-  const goes = new Map<string, "works" | "waits">();
   const limit: { opens: number | null } = { opens: null };
   const told = vi.fn();
   const scheduler = new Scheduler({
@@ -211,6 +214,18 @@ describe("sessions on a schedule", () => {
     scheduler.followRuns();
     expect(told).toHaveBeenCalledTimes(2);
     expect(scheduler.all().goes).toBeUndefined();
+  });
+
+  it("tell the window that a run ended which it heard of as they were read after a launch", async () => {
+    const before = await opened();
+    await before.scheduler.add(ask(WEEKDAYS));
+    const id = before.first()?.id ?? "";
+    const runs = new Map([[id, "waits" as const]]);
+    const { scheduler, told } = await opened({ runs });
+    runs.clear();
+    told.mockClear();
+    scheduler.followRuns();
+    expect(told).toHaveBeenCalledOnce();
   });
 
   it("don't say that a run still works once it couldn't start", async () => {

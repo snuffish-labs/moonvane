@@ -63,8 +63,9 @@ function timeWritten(text: string): string | null {
   return hours === undefined ? null : `${hours.padStart(2, "0")}:${minutes}`;
 }
 
-/** A time in 24 hours: Chromium's own field has AM and PM where the computer does. What is no time counts for nothing. */
+/** A time in 24 hours: Chromium's own field has AM and PM where the computer does. While what you wrote is no time, the one before it stands. */
 function TimeField({ value, onChange }: { value: string; onChange: (to: string) => void }) {
+  const before = useRef(value);
   return (
     <input
       className="kd-when-field"
@@ -72,11 +73,11 @@ function TimeField({ value, onChange }: { value: string; onChange: (to: string) 
       aria-label="Time"
       maxLength={5}
       defaultValue={value}
-      onFocus={(e) => e.target.select()}
-      onChange={(e) => {
-        const time = timeWritten(e.target.value);
-        if (time !== null) onChange(time);
+      onFocus={(e) => {
+        before.current = value;
+        e.target.select();
       }}
+      onChange={(e) => onChange(timeWritten(e.target.value) ?? before.current)}
       onBlur={(e) => {
         e.target.value = value;
       }}

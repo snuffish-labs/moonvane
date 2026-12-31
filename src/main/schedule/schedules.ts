@@ -121,6 +121,7 @@ export class Scheduler {
       if (!Array.isArray(kept)) throw new Error("It isn't a list of schedules.");
       this.#list = kept.map(keptOf);
       this.#keeps = true;
+      this.#tell();
     } catch (err) {
       this.deps.onError(
         "MoonVane can't read your scheduled sessions",

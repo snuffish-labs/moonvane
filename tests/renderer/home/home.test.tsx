@@ -418,9 +418,14 @@ describe("a session on a schedule", () => {
       fireEvent.blur(time);
       expect(time.value).toBe(taken);
     }
-    fireEvent.change(time, { target: { value: "24:10" } });
+    // Its first digits are times of their own, which must not stay.
+    fireEvent.focus(time);
+    for (const written of ["2", "24", "24:", "24:1", "24:10"]) fireEvent.change(time, { target: { value: written } });
+    expect(says()).toContain("weekdays at 23:59");
     fireEvent.blur(time);
     expect(time.value).toBe("23:59");
+    fireEvent.focus(time);
+    for (const written of ["2", "25"]) fireEvent.change(time, { target: { value: written } });
     expect(says()).toContain("weekdays at 23:59");
   });
 
