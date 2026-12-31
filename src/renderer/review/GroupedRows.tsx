@@ -4,6 +4,17 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 
+/** A row's file name, cut where there is no room for it, and its line, which never is. */
+function PlaceOf({ path, place }: { path: string; place: string }) {
+  const line = /:\d+$/.exec(place)?.[0] ?? "";
+  return (
+    <span className="kd-listed-place" title={path}>
+      <span>{place.slice(0, place.length - line.length)}</span>
+      {line}
+    </span>
+  );
+}
+
 export type GroupedRow = {
   key: string;
   title: string;
@@ -58,7 +69,7 @@ export function GroupedRows(props: {
     >
       {r.title}
       <span className="kd-listed-where">
-        <span title={r.path}>{r.place}</span>
+        <PlaceOf path={r.path} place={r.place} />
         {r.end && <span className="kd-listed-end">{r.end}</span>}
       </span>
     </button>
