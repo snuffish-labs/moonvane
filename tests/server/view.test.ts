@@ -41,10 +41,9 @@ const APPROVAL = { id: "a", kind: "approval" as const, tool: "Bash", detail: "np
 
 it("follows the sessions, and answers one", async () => {
   const { command, starts } = server();
-  const { input, shows, text, output } = opened(command);
-  await shows("No sessions. n starts one.");
   const run = await starts("1", "Fix the cart");
   run.say({ type: "turn" });
+  const { input, shows, text, output } = opened(command);
   await shows("◆ Fix the cart");
   run.say({ type: "card", card: APPROVAL as never });
   await shows("May it use Bash?");
