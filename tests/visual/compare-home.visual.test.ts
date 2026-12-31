@@ -79,6 +79,17 @@ const crashReports: Schedule = {
   next: new Date().setHours(24 + 7, 30, 0, 0),
 };
 
+/** One that is due while the usage limit is full, and one whose last time was skipped. */
+const heldBack: Schedule[] = [
+  {
+    ...crashReports,
+    ...{ id: "update", message: "Update the dependencies, run the tests and tell me what broke" },
+    ...{ folder: "/Users/me/work/shop-web", when: { days: [1, 2, 3, 4, 5], time: "08:00" } },
+    next: now - 60 * 60_000,
+  },
+  { ...crashReports, skipped: { at: new Date().setHours(7, 30, 0, 0), waited: true } },
+];
+
 const BOARDS: Board[] = [
   {
     board: "New-session",
@@ -161,6 +172,12 @@ const BOARDS: Board[] = [
       await p.getByRole("button", { name: /^Read new crash reports/ }).waitFor();
     },
     data: { ...newSession, schedules: [crashReports] },
+  },
+  {
+    board: "Scheduled",
+    keys: ["Meta+n"],
+    open: (p) => p.getByRole("button", { name: /Waits for the usage limit/ }).waitFor(),
+    data: { ...newSession, schedules: heldBack, limitOpens: new Date().setHours(14, 10, 0, 0) },
   },
 ];
 writesBesideBoards(BOARDS);

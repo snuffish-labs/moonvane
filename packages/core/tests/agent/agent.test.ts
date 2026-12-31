@@ -1086,6 +1086,8 @@ describe("agent.ts usage readings", () => {
       status: "allowed_warning",
     });
     expect(rateLimitReading({ status: "rejected" })).toMatchObject({ window: "plan", resetsAt: null });
+    expect(rateLimitReading({ status: "rejected" })).not.toHaveProperty("overage");
+    expect(rateLimitReading({ status: "rejected", isUsingOverage: true })).toMatchObject({ overage: true });
   });
 
   it("adds up the tokens of every model the session used", () => {

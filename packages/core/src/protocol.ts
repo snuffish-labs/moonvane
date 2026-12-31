@@ -633,8 +633,9 @@ const RATE_LIMIT_STATES: readonly unknown[] = [
 /** A plan window's reading, checked where it enters, as from a file. */
 export function isRateLimit(data: unknown): data is RateLimit {
   if (typeof data !== "object" || data === null) return false;
-  const { window, utilization, resetsAt, status } = data as Record<string, unknown>;
+  const { window, utilization, resetsAt, status, overage } = data as Record<string, unknown>;
   const known = (n: unknown) => n === null || (typeof n === "number" && Number.isFinite(n));
+  if (overage !== undefined && overage !== true) return false;
   return typeof window === "string" && known(utilization) && known(resetsAt) && RATE_LIMIT_STATES.includes(status);
 }
 
@@ -1636,6 +1637,8 @@ export type RateLimit = {
   utilization: number | null;
   resetsAt: number | null;
   status: "allowed" | "allowed_warning" | "rejected";
+  /** The window may be used up, and the session goes on with extra usage that is paid for. */
+  overage?: true;
 };
 
 /**

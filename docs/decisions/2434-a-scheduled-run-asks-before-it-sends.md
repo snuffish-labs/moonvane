@@ -3,7 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-29
 - **Extends:** [0090](0090-a-coordinators-session-asks-before-it-sends.md) to sessions that start on a schedule
-- **Amended by:** [2507. A scheduled run asks before it opens another app, also one you always allow](2507-a-scheduled-run-asks-before-each-app.md)
+- **Amended by:** [2507. A scheduled run asks before it opens another app, also one you always allow](2507-a-scheduled-run-asks-before-each-app.md);
+  [NNNN. A scheduled time waits for the usage limit, and is skipped while the run before it isn't over](NNNN-a-scheduled-time-waits-for-the-limit-or-is-skipped.md)
 
 ## Context
 

@@ -106,6 +106,8 @@ export type BridgeData = {
   newerBuild?: NewerBuild;
   /** The sessions that start on a schedule; none when left out. */
   schedules?: Schedule[];
+  /** When the usage limit that holds those back opens; it isn't full when left out. */
+  limitOpens?: number;
   /** The limits coordinators' sessions are held to; as at the first launch when left out. */
   limits?: Limits;
   /** All that waits on you, as main sends it; `withEntries` puts the rest of the data that waits in it. */
@@ -578,7 +580,7 @@ export function installBridge(data: BridgeData): void {
     },
     schedules: {
       on: (fn) => {
-        fn({ list: data.schedules ?? [] });
+        fn({ list: data.schedules ?? [], ...(data.limitOpens !== undefined && { limitOpens: data.limitOpens }) });
         return () => undefined;
       },
       add: refused,
