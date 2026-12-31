@@ -138,9 +138,36 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(fir
     });
     expect(heard()).not.toContain("Kept from Claude");
     expect(heard()).not.toContain("broken.kdl");
+    expect(heard()).not.toContain("Save as template");
     await vi.waitFor(() => expect(heard()).toContain('text \\"Packed\\"'), { timeout: 10_000 });
     await stop();
   }, 20_000);
+
+  it("lists as many templates as main says, the ones used last first, and offers to save one when main says so", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kladler-host-"));
+    dirs.push(dir);
+    mkdirSync(join(dir, "project"));
+    const own = join(dir, "library");
+    mkdirSync(own);
+    writeFileSync(join(own, "late.kdl"), 'surface "late" title="Late orders by week" { text "Hi" }');
+    writeFileSync(join(own, "ships.kdl"), 'surface "ships" title="How an order ships" { text "Packed" }');
+    const flags = ["--own-templates", own, "--offer-save-template", "--used-template", join(own, "ships.kdl")];
+    const one = sessionIn(dir, false, {}, [...flags, "--templates-most", "1"]);
+    await vi.waitFor(() => expect(one.heard()).toContain("- and 1 more, which this list has no room for"), {
+      timeout: 10_000,
+    });
+    expect(one.heard()).toContain('`ships.kdl`: \\"How an order ships\\"');
+    expect(one.heard()).not.toContain("Late orders by week");
+    expect(one.heard()).toContain("you may say once that the user can keep it with Save as template.");
+    await one.stop();
+
+    rmSync(join(dir, "project", "heard"));
+    const none = sessionIn(dir, false, {}, [...flags, "--templates-most", "0"]);
+    await vi.waitFor(() => expect(none.heard()).toContain("Save as template."), { timeout: 10_000 });
+    expect(none.heard()).not.toContain("ships.kdl");
+    expect(none.heard()).not.toContain("surface_template");
+    await none.stop();
+  }, 30_000);
 
   it("asks for trust first in a folder that has nothing else to trust", async () => {
     const { posted, heard, stop } = sessionWithKit(false);

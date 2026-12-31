@@ -211,6 +211,54 @@ describe("the user's own templates", () => {
     expect(readSurfaceKit(project(files), own, TOLD)).toMatchObject({ listsOwn: false });
   });
 
+  it("give the room to the ones used last when there are more than the most, on either shelf", () => {
+    const cwd = project({ "p1.kdl": ships, "p2.kdl": ships, "p3.kdl": late });
+    const own = library({ "a.kdl": ships, "b.kdl": ships, "c.kdl": late });
+    const used = [join(own, "c.kdl"), join(cwd, ".moonvane/surfaces/p3.kdl"), join(own, "gone.kdl")];
+    const files = (most: number) =>
+      (readSurfaceKit(cwd, own, { ...TOLD, used, most }).prompt ?? "")
+        .split("\n")
+        .filter((line) => line.startsWith("- "))
+        .map((line) => /^- `(?:\.moonvane\/surfaces\/)?([\w.]+)`/.exec(line)?.[1] ?? line);
+    // With room for all, when each was used changes nothing.
+    expect(files(6)).toEqual(["p1.kdl", "p2.kdl", "p3.kdl", "a.kdl", "b.kdl", "c.kdl"]);
+    expect(files(4)).toEqual([
+      "p3.kdl",
+      "p1.kdl",
+      "p2.kdl",
+      "c.kdl",
+      "- and 2 more, which this list has no room for",
+    ]);
+    expect(files(1)).toEqual(["c.kdl", "- and 2 more, which this list has no room for"]);
+  });
+
+  it("are none in a prompt that is to list no template, where the kit's tokens and macros still are", () => {
+    const cwd = project({
+      "tokens.kdl": 'tokens {\n  --brand "#0a7"\n}',
+      "macros.kdl": 'define "stat" params=["value"] { text $param.value }',
+      "gate.kdl": ships,
+    });
+    const kit = readSurfaceKit(cwd, library({ "ships.kdl": ships }), { ...TOLD, most: 0 });
+    expect(kit).toMatchObject({ problems: [], ...NO_OWN });
+    expect(kit.macros.has("stat")).toBe(true);
+    expect(kit.prompt).toContain('- `--brand` "#0a7"');
+    expect(kit.prompt).toContain("- `stat value=`");
+    expect(kit.prompt).not.toContain(".kdl`:");
+    expect(kit.prompt).not.toContain("more");
+  });
+
+  it("can be offered: the prompt then says once that a surface drawn three times can be saved as one", () => {
+    const offer = /^When you draw the same kind of surface a third time .* Save as template\.$/;
+    expect(readSurfaceKit(null, null, { ...TOLD, offer: true }).prompt).toMatch(offer);
+    expect(readSurfaceKit(null, null, TOLD).prompt).toBeNull();
+    const [first, ...rest] = (
+      readSurfaceKit(project({ "gate.kdl": ships }), library({ "ships.kdl": ships }), { ...TOLD, offer: true })
+        .prompt ?? ""
+    ).split("\n\n");
+    expect(first).toMatch(offer);
+    expect(rest.filter((part) => part.startsWith("### "))).toHaveLength(2);
+  });
+
   it("leave out a broken one with why, and one that needs a macro this project doesn't define", () => {
     const own = library({ "broken.kdl": 'surface "x" title="X" {\n  nonsense "y"\n}', "ships.kdl": ships });
     const stat = 'surface "s" title="Stats" { stat value=1 }';
