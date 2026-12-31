@@ -12,10 +12,10 @@ import { partsOf } from "../look-after.js";
 import { fromGitHub, newestPackage, versionHere } from "../update.js";
 import { askServer, wordText } from "../words.js";
 import { questionNow } from "./choices.js";
-import { type Act, type Key, press } from "./keys.js";
+import { type Act, press } from "./keys.js";
 import { type Data, openedOf, openSession, START, type State, settled } from "./model.js";
 import { screen } from "./screen.js";
-import { fullScreen, type InTerminal, type Terminal } from "./terminal.js";
+import { fullScreen, type InTerminal, type Key, READS_MS, type Terminal } from "./terminal.js";
 
 const LOOKS_MS = 2000;
 /** The tools take seconds to say who is signed in. */
@@ -23,9 +23,6 @@ const PARTS_MS = 60_000;
 const VERSIONS_MS = 60 * 60_000;
 /** How long the session may take to put away a card that you answered. */
 const CLOSES_MS = 5000;
-/** A key pressed this soon after a question came up was meant for what stood there before, so it answers nothing. */
-const READS_MS = 500;
-
 /** Those that the host does, whose answer is a line. The others take the terminal: they ask, or print more. */
 const IN_VIEW = ["start", "stop", "pause", "resume"];
 /** After these the view would be of a MoonVane that is no longer there. */
@@ -70,17 +67,20 @@ export async function view(
   let asks = { what: "", since: 0 };
   /** The card that you answered last, and when: it still waits until the session has heard. */
   let answered = { id: "", at: 0 };
-  let pasting = false;
   let nextLook = new AbortController();
   const looksNow = () => nextLook.abort();
   const failed = new AbortController();
   const fails = (err: Error) => failed.abort(err);
   const over = new AbortController();
-  const at = fullScreen(terminal, { redraws: () => draw(), leaves: () => over.abort() });
+  const at = fullScreen(terminal, {
+    redraws: () => draw(),
+    pressed: (key, pasted) => pressed(key, pasted),
+    leaves: () => over.abort(),
+  });
 
   const model = () => ({ data, state, ...at.size(), now: Date.now() });
   const draw = () => {
-    if (at.isAway() || over.signal.aborted) return;
+    if (over.signal.aborted) return;
     at.draws(screen(model()));
     const what = `${openedOf({ data, state })?.waits?.id} ${questionNow({ data, state })?.question.question}`;
     if (what !== asks.what) asks = { what, since: Date.now() };
@@ -184,21 +184,9 @@ export async function view(
   const answers = (next: State, act: Act | undefined) =>
     act?.does === "answer" || next.given !== state.given || (next.words !== null && state.words === null);
 
-  /** What a key says while text is pasted. Null when it isn't for the view. */
-  const heard = (key: Key): Key | null => {
-    if (key.name === "paste-start" || key.name === "paste-end") {
-      pasting = key.name === "paste-start";
-      return null;
-    }
-    if (!pasting) return key;
-    // A line that ends in what you paste isn't you pressing ↵, and letters outside a line of text aren't keys then.
-    if (!state.command && !state.words) return null;
-    return /^[\r\n]$/.test(key.sequence ?? "") ? { sequence: " " } : key;
-  };
-
-  const pressed = (_: string | undefined, said: Key) => {
-    const key = at.isAway() ? null : heard(said);
-    if (!key) return;
+  const pressed = (key: Key, pasted: boolean) => {
+    // Outside a line of text its letters aren't keys.
+    if (pasted && !state.command && !state.words) return;
     const { state: next, act } = press(model(), key);
     if (answers(next, act) && Date.now() - asks.since < READS_MS) return;
     const before = state;
@@ -209,7 +197,6 @@ export async function view(
     if (act) acts(act).catch(fails);
   };
 
-  terminal.input.on("keypress", pressed);
   at.opens();
   const loops = Promise.all([
     every(LOOKS_MS, look, () => nextLook.signal),
@@ -222,7 +209,6 @@ export async function view(
     failed.signal.throwIfAborted();
   } finally {
     over.abort();
-    terminal.input.off("keypress", pressed);
     at.ends();
   }
 }

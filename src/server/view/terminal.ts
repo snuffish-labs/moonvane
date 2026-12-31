@@ -7,6 +7,12 @@ import type { Readable, Writable } from "node:stream";
 import type { ReadStream, WriteStream } from "node:tty";
 import { type Line, painted } from "./text.js";
 
+/** As Node's `readline` tells a key. */
+export type Key = { name?: string; sequence?: string; ctrl?: boolean; meta?: boolean };
+
+/** A key pressed this soon after a question came up was meant for what stood there before, so it answers nothing. */
+export const READS_MS = 500;
+
 /** With no cursor and no wrapping. What is pasted comes with marks around it. */
 const OPENS = "\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?2004h";
 const CLOSES = "\x1b[?2004l\x1b[?7h\x1b[?25h\x1b[0m\x1b[?1049l";
@@ -20,9 +26,18 @@ export type Terminal = {
 /** Does a word of the shell that needs the terminal for itself. */
 export type InTerminal = (words: string[]) => Promise<void>;
 
-/** `redraws` when nothing of the view is left on the screen, `leaves` when the terminal or the process goes. */
-export function fullScreen({ input, output }: Terminal, on: { redraws: () => void; leaves: () => void }) {
+type Heard = {
+  /** Nothing of the view is left on the screen. */
+  redraws: () => void;
+  /** `pasted`: it is text, and not a key that you pressed. */
+  pressed: (key: Key, pasted: boolean) => void;
+  /** The terminal or the process goes. */
+  leaves: () => void;
+};
+
+export function fullScreen({ input, output }: Terminal, on: Heard) {
   let shown = "";
+  let pasting = false;
   let away = true;
   // A serial console says it has none.
   const size = () => ({ columns: output.columns || 80, rows: output.rows || 24 });
@@ -58,6 +73,13 @@ export function fullScreen({ input, output }: Terminal, on: { redraws: () => voi
     if (!away) on.leaves();
   };
 
+  const heard = (_: string | undefined, key: Key) => {
+    if (away) return;
+    if (key.name === "paste-start" || key.name === "paste-end") pasting = key.name === "paste-start";
+    // A line that ends in what you paste isn't you pressing ↵.
+    else on.pressed(pasting && /^[\r\n]$/.test(key.sequence ?? "") ? { sequence: " " } : key, pasting);
+  };
+
   /** Gives the terminal to `words`. Says whether they worked; when not, why stands there. */
   async function lends(does: InTerminal, words: string[]): Promise<boolean> {
     closes();
@@ -83,6 +105,7 @@ export function fullScreen({ input, output }: Terminal, on: { redraws: () => voi
   }
 
   function ends(): void {
+    input.off("keypress", heard);
     input.off("end", on.leaves);
     output.off("resize", resized);
     for (const signal of ["SIGHUP", "SIGTERM"] as const) process.off(signal, on.leaves);
@@ -91,10 +114,11 @@ export function fullScreen({ input, output }: Terminal, on: { redraws: () => voi
   }
 
   emitKeypressEvents(input);
+  input.on("keypress", heard);
   input.on("end", on.leaves);
   output.on("resize", resized);
   // Else the shell would be left with no cursor, on the other screen.
   for (const signal of ["SIGHUP", "SIGTERM"] as const) process.on(signal, on.leaves);
   process.on("SIGINT", interrupted);
-  return { size, draws, opens, lends, returns, ends, isAway: () => away };
+  return { size, draws, opens, lends, returns, ends };
 }

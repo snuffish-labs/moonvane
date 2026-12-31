@@ -29,7 +29,7 @@ and git. To set a server up, unpack the file there and run `bin/moonvane --remot
 | `serve` | Run the sessions. systemd starts this, with two sockets |
 
 A word that fails says why on stderr and exits with 1. With no word, the command opens
-[the setup](#the-setup) or [the view](#the-view) in a terminal, and lists the words in a script.
+[the setup](#the-setup) or [the view](#the-view) in a terminal, and lists the words in a script and on a computer that can't be a server.
 
 ## The setup
 

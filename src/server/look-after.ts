@@ -21,10 +21,13 @@ const STARTS_MS = 15_000;
  */
 export type Part = { name: string; state: "right" | "wrong" | "out"; says: string; word?: string };
 
+/** Whether this computer can be a server at all. */
+export const canServe = () => process.platform === "linux" && existsSync("/run/systemd/system");
+
 /** What a server needs before anything is put on it. */
 function serverPart(): Part {
   const wrong = (says: string): Part => ({ name: "This server", state: "wrong", says });
-  if (process.platform !== "linux" || !existsSync("/run/systemd/system")) return wrong("It needs Linux with systemd.");
+  if (!canServe()) return wrong("It needs Linux with systemd.");
   if (!["/usr/bin/git", "/usr/local/bin/git", "/bin/git"].some(existsSync))
     return wrong("It has no git. Install it first.");
   const { bavail, bsize } = statfsSync(existsSync(SERVICE_HOME) ? SERVICE_HOME : "/var/lib");

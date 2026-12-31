@@ -1,10 +1,13 @@
 // The setup as a list of steps: what each asks, and going through it against the server's real host.
 import { expect, it, vi } from "vitest";
 import type { Part } from "../../src/server/look-after.js";
-import { setUpHere } from "../../src/server/view/set-up.js";
-import { commitsWords, nextStep, type Setup, setupScreen } from "../../src/server/view/steps.js";
+import { mayBeUnfinished, setUpHere } from "../../src/server/view/set-up.js";
+import { canWork, commitsWords, nextStep, type Setup, setupScreen } from "../../src/server/view/steps.js";
 import { accounts, ends, server } from "./host.js";
 import { terminal } from "./terminal.js";
+
+/** Waits until a question has stood there long enough to be read, as only then a key answers it. */
+const isRead = () => new Promise((resolve) => setTimeout(resolve, 600));
 
 // A computer that can be a server, whatever this one is.
 vi.mock("node:fs", async (real) => {
@@ -30,7 +33,7 @@ const GITHUB = part("GitHub", "out", "Not signed in", "sign-in github");
 const AZURE = part("Azure DevOps", "out", "az isn't installed");
 const COMMITS = part("Commits", "wrong", "git doesn't know who makes them", "commits-as <name> <email>");
 const setupOf = (parts: Part[] | null, more: Partial<Setup> = {}): Setup => ({
-  ...{ parts, own: null, skipped: [], pick: 0, words: null, note: null },
+  ...{ started: true, parts, own: null, skipped: [], pick: 0, words: null, note: null },
   ...more,
 });
 const shown = (setup: Setup, columns = 100, rows = 24) =>
@@ -110,6 +113,59 @@ it("takes a name and an email as one writes them", () => {
     expect(commitsWords(text)).toBeNull();
 });
 
+it("shows the end of a line that is wider than the terminal, with its cursor", () => {
+  const words = { before: "Samantha Lee <samantha@example.com>", after: "" };
+  const lines = setupScreen(
+    setupOf([...RIGHT, { ...GITHUB, state: "right" }, { ...AZURE, state: "right" }, COMMITS], { words }),
+    48,
+    24,
+  );
+  const typed = lines.find((line) => line.some(({ on }) => on === "cursor"));
+  expect(typed?.map(({ text }) => text).join("")).toMatch(/Name <email>: ….*@example\.com> +$/);
+});
+
+it("is for a server that sessions can't work on yet", async () => {
+  expect(canWork([...RIGHT, GITHUB, AZURE, COMMITS])).toBe(false);
+  // Whether Claude is signed in can't be told, which is no reason to ask for it.
+  const claude = part("Claude", "wrong", "Can't tell. It didn't answer within 20 s");
+  const parts = [...RIGHT.slice(0, 2), claude, GITHUB, { ...COMMITS, state: "right" as const }];
+  expect(canWork(parts)).toBe(true);
+  expect(canWork([part("MoonVane", "wrong", "MoonVane doesn't run on this server.")])).toBe(false);
+
+  const { command, starts } = server();
+  expect(await mayBeUnfinished("/nowhere/command")).toBe(true);
+  await vi.waitFor(async () => expect(await mayBeUnfinished(command)).toBe(true));
+  await starts("1", "Fix the cart");
+  expect(await mayBeUnfinished(command)).toBe(false);
+});
+
+it("asks nothing where all is there", async () => {
+  Object.assign(accounts, { commits: { state: "in", as: "sam@example.com" } });
+  ends.push(() => Object.assign(accounts, { commits: { state: "out" } }));
+  const { command } = server();
+  const at = terminal();
+  expect(await setUpHere(command, async () => {}, at.terminal)).toBe(true);
+  expect(at.all()).not.toContain("Set up MoonVane");
+});
+
+it("answers no question that wasn't read, and none with what is pasted", async () => {
+  Object.assign(accounts, { azure: { state: "out" } });
+  ends.push(() => Object.assign(accounts, { azure: { state: "missing" } }));
+  const { command } = server();
+  const at = terminal();
+  const ran: string[][] = [];
+  const done = setUpHere(command, async (words) => void ran.push(words), at.terminal);
+  await at.shows("Are your repositories on GitHub?");
+  await isRead();
+  at.input.write("\x1b[200~q\n\x1b[201~");
+  // The second ↵ is for the question that the first one took away.
+  at.input.write("j\r\r");
+  await at.shows("Are your repositories on Azure DevOps?");
+  expect(ran).toEqual([]);
+  at.input.write("\x1b");
+  expect(await done).toBe(false);
+});
+
 it("goes through what is left, and ends when all is done", async () => {
   const { command } = server();
   const at = terminal();
@@ -126,15 +182,19 @@ it("goes through what is left, and ends when all is done", async () => {
   );
   ends.push(() => Object.assign(accounts, { github: { state: "out" }, commits: { state: "out" } }));
   await at.shows("Are your repositories on GitHub?");
+  await isRead();
   at.input.write("\r");
   await vi.waitFor(() => expect(at.all()).toContain("gh didn't work.\n\nPress any key to go back."));
   at.input.write("x");
   await at.shows("Are your repositories on GitHub?");
+  await isRead();
   at.input.write("\r");
   await at.shows(/✓ GitHub +Signed in as sam/);
+  await isRead();
   at.input.write("j\r");
   await at.shows("Who are the sessions' commits made by?");
   // The last answer is always to write one, whether or not the git of who runs this has a name.
+  await isRead();
   at.input.write("jj\r");
   await at.shows("Name <email>:");
   at.input.write("Sam\r");

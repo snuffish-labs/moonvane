@@ -1,8 +1,8 @@
 // The setup of a server as a list of steps (board SV-setup): which one is next, what it asks, and how that looks.
 
 import { MARK, type Part } from "../look-after.js";
-import { NARROW, type Typed } from "./model.js";
-import { bold, filled, type Line, soft, span, wrap } from "./text.js";
+import { NARROW } from "./model.js";
+import { bold, filled, type Line, soft, span, type Typed, typedLine, wrap } from "./text.js";
 
 /** An answer to a step: a word of the shell to run, a line to write, or neither. */
 type Answer = { label: string; hint?: string } & (
@@ -54,6 +54,8 @@ const STEPS: Step[] = [
 ];
 
 export type Setup = {
+  /** Something is to do. Until that is known it doesn't say that it sets anything up. */
+  started: boolean;
   /** Null until they are known. */
   parts: Part[] | null;
   own: Own;
@@ -67,6 +69,11 @@ export type Setup = {
 };
 
 const partOf = ({ parts }: Setup, { name }: Step) => parts?.find((part) => part.name === name);
+
+/** Whether sessions can work with these. A sign-in that can't be told isn't one to ask for. */
+export const canWork = (parts: readonly Part[]): boolean =>
+  parts.some(({ name, state }) => name === "MoonVane" && state === "right") &&
+  !parts.some(({ state, word }) => state === "wrong" && word);
 
 /** The first step that isn't done or left out, with what it asks. Null when none is left. */
 export function nextStep(setup: Setup): { name: string; asks: string; answers: Answer[] } | null {
@@ -95,14 +102,8 @@ function answersOf(setup: Setup, answers: readonly Answer[], at: number, columns
     return on ? [before, ...filled(says, Math.min(columns - at, 52), "chosen")] : [before, ...says];
   });
   if (!words) return lines;
-  const [under = " ", ...rest] = [...words.after];
-  const typed: Line = [
-    before,
-    soft(`  ${FORM}: `),
-    span(words.before),
-    { text: under, on: "cursor" },
-    span(rest.join("")),
-  ];
+  const asks = `  ${FORM}: `;
+  const typed: Line = [before, soft(asks), ...typedLine(words, columns - at + 2 - asks.length)];
   return [...lines, [], typed];
 }
 
@@ -134,21 +135,24 @@ function stepLines(setup: Setup, columns: number): Line[] {
 }
 
 export function setupScreen(setup: Setup, columns: number, rows: number): Line[] {
-  const { parts, words, note } = setup;
+  const { started, parts, words, note } = setup;
   const key = (name: string, does: string): Line => [bold(`  ${name}`), soft(` ${does} `)];
   const keys = words
     ? [...key("↵", "go on"), ...key("esc", "back")]
     : [...key("↑↓", "choose"), ...key("↵", "go on"), ...key("esc", "stop here")];
-  const lines: Line[] = [
-    [],
-    [bold("  Set up MoonVane on this server")],
-    [soft("  You can stop at any step. The same command goes on where you left.")],
-    [],
-    ...stepLines(setup, columns),
-    [],
-    ...(note ? [...wrap(note, columns - 4).map((line): Line => [span(`  ${line}`, "error")]), []] : []),
-    parts ? keys : [soft("  Looking at this server…")],
-  ];
+  const looking: Line = [soft("  Looking at this server…")];
+  const lines: Line[] = started
+    ? [
+        [],
+        [bold("  Set up MoonVane on this server")],
+        [soft("  You can stop at any step. The same command goes on where you left.")],
+        [],
+        ...stepLines(setup, columns),
+        [],
+        ...(note ? [...wrap(note, columns - 4).map((line): Line => [span(`  ${line}`, "error")]), []] : []),
+        parts ? keys : looking,
+      ]
+    : [[], looking];
   // Where the terminal is too low for all, the end stays: the question, and the keys.
   const shown = lines.slice(-rows);
   return Array.from({ length: rows }, (_, i) => filled(shown[i] ?? [], columns));

@@ -17,9 +17,21 @@ import {
   type Row,
   rowsOf,
   sessionsOf,
-  type Typed,
 } from "./model.js";
-import { apart, bold, type Colour, cut, filled, type Line, type Span, soft, span, widthOf, wrap } from "./text.js";
+import {
+  apart,
+  bold,
+  type Colour,
+  cut,
+  filled,
+  type Line,
+  type Span,
+  soft,
+  span,
+  typedLine,
+  widthOf,
+  wrap,
+} from "./text.js";
 
 const MENU = 34;
 /** Text over more columns than this is hard to read. */
@@ -128,7 +140,10 @@ function asks(model: Model, width: number): { head: Line[]; body: Line[]; answer
     );
   const answers = choicesOf(model).map(answerLine);
   const { words } = model.state;
-  if (words) answers.push(NOTHING, [soft(words.deny ? " Why: " : " Your answer: "), ...typedLine(words)]);
+  if (words) {
+    const asks = words.deny ? " Why: " : " Your answer: ";
+    answers.push(NOTHING, [soft(asks), ...typedLine(words, width - asks.length)]);
+  }
   const body = (lines: readonly string[]) => lines.flatMap((line) => texts(line, width, "soft"));
   if (waits.kind === "approval")
     return { head: ask("Asks:", `May it use ${waits.tool}?`), body: body(waits.lines), answers };
@@ -146,11 +161,6 @@ function asks(model: Model, width: number): { head: Line[]; body: Line[]; answer
 function answerLine({ label, hint, marked }: Choice, i: number): Line {
   const mark = marked === undefined ? "" : `${marked ? "✓" : "○"} `;
   return [span(`  ${i + 1}  `), span(mark, marked ? "done" : "soft"), span(label), soft(hint ? `   ${hint}` : "")];
-}
-
-function typedLine({ before, after }: Typed): Span[] {
-  const [under = " ", ...rest] = [...after];
-  return [span(before), { text: under, on: "cursor" }, span(rest.join(""))];
 }
 
 /** What Claude said last in the chosen session, and what broke its turn or ended it. */
@@ -331,7 +341,7 @@ function commandLines({ state, columns }: Model): Line[] {
       return on ? filled(line, columns, "chosen") : line;
     }),
     NOTHING,
-    filled([span(" :", "accent"), ...typedLine(command)], columns, "bar"),
+    filled([span(" :", "accent"), ...typedLine(command, columns - 2)], columns, "bar"),
     [soft(` The same words work in the shell: moonvane --remote-control ${same}`)],
   ];
 }

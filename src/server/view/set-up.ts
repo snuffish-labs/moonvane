@@ -1,22 +1,22 @@
 // The setup of a server, one question at a time. It keeps nothing of its own: what is done already is seen on the server.
 
 import { execFile } from "node:child_process";
+import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { promisify } from "node:util";
-import { PROGRAM } from "../install.js";
 import { partsOf } from "../look-after.js";
 import { askServer } from "../words.js";
-import { edited, isEnter, type Key } from "./keys.js";
-import { commitsWords, nextStep, type Own, type Setup, setupScreen } from "./steps.js";
-import { fullScreen, type InTerminal, type Terminal } from "./terminal.js";
+import { edited, isEnter } from "./keys.js";
+import { canWork, commitsWords, nextStep, type Own, type Setup, setupScreen } from "./steps.js";
+import { fullScreen, type InTerminal, type Key, READS_MS, type Terminal } from "./terminal.js";
 
-/** Whether the setup is still to do, or was left before the server could work. Once it has a session, that has more to show. */
-export async function isUnfinished(socket: string): Promise<boolean> {
-  if (!existsSync(PROGRAM)) return true;
+/** Whether the setup may still be to do. Once a server has a session, the view has more to show. */
+export async function mayBeUnfinished(socket: string): Promise<boolean> {
+  // systemd makes it as the last thing of an install.
+  if (!existsSync(socket)) return true;
   // One that doesn't answer is looked after in the view, which says why.
-  const said = await askServer({ word: "accounts" }, socket).catch(() => null);
-  if (!said?.accounts || said.status.sessions.length > 0) return false;
-  return said.accounts.claude.state !== "in" || said.accounts.commits.state !== "in";
+  const said = await askServer({ word: "status" }, socket).catch(() => null);
+  return said?.status.sessions.length === 0;
 }
 
 async function ownGit(): Promise<Own> {
@@ -29,28 +29,46 @@ async function ownGit(): Promise<Own> {
   return name && email ? { name, email } : null;
 }
 
-/** Goes through the steps. Resolves with whether all are done; you may stop before that. */
+/** Goes through the steps, unless the server can work already. Resolves with whether all are done; you may stop before that. */
 export async function setUpHere(
   socket: string,
   inTerminal: InTerminal,
   terminal: Terminal = { input: process.stdin, output: process.stdout },
 ): Promise<boolean> {
-  let setup: Setup = { parts: null, own: await ownGit(), skipped: [], pick: 0, words: null, note: null };
+  let setup: Setup = {
+    ...{ started: false, parts: null, own: await ownGit() },
+    ...{ skipped: [], pick: 0, words: null, note: null },
+  };
   const over = new AbortController();
   const draw = () => {
     const { columns, rows } = at.size();
     at.draws(setupScreen(setup, columns, rows));
   };
-  const at = fullScreen(terminal, { redraws: draw, leaves: () => over.abort() });
+  const failed = new AbortController();
+  const fails = (err: Error) => failed.abort(err);
+  const at = fullScreen(terminal, {
+    redraws: draw,
+    pressed: (key, pasted) => void pressed(key, pasted).catch(fails),
+    leaves: () => over.abort(),
+  });
   const becomes = (next: Partial<Setup>) => {
     setup = { ...setup, ...next };
     draw();
+    const name = (setup.parts && nextStep(setup)?.name) ?? "";
+    if (name !== asks.name) asks = { name, since: Date.now() };
   };
   let done = false;
+  /** The step that is asked, and since when. */
+  let asks = { name: "", since: 0 };
 
   async function looks(): Promise<void> {
     becomes({ parts: null, words: null, pick: 0 });
-    becomes({ parts: await partsOf(socket) });
+    const parts = await partsOf(socket);
+    if (!setup.started && canWork(parts)) {
+      done = true;
+      return over.abort();
+    }
+    becomes({ parts, started: true });
     leavesWhenDone();
   }
   const leavesWhenDone = () => {
@@ -74,6 +92,7 @@ export async function setUpHere(
   };
 
   const answering = async (): Promise<void> => {
+    if (Date.now() - asks.since < READS_MS) return;
     const next = nextStep(setup);
     const answer = next?.answers[setup.pick];
     if (!next || !answer) return;
@@ -84,34 +103,29 @@ export async function setUpHere(
     leavesWhenDone();
   };
 
-  const chooses = (key: Key): void => {
+  const choosing = async (key: Key): Promise<void> => {
+    if (key.name === "escape" || key.name === "q") return over.abort();
+    // While it looks, there is nothing to answer yet.
+    if (!setup.parts) return;
+    if (isEnter(key)) return answering();
     const by = { up: -1, k: -1, down: 1, j: 1 }[key.name ?? ""] ?? 0;
     const last = (nextStep(setup)?.answers.length ?? 1) - 1;
     becomes({ pick: Math.max(0, Math.min(setup.pick + by, last)) });
   };
 
-  const pressed = async (key: Key): Promise<void> => {
-    if (at.isAway()) return;
+  const pressed = async (key: Key, pasted: boolean): Promise<void> => {
     if (key.ctrl && key.name === "c") return over.abort();
     setup = { ...setup, note: null };
-    if (setup.words) return writing(setup.words, key);
-    if (key.name === "escape" || key.name === "q") return over.abort();
-    // While it looks, there is nothing to answer yet.
-    if (!setup.parts) return;
-    if (isEnter(key)) return answering();
-    chooses(key);
+    if (setup.words) await writing(setup.words, key);
+    // Outside a line of text its letters aren't keys.
+    else if (!pasted) await choosing(key);
   };
 
-  const ended = new Promise<void>((resolve, reject) => {
-    over.signal.addEventListener("abort", () => resolve(), { once: true });
-    const heard = (_: string | undefined, key: Key) => void pressed(key).catch(reject);
-    terminal.input.on("keypress", heard);
-    over.signal.addEventListener("abort", () => terminal.input.off("keypress", heard), { once: true });
-    at.opens();
-    looks().catch(reject);
-  });
+  at.opens();
+  looks().catch(fails);
   try {
-    await ended;
+    await Promise.race([once(over.signal, "abort"), once(failed.signal, "abort")]);
+    failed.signal.throwIfAborted();
   } finally {
     over.abort();
     at.ends();

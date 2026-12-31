@@ -3,22 +3,10 @@
 import type { Given } from "@moonvane/core/server-control";
 import { type Choice, choicesOf, questionNow } from "./choices.js";
 import { ready, startOf, suggestions, wordsIn } from "./command.js";
-import {
-  ITEMS,
-  type Model,
-  NARROW,
-  openedOf,
-  openSession,
-  rowsOf,
-  type State,
-  sessionsOf,
-  type Typed,
-} from "./model.js";
+import { ITEMS, type Model, NARROW, openedOf, openSession, rowsOf, type State, sessionsOf } from "./model.js";
 import { screen } from "./screen.js";
-import { plain } from "./text.js";
-
-/** As Node's `readline` tells a key. */
-export type Key = { name?: string; sequence?: string; ctrl?: boolean; meta?: boolean };
+import type { Key } from "./terminal.js";
+import { plain, type Typed } from "./text.js";
 
 export type Act =
   | { does: "leave" }
