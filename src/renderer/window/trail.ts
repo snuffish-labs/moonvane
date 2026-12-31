@@ -220,10 +220,9 @@ export function useTrail(p: {
     if (!isAt && !isKept) return;
     const stop = stopOf(shown, behind);
     const was = trail.current?.now;
-    const chat = chatOf(was);
-    const isBeside = chat !== null && latest.current.areBeside(chat, chatOf(stop));
+    const isBeside = latest.current.areBeside(chatOf(was), chatOf(stop));
     const isNew = !was || !same(was, stop);
-    const isPassed = passing.current !== null && passing.current === was;
+    const isPassed = passing.current === was;
     trail.current = shows(trail.current, stop, isKept || isBeside || isPassed);
     // Only the list you weren't on: what you opened may show at once, without it.
     const isPassing = isNew ? mover.current === "passing" && isPullList(stop) : isPassed;
