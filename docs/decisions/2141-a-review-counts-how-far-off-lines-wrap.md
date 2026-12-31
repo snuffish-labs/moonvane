@@ -1,6 +1,6 @@
 # 2141. A review counts how its far-off lines wrap, and lays none of them out
 
-- **Status:** Accepted
+- **Status:** Accepted; that only the lines are left out, not the whole file, superseded by [2701](2701-a-review-opens-with-the-files-in-sight.md)
 - **Date:** 2026-12-27
 
 ## Context
