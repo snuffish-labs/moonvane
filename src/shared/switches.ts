@@ -19,6 +19,8 @@
  * `tourMarks`: the Tour marks what you haven't tried and what is new, by a file in the profile (plan TR15).
  * `gitHub`: MoonVane uses the GitHub CLI's sign-in and reads the repositories you track (decision 2054).
  * `claudeLogin`: new sessions sign in with the login Claude Code keeps itself, not with MoonVane's token.
+ * `offerToSaveTemplate`: a new session's prompt lets Claude say once that a surface it drew three times can be saved as
+ * a template. `templatesOnNewSession`: starting a session offers your templates to start it from.
  */
 export const SWITCHES = [
   "systemJump",
@@ -43,5 +45,7 @@ export const SWITCHES = [
   "tourMarks",
   "gitHub",
   "claudeLogin",
+  "offerToSaveTemplate",
+  "templatesOnNewSession",
 ] as const;
 export type Switch = (typeof SWITCHES)[number];

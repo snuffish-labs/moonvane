@@ -1202,8 +1202,14 @@ Code worked in, as Settings › Projects has them (`MainSettings.projectFolders`
 (`remembersTrust`); any other kit lists as not trusted, with none of its files read
 ([decision 2795](decisions/2795-the-window-lists-a-kit-only-where-trust-is-remembered.md)). A template with an error is
 listed with what is wrong and where. `serveTemplates` watches the folders of the shelves it last listed and sends
-`templates:changed` when their files change, also outside MoonVane, 100 ms after the first of a run of changes. No view
-uses these yet: the Library does (plan LB5).
+`templates:changed` when their files change, also outside MoonVane, 100 ms after the first of a run of changes.
+
+The window changes a template through main too (`templates:rename`, `describe`, `duplicate`, `move`, `delete`, `tell`),
+and core's `kit.ts` does the work on the files. No change writes over a file: a new one is made with `wx` and a taken
+name gets a number, a rename or a move writes the new file before the old one goes, and a delete moves the file to the
+system's trash, which only main can do ([decision 2801](decisions/2801-no-change-to-a-template-writes-over-a-file.md)).
+`surface:save-template` takes a name, what the template is for and a shelf, and without them still saves as before.
+No view uses these yet: the Library does (plan LB5).
 
 **Context meter.** Claude Code says how full a session's context is, and after its first answer how large the model's
 window is. Before that answer it can name a larger one, so `AgentStatus` keeps to the window from before a rewind, and

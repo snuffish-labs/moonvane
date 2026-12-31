@@ -62,6 +62,12 @@ export type PhaseEnd = (typeof PHASE_ENDS)[number];
 /** Settings › Sessions' Suggest a handoff at: how full a plan session's context is, in percent. */
 export const HANDOFF_ATS = [50, 60, 70] as const;
 export type HandoffAt = (typeof HANDOFF_ATS)[number];
+/** Which surface templates a new session's prompt lists: all of them, all but `untoldTemplates`, or none. */
+export const TEMPLATES_TOLD = ["all", "chosen", "none"] as const;
+export type TemplatesTold = (typeof TEMPLATES_TOLD)[number];
+/** The most templates a new session's prompt lists, for both shelves together. */
+export const TEMPLATES_TOLD_MOST = [10, 20, 40] as const;
+export type TemplatesToldMost = (typeof TEMPLATES_TOLD_MOST)[number];
 export const UNDO_WINDOWS = [0, 5, 8, 15] as const;
 export type UndoWindow = (typeof UNDO_WINDOWS)[number];
 
@@ -197,6 +203,8 @@ export type Settings = {
    * the profile's `library` for one of your own. A template that isn't here is listed in a session's prompt.
    */
   untoldTemplates: string[];
+  templatesTold: TemplatesTold;
+  templatesToldMost: TemplatesToldMost;
   /** Settings › Vim's Hint letters. */
   hintLetters: HintLetters;
   /** Settings › Vim's Leave a text field. */
@@ -283,6 +291,8 @@ export const DEFAULT_SETTINGS: Settings = {
   tourMarks: true,
   gitHub: false,
   claudeLogin: false,
+  offerToSaveTemplate: true,
+  templatesOnNewSession: true,
   queueOrder: "least-sure",
   sound: "off",
   quietHours: "off",
@@ -296,6 +306,8 @@ export const DEFAULT_SETTINGS: Settings = {
   coordinatorShare: 80,
   archivedSessions: [],
   untoldTemplates: [],
+  templatesTold: "chosen",
+  templatesToldMost: 20,
   hintLetters: "home-row",
   leaveField: "esc",
   leaderPause: 400,
@@ -344,6 +356,8 @@ export async function readSettings(file: string): Promise<Settings> {
     coordinatorShare = DEFAULT_SETTINGS.coordinatorShare,
     archivedSessions = [],
     untoldTemplates = [],
+    templatesTold = DEFAULT_SETTINGS.templatesTold,
+    templatesToldMost = DEFAULT_SETTINGS.templatesToldMost,
     hintLetters = DEFAULT_SETTINGS.hintLetters,
     leaveField = DEFAULT_SETTINGS.leaveField,
     leaderPause = DEFAULT_SETTINGS.leaderPause,
@@ -392,6 +406,8 @@ export async function readSettings(file: string): Promise<Settings> {
     coordinatorShare: coordinatorShareOf(coordinatorShare),
     archivedSessions: archivedOf(archivedSessions, file),
     untoldTemplates: untoldTemplatesOf(untoldTemplates, file),
+    templatesTold: templatesToldOf(templatesTold),
+    templatesToldMost: templatesToldMostOf(templatesToldMost),
     hintLetters: hintLettersOf(hintLetters),
     leaveField: leaveFieldOf(leaveField),
     leaderPause: leaderPauseOf(leaderPause),
@@ -522,7 +538,14 @@ function pickOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "queueOrder") return { queueOrder: queueOrderOf(value) };
   if (key === "sound") return { sound: soundOf(value) };
   if (key === "quietHours") return { quietHours: quietHoursOf(value) };
-  return codePickOf(key, value) ?? vimPickOf(key, value);
+  return codePickOf(key, value) ?? vimPickOf(key, value) ?? templatePickOf(key, value);
+}
+
+/** A change to which templates a session's prompt lists, or how many, or null for any other key. */
+function templatePickOf(key: unknown, value: unknown): Partial<Settings> | null {
+  if (key === "templatesTold") return { templatesTold: templatesToldOf(value) };
+  if (key === "templatesToldMost") return { templatesToldMost: templatesToldMostOf(Number(value)) };
+  return null;
 }
 
 /** A change to one of Settings › Code and diffs' rows that pick from a list, or null for any other key. */
@@ -687,6 +710,18 @@ function soundOf(value: unknown): Sound {
 function quietHoursOf(value: unknown): QuietHours {
   const known = QUIET_HOURS.find((q) => q === value);
   if (!known) throw new Error(`Quiet hours must be one of ${QUIET_HOURS.join(", ")}`);
+  return known;
+}
+
+function templatesToldOf(value: unknown): TemplatesTold {
+  const known = TEMPLATES_TOLD.find((t) => t === value);
+  if (!known) throw new Error(`The templates Claude is told of must be one of ${TEMPLATES_TOLD.join(", ")}`);
+  return known;
+}
+
+function templatesToldMostOf(value: unknown): TemplatesToldMost {
+  const known = TEMPLATES_TOLD_MOST.find((n) => n === value);
+  if (!known) throw new Error(`The most templates Claude is told of must be one of ${TEMPLATES_TOLD_MOST.join(", ")}`);
   return known;
 }
 

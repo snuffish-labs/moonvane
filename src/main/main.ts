@@ -225,6 +225,7 @@ import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
 import { serveTemplates } from "./templates/serve-templates.js";
+import { TemplateUses } from "./templates/template-uses.js";
 import { templateArgs } from "./templates/templates.js";
 import { serveTerminal } from "./terminal/serve-terminal.js";
 import { shellEnv } from "./terminal/shell-env.js";
@@ -879,7 +880,8 @@ function sessionsFor(host: string, extra: string[]) {
         ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
         ...templateArgs(
           libraryDir(),
-          settingsStore.current.untoldTemplates,
+          settingsStore.current,
+          templateUses.now(),
           cwd,
           worktreeRepository(worktreesDir(), cwd),
         ),
@@ -1513,6 +1515,8 @@ const firstRun = new FirstRun(app.getPath("userData"), join(app.getPath("userDat
 /** What the guided start looks for tools with. */
 const computer = { env: process.env, home: homedir(), exists: existsSync };
 
+/** When you last used each surface template: the Library's list and a new session's prompt go by it. */
+const templateUses = new TemplateUses(join(app.getPath("userData"), "template-uses.json"));
 const tourMarks = new TourMarksFile({
   file: join(app.getPath("userData"), "tour.json"),
   on: () => settingsStore.current.tourMarks,
@@ -2597,6 +2601,13 @@ app.whenReady().then(async () => {
       "MoonVane can't tell whether it is set up",
       "Open the setup from ⌘K, with Set up MoonVane, if you want it.",
     );
+    // Before a session starts: its prompt gives the templates you used last the room.
+    load(
+      templateUses,
+      "template-uses.json",
+      "MoonVane can't read when you last used your templates",
+      "Each counts as never used until you use it again.",
+    );
     // Settings, key map, plans and earlier history live in separate files; loading them together before devOps or
     // sessions start preserves ordering while cutting startup latency.
     await Promise.all([
@@ -2786,6 +2797,7 @@ app.whenReady().then(async () => {
         open: (its, text) => openAzurePull(devOps, its, text),
       },
       knownFolders,
+      templates: { library: libraryDir(), changed: () => win?.webContents.send(TEMPLATES_CHANGED) },
       isTeammates: hosts.isTeammates,
       earlyStarts: early,
       reviewedIn: hosts.reviewedIn,
@@ -2964,6 +2976,9 @@ app.whenReady().then(async () => {
       projects: () => settingsStore.projectFolders(),
       trusted: () => settingsStore.current.trustedFolders,
       untold: () => settingsStore.current.untoldTemplates,
+      setUntold: (untold) => settingsStore.setUntoldTemplates(untold),
+      uses: templateUses,
+      trash: (path) => shell.trashItem(path),
       folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),
       hand: (folders) => knownFolders.hand(folders),
       changed: () => win?.webContents.send(TEMPLATES_CHANGED),

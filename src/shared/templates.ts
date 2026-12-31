@@ -6,6 +6,9 @@ export type ShelfRef = { shelf: "project"; folder: string } | { shelf: "own" };
 /** One template: its shelf, and its file's name there. */
 export type TemplateRef = ShelfRef & { file: string };
 
+/** How a surface is saved as a template: under a name, with what it is for or null, on a shelf. */
+export type SaveAs = { name: string; when: string | null; shelf: "project" | "own" };
+
 export type Template = {
   file: string;
   /** What its file calls it, else its surface's title, else its file's name. */
@@ -16,6 +19,8 @@ export type Template = {
   told: boolean;
   /** When the file last changed, in ms. */
   changed: number;
+  /** When you last used it to start a surface or a session, in ms; null for never. */
+  used: number | null;
   /** Why no surface can start from it, with where in the file when the DSL says; null for one that is fine. */
   problem: { message: string; line: number | null; col: number | null } | null;
 };

@@ -520,6 +520,13 @@ export function installBridge(data: BridgeData): void {
     templates: {
       list: async () => ({ own: [], ownProblem: null, projects: [] }),
       read: refused,
+      rename: refused,
+      describe: refused,
+      duplicate: refused,
+      move: refused,
+      remove: refused,
+      tell: refused,
+      used: refused,
       onChange: () => () => undefined,
     },
     app: appBridge(data.app),
