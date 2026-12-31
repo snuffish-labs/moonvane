@@ -98,7 +98,7 @@ async function writeTree(cwd: string, signal?: AbortSignal): Promise<string> {
   }
 }
 
-async function copyIndex(from: string, to: string): Promise<void> {
+export async function copyIndex(from: string, to: string): Promise<void> {
   try {
     await copyFile(from, to);
     // Git trusts an entry whose stat matches unless the file is as new as the index; a fresh mtime on the copy

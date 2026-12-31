@@ -22,7 +22,7 @@ const onWindowResize = (fn: () => void) => {
  * The sidebar's width: the rail, or 200 to 400px, less where the view beside it would get under 720px. Both the choice
  * of the rail and the last full width are kept on this computer. `divider` is null in a window too narrow for anything
  * but the rail, where `toggle` only says why. While Settings or the Tour has its place (`covered`) it is at its full width
- * (or 200px under 960px wide).
+ * (or 200px under 960px wide), and its divider has no rail to snap to.
  */
 export function useSidebar(onNotice: (said: News) => void, covered: string | false) {
   const room = useSyncExternalStore(onWindowResize, () => window.innerWidth);
@@ -66,18 +66,20 @@ export function useSidebar(onNotice: (said: News) => void, covered: string | fal
     toggle,
     divider: folds
       ? null
-      : {
-          value: width,
-          min: full.min,
-          max: full.max,
-          snap: SIDEBAR.rail,
-          onResize: (size: number, done: boolean) => {
-            if (!done) return setDragged(size);
-            setDragged(null);
-            choose(size === SIDEBAR.rail);
-            if (size !== SIDEBAR.rail) full.onResize(size);
+      : covered
+        ? full
+        : {
+            value: width,
+            min: full.min,
+            max: full.max,
+            snap: SIDEBAR.rail,
+            onResize: (size: number, done: boolean) => {
+              if (!done) return setDragged(size);
+              setDragged(null);
+              choose(size === SIDEBAR.rail);
+              if (size !== SIDEBAR.rail) full.onResize(size);
+            },
+            onReset: () => (chosen ? choose(false) : full.onReset()),
           },
-          onReset: () => (chosen ? choose(false) : full.onReset()),
-        },
   };
 }

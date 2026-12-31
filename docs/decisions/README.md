@@ -70,7 +70,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0061. A merge from MoonVane is asked first and sent once](0061-merge-from-the-list.md) | Accepted | 2026-12-22 |
 | [0062. A session opens in normal mode, not in its message box](0062-sessions-open-in-normal-mode.md) | Accepted | 2026-12-22 |
 | [0063. A session marks itself done when Claude says so and MoonVane agrees](0063-a-session-marks-itself-done.md) | Accepted | 2026-12-23 |
-| [0065. Panels are resized with one divider, and keep one size per kind](0065-panels-you-can-resize.md) | Accepted | 2026-12-23 |
+| [0065. Panels are resized with one divider, and keep one size per kind](0065-panels-you-can-resize.md) | Accepted; amended by 2791 | 2026-12-23 |
 | [0064. A question in the chat is found by a plain rule](0064-chat-questions-by-a-plain-rule.md) | Accepted; for one the work is stuck on by 2624 | 2026-12-23 |
 | [0066. You have looked at a session when the focused window showed it](0066-looked-at-a-session.md) | Accepted | 2026-12-23 |
 | [0067. Closing the window quits, and asks when a session is busy](0067-closing-the-window-quits.md) | Superseded by [0070](0070-closing-leaves-the-menu-bar.md) | 2026-12-23 |
@@ -160,6 +160,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2603. A review skill hands its findings in](2603-a-review-skill-hands-its-findings-in.md) | Accepted | 2026-12-30 |
 | [2743. One card for a problem that the first read and a skill both found](2743-one-card-for-a-problem-found-twice.md) | Accepted | 2026-12-31 |
 | [2772. A scheduled time waits for the usage limit, and is skipped while the run before it isn't over](2772-a-scheduled-time-waits-for-the-limit-or-is-skipped.md) | Accepted | 2026-12-31 |
+| [2791. Every pane in a view can be resized, also Settings' sections](2791-every-pane-in-a-view-is-resizable.md) | Accepted | 2026-12-31 |
 | [2790. A schedule's runs are named after it, and only the latest stays in the list](2790-a-schedules-runs-are-named-after-it.md) | Accepted | 2026-12-31 |
 | [2176. The renderer's total JS only reports](2176-total-js-only-reports.md) | Accepted | 2026-12-28 |
 | [2160. Claude keeps the checklist and its choices with tools of MoonVane's own](2160-claude-keeps-the-checklist-with-moonvanes-tools.md) | Accepted | 2026-12-28 |
@@ -259,6 +260,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2761. The visual tests run in seven CI jobs](2761-seven-visual-jobs.md) | Accepted | 2026-12-31 |
 | [2785. A slash starts Claude Code to list its commands](2785-a-slash-starts-claude-code-to-list-commands.md) | Accepted | 2026-12-31 |
 | [2767. The merge queue doesn't test the same files twice](2767-the-queue-reuses-a-run-with-the-same-files.md) | Accepted | 2026-12-31 |
+| [2792. A folder's status is read by a copy of its index](2792-status-reads-by-a-copy-of-the-index.md) | Accepted | 2026-12-31 |
 | [2787. Every CI job takes about three minutes](2787-ci-jobs-of-three-minutes.md) | Accepted | 2026-12-31 |
 | [2794. The memory budgets count what a process holds alone](2794-memory-counts-what-a-process-holds-alone.md) | Accepted | 2026-12-31 |
 

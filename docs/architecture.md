@@ -100,7 +100,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **A newer build.** `src/main/updates/newer-build.ts`, `src/renderer/updates/NewerBuildEntry.tsx`. Ask GitHub at launch and every hour whether the Package workflow has built a newer `main`, and say so at the sidebar's foot. [Packaging](#packaging)
 
-- **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
+- **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/list/beside.ts` has the sizes of a picked item's panel, for Work and the pull requests. `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
 
 - **The one place that shows.** `src/shared/place.ts`, `src/renderer/places/`, `placeOfFolder` in `src/main/sessions/repository.ts`, `src/renderer/needs-you/belongs.ts`. The repository or project that narrows Work, Pull requests, Needs you and History, picked in the title bar and kept in the page's `localStorage` as `moonvane.place` ([decision 2218](decisions/2218-one-place-for-the-whole-window.md)). A place's id comes from where it is hosted, so a folder, a work item and a pull request of one project meet without comparing names. A pull request's clone has no remote, so its session is in its pull request's place, by the list.
 
@@ -908,6 +908,11 @@ and a folder git can't read is logged once and shown as `?`.
 The commits left are counted again only once a branch, `HEAD` or the repository's settings changed since the last read
 (`folderReads`). So a folder where nothing moved costs two git starts, three with files not committed. A session's start
 is 20 to 28 in all and a turn's 6 to 12, which `tests/smoke/git-reads.smoke.test.ts` holds.
+
+`gitStatus` goes by a copy of the folder's index (`withKeptIndex`, `packages/core/src/review/kept-index.ts`), which git
+refreshes once each time the index has changed: one more start then. Without it, git would read every file that is as new
+as the index again at each look, as all are in a new worktree, since MoonVane's status takes no lock to note what it found
+([decision 2792](decisions/2792-status-reads-by-a-copy-of-the-index.md)).
 
 **One git for one question.** Starting a process blocks the main process for a few milliseconds, and your messages and
 Claude's words pass through it. So what is asked of a folder at the same moment is one git process, shared by all who

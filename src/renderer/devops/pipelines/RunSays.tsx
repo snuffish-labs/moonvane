@@ -12,13 +12,24 @@ import {
   type RunPart,
   runKey,
 } from "@moonvane/pulls/protocol";
-import { type ComponentProps, type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { PipelinesBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
+import { Divider } from "../../../ui/components/Divider.js";
 import { isKey, useKeys } from "../../bound-keys.js";
 import { useRestFocus } from "../../list/rest-focus.js";
+import { usePanelSize, useWidth } from "../../panel-size.js";
 import { LogText } from "../../parts/FailedBuild.js";
 import { hostOf, onGitHub } from "../host.js";
+import { BesideList } from "../ItemPanel.js";
 import { Person } from "../item/people.js";
 import { isOurs, pressedIn } from "../ours.js";
 import { branchOf, lasted, type Part } from "./groups.js";
@@ -274,6 +285,27 @@ function Does({ fix, why }: Ways) {
   );
 }
 
+/** The jobs' width beside the log, in pixels, and what the log keeps (DESIGN.md › Divider). */
+const JOBS = { usual: 480, min: 320, max: 696, log: 600 };
+
+/** The jobs and the log of the picked one: on a wide page (`whole`) side by side, with a divider that CSS shows then. */
+function Read({ whole, jobs, log }: { whole: boolean; jobs: ReactNode; log: ReactNode }) {
+  const read = useRef<HTMLDivElement>(null);
+  const width = useWidth(read);
+  const room = width === 0 ? JOBS.max : width - JOBS.log;
+  const size = usePanelSize("devops-run-jobs", {
+    ...JOBS,
+    max: Math.max(JOBS.min, Math.min(JOBS.max, room)),
+  });
+  return (
+    <div ref={read} className="kd-run-read" style={{ "--run-jobs": `${size.value}px` } as CSSProperties}>
+      {jobs}
+      {whole && log && <Divider {...size} className="kd-run-divider" what="jobs" dir="row" step={16} />}
+      {log}
+    </div>
+  );
+}
+
 /** `whole`: on its own page, with all that was kept of the log. */
 function RunSays({ whole, ...props }: RunProps & { whole: boolean }) {
   const { run, bridge, reads, root } = props;
@@ -296,11 +328,12 @@ function RunSays({ whole, ...props }: RunProps & { whole: boolean }) {
         </p>
       )}
       <Why cause={cause} />
-      <div className="kd-run-read">
-        <JobsRead {...{ run, jobs }} shown={shown && shown.part} onPick={setPicked} />
-        {/* By its key each log starts at its top. */}
-        {its && <Log key={`${its.part.job} ${its.part.step}`} run={run} part={its.its} log={log} whole={whole} />}
-      </div>
+      <Read
+        whole={whole}
+        jobs={<JobsRead {...{ run, jobs }} shown={shown && shown.part} onPick={setPicked} />}
+        // By its key each log starts at its top.
+        log={its && <Log key={`${its.part.job} ${its.part.step}`} run={run} part={its.its} log={log} whole={whole} />}
+      />
     </>
   );
 }
@@ -325,15 +358,17 @@ export function RunPanel(props: RunProps & { onOpen: () => void; onRest: () => v
   const { onOpen, onRest, ...rest } = props;
   const onMouseDown = useRestFocus(onRest);
   return (
-    <aside className="kd-item-panel kd-run" aria-label={props.run.title} tabIndex={-1} onMouseDown={onMouseDown}>
-      <header>
-        <Named run={props.run} />
-        <Button variant="quiet" kbd="↵" onClick={onOpen}>
-          Open
-        </Button>
-      </header>
-      <RunSays key={runKey(props.run)} {...rest} whole={false} />
-    </aside>
+    <BesideList>
+      <aside className="kd-item-panel kd-run" aria-label={props.run.title} tabIndex={-1} onMouseDown={onMouseDown}>
+        <header>
+          <Named run={props.run} />
+          <Button variant="quiet" kbd="↵" onClick={onOpen}>
+            Open
+          </Button>
+        </header>
+        <RunSays key={runKey(props.run)} {...rest} whole={false} />
+      </aside>
+    </BesideList>
   );
 }
 
