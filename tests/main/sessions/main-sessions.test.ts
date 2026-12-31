@@ -167,12 +167,14 @@ function createHarness(
     commit: vi.fn(async () => undefined),
   };
   const decided = { "0c0": [{ id: "d1", at: 1, session: "9f2c41d7", summary: "Told it.", word: "it is fine" }] };
+  const earlyStarts = { begin: vi.fn(), end: vi.fn(async () => undefined) };
   const worktrees = {
     remove: vi.fn(async (cwd: string, open: () => readonly string[]): Promise<WorktreeEnd | null> => {
       callOrder.push(`remove:${cwd}:${open().length}`);
       return { branch: "lanes/4211" };
     }),
     bringBack: vi.fn(async (_cwd: string) => false),
+    isGone: vi.fn((_cwd: string) => false),
     keptFor: vi.fn(async () => ({ [PAST]: "2 files not committed" })),
     makeAgain: vi.fn(async (_cwd: string, _made: object) => undefined),
     takeBack: vi.fn(async (_cwd: string) => undefined),
@@ -363,6 +365,7 @@ function createHarness(
     cloudPulls,
     knownFolders,
     isTeammates: (cwd) => cwd.endsWith("-pr-7"),
+    earlyStarts,
     reviewedIn: (cwd) =>
       cwd.endsWith("-pr-7") ? { key: { organization: "shop", repositoryId: "r1", id: 7 }, ...inbox } : null,
     reopenReview,
@@ -457,6 +460,7 @@ function createHarness(
     searchHistory,
     historyPreview,
     surfaces,
+    earlyStarts,
     worktrees,
     createdPorts,
     callOrder,
@@ -575,6 +579,27 @@ describe("serveSessions IPC handlers", () => {
     // Such as one that is still in a coordinator's queue.
     h.sessions.claudeSession.mockReturnValueOnce(null);
     expect(await h.invoke("session:archive", "1")).toBeNull();
+  });
+
+  it("starts Claude Code early only in a folder a session may start in, and ends one that a start didn't use", async () => {
+    const h = createHarness();
+    const ask = { cwd: h.repoB, mode: "plan", model: null, blockedServers: ["azure"] };
+    await expect(h.invoke("session:early", ask)).rejects.toThrow("isn't a folder you picked");
+    await h.invoke("folders:pick");
+    await h.invoke("session:early", { ...ask, cwd: `${h.repoB}-pr-7` });
+    h.worktrees.isGone.mockReturnValueOnce(true);
+    await h.invoke("session:early", ask);
+    expect(h.earlyStarts.begin).not.toHaveBeenCalled();
+    await h.invoke("session:early", ask);
+    expect(h.earlyStarts.begin).toHaveBeenCalledExactlyOnceWith(
+      h.repoB,
+      expect.objectContaining({ mode: "plan", model: null, disallowedTools: ["mcp__azure", "mcp__azure__*"] }),
+    );
+    h.earlyStarts.end.mockClear();
+    await h.invoke("session:start", { cwd: h.repoB, mode: "plan", model: null, coordinate: true });
+    expect(h.earlyStarts.end).toHaveBeenCalledTimes(1);
+    await h.invoke("session:early", null);
+    expect(h.earlyStarts.end).toHaveBeenCalledTimes(2);
   });
 
   it("enforces KnownFolders on session:start and hands picked/dropped/recent/history folders safely", async () => {

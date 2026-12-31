@@ -4,7 +4,13 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSy
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { folderSettings, trustFingerprint, worktreeFingerprint } from "../../src/claude-code/folder-settings.js";
+import {
+  folderSettings,
+  startFingerprint,
+  trustFingerprint,
+  worktreeFingerprint,
+} from "../../src/claude-code/folder-settings.js";
+import { KIT_DIR } from "../../src/surfaces/kit.js";
 
 function folder(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "kd-folder-"));
@@ -472,5 +478,35 @@ describe("folder-settings.ts trustFingerprint", () => {
     expect(second).not.toBe(first);
     writeFileSync(join(cwd, ".mcp.json"), '{"mcpServers":{}}');
     expect(trustFingerprint(cwd)).not.toBe(second);
+  });
+});
+
+describe("folder-settings.ts startFingerprint", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("changes with whatever a start read, and with nothing else", () => {
+    const own = folder({ "settings.json": "{}" });
+    vi.stubEnv("CLAUDE_CONFIG_DIR", own);
+    const dir = folder({
+      "CLAUDE.md": "# rules",
+      ".claude/rules/style.md": "short",
+      [`${KIT_DIR}/table.kdl`]: "table",
+      "src/app.ts": "",
+    });
+    const seen = [startFingerprint(dir)];
+    writeFileSync(join(dir, "src/app.ts"), "changed");
+    expect(startFingerprint(dir)).toBe(seen[0]);
+    const read = [
+      join(dir, "CLAUDE.md"),
+      join(dir, ".claude/rules/style.md"),
+      join(dir, KIT_DIR, "table.kdl"),
+      join(own, "settings.json"),
+      join(own, "CLAUDE.md"),
+    ];
+    for (const file of read) {
+      writeFileSync(file, `another text in ${file}`);
+      seen.push(startFingerprint(dir));
+    }
+    expect(new Set(seen).size).toBe(read.length + 1);
   });
 });

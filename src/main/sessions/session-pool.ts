@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { type MainMsg, type PoolMainMsg, poolHostMsgOf, type SignIn } from "@moonvane/core/protocol";
-import type { SessionProcess } from "./sessions.js";
+import type { NamedProcess } from "./early-start.js";
 
 /** How long a session has to exit after `stop` before the pool escalates (SIGKILL when sole, else detach). */
 export const KILL_MS = 5_000;
@@ -43,7 +43,16 @@ export type SessionPoolOptions = {
   killTree?: KillTree;
 };
 
-class SessionHandle extends EventEmitter implements SessionProcess {
+/** What a session's process starts with. */
+export type SpawnedWith = [
+  cwd: string,
+  args: string[],
+  trusted: string,
+  signIn?: SignIn | undefined,
+  planTrusted?: string,
+];
+
+class SessionHandle extends EventEmitter implements NamedProcess {
   readonly stdout = new PassThrough();
   readonly stderr = new PassThrough();
   ended = false;
@@ -52,7 +61,7 @@ class SessionHandle extends EventEmitter implements SessionProcess {
 
   constructor(
     readonly runId: string,
-    readonly sessionId: string,
+    public sessionId: string,
     readonly pool: PoolProcess,
     private port: PoolPort,
     private onKill: (handle: SessionHandle) => boolean,
@@ -109,14 +118,7 @@ export class SessionPool {
 
   constructor(private opts: SessionPoolOptions) {}
 
-  spawn(
-    sessionId: string,
-    cwd: string,
-    args: string[],
-    trusted: string,
-    signIn?: SignIn,
-    planTrusted?: string,
-  ): SessionProcess {
+  spawn(sessionId: string, ...[cwd, args, trusted, signIn, planTrusted]: SpawnedWith): NamedProcess {
     const proc = this.ensurePool();
     // Monotonic per spawn so a restarted session's late log or exit never collides with the new run.
     const runId = String(this.nextRunId++);

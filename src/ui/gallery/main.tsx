@@ -402,6 +402,7 @@ function GalleryHome() {
       mac
       draft={draft}
       lastFolder={null}
+      earlyStart={{ set: () => undefined, onChange: () => () => undefined }}
       covered={false}
       defaultModel="Opus 5.5 · high"
       recent={[

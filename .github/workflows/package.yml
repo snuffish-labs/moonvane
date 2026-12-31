@@ -160,6 +160,7 @@ jobs:
               "@moonvane/core/default-model",
               "@moonvane/core/diff",
               "@moonvane/core/env",
+              "@moonvane/core/folder-settings",
               "@moonvane/core/generated",
               "@moonvane/core/git-feeds",
               "@moonvane/core/handoff",

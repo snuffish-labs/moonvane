@@ -65,7 +65,7 @@ what several domains share stay at the top.
 without Node or Electron. At run time the page imports only `renderer/`, `ui/`, `shared/` and packages; a type may come
 from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
-- **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
+- **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/early-start.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
 
 - **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`), `src/main/coordinator/pictures.ts` (`Pictures`), `src/main/coordinator/take-back.ts`, `src/main/coordinator/notes.ts` (`Notes`), `src/main/coordinator/landing.ts` (`Landings`), `src/main/coordinator/landing-order.ts`, `src/main/coordinator/landing-push.ts`, `src/main/coordinator/landing-pulls.ts`, `src/main/coordinator/landed.ts`; core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, send them a message of its own only under a word of yours, take one back when you say so, work out the order they land in, and push them in it and open their pull requests when you press its button. Keep the notes of a repository. [Sessions](#sessions)
 
@@ -170,6 +170,16 @@ A session is ready once its host posts `ready` on its session port. A session th
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying
 so. A session that dies later (including after a pool crash, which ends every co-hosted session and recycles on next start) stays listed as stopped and is shown in an inline error banner. A missing build is an error
 that says to run `npm run core:build`. Arguments after a second `--` on the command line go to every spawned session.
+
+**Starting before you send.** At your first key in New session's message box the window asks main to start Claude Code
+for the session you are about to start (`session:early`), and `EarlyStarts` (`src/main/sessions/early-start.ts`) spawns one in
+the pool as `Sessions` would. It keeps what the process says. The session that Send starts takes the process over in place of
+a spawn of its own, and hears all of it. It is only taken for the same folder, arguments, trust and sign-in, and while all
+that its start read is the same (`startFingerprint`): else it isn't used. Another mode or model is set on it (`starts-with`), and one you take back
+starts a new one, since only a start knows your own default. It ends when you empty the box, leave New session, pick another
+folder or a place that has no folder yet, when the page goes, and when MoonVane quits. It also ends when its folder asks for
+trust, before any Claude Code runs there, so the card is always the session's
+([decision 0000](decisions/0000-claude-code-starts-as-you-write.md)).
 
 **Stopping.** Stop, Archive and the ready timeout ask `SessionPool` to send `{ type: "stop", id }` over the typed pool
 control protocol (`PoolMainMsg` and `PoolHostMsg` in `@moonvane/core/protocol`). Inside the pool process, `runPool`

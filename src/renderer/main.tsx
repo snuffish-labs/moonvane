@@ -122,6 +122,7 @@ import { ErrorBoundary } from "./ErrorBoundary.js";
 import { drawMarks } from "./feedback/draw.js";
 import type { Next } from "./handoff/StartsWith.js";
 import { atDecision } from "./history/place.js";
+import type { EarlyStarter } from "./home/early-start.js";
 import { FolderDrop } from "./home/FolderDrop.js";
 import { type FirstMessage, Home, type HomeProps, type StartIn, useHomeDraft } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
@@ -845,6 +846,14 @@ function HomeView(
 ) {
   const { views, onStarted, onCloud, onReview, onError, covered, newPlan, ...home } = props;
   const recent = useRecentFolders(onError);
+  const earlyStart = useMemo<EarlyStarter>(() => {
+    const { set, onChange } = bridge().earlyStart;
+    return {
+      set: (ask) =>
+        void set(ask).catch((err: unknown) => onError(`Claude Code didn't start before you send: ${errorText(err)}`)),
+      onChange,
+    };
+  }, [onError]);
   const listed = useSyncExternalStore(views.subscribe, () => views.listed);
   // It can start a Claude Code, for nothing where a session takes home's place once the sessions are in.
   const defaultModel = useDefaultModel(onError, undefined, listed);
@@ -865,6 +874,7 @@ function HomeView(
         readFolder={bridge().folderAt}
         readFiles={bridge().filesAt}
         busy={busy}
+        earlyStart={earlyStart}
         onStart={async (at, { text, images }, where) => {
           const from = home.draft.from;
           const item =

@@ -37,6 +37,10 @@
       "@moonvane/source": "./src/claude-code/env.ts",
       "default": "./dist/claude-code/env.js"
     },
+    "./folder-settings": {
+      "@moonvane/source": "./src/claude-code/folder-settings.ts",
+      "default": "./dist/claude-code/folder-settings.js"
+    },
     "./generated": {
       "@moonvane/source": "./src/review/generated.ts",
       "default": "./dist/review/generated.js"
