@@ -1,6 +1,7 @@
 // Where you are in Needs you: the entry that is open and the chip picked, which ⌘J goes on from as the view shows it.
 
 import type { DecidedEntry, Entry, PastAsk } from "../../shared/cards.js";
+import type { HelpPart } from "../help/parts.js";
 
 /** What Needs you opens one at a time and ⌘J walks; what a coordinator decided has only its row. */
 export type Listed = Exclude<Entry, DecidedEntry>;
@@ -56,21 +57,34 @@ export const filtered = (queue: readonly Listed[], filter: Filter): readonly Lis
   filter === "all" ? queue : queue.filter((w) => fits(w.card, filter));
 
 /** The list's groups, in the order main lists what is in them, so J and K go down the rows as they stand. */
-const GROUPS: readonly [title: string, kinds: readonly Kind[]][] = [
-  ["Your sessions", ["question", "approval", "trust", "compact", "proposal", "surface", "stuck", "plan"]],
-  ["Mentions", ["mention"]],
-  ["Failed builds", ["build"]],
-  ["In the cloud", ["cloud"]],
-  ["Asked in the chat", ["asked"]],
-  ["Your reviews", ["push"]],
-  ["Your pull requests", ["comments"]],
+const GROUPS: readonly [title: string, help: HelpPart, kinds: readonly Kind[]][] = [
+  [
+    "Your sessions",
+    "needs-you.sessions",
+    ["question", "approval", "trust", "compact", "proposal", "surface", "stuck", "plan"],
+  ],
+  ["Mentions", "needs-you.mentions", ["mention"]],
+  ["Failed builds", "needs-you.builds", ["build"]],
+  ["In the cloud", "needs-you.cloud", ["cloud"]],
+  ["Asked in the chat", "needs-you.asked", ["asked"]],
+  ["Your reviews", "needs-you.pushes", ["push"]],
+  ["Your pull requests", "needs-you.comments", ["comments"]],
 ];
 
 /** The groups that hold any of `shown`, each with what it holds. */
 export const groupsOf = (shown: readonly Listed[]) =>
-  GROUPS.map(([title, kinds]) => ({ title, items: shown.filter(({ card }) => kinds.includes(card.kind)) })).filter(
-    ({ items }) => items.length > 0,
-  );
+  GROUPS.map(([title, help, kinds]) => ({
+    title,
+    help,
+    items: shown.filter(({ card }) => kinds.includes(card.kind)),
+  })).filter(({ items }) => items.length > 0);
+
+/** What help says of the open entry; null for one whose group's heading says it. */
+export const helpOf = (item: Listed): HelpPart | null => {
+  if (!("sessionId" in item || "plan" in item)) return null;
+  const { kind } = item.card;
+  return kind === "question" || kind === "surface" ? `needs-you.${kind}` : "needs-you.card";
+};
 
 const PAST = "past-";
 

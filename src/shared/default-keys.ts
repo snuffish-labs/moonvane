@@ -28,6 +28,7 @@ export const DEFAULT_KEYS = {
   "window.sidebar": "Mod+Shift+B",
   "window.settings": "Mod+,",
   "window.tour": "F1",
+  "window.help": "Shift+F1",
   "window.feedback": "Mod+Shift+F",
   "window.shortcuts": "?",
   "home.folder": "Mod+O",

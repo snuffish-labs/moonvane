@@ -30,6 +30,7 @@
     "tests/**/*.ts",
     "tests/**/*.tsx",
     "vitest.by-time.ts",
+    "vitest.check.config.ts",
     "vitest.config.ts",
     "vitest.smoke.config.ts",
     "vitest.visual.config.ts",

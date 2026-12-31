@@ -4,6 +4,8 @@
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire, stripTypeScriptTypes } from "node:module";
 import { dirname, join, resolve } from "node:path";
+import { PARTS } from "../src/renderer/help/parts.ts";
+import { slug } from "../src/shared/doc-slug.ts";
 import type { Entry } from "./docs-site/client.ts";
 import { guidePage, homePage } from "./docs-site/layout.ts";
 import { type Page, renderPage } from "./docs-site/markdown.ts";
@@ -32,6 +34,20 @@ export function listProblems(root: string): string[] {
   ].map((problem) => `${problem}; see scripts/docs-site/pages.ts`);
 }
 
+/** The parts whose help links to a section that isn't on its page any more (#2833). */
+export function helpProblems(
+  parts: Record<string, { page: string; heading: string | null }>,
+  pages: ReadonlyMap<string, Pick<Page, "sections">>,
+): string[] {
+  return Object.entries(parts).flatMap(([part, { page, heading }]) => {
+    const sections = pages.get(page)?.sections;
+    if (sections && (heading === null || sections.some((s) => s.heading === heading && s.id === slug(heading))))
+      return [];
+    const missing = sections ? `docs/${page}.md has no section "${heading}"` : `docs/${page}.md isn't on the site`;
+    return [`${missing}, which help on ${part} links to; see src/renderer/help/parts.ts`];
+  });
+}
+
 export function buildSite(root: string, out: string): void {
   const problems = listProblems(root);
   if (problems.length > 0) throw new Error(problems.join("\n"));
@@ -41,6 +57,9 @@ export function buildSite(root: string, out: string): void {
   for (const path of paths) {
     pages.set(path, renderPage(path, readFileSync(join(root, "docs", `${path}.md`), "utf8"), paths));
   }
+
+  const broken = helpProblems(PARTS, pages);
+  if (broken.length > 0) throw new Error(broken.join("\n"));
 
   rmSync(out, { recursive: true, force: true });
   const write = (path: string, content: string) => {

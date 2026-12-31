@@ -26,6 +26,8 @@ const FIXED: Record<string, readonly string[]> = {
   "src/renderer/devops/item/SubIssues.tsx": ["N"],
   "src/renderer/markdown/SelectionMenu.tsx": ["⌘K"],
   "src/renderer/performance/PerformanceView.tsx": ["H"],
+  "src/renderer/help/HelpKeys.tsx": ["G"],
+  "src/renderer/help/Mark.tsx": ["G"],
   "src/renderer/cloud/CloudAsks.tsx": ["I", "O"],
 };
 

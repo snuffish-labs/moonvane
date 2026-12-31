@@ -28,7 +28,7 @@
     "tasks": "node --experimental-strip-types --no-warnings scripts/task-run.ts",
     "live": "node --experimental-strip-types --no-warnings scripts/live-run.ts",
     "draw": "node --experimental-strip-types --no-warnings scripts/draw.ts",
-    "check": "npm run typecheck && npm run lint && npm test && npm run typecheck -w @moonvane/dsl && npm test -w @moonvane/dsl && npm run typecheck -w @moonvane/core && npm test -w @moonvane/core && npm run typecheck -w @moonvane/pulls && npm test -w @moonvane/pulls && npm run typecheck -w @moonvane/azure-devops && npm test -w @moonvane/azure-devops && npm run typecheck -w @moonvane/github && npm test -w @moonvane/github",
+    "check": "scripts/at-once.sh 'npm run typecheck' 'npm run typecheck --workspaces' 'npm run lint:code' 'npm run lint:docs' && vitest run --config vitest.check.config.ts --maxWorkers=100%",
     "start": "npm run build && electron .",
     "package": "npm run build && npm run core:deps && node scripts/app-control.mjs && electron-builder -c.extraMetadata.commit=$(git rev-parse HEAD)",
     "gallery": "vite build",

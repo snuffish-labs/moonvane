@@ -63,7 +63,9 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "Look up",
-    pages: ["keys", "settings", "features", "profile", "dsl-surfaces", "ipc"].map((name) => `reference/${name}`),
+    pages: ["keys", "settings", "features", "profile", "server-command", "dsl-surfaces", "ipc"].map(
+      (name) => `reference/${name}`,
+    ),
   },
 ];
 

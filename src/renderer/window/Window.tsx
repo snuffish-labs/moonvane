@@ -28,6 +28,7 @@ import { layerOpen, sheetOpen } from "../../ui/sheet-open.js";
 import { boundKeys, type Chips, isKey, isMenuKey, useKeys, wayOf } from "../bound-keys.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
+import { useHelp } from "../help/helping.js";
 import { modKey, pressed, WAY_KEYS, windowKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
 import { PlaceSwitch } from "../places/PlaceSwitch.js";
@@ -807,14 +808,16 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
 
 /** The status bar's mode chip, unless Settings › Vim turns it or the Vim keys off. */
 function ModeChip({ chip, vim }: { chip: string; vim: VimSettings }) {
+  const helping = useHelp() !== null;
+  const mode = helping && chip === "normal" ? "help" : chip;
   if (!vim.vimKeys || !vim.modeChip) return null;
   return (
     <span
       className="kd-mode"
-      data-mode={chip}
-      title="Keyboard mode: INSERT while you type, NORMAL where keys act, VISUAL while code is selected, SPACE while the leader waits for a key, HINTS while labels show, COMMAND on the command line"
+      data-mode={mode}
+      title="Keyboard mode: INSERT while you type, NORMAL where keys act, VISUAL while code is selected, SPACE while the leader waits for a key, HINTS while labels show, HELP while each part has a ?, COMMAND on the command line"
     >
-      {chip.toUpperCase()}
+      {mode.toUpperCase()}
     </span>
   );
 }

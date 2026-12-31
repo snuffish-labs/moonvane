@@ -1,8 +1,9 @@
 import { wordsOf } from "../../shared/cards.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { AskedMark, PassedOn } from "./Asked.js";
-import type { Listed } from "./place.js";
+import { helpOf, type Listed } from "./place.js";
 import { RowLines } from "./RowLines.js";
 import { rowAbout, rowOf } from "./row.js";
 
@@ -60,6 +61,8 @@ export function EntryRow(
 /** The open entry's first line: what it is, where, and how long it has waited. */
 export function EntryHead({ item, place, about, waited }: EntryWhere) {
   const { kind } = wordsOf(item);
+  const part = helpOf(item);
+  const help = part && <HelpMark part={part} />;
   if (item.card.kind === "asked")
     return (
       <p className="kd-needs-card-head">
@@ -77,6 +80,7 @@ export function EntryHead({ item, place, about, waited }: EntryWhere) {
         <span className="kd-needs-plan-badge" data-tone={failed(item) ? "error" : undefined}>
           {kind}
         </span>
+        {help}
         <span className="kd-needs-age">
           {item.plan.folder} · {waited}
         </span>
@@ -89,6 +93,7 @@ export function EntryHead({ item, place, about, waited }: EntryWhere) {
       <span className="kd-needs-kind">
         {kind} · {about}
       </span>
+      {help}
       <span className="kd-needs-age">{waited}</span>
     </p>
   );
