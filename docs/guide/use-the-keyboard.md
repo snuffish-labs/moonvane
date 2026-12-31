@@ -61,6 +61,9 @@ With a sheet open, only the sheet gets labels.
 
 Needs you explains itself.
 
+![Needs you with a ? on its title, filters, group and open card; the card's box says how to pick and send an answer, over Read more and Guide](images/help.png#gh-dark-mode-only)
+![Needs you with a ? on its title, filters, group and open card; the card's box says how to pick and send an answer, over Read more and Guide](images/help-latte.png#gh-light-mode-only)
+
 1. Press ⇧F1, or click **help** at the foot of the view. A ? stands on every part, and the status bar says HELP.
 2. Read what the first part does. Press ⇥ for the next one and ⇧⇥ for the one before, or click a ?.
 3. Press ↵ to read the guide's whole section there, or G to open it on the

@@ -801,14 +801,16 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
 
 /** The status bar's mode chip, unless Settings › Vim turns it or the Vim keys off. */
 function ModeChip({ chip, vim }: { chip: string; vim: VimSettings }) {
+  const helping = useHelp() !== null;
+  const mode = helping && chip === "normal" ? "help" : chip;
   if (!vim.vimKeys || !vim.modeChip) return null;
   return (
     <span
       className="kd-mode"
-      data-mode={chip}
+      data-mode={mode}
       title="Keyboard mode: INSERT while you type, NORMAL where keys act, VISUAL while code is selected, SPACE while the leader waits for a key, HINTS while labels show, HELP while each part has a ?, COMMAND on the command line"
     >
-      {chip.toUpperCase()}
+      {mode.toUpperCase()}
     </span>
   );
 }
@@ -1491,9 +1493,8 @@ export function Window(props: WindowProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [mac, ordinary, coordinator, session, rowActions]);
 
-  const helping = useHelp() !== null && mode !== "insert";
   const oneFoot = isOneFoot(props);
-  const chip = [command && "command", leader && "space", hints && "hints", helping && "help"].find(Boolean) || mode;
+  const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;
   return (
     <div
       className="kd-window"

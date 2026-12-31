@@ -2,8 +2,7 @@ import { useEffect, useRef } from "react";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import { isAside, layerOpen } from "../../ui/sheet-open.js";
 import { isKey } from "../bound-keys.js";
-import { typing } from "../keys.js";
-import { endHelp, stepMarks, toggleHelp, useHelp } from "./helping.js";
+import { endHelp, forHelp, stepMarks, toggleHelp, useHelp } from "./helping.js";
 
 /** A view's keys footer, with the key that turns help on; while it is on, the footer has help's own keys (board HL-on). */
 export function HelpKeys({ hints }: { hints: readonly KeyHint[] }) {
@@ -26,7 +25,7 @@ export function HelpKeys({ hints }: { hints: readonly KeyHint[] }) {
     if (!on) return;
     // Before the view's own keys, which ⇥ and Esc are too.
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || layerOpen()) return;
+      if (!forHelp(e)) return;
       if (e.key === "Tab") stepMarks(e.shiftKey ? -1 : 1);
       else if (e.key === "Escape") endHelp();
       else return;
@@ -38,8 +37,13 @@ export function HelpKeys({ hints }: { hints: readonly KeyHint[] }) {
   }, [on]);
   const own: readonly KeyHint[] = [
     [["⇥"], "next part"],
-    [["↵"], help?.more ? "read less" : "read more"],
-    [["G"], "open the guide ↗"],
+    // What the open box answers to: it can be gone while you write.
+    ...(help?.at
+      ? ([
+          [["↵"], help.more ? "read less" : "read more"],
+          [["G"], "open the guide ↗"],
+        ] satisfies KeyHint[])
+      : []),
     [["Esc"], "done"],
   ];
   return (

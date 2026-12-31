@@ -1,8 +1,9 @@
 // Whether help is on (issue 2833), and which mark's box is open. One for the window, so the status bar's chip knows it too.
 
 import { useSyncExternalStore } from "react";
-import { isAside } from "../../ui/sheet-open.js";
+import { isAside, layerOpen } from "../../ui/sheet-open.js";
 import { typing } from "../keys.js";
+import { leaderWaits } from "../window/leader.js";
 
 /** `at`: the mark whose box is open, by its id; none until the first mark is drawn, or once the open one has gone. */
 interface Help {
@@ -40,9 +41,11 @@ export function endHelp(): void {
 }
 
 export function toggleHelp(): void {
-  if (help) return endHelp();
-  before = document.activeElement;
-  set(START);
+  if (help) endHelp();
+  else {
+    before = document.activeElement;
+    set(START);
+  }
 }
 
 /** The marks in sight, in the order they stand. */
@@ -54,7 +57,20 @@ export function openMark(id: string | undefined): void {
   if (id !== undefined) document.getElementById(id)?.focus();
 }
 
+/** Goes to the next link in the open section, if there is one that way. */
+function stepLinks(by: 1 | -1): boolean {
+  const section = document.querySelector(".kd-help-section");
+  const links = [...(section?.querySelectorAll<HTMLElement>("a[href]") ?? [])];
+  const at = links.indexOf(document.activeElement as HTMLElement);
+  // ⇧⇥ goes into it only from one of its links.
+  const to = at === -1 && by === -1 ? undefined : links[at + by];
+  to?.focus();
+  return to !== undefined;
+}
+
+/** ⇥ and ⇧⇥: through the links of an open section, then on to the next part. */
 export function stepMarks(by: 1 | -1): void {
+  if (stepLinks(by)) return;
   const all = marks();
   const at = all.findIndex((m) => m.id === help?.at);
   // From none, ⇧⇥ goes to the last.
@@ -74,5 +90,12 @@ export function markGone(id: string): void {
 }
 
 export function toggleMore(): void {
-  if (help) set({ ...help, more: !help.more });
+  if (!help?.at) return;
+  // The text it folds away may have the focus.
+  if (help.more) document.getElementById(help.at)?.focus();
+  set({ ...help, more: !help.more });
 }
+
+/** Whether a press can be one of help's own keys: not in a text field, under a sheet or after Space. */
+export const forHelp = (e: KeyboardEvent): boolean =>
+  !(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || layerOpen() || leaderWaits());

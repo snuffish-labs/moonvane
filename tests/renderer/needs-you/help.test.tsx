@@ -136,6 +136,58 @@ describe("help on Needs you", () => {
     expect(screen.getByRole("link", { name: /^Guide/ }).getAttribute("href")).toBe(url);
   });
 
+  it("puts the focus in the grown section, so the arrows scroll it, and goes through its links before the next part", async () => {
+    render(<View queue={[mention]} />);
+    await helpOn();
+    pressKey("Shift+Tab");
+    pressKey("Enter");
+    const link = await screen.findByRole("link", { name: "track its repository" });
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "From the guide" }));
+    pressKey("Tab");
+    pressKey("Tab");
+    expect(document.activeElement).toBe(link);
+    expect(link.getAttribute("href")).toContain("/moonvane/guide/change-settings.html#track-github-repositories");
+    pressKey("Tab");
+    expect(title()).toBe("What waits here");
+  });
+
+  it("leaves G G to a list that has the focus", async () => {
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    render(<View />);
+    await helpOn();
+    const list = document.createElement("div");
+    list.dataset.navList = ".row";
+    const row = list.appendChild(document.createElement("button"));
+    document.body.append(list);
+    row.focus();
+    pressKey("G");
+    expect(open).not.toHaveBeenCalled();
+    list.remove();
+  });
+
+  it("takes another key once it is changed", async () => {
+    bindKeys({ "window.help": "Shift+F2" });
+    render(<View />);
+    pressKey("Shift+F1");
+    expect(foot()).not.toContain("Escdone");
+    pressKey("Shift+F2");
+    expect(foot()).toContain("Escdone");
+  });
+
+  it("offers no key for a box that is gone while you write", async () => {
+    const { rerender } = render(<View queue={[question]} />);
+    await helpOn();
+    pressKey("Shift+Tab");
+    // A field outside the view, as the card's own goes with it.
+    const field = document.body.appendChild(document.createElement("textarea"));
+    field.focus();
+    rerender(<View queue={[]} />);
+    expect([box(), foot()]).toEqual([null, ["⇥next part", "Escdone"]]);
+    expect(document.activeElement).toBe(field);
+    field.remove();
+  });
+
   it("ends with Esc, gives the focus back, and lets the view have its keys again", async () => {
     const go = vi.fn();
     render(<View go={go} />);

@@ -1,4 +1,4 @@
-# NNNN. Help shows when you ask, from the guide's own text
+# 2876. Help shows when you ask, from the guide's own text
 
 - **Status:** Accepted
 - **Date:** 2026-12-31

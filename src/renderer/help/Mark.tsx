@@ -1,15 +1,14 @@
 import { Markdown } from "@tanstack/markdown/react";
-import { type AnchorHTMLAttributes, Fragment, type ReactNode, useEffect, useId, useState } from "react";
+import { type AnchorHTMLAttributes, Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
 import { systemText } from "../../shared/key-map.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { layerOpen } from "../../ui/sheet-open.js";
 import { type Chips, useKeys } from "../bound-keys.js";
 import { FILE } from "../chat/markdown-profiles.js";
 import { errorText } from "../error-text.js";
-import { isMac, typing } from "../keys.js";
-import { markDrawn, markGone, openMark, toggleMore, useHelp } from "./helping.js";
+import { isMac } from "../keys.js";
+import { forHelp, markDrawn, markGone, openMark, toggleMore, useHelp } from "./helping.js";
 import { type HelpPart, PARTS } from "./parts.js";
 import { linkFrom, readPage, sectionOf, siteUrl } from "./section.js";
 import "../chat/chat.css";
@@ -30,6 +29,9 @@ const withKeys = (says: string, chips: Chips): ReactNode =>
 function Section({ page, heading }: { page: string; heading: string | null }) {
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLElement>(null);
+  // So the arrows scroll it.
+  useEffect(() => box.current?.focus({ preventScroll: true }), []);
   useEffect(() => {
     let gone = false;
     readPage(page)
@@ -50,7 +52,7 @@ function Section({ page, heading }: { page: string; heading: string | null }) {
     );
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
-    <section className="kd-md kd-help-section" aria-label="From the guide" tabIndex={0}>
+    <section ref={box} className="kd-md kd-help-section" aria-label="From the guide" tabIndex={0}>
       {text !== null && (
         <Markdown {...FILE} components={{ a }}>
           {text}
@@ -62,26 +64,34 @@ function Section({ page, heading }: { page: string; heading: string | null }) {
 
 const CONTROL = "a, button, input, select, textarea, summary, label";
 
-function Box({ part, id, more }: { part: HelpPart; id: string; more: boolean }) {
-  const { title, says, page, heading } = PARTS[part];
-  const chips = useKeys();
-  const url = siteUrl({ page, heading });
+/** What a press does in the open box: ↵ on a control outside help stays that control's, and G G a list's. */
+function boxKey({ key, target }: KeyboardEvent, url: string): (() => void) | null {
+  const on = target instanceof Element ? target.closest(CONTROL) : null;
+  if (key === "Enter" && (!on || on.matches(".kd-help-mark, .kd-help-more"))) return toggleMore;
+  const inList = target instanceof Element && target.closest("[data-nav-list]") !== null;
+  return key.toLowerCase() === "g" && !inList ? () => window.open(url, "_blank", "noopener") : null;
+}
+
+/** ↵ and G, before the view's own keys, which ↵ is too. */
+function useBoxKeys(url: string) {
   useEffect(() => {
-    // Before the view's own keys, which ↵ is too. On a control outside help, ↵ stays that control's.
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typing(e.target) || layerOpen()) return;
-      const on = e.target instanceof Element ? e.target.closest(CONTROL) : null;
-      if (e.key === "Enter" && (!on || on.matches(".kd-help-mark, .kd-help-more"))) {
-        if (!e.repeat) toggleMore();
-      } else if (e.key.toLowerCase() === "g") {
-        if (!e.repeat) window.open(url, "_blank", "noopener");
-      } else return;
+      const act = !e.shiftKey && forHelp(e) ? boxKey(e, url) : null;
+      if (!act) return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (!e.repeat) act();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [url]);
+}
+
+function Box({ part, id, more }: { part: HelpPart; id: string; more: boolean }) {
+  const { title, says, page, heading } = PARTS[part];
+  const chips = useKeys();
+  const url = siteUrl({ page, heading });
+  useBoxKeys(url);
   return (
     <div className="kd-help-box" role="note" aria-label={title}>
       <h3 className="kd-help-title">{title}</h3>
@@ -92,7 +102,7 @@ function Box({ part, id, more }: { part: HelpPart; id: string; more: boolean }) 
           {withKeys(says, chips)}
         </p>
       )}
-      <footer className="kd-help-ways">
+      <div className="kd-help-ways">
         <button type="button" className="kd-help-way kd-help-more" aria-expanded={more} onClick={toggleMore}>
           {more ? "Read less" : "Read more"}
           <Kbd keys="↵" />
@@ -101,7 +111,7 @@ function Box({ part, id, more }: { part: HelpPart; id: string; more: boolean }) 
           Guide ↗
           <Kbd keys="G" />
         </a>
-      </footer>
+      </div>
     </div>
   );
 }

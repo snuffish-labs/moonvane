@@ -81,7 +81,11 @@
   overflow-y: auto;
   color: inherit;
 }
+/* The ring goes round the box: round the text it would touch the words. */
 .kd-help-section:focus-visible {
+  outline: none;
+}
+.kd-help-box:has(> .kd-help-section:focus-visible) {
   outline: var(--focus-width) solid var(--focus);
 }
 .kd-help-ways {
@@ -104,6 +108,9 @@
   font: inherit;
   text-decoration: none;
   cursor: pointer;
+}
+.kd-help-way > .kd-kbd {
+  color: var(--fg-2);
 }
 .kd-help-way:hover {
   text-decoration: underline;
