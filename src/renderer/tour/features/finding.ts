@@ -64,6 +64,35 @@ export const FINDING: FeatureGroup = {
       },
     },
     {
+      id: "back-and-forward",
+      name: "Back and forward",
+      does: "Goes through the views you have been on, as in a browser. What you wrote stays, and what is gone is skipped.",
+      wayIn: "The side buttons of your mouse, or the keys.",
+      keys: "⌃⌘← back · ⌃⌘→ forward",
+      shortcuts: ["Everywhere: Go back to where you were, or forward again; the mouse's side buttons too"],
+      ...{ commands: ["back", "forward"], line: ["back", "forward"] },
+      place: "session",
+      demonstration: {
+        steps: [
+          {
+            says: "You leave a session to look something up in History.",
+            does: [{ press: "{window.history}" }],
+            shows: "Search titles, transcripts and handoffs",
+          },
+          {
+            says: "⌃⌘← goes back to the session, as the mouse's back button does.",
+            does: [{ press: "⌃⌘←" }],
+            shows: { gone: "Search titles, transcripts and handoffs" },
+          },
+          {
+            says: "⌃⌘→ goes forward to History again.",
+            does: [{ press: "⌃⌘→" }],
+            shows: "Search titles, transcripts and handoffs",
+          },
+        ],
+      },
+    },
+    {
       id: "find-in-view",
       name: "Find in what you look at",
       does: "Marks every match in a conversation, a diff or an item, also in what is folded, and counts them.",

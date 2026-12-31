@@ -239,6 +239,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2626. CI's jobs take about the same time, and the unit tests run in two](2626-ci-jobs-of-about-the-same-length.md) | Accepted | 2026-12-30 |
 | [2658. A launch ends what a crash left running](2658-a-launch-ends-what-a-crash-left.md) | Accepted | 2026-12-30 |
 | [2701. A review opens with the files in sight, and leaves the others out whole](2701-a-review-opens-with-the-files-in-sight.md) | Accepted | 2026-12-30 |
+| [2703. Back and forward follow what the window shows](2703-back-and-forward.md) | Accepted | 2026-12-31 |
 | [2679. A launch makes a session's folder again by itself when nothing in it was lost](2679-a-launch-makes-a-clean-folder-again.md) | Accepted | 2026-12-31 |
 | [2678. The visual tests keep their pages open for each other](2678-visual-tests-keep-their-pages.md) | Accepted | 2026-12-30 |
 

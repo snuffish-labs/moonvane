@@ -150,6 +150,8 @@ function win(
       pullsStatus={null}
       go={go}
       onNext={onNext}
+      onWay={() => false}
+      onSideButton={() => () => undefined}
       onNew={onNew}
       onShortcuts={onShortcuts}
       onPalette={onPalette}
@@ -206,6 +208,8 @@ function shown(route: Route, view: ReactNode, vim = VIM) {
       pullsStatus={null}
       go={vi.fn()}
       onNext={vi.fn()}
+      onWay={() => false}
+      onSideButton={() => () => undefined}
       onNew={vi.fn()}
       onShortcuts={vi.fn()}
       onPalette={vi.fn()}
@@ -813,6 +817,8 @@ describe("the window", () => {
       pullsStatus: null,
       go: vi.fn(),
       onNext: vi.fn(),
+      onWay: () => false,
+      onSideButton: () => () => undefined,
       onNew: vi.fn(),
       onShortcuts: vi.fn(),
       onPalette: vi.fn(),
@@ -869,6 +875,87 @@ describe("the window", () => {
     expect(document.activeElement).toBe(document.body);
     rerender(<Window {...withTab("Rules")} />);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Target" }));
+  });
+
+  describe("back and forward", () => {
+    /** The window with a step to take each way, and the mouse's side button as main sends it. */
+    function ways(mac: boolean, onWay = vi.fn(() => true)) {
+      const press = { side: (_: "back" | "forward"): void => undefined };
+      const onSideButton = (fn: typeof press.side) => {
+        press.side = fn;
+        return () => undefined;
+      };
+      win(mac, [entry("a", "kladler")], ...USUAL, { onWay, onSideButton });
+      return { onWay, side: (way: "back" | "forward") => act(() => press.side(way)) };
+    }
+    const LEFT = { key: "ArrowLeft" };
+    const RIGHT = { key: "ArrowRight" };
+
+    it("goes with ⌃⌘← and ⌃⌘→ on a Mac, and with Alt elsewhere, and leaves a text field's own keys alone", () => {
+      const mac = ways(true);
+      const on = { metaKey: true, ctrlKey: true };
+      fireEvent.keyDown(document.body, { ...LEFT, ...on });
+      fireEvent.keyDown(document.body, { ...RIGHT, ...on });
+      expect(mac.onWay.mock.calls).toEqual([["back"], ["forward"]]);
+      for (const its of [{ metaKey: true }, { altKey: true }, { ...on, shiftKey: true }])
+        expect(fireEvent.keyDown(document.body, { ...LEFT, ...its })).toBe(true);
+      expect(mac.onWay).toHaveBeenCalledTimes(2);
+      cleanup();
+
+      const linux = ways(false);
+      fireEvent.keyDown(document.body, { ...LEFT, altKey: true });
+      fireEvent.keyDown(document.body, { ...RIGHT, altKey: true });
+      expect(linux.onWay.mock.calls).toEqual([["back"], ["forward"]]);
+      fireEvent.keyDown(document.body, { ...LEFT, ctrlKey: true });
+      expect(linux.onWay).toHaveBeenCalledTimes(2);
+    });
+
+    it("takes one step for a key held down, before the row of tabs or the field that has the focus", () => {
+      const { onWay } = ways(false);
+      const own = vi.fn();
+      const field = document.createElement("textarea");
+      field.addEventListener("keydown", own);
+      document.body.append(field);
+      onTestFinished(() => field.remove());
+      expect(fireEvent.keyDown(field, { ...LEFT, altKey: true })).toBe(false);
+      expect(fireEvent.keyDown(field, { ...LEFT, altKey: true, repeat: true })).toBe(false);
+      expect(onWay).toHaveBeenCalledOnce();
+      expect(own).not.toHaveBeenCalled();
+    });
+
+    it("goes with the mouse's side buttons, and gives the focus to the view that shows only when there was a step", () => {
+      const onWay = vi.fn(() => false);
+      const { side } = ways(true, onWay);
+      act(() => more().focus());
+      side("back");
+      expect(onWay).toHaveBeenCalledWith("back");
+      expect(document.activeElement).toBe(more());
+      onWay.mockReturnValue(true);
+      side("forward");
+      expect(onWay).toHaveBeenLastCalledWith("forward");
+      expect(screen.getByRole("main").contains(document.activeElement)).toBe(true);
+    });
+
+    it("stays where it is under a sheet, with the button and with the key", () => {
+      const { onWay, side } = ways(false);
+      const sheet = document.createElement("div");
+      sheet.setAttribute("role", "dialog");
+      document.body.append(sheet);
+      onTestFinished(() => sheet.remove());
+      side("back");
+      fireEvent.keyDown(document.body, { ...LEFT, altKey: true });
+      expect(onWay).not.toHaveBeenCalled();
+    });
+
+    it("goes from the command line too, which shows the key", () => {
+      const { onWay } = ways(false);
+      fireEvent.keyDown(document.body, { key: ":" });
+      const line = screen.getByRole("combobox");
+      fireEvent.change(line, { target: { value: "back" } });
+      expect(screen.getByRole("option", { name: /Go back to where you were/ }).textContent).toContain("Alt←");
+      fireEvent.keyDown(line, { key: "Enter" });
+      expect(onWay).toHaveBeenCalledWith("back");
+    });
   });
 
   it("selects a session by clicking its row", () => {
@@ -1502,6 +1589,8 @@ describe("the Space leader", () => {
         workCrumb={null}
         pullsStatus={null}
         onNext={vi.fn()}
+        onWay={() => false}
+        onSideButton={() => () => undefined}
         onNew={vi.fn()}
         onPalette={vi.fn()}
         onRename={vi.fn()}
@@ -1824,6 +1913,8 @@ describe("hints", () => {
         pullsStatus={null}
         go={vi.fn()}
         onNext={vi.fn()}
+        onWay={() => false}
+        onSideButton={() => () => undefined}
         onNew={vi.fn()}
         onShortcuts={vi.fn()}
         onPalette={vi.fn()}
@@ -2045,6 +2136,8 @@ describe("the command line", () => {
         workCrumb={null}
         pullsStatus={null}
         onNext={vi.fn()}
+        onWay={() => false}
+        onSideButton={() => () => undefined}
         onNew={vi.fn()}
         onTour={vi.fn()}
         onSetup={vi.fn()}
@@ -3959,6 +4052,8 @@ describe("window-wide folder drop", () => {
           pullsStatus={null}
           go={vi.fn()}
           onNext={vi.fn()}
+          onWay={() => false}
+          onSideButton={() => () => undefined}
           onNew={vi.fn()}
           onShortcuts={vi.fn()}
           onPalette={vi.fn()}

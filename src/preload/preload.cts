@@ -4,7 +4,7 @@
 import electron = require("electron");
 
 import type { AppPage } from "../shared/app-pane.js";
-import type { DrawingEnd, MoonVaneBridge } from "../shared/ipc.js";
+import type { DrawingEnd, MoonVaneBridge, Way } from "../shared/ipc.js";
 import type { Landing } from "../shared/landing.js";
 import type { FolderNotes } from "../shared/notes.js";
 import type { OtherAppShown } from "../shared/other-app.js";
@@ -169,8 +169,9 @@ const bridge: MoonVaneBridge = {
     remove: (id) => ipcRenderer.invoke("schedules:remove", id),
     run: (id) => ipcRenderer.invoke("schedules:run", id),
   },
+  drawn: () => ipcRenderer.send("window:drawn"),
   connect: (id) => ipcRenderer.send("session:connect", id),
-  sessions: (fn) => subscribe("sessions:changed", "sessions:list", fn),
+  sessions: (fn, onError) => subscribe("sessions:changed", "sessions:list", fn, onError),
   start: (cwd, mode, model, item, coordinate, worktree, folders) =>
     ipcRenderer.invoke("session:start", {
       cwd,
@@ -312,6 +313,11 @@ const bridge: MoonVaneBridge = {
   },
   toggleTheme: () => ipcRenderer.invoke("theme:toggle"),
   controlWindow: (action) => ipcRenderer.invoke("window:control", action),
+  onSideButton(fn) {
+    const listener = (_e: unknown, way: Way) => fn(way);
+    ipcRenderer.on("window:side-button", listener);
+    return () => ipcRenderer.off("window:side-button", listener);
+  },
   performance: {
     timeline: (span) => ipcRenderer.invoke("performance:timeline", span),
     now: () => ipcRenderer.invoke("performance:now"),

@@ -7,7 +7,7 @@ import type { SettingKey } from "../../../shared/ipc.js";
 import { type KeyMap, keyText, systemText } from "../../../shared/key-map.js";
 import type { DevOpsTab } from "../../devops/place.js";
 import type { Start } from "../../example/start.js";
-import { stopKey } from "../../keys.js";
+import { isMac, stopKey } from "../../keys.js";
 import type { SECTION_NAMES } from "../../settings/section-names.js";
 import type { ShortcutGroup } from "../../shortcuts/shortcut-groups.js";
 import type { View } from "../../window/route.js";
@@ -86,6 +86,12 @@ export interface FeatureGroup {
   features: readonly Feature[];
   /** What its demonstrations start from, by name; loaded in the example alone. */
   starts?: () => Promise<Record<string, () => Start>>;
+}
+
+/** One press as a demonstration shows and presses it: the Mac's modifiers, but Back's and Forward's as they are here. */
+export function pressOf(chip: string, keys: KeyMap): string {
+  const press = written(chip, true, keys);
+  return isMac() ? press : press.replace("⌃⌘", "⌥");
 }
 
 /** A feature's text with this computer's keys, each shortcut's as it is bound. */

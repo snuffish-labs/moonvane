@@ -7,7 +7,7 @@ import { UNREAD_MS } from "../answer-key.js";
 import { isMac, TERMINAL, typing } from "../keys.js";
 import { CONTROLS, nameOf, plain } from "../tour/control-name.js";
 import type { Act, Shown, Step } from "../tour/features/demonstration.js";
-import { written } from "../tour/features/feature.js";
+import { pressOf, written } from "../tour/features/feature.js";
 import { focused, pointAt } from "./focus.js";
 import { rest, time } from "./pace.js";
 import { aim, goTo, keyDown, keyUp, pressDown } from "./pointer.js";
@@ -112,7 +112,7 @@ const NAMED: Record<string, string> = {
 
 /** One press as the browser would tell it: "⇧⌘P", "J" for the letter alone, "⇧R" with Shift, or a key as it is bound. */
 export function keyEvent(chip: string, keys: KeyMap): KeyboardEventInit {
-  const [, mods = "", cap = ""] = /^([⌃⌥⇧⌘]*)(.+)$/u.exec(written(chip, true, keys)) ?? [];
+  const [, mods = "", cap = ""] = /^([⌃⌥⇧⌘]*)(.+)$/u.exec(pressOf(chip, keys)) ?? [];
   const shiftKey = mods.includes("⇧");
   const command = mods.includes("⌘");
   const code = /^[a-z]$/i.test(cap) ? `Key${cap.toUpperCase()}` : /^\d$/.test(cap) ? `Digit${cap}` : "";

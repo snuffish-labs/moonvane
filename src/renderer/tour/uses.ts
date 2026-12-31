@@ -524,6 +524,8 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("", `${PALETTE} [id^="kd-palette-setting-"]`),
     ...press("↵", { in: `${PALETTE} [id^="kd-palette-setting-"][aria-selected="true"]` }),
   ],
+  // Main notices the mouse's side buttons, which the page never hears.
+  "back-and-forward": [...press("⌃⌘← · ⌃⌘→")],
   "find-in-view": [...press("{window.find}")],
   history: [...press("{window.history} · {leader} {space.history}"), ...click("History", MORE)],
   "reopen-a-session": [

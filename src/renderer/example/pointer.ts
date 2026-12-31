@@ -4,7 +4,7 @@
 import "./pointer.css";
 import type { KeyMap } from "../../shared/key-map.js";
 import { isMac } from "../keys.js";
-import { written } from "../tour/features/feature.js";
+import { pressOf, written } from "../tour/features/feature.js";
 import { glide, isActed, rest, restOnHoldToo } from "./pace.js";
 
 const GLIDE_MS = 900;
@@ -81,7 +81,7 @@ const fade = (el: HTMLElement, to: 0 | 1) => {
 
 /** The caps of one press as this computer's keyboard has them: "⌘" and "L", or "Ctrl" and "L". */
 function capsOf(chip: string, bound: KeyMap): string[] {
-  const [, mods = "", cap = ""] = /^([⌃⌥⇧⌘]*)(.+)$/u.exec(written(chip, true, bound)) ?? [];
+  const [, mods = "", cap = ""] = /^([⌃⌥⇧⌘]*)(.+)$/u.exec(pressOf(chip, bound)) ?? [];
   const names: Record<string, string> = isMac() ? {} : { "⌃": "Ctrl", "⌥": "Alt", "⌘": "Ctrl" };
   return [...[...mods].map((mod) => names[mod] ?? mod), written(cap, isMac(), bound)];
 }

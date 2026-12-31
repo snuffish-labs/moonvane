@@ -49,6 +49,14 @@ flowchart LR
 | Read-only host | One query, with a time limit | Claude reads a pull request, answers a question about one, writes a handoff or drafts a plan, with Read, Grep and Glob only. |
 | Terminal host | From the first terminal until quit | Holds the shells of the sessions' terminals, each in a terminal of the system's own. |
 
+**A launch.** Main makes the window as soon as its settings are read, and sets the rest up while the page loads.
+Meanwhile it ends what a crash left running, lists the sessions that come back and starts the launch folder's
+(`bringSessionsBack` in `src/main/main.ts`). What the page asks waits until they are listed (`sessionsListed`), and it
+draws nothing before it has that list, so home never shows in a session's place. The first session's Claude Code starts
+at once. Starting processes keeps main from answering the page, so the rest waits until the page says `window:drawn`,
+or 5 seconds: the other sessions' Claude Code (`othersWait` in `SessionPool`), and git's reads for the rows and
+Review. The answer panel is made as soon as the window has loaded its page.
+
 Every child is an Electron `utilityProcess` on the app's own Node, so a launch from the Dock needs no Node on `PATH`,
 and Electron ends them when the app quits.
 
@@ -791,7 +799,7 @@ the pull request it reviews or works on, with the commit it knows and a push you
 one rename on every change, one write at a time, until `freezeForQuit` notes the quit and freezes persistence before
 the sessions stop. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
 applies the saved workspace layout and writes the file at most once so intermediate single-row layouts never overwrite
-disk. Sessions that fail are one inline error banner once all have started or failed: `launchBanner`
+disk. It resolves once they are listed, not once they run. Sessions that fail are one inline error banner once all have started or failed: `launchBanner`
 (`src/main/windows/launch-failures.ts`) counts them and hands the window each by its name, why and error id. The launch folder (`--dir` or
 `MOONVANE_DIR`) gets a session too, unless one is coming back there.
 
@@ -824,11 +832,12 @@ clones, a pull request's branch or target as it was fetched. A folder with no re
 and a folder git can't read is logged once and shown as `?`.
 
 The commits left are counted again only once a branch, `HEAD` or the repository's settings changed since the last read
-(`folderReads`). So a folder where nothing moved costs two git starts, three with files not committed.
+(`folderReads`). So a folder where nothing moved costs two git starts, three with files not committed. A session's start
+is about 20 in all and a turn's about 9, which `tests/smoke/git-reads.smoke.test.ts` holds.
 
 **One git for one question.** Starting a process blocks the main process for a few milliseconds, and your messages and
 Claude's words pass through it. So what is asked of a folder at the same moment is one git process, shared by all who
-ask (`sharedRead`, `packages/core/src/review/shared-read.ts`): `gitStatus`, and `refsOf`
+ask (`sharedRead`, `packages/core/src/review/shared-read.ts`): `gitStatus`, `snapshot`, and `refsOf`
 (`packages/core/src/review/refs.ts`), which reads where every branch is and what is checked out. The branch the work lands on,
 whether a branch is pushed and the commit of `HEAD` are worked out from those refs, and not asked for one by one. An
 answer is never older than the question: a read under way isn't joined, since the folder can have changed after it began.
@@ -880,7 +889,7 @@ session, whose chat opens the newest turn that holds a decision it counts, once 
 list.
 
 **Would conflict.** Each time a session ends a turn, when one joins or leaves a repository, and when a branch has moved since
-the last time (`Forecasts.look`, each time `WorkLeft` has read the folders), `Forecasts` (`src/main/sessions/forecast.ts`) keeps every checkout
+the last time (`Forecasts.look`, each time `WorkLeft` reads the folders), `Forecasts` (`src/main/sessions/forecast.ts`) keeps every checkout
 of its repository that has a writable session as a tree and asks git, pair by pair, whether they would merge
 (`mergeConflicts` in `packages/core/src/review/diff.ts`: `git merge-tree --write-tree` on two commits made of the trees, on
 the merge base of the checkouts' `HEAD`s). `Sessions.noteWouldConflict` puts the other session, the files and that merge
@@ -1040,6 +1049,12 @@ somewhere with its `go`; what `go` isn't told is as you left it. `App` keeps not
 `Window`, with the sidebar, the title bar and the keys, takes the route and `go` rather than a prop for each way in. A
 view gets its own place and what changes it (`at` and `onAt`), and nothing else about where the window is. What a sync or a sign-out takes away closes from `closes.ts`, also behind
 another view.
+
+Back and Forward are `src/renderer/window/trail.ts`. It watches what the window shows rather than who asked for it, and
+keeps a short list of *stops*: a view and what is open in it, never what you wrote there, so going back takes nothing
+away. A place that is gone is passed over, and what the app opens by itself is no step. Main hears the mouse's side
+buttons (`before-mouse-event`), stops Chromium from going back in the page by itself, and sends `window:side-button`
+([decision 2703](decisions/2703-back-and-forward.md)).
 
 A link between a pull request and a work item (`src/renderer/linked.tsx`) goes there with `go` too, and leaves the way
 back in the place it goes to (`from`, made by `came-from.ts`). It holds the place it was followed from with that one's own

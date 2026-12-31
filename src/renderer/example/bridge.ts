@@ -481,6 +481,7 @@ export function installBridge(data: BridgeData): void {
   };
   let openFeedback: ((shot: string, folder: string, repo: string) => void) | null = null;
   const bridge: MoonVaneBridge = {
+    drawn: () => undefined,
     connect: (id) => {
       const { port1, port2 } = new MessageChannel();
       held.push([id, port1]);
@@ -508,6 +509,7 @@ export function installBridge(data: BridgeData): void {
     terminal: terminalBridge(data.shell),
     toggleTheme: refused,
     controlWindow: refused,
+    onSideButton: () => () => undefined,
     pathOf: () => "",
     filePath: () => "",
     stop: refused,

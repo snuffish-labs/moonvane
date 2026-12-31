@@ -2689,9 +2689,9 @@ saves 50 ms on something done many times a day, or 300 ms on something done a fe
 
 - ✓ **FM12.** Time what the second round found, and count the processes a session starts ([#2666](https://github.com/snuffish-labs/moonvane/issues/2666)).
 
-- **FM13.** One git read for one question asked at the same moment ([#2667](https://github.com/snuffish-labs/moonvane/issues/2667)).
+- ✓ **FM13.** One git read for one question asked at the same moment ([#2667](https://github.com/snuffish-labs/moonvane/issues/2667)).
 
-- **FM14.** The window opens before the sessions are ready ([#2668](https://github.com/snuffish-labs/moonvane/issues/2668)).
+- ✓ **FM14.** The window opens before the sessions are ready ([#2668](https://github.com/snuffish-labs/moonvane/issues/2668)).
 
 - **FM15.** Keep compiled script between launches ([#2669](https://github.com/snuffish-labs/moonvane/issues/2669)).
 
@@ -2731,6 +2731,17 @@ directions; all three were made the same day.
 
 - ✓ **RV8.** What a real review skill's run on a pull request showed is wrong in the Reviews panel and Findings
   ([#2682](https://github.com/snuffish-labs/moonvane/issues/2682)).
+
+## BF · Back and forward
+
+Snuffish asked on 2026-12-31 for a way back and forward through the views, as in a web browser, with the mouse's side
+buttons. The tracking issue is [#2698](https://github.com/snuffish-labs/moonvane/issues/2698).
+
+- **BF1.** The side buttons, the keys, ⌘K and the command line ([#2699](https://github.com/snuffish-labs/moonvane/issues/2699)).
+  Built; a try on a Mac with a real mouse is left.
+
+- **BF2.** Show it in the window ([#2700](https://github.com/snuffish-labs/moonvane/issues/2700)). Waits for a pick from
+  three drawn directions.
 
 ## Docs
 
