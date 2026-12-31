@@ -19,7 +19,7 @@ afterEach(() => {
   for (const end of ends.splice(0).reverse()) end();
 });
 
-type Run = { opts: SessionRunOpts; told: unknown[]; say: (msg: HostMsg) => void };
+type Run = { opts: SessionRunOpts; told: unknown[]; say: (msg: HostMsg) => void; stops: () => void };
 
 /** A server with a repository on it. `starts` starts a session there as MoonVane does. `before`: how it was left. */
 function server(before?: object) {
@@ -37,10 +37,10 @@ function server(before?: object) {
     pageOrigin: "app://kladler",
     onEnd: () => undefined,
     runSession: async (opts) => {
-      const run: Run = { opts, told: [], say: (msg) => opts.host.postMessage(msg) };
+      const run: Run = { opts, told: [], say: (msg) => opts.host.postMessage(msg), stops: () => opts.onExit(0) };
       runs.push(run);
       opts.host.on("message", ({ data }) => run.told.push(data));
-      opts.onStopReady?.(() => opts.onExit(0));
+      opts.onStopReady?.(() => run.stops());
       run.say({ type: "ready" });
     },
     stays: {
@@ -267,6 +267,14 @@ it("stops a session that only a server runs beside, and at the second word one t
   expect(await says("stop", "1")).toContain('"A" is stopped.');
   expect(await says("stop", "2")).toContain('"B" stops once its turn is over.');
   expect(await says("stop", "2")).toContain('"B" is stopped.');
+});
+
+it("says that a session is stopped while it still takes a moment to end", async () => {
+  const { starts, says } = server();
+  const slow = await starts("1", "A");
+  slow.stops = vi.fn();
+  expect(await says("stop", "1")).toContain('"A" is stopped.');
+  expect(slow.stops).toHaveBeenCalledTimes(1);
 });
 
 it("goes on when a command is gone before its answer", async () => {

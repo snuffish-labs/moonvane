@@ -83,6 +83,8 @@ export class ServerControl {
   private readonly states = new Map<string, { state: SessionState; since: number }>();
   /** Those that were told in this run what they are to do. */
   private readonly told = new Set<string>();
+  /** Those that were told to end, which can take a moment. */
+  private readonly ending = new Set<string>();
   /** The start before: each waits for it, so git never runs twice at once in a clone. */
   private lastStart: Promise<unknown> = Promise.resolve();
   private holds: ReturnType<typeof setInterval> | undefined;
@@ -100,12 +102,19 @@ export class ServerControl {
     if (!session) {
       this.states.delete(id);
       this.told.delete(id);
+      this.ending.delete(id);
       return;
     }
     this.tellFirst(id, session.said);
     const state = stateOf(session.said);
     if (this.states.get(id)?.state !== state) this.states.set(id, { state, since: Date.now() });
-    if (state !== "working" && this.keptAs(id)?.stops) this.sessions.stop(id);
+    if (state !== "working" && this.keptAs(id)?.stops) this.end(id);
+  }
+
+  private end(id: string): void {
+    if (this.ending.has(id)) return;
+    this.ending.add(id);
+    this.sessions.stop(id);
   }
 
   private keptAs(id: string): Kept | undefined {
@@ -116,7 +125,7 @@ export class ServerControl {
     if (ask.word === "stop") {
       if (!this.sessions.all().some(({ id }) => id === ask.session)) return { error: "That session isn't running." };
       // Said twice, it doesn't wait: what runs beside its turns may never end.
-      if (this.keptAs(ask.session)?.stops) this.sessions.stop(ask.session);
+      if (this.keptAs(ask.session)?.stops) this.end(ask.session);
       this.opts.kept.stopsAfter(ask.session);
       this.heard(ask.session);
     }
@@ -203,7 +212,15 @@ export class ServerControl {
     ]);
     const { state, since } = this.states.get(id) ?? { state: "idle" as const, since: this.started };
     const name = title ?? flagIn(args, "--title") ?? NEW_SESSION;
-    return { id, name, folder: cwd, state, since, stops: this.keptAs(id)?.stops === true, onlyHere };
+    return {
+      id,
+      name,
+      folder: cwd,
+      state,
+      since,
+      stops: this.keptAs(id)?.stops === true && !this.ending.has(id),
+      onlyHere,
+    };
   }
 }
 
