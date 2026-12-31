@@ -404,15 +404,17 @@ In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes th
   (`--own-templates`, `templateArgs` in `src/main/templates/templates.ts`), and `readSurfaceKit` lists them in every
   session's prompt after the project's, by file name: also in a folder without a kit, and in one you didn't trust, since
   they are your own files. The templates a prompt takes are for both shelves together. One that has an error, or that
-  uses a macro the session's project doesn't define, is left out, and a notice in the chat says why. Claude reads none of
+  uses a macro the session's project doesn't define, is left out, and a notice in the chat says why. So is a link:
+  MoonVane reads only a file that is itself in the folder, and the Library lists a link with that as what is wrong. Claude reads none of
   them from the folder: it asks for one's source with `surface_template`, which hands out a `.kdl` file of that folder by
   its name and nothing else, so no approval card asks about a read outside the session's folder, and a change to the
   shelf still asks as any write there does. A template that holds a `sandbox` opens only while drawings with code are
   on, as any surface does.
 - **Templates kept from Claude.** `untoldTemplates` in [settings](settings.md) lists the templates, on either shelf,
   that a prompt leaves out. The choice is yours, so it isn't in the file, which a project shares through git. Main hands
-  a new session the ones on its two shelves (`--untold-template`). The window sets it with `templates.tell`, and a
-  rename, a move or a delete of a template through MoonVane keeps the list in step.
+  a new session the ones on its two shelves (`--untold-template`). `surface_template` doesn't hand one of them out
+  either: it answers as for a file that isn't there. The window sets it with `templates.tell`, and a rename, a move or
+  a delete of a template through MoonVane keeps the list in step.
 - **How many templates a prompt lists, and which.** Three [settings](settings.md) say it, and main hands them to a new
   session as flags. `templatesTold` is `chosen` (every template but the ones in `untoldTemplates`), `all` (every one) or
   `none`: then the prompt lists no template and Claude gets no `surface_template`, while the kit's tokens and macros are

@@ -18,7 +18,7 @@ and where your choice of what Claude is told is kept.
   rest. Main names the folder to each session host (`--own-templates`).
 - **Every session is told of them, with no trust card.** They are your own files, so a folder without a kit, and one you
   didn't trust, lists them too. The project's come first, and the 20 templates a prompt takes are for both shelves
-  together. A project's kit is still read only in a folder you trust.
+  together ([decision 2816](2816-a-templates-last-use-is-kept-in-the-profile.md) made that number a setting). A project's kit is still read only in a folder you trust.
 - **Claude gets one's source from a tool of MoonVane's own, `surface_template`.** It returns one `.kdl` file that is
   itself in that folder, by its name, and is there only in a session whose prompt lists one. So no approval card asks
   about a read outside the session's folder, Claude reads nothing else of the profile, and a change to the shelf asks
@@ -45,5 +45,7 @@ What we didn't pick:
   shelves are read once, when it starts.
 - An own template that uses a macro is listed only in a project whose kit defines that macro. Elsewhere a notice in
   the chat says it was left out.
-- Claude can ask for any template in your shelf by its file name, also one the prompt leaves out, when you name it.
+- Claude can ask for a template in your shelf by its file name when you name it, also one the prompt had no room
+  for. Not one in `untoldTemplates`: the tool answers as for a file that isn't there, so what you keep from Claude
+  stays kept. A link in the shelf is no template: the prompt leaves it out and says why.
 - The tool is one more in Claude's view, in the sessions that list a template of your own.

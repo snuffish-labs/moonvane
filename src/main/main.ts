@@ -3025,7 +3025,7 @@ app.whenReady().then(async () => {
       projects: () => settingsStore.projectFolders(),
       trusted: () => settingsStore.current.trustedFolders,
       untold: () => settingsStore.current.untoldTemplates,
-      setUntold: (untold) => settingsStore.setUntoldTemplates(untold),
+      changeUntold: (change) => settingsStore.changeUntoldTemplates(change),
       uses: templateUses,
       trash: (path) => shell.trashItem(path),
       folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),

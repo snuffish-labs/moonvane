@@ -2,7 +2,7 @@
 // templates the user keeps for every project. Claude gets a short index of them in its prompt and reads a template's
 // source only when it needs one.
 
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type Diagnostic,
@@ -189,11 +189,18 @@ function readKit(cwd: string, untold: readonly string[]) {
   return { dir, macros, sections, problems, read, names };
 }
 
-/** The user's own templates in `dir` that they have Claude told of. */
+/** Why a link on a shelf is no template there: `templatePath` takes only a file that is itself in the folder. */
+const LINK = "It is a link, and MoonVane reads only a file that is itself in the folder";
+const isLink = (path: string) => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+
+/** The user's own templates in `dir` that they have Claude told of. A link is left out, as `surface_template` refuses it. */
 function readOwn(dir: string, untold: readonly string[]) {
   const { names: files, error } = kdlFiles(dir, "Your own templates");
-  const problems = error ? [error] : [];
-  return { dir, problems, read: reader(dir, "", problems), names: toldOf(dir, files, untold) };
+  const told = toldOf(dir, files, untold);
+  const links = told.filter((file) => isLink(join(dir, file)));
+  const problems = [...(error ? [error] : []), ...links.map((file) => `${file}: ${LINK}`)];
+  const names = told.filter((file) => !links.includes(file));
+  return { dir, problems, read: reader(dir, "", problems), names };
 }
 
 const NO_SHELF: ReturnType<typeof readOwn> = { dir: "", problems: [], read: () => null, names: [] };
@@ -278,9 +285,12 @@ export type ShelfTemplate = {
 
 /** What the window lists of one file on a shelf; null for one that went away since the folder was read. */
 function shelfTemplate(dir: string, file: string, macros: MacroSet): ShelfTemplate | null {
-  const changed = statSync(join(dir, file), { throwIfNoEntry: false })?.mtimeMs;
-  if (changed === undefined) return null;
+  const stat = lstatSync(join(dir, file), { throwIfNoEntry: false });
+  if (stat === undefined) return null;
+  const changed = stat.mtimeMs;
   const broken = (message: string, line: number | null = null, col: number | null = null) => ({ message, line, col });
+  // The window can't read or change it, so it says why and reads nothing through the link.
+  if (stat.isSymbolicLink()) return { file, name: file, when: null, changed, problem: broken(LINK) };
   try {
     const text = readFileSync(join(dir, file), "utf8");
     const { surface, diagnostics } = parseAndValidateSurface(text, macros);

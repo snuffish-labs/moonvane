@@ -823,8 +823,16 @@ describe("surface tools", () => {
     writeFileSync(join(own, "map.kdl"), map);
     try {
       const broker = new SurfaceBroker({ onChunk: () => undefined });
-      const call = await connectTools(broker, { ownTemplates: own });
+      writeFileSync(join(own, "returns.kdl"), ships);
+      const call = await connectTools(broker, {
+        ownTemplates: { dir: own, untold: [join(own, "returns.kdl")] },
+      });
       expect(await call("surface_template", { file: "ships.kdl" })).toEqual({ text: ships, isError: false });
+      // One the user keeps from Claude is not handed out either, though it is there.
+      expect(await call("surface_template", { file: "returns.kdl" })).toEqual({
+        text: "There is no template `returns.kdl`",
+        isError: true,
+      });
       expect(await call("surface_template", { file: "../ships.kdl" })).toEqual({
         text: "There is no template `../ships.kdl`",
         isError: true,

@@ -310,6 +310,29 @@ describe("the user's own templates", () => {
     for (const file of ["notes.md", "deep.kdl", relative(own, outside), "link.kdl", "none.kdl", outside])
       expect(() => readTemplate(own, file)).toThrow(`There is no template \`${file}\``);
   });
+
+  it("leave a link out of the prompt and say why, since Claude can't get its source, and list it so in the window", () => {
+    const own = library({ "late-orders.kdl": late });
+    const outside = join(library({ "outside.kdl": ships }), "outside.kdl");
+    symlinkSync(outside, join(own, "link.kdl"));
+    symlinkSync(outside, join(own, "untold-link.kdl"));
+    const kit = readSurfaceKit(null, own, { ...TOLD, untold: [join(own, "untold-link.kdl")] });
+    const why = "It is a link, and MoonVane reads only a file that is itself in the folder";
+    expect(kit.ownProblems).toEqual([`link.kdl: ${why}`]);
+    expect(kit.prompt).toContain("late-orders.kdl");
+    expect(kit.prompt).not.toContain("link.kdl");
+    expect(listOwn(own).templates.map((t) => [t.file, t.name, t.problem?.message ?? null])).toEqual([
+      ["late-orders.kdl", "Late orders by week", null],
+      ["link.kdl", "link.kdl", why],
+      ["untold-link.kdl", "untold-link.kdl", why],
+    ]);
+    const cwd = project({ "gate.kdl": ships });
+    symlinkSync(outside, join(cwd, ".moonvane/surfaces/link.kdl"));
+    expect(listKit(cwd).templates.map((t) => [t.file, t.problem?.message ?? null])).toEqual([
+      ["gate.kdl", null],
+      ["link.kdl", why],
+    ]);
+  });
 });
 
 describe("the window's list of a shelf", () => {
@@ -355,6 +378,8 @@ describe("the window's list of a shelf", () => {
     expect(templates.map(({ file, name, problem }) => [file, name, problem])).toEqual([
       ["broken.kdl", "Returns by reason", { message: "Unknown primitive 'nonsense'", line: 3, col: 3 }],
       ["empty.kdl", "empty.kdl", expect.objectContaining({ line: 1, col: 1 })],
+      // Also a link to nothing: it says that it is a link, and nothing is read through it.
+      ["link.kdl", "link.kdl", expect.objectContaining({ message: expect.stringMatching(/^It is a link/) })],
     ]);
     expect(problems).toEqual([
       expect.stringMatching(/^\.moonvane\/surfaces\/macros\.kdl: 1:\d+ Unknown primitive 'html'/),
