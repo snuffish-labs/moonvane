@@ -36,6 +36,8 @@ Not chosen:
 - The host runs without Chromium's sandbox and in one process. It never opens a page, so there is nothing to keep in.
 - A crash of MoonVane now stops the sessions as a quit does, with the commands they run. Only when the host dies too does
   the next launch have something to end ([decision 2658](2658-a-launch-ends-what-a-crash-left.md)).
+- macOS can take the host for MoonVane when you open the packaged app, and brings that forward in place of opening it. So
+  the host opens MoonVane itself when it is brought forward. The Package workflow tries it on a Mac.
 - `app.getAppMetrics()` doesn't know the host. The performance page finds it by its pid.
 - Settings that Electron reads from the command line, such as a proxy, aren't passed on: the host uses none of Chromium's
   network.
