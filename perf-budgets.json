@@ -7,7 +7,7 @@
   },
   "startup": {
     "windowShownMs": 1600,
-    "sessionsReadyMs": 1700,
+    "sessionsReadyMs": 2400,
     "warmSessionMs": 500
   },
   "memory": {
