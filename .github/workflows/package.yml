@@ -20,6 +20,7 @@ on:
       - assets/icons/**
       - scripts/core-deps.mjs
       - scripts/server-package.mjs
+      - scripts/try-server.sh
       - bin/moonvane.mjs
       - src/server/**
       - scripts/pty-helper.mjs
@@ -311,6 +312,13 @@ jobs:
           host=moonvane-server/node_modules/@moonvane/core/dist/session/session-host.js
           ("${alone[@]}" moonvane-server/bin/node "$host" || true) 2>&1 | tee said
           grep -q "runs only inside MoonVane" said
+          echo "SERVER=$there/moonvane-server" >> "$GITHUB_ENV"
+      - name: Package for a server sets one up
+        if: runner.os == 'Linux'
+        run: |
+          # The setup's root has to get to it, and so has the user it makes.
+          chmod 755 "$(dirname "$SERVER")"
+          scripts/try-server.sh "$SERVER"
       - uses: actions/upload-artifact@v7
         with:
           name: moonvane-${{ runner.os }}

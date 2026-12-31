@@ -12,7 +12,7 @@ export const COMMAND_SOCKET = "/run/moonvane/command";
 const MARK = { "needs-you": "●", working: "◆", done: "✓", idle: "○", ended: "✕" } as const;
 const SAYS = { "needs-you": "needs you", working: "working", done: "done", idle: "idle", ended: "stopped by an error" };
 
-const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+export const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 /** How long something has been, in its largest unit. */
 export function lasted(ms: number): string {
@@ -24,7 +24,7 @@ export function lasted(ms: number): string {
 }
 
 /** What is only on this server in a session's folder; null when nothing is. */
-export function onlyHereWords({ onlyHere }: ServerSession): string | null {
+export function onlyHereWords({ onlyHere }: Pick<ServerSession, "onlyHere">): string | null {
   if (!onlyHere) return "can't read its git";
   const { commits, files, noRemote } = onlyHere;
   const parts = [
@@ -56,6 +56,7 @@ export function statusText({ since, paused, sessions }: ServerStatus, now: numbe
   return [
     `MoonVane on ${server} has run for ${lasted(now - since)}${paused ? ", and is paused" : ""}.`,
     ...(rows.length > 0 ? ["", ...table(rows)] : ["No sessions."]),
+    ...sessions.flatMap(({ id, why }) => (why === null ? [] : ["", `${id}: ${why}`])),
   ].join("\n");
 }
 
@@ -72,20 +73,36 @@ export function sessionNamed(said: string, sessions: readonly ServerSession[]): 
   return only;
 }
 
+export class NotRunning extends Error {}
+
+/** The host says at once that it heard, so without that it is starting, or it keeps ending. */
+const HEARS_MS = 10_000;
+
 /** Asks the server's host. */
-export async function askServer(ask: ServerAsk, socket: string): Promise<Exclude<ServerAnswer, { error: string }>> {
+export async function askServer(
+  ask: ServerAsk,
+  socket: string,
+  hearsMs = HEARS_MS,
+): Promise<Exclude<ServerAnswer, { error: string }>> {
   const line = connect(socket);
   try {
     await once(line, "connect");
   } catch (err) {
     const { code } = err as NodeJS.ErrnoException;
-    if (code === "ENOENT" || code === "ECONNREFUSED") throw new Error("MoonVane doesn't run on this server.");
+    if (code === "ENOENT" || code === "ECONNREFUSED") throw new NotRunning("MoonVane doesn't run on this server.");
     if (code === "EACCES") throw new Error("Only the user who set MoonVane up here can do that.");
     throw err;
   }
   line.write(`${JSON.stringify(ask)}\n`);
+  try {
+    await once(line, "readable", { signal: AbortSignal.timeout(hearsMs) });
+  } catch (err) {
+    line.destroy();
+    if ((err as Error).name !== "AbortError") throw err;
+    throw new NotRunning("MoonVane doesn't answer on this server. `moonvane --remote-control logs` says why.");
+  }
   const said = await text(line);
-  if (said === "") throw new Error("MoonVane stopped before it answered.");
+  if (said.trim() === "") throw new Error("MoonVane stopped before it answered.");
   // Of the same build: the command and the host are installed together.
   const answer = JSON.parse(said) as ServerAnswer;
   if ("error" in answer) throw new Error(answer.error);

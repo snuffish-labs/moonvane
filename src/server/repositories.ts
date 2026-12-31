@@ -6,6 +6,8 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { Worktrees } from "../main/coordinator/worktrees.js";
+import { workLeftIn } from "../main/sessions/work-left.js";
+import { count, onlyHereWords } from "./words.js";
 
 /** A fetch over a slow line can take a while, and one that hangs must not hold up the command for good. */
 const FETCH_MS = 120_000;
@@ -42,6 +44,37 @@ async function bringUpToDate(repo: string): Promise<void> {
   };
   if ((await git("remote")) === "") return;
   await git("pull", "--ff-only", "--quiet");
+}
+
+const gitIn = async (repo: string, ...args: string[]) =>
+  (await promisify(execFile)("git", ["-C", repo, ...args])).stdout.trim();
+
+/** What only this server has in the repository at `repo`: a line for each of its folders, and each branch in none. */
+async function leftInOne(repo: string): Promise<string[]> {
+  const lines: string[] = [];
+  const said = (await gitIn(repo, "worktree", "list", "--porcelain")).matchAll(/^worktree (.+)$/gm);
+  // git still names a folder that was deleted by hand. Its branch is there, with all that was committed.
+  const trees = [...said].map(([, tree = ""]) => tree).filter(existsSync);
+  for (const tree of trees) {
+    const words = onlyHereWords({ onlyHere: await workLeftIn(tree).catch(() => null) });
+    if (words) lines.push(`${tree}: ${words}`);
+  }
+  const branches = await gitIn(repo, "for-each-ref", "--format=%(refname:short) %(worktreepath)", "refs/heads");
+  for (const [, branch = "", tree = ""] of branches.matchAll(/^(\S+) ?(.*)$/gm)) {
+    if (trees.includes(tree)) continue;
+    const commits = Number(await gitIn(repo, "rev-list", "--count", `refs/heads/${branch}`, "--not", "--remotes"));
+    if (commits > 0) lines.push(`${repo}, branch ${branch}: ${count(commits, "commit")} not pushed`);
+  }
+  return lines;
+}
+
+/** The same for every repository in `folder`. One that git can't read says so, and doesn't hide the others. */
+export async function leftIn(folder: string): Promise<string[]> {
+  const repos = repositoriesIn(folder).map((name) => join(folder, name));
+  const left = await Promise.all(
+    repos.map((repo) => leftInOne(repo).catch(() => [`${repo}: ${onlyHereWords({ onlyHere: null })}`])),
+  );
+  return left.flat();
 }
 
 export type Places = { folder: string; worktrees: Worktrees };

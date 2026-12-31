@@ -2,7 +2,7 @@
 // One that leaves for a new build, or crashes, says no such thing: the host then keeps its sessions, and what they say,
 // for the next that comes. On a server it stays: with nobody there, with no session, and after a restart (decision 2871).
 
-import { accessSync, chmodSync, constants, fstatSync, readFileSync, statSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, fstatSync, readFileSync, statSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
 import { dirname } from "node:path";
 import { type HostMsg, type MainMsg, type PoolHostMsg, poolMainMsgOf, type SignIn } from "../protocol.js";
@@ -75,6 +75,15 @@ export function refusesOwn(fd: number): void {
     throw new Error(
       `This user can open ${path}, so a session could answer its own cards there. Give it to another user.`,
     );
+}
+
+/** Throws when a session's command could get into this process, as a debugger does, and answer cards from in here. */
+export function refusesPried(): void {
+  // Linux gives this to root when the user may run the process's program but not read it, and then lets nobody in.
+  if (statSync("/proc/self/mem").uid !== process.getuid?.()) return;
+  const scope = "/proc/sys/kernel/yama/ptrace_scope";
+  if (existsSync(scope) && readFileSync(scope, "utf8").trim() !== "0") return;
+  throw new Error("A session could get into this process and answer its own cards. Set the server up again.");
 }
 
 /** Whether `look` gets there: false when this user may not. */
