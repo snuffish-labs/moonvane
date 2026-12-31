@@ -519,6 +519,8 @@ describe("Plans", () => {
       writeFileSync(h.plan, TICKED);
       expect(await h.plans.calledDone("1")).toEqual({ ok: true, ended: true });
       await h.cleanup();
+      // Nothing of it is still being written, or the next one to write would take its file from under it (#2796).
+      expect(JSON.parse(readFileSync(h.profile, "utf8"))).toMatchObject([{ phases: [{ phase: 2, ended: true }] }]);
       const after = h.makePlans();
       await after.load();
       await h.sessions.start(h.cwd, null, CLAUDE);

@@ -928,7 +928,7 @@ export class Plans {
   /**
    * Called with the window's sessions after each change, each with its Claude Code session once it has one: saves the
    * session of each phase as it becomes known, finds the run of a session that came back after a restart, and stops
-   * following files no session runs any more.
+   * following files no session runs any more. Resolves once every write so far is done.
    */
   sync(sessions: { id: string; claude: string | null }[]): Promise<void> {
     this.#syncing = this.#sync(sessions);
@@ -950,7 +950,8 @@ export class Plans {
       this.#followed.delete(file);
     }
     this.#prunePlanTrust();
-    if (learned || givenBack.length > 0) await this.#save();
+    if (learned || givenBack.length > 0) void this.#save();
+    await this.#saving;
     for (const file of pushed) this.#push(file);
   }
 
