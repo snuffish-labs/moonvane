@@ -22,15 +22,17 @@ export function serveTemplateDrafts(deps: {
   changed: () => void;
 }): void {
   const { handle, dir, save, trash, changed } = deps;
-  /** An answer that changes the drafts, and has the window list again: also after one that failed halfway. */
+  let turn: Promise<unknown> = Promise.resolve();
+  /**
+   * An answer that changes the drafts, and has the window list again: also after one that failed halfway. One at a
+   * time, in the order asked, so that nothing is written to a draft between a save's reading it and its removing it.
+   */
   const change =
     <T>(make: (...args: unknown[]) => T | Promise<T>) =>
-    async (...args: unknown[]): Promise<T> => {
-      try {
-        return await make(...args);
-      } finally {
-        changed();
-      }
+    (...args: unknown[]): Promise<T> => {
+      const done = turn.then(() => make(...args)).finally(changed);
+      turn = done.catch(() => undefined);
+      return done;
     };
 
   handle("template-drafts:list", () => listDrafts(dir));
@@ -55,7 +57,13 @@ export function serveTemplateDrafts(deps: {
       if (dsl.trim() === "") throw new Error("Nothing is drawn in this draft yet, so there is no template to save");
       const path = await save(cwd, dsl, as);
       // Only now, with the template written: a save that failed leaves the draft.
-      dropDraft(dir, draft);
+      try {
+        dropDraft(dir, draft);
+      } catch (err) {
+        // Said as it is: saving it again would make a second template.
+        const why = err instanceof Error ? err.message : String(err);
+        throw new Error(`The template is saved, as ${path}, but its draft couldn't be removed: ${why}`);
+      }
       return path;
     }),
   );

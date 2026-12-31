@@ -27,7 +27,13 @@ afterEach(() => {
 });
 
 /** A profile's folder of drafts, served; `again` serves the same folder anew, as after a restart. */
-function served(root = realpathSync(mkdtempSync(join(tmpdir(), "mv-drafts-")))) {
+function served(
+  root = realpathSync(mkdtempSync(join(tmpdir(), "mv-drafts-"))),
+  // Name and save is main-sessions' own path, and its tests press it (tests/main/sessions/main-sessions.test.ts).
+  save: (cwd: unknown, dsl: string, as: unknown) => Promise<string> = async () => {
+    throw new Error("Nothing is saved in these tests");
+  },
+) {
   if (!roots.includes(root)) roots.push(root);
   const [dir, trash, library] = [join(root, "template-drafts"), join(root, "trash"), join(root, "library")];
   mkdirSync(trash, { recursive: true });
@@ -36,10 +42,7 @@ function served(root = realpathSync(mkdtempSync(join(tmpdir(), "mv-drafts-")))) 
   serveTemplateDrafts({
     handle: (channel, answer) => void handlers.set(channel, answer),
     dir,
-    // Name and save is main-sessions' own path, and its tests press it (tests/main/sessions/main-sessions.test.ts).
-    save: async () => {
-      throw new Error("Nothing is saved in these tests");
-    },
+    save,
     // Electron's trash is the one thing here that isn't the real one: a folder stands in for it.
     trash: async (path) => renameSync(path, join(trash, basename(path))),
     changed,
@@ -47,7 +50,7 @@ function served(root = realpathSync(mkdtempSync(join(tmpdir(), "mv-drafts-")))) 
   const ask = async (channel: string, ...args: unknown[]) => handlers.get(channel)?.(...args);
   const list = async () => (await ask("template-drafts:list")) as TemplateDraft[];
   const start = async (asked: string) => String(await ask("template-drafts:start", asked));
-  return { root, dir, trash, library, changed, ask, list, start, again: () => served(root) };
+  return { root, dir, trash, library, changed, ask, list, start, again: () => served(root, save) };
 }
 
 it("keeps a draft from the first sentence, with no name and no shelf, and has it after a restart", async () => {
@@ -146,6 +149,44 @@ it("tells the window after each change, also one that was refused, and not after
   expect(await s.list()).toMatchObject([{ id }]);
   await s.ask("template-drafts:delete", id);
   expect(s.changed).toHaveBeenCalledTimes(4);
+});
+
+it("saves a draft as it was when that was asked: what comes while it is saved waits, and finds the draft gone", async () => {
+  let saved = (_path: string) => {};
+  const save = vi.fn(() => new Promise<string>((resolve) => void (saved = resolve)));
+  const s = served(undefined, save);
+  const id = await s.start("Which weeks did orders run late?");
+  await s.ask("template-drafts:write", id, LATE);
+  const as = { name: "Late orders by week", when: null, shelf: "own" };
+
+  const saving = s.ask("template-drafts:save", id, null, as);
+  const written = s.ask("template-drafts:write", id, LATE.replace("Week 12", "Week 13"));
+  const again = s.ask("template-drafts:save", id, null, as);
+  const refused = Promise.all([
+    expect(written).rejects.toThrow("There is no such draft"),
+    expect(again).rejects.toThrow("There is no such draft"),
+  ]);
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  // The later write hasn't reached the file that is being saved.
+  expect(await s.ask("template-drafts:read", id)).toBe(LATE);
+  saved("library/late-orders-by-week.kdl");
+  expect(await saving).toBe("library/late-orders-by-week.kdl");
+  await refused;
+  expect(save).toHaveBeenCalledExactlyOnceWith(null, LATE, as);
+  expect(await s.list()).toEqual([]);
+});
+
+it("says that the template is saved when only removing its draft failed", async () => {
+  const s = served(undefined, async () => {
+    // The draft's file goes while the template is written, as when someone empties the folder by hand.
+    rmSync(join(s.dir, `${id}.json`));
+    return "library/late-orders-by-week.kdl";
+  });
+  const id = await s.start("Which weeks did orders run late?");
+  await s.ask("template-drafts:write", id, LATE);
+  await expect(s.ask("template-drafts:save", id, null, { name: "Late", when: null, shelf: "own" })).rejects.toThrow(
+    "The template is saved, as library/late-orders-by-week.kdl, but its draft couldn't be removed: There is no such draft",
+  );
 });
 
 it("takes only a draft's id, and only text, where they enter main", async () => {

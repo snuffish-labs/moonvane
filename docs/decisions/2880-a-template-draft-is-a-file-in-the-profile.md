@@ -25,7 +25,9 @@ Claude writes for someone else and only you post.
   read.
 - **Name and save is the path Save as template has,** with a name and a shelf: the same function answers both. The
   template is written first, and the draft's file is removed only after that. A save that is refused leaves the draft.
-  A draft that is saved is removed, not put in the trash: it is on the shelf now.
+  A draft that is saved is removed, not put in the trash: it is on the shelf now. Main makes one change to the drafts
+  at a time, so nothing is written to a draft while it is saved; what was asked meanwhile finds the draft gone, and
+  says so.
 - **Deleting a draft moves its file to the system's trash,** as deleting a template does.
 - **A draft's source is text to main.** Listing parses it for a title and its first error. Nothing runs it: a draft
   whose surface holds a `sandbox` is listed like any other, and whether it may be drawn is the window's question, by
