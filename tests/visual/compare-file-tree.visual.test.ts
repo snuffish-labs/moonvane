@@ -68,11 +68,11 @@ function installDrafts({ drafts, viewed }: { drafts: Record<string, unknown>; vi
 }
 
 /** Opens the boards' files in a review that is 1440×900 inside its window, with the boards' files viewed. */
-async function open(kind: Kind, mode: "mocha" | "latte", options: Options = {}): Promise<Page> {
+async function open(kind: Kind, options: Options = {}): Promise<Page> {
   const { data = orchard, viewed = VIEWED, changed = CHANGED, motion = false } = options;
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
-    colorScheme: mode === "mocha" ? "dark" : "light",
+    colorScheme: "light",
     reducedMotion: motion ? "no-preference" : "reduce",
     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
   });
@@ -114,21 +114,22 @@ async function filterBy(page: Page, kind: Kind, text: string) {
 }
 
 /** Shoots the review, with the focus where it is only if `focused`, and lays it beside its board. */
-async function compare(
-  page: Page,
-  kind: Kind,
-  board: string,
-  mode: "mocha" | "latte",
-  { name = board, focused = false } = {},
-) {
+async function compare(page: Page, kind: Kind, board: string, { name = board, focused = false } = {}) {
   // The boards have the focus nowhere else, but for the filter's.
   if (!focused) await page.evaluate(() => document.querySelector<HTMLElement>(":focus:not([type=search])")?.blur());
   await page.mouse.move(5, 5);
-  const build = await page
-    .getByRole("region", { name: REVIEW[kind], exact: true })
-    .screenshot({ path: resolve(out, "build", `${name}-${mode}.png`) });
-  const mockup = readFileSync(resolve(boards, `${board}-${mode}.png`));
-  await sideBySide(page, `${name}, ${mode}`, mockup, build, resolve(out, `${name}-${mode}.png`));
+  const shoot = (mode: "mocha" | "latte") =>
+    page
+      .getByRole("region", { name: REVIEW[kind], exact: true })
+      .screenshot({ path: resolve(out, "build", `${name}-${mode}.png`) });
+  const latte = await shoot("latte");
+  // The app follows the system's theme, so it needn't open again for Mocha.
+  await page.emulateMedia({ colorScheme: "dark" });
+  const build = { mocha: await shoot("mocha"), latte };
+  for (const mode of ["mocha", "latte"] as const) {
+    const mockup = readFileSync(resolve(boards, `${board}-${mode}.png`));
+    await sideBySide(page, `${name}, ${mode}`, mockup, build[mode], resolve(out, `${name}-${mode}.png`));
+  }
   await page.close();
 }
 
@@ -178,151 +179,149 @@ const gaps = (page: Page) =>
   );
 
 describe("the file tree beside its boards", () => {
-  for (const mode of ["mocha", "latte"] as const) {
-    it(`shoots FT-session in ${mode}`, async () => {
-      const page = await open("session", mode);
-      expect(await measured(page)).toEqual({ heights: [22], steps: [18] });
-      await compare(page, "session", "FT-session", mode);
-    }, 60_000);
+  it("shoots FT-session", async () => {
+    const page = await open("session");
+    expect(await measured(page)).toEqual({ heights: [22], steps: [18] });
+    await compare(page, "session", "FT-session");
+  }, 60_000);
 
-    it(`shoots FT-suggested and FT-folders in ${mode}`, async () => {
-      const page = await open("pull", mode);
-      expect(await measured(page)).toEqual({ heights: [22], steps: [18] });
-      await compare(page, "pull", "FT-suggested", mode);
-      const folders = await open("pull", mode);
-      await folders.getByRole("button", { name: "Folders" }).click();
-      await folders
-        .locator(".kd-tree-row", { hasText: /^Clock\.cs/ })
+  it("shoots FT-suggested and FT-folders", async () => {
+    const page = await open("pull");
+    expect(await measured(page)).toEqual({ heights: [22], steps: [18] });
+    await compare(page, "pull", "FT-suggested");
+    const folders = await open("pull");
+    await folders.getByRole("button", { name: "Folders" }).click();
+    await folders
+      .locator(".kd-tree-row", { hasText: /^Clock\.cs/ })
+      .locator(".kd-file-go")
+      .click();
+    await compare(folders, "pull", "FT-folders");
+  }, 60_000);
+
+  it("shoots FT-missed and FT-reading, then what the foot opens as FT-read and FT-read-so-far", async () => {
+    for (const [board, data] of [
+      ["FT-missed", missed],
+      ["FT-reading", reading],
+      ["FT-read", missed],
+      ["FT-read-so-far", reading],
+    ] as const) {
+      const page = await open("pull", { data });
+      const list = page.getByRole("navigation", { name: "Changed files" });
+      await list.getByText("The room screens").click();
+      await list
+        .locator(".kd-tree-row", { hasText: /^HarvestRow\.tsx/ })
         .locator(".kd-file-go")
         .click();
-      await compare(folders, "pull", "FT-folders", mode);
-    }, 60_000);
-
-    it(`shoots FT-missed and FT-reading, then what the foot opens as FT-read and FT-read-so-far, in ${mode}`, async () => {
-      for (const [board, data] of [
-        ["FT-missed", missed],
-        ["FT-reading", reading],
-        ["FT-read", missed],
-        ["FT-read-so-far", reading],
-      ] as const) {
-        const page = await open("pull", mode, { data });
-        const list = page.getByRole("navigation", { name: "Changed files" });
-        await list.getByText("The room screens").click();
-        await list
-          .locator(".kd-tree-row", { hasText: /^HarvestRow\.tsx/ })
-          .locator(".kd-file-go")
-          .click();
-        await list.locator(".kd-tree-row[data-here]", { hasText: "HarvestRow.tsx" }).waitFor();
-        expect(await measured(page)).toMatchObject({ heights: [22] });
-        if (board.startsWith("FT-read") && board !== "FT-reading") {
-          await page.getByRole("button", { name: /^Claude (has )?read / }).click();
-          await page.getByRole("dialog", { name: /^What Claude/ }).waitFor();
-        }
-        await compare(page, "pull", board, mode);
+      await list.locator(".kd-tree-row[data-here]", { hasText: "HarvestRow.tsx" }).waitFor();
+      expect(await measured(page)).toMatchObject({ heights: [22] });
+      if (board.startsWith("FT-read") && board !== "FT-reading") {
+        await page.getByRole("button", { name: /^Claude (has )?read / }).click();
+        await page.getByRole("dialog", { name: /^What Claude/ }).waitFor();
       }
-    }, 90_000);
+      await compare(page, "pull", board);
+    }
+  }, 90_000);
 
-    it(`shoots FT-states in ${mode}`, async () => {
-      const five = { data: states, viewed: ["RoomRegistry.cs"], changed: ["UpdatePalletTemplateSubareaEndpoint.cs"] };
-      await compare(await open("session", mode, five), "session", "FT-states", mode);
-      // Only a pull request has Claude's Spark on a row.
-      const pull = await open("pull", mode, five);
-      await pull.getByRole("button", { name: "Folders" }).click();
-      await compare(pull, "pull", "FT-states", mode, { name: "FT-states-pull" });
-    }, 60_000);
+  it("shoots FT-states", async () => {
+    const five = { data: states, viewed: ["RoomRegistry.cs"], changed: ["UpdatePalletTemplateSubareaEndpoint.cs"] };
+    await compare(await open("session", five), "session", "FT-states");
+    // Only a pull request has Claude's Spark on a row.
+    const pull = await open("pull", five);
+    await pull.getByRole("button", { name: "Folders" }).click();
+    await compare(pull, "pull", "FT-states", { name: "FT-states-pull" });
+  }, 60_000);
 
-    it(`shoots FT-folded in ${mode}, the counts of its folders in line`, async () => {
-      const page = await open("session", mode);
-      const list = page.getByRole("navigation", { name: "Changed files" });
-      await list.getByRole("button", { name: "Fold all", exact: true }).click();
-      await list.getByRole("button", { name: "server" }).click();
-      await page.keyboard.press("ArrowDown");
-      const edges = await list
-        .locator('[data-kind="folder"] .kd-file-counts')
-        .evaluateAll((counts) => counts.map((c) => c.getBoundingClientRect().right));
-      expect(edges).toHaveLength(4);
-      expect(new Set(edges).size).toBe(1);
-      // The marked row keeps its own fill under the pointer, so its --fg-2 text stays at 4.5:1.
-      const plain: boolean[] = [];
-      for (const name of [/^docs/, /^tests/]) {
-        const row = list.getByRole("treeitem").filter({ has: page.getByRole("button", { name }) });
-        await row.hover();
-        plain.push(await row.evaluate((el) => getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)"));
-      }
-      expect(plain).toEqual([true, false]);
-      await compare(page, "session", "FT-folded", mode, { focused: true });
-    }, 60_000);
+  it("shoots FT-folded, the counts of its folders in line", async () => {
+    const page = await open("session");
+    const list = page.getByRole("navigation", { name: "Changed files" });
+    await list.getByRole("button", { name: "Fold all", exact: true }).click();
+    await list.getByRole("button", { name: "server" }).click();
+    await page.keyboard.press("ArrowDown");
+    const edges = await list
+      .locator('[data-kind="folder"] .kd-file-counts')
+      .evaluateAll((counts) => counts.map((c) => c.getBoundingClientRect().right));
+    expect(edges).toHaveLength(4);
+    expect(new Set(edges).size).toBe(1);
+    // The marked row keeps its own fill under the pointer, so its --fg-2 text stays at 4.5:1.
+    const plain: boolean[] = [];
+    for (const name of [/^docs/, /^tests/]) {
+      const row = list.getByRole("treeitem").filter({ has: page.getByRole("button", { name }) });
+      await row.hover();
+      plain.push(await row.evaluate((el) => getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)"));
+    }
+    expect(plain).toEqual([true, false]);
+    await compare(page, "session", "FT-folded", { focused: true });
+  }, 60_000);
 
-    it(`shoots FT-scrolled in ${mode}, a press on a folder over the list goes to its row`, async () => {
-      const page = await open("session", mode);
-      const list = page.locator(".kd-review-files-list");
-      const over = page.getByRole("navigation", { name: "Folders scrolled away" });
-      expect(await over.count()).toBe(0);
-      // As the board: the row over DashboardTotals.cs is behind the line.
-      await list.evaluate((el) => {
-        const rows = [...el.querySelectorAll(".kd-tree-row")];
-        el.scrollTop = (rows.findIndex((row) => row.textContent?.startsWith("DashboardTotals.cs")) - 1) * 22;
-      });
-      await expect.poll(() => over.innerText()).toBe("server\n›\nsrc\n›\nOrchard.Api\n›\nFeatures");
-      const at = await list.evaluate((el) => el.scrollTop);
-      // With the mouse itself: a locator's click first scrolls the list to where the line would be unstuck.
-      const name = await over.getByRole("button", { name: "Orchard.Api" }).boundingBox();
-      await page.mouse.move((name?.x ?? 0) + 5, (name?.y ?? 0) + 5);
+  it("shoots FT-scrolled, a press on a folder over the list goes to its row", async () => {
+    const page = await open("session");
+    const list = page.locator(".kd-review-files-list");
+    const over = page.getByRole("navigation", { name: "Folders scrolled away" });
+    expect(await over.count()).toBe(0);
+    // As the board: the row over DashboardTotals.cs is behind the line.
+    await list.evaluate((el) => {
+      const rows = [...el.querySelectorAll(".kd-tree-row")];
+      el.scrollTop = (rows.findIndex((row) => row.textContent?.startsWith("DashboardTotals.cs")) - 1) * 22;
+    });
+    await expect.poll(() => over.innerText()).toBe("server\n›\nsrc\n›\nOrchard.Api\n›\nFeatures");
+    const at = await list.evaluate((el) => el.scrollTop);
+    // With the mouse itself: a locator's click first scrolls the list to where the line would be unstuck.
+    const name = await over.getByRole("button", { name: "Orchard.Api" }).boundingBox();
+    await page.mouse.move((name?.x ?? 0) + 5, (name?.y ?? 0) + 5);
+    await drawn(page);
+    expect(await list.evaluate((el) => el.scrollTop)).toBe(at);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect.poll(() => over.innerText()).toBe("server\n›\nsrc");
+    const row = await page.getByRole("button", { name: "Orchard.Api", exact: true }).boundingBox();
+    const line = await over.boundingBox();
+    expect(line?.height).toBe(22);
+    expect(row?.y).toBeCloseTo((line?.y ?? 0) + 22, 1);
+    await list.evaluate((el, top) => el.scrollTo(0, top), at);
+    await expect.poll(() => over.innerText()).toContain("Features");
+    await compare(page, "session", "FT-scrolled");
+  }, 60_000);
+
+  it("shoots FT-narrow, with nothing between a cut name and its ending", async () => {
+    const page = await open("session");
+    const wide = await gaps(page);
+    expect(wide.length).toBeGreaterThan(0);
+    expect(Math.max(...wide)).toBeLessThan(1);
+    const edge = page.getByRole("separator", { name: /file/i });
+    await edge.focus();
+    for (let width = 300; width > 220; width -= 16) await page.keyboard.press("ArrowLeft");
+    await drawn(page);
+    expect(await measured(page, 8)).toEqual({ heights: [22], steps: [14] });
+    const narrow = await gaps(page);
+    expect(narrow.length).toBeGreaterThan(wide.length);
+    expect(Math.max(...narrow)).toBeLessThan(1);
+    expect(await cutEndings(page)).toEqual([]);
+    await compare(page, "session", "FT-narrow");
+  }, 60_000);
+
+  it("shoots FT-filter and FT-no-match", async () => {
+    const page = await open("session");
+    await filterBy(page, "session", "harv");
+    await page.getByText("16 of 48", { exact: true }).waitFor();
+    expect((await measured(page)).heights).toEqual([22]);
+    // The marked letters are wider, so a cut name's gap is closed anew when they come and when others take their place.
+    for (const typed of ["harv", "endpoint", "harv"]) {
+      await page.getByRole("searchbox", { name: "Filter files" }).fill(typed);
       await drawn(page);
-      expect(await list.evaluate((el) => el.scrollTop)).toBe(at);
-      await page.mouse.down();
-      await page.mouse.up();
-      await expect.poll(() => over.innerText()).toBe("server\n›\nsrc");
-      const row = await page.getByRole("button", { name: "Orchard.Api", exact: true }).boundingBox();
-      const line = await over.boundingBox();
-      expect(line?.height).toBe(22);
-      expect(row?.y).toBeCloseTo((line?.y ?? 0) + 22, 1);
-      await list.evaluate((el, top) => el.scrollTo(0, top), at);
-      await expect.poll(() => over.innerText()).toContain("Features");
-      await compare(page, "session", "FT-scrolled", mode);
-    }, 60_000);
-
-    it(`shoots FT-narrow in ${mode}, with nothing between a cut name and its ending`, async () => {
-      const page = await open("session", mode);
-      const wide = await gaps(page);
-      expect(wide.length).toBeGreaterThan(0);
-      expect(Math.max(...wide)).toBeLessThan(1);
-      const edge = page.getByRole("separator", { name: /file/i });
-      await edge.focus();
-      for (let width = 300; width > 220; width -= 16) await page.keyboard.press("ArrowLeft");
-      await drawn(page);
-      expect(await measured(page, 8)).toEqual({ heights: [22], steps: [14] });
-      const narrow = await gaps(page);
-      expect(narrow.length).toBeGreaterThan(wide.length);
-      expect(Math.max(...narrow)).toBeLessThan(1);
+      const left = await gaps(page);
+      expect(left.length).toBeGreaterThan(0);
+      expect(Math.max(...left)).toBeLessThan(1);
       expect(await cutEndings(page)).toEqual([]);
-      await compare(page, "session", "FT-narrow", mode);
-    }, 60_000);
-
-    it(`shoots FT-filter and FT-no-match in ${mode}`, async () => {
-      const page = await open("session", mode);
-      await filterBy(page, "session", "harv");
-      await page.getByText("16 of 48", { exact: true }).waitFor();
-      expect((await measured(page)).heights).toEqual([22]);
-      // The marked letters are wider, so a cut name's gap is closed anew when they come and when others take their place.
-      for (const typed of ["harv", "endpoint", "harv"]) {
-        await page.getByRole("searchbox", { name: "Filter files" }).fill(typed);
-        await drawn(page);
-        const left = await gaps(page);
-        expect(left.length).toBeGreaterThan(0);
-        expect(Math.max(...left)).toBeLessThan(1);
-        expect(await cutEndings(page)).toEqual([]);
-      }
-      await compare(page, "session", "FT-filter", mode);
-      const none = await open("session", mode);
-      await filterBy(none, "session", "zzzz");
-      await none.getByRole("button", { name: "Clear filter" }).waitFor();
-      await compare(none, "session", "FT-no-match", mode);
-    }, 60_000);
-  }
+    }
+    await compare(page, "session", "FT-filter");
+    const none = await open("session");
+    await filterBy(none, "session", "zzzz");
+    await none.getByRole("button", { name: "Clear filter" }).waitFor();
+    await compare(none, "session", "FT-no-match");
+  }, 60_000);
 
   it("shows the row the focus or the mark goes to under the line over the list, not behind it", async () => {
-    const page = await open("session", "mocha");
+    const page = await open("session");
     const list = page.locator(".kd-review-files-list");
     const row = page.getByRole("treeitem", { name: /^DashboardTotals\.cs/ });
     const line = page.getByRole("navigation", { name: "Folders scrolled away" });
@@ -360,7 +359,7 @@ describe("the file tree beside its boards", () => {
   }, 60_000);
 
   it("keeps a space where a name is cut, and hides an old name that has no room", async () => {
-    const page = await open("session", "mocha", { data: names, viewed: [], changed: [] });
+    const page = await open("session", { data: names, viewed: [], changed: [] });
     const rows = page.locator(".kd-file");
     // As wide as the name in one piece.
     const widths = await page.locator(`.kd-cut-name[aria-label="${SPACED.slice("docs/".length)}"]`).evaluate((name) => {
@@ -385,7 +384,7 @@ describe("the file tree beside its boards", () => {
   }, 60_000);
 
   it("reads a chapter alone from where you are in it, and goes to its row with ⇧C", async () => {
-    const page = await open("pull", "mocha");
+    const page = await open("pull");
     const rail = page.getByRole("complementary", { name: "Context" });
     const top = () =>
       page.getByRole("article", { name: /Harvest\.cs$/ }).evaluate((file) => file.getBoundingClientRect().top);
@@ -412,7 +411,7 @@ describe("the file tree beside its boards", () => {
   }, 60_000);
 
   it("keeps the chapter over the list in a narrow pull request, whose rows are where the list reckons them", async () => {
-    const page = await open("pull", "mocha");
+    const page = await open("pull");
     await page.setViewportSize({ width: 900, height: 900 });
     await scrollDiffs(page, 12_000);
     await page
@@ -472,7 +471,7 @@ describe("the file tree beside its boards", () => {
   }, 60_000);
 
   it("leaves the filter for the review with a second Esc", async () => {
-    const page = await open("pull", "mocha");
+    const page = await open("pull");
     await filterBy(page, "pull", "harv");
     const at = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
     await page.keyboard.press("Escape");
@@ -564,14 +563,14 @@ describe("the mark on the file in view", () => {
   }
 
   it("glides from row to row, and the list with it", async () => {
-    const page = await open("session", "mocha", { motion: true });
+    const page = await open("session", { motion: true });
     expect(await glide(page, 12_000)).toBe(200);
     await expect.poll(() => marked(page)).toMatchObject({ inSight: true, off: [0, 0, 0] });
     await page.close();
   });
 
   it("gets there when rows over it go while the list glides", async () => {
-    const page = await open("session", "mocha", { motion: true });
+    const page = await open("session", { motion: true });
     await page.locator(".kd-review-files-list").evaluate(async (list) => {
       const docs = list.querySelector<HTMLElement>(".kd-tree-head");
       document.querySelector(".kd-review-diffs")?.scrollTo(0, 99_999);
@@ -583,7 +582,7 @@ describe("the mark on the file in view", () => {
   });
 
   it("follows the diffs in a narrow window, where Files opens the list over them", async () => {
-    const page = await open("session", "mocha");
+    const page = await open("session");
     await page.setViewportSize({ width: 900, height: 900 });
     // Laying out the whole review for the new width can take a busy machine more than the second a poll waits.
     await page.getByRole("navigation", { name: "Changed files" }).waitFor({ state: "detached" });
@@ -599,7 +598,7 @@ describe("the mark on the file in view", () => {
     const { inbox } = orchard;
     if (inbox.state !== "synced") throw new Error("The boards' example has no inbox");
     const data = { ...orchard, inbox: { ...inbox, pulls: inbox.pulls.map((p) => ({ ...p, firstRead: null })) } };
-    const page = await open("pull", "mocha", { data });
+    const page = await open("pull", { data });
     await page.setViewportSize({ width: 900, height: 900 });
     await scrollDiffs(page, 12_000);
     await page
@@ -612,7 +611,7 @@ describe("the mark on the file in view", () => {
   });
 
   it("is in sight again once a filter without it is cleared", async () => {
-    const page = await open("session", "mocha");
+    const page = await open("session");
     const filter = page.getByRole("searchbox", { name: "Filter files" });
     await filter.fill("CHANGELOG");
     await scrollDiffs(page, 12_000);
@@ -623,7 +622,7 @@ describe("the mark on the file in view", () => {
   });
 
   it("opens the list on the file in view when the order of the files is switched", async () => {
-    const page = await open("pull", "mocha");
+    const page = await open("pull");
     await scrollDiffs(page, 6000);
     await page.locator(".kd-tree-row[data-here]", { hasText: "RoomFullException.cs" }).waitFor();
     await page.getByRole("button", { name: "Folders" }).click();
@@ -719,7 +718,7 @@ describe("the keys in a file list", () => {
     }, 60_000);
 
   it("leave the row they go to clear of the line over the list, from the review's keys and the filter's", async () => {
-    const page = await open("session", "mocha");
+    const page = await open("session");
     await page.setViewportSize({ width: 1440, height: 500 });
     const line = page.getByRole("navigation", { name: "Folders scrolled away" });
     await page.getByRole("article").last().focus();
@@ -746,7 +745,7 @@ describe("the keys in a file list", () => {
   }, 60_000);
 
   it("keep a chapter in sight as it opens and the one over it folds", async () => {
-    const page = await open("pull", "mocha");
+    const page = await open("pull");
     // Low enough for the list to scroll with one chapter open.
     await page.setViewportSize({ width: 1440, height: 560 });
     for (const [name, key] of [
@@ -764,7 +763,7 @@ describe("the keys in a file list", () => {
   });
 
   it("are one stop between the filter and the list's foot, and go on from a click", async () => {
-    const page = await open("session", "mocha");
+    const page = await open("session");
     await page.getByRole("searchbox", { name: "Filter files" }).focus();
     const at = () => page.evaluate(() => document.activeElement?.textContent);
     await page.keyboard.press("Tab");
@@ -780,7 +779,7 @@ describe("the keys in a file list", () => {
   });
 
   it("open a file's menu at its row, and are back on the row after it", async () => {
-    const page = await open("session", "mocha");
+    const page = await open("session");
     const row = page.getByRole("treeitem", { name: new RegExp(FIRST.session) });
     await row.focus();
     await page.keyboard.press("Shift+F10");
@@ -825,7 +824,7 @@ const drawnAt = (page: Page, top: number | null, name = "") =>
 
 describe("a file list ten times as tall as its box", () => {
   it("draws only the rows in sight, in the frame that shows them", async () => {
-    const page = await open("session", "mocha", { data: tall, viewed: [], changed: [] });
+    const page = await open("session", { data: tall, viewed: [], changed: [] });
     expect(await listed(page)).toBeGreaterThan(300);
     for (const top of [0, 150, 700, 3000, 7000, 5123, 200, 99_999]) {
       const { count, bare } = await drawnAt(page, top);
@@ -837,7 +836,7 @@ describe("a file list ten times as tall as its box", () => {
   }, 60_000);
 
   it("keeps the focus on a row scrolled away, and the rows in sight in place as it folds", async () => {
-    const page = await open("session", "mocha", { data: tall, viewed: [], changed: [] });
+    const page = await open("session", { data: tall, viewed: [], changed: [] });
     const at = () => page.evaluate(() => (document.activeElement as HTMLElement).dataset.at);
     const first = page.getByRole("treeitem", { name: "area-0" });
     await first.focus();
@@ -861,7 +860,7 @@ describe("a file list ten times as tall as its box", () => {
   }, 60_000);
 
   it("labels only the rows in sight for the hints, not those past its edges or under the line over it", async () => {
-    const page = await open("session", "mocha", { data: tall, viewed: [], changed: [] });
+    const page = await open("session", { data: tall, viewed: [], changed: [] });
     // At its top, where a row is half under the line, where one is wholly, and at its end.
     for (const top of [0, 4 + 22 * 5 + 9, 4 + 22 * 40, 5123, 99_999]) {
       await drawnAt(page, top);
