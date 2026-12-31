@@ -59,7 +59,7 @@ export function stateOf(said: readonly HostMsg[]): SessionState {
   return has(({ type }) => type === "work-done") ? "done" : "idle";
 }
 
-const valueOf = (args: readonly string[], flag: string): string | null => {
+const flagIn = (args: readonly string[], flag: string): string | null => {
   const at = args.indexOf(flag);
   if (at >= 0) return args[at + 1] ?? null;
   return args.find((arg) => arg.startsWith(`${flag}=`))?.slice(flag.length + 1) ?? null;
@@ -160,7 +160,7 @@ export class ServerControl {
   }
 
   private async row({ id, cwd, args }: Kept): Promise<ServerSession> {
-    const conversation = valueOf(args, "--resume");
+    const conversation = flagIn(args, "--resume");
     const [title, onlyHere] = await Promise.all([
       conversation === null ? null : this.opts.titleOf(conversation, cwd),
       this.opts.onlyHere(cwd).catch((err: Error) => {
@@ -169,7 +169,7 @@ export class ServerControl {
       }),
     ]);
     const { state, since } = this.states.get(id) ?? { state: "idle" as const, since: this.started };
-    const name = title ?? valueOf(args, "--title") ?? NEW_SESSION;
+    const name = title ?? flagIn(args, "--title") ?? NEW_SESSION;
     return { id, name, folder: cwd, state, since, stops: this.stops.has(id), onlyHere };
   }
 }

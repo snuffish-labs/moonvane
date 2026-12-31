@@ -8,17 +8,20 @@ import { workLeftIn } from "../main/sessions/work-left.js";
 import { placeFor } from "./repositories.js";
 import { COMMAND_SOCKET, wordText } from "./words.js";
 
-export const REMOTE_USAGE = [
+/** Each word, as you type it, and what it does. docs/reference/server-command.md lists the same. */
+export const REMOTE_WORDS: readonly (readonly [typed: string, does: string])[] = [
+  ["status", "How the server and its sessions are doing"],
+  ["start <repository> <task>", "Start a session on a branch of its own"],
+  ["stop <session>", "Stop one after its turn, by its number or name"],
+  ["pause", "Stop Claude where it works, and start nothing new"],
+  ["resume", "Go on after a pause"],
+  ["serve", "Run the sessions. systemd starts this, with two sockets"],
+];
+
+const REMOTE_USAGE = [
   "Usage: moonvane --remote-control <word>",
   "",
-  "  status           How the server and its sessions are doing",
-  "  start <repository> <task>",
-  '                   Start a session on a branch of its own, such as start acme/api "Add order export"',
-  "  stop <session>   Stop one after its turn, by its number or name",
-  "  pause            Stop Claude in every session, and start nothing new",
-  "  resume           Go on after a pause",
-  "",
-  "  serve            Run the sessions. systemd starts this, as a service with two sockets",
+  ...REMOTE_WORDS.map(([typed, does]) => `  ${typed.padEnd(27)}${does}`),
 ].join("\n");
 
 /** The first socket that systemd opened for a service. */
