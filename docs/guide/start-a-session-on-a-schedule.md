@@ -47,7 +47,20 @@ A run works in the mode you scheduled it with. In every mode it asks you, with a
 MoonVane can't see everything: a script that pushes, or a server of your own, can still send something. Pick **Ask first**
 for a run that uses those.
 
-A folder that you haven't trusted, or whose settings changed, asks for your trust before the run begins.
+A folder can have settings of its own, such as hooks and MCP servers, that you haven't trusted. **Schedule** then asks
+first, while you are there:
+
+- **Trust and schedule** (⌘↵) loads them in every run, until they change.
+- **User settings only** runs with your own settings, and doesn't ask again.
+- **Cancel** (Esc) goes back to your message, and nothing is scheduled.
+
+![New session with a message, and under it the question whether to load shop-web's settings in its scheduled runs](images/schedule-trust.png#gh-dark-mode-only)
+![New session with a message, and under it the question whether to load shop-web's settings in its scheduled runs](images/schedule-trust-latte.png#gh-light-mode-only)
+
+When the settings changed since your yes, the next run asks for your trust before it begins, and so does each one after it.
+Remove the schedule and make it again to answer for all of them. **Forget** in Settings › Permissions ends your yes too.
+
+A run in a new worktree has the settings as you committed them. Commit your changes to them first, or each run asks.
 
 ## Run it now, or remove it
 

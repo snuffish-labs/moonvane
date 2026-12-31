@@ -13,6 +13,7 @@ const PICTURES = [
   ["tour-marks", "compare/build/TR-marks"],
   ["connectors", "compare/build/SE-login"],
   ["schedule", "compare/build/New-session-when"],
+  ["schedule-trust", "compare/build/Schedule-trust"],
   ["servers-and-plugins", "compare/build/SE-servers"],
   ["more-folders", "compare/build/New-session-folders"],
   ["worktree", "compare/build/WT-on"],

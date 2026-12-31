@@ -169,9 +169,10 @@ const chosenArgs = ({ mode, model, effort }: SessionStart): string[] => [
 ];
 
 /** What you trusted before: your own pull requests' settings, and the folder's in this session. */
-const trustArgs = ({ trustFor, trustedBefore }: SessionStart): string[] => [
+const trustArgs = ({ trustFor, trustedBefore, userSettings }: SessionStart): string[] => [
   ...(trustFor ? ["--trust-for", trustFor] : []),
   ...(trustedBefore ? ["--trusted-before", trustedBefore] : []),
+  ...(userSettings ? ["--user-settings"] : []),
 ];
 
 /** The launch's arguments without the flags in `drop` and their values. */

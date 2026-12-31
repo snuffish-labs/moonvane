@@ -42,7 +42,7 @@ async function home(changes: Partial<Parameters<typeof Held>[0]> = {}) {
     busy: [],
     earlyStart: NO_EARLY_START,
     onStart: vi.fn(async () => undefined),
-    onSchedule: vi.fn(async () => undefined),
+    onSchedule: vi.fn(async () => null),
     onOpenCloud: vi.fn(async () => undefined),
     openPlans: vi.fn(async (): Promise<OpenPlan[]> => []),
     onRunPlan: vi.fn(async () => undefined),
@@ -259,7 +259,10 @@ describe("Claude Code that starts as you write", () => {
 describe("a session on a schedule", () => {
   it("is scheduled for weekdays at the time you write, with what the session starts with", async () => {
     // As a browser does with a box that is turned off while main takes the message.
-    const onSchedule = vi.fn(async () => box().blur());
+    const onSchedule = vi.fn(async () => {
+      box().blur();
+      return null;
+    });
     const { onStart } = await home({ onSchedule });
     pickMode("3");
     write("Update the dependencies");
@@ -282,7 +285,10 @@ describe("a session on a schedule", () => {
   it("stays in the folder you picked once it is scheduled, for the next one", async () => {
     let clear = () => {};
     // The window empties the form once main has the schedule.
-    const onSchedule = vi.fn<HomeProps["onSchedule"]>(async () => clear());
+    const onSchedule = vi.fn<HomeProps["onSchedule"]>(async () => {
+      clear();
+      return null;
+    });
     await home({ onSchedule, onClear: (to) => (clear = to) });
     const row = rowOf(await folders(), /^dotfiles/);
     await act(async () => void fireEvent.click(row));
@@ -295,8 +301,42 @@ describe("a session on a schedule", () => {
     expect(title()).toContain("dotfiles");
   });
 
+  it("asks first whether its runs load the folder's settings, and schedules it with your answer", async () => {
+    const asks = { hooks: 1, mcpServers: 1, files: 2, unreadable: 0, fingerprint: "f1" };
+    const onSchedule = vi.fn<HomeProps["onSchedule"]>(async ({ trusted }) => (trusted === undefined ? asks : null));
+    await home({ onSchedule });
+    write("Update the dependencies");
+    const menu = await clock();
+    fireEvent.click(within(menu).getByRole("button", { name: /^Weekdays/ }));
+    const schedule = () => act(async () => void fireEvent.click(button(/^Schedule/)));
+    await schedule();
+    const card = await screen.findByRole("region", { name: "Load kladler's settings in its scheduled runs?" });
+    expect(card.textContent).toContain("It has settings of its own: 1 hook, 1 MCP server.");
+    // The focus is on it, but on no button: a second ↵ on Schedule is no yes.
+    expect(document.activeElement).toBe(card.parentElement);
+    act(() => box().focus());
+    await schedule();
+    const again = await screen.findByRole("region", { name: /^Load/ });
+    await waitFor(() => expect(document.activeElement).toBe(again.parentElement));
+    await act(async () => void fireEvent.click(within(again).getByRole("button", { name: /^Trust and schedule/ })));
+    expect(onSchedule.mock.lastCall?.[0].trusted).toBe("f1");
+    expect(screen.queryByRole("region", { name: /^Load/ })).toBeNull();
+    expect(document.activeElement).toBe(box());
+
+    await schedule();
+    fireEvent.click(await screen.findByRole("button", { name: "User settings only" }));
+    await waitFor(() => expect(onSchedule.mock.lastCall?.[0].trusted).toBe(false));
+
+    await schedule();
+    onSchedule.mockClear();
+    fireEvent.keyDown(await screen.findByRole("button", { name: "Cancel" }), { key: "Escape" });
+    expect(screen.queryByRole("region", { name: /^Load/ })).toBeNull();
+    expect(box().value).toBe("Update the dependencies");
+    expect(onSchedule).not.toHaveBeenCalled();
+  });
+
   it("takes a day for Once and Every week, and keeps the time from one to the other", async () => {
-    const onSchedule = vi.fn<HomeProps["onSchedule"]>(async () => undefined);
+    const onSchedule = vi.fn<HomeProps["onSchedule"]>(async () => null);
     await home({ onSchedule });
     write("Read new crash reports");
     let menu = await clock();
@@ -1217,7 +1257,7 @@ describe("home", () => {
             busy={[]}
             earlyStart={NO_EARLY_START}
             onStart={onStart}
-            onSchedule={async () => undefined}
+            onSchedule={async () => null}
             onOpenCloud={onOpenCloud}
             openPlans={vi.fn(async () => [])}
             onRunPlan={vi.fn(async () => undefined)}
@@ -1277,7 +1317,7 @@ describe("home", () => {
               busy={[]}
               earlyStart={NO_EARLY_START}
               onStart={vi.fn(async () => undefined)}
-              onSchedule={async () => undefined}
+              onSchedule={async () => null}
               onOpenCloud={vi.fn(async () => undefined)}
               openPlans={vi.fn(async () => [])}
               onRunPlan={vi.fn(async () => undefined)}

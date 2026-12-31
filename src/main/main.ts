@@ -81,6 +81,7 @@ import { waitsOnGitHub } from "../shared/github-waits.js";
 import type { LandingHost } from "../shared/landing.js";
 import { costs } from "../shared/limits.js";
 import { placeOfPull } from "../shared/place.js";
+import type { ScheduleAsk } from "../shared/schedule.js";
 import { givenName, nameOf } from "../shared/session-name.js";
 import { codeLookOf } from "../shared/settings.js";
 import { onScreenWith } from "../shared/workspaces.js";
@@ -189,6 +190,7 @@ import { hasSkill, SkillReviews } from "./pulls/review-skills.js";
 import { foundTwice } from "./pulls/same-problem.js";
 import { LOOK_EVERY_MS, Scheduler } from "./schedule/schedules.js";
 import { serveSchedules } from "./schedule/serve-schedules.js";
+import { trustAskOf, trustedIn } from "./schedule/trust.js";
 import { askSpendFile, countingAsks } from "./sessions/ask-spend.js";
 import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
 import { EarlyStarts } from "./sessions/early-start.js";
@@ -2118,6 +2120,7 @@ const settingsStore = new MainSettings({
   onForgotFolder: (place) => {
     sessions?.forgetTrust(place);
     plans.forgetTrust(place);
+    void scheduler?.forgetTrust(place);
   },
   claudeModels: () => claudeModels.get(),
   env: process.env,
@@ -2756,7 +2759,14 @@ app.whenReady().then(async () => {
       last: lastSkills,
       notKept: showFailure("MoonVane can't keep which review skill you used last", "writing pull-skills.json"),
     });
+    const scheduleAsks = (ask: ScheduleAsk) =>
+      trustAskOf(ask, worktreeRepository(worktreesDir(), ask.folder), settingsStore.current.trustedFolders);
     const sessionsApi = serveSessions({
+      scheduleTrust: (at, { id, folder }) => {
+        // As it is now: you may have forgotten its folder while the run got its worktree.
+        const its = scheduler?.all().list.find((one) => one.id === id);
+        return its ? trustedIn(at, { ...its, folder }, scheduleAsks({ ...its, folder })) : null;
+      },
       ipcMain: ipc,
       handle,
       fromPage: isPage,
@@ -2876,7 +2886,10 @@ app.whenReady().then(async () => {
       onError: (what, detail, err) => reportError(what, withErrorId(detail, log.error(what, err))),
     });
     scheduler = schedules;
-    const { loaded } = serveSchedules({ handle, scheduler: schedules, check: sessionsApi.checkSchedule });
+    const { loaded } = serveSchedules({
+      ...{ handle, scheduler: schedules, check: sessionsApi.checkSchedule },
+      trust: scheduleAsks,
+    });
     // Once the sessions are back: one of them can be a run that still waits for the user.
     void Promise.all([back, loaded]).then(() => {
       const look = () => {

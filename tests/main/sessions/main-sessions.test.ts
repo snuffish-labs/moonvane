@@ -34,6 +34,7 @@ import {
 import { Reviews } from "../../../src/main/sessions/review.js";
 import type { SessionInfo, SessionItem, Sessions } from "../../../src/main/sessions/sessions.js";
 import type { AtWork } from "../../../src/shared/decided.js";
+import type { Schedule } from "../../../src/shared/schedule.js";
 
 type FakePort = { id: string; closed: boolean; close(): void };
 type FakeEvent = {
@@ -319,6 +320,7 @@ function createHarness(
   };
 
   let portSeq = 0;
+  const scheduleTrust = vi.fn((_at: string, _schedule: Schedule): string | false | null => null);
   const api = serveSessions<FakePort, FakeEvent, FakeEvent>({
     ipcMain: {
       on(channel, listener) {
@@ -381,6 +383,7 @@ function createHarness(
     plans,
     savedPlans,
     drafts,
+    scheduleTrust,
     flushNeedsYou,
     pickFolder,
     controlWindow,
@@ -456,6 +459,7 @@ function createHarness(
     plans,
     savedPlans,
     drafts,
+    scheduleTrust,
     flushNeedsYou,
     controlWindow,
     openExternal,
@@ -678,14 +682,20 @@ describe("serveSessions IPC handlers", () => {
       ...{ model: null, worktree: true, when: { days: [1], time: "08:00" }, next: null },
     };
     h.worktrees.makeFor.mockResolvedValueOnce("/profile/worktrees/read-them");
+    h.scheduleTrust.mockImplementation((at) => (at === h.repoB ? null : "print"));
     expect((await h.api.startScheduled(schedule)).id).toBe("2");
     // Its worktree went when that was archived.
     expect(h.worktrees.bringBack).toHaveBeenCalledWith(h.repoB);
     expect(h.worktrees.makeFor).toHaveBeenCalledWith(h.repoB, "Read them", expect.any(Function));
-    expect(h.sessions.startScheduled).toHaveBeenLastCalledWith("/profile/worktrees/read-them", schedule, [h.repoA]);
+    expect(h.sessions.startScheduled).toHaveBeenLastCalledWith(
+      "/profile/worktrees/read-them",
+      schedule,
+      [h.repoA],
+      "print",
+    );
     const here = { ...schedule, worktree: false };
     await h.api.startScheduled(here);
-    expect(h.sessions.startScheduled).toHaveBeenLastCalledWith(h.repoB, here, [h.repoA]);
+    expect(h.sessions.startScheduled).toHaveBeenLastCalledWith(h.repoB, here, [h.repoA], null);
     rmSync(h.repoB, { recursive: true });
     await expect(h.api.startScheduled(here)).rejects.toThrow();
     expect(h.sessions.startScheduled).toHaveBeenCalledTimes(2);
