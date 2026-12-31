@@ -29,6 +29,7 @@ export const settings: SettingsSnapshot = {
   launchAtLogin: false,
   keyMap: DEFAULT_KEYS,
   keysFile: "~/.config/moonvane/keys.json",
+  libraryFolder: "~/.config/moonvane/library",
   always: {
     "/home/me/Projects/shop-api": [
       { key: "push", text: "pushes of a session's own branch to github.com/acme/shop-api" },

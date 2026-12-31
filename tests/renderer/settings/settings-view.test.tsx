@@ -22,6 +22,7 @@ const snapshot: SettingsSnapshot = {
   keyMap: DEFAULT_KEYS,
   always: {},
   keysFile: "~/.config/moonvane/keys.json",
+  libraryFolder: "~/.config/moonvane/library",
 };
 
 const noOptOut: OptOut = {
@@ -30,6 +31,11 @@ const noOptOut: OptOut = {
   readAgain: vi.fn(async (_key: string) => undefined),
   pickRepoCheckout: vi.fn(async (_key: string) => null),
   clearRepoCheckout: vi.fn(async (_key: string) => undefined),
+};
+
+const noLibrary = {
+  list: async () => ({ own: [], ownProblem: null, projects: [] }),
+  onChange: () => () => undefined,
 };
 
 const noKeys = { bindKey: async () => undefined, listenForKey: async () => undefined };
@@ -85,6 +91,7 @@ function view(
       onForgetTour={vi.fn(async () => undefined)}
       accounts={<p>The Azure DevOps sign-in</p>}
       servers={null}
+      library={noLibrary}
       optOut={optOut}
       phone={noPhone}
       keyBridge={noKeys}
@@ -119,6 +126,7 @@ function Edited() {
       onForgetTour={vi.fn()}
       accounts={null}
       servers={null}
+      library={noLibrary}
       optOut={noOptOut}
       phone={noPhone}
       keyBridge={noKeys}
@@ -176,6 +184,7 @@ describe("Settings", () => {
         onForgetTour={vi.fn(async () => undefined)}
         accounts={null}
         servers={null}
+        library={noLibrary}
         optOut={noOptOut}
         phone={noPhone}
         keyBridge={noKeys}
@@ -200,6 +209,7 @@ describe("Settings", () => {
       "Appearance",
       "Code and diffs",
       "Sessions",
+      "Surfaces",
       "Needs you & alerts",
       "Permissions",
       "Phone",
@@ -916,6 +926,7 @@ describe("Settings", () => {
         onForgetTour={vi.fn(async () => undefined)}
         accounts={null}
         servers={null}
+        library={noLibrary}
         optOut={noOptOut}
         phone={noPhone}
         keyBridge={noKeys}
@@ -1200,6 +1211,7 @@ describe("CS5 keyboard, search, select, and project guards", () => {
           effort: null,
           accounts: null,
           servers: null,
+          library: noLibrary,
           optOut: noOptOut,
           phone: noPhone,
           keyBridge: noKeys,

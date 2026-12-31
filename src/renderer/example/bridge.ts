@@ -993,6 +993,7 @@ export function installBridge(data: BridgeData): void {
       revealLogs: refused,
       copyDiagnostics: refused,
       openKeyMap: refused,
+      openLibraryFolder: refused,
       bindKey: refused,
       listenForKey: refused,
       resetKeyMap: refused,

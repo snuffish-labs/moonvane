@@ -653,6 +653,7 @@ const bridge: MoonVaneBridge = {
     pickRepoCheckout: (key) => ipcRenderer.invoke("settings:pick-repo-checkout", key),
     clearRepoCheckout: (key) => ipcRenderer.invoke("settings:set", "clearRepoCheckout", key),
     openKeyMap: () => ipcRenderer.invoke("settings:open-keys"),
+    openLibraryFolder: () => ipcRenderer.invoke("settings:open-library"),
     bindKey: (id, key) => ipcRenderer.invoke("settings:set", "bindKey", { id, key }),
     listenForKey: (on) => ipcRenderer.invoke("settings:listen-for-key", on),
     resetKeyMap: () => ipcRenderer.invoke("settings:set", "resetKeys", null),

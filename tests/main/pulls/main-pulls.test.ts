@@ -924,6 +924,7 @@ describe("serveSettings IPC handlers", () => {
       projects: vi.fn(async () => []),
       setProject: vi.fn(async () => []),
       openKeyMap: vi.fn(async () => {}),
+      openLibraryFolder: vi.fn(async () => {}),
       listenForKey: vi.fn(async () => {}),
       defaultEffort: vi.fn(async () => ({ model: "Opus 5.6", level: null, levels: [] })),
       snapshot: vi.fn(async () => ({ settings: {} })),
@@ -964,6 +965,7 @@ describe("serveSettings IPC handlers", () => {
       "settings:projects",
       "settings:set-project",
       "settings:open-keys",
+      "settings:open-library",
       "settings:listen-for-key",
       "settings:get",
       "settings:effort",
@@ -1000,6 +1002,9 @@ describe("serveSettings IPC handlers", () => {
 
     await handlers.get("settings:open-keys")?.(makeEvent("page"));
     expect(settingsStore.openKeyMap).toHaveBeenCalledTimes(1);
+
+    await handlers.get("settings:open-library")?.(makeEvent("page"));
+    expect(settingsStore.openLibraryFolder).toHaveBeenCalledTimes(1);
 
     await handlers.get("settings:listen-for-key")?.(makeEvent("page"), true);
     await handlers.get("settings:listen-for-key")?.(makeEvent("page"), "yes");
