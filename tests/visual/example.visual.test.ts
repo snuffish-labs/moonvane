@@ -105,6 +105,14 @@ describe("the Tour's example on localhost", () => {
     await further.page.close();
   });
 
+  it("says that a step begins before it plays it at a pace you can follow", async () => {
+    const { page, answer } = await open("mocha", { feature: "always-a-new-worktree", step: 1, pace: "act" });
+    expect(answer).toEqual({ type: "begins", feature: "always-a-new-worktree", step: 1 });
+    const there = { type: "there", feature: "always-a-new-worktree", step: 1 };
+    await expect.poll(() => page.evaluate("answers.at(-1)"), { timeout: 15_000 }).toEqual(there);
+    await page.close();
+  });
+
   it("plays a demonstration on a key you changed", async () => {
     const keys = { ...DEFAULT_KEYS, "session.rename": "Mod+Shift+U" };
     const { page, box, answer } = await open("mocha", { feature: "rename-done-archive", step: 2, keys });

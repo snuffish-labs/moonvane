@@ -391,6 +391,15 @@
   stroke: var(--fg-2);
   stroke-width: var(--stroke-2);
 }
+.kd-session-pin {
+  margin-right: var(--space-1);
+  vertical-align: middle;
+  fill: var(--accent);
+  stroke: var(--accent);
+  stroke-width: var(--stroke-icon);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .kd-session-status,
 .kd-session-since,
 .kd-session-clash,

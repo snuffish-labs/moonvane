@@ -19,7 +19,7 @@ Press ⌘N, or the **+** beside `WORKSPACES` in the sidebar. Home also shows whe
    shows, and you can write on in its message box at once.
 
 Claude Code starts at your first key, so it is ready, or nearly, when you send. The line under the buttons says how far it is.
-It runs the folder's start hooks and MCP servers then, and uses no tokens. Empty the box or go to another view, and it ends.
+It runs the folder's start hooks and MCP servers then, and uses no tokens. Go to another view and it ends. Empty the box and it stays for a minute, for what you write instead.
 It waits for Send in a folder whose settings you haven't trusted yet, and when the session goes to a new worktree, a
 coordinator, the cloud or a set time.
 

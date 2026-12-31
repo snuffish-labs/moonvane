@@ -20,7 +20,7 @@ export const FILTERS = [
   { value: "devops", label: "Work" },
   { value: "cloud", label: "Cloud" },
 ] as const;
-type Filter = (typeof FILTERS)[number]["value"];
+export type Filter = (typeof FILTERS)[number]["value"];
 
 /**
  * `open`: the open entry's card id; the first is open when it is null or gone. `linked`: the address of the link in it

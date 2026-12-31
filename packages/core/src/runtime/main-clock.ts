@@ -28,13 +28,13 @@ export class MainClock implements Clock {
     this.clock.clearTimeout(wait.timer);
   }
 
-  /** MoonVane left for a new build. */
+  /** MoonVane left or crashed. */
   leaves(): void {
     this.away = true;
     for (const { timer } of this.waits) this.clock.clearTimeout(timer);
   }
 
-  /** The new build is here, and has the whole time for each. */
+  /** The next one is here, and has the whole time for each. */
   comes(): void {
     if (!this.away) return;
     this.away = false;

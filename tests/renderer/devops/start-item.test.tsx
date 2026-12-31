@@ -151,7 +151,7 @@ function Held(props: { from: ItemDraft; onStart: () => Promise<void>; pickFolder
         busy={[]}
         earlyStart={{ set: () => undefined, onChange: () => () => undefined }}
         openPlans={async () => []}
-        onSchedule={none}
+        onSchedule={async () => null}
         onOpenCloud={none}
         onRunPlan={none}
         onNewPlan={() => undefined}

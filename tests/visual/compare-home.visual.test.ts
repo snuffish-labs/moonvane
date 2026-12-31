@@ -3,7 +3,7 @@ import type { BridgeData } from "../../src/renderer/example/bridge.js";
 import { beforeCoordinator } from "../../src/renderer/example/coordinator-data.js";
 import {
   backAfterQuitNow,
-  backInNewBuild,
+  backWhileBusy,
   QUITTING,
   quitWhileBusy,
   WAITED,
@@ -156,7 +156,8 @@ const BOARDS: Board[] = [
   },
   { board: "QA-asks", keys: ["Meta+1"], open: quits("asks"), data: quitWhileBusy(now) },
   { board: "QA-waits", keys: ["Meta+1"], open: quits("waits"), data: quitWhileBusy(now) },
-  { board: "QA-moves", keys: ["Meta+1"], open: writesTwo, data: backInNewBuild(now) },
+  { board: "QA-moves", keys: ["Meta+1"], open: writesTwo, data: backWhileBusy(now, "quit") },
+  { board: "QA-crash", keys: ["Meta+1"], open: writesTwo, data: backWhileBusy(now, "crash") },
   {
     board: "QA-back",
     keys: ["Meta+1"],
@@ -185,6 +186,22 @@ const BOARDS: Board[] = [
       await p.getByRole("button", { name: /^Read new crash reports/ }).waitFor();
     },
     data: { ...newSession, schedules: [crashReports] },
+  },
+  {
+    board: "Schedule-trust",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await p.getByRole("textbox").fill("Update the dependencies, run the tests and tell me what broke");
+      await p.getByRole("button", { name: /^When it starts/ }).click();
+      await p.getByRole("button", { name: /^Weekdays/ }).click();
+      await p.getByRole("button", { name: /^Schedule/ }).click();
+      await p.getByRole("button", { name: /^Trust and schedule/ }).waitFor();
+    },
+    data: {
+      ...newSession,
+      schedules: [crashReports],
+      trustAsk: { hooks: 1, mcpServers: 1, files: 2, unreadable: 0, fingerprint: "f1" },
+    },
   },
   {
     board: "Scheduled-run",

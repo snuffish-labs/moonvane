@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { isObject } from "@moonvane/core/json-file";
+import { repositoryOfTrust } from "../../shared/pull-trust.js";
 import {
   nextOf,
   type Schedule,
@@ -13,6 +14,7 @@ import {
   type When,
 } from "../../shared/schedule.js";
 import { modelOf, modeOf } from "../app/shell.js";
+import { onDisk, repositoryIn } from "../sessions/repository.js";
 import { canSeal, readSealed, type SealedFile, writeSealed } from "../settings/sealed-file.js";
 
 /** How often to look whether one is due. A look rather than a timer for each: a timer stops while the computer sleeps. */
@@ -48,13 +50,16 @@ function whenOf(value: unknown): When {
 
 /** What the window asks for, or the file has, checked as it comes in. */
 export function askOf(value: unknown): ScheduleAsk {
-  const { message, folder, folders, mode, model, worktree, when } = isObject(value) ? value : {};
+  const { message, folder, folders, mode, model, worktree, trusted, when } = isObject(value) ? value : {};
   if (typeof message !== "string" || message.trim() === "") throw new Error("A schedule needs a message for Claude.");
   if (typeof folder !== "string") throw new Error("A schedule needs a folder.");
   if (!Array.isArray(folders) || !folders.every((one) => typeof one === "string"))
     throw new Error("A schedule's other folders are a list.");
   if (typeof worktree !== "boolean") throw new Error("A schedule says whether it starts in a worktree.");
-  return { message, folder, folders, mode: modeOf(mode), model: modelOf(model), worktree, when: whenOf(when) };
+  if (trusted !== undefined && trusted !== false && typeof trusted !== "string")
+    throw new Error("A schedule's trust is a fingerprint or none.");
+  const start = { message, folder, folders, mode: modeOf(mode), model: modelOf(model), worktree };
+  return { ...start, ...(trusted !== undefined && { trusted }), when: whenOf(when) };
 }
 
 function skippedOf(value: unknown): Pick<Schedule, "skipped"> {
@@ -142,6 +147,20 @@ export class Scheduler {
     await this.#set(this.#list.filter((one) => one.id !== id));
   }
 
+  /** Runs no longer go by the trust you gave where `key` says, which you forgot: a key of `trustedFolders`. They ask. */
+  async forgetTrust(key: string): Promise<void> {
+    const place = onDisk(repositoryOfTrust(key));
+    const goesBy = ({ trusted, folder }: Schedule) =>
+      typeof trusted === "string" && [onDisk(folder), repositoryIn(folder)].includes(place);
+    if (!this.#list.some(goesBy)) return;
+    await this.#set(
+      this.#list.map((one) => {
+        const { trusted: _, ...rest } = one;
+        return goesBy(one) ? rest : one;
+      }),
+    );
+  }
+
   /** Starts it now, whenever it is due. */
   async run(id: string): Promise<void> {
     const schedule = this.#find(id);
@@ -182,7 +201,7 @@ export class Scheduler {
   }
 
   #skip(schedule: Schedule, skipped: Skipped): Promise<void> {
-    return this.#change(schedule.id, { ...schedule, next: nextOf(schedule.when, Date.now()), skipped });
+    return this.#change(schedule.id, (one) => ({ ...one, next: nextOf(one.when, Date.now()), skipped }));
   }
 
   #find(id: string): Schedule {
@@ -192,26 +211,26 @@ export class Scheduler {
   }
 
   async #start(schedule: Schedule): Promise<void> {
-    const { id, error: _, skipped: __, ...rest } = schedule;
+    const { id, when } = schedule;
     this.#starting.add(id);
-    const next = nextOf(rest.when, Date.now());
+    const next = nextOf(when, Date.now());
     try {
       // Before it starts: should MoonVane crash meanwhile, a run that is lost is better than one that happens twice.
-      await this.#change(id, { ...rest, id, next });
-      const earlier = (rest.earlier ?? 0) + (await this.deps.start(schedule));
-      if (next !== null && earlier > 0) await this.#change(id, { ...rest, id, next, earlier });
+      await this.#change(id, ({ error: _, skipped: __, ...one }) => ({ ...one, next }));
+      const gone = await this.deps.start(schedule);
+      if (next !== null && gone > 0) await this.#change(id, (one) => ({ ...one, earlier: (one.earlier ?? 0) + gone }));
       if (next === null) await this.#set(this.#list.filter((one) => one.id !== id));
     } catch (err) {
-      await this.#change(id, { ...rest, id, next, error: said(err) });
+      await this.#change(id, (one) => ({ ...one, error: said(err) }));
       this.deps.onError("A scheduled session couldn't start", said(err), err);
     } finally {
       this.#starting.delete(id);
     }
   }
 
-  /** Changes one that is still there: the user can remove it while it starts. */
-  #change(id: string, to: Schedule): Promise<void> {
-    return this.#set(this.#list.map((one) => (one.id === id ? to : one)));
+  /** Changes one as it is now, if it is still there: the user can remove it, or forget its folder, while it starts. */
+  #change(id: string, to: (one: Schedule) => Schedule): Promise<void> {
+    return this.#set(this.#list.map((one) => (one.id === id ? to(one) : one)));
   }
 
   #set(list: Schedule[]): Promise<void> {

@@ -203,6 +203,9 @@ from the build on 2026-12-29 after Snuffish picked *A · Pick when, on New sessi
 [three](https://claude.ai/artifact/LRKAAaQkqsTCWVN6G2ihwD) for [#2376](https://github.com/snuffish-labs/moonvane/issues/2376).
 Its clock before Send wins over the row without one on every older board of home.
 
+`Schedule-trust` is New session after Schedule in a folder with settings nobody trusted, taken from the build on 2026-12-31
+after Snuffish picked *A · Ask when you press Schedule* for [#2519](https://github.com/snuffish-labs/moonvane/issues/2519).
+
 `New-session-starting` is New session while Claude Code starts for what you write, and `New-session-ready` the same once it is
 ready. Both are drawn over the build in Mocha and Latte on 2026-12-31, after direction *A · When you begin to write* that
 Snuffish picked for [#2672](https://github.com/snuffish-labs/moonvane/issues/2672).
@@ -302,7 +305,8 @@ rebase on the rows and the line over the message box; `RN-commands` is Needs you
 
 The `QA-*` boards are drawn over the build on 2026-12-26 at 1440×900 in both themes, after direction *2 · ⌘Q asks first, and can wait*
 that Snuffish picked for [#1940](https://github.com/snuffish-labs/moonvane/issues/1940): the question, MoonVane waiting for the
-sessions, and the window after Quit now.
+sessions, and the window after Quit now. `QA-crash` is the running app with direction *A · Under Working, with other
+words*, which Snuffish picked on 2026-12-31 ([#2771](https://github.com/snuffish-labs/moonvane/issues/2771)).
 
 The `SR-*` boards are the sidebar's rail with 3, 10 and 25 made-up sessions, the left 400px of a window 800px tall, at
 twice the pixels ([#1431](https://github.com/snuffish-labs/moonvane/issues/1431)). They were drawn over the build on

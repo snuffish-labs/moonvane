@@ -269,6 +269,16 @@ describe("the wake at a launch", () => {
     expect(after.said(WEB).slice(1).flatMap(named)).toEqual([EXPORT]);
   });
 
+  it("says so of sessions that ran on through a crash too", async () => {
+    const before = await atWork();
+    await before.crash();
+    const after = await launch(true);
+    await after.opened;
+    expect(after.said(WEB).map(({ text }) => text)).toEqual([
+      "17:00 MoonVane was started again. It had ended without a quit, as after a crash. The sessions that ran went on meanwhile.",
+    ]);
+  });
+
   it("tells nobody that a session moves to the new build", async () => {
     const m = await overnight(await atWork(), true);
     await m.opened;

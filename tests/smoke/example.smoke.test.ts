@@ -132,7 +132,21 @@ describe("the Tour's example", () => {
       .getByRole("button", { name: /^Needs you/ })
       .last()
       .click();
-    await page.getByRole("button", { name: "Undo an answer" }).click();
+    // It starts ahead while you point at it, and goes on in its place once you pick it.
+    const row = page.getByRole("button", { name: "Undo an answer" });
+    await page.locator(".kd-tour-slot > iframe[data-shown]").waitFor({ timeout: 15_000 });
+    await row.hover();
+    const started = page.locator('.kd-tour-ahead > iframe[data-feature="undo-an-answer"][data-shown]');
+    await started.waitFor({ state: "attached", timeout: 15_000 });
+    const ahead = await started.getAttribute("src");
+    // What the first picture after the click has: the frame, and how much of its place it fills. Playwright would wait for
+    // the promise itself.
+    await page.evaluate(`window.firstDrawn = new Promise((done) => addEventListener("click", () => requestAnimationFrame(() => {
+      const frame = document.querySelector(".kd-tour-slot > iframe");
+      done([frame.getAttribute("src"), "shown" in frame.dataset, frame.offsetWidth / frame.parentElement.clientWidth]);
+    }), { once: true })); null`);
+    await row.click();
+    expect(await page.evaluate("firstDrawn")).toEqual([ahead, true, 1]);
     // By the Tour's own word: a look into the frame would count as the user going there.
     const at = (step: string) => page.locator(`.kd-tour-example:has([aria-busy="false"]):has-text("${step}")`);
     await at("1 of 3").waitFor({ timeout: 15_000 });

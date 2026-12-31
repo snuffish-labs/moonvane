@@ -413,7 +413,9 @@ export const SIDEBAR: FeatureGroup = {
       wayIn: "Point at a row that has several sessions.",
       keys: "L in · H out",
       needs: "A workspace with several sessions.",
-      shortcuts: ["Everywhere: Step into a workspace's sessions in the sidebar or History's preview, or back out"],
+      shortcuts: [
+        "Everywhere: Step into a workspace's sessions in the sidebar, History's preview or Needs you's open card, or back out",
+      ],
       place: "session",
       demonstration: {
         from: "several workspaces",
