@@ -2,6 +2,7 @@
 
 import { join } from "node:path";
 import { git } from "../review/git.js";
+import { withKeptIndex } from "../review/kept-index.js";
 import { sharedRead } from "../review/shared-read.js";
 
 /** Files past this many are counted but not listed, so a surface's data stays small. */
@@ -42,7 +43,7 @@ function fileOf(entry: string): ChangedFile | null {
  */
 export const gitStatus = sharedRead(async (cwd: string): Promise<GitStatus> => {
   const args = ["status", "--porcelain=v2", "--branch", "--untracked-files=all", "-z"];
-  const out = await git(cwd, args, { GIT_OPTIONAL_LOCKS: "0" });
+  const out = await withKeptIndex(cwd, (env) => git(cwd, args, env));
   const entries = out.split("\0");
   const files: ChangedFile[] = [];
   let branch: string | null = null;

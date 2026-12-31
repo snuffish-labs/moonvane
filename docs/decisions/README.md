@@ -258,6 +258,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2761. The visual tests run in seven CI jobs](2761-seven-visual-jobs.md) | Accepted | 2026-12-31 |
 | [2785. A slash starts Claude Code to list its commands](2785-a-slash-starts-claude-code-to-list-commands.md) | Accepted | 2026-12-31 |
 | [2767. The merge queue doesn't test the same files twice](2767-the-queue-reuses-a-run-with-the-same-files.md) | Accepted | 2026-12-31 |
+| [2792. A folder's status is read by a copy of its index](2792-status-reads-by-a-copy-of-the-index.md) | Accepted | 2026-12-31 |
 | [2787. Every CI job takes about three minutes](2787-ci-jobs-of-three-minutes.md) | Accepted | 2026-12-31 |
 | [2794. The memory budgets count what a process holds alone](2794-memory-counts-what-a-process-holds-alone.md) | Accepted | 2026-12-31 |
 
