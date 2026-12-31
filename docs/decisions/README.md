@@ -255,6 +255,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2747. Trust looks behind links out of a repository](2747-trust-looks-behind-links-out-of-a-repository.md) | Accepted | 2026-12-31 |
 | [2761. The visual tests run in seven CI jobs](2761-seven-visual-jobs.md) | Accepted | 2026-12-31 |
 | [2767. The merge queue doesn't test the same files twice](2767-the-queue-reuses-a-run-with-the-same-files.md) | Accepted | 2026-12-31 |
+| [2787. Every CI job takes about three minutes](2787-ci-jobs-of-three-minutes.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 

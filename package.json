@@ -12,7 +12,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "biome ci . --diagnostic-level=error && knip && npm run lint:docs",
+    "lint": "npm run lint:code && npm run lint:docs",
+    "lint:code": "biome ci . --diagnostic-level=error && knip",
     "lint:docs": "markdownlint-cli2 && node --experimental-strip-types --no-warnings scripts/check-docs.ts",
     "format": "biome check --write .",
     "build": "node -e \"import('node:fs').then(fs=>fs.rmSync('dist',{recursive:true,force:true}))\" && node scripts/pty-helper.mjs && node --experimental-strip-types --no-warnings scripts/mac-processes.ts && npm run dsl:build && npm run core:build && npm run build -w @moonvane/pulls && npm run build -w @moonvane/azure-devops && npm run build -w @moonvane/github && tsc -p tsconfig.build.json && vite build --config vite.renderer.config.ts",
