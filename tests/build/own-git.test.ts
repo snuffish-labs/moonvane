@@ -11,9 +11,9 @@ afterEach(() => {
 });
 
 it("gives the tests' git none of the settings in your home folder", () => {
-  writeFileSync(join(home, ".gitconfig"), "[commit]\n\tgpgsign = true\n");
+  writeFileSync(join(home, ".gitconfig"), "[moonvane]\n\tyours = true\n");
   vi.stubEnv("HOME", home);
-  expect(execFileSync("git", ["config", "--default", "unset", "--get", "commit.gpgsign"], { encoding: "utf8" })).toBe(
+  expect(execFileSync("git", ["config", "--default", "unset", "--get", "moonvane.yours"], { encoding: "utf8" })).toBe(
     "unset\n",
   );
 });
