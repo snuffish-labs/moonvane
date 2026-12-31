@@ -1,6 +1,6 @@
 name: Keep the packages
 
-# Keeps node_modules for CI's jobs (decision 2877), which then take it in some 6 seconds instead of installing for 20.
+# Keeps node_modules for CI's jobs (decision 2877), which then take it in some 8 seconds instead of installing for 22.
 # A run sees only the caches of its own branch and of main, so main makes this one, once for each lockfile. It looks at
 # every merge, since GitHub drops caches when the repository has more than fits.
 on:
