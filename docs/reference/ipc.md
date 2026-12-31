@@ -444,7 +444,10 @@ sending to the page, which listens with `on`.
 | `github:changed` | push | `settings.gitHub.onChange(fn)` | The same again after each change. |
 | `github:use` | ask | `settings.gitHub.use()` | Uses the GitHub CLI's sign-in from now on, or reads again with it. Refused, with what to do, when GitHub doesn't take it. |
 | `github:repositories` | ask | `settings.gitHub.repositories()` | The repositories you can track, the last pushed to first. |
-| `phone:get` | ask | `settings.phone.onChange(fn)` | Settings › Phone's steps, the code that is shown and the paired phones, once. Only for the main window's page, as are all `phone:`, `settings:`, `servers:`, `plugins:`, `claude:` account and `github:` channels, and the `devops:` account ones. |
+| `own-server:get` | ask | `settings.ownServer.onChange(fn)` | How your server is, once: its address and name, whether it is reached and paused, and since when and why it can't be; null while you have none. |
+| `own-server:changed` | push | `settings.ownServer.onChange(fn)` | The same again after each change. |
+| `own-server:try` | ask | `settings.ownServer.tryNow()` | Tries to reach it at once, when it waits to. |
+| `phone:get` | ask | `settings.phone.onChange(fn)` | Settings › Phone's steps, the code that is shown and the paired phones, once. Only for the main window's page, as are all `phone:`, `own-server:`, `settings:`, `servers:`, `plugins:`, `claude:` account and `github:` channels, and the `devops:` account ones. |
 | `phone:changed` | push | `settings.phone.onChange(fn)` | The same again after each change. |
 | `phone:look` | ask | `settings.phone.look()` | Looks at Tailscale and the address again. |
 | `phone:offer` | ask | `settings.phone.offer()` | Shows a new code that pairs one phone within two minutes; rejects while the address doesn't work. |

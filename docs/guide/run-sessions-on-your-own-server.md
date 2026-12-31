@@ -1,0 +1,77 @@
+# Run sessions on your own server
+
+Run sessions on a Linux server of your own, so they go on with this computer closed. MoonVane shows them among those
+here, and you read, write and answer as in any other. They run on your own Claude plan, signed in on the server.
+
+You need:
+
+- A server with Linux on x64, systemd, glibc and git, where you may use `sudo`.
+- SSH to it with a key, without typing a password.
+
+This page follows what MoonVane does in its tests. The way over SSH to a real server isn't tried yet.
+
+## Set the server up
+
+1. On the server, get `moonvane-server-<version>-linux-x64.tar.gz` from
+   [the newest release](https://github.com/snuffish-labs/moonvane/releases/latest) and unpack it. Release 0.1.0 doesn't have
+   the file. Until a newer one is out, make it from MoonVane's code on a computer with Linux on x64: `npm ci`, then
+   `npm run package:server`, which puts it in `release/`.
+2. In the folder you unpacked, run `bin/moonvane --remote-control`.
+3. Answer what it asks: Claude's sign-in, then GitHub, Azure DevOps and whose name the commits have. You can skip GitHub
+   and Azure DevOps.
+4. When its menu shows, press Q. What you set up goes on without it.
+
+From then on the command is `moonvane --remote-control`, in any folder.
+
+## Connect MoonVane to it
+
+1. In a terminal on this computer, run `ssh` with the server's address once, such as `ssh sam@north.example.com`. If it asks
+   whether you trust the server, answer there. MoonVane never answers that for you.
+2. In MoonVane, open Settings (⌘,) and then **Your server**.
+3. Write the same address in **Where it is** and press **Connect**.
+
+![Settings › Your server before you connect one: set the server up, with Copy, then a field for where it is with Connect, then that MoonVane reaches it](images/your-server.png#gh-dark-mode-only)
+![Settings › Your server before you connect one: set the server up, with Copy, then a field for where it is with Connect, then that MoonVane reaches it](images/your-server-latte.png#gh-light-mode-only)
+
+The page then has the server's name and **reached now**. MoonVane keeps the address and no key. It opens no port on the
+server, and only the user who set the server up can reach the sessions.
+
+## Start a session there
+
+Sessions on the server start from its own command for now.
+
+1. Put the repository on the server, once, as the user `moonvane` that runs the sessions:
+
+   ```sh
+   sudo -u moonvane -H git clone https://github.com/acme/shop-web /var/lib/moonvane/repos/acme/shop-web
+   ```
+
+2. Run `moonvane --remote-control`.
+3. Press N, and write the repository and the task: `start acme/shop-web Fix the cart total`.
+
+The session gets a branch and a folder of its own, and shows in MoonVane at once.
+
+## Work with it
+
+- **Its row** has the server and the repository on the last line, such as `north · acme/shop-web`.
+- **What it asks** is in Needs you, and you answer there or in the chat.
+- **To stop it,** right-click its row and pick **Stop on north**. Its folder stays on the server.
+- **Its files are on the server.** So Review, the terminal, the app beside the chat, Hand off and Rename aren't there for it,
+  and a file from this computer can't be attached. Paste its text, or an image.
+
+## When MoonVane can't reach it
+
+The rows say **Can't reach north** and since when, and the sessions go on there. MoonVane tries again by itself. The page
+**Your server** says why:
+
+| It says | Do this |
+| --- | --- |
+| Permission denied | Your key isn't on the server, or needs its passphrase. `ssh` in a terminal must work without a question. |
+| Host key verification failed | Run `ssh` with the address in a terminal once, and answer whether you trust it. |
+| Another MoonVane uses it now | One MoonVane has the server at a time. Go to this one's window to take it back. |
+| Its MoonVane may be older or newer | Run `moonvane --remote-control update` on the server, and [get the newest build](get-a-newer-build.md) here. |
+
+For anything else, run `moonvane --remote-control check` on the server. It says how each part is, and how to mend it. All the
+words of the command are in [its reference](../reference/server-command.md).
+
+**Disconnect** on the same page takes the sessions out of MoonVane. They go on there.

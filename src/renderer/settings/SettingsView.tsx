@@ -107,6 +107,13 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M7 12.25h2" />
     </>
   ),
+  server: (
+    <>
+      <rect x="2.5" y="2.5" width="11" height="4.5" rx="1" />
+      <rect x="2.5" y="9" width="11" height="4.5" rx="1" />
+      <path d="M5 4.75h.01M5 11.25h.01" />
+    </>
+  ),
   accounts: (
     <>
       <circle cx="8" cy="5.5" r="2.5" />
@@ -225,6 +232,10 @@ function claudeValue(
 /** What a search finds Phone's steps by, since they aren't Settings rows. */
 const PHONE_WORDS = "phone iphone ios tailscale pair pairing code qr home screen paired phones remove";
 
+/** What a search finds Your server by, for the same reason. */
+const OWN_SERVER_WORDS =
+  "your server own remote control ssh address where it is connect connection disconnect set up moonvane --remote-control";
+
 /** What a search finds Surfaces' Library by, since its rows aren't Settings rows. */
 const LIBRARY_WORDS = "library surface templates macros tokens your own templates are kept in open the folder";
 
@@ -297,6 +308,8 @@ type Props = {
   library: ComponentProps<typeof SurfacesLibrary>["templates"];
   /** Changes the key of a shortcut, and tells main while a row waits for one. */
   keyBridge: KeyChanges["bridge"];
+  /** Settings › Your server, which asks main itself. */
+  server: ReactNode;
   /** Settings › Phone, which asks main itself. */
   phone: PhoneBridge;
   /** Accounts' Per-repo opt out. */
@@ -364,6 +377,7 @@ export function SettingsView({
   onForgetTour,
   accounts,
   servers,
+  server,
   library,
   keyBridge,
   phone,
@@ -413,6 +427,7 @@ export function SettingsView({
   const keys = shortcutGroups(mac, settings.keyMap);
   const matchesAccounts = !q || fuzzyMatches(q, ACCOUNT_WORDS);
   const matchesServers = !q || fuzzyMatches(q, SERVER_WORDS);
+  const matchesServer = !q || fuzzyMatches(q, OWN_SERVER_WORDS);
   const matchesPhone = !q || fuzzyMatches(q, PHONE_WORDS);
   const matchesLibrary = !q || fuzzyMatches(q, LIBRARY_WORDS);
   const all = sectionsOn(mac);
@@ -436,12 +451,24 @@ export function SettingsView({
     (s.accounts && matchesAccounts) ||
     (s.servers && matchesServers) ||
     (s.phone && matchesPhone) ||
+    (s.server && matchesServer) ||
     (s.library && matchesLibrary) ||
     (s.projects && anyProject(projectsFor(projects, q)));
   // A section that asks main itself stays in the page through a search, so what it heard and what you typed in it do too.
   const first = all.findIndex((s) => s.id === shown);
   const drawnSections = sections.filter(
-    (s, i) => (isFound(s) || s.accounts || s.servers || s.phone) && (isWhole || q || i === first || i === first + 1),
+    (s, i) =>
+      (isFound(s) || s.accounts || s.servers || s.phone || s.server) &&
+      (isWhole || q || i === first || i === first + 1),
+  );
+
+  /** What a section shows that asks main itself. */
+  const asksItself = (s: Section) => (
+    <>
+      {s.accounts && <WhenNear hidden={!matchesAccounts}>{accounts}</WhenNear>}
+      {s.servers && <WhenNear hidden={!matchesServers}>{servers}</WhenNear>}
+      {s.server && <WhenNear hidden={!matchesServer}>{server}</WhenNear>}
+    </>
   );
 
   /** Shows why `work` failed; resolves true once it succeeded. */
@@ -617,8 +644,7 @@ export function SettingsView({
                   </span>
                 )}
               </header>
-              {s.accounts && <WhenNear hidden={!matchesAccounts}>{accounts}</WhenNear>}
-              {s.servers && <WhenNear hidden={!matchesServers}>{servers}</WhenNear>}
+              {asksItself(s)}
               {libraryOf(s)}
               {/* A search is for a row, so it leaves the preview out. */}
               {s.code && !q && <CodePreview look={codeLookOf(settings)} />}

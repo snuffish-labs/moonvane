@@ -94,6 +94,7 @@ function view(
       library={noLibrary}
       optOut={optOut}
       phone={noPhone}
+      server={null}
       keyBridge={noKeys}
       projects={projects}
       onSetProject={onSetProject}
@@ -129,6 +130,7 @@ function Edited() {
       library={noLibrary}
       optOut={noOptOut}
       phone={noPhone}
+      server={null}
       keyBridge={noKeys}
       projects={[]}
       onSetProject={vi.fn()}
@@ -187,6 +189,7 @@ describe("Settings", () => {
         library={noLibrary}
         optOut={noOptOut}
         phone={noPhone}
+        server={null}
         keyBridge={noKeys}
         projects={[]}
         onSetProject={vi.fn(async () => undefined)}
@@ -213,6 +216,7 @@ describe("Settings", () => {
       "Needs you & alerts",
       "Permissions",
       "Phone",
+      "Your server",
       "Accounts",
       "Servers and plugins",
       "Projects",
@@ -929,6 +933,7 @@ describe("Settings", () => {
         library={noLibrary}
         optOut={noOptOut}
         phone={noPhone}
+        server={null}
         keyBridge={noKeys}
         projects={[]}
         onSetProject={vi.fn(async () => undefined)}
@@ -1214,6 +1219,7 @@ describe("CS5 keyboard, search, select, and project guards", () => {
           library: noLibrary,
           optOut: noOptOut,
           phone: noPhone,
+          server: null,
           keyBridge: noKeys,
           projects: [],
           mac: true,

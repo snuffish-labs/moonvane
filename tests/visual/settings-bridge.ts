@@ -65,6 +65,7 @@ export const settingsStubWith = (
         track: async () => {},
         stopTracking: async () => {},
       },
+      ownServer: { onChange(fn) { fn(null); return () => {}; }, tryNow: async () => {} },
       phone: {
         onChange(fn) { fn(phone); return () => {}; },
         look: async () => {},

@@ -94,8 +94,8 @@ describe("the Tour's list of features", () => {
     ).toEqual([]);
   });
 
-  it("has fifteen groups, each feature with an id of its own, a name, a sentence and a way in", () => {
-    expect(FEATURE_GROUPS).toHaveLength(15);
+  it("has sixteen groups, each feature with an id of its own, a name, a sentence and a way in", () => {
+    expect(FEATURE_GROUPS).toHaveLength(16);
     const ids = features.map((f) => f.id);
     expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
     expect(ids.filter((id) => !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id))).toEqual([]);

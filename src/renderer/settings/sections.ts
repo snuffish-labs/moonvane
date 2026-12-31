@@ -34,7 +34,7 @@ export type VimKey = { key: Extract<ShortcutId, "leader" | "hints" | "command">;
 /**
  * `code`: shows a small diff over its rows. `claude`: the section's rows live in Claude Code's own settings file, not MoonVane's. `rules`: lists Claude Code's
  * permission rules. `library`: says what the Library holds and where your own templates are kept. `keys`: lists the window's shortcuts. `advanced`: shows troubleshooting actions. `accounts`: Azure
- * DevOps sign-in. `servers`: the MCP servers and plugins Claude Code has. `phone`: the steps that pair a phone. `projects`: folders Claude Code worked in.
+ * DevOps sign-in. `servers`: the MCP servers and plugins Claude Code has. `phone`: the steps that pair a phone. `server`: the server of your own. `projects`: folders Claude Code worked in.
  */
 export type Section = {
   id: string;
@@ -48,6 +48,7 @@ export type Section = {
   accounts?: boolean;
   servers?: boolean;
   phone?: boolean;
+  server?: boolean;
   projects?: boolean;
   /** `forget`: a button under its rows forgets what the Tour kept. */
   groups: { title: string; rows: (Setting | VimKey)[]; forget?: true }[];
@@ -557,6 +558,7 @@ export const SECTIONS: Section[] = [
       },
     ],
   },
+  { id: "server", title: SECTION_NAMES.server, server: true, groups: [] },
   {
     id: "accounts",
     title: SECTION_NAMES.accounts,

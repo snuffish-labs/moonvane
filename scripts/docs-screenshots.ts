@@ -32,6 +32,8 @@ const SHOTS = {
   "more-folders-latte.png": "compare/build/New-session-folders-latte.png",
   "worktree.png": "compare/build/WT-on-mocha.png",
   "worktree-latte.png": "compare/build/WT-on-latte.png",
+  "your-server.png": "compare/build/SV-add-mocha.png",
+  "your-server-latte.png": "compare/build/SV-add-latte.png",
   "cloud-new.png": "compare/build/CL-new-mocha.png",
   "cloud-new-latte.png": "compare/build/CL-new-latte.png",
   "cloud-rows.png": "compare/build/CL-rows-mocha.png",

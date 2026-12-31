@@ -191,6 +191,7 @@ import { foundTwice } from "./pulls/same-problem.js";
 import { LOOK_EVERY_MS, Scheduler } from "./schedule/schedules.js";
 import { serveSchedules } from "./schedule/serve-schedules.js";
 import { trustAskOf, trustedIn } from "./schedule/trust.js";
+import { serveOwnServer } from "./server/serve-own-server.js";
 import { ServerSessions } from "./server/server-sessions.js";
 import { askSpendFile, countingAsks } from "./sessions/ask-spend.js";
 import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
@@ -766,6 +767,7 @@ function sendAlwaysThere(to: string): void {
  */
 const server = new ServerSessions({
   changed() {
+    win?.webContents.send("own-server:changed", server.state);
     tellSessions();
     workspaceStore.syncElsewhere(server.list());
   },
@@ -2699,6 +2701,7 @@ app.whenReady().then(async () => {
     }),
     plugins: new ClaudePlugins(run),
   });
+  serveOwnServer({ ipcMain: ipc, fromSettings, server });
   servePhone({ ipcMain: ipc, fromSettings, link: phoneLink, openExternal: (url) => shell.openExternal(url) });
   setMenu();
   servePage(join(root, "dist", "renderer"));

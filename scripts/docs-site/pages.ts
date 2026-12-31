@@ -30,6 +30,7 @@ export const GROUPS: readonly Group[] = [
       "watch-your-app-beside-a-session",
       "let-claude-use-another-app",
       "run-work-in-the-cloud",
+      "run-sessions-on-your-own-server",
       "use-it-from-your-iphone",
       "install-the-iphone-app",
     ),

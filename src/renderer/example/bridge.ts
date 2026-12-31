@@ -1092,6 +1092,13 @@ export function installBridge(data: BridgeData): void {
         account: async () => data.setup?.claude ?? refused(),
         ...{ setToken: refused, clearToken: refused, checkLogin: refused, connectors: refused },
       },
+      ownServer: {
+        onChange: (fn) => {
+          fn(null);
+          return () => undefined;
+        },
+        tryNow: refused,
+      },
       phone: {
         onChange: off,
         look: refused,

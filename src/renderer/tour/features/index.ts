@@ -7,6 +7,7 @@ import { IPHONE } from "./iphone.js";
 import { NEEDS_YOU } from "./needs-you.js";
 import { ON_THE_STAGE } from "./on-the-stage.js";
 import { OUTSIDE } from "./outside.js";
+import { OWN_SERVER } from "./own-server.js";
 import { PLANS } from "./plans.js";
 import { PULLS } from "./pulls.js";
 import { REVIEWING } from "./reviewing.js";
@@ -26,6 +27,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
   PLANS,
   COORDINATOR,
   CLOUD,
+  OWN_SERVER,
   PULLS,
   WORK_ITEMS,
   FINDING,

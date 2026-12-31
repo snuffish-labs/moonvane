@@ -223,6 +223,12 @@ claims.
 | On Azure DevOps | A cloud session there says how it goes in its commits, so its row works the same. | Run in cloud, in a folder whose origin is on Azure DevOps. | | A token for Azure DevOps in your claude.ai environment. |
 | Open a pull request… | Claude drafts the title and the description. Nothing is sent before you press Open pull request. | In a cloud session with a pushed Azure DevOps branch. | ⌘↵ opens it | A cloud session and an Azure DevOps sign-in. |
 
+## Your own server
+
+| Feature | What it does | Way in | Keys | Needs |
+| --- | --- | --- | --- | --- |
+| Sessions on your own server | Runs sessions on a Linux server of your own, so they go on with this computer closed. They stand among yours, and you read, write and answer as in the others. | Settings › Your server, with the address you use after ssh. | | A server set up with moonvane --remote-control, that you reach over SSH with a key. |
+
 ## Pull requests
 
 | Feature | What it does | Way in | Keys | Needs |

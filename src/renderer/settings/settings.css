@@ -370,6 +370,10 @@
   margin: 0 0 var(--space-4);
   color: var(--error);
 }
+/* In a row, the row has the space. */
+.kd-settings-text > .kd-settings-error {
+  margin: 0;
+}
 .kd-settings-rule {
   flex: 1;
   min-width: 0;

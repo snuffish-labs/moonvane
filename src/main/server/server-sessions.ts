@@ -27,6 +27,8 @@ const NOT_THERE = "That is only for sessions on the computer that MoonVane runs 
 export type ServerState = {
   address: string;
   name: string;
+  /** MoonVane has reached it since you turned to it. */
+  reached: boolean;
   paused: boolean;
   /** Since when MoonVane can't reach it, and why; null while it does. */
   lost: { since: number; why: string } | null;
@@ -78,6 +80,7 @@ export class ServerSessions {
   private known = false;
   private address: string | null = null;
   private name = "";
+  private reached = false;
   private paused = false;
   private lost: ServerState["lost"] = null;
   private cut: ReturnType<typeof setTimeout> | undefined;
@@ -98,8 +101,8 @@ export class ServerSessions {
 
   /** Null while you have no server. */
   get state(): ServerState | null {
-    const { address, name, paused, lost } = this;
-    return address === null ? null : { address, name, paused, lost };
+    const { address, name, reached, paused, lost } = this;
+    return address === null ? null : { address, name, reached, paused, lost };
   }
 
   /** Follows the server at `address` from here on, or none. The one before goes on with its sessions. */
@@ -111,7 +114,7 @@ export class ServerSessions {
     clearTimeout(this.cut);
     clearTimeout(this.again);
     this.cut = this.again = undefined;
-    this.waits = this.taken = this.known = false;
+    this.waits = this.taken = this.known = this.reached = false;
     for (const id of [...this.ports.keys()]) this.drops(id, true);
     this.address = address;
     this.name = nameIn(address ?? "");
@@ -327,6 +330,7 @@ export class ServerSessions {
   private hears({ name, paused, sessions }: ServerNews): void {
     this.name = name;
     this.paused = paused;
+    this.reached = true;
     this.rows = sessions;
     this.known = true;
     this.events.changed();

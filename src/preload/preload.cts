@@ -696,6 +696,10 @@ const bridge: MoonVaneBridge = {
       track: ({ id, name }) => ipcRenderer.invoke("settings:set", "track", { id, name }),
       stopTracking: (id) => ipcRenderer.invoke("settings:set", "stopTracking", id),
     },
+    ownServer: {
+      onChange: (fn) => subscribe("own-server:changed", "own-server:get", fn),
+      tryNow: () => ipcRenderer.invoke("own-server:try"),
+    },
     phone: {
       onChange: (fn) => subscribe("phone:changed", "phone:get", fn),
       look: () => ipcRenderer.invoke("phone:look"),
