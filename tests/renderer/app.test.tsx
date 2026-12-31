@@ -50,6 +50,8 @@ vi.mock("react-dom/client", async (original) => {
 
 // Each test loads the window anew, and its views as they first show, which takes a busy machine more than a second.
 configure({ asyncUtilTimeout: 4000 });
+// A test has many such steps, which together can take a busy machine more than Vitest's 5 s though none of them hangs.
+vi.setConfig({ testTimeout: 15_000 });
 
 afterEach(() => {
   act(() => {
