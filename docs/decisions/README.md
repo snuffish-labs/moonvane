@@ -287,6 +287,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2877. CI keeps the installed packages](2877-ci-keeps-the-installed-packages.md) | Accepted | 2026-12-31 |
 | [2871. A server's sessions go on with nobody there, behind a socket they can't open](2871-a-servers-sessions-go-on-with-nobody-there.md) | Accepted | 2026-12-31 |
 | [2883. A server's command has a socket of its own, and a pause stops Claude at once](2883-a-servers-command-has-a-socket-of-its-own.md) | Accepted | 2026-12-31 |
+| [2886. A server gets one file with its own Node](2886-a-server-gets-one-file-with-its-own-node.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 

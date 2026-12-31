@@ -1,4 +1,4 @@
-# NNNN. A server gets one file with its own Node
+# 2886. A server gets one file with its own Node
 
 - **Status:** Accepted
 - **Date:** 2026-12-31

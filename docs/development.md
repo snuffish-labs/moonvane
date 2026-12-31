@@ -502,7 +502,7 @@ then verifies the packaged modules with `node` against the isolated copy:
   is signed as MoonVane, and refuses the same ask from anything else (`scripts/try-app-control.mjs`).
 
 On Linux it also makes the package for a server without a window (`scripts/server-package.mjs`,
-[decision NNNN](decisions/NNNN-a-server-gets-one-file-with-its-own-node.md)): the command `moonvane --remote-control` as one
+[decision 2886](decisions/2886-a-server-gets-one-file-with-its-own-node.md)): the command `moonvane --remote-control` as one
 bundled file, core with Claude Code, and the Node that built it. `npm run package:server` makes the same one on your own
 computer. The workflow unpacks it outside the checkout and runs it with no Node on the path: the command has to print its
 words, and core's session host has to load.
