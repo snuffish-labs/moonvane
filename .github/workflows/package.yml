@@ -231,7 +231,7 @@ jobs:
         run: APP="${ISOLATED_EXE%/Contents/*}" node scripts/try-beside-host.mjs
       # The packaged main itself, run with a fresh profile and folder (issue 566): it must still run 20 s later and write
       # main.log into the isolated profile. On Linux it is the AppImage as you download it, which mounts itself outside
-      # the checkout: the unpacked app would start where the AppImage can't (decision 9999). A crash prints macOS crash
+      # the checkout: the unpacked app would start where the AppImage can't (decision 2850). A crash prints macOS crash
       # reports.
       - name: Packaged app starts with a fresh profile
         shell: bash

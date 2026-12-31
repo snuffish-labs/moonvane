@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
-- **Superseded in part by:** [9999](9999-the-newer-build-notice-follows-releases.md) (it follows releases, not Package runs)
+- **Superseded in part by:** [2850](2850-the-newer-build-notice-follows-releases.md) (it follows releases, not Package runs)
 
 ## Context
 

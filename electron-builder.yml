@@ -109,7 +109,7 @@ linux:
   icon: assets/icons/icon.png
   target: [AppImage]
 # The AppImage runtime with FUSE's library in it: the default one needs the system's FUSE 2, which Ubuntu has left out
-# since 24.04 (decision 9999).
+# since 24.04 (decision 2850).
 toolsets:
   appimage: "1.0.3"
 # No auto-update yet (decision 0003), so nothing is published.

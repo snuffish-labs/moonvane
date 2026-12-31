@@ -2596,7 +2596,7 @@ auto-update yet.
 (`src/main/updates/newer-build.ts`) compares that commit with the newest release's and tells the window what the release has
 over it. It asks GitHub without a sign-in, at launch and every hour, and sends nothing but that commit
 ([decision 2403](decisions/2403-moonvane-asks-github-for-newer-builds.md),
-[9999](decisions/9999-the-newer-build-notice-follows-releases.md)). It tells of nothing when there is no release, when the
+[2850](decisions/2850-the-newer-build-notice-follows-releases.md)). It tells of nothing when there is no release, when the
 running build isn't an ancestor of the newest one, and in a checkout, which has no `commit`. A look that fails is in
 `main.log` only. The release you said Not this one to is in the profile's `newer-build.json`.
 

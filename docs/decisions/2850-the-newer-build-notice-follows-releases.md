@@ -1,4 +1,4 @@
-# 9999. The Newer build notice follows releases, and the AppImage brings its own FUSE
+# 2850. The Newer build notice follows releases, and the AppImage brings its own FUSE
 
 - **Status:** Accepted; supersedes parts of [2403](2403-moonvane-asks-github-for-newer-builds.md)
 - **Date:** 2026-12-31
