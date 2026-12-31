@@ -7,6 +7,7 @@ import { type Again, heardOf, isFinished, notAgain } from "./done-again.js";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import type { PlanDraft } from "@moonvane/core/plan";
 import {
@@ -515,6 +516,8 @@ type Entry = {
   endAsked: string | null;
   /** Between a turn's start and its end; a `! <cmd>` is one too. */
   turning: boolean;
+  /** How many of them ended. */
+  ended: number;
   /** Claude has something to do: from its work's start to the turn's end, without a `! <cmd>`. */
   busy: boolean;
   /** Its last start: resolves once it was ready, rejects with why it wasn't. */
@@ -856,6 +859,8 @@ export class Sessions {
   private repeats = false;
   /** The session whose process stops to start again in this build. */
   private moving: string | null = null;
+  /** What the window writes to a session that is about to move. */
+  private holding: Held | null = null;
 
   constructor(
     /** Forks a session's process in `cwd`; with `resume`, that Claude Code session goes on in place. */
@@ -1336,6 +1341,7 @@ export class Sessions {
       asked: null,
       endAsked: null,
       turning: false,
+      ended: 0,
       busy: false,
       checkout,
       folderNews: null,
@@ -2153,35 +2159,48 @@ export class Sessions {
    * Moves a session from the build you left to this one, where its conversation goes on, unless it turns out `busy`
    * after all. What the window writes to it meanwhile it gets once it is here.
    */
-  async move(id: string, busy: () => boolean): Promise<void> {
+  move(id: string, busy: () => boolean): Promise<void> {
+    return this.moveOver(id, async () => (busy() ? null : this.entry(id).info.background));
+  }
+
+  /**
+   * Moves a session at once: its turn, its `!` command and what runs beside them stop. A message from someone else than
+   * the window that waited for the turn's end begins the next one there, and then the session stays until that is over.
+   */
+  moveNow(id: string): Promise<void> {
+    return this.moveOver(id, async (goesOn) => {
+      const entry = this.entry(id);
+      const stopped = entry.info.background;
+      if (!entry.turning) return stopped;
+      const { ended } = entry;
+      this.send(id, { type: "stop-turn", all: true });
+      const until = Date.now() + TURN_ENDS_MS;
+      // Not `turning`: the next turn can begin right as this one ends.
+      while (entry.ended === ended && Date.now() < until && goesOn()) await sleep(50);
+      // A turn that doesn't end is stopped with its session.
+      if (entry.ended === ended) return stopped;
+      await sleep(ON_ITS_WAY_MS);
+      return entry.turning ? null : stopped;
+    });
+  }
+
+  /** `readies` a session to move, and resolves with what ends as it does, or with null when it stays. */
+  private async moveOver(
+    id: string,
+    readies: (goesOn: () => boolean) => Promise<readonly RunningTask[] | undefined | null>,
+  ): Promise<void> {
     const entry = this.entry(id);
     const { child } = entry;
     const held = child?.before?.hold();
     if (!held) throw new Error(`Session ${id} already runs in this build`);
+    this.holding = held;
+    // Not once MoonVane quits, or the session was stopped otherwise.
+    const goesOn = () => this.holding === held && entry.child === child && !entry.stopping;
     // What was on its way to the host when the window's words began to be held may have begun a turn.
-    await new Promise((resolve) => setTimeout(resolve, ON_ITS_WAY_MS));
-    if (entry.child !== child || entry.stopping || busy()) return held.letGo();
-    await this.moveOver(entry, held);
-  }
-
-  /** Moves a session from the build you left to this one, also in the middle of a turn, which then stops. */
-  async moveNow(id: string): Promise<void> {
-    const entry = this.entry(id);
-    const { child } = entry;
-    const held = child?.before?.hold();
-    if (!held) throw new Error(`Session ${id} already runs in this build`);
-    // As Stop does, so the chat says that you stopped it. What waits for the turn's end goes in in this build.
-    this.send(id, { type: "stop-turn" });
-    const until = Date.now() + TURN_ENDS_MS;
-    while (entry.turning && entry.child === child && Date.now() < until)
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    if (entry.child !== child || entry.stopping) return held.letGo();
-    await this.moveOver(entry, held);
-  }
-
-  private async moveOver(entry: Entry, held: Held): Promise<void> {
-    const { id } = entry.info;
-    const stopped = entry.info.background ?? [];
+    await sleep(ON_ITS_WAY_MS);
+    const stopped = goesOn() ? await readies(goesOn) : null;
+    if (stopped === null || !goesOn()) return held.letGo();
+    this.holding = null;
     // The window holds back what you send to one that starts.
     entry.info = { ...entry.info, state: "starting" };
     this.changed();
@@ -2189,9 +2208,15 @@ export class Sessions {
     await this.stop(id);
     this.moving = null;
     if (this.entries.get(id) !== entry) return;
-    entry.onArrival = { stopped, texts: held.texts() };
+    entry.onArrival = { stopped: stopped ?? [], texts: held.texts() };
     // Started again by you meanwhile.
     await (entry.child ? entry.ready : this.spawn(entry));
+  }
+
+  /** MoonVane quits: a session that was about to move stays, and gets what the window wrote to it. */
+  stayPut(): void {
+    this.holding?.letGo();
+    this.holding = null;
   }
 
   private tellAtStart(entry: Entry): void {
@@ -2481,6 +2506,7 @@ export class Sessions {
     entry.turning = turning;
     entry.quietSince = Date.now();
     if (turning) entry.settled = false;
+    else entry.ended += 1;
     // Claude has what it was told with this turn, so the row and the chat needn't say it any more.
     const { switched: _, ...info } = entry.info;
     entry.info = { ...(turning ? info : entry.info), ...(!this.repeats && { activeAt: Date.now() }) };

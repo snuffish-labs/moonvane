@@ -32,7 +32,7 @@ it("isn't there for sessions that are about to move by themselves", () => {
   expect(screen.queryByRole("status")).toBeNull();
 });
 
-it("moves them at once, and can be pressed again when that failed", async () => {
+it("moves them at once, and can be pressed again when that failed or one stayed", async () => {
   const moveNow = vi.fn().mockRejectedValueOnce(new Error("no way"));
   vi.stubGlobal("moonvane", { moveNow });
   const notice = strip(one("Cart total", "working"));

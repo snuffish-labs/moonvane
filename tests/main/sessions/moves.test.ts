@@ -62,7 +62,7 @@ it("goes on with the others when one fails, and moves none once MoonVane quits",
   expect(moved).toEqual(["broken", "b"]);
   const other = movesOf("a");
   other.moves.look();
-  other.moves.stop();
+  void other.moves.stop();
   await vi.advanceTimersByTimeAsync(SETTLE_MS);
   expect(other.moved).toEqual([]);
 });
@@ -72,8 +72,47 @@ it("moves all of them at once when you ask, also those at work", async () => {
   busy.add("a");
   busy.add("b");
   moves.look();
-  moves.now();
+  const tried = moves.now();
   await vi.advanceTimersByTimeAsync(1);
+  await tried;
   expect(moved).toEqual(["a", "b"]);
   expect(hurried).toEqual(["a", "b"]);
+});
+
+it("tries one that has to stay only once when you ask, and then waits for it as before", async () => {
+  const tries: boolean[] = [];
+  let busy = true;
+  const moves = new Moves({
+    left: () => (busy || tries.length < 2 ? ["a"] : []),
+    busy: () => busy,
+    move: async (_id, now) => void tries.push(now),
+    onError: vi.fn(),
+  });
+  const tried = moves.now();
+  await vi.advanceTimersByTimeAsync(60_000);
+  await tried;
+  expect(tries).toEqual([true]);
+  busy = false;
+  moves.look("a");
+  await vi.advanceTimersByTimeAsync(SETTLE_MS);
+  expect(tries).toEqual([true, false]);
+});
+
+it("says when the one under way is over as MoonVane quits", async () => {
+  let over = () => {};
+  const moves = new Moves({
+    left: () => ["a"],
+    busy: () => false,
+    move: () => new Promise((resolve) => (over = resolve)),
+    onError: vi.fn(),
+  });
+  moves.look();
+  await vi.advanceTimersByTimeAsync(SETTLE_MS);
+  let stopped = false;
+  void moves.stop().then(() => (stopped = true));
+  await vi.advanceTimersByTimeAsync(1);
+  expect(stopped).toBe(false);
+  over();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(stopped).toBe(true);
 });

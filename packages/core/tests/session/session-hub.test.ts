@@ -858,6 +858,17 @@ describe("what MoonVane says to a session", () => {
     expect(calls.interrupts).toBe(1);
   });
 
+  it("ends a command of the user's own only when all is to stop", () => {
+    const { shell, runs } = hangingShell();
+    const { hub, tab, host } = saying({ shell });
+    hub.attachAgent(fakeAgent().agent);
+    hub.handle(tab, { type: "bash", command: "sleep 60" });
+    host.emitter.emit("message", { data: { type: "stop-turn" } });
+    expect(runs.map((r) => r.signal.aborted)).toEqual([false]);
+    host.emitter.emit("message", { data: { type: "stop-turn", all: true } });
+    expect(runs.map((r) => r.signal.aborted)).toEqual([true]);
+  });
+
   it("says that a message no longer stands once Claude has it, after the turn that runs, and with which ids", () => {
     const { hub, host, posted, chat } = saying();
     const { agent, calls } = fakeAgent();

@@ -264,7 +264,7 @@ it("stops a turn to move its session at once, and has what you wrote meanwhile g
   after.all.connectTab(id, tab);
 
   const moves = after.all.moveNow(id);
-  await vi.waitFor(() => expect(old.runIn(a).told).toContainEqual({ type: "stop-turn" }));
+  await vi.waitFor(() => expect(old.runIn(a).told).toContainEqual({ type: "stop-turn", all: true }));
   tab.emit("message", { data: "next" });
   expect(own.runs.size).toBe(0);
   old.runIn(a).say({ type: "idle" });
@@ -275,6 +275,39 @@ it("stops a turn to move its session at once, and has what you wrote meanwhile g
     expect.objectContaining({ type: "context", text: expect.stringContaining('"npm test"') }),
   );
   await vi.waitFor(() => expect(old.ends).toEqual([0]));
+});
+
+it("leaves a session where it is when a message that waited there begins a turn, or when MoonVane quits", async () => {
+  const a = folderOf();
+  const old = hostIn(folderOf());
+  const before = moonvane(old);
+  const id = await before.all.start(a, null);
+  const { say, told } = old.runIn(a);
+  say({ type: "turn" });
+  await vi.waitFor(() => expect(before.all.working(id)).toBe(true));
+  const { saved, left } = await before.quits();
+  const own = hostIn(folderOf());
+  const after = moonvane(own);
+  await after.opens(saved, left);
+  await vi.waitFor(() => expect(after.all.working(id)).toBe(true));
+  const tab = new Tab();
+  after.all.connectTab(id, tab);
+
+  const stays = after.all.moveNow(id);
+  await vi.waitFor(() => expect(told).toContainEqual({ type: "stop-turn", all: true }));
+  tab.emit("message", { data: "one" });
+  say({ type: "idle" });
+  say({ type: "turn" });
+  await stays;
+  await vi.waitFor(() => expect(told).toContain("one"));
+
+  const quits = after.all.moveNow(id);
+  tab.emit("message", { data: "two" });
+  after.all.stayPut();
+  await quits;
+  await vi.waitFor(() => expect(told).toContain("two"));
+  expect(own.runs.size).toBe(0);
+  expect(after.all.list()[0]).toMatchObject({ state: "running", oldBuild: true });
 });
 
 it("keeps the effort of a session that moves, and what you wrote meanwhile for when it can start", async () => {

@@ -1827,6 +1827,8 @@ const startingWithMessage = () =>
     .filter(({ link, state }) => state === "starting" && waitingMessages.of(link ?? "").length > 0)
     .map(({ id }) => id);
 
+/** How long a quit waits for a session that moves: less than what it gives all of it. */
+const MOVES_MS = 2_000;
 /** MoonVane quits for a new build, and leaves its sessions to that. */
 let leaving = false;
 /** Something runs in the session, waits for you, or is on its way there: your answer or what the window has yet to send. */
@@ -1854,6 +1856,8 @@ const leaveSessions = async () => {
   const all = sessions;
   // A proposal that is being started has its card back by then, and the next MoonVane shows it.
   await worktrees.stop();
+  // One that is on its way here gets there first, with what you wrote to it meanwhile.
+  await Promise.race([moves.stop(), new Promise((resolve) => setTimeout(resolve, MOVES_MS))]);
   await new Promise((resolve) => setImmediate(resolve));
   if (!all || !sessionPool) return;
   const left = sessionPool.leave(
@@ -1899,7 +1903,8 @@ const quitSequence = new QuitSequence({
       .then(() => undefined),
   beginShutdown: () => {
     quitting = true;
-    moves.stop();
+    void moves.stop();
+    sessions?.stayPut();
     looked.quit();
     workspaceStore.freezeForQuit();
     if (!leaving) waitingMessages.freezeForQuit();

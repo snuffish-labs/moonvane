@@ -87,7 +87,8 @@ function speaks(hub: SessionHub, data: unknown): boolean {
   const follow = followMsgOf(data);
   if (follow) hub.follow(follow.on);
   const stop = stopTurnMsgOf(data);
-  if (stop) hub.stopTurn();
+  if (stop?.all) hub.stopAll();
+  else if (stop) hub.stopTurn();
   return [say, unsay, write, follow, stop].some((msg) => msg !== null);
 }
 

@@ -1052,7 +1052,7 @@ export type MoonVaneBridge = {
   onVimKeys(fn: (vim: VimKeys) => void, onError: (err: Error) => void): () => void;
   errors: ErrorsBridge;
   quit: QuitBridge;
-  /** Stops what the sessions in the build you left still do, and moves them to this one. */
+  /** Stops what the sessions in the build you left still do, and moves them to this one. Resolves once each was tried. */
   moveNow(): Promise<void>;
   /** Puts a view that couldn't be drawn in main's log, with its error's text; resolves with the id it has there. */
   viewFailed(view: string, text: string): Promise<string>;

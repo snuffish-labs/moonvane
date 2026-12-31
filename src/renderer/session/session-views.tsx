@@ -24,6 +24,8 @@ type Session = SessionClient;
 
 export type First = { text: string; images: ImageInput[] };
 
+const isCommand = ({ text, images }: First) => images.length === 0 && bashCommand(text) !== null;
+
 /** Sends a session's first message, or runs it when it is a `!` line; `behind` another, it waits for that one's turn. */
 function sendFirstTo(session: Session, { text, images }: First, behind: boolean): void {
   const command = images.length === 0 ? bashCommand(text) : null;
@@ -260,7 +262,10 @@ export class SessionViews {
 
   /** What session `id` is sent once it runs, also when that is in the build you left. */
   firstsOf(id: string): UnsentMessage[] {
-    return this.firsts.filter((f) => f.id === id).map(({ text, images = [] }) => ({ text, images, goes: true }));
+    // A `!` line is no message: the build it waits for would send it as one.
+    return this.firsts
+      .filter((f) => f.id === id)
+      .map(({ text, images = [] }) => ({ text, images, ...(!isCommand({ text, images }) && { goes: true as const }) }));
   }
 
   /** Sends `text` to session `id` as `sendChat` does, or as its first message once it runs when it is starting. */
@@ -313,8 +318,7 @@ export class SessionViews {
   private takes(first: First & { id: string }): boolean {
     const view = this.views.get(first.id);
     if (view?.snap.info.state !== "running") return view?.snap.info.state === "stopped";
-    const command = first.images.length === 0 && bashCommand(first.text) !== null;
-    return view.session.settled || (!command && asksTrust(view.session.getSnapshot().state));
+    return view.session.settled || (!isCommand(first) && asksTrust(view.session.getSnapshot().state));
   }
 
   /**

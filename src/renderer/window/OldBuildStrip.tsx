@@ -27,10 +27,9 @@ export function OldBuildStrip({ sessions, notice }: OldBuildStripProps) {
     setMoving(true);
     bridge()
       .moveNow()
-      .catch((err: unknown) => {
-        setMoving(false);
-        notice(`Couldn't move the sessions to this build: ${errorText(err)}`);
-      });
+      .catch((err: unknown) => notice(`Couldn't move the sessions to this build: ${errorText(err)}`))
+      // One that began on a message that waited is still there.
+      .finally(() => setMoving(false));
   };
   return (
     <div className="kd-quit-waits" role="status">
