@@ -78,11 +78,11 @@ export function ClockIcon() {
   );
 }
 
-/** A pin, before the name of a pinned workspace. */
+/** A solid pin leaning right, before the name of a pinned workspace. */
 export function PinIcon() {
   return (
-    <svg width={14} height={14} viewBox="0 0 14 14" role="img" aria-label="Pinned," className="kd-session-plan">
-      <path d="M5 1.500h4M5.500 1.500v4L3.500 8.500h7L8.500 5.500v-4M7 8.500v4" />
+    <svg width={16} height={16} viewBox="0 0 24 24" role="img" aria-label="Pinned," className="kd-session-pin">
+      <path transform="rotate(40 12 12)" d="M8 3h8M9 3v7l-3 4v1h12v-1l-3-4V3zM12 15v7" />
     </svg>
   );
 }
