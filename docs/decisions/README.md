@@ -143,6 +143,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2059. The line names the pull request the conflict came with](2059-the-pull-request-a-conflict-came-with.md) | Accepted | 2026-12-27 |
 | [2057. Azure DevOps and GitHub share one list, and the repository is what tells rows apart](2057-both-places-share-one-list.md) | Accepted | 2026-12-27 |
 | [2110. An issue on GitHub goes through Work's own code, known by its repository](2110-an-issue-goes-through-works-own-code.md) | Accepted | 2026-12-27 |
+| [2839. Claude looks at failed CI runs and at Dependabot's updates once a day](2839-claude-looks-after-ci-and-updates-daily.md) | Accepted | 2026-12-31 |
 | [2074. A session's Review has the zen mode of pull requests](2074-zen-in-a-sessions-review.md) | Accepted | 2026-12-27 |
 | [2653. A review skill runs in your own folder](2653-a-review-skill-runs-in-your-own-folder.md) | Accepted | 2026-12-30 |
 | [2709. A review's findings stay with the session that made the changes](2709-a-reviews-findings-stay-with-the-session.md) | Accepted | 2026-12-31 |
