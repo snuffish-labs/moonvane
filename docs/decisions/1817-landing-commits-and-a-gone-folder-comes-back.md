@@ -1,6 +1,6 @@
 # 1817. Landing commits what a session left, and a folder that is gone is made again on your press
 
-- **Status:** Accepted
+- **Status:** Accepted; at a launch, a folder that held nothing uncommitted comes back by itself since [2679](2679-a-launch-makes-a-clean-folder-again.md)
 - **Date:** 2026-12-26
 
 ## Context

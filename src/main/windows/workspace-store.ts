@@ -441,10 +441,10 @@ function checkoutIn(checkout: unknown, file: string): Pick<OpenSession, "checkou
   return { checkout };
 }
 
-/** Whether nothing in a session's folder was uncommitted; not there when something was, and in files from before that was kept. */
+/** The branch of a session's folder with nothing uncommitted; not there when something was, and in files from before that was kept. */
 function cleanIn(clean: unknown, file: string): Pick<OpenSession, "clean"> {
   if (clean === undefined) return {};
-  if (clean !== true) throw new Error(`${file}: a session's clean is not true`);
+  if (typeof clean !== "string") throw new Error(`${file}: a session's clean is not a branch`);
   return { clean };
 }
 

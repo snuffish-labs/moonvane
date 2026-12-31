@@ -387,6 +387,7 @@ describe("the wake at a launch", () => {
     mkdirSync(tree);
     await before.start(by, FILTER, "tree");
     before.ends(FILTER);
+    before.sessions.noteBranch(tree, { name: "lanes/4211", pushed: true });
     before.sessions.noteWorkLeft(tree, { commits: 0, files: 0 });
     vi.setSystemTime(new Date(2026, 11, 23, 17, 40));
     await before.quit();

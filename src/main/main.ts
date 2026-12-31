@@ -911,9 +911,11 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           log.error(`looking for the branch of ${cwd}, which is gone`, err);
           return null;
         }),
-      async makeAgain(id, cwd) {
+      async makeAgain(id, cwd, branch) {
         try {
-          await worktrees.makeAgain(cwd, { checkout: sessions?.checkoutOf(id), folders: workedIn });
+          // Archived while it waited for its turn, it needs none.
+          const wanted = () => sessions?.list().some((s) => s.id === id) === true;
+          await worktrees.makeAgain(cwd, { checkout: sessions?.checkoutOf(id), folders: workedIn, branch, wanted });
         } catch (err) {
           log.error(`making ${cwd} again, which is gone`, err);
           throw err;

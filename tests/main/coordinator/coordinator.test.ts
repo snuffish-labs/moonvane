@@ -22,7 +22,14 @@ import { Pictures } from "../../../src/main/coordinator/pictures.js";
 import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees, worktreeOf } from "../../../src/main/coordinator/worktrees.js";
 import type { PlanView } from "../../../src/main/plans/plans.js";
-import { GONE_MS, type SessionProcess, Sessions, type StartsWith } from "../../../src/main/sessions/sessions.js";
+import {
+  GONE_MS,
+  hasWork,
+  type SessionProcess,
+  Sessions,
+  type StartsWith,
+} from "../../../src/main/sessions/sessions.js";
+import { branchIn } from "../../../src/main/sessions/work-left.js";
 import { withFiles } from "../../../src/renderer/chat/files.js";
 
 /** A session's host process, which is ready at once: what crosses the process boundary is faked, nothing else. */
@@ -87,9 +94,11 @@ function setup() {
       beforeBrief: (id) => coordinators.notesFor(id),
       isGone: (cwd) => worktrees.isGone(cwd),
       lostFrom: ({ id, cwd }) =>
-        worktrees.lostFrom(cwd, { checkout: sessions.checkoutOf(id), folders: async () => [] }),
+        // As main does; a test can end, and its folders go, before it has been read.
+        worktrees.lostFrom(cwd, { checkout: sessions.checkoutOf(id), folders: async () => [] }).catch(() => null),
       worktreeOf: (cwd) => worktreeOf(join(root, "worktrees"), cwd),
-      makeAgain: (id, cwd) => worktrees.makeAgain(cwd, { checkout: sessions.checkoutOf(id), folders: async () => [] }),
+      makeAgain: (id, cwd, branch) =>
+        worktrees.makeAgain(cwd, { checkout: sessions.checkoutOf(id), folders: async () => [], branch }),
     },
     {
       isTeammates: () => false,
@@ -1216,28 +1225,25 @@ describe("a coordinator's tools", () => {
   });
 
   describe("at a launch after its sessions' worktrees were removed", () => {
-    const CLEAN = { commits: 1, files: 0 };
+    /** The coordinator starts a session in `cwd`, which commits there and is read as clean. */
+    async function built({ sessions, id, forked }: Awaited<ReturnType<typeof working>>, cwd: string) {
+      const one = await sessions.startFor(id, cwd, basename(cwd), "Build it.");
+      const said = [{ type: "session", id: CLAUDE }, { type: "work" }, { type: "turn" }, { type: "idle" }] as const;
+      for (const msg of said) forked.get(one)?.say(msg);
+      git(cwd, "commit", "-q", "--allow-empty", "-m", "Add the export");
+      sessions.noteBranch(cwd, await branchIn(cwd));
+      sessions.noteWorkLeft(cwd, { commits: 1, files: 0 });
+      return one;
+    }
 
-    /** Two sessions with a commit each, whose worktrees were removed as MoonVane closed; `last` is done before that. */
+    /** Two such sessions, whose worktrees were removed as MoonVane closed; `last` is done before that. */
     async function removed(last: (h: Awaited<ReturnType<typeof working>>, ids: string[], cwds: string[]) => void) {
       const h = await working();
-      const { sessions, worktrees, web, id, forked } = h;
+      const { sessions, worktrees, web } = h;
       const wanted = ["4211", "4215"].map((n) => ({ name: `#${n}`, branch: `lanes/${n}`, folder: web }));
       const cwds = (await worktrees.make(wanted, () => undefined)).map((m) => m.folder);
       const ids: string[] = [];
-      for (const cwd of cwds) {
-        const one = await sessions.startFor(id, cwd, basename(cwd), "Build it.");
-        ids.push(one);
-        for (const msg of [
-          { type: "session", id: CLAUDE },
-          { type: "work" },
-          { type: "turn" },
-          { type: "idle" },
-        ] as const)
-          forked.get(one)?.say(msg);
-        git(cwd, "commit", "-q", "--allow-empty", "-m", "Add the export");
-        sessions.noteWorkLeft(cwd, CLEAN);
-      }
+      for (const cwd of cwds) ids.push(await built(h, cwd));
       last(h, ids, cwds);
       const saved = sessions.open();
       for (const s of sessions.list()) await sessions.archive(s.id);
@@ -1250,13 +1256,16 @@ describe("a coordinator's tools", () => {
     }
 
     it("makes each again from its branch, starts the session there, and says that nothing was lost", async () => {
-      const { cwds, back, now, forked } = await removed(() => undefined);
+      const { sessions, cwds, back, now, forked } = await removed(() => undefined);
+      // Until then nothing reads the folder, which would keep that it isn't there.
+      for (const cwd of cwds) expect(sessions.list().filter((s) => s.cwd === cwd && hasWork(s))).toEqual([]);
       await vi.waitFor(() => expect(back.every((s) => forked.has(s.id))).toBe(true));
       for (const { id } of back) forked.get(id)?.say({ type: "ready" });
       await Promise.all(back.map((s) => s.ready));
       for (const cwd of cwds) {
         expect(now(cwd)).toMatchObject({ state: "running", folderBack: true });
         expect(now(cwd)).not.toHaveProperty("folderGone");
+        expect(sessions.list().filter((s) => s.cwd === cwd && hasWork(s))).toHaveLength(1);
         expect(String(git(cwd, "log", "-1", "--format=%s")).trim()).toBe("Add the export");
       }
       const first = forked.get(back[0]?.id ?? "");
@@ -1281,6 +1290,60 @@ describe("a coordinator's tools", () => {
       }
     });
 
+    it("counts a folder as clean only with all that worked there since, on a branch, and until it goes", async () => {
+      const h = await working();
+      const { sessions, forked, web } = h;
+      const cwd = join(root, "lanes");
+      git(web, "worktree", "add", "-q", "-b", "lanes/7", cwd);
+      const one = await built(h, cwd);
+      const cleanIn = () => sessions.open().flatMap((s) => (s.cwd === cwd && s.clean ? [s.clean] : []));
+      const read = async () => {
+        sessions.noteBranch(cwd, await branchIn(cwd));
+        sessions.noteWorkLeft(cwd, { commits: 1, files: 0 });
+      };
+      expect(cleanIn()).toEqual(["lanes/7"]);
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+      try {
+        // As with `! npm run format`, which is no turn.
+        forked.get(one)?.say({ type: "work" });
+        const during = Date.now();
+        vi.advanceTimersByTime(1000);
+        forked.get(one)?.say({ type: "idle" });
+        sessions.noteWorkLeft(cwd, { commits: 1, files: 0 }, during);
+        expect(cleanIn()).toEqual([]);
+        await read();
+        expect(cleanIn()).toEqual(["lanes/7"]);
+
+        const tasks = [{ id: "a1", kind: "agent", description: "Look through the exports", startedAt: 0 }];
+        forked.get(one)?.say({ type: "background", tasks });
+        expect(cleanIn()).toEqual([]);
+        vi.advanceTimersByTime(1000);
+        forked.get(one)?.say({ type: "background", tasks: [] });
+        expect(cleanIn()).toEqual([]);
+
+        const other = await built(h, cwd);
+        expect(cleanIn()).toEqual(["lanes/7", "lanes/7"]);
+        forked.get(other)?.say({ type: "work" });
+        expect(cleanIn()).toEqual([]);
+        forked.get(other)?.say({ type: "idle" });
+
+        git(cwd, "checkout", "-q", "--detach");
+        await read();
+        expect(cleanIn()).toEqual([]);
+        git(cwd, "checkout", "-q", "lanes/7");
+        await read();
+        expect(cleanIn()).toEqual(["lanes/7", "lanes/7"]);
+        git(web, "worktree", "remove", "--force", cwd);
+        sessions.stopGone();
+        await vi.waitFor(() => expect(sessions.list().filter((s) => s.cwd === cwd && s.folderGone)).toHaveLength(2), {
+          timeout: GONE_MS + 2000,
+        });
+        expect(cleanIn()).toEqual([]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("says that the folder is gone of one whose branch is gone too, and brings the other back", async () => {
       const { sessions, worktrees, web, cwds, forked } = await removed(() => undefined);
       // As the launch after that one finds them.
@@ -1299,10 +1362,11 @@ describe("a coordinator's tools", () => {
 
     it("starts none that you archived while its folder was being made", async () => {
       const { sessions, back, forked } = await removed(() => undefined);
-      const [one] = back;
+      const [one, two] = back;
       await sessions.archive(one?.id ?? "");
       await expect(one?.ready).rejects.toThrow();
       expect(forked.has(one?.id ?? "")).toBe(false);
+      await vi.waitFor(() => expect(forked.has(two?.id ?? "")).toBe(true));
     });
   });
 

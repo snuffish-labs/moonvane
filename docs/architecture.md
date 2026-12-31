@@ -353,7 +353,11 @@ from again before anything in History goes on in it. Both wait their turn behind
 `Worktrees.lostFrom` finds what can be put back: the repository of the checkout in `open-sessions.json`, or else the one among the folders you
 work or worked in that `worktrees/<repository>-<hash>` names, and the branch from git's own list of worktrees, or by the folder's name once git has
 forgotten it. `session:make-folder` calls `Worktrees.makeAgain`, which leaves what `bringBack` reads, and starts
-the session again. Claude then hears that what it hadn't committed is most likely lost. A session that never ran since the launch has no process to tell its conversation, so the window reads
+the session again. Claude then hears that what it hadn't committed is most likely lost.
+At a launch `Sessions.bringBack` does the same by itself through `makeAgain`, for a session with `clean` in `open-sessions.json`: its folder had nothing
+uncommitted when `WorkLeft` last read it, and nothing worked there since; `clean` names the branch to make it on
+([decision 2679](decisions/2679-a-launch-makes-a-clean-folder-again.md)). `SessionInfo.folderMaking` keeps the folder from being read until it is there. `SessionInfo.folderBack` says so until Claude has work again, and the
+coordinator hears it in the wake of the launch. A session that never ran since the launch has no process to tell its conversation, so the window reads
 it with `session:conversation`, and the checklist that was kept with it.
 
 With `--started-by-coordinator` the host also gives the session a tool, `report({ done, left, learned, asks })`, beside `work_done`
