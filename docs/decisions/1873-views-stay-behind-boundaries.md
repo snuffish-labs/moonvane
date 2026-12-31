@@ -23,7 +23,7 @@ Snuffish picked the first on 2026-12-26.
 - **View code stays in `src/renderer`.** This replaces point 1 of 0007 for what a feature draws, and the long-term
   direction in 0056. `core`, `dsl` and `azure-devops` stay packages, and keep holding no React.
 - **The views `surface`, `devops` and `pulls` never import each other**, types included.
-- **What they share imports no view.** That is `code`, `find`, `list`, `parts` and `review` in `src/renderer`, and
+- **What they share imports no view.** That is `code`, `find`, `help`, `list`, `parts` and `review` in `src/renderer`, and
   `src/ui/components`. They may use each other and the helpers beside `main.tsx`.
 - **The rest of the app may import a view**, and a view may use the chat, a session or the window. Those ties are real:
   a review talks to a session, and the sidebar counts pull requests.

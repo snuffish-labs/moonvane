@@ -5,6 +5,7 @@ import type { ShortcutId } from "../../shared/default-keys.js";
 import { Button } from "../../ui/components/Button.js";
 import { actOf, useKeys } from "../bound-keys.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { FIELDS } from "../keys.js";
 import { Avatar } from "../parts/Avatar.js";
 import { WithCode } from "../parts/WithCode.js";
@@ -312,7 +313,10 @@ export function OverviewTab(props: {
           readAgain={readAgain}
         />
         <header className="kd-overview-title">
-          <h2>{pull.title}</h2>
+          <h2>
+            {pull.title}
+            <HelpMark part="review.overview" />
+          </h2>
           <p>
             <Avatar name={pull.author.name} avatar={pull.author.avatar} />
             {pull.author.name}

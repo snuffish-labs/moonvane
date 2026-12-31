@@ -267,6 +267,11 @@ const needsYou: Row[] = [
     "performance",
     ...DEVOPS,
     "pipelines",
+    "pulls",
+    ...PULL,
+    "own pull",
+    "review",
+    "cloud review",
   ]),
 ];
 
