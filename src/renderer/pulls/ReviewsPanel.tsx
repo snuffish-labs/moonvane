@@ -2,9 +2,10 @@
 // it, and the one you follow, with its chat. A run is an ordinary session in your own folder of the repository.
 
 import type { FirstReadState, InboxPull } from "@moonvane/azure-devops/protocol";
-import { type ComponentProps, type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
+import { type ComponentProps, Fragment, type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
 import type { ReviewReport } from "../../shared/findings.js";
 import type { ReviewSkill } from "../../shared/review-skills.js";
+import { startedFirst, tasksWords } from "../../shared/still-runs.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
@@ -252,23 +253,37 @@ const stepOf = ({ kind, head, names, aside }: Group) => {
   return kind === "read" && !aside ? `Read ${names}` : `${head}: ${names}`;
 };
 
+/** What Claude wrote and did, in order, with what you wrote to it meanwhile where it read that. */
+const saidIn = ({ rest, info }: AskedTurnProps["turn"]) => {
+  const yours = rest.flatMap((m, i) => (m.role === "user" ? [i] : []));
+  return [-1, ...yours].map((at, i) => ({
+    yours: rest[at],
+    items: together(turnParts(rest.slice(at + 1, yours[i]), info?.error).inOrder),
+  }));
+};
+
 /** One turn of a run: the command, then what Claude wrote and did, in order (board RV-running). */
 function RunTurn({ turn, live }: AskedTurnProps) {
   const now = useNow(live);
-  const { inOrder } = turnParts(turn.rest, turn.info?.error);
   const [results, outputs] = [toolResults(turn.rest), toolOutputs(turn.rest)];
   const outcome = (c: ToolCall) => outcomeOf(c, toolStatus(c, results, live), outputs.get(c.id) ?? "");
   return (
     <li>
       {turn.user && <p className="kd-reviews-said">{textOf(turn.user)}</p>}
-      {together(inOrder).map((item) => {
-        if (!("calls" in item)) return item.kind !== "thinking" && <ReplyMarkdown key={item.key} source={item.text} />;
-        return receiptGroups(item.calls, outcome).map((g) => (
-          <p key={`${item.key} ${g.kind}`} className="kd-reviews-step">
-            {stepOf(g)}
-          </p>
-        ));
-      })}
+      {saidIn(turn).map(({ yours, items }) => (
+        <Fragment key={yours?.id ?? "command"}>
+          {yours && <p className="kd-reviews-said">{textOf(yours)}</p>}
+          {items.map((item) => {
+            if (!("calls" in item))
+              return item.kind !== "thinking" && <ReplyMarkdown key={item.key} source={item.text} />;
+            return receiptGroups(item.calls, outcome).map((g) => (
+              <p key={`${item.key} ${g.kind}`} className="kd-reviews-step">
+                {stepOf(g)}
+              </p>
+            ));
+          })}
+        </Fragment>
+      ))}
       {live && (
         <p className="kd-reviews-step" role="status">
           <Spark size={14} spinner="working" />
@@ -278,6 +293,16 @@ function RunTurn({ turn, live }: AskedTurnProps) {
       )}
       {turn.info?.error !== undefined && <Problem>Claude couldn't go on: {turn.info.error}</Problem>}
     </li>
+  );
+}
+
+/** Under a turn that is over, while what it started works on, such as helpers, whose word Claude then goes on after. */
+function GoesOn({ tasks, now }: { tasks: Run["goesOn"]; now: number }) {
+  return (
+    <p className="kd-reviews-step" role="status">
+      <Spark size={14} spinner="working" />
+      {tasksWords(tasks)} · {lasting(now - startedFirst(tasks))}
+    </p>
   );
 }
 
@@ -333,6 +358,7 @@ export function ReviewsBeside(props: {
       claude={run.claude}
       stopped={!run.isRunning}
       skill={run.skill}
+      after={run.goesOn.length > 0 && <GoesOn tasks={run.goesOn} now={now} />}
       Turn={RunTurn}
     />
   ) : (

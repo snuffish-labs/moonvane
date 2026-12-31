@@ -8,9 +8,9 @@ import { readLists, writeList } from "../review/kept.js";
 /**
  * A draft with the source commit it was written on: after a push its line may hold other code. With `thread`, it is a
  * reply in that teammate's thread (T3b), and its path and line are the thread's. `me` is who you were in Azure DevOps when
- * you wrote it; none in one from before it was kept.
+ * you wrote it; none in one from before it was kept. `finding` is the key of the finding it was added from.
  */
-export type PullDraft = DraftComment & { head: string | null; thread?: number; me?: string };
+export type PullDraft = DraftComment & { head: string | null; thread?: number; me?: string; finding?: string };
 
 /** `next`, with what isn't in `before` signed by `me`, who writes now; an edited one stays its writer's. */
 export const signed = <T extends { me?: string }>(before: readonly T[], next: readonly T[], me: string): T[] =>
@@ -26,7 +26,8 @@ const STORE = "kladler.pullDrafts";
 
 const isDraft = (v: unknown): v is PullDraft => {
   if (!isDraftComment(v)) return false;
-  const { head, thread } = v as DraftComment & Record<string, unknown>;
+  const { head, thread, finding } = v as DraftComment & Record<string, unknown>;
+  if (finding !== undefined && typeof finding !== "string") return false;
   return (typeof head === "string" || head === null) && (thread === undefined || typeof thread === "number") && isMe(v);
 };
 
