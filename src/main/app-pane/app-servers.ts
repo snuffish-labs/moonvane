@@ -276,7 +276,9 @@ export class AppServers {
           `"--port", "${port}" in its arguments in ${LAUNCH_FILE}, or "autoPort": true when it reads PORT.`,
       );
     }
-    const other = await freePort();
+    let other = await freePort();
+    // One given to a server that doesn't listen yet looks free to the system.
+    while (this.given.has(other)) other = await freePort();
     this.given.add(other);
     return other;
   }

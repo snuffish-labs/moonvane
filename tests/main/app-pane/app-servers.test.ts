@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { type AddressInfo, connect, createServer } from "node:net";
+import { type AddressInfo, connect, createServer, Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { AppServers } from "../../../src/main/app-pane/app-servers.js";
 
 const PATH = process.env.PATH ?? "";
@@ -103,6 +103,19 @@ it("gives two sessions that start at once a port each", async () => {
   const dir = project([PORT_IN_ARGS(await free())]);
   const servers = appServers();
   await Promise.all([servers.start("s1", dir, "web"), servers.start("s2", dir, "web")]);
+  const [one, two] = await Promise.all(["s1", "s2"].map(async (id) => (await servers.list(id, dir)).list[0]?.address));
+  expect(one).not.toBe(two);
+});
+
+it("asks for another port when the system offers one that a server was given and doesn't use yet", async () => {
+  const port = await free();
+  const dir = project([PORT_IN_ARGS(port)]);
+  const servers = appServers();
+  const offered = vi.spyOn(Server.prototype, "address");
+  offered.mockReturnValueOnce({ port, address: "127.0.0.1", family: "IPv4" });
+  await Promise.all([servers.start("s1", dir, "web"), servers.start("s2", dir, "web")]);
+  expect(offered).toHaveBeenCalled();
+  offered.mockRestore();
   const [one, two] = await Promise.all(["s1", "s2"].map(async (id) => (await servers.list(id, dir)).list[0]?.address));
   expect(one).not.toBe(two);
 });
