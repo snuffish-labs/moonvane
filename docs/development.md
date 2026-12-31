@@ -511,19 +511,18 @@ To make one by hand:
 
 The run has three jobs:
 
-- **plan** (`scripts/release.ts`) picks the newest commit of `main` whose Package run passed, raises the newest tag's
-  version and writes the notes from the commits' titles. With nothing new since the last release it says so, and the run
-  ends there, green.
-- **package** is the Package workflow, called with that commit and version. The app is built with the version in it, and
-  has to say it when it starts.
+- **plan** (`scripts/release.ts`) raises the newest tag's version and writes the notes from the titles of the commits since.
+  With nothing new since the last release it says so, and the run ends there, green.
+- **package** is the Package workflow, called with that version. It builds the newest commit of `main` with the version in
+  it and checks the app as every other build. The app has to say its version when it starts.
 - **publish** makes the release with both files. It is the only job that may write to the repository, runs none of our
-  code, and runs only on `main`.
+  code, and runs only on `main`. A run that is started again stops here when there was another release meanwhile.
 
 A pull request that changes the workflow or its script runs the first two jobs and publishes nothing. When a run is red,
 nothing was published: start one by hand when the cause is gone.
 
-To take a release back, delete it and its tag on GitHub. Those who have it keep it. The next release then has the same
-number again.
+To take a release back, delete it on GitHub and leave its tag. Those who have it keep it, and the next release takes the
+next number. Without the tag it would take the same one, and a MoonVane that was told Not this one wouldn't hear of it.
 
 ## Make the pictures again
 

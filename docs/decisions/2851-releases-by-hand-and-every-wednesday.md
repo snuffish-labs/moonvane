@@ -16,8 +16,8 @@ MoonVane could be downloaded only from a Package run: for 14 days, by someone si
   releases anything.
 - **The first release is made by hand.** Until then Wednesdays do nothing, so MoonVane isn't published before Snuffish wants
   it to be.
-- **It takes the newest commit of `main` whose Package run passed.** When nothing was merged since the last release, there is
-  none that week.
+- **It takes the newest commit of `main`, and has to pass Package's checks before anything is published.** When nothing was
+  merged since the last release, there is none that week.
 - **The version is in the tag, not in the repository.** The workflow raises the newest tag: the last number, or the middle
   one when asked by hand. `package.json` stays at 0.1.0, which is the first release, so no release needs a pull request.
 - **The app is built again with its version in it,** by the Package workflow, which checks it as it checks every build. The
@@ -31,6 +31,8 @@ What we didn't pick:
 - **A release for every merge.** There are dozens a day.
 - **A number for each Package run, and publishing its files as they are.** It would save a build, but the numbers would
   jump by hundreds from one release to the next.
+- **The newest commit whose Package run has passed already.** It would have an older `package.yml` than the one that checks
+  it, so a release could fail on a check that its commit wasn't made for.
 - **A pull request that raises the version in `package.json`.** It would wait in the merge queue each time, and Wednesday's
   release would need a bot that merges.
 

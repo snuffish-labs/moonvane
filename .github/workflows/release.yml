@@ -31,13 +31,9 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # Reads the Package runs.
-    permissions:
-      contents: read
-      actions: read
     outputs:
       version: ${{ steps.plan.outputs.version }}
-      commit: ${{ steps.plan.outputs.commit }}
+      before: ${{ steps.plan.outputs.before }}
       notes: ${{ steps.plan.outputs.notes }}
     steps:
       - uses: actions/checkout@v7
@@ -51,17 +47,15 @@ jobs:
       - id: plan
         run: node --experimental-strip-types --no-warnings scripts/release.ts
         env:
-          GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           PART: ${{ inputs.part || 'patch' }}
 
-  # Built again, since the version is inside the app, and checked as every other build is.
+  # The version is inside the app, so it is built for the release, and checked as every other build is.
   package:
     needs: plan
     if: needs.plan.outputs.version != ''
     uses: ./.github/workflows/package.yml
     with:
-      ref: ${{ needs.plan.outputs.commit }}
       version: ${{ needs.plan.outputs.version }}
 
   # Apart from the build, so no code from the repository or its packages runs where something can be published.
@@ -79,12 +73,19 @@ jobs:
           pattern: moonvane-*
           merge-multiple: true
           path: files
+      # A run that is started again keeps its plan. When there was another release meanwhile, it would put an older
+      # MoonVane over a newer one.
+      #
       # gh makes a draft, adds the files and then publishes it with its tag, so a release never lacks a file.
-      - run: |
+      - shell: bash
+        run: |
+          newest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/")' |
+            sed -nE '/^v[0-9]+\.[0-9]+\.[0-9]+$/p' | sort -V | tail -1)
+          [ "$newest" = "$BEFORE" ] || { echo "::error::$newest came after this run was planned. Start a new one."; exit 1; }
           gh release create "v$VERSION" "files/MoonVane-$VERSION-arm64-mac.zip" "files/MoonVane-$VERSION.AppImage" \
-            --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "MoonVane $VERSION" --notes "$NOTES"
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "MoonVane $VERSION" --notes "$NOTES"
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
-          COMMIT: ${{ needs.plan.outputs.commit }}
+          BEFORE: ${{ needs.plan.outputs.before }}
           NOTES: ${{ needs.plan.outputs.notes }}
