@@ -95,6 +95,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
 | Docs | `npm run lint:docs`, in the docs job ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out |
+| Docs site | `npm run docs:site`, in the docs job ([The docs site](#the-docs-site)) | A guide or reference page that the site doesn't list, or can't show |
 | Tests | Vitest | Any failing test in MoonVane, `packages/dsl`, `packages/core`, `packages/pulls`, `packages/azure-devops` or `packages/github`, such as a key or a setting that [no feature claims](#the-list-of-features) |
 | Coverage | Vitest with `--coverage` ([Coverage](#coverage)) | A suite whose lines, statements, functions or branches fall under the floors in its vitest config |
 | Build | `npm run build` | Any build error |
@@ -441,6 +442,18 @@ and `scripts/check-docs.ts`. It runs in the docs job on every pull request, pros
 - An em-dash, or a filler word the style guide rules out.
 
 When the check is wrong about a line, see [When the docs check is wrong](#when-the-docs-check-is-wrong).
+
+### The docs site
+
+`npm run docs:site` builds a website from `docs/guide` and `docs/reference` into `dist/site`: plain HTML with the app's
+tokens and fonts, the guide's pictures and a search. To look at it, serve that folder, for example with
+`python3 -m http.server -d dist/site`. The docs job builds it on every pull request, and the build fails on:
+
+- A guide or reference page that no group in `scripts/docs-site/pages.ts` lists, or that is listed twice.
+- HTML in one of those pages, which the site doesn't show.
+
+`tests/docs/docs-site.test.ts` checks the links between its pages. The Markdown stays the source, and a link to a page the
+site leaves out goes to GitHub ([decision 2837](decisions/2837-a-docs-site-from-the-same-markdown.md)).
 
 ### The Package workflow
 

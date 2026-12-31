@@ -683,3 +683,7 @@ it wins over them there.
 `NY-earlier` shows an earlier ask open in Needs you: the answer first, with the conversation under it. It is drawn over the
 build in Mocha and Latte on 2026-12-31, after direction *Answer first, conversation under it*, which Snuffish picked that
 day for [#2804](https://github.com/snuffish-labs/moonvane/issues/2804).
+
+The `DS-*` boards are the docs site: its front page and a guide page, at 1440×900 and on a phone (390×844). They are taken
+from the build in Mocha and Latte on 2026-12-31, after direction *F · Like the app*, which Snuffish picked that day for
+[#2831](https://github.com/snuffish-labs/moonvane/issues/2831).

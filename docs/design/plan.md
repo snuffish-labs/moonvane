@@ -2968,6 +2968,16 @@ Snuffish on 2026-12-16. Each item is one PR.
   - ✓ D9j. Settings' Appearance and Needs you & alerts in the settings how-to, and vc's guide pictures shot again
     inside Klådler with alt text that says what each shows ([#513](https://github.com/snuffish-labs/moonvane/issues/513)).
 
+- D10. The guide and the reference as a website ([#2831](https://github.com/snuffish-labs/moonvane/issues/2831)), asked for
+  by Snuffish on 2026-12-31. Boards `DS-*`.
+
+  - ✓ D10a. The site, built from the Markdown and checked in CI.
+
+  - D10b. Published on GitHub Pages from `main`. Needs Snuffish to turn on Pages.
+
+  - D10c. Help in the app that links to it: ⇧F1 puts a ? on every part
+    ([#2833](https://github.com/snuffish-labs/moonvane/issues/2833)).
+
 ## Ideas
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.

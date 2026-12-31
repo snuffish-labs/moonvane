@@ -1,6 +1,6 @@
 # 0015. Docs follow Diátaxis, live in the repository, and are checked in CI
 
-- **Status:** Accepted
+- **Status:** Accepted; item 3 superseded by [2837](2837-a-docs-site-from-the-same-markdown.md)
 - **Date:** 2026-12-16
 
 ## Context
