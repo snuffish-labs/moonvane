@@ -132,7 +132,14 @@ describe("the Tour's example", () => {
       .getByRole("button", { name: /^Needs you/ })
       .last()
       .click();
-    await page.getByRole("button", { name: "Undo an answer" }).click();
+    // It starts ahead while you point at it, and goes on in its place once you pick it.
+    const row = page.getByRole("button", { name: "Undo an answer" });
+    await page.locator(".kd-tour-slot > iframe[data-shown]").waitFor({ timeout: 15_000 });
+    await row.hover();
+    await page.locator(".kd-tour-ahead > iframe + iframe").waitFor({ state: "attached", timeout: 15_000 });
+    const ahead = await page.locator(".kd-tour-ahead > iframe").first().getAttribute("src");
+    await row.click();
+    expect(await page.locator(".kd-tour-slot > iframe").getAttribute("src")).toBe(ahead);
     // By the Tour's own word: a look into the frame would count as the user going there.
     const at = (step: string) => page.locator(`.kd-tour-example:has([aria-busy="false"]):has-text("${step}")`);
     await at("1 of 3").waitFor({ timeout: 15_000 });

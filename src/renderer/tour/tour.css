@@ -264,13 +264,30 @@
   min-height: 0;
   overflow: hidden;
 }
-.kd-tour-room > iframe {
+.kd-tour-slot {
+  width: 100%;
+  height: 100%;
+}
+/* It is drawn where it is, out of sight, so it is ready when it moves to a feature's page. */
+.kd-tour-ahead {
+  position: fixed;
+  inset: 0 auto auto 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+.kd-tour-ahead > iframe {
+  width: 100%;
+  height: 100%;
+}
+.kd-tour-ahead > iframe,
+.kd-tour-slot > iframe {
   display: block;
   border: 0;
   transform-origin: 0 0;
 }
 /* It shows once the step it was asked for begins, not while it starts or does the steps before that. */
-.kd-tour-room > iframe:not([data-shown]) {
+.kd-tour-slot > iframe:not([data-shown]) {
   visibility: hidden;
 }
 /* Over all of the example, so a press never reaches it while it is shown. */

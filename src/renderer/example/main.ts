@@ -98,6 +98,18 @@ async function start(feature: string, bound: KeyMap): Promise<Playing> {
 
 holdTimers();
 
+// The Tour may load this page before it says what to show. What every example needs is then here already. A file that
+// can't be read is asked for again as it starts, which says why.
+window.addEventListener("load", () => {
+  const all = [
+    import("./bridge.js"),
+    import("./demo-data.js"),
+    import("./play.js"),
+    import("../tour/features/index.js"),
+  ];
+  Promise.all(all).catch(() => undefined);
+});
+
 let started: Promise<Playing> | null = null;
 /** The last thing asked for: a step waits for the one before it. */
 let asked: Promise<void> = Promise.resolve();
