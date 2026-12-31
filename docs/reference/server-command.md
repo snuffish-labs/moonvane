@@ -109,6 +109,12 @@ and an item opens over it.
 | The program | `/opt/moonvane`, with a link at `/usr/local/bin/moonvane` |
 | The service and its sockets | `moonvane.service` and `moonvane.socket` in `/etc/systemd/system` |
 
+## What MoonVane uses
+
+MoonVane runs `moonvane --remote-control line` over SSH. It joins what MoonVane and the service say to each other through
+`/run/moonvane/line`, and isn't for you to type. That socket too is only for the user who signs in to the server, and
+nothing on it can be reached over the network without SSH.
+
 ## Who can use it
 
 The words about sessions and `check` ask the running service over `/run/moonvane/command`. systemd opens that socket for the user

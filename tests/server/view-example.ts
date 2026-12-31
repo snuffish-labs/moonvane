@@ -8,6 +8,7 @@ export const NOW = new Date(2026, 11, 31, 10, 16).getTime();
 
 export const sessionOf = (one: Partial<ServerSession>): ServerSession => ({
   ...{ id: "1", name: "Fix the cart total", folder: "/repos/shop-web-fix", repository: "acme/shop-web" },
+  place: { id: "github.com/acme/shop-web", name: "shop-web" },
   ...{ state: "needs-you", why: null, since: NOW - 12 * MINUTE, stops: false },
   ...{ onlyHere: { commits: 1, files: 0 } },
   ...one,

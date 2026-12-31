@@ -203,8 +203,9 @@ systemd service (`serveOnServer` in `packages/core/src/session/session-host.ts`)
 next MoonVane takes over from one that hangs. systemd opens its socket for a user other than the service's, so a
 session's commands can't reach it, and the host refuses to run on a socket they can. It keeps its sessions in
 `sessions.json` in the service's state folder (`packages/core/src/runtime/kept-sessions.ts`), and starts them again with
-the server. MoonVane can't connect to one yet
-([decision 2871](decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)). A second socket, guarded the same way,
+the server ([decision 2871](decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)). The `line` word
+(`src/server/line.ts`) joins that socket to SSH for MoonVane, which doesn't use it yet. The host also says there how it and
+its sessions are, once MoonVane hears and at each change. A second socket, guarded the same way,
 takes one ask on each line and gives one answer (`packages/core/src/runtime/server-control.ts`,
 [decision 2883](decisions/2883-a-servers-command-has-a-socket-of-its-own.md)). The command's
 [words](reference/server-command.md) use it (`src/server/words.ts`). A look at one session also gives its last turn and

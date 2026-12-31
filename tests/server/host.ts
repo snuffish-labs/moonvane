@@ -11,6 +11,7 @@ import { KeptSessions } from "../../packages/core/src/runtime/kept-sessions.js";
 import type { SessionRunOpts } from "../../packages/core/src/runtime/pool.js";
 import { ServerControl, serveControl } from "../../packages/core/src/runtime/server-control.js";
 import { serveSessions } from "../../packages/core/src/runtime/session-server.js";
+import { whereIs } from "../../src/main/sessions/repository.js";
 import { workLeftIn } from "../../src/main/sessions/work-left.js";
 import { placeFor, placesIn, repositoriesIn } from "../../src/server/repositories.js";
 import { wordText } from "../../src/server/words.js";
@@ -58,6 +59,7 @@ export function server(before?: object) {
         const control = new ServerControl(sessions, {
           kept,
           onlyHere: workLeftIn,
+          placeOf: (folder) => whereIs(folder).repository,
           placeFor: (repository, task) => placeFor(repository, task, places),
           accounts: async () => accounts,
           repositories: () => repositoriesIn(places.folder),
@@ -70,7 +72,7 @@ export function server(before?: object) {
             (err) => expect(err).toBeNull(),
           ),
         );
-        return (id, msg) => control.heard(id, msg);
+        return control;
       },
     },
   });

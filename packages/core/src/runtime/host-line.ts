@@ -3,6 +3,7 @@
 
 import type { Duplex } from "node:stream";
 import { type HostMsg, hostMsgOf } from "../protocol.js";
+import type { ServerSession, SessionState } from "./server-control.js";
 
 /**
  * Which messages the two know. A host can outlive the build it came from, so raise this when a build can no longer read
@@ -12,6 +13,9 @@ export const SPEAKS = 1;
 
 /** A session that a host runs already as MoonVane comes to it, and what it has said that still holds. */
 export type Standing = { id: string; said: HostMsg[] };
+
+/** `name`: what the server calls itself. */
+export type ServerNews = { name: string; paused: boolean; sessions: ServerSession[] };
 
 /** What the two say about the host itself. */
 export type HostWord =
@@ -23,6 +27,8 @@ export type HostWord =
   | { type: "leave" }
   /** The host waits. What its sessions say from here on is for the next one. */
   | { type: "left" }
+  /** How a server and its sessions are: once MoonVane hears, and at each change. */
+  | ({ type: "server" } & ServerNews)
   /** The host is to stop its sessions and end. A line that breaks without it is a MoonVane that crashed. */
   | { type: "end" };
 
@@ -48,8 +54,31 @@ function standingOf(value: unknown): Standing | null {
   return { id, said: said.flatMap((msg) => hostMsgOf(msg) ?? []) };
 }
 
+const STATES: readonly SessionState[] = ["needs-you", "working", "done", "idle", "ended"];
+
+/** What a server says of one of its sessions, checked for what this side uses. */
+function isServerSession(value: unknown): value is ServerSession {
+  const { id, name, folder, repository, place, state, since } = recordOf(value);
+  const { id: placeId, name: placeName } = recordOf(place);
+  return (
+    [id, name, folder, placeId, placeName].every((one) => typeof one === "string") &&
+    (repository === null || typeof repository === "string") &&
+    STATES.some((one) => one === state) &&
+    typeof since === "number"
+  );
+}
+
+function newsOf({ name, paused, sessions }: Record<string, unknown>): ServerNews | null {
+  if (typeof name !== "string" || typeof paused !== "boolean" || !Array.isArray(sessions)) return null;
+  return sessions.every(isServerSession) ? { name, paused, sessions } : null;
+}
+
 function hostWordOf(value: unknown): HostWord | null {
   const { type, speaks, sessions } = recordOf(value);
+  if (type === "server") {
+    const news = newsOf(recordOf(value));
+    return news && { type, ...news };
+  }
   if (type === "here" || type === "leave" || type === "left" || type === "end") return { type };
   if (type !== "hello" || typeof speaks !== "number" || !Array.isArray(sessions)) return null;
   return { type, speaks, sessions: sessions.flatMap((one) => standingOf(one) ?? []) };
