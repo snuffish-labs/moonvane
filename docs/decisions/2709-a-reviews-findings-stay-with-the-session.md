@@ -1,4 +1,4 @@
-# 9999. A review's findings stay with the session that made the changes
+# 2709. A review's findings stay with the session that made the changes
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
