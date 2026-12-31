@@ -65,6 +65,7 @@ import type {
   PastSession,
   SessionDiff,
   SettingsSnapshot,
+  TemplatesBridge,
   TerminalBridge,
   UnsentMessage,
 } from "../../shared/ipc.js";
@@ -79,7 +80,7 @@ import type { FilesSince } from "../../shared/rewind-files.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Schedule, Schedules, TrustAsk } from "../../shared/schedule.js";
 import type { Settings } from "../../shared/settings.js";
-import type { Shelves } from "../../shared/templates.js";
+import type { ShelfRef, Shelves, Template, TemplateRef } from "../../shared/templates.js";
 import type { Terminal } from "../../shared/terminal.js";
 import type { TourMarks } from "../../shared/tour-marks.js";
 import type { Group, Workspace } from "../../shared/workspaces.js";
@@ -526,6 +527,104 @@ export function installBridge(data: BridgeData): void {
     sessions[at] = { ...its, reviews: (its.reviews ?? []).map((r) => (r.by === by ? change(r) : r)) };
     pushSessions([...sessions]);
   };
+  /** The Library's shelves, kept here as main keeps them in files: a change answers, and the window lists again. */
+  function templatesBridge(given: BridgeData["templates"]): TemplatesBridge {
+    let shelves: Shelves = given?.shelves ?? { own: [], ownProblem: null, projects: [] };
+    const heard = new Set<() => void>();
+    // By its shelf too from here on: a copy moved to the other shelf may meet a file of its name there.
+    const keyOf = (at: ShelfRef, file: string) => `${at.shelf === "own" ? "own" : at.folder} ${file}`;
+    const sources: Record<string, string> = {};
+    const keep = (at: ShelfRef, list: readonly Template[]) => {
+      for (const { file } of list) sources[keyOf(at, file)] = given?.sources[file] ?? "";
+    };
+    keep({ shelf: "own" }, shelves.own);
+    for (const p of shelves.projects) keep({ shelf: "project", folder: p.folder }, p.templates);
+    const listOf = (at: ShelfRef): Template[] => {
+      const list = at.shelf === "own" ? shelves.own : shelves.projects.find((p) => p.folder === at.folder)?.templates;
+      if (!list) throw new Error("MoonVane didn't hand out that folder");
+      return list;
+    };
+    const put = (at: ShelfRef, list: Template[]) => {
+      const projects = shelves.projects.map((p) =>
+        at.shelf === "project" && p.folder === at.folder ? { ...p, templates: list } : p,
+      );
+      shelves = at.shelf === "own" ? { ...shelves, own: list } : { ...shelves, projects };
+    };
+    const find = (at: TemplateRef): Template => {
+      const found = listOf(at).find((t) => t.file === at.file);
+      if (!found) throw new Error(`There is no template \`${at.file}\``);
+      return found;
+    };
+    /** A file name after `name` that the shelf doesn't have, as main numbers a taken one. */
+    const free = (at: ShelfRef, name: string): string => {
+      const stem =
+        name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "") || "surface";
+      for (let n = 1; ; n += 1) {
+        const file = `${stem}${n > 1 ? `-${n}` : ""}.kdl`;
+        if (!listOf(at).some((t) => t.file === file)) return file;
+      }
+    };
+    const without = (at: TemplateRef) =>
+      put(
+        at,
+        listOf(at).filter((t) => t.file !== at.file),
+      );
+    const add = (to: ShelfRef, one: Template, source: string) => {
+      put(to, [...listOf(to), one]);
+      sources[keyOf(to, one.file)] = source;
+    };
+    /** Changes the shelves, then tells the window, as main does after a file changed. */
+    const change =
+      <A extends unknown[], R>(make: (...args: A) => R) =>
+      async (...args: A): Promise<R> => {
+        const made = make(...args);
+        for (const fn of heard) fn();
+        return made;
+      };
+    const alter = (at: TemplateRef, to: Partial<Template>) =>
+      put(
+        at,
+        listOf(at).map((t) => (t === find(at) ? { ...t, ...to } : t)),
+      );
+    return {
+      list: async () => shelves,
+      read: async (at) => sources[keyOf(at, find(at).file)] ?? "",
+      rename: change((at, name) => {
+        const was = find(at);
+        const source = sources[keyOf(at, at.file)] ?? "";
+        without(at);
+        const file = free(at, name);
+        add(at, { ...was, file, name }, source);
+        return file;
+      }),
+      describe: change((at, when) => alter(at, { when })),
+      duplicate: change((at, name) => {
+        const file = free(at, name);
+        add(at, { ...find(at), file, name, used: null }, sources[keyOf(at, at.file)] ?? "");
+        return file;
+      }),
+      move: change((at, to) => {
+        const was = find(at);
+        const file = free(to, was.file.slice(0, -".kdl".length));
+        add(to, { ...was, file }, sources[keyOf(at, at.file)] ?? "");
+        without(at);
+        return file;
+      }),
+      remove: change((at) => {
+        find(at);
+        without(at);
+      }),
+      tell: change((at, told) => alter(at, { told })),
+      used: change((at) => alter(at, { used: Date.now() })),
+      onChange: (fn) => {
+        heard.add(fn);
+        return () => void heard.delete(fn);
+      },
+    };
+  }
   let openFeedback: ((shot: string, folder: string, repo: string) => void) | null = null;
   const bridge: MoonVaneBridge = {
     drawn: () => undefined,
@@ -557,19 +656,7 @@ export function installBridge(data: BridgeData): void {
     },
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
-    templates: {
-      list: async () => data.templates?.shelves ?? { own: [], ownProblem: null, projects: [] },
-      read: async ({ file }) => data.templates?.sources[file] ?? refused(),
-      rename: refused,
-      describe: refused,
-      duplicate: refused,
-      move: refused,
-      remove: refused,
-      tell: refused,
-      // The example keeps no file, so a use leaves no trace.
-      used: async () => undefined,
-      onChange: () => () => undefined,
-    },
+    templates: templatesBridge(data.templates),
     templateDrafts: {
       list: async () => [],
       start: refused,

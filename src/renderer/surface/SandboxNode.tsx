@@ -258,8 +258,9 @@ type SandboxProps = {
 export function SandboxNode(props: SandboxProps) {
   const body = bodyOf(props.node, props.scope);
   const on = useCodeDrawings();
+  const { browsing } = useSurfaceHost();
   // Another page is another drawing, which hasn't ended.
-  if (on) return <CodeDrawing key={body} {...props} body={body} />;
+  if (on && !browsing) return <CodeDrawing key={body} {...props} body={body} />;
   const label = labelOf(props);
   return (
     <figure className="kd-surf-drawing" aria-label={label} {...props.attrs}>
@@ -268,6 +269,12 @@ export function SandboxNode(props: SandboxProps) {
         {props.pin}
       </figcaption>
       {on === false && <DrawingsOff />}
+      {on && (
+        <div className="kd-surf-off">
+          <Power className="kd-surf-icon" aria-hidden="true" />
+          <span>A drawing with code doesn't run while you look through templates.</span>
+        </div>
+      )}
     </figure>
   );
 }

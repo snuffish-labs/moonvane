@@ -96,6 +96,12 @@ more than one press.
 | ⇧F | Show one repository or project in the lists, or all of them | `window.place` |
 | ⇧I | Show how the pipelines do, under the title bar | `window.pipelines` |
 | ⌘↵ | Continue a past session or handoff, in History | |
+| ⇧⌘Y | Show the Library, where your surface templates are | `window.library` |
+| V | Show the templates as a list or as pictures, in the Library | `library.view` |
+| / | Go to the search field, in the Library | `library.find` |
+| F2 | Rename the picked template, in the Library | `library.rename` |
+| ⌘⌫ | Move the picked template to the trash, in the Library | `library.delete` |
+| H / L | Go to the picture before or after, or from the list into the template's panel and back, in the Library; ← and → too | |
 | ⌘1–9 | Show workspace 1 to 9 | |
 | ⇧⌘J | Show the session below, in the sidebar | `window.sessionBelow` |
 | ⇧⌘K | Show the session above, in the sidebar | `window.sessionAbove` |
@@ -115,14 +121,14 @@ more than one press.
 | I | Improve MoonVane with Claude, in Performance | `performance.improve` |
 | ⇧⌘F | Send feedback | `window.feedback` |
 | ? | Show keyboard shortcuts | `window.shortcuts` |
-| ⇥ / ⇧⇥ | Step through the tabs or filters: the palette, the shortcuts sheet, Needs you, History, Performance, Work, the pull requests and a pull request's review | |
+| ⇥ / ⇧⇥ | Step through the tabs or filters: the palette, the shortcuts sheet, Needs you, History, the Library, Performance, Work, the pull requests and a pull request's review | |
 | ⇧F10 / Menu | Open the right-click menu for the focused row | |
 | Esc | Leave the text field | |
 | ⌘/ | Show the text you write as markdown, or as it will look | `write.markdown` |
 | ⌘B / ⌘I / ⌘E | Make the selected words bold, italic or code, while you write | |
 | ⌘K | Link the selected words, while you write | |
 | / | Add a table, a list, code or another block, while you write | |
-| J / K | Move through the list: the sidebar, History, Performance, pull requests, Work, a turn's steps | |
+| J / K | Move through the list: the sidebar, History, the Library, Performance, pull requests, Work, a turn's steps | |
 | gg / G | Go to the list's first or last row | |
 | L / H | Step into a workspace's sessions in the sidebar, History's preview or Needs you's open card, or back out | |
 | ← / → | Fold the sessions under a row in the sidebar, or show them | |

@@ -430,7 +430,7 @@ export const FINDING: FeatureGroup = {
       keys: "J K · gg G · ↵",
       needs: VIM,
       shortcuts: [
-        "Everywhere: Move through the list: the sidebar, History, Performance, pull requests, Work, a turn's steps",
+        "Everywhere: Move through the list: the sidebar, History, the Library, Performance, pull requests, Work, a turn's steps",
         "Everywhere: Go to the list's first or last row",
       ],
       settings: ["listWrap"],

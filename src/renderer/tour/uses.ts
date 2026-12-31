@@ -183,6 +183,7 @@ export const USES: Record<string, readonly Use[]> = {
   "pin-a-surface": [...click("Pin · Unpin", STAGE)],
   "show-or-hide-the-stage": [...click("Hide stage · Show stage")],
   "save-as-template": [...press("↵", { at: ".kd-save-template" }), ...click("Save · Update", ".kd-save-template")],
+  library: [...press("{window.library}"), ...click("Library", SIDEBAR)],
   "use-a-template": [...press("↵", { at: ".kd-templates" }), ...click("Use here · Use in a new session")],
   "copy-the-reply": [...click("Copy DSL")],
   "maximize-the-stage": [

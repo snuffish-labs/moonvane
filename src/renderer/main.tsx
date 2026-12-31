@@ -261,6 +261,7 @@ const RunPlanDialog = lazyView(async () => (await import("./session-menu/RunPlan
 const PerformanceView = lazyView(async () => (await import("./performance/PerformanceView.js")).PerformanceView);
 const PerformanceFoot = lazyView(async () => (await import("./performance/PerformanceFoot.js")).PerformanceFoot);
 const HistoryView = lazyView(async () => (await import("./history/HistoryView.js")).HistoryView);
+const LibraryView = lazyView(async () => (await import("./library/LibraryView.js")).LibraryView);
 const PaletteOverlay = lazyView(async () => (await import("./palette/PaletteOverlay.js")).PaletteOverlay);
 const DevOpsView = lazyView(async () => (await import("./devops/DevOpsView.js")).DevOpsView);
 const OwnPull = lazyView(async () => (await import("./pulls/OwnPull.js")).OwnPull);
@@ -2546,6 +2547,17 @@ function useRuns(entries: readonly SessionEntry[], sessions: readonly SessionSna
   }, [entries, sessions]);
 }
 
+function LibraryPage({ shown, ...props }: Omit<ComponentProps<typeof LibraryView>, "templates"> & { shown: boolean }) {
+  if (!shown) return null;
+  return (
+    <ErrorBoundary view="Library">
+      <Suspense fallback={null}>
+        <LibraryView templates={bridge().templates} {...props} />
+      </Suspense>
+    </ErrorBoundary>
+  );
+}
+
 function PerformancePage({
   shown,
   improving,
@@ -3472,6 +3484,14 @@ function App({ views }: { views: SessionViews }) {
             </Suspense>
           </ErrorBoundary>
         )}
+        <LibraryPage
+          shown={behind.view === "library"}
+          mac={mac}
+          now={now}
+          at={route.library}
+          onAt={change.library}
+          onSettings={() => openSettings("Surfaces")}
+        />
         <PerformancePage
           shown={behind.view === "performance"}
           sessions={runs}

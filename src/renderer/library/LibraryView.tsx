@@ -1,0 +1,628 @@
+// The Library (plan LB5; boards LB-library-list and LB-library-pictures): the surface templates of your projects and
+// your own, as a list or as pictures, with the picked one whole in the panel at the right.
+
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
+import { Bookmark, TriangleAlert } from "lucide-react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { TemplatesBridge } from "../../shared/ipc.js";
+import type { ShelfRef, Shelves } from "../../shared/templates.js";
+import { Button } from "../../ui/components/Button.js";
+import { Divider } from "../../ui/components/Divider.js";
+import { EmptyState } from "../../ui/components/EmptyState.js";
+import { Kbd } from "../../ui/components/Kbd.js";
+import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
+import type { MenuAction, MenuSubmenu } from "../../ui/components/Menu.js";
+import type { Report } from "../../ui/components/ReportButton.js";
+import { isAside, layerOpen } from "../../ui/sheet-open.js";
+import { type Chips, isKey, useKeys } from "../bound-keys.js";
+import { errorText } from "../error-text.js";
+import { useFindField } from "../find/find-key.js";
+import { markedRuns } from "../find/marked-runs.js";
+import { typing } from "../keys.js";
+import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
+import { usePanelSize, useWidth } from "../panel-size.js";
+import { stepTabs } from "../tabs.js";
+import { folderName, shortPath } from "../window/sessions.js";
+import "./library.css";
+import { Pictures } from "./Pictures.js";
+import { type LibraryAt, type ShelfTab, templateKey } from "./place.js";
+import { RenameTemplate } from "./RenameTemplate.js";
+import { type Group, groupsOf, problemText, type Row, shownGroups, usedAgo } from "./shelves.js";
+import { type Source, type Target, type TemplateActs, TemplatePanel } from "./TemplatePanel.js";
+
+type Mode = "list" | "pictures";
+
+/** Where the page keeps how the Library shows its templates, as it keeps a panel's size (decision 0065). */
+const MODE = "moonvane.library.view";
+
+/** List or Pictures, as you left it on this computer. */
+function useMode(): [Mode, (mode: Mode) => void] {
+  const [mode, setMode] = useState<Mode>(() => (localStorage.getItem(MODE) === "pictures" ? "pictures" : "list"));
+  const keep = (to: Mode) => {
+    localStorage.setItem(MODE, to);
+    setMode(to);
+  };
+  return [mode, keep];
+}
+
+/** The shelves as main lists them, read again whenever their files change; null until the first read. */
+function useShelves(templates: TemplatesBridge) {
+  const [shelves, setShelves] = useState<Shelves | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const read = useCallback(
+    () =>
+      templates.list().then(
+        (all) => {
+          setShelves(all);
+          setError(null);
+        },
+        (err: unknown) => setError(`Couldn't read the templates: ${errorText(err)}`),
+      ),
+    [templates],
+  );
+  useEffect(() => {
+    void read();
+    return templates.onChange(() => void read());
+  }, [templates, read]);
+  return { shelves, error, read };
+}
+
+/** The source of each of `rows`, by its key, read once for a file as it last changed; none for one that is still read. */
+function useSources(templates: TemplatesBridge, rows: readonly Row[]): ReadonlyMap<string, Source> {
+  const read = useRef(new Map<string, Source>());
+  const asked = useRef(new Set<string>());
+  const [, setDrawn] = useState(0);
+  const idOf = (row: Row) => `${row.key} ${row.template.changed}`;
+  const wanted = rows.map(idOf).join("\n");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `wanted` says which rows these are.
+  useEffect(() => {
+    for (const row of rows) {
+      const id = idOf(row);
+      if (asked.current.has(id)) continue;
+      asked.current.add(id);
+      void templates
+        .read(row.at)
+        .then(
+          (source): Source => ({ source }),
+          (err: unknown): Source => ({ error: `Couldn't read the template: ${errorText(err)}` }),
+        )
+        .then((got) => {
+          read.current.set(id, got);
+          setDrawn((n) => n + 1);
+        });
+    }
+  }, [templates, wanted]);
+  const got = new Map<string, Source>();
+  for (const row of rows) {
+    const one = read.current.get(idOf(row));
+    if (one) got.set(row.key, one);
+  }
+  return got;
+}
+
+/** Their names aren't written over them: each says what it is. */
+const COLUMNS: readonly Column[] = [
+  { name: "What it is for", width: "minmax(0, 200px)", ultra: "minmax(0, 320px)", quiet: true },
+  { name: "Last used", width: "40px", numeric: true, quiet: true },
+];
+
+/** "2d", as History's rows say an age. */
+const usedCell = (used: number | null, now: number) =>
+  used === null ? "never" : usedAgo(used, now).replace(/^used (just )?| ago$/g, "");
+
+/** What a shelf says in place of the templates it can't show. */
+function ShelfNotes({ group }: { group: Group }) {
+  return (
+    <>
+      {group.untrusted && group.at.shelf === "project" && (
+        <p className="kd-library-note">
+          MoonVane reads nothing of this kit until you trust the project settings of {shortPath(group.at.folder)} for
+          good, on the card a session there starts with.
+        </p>
+      )}
+      {group.problems.map((problem) => (
+        <p key={problem} className="kd-library-error" role="alert">
+          {problem}
+        </p>
+      ))}
+    </>
+  );
+}
+
+type RowMenu = readonly (readonly (MenuAction | MenuSubmenu)[])[];
+
+function TemplateList(props: {
+  groups: readonly Group[];
+  shown: Row | undefined;
+  query: string;
+  now: number;
+  onPick: (row: Row) => void;
+  menuOf: (row: Row) => RowMenu;
+}) {
+  const { groups, shown, query, now, onPick, menuOf } = props;
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return (
+    <GroupedList columns={COLUMNS}>
+      {groups.map((group) => (
+        <ListGroup key={group.tab} title={group.title} count={group.rows.length}>
+          {(group.untrusted || group.problems.length > 0) && (
+            <li className="kd-library-shelf-says">
+              <ShelfNotes group={group} />
+            </li>
+          )}
+          {group.rows.map((row) => {
+            const { name, when, used, problem } = row.template;
+            return (
+              <ListRow
+                key={row.key}
+                icon={problem ? <TriangleAlert className="kd-library-broken" /> : <Bookmark />}
+                title={name}
+                marked={
+                  words.length > 0 &&
+                  markedRuns(name, words).map((r) => (r.on ? <mark key={r.at}>{r.text}</mark> : r.text))
+                }
+                number=""
+                picked={row.key === shown?.key}
+                onFocus={() => onPick(row)}
+                onPick={() => onPick(row)}
+                onOpen={() => onPick(row)}
+                columns={COLUMNS}
+                cells={[problem ? problemText(problem) : (when ?? undefined), usedCell(used, now)]}
+                menu={{ top: { kind: "none", label: name }, groups: menuOf(row) }}
+              />
+            );
+          })}
+        </ListGroup>
+      ))}
+    </GroupedList>
+  );
+}
+
+/** The top bar: the title, the shelves, list or pictures, and the search. */
+function Head(props: {
+  field: RefObject<HTMLInputElement | null>;
+  tabs: readonly { tab: ShelfTab; label: string; title?: string }[];
+  shelf: ShelfTab;
+  onShelf: (to: ShelfTab) => void;
+  mode: Mode;
+  onMode: (to: Mode) => void;
+  query: string;
+  onQuery: (q: string) => void;
+  toList: () => boolean;
+  chips: Chips;
+}) {
+  const { field, tabs, shelf, onShelf, mode, onMode, query, onQuery, toList, chips } = props;
+  // The first Esc empties the field, the second goes to the templates; with none there, it is the window's to leave it.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Escape" && query) onQuery("");
+    else if (!(e.key === "Escape" || e.key === "Enter" || e.key === "ArrowDown") || !toList()) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  return (
+    <header className="kd-library-head">
+      <h1 className="kd-library-title">Library</h1>
+      <div className="kd-library-shelves">
+        <RadioGroup
+          className="kd-tab-strip"
+          aria-label="Shelf"
+          value={shelf}
+          onValueChange={(v) => onShelf(tabs.find((t) => t.tab === v)?.tab ?? "all")}
+        >
+          {tabs.map((t) => (
+            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+            <label key={t.tab} className="kd-tab" title={t.title}>
+              <Radio value={t.tab} className="kd-sr-only" />
+              {t.label}
+            </label>
+          ))}
+        </RadioGroup>
+        <Kbd keys="⇥" />
+      </div>
+      <div className="kd-library-mode">
+        <RadioGroup
+          className="kd-segmented"
+          aria-label="Show the templates as"
+          value={mode}
+          onValueChange={(v) => onMode(v === "pictures" ? "pictures" : "list")}
+        >
+          {(["list", "pictures"] as const).map((m) => (
+            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+            <label key={m} className="kd-segment">
+              <Radio value={m} className="kd-sr-only" />
+              {m === "list" ? "List" : "Pictures"}
+            </label>
+          ))}
+        </RadioGroup>
+        <Kbd keys={chips("library.view")} />
+      </div>
+      <label className="kd-library-find">
+        <input
+          ref={field}
+          type="search"
+          aria-label="Search names and what they are for"
+          placeholder="Search names and what they are for"
+          spellCheck={false}
+          value={query}
+          onChange={(e) => onQuery(e.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <Kbd keys={query ? "Esc" : chips("library.find")} />
+      </label>
+    </header>
+  );
+}
+
+const PANEL = ".kd-library-panel";
+const TEMPLATES = ".kd-library-main";
+
+/** Whether a key is the Library's: pressed in it, or on what the window holds it in while nothing in it has the focus. */
+function isOurs(e: globalThis.KeyboardEvent, view: HTMLElement): boolean {
+  // It stays drawn, out of sight, behind Settings and the Tour.
+  if (isAside(view) || e.defaultPrevented || typing(e.target)) return false;
+  return e.target instanceof Node && (view.contains(e.target) || e.target.contains(view)) && !layerOpen(view);
+}
+
+interface ViewActs {
+  find: () => void;
+  view: () => void;
+  /** Null while no template is picked. */
+  rename: (() => void) | null;
+  remove: (() => void) | null;
+  /** Empties the search; null while it is empty. */
+  clear: (() => void) | null;
+  /** Shows the shelf before or after, for ⇥. */
+  step: (e: globalThis.KeyboardEvent) => void;
+}
+
+/** L or → goes from the list into the panel, whose buttons ⇥ then steps through, and H or ← back. */
+function crossing(e: globalThis.KeyboardEvent, view: HTMLElement): (() => void) | null {
+  const from = (inside: string) => e.target instanceof Element && e.target.closest(inside) !== null;
+  const into = (e.key === "l" || e.key === "ArrowRight") && from(TEMPLATES);
+  const back = (e.key === "h" || e.key === "ArrowLeft") && from(PANEL);
+  if (!into && !back) return null;
+  const to = view.querySelector<HTMLElement>(
+    into ? `${PANEL} button:not(:disabled)` : `${TEMPLATES} [data-view-focus]`,
+  );
+  return to && (() => to.focus());
+}
+
+/** What a key does in the Library, if anything. */
+function actOn(e: globalThis.KeyboardEvent, view: HTMLElement, acts: ViewActs): (() => void) | null {
+  // Held down, these would go on to the template after, and from list to pictures and back.
+  if (e.repeat && (isKey(e, "library.delete") || isKey(e, "library.view"))) return null;
+  if (isKey(e, "library.find")) return acts.find;
+  if (isKey(e, "library.view")) return acts.view;
+  if (isKey(e, "library.rename")) return acts.rename;
+  if (isKey(e, "library.delete")) return acts.remove;
+  if (e.metaKey || e.ctrlKey || e.altKey) return null;
+  if (e.key === "Escape") return acts.clear;
+  // In the panel ⇥ goes through its buttons as it does anywhere.
+  if (e.key === "Tab") return e.target instanceof Element && e.target.closest(PANEL) ? null : () => acts.step(e);
+  return crossing(e, view);
+}
+
+/** The Library's own keys, on the window: with no template to focus, the focus is outside the view. */
+function useViewKeys(view: RefObject<HTMLElement | null>, acts: ViewActs) {
+  const latest = useRef(acts);
+  latest.current = acts;
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const at = view.current;
+      const act = at && isOurs(e, at) ? actOn(e, at, latest.current) : null;
+      if (!act) return;
+      // ⇥ says for itself whether there was a shelf to step to.
+      if (e.key !== "Tab") e.preventDefault();
+      act();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view]);
+}
+
+/** The least the templates and the panel each keep, in pixels. */
+const PANEL_MIN = 360;
+const TEMPLATES_MIN = 400;
+
+/** The keys that act where you are, for the view's foot. */
+function hintsOf(row: Row | undefined, mode: Mode, shelves: boolean, chips: Chips): KeyHint[] {
+  const find: KeyHint = [[chips("library.find")], "find"];
+  const step: KeyHint[] = shelves ? [[["⇥"], "switch shelf"]] : [];
+  if (!row) return [find, ...step];
+  const move: KeyHint[] =
+    mode === "list"
+      ? [
+          [["J", "K"], "next, previous"],
+          [["L", "H"], "to the panel, back"],
+        ]
+      : [[["H", "J", "K", "L"], "move"]];
+  return [...move, [[chips("library.rename")], "rename"], find, ...step];
+}
+
+type Asks = { picked?: string; says?: string };
+
+/**
+ * What can be done to a template, from its panel, its menu and the keys. Each change is one main makes to a file; the
+ * shelves are then read again, and `onDone` hears which template to show.
+ */
+function useTemplateActs(given: {
+  templates: TemplatesBridge;
+  shelves: Shelves | null;
+  read: () => Promise<void>;
+  chips: Chips;
+  onPicked: (key: string) => void;
+  onDone: () => void;
+}) {
+  const { templates, shelves, read, chips, onPicked, onDone } = given;
+  const [said, setSaid] = useState<Report | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const busy = useRef(false);
+  const run = (what: string, make: () => Promise<Asks>) => {
+    // One change at a time: a key pressed twice would ask again for a template that is on its way out.
+    if (busy.current) return;
+    busy.current = true;
+    setSaid(null);
+    make()
+      .then(async ({ picked, says }) => {
+        await read();
+        if (picked !== undefined) onPicked(picked);
+        if (says !== undefined) setSaid({ text: says, failed: false });
+        onDone();
+      })
+      .catch((err: unknown) => setSaid({ text: `Couldn't ${what}: ${errorText(err)}`, failed: true }))
+      .finally(() => {
+        busy.current = false;
+      });
+  };
+  const keyIn = (to: ShelfRef, file: string) => templateKey({ ...to, file });
+  const actsOf = (row: Row): TemplateActs => ({
+    rename: () => {
+      onPicked(row.key);
+      setRenaming(row.key);
+    },
+    duplicate: () =>
+      run("duplicate the template", async () => ({
+        picked: keyIn(row.at, await templates.duplicate(row.at, `${row.template.name} copy`)),
+      })),
+    move: (to) => run("move the template", async () => ({ picked: keyIn(to, await templates.move(row.at, to)) })),
+    remove: () =>
+      run("delete the template", async () => {
+        await templates.remove(row.at);
+        return { says: `Moved “${row.template.name}” to the trash. Put it back from there to have it again.` };
+      }),
+    tell: (told) =>
+      run(told ? "have Claude told of the template" : "keep the template from Claude", async () => {
+        await templates.tell(row.at, told);
+        return {};
+      }),
+  });
+  /** Your own shelf for a project's template; for one of your own, the projects whose kit MoonVane may read. */
+  const targetsOf = (row: Row): Target[] =>
+    row.at.shelf === "project"
+      ? [{ name: "Yours", to: { shelf: "own" } }]
+      : (shelves?.projects ?? [])
+          .filter((p) => p.trusted)
+          .map((p) => ({ name: folderName(p.folder), to: { shelf: "project", folder: p.folder } }));
+  const moveTo = (row: Row, act: TemplateActs): (MenuAction | MenuSubmenu)[] => {
+    const targets = targetsOf(row);
+    const [only] = targets;
+    if (!only) return [];
+    if (targets.length === 1) return [{ label: `Move to ${only.name}`, onSelect: () => act.move(only.to) }];
+    return [{ label: "Move to", groups: [targets.map((t) => ({ label: t.name, onSelect: () => act.move(t.to) }))] }];
+  };
+  const menuOf = (row: Row): RowMenu => {
+    const act = actsOf(row);
+    return [
+      [
+        { label: "Rename", keys: chips("library.rename"), onSelect: act.rename },
+        { label: "Duplicate", onSelect: act.duplicate },
+        ...moveTo(row, act),
+      ],
+      [
+        row.template.told
+          ? { label: "Don't tell Claude of it", onSelect: () => act.tell(false) }
+          : { label: "Tell Claude of it in new sessions", onSelect: () => act.tell(true) },
+      ],
+      [{ label: "Delete", keys: chips("library.delete"), destructive: true, onSelect: act.remove }],
+    ];
+  };
+  const rename = async (row: Row, name: string) => {
+    const file = await templates.rename(row.at, name);
+    await read();
+    onPicked(keyIn(row.at, file));
+  };
+  return { said, renaming, setRenaming, actsOf, targetsOf, menuOf, rename };
+}
+
+/** The shelves' tabs with how many templates each has, All first. */
+const tabsOf = (groups: readonly Group[]) => [
+  { tab: "all" as ShelfTab, label: `All · ${groups.reduce((n, g) => n + g.rows.length, 0)}` },
+  ...groups.map((g) => ({
+    tab: g.tab,
+    label: `${g.name} · ${g.rows.length}`,
+    ...(g.at.shelf === "project" && { title: shortPath(g.at.folder) }),
+  })),
+];
+
+/** Where the templates would be when there are none to show: not read yet, none kept, none found, or an empty shelf. */
+function NoTemplates(props: { read: boolean; failed: boolean; none: boolean; query: string; onClear: () => void }) {
+  const { read, failed, none, query, onClear } = props;
+  if (!read) return failed ? null : <p className="kd-library-note">Reading your templates…</p>;
+  if (none) return <EmptyState scene="back" line="No templates yet. Save as template, on a surface, keeps one here." />;
+  if (!query) return <EmptyState scene="back" line="No templates on this shelf." />;
+  return (
+    <EmptyState scene="same" line={`No template matches “${query}”.`}>
+      <Button variant="secondary" kbd="Esc" onClick={onClear}>
+        Clear the search
+      </Button>
+    </EmptyState>
+  );
+}
+
+/** A line the view says over its templates: what went wrong, or what a change did. */
+const Says = ({ text, failed }: Report) => (
+  <p className={failed ? "kd-library-error" : "kd-library-note"} role={failed ? "alert" : "status"}>
+    {text}
+  </p>
+);
+
+/** Moving about in the Library: to the search and out of it, to the picked template, from shelf to shelf, and its width. */
+function useMoves(view: RefObject<HTMLElement | null>) {
+  const width = useWidth(view);
+  const panel = usePanelSize("library", {
+    usual: 480,
+    min: PANEL_MIN,
+    max: Math.max(PANEL_MIN, width - TEMPLATES_MIN),
+  });
+  const field = useRef<HTMLInputElement>(null);
+  useFindField(field);
+  const toList = () => {
+    const picked = view.current?.querySelector<HTMLElement>(`${TEMPLATES} [data-view-focus]`);
+    picked?.focus();
+    return !!picked;
+  };
+  // Goes to the picked template once what a key asked for is drawn: the one that had the focus may be gone.
+  const [asked, setAsked] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each ask goes to the template that is picked by then.
+  useEffect(() => {
+    if (asked > 0) toList();
+  }, [asked]);
+  return { panel, field, toList, toPicked: () => setAsked((n) => n + 1) };
+}
+
+/**
+ * The Library (plan LB5): every template on your shelves, found by its name and by what it is for. The files stay the
+ * truth: each change here is one main makes to a file, and the list is read again when a shelf's files change.
+ */
+export function LibraryView(props: {
+  templates: TemplatesBridge;
+  mac: boolean;
+  now: number;
+  at: LibraryAt;
+  onAt: (change: (was: LibraryAt) => LibraryAt) => void;
+  /** Opens Settings, where the rules for what Claude is told of are. */
+  onSettings: () => void;
+}) {
+  const { templates, mac, now, at, onAt, onSettings } = props;
+  const chips = useKeys(mac);
+  const { shelves, error, read } = useShelves(templates);
+  const [mode, setMode] = useMode();
+  const groups = useMemo(() => (shelves ? groupsOf(shelves) : []), [shelves]);
+  const tabs = useMemo(() => tabsOf(groups), [groups]);
+  // All when the chosen shelf has nothing left.
+  const shelf = tabs.some((t) => t.tab === at.shelf) ? at.shelf : "all";
+  const { query } = at;
+  const shownIn = shownGroups(groups, shelf, query);
+  const rows = shownIn.flatMap((g) => g.rows);
+  const shown = rows.find((r) => r.key === at.picked) ?? rows[0];
+  // A list shows only the picked one's surface; one with a mistake has none to draw.
+  const drawn = mode === "pictures" ? rows : rows.filter((r) => r === shown);
+  const sources = useSources(
+    templates,
+    drawn.filter((r) => !r.template.problem),
+  );
+
+  const view = useRef<HTMLElement>(null);
+  const { panel, field, toList, toPicked } = useMoves(view);
+  const onPicked = (picked: string) => onAt((was) => (was.picked === picked ? was : { ...was, picked }));
+  const pick = (row: Row) => onPicked(row.key);
+  const search = (to: string) => onAt((was) => ({ ...was, query: to }));
+  const onShelf = (to: ShelfTab) => onAt((was) => ({ ...was, shelf: to }));
+  const clear = () => {
+    search("");
+    toPicked();
+  };
+  const acts = useTemplateActs({ templates, shelves, read, chips, onPicked, onDone: toPicked });
+  const { actsOf, menuOf } = acts;
+
+  useViewKeys(view, {
+    find: () => {
+      field.current?.focus();
+      field.current?.select();
+    },
+    view: () => {
+      setMode(mode === "list" ? "pictures" : "list");
+      toPicked();
+    },
+    rename: shown ? actsOf(shown).rename : null,
+    remove: shown ? actsOf(shown).remove : null,
+    clear: query ? clear : null,
+    step: (e) => {
+      const all = tabs.map((t) => t.tab);
+      if (all.length > 1 && stepTabs(e, all, shelf, onShelf)) toPicked();
+    },
+  });
+
+  const renamed = rows.find((r) => r.key === acts.renaming);
+  const none = groups.every((g) => g.rows.length === 0 && !g.untrusted && g.problems.length === 0);
+  return (
+    <section
+      ref={view}
+      className="kd-library"
+      aria-label="Library"
+      style={{ "--library-panel": `${panel.value}px` } as CSSProperties}
+    >
+      <Head {...{ field, tabs, shelf, onShelf, mode, query, toList, chips }} onMode={setMode} onQuery={search} />
+      <div className="kd-library-main" data-alone={!shown || undefined}>
+        {error && <Says text={error} failed />}
+        {acts.said && <Says {...acts.said} />}
+        {shownIn.length === 0 && (
+          <NoTemplates
+            read={shelves !== null}
+            failed={error !== null}
+            none={none}
+            query={query.trim()}
+            onClear={clear}
+          />
+        )}
+        {shownIn.length > 0 && mode === "list" && (
+          <TemplateList groups={shownIn} shown={shown} query={query} now={now} onPick={pick} menuOf={menuOf} />
+        )}
+        {shownIn.length > 0 && mode === "pictures" && (
+          <Pictures
+            groups={shownIn}
+            shown={shown}
+            now={now}
+            sources={sources}
+            notes={(group) => <ShelfNotes group={group} />}
+            onPick={pick}
+            menuOf={menuOf}
+          />
+        )}
+      </div>
+      {shown && (
+        <Divider {...panel} className="kd-library-divider" what="template panel" dir="row" side="after" step={16} />
+      )}
+      {shown && (
+        <TemplatePanel
+          key={shown.key}
+          row={shown}
+          source={sources.get(shown.key)}
+          now={now}
+          mac={mac}
+          targets={acts.targetsOf(shown)}
+          act={actsOf(shown)}
+          onSettings={onSettings}
+        />
+      )}
+      <KeysFooter className="kd-library-foot" hints={hintsOf(shown, mode, tabs.length > 1, chips)} />
+      {renamed && (
+        <RenameTemplate
+          name={renamed.template.name}
+          rename={(name) => acts.rename(renamed, name)}
+          onClose={() => acts.setRenaming(null)}
+        />
+      )}
+    </section>
+  );
+}

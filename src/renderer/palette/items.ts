@@ -458,6 +458,13 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     ),
     command("history", "Show History", chips("window.history"), () => c.go({ view: "history" })),
     command(
+      "library",
+      "Show the Library",
+      chips("window.library"),
+      () => c.go({ view: "library" }),
+      "templates surfaces",
+    ),
+    command(
       "performance",
       "Show Performance",
       undefined,
