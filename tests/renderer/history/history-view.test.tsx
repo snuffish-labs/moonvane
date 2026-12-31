@@ -549,6 +549,34 @@ describe("History", () => {
     expect(pane).toContain("PickedToken bucketYour noteShip behind a flagYour commentsMind the clock skew");
   });
 
+  it("has help on what a decision can be used for again", async () => {
+    const [api] = sessions as [PastSession];
+    const history = fakeHistory([], [{ ...api, decisions: 1 }], [], [decided(api, "Rate limiter", 3)]);
+    renderInApp(
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        synced
+        start={vi.fn()}
+        onReopened={vi.fn()}
+      />,
+    );
+    await pickFilter("Decisions");
+    fireEvent.keyDown(document.body, { key: "F1", shiftKey: true });
+    await screen.findByRole("note", { name: "Your past sessions" });
+    const marks = screen.getAllByRole("button", { name: /^Help: / }).map((m) => m.getAttribute("aria-label"));
+    expect(marks).toEqual([
+      "Help: Your past sessions",
+      "Help: Show one kind",
+      "Help: Go on from here",
+      "Help: Use it again",
+    ]);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
   it("opens on the decision picked in the palette, with its replay, and keeps it as the pointer passes other rows", async () => {
     const [api, dots] = sessions as [PastSession, PastSession];
     const limiter = decided(api, "Rate limiter", 3);

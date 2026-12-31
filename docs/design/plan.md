@@ -3033,7 +3033,9 @@ Snuffish on 2026-12-16. Each item is one PR.
 
     - ✓ In Needs you.
 
-    - In the other views.
+    - ✓ In History, Performance and Work.
+
+    - In the pull requests, Review and a session.
 
 ## Ideas
 

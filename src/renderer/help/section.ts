@@ -6,10 +6,20 @@ const SITE = "https://snuffish-labs.github.io/moonvane/";
 const REPOSITORY = "https://github.com/snuffish-labs/moonvane/blob/main/docs/";
 
 /** The pages that parts link to, each read when a box first shows a section of it. */
-const PAGES = import.meta.glob<string>("../../../docs/guide/answer-from-needs-you.md", {
-  query: "?raw",
-  import: "default",
-});
+const PAGES = import.meta.glob<string>(
+  [
+    "../../../docs/guide/answer-from-needs-you.md",
+    "../../../docs/guide/find-anything.md",
+    "../../../docs/guide/run-a-plan-as-phases.md",
+    "../../../docs/guide/see-what-moonvane-uses.md",
+    "../../../docs/guide/see-your-work-in-azure-devops.md",
+    "../../../docs/guide/watch-your-pipelines.md",
+  ],
+  {
+    query: "?raw",
+    import: "default",
+  },
+);
 
 export function readPage(page: string): Promise<string> {
   const read = PAGES[`../../../docs/${page}.md`];

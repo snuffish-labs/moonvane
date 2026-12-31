@@ -19,8 +19,12 @@
   cursor: pointer;
 }
 /* In a line of text, which has no gap of its own. */
-:is(h1, h2) > .kd-help-mark {
+:is(h1, h2, h3) > .kd-help-mark {
   margin-left: var(--space-2);
+}
+/* A strip of tabs stands closer to its chip than a heading to its ?. */
+.kd-tab-strip + .kd-kbd + .kd-help-mark {
+  margin-left: var(--space-1);
 }
 .kd-help-mark:hover {
   color: var(--fg);

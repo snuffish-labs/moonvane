@@ -409,13 +409,13 @@ it("has the menu of teams on the sprint alone, and names five keys with the way 
   const head = () => screen.getByRole("tablist").closest("header") as HTMLElement;
   const foot = () => screen.getByText("all keys").closest("footer")?.textContent;
   expect(within(head()).getByRole("link", { name: "Open in Azure DevOps" })).toBeTruthy();
-  expect(foot()).toBe("JKnext, previous[]sprint before, afterVgroup, filter↵openSstart with Claude?all keys");
+  expect(foot()).toBe("JKnext, previous[]sprint before, afterVgroup, filter↵openSstart with Claude⇧F1help?all keys");
   fireEvent.keyDown(document.body, { key: "Tab", shiftKey: true });
   expect(screen.getByRole("tab", { name: /^My work/ }).getAttribute("aria-selected")).toBe("true");
   // Every other tab has more than that team's.
   expect(within(head()).queryByRole("button", { name: "Team: shop / Payments" })).toBeNull();
   expect(within(head()).getByRole("heading", { name: "Work" })).toBeTruthy();
-  expect(foot()).toBe("JKnext, previous↵openSstart with ClaudeUstand-up?all keys");
+  expect(foot()).toBe("JKnext, previous↵openSstart with ClaudeUstand-up⇧F1help?all keys");
 });
 
 it("shows no team's sprint as another's while the new one can't be read", async () => {

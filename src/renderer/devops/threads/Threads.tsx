@@ -23,6 +23,7 @@ import { ContextMenu } from "../../../ui/components/Menu.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
 import { actOf, useKeys } from "../../bound-keys.js";
 import { Folded } from "../../find/unfold.js";
+import { HelpMark } from "../../help/HelpMark.js";
 import { clicks } from "../../list/clicks.js";
 import { useRestFocus } from "../../list/rest-focus.js";
 import { shareOfParent, usePanelSize } from "../../panel-size.js";
@@ -251,7 +252,10 @@ function Picked(props: {
             Open
           </Button>
         </div>
-        <h2>{thread.title}</h2>
+        <h2>
+          {thread.title}
+          <HelpMark part="devops.reply" />
+        </h2>
         {/* The comment that waits says who asks; any other discussion says here where it stands. */}
         {(props.gone || !waits) && (
           <p className="kd-item-note">{props.gone ? "No longer among your discussions" : sentence(standing(thread))}</p>
@@ -479,7 +483,10 @@ export function Threads(
     <div ref={root} className="kd-threads-view" style={{ "--threads-list": `${list.value}%` } as CSSProperties}>
       <div className="kd-threads-list" data-nav-list=".kd-thread-title, .kd-threads-quiet">
         <div className="kd-work-sum">
-          <h2>{lead}</h2>
+          <h2>
+            {lead}
+            <HelpMark part="devops.threads" />
+          </h2>
           {rest && <p>{rest}</p>}
         </div>
         <Group title="Waits for you" icon={<StatusRing state="waiting" size={14} />}>

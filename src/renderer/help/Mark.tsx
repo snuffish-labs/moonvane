@@ -68,7 +68,8 @@ const CONTROL = "a, button, input, select, textarea, summary, label";
 function boxKey({ key, target }: KeyboardEvent, url: string): (() => void) | null {
   const on = target instanceof Element ? target.closest(CONTROL) : null;
   if (key === "Enter" && (!on || on.matches(".kd-help-mark, .kd-help-more"))) return toggleMore;
-  const inList = target instanceof Element && target.closest("[data-nav-list]") !== null;
+  const inList =
+    target instanceof Element && !target.matches(".kd-help-mark") && target.closest("[data-nav-list]") !== null;
   return key.toLowerCase() === "g" && !inList ? () => window.open(url, "_blank", "noopener") : null;
 }
 
@@ -122,9 +123,12 @@ export function Mark({ part }: { part: HelpPart }) {
   const says = `${id}says`;
   const help = useHelp();
   const open = help?.at === id;
+  // Another card can come under the same mark, which then stays the open one.
+  const now = useRef(part);
+  now.current = part;
   useEffect(() => {
     markDrawn(id);
-    return () => markGone(id);
+    return () => markGone(id, now.current);
   }, [id]);
   return (
     <>
@@ -132,6 +136,7 @@ export function Mark({ part }: { part: HelpPart }) {
         id={id}
         type="button"
         className="kd-help-mark"
+        data-part={part}
         aria-label={`Help: ${PARTS[part].title}`}
         aria-describedby={open && !help.more ? says : undefined}
         aria-expanded={open}

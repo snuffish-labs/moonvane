@@ -34,13 +34,15 @@ import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
+import type { KeyHint } from "../../ui/components/KeysFooter.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
 import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
+import { HelpKeys } from "../help/HelpKeys.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { typing } from "../keys.js";
 import { Linked } from "../linked.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
@@ -428,7 +430,10 @@ function MyList(
   const list = (
     <div className="kd-work-page kd-work-mine">
       <div className="kd-work-sum">
-        <h2>{lead}</h2>
+        <h2>
+          {lead}
+          <HelpMark part="devops.work" />
+        </h2>
         {rest && <p>{rest}</p>}
         {props.offlineNeeds && (
           <p className="kd-work-offline" role="status">
@@ -443,6 +448,9 @@ function MyList(
             key={g.title}
             title={g.title}
             count={g.failed.length + g.items.length}
+            help={
+              g.title === OLD ? <HelpMark part="devops.old" /> : g.title === NEEDS && <HelpMark part="devops.failed" />
+            }
             icon={
               g.title === NEEDS && (
                 <span className="kd-sprint-mark">
@@ -644,7 +652,7 @@ function opensIn(
 }
 
 /** The keys that act where you are, at the view's foot. */
-const Foot = ({ on }: { on: Keys }) => <KeysFooter className="kd-work-foot" hints={hintsOf(useKeys(mac))[on]} />;
+const Foot = ({ on }: { on: Keys }) => <HelpKeys className="kd-work-foot" hints={hintsOf(useKeys(mac))[on]} />;
 
 /** The stand-up over My work: what opens it, null when there is no work to write it from, its key, and its sheet. */
 function useStandUp(shown: DevOpsTab, work: Work, write: (since?: string) => Promise<StandUp>) {
@@ -808,6 +816,7 @@ function Tabs(props: {
         ))}
       </div>
       <Kbd keys="⇥" />
+      <HelpMark part="devops.tabs" />
     </div>
   );
 }

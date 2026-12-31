@@ -5,7 +5,7 @@ import { isKey } from "../bound-keys.js";
 import { endHelp, forHelp, stepMarks, toggleHelp, useHelp } from "./helping.js";
 
 /** A view's keys footer, with the key that turns help on; while it is on, the footer has help's own keys (board HL-on). */
-export function HelpKeys({ hints }: { hints: readonly KeyHint[] }) {
+export function HelpKeys({ hints, className }: { hints: readonly KeyHint[]; className?: string }) {
   const help = useHelp();
   const on = help !== null;
   const at = useRef<HTMLDivElement>(null);
@@ -47,7 +47,7 @@ export function HelpKeys({ hints }: { hints: readonly KeyHint[] }) {
     [["Esc"], "done"],
   ];
   return (
-    <div ref={at}>
+    <div ref={at} className={className}>
       <KeysFooter hints={on ? own : hints} help={{ on, onToggle: toggleHelp }} />
     </div>
   );

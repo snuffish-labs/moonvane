@@ -25,6 +25,7 @@ import type { PipelinesBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Divider } from "../../../ui/components/Divider.js";
 import { isKey, useKeys } from "../../bound-keys.js";
+import { HelpMark } from "../../help/HelpMark.js";
 import { useRestFocus } from "../../list/rest-focus.js";
 import { usePanelSize, useWidth } from "../../panel-size.js";
 import { LogText } from "../../parts/FailedBuild.js";
@@ -319,7 +320,10 @@ function RunSays({ whole, ...props }: RunProps & { whole: boolean }) {
   useRunKeys(root, run, ways);
   return (
     <>
-      <h2>{run.title}</h2>
+      <h2>
+        {run.title}
+        <HelpMark part="devops.runs" />
+      </h2>
       <Who run={run} />
       <Does {...ways} />
       {run.state === "failed" && details?.claudeReads === false && (

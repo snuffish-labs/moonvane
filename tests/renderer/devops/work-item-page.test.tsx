@@ -923,3 +923,10 @@ describe.each(NEW_KEYS)("a shortcut changed to %s", (key) => {
     expect(onSetAside).toHaveBeenCalledOnce();
   });
 });
+
+it("helps with an issue on GitHub as an issue, not as a work item", async () => {
+  show(async () => thin, null, [], null, { item: { organization: "example-labs/atlas", id: 187, title: "Paste" } });
+  fireEvent.keyDown(document.body, { key: "F1", shiftKey: true });
+  expect(await screen.findByRole("note", { name: "An issue on GitHub" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Help: A work item" })).toBeNull();
+});
