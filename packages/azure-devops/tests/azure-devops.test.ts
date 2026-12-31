@@ -869,7 +869,7 @@ describe("the Azure CLI signed in as someone else in a terminal", () => {
     for (const list of theirs.slice(0, read)) child.reply(list);
     await vi.waitFor(() => expect(shows()).toEqual([[20], ...[1, 2, 3].map((i) => (i < read ? [20] : "syncing"))]));
 
-    const told: unknown[] = [];
+    const told: { state: string }[] = [];
     d.onChange((inbox) => told.push(inbox));
     d.onWork((work) => told.push(work));
     d.onDiscussions((discussions) => told.push(discussions));
@@ -887,7 +887,10 @@ describe("the Azure CLI signed in as someone else in a terminal", () => {
     expect(shows()).toEqual(["syncing", "syncing", "syncing", "syncing"]);
     for (const list of lists(21, "kim")) child.reply(list);
     await vi.waitFor(() => expect(shows()).toEqual([[21], [21], [21], [21]]));
-    expect(JSON.stringify(told)).not.toContain('"id":20');
+    // The sync before looks for new comments after its list shows, and tells of that list again until the lists go.
+    const since = told.findIndex((list) => list.state === "syncing");
+    expect(since).toBeGreaterThanOrEqual(0);
+    expect(JSON.stringify(told.slice(since))).not.toContain('"id":20');
   });
 
   it("gives no sprint that was still being read for the one before, and one read for who is signed in now", async () => {
