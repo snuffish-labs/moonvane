@@ -47,7 +47,7 @@ it("says how to mend what sessions can't work without, and what is only left out
     "✗ Claude        Not signed in. `moonvane --remote-control sign-in claude` does it",
     "– GitHub        Not signed in. `moonvane --remote-control sign-in github` does it",
     "– Azure DevOps  Not signed in. `moonvane --remote-control sign-in azure` does it",
-    "✗ Commits       git doesn't know who makes them. `moonvane --remote-control commits-as <name> <email>` says it",
+    "✗ Commits       git doesn't know who makes them. `moonvane --remote-control commits-as <name> <email>` does it",
   ]);
   expect(await said(join(folder, "nowhere"))).toContain("✗ Claude        claude isn't installed");
 });

@@ -10,6 +10,8 @@ import type { Kept, KeptSessions } from "./kept-sessions.js";
 import { answerTo, type Given, givenOf, tooLong, type Waits, waitsOf } from "./server-look.js";
 import type { HostSessions } from "./session-server.js";
 
+export type { Given, Waits } from "./server-look.js";
+
 export type ServerAsk =
   | { word: "status" | "pause" | "resume" | "accounts" }
   /** What the view shows, with more of the session it has open. */

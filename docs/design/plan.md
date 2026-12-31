@@ -2925,7 +2925,7 @@ SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one pull request.
   they set up: `check`, `logs`, `update` and `remove`
   ([#2860](https://github.com/snuffish-labs/moonvane/issues/2860)).
 
-- **SV5.** The full-screen view: a live menu, details beside it and a command line
+- ✓ **SV5.** The full-screen view: a live menu, details beside it and a command line
   ([#2861](https://github.com/snuffish-labs/moonvane/issues/2861)).
 
 - **SV6.** Your server in the window, beside your local sessions. Three drawn directions first
