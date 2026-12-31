@@ -28,7 +28,7 @@ it("answers a program that asks for input, and says what runs", async () => {
   const { shells, text, doing, ended } = opened();
   shells.write("a", `read -p "Which one? " n; echo "It is $n in $PWD"\r`);
   // At the start of a line: the command itself has these words, and a ↵ typed before `read` runs doesn't end its line.
-  // The first shell of a run: bash and what it starts with come from a cold disk, which took a CI machine 3 s once. The
+  // The first shell of a run took a CI machine 3 s once, probably since bash still had to be read from the disk. The
   // ones after it take a tenth of a second.
   await expect.poll(text, { timeout: 10_000 }).toMatch(/[\r\n]Which one\? $/);
   shells.write("a", "7\r");
