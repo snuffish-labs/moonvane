@@ -3,6 +3,7 @@
 import { closeSync, fsyncSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { sessionCwd } from "../conversation/cwd.js";
+import { isObject } from "../json-file.js";
 import { type HostMsg, type PoolMainMsg, poolMainMsgOf, trustedMsgOf } from "../protocol.js";
 
 export type Spawn = Extract<PoolMainMsg, { type: "spawn" }>;
@@ -62,13 +63,17 @@ function whereItRuns(spawn: Spawn, folderOf: (id: string) => string): Spawn {
 
 export class KeptSessions {
   private readonly sessions: Map<string, Spawn>;
+  /** While all are paused: those that Claude was stopped in, and that go on after. */
+  paused: readonly string[] | null;
 
   /** Throws on a file that can't be read: to start with none would lose the sessions in it. */
   constructor(
     private readonly file: string,
     private readonly folderOf: (id: string) => string = sessionCwd,
   ) {
-    this.sessions = new Map(readKept(file).map((spawn) => [spawn.id, spawn]));
+    const { sessions, paused } = readKept(file);
+    this.sessions = new Map(sessions.map((spawn) => [spawn.id, spawn]));
+    this.paused = paused;
   }
 
   all(): Spawn[] {
@@ -102,6 +107,11 @@ export class KeptSessions {
     this.save();
   }
 
+  pause(stopped: readonly string[] | null): void {
+    this.paused = stopped;
+    this.save();
+  }
+
   ended(id: string): void {
     if (this.sessions.delete(id)) this.save();
   }
@@ -109,8 +119,9 @@ export class KeptSessions {
   /** At once, so that the power can go right after. Its folder names and words are for this user alone. */
   private save(): void {
     const tmp = `${this.file}.tmp`;
+    const kept = { sessions: this.all(), paused: this.paused };
     try {
-      writeFileSync(tmp, `${JSON.stringify(this.all(), null, 2)}\n`, { mode: 0o600, flush: true });
+      writeFileSync(tmp, `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600, flush: true });
       renameSync(tmp, this.file);
       // Else the disk may have the new name later than what it stands for.
       const folder = openSync(dirname(this.file), "r");
@@ -124,19 +135,23 @@ export class KeptSessions {
   }
 }
 
-function readKept(file: string): Spawn[] {
+function readKept(file: string): { sessions: Spawn[]; paused: string[] | null } {
   let text: string;
   try {
     text = readFileSync(file, "utf8");
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { sessions: [], paused: null };
     throw err;
   }
   const kept: unknown = JSON.parse(text);
-  if (!Array.isArray(kept)) throw new Error(`${file} is not a list of sessions`);
-  return kept.map((one) => {
+  const { sessions, paused } = isObject(kept) ? kept : {};
+  const stopped = Array.isArray(paused) && paused.every((id) => typeof id === "string") ? paused : null;
+  if (!Array.isArray(sessions) || (stopped === null && paused !== null))
+    throw new Error(`${file} doesn't have the server's sessions`);
+  const spawns = sessions.map((one) => {
     const spawn = poolMainMsgOf(one);
     if (spawn?.type !== "spawn") throw new Error(`${file} has a session that can't be read`);
     return spawn;
   });
+  return { sessions: spawns, paused: stopped };
 }

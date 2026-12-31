@@ -1,0 +1,122 @@
+// The words of `moonvane --remote-control`, in plain text for a shell or a script.
+
+import { once } from "node:events";
+import { connect } from "node:net";
+import { hostname } from "node:os";
+import { text } from "node:stream/consumers";
+import type { ServerAnswer, ServerAsk, ServerSession, ServerStatus } from "@moonvane/core/server-control";
+
+/** Where systemd opens the command's socket. */
+export const COMMAND_SOCKET = "/run/moonvane/command";
+
+const MARK = { "needs-you": "●", working: "◆", done: "✓", idle: "○", ended: "✕" } as const;
+const SAYS = { "needs-you": "needs you", working: "working", done: "done", idle: "idle", ended: "stopped by an error" };
+
+const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+/** How long something has been, in its largest unit. */
+export function lasted(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return "less than a minute";
+  if (minutes < 60) return count(minutes, "minute");
+  if (minutes < 60 * 24) return count(Math.floor(minutes / 60), "hour");
+  return count(Math.floor(minutes / (60 * 24)), "day");
+}
+
+/** What is only on this server in a session's folder; null when nothing is. */
+export function onlyHereWords({ onlyHere }: ServerSession): string | null {
+  if (!onlyHere) return "can't read its git";
+  const { commits, files, noRemote } = onlyHere;
+  const parts = [
+    ...(commits > 0 ? [`${count(commits, "commit")} not pushed`] : []),
+    ...(files > 0 ? [`${count(files, "file")} not committed`] : []),
+    ...(noRemote ? ["no remote to push to"] : []),
+  ];
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
+function table(rows: string[][]): string[] {
+  const wide = rows[0]?.map((_, i) => Math.max(...rows.map((row) => row[i]?.length ?? 0))) ?? [];
+  return rows.map((row) =>
+    row
+      .map((cell, i) => cell.padEnd(wide[i] ?? 0))
+      .join("  ")
+      .trimEnd(),
+  );
+}
+
+export function statusText({ since, paused, sessions }: ServerStatus, now: number, server = hostname()): string {
+  const rows = sessions.map((session) => [
+    `${MARK[session.state]} ${session.id}`,
+    session.name,
+    `${SAYS[session.state]}${session.stops ? ", stops after its turn" : ""}`,
+    lasted(now - session.since),
+    onlyHereWords(session) ?? "",
+  ]);
+  return [
+    `MoonVane on ${server} has run for ${lasted(now - since)}${paused ? ", and is paused" : ""}.`,
+    ...(rows.length > 0 ? ["", ...table(rows)] : ["No sessions."]),
+  ].join("\n");
+}
+
+/** The session that `said` names, by its number or by its name when only one has it. */
+export function sessionNamed(said: string, sessions: readonly ServerSession[]): ServerSession {
+  const byId = sessions.find(({ id }) => id === said);
+  const named = sessions.filter(({ name }) => name.toLowerCase() === said.toLowerCase());
+  const [only, other] = byId ? [byId] : named;
+  if (!only) throw new Error(`No session is called "${said}". \`moonvane --remote-control status\` lists them.`);
+  if (other)
+    throw new Error(
+      `${named.length} sessions are called "${said}". Give the number: ${named.map((s) => s.id).join(", ")}.`,
+    );
+  return only;
+}
+
+/** Asks the server's host, and gives how it is doing after that. */
+export async function askServer(ask: ServerAsk, socket: string): Promise<ServerStatus> {
+  const line = connect(socket);
+  try {
+    await once(line, "connect");
+  } catch (err) {
+    const { code } = err as NodeJS.ErrnoException;
+    if (code === "ENOENT" || code === "ECONNREFUSED") throw new Error("MoonVane doesn't run on this server.");
+    if (code === "EACCES") throw new Error("Only the user who set MoonVane up here can do that.");
+    throw err;
+  }
+  line.write(`${JSON.stringify(ask)}\n`);
+  const said = await text(line);
+  if (said === "") throw new Error("MoonVane stopped before it answered.");
+  // Of the same build: the command and the host are installed together.
+  const answer = JSON.parse(said) as ServerAnswer;
+  if ("error" in answer) throw new Error(answer.error);
+  return answer.status;
+}
+
+async function stop(named: string, socket: string): Promise<string> {
+  const before = await askServer({ word: "status" }, socket);
+  const { id, name } = sessionNamed(named, before.sessions);
+  const { sessions } = await askServer({ word: "stop", session: id }, socket);
+  const after = sessions.find((session) => session.id === id);
+  const left = after && onlyHereWords(after);
+  return [
+    after?.stops ? `"${name}" stops once its turn is over.` : `"${name}" is stopped.`,
+    ...(left ? [`Only on this server: ${left}. It stays in ${after.folder}.`] : []),
+  ].join("\n");
+}
+
+/** What the word `words[0]` prints. Null when there is no such word, or it takes something else. */
+export async function wordText(words: readonly string[], socket: string): Promise<string | null> {
+  const [word, named, ...more] = words;
+  if (word === "stop" && named !== undefined && more.length === 0) return stop(named, socket);
+  if (named !== undefined) return null;
+  if (word === "status") return statusText(await askServer({ word }, socket), Date.now());
+  if (word === "pause") {
+    await askServer({ word }, socket);
+    return "Claude is stopped in every session, and no new one starts. `moonvane --remote-control resume` goes on.";
+  }
+  if (word === "resume") {
+    await askServer({ word }, socket);
+    return "The sessions that worked go on.";
+  }
+  return null;
+}
