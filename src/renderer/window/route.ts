@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from "react";
 import { CONVERSATION, type Page } from "../coordinator/place.js";
 import { DEVOPS_START, type DevOpsAt } from "../devops/place.js";
 import { HISTORY_START, type HistoryAt } from "../history/place.js";
+import { LIBRARY_START, type LibraryAt } from "../library/place.js";
 import { NEEDS_YOU_START, type NeedsYouAt } from "../needs-you/place.js";
 import { PERFORMANCE_START, type PerformanceAt } from "../performance/place.js";
 import type { Asked } from "../pulls/asked.js";
@@ -41,6 +42,7 @@ type Places = {
   pulls: PullsAt;
   devops: DevOpsAt;
   history: HistoryAt;
+  library: LibraryAt;
   performance: PerformanceAt;
   /** The cloud session you went to last. */
   cloud: { id: string | null };
@@ -97,6 +99,7 @@ export const START: Route = {
   pulls: PULLS_START,
   devops: DEVOPS_START,
   history: HISTORY_START,
+  library: LIBRARY_START,
   performance: PERFORMANCE_START,
   cloud: { id: null },
   settings: { ...SETTINGS_START, back: "session" },
@@ -246,7 +249,7 @@ export function useRoute() {
     return {
       ...{ needsYou: within("needs-you"), pulls: within("pulls") },
       ...{ devops: within("devops"), history: within("history") },
-      performance: within("performance"),
+      ...{ library: within("library"), performance: within("performance") },
     };
   }, []);
   const covers = useMemo(() => {

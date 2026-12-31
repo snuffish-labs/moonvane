@@ -1,0 +1,366 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { type BridgeData, installBridge } from "../../../src/renderer/example/bridge.js";
+import { FOLDER } from "../../../src/renderer/example/demo-data.js";
+import { libraryShelves } from "../../../src/renderer/example/library-data.js";
+import { LibraryView } from "../../../src/renderer/library/LibraryView.js";
+import { LIBRARY_START, type LibraryAt } from "../../../src/renderer/library/place.js";
+import { keepFocus } from "../../../src/renderer/window/focus.js";
+import type { TemplatesBridge } from "../../../src/shared/ipc.js";
+import type { ProjectShelf, Template } from "../../../src/shared/templates.js";
+import { pressKey } from "../../helpers/press-key.js";
+import { rightClick } from "../../helpers/right-click.js";
+import { renderInApp, withCodeDrawings } from "../../helpers/surface-host.js";
+import "../../helpers/setup-ui-sdk.js";
+
+// As the window does for every view.
+beforeAll(keepFocus);
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  cleanup();
+  Reflect.deleteProperty(window, "moonvane");
+});
+
+const NOW = Date.UTC(2026, 11, 31, 12);
+const nothing: BridgeData = { past: [], sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] };
+type Kept = NonNullable<BridgeData["templates"]>;
+
+/** The example's bridge with the Library's shelves, changed by `change` first. */
+function bridgeWith(change: (kept: Kept) => Kept = (kept) => kept): TemplatesBridge {
+  installBridge({ ...nothing, templates: change(libraryShelves(NOW)) });
+  return window.moonvane.templates;
+}
+
+const onSettings = vi.fn();
+
+/** The Library, kept where you go in it, as the window does. */
+function Library({ templates, from = LIBRARY_START }: { templates: TemplatesBridge; from?: LibraryAt }) {
+  const [at, setAt] = useState(from);
+  return <LibraryView templates={templates} mac={false} now={NOW} at={at} onAt={setAt} onSettings={onSettings} />;
+}
+
+async function open(templates = bridgeWith(), codeDrawings = true) {
+  renderInApp(<Library templates={templates} />, { settings: withCodeDrawings(codeDrawings) });
+  await screen.findByRole("region", { name: "Library" });
+  await waitFor(() => expect(screen.queryByText("Reading your templates…")).toBeNull());
+  return templates;
+}
+
+const row = (name: string) => screen.getByRole("button", { name });
+const panel = () => screen.getByRole("complementary", { name: "Template" });
+const titles = () => [...document.querySelectorAll(".kd-list-title, .kd-library-card-name")].map((t) => t.textContent);
+const shelf = (name: RegExp) => screen.getByRole("radio", { name });
+const key = (name: string) => act(() => pressKey(name, document.activeElement ?? document.body, { mac: false }));
+
+/** A project's shelf with one more template, or as `over` says. */
+const withProject =
+  (over: Partial<ProjectShelf>, sources: Record<string, string> = {}) =>
+  (kept: Kept): Kept => ({
+    shelves: {
+      ...kept.shelves,
+      projects: kept.shelves.projects.map((p) => ({ ...p, ...over })),
+    },
+    sources: { ...kept.sources, ...sources },
+  });
+
+const one = (file: string, name: string, over: Partial<Template> = {}): Template => ({
+  ...{ file, name, when: null, told: true, changed: NOW, used: null, problem: null },
+  ...over,
+});
+
+describe("the Library", () => {
+  it("lists each shelf's templates with what they are for and when they were used, the first whole beside them", async () => {
+    await open();
+    expect(screen.getByRole("heading", { name: "shop-web, 3" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Yours, in every project, 2" })).toBeTruthy();
+    expect(titles()).toEqual([
+      "Late orders by week",
+      "How an order ships",
+      "Slowest pages",
+      "Two options to choose from",
+      "Open questions",
+    ]);
+    const first = row("Late orders by week").closest("li") as HTMLElement;
+    expect(first.textContent).toContain("Shipped and late orders a day as bars");
+    expect(first.textContent).toContain("2d");
+    expect(panel().textContent).toContain(".moonvane/surfaces/late-orders-by-week.kdl · used 2d ago");
+    // Its surface, drawn with the data its file shows.
+    expect(await within(panel()).findByText("Wednesday stands out: the van came two hours late.")).toBeTruthy();
+    expect(within(panel()).getByRole("region", { name: "Late orders last week" })).toBeTruthy();
+  });
+
+  it("shows the template you go to, and says where one of your own is and that it was never used", async () => {
+    await open(
+      bridgeWith((kept) => ({
+        ...kept,
+        shelves: { ...kept.shelves, own: kept.shelves.own.map((t) => ({ ...t, used: null })) },
+      })),
+    );
+    act(() => row("Open questions").focus());
+    expect(panel().textContent).toContain("Yours · open-questions.kdl · never used");
+    expect(await within(panel()).findByText("How long is a gift card valid?")).toBeTruthy();
+  });
+
+  it("finds by a name and by what a template is for, and says when nothing matches", async () => {
+    await open();
+    const find = screen.getByRole("searchbox", { name: "Search names and what they are for" });
+    fireEvent.change(find, { target: { value: "slow" } });
+    expect(titles()).toEqual(["Slowest pages"]);
+    fireEvent.change(find, { target: { value: "doorstep" } });
+    expect(titles()).toEqual(["How an order ships"]);
+    fireEvent.change(find, { target: { value: "invoice" } });
+    expect(screen.getByText("No template matches “invoice”.")).toBeTruthy();
+    expect(screen.queryByRole("complementary", { name: "Template" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Clear the search/ }));
+    expect(titles()).toHaveLength(5);
+  });
+
+  it("goes to its search field with / and with the find key, and Esc empties it", async () => {
+    await open();
+    const find = screen.getByRole("searchbox");
+    act(() => row("Late orders by week").focus());
+    key("/");
+    expect(document.activeElement).toBe(find);
+    act(() => row("Late orders by week").focus());
+    key("Mod+F");
+    expect(document.activeElement).toBe(find);
+    fireEvent.change(find, { target: { value: "slow" } });
+    fireEvent.keyDown(find, { key: "Escape" });
+    expect(titles()).toHaveLength(5);
+  });
+
+  it("has a tab for each shelf with how many it holds, which Tab steps through", async () => {
+    await open();
+    expect(screen.getAllByRole("radio").map((r) => r.closest("label")?.textContent)).toEqual([
+      "All · 5",
+      "shop-web · 3",
+      "Yours · 2",
+      "List",
+      "Pictures",
+    ]);
+    act(() => row("Late orders by week").focus());
+    key("Tab");
+    expect(shelf(/shop-web/).getAttribute("aria-checked")).toBe("true");
+    expect(titles()).toEqual(["Late orders by week", "How an order ships", "Slowest pages"]);
+    key("Tab");
+    expect(titles()).toEqual(["Two options to choose from", "Open questions"]);
+    expect(document.activeElement?.textContent).toBe("Two options to choose from");
+    key("Shift+Tab");
+    key("Shift+Tab");
+    expect(shelf(/^All/).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("shows the templates as pictures with V, remembers it, and keeps the panel", async () => {
+    await open();
+    act(() => row("How an order ships").focus());
+    key("V");
+    expect(localStorage.getItem("moonvane.library.view")).toBe("pictures");
+    expect(document.querySelectorAll(".kd-library-card")).toHaveLength(5);
+    const card = row("How an order ships").closest(".kd-library-card") as HTMLElement;
+    expect(card.getAttribute("data-picked")).toBe("true");
+    expect(card.textContent).toContain("The steps from cart to doorstep.");
+    expect(card.textContent).toContain("used 7d ago");
+    // The picture is the app's own drawing of the file, and no part of it can be reached.
+    await waitFor(() => expect(card.querySelector(".kd-library-picture .kd-surf")).toBeTruthy());
+    expect(card.querySelector(".kd-library-picture")?.hasAttribute("inert")).toBe(true);
+    expect(within(panel()).getByRole("heading", { name: "How an order ships" })).toBeTruthy();
+    expect(document.activeElement).toBe(row("How an order ships"));
+    cleanup();
+    Reflect.deleteProperty(window, "moonvane");
+    await open();
+    expect(document.querySelectorAll(".kd-library-card")).toHaveLength(5);
+    fireEvent.click(screen.getByRole("radio", { name: "List" }));
+    expect(document.querySelectorAll(".kd-library-card")).toHaveLength(0);
+  });
+
+  it("moves through the pictures with H and L, and with J and K", async () => {
+    localStorage.setItem("moonvane.library.view", "pictures");
+    await open();
+    act(() => row("Late orders by week").focus());
+    key("L");
+    expect(document.activeElement).toBe(row("How an order ships"));
+    expect(within(panel()).getByRole("heading", { name: "How an order ships" })).toBeTruthy();
+    key("ArrowRight");
+    key("H");
+    expect(document.activeElement).toBe(row("How an order ships"));
+    key("J");
+    expect(document.activeElement).toBe(row("Slowest pages"));
+    key("K");
+    expect(document.activeElement).toBe(row("How an order ships"));
+  });
+
+  it("renames the picked template with F2, in a sheet", async () => {
+    await open();
+    act(() => row("Slowest pages").focus());
+    key("F2");
+    const sheet = await screen.findByRole("dialog", { name: "Rename the template" });
+    const name = within(sheet).getByRole("textbox", { name: "Name" });
+    expect((name as HTMLInputElement).value).toBe("Slowest pages");
+    fireEvent.change(name, { target: { value: "Pages that take long" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: /Rename/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(titles()).toContain("Pages that take long");
+    expect(titles()).not.toContain("Slowest pages");
+    expect(within(panel()).getByRole("heading", { name: "Pages that take long" })).toBeTruthy();
+  });
+
+  it("moves the picked template to the trash with its key, and says where it went", async () => {
+    await open();
+    act(() => row("How an order ships").focus());
+    key("Mod+Backspace");
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "Moved “How an order ships” to the trash. Put it back from there to have it again.",
+    );
+    expect(titles()).not.toContain("How an order ships");
+    expect(screen.getByRole("heading", { name: "shop-web, 2" })).toBeTruthy();
+    // The focus goes on to a template that is still there.
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Late orders by week"));
+  });
+
+  it("copies a template and moves one to the other shelf, from the panel", async () => {
+    await open();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Duplicate" }));
+    await waitFor(() => expect(titles()).toContain("Late orders by week copy"));
+    expect(within(panel()).getByRole("heading", { name: "Late orders by week copy" })).toBeTruthy();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Move to Yours" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Yours, in every project, 3" })).toBeTruthy());
+    expect(panel().textContent).toContain("Yours · late-orders-by-week-copy.kdl");
+    fireEvent.click(within(panel()).getByRole("button", { name: "Move to shop-web" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "shop-web, 4" })).toBeTruthy());
+  });
+
+  it("says why a change couldn't be made, and leaves the template", async () => {
+    const templates = bridgeWith();
+    templates.remove = () => Promise.reject(new Error("The trash is full"));
+    await open(templates);
+    fireEvent.click(within(panel()).getByRole("button", { name: /Delete/ }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't delete the template: The trash is full");
+    expect(titles()).toHaveLength(5);
+  });
+
+  it.each(["list", "pictures"])("has the same actions on a right-click, in the %s", async (mode) => {
+    localStorage.setItem("moonvane.library.view", mode);
+    await open();
+    const menu = await rightClick(row("Open questions"), /Open questions/);
+    expect(menu.rows).toEqual(["RenameF2", "Duplicate", "Move to shop-web", "Don't tell Claude of it", "DeleteCtrl⌫"]);
+    menu.pick(/Move to shop-web/);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "shop-web, 4" })).toBeTruthy());
+    const again = await rightClick(row("Open questions"), /Open questions/);
+    expect(again.rows).toContain("Move to Yours");
+    again.pick(/Delete/);
+    await waitFor(() => expect(titles()).not.toContain("Open questions"));
+  });
+
+  it("offers every project to move one of your own to, when there is more than one", async () => {
+    const more: ProjectShelf = {
+      ...{ folder: "/Users/me/Projects/shop-api", trusted: true, templates: [], macros: [], tokens: [], problems: [] },
+    };
+    await open(
+      bridgeWith((kept) => ({ ...kept, shelves: { ...kept.shelves, projects: [...kept.shelves.projects, more] } })),
+    );
+    // A project without a kit has no shelf to show, and can still get its first template.
+    expect(screen.queryByRole("radio", { name: /shop-api/ })).toBeNull();
+    fireEvent.contextMenu(row("Open questions"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Move to/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "shop-api" }));
+    expect(await screen.findByRole("radio", { name: "shop-api · 1" })).toBeTruthy();
+  });
+
+  it("has a switch for whether Claude is told of the template, and the way to the rules in Settings", async () => {
+    const templates = await open();
+    const told = within(panel()).getByRole("switch", { name: "Claude is told of it in new sessions" });
+    expect(told.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(told);
+    await waitFor(() => expect(within(panel()).getByRole("switch").getAttribute("aria-checked")).toBe("false"));
+    expect((await templates.list()).projects[0]?.templates[0]?.told).toBe(false);
+    fireEvent.click(within(panel()).getByRole("button", { name: /Rules in Settings/ }));
+    expect(onSettings).toHaveBeenCalledOnce();
+  });
+
+  it("says what is wrong with a broken file and where, and draws nothing of it", async () => {
+    const problem = { message: "Unknown primitive `chrat`", line: 3, col: 5 };
+    await open(bridgeWith(withProject({ templates: [one("broken.kdl", "broken.kdl", { problem })] })));
+    expect(row("broken.kdl").closest("li")?.textContent).toContain("Line 3, column 5: Unknown primitive `chrat`");
+    expect(within(panel()).getByRole("alert").textContent).toBe(
+      "This file has a mistake, so no surface can start from it. Line 3, column 5: Unknown primitive `chrat`",
+    );
+    expect(panel().querySelector(".kd-surf")).toBeNull();
+    key("V");
+    expect(row("broken.kdl").closest(".kd-library-card")?.textContent).toContain("Has a mistake");
+  });
+
+  it("says that a project's kit isn't trusted for good, and shows nothing of it", async () => {
+    await open(bridgeWith(withProject({ trusted: false, templates: [] })));
+    expect(screen.getByRole("radio", { name: "shop-web · 0" })).toBeTruthy();
+    const group = screen.getByRole("region", { name: "shop-web, 0" });
+    expect(group.textContent).toContain(
+      "MoonVane reads nothing of this kit until you trust the project settings of ~/Projects/shop-web for good",
+    );
+    expect(titles()).toEqual(["Two options to choose from", "Open questions"]);
+  });
+
+  it("says what is wrong with a shelf that can't be read", async () => {
+    await open(
+      bridgeWith((kept) => ({
+        ...kept,
+        shelves: { ...kept.shelves, own: [], ownProblem: "Your own templates: EACCES: permission denied" },
+      })),
+    );
+    expect(screen.getByRole("alert").textContent).toBe("Your own templates: EACCES: permission denied");
+  });
+
+  it("says that it reads, then that there are none yet", async () => {
+    await open(bridgeWith(() => ({ shelves: { own: [], ownProblem: null, projects: [] }, sources: {} })));
+    expect(screen.getByText("No templates yet. Save as template, on a surface, keeps one here.")).toBeTruthy();
+    expect(screen.queryByRole("complementary", { name: "Template" })).toBeNull();
+  });
+
+  it("says why the templates couldn't be read", async () => {
+    const templates = bridgeWith();
+    templates.list = () => Promise.reject(new Error("The profile is locked"));
+    renderInApp(<Library templates={templates} />);
+    expect(screen.getByText("Reading your templates…")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read the templates: The profile is locked");
+    expect(screen.queryByText("Reading your templates…")).toBeNull();
+  });
+
+  it("reads the shelves again when their files change outside the app", async () => {
+    const templates = await open();
+    await act(() => templates.describe({ shelf: "own", file: "open-questions.kdl" }, "What is still open."));
+    expect(row("Open questions").closest("li")?.textContent).toContain("What is still open.");
+  });
+
+  it("opens at the template another view asked for", async () => {
+    renderInApp(
+      <Library
+        templates={bridgeWith()}
+        from={{ shelf: "all", query: "", picked: `project ${FOLDER}/slowest-pages.kdl` }}
+      />,
+    );
+    expect(await within(await screen.findByRole("complementary")).findByRole("heading", { level: 2 })).toHaveProperty(
+      "textContent",
+      "Slowest pages",
+    );
+  });
+
+  it.each([true, false])(
+    "never runs a drawing with code, in the panel or a picture, with the setting %s",
+    async (on) => {
+      const code = `# template: Stock, live\nsurface "stock" title="Stock" slot=stage {\nsandbox label="The storeroom" """\n<script>parent.postMessage({ ran: true }, "*")</script>\n"""\n}`;
+      const templates = bridgeWith(
+        withProject({ templates: [one("stock.kdl", "Stock, live")] }, { [`${FOLDER} stock.kdl`]: code }),
+      );
+      await open(templates, on);
+      const figure = await within(panel()).findByRole("figure", { name: "The storeroom" });
+      expect(figure.textContent).toContain(
+        on ? "A drawing with code doesn't run while you look through templates." : "Drawings with code are off.",
+      );
+      key("V");
+      await waitFor(() => expect(document.querySelector(".kd-library-picture .kd-surf")).toBeTruthy());
+      expect(document.querySelector("iframe")).toBeNull();
+    },
+  );
+});

@@ -22,6 +22,7 @@ type Place =
   | "performance"
   | "steps"
   | "history"
+  | "library"
   | "queue"
   | "pulls"
   | "session"
@@ -129,7 +130,7 @@ const SESSION = ["session", "review", "sidebar", ...COORDINATOR] as const;
 const OVER_SESSION = [...SESSION, "own pull"] as const;
 const DIFFS = ["review", "cloud review", "files", "own pull"] as const;
 const PULL = ["files", "overview", "threads", "iterations", "findings"] as const;
-const LISTS = ["sidebar", "history", "performance", "pulls", ...DEVOPS, "pipelines"] as const;
+const LISTS = ["sidebar", "history", "library", "performance", "pulls", ...DEVOPS, "pipelines"] as const;
 /** Where a discussion of an item can be answered. */
 const ANSWERS = [...ITEMS, "discussions", "work item"] as const;
 /** The box under a line in Files, where the review's motions go on. */
@@ -167,6 +168,18 @@ const everywhere: Row[] = [
   ]),
   change("window.pipelines", "Show how the pipelines do, under the title bar", EVERYWHERE),
   fixed("go", "⌘↵", "Continue a past session or handoff, in History", ["history"]),
+  change("window.library", "Show the Library, where your surface templates are", EVERYWHERE),
+  change("library.view", "Show the templates as a list or as pictures, in the Library", ["library"]),
+  change("library.find", "Go to the search field, in the Library", ["library"]),
+  change("library.rename", "Rename the picked template, in the Library", ["library"]),
+  change("library.delete", "Move the picked template to the trash, in the Library", ["library"]),
+  fixed(
+    "together",
+    "H / L",
+    "Go to the picture before or after, in the Library; ← and → too",
+    ["library"],
+    [...["H", "L", "ArrowLeft", "ArrowRight"]],
+  ),
   fixed("together", "⌘1–9", "Show workspace 1 to 9", EVERYWHERE),
   change("window.sessionBelow", "Show the session below, in the sidebar", EVERYWHERE),
   change("window.sessionAbove", "Show the session above, in the sidebar", EVERYWHERE),
@@ -198,7 +211,7 @@ const everywhere: Row[] = [
   fixed(
     "app",
     "⇥ / ⇧⇥",
-    "Step through the tabs or filters: the palette, the shortcuts sheet, Needs you, History, Performance, Work, the pull requests and a pull request's review",
+    "Step through the tabs or filters: the palette, the shortcuts sheet, Needs you, History, the Library, Performance, Work, the pull requests and a pull request's review",
     EVERYWHERE,
   ),
   fixed("app", "⇧F10 / Menu", "Open the right-click menu for the focused row", EVERYWHERE),
@@ -210,7 +223,7 @@ const everywhere: Row[] = [
   fixed(
     "together",
     "J / K",
-    "Move through the list: the sidebar, History, Performance, pull requests, Work, a turn's steps",
+    "Move through the list: the sidebar, History, the Library, Performance, pull requests, Work, a turn's steps",
     [...LISTS, "tour", "steps"],
   ),
   fixed(

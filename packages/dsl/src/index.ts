@@ -38,7 +38,7 @@ export { ICON_NAMES, type IconName, iconNamed } from "./icons.js";
 export { type LexResult, type Token, type TokenKind, tokenize } from "./lexer.js";
 export { type MacroSet, NO_MACROS, parseMacros } from "./macros.js";
 export { parseDsl } from "./parser.js";
-export { printSurface } from "./print.js";
+export { printedData, printSurface } from "./print.js";
 export { parseReply, serializeReply } from "./reply.js";
 export {
   ACTION_VERBS,

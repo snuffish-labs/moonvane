@@ -491,6 +491,7 @@ const WINDOW_ACTS = {
   "window.pulls": (p) => p.go({ view: "pulls" }),
   "window.devops": (p) => p.go({ view: "devops" }),
   "window.history": (p) => p.go({ view: "history" }),
+  "window.library": (p) => p.go({ view: "library" }),
   "window.sessionBelow": (p) => stepSession(1, p),
   "window.sessionAbove": (p) => stepSession(-1, p),
   "window.sidebar": (p) => p.onSidebar(),
@@ -742,6 +743,12 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
     { name: "setup", detail: "Sign in to Claude, GitHub and Azure DevOps, step by step", run: done(p.onSetup) },
     { name: "search", ...hist },
     { name: "history", ...hist },
+    {
+      name: "library",
+      detail: "Your surface templates",
+      keys: chips("window.library"),
+      run: done(() => p.go({ view: "library" })),
+    },
     {
       name: "performance",
       detail: "What MoonVane and its sessions use",
@@ -996,6 +1003,7 @@ function ownView(view: View, pull: string | null, item: string | null): string |
     pulls: pull ?? "Pull requests",
     devops: item ?? "My work",
     history: "History",
+    library: "Library",
     performance: "Performance",
   };
   return view === "session" || view === "home" || view === "cloud" || isCover(view) ? null : names[view];
@@ -1256,6 +1264,24 @@ function DevOpsEntry({ view, work, mac, go }: { view: View; work: number; mac: b
         <path d="M4.5 4v4M7 4v2.500M9.500 4v5.500" fill="none" />
       </svg>
       <EntryWords name="Work" {...(work > 0 && { count: work })} keys={useKeys(mac)("window.devops")} />
+    </button>
+  );
+}
+
+/** The sidebar's Library entry: the surface templates of your projects and your own. */
+function LibraryEntry({ view, mac, go }: { view: View; mac: boolean; go: Go }) {
+  return (
+    <button
+      type="button"
+      className="kd-sidebar-entry"
+      aria-current={view === "library" || undefined}
+      onClick={() => go({ view: "library" })}
+    >
+      {/* A bookmark, in the same 14px box as Needs you's ring. */}
+      <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
+        <path d="M3.5 1.500h7v11L7 10l-3.500 2.500z" fill="none" strokeLinejoin="round" />
+      </svg>
+      <EntryWords name="Library" keys={useKeys(mac)("window.library")} />
     </button>
   );
 }
@@ -1553,6 +1579,7 @@ export function Window(props: WindowProps) {
           <EntryWords name="Pull requests" {...(pulls > 0 && { count: pulls })} keys={chips("window.pulls")} />
         </button>
         <DevOpsEntry {...{ view, work, mac, go }} />
+        <LibraryEntry {...{ view, mac, go }} />
         <ListHead moved={props.moved} order={order}>
           <NewSessionEntry shown={view === "home"} rail={sidebar.rail} mac={mac} onNew={onNew} />
         </ListHead>
