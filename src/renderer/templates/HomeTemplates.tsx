@@ -49,7 +49,7 @@ export function HomeTemplates(props: {
       <h3 id="kd-home-templates" className="kd-templates-caps">
         Start from a template
       </h3>
-      <div className="kd-starters">
+      <div className="kd-template-tiles">
         {last.map((shelved) => {
           const { template, at } = shelved;
           const picked = sameAs(props.picked, shelved);

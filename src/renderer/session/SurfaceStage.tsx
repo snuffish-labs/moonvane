@@ -181,7 +181,7 @@ function StageSwitcher({
     <div
       className="kd-stage-strip"
       role="tablist"
-      aria-label={views.length > 0 ? "Beside the chat" : "Open surfaces"}
+      aria-label={first.length > 0 ? "Beside the chat" : "Open surfaces"}
       onKeyDown={(e) => onTabKeyDown(e, ids, selectedId ?? null, select)}
     >
       {first.map((v) => (
