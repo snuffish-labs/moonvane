@@ -379,6 +379,30 @@ export const STARTING: FeatureGroup = {
       },
     },
     {
+      id: "start-from-a-template",
+      name: "Start from a template",
+      does: "The three templates you used last stand where the starters do. The session's surface starts from the one you pick.",
+      wayIn:
+        "Under New session's message box, once you have used a template. Its chip on the message box takes it off again.",
+      settings: ["templatesOnNewSession"],
+      place: "home",
+      demonstration: {
+        from: "home, with templates",
+        steps: [
+          {
+            says: "Once you have used a template, the three you used last stand under the message box.",
+            does: [{ press: "{window.newSession}" }],
+            shows: "Start from a template",
+          },
+          {
+            says: "Pick one and it goes on the message box. Write what this case is about, and send.",
+            does: [{ click: "Late orders by week" }, { write: "For week 52" }],
+            shows: "Start without Late orders by week",
+          },
+        ],
+      },
+    },
+    {
       id: "drop-a-folder",
       name: "Drop a folder to start in it",
       does: "New session opens with the folder you dropped.",

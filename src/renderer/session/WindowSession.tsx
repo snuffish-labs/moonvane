@@ -210,6 +210,7 @@ export const WindowSession = memo(function WindowSession(props: {
       cwd={cwd}
       onReview={links.onReview}
       onReopenSurface={links.onReopenSurface}
+      templates={bridge().templates}
       onAppPage={links.onAppPage}
       onOtherApp={links.onOtherApp}
       process={info.state}

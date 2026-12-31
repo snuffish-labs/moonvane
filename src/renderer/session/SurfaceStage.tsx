@@ -60,6 +60,8 @@ export interface StageView {
   onOther: () => void;
   /** It has a Close of its own, so Hide stage isn't beside it. */
   closes?: true;
+  /** Its tab comes after the surfaces', and starts with this. */
+  last?: { icon: ReactNode };
   /** Draws it. `head` is where its own buttons go, beside the tabs. */
   draw: (head: HTMLElement | null) => ReactNode;
 }
@@ -97,8 +99,11 @@ function ViewTab({ view, onSelect }: { view: StageView; onSelect: (id: string) =
       aria-selected={view.front}
       tabIndex={view.front ? 0 : -1}
       className="kd-stage-tab"
+      // What stands after the surfaces is no part of what the session shows, so find leaves nothing out by it.
+      data-find={view.last ? "apart" : undefined}
       onClick={() => onSelect(view.id)}
     >
+      {view.last?.icon}
       <span className="kd-stage-tab-name">{view.name}</span>
     </button>
   );
@@ -164,7 +169,8 @@ function StageSwitcher({
 }) {
   const showStreamingTab = streaming !== null && streaming.slot !== "inline";
   const shown = [...surfaces.map((s) => s.id), ...(showStreamingTab ? [STREAMING_TAB_ID] : [])];
-  const ids = [...views.map((v) => v.id), ...shown];
+  const [first, last] = [views.filter((v) => !v.last), views.filter((v) => v.last)];
+  const ids = [...first.map((v) => v.id), ...shown, ...last.map((v) => v.id)];
   if (views.length === 0 && ids.length <= 1) return null;
   const selectedId = pickedTab(views, shown, activeId);
   const select = (id: string) => {
@@ -177,10 +183,10 @@ function StageSwitcher({
     <div
       className="kd-stage-strip"
       role="tablist"
-      aria-label={views.length > 0 ? "Beside the chat" : "Open surfaces"}
+      aria-label={first.length > 0 ? "Beside the chat" : "Open surfaces"}
       onKeyDown={(e) => onTabKeyDown(e, ids, selectedId ?? null, select)}
     >
-      {views.map((v) => (
+      {first.map((v) => (
         <ViewTab key={v.id} view={v} onSelect={select} />
       ))}
       {surfaces.map((s) => (
@@ -202,6 +208,9 @@ function StageSwitcher({
           <span className="kd-surf-badge">{streaming.committing ? "saving" : "live"}</span>
         </button>
       )}
+      {last.map((v) => (
+        <ViewTab key={v.id} view={v} onSelect={select} />
+      ))}
     </div>
   );
   return (
