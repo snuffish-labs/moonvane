@@ -1,7 +1,7 @@
 // What review skills found in the pull request on screen (plan RV2): each finding as a suggested comment with its facts.
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
-import { type Finding, SEVERITIES, type Severity } from "@moonvane/core/protocol";
+import { type Finding, SEVERITIES } from "@moonvane/core/protocol";
 import { createContext, useContext, useMemo } from "react";
 import type { ReviewReport, ReviewReports } from "../../shared/findings.js";
 import { type AskedComment, suggestionKey } from "./handled-suggestions.js";
@@ -35,9 +35,3 @@ export function foundIn(reports: readonly ReviewReport[]): FoundComment[] {
   const once = [...new Map([...all].reverse().map((c) => [suggestionKey(c), c])).values()].reverse();
   return SEVERITIES.flatMap((s) => once.filter((c) => c.finding.severity === s));
 }
-
-export const SEVERITY_WORDS: Record<Severity, string> = {
-  blocking: "Blocking",
-  "should-fix": "Should fix",
-  minor: "Minor",
-};

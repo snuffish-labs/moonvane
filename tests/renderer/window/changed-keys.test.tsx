@@ -57,6 +57,9 @@ function Shown() {
       vim={{ ...vimOf(DEFAULT_SETTINGS), leaderPause: 0 }}
       go={hears("go")}
       onNext={hears("next")}
+      onWay={() => false}
+      ways={{ back: false, forward: false }}
+      onSideButton={() => () => undefined}
       onNew={hears("new")}
       onPalette={hears("palette")}
       onTheme={hears("theme")}

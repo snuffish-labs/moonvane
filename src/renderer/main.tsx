@@ -7,6 +7,7 @@ import {
   Activity,
   type ComponentProps,
   type ReactNode,
+  type RefObject,
   StrictMode,
   Suspense,
   useCallback,
@@ -115,7 +116,7 @@ import { allSessions, type TabWords, workCount, workWords } from "./devops/group
 import { bothBuilds, bothDiscussions, bothWork, hostOf, readInPlace } from "./devops/host.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import { RunsInBar } from "./devops/pipelines/RunsInBar.js";
-import { usePipelines } from "./devops/pipelines/usePipelines.js";
+import { type Runs, usePipelines } from "./devops/pipelines/usePipelines.js";
 import type { ItemDraft } from "./devops/start/item-draft.js";
 import { messageWith } from "./devops/start/message.js";
 import { ErrorBoundary } from "./ErrorBoundary.js";
@@ -236,6 +237,7 @@ import {
   withClashes,
   workspaceRows,
 } from "./window/sessions.js";
+import { areBeside, isStillThere, type Mover, sessionIn, useTrail, wentTo } from "./window/trail.js";
 import { type SessionEntry, Window, type WorkspaceEntry } from "./window/Window.js";
 
 // Views and sheets the window doesn't show at first paint load on first use, so its main chunk stays small (PB5).
@@ -1048,46 +1050,76 @@ function ShownCloud(props: {
 }
 
 /**
- * Where the window is. A session gone to from anywhere (a row, ⌘1–9, Needs you, the palette) is the one its workspace
- * shows and focuses, which main keeps (decision 0026).
+ * Where the window is, and the way back and forward through where it was. A session gone to from anywhere (a row, ⌘1–9,
+ * Needs you, the palette) is the one its workspace shows and focuses, which main keeps (decision 0026).
  */
-function useWhere(
-  sessions: readonly SessionSnapshot[],
-  rows: readonly SessionEntry[],
-  cloud: readonly CloudRow[],
-  onError: (message: string) => void,
-): ReturnType<typeof useRoute> & { behind: Route } {
-  const { route, go: move, change, covers, landed } = useRoute();
+function useWhere(there: {
+  sessions: readonly SessionSnapshot[];
+  entries: readonly SessionEntry[];
+  workspaces: readonly WorkspaceEntry[];
+  cloud: readonly CloudRow[];
+  inbox: Inbox;
+  work: Work;
+  /** What the pipelines ran, which is read only once where the window is is known. */
+  runs: RefObject<Runs | null>;
+  onError: (message: string) => void;
+}) {
+  const { sessions, entries: rows, workspaces, cloud, onError } = there;
+  const { route, setRoute, go: move, change, covers, landed } = useRoute();
   const infos = sessions.map((s) => s.info);
   // Read as you go, so going stays one function while the sessions change.
   const now = useRef({ infos, session: sessionOf(route) });
   now.current = { infos, session: sessionOf(route) };
+  const activate = useCallback(
+    (id: string) => {
+      if (!now.current.infos.some((s) => s.id === id)) return;
+      bridge()
+        .workspaces.activate(id)
+        .catch((err: unknown) => onError(`Couldn't show the session in its workspace: ${errorText(err)}`));
+    },
+    [onError],
+  );
   const go: Go = useCallback(
     (to) => {
       move(to);
       if (typeof to === "function" || to.view !== "session") return;
-      const { session, infos } = now.current;
       // Its Review tab, say, is no other place in the workspace. Picking the session itself tells main again, which
       // doesn't know of one the launch showed.
-      if (to.id === session && (to.over !== undefined || to.page !== undefined)) return;
-      if (!infos.some((s) => s.id === to.id)) return;
-      bridge()
-        .workspaces.activate(to.id)
-        .catch((err: unknown) => onError(`Couldn't show the session in its workspace: ${errorText(err)}`));
+      if (to.id === now.current.session && (to.over !== undefined || to.page !== undefined)) return;
+      activate(to.id);
     },
-    [move, onError],
+    [move, activate],
   );
   const shown = shownOf(route, infos, rows[0]?.id, cloud);
   const behind = shownOf(behindOf(route), infos, rows[0]?.id, cloud);
+  const mover = useRef<Mover>(null);
+  const launch: Go = useCallback(
+    (to) => {
+      mover.current = "app";
+      move(to);
+    },
+    [move],
+  );
   useLaunchView({
     sessions: infos,
     route,
-    go: move,
+    go: launch,
     shownCwd: sessions.find((s) => s.info.id === sessionOf(shown))?.info.cwd ?? null,
     readOpenAt: bridge().openAt,
     onError,
   });
-  return { route: shown, behind, go, change, covers, landed };
+  const { step, ways } = useTrail({
+    ...{ route, shown, behind, mover },
+    areBeside: (a, b) => areBeside(workspaces, a, b),
+    isThere: (at) =>
+      isStillThere(at, { sessions: infos, cloud, inbox: there.inbox, work: there.work, runs: there.runs.current }),
+    goTo: (stop) => {
+      setRoute((from) => wentTo(from, stop));
+      const id = sessionIn(stop);
+      if (id !== null && id !== now.current.session) activate(id);
+    },
+  });
+  return { route: shown, behind, go, step, ways, mover, change, covers, landed };
 }
 
 /**
@@ -1180,6 +1212,7 @@ function useRows(
   limits: Limits | null,
   inbox: Inbox,
 ): SessionEntry[] {
+  const infos = sessions.map((s) => s.info);
   const found = new Map(sessions.flatMap((s) => (s.info.wouldConflict ? [[s.info.id, s.info.wouldConflict]] : [])));
   const rows = planRows(
     sessions.map((s) => {
@@ -1191,7 +1224,7 @@ function useRows(
         age: ageOf(Math.max(0, now - s.since)),
         steps: s.steps,
         path: placeOf(s.info),
-        at: atOf(s.info, inbox),
+        at: atOf(s.info, inbox, infos),
         ...((s.info.worktreeOf ?? s.info.branch) !== undefined && { folder: shortPath(s.info.cwd) }),
         branch: branchLines(s.info, now),
         activeAt: s.info.activeAt ?? 0,
@@ -2517,7 +2550,13 @@ function App({ views }: { views: SessionViews }) {
     sessions.map((s) => s.info),
   );
   const rows = [...cloudRows(cloud, now), ...here];
-  const { route, behind, go, change, covers, landed } = useWhere(sessions, entries, cloud, setNotice);
+  const azureWork = useWork(setNotice);
+  const runsNow = useRef<Runs | null>(null);
+  const { route, behind, go, step, ways, mover, change, covers, landed } = useWhere({
+    ...{ sessions, entries, cloud, inbox, runs: runsNow, onError: setNotice },
+    workspaces: local.rows,
+    work: azureWork,
+  });
   // For the record of slow moments, which the preload tells main of.
   useLayoutEffect(() => {
     document.documentElement.dataset.view = route.view;
@@ -2558,14 +2597,14 @@ function App({ views }: { views: SessionViews }) {
     [goToSession],
   );
   const organizations = useOrganizations(azure, setNotice);
-  const azureWork = useWork(setNotice);
   const work = useMemo(() => bothWork(azureWork, gitHub), [azureWork, gitHub]);
-  useCloses(azureWork, inbox, change);
+  useCloses(azureWork, inbox, change, mover);
   const [tabWords, setTabWords] = useState<TabWords | null>(null);
   const azureDiscussions = useDiscussions(setNotice);
   const discussions = useMemo(() => bothDiscussions(azureDiscussions, gitHub), [azureDiscussions, gitHub]);
   const onlyIn = useNarrowedPlace();
   const { pipelines, runsButton } = useTitleBarRuns(route, go, `${azureWork.state === "signed-out"} ${gitHub.state}`);
+  runsNow.current = pipelines.runs;
   const workSays = workWords(readInPlace(work, onlyIn), route.devops.open, tabWords);
   const showOver = (over: SessionAt["over"]) => session !== null && go({ view: "session", id: session, over });
   // The pull request open in Pull requests' review, for the breadcrumb and the status bar.
@@ -3059,6 +3098,8 @@ function App({ views }: { views: SessionViews }) {
       whenSynced.wait(pull, at);
       return openHere();
     }
+    // The list shows only until what you opened does, so it is no place to go back to.
+    mover.current = "passing";
     void showPullSession(pull, at).then((inSession) => inSession || openHere());
   };
   /** The same by its key: at one thread as its author, or, without one, as ↵ on its row does. */
@@ -3139,6 +3180,9 @@ function App({ views }: { views: SessionViews }) {
       {...{ route, behind, go }}
       onPick={pickRow}
       onNext={() => next()}
+      onWay={step}
+      ways={ways}
+      onSideButton={bridge().onSideButton}
       onNew={() => openHome()}
       onDropFolder={dropFolder}
       drag={drag}
@@ -3560,6 +3604,7 @@ function App({ views }: { views: SessionViews }) {
           },
           newSession: () => openHome(),
           next,
+          step,
           review: () => showOver("review"),
           app: () => {
             showOver(null);

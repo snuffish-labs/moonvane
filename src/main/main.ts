@@ -421,6 +421,7 @@ const SEARCH_ISSUES = "search:issues";
 /** The Needs you queue's push channels (src/shared/ipc.ts's NeedsYouBridge; written in src/preload/preload.cts too). */
 const NEEDS_YOU_QUEUE = "needs-you:queue";
 const NEEDS_YOU_JUMP = "needs-you:jump";
+const SIDE_BUTTON = "window:side-button";
 const NEEDS_YOU_CHIME = "needs-you:chime";
 const NEEDS_YOU_EARLIER = "needs-you:earlier";
 /** How long quitting waits for the outbox's answers to reach their sessions before it stops them. */
@@ -1101,6 +1102,11 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   zoom: (zoom) => {
     settingsStore.set("zoom", zoom).catch(showFailure("MoonVane couldn't save the zoom", "saving the zoom"));
   },
+  sideButton: (way) => {
+    // The page never hears this button.
+    tourMarks.tried("back-and-forward");
+    if (win && !win.isDestroyed()) win.webContents.send(SIDE_BUTTON, way);
+  },
   registerAppProtocol: (handler) => protocol.handle("app", handler),
   registerDrawingProtocol: (handler) => protocol.handle(DRAWING_SCHEME, handler),
   registerExampleProtocol: (handler) => protocol.handle(EXAMPLE_SCHEME, handler),
@@ -1721,7 +1727,8 @@ const claudesOtherApps = new ClaudesOtherApps(
 );
 /** One message carries every kind of call: to the session's own app, to another on the computer, a review's findings, and answers to yours. */
 const appAnswer = async (id: string, call: Extract<HostMsg, { type: "app" }>["call"]) => {
-  if (call.tool === "hand_in_findings") return pullFindings.handIn(id, call);
+  if (call.tool === "hand_in_findings" && call.pull !== undefined) return pullFindings.handIn(id, call);
+  if (call.tool === "hand_in_findings") return sessions?.handInOwn(id, call) ?? { error: "MoonVane is closing." };
   if (call.tool === "answer_comments") return sessions?.answerComments(id, call) ?? { error: "MoonVane is closing." };
   return isOtherAppCall(call) ? claudesOtherApps.answer(id, call) : claudesApp.answer(id, call);
 };
@@ -2635,6 +2642,26 @@ app.whenReady().then(async () => {
       );
     const checkoutIn = (repository: string) =>
       new Map(Object.entries(settingsStore.current.repoCheckouts)).get(repository) ?? null;
+    const skillReviews = new SkillReviews({
+      home: homedir(),
+      pulls: () => {
+        const [azure, onGitHub] = [devOps.state(), gitHub.state()];
+        return [
+          ...(azure.state === "synced" ? azure.pulls : []),
+          ...((onGitHub.state === "on" && onGitHub.read?.open) || []),
+        ];
+      },
+      checkoutOf: checkoutIn,
+      workedIn: async () => {
+        const list = (sessions?.list() ?? []).toSorted((a, b) => (b.activeAt ?? 0) - (a.activeAt ?? 0));
+        return [...new Set([...list.map((s) => s.cwd), ...(await workedIn())])];
+      },
+      isTeammates: hosts.isTeammates,
+      mayRead: hosts.mayRead,
+      start: (folder, skill, message) => showStart(all.startSkill(folder, skill, message), skill.name),
+      last: lastSkills,
+      notKept: showFailure("MoonVane can't keep which review skill you used last", "writing pull-skills.json"),
+    });
     const sessionsApi = serveSessions({
       ipcMain: ipc,
       handle,
@@ -2676,6 +2703,7 @@ app.whenReady().then(async () => {
         return startReview(found, resume);
       },
       reviews,
+      skillReviews,
       looked,
       forecasts,
       waitingMessages,
@@ -2912,26 +2940,7 @@ app.whenReady().then(async () => {
       gitHub,
       comments: hosts.comments,
       findings: () => pullFindings.all(),
-      skills: new SkillReviews({
-        home: homedir(),
-        pulls: () => {
-          const [azure, onGitHub] = [devOps.state(), gitHub.state()];
-          return [
-            ...(azure.state === "synced" ? azure.pulls : []),
-            ...((onGitHub.state === "on" && onGitHub.read?.open) || []),
-          ];
-        },
-        checkoutOf: checkoutIn,
-        workedIn: async () => {
-          const list = (sessions?.list() ?? []).toSorted((a, b) => (b.activeAt ?? 0) - (a.activeAt ?? 0));
-          return [...new Set([...list.map((s) => s.cwd), ...(await workedIn())])];
-        },
-        isTeammates: hosts.isTeammates,
-        mayRead: hosts.mayRead,
-        start: (folder, skill, message) => showStart(all.startSkill(folder, skill, message), skill.name),
-        last: lastSkills,
-        notKept: showFailure("MoonVane can't keep which review skill you used last", "writing pull-skills.json"),
-      }),
+      skills: skillReviews,
       startReview: (found) => startReview(found, null),
       startOwn: (found) => {
         const started = all.own(found.cwd, reviewPullOf(found), found.checkout);

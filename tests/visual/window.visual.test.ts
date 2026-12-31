@@ -1244,6 +1244,7 @@ describe("the title bar in a narrow window", () => {
       await expect.poll(() => width(".kd-crumb-title")).toBe(name);
       expect(await width(".kd-titlebar-search")).toBeLessThan(320);
       expect(await page.locator('.kd-crumb [data-opens="app"]').isVisible()).toBe(w >= 800);
+      expect(await page.locator(".kd-titlebar-ways").isVisible()).toBe(w >= 720);
       if (w > 800) expect(await width(".kd-crumb-place")).toBe(folder);
       else expect(await width(".kd-crumb-place")).toBeLessThanOrEqual(folder);
       // Nothing runs into what stands beside it.

@@ -13,7 +13,8 @@ import {
 } from "react";
 import type { LandsOn } from "../../main/sessions/sessions.js";
 import type { ShortcutId } from "../../shared/default-keys.js";
-import type { WindowControlAction } from "../../shared/ipc.js";
+import type { Way, WindowControlAction } from "../../shared/ipc.js";
+import { systemText } from "../../shared/key-map.js";
 import type { Place } from "../../shared/place.js";
 import type { VimSettings, Zoom } from "../../shared/settings.js";
 import type { Checked } from "../../shared/test-runs.js";
@@ -24,10 +25,10 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import type { Ahead, Clash, Since, WorkLeft } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { layerOpen, sheetOpen } from "../../ui/sheet-open.js";
-import { boundKeys, type Chips, isKey, isMenuKey, useKeys } from "../bound-keys.js";
+import { boundKeys, type Chips, isKey, isMenuKey, useKeys, wayOf } from "../bound-keys.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
-import { modKey, pressed, windowKey } from "../keys.js";
+import { modKey, pressed, WAY_KEYS, windowKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
 import { PlaceSwitch } from "../places/PlaceSwitch.js";
 import type { Choice } from "../places/places.js";
@@ -62,6 +63,7 @@ import type { RowOrder } from "./row-order.js";
 import { canLeave, stageOf, waitsAloud, whyNotIn } from "./sessions.js";
 import { useSidebar } from "./sidebar.js";
 import { OnlySome, ViewMenu } from "./ViewMenu.js";
+import { Ways } from "./Ways.js";
 import { WorkspaceList } from "./WorkspaceList.js";
 import { WorkspaceRow } from "./WorkspaceRow.js";
 
@@ -80,9 +82,10 @@ export interface SessionEntry {
   path: string;
   /**
    * The repository its folder is in, or that folder outside git, and the branch there unless it is the default one,
-   * which the list groups by; absent until they are known.
+   * which the list groups by; absent until they are known. `elsewhere`: it works in a folder that is on another branch, so
+   * what isn't committed there isn't this one's.
    */
-  at?: { repository: Place; folder: string; branch?: string } | undefined;
+  at?: { repository: Place; folder: string; branch?: string; elsewhere?: true } | undefined;
   /** What its row says in place of `path` under a heading, which says the rest; "" when that is all of it. */
   where?: string;
   /** Its whole folder, on hover, where `path` names a repository and branch in its place. */
@@ -226,6 +229,12 @@ interface WindowProps {
   onPick: (session: string) => void;
   /** ⌘J: the next card that waits. */
   onNext: () => void;
+  /** Goes back or forward through where the window was; false at the end. */
+  onWay: (way: Way) => boolean;
+  /** Whether there is a step to take, each way. */
+  ways: Record<Way, boolean>;
+  /** Calls `fn` for the mouse's side buttons. Returns its unsubscribe. */
+  onSideButton: (fn: (way: Way) => void) => () => void;
   /** ⌘N and ⇧⌘N: home, where a session starts. */
   onNew: () => void;
   /** A folder dropped on the sidebar's "No sessions yet": home opens on it. */
@@ -312,6 +321,42 @@ function useRouteFocus(main: RefObject<HTMLElement | null>, viewKey: string, tab
     at.current = { viewKey, tabKey, n: onMainTab(main.current) ? at.current.n : at.current.n + 1 };
   }
   useViewFocus(main, String(at.current.n));
+}
+
+/**
+ * Back and forward, by their keys and the mouse's side buttons, but not from under a sheet. `onGone` once there was a
+ * step to take, since the view that then shows gets the focus.
+ */
+function useWays(
+  { onWay, onSideButton }: Pick<WindowProps, "onWay" | "onSideButton">,
+  mac: boolean,
+  onGone: () => void,
+): (way: Way) => boolean {
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  const go = useCallback(
+    (way: Way) => {
+      const isGone = !sheetOpen() && onWay(way);
+      if (isGone) gone.current();
+      return isGone;
+    },
+    [onWay],
+  );
+  useEffect(() => onSideButton((way) => void go(way)), [onSideButton, go]);
+  useEffect(() => {
+    // Before what has the focus: a row of tabs goes to the next one on any arrow, and a text's cursor moves.
+    const onKey = (e: KeyboardEvent) => {
+      const way = wayOf(e, mac);
+      if (way === null || sheetOpen()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // Held down, it would go all the way.
+      if (!e.repeat) go(way);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [go, mac]);
+  return go;
 }
 
 type Over = SessionAt["over"];
@@ -475,7 +520,7 @@ function keyAction(e: KeyboardEvent, mac: boolean, p: KeyProps): (() => void) | 
 }
 
 type LeaderProps = KeyProps &
-  Pick<WindowProps, "mac" | "onTheme" | "onZoom" | "onPanes" | "zen"> & {
+  Pick<WindowProps, "mac" | "onTheme" | "onZoom" | "onPanes" | "onWay" | "zen"> & {
     onCommandLine: () => void;
     onMessages: () => void;
   };
@@ -623,6 +668,7 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
     ...(keys ? { keys } : {}),
     run: done(run),
   });
+  const way = (to: Way) => systemText(WAY_KEYS[to], mac);
   const beside = () => p.onPanes({ maximize: "beside" });
   const besideCmds: LineCommand[] =
     p.pull || over !== null
@@ -715,6 +761,8 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
       keys: chips("window.needsYou"),
       run: done(() => p.go({ view: "needs-you" })),
     },
+    { name: "back", detail: "Go back to where you were", keys: way("back"), run: done(() => p.onWay("back")) },
+    { name: "forward", detail: "Go forward again", keys: way("forward"), run: done(() => p.onWay("forward")) },
     { name: "next", detail: "Go to the next card that waits", keys: chips("window.nextCard"), run: done(p.onNext) },
     { name: "new", detail: "Start a session", keys: chips("window.newSession"), run: done(p.onNew) },
     {
@@ -1263,6 +1311,7 @@ export function Window(props: WindowProps) {
     },
     [goRoute, route],
   );
+  const onWay = useWays(props, mac, () => setVisit((n) => n + 1));
   const session = sessionOf(route);
   const cloud = route.view === "cloud" ? route.cloud.id : null;
   const onRemoveCloud = useMemo(() => (cloud === null ? null : () => rowActions.archive(cloud)), [cloud, rowActions]);
@@ -1310,6 +1359,7 @@ export function Window(props: WindowProps) {
     onSidebar,
     ...{ at, wrap: vim.listWrap, folded, onStep: order.onStep, listed: order.listed },
     onPanes,
+    onWay,
     zen: props.zen,
     onCommandLine: openCommand,
     onMessages: openMessages,
@@ -1427,7 +1477,10 @@ export function Window(props: WindowProps) {
     >
       <header className="kd-titlebar" data-inset={mac || undefined}>
         <TrafficLights mac={mac} onControl={props.onWindowControl} />
-        <span className="kd-titlebar-name">MoonVane</span>
+        <div className="kd-titlebar-start">
+          <span className="kd-titlebar-name">MoonVane</span>
+          <Ways ways={props.ways} onWay={onWay} mac={mac} />
+        </div>
         <Breadcrumb
           {...{ mac, view, shown, waiting, over, onOver }}
           pull={props.pullsCrumb}

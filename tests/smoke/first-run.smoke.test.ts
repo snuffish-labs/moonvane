@@ -32,7 +32,7 @@ it("welcomes a new user, finds Claude Code once it is there, and is gone for goo
   await page.getByRole("heading", { name: "Welcome to MoonVane" }).waitFor();
   expect(JSON.parse(readFileSync(setup, "utf8"))).toEqual({ done: false });
   // The window behind is out of reach, but not the buttons that close and minimise it, which Linux has in the page.
-  expect(await page.locator("main:not([inert]), nav:not([inert])").count()).toBe(0);
+  expect(await page.locator("main:not([inert]), nav:not([inert]), .kd-titlebar-start:not([inert])").count()).toBe(0);
   if (!isMac) await page.getByRole("button", { name: "Minimize window" }).click({ trial: true });
   await page.keyboard.press("Enter");
   await page.getByText("MoonVane can't find Claude Code on this computer.").waitFor();

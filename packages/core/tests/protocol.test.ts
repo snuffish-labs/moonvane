@@ -537,6 +537,11 @@ describe("the findings of a review", () => {
     for (const wrong of [{ pull: "7" }, { commit: null }, { by: 1 }, { findings: "none" }])
       expect(hostMsgOf({ type: "app", ask: "a", call: { ...call, ...wrong } })).toBeNull();
   });
+
+  it("come through without a pull request, for the session's own changes", () => {
+    const own = { tool: "hand_in_findings", by: "team-review", findings: [finding] };
+    expect(hostMsgOf({ type: "app", ask: "a", call: own })).toEqual({ type: "app", ask: "a", call: own });
+  });
 });
 
 describe("the answers to your review", () => {

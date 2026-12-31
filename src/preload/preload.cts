@@ -4,7 +4,7 @@
 import electron = require("electron");
 
 import type { AppPage } from "../shared/app-pane.js";
-import type { DrawingEnd, MoonVaneBridge } from "../shared/ipc.js";
+import type { DrawingEnd, MoonVaneBridge, Way } from "../shared/ipc.js";
 import type { Landing } from "../shared/landing.js";
 import type { FolderNotes } from "../shared/notes.js";
 import type { OtherAppShown } from "../shared/other-app.js";
@@ -321,6 +321,11 @@ const bridge: MoonVaneBridge = {
   },
   toggleTheme: () => ipcRenderer.invoke("theme:toggle"),
   controlWindow: (action) => ipcRenderer.invoke("window:control", action),
+  onSideButton(fn) {
+    const listener = (_e: unknown, way: Way) => fn(way);
+    ipcRenderer.on("window:side-button", listener);
+    return () => ipcRenderer.off("window:side-button", listener);
+  },
   performance: {
     timeline: (span) => ipcRenderer.invoke("performance:timeline", span),
     now: () => ipcRenderer.invoke("performance:now"),
@@ -501,6 +506,10 @@ const bridge: MoonVaneBridge = {
     newer: (sessionId) => ipcRenderer.invoke("review:newer", sessionId),
     reviewed: (sessionId, sent) => ipcRenderer.invoke("review:done", sessionId, sent),
     settle: (sessionId, n) => ipcRenderer.invoke("review:settle", sessionId, n),
+    skills: (sessionId) => ipcRenderer.invoke("review:skills", sessionId),
+    startSkill: (sessionId, name) => ipcRenderer.invoke("review:start-skill", sessionId, name),
+    tick: (sessionId, by, n, ticked) => ipcRenderer.invoke("review:tick", sessionId, by, n, ticked),
+    over: (sessionId, by) => ipcRenderer.invoke("review:over", sessionId, by),
     blobs: (sessionId, paths) => ipcRenderer.invoke("review:blobs", sessionId, paths),
     lines: (sessionId, blob) => ipcRenderer.invoke("review:lines", sessionId, blob),
     image: (sessionId, blob) => ipcRenderer.invoke("review:image", sessionId, blob),

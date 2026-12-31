@@ -260,5 +260,5 @@ export function useRoute() {
     () => setRoute((was) => (was.session.land ? { ...was, session: { ...was.session, land: null } } : was)),
     [],
   );
-  return { route, go, change, covers, landed };
+  return { route, setRoute, go, change, covers, landed };
 }

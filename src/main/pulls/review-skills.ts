@@ -1,15 +1,16 @@
-// The review skills of your own folder of a pull request's repository, and starting one there (plan RV3). A pull request's
-// own version of a skill is never read: it could have been changed to say all is well. No Electron import.
+// The review skills of your own folder of a pull request's repository, and starting one there (plan RV3), or on what a
+// session changed in its folder (plan RV6). A pull request's own version of a skill is never read: it could have been
+// changed to say all is well. No Electron import.
 
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { git } from "@moonvane/core/diff";
-import { skillsIn } from "@moonvane/core/skills";
+import { type SkillFile, skillsIn } from "@moonvane/core/skills";
 import { hostOfKey, numberOfKey, type PullKey, viewedKey } from "@moonvane/pulls";
 import type { ReviewSkill, ReviewSkills } from "../../shared/review-skills.js";
 import { azureRepoOf } from "../plans/phase-checks.js";
-import { gitHubName, remotesOf, repositoryOf } from "../sessions/repository.js";
+import { checkoutOf, gitHubName, remotesOf, repositoryIn, repositoryOf } from "../sessions/repository.js";
 import type { SkillRun } from "../sessions/sessions.js";
 import type { LastSkills } from "./last-skills.js";
 
@@ -49,9 +50,19 @@ const reviews = ({ name, description }: Pick<ReviewSkill, "name" | "description"
 /** The skills `folder` holds for Claude Code. */
 const skillsOf = (folder: string) => skillsIn(join(folder, ".claude", "skills"));
 
+/** The project skills a session in `folder` has, as Claude Code finds them: those there and in each folder above it, up to the checkout's top. */
+function projectSkills(folder: string): SkillFile[] {
+  const top = checkoutOf(folder);
+  const found = new Map<string, SkillFile>();
+  for (let at = folder; ; at = dirname(at)) {
+    for (const skill of skillsOf(at)) if (!found.has(skill.name)) found.set(skill.name, skill);
+    if (at === top || dirname(at) === at) return [...found.values()];
+  }
+}
+
 /** Whether a session in `folder` has a skill named `name`. */
 export const hasSkill = (home: string, folder: string, name: string): boolean =>
-  [home, folder].some((root) => skillsOf(root).some((s) => s.name === name));
+  [...skillsOf(home), ...projectSkills(folder)].some((s) => s.name === name);
 
 /** Whether `folder` has the pull request's own code checked out: its branch, or the commit it is at. */
 async function isOn(folder: string, { source, target, head }: InboxPull): Promise<boolean> {
@@ -77,7 +88,7 @@ interface SkillsDeps {
   /** Whether Settings › Accounts lets Claude read code in its repository. */
   mayRead: (pull: InboxPull) => boolean;
   start: (folder: string, skill: SkillRun, message: string) => string;
-  /** The skill you started last in each repository. */
+  /** The skill you started last in each repository, by its folder. */
   last: Pick<LastSkills, "in" | "set">;
   /** The skill started, but which one it was couldn't be kept. */
   notKept: (err: unknown) => void;
@@ -98,15 +109,32 @@ export class SkillReviews {
     if (folder === null) return { folder, skills: [] };
     // Its author could have changed the skill that is to review it, or what a session there runs. Your own is your own.
     if (pull.group !== "yours" && (await isOn(folder, pull))) return { folder, skills: [], onPull: true };
-    const from = (root: string, yours: boolean) => skillsOf(root).map((s): ReviewSkill => ({ ...s, yours }));
-    const own = from(this.deps.home, true);
+    return { folder, skills: this.in(folder) };
+  }
+
+  /** The review skills a session in `folder` has: the one you used last in its repository first. */
+  in(folder: string): ReviewSkill[] {
+    const own = skillsOf(this.deps.home).map((s): ReviewSkill => ({ ...s, yours: true }));
     // Of two with one name, Claude Code runs yours.
-    const theirs = from(folder, false).filter((s) => !own.some((o) => o.name === s.name));
+    const theirs = projectSkills(folder)
+      .filter((s) => !own.some((o) => o.name === s.name))
+      .map((s): ReviewSkill => ({ ...s, yours: false }));
     const skills = [...theirs, ...own].filter(reviews);
-    const last = this.deps.last.in(keyOf(pull));
+    const last = this.deps.last.in(repositoryIn(folder));
     const first = skills.find((s) => s.name === last?.name);
-    if (!last || !first) return { folder, skills };
-    return { folder, skills: [{ ...first, usedAt: last.at }, ...skills.filter((s) => s !== first)] };
+    if (!last || !first) return skills;
+    return [{ ...first, usedAt: last.at }, ...skills.filter((s) => s !== first)];
+  }
+
+  /**
+   * Starts `name` on what the session with the link `of` changed in `folder`, from one git tree to another, as another
+   * session there, and answers with its id.
+   */
+  startOn(folder: string, of: string, name: string, { from, to }: { from: string; to: string }): string {
+    if (!this.in(folder).some((s) => s.name === name))
+      throw new Error(`There is no review skill named ${name} here any more.`);
+    const what = `Review what changed in this folder, not a pull request: \`git diff ${from} ${to}\` shows all of it, also what isn't committed or added to git yet.`;
+    return this.#started(folder, { name, of }, `/${name} ${what}`);
   }
 
   /** Starts `name` on a pull request, with what you wrote after it, and answers with its session's id. */
@@ -117,9 +145,13 @@ export class SkillReviews {
     if (folder === null || !skills.some((s) => s.name === name))
       throw new Error(`Your folder of ${repository} has no review skill named ${name} any more.`);
     const pull = { organization, project, repositoryId, id, title, repository, source, me };
-    const session = this.deps.start(folder, { name, pull }, `/${name} ${id} ${more}`.trim());
+    return this.#started(folder, { name, pull }, `/${name} ${id} ${more}`.trim());
+  }
+
+  #started(folder: string, skill: SkillRun, message: string): string {
+    const session = this.deps.start(folder, skill, message);
     try {
-      this.deps.last.set(keyOf(pull), { name, at: Date.now() });
+      this.deps.last.set(repositoryIn(folder), { name: skill.name, at: Date.now() });
     } catch (err) {
       this.deps.notKept(err);
     }

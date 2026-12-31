@@ -637,3 +637,8 @@ Snuffish picked that day for [#2556](https://github.com/snuffish-labs/moonvane/i
 the changes* and *Answered, a tag of its own*, both picked for [#2662](https://github.com/snuffish-labs/moonvane/issues/2662): the
 open answer is on a file that Claude left as it was, and an answered question has a group of its own. The comments and
 answers are made up.
+
+`BF-arrows` shows Back and Forward in the title bar, after one place: Back has somewhere to go and Forward nowhere. It is
+drawn over the build in Mocha and Latte on 2026-12-31, after direction *Two arrows in the title bar*, which Snuffish picked
+that day for [#2700](https://github.com/snuffish-labs/moonvane/issues/2700). Every board from before lacks the arrows, and
+it wins over them there.

@@ -66,6 +66,7 @@ import type { Apart, Worktrees } from "../coordinator/worktrees.js";
 import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
+import type { SkillReviews } from "../pulls/review-skills.js";
 import { readProjectModelSettings } from "../settings/claude-settings.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers, disallowAdoTools } from "./ado-tools.js";
@@ -84,7 +85,7 @@ import {
 } from "./repository.js";
 import type { AskedScope, Reviews } from "./review.js";
 import { NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
-import type { SessionItem, Sessions } from "./sessions.js";
+import { hasWork, type SessionItem, type Sessions } from "./sessions.js";
 import { setupChecks } from "./setup-checks.js";
 import { unsentOf, type WaitingMessages } from "./waiting-messages.js";
 
@@ -197,6 +198,10 @@ const REVIEW_CHANGED = "review:changed";
 const REVIEW_NEWER = "review:newer";
 const REVIEW_DONE = "review:done";
 const REVIEW_SETTLE = "review:settle";
+const REVIEW_SKILLS = "review:skills";
+const REVIEW_START_SKILL = "review:start-skill";
+const REVIEW_TICK = "review:tick";
+const REVIEW_OVER = "review:over";
 const REVIEW_BLOBS = "review:blobs";
 const REVIEW_LINES = "review:lines";
 const REVIEW_IMAGE = "review:image";
@@ -459,7 +464,10 @@ export interface MainSessionsDeps<
     | "putBack"
     | "editorLink"
     | "changeLink"
+    | "trees"
   >;
+  /** The review skills of a folder, and starting one on what a session changed there (plan RV6). */
+  skillReviews: Pick<SkillReviews, "in" | "startOn">;
   looked: Pick<Looked, "look">;
   forecasts: Pick<Forecasts, "landOn" | "targetsOf">;
   waitingMessages: Pick<WaitingMessages, "of" | "keep">;
@@ -577,6 +585,7 @@ export function serveSessions<
     reviewedIn,
     reopenReview,
     reviews,
+    skillReviews,
     looked,
     forecasts,
     waitingMessages,
@@ -1323,6 +1332,27 @@ export function serveSessions<
     if (typeof sessionId !== "string" || typeof n !== "number")
       throw new Error("MoonVane got a comment it can't read.");
     sessions.settleComment(sessionId, n);
+  });
+  handle(REVIEW_SKILLS, (sessionId) => {
+    const its = sessions.list().find((s) => s.id === sessionId);
+    return its && hasWork(its) ? skillReviews.in(its.cwd) : [];
+  });
+  handle(REVIEW_START_SKILL, async (sessionId, name) => {
+    if (typeof sessionId !== "string" || typeof name !== "string")
+      throw new Error("MoonVane got a review skill it can't read.");
+    const { link, cwd } = sessions.list().find((s) => s.id === sessionId) ?? {};
+    if (link === undefined || cwd === undefined) throw new Error("The session isn't open any more.");
+    return skillReviews.startOn(cwd, link, name, await reviews.trees(sessionId));
+  });
+  handle(REVIEW_TICK, (sessionId, by, n, ticked) => {
+    if (typeof sessionId !== "string" || typeof by !== "string" || typeof n !== "number" || typeof ticked !== "boolean")
+      throw new Error("MoonVane got a finding it can't read.");
+    sessions.tickFinding(sessionId, by, n, ticked);
+  });
+  handle(REVIEW_OVER, (sessionId, by) => {
+    if (typeof sessionId !== "string" || typeof by !== "string")
+      throw new Error("MoonVane got a review it can't read.");
+    sessions.reviewOver(sessionId, by);
   });
   handle(REVIEW_BLOBS, (sessionId, paths) => {
     if (typeof sessionId !== "string" || !Array.isArray(paths) || !paths.every((path) => typeof path === "string"))

@@ -136,7 +136,7 @@ import type { PerformanceBridge } from "./performance.js";
 import type { PhoneState } from "./phone.js";
 import type { Place } from "./place.js";
 import type { QuitBridge } from "./quitting.js";
-import type { ReviewSkills } from "./review-skills.js";
+import type { ReviewSkill, ReviewSkills } from "./review-skills.js";
 import type { FilesSince } from "./rewind-files.js";
 import type { Rules } from "./rules.js";
 import type { ScheduleAsk, Schedules } from "./schedule.js";
@@ -149,6 +149,9 @@ import type { Target, Workspace } from "./workspaces.js";
 
 /** How a drawing with code came to its end without the user or Claude ending it. */
 export type DrawingEnd = "memory" | "busy" | "slow" | "frame" | "crashed" | { left: string };
+
+/** A step through where the window has been. */
+export type Way = "back" | "forward";
 
 /** The Needs you queue across sessions (plan step 4), for the window's queue view and ⌘J. */
 export type NeedsYouBridge = {
@@ -202,6 +205,14 @@ export type ReviewBridge = {
   reviewed(sessionId: string, sent: SentComment[]): Promise<void>;
   /** The user is done with comment `n` of theirs. */
   settle(sessionId: string, n: number): Promise<void>;
+  /** The review skills a session on the same folder has, the one used last there first (RV6); none for one that changes nothing. */
+  skills(sessionId: string): Promise<ReviewSkill[]>;
+  /** Starts a review skill on the session's changes, as a session beside it, and answers with that one's id. */
+  startSkill(sessionId: string, name: string): Promise<string>;
+  /** Ticks or unticks the `n`th finding of skill `by`, from 0: whether Claude is to fix it. */
+  tick(sessionId: string, by: string, n: number, ticked: boolean): Promise<void>;
+  /** The user sent or discarded what skill `by` found. */
+  over(sessionId: string, by: string): Promise<void>;
   /** The blob id of each file as `diff` last read the folder, by its path from the repository's root; null for one not there. */
   blobs(sessionId: string, paths: string[]): Promise<(string | null)[]>;
   /** A file's lines by its blob id (`FileDiff.blob`), for "show more lines". */
@@ -1004,6 +1015,8 @@ export type MoonVaneBridge = {
   toggleTheme(): Promise<void>;
   /** Closes, minimises or toggles maximise on the main window (for platforms where MoonVane draws the traffic lights). */
   controlWindow(action: WindowControlAction): Promise<void>;
+  /** Calls `fn` for each press of the mouse's side buttons over the window. Returns its unsubscribe. */
+  onSideButton(fn: (way: Way) => void): () => void;
   /**
    * The mode Claude Code starts a session in `cwd` with (its project's settings, then the user's), or null when none
    * sets one; without `cwd`, only the user's: what the session menu's Reset goes back to.

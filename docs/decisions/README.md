@@ -145,6 +145,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2110. An issue on GitHub goes through Work's own code, known by its repository](2110-an-issue-goes-through-works-own-code.md) | Accepted | 2026-12-27 |
 | [2074. A session's Review has the zen mode of pull requests](2074-zen-in-a-sessions-review.md) | Accepted | 2026-12-27 |
 | [2653. A review skill runs in your own folder](2653-a-review-skill-runs-in-your-own-folder.md) | Accepted | 2026-12-30 |
+| [2709. A review's findings stay with the session that made the changes](2709-a-reviews-findings-stay-with-the-session.md) | Accepted | 2026-12-31 |
 | [2680. The review skill you used last stands first](2680-the-review-skill-you-used-last-stands-first.md) | Accepted | 2026-12-31 |
 | [2099. Your drafts can go to a pull request that no longer asks you](2099-drafts-can-go-to-a-pull-request-that-left.md) | Accepted | 2026-12-27 |
 | [2101. You say where a branch lands, and the forecast goes by it](2101-you-say-where-a-branch-lands.md) | Accepted | 2026-12-27 |
@@ -239,6 +240,8 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2626. CI's jobs take about the same time, and the unit tests run in two](2626-ci-jobs-of-about-the-same-length.md) | Accepted | 2026-12-30 |
 | [2658. A launch ends what a crash left running](2658-a-launch-ends-what-a-crash-left.md) | Accepted | 2026-12-30 |
 | [2711. Claude Code starts as you write](2711-claude-code-starts-as-you-write.md) | Accepted | 2026-12-31 |
+| [2703. Back and forward follow what the window shows](2703-back-and-forward.md) | Accepted | 2026-12-31 |
+| [2715. A review and its skill's session stand under their pull request's branch](2715-reviews-stand-with-their-pull-request.md) | Accepted | 2026-12-31 |
 | [2679. A launch makes a session's folder again by itself when nothing in it was lost](2679-a-launch-makes-a-clean-folder-again.md) | Accepted | 2026-12-31 |
 | [2678. The visual tests keep their pages open for each other](2678-visual-tests-keep-their-pages.md) | Accepted | 2026-12-30 |
 

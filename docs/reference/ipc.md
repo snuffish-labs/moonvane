@@ -244,6 +244,10 @@ sending to the page, which listens with `on`.
 | `review:diff` | ask | `review.diff(sessionId, scope)` | A session's changes in one scope. Since they parted is `{ parted }`, the commit from the row's Would conflict line. |
 | `review:changed` | ask | `review.changed(sessionId)` | The files a session has changed since it started, without their diffs, for a mockup's Review changes. |
 | `review:done` | ask | `review.reviewed(sessionId, sent)` | Moves Since my review to now, and has the session keep the comments you asked for changes with (`sent`, none once you approve) for Claude's answers. |
+| `review:skills` | ask | `review.skills(sessionId)` | The review skills in the session's folder and in `~/.claude`, the one you started last in its repository first; none for a session that changes no file. |
+| `review:start-skill` | ask | `review.startSkill(sessionId, name)` | Starts a review skill on what the session changed, as another session in its folder, and answers with that one's id. Rejects when the skill or the session is gone, or when the folder's start wasn't kept. |
+| `review:tick` | ask | `review.tick(sessionId, by, n, ticked)` | Ticks or unticks the `n`th finding, from 0, of what the skill `by` found in the session's changes. |
+| `review:over` | ask | `review.over(sessionId, by)` | You sent or discarded what the skill `by` found in the session's changes. |
 | `review:settle` | ask | `review.settle(sessionId, n)` | You are done with the comment that has number `n`. |
 | `review:newer` | ask | `review.newer(sessionId)` | How many files have changed since Review last read the session's folder. |
 | `review:blobs` | ask | `review.blobs(sessionId, paths)` | The git blob id of each file as Review last read the folder, null for one that isn't there, for the files Claude left as they were. |
@@ -377,6 +381,7 @@ sending to the page, which listens with `on`.
 | `theme:toggle` | ask | `toggleTheme()` | Flips the theme to the one not showing and saves it. |
 | `window:drawn` | tell | `drawn()` | The window shows what it opened on, so main reads what only fills in rows and starts the other sessions that come back. |
 | `window:control` | ask | `controlWindow(action)` | Closes, minimises or toggles maximise on the main window, for platforms where MoonVane draws the traffic lights. |
+| `window:side-button` | push | `onSideButton(fn)` | A side button of the mouse was pressed over the main window: `back` or `forward`. Main hears it, also over a drawing's frame, where the page can't. |
 | `settings:get` | ask | `settings.onChange(fn)` | The settings, once. |
 | `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |
 | `settings:set` | ask | `settings.set`, `zoom`, `removeRule`, `removeAlways`, `putAlways`, `forgetFolder`, `neverRead`, `readAgain`, `follow`, `clearRepoCheckout`, `bindKey`, `resetKeyMap`, and `stop`, `track` and `stopTracking` of `settings.gitHub` | Changes one setting; main checks each change. `zoom` steps `textSize` `in` or `out`, or puts it back with `reset`. `bindKey` gives a shortcut another key in `keys.json`, or its own back with `null`, and `resetKeys` gives every shortcut its own. |

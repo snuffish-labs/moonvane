@@ -270,6 +270,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...press("⌘↵ · ⇧⌘↵", { in: REVIEW, alone: true }),
     ...click("Approve · Request changes", REVIEW),
   ],
+  "a-skill-on-the-sessions-changes": [inside(".kd-own-reviews")],
   "claudes-answers-to-your-review": [
     ...press("{review.nextAnswer} · {review.settle}", { in: REVIEW }),
     inside(`${REVIEW} :is([aria-label="Claude's answers"], .kd-answer)`),
@@ -524,6 +525,8 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("", `${PALETTE} [id^="kd-palette-setting-"]`),
     ...press("↵", { in: `${PALETTE} [id^="kd-palette-setting-"][aria-selected="true"]` }),
   ],
+  // Main notices the mouse's side buttons, which the page never hears.
+  "back-and-forward": [...press("⌃⌘← · ⌃⌘→"), inside(".kd-titlebar-ways")],
   "find-in-view": [...press("{window.find}")],
   history: [...press("{window.history} · {leader} {space.history}"), ...click("History", MORE)],
   "reopen-a-session": [

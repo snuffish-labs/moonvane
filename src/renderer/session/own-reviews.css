@@ -1,0 +1,109 @@
+/* The review skills on a session's own changes, under Claude's last answer (boards RV-session-start and RV-session-found). */
+.kd-own-reviews {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-own-review,
+.kd-own-review-line {
+  display: flex;
+  padding: var(--space-3) var(--space-4);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg);
+}
+.kd-own-review-line {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-own-review-line > p {
+  flex: 1 1 240px;
+  margin: 0;
+  color: var(--fg-2);
+}
+.kd-own-review-line b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-own-review-line .kd-spark {
+  margin-right: var(--space-2);
+  vertical-align: text-bottom;
+}
+.kd-own-review {
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-own-review > header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-own-review > header > b {
+  font-weight: 600;
+}
+.kd-own-review > header > span {
+  margin-left: auto;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+.kd-own-review > ul {
+  display: grid;
+  /* The tags share a column, so the titles start at one line. */
+  grid-template-columns: auto max-content minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-own-review li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.kd-own-review li + li {
+  border-top: var(--rule) solid var(--line);
+}
+.kd-own-review label {
+  display: grid;
+  grid-column: span 3;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: var(--space-2) 0;
+}
+.kd-own-review input {
+  width: var(--icon);
+  height: var(--icon);
+  margin: 0;
+  accent-color: var(--primary);
+}
+.kd-own-review input:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-own-review li > button {
+  justify-self: end;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  cursor: pointer;
+}
+.kd-own-review li > button:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
+.kd-own-review > footer {
+  display: flex;
+  gap: var(--space-2);
+}
+.kd-own-review-error {
+  margin: 0;
+  color: var(--error);
+}

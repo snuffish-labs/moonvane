@@ -1060,6 +1060,12 @@ somewhere with its `go`; what `go` isn't told is as you left it. `App` keeps not
 view gets its own place and what changes it (`at` and `onAt`), and nothing else about where the window is. What a sync or a sign-out takes away closes from `closes.ts`, also behind
 another view.
 
+Back and Forward are `src/renderer/window/trail.ts`. It watches what the window shows rather than who asked for it, and
+keeps a short list of *stops*: a view and what is open in it, never what you wrote there, so going back takes nothing
+away. A place that is gone is passed over, and what the app opens by itself is no step. Main hears the mouse's side
+buttons (`before-mouse-event`), stops Chromium from going back in the page by itself, and sends `window:side-button`
+([decision 2703](decisions/2703-back-and-forward.md)).
+
 A link between a pull request and a work item (`src/renderer/linked.tsx`) goes there with `go` too, and leaves the way
 back in the place it goes to (`from`, made by `came-from.ts`). It holds the place it was followed from with that one's own
 way back, so Esc retraces each link. Going to Pull requests or DevOps any other way clears it. Esc back to a pull
@@ -2004,6 +2010,14 @@ pull request's own version of one, so none starts while that folder has the pull
 you started last in each repository, in `pull-skills.json`, so it stands first. The session keeps which skill and pull request it is for (`SessionInfo.skill`), so the
 window finds the run among its sessions (`src/renderer/pulls/runs.ts`, given them by `skill-runs.ts`) and the panel (`ReviewsPanel.tsx`) draws it from the
 session's own connection. The panel stands beside whichever tab shows, in the context rail's place in Files.
+
+**A review skill on a session's changes.** The same skills can review what a session changed itself (`review:start-skill`).
+`SkillReviews.startOn` starts one as another session in the same folder, whose command names two git trees: the folder as
+the session found it and as it is now (`Reviews.trees`). The run knows which session it reviews by that one's link
+(`SessionInfo.skill.of`), and its `hand_in_findings` names no pull request. `Sessions.handInOwn` then keeps the findings on
+the session they are about (`SessionInfo.reviews`, [decision 2709](decisions/2709-a-reviews-findings-stay-with-the-session.md)),
+each with the line it is on as it reads now (`own-findings.ts`), and `OwnReviews.tsx` draws them at the end of its chat.
+What you have Claude fix goes the way of a review's comments, so Claude answers each with `answer_comments`.
 
 **Changes that wait.** Without network, what you approve for a work item isn't refused but kept in `devops-outbox.json`
 (`outbox.ts`), and goes out in that order after the next read of your work that Azure DevOps answers. Online changes

@@ -750,6 +750,9 @@ function WindowSample() {
         onDropFolder={() => undefined}
         drag={drag}
         onNext={() => undefined}
+        onWay={() => false}
+        ways={{ back: false, forward: false }}
+        onSideButton={() => () => undefined}
         onNew={() => undefined}
         onShortcuts={() => undefined}
         onPalette={() => undefined}

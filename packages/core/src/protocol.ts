@@ -365,7 +365,7 @@ export type Finding = {
   fix: string;
 };
 
-/** The whole of what one review found; `by` is the skill that did it, and `commit` the one its lines are in. */
+/** The whole of what one review of a pull request found; `by` is the skill that did it, and `commit` the one its lines are in. */
 export type FindingsCall = {
   tool: "hand_in_findings";
   pull: number;
@@ -373,6 +373,9 @@ export type FindingsCall = {
   by: string;
   findings: Finding[];
 };
+
+/** The same for a session's own changes (plan RV6): its lines are in the files as the review read them in the folder. */
+export type OwnFindingsCall = { tool: "hand_in_findings"; pull?: undefined; by: string; findings: Finding[] };
 
 /** What a session answers the comments of your review with (plan RV4). */
 export const ANSWERS_SERVER = "moonvane-review";
@@ -388,7 +391,7 @@ export type Answer = { state: AnswerState; text: string; changed: { path: string
 export type AnswersCall = { tool: "answer_comments"; answers: (Answer & { comment: number })[] };
 
 /** Every call that goes to main as an `app` message. */
-export type AnyAppCall = AppCall | OtherAppCall | FindingsCall | AnswersCall;
+export type AnyAppCall = AppCall | OtherAppCall | FindingsCall | OwnFindingsCall | AnswersCall;
 
 /** What Claude can look at in another app. */
 export const OTHER_APP_SIGHTS = ["window", "picture", "menus"] as const;
@@ -866,10 +869,13 @@ export function findingOf(v: unknown): Finding | null {
   return { path, line, text, severity, verified, title, happens, proof, fix };
 }
 
-function findingsCallOf({ pull, commit, by, findings }: Record<string, unknown>): FindingsCall | null {
-  if (!isCount(pull) || !isText(commit) || !isText(by) || !Array.isArray(findings)) return null;
+function findingsCallOf(call: Record<string, unknown>): FindingsCall | OwnFindingsCall | null {
+  const { pull, commit, by, findings } = call;
+  if (!isText(by) || !Array.isArray(findings)) return null;
   const whole = findings.map(findingOf).filter((f) => f !== null);
-  return whole.length === findings.length ? { tool: "hand_in_findings", pull, commit, by, findings: whole } : null;
+  if (whole.length !== findings.length) return null;
+  if (pull === undefined) return { tool: "hand_in_findings", by, findings: whole };
+  return isCount(pull) && isText(commit) ? { tool: "hand_in_findings", pull, commit, by, findings: whole } : null;
 }
 
 /** An answer to a comment as a session or a file has it; null when it isn't whole. */

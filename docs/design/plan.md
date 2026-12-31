@@ -2693,7 +2693,8 @@ saves 50 ms on something done many times a day, or 300 ms on something done a fe
 
 - ✓ **FM14.** The window opens before the sessions are ready ([#2668](https://github.com/snuffish-labs/moonvane/issues/2668)).
 
-- **FM15.** Keep compiled script between launches ([#2669](https://github.com/snuffish-labs/moonvane/issues/2669)).
+- **FM15, not built.** Compiled script kept between launches, or main in one file: neither gained enough, and the second
+  made a launch into a folder slower on the Mac ([#2669](https://github.com/snuffish-labs/moonvane/issues/2669)).
 
 - **FM16.** Review draws the files in sight first ([#2670](https://github.com/snuffish-labs/moonvane/issues/2670)).
 
@@ -2724,13 +2725,33 @@ directions; all three were made the same day.
   ([#2662](https://github.com/snuffish-labs/moonvane/issues/2662)).
 
 - **RV6.** A review skill reviews a session's own changes
-  ([#2664](https://github.com/snuffish-labs/moonvane/issues/2664)). Waits for a pick among six directions.
+  ([#2664](https://github.com/snuffish-labs/moonvane/issues/2664)). *The chat first, and as deep as you want*, picked
+  2026-12-31. In three parts:
+
+  - ✓ **RV6a.** Start a skill from the chat, and tick there what Claude fixes
+    ([#2686](https://github.com/snuffish-labs/moonvane/issues/2686)).
+
+  - **RV6b.** The same findings and ticks in the session's Review
+    ([#2687](https://github.com/snuffish-labs/moonvane/issues/2687)).
+
+  - **RV6c.** One finding at a time
+    ([#2688](https://github.com/snuffish-labs/moonvane/issues/2688)).
 
 - ✓ **RV7.** The review skill you used last in a repository stands first in the Reviews panel
   ([#2675](https://github.com/snuffish-labs/moonvane/issues/2675)).
 
 - ✓ **RV8.** What a real review skill's run on a pull request showed is wrong in the Reviews panel and Findings
   ([#2682](https://github.com/snuffish-labs/moonvane/issues/2682)).
+
+## BF · Back and forward
+
+Snuffish asked on 2026-12-31 for a way back and forward through the views, as in a web browser, with the mouse's side
+buttons. The tracking issue is [#2698](https://github.com/snuffish-labs/moonvane/issues/2698).
+
+- **BF1.** The side buttons, the keys, ⌘K and the command line ([#2699](https://github.com/snuffish-labs/moonvane/issues/2699)).
+  Built; a try on a Mac with a real mouse is left.
+
+- ✓ **BF2.** Two arrows in the title bar ([#2700](https://github.com/snuffish-labs/moonvane/issues/2700)).
 
 ## Docs
 

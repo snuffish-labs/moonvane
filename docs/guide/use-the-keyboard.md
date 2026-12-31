@@ -19,6 +19,20 @@ type in its message box. New session (⌘N) starts in its box.
   ([Work in workspaces](work-in-workspaces.md#read-the-sidebar)).
 - In normal mode, J and K move through a list, and gg and G go to its first and last row.
 
+## Go back and forward
+
+The side buttons of your mouse go back to where you were and forward again, as in a web browser. So do the two arrows in
+the title bar, ⌃⌘← and ⌃⌘→ on a Mac, Alt+← and Alt+→ on Linux, and **Go back** and **Go forward** in ⌘K. An arrow is dim
+when there is nowhere to go.
+
+- A step is a place: a view, a session, its Review, an open pull request or work item, Settings. Moving in a list is none.
+- What you wrote stays, and nothing is undone. Something that is gone, such as an archived session, is skipped.
+- With the pointer over your own running app beside a session, the buttons go through that app's pages.
+- Over the empty part of the title bar, which moves the window, the buttons do nothing.
+- The steps are forgotten when MoonVane quits.
+
+If your mouse's own software gives the side buttons another job, set them to Back and Forward there.
+
 ## Open a view with Space
 
 ![Space pressed over Needs you: the status bar says SPACE, and a panel at the foot lists the keys that can follow, grouped under Go to, Session, Window and More](images/leader.png#gh-dark-mode-only)

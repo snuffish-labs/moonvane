@@ -135,6 +135,7 @@ claims.
 | Generated files, folded | Lock files and migrations wait in a row of their own and don't count as files to read. | Generated, at the end of the file list. | | |
 | One change at a time | Zen mode reads Claude's changes one by one with nothing around them, and sends your review at the end. | The key, in Review. | ⇧Z · Space Z · J K | |
 | Approve or request changes | Sends all your drafts to Claude as one message, and starts Since my review anew. | The buttons on top of Review. | ⌘↵ · ⇧⌘↵ | |
+| Have a review skill read what Claude changed | Start a review skill on a session's own changes. It reads them in a session of its own, and what it finds shows in the chat with a tick for each. Claude fixes the ones you leave ticked. | The review skills under Claude's last answer, once it has changed files. | ↵ from a finding's tick has Claude fix the ticked ones | |
 | Claude's answer to each comment | Says for each comment whether Claude fixed it, didn't or disagrees, or answers it. You settle it or reply. | Answers, over the file list in Review, once you have asked for changes. | N · X | |
 
 ## Sidebar and workspaces
@@ -299,6 +300,7 @@ claims.
 | --- | --- | --- | --- | --- |
 | Palette | One search over cards, sessions, surfaces, decisions, pull requests, work items, commands and settings. | The search in the title bar. | ⌘K · ⇥ steps the tabs | |
 | Every setting in ⌘K | Type a setting's name, and Settings opens on its row. | A setting's name, in ⌘K. | ⌘K | |
+| Back and forward | Goes through the views you have been on, as in a browser. What you wrote stays, and what is gone is skipped. | The arrows in the title bar, the side buttons of your mouse, or the keys. | ⌃⌘← back · ⌃⌘→ forward | |
 | Find in what you look at | Marks every match in a conversation, a diff or an item, also in what is folded, and counts them. | The key in any view. Lists with a field of their own go to that. | ⌘F · ↵ next · ⇧↵ previous | |
 | History | Search the titles and words of every past session, its handoffs and its surfaces. | History in More, the menu at the foot of the sidebar. | ⌘Y · Space Y | |
 | Reopen a past session | Go on in the same conversation, or in a new one from a copy of it. Archive hides one from the list. | The buttons beside a session in History. | ↵ · ⌘↵ in a new one | |

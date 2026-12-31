@@ -89,7 +89,7 @@ export class PullFindings {
   #byOf(session: string, pull: InboxPull, by: string): string {
     const run = this.deps.skillOf(session);
     const folder = this.deps.folderOf(session);
-    if (run === null || viewedKey(run.pull) !== viewedKey(pull)) return by;
+    if (!run?.pull || viewedKey(run.pull) !== viewedKey(pull)) return by;
     return folder !== null && this.deps.hasSkill(folder, by) ? by : run.name;
   }
 

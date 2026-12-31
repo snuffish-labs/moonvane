@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { csvHome } from "../../../src/renderer/example/cloud-csv-data.js";
 import { narrowTo } from "../../../src/renderer/places/narrowed.js";
-import type { Block } from "../../../src/renderer/window/blocks.js";
+import { type Block, byProject, said } from "../../../src/renderer/window/blocks.js";
 import { STILL_MS, useRowOrder } from "../../../src/renderer/window/row-order.js";
-import { oneRowEach, underCloud, workspaceRows } from "../../../src/renderer/window/sessions.js";
+import { atOf, oneRowEach, underCloud, workspaceRows } from "../../../src/renderer/window/sessions.js";
 import { ViewMenu } from "../../../src/renderer/window/ViewMenu.js";
 import type { SessionEntry, WorkspaceEntry } from "../../../src/renderer/window/Window.js";
 import type { Place } from "../../../src/shared/place.js";
@@ -792,6 +793,56 @@ describe("the session a cloud session was brought home to", () => {
   });
 });
 
+describe("a review skill's session, grouped by project", () => {
+  const pull = {
+    ...{ organization: "contoso", project: "shop", repositoryId: "r", repository: "shop-api", id: 7 },
+    ...{ title: "Check the dates", source: "feature/dates" },
+  };
+  const repository = { id: "dev.azure.com/contoso/shop/shop-api", name: "shop-api" };
+  const info = (id: string, cwd: string, more: Partial<SessionInfo>): SessionInfo => ({
+    ...{ id, cwd, title: id, state: "running", startedAt: NOW, turns: 0, ...more },
+  });
+  const review = info("review", "/reviews/7", { pull });
+  // Your folder has another branch out, with files that aren't committed.
+  const yours = { repository, workBranch: "feature/export", workLeft: { files: 3, commits: 0 } };
+  const works = info("works", "/code/shop-api", yours);
+  const skill = info("skill", "/code/shop-api", { ...yours, skill: { name: "team-review", pull } });
+  const rowsOf = (...all: SessionInfo[]) =>
+    oneRowEach(
+      all.map((s) => ({
+        ...{ ...entry(s.id, 0), at: atOf(s, { state: "signed-out" }, all) },
+        ...(s.workLeft && { workLeft: s.workLeft }),
+      })),
+    );
+  const blocksOf = (...all: SessionInfo[]) =>
+    byProject(
+      rowsOf(...all).map((r) => ({ id: r.id, rows: [r] })),
+      () => false,
+    );
+
+  it("stands with its pull request's review, whose branch doesn't count your folder's files", () => {
+    const [project, ...others] = blocksOf(works, skill, review);
+    expect(others).toEqual([]);
+    expect(told([project as Block])).toBe("shop-api( works feature/dates( skill review ) )");
+    expect(project?.parts?.[1]?.heading?.workLeft).toBeUndefined();
+  });
+
+  it("names its pull request's branch without your folder's files while no session has that open", () => {
+    const blocks = blocksOf(works, skill);
+    expect(told(blocks)).toBe("shop-api( works skill )");
+    const row = said(blocks[0]?.parts?.[1]?.rows[0] as WorkspaceEntry, blocks);
+    expect(row.focus).toMatchObject({ where: "feature/dates" });
+    expect(row.focus.workLeft).toBeUndefined();
+  });
+
+  it("counts the files of the branch when your folder has your own pull request out", () => {
+    const on = { ...yours, workBranch: pull.source };
+    const blocks = blocksOf(info("own", "/code/shop-api", { ...on, own: pull }), { ...skill, ...on });
+    expect(told(blocks)).toBe("shop-api( feature/dates( own skill ) )");
+    expect(blocks[0]?.parts?.[0]?.heading?.workLeft).toEqual({ files: 3, commits: 0 });
+  });
+});
+
 describe("the workspaces grouped by project", () => {
   const api = { id: "github.com/harbor/api", name: "api" };
   const web = { id: "github.com/harbor/web", name: "web" };
@@ -840,6 +891,15 @@ describe("the workspaces grouped by project", () => {
     render(<List rows={[{ ...(first as WorkspaceEntry), pinned: 0 }, ...rest]} />);
     group();
     expect(blocks()).toBe("c d new api( a ) web( b )");
+  });
+
+  it("keeps a review in its project when its chat ends on a question, but not when a push waits for you", () => {
+    const review = { ...d, pull: true, asks: true };
+    const { rerender } = render(<List rows={oneRowEach([b, review, c])} />);
+    group();
+    expect(blocks()).toBe("web( b ) api( d c )");
+    rerender(<List rows={oneRowEach([b, { ...review, ring: "waiting" }, c])} />);
+    expect(blocks()).toBe("d web( b ) api( c )");
   });
 
   it("puts the project first that had the most recent activity", () => {

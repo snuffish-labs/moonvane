@@ -1,6 +1,8 @@
 // MoonVane's window keys in one place (plan M2 S4): what the window answers to. What the `?` sheet lists is
 // in `shortcuts/shortcut-groups.ts`, which loads with it.
 
+import type { Way } from "../shared/ipc.js";
+
 /** A view's scope, which the `?` sheet opens on; Space is a tab of its own that no view opens on. */
 export type ShortcutScope =
   "Everywhere" | "Needs you" | "PRs" | "Session" | "Coordinator" | "Surface" | "Review" | "Work";
@@ -54,6 +56,16 @@ export function modKey(mac: boolean, key: string, shift = false): string {
 
 /** The chip for an ⌥ (Alt) key: ⌥↵ on a Mac, Alt↵ elsewhere. */
 export const altKey = (mac: boolean, key: string) => `${mac ? "⌥" : "Alt"}${key}`;
+
+/** Back or forward, by its key: ⌃⌘← and ⌃⌘→ on a Mac, Alt← and Alt→ elsewhere; null for any other. */
+export function wayKey(e: KeyboardEvent, mac: boolean): Way | null {
+  const isIts = mac ? e.metaKey && e.ctrlKey && !e.altKey : e.altKey && !e.metaKey && !e.ctrlKey;
+  if (!isIts || e.shiftKey) return null;
+  return e.key === "ArrowLeft" ? "back" : e.key === "ArrowRight" ? "forward" : null;
+}
+
+/** How that key is written on a Mac, as the list of shortcuts has it. */
+export const WAY_KEYS: Record<Way, string> = { back: "⌃⌘←", forward: "⌃⌘→" };
 
 /** The chip for the key that stops Claude while it uses another app. Main holds it (`src/main/other-apps/stop-key.ts`). */
 export const stopKey = (mac: boolean) => (mac ? "⌃⌥⎋" : "Ctrl+Alt+.");

@@ -30,7 +30,8 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - The button beside **WORKSPACES** opens the list's view. **Group by** › **Project** puts the rows under a heading for
   each repository, and those that share a branch under its name. A session on the default branch, or in a folder outside
   git, stands right under its project. Click a heading to fold it, or press ← and → on it. Pinned workspaces and those
-  that need you stay over all projects.
+  that need you stay over all projects. A review skill's session stands under the branch of the pull request it reviews,
+  beside your review of it.
 - Pick a repository or project in the title bar (⇧F), and the projects elsewhere fold to their headings. Click one to
   open it. **Everywhere** brings your own folds back.
 - **Sort**, in the same menu, puts the rows in **Your order**, or by **Recent activity**, the one where Claude last

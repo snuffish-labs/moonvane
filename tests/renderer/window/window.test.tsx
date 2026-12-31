@@ -150,6 +150,9 @@ function win(
       pullsStatus={null}
       go={go}
       onNext={onNext}
+      onWay={() => false}
+      ways={{ back: false, forward: false }}
+      onSideButton={() => () => undefined}
       onNew={onNew}
       onShortcuts={onShortcuts}
       onPalette={onPalette}
@@ -206,6 +209,9 @@ function shown(route: Route, view: ReactNode, vim = VIM) {
       pullsStatus={null}
       go={vi.fn()}
       onNext={vi.fn()}
+      onWay={() => false}
+      ways={{ back: false, forward: false }}
+      onSideButton={() => () => undefined}
       onNew={vi.fn()}
       onShortcuts={vi.fn()}
       onPalette={vi.fn()}
@@ -270,23 +276,23 @@ describe("where a session is, for its project's heading", () => {
 
   it("is its folder's repository, and its branch when that isn't the default one", () => {
     const repository = { id: "github.com/harbor/api", name: "api" };
-    expect(atOf(info, none)).toBeUndefined();
-    expect(atOf({ ...info, repository }, none)).toEqual({ repository, folder: "/clones/a" });
-    expect(atOf({ ...info, repository, workBranch: "dates" }, none)).toMatchObject({ branch: "dates" });
+    expect(atOf(info, none, [])).toBeUndefined();
+    expect(atOf({ ...info, repository }, none, [])).toEqual({ repository, folder: "/clones/a" });
+    expect(atOf({ ...info, repository, workBranch: "dates" }, none, [])).toMatchObject({ branch: "dates" });
   });
 
   it("is its pull request's repository, in the project that the list knows", () => {
     const there = { folder: "/clones/a", branch: "dates" };
-    expect(atOf({ ...info, pull: { ...pull, repositoryId: "812" } }, none)).toEqual({
+    expect(atOf({ ...info, pull: { ...pull, repositoryId: "812" } }, none, [])).toEqual({
       repository: { id: "github.com/harbor/tiles", name: "Tiles" },
       ...there,
     });
     const synced = { state: "synced", pulls: [{ ...pull, id: 3, project: "Map app" }] } as unknown as Inbox;
-    expect(atOf({ ...info, own: pull }, synced)?.repository.id).toBe("dev.azure.com/harbor/map app/tiles");
-    expect(atOf({ ...info, pull: { ...pull, project: "Map app" } }, none)?.repository.id).toBe(
+    expect(atOf({ ...info, own: pull }, synced, [])?.repository.id).toBe("dev.azure.com/harbor/map app/tiles");
+    expect(atOf({ ...info, pull: { ...pull, project: "Map app" } }, none, [])?.repository.id).toBe(
       "dev.azure.com/harbor/map app/tiles",
     );
-    expect(atOf({ ...info, pull }, none)?.repository).toEqual({ id: "dev.azure.com/harbor/r1", name: "Tiles" });
+    expect(atOf({ ...info, pull }, none, [])?.repository).toEqual({ id: "dev.azure.com/harbor/r1", name: "Tiles" });
   });
 
   it("is the repository a cloud session works in, on either host", () => {
@@ -813,6 +819,9 @@ describe("the window", () => {
       pullsStatus: null,
       go: vi.fn(),
       onNext: vi.fn(),
+      onWay: () => false,
+      ways: { back: false, forward: false },
+      onSideButton: () => () => undefined,
       onNew: vi.fn(),
       onShortcuts: vi.fn(),
       onPalette: vi.fn(),
@@ -869,6 +878,103 @@ describe("the window", () => {
     expect(document.activeElement).toBe(document.body);
     rerender(<Window {...withTab("Rules")} />);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Target" }));
+  });
+
+  describe("back and forward", () => {
+    /** The window with a step to take each way, and the mouse's side button as main sends it. */
+    function ways(mac: boolean, onWay = vi.fn(() => true)) {
+      const press = { side: (_: "back" | "forward"): void => undefined };
+      const onSideButton = (fn: typeof press.side) => {
+        press.side = fn;
+        return () => undefined;
+      };
+      win(mac, [entry("a", "kladler")], ...USUAL, { onWay, onSideButton, ways: { back: true, forward: true } });
+      return { onWay, side: (way: "back" | "forward") => act(() => press.side(way)) };
+    }
+    const LEFT = { key: "ArrowLeft" };
+    const RIGHT = { key: "ArrowRight" };
+
+    it("goes with ⌃⌘← and ⌃⌘→ on a Mac, and with Alt elsewhere, and leaves a text field's own keys alone", () => {
+      const mac = ways(true);
+      const on = { metaKey: true, ctrlKey: true };
+      fireEvent.keyDown(document.body, { ...LEFT, ...on });
+      fireEvent.keyDown(document.body, { ...RIGHT, ...on });
+      expect(mac.onWay.mock.calls).toEqual([["back"], ["forward"]]);
+      for (const its of [{ metaKey: true }, { altKey: true }, { ...on, shiftKey: true }])
+        expect(fireEvent.keyDown(document.body, { ...LEFT, ...its })).toBe(true);
+      expect(mac.onWay).toHaveBeenCalledTimes(2);
+      cleanup();
+
+      const linux = ways(false);
+      fireEvent.keyDown(document.body, { ...LEFT, altKey: true });
+      fireEvent.keyDown(document.body, { ...RIGHT, altKey: true });
+      expect(linux.onWay.mock.calls).toEqual([["back"], ["forward"]]);
+      fireEvent.keyDown(document.body, { ...LEFT, ctrlKey: true });
+      expect(linux.onWay).toHaveBeenCalledTimes(2);
+    });
+
+    it("takes one step for a key held down, before the row of tabs or the field that has the focus", () => {
+      const { onWay } = ways(false);
+      const own = vi.fn();
+      const field = document.createElement("textarea");
+      field.addEventListener("keydown", own);
+      document.body.append(field);
+      onTestFinished(() => field.remove());
+      expect(fireEvent.keyDown(field, { ...LEFT, altKey: true })).toBe(false);
+      expect(fireEvent.keyDown(field, { ...LEFT, altKey: true, repeat: true })).toBe(false);
+      expect(onWay).toHaveBeenCalledOnce();
+      expect(own).not.toHaveBeenCalled();
+    });
+
+    it("goes with the mouse's side buttons, and gives the focus to the view that shows only when there was a step", () => {
+      const onWay = vi.fn(() => false);
+      const { side } = ways(true, onWay);
+      act(() => more().focus());
+      side("back");
+      expect(onWay).toHaveBeenCalledWith("back");
+      expect(document.activeElement).toBe(more());
+      onWay.mockReturnValue(true);
+      side("forward");
+      expect(onWay).toHaveBeenLastCalledWith("forward");
+      expect(screen.getByRole("main").contains(document.activeElement)).toBe(true);
+    });
+
+    it("stays where it is under a sheet, with the button, the key and the arrow", () => {
+      const onWay = vi.fn(() => true);
+      const { side } = ways(false, onWay);
+      const sheet = document.createElement("div");
+      sheet.setAttribute("role", "dialog");
+      document.body.append(sheet);
+      onTestFinished(() => sheet.remove());
+      side("back");
+      fireEvent.click(screen.getByRole("button", { name: "Go back" }));
+      fireEvent.keyDown(document.body, { ...LEFT, altKey: true });
+      expect(onWay).not.toHaveBeenCalled();
+    });
+
+    it("goes with the arrows in the title bar, each off where there is nowhere to go, and gives the view the focus", () => {
+      const onWay = vi.fn(() => true);
+      win(false, [entry("a", "kladler")], ...USUAL, { onWay, ways: { back: true, forward: false } });
+      const back = screen.getByRole<HTMLButtonElement>("button", { name: "Go back" });
+      const forward = screen.getByRole<HTMLButtonElement>("button", { name: "Go forward" });
+      expect([back.title, forward.title]).toEqual(["Go back (Alt←)", "Go forward (Alt→)"]);
+      expect([back.disabled, forward.disabled]).toEqual([false, true]);
+      act(() => back.focus());
+      fireEvent.click(back);
+      fireEvent.click(forward);
+      expect(onWay.mock.calls).toEqual([["back"]]);
+      expect(screen.getByRole("main").contains(document.activeElement)).toBe(true);
+    });
+
+    it("goes from the command line too, which shows the key", () => {
+      const { onWay } = ways(false);
+      fireEvent.keyDown(document.body, { key: ":" });
+      const line = screen.getByRole("combobox");
+      fireEvent.change(line, { target: { value: "back" } });
+      expect(screen.getByRole("option", { name: /Go back to where you were/ }).textContent).toContain("Alt←");
+      fireEvent.keyDown(line, { key: "Enter" });
+      expect(onWay).toHaveBeenCalledWith("back");
+    });
   });
 
   it("selects a session by clicking its row", () => {
@@ -1502,6 +1608,9 @@ describe("the Space leader", () => {
         workCrumb={null}
         pullsStatus={null}
         onNext={vi.fn()}
+        onWay={() => false}
+        ways={{ back: false, forward: false }}
+        onSideButton={() => () => undefined}
         onNew={vi.fn()}
         onPalette={vi.fn()}
         onRename={vi.fn()}
@@ -1824,6 +1933,9 @@ describe("hints", () => {
         pullsStatus={null}
         go={vi.fn()}
         onNext={vi.fn()}
+        onWay={() => false}
+        ways={{ back: false, forward: false }}
+        onSideButton={() => () => undefined}
         onNew={vi.fn()}
         onShortcuts={vi.fn()}
         onPalette={vi.fn()}
@@ -1943,7 +2055,9 @@ describe("hints", () => {
     press("f", screen.getByRole("main"));
     expect(labels().length).toBeGreaterThan(3);
     const row = screen.getByRole("button", { name: /kladler/ });
-    const at = [...document.querySelectorAll<HTMLElement>("button, a[href]")].filter((b) => !b.closest("[hidden]"));
+    const at = [...document.querySelectorAll<HTMLElement>("button:enabled, a[href]")].filter(
+      (b) => !b.closest("[hidden]"),
+    );
     press(labels()[at.indexOf(row)] ?? "");
     expect(onPick).toHaveBeenCalledWith("a");
   });
@@ -2045,6 +2159,9 @@ describe("the command line", () => {
         workCrumb={null}
         pullsStatus={null}
         onNext={vi.fn()}
+        onWay={() => false}
+        ways={{ back: false, forward: false }}
+        onSideButton={() => () => undefined}
         onNew={vi.fn()}
         onTour={vi.fn()}
         onSetup={vi.fn()}
@@ -3959,6 +4076,9 @@ describe("window-wide folder drop", () => {
           pullsStatus={null}
           go={vi.fn()}
           onNext={vi.fn()}
+          onWay={() => false}
+          ways={{ back: false, forward: false }}
+          onSideButton={() => () => undefined}
           onNew={vi.fn()}
           onShortcuts={vi.fn()}
           onPalette={vi.fn()}
