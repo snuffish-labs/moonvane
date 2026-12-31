@@ -183,6 +183,27 @@ folder in git, and the skill in the repository's `.claude/skills` or in `~/.clau
 3. Tick what Claude should fix and press **Have Claude fix**, or ↵ from a tick. Claude gets them as a review and
    [answers each](#read-claudes-answers). What you leave without a tick goes away.
 
+![What a review skill found, in the chat: four findings, each with a tick, how serious it is, what is wrong and its file and line, and under them Have Claude fix 3, One at a time and Open in Review](images/review-findings.png#gh-dark-mode-only)
+![What a review skill found, in the chat: four findings, each with a tick, how serious it is, what is wrong and its file and line, and under them Have Claude fix 3, One at a time and Open in Review](images/review-findings-latte.png#gh-light-mode-only)
+
+**One at a time**, or ⇧Z from a tick, goes through them with only the change each is about. ↵ has Claude fix it, X leaves
+it, E changes what Claude is told, and J and K go on and back. After the last one, or with Esc, you are back in the chat
+with the ticks as you left them.
+
+![One finding under the change it is about: a bar with a title for each finding on top, the code in a column in the middle, then what happens, the proof and the fix, and Fix it, Edit and Leave it](images/review-finding-one.png#gh-dark-mode-only)
+![One finding under the change it is about: a bar with a title for each finding on top, the code in a column in the middle, then what happens, the proof and the fix, and Fix it, Edit and Leave it](images/review-finding-one-latte.png#gh-light-mode-only)
+
+**Open in Review** shows the same findings beside the code: a list in the file list's place, and each under its line. Pick
+one to read what happens, the proof and the fix.
+
+- A has Claude fix it, X leaves it, and both go to the next. N goes there without an answer.
+- E changes what Claude is told.
+- **One at a time**, or ⇧Z, goes through them here too, and back to the list.
+- **Request changes** sends the ticked ones together with your own comments.
+
+**Reviews** in the header, or ⇧R, lists the review skills in Review too. Start one there and follow its chat beside the
+code.
+
 With nothing ticked the button is **Leave them all**. Right-click the findings to tick all, tick none or discard them.
 
 ## Read one change at a time

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,6 +42,16 @@ export function smokeHome(): { home: string; env: Record<string, string>; profil
     ? join(home, "Library", "Application Support", "MoonVane")
     : join(home, ".config", "moonvane");
   return { home, env, profileDir };
+}
+
+/** The session hosts of the MoonVane with process `pid`, each with the memory it holds. */
+export function sessionHosts(pid: number | undefined): { pid: number; bytes: number }[] {
+  const table = execFileSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,rss=,args="], { encoding: "utf8" });
+  return table.split("\n").flatMap((row) => {
+    const [own, parent, kib, ...args] = row.trim().split(/\s+/);
+    if (Number(parent) !== pid || !args.some((arg) => arg.startsWith("--session-host="))) return [];
+    return [{ pid: Number(own), bytes: Number(kib) * 1024 }];
+  });
 }
 
 type SurfaceOpener = (id: string, body: string, data?: Record<string, unknown>) => Promise<FrameLocator>;

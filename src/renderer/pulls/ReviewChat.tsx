@@ -17,6 +17,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { ShortcutId } from "../../shared/default-keys.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
@@ -230,13 +231,15 @@ type ReviewChatProps = {
   /** Draws a turn another way than as a question and its answer. */
   Turn?: ComponentType<AskedTurnProps>;
   placeholder?: string;
+  /** What goes to its box: Ask Claude's own, unless said. */
+  shortcut?: ShortcutId | undefined;
   /** Takes what starts with a slash, and answers whether it could; null when it is a question all the same. */
   onCommand?: ((text: string) => Promise<boolean> | null) | undefined;
 };
 
 /** Ask Claude: the session's conversation, then the box, whose question carries the lines selected. */
 function ReviewChat(props: ReviewChatProps) {
-  const { claude, stopped, onGo, skill, after, Turn = AskedTurn, onCommand } = props;
+  const { claude, stopped, onGo, skill, after, Turn = AskedTurn, shortcut = "pull.ask", onCommand } = props;
   const { placeholder = skill ? `Message ${skill}` : "Ask Claude about this PR…" } = props;
   const chips = useKeys();
   const { text: written, setText, about, setAbout } = props.question;
@@ -343,7 +346,7 @@ function ReviewChat(props: ReviewChatProps) {
                 }
               }}
             />
-            <Kbd keys={chips("pull.ask")} />
+            <Kbd keys={chips(shortcut)} />
           </label>
         </section>
       </FilePlaceContext.Provider>

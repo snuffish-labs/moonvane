@@ -10,10 +10,10 @@ import { errorText } from "../error-text.js";
 import { FIELDS } from "../keys.js";
 import { useWritingBox } from "../markdown/Box.js";
 import type { Spot } from "../review/comments.js";
+import { Facts, FindingName, FindingTitle, sureOf } from "../review/Finding.js";
 import { landOn } from "../review/move.js";
 import { lineWords, Said } from "../review/Said.js";
 import { hasSoFar } from "./by-claude.js";
-import { Facts, FindingName, FindingTitle, sureOf } from "./Finding.js";
 import type { FoundComment } from "./findings.js";
 import { type AskedComment, discardedKey, readHandled, suggestionKey, writeHandled } from "./handled-suggestions.js";
 
@@ -55,6 +55,8 @@ function SuggestionBox(props: {
   );
 }
 
+const look = (words: string) => <CommentMarkdown source={words} />;
+
 /** What you did with a suggestion. */
 export type Answer = "added" | "discarded";
 
@@ -69,7 +71,7 @@ const FindingBody = ({ finding, said, children }: { finding: Finding; said: bool
         <FindingName finding={finding} />
       </p>
     )}
-    <Facts finding={finding} />
+    <Facts finding={finding} look={look} />
     {children}
   </>
 );

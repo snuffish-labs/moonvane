@@ -47,6 +47,8 @@ export function accountHello(now: number) {
 const finding = (severity: Severity, title: string, path: string, line: number, more: Partial<OwnFinding> = {}) => ({
   ...{ severity, title, path, line, ticked: severity !== "minor", verified: true },
   ...{ happens: `${title}.`, proof: "Followed from the change.", fix: "See the comment.", text: `${title}.` },
+  // The lines of the changes' other files are blank.
+  before: [""],
   ...more,
 });
 
@@ -59,6 +61,7 @@ export const accountReview = (now: number): OwnReview => ({
       happens: "On a short window the sticky buttons lie over Security, and its last field can't be reached.",
       proof: "Followed from `SaveCancel.tsx:6`, which is sticky at every height.",
       fix: "Give the page room at its foot, as tall as the buttons.",
+      before: ["        actions={<SaveCancel sticky />}"],
       text: "On a short window the sticky buttons cover the last field. Give the page room at its foot, as tall as they are.",
     }),
     finding("should-fix", "Esc throws away what was typed", "src/settings/SaveCancel.tsx", 4),

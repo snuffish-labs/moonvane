@@ -4,6 +4,7 @@ import axe from "axe-core";
 import type { Browser, Locator, Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { keepOnly } from "./gallery-parts.js";
 import { launch } from "./pages.js";
 
 /** The cards and layout of a surface in the built gallery (`npm run gallery`): what stacks, what wraps, what has a ground. */
@@ -23,8 +24,9 @@ async function expectNoSeriousAxe(selector: string): Promise<void> {
   expect(issues).toEqual([]);
 }
 
-function surfaceIn(mode: "mocha" | "latte", title: string): { locator: Locator; selector: string } {
+async function surfaceIn(mode: "mocha" | "latte", title: string): Promise<{ locator: Locator; selector: string }> {
   const selector = `[data-theme="${mode}"] section.kd-surf[aria-label="${title}"]`;
+  await keepOnly(page, selector);
   return { locator: page.locator(selector), selector };
 }
 
@@ -47,7 +49,7 @@ afterAll(async () => {
 
 /** Draws the sample at a width, so that what follows a stage's width can be measured. */
 async function cardsAt(mode: "mocha" | "latte", width: number): Promise<{ surf: Locator; selector: string }> {
-  const { locator: surf, selector } = surfaceIn(mode, "Cards and layout");
+  const { locator: surf, selector } = await surfaceIn(mode, "Cards and layout");
   await surf.evaluate((el, w) => Object.assign(el.style, { boxSizing: "border-box", width: `${w}px` }), width);
   return { surf, selector };
 }

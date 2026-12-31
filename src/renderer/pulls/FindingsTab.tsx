@@ -10,11 +10,12 @@ import { Button } from "../../ui/components/Button.js";
 import { DraftActs } from "../../ui/components/Comment.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { actOf } from "../bound-keys.js";
+import { CommentMarkdown } from "../chat/Markdown.js";
 import { ageOf } from "../clock.js";
 import { FIELDS } from "../keys.js";
 import { SeverityTag } from "../parts/SeverityTag.js";
+import { Facts, sureOf } from "../review/Finding.js";
 import { LIST, useSidePanel } from "../review/panels.js";
-import { Facts, sureOf } from "./Finding.js";
 import { FindingRows, type Handling } from "./FindingsList.js";
 import type { FoundComment } from "./findings.js";
 import { suggestionKey } from "./handled-suggestions.js";
@@ -157,7 +158,7 @@ function OneFinding(props: {
         <span className="kd-listed-end">{place}</span>
       </p>
       <h2 className="kd-finding-title">{finding.title}</h2>
-      <Facts finding={finding} />
+      <Facts finding={finding} look={(words) => <CommentMarkdown source={words} />} />
       <article className="kd-finding-file">
         <header className="kd-finding-file-head">
           <span className="kd-finding-path">

@@ -932,7 +932,7 @@ export function PullReview({
   // In a narrow review there is no room beside the diffs, and the rail isn't shown.
   const diffs = useDiffs(listed, viewed);
   const current = diffs.inView.file;
-  const reviews = useReviewsPanel({ pull, reports: reported.reports, onTab: openTab, zen, narrow });
+  const reviews = useReviewsPanel({ pull, reports: reported.reports, now, onTab: openTab, zen, narrow });
   // The Reviews panel stands in the context rail's place.
   const rail = useRail(current, reviews.room);
   useChapterInView({ chapters, file: current, open: reading.setAt });

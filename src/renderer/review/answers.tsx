@@ -3,16 +3,7 @@
 
 import type { FileDiff } from "@moonvane/core";
 import type { AnswerState } from "@moonvane/core/protocol";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { commentWords } from "../../shared/plain-text.js";
 import { Button } from "../../ui/components/Button.js";
@@ -28,7 +19,6 @@ import type { Place } from "./Diffs.js";
 import { CommentText, DraftLook, Drafts, type FileComments } from "./Drafts.js";
 import { ListFilter } from "./FileFilter.js";
 import { type GroupedRow, GroupedRows } from "./GroupedRows.js";
-import { isGenerated } from "./generated.js";
 import { backToWriting } from "./range.js";
 import { lineWords } from "./Said.js";
 import type { SentKept, Told } from "./told.js";
@@ -70,8 +60,10 @@ type Props = {
   /** The files Claude left as they were that stand among them. */
   left: readonly ShownFile[];
   drafts: readonly DraftComment[];
-  /** Whether Review shows. */
-  shown: boolean;
+  /** Whether they are the list that shows. */
+  isListed: boolean;
+  /** The switch over the list. */
+  order: ReactNode;
   /** Zen mode shows the changes alone. */
   zen: boolean;
   /** Where you are writing a comment. */
@@ -84,7 +76,7 @@ type Props = {
   go: (place: Place) => boolean;
   refocus: () => void;
   /** Opens a file that isn't among the changes. */
-  open: (path: string, line: number) => Promise<void>;
+  open: (path: string, line: number | null) => Promise<void>;
   /** Puts away the list where it lies over the changes. */
   closeList: () => void;
   mac: boolean;
@@ -94,37 +86,12 @@ type Props = {
 const isOff = (places: Told["places"], c: SentComment | undefined) =>
   c !== undefined && places !== null && !places.get(c.n);
 
-/** Whether the answers are the list that shows, and the switch to the other one. */
-function useListed(sent: readonly SentComment[], shown: boolean, root: Props["root"]) {
-  const [isListed, setListed] = useState(false);
-  // You come to Review for the answers while there are any to settle; while it shows, the list stays as you have it.
-  const toSettle = useRef(false);
-  toSettle.current = sent.some((c) => c.answer && !c.settled);
-  useEffect(() => {
-    if (shown) setListed(toSettle.current);
-  }, [shown]);
-
-  // The switch is drawn anew with the other list, and the review's keys go with the focus.
-  const toSwitch = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the other list is why there is a new switch.
-  useLayoutEffect(() => {
-    if (toSwitch.current) root.current?.querySelector<HTMLElement>(".kd-review-order [aria-pressed=true]")?.focus();
-    toSwitch.current = false;
-  }, [isListed]);
-  const switchTo = (toAnswers: boolean) => {
-    toSwitch.current = true;
-    setListed(toAnswers);
-  };
-  return { isListed, switchTo };
-}
-
 /** Which comment is open, what comes after it, and the ways to go on from one. */
 export function useAnswers(props: Props) {
-  const { sessionId, told, settle, files, left, drafts, shown, zen, root, go, refocus, open, closeList, writing, mac } =
-    props;
+  const { sessionId, told, settle, files, left, drafts, isListed, order, zen } = props;
+  const { root, go, refocus, open, closeList, writing, mac } = props;
   const chips = useKeys(mac);
   const { sent, places, openN, setOpenN } = told;
-  const { isListed, switchTo } = useListed(sent, shown, root);
   const [replying, setReplying] = useState<{ n: number; spot: Spot } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Its card takes the focus only when you went to it, and only where it stands under no line that would.
@@ -197,7 +164,7 @@ export function useAnswers(props: Props) {
     setReplying({ n: c.n, spot });
     props.acts.onWrite(spot);
   };
-  const goTo = (path: string, line: number) => {
+  const goTo = (path: string, line: number | null) => {
     const file = files && fileOf({ path }, [...files, ...left]);
     if (file && file.status !== "deleted") go({ path: file.path, line });
     else open(path, line).catch((err: unknown) => setError(`Couldn't open ${path}: ${errorText(err)}`));
@@ -236,38 +203,13 @@ export function useAnswers(props: Props) {
     };
   };
 
-  const scope = (label: string, toAnswers: boolean) => (
-    <button
-      type="button"
-      className="kd-review-scope"
-      aria-pressed={isListed === toAnswers}
-      onClick={() => switchTo(toAnswers)}
-    >
-      {label}
-    </button>
-  );
-  const order = sent.length > 0 && (
-    <fieldset className="kd-review-scopes kd-review-order">
-      <legend className="kd-sr-only">What the list shows</legend>
-      {scope(`Files ${files?.filter((f) => !isGenerated(f)).length ?? 0}`, false)}
-      {scope(`Answers ${sent.length}`, true)}
-    </fieldset>
-  );
-
   return {
     error: error ?? told.error,
     close: () => setOpenN(null),
+    goTo,
     /** What the filter's key filters. */
-    filters: isListed && sent.length > 0 ? "filter comments" : "filter files",
-    /** Whether there is a list and something beside it: Claude can have answered without a change to show. */
-    hasBody: files !== null && files.length + sent.length > 0,
-    /** The list of them while it is the one that shows, else the files', which `files` draws under the switch. */
-    list: (filesList: (order: ReactNode) => ReactNode): ReactNode =>
-      isListed && sent.length > 0 ? (
-        <AnswersList sent={inOrder} {...{ rowOf, order }} current={openN} box={props.filter} />
-      ) : (
-        filesList(order)
-      ),
+    filters: isListed ? "filter comments" : "filter files",
+    list: () => <AnswersList sent={inOrder} {...{ rowOf, order }} current={openN} box={props.filter} />,
     /** What stands over the files: the open one when it has no line here, with your reply to it, and `none` without files. */
     above: (none: ReactNode) => (
       <>

@@ -96,6 +96,7 @@ export const DEFAULT_KEYS = {
   "review.newest": "R",
   "review.nextAnswer": "N",
   "review.settle": "X",
+  "review.fix": "A",
   "pull.goTo": "Mod+P",
   "pull.nextSuggestion": "N",
   "pull.addSuggestion": "A",

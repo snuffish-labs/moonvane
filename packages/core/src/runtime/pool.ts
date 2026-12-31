@@ -1,8 +1,8 @@
 import { type HostMsg, type PoolHostMsg, poolMainMsgOf, type SignIn } from "../protocol.js";
-import { installStopHandlers, runInSessionContext, type SessionContext, type StopProcess } from "./lifecycle.js";
+import { runInSessionContext, type SessionContext } from "./lifecycle.js";
 import { lockFork } from "./lock.js";
 
-/** A port MoonVane's main process hands a session for its window (Electron's MessagePortMain), or a test's stand-in. */
+/** A session's way to a window that shows it, as MoonVane's main process gives it one. */
 export type TabPort = {
   postMessage(text: string): void;
   on(event: "message", fn: (e: { data: unknown }) => void): unknown;
@@ -10,7 +10,7 @@ export type TabPort = {
   start(): void;
 };
 
-/** The parent port of an Electron utilityProcess (`process.parentPort`), or a per-session MessagePort in `--pool`. */
+/** A session's way to MoonVane's main process. */
 export type HostPort = {
   postMessage(msg: HostMsg): void;
   on(event: "message", fn: (e: { data: unknown; ports?: TabPort[] }) => void): unknown;
@@ -162,7 +162,7 @@ type PoolEntry = {
 };
 
 /**
- * How long `runPool` waits for a session's `shutdown` after `stop` before force-cleaning its ports and reporting a
+ * How long the pool waits for a session's `shutdown` after `stop` before force-cleaning its ports and reporting a
  * non-zero exit. Strictly greater than `SessionPool`'s `KILL_MS` (5 s) so main's escalation fires first instead of
  * being masked by a premature pool exit, while still reaping a hung session when siblings keep the pool alive.
  */
@@ -176,7 +176,7 @@ export type PoolRuntime = {
 };
 
 /**
- * Wires a `--pool` parent port to multiplex sessions inside one host process (decision 0030, 0031).
+ * Runs every session that MoonVane asks for over `parentPort` inside this one process (decision 0030, 0031).
  * Returns `drain` so signal handlers can stop every active session before exiting.
  */
 export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime): (reason: string) => void {
@@ -334,52 +334,4 @@ export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime)
     for (const entry of active.values()) entry.requestStop(reason);
     finishPoolIfDrained();
   };
-}
-
-export type PoolProcess = StopProcess & {
-  parentPort?: PoolParentPort | undefined;
-  env: Record<string, string | undefined>;
-  stderr: { write(text: string): unknown };
-  exit(code?: number | string | null): unknown;
-};
-
-export type RunPoolOpts = {
-  runSession: (opts: SessionRunOpts) => Promise<void>;
-  /** Optional startup check (e.g. verifying built assets exist); returning an error message aborts startup. */
-  preflight?: () => string | null;
-  /** Process object to wire; defaults to the global Node/Electron `process`. */
-  proc?: PoolProcess;
-};
-
-/**
- * Shared utilityProcess entrypoint (`--pool`): hosts every MoonVane session on its own transferred `MessagePort`
- * while sharing one Node/V8 runtime across sessions (decision 0030).
- */
-export function runPool(opts: RunPoolOpts): void {
-  const proc = opts.proc ?? (process as PoolProcess);
-  const parentPort = proc.parentPort;
-  const { MOONVANE_PAGE_ORIGIN: pageOrigin, MOONVANE_LIVE_KEY: liveKey = "" } = proc.env;
-  if (!parentPort || !pageOrigin) {
-    proc.stderr.write("moonvane: the session pool runs only inside MoonVane.\n");
-    proc.exit(1);
-    return;
-  }
-  const missing = opts.preflight?.();
-  if (missing) {
-    proc.stderr.write(`${missing}\n`);
-    proc.exit(1);
-    return;
-  }
-  delete proc.env.MOONVANE_LIVE_KEY;
-  delete proc.env.MOONVANE_TRUSTED;
-
-  const drain = attachPoolPort(parentPort, {
-    pageOrigin,
-    liveKey,
-    runSession: opts.runSession,
-    onDrainExit: (code = 0) => {
-      proc.exit(proc.exitCode ?? code);
-    },
-  });
-  installStopHandlers(proc, drain);
 }

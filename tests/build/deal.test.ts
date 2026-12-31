@@ -8,13 +8,13 @@ const files = readdirSync("tests/visual")
 
 describe("deal", () => {
   it("gives every file to one job, in whatever order they come", () => {
-    const jobs = deal(files, 5);
+    const jobs = deal(files, 6);
     expect(jobs.flat().sort()).toEqual([...files].sort());
-    expect(deal([...files].reverse(), 5)).toEqual(jobs);
+    expect(deal([...files].reverse(), 6)).toEqual(jobs);
   });
 
   it("gives the jobs about the same time", () => {
-    const seconds = deal(files, 5).map((job) => job.reduce((sum, file) => sum + secondsOf(file), 0));
+    const seconds = deal(files, 6).map((job) => job.reduce((sum, file) => sum + secondsOf(file), 0));
     expect(Math.max(...seconds) / Math.min(...seconds)).toBeLessThan(1.1);
   });
 

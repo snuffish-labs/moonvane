@@ -11,10 +11,9 @@ import { startedFirst } from "../../shared/still-runs.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { isKey, useKeys } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { useNow } from "../chat/agents.js";
-import { groupTurns } from "../chat/turn.js";
-import { changedPaths } from "../chat/turn-steps.js";
 import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { SeverityTag } from "../parts/SeverityTag.js";
@@ -23,6 +22,7 @@ import type { Run } from "../pulls/skill-runs.js";
 import { numbered, reviewMessage, type SentComment } from "../review/comments.js";
 import type { AskedAt } from "../review/find-asked.js";
 import { counted } from "../window/sessions.js";
+import { type Work, workOf } from "./work.js";
 import "./own-reviews.css";
 
 type Props = {
@@ -33,6 +33,10 @@ type Props = {
   /** The session takes a message. */
   live: boolean;
   send: (text: string) => void;
+  /** Goes to the findings in Review. */
+  onReview: () => void;
+  /** Goes through the findings one at a time. */
+  onOne: () => void;
   /** Goes to a finding's line in Review. */
   onLine: (at: AskedAt) => void;
 };
@@ -138,14 +142,6 @@ export function OwnReviews(props: Props) {
   );
 }
 
-/** How many files Claude changed in the session, and when the last turn that changed any ended. */
-type Work = { files: number; at: number };
-
-function workOf(messages: readonly UIMessage[]): Work {
-  const last = groupTurns(messages).findLast((t) => changedPaths(t.rest).size > 0);
-  return { files: changedPaths(messages).size, at: last?.info?.endedAt ?? 0 };
-}
-
 /** The review skills of the session's folder, read once it has changes; none until then. */
 function useSkills(id: string, hasChanges: boolean, onError: (why: string) => void): readonly ReviewSkill[] {
   const [skills, setSkills] = useState<readonly ReviewSkill[]>([]);
@@ -202,6 +198,7 @@ function Found(
 ) {
   const { info, review, now, busy, live, onTick, onOver } = props;
   const { by, at, findings } = review;
+  const chips = useKeys();
   const ticked = findings.filter((f) => f.ticked);
   const fix = () => {
     if (ticked.length === 0) return onOver();
@@ -217,9 +214,13 @@ function Found(
     for (const [n, f] of findings.entries()) if (f.ticked !== on) onTick(n, on);
   };
   const canFix = !busy && live;
-  // ↵ only while the focus is in the card: in the message box it sends your message.
+  // Only while the focus is in the card: in the message box you write with these.
   const onKeyDown = (e: KeyboardEvent) => {
     const { target } = e;
+    if (isKey(e.nativeEvent, "pull.zen")) {
+      e.preventDefault();
+      return props.onOne();
+    }
     if (e.key !== "Enter" || e.repeat || !(target instanceof HTMLInputElement) || !canFix) return;
     e.preventDefault();
     fix();
@@ -271,6 +272,12 @@ function Found(
         <footer>
           <Button variant="primary" kbd="↵" disabled={!canFix && ticked.length > 0} onClick={fix}>
             {ticked.length > 0 ? `Have Claude fix ${ticked.length}` : "Leave them all"}
+          </Button>
+          <Button variant="secondary" kbd={chips("pull.zen")} onClick={props.onOne}>
+            One at a time
+          </Button>
+          <Button variant="secondary" kbd={chips("session.review")} onClick={props.onReview}>
+            Open in Review
           </Button>
         </footer>
       </section>

@@ -160,6 +160,12 @@ const numbered = diffs.map((f, i) =>
   i > 0 ? f : { ...f, hunks: f.hunks.map((h) => ({ ...h, oldStart: 41, oldLines: 7, newStart: 41, newLines: 9 })) },
 );
 
+/** With the lines the findings are on. */
+const withFindings = numbered.map((f) => {
+  const at = { "src/settings/SaveCancel.tsx": 4, "tests/AccountPage.test.tsx": 12 }[f.path];
+  return at ? { ...f, hunks: f.hunks.map((h) => ({ ...h, lines: [line("add", "", undefined, at)] })) } : f;
+});
+
 /** The review board: its files by chapter, and one teammate's thread. */
 const reviewData: BridgeData = {
   past,
@@ -556,6 +562,31 @@ const BOARDS: Board[] = [
     keys: ["Meta+3"],
     open: (p) => p.getByText("team-review found 4 things").waitFor(),
     data: { ...inChat, sessions: reviewed },
+  },
+  {
+    board: "RV-session-review",
+    keys: ["Meta+3", "Meta+Shift+r"],
+    open: async (p) => {
+      await p.getByRole("button", { name: /^The buttons cover the last field/ }).click();
+      await p
+        .getByRole("region", { name: /^Finding on line 45/ })
+        .getByText("What happens")
+        .waitFor();
+      await p.locator(".kd-code").first().waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: { ...inChat, sessions: reviewed, diffs: withFindings },
+  },
+  {
+    board: "RV-session-one",
+    keys: ["Meta+3"],
+    open: async (p) => {
+      await p.getByRole("button", { name: /^One at a time/ }).click();
+      await p.getByRole("region", { name: /^Finding on line 45/ }).waitFor();
+      await p.locator(".kd-code").first().waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: { ...inChat, sessions: reviewed, diffs: withFindings },
   },
   {
     board: "V-edit",

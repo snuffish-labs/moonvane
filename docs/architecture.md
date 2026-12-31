@@ -1,6 +1,6 @@
 # Architecture
 
-MoonVane is an Electron app. Its main process runs every Claude Code session inside a shared `utilityProcess` host
+MoonVane is an Electron app. Its main process runs every Claude Code session inside a shared host process
 ([decision 0002](decisions/0002-kladler-orchestrates.md), [decision 0030](decisions/0030-shared-session-host.md),
 [decision 0033](decisions/0033-agui-dsl-surfaces.md)), and owns the window, the chat, the native DSL surface stage, the
 Needs you queue and everything that talks to the operating system.
@@ -27,13 +27,13 @@ flowchart LR
   Main --> Win
   Main --> Panel
   Win <-->|"one typed message each way"| Example
-  Main -->|"utilityProcess.fork"| Host
+  Main -->|"starts itself without a window"| Host
   Main -->|"utilityProcess.fork"| Sync
   Main -->|"utilityProcess.fork"| Hub
   Main -->|"utilityProcess.fork, one query each"| Ask
   Main -->|"utilityProcess.fork"| Terms
-  Win <-->|"MessageChannelMain port"| Host
-  Main <-->|"parent port: cards, surfaces, answers, status"| Host
+  Win <-->|"MessageChannelMain port"| Main
+  Main <-->|"private socket: the window's messages, cards, surfaces, answers, status"| Host
   Main -->|"notifications, Dock, menu bar"| OS["Operating system"]
 ```
 
@@ -57,8 +57,9 @@ at once. Starting processes keeps main from answering the page, so the rest wait
 or 5 seconds: the other sessions' Claude Code (`othersWait` in `SessionPool`), and git's reads for the rows and
 Review. The answer panel is made as soon as the window has loaded its page.
 
-Every child is an Electron `utilityProcess` on the app's own Node, so a launch from the Dock needs no Node on `PATH`,
-and Electron ends them when the app quits.
+Every child runs on the app's own Node, so a launch from the Dock needs no Node on `PATH`. All but the session host are
+an Electron `utilityProcess`, which Electron ends when the app quits. The session host is MoonVane itself, started without
+a window, and ends by itself when MoonVane goes ([decision 2706](decisions/2706-the-session-host-is-a-process-of-its-own.md)).
 
 ## Pieces
 
@@ -73,7 +74,7 @@ what several domains share stay at the top.
 without Node or Electron. At run time the page imports only `renderer/`, `ui/`, `shared/` and packages; a type may come
 from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
-- **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
+- **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in one process that hosts them all: `src/main/start.ts` is MoonVane or that host (`src/main/sessions/session-host.ts`), and `src/main/sessions/host-process.ts` starts it and speaks to it. [Sessions](#sessions)
 
 - **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`), `src/main/coordinator/pictures.ts` (`Pictures`), `src/main/coordinator/take-back.ts`, `src/main/coordinator/notes.ts` (`Notes`), `src/main/coordinator/landing.ts` (`Landings`), `src/main/coordinator/landing-order.ts`, `src/main/coordinator/landing-push.ts`, `src/main/coordinator/landing-pulls.ts`, `src/main/coordinator/landed.ts`; core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, send them a message of its own only under a word of yours, take one back when you say so, work out the order they land in, and push them in it and open their pull requests when you press its button. Keep the notes of a repository. [Sessions](#sessions)
 
@@ -171,23 +172,33 @@ the single-parse `HostMsg` seam (`hostMsgOf` in `@moonvane/core/protocol`), drop
 a restart, and exposes `send` and `connectTab` so `src/main/main.ts` never attaches raw host message listeners or handles a
 session process directly ([decision 0031](decisions/0031-session-host-seam-and-pool-termination.md)).
 
-**Starting.** Main lazily forks `@moonvane/core`'s session host (`dist/session/session-host.js --pool`) with the
-service name "moonvane session", and `SessionPool` (`src/main/sessions/session-pool.ts`) spawns each session inside that shared process
-over a monotonic internal run id and its own `MessageChannelMain` port ([decision 0030](decisions/0030-shared-session-host.md)).
+**Starting.** With the first session main starts the session host: MoonVane once more, without a window
+(`startSessionHost` in `src/main/sessions/host-process.ts`), which runs `@moonvane/core`'s pool (`serveSessionHost`).
+`SessionPool` (`src/main/sessions/session-pool.ts`) starts each session in it under a run id of its own
+([decision 0030](decisions/0030-shared-session-host.md)).
+
+**The socket.** The host listens on a Unix socket in a new folder in the system's temporary one that only
+you can open. The first MoonVane that comes is the only one it takes: it stops listening then. Both send lines of JSON
+(`packages/core/src/runtime/host-line.ts`), each for the pool, for a session or for a tab of one. The window can't reach
+the socket, so main passes on what a tab and its session say. The sign-in goes this way too, never in an argument or a
+file. What the host writes to its stdout and stderr goes to MoonVane's log
+([decision 2706](decisions/2706-the-session-host-is-a-process-of-its-own.md)).
+
 A session is ready once its host posts `ready` on its session port. A session that exits first
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying
 so. A session that dies later (including after a pool crash, which ends every co-hosted session and recycles on next start) stays listed as stopped and is shown in an inline error banner. A missing build is an error
 that says to run `npm run core:build`. Arguments after a second `--` on the command line go to every spawned session.
 
 **Stopping.** Stop, Archive and the ready timeout ask `SessionPool` to send `{ type: "stop", id }` over the typed pool
-control protocol (`PoolMainMsg` and `PoolHostMsg` in `@moonvane/core/protocol`). Inside the pool process, `runPool`
+control protocol (`PoolMainMsg` and `PoolHostMsg` in `@moonvane/core/protocol`). Inside the host, `attachPoolPort`
 (`packages/core/src/runtime/pool.ts`) arms a 3.5 s force-finish timer so a stalled shutdown still closes the session
 port and reports `exit`. If a session still ignores `stop` past 5 s (`KILL_MS`), `SessionPool` sends `SIGKILL` to the
 pool process and its descendants only when no sibling session is active in that pool; when siblings remain active, it
 detaches the hung handle and warns in the log so sibling sessions stay alive
 ([decision 0031](decisions/0031-session-host-seam-and-pool-termination.md)). On `stop` a session interrupts Claude
 Code's turn, but only while one runs, then ends the CLI: a CLI still starting never answers an interrupt.
-Quitting stops every session, waits up to 3 s for them to exit, then disposes the shared pool process.
+Quitting stops every session, waits up to 3 s for them to exit, then lets go of the host, which ends. A crash of
+MoonVane closes the socket, and the host stops its sessions and ends in the same way.
 The logs note each step. Quitting denies the cards still open and cancels blocking surfaces. On macOS,
 closing the window hides it and takes MoonVane out of the Dock; the sessions keep running and the Spark in the menu bar
 opens it again ([decision 0070](decisions/0070-closing-leaves-the-menu-bar.md)). Elsewhere, closing quits. Every way to
@@ -667,8 +678,9 @@ from the later wakes' text (`thenYou` in `src/renderer/chat/then.ts`): both side
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
 through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.
 
-**After a crash.** Claude Code finishes the command it is in before it sees that MoonVane is gone. So main keeps every
-process a session says it `started` in `session-processes.json` (`LeftRunning`), and the next launch ends those that still
+**After a crash.** The session host stops its sessions when MoonVane goes. If the host dies too, or is stuck, Claude Code
+finishes the command it is in before it sees that nobody listens. So main keeps the host and every process a session
+says it `started` in `session-processes.json` (`LeftRunning`), and the next launch ends those that still
 run, with what runs under them, before a session comes back
 ([decision 2658](decisions/2658-a-launch-ends-what-a-crash-left.md)).
 
@@ -833,7 +845,7 @@ and a folder git can't read is logged once and shown as `?`.
 
 The commits left are counted again only once a branch, `HEAD` or the repository's settings changed since the last read
 (`folderReads`). So a folder where nothing moved costs two git starts, three with files not committed. A session's start
-is about 20 in all and a turn's about 9, which `tests/smoke/git-reads.smoke.test.ts` holds.
+is 20 to 28 in all and a turn's 6 to 12, which `tests/smoke/git-reads.smoke.test.ts` holds.
 
 **One git for one question.** Starting a process blocks the main process for a few milliseconds, and your messages and
 Claude's words pass through it. So what is asked of a folder at the same moment is one git process, shared by all who
@@ -2007,7 +2019,10 @@ the session found it and as it is now (`Reviews.trees`). The run knows which ses
 (`SessionInfo.skill.of`), and its `hand_in_findings` names no pull request. `Sessions.handInOwn` then keeps the findings on
 the session they are about (`SessionInfo.reviews`, [decision 2709](decisions/2709-a-reviews-findings-stay-with-the-session.md)),
 each with the line it is on as it reads now (`own-findings.ts`), and `OwnReviews.tsx` draws them at the end of its chat.
-What you have Claude fix goes the way of a review's comments, so Claude answers each with `answer_comments`.
+Review draws the same ones (`own-findings.ts` in main, `own-findings.tsx` in the window): `useTold` places each as it
+places your comments, and a tick goes to the session from either view (`review:tick`). The Reviews panel is a pull request's own
+(`useSkillsPanel`, `SkillsBeside`), which `own-reviews-panel.tsx` hands to Review, since that imports no view. What you have
+Claude fix goes the way of a review's comments, so Claude answers each with `answer_comments`.
 
 **Changes that wait.** Without network, what you approve for a work item isn't refused but kept in `devops-outbox.json`
 (`outbox.ts`), and goes out in that order after the next read of your work that Azure DevOps answers. Online changes
