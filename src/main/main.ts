@@ -226,6 +226,9 @@ import { serveServers } from "./settings/serve-servers.js";
 import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
+import { serveTemplates } from "./templates/serve-templates.js";
+import { TemplateUses } from "./templates/template-uses.js";
+import { templateArgs } from "./templates/templates.js";
 import { serveTerminal } from "./terminal/serve-terminal.js";
 import { shellEnv } from "./terminal/shell-env.js";
 import { Terminals } from "./terminal/terminals.js";
@@ -366,6 +369,7 @@ const DRAWING_FRAMES = "drawing:frames";
 const PERFORMANCE_SLOW = "performance:slow";
 const WINDOW_DRAWN = "window:drawn";
 const PERFORMANCE_HOUR_CHANGED = "performance:hour-changed";
+const TEMPLATES_CHANGED = "templates:changed";
 const SPINNER_CHANGED = "look:spinner-changed";
 const CODE_LOOK_CHANGED = "look:code-changed";
 const VIM_CHANGED = "keys:vim-changed";
@@ -879,6 +883,13 @@ function sessionsFor(host: string, extra: string[]) {
       [
         ...sessionArgs(extra, start, worktreeRepository(worktreesDir(), cwd), worktreeOf(worktreesDir(), cwd) !== null),
         ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
+        ...templateArgs(
+          libraryDir(),
+          settingsStore.current,
+          templateUses.now(),
+          cwd,
+          worktreeRepository(worktreesDir(), cwd),
+        ),
         ...(process.platform === "linux" || existsSync(APP_CONTROL) ? ["--other-apps"] : []),
       ],
       JSON.stringify(settingsStore.current.trustedFolders),
@@ -1512,6 +1523,8 @@ const yourPulls = (): InboxPull[] | null => yourPullsOf(devOps.state());
 
 /** Where the sessions a coordinator starts get their worktrees. */
 const worktreesDir = () => join(app.getPath("userData"), "worktrees");
+/** Your own surface templates, which every session is told of (plan LB2). */
+const libraryDir = () => join(app.getPath("userData"), "library");
 const worktrees = new Worktrees(worktreesDir());
 
 let sessions: Sessions | null = null;
@@ -1521,6 +1534,8 @@ const firstRun = new FirstRun(app.getPath("userData"), join(app.getPath("userDat
 /** What the guided start looks for tools with. */
 const computer = { env: process.env, home: homedir(), exists: existsSync };
 
+/** When you last used each surface template: the Library's list and a new session's prompt go by it. */
+const templateUses = new TemplateUses(join(app.getPath("userData"), "template-uses.json"));
 const tourMarks = new TourMarksFile({
   file: join(app.getPath("userData"), "tour.json"),
   on: () => settingsStore.current.tourMarks,
@@ -2616,6 +2631,13 @@ app.whenReady().then(async () => {
       "MoonVane can't tell whether it is set up",
       "Open the setup from ⌘K, with Set up MoonVane, if you want it.",
     );
+    // Before a session starts: its prompt gives the templates you used last the room.
+    load(
+      templateUses,
+      "template-uses.json",
+      "MoonVane can't read when you last used your templates",
+      "Each counts as never used until you use it again.",
+    );
     // Settings, key map, plans and earlier history live in separate files; loading them together before devOps or
     // sessions start preserves ordering while cutting startup latency.
     await Promise.all([
@@ -2812,6 +2834,7 @@ app.whenReady().then(async () => {
         open: (its, text) => openAzurePull(devOps, its, text),
       },
       knownFolders,
+      templates: { library: libraryDir(), changed: () => win?.webContents.send(TEMPLATES_CHANGED) },
       isTeammates: hosts.isTeammates,
       earlyStarts: early,
       reviewedIn: hosts.reviewedIn,
@@ -2998,6 +3021,20 @@ app.whenReady().then(async () => {
     });
     handle(OTHER_APP_SHARE, (id) => claudesOtherApps.share(String(id)));
     serveTerminal({ handle, terminals, folderOf: appFolderOf });
+    serveTemplates({
+      handle,
+      library: libraryDir(),
+      projects: () => settingsStore.projectFolders(),
+      trusted: () => settingsStore.current.trustedFolders,
+      untold: () => settingsStore.current.untoldTemplates,
+      changeUntold: (change) => settingsStore.changeUntoldTemplates(change),
+      uses: templateUses,
+      trash: (path) => shell.trashItem(path),
+      folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),
+      hand: (folders) => knownFolders.hand(folders),
+      changed: () => win?.webContents.send(TEMPLATES_CHANGED),
+      failed: showFailure("MoonVane can't follow a folder of templates", "following a shelf of templates"),
+    });
     handle(SETUP_WELCOME, () => firstRun.welcome());
     handle(SETUP_DONE, () => firstRun.done());
     handle(SETUP_TOOLS, () => findTools(computer));

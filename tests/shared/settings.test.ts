@@ -49,7 +49,7 @@ describe("MoonVane's settings", () => {
     };
     await writeSettings(f, saved);
     expect(readFileSync(f, "utf8")).toBe(
-      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "reduceMotion": "on",\n  "density": "compact",\n  "codeFont": "system",\n  "accent": "teal",\n  "diffLayout": "unified",\n  "codeSize": 13,\n  "tabWidth": 8,\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "trackedRepositories": {},\n  "repoCheckouts": {},\n  "itemFolders": {},\n  "newWorktreeIn": [],\n  "team": null,\n  "sprintLooks": {},\n  "keptItems": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "countComments": true,\n  "countMentions": true,\n  "countBuilds": true,\n  "finishNotices": false,\n  "wrapLines": true,\n  "readCode": true,\n  "readDiscussions": true,\n  "codeDrawings": false,\n  "followPulls": true,\n  "phone": false,\n  "phoneAwake": false,\n  "vimKeys": true,\n  "modeChip": true,\n  "listWrap": false,\n  "tourMarks": true,\n  "gitHub": false,\n  "claudeLogin": false,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "phaseEnd": "auto",\n  "handoffAt": 60,\n  "coordinatorSessions": 3,\n  "coordinatorTurns": 40,\n  "coordinatorDollars": 30,\n  "coordinatorShare": 80,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ],\n  "hintLetters": "home-row",\n  "leaveField": "esc",\n  "leaderPause": 400,\n  "hlPanes": "after-space"\n}\n',
+      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "reduceMotion": "on",\n  "density": "compact",\n  "codeFont": "system",\n  "accent": "teal",\n  "diffLayout": "unified",\n  "codeSize": 13,\n  "tabWidth": 8,\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "trackedRepositories": {},\n  "repoCheckouts": {},\n  "itemFolders": {},\n  "newWorktreeIn": [],\n  "team": null,\n  "sprintLooks": {},\n  "keptItems": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "countComments": true,\n  "countMentions": true,\n  "countBuilds": true,\n  "finishNotices": false,\n  "wrapLines": true,\n  "readCode": true,\n  "readDiscussions": true,\n  "codeDrawings": false,\n  "followPulls": true,\n  "phone": false,\n  "phoneAwake": false,\n  "vimKeys": true,\n  "modeChip": true,\n  "listWrap": false,\n  "tourMarks": true,\n  "gitHub": false,\n  "claudeLogin": false,\n  "offerToSaveTemplate": true,\n  "templatesOnNewSession": true,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "phaseEnd": "auto",\n  "handoffAt": 60,\n  "coordinatorSessions": 3,\n  "coordinatorTurns": 40,\n  "coordinatorDollars": 30,\n  "coordinatorShare": 80,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ],\n  "untoldTemplates": [],\n  "templatesTold": "chosen",\n  "templatesToldMost": 20,\n  "hintLetters": "home-row",\n  "leaveField": "esc",\n  "leaderPause": 400,\n  "hlPanes": "after-space"\n}\n',
     );
     expect(await readSettings(f)).toEqual(saved);
   });
@@ -78,6 +78,9 @@ describe("MoonVane's settings", () => {
       ['{"openAt":"pulls"}', /Open at launch must be one of home, last, needs-you/],
       ['{"trustedFolders":{"/a":true}}', /"trustedFolders" is not a map of folder to fingerprint/],
       ['{"newWorktreeIn":"/work/web"}', /"newWorktreeIn" is not a list of folders/],
+      ['{"untoldTemplates":{"late-orders.kdl":true}}', /"untoldTemplates" is not a list of files/],
+      ['{"templatesTold":"some"}', /is told of must be one of all, chosen, none/],
+      ['{"templatesToldMost":30}', /is told of must be one of 10, 20, 40/],
       ['{"trackedRepositories":{"501":42}}', /"trackedRepositories" is not a map of repository to its name/],
       ['{"itemFolders":{"shop/Payments":42}}', /"itemFolders" is not a map of project to folder/],
       ['{"keptItems":{"shop/7":42}}', /"keptItems" is not a map of work item to when it last changed/],
@@ -150,6 +153,12 @@ describe("MoonVane's settings", () => {
     expect(changeOf("usageWarning", "off", now)).toEqual({ usageWarning: null });
     expect(changeOf("undoWindow", "15", now)).toEqual({ undoWindow: 15 });
     expect(changeOf("queueOrder", "oldest", now)).toEqual({ queueOrder: "oldest" });
+    expect(changeOf("templatesTold", "none", now)).toEqual({ templatesTold: "none" });
+    expect(() => changeOf("templatesTold", "some", now)).toThrow(/is told of must be one of all, chosen, none/);
+    expect(changeOf("templatesToldMost", "40", now)).toEqual({ templatesToldMost: 40 });
+    expect(() => changeOf("templatesToldMost", "30", now)).toThrow(/is told of must be one of 10, 20, 40/);
+    expect(changeOf("offerToSaveTemplate", "off", now)).toEqual({ offerToSaveTemplate: false });
+    expect(changeOf("templatesOnNewSession", "off", now)).toEqual({ templatesOnNewSession: false });
     expect(changeOf("phaseEnd", "ask", now)).toEqual({ phaseEnd: "ask" });
     expect(() => changeOf("phaseEnd", "always", now)).toThrow(/At the end of a phase must be one of auto, ask, off/);
     expect(changeOf("handoffAt", "70", now)).toEqual({ handoffAt: 70 });

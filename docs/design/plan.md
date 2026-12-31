@@ -2854,9 +2854,9 @@ shows them as a list or as pictures, picked on 2026-12-31. The tracking issue is
 
 - ✓ **LB1.** A template has a name and says when to use it ([#2774](https://github.com/snuffish-labs/moonvane/issues/2774)).
 
-- **LB2.** Your own templates, in every project ([#2775](https://github.com/snuffish-labs/moonvane/issues/2775)).
+- ✓ **LB2.** Your own templates, in every project ([#2775](https://github.com/snuffish-labs/moonvane/issues/2775)).
 
-- **LB3.** List, rename, move and delete templates from the window
+- ✓ **LB3.** List, rename, move and delete templates from the window
   ([#2776](https://github.com/snuffish-labs/moonvane/issues/2776)).
 
 - **LB4.** Saving asks for a name and a shelf ([#2777](https://github.com/snuffish-labs/moonvane/issues/2777)).

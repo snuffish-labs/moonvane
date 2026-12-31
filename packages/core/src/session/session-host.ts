@@ -82,7 +82,7 @@ import {
   readShownSurfaces,
   readStage,
 } from "../surfaces/history-store.js";
-import { readSurfaceKit } from "../surfaces/kit.js";
+import { readSurfaceKit, type Told } from "../surfaces/kit.js";
 import { answersServer } from "./answers-tool.js";
 import { APP_PROMPT, appServer } from "./app-tools.js";
 import { runShell } from "./bash.js";
@@ -125,6 +125,16 @@ type ParsedArgs = {
   reviewSkill: string | null;
   /** Tool specs disallowed for this session via `--disallow-tool`. */
   disallowedTools: string[];
+  /** The folder of the user's own templates, which every session is told of; null when main names none. */
+  ownTemplates: string | null;
+  /** The paths of the templates the user keeps from Claude, as this session's two shelves have them. */
+  untoldTemplates: string[];
+  /** The paths of the templates the user used, the last used first: they get the prompt's room when it is short. */
+  usedTemplates: string[];
+  /** The most templates the prompt lists, for both shelves together; 0 lists none. */
+  templatesMost: number;
+  /** The prompt says a surface drawn three times can be saved as a template. */
+  offerSaveTemplate: boolean;
 };
 
 function takeFlagValue(
@@ -146,6 +156,7 @@ const TEXT_FLAGS = {
   "--trusted-before": "trustedBefore",
   "--review-skill": "reviewSkill",
   "--title": "title",
+  "--own-templates": "ownTemplates",
 } as const;
 const isTextFlag = (flag: string): flag is keyof typeof TEXT_FLAGS => Object.hasOwn(TEXT_FLAGS, flag);
 
@@ -158,7 +169,15 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
     out[TEXT_FLAGS[flag]] = value;
   } else if (flag === "--disallow-tool" && value) {
     out.disallowedTools.push(value);
+  } else {
+    applyTemplateFlag(flag, value, out);
   }
+}
+
+function applyTemplateFlag(flag: string, value: string, out: ParsedArgs): void {
+  if (flag === "--untold-template" && value) out.untoldTemplates.push(value);
+  else if (flag === "--used-template" && value) out.usedTemplates.push(value);
+  else if (flag === "--templates-most" && /^\d+$/.test(value)) out.templatesMost = Number(value);
 }
 
 /**
@@ -167,7 +186,15 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
  */
 const hasFlag = (argv: readonly string[], flag: string) => argv.some((arg) => arg.split("=")[0] === flag);
 
-const VALUE_FLAGS = new Set(["--permission-mode", "--effort", "--disallow-tool", ...Object.keys(TEXT_FLAGS)]);
+const VALUE_FLAGS = new Set([
+  "--permission-mode",
+  "--effort",
+  "--disallow-tool",
+  "--untold-template",
+  "--used-template",
+  "--templates-most",
+  ...Object.keys(TEXT_FLAGS),
+]);
 
 function parseHostArgs(argv: readonly string[]): ParsedArgs {
   const out: ParsedArgs = {
@@ -189,6 +216,12 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     userSettings: hasFlag(argv, "--user-settings"),
     title: null,
     disallowedTools: [],
+    ownTemplates: null,
+    untoldTemplates: [],
+    usedTemplates: [],
+    // What Settings has at first, for a host main gave no number.
+    templatesMost: 20,
+    offerSaveTemplate: hasFlag(argv, "--offer-save-template"),
   };
   for (let i = 0; i < argv.length; i += 1) {
     const raw = argv[i] ?? "";
@@ -423,6 +456,26 @@ function buildCombinedFeature(
       [ANSWERS_SERVER]: answers,
     },
     hooks,
+  };
+}
+
+/**
+ * Reads the kit of `cwd`, a folder the user trusts, and the user's own templates in `own`, which need no trust: they are
+ * their files. The chat says what Claude won't see of them. Gives what the surface tools take of it.
+ */
+function useKit(
+  hub: SessionHub,
+  cwd: string | null,
+  own: string | null,
+  told: Told,
+): { extraPrompt?: string; ownTemplates?: { dir: string; untold: readonly string[] } } {
+  const kit = readSurfaceKit(cwd, own, told);
+  for (const problem of kit.problems) hub.notice(`Claude won't see a surface file of this folder. ${problem}`);
+  for (const problem of kit.ownProblems) hub.notice(`Claude won't see a template of your own. ${problem}`);
+  hub.surfaces.broker.useMacros(kit.macros);
+  return {
+    ...(kit.prompt ? { extraPrompt: kit.prompt } : {}),
+    ...(own !== null && kit.listsOwn ? { ownTemplates: { dir: own, untold: told.untold } } : {}),
   };
 }
 
@@ -1256,18 +1309,24 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   hub.setProjectSettings(trusted);
   allowSkill(hub, args.reviewSkill, cwd, trusted);
 
-  const kit = trusted ? readSurfaceKit(cwd) : null;
-  for (const problem of kit?.problems ?? []) hub.notice(`Claude won't see a surface file of this folder. ${problem}`);
-  if (kit) hub.surfaces.broker.useMacros(kit.macros);
+  // A coordinator and a read-only session show no surfaces.
+  const shows = !(readOnly || args.coordinator);
+  const lists = {
+    untold: args.untoldTemplates,
+    used: args.usedTemplates,
+    most: args.templatesMost,
+    offer: shows && args.offerSaveTemplate,
+  };
+  const surfaceOptions = {
+    ...useKit(hub, trusted ? cwd : null, shows ? args.ownTemplates : null, lists),
+    askerFor: (toolUseId: string | undefined) => hub.askerFor(toolUseId),
+  };
   // One for each agent: an MCP server serves one connection.
   const featureFor = (): Feature =>
     args.coordinator
       ? coordinatorFeature(hub.coordinatorCalls, hub.cards, cwd)
       : buildCombinedFeature(
-          createSurfaceFeature(hub.surfaces.broker, {
-            ...(kit?.prompt ? { extraPrompt: kit.prompt } : {}),
-            askerFor: (toolUseId) => hub.askerFor(toolUseId),
-          }),
+          createSurfaceFeature(hub.surfaces.broker, surfaceOptions),
           () => phaseDone.check(),
           () => opts.host.postMessage({ type: "work-done" }),
           compact,

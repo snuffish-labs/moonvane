@@ -235,6 +235,7 @@ function createHarness(
     })),
   };
   const knownFolders = new KnownFolders(() => [{ cwd: repoA }]);
+  const templates = { library: join(root, "library"), changed: vi.fn() };
   const reviews = {
     trees: vi.fn(async () => ({ from: "tree1", to: "tree2", at: 1_000 })),
     diff: vi.fn(async () => []),
@@ -375,6 +376,7 @@ function createHarness(
     originBranches,
     cloudPulls,
     knownFolders,
+    templates,
     isTeammates: (cwd) => cwd.endsWith("-pr-7"),
     earlyStarts,
     reviewedIn: (cwd) =>
@@ -456,6 +458,7 @@ function createHarness(
     originBranches,
     cloudPulls,
     knownFolders,
+    templates,
     reviews,
     skillReviews,
     looked,
@@ -1830,6 +1833,33 @@ describe("serveSessions History channels", () => {
     await expect(h.invoke("surface:save-template", h.repoB, 7)).rejects.toThrow(/must be a string/);
     expect(await h.invoke("surface:save-template", h.repoB, dsl)).toBe(".moonvane/surfaces/cache.kdl");
     expect(readFileSync(join(h.repoB, ".moonvane/surfaces/cache.kdl"), "utf8")).toBe(dsl);
+    expect(h.templates.changed).toHaveBeenCalledOnce();
+  });
+
+  it("saves a surface under a name, with what it is for, on the shelf asked for", async () => {
+    const h = createHarness();
+    const dsl = 'surface "s" title="Late orders last week" { text "Hi" }';
+    const as = { name: "Late orders by week", when: "To see which weeks ran late.", shelf: "own" };
+    // Your own shelf is in no session's folder, so the folder isn't asked about.
+    const own = join(h.templates.library, "late-orders-by-week.kdl");
+    expect(await h.invoke("surface:save-template", h.repoB, dsl, as)).toBe(own);
+    expect(readFileSync(own, "utf8")).toBe(
+      `# template: Late orders by week\n# when: To see which weeks ran late.\n${dsl}`,
+    );
+    expect(await h.invoke("surface:save-template", h.repoB, dsl, { ...as, when: null })).toBe(
+      own.replace(".kdl", "-2.kdl"),
+    );
+
+    const project = { ...as, shelf: "project" };
+    await expect(h.invoke("surface:save-template", h.repoB, dsl, project)).rejects.toThrow(/isn't a folder you picked/);
+    await h.invoke("history:list");
+    expect(await h.invoke("surface:save-template", h.repoB, dsl, project)).toBe(
+      ".moonvane/surfaces/late-orders-by-week.kdl",
+    );
+    expect(h.templates.changed).toHaveBeenCalledTimes(3);
+    for (const bad of [{ ...as, shelf: "shared" }, { ...as, name: 7 }, { name: "Late orders", shelf: "own" }, "own"])
+      await expect(h.invoke("surface:save-template", h.repoB, dsl, bad)).rejects.toThrow(/saved with a name/);
+    await expect(h.invoke("surface:save-template", h.repoB, dsl, { ...as, name: " " })).rejects.toThrow(/needs a name/);
   });
 
   it("hands the page the past decisions and screens", async () => {

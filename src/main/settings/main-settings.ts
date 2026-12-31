@@ -602,6 +602,17 @@ export class MainSettings {
     return this.settings.archivedSessions;
   }
 
+  /**
+   * Changes which surface templates Claude isn't told of, by their files' paths. `change` gets the list as it is when
+   * its turn comes, so two changes at once both hold.
+   */
+  async changeUntoldTemplates(change: (now: readonly string[]) => string[]): Promise<void> {
+    await this.inTurn(async () => {
+      await this.saveSettings({ untoldTemplates: change(this.settings.untoldTemplates) });
+      await this.pushSettings();
+    });
+  }
+
   /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. `then` runs once it is saved. */
   rememberTrust(cwd: string, fingerprint: string, then: () => void): void {
     this.inTurn(async () => {
@@ -655,6 +666,12 @@ export class MainSettings {
     });
     const failed = await this.deps.openPath(this.keysFile());
     if (failed) throw new Error(`Couldn't open ${this.keysFile()}: ${failed}`);
+  }
+
+  /** The folders Claude Code worked in, newest first: your projects. One in a worktree MoonVane made is its repository's. */
+  async projectFolders(): Promise<string[]> {
+    const { listHistory, worktrees } = this.deps;
+    return recentFolders(await worktrees.startedIn(await listHistory()), existsSync, PROJECTS).map((f) => f.path);
   }
 
   /** Settings › Projects: one project's unreadable file shows on its own row, not in place of the list. */
