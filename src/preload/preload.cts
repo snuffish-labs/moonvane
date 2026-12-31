@@ -499,10 +499,16 @@ const bridge: MoonVaneBridge = {
     sessionPull: (sessionId) => ipcRenderer.invoke("pulls:session-pull", sessionId),
     openSessionPull: (sessionId, text) => ipcRenderer.invoke("pulls:session-open", sessionId, text),
   },
-  saveTemplate: (cwd, dsl) => ipcRenderer.invoke("surface:save-template", cwd, dsl),
+  saveTemplate: (cwd, dsl, as) => ipcRenderer.invoke("surface:save-template", cwd, dsl, as),
   templates: {
     list: () => ipcRenderer.invoke("templates:list"),
     read: (at) => ipcRenderer.invoke("templates:read", at),
+    rename: (at, name) => ipcRenderer.invoke("templates:rename", at, name),
+    describe: (at, when) => ipcRenderer.invoke("templates:describe", at, when),
+    duplicate: (at, name) => ipcRenderer.invoke("templates:duplicate", at, name),
+    move: (at, to) => ipcRenderer.invoke("templates:move", at, to),
+    remove: (at) => ipcRenderer.invoke("templates:delete", at),
+    tell: (at, told) => ipcRenderer.invoke("templates:tell", at, told),
     onChange(fn) {
       const listener = () => fn();
       ipcRenderer.on("templates:changed", listener);

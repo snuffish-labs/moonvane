@@ -143,7 +143,7 @@ import type { ScheduleAsk, Schedules } from "./schedule.js";
 import type { SentComment } from "./sent-comments.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
-import type { Shelves, TemplateRef } from "./templates.js";
+import type { SaveAs, ShelfRef, Shelves, TemplateRef } from "./templates.js";
 import type { Terminal, TerminalSize } from "./terminal.js";
 import type { TourMarks } from "./tour-marks.js";
 import type { Target, Workspace } from "./workspaces.js";
@@ -311,8 +311,29 @@ export type TemplatesBridge = {
    * and nothing of it.
    */
   list(): Promise<Shelves>;
-  /** One template's source. Rejects for a file that isn't a template there, and for a project's shelf that isn't read. */
+  /**
+   * One template's source. This and every change below reject for a file that isn't a template there, or is gone, for
+   * a folder main didn't hand out, and for a project's shelf that isn't read.
+   */
   read(at: TemplateRef): Promise<string>;
+  /**
+   * Gives a template another name: in the line its file begins with, and as its file's name. Resolves with the file's
+   * name now. A taken file name gets a number.
+   */
+  rename(at: TemplateRef, name: string): Promise<string>;
+  /** Says what a template is for, in the lines its file begins with, or with null no longer. */
+  describe(at: TemplateRef, when: string | null): Promise<void>;
+  /** Copies a template to a new one on the same shelf, called `name`. Resolves with the new one's file name. */
+  duplicate(at: TemplateRef, name: string): Promise<string>;
+  /**
+   * Moves a template to the other shelf, or to another project's, in a folder main handed out. Resolves with its
+   * file's name there: a taken one gets a number. Your choice of whether Claude is told of it goes along.
+   */
+  move(at: TemplateRef, to: ShelfRef): Promise<string>;
+  /** Moves a template's file to the system's trash. */
+  remove(at: TemplateRef): Promise<void>;
+  /** Has Claude told of a template in new sessions, or not: kept in `untoldTemplates`, not in the file. */
+  tell(at: TemplateRef, told: boolean): Promise<void>;
   /**
    * Calls `fn` after the files of a listed shelf changed, in MoonVane or outside it: list again then. A shelf whose
    * folder wasn't there at the last list isn't followed yet. Returns its unsubscribe.
@@ -1049,8 +1070,13 @@ export type MoonVaneBridge = {
   needsYou: NeedsYouBridge;
   history: HistoryBridge;
   performance: PerformanceBridge;
-  /** Saves a surface's source as a template in the kit of `cwd`, a folder main handed out; resolves with its path there. */
-  saveTemplate(cwd: string, dsl: string): Promise<string>;
+  /**
+   * Saves a surface's source as a new template. Without `as`: in the kit of `cwd`, a folder main handed out, named
+   * after the surface's title. With `as`: under that name, with what it is for, on that shelf, where `cwd` counts only
+   * for the project's. Resolves with its path: in the folder for a project's shelf, whole for your own. Never writes
+   * over a file.
+   */
+  saveTemplate(cwd: string, dsl: string, as?: SaveAs): Promise<string>;
   templates: TemplatesBridge;
   /**
    * Calls `fn` when a drawing with code ended by itself, or main ended it for what it used: the host of its address, and

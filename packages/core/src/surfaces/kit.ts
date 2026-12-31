@@ -2,7 +2,7 @@
 // templates the user keeps for every project. Claude gets a short index of them in its prompt and reads a template's
 // source only when it needs one.
 
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type Diagnostic,
@@ -224,14 +224,17 @@ export function readSurfaceKit(cwd: string | null, own: string | null, untold: r
 }
 
 /**
- * The source of one template, by its file's name on the shelf `dir`. Only a `.kdl` file that is itself in that folder:
- * a session, or the window, asks for it by a name of its own choosing.
+ * Where the template `file` is on the shelf `dir`. Only a `.kdl` file that is itself in that folder: a session, or the
+ * window, names it as it likes. Throws for any other, and for one that is gone.
  */
-export function readTemplate(dir: string, file: string): string {
+export function templatePath(dir: string, file: string): string {
   const found = readdirSync(dir, { withFileTypes: true }).find((f) => f.name === file);
   if (!found?.isFile() || !file.endsWith(".kdl")) throw new Error(`There is no template \`${file}\``);
-  return readFileSync(join(dir, file), "utf8");
+  return join(dir, file);
 }
+
+/** The source of one template, by its file's name on the shelf `dir`. */
+export const readTemplate = (dir: string, file: string): string => readFileSync(templatePath(dir, file), "utf8");
 
 /** A template as the window lists it. */
 export type ShelfTemplate = {
@@ -306,24 +309,107 @@ const fileStem = (title: string): string =>
     .slice(0, 60)
     .replace(/^-+|-+$/g, "") || "surface";
 
+/** A name, or what a template is for, as the one line its file's comment has room for. */
+const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+function nameOf(name: string): string {
+  if (oneLine(name) === "") throw new Error("A template needs a name");
+  return oneLine(name);
+}
+
 /**
- * Saves a surface's source as a template in the kit of `cwd`, named after its title, and returns its path there. It
- * never writes over a file: a taken name gets the next free number.
+ * `text` beginning with what the template says of itself, in place of what it said before: its name, then what it is
+ * for, each only when given. The other comments it begins with stay.
  */
-export function saveTemplate(cwd: string, dsl: string): string {
-  const { surface, diagnostics } = parseAndValidateSurface(dsl);
-  const error = firstError(diagnostics);
-  if (!surface || error) throw new Error(`The surface has an error: ${error ?? "it is empty"}`);
-  const stem = fileStem(extractSurfaceSummary(surface).title);
-  mkdirSync(join(cwd, KIT_DIR), { recursive: true });
+function withSaid(text: string, said: { template?: string | undefined; when?: string | undefined }): string {
+  const lines = text.split("\n");
+  const starts = lines.findIndex((line) => !/^\s*($|#|\/\/)/.test(line));
+  const head = lines
+    .slice(0, starts < 0 ? lines.length : starts)
+    .filter((line) => !/^\s*#\s*(template|when):/.test(line));
+  return [
+    ...(said.template === undefined ? [] : [`# template: ${said.template}`]),
+    ...(said.when === undefined ? [] : [`# when: ${said.when}`]),
+    ...head,
+    ...lines.slice(starts < 0 ? lines.length : starts),
+  ].join("\n");
+}
+
+/** Writes a new file on the shelf `dir` and returns its name. It never writes over one: a taken name gets a number. */
+function writeNew(dir: string, stem: string, text: string): string {
+  mkdirSync(dir, { recursive: true });
   for (let n = 1; ; n += 1) {
     const file = `${stem}${n > 1 ? `-${n}` : ""}.kdl`;
+    // A template of your own may move to a project's shelf later, where these two are the kit's own.
     if (file === TOKENS_FILE || file === MACROS_FILE) continue;
     try {
-      writeFileSync(join(cwd, KIT_DIR, file), dsl, { flag: "wx" });
-      return `${KIT_DIR}/${file}`;
+      writeFileSync(join(dir, file), text, { flag: "wx" });
+      return file;
     } catch (err) {
       if (!(err instanceof Error && "code" in err && err.code === "EEXIST")) throw err;
     }
   }
+}
+
+/** Puts `text` in place of what the template's file holds, in one rename, so a crash leaves the old file whole. */
+function rewrite(path: string, text: string): void {
+  writeFileSync(`${path}.moonvane.tmp`, text);
+  renameSync(`${path}.moonvane.tmp`, path);
+}
+
+/**
+ * Saves a surface's source as a new template on the shelf `dir`, and returns its file's name. With `as`, the file
+ * begins with that name and what it is for, and is named after the name; without, it is named after the surface's
+ * title. It never writes over a file.
+ */
+export function saveTemplate(dir: string, dsl: string, as: { name: string; when: string | null } | null): string {
+  const { surface, diagnostics } = parseAndValidateSurface(dsl);
+  const error = firstError(diagnostics);
+  if (!surface || error) throw new Error(`The surface has an error: ${error ?? "it is empty"}`);
+  if (as === null) return writeNew(dir, fileStem(extractSurfaceSummary(surface).title), dsl);
+  const said = { template: nameOf(as.name), when: oneLine(as.when ?? "") || undefined };
+  return writeNew(dir, fileStem(as.name), withSaid(dsl, said));
+}
+
+/**
+ * Gives the template `file` on the shelf `dir` another name: in the line it begins with, and as its file's name.
+ * Returns the file's name now. The new file is written before the old one goes.
+ */
+export function renameTemplate(dir: string, file: string, name: string): string {
+  const path = templatePath(dir, file);
+  const text = readFileSync(path, "utf8");
+  const renamed = withSaid(text, { template: nameOf(name), when: saidOf(text).when });
+  const stem = fileStem(name);
+  // Its own file's name is no taken one: `late-orders-2.kdl` stays for a name that would give `late-orders.kdl`.
+  if (new RegExp(`^${stem}(-\\d+)?\\.kdl$`).test(file)) {
+    rewrite(path, renamed);
+    return file;
+  }
+  const now = writeNew(dir, stem, renamed);
+  rmSync(path);
+  return now;
+}
+
+/** Says what the template `file` on the shelf `dir` is for, in the lines it begins with, or with null no longer. */
+export function describeTemplate(dir: string, file: string, when: string | null): void {
+  const path = templatePath(dir, file);
+  const text = readFileSync(path, "utf8");
+  rewrite(path, withSaid(text, { template: saidOf(text).template, when: oneLine(when ?? "") || undefined }));
+}
+
+/** Copies the template `file` on the shelf `dir` to a new one there called `name`, and returns that one's file name. */
+export function duplicateTemplate(dir: string, file: string, name: string): string {
+  const text = readTemplate(dir, file);
+  return writeNew(dir, fileStem(name), withSaid(text, { template: nameOf(name), when: saidOf(text).when }));
+}
+
+/**
+ * Moves the template `file` from the shelf `from` to the shelf `to`, and returns its file's name there. The new file is
+ * written first, under a free name, and then the old one goes.
+ */
+export function moveTemplate(from: string, file: string, to: string): string {
+  const path = templatePath(from, file);
+  const now = writeNew(to, file.slice(0, -".kdl".length), readFileSync(path, "utf8"));
+  rmSync(path);
+  return now;
 }

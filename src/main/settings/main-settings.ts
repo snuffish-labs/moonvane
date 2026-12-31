@@ -602,6 +602,14 @@ export class MainSettings {
     return this.settings.archivedSessions;
   }
 
+  /** Keeps which surface templates Claude isn't told of, by their files' paths, in place of the list before. */
+  async setUntoldTemplates(untoldTemplates: string[]): Promise<void> {
+    await this.inTurn(async () => {
+      await this.saveSettings({ untoldTemplates });
+      await this.pushSettings();
+    });
+  }
+
   /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. `then` runs once it is saved. */
   rememberTrust(cwd: string, fingerprint: string, then: () => void): void {
     this.inTurn(async () => {

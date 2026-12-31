@@ -6,6 +6,9 @@ export type ShelfRef = { shelf: "project"; folder: string } | { shelf: "own" };
 /** One template: its shelf, and its file's name there. */
 export type TemplateRef = ShelfRef & { file: string };
 
+/** How a surface is saved as a template: under a name, with what it is for or null, on a shelf. */
+export type SaveAs = { name: string; when: string | null; shelf: "project" | "own" };
+
 export type Template = {
   file: string;
   /** What its file calls it, else its surface's title, else its file's name. */

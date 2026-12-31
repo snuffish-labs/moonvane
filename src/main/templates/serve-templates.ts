@@ -1,21 +1,43 @@
-// The templates' IPC (plan LB3): the window lists the shelves and reads one template. main.ts gives it Electron's side.
+// The templates' IPC (plan LB3): the window lists the shelves, reads one template and changes one. main.ts gives it
+// Electron's side.
 
 import { existsSync, type FSWatcher, watch } from "node:fs";
-import { readTemplate } from "@moonvane/core/surface-kit";
-import type { TemplateRef } from "../../shared/templates.js";
+import { join } from "node:path";
+import {
+  describeTemplate,
+  duplicateTemplate,
+  moveTemplate,
+  readTemplate,
+  renameTemplate,
+  templatePath,
+} from "@moonvane/core/surface-kit";
+import type { ShelfRef, TemplateRef } from "../../shared/templates.js";
 import { kitOf, listShelves, remembersTrust } from "./templates.js";
 
 /** How long changes to a shelf's files are gathered before the window hears of them: a save is several. */
 const GATHER_MS = 100;
 
-/** A template the window names, checked where it enters main; its folder is checked when it is used. */
-function refOf(value: unknown): TemplateRef {
-  const { shelf, folder, file } = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-  if (typeof file !== "string") throw new Error("A template is named by its shelf and its file");
-  if (shelf === "own") return { shelf, file };
+const fieldsOf = (value: unknown): Record<string, unknown> =>
+  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+
+/** A shelf the window names, checked where it enters main; its folder is checked when it is used. */
+function shelfOf(value: unknown): ShelfRef {
+  const { shelf, folder } = fieldsOf(value);
+  if (shelf === "own") return { shelf };
   if (shelf !== "project" || typeof folder !== "string")
     throw new Error("A template is on a project's shelf or your own");
-  return { shelf, folder, file };
+  return { shelf, folder };
+}
+
+function refOf(value: unknown): TemplateRef {
+  const { file } = fieldsOf(value);
+  if (typeof file !== "string") throw new Error("A template is named by its shelf and its file");
+  return { ...shelfOf(value), file };
+}
+
+function textOf(value: unknown, what: string): string {
+  if (typeof value !== "string") throw new Error(`${what} must be text`);
+  return value;
 }
 
 export function serveTemplates(deps: {
@@ -30,12 +52,16 @@ export function serveTemplates(deps: {
   /** A folder the window names, refused unless main handed it out. */
   folder: (cwd: unknown) => string;
   hand: (folders: readonly string[]) => void;
+  /** Keeps `untoldTemplates`, in place of the list before. */
+  setUntold: (untold: string[]) => Promise<void>;
+  /** Moves a file to the system's trash, where the user can get it back. */
+  trash: (path: string) => Promise<void>;
   /** Tells the window that a shelf's files changed. */
   changed: () => void;
   /** A shelf can't be followed any more. */
   failed: (err: unknown) => void;
 }): { close: () => void } {
-  const { handle, library, projects, trusted, untold, folder, hand, changed, failed } = deps;
+  const { handle, library, projects, trusted, untold, setUntold, trash, folder, hand, changed, failed } = deps;
   const watchers = new Map<string, FSWatcher>();
   let gathering: NodeJS.Timeout | null = null;
   const unfollow = (dir: string) => {
@@ -84,6 +110,51 @@ export function serveTemplates(deps: {
   handle("templates:read", (ref) => {
     const at = refOf(ref);
     return readTemplate(shelfDir(at), at.file);
+  });
+
+  /** Where a template goes: a project's kit needs no trust to be written to, as Save as template needs none. */
+  const shelfFor = (to: ShelfRef): string => (to.shelf === "own" ? library : kitOf(folder(to.folder)));
+  /** Carries your choice of what Claude is told from the file at `was` to the one at `now`, or with null drops it. */
+  const carry = async (was: string, now: string | null) => {
+    if (!untold().includes(was)) return;
+    await setUntold([...untold().filter((path) => path !== was), ...(now === null ? [] : [now])]);
+  };
+  /** Answers `channel` with a change to the template it names, and has the window list again. */
+  const change = (channel: string, make: (dir: string, file: string, arg: unknown) => unknown) =>
+    handle(channel, async (ref, arg) => {
+      const at = refOf(ref);
+      try {
+        return await make(shelfDir(at), at.file, arg);
+      } finally {
+        // Also after one that failed halfway: the window then shows what is there.
+        tell();
+      }
+    });
+
+  change("templates:rename", async (dir, file, name) => {
+    const now = renameTemplate(dir, file, textOf(name, "A template's name"));
+    await carry(join(dir, file), join(dir, now));
+    return now;
+  });
+  change("templates:describe", (dir, file, when) =>
+    describeTemplate(dir, file, when === null ? null : textOf(when, "What a template is for")),
+  );
+  change("templates:duplicate", (dir, file, name) => duplicateTemplate(dir, file, textOf(name, "A template's name")));
+  change("templates:move", async (dir, file, to) => {
+    const there = shelfFor(shelfOf(to));
+    if (there === dir) throw new Error("It is on that shelf already");
+    const now = moveTemplate(dir, file, there);
+    await carry(join(dir, file), join(there, now));
+    return now;
+  });
+  change("templates:delete", async (dir, file) => {
+    await trash(templatePath(dir, file));
+    await carry(join(dir, file), null);
+  });
+  change("templates:tell", async (dir, file, told) => {
+    if (typeof told !== "boolean") throw new Error("Claude is told of a template, or isn't");
+    const path = templatePath(dir, file);
+    await setUntold([...untold().filter((kept) => kept !== path), ...(told ? [] : [path])]);
   });
 
   return {

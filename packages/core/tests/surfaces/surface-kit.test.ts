@@ -1,9 +1,19 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { folderSettings } from "../../src/claude-code/folder-settings.js";
-import { listKit, listOwn, readSurfaceKit, readTemplate, saveTemplate } from "../../src/surfaces/kit.js";
+import {
+  describeTemplate,
+  duplicateTemplate,
+  listKit,
+  listOwn,
+  moveTemplate,
+  readSurfaceKit,
+  readTemplate,
+  renameTemplate,
+  saveTemplate,
+} from "../../src/surfaces/kit.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -324,29 +334,110 @@ describe("the window's list of a shelf", () => {
 
 describe("saveTemplate", () => {
   const surface = (title: string) => `surface "s" title=${JSON.stringify(title)} { text "Hi" }`;
+  const kit = (cwd: string) => join(cwd, ".moonvane/surfaces");
 
   it("saves a surface as a template the next session's prompt lists", () => {
     const cwd = mkdtempSync(join(tmpdir(), "kd-kit-"));
     dirs.push(cwd);
-    const path = saveTemplate(cwd, surface("Välj en cache: Redis?"));
-    expect(path).toBe(".moonvane/surfaces/valj-en-cache-redis.kdl");
-    expect(readFileSync(join(cwd, path), "utf8")).toBe(surface("Välj en cache: Redis?"));
-    expect(projectKit(cwd).prompt).toContain(`\`${path}\`: "Välj en cache: Redis?"`);
+    const file = saveTemplate(kit(cwd), surface("Välj en cache: Redis?"), null);
+    expect(file).toBe("valj-en-cache-redis.kdl");
+    expect(readFileSync(join(kit(cwd), file), "utf8")).toBe(surface("Välj en cache: Redis?"));
+    expect(projectKit(cwd).prompt).toContain('`.moonvane/surfaces/valj-en-cache-redis.kdl`: "Välj en cache: Redis?"');
   });
 
-  it("never writes over a file or takes the tokens' name", () => {
+  it("never writes over a file or takes the tokens' name, on either shelf", () => {
     const cwd = project({ "cache.kdl": "mine" });
-    expect(saveTemplate(cwd, surface("Cache"))).toBe(".moonvane/surfaces/cache-2.kdl");
-    expect(saveTemplate(cwd, surface("Cache"))).toBe(".moonvane/surfaces/cache-3.kdl");
-    expect(saveTemplate(cwd, surface("Tokens"))).toBe(".moonvane/surfaces/tokens-2.kdl");
-    expect(saveTemplate(cwd, surface("Macros"))).toBe(".moonvane/surfaces/macros-2.kdl");
-    expect(saveTemplate(cwd, surface("../../日本"))).toBe(".moonvane/surfaces/surface.kdl");
-    expect(readFileSync(join(cwd, ".moonvane/surfaces/cache.kdl"), "utf8")).toBe("mine");
+    expect(saveTemplate(kit(cwd), surface("Cache"), null)).toBe("cache-2.kdl");
+    expect(saveTemplate(kit(cwd), surface("Cache"), null)).toBe("cache-3.kdl");
+    expect(saveTemplate(kit(cwd), surface("Tokens"), null)).toBe("tokens-2.kdl");
+    expect(saveTemplate(library({}), surface("Macros"), null)).toBe("macros-2.kdl");
+    expect(saveTemplate(kit(cwd), surface("../../日本"), null)).toBe("surface.kdl");
+    expect(readFileSync(join(kit(cwd), "cache.kdl"), "utf8")).toBe("mine");
   });
 
   it("refuses source with an error", () => {
     const cwd = project({});
-    expect(() => saveTemplate(cwd, 'surface "s" { bogus "x" }')).toThrow(/1:\d+ Unknown primitive/);
-    expect(() => saveTemplate(cwd, "")).toThrow();
+    expect(() => saveTemplate(kit(cwd), 'surface "s" { bogus "x" }', null)).toThrow(/1:\d+ Unknown primitive/);
+    expect(() => saveTemplate(kit(cwd), "", null)).toThrow();
+  });
+
+  it("names the file after the name it is given, and begins it with that name and what it is for", () => {
+    const own = join(library({}), "not-there-yet");
+    const dsl = `# $data: {"late":4}\n${surface("Late orders last week")}`;
+    const as = { name: "  Late orders\nby week ", when: "To see which weeks ran late." };
+    expect(saveTemplate(own, dsl, as)).toBe("late-orders-by-week.kdl");
+    expect(readFileSync(join(own, "late-orders-by-week.kdl"), "utf8")).toBe(
+      `# template: Late orders by week\n# when: To see which weeks ran late.\n${dsl}`,
+    );
+    expect(saveTemplate(own, dsl, { name: "Late orders by week", when: " " })).toBe("late-orders-by-week-2.kdl");
+    expect(readFileSync(join(own, "late-orders-by-week-2.kdl"), "utf8")).toBe(
+      `# template: Late orders by week\n${dsl}`,
+    );
+    expect(() => saveTemplate(own, dsl, { name: " \n", when: null })).toThrow("A template needs a name");
+  });
+});
+
+describe("changing a template", () => {
+  const body = '// Kept by the shop team.\n# $data: {"late":4}\nsurface "late" title="Late" { text "Hi" }';
+  const late = `# template: Late orders by week\n# when: To see which weeks ran late.\n${body}`;
+  const text = (dir: string, file: string) => readFileSync(join(dir, file), "utf8");
+  const files = (dir: string) => listOwn(dir).templates.map((t) => t.file);
+
+  it("renames it in its first line and in its file's name, and keeps the rest", () => {
+    const own = library({ "late-orders.kdl": late, "returns.kdl": "taken", "untitled.kdl": body });
+    expect(renameTemplate(own, "late-orders.kdl", "Returns")).toBe("returns-2.kdl");
+    expect(text(own, "returns-2.kdl")).toBe(`# template: Returns\n# when: To see which weeks ran late.\n${body}`);
+    expect(text(own, "returns.kdl")).toBe("taken");
+    expect(files(own)).toEqual(["returns-2.kdl", "returns.kdl", "untitled.kdl"]);
+    // A name that gives the file it has, or the one its number stands in for, changes the line alone.
+    expect(renameTemplate(own, "returns-2.kdl", "RETURNS!")).toBe("returns-2.kdl");
+    expect(text(own, "returns-2.kdl")).toMatch(/^# template: RETURNS!\n# when/);
+    expect(renameTemplate(own, "untitled.kdl", "Late orders")).toBe("late-orders.kdl");
+    expect(text(own, "late-orders.kdl")).toBe(`# template: Late orders\n${body}`);
+    expect(() => renameTemplate(own, "late-orders.kdl", "  ")).toThrow("A template needs a name");
+    expect(readdirSync(own).sort()).toEqual(["late-orders.kdl", "returns-2.kdl", "returns.kdl"]);
+  });
+
+  it("says what it is for, says something else, and takes it back", () => {
+    const own = library({ "late-orders.kdl": late, "untitled.kdl": body });
+    describeTemplate(own, "late-orders.kdl", "When a week\nran late.");
+    expect(text(own, "late-orders.kdl")).toBe(
+      `# template: Late orders by week\n# when: When a week ran late.\n${body}`,
+    );
+    describeTemplate(own, "late-orders.kdl", null);
+    expect(text(own, "late-orders.kdl")).toBe(`# template: Late orders by week\n${body}`);
+    describeTemplate(own, "untitled.kdl", "For the Monday meeting.");
+    expect(text(own, "untitled.kdl")).toBe(`# when: For the Monday meeting.\n${body}`);
+  });
+
+  it("copies it under another name, and leaves the first as it was", () => {
+    const own = library({ "late-orders.kdl": late });
+    expect(duplicateTemplate(own, "late-orders.kdl", "Late orders by week")).toBe("late-orders-by-week.kdl");
+    expect(duplicateTemplate(own, "late-orders.kdl", "Late orders")).toBe("late-orders-2.kdl");
+    expect(text(own, "late-orders-2.kdl")).toBe(late.replace("Late orders by week", "Late orders"));
+    expect(text(own, "late-orders.kdl")).toBe(late);
+  });
+
+  it("moves it to the other shelf under a free name, and never onto a file or the kit's own", () => {
+    const own = library({ "late-orders.kdl": late, "tokens.kdl": body });
+    const cwd = project({ "late-orders.kdl": "theirs" });
+    const kit = join(cwd, ".moonvane/surfaces");
+    expect(moveTemplate(own, "late-orders.kdl", kit)).toBe("late-orders-2.kdl");
+    expect(moveTemplate(own, "tokens.kdl", kit)).toBe("tokens-2.kdl");
+    expect([text(kit, "late-orders.kdl"), text(kit, "late-orders-2.kdl")]).toEqual(["theirs", late]);
+    expect(readdirSync(own)).toEqual([]);
+    expect(moveTemplate(kit, "late-orders-2.kdl", join(own, "new"))).toBe("late-orders-2.kdl");
+  });
+
+  it("refuses a file that is gone meanwhile, or that is no template of the shelf, and changes nothing", () => {
+    const own = library({ "late-orders.kdl": late, "notes.md": "Not a surface" });
+    const gone = "There is no template `gone.kdl`";
+    expect(() => renameTemplate(own, "gone.kdl", "Returns")).toThrow(gone);
+    expect(() => describeTemplate(own, "gone.kdl", "Never")).toThrow(gone);
+    expect(() => duplicateTemplate(own, "gone.kdl", "Returns")).toThrow(gone);
+    expect(() => moveTemplate(own, "gone.kdl", own)).toThrow(gone);
+    expect(() => moveTemplate(own, "notes.md", own)).toThrow("There is no template `notes.md`");
+    expect(() => renameTemplate(own, "../late-orders.kdl", "Returns")).toThrow("There is no template");
+    expect(readdirSync(own).sort()).toEqual(["late-orders.kdl", "notes.md"]);
   });
 });

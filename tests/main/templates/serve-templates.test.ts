@@ -1,6 +1,15 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { trustFingerprint } from "@moonvane/core/folder-settings";
 import { afterEach, expect, it, vi } from "vitest";
 import { KnownFolders } from "../../../src/main/app/shell.js";
@@ -38,12 +47,17 @@ function served() {
     trusted: { [shop]: trustFingerprint(shop) },
     untold: [join(shop, ".moonvane/surfaces/broken.kdl")],
   };
+  const trash = join(root, "trash");
+  mkdirSync(trash);
   const { close } = serveTemplates({
     handle: (channel, answer) => void handlers.set(channel, answer),
     library,
     projects: async () => [shop, blog, plain],
     trusted: () => settings.trusted,
     untold: () => settings.untold,
+    setUntold: async (untold) => void (settings.untold = untold),
+    // Electron's trash is the one thing here that isn't the real one: a folder stands in for it.
+    trash: async (path) => renameSync(path, join(trash, basename(path))),
     folder: (cwd) => known.check(cwd, root),
     hand: (folders) => known.hand(folders),
     changed,
@@ -53,7 +67,8 @@ function served() {
   });
   closing.push(close, () => rmSync(root, { recursive: true, force: true }));
   const ask = async (channel: string, ...args: unknown[]) => handlers.get(channel)?.(...args);
-  return { library, shop, blog, plain, changed, ask, list: async () => (await ask("templates:list")) as Shelves };
+  const list = async () => (await ask("templates:list")) as Shelves;
+  return { library, shop, blog, plain, trash, settings, changed, ask, list };
 }
 
 it("lists your own shelf and each project's, and reads nothing of a kit you haven't trusted", async () => {
@@ -129,4 +144,96 @@ it("tells the window when the files of a listed shelf change outside MoonVane", 
   writeFileSync(join(blog, ".moonvane/surfaces/posts.kdl"), LATE);
   await new Promise((done) => setTimeout(done, 300));
   expect(changed).not.toHaveBeenCalled();
+});
+
+it("renames, describes and copies a template, and carries along what Claude isn't told of", async () => {
+  const { library, shop, settings, changed, ask, list } = served();
+  await list();
+  const kit = join(shop, ".moonvane/surfaces");
+  const broken = { shelf: "project", folder: shop, file: "broken.kdl" };
+  expect(await ask("templates:rename", broken, "Returns by reason")).toBe("returns-by-reason.kdl");
+  expect(settings.untold).toEqual([join(kit, "returns-by-reason.kdl")]);
+  expect(readFileSync(join(kit, "returns-by-reason.kdl"), "utf8")).toMatch(
+    /^# template: Returns by reason\nsurface "x"/,
+  );
+
+  const ships = { shelf: "own", file: "ships.kdl" };
+  await ask("templates:describe", ships, "To explain shipping.");
+  expect(await ask("templates:duplicate", ships, "How a return ships")).toBe("how-a-return-ships.kdl");
+  await ask("templates:describe", ships, null);
+  expect((await list()).own.map((t) => [t.file, t.name, t.when, t.told])).toEqual([
+    ["how-a-return-ships.kdl", "How a return ships", "To explain shipping.", true],
+    ["ships.kdl", "How an order ships", null, true],
+  ]);
+  expect(readFileSync(join(library, "ships.kdl"), "utf8")).toBe(SHIPS);
+  await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+  await expect(ask("templates:rename", ships, 7)).rejects.toThrow("A template's name must be text");
+  await expect(ask("templates:describe", ships, 7)).rejects.toThrow("What a template is for must be text");
+});
+
+it("moves a template between the shelves without writing over one, and deletes into the trash", async () => {
+  const { library, shop, blog, plain, trash, settings, ask, list } = served();
+  await list();
+  const kit = join(shop, ".moonvane/surfaces");
+  writeFileSync(join(kit, "ships.kdl"), "theirs");
+  const ships = { shelf: "own", file: "ships.kdl" };
+  await ask("templates:tell", ships, false);
+  expect(settings.untold).toContain(join(library, "ships.kdl"));
+  expect(await ask("templates:move", ships, { shelf: "project", folder: shop })).toBe("ships-2.kdl");
+  expect([readFileSync(join(kit, "ships.kdl"), "utf8"), readFileSync(join(kit, "ships-2.kdl"), "utf8")]).toEqual([
+    "theirs",
+    SHIPS,
+  ]);
+  expect(readdirSync(library)).toEqual([]);
+  expect(settings.untold).toContain(join(kit, "ships-2.kdl"));
+  expect(settings.untold).not.toContain(join(library, "ships.kdl"));
+
+  const moved = { shelf: "project", folder: shop, file: "ships-2.kdl" };
+  await ask("templates:tell", moved, true);
+  expect(settings.untold).toEqual([join(kit, "broken.kdl")]);
+  await expect(ask("templates:move", moved, { shelf: "project", folder: shop })).rejects.toThrow(
+    "on that shelf already",
+  );
+  // To a project without a kit yet: writing there needs no trust, as Save as template needs none.
+  expect(await ask("templates:move", moved, { shelf: "project", folder: plain })).toBe("ships-2.kdl");
+  expect(readFileSync(join(plain, ".moonvane/surfaces/ships-2.kdl"), "utf8")).toBe(SHIPS);
+  await expect(
+    ask("templates:move", { shelf: "project", folder: blog, file: "posts.kdl" }, { shelf: "own" }),
+  ).rejects.toThrow("only once you trust its project settings");
+
+  await ask("templates:delete", { shelf: "project", folder: shop, file: "broken.kdl" });
+  expect(readdirSync(trash)).toEqual(["broken.kdl"]);
+  expect(readdirSync(kit).sort()).toEqual(["late-orders.kdl", "ships.kdl"]);
+  expect(settings.untold).toEqual([]);
+});
+
+it("refuses a change to a file that is gone, to a folder it never handed out, and to anything but a template", async () => {
+  const { library, shop, trash, settings, ask, list } = served();
+  const late = { shelf: "project", folder: shop, file: "late-orders.kdl" };
+  const changes = [
+    ["templates:rename", "Returns"],
+    ["templates:describe", "Never"],
+    ["templates:duplicate", "Returns"],
+    ["templates:move", { shelf: "project", folder: shop }],
+    ["templates:delete", undefined],
+    ["templates:tell", false],
+  ] as const;
+  for (const [channel, arg] of changes)
+    await expect(ask(channel, late, arg)).rejects.toThrow("isn't a folder you picked");
+  await list();
+  for (const [channel, arg] of changes) {
+    await expect(ask(channel, { shelf: "own", file: "gone.kdl" }, arg)).rejects.toThrow(
+      "There is no template `gone.kdl`",
+    );
+    await expect(
+      ask(channel, { shelf: "own", file: "../shop/.moonvane/surfaces/late-orders.kdl" }, arg),
+    ).rejects.toThrow("There is no template");
+  }
+  await expect(ask("templates:move", late, { shelf: "project", folder: trash })).rejects.toThrow(
+    "isn't a folder you picked",
+  );
+  await expect(ask("templates:tell", late, "no")).rejects.toThrow("is told of a template, or isn't");
+  expect(readFileSync(join(shop, ".moonvane/surfaces/late-orders.kdl"), "utf8")).toBe(LATE);
+  expect([readdirSync(library), readdirSync(trash)]).toEqual([["ships.kdl"], []]);
+  expect(settings.untold).toEqual([join(shop, ".moonvane/surfaces/broken.kdl")]);
 });
