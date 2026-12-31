@@ -126,7 +126,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1852. Top-level lists have underlined tabs, as a review has](1852-top-level-lists-have-underlined-tabs.md) | Accepted | 2026-12-26 |
 | [1873. View code stays in the renderer, behind boundaries a test checks](1873-views-stay-behind-boundaries.md) | Accepted | 2026-12-26 |
 | [2507. A scheduled run asks before it opens another app, also one you always allow](2507-a-scheduled-run-asks-before-each-app.md) | Accepted | 2026-12-30 |
-| [2434. A scheduled run asks before it sends, and only you can schedule one](2434-a-scheduled-run-asks-before-it-sends.md) | Accepted | 2026-12-29 |
+| [2434. A scheduled run asks before it sends, and only you can schedule one](2434-a-scheduled-run-asks-before-it-sends.md) | Accepted; amended by 2772 | 2026-12-29 |
 | [1997. Any shortcut that is one key for one thing can be changed, by its id, in keys.json](1997-any-shortcut-can-change.md) | Accepted | 2026-12-26 |
 | [1975. Nothing in a drawing with code is copied](1975-nothing-in-a-drawing-is-copied.md) | Accepted | 2026-12-26 |
 | [2008. A question asked in a session's Review is a turn in its chat](2008-a-question-in-review-is-a-turn-in-the-sessions-chat.md) | Accepted | 2026-12-26 |
@@ -159,6 +159,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2701. A review opens with the files in sight, and leaves the others out whole](2701-a-review-opens-with-the-files-in-sight.md) | Accepted | 2026-12-30 |
 | [2603. A review skill hands its findings in](2603-a-review-skill-hands-its-findings-in.md) | Accepted | 2026-12-30 |
 | [2743. One card for a problem that the first read and a skill both found](2743-one-card-for-a-problem-found-twice.md) | Accepted | 2026-12-31 |
+| [2772. A scheduled time waits for the usage limit, and is skipped while the run before it isn't over](2772-a-scheduled-time-waits-for-the-limit-or-is-skipped.md) | Accepted | 2026-12-31 |
 | [2176. The renderer's total JS only reports](2176-total-js-only-reports.md) | Accepted | 2026-12-28 |
 | [2160. Claude keeps the checklist and its choices with tools of MoonVane's own](2160-claude-keeps-the-checklist-with-moonvanes-tools.md) | Accepted | 2026-12-28 |
 | [2165. A drawn file far from the view is left out of the browser's work](2165-far-files-are-left-out.md) | Accepted | 2026-12-28 |
@@ -252,9 +253,12 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2718. Sessions go on while you restart into a new build](2718-sessions-go-on-in-a-new-build.md) | Accepted | 2026-12-31 |
 | [2707. More and shorter CI jobs: six visual, three unit, and *MoonVane* does two things at once](2707-more-and-shorter-ci-jobs.md) | Accepted | 2026-12-31 |
 | [2747. Trust looks behind links out of a repository](2747-trust-looks-behind-links-out-of-a-repository.md) | Accepted | 2026-12-31 |
+| [2784. A template says its name and its use in comment lines](2784-a-template-says-its-name-in-comment-lines.md) | Accepted | 2026-12-31 |
 | [2761. The visual tests run in seven CI jobs](2761-seven-visual-jobs.md) | Accepted | 2026-12-31 |
 | [2786. Sessions go on after a crash or a force quit](2786-sessions-go-on-after-a-crash.md) | Accepted | 2026-12-31 |
+| [2785. A slash starts Claude Code to list its commands](2785-a-slash-starts-claude-code-to-list-commands.md) | Accepted | 2026-12-31 |
 | [2767. The merge queue doesn't test the same files twice](2767-the-queue-reuses-a-run-with-the-same-files.md) | Accepted | 2026-12-31 |
+| [2787. Every CI job takes about three minutes](2787-ci-jobs-of-three-minutes.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 

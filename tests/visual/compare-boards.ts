@@ -139,7 +139,7 @@ export function writesBesideBoards(all: Board[]) {
           reducedMotion: "reduce",
           userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
           // Their boards tell the time in 24 hours.
-          ...(/^(C[OL]-|New-session-when)/.test(board) ? { locale: "en-GB" } : {}),
+          ...(/^(C[OL]-|New-session-when|Scheduled)/.test(board) ? { locale: "en-GB" } : {}),
         });
         const errors: string[] = [];
         page.on("pageerror", (e) => errors.push(e.message));

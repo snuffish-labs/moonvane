@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { Scheduled } from "../../../src/renderer/schedule/Scheduled.js";
-import type { Schedule } from "../../../src/shared/schedule.js";
+import type { Schedule, Schedules } from "../../../src/shared/schedule.js";
 
 afterEach(cleanup);
 
@@ -14,7 +14,7 @@ const daily: Schedule = {
   next: new Date(2026, 11, 30, 7, 30).getTime(),
 };
 
-function show(schedule: Partial<Schedule> = {}, more: { untilQuit?: true } = {}) {
+function show(schedule: Partial<Schedule> = {}, more: Omit<Schedules, "list"> = {}) {
   const props = { onRun: vi.fn(), onRemove: vi.fn() };
   render(<Scheduled schedules={{ list: [{ ...daily, ...schedule }], ...more }} now={NOW} {...props} />);
   return { ...props, row: screen.getByRole("button", { name: /^Read new crash reports/ }) };
@@ -23,7 +23,7 @@ function show(schedule: Partial<Schedule> = {}, more: { untilQuit?: true } = {})
 describe("the sidebar's Scheduled list", () => {
   it("says a session's first line, when it is next and how often", () => {
     const { row } = show();
-    expect(row.textContent).toMatch(/Read new crash reportsTomorrow 0?7[:.]30.* · every day$/);
+    expect(row.textContent).toMatch(/Read new crash reportsTomorrow 0?7[:.]30.* · every day\/work\/shop-web$/);
     expect(row.title).toBe(daily.message);
   });
 
@@ -37,8 +37,27 @@ describe("the sidebar's Scheduled list", () => {
     expect(onRemove).toHaveBeenCalledExactlyOnceWith("s1");
   });
 
-  it("says that one is held up by its last run", () => {
-    expect(show({ next: NOW - 60_000 }).row.textContent).toContain("Waits for its last run · every day");
+  it("says that one waits for the usage limit, and when that opens", () => {
+    const limitOpens = new Date(2026, 11, 29, 16, 10).getTime();
+    const { row } = show({ next: NOW - 60_000 }, { limitOpens });
+    expect(row.textContent).toMatch(/Waits for the usage limit, opens (16|0?4)[:.]10.* · every day/);
+    expect(row.querySelector(".kd-ring")?.getAttribute("data-state")).toBe("waiting");
+    cleanup();
+    const thursday = show({ next: NOW - 60_000 }, { limitOpens: new Date(2026, 11, 31, 14, 10).getTime() }).row;
+    expect(thursday.textContent).toMatch(/opens Thursday (14|0?2)[:.]10/);
+    cleanup();
+    // One that isn't due says when it is next.
+    expect(show({}, { limitOpens }).row.textContent).toContain("Tomorrow");
+  });
+
+  it("says that a time was skipped, and why", () => {
+    const at = new Date(2026, 11, 29, 7, 30).getTime();
+    expect(show({ skipped: { at, waited: true } }).row.textContent).toMatch(
+      /Tomorrow .*Skipped today 0?7[:.]30.*: the run before it still waited for you/,
+    );
+    cleanup();
+    const { row } = show({ next: null, when: { at }, skipped: { at, waited: false } });
+    expect(row.textContent).toMatch(/Won't run again · onceSkipped .*: the run before it still worked/);
   });
 
   it("says why one couldn't start, and that one for a single time won't again", () => {

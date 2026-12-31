@@ -198,7 +198,9 @@ that its start read is the same (`startFingerprint`): else it isn't used. Anothe
 starts a new one, since only a start knows your own default. It ends when you empty the box, leave New session, pick another
 folder or a place that has no folder yet, when the page goes, and when MoonVane quits, also when it leaves its sessions to a new build. It also ends when its folder asks for
 trust, before any Claude Code runs there, so the card is always the session's
-([decision 2711](decisions/2711-claude-code-starts-as-you-write.md)).
+([decision 2711](decisions/2711-claude-code-starts-as-you-write.md)). Its session host posts `commands` once Claude Code has listed its
+slash commands, and main passes them on in `session:early-changed`, where New session's `/` menu gets them. For a session in a new
+worktree or at a set time one starts only once a `/` starts a word, to list them, and ends when it has.
 
 **Stopping.** Stop, Archive and the ready timeout ask `SessionPool` to send `{ type: "stop", id }` over the typed pool
 control protocol (`PoolMainMsg` and `PoolHostMsg` in `@moonvane/core/protocol`). Inside the host, `attachPoolPort`
@@ -302,6 +304,8 @@ coordinator either way. `queued` in `open-sessions.json` is the branch, so the q
 only way to lift that before the window resets: it keeps when you pressed Raise for today, which counts until midnight.
 While either matters the clock is looked at once a minute. Signing in to Claude with another token, or turning
 `claudeLogin` on or off, forgets the reading, and those of the sessions that started before that no longer count.
+A window that refused a session is kept too, as `full`, until it resets or a session may work again, also with extra
+usage: schedules wait for it.
 Each change goes to the window and moves the queue up, and `Wakes.limitsChanged` tells the coordinators with work that
 isn't done when no new session may start any more.
 
@@ -1066,7 +1070,10 @@ MoonVane was closed or the computer slept is due as well, and `nextOf` then coun
 other, with the message as its `firstMessage` and the schedule's id as `schedule`. Each start of it passes `--scheduled`, with which
 the host asks before the session sends something, as for a coordinator's. `Sessions.scheduleGoes` says whether a run
 isn't over: Claude works in it or waits on a card, something it started still runs (but for a server), a quit or a crash
-cut either off, or Claude hasn't got its message. The next one is held until then. None starts while *Quit when it is done*
+cut either off, or Claude hasn't got its message. A time that comes until then is skipped, and the schedule keeps which as
+`skipped`, for its row ([decision 2772](decisions/2772-a-scheduled-time-waits-for-the-limit-or-is-skipped.md)). While the plan's 5-hour or 7-day limit is
+full (`CoordinatorLimits.fullUntil`), nothing starts and what is due stays due, so it runs once when the limit opens;
+`limitOpens` tells the page when. None starts while *Quit when it is done*
 waits: it is due at the next launch.
 
 A run whose folder is gone, or whose worktree can't be made, has no session. A banner says why, the schedule keeps it as `error`, and one

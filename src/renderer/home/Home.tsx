@@ -1,7 +1,7 @@
 // Home (NS1, board "New session"): the sky an empty session shows, before there is a session. Its message box also
 // holds the folder, the mode and the model, and the session starts when the first message is sent.
 
-import type { ImageInput, PermissionMode, RecentFolder } from "@moonvane/core/protocol";
+import type { ImageInput, PermissionMode, RecentFolder, SlashCommandInfo } from "@moonvane/core/protocol";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CloudRepository, CloudStart } from "../../main/cloud/cloud-start.js";
 import type { OpenPlan } from "../../main/plans/plans.js";
@@ -16,6 +16,7 @@ import { isKey } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { Composer } from "../chat/Composer.js";
 import { EmptyMore, EmptySky, FolderErrors, Ground, useSessionFolder } from "../chat/EmptySession.js";
+import { insideOpenFence } from "../chat/fences.js";
 import { withFiles } from "../chat/files.js";
 import { useAttachments } from "../chat/images.js";
 import { answerOf } from "../chat/use-file-names.js";
@@ -53,6 +54,8 @@ const WorktreeNote = lazyView(async () => (await import("./WorktreeNote.js")).Wo
 const CoordinatorNote = lazyView(async () => (await import("./CoordinatorNote.js")).CoordinatorNote);
 // The window opens on home. The clock comes right after its first paint, alone at its end of the row, so nothing moves.
 const WhenMenu = lazyView(async () => (await import("../schedule/WhenMenu.js")).WhenMenu);
+
+const NO_COMMANDS: SlashCommandInfo[] = [];
 
 const pathOnDisk = (file: File) => bridge().filePath(file);
 
@@ -196,9 +199,15 @@ const picksOf = ({ mode, model }: HomeProps["draft"], its: Picked | undefined): 
   model: model === undefined ? (its?.model ?? null) : model,
 });
 
+/** Whether a word starts with `/` where the box lists commands: not in a shell line or an open code block. */
+const namesCommand = (message: string): boolean =>
+  bashCommand(message) === null &&
+  [...message.matchAll(/(?<!\S)\//g)].some(({ index }) => !insideOpenFence(message.slice(0, index)));
+
 /**
  * The session that Claude Code starts early for, without the servers you turned off for a work item; null while none can
  * start before you send. Until the folder is read its project can still ask for a new worktree, which is no folder yet.
+ * One for a new worktree or a set time can't use what starts here, so that only starts for a `/`, to list its commands.
  */
 function earlyAskOf(
   draft: HomeProps["draft"],
@@ -208,8 +217,25 @@ function earlyAskOf(
   when: When | null,
   picks: Picked,
 ): EarlyAsk | null {
-  if (cwd === null || folder === null || where !== "folder" || draft.where === "cloud" || when !== null) return null;
+  if (cwd === null || folder === null || where === "coordinate" || draft.where === "cloud") return null;
+  if (!startsHere(where, when) && !namesCommand(draft.message)) return null;
   return { cwd, ...picks, blockedServers: (draft.from?.blockAdoTools && draft.from.adoTools) || [] };
+}
+
+/** Whether the session starts in the folder itself once you send, so on what started there early. */
+const startsHere = (where: Where, when: When | null) => where === "folder" && when === null;
+
+/** What home shows of the early start: its line, where the session goes on in it, and the commands for `/`. */
+function shownOf(
+  { now, offered }: Pick<ReturnType<typeof useEarlyStart>, "now" | "offered">,
+  folder: string | null,
+  draft: HomeProps["draft"],
+  { where }: ReturnType<typeof placeIn>,
+  when: When | null,
+) {
+  // What claude.ai offers isn't known here, and a coordinator is no session of the folder.
+  const lists = offered?.cwd === folder && where !== "coordinate" && draft.where !== "cloud";
+  return { line: startsHere(where, when) ? now : null, commands: lists && offered ? offered.commands : NO_COMMANDS };
 }
 
 /** Home's rows for the mode: the user's own first, then Claude Code's. */
@@ -415,7 +441,9 @@ export function Home(props: HomeProps) {
     props.earlyStart,
     earlyAskOf(draft, folder, state, place, wait.when, picks),
     draft.message.trim() !== "",
+    !startsHere(place.where, wait.when),
   );
+  const { line, commands } = shownOf(early, folder, draft, place, wait.when);
   const pickWhere = (to: Place) => {
     draft.setWhere(to);
     setError(null);
@@ -562,7 +590,7 @@ export function Home(props: HomeProps) {
           queued={[]}
           onSendNow={() => undefined}
           onDelete={() => undefined}
-          commands={[]}
+          commands={commands}
           history={[]}
           attachments={images.attachments}
           onAttach={(picked) => !draft.starting && void images.attach(picked)}
@@ -588,7 +616,7 @@ export function Home(props: HomeProps) {
                   mac={mac}
                   onWorktree={() => pickWhere("worktree")}
                 />
-                <EarlyLine now={early.now} />
+                <EarlyLine now={line} />
               </>
             )
           }

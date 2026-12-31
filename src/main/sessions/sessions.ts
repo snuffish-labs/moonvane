@@ -1006,18 +1006,17 @@ export class Sessions {
     return [...this.entries.values()].find((e) => e.info.link === link);
   }
 
-  /** Whether a run of the schedule isn't over: it works, waits for you on a card, or goes on once you let it. */
-  scheduleGoes(schedule: string): boolean {
-    return [...this.entries.values()].some(
-      ({ info, turning, firstMessage, stopping }) =>
-        info.schedule === schedule &&
-        !stopping &&
-        (turning ||
-          // Claude hasn't got the message of one that asks for trust in its folder, or that couldn't start.
-          firstMessage !== null ||
-          worksBeside(info) ||
-          info.cut !== undefined),
-    );
+  /**
+   * What a run of the schedule does that isn't over: it works, or waits for you on a card (`hasCard`) or to let it go on.
+   * Null when each is over.
+   */
+  scheduleGoes(schedule: string, hasCard: (id: string) => boolean): "works" | "waits" | null {
+    const runs = [...this.entries.values()].filter(({ info, stopping }) => info.schedule === schedule && !stopping);
+    // Claude hasn't got the message of one that asks for trust in its folder, or that couldn't start.
+    const held = runs.some(({ info, firstMessage }) => firstMessage !== null || info.cut !== undefined);
+    const going = runs.filter(({ info, turning }) => turning || worksBeside(info));
+    if (held || going.some(({ info }) => hasCard(info.id))) return "waits";
+    return going.length > 0 ? "works" : null;
   }
 
   /**
