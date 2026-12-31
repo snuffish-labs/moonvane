@@ -2903,6 +2903,48 @@ Wednesday. The tracking issue is [#2847](https://github.com/snuffish-labs/moonva
 
 - **RE2.** Release from the Actions tab and every Wednesday ([#2849](https://github.com/snuffish-labs/moonvane/issues/2849)).
 
+## SV · MoonVane on your own server
+
+Sessions run on a server of your own and go on with the Mac closed. You see them in MoonVane, on your iPhone, or in the
+server's terminal with `moonvane --remote-control`, which also sets the server up and looks after it. Snuffish asked for it
+on 2026-12-31, and picked how the command looks that day. Why it is built this way is in
+[decision NUM](../decisions/NUM-sessions-on-your-own-server.md), and the tracking issue is
+[#2868](https://github.com/snuffish-labs/moonvane/issues/2868). SV1 lands alone, then SV2 and SV3, SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one
+pull request.
+
+- ✓ **SV1.** The decision, this plan and the boards `SV-*`
+  ([#2857](https://github.com/snuffish-labs/moonvane/issues/2857)).
+
+- **SV2.** A session host that stays on a server, also with nobody connected and after a reboot
+  ([#2858](https://github.com/snuffish-labs/moonvane/issues/2858)).
+
+- **SV3.** `moonvane --remote-control` and its words, such as `status` and `check`, and a Linux package without a window
+  ([#2859](https://github.com/snuffish-labs/moonvane/issues/2859)).
+
+- **SV4.** The questions that set the server up, and connect your computer and iPhone
+  ([#2860](https://github.com/snuffish-labs/moonvane/issues/2860)).
+
+- **SV5.** The full-screen view: a live menu, details beside it and a command line
+  ([#2861](https://github.com/snuffish-labs/moonvane/issues/2861)).
+
+- **SV6.** Your server in the window, beside your local sessions. Three drawn directions first
+  ([#2862](https://github.com/snuffish-labs/moonvane/issues/2862)).
+
+- **SV7.** Repositories on the server, a worktree for each session, and which work isn't pushed
+  ([#2863](https://github.com/snuffish-labs/moonvane/issues/2863)).
+
+- **SV8.** Settings › Server
+  ([#2864](https://github.com/snuffish-labs/moonvane/issues/2864)).
+
+- **SV9.** Review and Bring home from the server, by git over SSH
+  ([#2865](https://github.com/snuffish-labs/moonvane/issues/2865)).
+
+- **SV10.** Your iPhone reaches the server with the Mac closed, and hears when the server needs you
+  ([#2866](https://github.com/snuffish-labs/moonvane/issues/2866)).
+
+- **SV11.** Limits, updates and the guide page, after a night on a real server
+  ([#2867](https://github.com/snuffish-labs/moonvane/issues/2867)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
