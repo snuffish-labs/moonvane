@@ -1,12 +1,11 @@
 // The diffs of a review: its files one under another with their lines, notes and drafts, the ruler at their edge, and
 // what the review asks of them. The review around them keeps its own keys, header, file list and panels.
 
-import type { FileDiff } from "@moonvane/core";
 import { type ComponentProps, Fragment, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { backToCode, goToTop, land } from "../code/code-field.js";
 import { articleOf, pathAt } from "../code/file-at.js";
 import type { Editing } from "./edit-lines.js";
-import { type FileActs, type FileDiffHandle, ReviewedFile, useFileActs } from "./FileDiffView.js";
+import { type FileActs, type FileDiffHandle, ReviewedFile, sizeOf, useFileActs, waitsForShow } from "./FileDiffView.js";
 import { FindInDiffs } from "./FindInDiffs.js";
 import type { OpenGaps } from "./gaps.js";
 import { useFileInView } from "./in-view.js";
@@ -115,14 +114,14 @@ export function useDiffs(files: readonly ShownFile[], viewed: Viewed) {
 }
 
 /** The files the review opens with: the first one, and those after it while the lines before them leave room in the window. */
-function filesInSight(files: readonly FileDiff[]): ReadonlySet<string> {
+function filesInSight(files: readonly ShownFile[], folded: (f: ShownFile) => boolean): ReadonlySet<string> {
   const row = 20;
   const inSight = new Set<string>();
   let lines = 0;
   for (const f of files) {
     if (lines * row > window.innerHeight) break;
     inSight.add(f.path);
-    lines += f.hunks.reduce((n, h) => n + h.lines.length, 0);
+    lines += folded(f) || waitsForShow(f) ? 0 : sizeOf(f);
   }
   return inSight;
 }
@@ -158,11 +157,12 @@ export function Diffs(props: {
   const acts = useFileActs({ ...props.acts, onRead: inView.onRead, onGaps: of.onGaps });
   const probe = useRef<HTMLDivElement>(null);
   const sizes = useSizes(of.pane, probe);
-  const inSight = useMemo(() => filesInSight(files), [files]);
   const opened = (f: ShownFile) => {
     const own = file(f);
     return of.held(f.path, writing) || f.path === editing?.path ? { ...own, folded: false, keepDrawn: true } : own;
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a file folded later is drawn already, or comes near.
+  const inSight = useMemo(() => filesInSight(files, (f) => opened(f).folded), [files]);
   return (
     <WithRuler file={inView.file} notes={notes} whole={inView.whole}>
       <section

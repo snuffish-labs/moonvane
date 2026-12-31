@@ -22,6 +22,7 @@ const file: FileDiff = {
 };
 
 it("lays nothing out as it draws, and has its band again once the browser has", () => {
+  let asked = 0;
   let laidOut = () => undefined as undefined;
   vi.stubGlobal(
     "ResizeObserver",
@@ -29,7 +30,9 @@ it("lays nothing out as it draws, and has its band again once the browser has", 
       constructor(told: () => void) {
         laidOut = () => act(told) as undefined;
       }
-      observe() {}
+      observe() {
+        asked += 1;
+      }
       unobserve() {}
       disconnect() {}
     },
@@ -56,7 +59,10 @@ it("lays nothing out as it draws, and has its band again once the browser has", 
   const { container, rerender } = render(drawn(""));
   rerender(drawn("A note over the files"));
   expect(measured).not.toHaveBeenCalled();
+  const before = asked;
   laidOut();
+  // Asked for again by the band it draws, the browser would report a loop and measure once more.
+  expect(asked).toBe(before);
   const band = container.querySelector<HTMLElement>(".kd-ruler-band");
   expect([band?.style.getPropertyValue("--from"), band?.style.getPropertyValue("--size")]).toEqual(["0%", "50%"]);
 });

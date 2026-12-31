@@ -214,6 +214,11 @@ type Whole =
 export type Reverting =
   { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; state: "error"; message: string } | null;
 
+export const sizeOf = (file: FileDiff) => file.hunks.reduce((n, h) => n + h.lines.length, 0);
+
+/** Whether a file waits for Show: a very large diff, or a generated one. */
+export const waitsForShow = (file: FileDiff) => sizeOf(file) > LARGE || isGenerated(file);
+
 /**
  * Whether a file's rows are drawn: rows, colours and word marks only for a file near the viewport, so a long review
  * stays quick to open and scroll; a very large diff or a generated file waits for Show. The one that is `up` in zen mode
@@ -227,9 +232,9 @@ function useDrawn(
   up: boolean,
 ) {
   const near = useNear(article, ".kd-review-diffs", opensInSight);
-  const size = file.hunks.reduce((n, h) => n + h.lines.length, 0);
+  const size = sizeOf(file);
   const [showLarge, setShowLarge] = useState(false);
-  const large = (size > LARGE || isGenerated(file)) && !showLarge && !keepDrawn;
+  const large = waitsForShow(file) && !showLarge && !keepDrawn;
   const foldedAs = `${isGenerated(file) ? "Generated" : "Large diff"} · ${size.toLocaleString("en")} ${size === 1 ? "line" : "lines"}`;
   const drawn = (near || keepDrawn || up) && !large;
   return { foldedAs, large, drawn, long: drawn && size > LARGE, setShowLarge };

@@ -150,12 +150,14 @@ export function WithRuler(props: {
   }, [file]);
   // After each draw: a file folded, a hunk shut or a comment opened moves lines in or out of sight. Measuring here would
   // lay the page out for each draw; observed anew, the diffs are measured once, by the layout the browser does anyway.
+  // Not after the ruler's own draw of its band, which leaves the props as they were: that would ask for one more round.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the props are what says that the review drew.
   useLayoutEffect(() => {
     const diffs = diffsIn(box.current);
     if (!diffs) return;
     sized.current?.unobserve(diffs);
     sized.current?.observe(diffs);
-  });
+  }, [props]);
 
   const lineUnder = (e: PointerEvent<HTMLElement>) => {
     const strip = e.currentTarget.getBoundingClientRect();

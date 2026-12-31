@@ -82,17 +82,18 @@ it("draws the lines of the files in sight as the review opens, before the browse
     <ReviewView
       {...{ newer: () => Promise.resolve(0), onChat: () => undefined, send: () => undefined }}
       {...{ lines: nothing, revert: nothing, open: nothing, reviewed: nothing }}
-      diff={() => Promise.resolve([fileOf("src/a.ts", 5), fileOf("src/b.ts", 900), fileOf("src/c.ts", 5)])}
+      diff={() => Promise.resolve([fileOf("src/a.ts", 2000), fileOf("src/b.ts", 900), fileOf("src/c.ts", 5)])}
       sessionId="lazy"
       link="lazy-link"
     />,
   );
   await screen.findByRole("article", { name: "src/a.ts" });
+  // The first is too large to show unasked, so it takes no room.
   const rows = ["a", "b", "c"].map((name) => {
     const file = screen.getByRole("article", { name: `src/${name}.ts` });
     return file.querySelectorAll(".kd-review-row").length;
   });
-  expect(rows).toEqual([5, 900, 0]);
+  expect(rows).toEqual([0, 900, 0]);
 });
 
 it("lays a hunk not drawn yet out as its drawn lines, wrapped and hung alike, so it keeps their height when drawn", () => {
