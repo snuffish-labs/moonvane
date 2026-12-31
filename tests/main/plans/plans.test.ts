@@ -754,6 +754,26 @@ describe("Plans", () => {
       await h.cleanup();
     });
 
+    it("has the next phase stand under what the one before it was started from, and any other session under its writer", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const first = (h.live.get("1") as FakeSession).info;
+      Object.assign(first, { link: "first", skill: { name: "plan", of: "over" } });
+      const midway = await h.plans.writeHandoff("1");
+      await h.plans.startHandoff(midway.file, null, null);
+      expect(h.started.at(-1)?.handoff).toMatchObject({ of: "over" });
+      await h.learn("2", OTHER);
+      (h.live.get("2") as FakeSession).info.link = "second";
+      const { file } = await h.plans.writeHandoff("2");
+      // Nothing is left of the plan: this one runs no phase.
+      writeFileSync(h.plan, PLAN.replaceAll("[ ]", "[x]"));
+      await h.plans.calledDone("2");
+      await h.plans.startHandoff(file, null, null);
+      expect(h.started.at(-1)?.handoff).toMatchObject({ of: "second" });
+      await h.cleanup();
+    });
+
     it("gives a phase back to its first session once the one that took it over is closed", async () => {
       const h = makeHarness();
       await h.plans.run({ cwd: h.cwd });

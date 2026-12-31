@@ -913,12 +913,6 @@ export class Sessions {
     return link === undefined ? undefined : this.entryOf(link);
   }
 
-  /** The handoff with the `link` of the open session it came from, for one that isn't the next phase of a plan. */
-  private handedOffBy(handoff: HandoffLink): HandoffLink {
-    const from = [...this.entries.values()].find((e) => e.resume === handoff.from)?.info.link;
-    return handoff.phase !== null || from === undefined ? handoff : { ...handoff, of: from };
-  }
-
   private isHeldByFolder({ claimed, again, settled, turning, info }: Entry): boolean {
     if (again.opening !== null || again.background || turning || !settled || info.done || info.asked) return false;
     return (claimed || isFinished(again)) && info.state === "running" && (info.workLeft?.files ?? 0) > 0;
@@ -965,8 +959,7 @@ export class Sessions {
     coordinator: StartsWith | null = null,
     folders: string[] = [],
   ): Promise<string> {
-    const from = handoff && this.handedOffBy(handoff);
-    const start = { ...FRESH, cwd, mode, resume, title, model, handoff: from, item, coordinator, folders };
+    const start = { ...FRESH, cwd, mode, resume, title, model, handoff, item, coordinator, folders };
     const led = handoff && ledIn(cwd, this.list());
     if (!led) return this.begin(start, null);
     const { startedBy, startedIn = null, workLink } = led;

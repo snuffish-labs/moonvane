@@ -28,7 +28,7 @@ export type WrittenHandoff = Handoff & { file: string };
 /**
  * Where a session started from (plan M4, HO1d): the handoff's file, the phase that wrote it (null outside a plan,
  * PL13), about how many tokens it is, the Claude Code session it came from, when the new session started from it (ms
- * since the epoch), and outside a plan the `link` of the session it came from, which `/clear` leaves as it is.
+ * since the epoch), and the `link` of the session it stands under in the sidebar, which `/clear` leaves as it is.
  */
 export type HandoffLink = {
   file: string;
@@ -560,13 +560,24 @@ export async function startFromHandoff(
     item = null,
     folders = [],
     original,
-  }: { cwd: string; from: string; item?: SessionItem | null; folders?: string[]; original?: HandoffOutline },
+    of,
+  }: {
+    cwd: string;
+    from: string;
+    item?: SessionItem | null;
+    folders?: string[];
+    original?: HandoffOutline;
+    of?: string | undefined;
+  },
   mode: PermissionMode | null,
   model: string | null,
 ): Promise<{ id: string; message: string }> {
   const text = await readFile(file, "utf8");
   const handoff = readHandoff(text);
-  const link: HandoffLink = { file, phase: handoff.from, tokens: estimateTokens(text), from, at: Date.now() };
+  const link: HandoffLink = {
+    ...{ file, phase: handoff.from, tokens: estimateTokens(text), from, at: Date.now() },
+    ...(of !== undefined && { of }),
+  };
   const id = await sessions.start(cwd, mode, null, null, model, link, item, null, folders);
   const edits = original ? userEditsOf(original, handoff.outline, handoff.from !== null) : null;
   return { id, message: handoffMessage(handoff, file, cwd, edits) };

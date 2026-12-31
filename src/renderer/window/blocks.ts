@@ -109,15 +109,19 @@ export const withIdle = (blocks: readonly Block[], away: readonly Block[]): read
 
 /**
  * The blocks with only the rows that have a session `shows` says, and only the headings that then head some. A row that
- * lists its sessions under its first keeps only those of them; the others hold theirs in one row, and keep all.
+ * lists its sessions under its first keeps only those of them, and the ones they stand under; the others hold theirs in
+ * one row, and keep all.
  */
 export const some = (blocks: readonly Block[], shows: (session: SessionEntry) => boolean): Block[] =>
   blocks.flatMap((b) => {
     if (!b.parts) {
       if (!b.rows.some((r) => r.sessions.some(shows))) return [];
-      const rows = b.rows.map((r) =>
-        isLed(r) ? { ...r, sessions: r.sessions.filter((s, i) => i === 0 || shows(s)) } : r,
-      );
+      const rows = b.rows.map((r) => {
+        if (!isLed(r)) return r;
+        const keeps = (s: SessionEntry): boolean =>
+          shows(s) || r.sessions.some((under) => under.startedBy === s.id && keeps(under));
+        return { ...r, sessions: r.sessions.filter((s, i) => i === 0 || keeps(s)) };
+      });
       return [{ ...b, rows }];
     }
     const parts = some(b.parts, shows);

@@ -1007,7 +1007,10 @@ function sessionsFor(host: string, extra: string[]) {
         workspaceStore.syncSessions(all);
         const claudeSessions = list.map((s) => ({ id: s.id, claude: all.claudeSession(s.id) }));
         // How one was checked depends on the plan it runs, which at a launch is found first.
-        void plans.sync(claudeSessions).finally(() => doneChecks.look());
+        void plans.sync(claudeSessions).finally(() => {
+          workspaceStore.plansFound();
+          doneChecks.look();
+        });
         void refreshDockMenu();
         // Last: when it finds something new, the list is sent again.
         countDecided();

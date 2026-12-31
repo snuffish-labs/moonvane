@@ -1296,7 +1296,8 @@ export class Plans {
     };
     refuseBusy();
     if (!source && planned) {
-      return startFromHandoff(sessions, file, planned, modeOf(mode), modelOf(model));
+      const of = this.#writerOf(from)?.link;
+      return startFromHandoff(sessions, file, { ...planned, of }, modeOf(mode), modelOf(model));
     }
     if (!source) throw refused;
     // Read before the start: a plan file that can't be read leaves the new session outside the run, not unstarted.
@@ -1306,8 +1307,17 @@ export class Plans {
     return this.#startOn(next, () => {
       // Re-check after awaiting the plan file in case a turn started meanwhile.
       refuseBusy();
-      return startFromHandoff(sessions, file, source, modeOf(mode), modelOf(model));
+      const writer = this.#writerOf(from);
+      // The next phase takes the place of the one before it, so it stands under what that one was started from.
+      const of = next ? (writer?.skill?.of ?? writer?.handoff?.of) : writer?.link;
+      return startFromHandoff(sessions, file, { ...source, of }, modeOf(mode), modelOf(model));
     });
+  }
+
+  /** The open session with the Claude Code session `from`, which wrote a handoff. */
+  #writerOf(from: string): SessionInfo | undefined {
+    const sessions = this.#sessions();
+    return sessions.list().find((s) => sessions.claudeSession(s.id) === from);
   }
 
   /** Starts the next phase from the handoff `file`, where the user picks nothing for it: a coordinator's has what they picked there. */

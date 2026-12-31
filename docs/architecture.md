@@ -441,9 +441,10 @@ the coordinator started it (`begunAt`), all in `open-sessions.json`.
 at it.
 
 `parentsOf` (`src/shared/parents.ts`) says which session another stands under: its coordinator (`startedBy`), or the one it
-was started from (`childOf`), which `Sessions` finds by the `link` that a review skill's session and a handoff outside a
-plan keep ([decision 2806](decisions/2806-a-session-stands-under-the-one-it-was-started-from.md)). The session of a plan's
-newest phase stands for those before it. `WorkspaceStore` keeps each session in the workspace of the one over it (`gather`
+was started from (`childOf`), which `Sessions` finds by the `link` that a review skill's session and one from a handoff
+keep ([decision 2806](decisions/2806-a-session-stands-under-the-one-it-was-started-from.md)). The session of a plan's
+newest phase stands for those before it, and keeps the link of what the first was started from. A launch gathers no
+session until `Plans` has found which ones run a plan (`plansFound`). `WorkspaceStore` keeps each session in the workspace of the one over it (`gather`
 in `src/shared/workspaces.ts`): after each change and at launch, one that stands elsewhere joins it as a tab that isn't
 shown, and sessions that don't stand under a coordinator leave its row. Once the one over them is archived, those of an
 ordinary session get rows of their own (`release`). The window lists them by the same `parentsOf` (`underParents` in

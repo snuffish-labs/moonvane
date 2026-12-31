@@ -860,7 +860,7 @@ body,
   }
 }
 /* A cloud session and the one here that goes on from it are one group: no rule between them. */
-.kd-workspace-cloud:has(+ .kd-workspace-listed) > .kd-session {
+.kd-workspace-cloud:has(+ .kd-workspace-listed, + .kd-workspace-led > .kd-workspace-listed:first-child) > .kd-session {
   border-bottom-color: transparent;
 }
 .kd-workspace-row {
@@ -1883,7 +1883,7 @@ body,
   }
   /* A line down its left says that a coordinator and its sessions are one group. */
   .kd-workspace-led,
-  .kd-workspace-cloud:has(+ .kd-workspace-listed),
+  .kd-workspace-cloud:has(+ .kd-workspace-listed, + .kd-workspace-led > .kd-workspace-listed:first-child),
   .kd-workspace-cloud + .kd-workspace-listed {
     box-shadow: inset var(--space-half) 0 0 var(--line-frame);
   }

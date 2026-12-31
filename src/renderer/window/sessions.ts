@@ -402,7 +402,8 @@ export function cloudRows(sessions: readonly CloudRow[], now: number): Workspace
 
 /**
  * The rows on this computer, where the session each cloud session was brought home to stands under it: it says where
- * it is in place of the name they share. One that shares its workspace keeps its place there.
+ * it is in place of the name they share, and what was started from it stands under it still. One that shares its
+ * workspace with others keeps its place there.
  */
 export function underCloud(
   rows: readonly WorkspaceEntry[],
@@ -410,14 +411,14 @@ export function underCloud(
   sessions: readonly Pick<SessionInfo, "id" | "cwd">[],
 ): WorkspaceEntry[] {
   return rows.map((row) => {
-    const [here, other] = row.sessions;
+    const [here] = row.sessions;
     // A plan's row is its newest phase, and the first one is the session that was brought home.
     const ids = here && [here, ...(here.earlierPhases ?? [])].map((s) => s.id);
     const from = cloud.find(({ home }) => {
       const local = home && sessions.find((s) => s.cwd === home.cwd);
       return local && ids?.includes(local.id);
     });
-    if (!here || other || !from) return row;
+    if (!here || !from || (row.sessions.length > 1 && !isLed(row))) return row;
     return { ...row, under: { row: from.id, name: here.name === from.name ? "On this computer" : here.name } };
   });
 }
