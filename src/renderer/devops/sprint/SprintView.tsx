@@ -263,7 +263,8 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
         columns={columns}
         cells={few ? cells.filter((_, at) => at !== 1) : cells}
         menu={rowMenu({
-          item: { ...key, state: i.state, url: i.url },
+          item: { ...key, url: i.url },
+          at: i.state,
           onOpen: () => onOpen(i),
           onMove: () => {
             const anchor = document.querySelector(".kd-list-row[data-open]");

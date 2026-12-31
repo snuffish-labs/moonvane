@@ -9,9 +9,18 @@ import {
   type WorkItemDetails,
 } from "@moonvane/azure-devops/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
-import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { ItemsBridge, OutboxBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { ContextMenu } from "../../ui/components/Menu.js";
 import { useKeys } from "../bound-keys.js";
 import { commentLines } from "../chat/markdown-profiles.js";
 import { errorText } from "../error-text.js";
@@ -296,6 +305,15 @@ const kindOf = (one: Unsent) => {
   return isMove(change) ? "Move" : "Edit";
 };
 
+/** Whether it goes out now, when nothing about it can change. */
+const isGoing = ({ held }: Unsent) => held?.why === "going";
+
+/** Whether what it writes can go back to its field. */
+function isEditable(one: Unsent): boolean {
+  const change = changeOf(one);
+  return !isGoing(one) && (!change || !isMove(change));
+}
+
 /** Mounted while open (board offline-outbox). J and K go through what waits, and the buttons act on the one picked. */
 function OutboxSheet(props: {
   waiting: readonly Unsent[];
@@ -326,9 +344,8 @@ function OutboxSheet(props: {
     if (!picked) onClose();
   }, [picked, onClose]);
   if (!picked) return null;
-  const change = changeOf(picked);
-  const going = picked.held?.why === "going";
-  const editable = !going && (!change || !isMove(change));
+  const going = isGoing(picked);
+  const editable = isEditable(picked);
   const step = (by: number) => setKey(waiting[waiting.indexOf(picked) + by]?.key ?? picked.key);
   const acts: Record<string, (() => void) | false> = {
     j: () => step(1),
@@ -349,6 +366,19 @@ function OutboxSheet(props: {
     act();
   };
   const several = waiting.length > 1;
+  const menuOf = (one: Unsent): Pick<ComponentProps<typeof ContextMenu>, "top" | "groups"> => ({
+    top: { kind: "title", title: `#${one.id}`, at: kindOf(one) },
+    groups: [
+      [
+        ...(canSend(one)
+          ? [{ label: sendLabel(one, waiting), keys: modKey(isMac(), "↵"), onSelect: () => onSend(one) }]
+          : []),
+        ...(isEditable(one) ? [{ label: "Edit", keys: "E", onSelect: () => onEdit(one) }] : []),
+        { label: `Open #${one.id}`, keys: "O", onSelect: () => onOpen(one) },
+      ],
+      [{ label: "Remove it", keys: "⌫", destructive: true, disabled: isGoing(one), onSelect: () => onRemove(one) }],
+    ],
+  });
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogBackdrop className="kd-scrim" />
@@ -370,7 +400,12 @@ function OutboxSheet(props: {
               const why = whyOf(one);
               const follows = followsEarlier(one, waiting);
               return (
-                <li key={one.key} aria-current={(several && one === picked) || undefined}>
+                <ContextMenu
+                  key={one.key}
+                  render={<li />}
+                  aria-current={(several && one === picked) || undefined}
+                  {...menuOf(one)}
+                >
                   {/* biome-ignore lint/a11y/useKeyWithClickEvents: J and K pick one with the keys. */}
                   <dl className="kd-send-facts" onClick={() => setKey(one.key)}>
                     <dt>{kindOf(one)}</dt>
@@ -384,7 +419,7 @@ function OutboxSheet(props: {
                       )}
                     </dd>
                   </dl>
-                </li>
+                </ContextMenu>
               );
             })}
           </ul>

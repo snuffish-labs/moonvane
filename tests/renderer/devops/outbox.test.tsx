@@ -6,6 +6,7 @@ import { type ComponentProps, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
+import { rightClick } from "../../helpers/right-click.js";
 import "../../helpers/setup-ui-sdk.js";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { DEVOPS_START, type DevOpsAt } from "../../../src/renderer/devops/place.js";
@@ -391,4 +392,33 @@ it("says who gets an issue that waits, and who has it by now, by their logins", 
   expect(sheet.textContent).toContain("sam-l to mira, sam-l");
   expect(sheet.textContent).toContain("Assign");
   expect(screen.queryByRole("button", { name: /^Edit/ })).toBeNull();
+});
+
+it("removes, edits or opens the one you right-click, not the one picked", async () => {
+  const { outbox } = show([unsent("a", reply("One")), unsent("b", move, null, 9013)]);
+  const sheet = await list();
+  const [first, second] = [...sheet.querySelectorAll("li")] as HTMLElement[] as [HTMLElement, HTMLElement];
+  expect((await rightClick(first, /#9012/)).rows).toEqual(["EditE", "Open #9012O", "Remove it⌫"]);
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  // The menu's Esc is its own.
+  expect(sheet.isConnected).toBe(true);
+  const menu = await rightClick(second, /#9013/);
+  // A move has no text to edit.
+  expect(menu.rows).toEqual(["Open #9013O", "Remove it⌫"]);
+  menu.pick(/^Remove it/);
+  expect(outbox.drop).toHaveBeenCalledExactlyOnceWith("b");
+});
+
+it("sends a held one after all from its menu, and offers no way back for one that goes out now", async () => {
+  const { outbox } = show([
+    unsent("a", reply("One"), { why: "refused", error: "403" } as Held),
+    unsent("b", reply("Two"), { why: "going" } as Held, 9013),
+  ]);
+  const [first, second] = [...(await list()).querySelectorAll("li")] as HTMLElement[] as [HTMLElement, HTMLElement];
+  fireEvent.contextMenu(second);
+  expect(await screen.findByRole("menuitem", { name: /^Remove it/ })).toHaveProperty("ariaDisabled", "true");
+  expect(screen.queryByRole("menuitem", { name: /^Edit/ })).toBeNull();
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  (await rightClick(first, /#9012/)).pick(/^Try again/);
+  expect(outbox.send).toHaveBeenCalledExactlyOnceWith("a");
 });

@@ -3,9 +3,10 @@
 
 import { type ExplainedBuild, numberOfKey } from "@moonvane/azure-devops/protocol";
 import { CircleX } from "lucide-react";
-import type { KeyboardEvent } from "react";
+import type { ComponentProps, KeyboardEvent } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import type { MenuAction } from "../../ui/components/Menu.js";
 import { isKey, useKeys } from "../bound-keys.js";
 import { PullLink } from "../linked.js";
 import { type Column, ListRow } from "../list/ListGroup.js";
@@ -100,12 +101,22 @@ export function FailedRow(
     onFix: (build: ExplainedBuild) => void;
     /** The key that starts a session, on an item whose build none can be started from. */
     onStart: (e: KeyboardEvent) => void;
+    /** Its right-click menu, with what its first build offers. */
+    menuWith: (own: readonly MenuAction[]) => NonNullable<ComponentProps<typeof ListRow>["menu"]>;
   },
 ) {
   const { item, builds, now, columns, note, cells, picked, beside, open, onPick, onToggle, onOpen, onFix, onStart } =
     props;
   const [first] = builds;
   const title = item?.title ?? first.branch;
+  const chips = useKeys();
+  const openLog = () => window.open(logUrl(first), "_blank", "noopener");
+  const menu = props.menuWith([
+    ...(fixable(first)
+      ? [{ label: "Fix in a session", keys: chips("devops.start"), onSelect: () => onFix(first) }]
+      : []),
+    { label: buildWay(first), keys: chips("devops.log"), onSelect: openLog },
+  ]);
   const onKey = (e: KeyboardEvent) => {
     const asked = asksFor(e);
     if (asked) {
@@ -117,7 +128,7 @@ export function FailedRow(
     if (e.repeat) return;
     if (isKey(e.nativeEvent, "devops.log")) {
       e.preventDefault();
-      window.open(logUrl(first), "_blank", "noopener");
+      openLog();
     } else if (isKey(e.nativeEvent, "devops.start") && fixable(first)) {
       e.preventDefault();
       onFix(first);
@@ -151,6 +162,7 @@ export function FailedRow(
       onKeyDown={onKey}
       columns={columns}
       cells={cells}
+      menu={menu}
       body={
         open ? (
           <div className="kd-work-builds">
