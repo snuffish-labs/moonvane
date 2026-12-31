@@ -19,6 +19,8 @@ export type Template = {
   told: boolean;
   /** When the file last changed, in ms. */
   changed: number;
+  /** When you last used it to start a surface or a session, in ms; null for never. */
+  used: number | null;
   /** Why no surface can start from it, with where in the file when the DSL says; null for one that is fine. */
   problem: { message: string; line: number | null; col: number | null } | null;
 };

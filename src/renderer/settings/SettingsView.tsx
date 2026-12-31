@@ -141,6 +141,7 @@ const AS_IS = [
   "dockBounce",
   "openAt",
   "queueOrder",
+  "templatesTold",
   "phaseEnd",
   "sound",
   "quietHours",
@@ -159,6 +160,7 @@ const AS_TEXT = [
   "coordinatorTurns",
   "coordinatorDollars",
   "coordinatorShare",
+  "templatesToldMost",
 ] as const;
 const isAsText = (key: SettingKey): key is (typeof AS_TEXT)[number] => AS_TEXT.some((k) => k === key);
 

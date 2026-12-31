@@ -14,6 +14,7 @@ import { trustFingerprint } from "@moonvane/core/folder-settings";
 import { afterEach, expect, it, vi } from "vitest";
 import { KnownFolders } from "../../../src/main/app/shell.js";
 import { serveTemplates } from "../../../src/main/templates/serve-templates.js";
+import { TemplateUses } from "../../../src/main/templates/template-uses.js";
 import type { Shelves } from "../../../src/shared/templates.js";
 
 const LATE =
@@ -49,6 +50,7 @@ function served() {
   };
   const trash = join(root, "trash");
   mkdirSync(trash);
+  const uses = new TemplateUses(join(root, "template-uses.json"));
   const { close } = serveTemplates({
     handle: (channel, answer) => void handlers.set(channel, answer),
     library,
@@ -56,6 +58,7 @@ function served() {
     trusted: () => settings.trusted,
     untold: () => settings.untold,
     setUntold: async (untold) => void (settings.untold = untold),
+    uses,
     // Electron's trash is the one thing here that isn't the real one: a folder stands in for it.
     trash: async (path) => renameSync(path, join(trash, basename(path))),
     folder: (cwd) => known.check(cwd, root),
@@ -68,7 +71,7 @@ function served() {
   closing.push(close, () => rmSync(root, { recursive: true, force: true }));
   const ask = async (channel: string, ...args: unknown[]) => handlers.get(channel)?.(...args);
   const list = async () => (await ask("templates:list")) as Shelves;
-  return { library, shop, blog, plain, trash, settings, changed, ask, list };
+  return { root, library, shop, blog, plain, trash, settings, uses, changed, ask, list };
 }
 
 it("lists your own shelf and each project's, and reads nothing of a kit you haven't trusted", async () => {
@@ -82,6 +85,7 @@ it("lists your own shelf and each project's, and reads nothing of a kit you have
       when: null,
       told: true,
       changed: expect.any(Number),
+      used: null,
       problem: null,
     },
   ]);
@@ -207,6 +211,50 @@ it("moves a template between the shelves without writing over one, and deletes i
   expect(settings.untold).toEqual([]);
 });
 
+it("records when a template was last used, outside its file, and keeps that through a rename and a move", async () => {
+  const { root, library, shop, uses, changed, ask, list } = served();
+  await list();
+  const kit = join(shop, ".moonvane/surfaces");
+  const late = { shelf: "project", folder: shop, file: "late-orders.kdl" };
+  const before = Date.now();
+  await ask("templates:used", late);
+  expect((await list()).projects[0]?.templates.map((t) => [t.file, t.used === null])).toEqual([
+    ["broken.kdl", true],
+    ["late-orders.kdl", false],
+  ]);
+  const at = uses.now()[join(kit, "late-orders.kdl")] ?? 0;
+  expect(at).toBeGreaterThanOrEqual(before);
+  // Using a project's template changes nothing in its repository.
+  expect(readFileSync(join(kit, "late-orders.kdl"), "utf8")).toBe(LATE);
+  await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+
+  await ask("templates:rename", late, "Late orders by month");
+  expect(uses.now()).toEqual({ [join(kit, "late-orders-by-month.kdl")]: at });
+  await ask("templates:move", { ...late, file: "late-orders-by-month.kdl" }, { shelf: "own" });
+  expect(uses.now()).toEqual({ [join(library, "late-orders-by-month.kdl")]: at });
+  expect((await list()).own.map((t) => [t.file, t.used])).toEqual([
+    ["late-orders-by-month.kdl", at],
+    ["ships.kdl", null],
+  ]);
+  // A copy was never used, and what is kept is there after a restart.
+  await ask("templates:duplicate", { shelf: "own", file: "late-orders-by-month.kdl" }, "Late orders by day");
+  const again = new TemplateUses(join(root, "template-uses.json"));
+  again.load();
+  expect(again.now()).toEqual({ [join(library, "late-orders-by-month.kdl")]: at });
+  await ask("templates:delete", { shelf: "own", file: "late-orders-by-month.kdl" });
+  expect(uses.now()).toEqual({});
+  await expect(ask("templates:used", { shelf: "own", file: "gone.kdl" })).rejects.toThrow("There is no template");
+});
+
+it("says so when the record of last use holds something else, and reads none yet as never used", () => {
+  const { root } = served();
+  const uses = new TemplateUses(join(root, "none-yet.json"));
+  uses.load();
+  expect(uses.now()).toEqual({});
+  writeFileSync(join(root, "odd.json"), '{"/profile/library/ships.kdl":"yesterday"}');
+  expect(() => new TemplateUses(join(root, "odd.json")).load()).toThrow("holds no templates and times");
+});
+
 it("refuses a change to a file that is gone, to a folder it never handed out, and to anything but a template", async () => {
   const { library, shop, trash, settings, ask, list } = served();
   const late = { shelf: "project", folder: shop, file: "late-orders.kdl" };
@@ -217,6 +265,7 @@ it("refuses a change to a file that is gone, to a folder it never handed out, an
     ["templates:move", { shelf: "project", folder: shop }],
     ["templates:delete", undefined],
     ["templates:tell", false],
+    ["templates:used", undefined],
   ] as const;
   for (const [channel, arg] of changes)
     await expect(ask(channel, late, arg)).rejects.toThrow("isn't a folder you picked");
