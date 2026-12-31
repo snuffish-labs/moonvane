@@ -93,12 +93,12 @@ export const starts: Record<string, () => Start> = {
       bridge.newerBuild.on = (fn) => {
         tell = fn;
         fn({
-          commit: "9f3c1a7",
+          tag: "v0.1.4",
           builtAt: new Date(now).setHours(0, 0, 0, 0),
           yoursAt: now - 3 * DAY,
           changes: 12,
           newest: ["Show the running app beside the chat", "Move a workspace up or down", "Say what fills the context"],
-          url: "https://github.com/snuffish-labs/moonvane/actions/workflows/package.yml",
+          url: "https://github.com/snuffish-labs/moonvane/releases",
         });
         return () => {
           tell = null;

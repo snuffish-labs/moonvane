@@ -1,11 +1,11 @@
 name: Package again
 
-# GitHub often has no macOS runner free and gives the job up before its first step, which turns the Package run red
-# though nothing is wrong. A workflow can't forgive that itself: a job without a runner fails its run whatever
+# GitHub often has no macOS runner free and gives the job up before its first step, which turns the run red though
+# nothing is wrong. A workflow can't forgive that itself: a job without a runner fails its run whatever
 # `continue-on-error` says. So this runs the job again, up to four times.
 on:
   workflow_run:
-    workflows: [Package]
+    workflows: [Package, Release]
     types: [completed]
 
 # To run a job again. No code is checked out or run here, only the script below.

@@ -5,15 +5,14 @@ import { describe, expect, it } from "vitest";
 import { builtFrom, NewerBuilds } from "../../../src/main/updates/newer-build.js";
 import type { NewerBuild } from "../../../src/shared/newer-build.js";
 
-const NOW = Date.parse("2026-12-29T15:00:00Z");
-const PAGE = "https://github.com/snuffish-labs/moonvane/actions/runs/7";
+const PAGE = "https://github.com/snuffish-labs/moonvane/releases/tag/v0.1.4";
 
-/** GitHub with a build of commit `new`, three changes after `mine` unless `over` says otherwise. */
-function gitHub(over: { runs?: unknown[]; compare?: unknown; status?: number } = {}) {
+/** GitHub with a release v0.1.4, twelve changes after `mine` unless `over` says otherwise. */
+function gitHub(over: { release?: unknown; compare?: unknown; status?: number } = {}) {
   const asked: string[] = [];
-  const run = { head_sha: "new", html_url: PAGE, updated_at: "2026-12-29T11:20:00Z" };
+  const release = { tag_name: "v0.1.4", html_url: PAGE, published_at: "2026-12-29T11:20:00Z" };
   const state = {
-    runs: over.runs ?? [run],
+    release: over.release ?? release,
     compare: over.compare ?? {
       status: "ahead",
       ahead_by: 12,
@@ -25,7 +24,9 @@ function gitHub(over: { runs?: unknown[]; compare?: unknown; status?: number } =
     const path = url.replace("https://api.github.com/repos/snuffish-labs/moonvane", "");
     asked.push(path);
     if (state.status !== 200) return new Response("no", { status: state.status });
-    if (path.startsWith("/actions/workflows/package.yml/runs?")) return Response.json({ workflow_runs: state.runs });
+    if (path === "/releases/latest") {
+      return state.release === "none" ? new Response("no", { status: 404 }) : Response.json(state.release);
+    }
     if (path.startsWith("/compare/")) {
       return state.compare === "unknown" ? new Response("no", { status: 404 }) : Response.json(state.compare);
     }
@@ -33,25 +34,25 @@ function gitHub(over: { runs?: unknown[]; compare?: unknown; status?: number } =
     const count = Number(new URL(url).searchParams.get("per_page"));
     return Response.json(some.slice(0, count).map((message) => ({ commit: { message } })));
   };
-  return { get, asked, state, run };
+  return { get, asked, state, release };
 }
 
 function builds(hub: ReturnType<typeof gitHub>, mine: string | null = "mine", written?: string) {
   const file = join(mkdtempSync(join(tmpdir(), "newer-")), "newer-build.json");
   if (written !== undefined) writeFileSync(file, written);
   const told: (NewerBuild | null)[] = [];
-  const open = () => new NewerBuilds({ file, mine, get: hub.get, now: () => NOW, changed: (b) => told.push(b) });
+  const open = () => new NewerBuilds({ file, mine, get: hub.get, changed: (b) => told.push(b) });
   return { file, told, open };
 }
 
 describe("a newer build", () => {
-  it("tells what the newest build of main has over this one, without the pull requests' numbers", async () => {
+  it("tells what the newest release has over this one, without the pull requests' numbers", async () => {
     const hub = gitHub();
     const { open, told } = builds(hub);
     const newer = open();
     await newer.look();
     expect(newer.now()).toEqual({
-      commit: "new",
+      tag: "v0.1.4",
       url: PAGE,
       builtAt: Date.parse("2026-12-29T11:20:00Z"),
       yoursAt: Date.parse("2026-12-27T09:00:00Z"),
@@ -59,7 +60,7 @@ describe("a newer build", () => {
       newest: ["Show the running app", "Move a workspace", "Say what fills the context"],
     });
     expect(told).toEqual([newer.now()]);
-    expect(hub.asked[1]).toContain("/compare/mine...new?");
+    expect(hub.asked[1]).toContain("/compare/mine...v0.1.4?");
   });
 
   it("names no more changes than there are", async () => {
@@ -71,16 +72,21 @@ describe("a newer build", () => {
   });
 
   it.each([
-    ["this is the newest build", { runs: [{ head_sha: "mine", html_url: PAGE, updated_at: "2026-12-29T11:20:00Z" }] }],
-    ["main has no build", { runs: [] }],
-    ["its files are gone", { runs: [{ head_sha: "new", html_url: PAGE, updated_at: "2026-12-10T11:20:00Z" }] }],
+    ["nothing was released yet", { release: "none" }],
+    ["this is the newest release", { compare: { status: "identical", ahead_by: 0 } }],
     ["this build is of a branch beside main", { compare: { status: "diverged", ahead_by: 3 } }],
-    ["this build is ahead of it", { compare: { status: "behind", ahead_by: 0 } }],
+    ["this build is newer than the release", { compare: { status: "behind", ahead_by: 0 } }],
     ["GitHub doesn't know this build's commit", { compare: "unknown" }],
   ])("tells of none when %s", async (_, over) => {
     const newer = builds(gitHub(over)).open();
     await newer.look();
     expect(newer.now()).toBeNull();
+  });
+
+  it("throws on a release without its tag or when it was published", async () => {
+    const without = (left: object) => builds(gitHub({ release: { ...gitHub().release, ...left } })).open();
+    await expect(without({ tag_name: null }).look()).rejects.toThrow("has no tag");
+    await expect(without({ published_at: null }).look()).rejects.toThrow("has no time");
   });
 
   it("asks nothing in a checkout", async () => {
@@ -95,34 +101,34 @@ describe("a newer build", () => {
     await newer.look();
     hub.state.status = 403;
     await expect(newer.look()).rejects.toThrow("GitHub answered 403");
-    expect(newer.now()?.commit).toBe("new");
+    expect(newer.now()?.tag).toBe("v0.1.4");
   });
 
-  it("leaves out the build you turned down, also after a relaunch, until there is one after it", async () => {
+  it("leaves out the release you turned down, also after a relaunch, until there is one after it", async () => {
     const hub = gitHub();
     const { open, told, file } = builds(hub);
     const newer = open();
     await newer.look();
-    newer.turnDown("new");
+    newer.turnDown("v0.1.4");
     expect(newer.now()).toBeNull();
     expect(told.at(-1)).toBeNull();
-    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ notThis: "new" });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ notThis: "v0.1.4" });
 
     const again = open();
     again.load();
     await again.look();
     expect(again.now()).toBeNull();
-    hub.state.runs = [{ ...hub.run, head_sha: "newest" }];
+    hub.state.release = { ...hub.release, tag_name: "v0.1.5" };
     await again.look();
-    expect(again.now()?.commit).toBe("newest");
+    expect(again.now()?.tag).toBe("v0.1.5");
   });
 
-  it("turns down only the build it told of", async () => {
+  it("turns down only the release it told of", async () => {
     const { open, file } = builds(gitHub());
     const newer = open();
-    expect(() => newer.turnDown("new")).toThrow("isn't the newer build");
+    expect(() => newer.turnDown("v0.1.4")).toThrow("isn't the newer build");
     await newer.look();
-    expect(() => newer.turnDown({ commit: "new" })).toThrow("isn't the newer build");
+    expect(() => newer.turnDown({ tag: "v0.1.4" })).toThrow("isn't the newer build");
     expect(existsSync(file)).toBe(false);
   });
 

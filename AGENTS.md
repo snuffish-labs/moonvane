@@ -93,7 +93,7 @@ unfinished. Search each for what your change touches (`grep -n`), and read that 
 | A choice someone could reasonably question | A new record in `docs/decisions/`, and a row in its `README.md` |
 | A plan step, finished | Tick it in `docs/design/plan.md` |
 | A word for a new thing | `docs/glossary.md` |
-| A new page | Its kind and place from `docs/README.md`, and a line there |
+| A new page | Its kind and place from `docs/README.md`, and a line there; a guide or reference page also its group in `scripts/docs-site/pages.ts` |
 
 ## How to shape code
 

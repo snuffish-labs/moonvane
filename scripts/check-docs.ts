@@ -11,7 +11,7 @@ import { basename, dirname, join, normalize } from "node:path";
 import { crc32 } from "node:zlib";
 
 /** GitHub's id for a heading: its text lowercased, punctuation dropped, spaces as hyphens. */
-function slug(heading: string): string {
+export function slug(heading: string): string {
   return heading
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[`*]/g, "")
