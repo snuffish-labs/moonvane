@@ -32,6 +32,9 @@ describe("protocol edge parsers", () => {
     const shell = { id: "b1", kind: "shell", description: "", startedAt: 1 };
     const background = { type: "background", tasks: [shell, { ...shell, server: true }] };
     expect(hostMsgOf(background)).toEqual(background);
+    const commands = [{ name: "review", description: "Review the diff", argumentHint: "" }];
+    expect(hostMsgOf({ type: "commands", commands })).toEqual({ type: "commands", commands });
+    expect(hostMsgOf({ type: "commands", commands: [...commands, { name: "init" }] })).toBeNull();
     expect(hostMsgOf({ type: "doing", call: null })).toEqual({ type: "doing", call: null });
     const call = { name: "Bash", description: "Run the tests" };
     expect(hostMsgOf({ type: "doing", call })).toEqual({ type: "doing", call });

@@ -387,7 +387,9 @@ In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes th
 - **Project kit.** A project can keep its own tokens, [macros](#macros) and templates in `.moonvane/surfaces/`, in the folder the session
   runs in (`packages/core/src/surfaces/kit.ts`). `tokens.kdl` holds one or more `tokens { --name "value" }` blocks,
   `macros.kdl` holds the macros, and every other `.kdl` file there is a template: one whole surface. A new session's prompt lists the tokens with their
-  values, each macro's name and params, and each template's file and title. Claude reads the file of a template it wants to start from. The prompt
+  values, each macro's name and params, and each template's file and name. Claude reads the file of a template it wants to start from. A template's
+  file may begin with the comment lines `# template: <name>` and `# when: <what it is for>`: the prompt then lists it by that name, with
+  what it is for, so Claude can tell when it fits. Without them it goes by its surface's title. The prompt
   takes at most 40 tokens, 40 macros and 20 templates, by file name, and says how many more there are. The kit is read once, when
   the session starts, and only when the folder's project settings load: the trust card lists `.moonvane/surfaces`. A
   token over 120 characters is listed without its value, for Claude to read in the file. A file with an error is left out, and a notice in the chat says why.

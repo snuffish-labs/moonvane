@@ -2853,7 +2853,17 @@ app.whenReady().then(async () => {
       crypt: safeStorage,
       canKeep: () => safeStorage.isAsyncEncryptionAvailable(),
       isSafe: (encrypted) => byKeychain(encrypted, process.platform),
-      start: async (schedule) => void showStart(await sessionsApi.startScheduled(schedule), "in a scheduled session"),
+      start: async (schedule) => {
+        const run = showStart(await sessionsApi.startScheduled(schedule), "in a scheduled session");
+        return sessionsApi.putAwayRuns(schedule.id, run, {
+          hasCard: (session) => needsYou.waitsIn(session),
+          onFailed: (session, err) =>
+            showFailure(
+              "An earlier run of a scheduled session couldn't go to History",
+              `archiving session ${session}`,
+            )(err),
+        });
+      },
       goes: (id) => all.scheduleGoes(id, (session) => needsYou.waitsIn(session)),
       fullUntil: () => limits.fullUntil(),
       onChange: () => {

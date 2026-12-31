@@ -90,6 +90,19 @@ const heldBack: Schedule[] = [
   { ...crashReports, skipped: { at: new Date().setHours(7, 30, 0, 0), waited: true } },
 ];
 
+/** A schedule whose latest run is done, among the sessions, with the runs before it in History. */
+const ran: BridgeData = {
+  ...newSession,
+  sessions: [
+    ...newSession.sessions.slice(0, 1),
+    {
+      ...{ id: "4", title: "Read new crash reports", cwd: "/Users/me/work/checkout-api", schedule: "crashes" },
+      ...{ state: "running", startedAt: now - 2 * 60 * 60_000, done: true, doneByClaude: now - 2 * 60 * 60_000 },
+    },
+  ],
+  schedules: [{ ...crashReports, earlier: 6 }],
+};
+
 const BOARDS: Board[] = [
   {
     board: "New-session",
@@ -172,6 +185,15 @@ const BOARDS: Board[] = [
       await p.getByRole("button", { name: /^Read new crash reports/ }).waitFor();
     },
     data: { ...newSession, schedules: [crashReports] },
+  },
+  {
+    board: "Scheduled-run",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await p.getByRole("button", { name: /^Scheduled, ?Read new crash reports/ }).waitFor();
+      await p.getByText("6 earlier runs in History").waitFor();
+    },
+    data: ran,
   },
   {
     board: "Scheduled",

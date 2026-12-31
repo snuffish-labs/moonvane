@@ -2,7 +2,7 @@
 // own start is over, or nearly, once you send. The session that Send starts takes it over; one nobody takes is ended.
 
 import { EventEmitter } from "node:events";
-import { hostMsgOf, type MainMsg } from "@moonvane/core/protocol";
+import { type HostMsg, hostMsgOf, type MainMsg } from "@moonvane/core/protocol";
 import type { EarlyStart } from "../../shared/early-start.js";
 import type { SessionProcess, SessionStart } from "./sessions.js";
 
@@ -76,6 +76,13 @@ class Early extends EventEmitter implements SessionProcess {
   }
 }
 
+/** What a message of the process changes in what the window says of it; null for nothing. */
+function newsIn(msg: HostMsg | null): Partial<EarlyStart> | null {
+  if (msg?.type === "started" && msg.claude) return {};
+  if (msg?.type === "up" && msg.ok) return { ready: true };
+  return msg?.type === "commands" ? { commands: msg.commands } : null;
+}
+
 export class EarlyStarts {
   private now: Early | null = null;
   /** The ends of those that were stopped and still run. */
@@ -93,20 +100,24 @@ export class EarlyStarts {
     },
   ) {}
 
-  /** Has one start for a session in `cwd`, or go on when that is what already starts. */
-  begin(cwd: string, start: SessionStart): void {
+  /**
+   * Has one start for a session in `cwd`, or go on when that is what already starts. The window hears of it by `asked`,
+   * the folder as it named it, which can be a link to `cwd`.
+   */
+  begin(cwd: string, start: SessionStart, asked = cwd): void {
     const key = this.deps.keyOf(cwd, start, EARLY);
     if (this.now?.key === key && this.now.runWith(start)) return;
     void this.end();
-    const since = Date.now();
+    let known: EarlyStart = { cwd: asked, since: Date.now(), ready: false, commands: null };
     const early: Early = new Early(this.deps.fork(cwd, start, EARLY), key, start, (data) => {
       if (this.now !== early) return;
       const msg = hostMsgOf(data);
-      if (msg?.type === "started" && msg.claude) {
-        this.deps.started(msg.pid);
-        this.deps.changed({ cwd, since, ready: false });
+      if (msg?.type === "started" && msg.claude) this.deps.started(msg.pid);
+      const more = newsIn(msg);
+      if (more) {
+        known = { ...known, ...more };
+        this.deps.changed(known);
       }
-      if (msg?.type === "up" && msg.ok) this.deps.changed({ cwd, since, ready: true });
       // The question belongs to the session, and so does why Claude Code couldn't start: Send's own start says them.
       const asks = msg?.type === "card" && msg.card.kind === "trust";
       const gone = (msg?.type === "up" && !msg.ok) || (msg?.type === "failed" && msg.gone);

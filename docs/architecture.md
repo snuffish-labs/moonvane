@@ -198,7 +198,9 @@ that its start read is the same (`startFingerprint`): else it isn't used. Anothe
 starts a new one, since only a start knows your own default. It ends when you empty the box, leave New session, pick another
 folder or a place that has no folder yet, when the page goes, and when MoonVane quits, also when it leaves its sessions to a new build. It also ends when its folder asks for
 trust, before any Claude Code runs there, so the card is always the session's
-([decision 2711](decisions/2711-claude-code-starts-as-you-write.md)).
+([decision 2711](decisions/2711-claude-code-starts-as-you-write.md)). Its session host posts `commands` once Claude Code has listed its
+slash commands, and main passes them on in `session:early-changed`, where New session's `/` menu gets them. For a session in a new
+worktree or at a set time one starts only once a `/` starts a word, to list them, and ends when it has.
 
 **Stopping.** Stop, Archive and the ready timeout ask `SessionPool` to send `{ type: "stop", id }` over the typed pool
 control protocol (`PoolMainMsg` and `PoolHostMsg` in `@moonvane/core/protocol`). Inside the host, `attachPoolPort`
@@ -1053,7 +1055,9 @@ counts now. Once the sessions are back after a launch, main looks every 20 s whi
 MoonVane was closed or the computer slept is due as well, and `nextOf` then counts from now, so it runs once.
 
 `startScheduled` makes a new worktree when you asked for one and calls `Sessions.startScheduled`. That is a session like any
-other, with the message as its `firstMessage` and the schedule's id as `schedule`. Each start of it passes `--scheduled`, with which
+other, with the message as its `firstMessage`, the message's first line as its name, which its host also gives Claude Code (`--title`) for its history, and the schedule's id as `schedule`.
+Once it is listed, `putAwayRuns` archives the schedule's runs before it, and the schedule counts them as `earlier`
+([decision 2790](decisions/2790-a-schedules-runs-are-named-after-it.md)). Each start of it passes `--scheduled`, with which
 the host asks before the session sends something, as for a coordinator's. `Sessions.scheduleGoes` says whether a run
 isn't over: Claude works in it or waits on a card, something it started still runs (but for a server), a quit or a crash
 cut either off, or Claude hasn't got its message. A time that comes until then is skipped, and the schedule keeps which as

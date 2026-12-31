@@ -24,7 +24,7 @@ const ask = (when: When) => ({
 });
 
 /** MoonVane started on the same profile. `goes` has what the last run of each does that isn't over, by its id. */
-async function opened({ keychain = true, start = async (_schedule: Schedule): Promise<unknown> => "1" } = {}) {
+async function opened({ keychain = true, start = async (_schedule: Schedule): Promise<number> => 0 } = {}) {
   const ran: string[] = [];
   const errors: string[] = [];
   const goes = new Map<string, "works" | "waits">();
@@ -159,7 +159,7 @@ describe("sessions on a schedule", () => {
   });
 
   it("aren't started twice while a start takes long", async () => {
-    let ready = (_: string) => {};
+    let ready = (_: number) => {};
     const { scheduler, ran } = await opened({ start: () => new Promise((resolve) => (ready = resolve)) });
     await scheduler.add(ask({ at: at(MONDAY, 8) }));
     vi.setSystemTime(at(MONDAY, 8));
@@ -167,7 +167,7 @@ describe("sessions on a schedule", () => {
     await vi.waitFor(() => expect(ran).toHaveLength(1));
     await scheduler.look();
     expect(ran).toHaveLength(1);
-    ready("1");
+    ready(0);
     await looked;
     expect(scheduler.all().list).toEqual([]);
   });
@@ -202,6 +202,7 @@ describe("sessions on a schedule", () => {
     const { scheduler, errors, first } = await opened({
       start: async () => {
         if (broken) throw new Error("/work/shop isn't there");
+        return 0;
       },
     });
     await scheduler.add(ask({ at: at(MONDAY, 8) }));
@@ -217,15 +218,24 @@ describe("sessions on a schedule", () => {
   });
 
   it("stay removed, also when that is while they start", async () => {
-    let ready = (_: string) => {};
+    let ready = (_: number) => {};
     const { scheduler, ran, first } = await opened({ start: () => new Promise((resolve) => (ready = resolve)) });
     await scheduler.add(ask(WEEKDAYS));
     const running = scheduler.run(first()?.id ?? "");
     await vi.waitFor(() => expect(ran).toHaveLength(1));
     await scheduler.remove(first()?.id ?? "");
-    ready("1");
+    ready(0);
     await running;
     expect((await opened()).scheduler.all()).toEqual({ list: [] });
+  });
+
+  it("count the runs that went to History as the next one started, also after a relaunch", async () => {
+    const { scheduler, first } = await opened({ start: async () => 1 });
+    await scheduler.add(ask(WEEKDAYS));
+    await scheduler.run(first()?.id ?? "");
+    await scheduler.run(first()?.id ?? "");
+    await scheduler.flushed();
+    expect((await opened()).first()?.earlier).toBe(2);
   });
 
   it("refuse a time that has passed", async () => {
