@@ -72,6 +72,8 @@ describe("a long conversation", () => {
     expect(await offBy(page)).toBeGreaterThan(1);
     const left = () => log(page).evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
     expect(await left()).toBe(0);
+    // The page asks once the browser has told it the texts' sizes, which can be after they show.
+    await page.waitForFunction("window.idle !== undefined");
     for (let i = 0; i < 10; i++) await page.evaluate("window.idle()");
     expect(await offBy(page)).toBeLessThanOrEqual(1);
     expect(await left()).toBe(0);

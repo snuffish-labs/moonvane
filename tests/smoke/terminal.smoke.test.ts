@@ -49,8 +49,9 @@ it("runs a program that asks for input in the session's folder, and shows it aga
   }, console.error); null`;
   await page.evaluate(show);
   const type = (text: string) => page.evaluate(`moonvane.terminal.write("${id}", ${JSON.stringify(text)})`);
-  await type(`read -p "Name? " n; echo "$n lives in $PWD"; sleep 60\r`);
-  await expect.poll(() => page.evaluate("said")).toContain("Name? ");
+  // The question is in two parts, so the command's own echo isn't taken for it: an answer typed before `read` waits is lost.
+  await type(`read -p "Your ""name? " n; echo "$n lives in $PWD"; sleep 60\r`);
+  await expect.poll(() => page.evaluate("said")).toContain("Your name? ");
   await type("shop\r");
   await expect.poll(() => page.evaluate("said")).toContain(`shop lives in ${project}`);
   await expect.poll(list).toMatchObject([{ id, doing: "sleep 60" }]);

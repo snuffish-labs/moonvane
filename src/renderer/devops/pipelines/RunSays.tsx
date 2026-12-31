@@ -140,7 +140,7 @@ function Jobs(props: { run: PipelineRun; jobs: readonly RunJob[]; shown: Part | 
   const openHere = (job: RunJob) => folds[job.id] ?? job.id === shown?.job;
   const waits = jobs.some((j) => openHere(j) && !j.log && !over(j) && j.steps.length > 0);
   return (
-    <section>
+    <section className="kd-run-list">
       <h3 className="kd-item-caps">{jobsTitle(run, jobs)}</h3>
       {jobs.length === 0 && <p className="kd-item-note">No job has started yet.</p>}
       <ul className="kd-run-jobs" aria-label="Jobs">
@@ -198,19 +198,22 @@ function Why({ cause }: { cause: CauseState | null }) {
 function Log(props: { run: PipelineRun; part: RunPart; log: Loaded<RunLog>; whole: boolean }) {
   const { run, part, log, whole } = props;
   return (
-    <section aria-label={`Log of ${part.name}`}>
+    <section className="kd-run-said" aria-label={`Log of ${part.name}`}>
       <h3 className="kd-item-caps">{part.name}</h3>
-      {log.state === "reading" && <p className="kd-item-note">Reading its log…</p>}
-      {log.state === "failed" && <p className="kd-item-error">Couldn't read its log: {log.error}</p>}
-      {log.state === "read" &&
-        (log.it.log.trim() === "" ? (
-          <p className="kd-item-note">It wrote nothing to its log.</p>
-        ) : (
-          <LogText log={log.it.log} whole={whole} />
-        ))}
-      {whole && log.state === "read" && log.it.cut && (
-        <p className="kd-item-note">This is a part of a long log. {hostOf(run)} has all of it.</p>
-      )}
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: beside the jobs the log scrolls by itself, also with the keys. */}
+      <div className="kd-run-log" tabIndex={whole ? 0 : undefined}>
+        {log.state === "reading" && <p className="kd-item-note">Reading its log…</p>}
+        {log.state === "failed" && <p className="kd-item-error">Couldn't read its log: {log.error}</p>}
+        {log.state === "read" &&
+          (log.it.log.trim() === "" ? (
+            <p className="kd-item-note">It wrote nothing to its log.</p>
+          ) : (
+            <LogText log={log.it.log} whole={whole} />
+          ))}
+        {whole && log.state === "read" && log.it.cut && (
+          <p className="kd-item-note">This is a part of a long log. {hostOf(run)} has all of it.</p>
+        )}
+      </div>
     </section>
   );
 }
@@ -293,8 +296,11 @@ function RunSays({ whole, ...props }: RunProps & { whole: boolean }) {
         </p>
       )}
       <Why cause={cause} />
-      <JobsRead {...{ run, jobs }} shown={shown && shown.part} onPick={setPicked} />
-      {its && <Log run={run} part={its.its} log={log} whole={whole} />}
+      <div className="kd-run-read">
+        <JobsRead {...{ run, jobs }} shown={shown && shown.part} onPick={setPicked} />
+        {/* By its key each log starts at its top. */}
+        {its && <Log key={`${its.part.job} ${its.part.step}`} run={run} part={its.its} log={log} whole={whole} />}
+      </div>
     </>
   );
 }

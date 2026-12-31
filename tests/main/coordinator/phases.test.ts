@@ -402,6 +402,8 @@ describe("what a coordinator hears of its plan", () => {
       expect(c.woken()).toHaveLength(1);
     });
     expect(c.woken()[0]).toContain("“Archived reports too?”");
+    // Until it has started, git still reads the worktree, which the test removes once it ends.
+    await vi.waitFor(() => expect(c.plans.view("3")).toMatchObject({ current: 2 }));
   });
 
   it("isn't woken by a plan that waits since before MoonVane opened", async () => {
