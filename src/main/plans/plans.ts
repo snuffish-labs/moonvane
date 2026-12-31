@@ -566,6 +566,8 @@ export class Plans {
   readonly #turnWaitMs: number;
   #runs: PlanRun[] = [];
   readonly #running = new Map<string, Running>();
+  /** The last `sync`: what sessions run is known once it is done. */
+  #syncing: Promise<void> = Promise.resolve();
   #order = 0;
   readonly #followed = new Map<string, Followed>();
   /** Per-phase lifecycle states in this launch, matched by file and phase identity. */
@@ -926,7 +928,12 @@ export class Plans {
    * session of each phase as it becomes known, finds the run of a session that came back after a restart, and stops
    * following files no session runs any more.
    */
-  async sync(sessions: { id: string; claude: string | null }[]): Promise<void> {
+  sync(sessions: { id: string; claude: string | null }[]): Promise<void> {
+    this.#syncing = this.#sync(sessions);
+    return this.#syncing;
+  }
+
+  async #sync(sessions: { id: string; claude: string | null }[]): Promise<void> {
     let learned = false;
     const pushed = new Set<string>();
     this.#noteUnbegun(sessions);
@@ -1142,6 +1149,8 @@ export class Plans {
    * them so Claude can finish and tick them), otherwise ends the phase.
    */
   async calledDone(id: string): Promise<PhaseDoneOutcome> {
+    // One that went on while MoonVane restarted can have called it before its run was found.
+    if (!this.#running.has(id)) await this.#syncing;
     const running = this.#running.get(id);
     if (!running) {
       this.#deps.log.warn(`session ${id} called phase_done but runs no plan`);

@@ -22,6 +22,7 @@ class FakeProcess extends EventEmitter implements SessionProcess {
   stdout = null;
   stderr = new PassThrough();
   posted: MainMsg[] = [];
+  before?: SessionProcess["before"];
   say(...msgs: HostMsg[]): void {
     for (const msg of msgs) this.emit("message", msg);
   }
@@ -68,7 +69,7 @@ afterEach(async () => {
 });
 
 /** MoonVane as one launch has it, wired as `main.ts` does, with what the last one kept in `root`. Not one process is ready yet. */
-async function launch() {
+async function launch(goesOn = false) {
   const processes = new Map<string, FakeProcess>();
   const failed = vi.fn();
   const words = new Words(join(root, "coordinators.json"), failed, () => undefined);
@@ -80,6 +81,8 @@ async function launch() {
   const sessions: Sessions = new Sessions(
     (_cwd, _start, id) => {
       const p = new FakeProcess();
+      // They ran on in the build before.
+      if (goesOn) p.before = { said: [{ type: "ready" }], hold: () => ({ texts: () => [], letGo: () => undefined }) };
       processes.set(id, p);
       return p;
     },
@@ -209,11 +212,11 @@ async function atWork() {
 }
 
 /** The person quits at 17:40 and opens MoonVane at 08:05 the next day. */
-async function overnight(m: { quit: () => Promise<void> }) {
+async function overnight(m: { quit: () => Promise<void> }, goesOn = false) {
   vi.setSystemTime(new Date(2026, 11, 23, 17, 40));
   await m.quit();
   vi.setSystemTime(new Date(2026, 11, 24, 8, 5));
-  return launch();
+  return launch(goesOn);
 }
 
 /** The sessions a wake names. */
@@ -245,6 +248,21 @@ describe("the wake at a launch", () => {
     });
     // MoonVane itself sends no session on.
     expect([after.said(EXPORT), after.said(BUILD)]).toEqual([[], []]);
+  });
+
+  it("says of sessions that ran on through a restart that they did, and of none that it was cut off", async () => {
+    const after = await overnight(await atWork(), true);
+    await after.opened;
+    const [wake, ...more] = after.said(WEB);
+    expect(more).toEqual([]);
+    expect(wake?.text).toBe(
+      "08:05 MoonVane was started again, in a new version. The person had quit it at 2026-12-23 17:40. The sessions that ran went on meanwhile.",
+    );
+    // What it ends with is told once.
+    after.process(EXPORT).say({ type: "work" }, { type: "turn" }, { type: "idle" });
+    after.process(WEB).say({ type: "said" }, { type: "idle" });
+    await vi.advanceTimersByTimeAsync(WAKE_MS);
+    expect(after.said(WEB).slice(1).flatMap(named)).toEqual([EXPORT]);
   });
 
   it("says that a question or a proposal of the coordinator's own lost its card, unless it had its answer", async () => {

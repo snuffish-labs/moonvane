@@ -902,7 +902,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       message(id, msg) {
         needsYou.onHostMessage(id, msg);
         fromHost(all, id, msg);
-        if (msg.type === "coordinate") void coordinators.answer(id, msg.ask, msg.call).then(countDecided);
+        if (msg.type === "coordinate")
+          void coordinators.answer(id, msg.ask, msg.call, needsYou.proposalIn(id)).then(countDecided);
         if (msg.type === "app") {
           const { ask, call } = msg;
           void appAnswer(id, call).then((said) => all.send(id, { type: "app-answered", ask, ...said }));
@@ -978,7 +979,6 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
         alerts.onSessionsChanged(list);
         quitAsk.look();
-        moves.look();
         moves.look();
         entries.onSessions(list);
         coordinators.follow(list);
@@ -1229,6 +1229,7 @@ const entries = new Entries(
     phoneLink.listChanged();
     keepAwake.look();
     quitAsk.look();
+    moves.look();
   },
   (id) => sessionMeta(id).sessionName,
   () => {
@@ -1841,6 +1842,9 @@ const moves = new Moves({
 
 const leaveSessions = async () => {
   const all = sessions;
+  // A proposal that is being started has its card back by then, and the next MoonVane shows it.
+  await worktrees.stop();
+  await new Promise((resolve) => setImmediate(resolve));
   if (all && sessionPool) await sayLeft(leftHostsFile, await sessionPool.leave((id) => all.linkOf(id)));
 };
 

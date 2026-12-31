@@ -804,14 +804,14 @@ export class Coordinators {
   }
 
   /** Answers call `ask` of session `id`, with why when it can't. A proposal's waits for the user, with its card open. */
-  async answer(id: string, ask: number, call: CoordinateCall): Promise<void> {
+  async answer(id: string, ask: number, call: CoordinateCall, shown?: string): Promise<void> {
     const ended = this.#endedOf(id);
     const reply: Reply = (answer) => {
       // The process that asked is gone, and call `ask` of the one in its place is another.
       if (this.#endedOf(id) === ended) this.#sessions().send(id, { type: "coordinated", ask, ...answer });
     };
     try {
-      if (call.tool === "start_sessions") await this.#propose(id, { ask, reply }, call.sessions);
+      if (call.tool === "start_sessions") await this.#propose(id, { ask, reply }, call.sessions, shown);
       else reply({ value: await this.#call(id, call) });
     } catch (err) {
       reply({ error: errorOf(err) });
@@ -822,7 +822,12 @@ export class Coordinators {
     return this.#ended.get(id) ?? 0;
   }
 
-  async #propose(id: string, asked: Omit<Proposal, "card">, wanted: readonly ProposedSession[]): Promise<void> {
+  async #propose(
+    id: string,
+    asked: Omit<Proposal, "card">,
+    wanted: readonly ProposedSession[],
+    shown: string = randomUUID(),
+  ): Promise<void> {
     const { folders } = this.#coordinator(id);
     const link = this.#sessions().linkOf(id);
     const onlyOne = () => {
@@ -853,7 +858,7 @@ export class Coordinators {
     if (this.#endedOf(id) !== ended) return;
     onlyOne();
     const card: ProposalCard = {
-      ...{ id: randomUUID(), kind: "proposal", ...this.#coordinator(id).coordinator, sessions },
+      ...{ id: shown, kind: "proposal", ...this.#coordinator(id).coordinator, sessions },
       ...this.#thumbnails(link, sessions),
       ...(sessions.some((s) => s.phases) && { phaseEnd: this.#deps.phaseEnd() }),
       ...this.#waitWords(id, wanted.length),

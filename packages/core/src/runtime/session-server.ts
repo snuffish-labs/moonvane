@@ -6,6 +6,7 @@ import { createServer, type Socket } from "node:net";
 import { type HostMsg, poolMainMsgOf } from "../protocol.js";
 import { type HostLine, type HostWord, hostLines, SPEAKS, type Standing } from "./host-line.js";
 import { installStopHandlers } from "./lifecycle.js";
+import { MainClock } from "./main-clock.js";
 import { attachPoolPort, type HostPort, type PoolParentPort, type SessionRunOpts, type TabPort } from "./pool.js";
 import { SoFar } from "./so-far.js";
 
@@ -31,6 +32,7 @@ export type SessionServerOpts = {
 export function serveSessions(opts: SessionServerOpts): (reason: string) => void {
   const { socket, pageOrigin, runSession, onEnd, comesMs = COMES_MS, awayMs = AWAY_MS } = opts;
   const sessions = new Map<string, Served>();
+  const mainClock = new MainClock();
   let line: ((line: HostLine) => void) | null = null;
   /** What is said while no MoonVane hears it. */
   const kept: HostLine[] = [];
@@ -50,7 +52,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
       },
       on: (_event, fn) => (hearPool = fn),
     },
-    { pageOrigin, liveKey: "", runSession, onDrainExit: (code = 0) => onEnd(code) },
+    { pageOrigin, liveKey: "", runSession, mainClock, onDrainExit: (code = 0) => onEnd(code) },
   );
 
   const portOf = (id: string, served: Served): HostPort => ({
@@ -97,7 +99,13 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     say({ to: "host", word: { type: "left" } });
     line = null;
     taken = false;
+    mainClock.leaves();
     left = [...sessions].map(([id, { soFar }]) => ({ id, said: soFar.said() }));
+    for (const [id, { soFar, hear }] of sessions) {
+      const { again, broken } = soFar.leaves();
+      for (const msg of again) say({ to: "session", id, msg });
+      for (const data of broken) hear({ data });
+    }
     waits(awayMs, "no MoonVane came back");
     listen();
   };
@@ -107,6 +115,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     if (word.type !== "here") return;
     line = app;
     left = [];
+    mainClock.comes();
     for (const said of kept.splice(0)) app(said);
   };
 
@@ -118,8 +127,10 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     const served = sessions.get(said.id);
     // One that ended a moment ago may still be written to.
     if (!served) return;
-    if (said.to === "session") served.hear({ data: said.msg });
-    else if (said.to === "tab") served.tabs.get(said.tab)?.message?.({ data: said.text });
+    if (said.to === "session") {
+      served.soFar.told(said.msg);
+      served.hear({ data: said.msg });
+    } else if (said.to === "tab") served.tabs.get(said.tab)?.message?.({ data: said.text });
     else if (said.to === "tab-opens") {
       served.hear({ data: { type: "tab" }, ports: [tabOf(said.id, said.tab, served)] });
     } else closeTab(served, said.tab);

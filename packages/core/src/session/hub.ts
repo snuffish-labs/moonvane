@@ -129,6 +129,8 @@ export type SessionServerMsg =
 export type SessionHubOptions = {
   context: SessionContext;
   clock?: Clock;
+  /** What main's time to answer is taken with; `clock` when left out. */
+  mainClock?: Clock | undefined;
   threadId?: string;
   graceMs?: number;
   settings?: SettingsInitial;
@@ -315,10 +317,11 @@ export class SessionHub {
       setAuth: (a, err) => this.setAuth(a, err),
       threadId: () => this.threadId,
     };
-    this.mainFeeds = new MainFeeds((ask, name) => this.opts.onHostMsg?.({ type: "feed", ask, name }), this.clock);
+    const mainClock = opts.mainClock ?? this.clock;
+    this.mainFeeds = new MainFeeds((ask, name) => this.opts.onHostMsg?.({ type: "feed", ask, name }), mainClock);
     this.coordinatorCalls = new CoordinatorCalls(
       (ask, call) => this.opts.onHostMsg?.({ type: "coordinate", ask, call }),
-      this.clock,
+      mainClock,
     );
     this.appCalls = new AppCalls((msg) => this.opts.onHostMsg?.(msg));
     this.surfaces = new SurfaceController({

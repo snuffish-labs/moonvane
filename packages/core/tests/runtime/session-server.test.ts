@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, expect, it, vi } from "vitest";
+import type { HostMsg } from "../../src/protocol.js";
 import { type HostLine, type HostWord, hostLines, SPEAKS } from "../../src/runtime/host-line.js";
 import type { SessionRunOpts, TabPort } from "../../src/runtime/pool.js";
 import { serveSessions } from "../../src/runtime/session-server.js";
@@ -36,14 +37,14 @@ async function repeats({ host, onStopReady, onExit }: SessionRunOpts): Promise<v
   host.postMessage({ type: "ready" });
 }
 
-function serve(comesMs?: number, awayMs?: number) {
+function serve(comesMs?: number, awayMs?: number, runSession = repeats) {
   const folder = mkdtempSync(join(tmpdir(), "moonvane-host-"));
   folders.push(folder);
   const socket = join(folder, "s");
   const ends: number[] = [];
   const onEnd = (code: number) => void ends.push(code);
   const waits = { ...(comesMs && { comesMs }), ...(awayMs && { awayMs }) };
-  serveSessions({ socket, pageOrigin: "app://kladler", runSession: repeats, onEnd, ...waits });
+  serveSessions({ socket, pageOrigin: "app://kladler", runSession, onEnd, ...waits });
   return { socket, ends };
 }
 
@@ -138,6 +139,35 @@ it("keeps its sessions for the next one when MoonVane leaves for it, and what th
   // That one didn't leave: it went.
   next.line.destroy();
   await vi.waitFor(() => expect(ends).toEqual([0]));
+});
+
+it("has the next one answer what the first left open, in as much time as if it had just been asked", async () => {
+  const [asked, app]: HostMsg[] = [
+    { type: "phase-done", ask: 1 },
+    { type: "app", ask: "a", call: { tool: "look_at_app", show: [] } },
+  ];
+  const expired = vi.fn();
+  const heard: unknown[] = [];
+  const asks = async ({ host, mainClock, onStopReady, onExit }: SessionRunOpts) => {
+    host.on("message", ({ data }) => heard.push(data));
+    onStopReady?.(() => onExit(0));
+    for (const msg of [{ type: "ready" } as const, asked, app]) if (msg) host.postMessage(msg);
+    mainClock?.setTimeout(expired, 150);
+  };
+  const { socket } = serve(undefined, undefined, asks);
+  const first = await come(socket);
+  await first.starts("1");
+  first.say({ to: "host", word: { type: "leave" } });
+  await vi.waitFor(() =>
+    expect(heard).toEqual([{ type: "app-answered", ask: "a", error: expect.stringContaining("new version") }]),
+  );
+  first.line.end();
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(expired).not.toHaveBeenCalled();
+  const next = await come(socket);
+  await next.hears({ to: "session", id: "1", msg: asked });
+  expect(next.heard).not.toContainEqual({ to: "session", id: "1", msg: app });
+  await vi.waitFor(() => expect(expired).toHaveBeenCalledOnce());
 });
 
 it("stops its sessions when no MoonVane comes back", async () => {

@@ -1,9 +1,13 @@
 // What a session told MoonVane that still holds: a new build that comes to a running session starts from this.
 
-import type { Card, HostMsg, WaitingSurface } from "../protocol.js";
+import type { Card, HostMsg, MainMsg, WaitingSurface } from "../protocol.js";
 
 /** What holds until the session says the same kind of thing again. */
 const LASTS = ["session", "mode", "background", "doing", "asked", "queued"] as const;
+
+/** What Claude reads when MoonVane left in the middle of a call: the new one knows nothing of it. */
+const LEFT =
+  "MoonVane restarted into a new version while it did this. Some of it may be done, so look before you try again.";
 
 const isLast = (msg: HostMsg): boolean => (LASTS as readonly string[]).includes(msg.type);
 
@@ -18,10 +22,13 @@ export class SoFar {
   private gone: HostMsg[] = [];
   private claude: HostMsg[] = [];
   private ready = false;
+  /** What it asked MoonVane that has no answer yet, by the kind of the answer and the ask. */
+  private readonly asks = new Map<string, HostMsg>();
 
   heard(msg: HostMsg): void {
     if (isLast(msg)) this.last.set(msg.type, msg);
     this.hearsWaiting(msg);
+    this.hearsAsk(msg);
     if (msg.type === "ready") this.ready = true;
     if (msg.type === "started" && msg.claude) this.claude = [msg];
     if (msg.type === "turn") this.turn = [msg];
@@ -47,6 +54,37 @@ export class SoFar {
       ...this.done,
       ...this.gone,
     ];
+  }
+
+  /** MoonVane told the session `data`: the answer to something it asked, or anything else. */
+  told(data: unknown): void {
+    const { type, ask } = (data ?? {}) as { type?: unknown; ask?: unknown };
+    this.asks.delete(`${type} ${ask}`);
+  }
+
+  /**
+   * MoonVane leaves: what the next one is asked `again`, since nothing came of it yet, and how each other call is
+   * answered, `broken` off.
+   */
+  leaves(): { again: HostMsg[]; broken: MainMsg[] } {
+    const again: HostMsg[] = [];
+    const broken: MainMsg[] = [];
+    for (const msg of this.asks.values()) {
+      if (msg.type === "app") broken.push({ type: "app-answered", ask: msg.ask, error: LEFT });
+      else if (msg.type === "coordinate" && msg.call.tool !== "start_sessions")
+        broken.push({ type: "coordinated", ask: msg.ask, error: LEFT });
+      else again.push(msg);
+    }
+    for (const { ask, type } of broken as { ask: unknown; type: string }[]) this.asks.delete(`${type} ${ask}`);
+    return { again, broken };
+  }
+
+  private hearsAsk(msg: HostMsg): void {
+    if (msg.type === "phase-done" && msg.ask !== undefined) this.asks.set(`phase-done-reply ${msg.ask}`, msg);
+    if (msg.type === "coordinate") this.asks.set(`coordinated ${msg.ask}`, msg);
+    if (msg.type === "app") this.asks.set(`app-answered ${msg.ask}`, msg);
+    // Nobody waits for those any more.
+    if (msg.type === "app-stop") for (const [key, { type }] of this.asks) if (type === "app") this.asks.delete(key);
   }
 
   private hearsWaiting(msg: HostMsg): void {

@@ -62,3 +62,35 @@ it("knows that Claude Code ended, not that a turn did", () => {
   expect(saidAfter({ type: "ready" }, failed(false))).toEqual(NOTHING);
   expect(saidAfter({ type: "ready" }, failed(true))).toEqual([...NOTHING, failed(true)]);
 });
+
+it("asks the next MoonVane again what nothing came of, and breaks off what may be done", () => {
+  const soFar = new SoFar();
+  const phase: HostMsg = { type: "phase-done", ask: 1 };
+  const propose: HostMsg = { type: "coordinate", ask: 1, call: { tool: "start_sessions", sessions: [] } };
+  soFar.heard({ type: "ready" });
+  soFar.heard(phase);
+  soFar.heard({ type: "phase-done", ask: 2 });
+  soFar.heard(propose);
+  soFar.heard({ type: "coordinate", ask: 2, call: { tool: "list_sessions" } });
+  soFar.heard({ type: "coordinate", ask: 3, call: { tool: "list_words" } });
+  soFar.heard({ type: "app", ask: "a", call: { tool: "stop_app", server: "web" } });
+  soFar.told({ type: "phase-done-reply", ask: 2, ok: true });
+  soFar.told({ type: "coordinated", ask: 2, value: {} });
+  const error = expect.stringContaining("restarted into a new version");
+  expect(soFar.leaves()).toEqual({
+    again: [phase, propose],
+    broken: [
+      { type: "coordinated", ask: 3, error },
+      { type: "app-answered", ask: "a", error },
+    ],
+  });
+  // The one after that is asked again too, and hears nothing of the calls that were broken off.
+  expect(soFar.leaves()).toEqual({ again: [phase, propose], broken: [] });
+});
+
+it("breaks off no call for the app that the user stopped", () => {
+  const soFar = new SoFar();
+  soFar.heard({ type: "app", ask: "a", call: { tool: "stop_app", server: "web" } });
+  soFar.heard({ type: "app-stop" });
+  expect(soFar.leaves()).toEqual({ again: [], broken: [] });
+});

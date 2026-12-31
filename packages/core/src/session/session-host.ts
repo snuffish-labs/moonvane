@@ -56,8 +56,10 @@ import {
 } from "../protocol.js";
 import { followClaudeCode } from "../runtime/claude-process.js";
 import {
+  type Clock,
   currentSessionContext,
   installStopHandlers,
+  realClock,
   runInSessionContext,
   type SessionContext,
 } from "../runtime/lifecycle.js";
@@ -251,17 +253,14 @@ function phaseDoneRefusal(reply: Extract<PhaseDoneReplyMsg, { ok: false }>): Pha
 }
 
 /** Coordinates `phase_done` with main when the session runs a plan, so open checkboxes are refused before advancing. */
-function createPhaseDoneCheck(post: (msg: HostMsg) => void) {
+function createPhaseDoneCheck(post: (msg: HostMsg) => void, clock: Clock = realClock) {
   let inPlan = false;
   let nextAsk = 1;
-  const pending = new Map<
-    number,
-    { resolve: (reply: PhaseDoneReplyMsg) => void; timer: ReturnType<typeof setTimeout> }
-  >();
+  const pending = new Map<number, { resolve: (reply: PhaseDoneReplyMsg) => void; timer: unknown }>();
   const settle = (ask: number, reply: PhaseDoneReplyMsg) => {
     const entry = pending.get(ask);
     if (!entry) return;
-    clearTimeout(entry.timer);
+    clock.clearTimeout(entry.timer);
     pending.delete(ask);
     entry.resolve(reply);
   };
@@ -280,8 +279,8 @@ function createPhaseDoneCheck(post: (msg: HostMsg) => void) {
       }
       const ask = nextAsk++;
       const reply = await new Promise<PhaseDoneReplyMsg>((resolve) => {
-        const timer = setTimeout(() => settle(ask, { type: "phase-done-reply", ask, ok: true }), PHASE_DONE_TIMEOUT_MS);
-        timer.unref();
+        const expire = () => settle(ask, { type: "phase-done-reply", ask, ok: true });
+        const timer = clock.setTimeout(expire, PHASE_DONE_TIMEOUT_MS);
         pending.set(ask, { resolve, timer });
         try {
           post({ type: "phase-done", ask });
@@ -1111,6 +1110,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     context: { cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) },
     settings: { mode: args.permissionMode, model: args.model, effort, readOnly, coordinator: args.coordinator },
     onHostMsg: (msg) => opts.host.postMessage(msg),
+    mainClock: opts.mainClock,
     shell: (command, folder, signal) =>
       runShell(command, folder, signal, (pid) => opts.host.postMessage({ type: "started", pid, claude: false })),
     ownLogin: "noProfiles" in boot.signIn,
@@ -1161,7 +1161,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     (signal) => hub.cards.askCompact(signal),
     () => hub.stopTurn(),
   );
-  const phaseDone = createPhaseDoneCheck((msg) => opts.host.postMessage(msg));
+  const phaseDone = createPhaseDoneCheck((msg) => opts.host.postMessage(msg), opts.mainClock);
   const unfollow = followClaudeCode(claudePath(), (pid) =>
     opts.host.postMessage({ type: "started", pid, claude: true }),
   );

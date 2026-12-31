@@ -493,6 +493,19 @@ describe("Plans", () => {
       await h.cleanup();
     });
 
+    it("checks a phase_done that came while a new build was still finding what the session runs", async () => {
+      const h = await ranPhase2({ phaseEnd: "ask" });
+      await runAndSend(h);
+      await h.cleanup();
+      const after = h.makePlans();
+      await after.load();
+      await h.sessions.start(h.cwd, null, CLAUDE);
+      const syncing = after.sync([{ id: "2", claude: CLAUDE }]);
+      expect(await after.calledDone("2")).toMatchObject({ ok: false, phase: 3, open: ["Release notes"] });
+      await syncing;
+      await after.sync([]);
+    });
+
     it("goes on after a restart with the plan it ran last, of several", async () => {
       const h = makeHarness();
       const other = join(h.cwd, "plan.md");

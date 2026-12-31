@@ -303,6 +303,16 @@ describe("a proposal", () => {
     expect(existsSync(join(root, "worktrees"))).toBe(false);
   });
 
+  it("goes on with a proposal the last MoonVane left open, on the card that shows it", async () => {
+    const c = await coordinator();
+    const call = { tool: "start_sessions" as const, sessions: [{ ...FILTER, folder: c.web }] };
+    await c.coordinators.answer(c.id, 3, call, "from-before");
+    expect(c.cards()).toMatchObject([{ id: "from-before", sessions: [{ name: FILTER.name }] }]);
+    expect(c.press(FILTER.brief)).toBe(true);
+    await c.result();
+    expect(c.sessions.list()).toHaveLength(2);
+  });
+
   it("names an attached file in a brief by its path on disk, also when only the kind of space was off", async () => {
     // macOS puts a narrow no-break space before AM and PM, which a model writes as an ordinary one.
     const shot = "/Users/me/Desktop/Screenshot 2026-12-28 at 10.15.02\u202fPM.png";
