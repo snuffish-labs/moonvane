@@ -1,0 +1,33 @@
+/* Save as template's sheet (board LB-save): a popover over its button, with a sheet's bar, fields and closing buttons. */
+.kd-save-template {
+  box-sizing: border-box;
+  width: var(--template-sheet);
+  max-width: var(--available-width);
+  max-height: var(--available-height);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-save-template-hint {
+  display: block;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: 400;
+  color: var(--fg-2);
+}
+/* What it leaves out, with the switch at the row's end. */
+.kd-save-template-switch {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-save-template-switch > span {
+  flex: 1;
+}

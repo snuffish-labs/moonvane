@@ -479,6 +479,57 @@
   max-width: var(--thumb-w);
   max-height: var(--thumb-h);
 }
+/* The images Claude names, each at most half the window's height, and several beside each other as they fit. */
+.kd-images {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4);
+  margin: var(--space-3) 0 var(--space-4);
+}
+.kd-image {
+  max-width: 100%;
+}
+.kd-image > .kd-thumb {
+  display: block;
+  max-width: 100%;
+  border-color: var(--line-frame);
+  border-radius: var(--radius-2);
+}
+.kd-image > .kd-thumb > img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: calc(min(var(--chat-image), 50dvh) - 2 * var(--rule));
+}
+.kd-images:has(> :nth-child(2)) > .kd-image {
+  max-width: min(var(--chat-images-w), 100%);
+}
+.kd-images:has(> :nth-child(2)) > .kd-image > .kd-thumb > img {
+  max-height: calc(min(var(--chat-images), 50dvh) - 2 * var(--rule));
+}
+/* What can't be shown has a line of its own. */
+.kd-images > .kd-image:has(> .kd-image-failed) {
+  flex-basis: 100%;
+  max-width: 100%;
+}
+.kd-image-name {
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-images > .kd-image > p {
+  margin: 0;
+}
+.kd-images > .kd-image > :is(.kd-review-note, .kd-review-error) {
+  padding: 0;
+}
+.kd-image > .kd-thumb + .kd-image-name {
+  margin-top: var(--space-1);
+}
+.kd-image-failed {
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
 .kd-image-viewer {
   position: fixed;
   inset: 0;

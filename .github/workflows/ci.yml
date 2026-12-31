@@ -117,6 +117,8 @@ jobs:
       - run: scripts/at-once.sh "npm ci" scripts/fetch-pictures.sh
       - name: Markdown lint, links and npm scripts named in the docs
         run: npm run lint:docs
+      - name: The docs site builds
+        run: npm run docs:site
       - run: npm run build
         if: needs.scope.outputs.build == 'true'
       # Each package's suite runs with coverage and fails under its floors in its vitest config (decision 0036). Two rows

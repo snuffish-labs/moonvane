@@ -1,11 +1,12 @@
 import type { Report, TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
-import { Fragment, memo, useContext, useRef, useState } from "react";
+import { Fragment, memo, useContext, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { useNote } from "../review/menus.js";
 import { Answered } from "./Answered.js";
 import { useFar } from "./far-replies.js";
+import { ImageTurnContext } from "./image-reading.js";
 import { CodePreview, ReplyMarkdown } from "./Markdown.js";
 import { outcomeOf } from "./outcome.js";
 import { PeekedContext } from "./peeked.js";
@@ -55,7 +56,7 @@ function Reply({
       ]}
     >
       <div className="kd-msg kd-read">
-        <ReplyMarkdown source={text} titled={titled} />
+        <ReplyMarkdown source={text} titled={titled} showsImages />
       </div>
       {offers && (
         <div className="kd-reply-actions">
@@ -127,7 +128,8 @@ interface ClaudeTurnProps {
 function sameTurn(prev: ClaudeTurnProps, next: ClaudeTurnProps): boolean {
   if (prev.live !== next.live || prev.result !== next.result || prev.listed !== next.listed) return false;
   if (prev.folderGone !== next.folderGone || prev.asksBelow !== next.asksBelow) return false;
-  if (prev.info?.end !== next.info?.end || prev.info?.error !== next.info?.error) return false;
+  if (prev.info?.end !== next.info?.end || prev.info?.endedAt !== next.info?.endedAt) return false;
+  if (prev.info?.error !== next.info?.error) return false;
   if (prev.messages.length !== next.messages.length) return false;
   return prev.messages.every(
     (m, i) =>
@@ -163,8 +165,10 @@ export const ClaudeTurn = memo(function ClaudeTurn(props: ClaudeTurnProps) {
     open: (row: Row, at: Element) => setPeek({ row: row.key, steps: stepsOf(row), at }),
     openAll: (row: Row) => show({ kind: null, key: stepsOf(row)[0] ?? null }),
   };
+  const endedAt = props.info?.endedAt ?? null;
+  const turn = useMemo(() => ({ live, endedAt }), [live, endedAt]);
   return (
-    <>
+    <ImageTurnContext.Provider value={turn}>
       {calls.length > 0 && !props.folderGone && (
         <PeekedContext.Provider value={peeked}>
           <Receipt groups={receiptGroups(calls, outcome)} live={live} onMore={(kind) => show({ kind, key: null })} />
@@ -199,6 +203,6 @@ export const ClaudeTurn = memo(function ClaudeTurn(props: ClaudeTurnProps) {
         const final = s.last && !live && end !== "stopped" && end !== "error";
         return <Reply key={s.key} text={s.text} final={final} titled={result === s.key} />;
       })}
-    </>
+    </ImageTurnContext.Provider>
   );
 }, sameTurn);

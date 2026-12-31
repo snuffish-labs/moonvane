@@ -23,6 +23,7 @@ import { ChatLog, type ChatLogProps } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
 import { type EmptyActions, EmptyMore, EmptySky, useSessionFolder } from "./EmptySession.js";
 import { withFiles } from "./files.js";
+import { ImagesContext } from "./image-reading.js";
 import { FileLinkContext, type OpenFileHandler } from "./Markdown.js";
 import { NoteLayer } from "./NoteLayer.js";
 import { gistOf } from "./notes.js";
@@ -395,6 +396,11 @@ export function ChatColumn(props: ChatColumnProps) {
     [resolvedSession],
   );
 
+  const readImage = useMemo(
+    () => (resolvedSession ? (path: string) => bridge().imageOf(resolvedSession, path) : null),
+    [resolvedSession],
+  );
+
   const aside = asksOnTheSide(props);
 
   const holdingPhase = props.plan?.holdingHandoff === "queued" ? props.plan.current : null;
@@ -421,67 +427,69 @@ export function ChatColumn(props: ChatColumnProps) {
           loaded={props.loaded}
         />
       )}
-      <OutputsContext.Provider value={readOutput}>
-        <FileLinkContext.Provider value={handleOpenFile}>
-          <SurfaceTitles.Provider value={titles}>
-            <OpenAskedContext.Provider value={props.onAsked}>
-              <Subagents
-                slot={props.subagents}
-                cards={props.cards}
-                calls={agentCalls}
-                onAsk={() => {
-                  props.setDraft(withSubagents(props.draft));
-                  setStartersUsed((n) => n + 1);
-                }}
-              >
-                <ChatLog
-                  messages={messages}
-                  busy={busy}
-                  working={props.working}
-                  sent={sent}
-                  onStop={stop}
-                  onMissed={setMissed}
-                  onRewind={props.rewind}
-                  rewindFiles={props.rewindFiles}
-                  onRemove={props.remove}
-                  onPutBack={props.putBack}
-                  visible={props.visible}
-                  waiting={waitOf(props, since, held)}
-                  checklist={props.checklist}
-                  rest={props.rest}
-                  stillRuns={props.stillRuns}
-                  wentOn={props.wentOn}
-                  did={props.did}
-                  lookAt={props.lookAt}
-                  land={props.land}
-                  onLanded={props.onLanded}
-                  under={props.under}
-                  archiving={props.archiving}
-                  onKeep={props.onKeep}
-                  asks={props.asks === true}
-                  asksBelow={Boolean(props.askedYou)}
-                  ended={props.ended}
-                  cards={props.inlineSurfaces}
-                  holds={noted.writing !== null}
-                  over={<NoteLayer noted={noted} />}
-                  asked={
-                    handoff &&
-                    asking !== null && (
-                      <AskPhase
-                        key={asking}
-                        phase={handoff.phase}
-                        ask={props.askPhase}
-                        add={send}
-                        onClose={() => setAsking(null)}
-                      />
-                    )
-                  }
-                />
-              </Subagents>
-            </OpenAskedContext.Provider>
-          </SurfaceTitles.Provider>
-        </FileLinkContext.Provider>
-      </OutputsContext.Provider>
+      <ImagesContext.Provider value={readImage}>
+        <OutputsContext.Provider value={readOutput}>
+          <FileLinkContext.Provider value={handleOpenFile}>
+            <SurfaceTitles.Provider value={titles}>
+              <OpenAskedContext.Provider value={props.onAsked}>
+                <Subagents
+                  slot={props.subagents}
+                  cards={props.cards}
+                  calls={agentCalls}
+                  onAsk={() => {
+                    props.setDraft(withSubagents(props.draft));
+                    setStartersUsed((n) => n + 1);
+                  }}
+                >
+                  <ChatLog
+                    messages={messages}
+                    busy={busy}
+                    working={props.working}
+                    sent={sent}
+                    onStop={stop}
+                    onMissed={setMissed}
+                    onRewind={props.rewind}
+                    rewindFiles={props.rewindFiles}
+                    onRemove={props.remove}
+                    onPutBack={props.putBack}
+                    visible={props.visible}
+                    waiting={waitOf(props, since, held)}
+                    checklist={props.checklist}
+                    rest={props.rest}
+                    stillRuns={props.stillRuns}
+                    wentOn={props.wentOn}
+                    did={props.did}
+                    lookAt={props.lookAt}
+                    land={props.land}
+                    onLanded={props.onLanded}
+                    under={props.under}
+                    archiving={props.archiving}
+                    onKeep={props.onKeep}
+                    asks={props.asks === true}
+                    asksBelow={Boolean(props.askedYou)}
+                    ended={props.ended}
+                    cards={props.inlineSurfaces}
+                    holds={noted.writing !== null}
+                    over={<NoteLayer noted={noted} />}
+                    asked={
+                      handoff &&
+                      asking !== null && (
+                        <AskPhase
+                          key={asking}
+                          phase={handoff.phase}
+                          ask={props.askPhase}
+                          add={send}
+                          onClose={() => setAsking(null)}
+                        />
+                      )
+                    }
+                  />
+                </Subagents>
+              </OpenAskedContext.Provider>
+            </SurfaceTitles.Provider>
+          </FileLinkContext.Provider>
+        </OutputsContext.Provider>
+      </ImagesContext.Provider>
       {aside.card}
       <WaitingBand
         cards={props.cards}

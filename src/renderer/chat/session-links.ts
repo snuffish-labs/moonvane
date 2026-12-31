@@ -90,5 +90,5 @@ export const withSessionLinks = (options: Readonly<ParseOptions>): Readonly<Pars
     ...options,
     extensions: [...(options.extensions ?? []), extension],
     urlTransform: (url: string, kind: "link" | "image", safe: string) =>
-      kind === "link" && url.startsWith(SCHEME) ? url : safe,
+      kind === "link" && url.startsWith(SCHEME) ? url : (options.urlTransform?.(url, kind, safe) ?? safe),
   });

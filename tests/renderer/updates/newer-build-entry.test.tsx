@@ -8,12 +8,12 @@ afterEach(cleanup);
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 const NOW = at(29, 15);
 const build = {
-  commit: "new",
+  tag: "v0.1.4",
   builtAt: at(29, 11, 20),
   yoursAt: at(27, 9),
   changes: 12,
   newest: ["Show the running app", "Move a workspace", "Say what fills the context"],
-  url: "https://github.com/snuffish-labs/moonvane/actions/runs/7",
+  url: "https://github.com/snuffish-labs/moonvane/releases/tag/v0.1.4",
 };
 
 describe("when the builds are from", () => {
