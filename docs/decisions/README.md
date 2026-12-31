@@ -264,6 +264,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2792. A folder's status is read by a copy of its index](2792-status-reads-by-a-copy-of-the-index.md) | Accepted | 2026-12-31 |
 | [2787. Every CI job takes about three minutes](2787-ci-jobs-of-three-minutes.md) | Accepted | 2026-12-31 |
 | [2794. The memory budgets count what a process holds alone](2794-memory-counts-what-a-process-holds-alone.md) | Accepted | 2026-12-31 |
+| [2814. Every interface change checks for a Tab key](2814-check-for-a-tab-key.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 

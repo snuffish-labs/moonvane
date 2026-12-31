@@ -22,6 +22,7 @@ For UI changes:
 - [ ] Shortcuts shown as key chips; works with the keyboard alone; reduced motion handled
 - [ ] Design decisions (if any) picked by the user from three drawn directions, linked here: <!-- or "none": the approved board settles it -->
 - [ ] Right-click option checked (AGENTS.md, rule 14); the menu or entry added, or why there is none: <!-- e.g. "Copy link in the row's menu" -->
+- [ ] Tab key checked (AGENTS.md, rule 15); the tabs or filters ⇥ now steps through, or why it doesn't: <!-- e.g. "none: no tabs or filters added" -->
 - [ ] Canvas board(s) named here: <!-- e.g. *Review a screen* -->
 - [ ] Mockup-vs-build side-by-side in Mocha and Latte at 1440×900 attached, with the board's example data
 - [ ] Every remaining difference from the board listed under Follow-ups
