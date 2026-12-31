@@ -833,11 +833,12 @@ export type WindowControlAction = "close" | "minimize" | "maximize";
 export type UnsentMessage = { text: string; images: ImageInput[] };
 
 export type MoonVaneBridge = {
-  /** Asks main for a port to a session, the first one when `id` is left out; it arrives as a window message
-   * (`moonvane:session-port`). */
-  connect(id?: string): void;
+  /** Tells main that the window shows what it opened on, so what only fills it in can be read now. */
+  drawn(): void;
+  /** Asks main for a port to a session; it arrives as a window message (`moonvane:session-port`). */
+  connect(id: string): void;
   /** Calls `fn` with the sessions now, then after each change, until the returned function is called (plan step 2a). */
-  sessions(fn: (list: SessionInfo[]) => void): () => void;
+  sessions(fn: (list: SessionInfo[]) => void, onError?: (err: Error) => void): () => void;
   /**
    * Starts a session in a folder, in `mode` and on `model` or the user's own, from `item` if any; resolves with its id
    * once it is ready. With `coordinate` it is the coordinator of the folder's repository, the one it has or a new one,

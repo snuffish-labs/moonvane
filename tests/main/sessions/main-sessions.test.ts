@@ -73,7 +73,6 @@ function makeEvent(role: FakeEvent["role"], url = "app://kladler/"): FakeEvent {
 
 function createHarness(
   overrides: {
-    first?: string | null;
     now?: () => number;
     /** Sessions Claude Code kept that History's list no longer reaches. */
     kept?: StoredSession[];
@@ -357,7 +356,6 @@ function createHarness(
     landings,
     worktrees,
     workedIn: async () => [repoA],
-    first: overrides.first === undefined ? "1" : overrides.first,
     workspaceStore,
     cloudSessions,
     cloudWatch,
@@ -520,11 +518,10 @@ describe("main-sessions pure validation helpers", () => {
 
 describe("serveSessions IPC handlers", () => {
   it("transfers a MessageChannel port for known sessions from the page and closes both ends on refusal", () => {
-    const h = createHarness({ first: "1" });
+    const h = createHarness();
 
-    // Default (undefined id) connects to `first` from the main page.
     const pageEvent = makeEvent("page");
-    h.emit("session:connect", pageEvent, undefined);
+    h.emit("session:connect", pageEvent, "1");
     expect(pageEvent.sender.messages).toHaveLength(1);
     expect(pageEvent.sender.messages[0]?.channel).toBe("session:port");
     expect(pageEvent.sender.messages[0]?.message).toEqual({ sessionId: "1" });

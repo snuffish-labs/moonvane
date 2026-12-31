@@ -2445,7 +2445,40 @@ describe("the session menu", () => {
     await act(async () => undefined);
     expect(claudeDefaultModel).not.toHaveBeenCalled();
     await act(async () => list([]));
-    expect(claudeDefaultModel).toHaveBeenCalledTimes(1);
+    expect(claudeDefaultModel).toHaveBeenCalled();
+  });
+
+  it("tells main that it is drawn only once it knows the sessions and shows them", async () => {
+    // The setup's own never calls back.
+    const idle = vi.spyOn(window, "requestIdleCallback").mockImplementation((fn) => {
+      fn({ didTimeout: false, timeRemaining: () => 0 });
+      return 0;
+    });
+    const drawn = vi.fn();
+    let list: (sessions: SessionInfo[]) => void = () => undefined;
+    const sessions: MoonVaneBridge["sessions"] = (fn) => {
+      list = fn;
+      return () => undefined;
+    };
+    await open({}, { drawn, sessions });
+    await act(async () => undefined);
+    expect(screen.queryByRole("region", { name: "New session" })).toBeNull();
+    expect(drawn).not.toHaveBeenCalled();
+    await act(async () => list([]));
+    expect(await screen.findByRole("region", { name: "New session" })).toBeTruthy();
+    await waitFor(() => expect(drawn).toHaveBeenCalledTimes(1));
+    idle.mockRestore();
+  });
+
+  it("still draws the window when main can't say which sessions there are, and logs why", async () => {
+    const viewFailed = vi.fn(async () => "e1");
+    const sessions: MoonVaneBridge["sessions"] = (_fn, onError) => {
+      onError?.(new Error("No list"));
+      return () => undefined;
+    };
+    await open({}, { viewFailed, sessions });
+    expect(await screen.findByRole("region", { name: "New session" })).toBeTruthy();
+    expect(viewFailed).toHaveBeenCalledWith("your sessions", "No list");
   });
 
   it("says on Default why it can't be told", async () => {

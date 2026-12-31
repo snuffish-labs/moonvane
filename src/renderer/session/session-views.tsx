@@ -140,8 +140,6 @@ export class SessionViews {
   /** What coordinators' sessions are held to; null until main says. */
   limits: Limits | null = null;
   private snapshot: readonly SessionSnapshot[] = [];
-  /** Whether main has said which sessions there are; until then the window shows home for a moment. */
-  listed = false;
   /** First messages for started sessions this list doesn't show running yet (`sendFirst`). */
   private firsts: (First & { id: string; sent: () => void; failed: (err: Error) => void })[] = [];
   /** Sessions that left the list. Main never reuses an id, so a first message for one of them can only fail. */
@@ -149,7 +147,6 @@ export class SessionViews {
 
   /** Follows main's list of sessions. */
   sync(list: readonly SessionInfo[]): void {
-    this.listed = true;
     const ids = new Set(list.map((info) => info.id));
     for (const [id, view] of this.views) {
       if (ids.has(id)) continue;
