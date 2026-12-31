@@ -1215,6 +1215,11 @@ describe("what waits on you, over the message box (CT7)", () => {
       rule: "Bash(npm run build:*)",
     },
     long: { id: "c", kind: "approval", tool: "Bash", detail: "npm run build && \\\n".repeat(60), rule: null },
+    "long rule": {
+      ...{ id: "c", kind: "approval", tool: "Bash", detail: "git shortlog" },
+      rule: `git shortlog -sn --since=2026-01-01 -- ${"src/receipts/totals ".repeat(6)}(on cart-rounding)`,
+      wider: ["git shortlog -sn *", "git shortlog *"].map((text) => ({ key: text, text })),
+    },
     question: {
       id: "c",
       kind: "question",
@@ -1292,7 +1297,7 @@ describe("what waits on you, over the message box (CT7)", () => {
         const last = [...el.querySelectorAll("button")].at(-1)?.getBoundingClientRect();
         return {
           height: at.height,
-          wide: el.scrollWidth > el.clientWidth,
+          wide: [el, ...el.querySelectorAll(".kd-segmented")].some((part) => part.scrollWidth > part.clientWidth),
           under: (last?.bottom ?? Infinity) - at.bottom,
         };
       });
