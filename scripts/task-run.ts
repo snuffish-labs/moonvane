@@ -441,6 +441,12 @@ async function once(): Promise<Timed[]> {
   const slow = await launch("Launch with a Claude Code that takes 5 s, until you can write", 5000, async (run) => {
     const write: Act[] = [{ press: "Mod+l" }, { write: "Written early" }, { press: "Enter" }];
     await run.task("Write before it is ready, until the answer", write, inSession("Answered: Written early"));
+    const slowly: Act[] = [{ press: "Mod+n" }, { write: "Written slowly" }, { read: 5000 }, { press: "Enter" }];
+    await run.task(
+      "Write for 5 s and start a session, until the answer",
+      slowly,
+      inSession("Answered: Written slowly"),
+    );
   });
   const all = await launch("Launch, until you can write", 0, async (run) => {
     for (const some of [sessions, cards, review, views, longOne]) await some(run);

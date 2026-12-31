@@ -184,6 +184,8 @@ export type HostMsg =
   | { type: "told"; id: string }
   /** The Claude Code session a restart goes on with; null after a rewind to before the first message. */
   | { type: "session"; id: string | null }
+  /** Claude Code runs and takes messages; with `ok` false it couldn't start. */
+  | { type: "up"; ok: boolean }
   /** The session started a Claude Code, whose process has this pid. */
   | { type: "started"; pid: number; claude: boolean }
   /**
@@ -501,6 +503,7 @@ export type MainMsg =
   | CodeDrawingsMsg
   | StopTurnMsg
   | FoldersMsg
+  | StartsWithMsg
   | { type: "tab" }
   | { type: "plan" };
 /** Main's answer to a plan session's `phase_done` call: accepted, or refused with the checkboxes still open in the plan. */
@@ -540,6 +543,8 @@ export type Kind = { key: string; text: string };
 export type AlwaysMsg = { type: "always"; kinds: Kind[]; untilQuit?: true; inFolder?: true };
 /** The folders beside its own that the session may work in, in place of those before: Claude gets their files, never their settings. */
 export type FoldersMsg = { type: "folders"; folders: string[] };
+/** The mode and model picked for a session whose Claude Code started before it was: each only when it is another one. */
+export type StartsWithMsg = { type: "starts-with"; mode?: PermissionMode; model?: string };
 /** Whether the user has drawings with code on, which counts at once for a session that runs. */
 export type CodeDrawingsMsg = { type: "code-drawings"; on: boolean };
 /**
@@ -1124,6 +1129,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
         ? { type: "started", pid: m.pid as number, claude: m.claude }
         : null,
   ],
+  ["up", (m) => (typeof m.ok === "boolean" ? { type: "up", ok: m.ok } : null)],
   ["mode", (m) => modeMsgOf(m.mode)],
   ["effort", (m) => effortMsgOf(m.effort)],
   ["queued", (m) => queuedOf(m.count)],
@@ -1400,6 +1406,15 @@ export function foldersMsgOf(data: unknown): FoldersMsg | null {
   if (typeof data !== "object" || data === null) return null;
   const { type, folders } = data as Record<string, unknown>;
   return type === "folders" && Array.isArray(folders) && folders.every(isText) ? { type, folders } : null;
+}
+
+/** What was picked after Claude Code had started, checked where it enters the host; null for anything else. */
+export function startsWithMsgOf(data: unknown): StartsWithMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, mode, model } = data as Record<string, unknown>;
+  const known = PERMISSION_MODES.find((m) => m === mode);
+  if (type !== "starts-with" || (mode !== undefined && !known) || (model !== undefined && !isText(model))) return null;
+  return { type, ...(known && { mode: known }), ...(model !== undefined && { model }) };
 }
 
 /** What main takes back of what it said, checked where it enters the host; null for anything else. */

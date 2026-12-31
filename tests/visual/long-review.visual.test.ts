@@ -139,6 +139,76 @@ describe("A review of 40 files and 12,000 lines", () => {
     },
   );
 
+  /** How far each file that wasn't near yet is from the height it has with everything in it laid out, in pixels. */
+  const roomsOff = (page: Page) =>
+    page.locator(".kd-review-file[data-room]").evaluateAll((all) =>
+      all.map((file) => {
+        const held = file.getBoundingClientRect().height;
+        file.removeAttribute("data-room");
+        const whole = file.getBoundingClientRect().height;
+        file.setAttribute("data-room", "");
+        return held - whole;
+      }),
+    );
+
+  it.each(["Unified", "Unwrapped", "Split"])(
+    "leaves a file that wasn't near yet out whole, and holds its room to the pixel: %s",
+    async (look) => {
+      const line = (n: number) => ({ kind: "add" as const, new: n, text: `const at${n} = ${n};` });
+      // Gaps between its hunks, and line numbers of five digits, which take a wider gutter.
+      const gapped = files.slice(0, 12).map((f, i) => ({
+        ...{ ...f, blob: `gapped-${i}`, added: 30, removed: 0 },
+        hunks: [5, 400, 12_000].map((from) => ({
+          ...{ oldStart: from, oldLines: 0, newStart: from, newLines: 10, section: "" },
+          lines: Array.from({ length: 10 }, (_, n) => line(from + n)),
+        })),
+      }));
+      const wide = { ...line(409), text: "x ".repeat(300) };
+      const last = gapped.at(-1)?.hunks[1];
+      last?.lines.splice(9, 1, wide);
+      const page = await openWindow("mocha", "mac", { ...data, pullDiffs: gapped });
+      await page.keyboard.press("Meta+Shift+p");
+      await page.getByRole("button", { name: "Start review" }).click();
+      await page.getByRole("tab", { name: /^Files/ }).click();
+      await page.locator(".kd-review-diffs .kd-code").first().waitFor();
+      if (look === "Split") await page.getByRole("button", { name: "Split", exact: true }).click();
+      if (look === "Unwrapped")
+        for (const wrap of await page.getByRole("button", { name: /^Wrap/ }).all())
+          await wrap.evaluate((b: HTMLElement) => b.click());
+      await expect
+        .poll(() => page.locator(".kd-review-file[data-room] .kd-review-hunk-head").count())
+        .toBeGreaterThan(3);
+      const off = await roomsOff(page);
+      // Unwrapped, the last file scrolls sideways, and the browser hides scrollbars here: in the app one takes these 8.
+      if (look === "Unwrapped") expect(off.pop()).toBe(8);
+      expect(off.length).toBeGreaterThan(1);
+      expect(off.filter((by) => Math.abs(by) >= 1)).toEqual([]);
+      // Its header isn't laid out either.
+      const heads = await page
+        .locator(".kd-review-file[data-room] .kd-review-file-head")
+        .evaluateAll((all) => all.filter((head) => head.checkVisibility({ contentVisibilityAuto: true })).length);
+      expect(heads).toBeLessThan(off.length);
+      // What a right-click menu sets on its lines isn't theirs too, which would have them all styled again.
+      const held = await page
+        .locator(".kd-review-row")
+        .first()
+        .evaluate((row) => getComputedStyle(row).getPropertyValue("--hold-delay"));
+      expect(held).toBe("");
+    },
+  );
+
+  it("has the bold code's font before the first review opens", async () => {
+    const page = await openWindow("mocha", "mac", data);
+    const loaded = () =>
+      page.evaluate(
+        () =>
+          [...document.fonts].filter(
+            (f) => f.family.includes("JetBrains Mono") && f.weight === "600" && f.status === "loaded",
+          ).length,
+      );
+    await expect.poll(loaded).toBeGreaterThan(0);
+  });
+
   it("knows how far a file scrolls sideways without wrap, and counts again when the code grows", async () => {
     const page = await openWindow("mocha", "mac", data);
     await page.keyboard.press("Meta+Shift+p");

@@ -123,6 +123,7 @@ import { ErrorBoundary } from "./ErrorBoundary.js";
 import { drawMarks } from "./feedback/draw.js";
 import type { Next } from "./handoff/StartsWith.js";
 import { atDecision } from "./history/place.js";
+import type { EarlyStarter } from "./home/early-start.js";
 import { FolderDrop } from "./home/FolderDrop.js";
 import { type FirstMessage, Home, type HomeProps, type StartIn, useHomeDraft } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
@@ -849,6 +850,14 @@ function HomeView(
 ) {
   const { views, onStarted, onCloud, onReview, onError, covered, newPlan, ...home } = props;
   const recent = useRecentFolders(onError);
+  const earlyStart = useMemo<EarlyStarter>(() => {
+    const { set, onChange } = bridge().earlyStart;
+    return {
+      set: (ask) =>
+        void set(ask).catch((err: unknown) => onError(`Claude Code didn't start before you send: ${errorText(err)}`)),
+      onChange,
+    };
+  }, [onError]);
   const defaultModel = useDefaultModel(onError);
   const listedPlans = useRef(new Map<string, OpenPlan>());
   const [confirmPlan, setConfirmPlan] = useState<{ from: PlanFrom; plan: OpenPlan } | null>(null);
@@ -867,6 +876,7 @@ function HomeView(
         readFolder={bridge().folderAt}
         readFiles={bridge().filesAt}
         busy={busy}
+        earlyStart={earlyStart}
         onStart={async (at, { text, images }, where) => {
           const from = home.draft.from;
           const item =
@@ -3801,6 +3811,9 @@ async function draw(at: HTMLElement): Promise<void> {
 void draw(root);
 // The Tour marks what you have used, which the first paint needn't wait for.
 requestIdleCallback(() => void import("./tour/noticing.js"));
+// A review is the first with bold code, and an arrow on a button. Read as it opens, each would lay all of it out again.
+for (const font of ["JetBrains Mono", "Figtree"])
+  requestIdleCallback(() => void document.fonts.load(`600 1em "${font}"`, "a↗"));
 // The views you go to by a key, so the first time is as quick as the next.
 for (const view of [HistoryView, PullsView, DevOpsView, SettingsPage, SessionReview]) {
   // One that can't be read is asked for again when it is drawn, which then says why.

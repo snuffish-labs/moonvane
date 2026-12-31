@@ -2,7 +2,7 @@
 // commands, the MCP servers and the instruction files. The trust card shows this, so "Trust" is an informed yes.
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { FolderSettings } from "../protocol.js";
@@ -62,11 +62,9 @@ function mainCheckout(root: string): string {
  * The project files that load for a session in `cwd` (a real path), relative to it, nearest first. Found by running
  * Claude Code 2.1.353 on folders with each file: besides `cwd`'s own it takes instructions, rules and MCP servers from
  * every folder above, skills, agents and commands up to the repository's folder, and local settings, with their hooks,
- * from the repository's main checkout. A worktree without skills, agents or commands takes the main checkout's. Skills
- * in subfolders come last, and only those that run or allow something, so a folder without any keeps the answer it had.
- * `failed` says why they couldn't be looked for.
+ * from the repository's main checkout. A worktree without skills, agents or commands takes the main checkout's.
  */
-function projectFiles(cwd: string): { files: string[]; failed: string | null } {
+function namedFiles(cwd: string): { files: string[]; inGit: boolean } {
   const own = PROJECT_FILES.map((f) => join(cwd, f));
   const found: string[] = [];
   const above = foldersAbove(cwd);
@@ -87,7 +85,16 @@ function projectFiles(cwd: string): { files: string[]; failed: string | null } {
   const present = (paths: string[]): string[] =>
     [...new Set(paths)].filter((p) => existsSync(p)).map((p) => relative(cwd, p).split(sep).join("/"));
   const files = [...present(own), ...kitDirOf(cwd), ...present(found.filter((p) => !own.includes(p)))];
-  const { dirs, failed } = skillFoldersIn(cwd, root !== undefined);
+  return { files, inGit: root !== undefined };
+}
+
+/**
+ * Those files, and last the skills in subfolders: only those that run or allow something, so a folder without any keeps
+ * the answer it had. `failed` says why they couldn't be looked for.
+ */
+function projectFiles(cwd: string): { files: string[]; failed: string | null } {
+  const { files, inGit } = namedFiles(cwd);
+  const { dirs, failed } = skillFoldersIn(cwd, inGit);
   const below = dirs.filter((dir) => skillSettingsIn(join(cwd, dir)).length > 0);
   return { files: [...files, ...below], failed: failed && `Skills in subfolders: ${failed}` };
 }
@@ -200,6 +207,28 @@ export function trustFingerprint(folder: string): string {
     files.map((name) => ({ name, path: join(cwd, name) })),
     failed,
   );
+}
+
+/**
+ * What a start of Claude Code in `folder` reads, as it is now: another answer when any of it changed since, your own
+ * settings and instructions too. Skills in subfolders aren't in it: Claude Code looks for those while it runs, and
+ * finding them takes git.
+ */
+export function startFingerprint(folder: string): string {
+  const cwd = realpathSync(folder);
+  const own = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
+  const paths = [
+    ...namedFiles(cwd).files.map((file) => join(cwd, file)),
+    ...["settings.json", "CLAUDE.md"].map((file) => join(own, file)).filter((path) => existsSync(path)),
+  ];
+  const stamps = paths.flatMap((path) => {
+    const inside = statSync(path).isDirectory() ? readdirSync(path, { recursive: true, encoding: "utf8" }) : [];
+    return [path, ...inside.map((name) => join(path, name))].map((file) => {
+      const stat = statSync(file, { throwIfNoEntry: false });
+      return [file, stat?.mtimeMs, stat?.size];
+    });
+  });
+  return createHash("sha256").update(JSON.stringify(stamps)).digest("hex");
 }
 
 /** The order `projectFiles` gives a folder's own files in, which a fingerprint holds to. */

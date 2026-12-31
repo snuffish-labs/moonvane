@@ -12,6 +12,7 @@ import type { HostMsg, MainMsg, RunningTask } from "@moonvane/core/protocol";
 import { afterEach, expect, it, vi } from "vitest";
 import type { SessionRunOpts } from "../../../packages/core/src/runtime/pool.js";
 import { serveSessions } from "../../../packages/core/src/runtime/session-server.js";
+import { EarlyStarts } from "../../../src/main/sessions/early-start.js";
 import { goOnWith, HostProcess, sessionChannel } from "../../../src/main/sessions/host-process.js";
 import { comeToLeft, sayLeft } from "../../../src/main/sessions/left-hosts.js";
 import { type LeftHost, SessionPool } from "../../../src/main/sessions/session-pool.js";
@@ -39,7 +40,7 @@ function someProcess(script = "setInterval(() => {}, 1000)"): ChildProcess & { p
 }
 
 /** A session in the host: what it says, and what it was told. */
-type Run = { say: (msg: HostMsg) => void; told: unknown[]; argv: readonly string[] };
+type Run = { say: (msg: HostMsg) => void; told: unknown[]; argv: readonly string[]; stopped: boolean };
 
 /** A host of its own socket, and how its sessions run there by their folder. */
 function hostIn(folder: string) {
@@ -47,7 +48,7 @@ function hostIn(folder: string) {
   const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough() });
   const runs = new Map<string, Run[]>();
   const runSession = async ({ cwd, argv, host, onStopReady, onExit }: SessionRunOpts) => {
-    const run: Run = { say: (msg) => host.postMessage(msg), told: [], argv };
+    const run: Run = { say: (msg) => host.postMessage(msg), told: [], argv, stopped: false };
     runs.set(cwd, [...(runs.get(cwd) ?? []), run]);
     host.on("message", ({ data, ports }) => {
       run.told.push(data);
@@ -56,7 +57,10 @@ function hostIn(folder: string) {
         ports[0]?.postMessage(`heard ${e.data}`);
       });
     });
-    onStopReady?.(() => onExit(0));
+    onStopReady?.(() => {
+      run.stopped = true;
+      onExit(0);
+    });
     host.postMessage({ type: "cards", cards: [] });
     host.postMessage({ type: "ready" });
   };
@@ -371,6 +375,30 @@ it("stops a session that doesn't come back, such as one whose folder is gone", a
   const after = moonvane(hostIn(folderOf()));
   await after.opens([], left);
   await vi.waitFor(() => expect(old.ends).toEqual([0]));
+});
+
+it("doesn't leave the Claude Code that started before you sent, and its host ends it", async () => {
+  const [a, b] = [folderOf(), folderOf()];
+  const old = hostIn(folderOf());
+  const one = moonvane(old);
+  await one.all.start(a, null);
+  const early = new EarlyStarts({
+    fork: (cwd, _start, id) => one.pool.spawn(id, cwd, [], "{}"),
+    keyOf: (cwd) => cwd,
+    started: () => {},
+    changed: () => {},
+  });
+  early.begin(b, {
+    ...{ resume: null, from: null, mode: null, model: null },
+    ...{ readOnly: false, coordinator: false, startedByCoordinator: false },
+  });
+  await vi.waitFor(() => expect(old.runs.has(b)).toBe(true));
+  void early.end();
+  const { left } = await one.quits();
+  expect(left).toMatchObject([{ sessions: [{ run: "1" }] }]);
+  expect(left[0]?.sessions).toHaveLength(1);
+  await vi.waitFor(() => expect(old.runIn(b).stopped).toBe(true));
+  expect(old.runIn(a).stopped).toBe(false);
 });
 
 it("leaves sessions once more, also those of the build before", async () => {

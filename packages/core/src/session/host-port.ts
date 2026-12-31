@@ -22,6 +22,7 @@ import {
   type RateLimit,
   sayMsgOf,
   startedMsgOf,
+  startsWithMsgOf,
   stopTurnMsgOf,
   surfaceReplyMsgOf,
   type TrustedMsg,
@@ -75,7 +76,7 @@ function takesAnswer(hub: SessionHub, data: unknown): boolean {
   return [feed, coordinated, app, proposed, started].some((msg) => msg !== null);
 }
 
-/** Has MoonVane say what main sends, take back what it said, or stop Claude; false for anything else. */
+/** Has MoonVane say what main sends, take back what it said, set what was picked, or stop Claude; false for anything else. */
 function speaks(hub: SessionHub, data: unknown): boolean {
   const say = sayMsgOf(data);
   if (say) hub.say(say);
@@ -89,7 +90,9 @@ function speaks(hub: SessionHub, data: unknown): boolean {
   const stop = stopTurnMsgOf(data);
   if (stop?.all) hub.stopAll();
   else if (stop) hub.stopTurn();
-  return [say, unsay, write, follow, stop].some((msg) => msg !== null);
+  const startsWith = startsWithMsgOf(data);
+  if (startsWith) hub.startsWith(startsWith);
+  return [say, unsay, write, follow, stop, startsWith].some((msg) => msg !== null);
 }
 
 /** What the host itself does with what main sends. */
@@ -152,7 +155,7 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
 /**
  * Attaches Electron main as a host client on `hub`: forwards open cards, waiting DSL surfaces, turn/session events,
  * plan windows' readings and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, `CoordinatedMsg`,
- * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg`, `WriteMsg`, `FollowMsg`, `StopTurnMsg`, `TrustedMsg`, `AlwaysMsg`, `PhaseDoneReplyMsg`, `CodeDrawingsMsg`, `FoldersMsg` and `plan` messages.
+ * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg`, `WriteMsg`, `FollowMsg`, `StopTurnMsg`, `TrustedMsg`, `AlwaysMsg`, `PhaseDoneReplyMsg`, `CodeDrawingsMsg`, `FoldersMsg`, `StartsWithMsg` and `plan` messages.
  * Answers with what says which totals the next Claude Code starts at: main heard of those from an earlier one.
  */
 export function connectHostPort(hub: SessionHub, port: HostPort, on: HostHears): (totals: UsageTotals) => void {
