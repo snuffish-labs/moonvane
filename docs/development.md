@@ -139,8 +139,9 @@ session host. Among its checks: the window opens on MoonVane's renderer (`app://
 session view, the page can't reach Node, and a clicked external link reaches the browser while an unasked `window.open`
 doesn't.
 
-It then launches the app again and measures it. CI runs this file alone for that, and then the other files in two rows at
-once, each with a display of its own (`scripts/at-once.sh`), so a new file needs no line in `ci.yml`:
+It then launches the app again and measures it. CI runs this file alone for that, and so the two that end
+a drawing for what it takes of the machine (`break-out` and `drawing-limits`). The other files run in two rows at once,
+each with a display of its own (`scripts/at-once.sh`), so a new file needs no line in `ci.yml` unless it measures too:
 
 - **Startup.** How long the relaunch takes to show the window and to bring its sessions back: `Startup:` in the log,
   and `dist/perf/startup.json`. It launches three times and keeps the fastest of each, since a busy CI machine slows

@@ -127,12 +127,12 @@ jobs:
       - name: Launch the built app (smoke test)
         run: |
           node node_modules/electron/install.js
-          # Alone, since it measures the app.
-          xvfb-run -a npm run test:smoke -- tests/smoke/app.smoke
-          # The two longest, and every other file. A display each, so no window takes another one's focus.
+          # Alone: these measure the app, or how much of the machine a drawing takes.
+          xvfb-run -a npm run test:smoke -- tests/smoke/app.smoke break-out drawing-limits
+          # The longest of the others, and the rest. A display each, so no window takes another one's focus.
           scripts/at-once.sh \
-            "xvfb-run -n 101 npm run test:smoke -- break-out example" \
-            "xvfb-run -n 102 npm run test:smoke -- --exclude '**/smoke/{app,break-out,example}.smoke.test.ts'"
+            "xvfb-run -n 101 npm run test:smoke -- example" \
+            "xvfb-run -n 102 npm run test:smoke -- --exclude '**/smoke/{app,break-out,drawing-limits,example}.smoke.test.ts'"
       # The smoke test's startup times against perf-budgets.json (decision 0021), times in the job summary.
       - name: Startup budget
         shell: bash
