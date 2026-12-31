@@ -47,6 +47,11 @@ it("shows the menu, the sessions with yours first, and what the first one asks",
   );
 });
 
+it("says how to start the first session", () => {
+  const status = DATA.status && { ...DATA.status, sessions: [] };
+  expect(shown({}, { status, open: null })).toContain("No sessions. n starts one.");
+});
+
 it("has the menu and an open session each as the whole of a narrow terminal", () => {
   const menu = linesOf({}, {}, 48, 20);
   expect(menu[0]).toBe(" north                                ✓ running");

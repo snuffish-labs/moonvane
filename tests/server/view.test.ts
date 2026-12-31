@@ -1,8 +1,8 @@
 // The full-screen view against the server's real host. Only the terminal is a stand-in.
-import { PassThrough } from "node:stream";
 import { expect, it, vi } from "vitest";
 import { view } from "../../src/server/view/view.js";
 import { ends, server } from "./host.js";
+import { terminal } from "./terminal.js";
 
 vi.mock("../../src/server/update.js", async (real) => ({
   ...(await real<object>()),
@@ -11,28 +11,9 @@ vi.mock("../../src/server/update.js", async (real) => ({
   newestPackage: async () => ({ version: "1.0.0" }),
 }));
 
-function terminal() {
-  const input = Object.assign(new PassThrough(), {
-    raw: false,
-    setRawMode: (on: boolean) => Object.assign(input, { raw: on }),
-  });
-  const output = Object.assign(new PassThrough(), { columns: 100, rows: 24, getColorDepth: () => 24 });
-  let all = "";
-  output.on("data", (data: Buffer) => {
-    all += data.toString();
-  });
-  const text = () => {
-    const last = all.slice(all.lastIndexOf("\x1b[H"));
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: the colours that the view writes.
-    return last.replace(/\x1b\[[\d;?]*[a-zA-Z]/g, "");
-  };
-  const shows = (what: string | RegExp) => vi.waitFor(() => expect(text()).toMatch(what), { timeout: 4000 });
-  return { input, output, all: () => all, text, shows };
-}
-
 function opened(command: string, inTerminal = async (_: string[]) => {}) {
   const at = terminal();
-  const left = view(command, inTerminal, at as unknown as Parameters<typeof view>[2]);
+  const left = view(command, inTerminal, at.terminal);
   ends.push(() => at.input.write("\x03"));
   return { ...at, left };
 }

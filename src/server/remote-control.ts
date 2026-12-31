@@ -1,13 +1,12 @@
 // `moonvane --remote-control`: MoonVane's sessions on a server, in plain Node. No Electron import here.
 
-import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { claudePath } from "@moonvane/core/env";
 import { PAGE_ORIGIN } from "../main/app/shell.js";
 import { workLeftIn } from "../main/sessions/work-left.js";
 import { accountsHere } from "./accounts.js";
-import { install, PROGRAM, uninstall } from "./install.js";
-import { check, commitsAs, logs, remove, setUp, signIn, update } from "./look-after.js";
+import { install, uninstall } from "./install.js";
+import { canServe, check, commitsAs, logs, remove, setUp, signIn, update } from "./look-after.js";
 import { REMOTE_WORDS } from "./remote-words.js";
 import { leftIn, placeFor, placesIn, repositoriesIn } from "./repositories.js";
 import { COMMAND_SOCKET, wordText } from "./words.js";
@@ -71,16 +70,23 @@ const LOOKS_AFTER: Record<
   left: [[0], left],
 };
 
+/** The setup until the server can work, and then the view. */
+async function inFullScreen(): Promise<void> {
+  const { mayBeUnfinished, setUpHere } = await import("./view/set-up.js");
+  if ((await mayBeUnfinished(COMMAND_SOCKET)) && !(await setUpHere(COMMAND_SOCKET, remoteControl))) return;
+  const { view } = await import("./view/view.js");
+  await view(COMMAND_SOCKET, remoteControl);
+}
+
 export async function remoteControl(words: readonly string[]): Promise<void> {
   if (words.length === 1 && words[0] === "serve") {
     await serve();
     return;
   }
   if (words.length === 0) {
-    // A script gets the words, and so does a server that has nothing to show yet.
-    if (process.stdin.isTTY && process.stdout.isTTY && existsSync(PROGRAM)) {
-      const { view } = await import("./view/view.js");
-      await view(COMMAND_SOCKET, remoteControl);
+    // A script gets the words, and so does a computer that can't be a server.
+    if (process.stdin.isTTY && process.stdout.isTTY && canServe()) {
+      await inFullScreen();
       // It may still wait for what a tool says of its sign-in.
       process.exit();
     }

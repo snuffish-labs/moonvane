@@ -2,6 +2,7 @@
 
 import type { ServerLook, ServerSession, ServerStatus } from "@moonvane/core/server-control";
 import type { Part } from "../look-after.js";
+import type { Typed } from "./text.js";
 
 export const ITEMS = ["Sessions", "Accounts", "Repositories", "Logs", "Check", "Update", "Stop or remove"] as const;
 export type Item = (typeof ITEMS)[number];
@@ -25,9 +26,6 @@ export type Data = {
   /** Bytes. */
   disk: number;
 };
-
-/** What is typed, before the cursor and after it. */
-export type Typed = { before: string; after: string };
 
 export type State = {
   item: Item;

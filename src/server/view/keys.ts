@@ -3,22 +3,10 @@
 import type { Given } from "@moonvane/core/server-control";
 import { type Choice, choicesOf, questionNow } from "./choices.js";
 import { ready, startOf, suggestions, wordsIn } from "./command.js";
-import {
-  ITEMS,
-  type Model,
-  NARROW,
-  openedOf,
-  openSession,
-  rowsOf,
-  type State,
-  sessionsOf,
-  type Typed,
-} from "./model.js";
+import { ITEMS, type Model, NARROW, openedOf, openSession, rowsOf, type State, sessionsOf } from "./model.js";
 import { screen } from "./screen.js";
-import { plain } from "./text.js";
-
-/** As Node's `readline` tells a key. */
-export type Key = { name?: string; sequence?: string; ctrl?: boolean; meta?: boolean };
+import type { Key } from "./terminal.js";
+import { plain, type Typed } from "./text.js";
 
 export type Act =
   | { does: "leave" }
@@ -52,7 +40,7 @@ const EDITS: Record<string, (typed: Typed) => Typed> = {
 };
 
 /** `typed` after a key that writes; null for one that doesn't. */
-function edited(typed: Typed, { name = "", sequence = "", ctrl, meta }: Key): Typed | null {
+export function edited(typed: Typed, { name = "", sequence = "", ctrl, meta }: Key): Typed | null {
   const edit = `${ctrl ? "^" : ""}${name}`;
   if (Object.hasOwn(EDITS, edit)) return EDITS[edit]?.(typed) ?? null;
   // One that starts with an escape is a key without a letter, such as an arrow.
@@ -60,7 +48,7 @@ function edited(typed: Typed, { name = "", sequence = "", ctrl, meta }: Key): Ty
   return written === "" ? null : { ...typed, before: typed.before + written };
 }
 
-const isEnter = ({ name }: Key) => name === "return" || name === "enter";
+export const isEnter = ({ name }: Key) => name === "return" || name === "enter";
 
 /** The place `by` further in a list of `length`, which ends at both ends. */
 const moved = (at: number, by: number, length: number) => Math.max(0, Math.min(at + by, length - 1));

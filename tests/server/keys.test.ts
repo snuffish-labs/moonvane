@@ -1,7 +1,8 @@
 // What each key does in the full-screen view.
 import { expect, it } from "vitest";
-import { type Key, press } from "../../src/server/view/keys.js";
+import { press } from "../../src/server/view/keys.js";
 import { type Data, type Model, type State, settled } from "../../src/server/view/model.js";
+import type { Key } from "../../src/server/view/terminal.js";
 import { DATA, modelOf } from "./view-example.js";
 
 const NAMED: Record<string, Key> = {

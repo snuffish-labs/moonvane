@@ -76,6 +76,18 @@ export function apart(left: Line, right: Line, width: number, on?: Span["on"]): 
   return filled([...filled(left, room), ...right], width, on);
 }
 
+/** What is typed, before the cursor and after it. */
+export type Typed = { before: string; after: string };
+
+/** `typed` with its cursor. Where it is wider than `width`, its start gives way, so you see what you type. */
+export function typedLine({ before, after }: Typed, width: number): Span[] {
+  const [under = " ", ...rest] = letters(after);
+  const shown = letters(before);
+  while (shown.length > 0 && widthOf(shown.join("")) > width - 3) shown.shift();
+  const text = shown.join("");
+  return [span(text === before ? text : `…${text}`), { text: under, on: "cursor" }, span(rest.join(""))];
+}
+
 /** A word that is wider than the line is broken where the line ends. */
 function broken(word: string, width: number): string[] {
   const parts = [""];
