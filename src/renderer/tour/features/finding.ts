@@ -396,7 +396,7 @@ export const FINDING: FeatureGroup = {
     {
       id: "mode-chip",
       name: "Mode chip",
-      does: "Says whether your keys type or act: INSERT, NORMAL, VISUAL, SPACE, HINTS or COMMAND.",
+      does: "Says whether your keys type or act: INSERT, NORMAL, VISUAL, SPACE, HINTS, HELP or COMMAND.",
       wayIn: "The left end of the status bar.",
       needs: VIM,
       settings: ["modeChip"],

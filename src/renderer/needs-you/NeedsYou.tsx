@@ -40,7 +40,7 @@ import { Choices } from "../../ui/components/Choices.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
+import type { KeyHint } from "../../ui/components/KeysFooter.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { recommended } from "../../ui/components/QuestionCard.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
@@ -48,6 +48,8 @@ import { layerOpen } from "../../ui/sheet-open.js";
 import { actOf, type Chips, isKey, useKeys } from "../bound-keys.js";
 import { CardView } from "../chat/Cards.js";
 import { ageOf } from "../clock.js";
+import { HelpKeys } from "../help/HelpKeys.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { useActiveInView } from "../in-view.js";
 import { modKey, typing } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
@@ -455,8 +457,8 @@ function entryHints(item: Listed, mac: boolean, chips: Chips): KeyHint[] {
 }
 
 /**
- * The keys that act now, at the view's foot: with nothing open (board CO-needs-quiet) the quiet rows' own. Nothing
- * while no key does.
+ * The keys that act now, at the view's foot: with nothing open (board CO-needs-quiet) the quiet rows' own, and only the
+ * way to help while no other key does.
  */
 function Hints(props: {
   item: Listed | undefined;
@@ -471,7 +473,6 @@ function Hints(props: {
 }) {
   const { item, past, mac, chips, cards, rows, quiet, sending } = props;
   const open = item !== undefined || past !== undefined;
-  if (!open && quiet === 0) return null;
   const other: KeyHint[] = past?.claudeSession === null ? [] : [[["↵"], past ? "open session" : "look"]];
   const hints: KeyHint[] = [
     ...((open ? rows : rows + quiet) > 1 ? [[["J", "K"], "move"] satisfies KeyHint] : []),
@@ -479,7 +480,7 @@ function Hints(props: {
     ...(item && cards > 1 ? [[[chips("queue.skip")], "skip"] satisfies KeyHint] : []),
     ...(sending ? [[[chips("queue.undo")], "undo"] satisfies KeyHint] : []),
   ];
-  return <KeysFooter hints={hints} />;
+  return <HelpKeys hints={open || quiet > 0 ? hints : []} />;
 }
 
 /**
@@ -776,6 +777,7 @@ export function NeedsYou(props: NeedsYouProps) {
         <div className="kd-needs-list">
           <h1 id="kd-needs-title" className="kd-needs-title">
             Needs you
+            <HelpMark part="needs-you" />
           </h1>
           <p className="kd-needs-said" aria-live="polite">
             {said}
@@ -801,6 +803,7 @@ export function NeedsYou(props: NeedsYouProps) {
               </label>
             ))}
             <Kbd keys="⇥" />
+            <HelpMark part="needs-you.filters" />
           </RadioGroup>
           {elsewhere > 0 && !nowhere && (
             <p className="kd-needs-elsewhere">
@@ -848,10 +851,11 @@ export function NeedsYou(props: NeedsYouProps) {
               </div>
             </ContextMenu>
           ))}
-          {groupsOf(shown).map(({ title, items }) => (
+          {groupsOf(shown).map(({ title, help, items }) => (
             <section key={title} className="kd-needs-group" aria-label={title}>
               <h2 className="kd-needs-group-title" title={title === "Your sessions" ? ORDER_LABEL[order] : undefined}>
                 {title} <span>{items.length}</span>
+                <HelpMark part={help} />
               </h2>
               {items.map((item) => (
                 <EntryRow

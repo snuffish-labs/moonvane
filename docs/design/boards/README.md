@@ -693,6 +693,11 @@ The `DS-*` boards are the docs site: its front page and a guide page, at 1440×9
 from the build in Mocha and Latte on 2026-12-31, after direction *F · Like the app*, which Snuffish picked that day for
 [#2831](https://github.com/snuffish-labs/moonvane/issues/2831).
 
+The `HL-*` boards are help on Needs you: at rest, with a ? on every part, and with a box grown to its whole section. They
+are drawn over the build in Mocha and Latte on 2026-12-31, after direction *E · Help when you ask*, which Snuffish picked
+that day for [#2833](https://github.com/snuffish-labs/moonvane/issues/2833). Every board of Needs you from before lacks
+"⇧F1 help" at the foot, and `HL-rest` wins over them there. `HL-more` leaves out the section's last paragraph.
+
 The `SV-*` boards are `moonvane --remote-control` in a server's terminal, drawn on 2026-12-31
 ([#2857](https://github.com/snuffish-labs/moonvane/issues/2857)) as real terminal output in the app's own terminal colours. Only
 Mocha: a server's terminal has the colours of the program you open it in. Snuffish picked a mix of two directions, *E · A live

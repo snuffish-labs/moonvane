@@ -114,7 +114,8 @@ CI runs these as parallel jobs that take about the same time, some three minutes
 checks (twelve jobs that share the files), MoonVane's own unit tests (five jobs, whose coverage a sixth puts together,
 [decision 2626](decisions/2626-ci-jobs-of-about-the-same-length.md)), the smoke tests, and its other checks with the app
 launch that is measured. One job, `check`, gathers their results, and it is the status branch protection requires. A
-pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
+pull request that only changes prose (`docs/` apart from `docs/design/boards/`, `docs/reference/` and the guide's pages that
+help in the app shows, and Markdown at
 the root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else,
 the workflow included, runs them all. A newer push to a pull request cancels its older run; runs in the merge queue are
 never cancelled, so every merge is checked.
