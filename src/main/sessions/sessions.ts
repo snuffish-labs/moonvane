@@ -675,10 +675,10 @@ const leftClean = ({ clean, quietSince, busy, turning, info }: Entry) =>
 /** How long what the window wrote may take to a session's host, and what that began to be heard of. */
 const ON_ITS_WAY_MS = 500;
 
-/** What Claude is told when its session moved to a newer MoonVane, which ended the `servers` it had started. */
 /** What was picked for it, on its start or in its menu since. */
 const picksOf = ({ mode, model, effort }: Entry) => ({ mode, model, ...(effort && { effort }) });
 
+/** What Claude is told when its session moved to a newer MoonVane, which ended the `servers` it had started. */
 const movedText = (servers: readonly RunningTask[]) =>
   `MoonVane was updated and this session moved to the new version, which stopped what you had left running: ${servers.map((s) => `"${s.description}"`).join(", ")}. Start it again if the work still needs it.`;
 
