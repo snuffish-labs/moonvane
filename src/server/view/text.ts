@@ -113,7 +113,8 @@ function styled({ text, colour = "text", bold, on }: Span, depth: number): strin
   const back = on && on !== "cursor" ? GROUND[on] : COLOURS.ground;
   if (depth >= 24) codes.push(`38;2;${fore.rgb}`, `48;2;${back.rgb}`);
   else if (depth >= 8) codes.push(`38;5;${fore.of256}`, `48;5;${back.of256}`);
-  else if (depth >= 4) codes.push(fore.of16);
+  // Turned around as a bar is, a colour would be the ground, and grey on it can't be read.
+  else if (depth >= 4 && !on) codes.push(fore.of16);
   if (on === "cursor" || (on && depth < 8)) codes.push(7);
   return `\x1b[${codes.join(";")}m${text}`;
 }

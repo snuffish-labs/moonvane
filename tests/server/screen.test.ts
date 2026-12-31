@@ -203,3 +203,11 @@ it("wraps by how wide letters are in a terminal", () => {
   expect(wrap("+   if (a) {\n    return b  // c", 20)).toEqual(["+   if (a) {", "    return b  // c"]);
   expect(wrap("    abcdef", 6)).toEqual(["    ", "abcdef"]);
 });
+
+it("turns a bar around in a terminal of few colours, and gives it no other", () => {
+  const line = [
+    { text: "a", colour: "soft" as const, on: "bar" as const },
+    { text: "b", colour: "soft" as const },
+  ];
+  expect(painted([line], 4)).toBe("\x1b[H\x1b[0;7ma\x1b[0;90mb\x1b[0m");
+});
