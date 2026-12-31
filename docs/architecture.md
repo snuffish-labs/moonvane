@@ -88,6 +88,11 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Sessions on a schedule.** `src/main/schedule/schedules.ts` (`Scheduler`), `serve-schedules.ts`, `src/shared/schedule.ts` (`nextOf`); `WhenMenu.tsx` and `Scheduled.tsx` in `src/renderer/schedule`. Keep what you scheduled in the encrypted `schedules.json`, look every 20 s whether one is due, and start it. [Sessions on a schedule](#sessions-on-a-schedule)
 
+- **Images Claude names.** `src/main/sessions/named-image.ts` (`namedImage`), `src/renderer/chat/named-images.ts`,
+  `image-reading.ts`, `NamedImages.tsx`. The chat finds the images that Claude's text names. As one comes near the view, main
+  reads it from the disk, checks that it is an image and hands it over as a data URL (`session:image`)
+  ([decision 2846](decisions/2846-main-reads-an-image-claude-names.md)).
+
 - **Files for `@`.** `src/main/sessions/folder-files.ts` (`folderFiles`), `src/renderer/chat/file-names.ts`, `use-file-names.ts`. The message box asks main for the files of every folder the session works in each time you type an `@` (`session:files`, or `folders:files` on New session), and matches what you type on the page. Main runs `git ls-files` in a repository and walks a folder outside one. Claude Code reads a file that a message names with `@`; MoonVane only writes the path.
 
 - **Example data.** `src/renderer/example`: `installBridge` in `bridge.ts` gives a page with no bridge one that only answers from made-up data, and the files beside it are that data. The Tour's example, the visual tests and `npm run demo` use this one copy. The window itself never loads it.
@@ -2589,16 +2594,16 @@ packaged app starts the packaged session host. MoonVane's code goes in `app.asar
 checks that the packaged main loads all four. `@moonvane/core` and its production dependencies go beside `app.asar` in
 `resources/core/node_modules` (staged from the workspace lockfile by `npm run core:deps`), and the Azure DevOps sync in
 `resources/azure-devops`. Electron's fuses are set at packaging: no `runAsNode`, no `NODE_OPTIONS`, no `--inspect`, the
-app only from an asar with its integrity checked, and cookies encrypted. Nothing is published and there is no
-auto-update yet.
+app only from an asar with its integrity checked, and cookies encrypted. The Release workflow builds the app again with
+its version in it and publishes both files ([Release MoonVane](development.md#release-moonvane)). There is no auto-update.
 
 `npm run package` writes the commit it builds from into the packaged `package.json`, as `commit`. With it `NewerBuilds`
-(`src/main/updates/newer-build.ts`) finds the newest Package run on `main` that passed, compares the two commits and tells
-the window what the newer build has. It asks GitHub without a sign-in, at launch and every hour, and sends nothing but
-that commit ([decision 2403](decisions/2403-moonvane-asks-github-for-newer-builds.md)). It tells of nothing when the
-running build isn't an ancestor of the newer one, when the newer one is over 14 days old, as its files are gone then, and
-in a checkout, which has no `commit`. A look that fails is in `main.log` only. The build you said Not this one to is in
-the profile's `newer-build.json`.
+(`src/main/updates/newer-build.ts`) compares that commit with the newest release's and tells the window what the release has
+over it. It asks GitHub without a sign-in, at launch and every hour, and sends nothing but that commit
+([decision 2403](decisions/2403-moonvane-asks-github-for-newer-builds.md),
+[2850](decisions/2850-the-newer-build-notice-follows-releases.md)). It tells of nothing when there is no release, when the
+running build isn't an ancestor of the newest one, and in a checkout, which has no `commit`. A look that fails is in
+`main.log` only. The release you said Not this one to is in the profile's `newer-build.json`.
 
 ## Not yet
 

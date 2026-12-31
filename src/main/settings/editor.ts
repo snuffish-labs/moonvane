@@ -41,11 +41,10 @@ function resolveRealTarget(target: string, hops = 0): string {
 }
 
 /**
- * The link that opens `path`, relative to `folder`, in Antigravity at `line` (none: the file's top). Refuses a path
- * (including via symlinks when the folder exists on disk) that leads out of `folder`, so a diff can't open a file
- * elsewhere on the disk.
+ * Where `path`, relative to `folder`, is on disk. Refuses a path (including via symlinks when the folder exists on disk)
+ * that leads out of `folder`, so a diff can't name a file elsewhere on the disk.
  */
-export function editorLink(folder: string, path: string, line: number | null): string {
+export function fileIn(folder: string, path: string): string {
   const base = resolve(folder);
   const file = resolve(base, path);
   const inside = relative(base, file);
@@ -63,7 +62,12 @@ export function editorLink(folder: string, path: string, line: number | null): s
     if (realInside === "" || realInside.startsWith("..") || isAbsolute(realInside))
       throw new Error(`${path} isn't a file in ${folder}`);
   }
-  return antigravityLink(file, line);
+  return file;
+}
+
+/** The link that opens `path`, a file in `folder` as `fileIn` holds it, in Antigravity at `line` (none: the file's top). */
+export function editorLink(folder: string, path: string, line: number | null): string {
+  return antigravityLink(fileIn(folder, path), line);
 }
 
 /**

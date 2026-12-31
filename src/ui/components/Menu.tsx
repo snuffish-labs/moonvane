@@ -56,11 +56,11 @@ const topName = (top: MenuTop) =>
 
 /**
  * A right-click on selected text inside `area`, or on a text field, link or image in it, is the OS menu's (decision
- * 0029), so its Copy, Paste and spelling fixes still work.
+ * 0029), so its Copy, Paste and spelling fixes still work. An image with `data-menu` has a menu of ours.
  */
 function osMenu(e: MouseEvent<HTMLElement>): boolean {
   const field = 'input, textarea, [contenteditable]:not([contenteditable="false"], [aria-readonly="true"])';
-  if (e.target instanceof Element && e.target.closest(`${field}, a[href], img`)) return true;
+  if (e.target instanceof Element && e.target.closest(`${field}, a[href], img:not([data-menu])`)) return true;
   const selection = window.getSelection();
   return !!selection && selection.toString() !== "" && e.currentTarget.contains(selection.anchorNode);
 }

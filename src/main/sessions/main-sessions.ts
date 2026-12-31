@@ -30,6 +30,7 @@ import type { EarlyAsk } from "../../shared/early-start.js";
 import { foldersOf as itsFolders } from "../../shared/folders.js";
 import type {
   ItemStart,
+  NamedImage,
   PastConversation,
   PastDecision,
   PastScreen,
@@ -76,6 +77,7 @@ import type { EarlyStarts } from "./early-start.js";
 import { folderFiles } from "./folder-files.js";
 import type { Forecasts } from "./forecast.js";
 import type { Looked } from "./looked.js";
+import { namedImage } from "./named-image.js";
 import {
   checkoutOf,
   folderOnGitHub,
@@ -103,6 +105,7 @@ const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
 const SESSION_CONVERSATION = "session:conversation";
 const SESSION_OUTPUT = "session:output";
+const SESSION_IMAGE = "session:image";
 /** What ⌘Q asks while sessions are busy. */
 const QUIT_GET = "quit:get";
 const QUIT_ANSWER = "quit:answer";
@@ -285,6 +288,12 @@ function parseOutputArg(arg: unknown): { id: string; call: string } {
   const { id, call } = recordOf(arg);
   if (typeof call !== "string") throw new Error("A tool call's id must be a string");
   return { id: idOf(id), call };
+}
+
+function parseImageArg(arg: unknown): { id: string; path: string } {
+  const { id, path } = recordOf(arg);
+  if (typeof path !== "string") throw new Error("An image is named by its path");
+  return { id: idOf(id), path };
 }
 
 export function parseLandsOnArg(arg: unknown): { id: string; branch: string; to: string | null } {
@@ -887,6 +896,12 @@ export function serveSessions<
     const { id, call } = parseOutputArg(arg);
     const stored = sessions.storedSession(id);
     return stored === null ? null : readOutput(stored, call);
+  });
+  handle(SESSION_IMAGE, async (arg): Promise<NamedImage> => {
+    const { id, path } = parseImageArg(arg);
+    const session = sessions.list().find((s) => s.id === id);
+    if (!session) throw new Error(`No session ${id} names an image`);
+    return namedImage(session.cwd, path, homedir);
   });
   const linkOf = (id: string) => sessions.list().find((s) => s.id === id)?.link;
   handle(SESSION_UNSENT, (arg) => {
