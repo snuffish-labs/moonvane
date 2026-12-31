@@ -1,12 +1,13 @@
 // What review skills found in the pull requests you review (plan RV2), handed in by ordinary sessions and kept in
 // pull-findings.json in the profile until the pull request leaves the list. No Electron import.
 
+import { createHash } from "node:crypto";
 import { rename } from "node:fs/promises";
-import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, SuggestedComment } from "@moonvane/azure-devops/protocol";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import { type FindingsCall, findingOf } from "@moonvane/core/protocol";
+import { type Finding, type FindingsCall, findingOf } from "@moonvane/core/protocol";
 import { hostOfKey, numberOfKey, viewedKey } from "@moonvane/pulls";
-import type { ReviewReport, ReviewReports } from "../../shared/findings.js";
+import type { FoundTwice, ReviewReport, ReviewReports } from "../../shared/findings.js";
 import { azureRepoOf } from "../plans/phase-checks.js";
 import { gitHubName, remotesOf, repositoryOf } from "../sessions/repository.js";
 import type { SkillRun } from "../sessions/sessions.js";
@@ -28,13 +29,48 @@ interface FindingsDeps {
   hasSkill: (folder: string, name: string) => boolean;
   listed: () => ListedPulls;
   onChange: (reports: ReviewReports) => void;
+  /** Has Claude say which findings are the same problem as one of its first read's comments. */
+  foundTwice: (findings: readonly Finding[], comments: readonly SuggestedComment[]) => Promise<FoundTwice[]>;
+  log: { error: (what: string, err: unknown) => void };
 }
+
+type Twice = NonNullable<ReviewReport["twice"]>;
 
 function reportOf(v: unknown): ReviewReport | null {
   if (!isObject(v) || typeof v.by !== "string" || typeof v.commit !== "string" || typeof v.at !== "string") return null;
   if (!Array.isArray(v.findings)) return null;
   const findings = v.findings.map(findingOf).filter((f) => f !== null);
-  return findings.length === v.findings.length ? { by: v.by, commit: v.commit, at: v.at, findings } : null;
+  if (findings.length !== v.findings.length) return null;
+  const { by, commit, at } = v;
+  if (v.twice === undefined) return { by, commit, at, findings };
+  const twice = twiceOf(v.twice);
+  return twice ? { by, commit, at, findings, twice } : null;
+}
+
+function twiceOf(v: unknown): Twice | null {
+  if (!isObject(v) || typeof v.of !== "string" || !Array.isArray(v.same)) return null;
+  const same = v.same.map(sameOf).filter((p) => p !== null);
+  return same.length === v.same.length ? { of: v.of, same } : null;
+}
+
+function sameOf(v: unknown): FoundTwice | null {
+  if (!isObject(v) || typeof v.finding !== "number" || !isObject(v.comment)) return null;
+  const { path, line, text } = v.comment;
+  if (typeof path !== "string" || typeof line !== "number" || typeof text !== "string") return null;
+  return { finding: v.finding, comment: { path, line, text } };
+}
+
+/** A report to hold against the first read's comments; `id` is this one of the two, tried once. */
+type ToCompare = { key: string; report: ReviewReport; comments: SuggestedComment[]; of: string; id: string };
+
+/** A first read's comments in short: another one tells that it has read more since. */
+const shortOf = (comments: readonly SuggestedComment[]) =>
+  createHash("sha256").update(JSON.stringify(comments)).digest("hex").slice(0, 16);
+
+/** What Claude's first read says of the commit a report is of, once it is whole; none for one that has nothing to say. */
+function readOf(pull: InboxPull | undefined, report: ReviewReport): SuggestedComment[] {
+  const read = pull?.head === report.commit ? pull.firstRead : null;
+  return read?.state === "read" && !read.rest ? read.read.comments : [];
 }
 
 function reportsOf(file: string, data: unknown): ReviewReports {
@@ -54,6 +90,9 @@ export class PullFindings {
   /** What the file holds is read once, before the first report is shown or kept. */
   #loaded: Promise<void> | null = null;
   #written: Promise<void> = Promise.resolve();
+  #isComparing = false;
+  /** Those Claude couldn't compare, which aren't tried again until MoonVane restarts, as a first read isn't. */
+  readonly #failed = new Set<string>();
 
   constructor(private readonly deps: FindingsDeps) {}
 
@@ -76,9 +115,59 @@ export class PullFindings {
       this.#reports = { ...this.#open(), [key]: [report, ...others] };
       this.deps.onChange(this.#reports);
       await this.#write();
+      void this.compare();
       return { text: said(pull, call) };
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  /**
+   * Has Claude hold each report against its own first read of the same push, once both are there (plan RV10); one that
+   * can't be compared leaves every card as it was. Called after a report and after each read of the lists. Not before the
+   * window asked for the reports: that read is the one that says so when the file is broken.
+   */
+  async compare(): Promise<void> {
+    if (this.#isComparing || this.#loaded === null) return;
+    this.#isComparing = true;
+    try {
+      await this.#load();
+      for (let next = this.#toCompare(); next; next = this.#toCompare()) await this.#compareOne(next);
+    } catch (err) {
+      this.deps.log.error("comparing what a review skill and the first read found", err);
+    } finally {
+      this.#isComparing = false;
+    }
+  }
+
+  #toCompare(): ToCompare | null {
+    const { azure, github } = this.deps.listed();
+    const pulls = new Map([...(azure?.pulls ?? []), ...(github?.pulls ?? [])].map((p) => [viewedKey(p), p]));
+    for (const [key, reports] of Object.entries(this.#reports)) {
+      for (const report of reports) {
+        const comments = readOf(pulls.get(key), report);
+        const of = shortOf(comments);
+        const due = report.findings.length > 0 && comments.length > 0 && report.twice?.of !== of;
+        const id = `${key} ${report.by} ${report.at} ${of}`;
+        if (due && !this.#failed.has(id)) return { key, report, comments, of, id };
+      }
+    }
+    return null;
+  }
+
+  async #compareOne({ key, report, comments, of, id }: ToCompare): Promise<void> {
+    try {
+      const same = await this.deps.foundTwice(report.findings, comments);
+      // The skill may have handed in another report meanwhile, which takes its place.
+      const now = this.#reports[key];
+      if (!now) return;
+      const compared = { ...report, twice: { of, same } };
+      this.#reports = { ...this.#reports, [key]: now.map((r) => (r === report ? compared : r)) };
+      this.deps.onChange(this.#reports);
+      await this.#write();
+    } catch (err) {
+      this.#failed.add(id);
+      this.deps.log.error(`comparing what ${report.by} and the first read found`, err);
     }
   }
 

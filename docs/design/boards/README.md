@@ -624,6 +624,10 @@ are drawn over the build in Mocha and Latte on 2026-12-30, after directions *A l
 which Snuffish picked together that day for [#2554](https://github.com/snuffish-labs/moonvane/issues/2554). The skill and what
 it found are made up.
 
+`RV-both` is `RV-list` when Claude's first read found two of the problems too. It is drawn over the build in Mocha and Latte
+on 2026-12-31, after direction *One card, which says so*, which Snuffish picked that day for
+[#2684](https://github.com/snuffish-labs/moonvane/issues/2684).
+
 `RV-reviews` and `RV-running` show the Reviews panel of a pull request's review: the review skills you can start, and one that
 runs. They are drawn over the build in Mocha and Latte on 2026-12-30, after direction *One Reviews panel, on every tab*, which
 Snuffish picked that day for [#2555](https://github.com/snuffish-labs/moonvane/issues/2555). The diffs beside it are filler, and

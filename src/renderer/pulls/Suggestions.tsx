@@ -1,6 +1,7 @@
 import type { InboxPull, SuggestedComment } from "@moonvane/azure-devops/protocol";
 import type { Finding } from "@moonvane/core/protocol";
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
+import { Button } from "../../ui/components/Button.js";
 import { DraftActs, DraftComment, FoldedDraft } from "../../ui/components/Comment.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { actOf } from "../bound-keys.js";
@@ -64,17 +65,39 @@ export type Answer = "added" | "discarded";
  * What a finding's card says: its facts, which are for you. `children`: the comment to its author while you change it,
  * which else shows once you have added it. In zen mode (`said`) there is no head to name it.
  */
-const FindingBody = ({ finding, said, children }: { finding: Finding; said: boolean; children: ReactNode }) => (
+const FindingBody = (props: {
+  finding: Finding;
+  twin: SuggestedComment | undefined;
+  said: boolean;
+  children: ReactNode;
+}) => (
   <>
-    {said && (
+    {props.said && (
       <p className="kd-draft-head">
-        <FindingName finding={finding} />
+        <FindingName finding={props.finding} />
       </p>
     )}
-    <Facts finding={finding} look={look} />
-    {children}
+    <Facts finding={props.finding} look={look} />
+    {props.twin && <Twin of={props.twin} />}
+    {props.children}
   </>
 );
+
+/** Says that Claude's first read found the same problem, with its words a click away (plan RV10, board RV-both). */
+export function Twin({ of }: { of: SuggestedComment }) {
+  const [isOpen, setOpen] = useState(false);
+  return (
+    <>
+      <p className="kd-finding-twin">
+        Claude's first read found this too.
+        <Button variant="quiet" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
+          {isOpen ? "Hide its words" : "Show its words"}
+        </Button>
+      </p>
+      {isOpen && <CommentMarkdown source={of.text} />}
+    </>
+  );
+}
 
 /** Which suggestions of one source you handled, kept under `at`. */
 function useHandled(at: string, onError: (message: string) => void) {
@@ -104,10 +127,9 @@ function useHandled(at: string, onError: (message: string) => void) {
       if (!handled.has(suggestionKey(c))) return null;
       return handled.has(discardedKey(c)) ? "discarded" : "added";
     },
-    add: (c: SuggestedComment, isDiscarded: boolean) => {
-      const next = new Set(handled).add(suggestionKey(c));
-      if (isDiscarded) next.add(discardedKey(c));
-      keep(next);
+    add: (comments: readonly SuggestedComment[], isDiscarded: boolean) => {
+      const discarded = isDiscarded ? comments.map(discardedKey) : [];
+      keep(new Set([...handled, ...comments.map(suggestionKey), ...discarded]));
     },
     /** A finding you added is left again, as its draft is gone. */
     leave: (key: string) => {
@@ -120,7 +142,7 @@ function useHandled(at: string, onError: (message: string) => void) {
 }
 
 /** `head`: the commit its line is in; absent for the first read's, which are of the latest push. */
-type Offered = SuggestedComment & { head?: string | null } & Partial<Pick<FoundComment, "finding">>;
+type Offered = SuggestedComment & { head?: string | null } & Partial<Pick<FoundComment, "finding" | "twin">>;
 
 const labelOf = ({ line, finding }: Offered) =>
   finding ? `Finding on line ${line}: ${finding.title}` : `Claude's suggestion on line ${line}`;
@@ -180,10 +202,18 @@ export function useSuggestions({ pull, asked, found, pullKey, ready, isShown, on
 
   const read = hasSoFar(pull.firstRead)?.comments ?? [];
   const known = new Set(read.map(suggestionKey));
-  const isNew = (c: SuggestedComment) => !known.has(suggestionKey(c));
-  const [fromSkills, fromChat] = [found.filter(isNew), asked.filter(isNew)];
-  const foundLeft = ofChat.left(fromSkills);
-  const offered: Offered[] = [...foundLeft, ...ofRead.left(read), ...ofChat.left(fromChat)];
+  // A finding stands for the first read's comment on the same problem, so that one has no card of its own; but the one you
+  // are on keeps it until you go on, as Claude may tell that they are the same while you change its words.
+  const ofFound = new Set(found.map(suggestionKey));
+  const twins = new Set(found.flatMap((c) => (c.twin ? [suggestionKey(c.twin)] : [])));
+  const isOn = (key: string) => key === current || key === editing?.key;
+  const alone = read.filter((c) => {
+    const key = suggestionKey(c);
+    return !ofFound.has(key) && (!twins.has(key) || isOn(key));
+  });
+  const fromChat = asked.filter((c) => !known.has(suggestionKey(c)));
+  const foundLeft = ofChat.left(found);
+  const offered: Offered[] = [...foundLeft, ...ofRead.left(alone), ...ofChat.left(fromChat)];
   // Its line may hold other code since the push, so it never stands under it.
   const isOld = (c: Offered) => c.head !== undefined && c.head !== pull.head;
   const placed = offered.filter((c) => !isOld(c));
@@ -199,8 +229,9 @@ export function useSuggestions({ pull, asked, found, pullKey, ready, isShown, on
     }
     setResume(offered.indexOf(c));
     // One in both is kept handled in both: the first read's goes at the next push, the conversation doesn't.
-    if (known.has(suggestionKey(c))) ofRead.add(c, isDiscarded);
-    if ([...found, ...asked].some((a) => suggestionKey(a) === suggestionKey(c))) ofChat.add(c, isDiscarded);
+    const inRead = [c, ...(c.twin ? [c.twin] : [])].filter((r) => known.has(suggestionKey(r)));
+    if (inRead.length > 0) ofRead.add(inRead, isDiscarded);
+    if ([...found, ...asked].some((a) => suggestionKey(a) === suggestionKey(c))) ofChat.add([c], isDiscarded);
     setEditing(null);
   };
   /** Whether it was added: not when you emptied its box. */
@@ -258,11 +289,11 @@ export function useSuggestions({ pull, asked, found, pullKey, ready, isShown, on
 
   const card = (c: Offered, where: boolean, said = false) => {
     const key = suggestionKey(c);
-    const { finding } = c;
+    const { finding, twin } = c;
     const { isEdited, words, acts, onKeyDown } = open(c);
     // One being edited stays open, so what you typed doesn't go out of sight.
     const folded = !where && !said && current !== key && !isEdited;
-    const body = finding ? <FindingBody {...{ finding, said }}>{isEdited && words}</FindingBody> : words;
+    const body = finding ? <FindingBody {...{ finding, twin, said }}>{isEdited && words}</FindingBody> : words;
     return (
       <section
         key={key}
@@ -379,9 +410,7 @@ export function useSuggestions({ pull, asked, found, pullKey, ready, isShown, on
   };
 
   // For zen mode's end page, those of this push.
-  const discarded = [...ofRead.discarded(read), ...ofChat.discarded([...fromSkills, ...fromChat])].filter(
-    (c) => !isOld(c),
-  );
+  const discarded = [...ofRead.discarded(alone), ...ofChat.discarded([...found, ...fromChat])].filter((c) => !isOld(c));
   return {
     inline,
     mark,
@@ -393,7 +422,11 @@ export function useSuggestions({ pull, asked, found, pullKey, ready, isShown, on
     /** Brings one that is left into sight as the current one, in the review `from` is in. */
     show: goTo,
     /** The draft a finding was added as is gone, so it is left again; for its key. */
-    leave: ofChat.leave,
+    leave: (key: string) => {
+      ofChat.leave(key);
+      const twin = found.find((c) => suggestionKey(c) === key)?.twin;
+      if (twin) ofRead.leave(suggestionKey(twin));
+    },
     /** What you did with a finding; null while it is left. */
     answerOf: ofChat.answerOf,
     current,

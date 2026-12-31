@@ -250,6 +250,27 @@ export const teamReview: ReviewReport = {
   ],
 };
 
+/** Two of them as Claude's first read puts them, in its own words. */
+const TWINS = [
+  {
+    ...{ path: WORKER, line: 41 },
+    text: "If the charge goes through while the retry waits, does the worker charge the card a second time?",
+  },
+  { path: WORKER, line: 40, text: "Code 05 is often fraud. Is it meant to be tried again?" },
+];
+/** The RV-both board's pull request and report: two problems that the first read found too. */
+export const foundTwicePull: InboxPull = {
+  ...chapteredPull,
+  firstRead:
+    chapteredPull.firstRead?.state === "read"
+      ? { state: "read", read: { ...chapteredPull.firstRead.read, comments: TWINS } }
+      : null,
+};
+export const comparedReview: ReviewReport = {
+  ...teamReview,
+  twice: { of: "", same: TWINS.map((comment, i) => ({ finding: i * 2, comment })) },
+};
+
 /** The PRD-Overview board's pull request: the chaptered one, with Claude's walkthrough of it and the lines it shows. */
 export const walkedPull: InboxPull = {
   ...chapteredPull,

@@ -2061,7 +2061,10 @@ tools for the running app. `PullFindings` (`src/main/pulls/findings.ts`) finds t
 remotes of the session's folder, among those the two lists have, keeps the report in `pull-findings.json`
 and pushes it to the window (`pulls:findings-changed`). Nothing is posted. In the window each finding is one of the
 review's suggestions (`Suggestions.tsx`), so N, A, E and X and what you handled work the same; `FindingsList.tsx` lists
-them in the file list's place and `FindingsTab.tsx` is the report.
+them in the file list's place and `FindingsTab.tsx` is the report. Once a report and a first read of the same push are both
+there, `PullFindings` has Claude say which findings the first read has too (`same-problem.ts`, one ask without tools), and
+keeps that with the report. `foundIn` in the window then gives such a finding its `twin`, the first read's comment, which gets
+no card of its own ([decision 2743](decisions/2743-one-card-for-a-problem-found-twice.md)).
 
 **The Reviews panel.** A review skill can also start from the review. `SkillReviews` (`src/main/pulls/review-skills.ts`)
 finds your folder of the repository and the skills in it and in `~/.claude` (`skills.ts` in `packages/core`), never the

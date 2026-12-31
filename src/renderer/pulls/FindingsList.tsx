@@ -54,7 +54,7 @@ export function FindingRows(props: {
       title: c.finding.title,
       path: c.path,
       place: placeOf(c.path, c.line),
-      end: answer ? ANSWERS[answer] : sureOf(c.finding),
+      end: answer ? ANSWERS[answer] : `${c.twin ? "By both · " : ""}${sureOf(c.finding)}`,
       at: `line ${c.line}`,
       isDone: answer !== null,
       menu: menuOf(c),

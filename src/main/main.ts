@@ -186,6 +186,7 @@ import {
 import { servePipelines } from "./pulls/pipelines.js";
 import { pullChecks } from "./pulls/pull-checks.js";
 import { hasSkill, SkillReviews } from "./pulls/review-skills.js";
+import { foundTwice } from "./pulls/same-problem.js";
 import { LOOK_EVERY_MS, Scheduler } from "./schedule/schedules.js";
 import { serveSchedules } from "./schedule/serve-schedules.js";
 import { askSpendFile, countingAsks } from "./sessions/ask-spend.js";
@@ -2367,6 +2368,9 @@ const pullFindings = new PullFindings({
     };
   },
   onChange: (reports) => win?.webContents.send(PULLS_FINDINGS_CHANGED, reports),
+  foundTwice: (findings, comments) =>
+    foundTwice(findings, comments, (request, parse) => askHost(planHostOf("Claude's comparison"), request, parse)),
+  log,
 });
 const lastSkills = new LastSkills(join(app.getPath("userData"), "pull-skills.json"));
 const items = bothItems(devOps, gitHub, issueWrites);
@@ -2382,8 +2386,12 @@ const follows = new Follows({
   onChange: (offers) => win?.webContents.send(FOLLOWS_CHANGED, offers),
   log,
 });
-/** Tells the review sessions what a read of either host brought: pushes, first reads and pull requests that ended. */
+/**
+ * Tells the review sessions what a read of either host brought: pushes, first reads and pull requests that ended. A new
+ * first read may also have what a review skill found.
+ */
 function tellReviews(): void {
+  void pullFindings.compare();
   sessions?.tellPushes();
   sessions?.tellFirstReads();
   sessions?.noteEnds(hosts.readAt, hosts.endOf, hosts.unpushed);
