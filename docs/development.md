@@ -94,7 +94,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Types | `tsc` with `strict` and the extra checks in `tsconfig.json`, such as `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` | Any type error |
 | Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
-| Docs | `npm run lint:docs`, in the docs job ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out |
+| Docs | `npm run lint:docs`, in the docs job ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out, a PNG that can't be read |
 | Docs site | `npm run docs:site`, in the docs job ([The docs site](#the-docs-site)) | A guide or reference page that the site doesn't list, or can't show |
 | Tests | Vitest | Any failing test in MoonVane, `packages/dsl`, `packages/core`, `packages/pulls`, `packages/azure-devops` or `packages/github`, such as a key or a setting that [no feature claims](#the-list-of-features) |
 | Coverage | Vitest with `--coverage` ([Coverage](#coverage)) | A suite whose lines, statements, functions or branches fall under the floors in its vitest config |
@@ -110,9 +110,10 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
 CI runs these as parallel jobs that take about the same time, some three minutes
-([decision 2787](decisions/2787-ci-jobs-of-three-minutes.md)): the docs check with the workspace packages' suites, the visual
-checks (eight jobs that share the files), MoonVane's own unit tests (four jobs, whose coverage a fifth puts together,
-[decision 2626](decisions/2626-ci-jobs-of-about-the-same-length.md)) and its other checks with the app launch. One job, `check`, gathers their results, and it is the status branch protection requires. A
+([decision 2836](decisions/2836-twelve-visual-jobs-and-unit-tests-by-time.md)): the docs check with the workspace packages' suites, the visual
+checks (twelve jobs that share the files), MoonVane's own unit tests (five jobs, whose coverage a sixth puts together,
+[decision 2626](decisions/2626-ci-jobs-of-about-the-same-length.md)), the smoke tests, and its other checks with the app
+launch that is measured. One job, `check`, gathers their results, and it is the status branch protection requires. A
 pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
 the root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else,
 the workflow included, runs them all. A newer push to a pull request cancels its older run; runs in the merge queue are
@@ -136,6 +137,9 @@ jobs would still wait for machines and run. Each job that tests first looks whet
 stops when it isn't (*Stop if the merge queue started over*). So a red run in the queue with only that step failed says
 nothing about the pull request.
 
+Each morning Claude reads the runs that failed since the day before, and looks for the cause of every test that failed
+by chance ([decision 2839](decisions/2839-claude-looks-after-ci-and-updates-daily.md)).
+
 Most of the repository's size is pictures: the design boards, the guide's and the readme's. CI's checkout leaves them out, so
 it takes about 3 seconds instead of 15. A test that reads one fails with a missing file, unless its job runs
 `scripts/fetch-pictures.sh`, as the docs job and the visual jobs do beside `npm ci`.
@@ -151,9 +155,10 @@ session host. Among its checks: the window opens on MoonVane's renderer (`app://
 session view, the page can't reach Node, and a clicked external link reaches the browser while an unasked `window.open`
 doesn't.
 
-It then launches the app again and measures it. CI runs this file alone for that, and so the two that end
-a drawing for what it takes of the machine (`break-out` and `drawing-limits`). The other files run in two rows at once,
-each with a display of its own (`scripts/at-once.sh`), so a new file needs no line in `ci.yml` unless it measures too:
+It then launches the app again and measures it. CI runs this file alone for that, in the *MoonVane* job. The *Smoke tests*
+job runs the others: first the two that end a drawing for what it takes of the machine (`break-out` and
+`drawing-limits`), then the rest in two rows at once, each with a display of its own (`scripts/at-once.sh`). So a new file
+needs no line in `ci.yml` unless it measures too. What the first file measures:
 
 - **Startup.** How long the relaunch takes to show the window and to bring its sessions back: `Startup:` in the log,
   and `dist/perf/startup.json`. It launches three times and keeps the fastest of each, since a busy CI machine slows
@@ -185,7 +190,7 @@ frame, and that every IPC channel main answers refuses it. A new channel is chec
 
 CI runs each suite's tests with `--coverage` and prints its summary. Each suite's `vitest.config.ts` sets floors for
 lines, statements, functions and branches, about a point under what its tests reached when they were set, and the step
-fails under any of them. MoonVane's own suite runs in four parts, and the *Coverage* job holds what they reached together to
+fails under any of them. MoonVane's own suite runs in five parts, and the *Coverage* job holds what they reached together to
 its floors. `npm run check` doesn't measure coverage. Why, and how the floors move, is in
 [decision 0036](decisions/0036-test-coverage-floors.md). To see a suite's numbers locally:
 
@@ -289,7 +294,8 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
   that shows one gives only the window the stub bridge (`installAtTop` in `tests/visual/top-bridge.ts`), and starts
   Chromium with `FOCUS_RULE`, as the app does.
 - **Every demonstration.** `tests/visual/demonstrations-<group>.visual.test.ts` plays each one in a group of the Tour's
-  list to its last step, in the example as the Tour frames it. A step does what a person would and names what must be on
+  list to its last step, in the example as the Tour frames it, as on a Mac and as on Linux. A long group has a second
+  file for Linux. A step does what a person would and names what must be on
   screen after it, so a key that was rebound or a button that was renamed fails there, by the feature's name. The page
   around the example is an empty one. The last
   step's picture is in `dist/screenshots/demonstrations/`. When `queue-and-limits` gives no answer at all, as it has in
@@ -322,8 +328,8 @@ and Mocha from one page (`writeBoth` in `compare-boards.ts`), since the app foll
 axe and a screenshot read all that is on the page, and the gallery holds every surface twice. So a test of one surface
 first takes the rest out with `keepOnly` (`tests/visual/gallery-parts.ts`).
 
-CI spreads the files over eight jobs, *Visual 1/8* to *8/8*, with Vitest's `--shard`
-([decision 1539](decisions/1539-vitest-runs-every-suite.md)). `tests/visual/deal.ts` deals out whole files by how long each
+CI spreads the files over twelve jobs, *Visual 1/12* to *12/12*, with Vitest's `--shard`
+([decision 1539](decisions/1539-vitest-runs-every-suite.md)). `vitest.by-time.ts` deals out whole files by how long each
 took in CI, which `tests/visual/seconds.json` lists, and each job starts with its longest file. A file that isn't in the
 list counts as an average one, so a new file needs no line. When one job runs much longer than the others, put today's
 seconds in the list, from the job's log. A run is never shorter than its longest file: give that one `it.concurrent` for
@@ -333,10 +339,10 @@ are.
 To run one job's files:
 
 ```sh
-npm run test:visual -- --shard=2/8
+npm run test:visual -- --shard=2/12
 ```
 
-The screenshots go to `dist/screenshots`. CI gathers the eight jobs' in one `screenshots` artifact with each PR.
+The screenshots go to `dist/screenshots`. CI gathers the twelve jobs' in one `screenshots` artifact with each PR.
 A merge queue run draws no side-by-sides and keeps the screenshots only of a job that failed, since nobody reviews it.
 
 #### Compare a view with its board
@@ -347,7 +353,7 @@ main window shows and Settings, in a file for each area (`compare-chat`, `compar
 `compare-in-the-cloud`, `compare-pull-list`, `compare-pull-review`, `compare-settings` and `compare-window`, each
 `.visual.test.ts` in `tests/visual`), which share how a board is opened and shot (`compare-boards.ts`) and the data two
 or more of them use (`compare-data.ts`). It covers DevOps too
-(`tests/visual/compare-devops.visual.test.ts`), whose boards it draws from `docs/design/devops/mockups.html`, and a
+(`tests/visual/work-boards.ts`), whose boards it draws from `docs/design/devops/mockups.html`, and a
 review's diff (`tests/visual/compare-diff.visual.test.ts`), whose line colours it also measures; the diff's states, such as a selection, are
 beside theirs in `tests/visual/compare-diff-states.visual.test.ts`, and the find box in
 `tests/visual/compare-find.visual.test.ts`. Add your view's board there when it can. Run it
@@ -440,6 +446,8 @@ and `scripts/check-docs.ts`. It runs in the docs job on every pull request, pros
 - An `npm run` script no `package.json` defines.
 - A page under `docs/` its folder's `README.md` doesn't link.
 - An em-dash, or a filler word the style guide rules out.
+- A PNG file that can't be read: one that doesn't start as a PNG does, stops before its end, or has a chunk that
+  doesn't match its checksum. It reads every PNG in the repository, the boards too.
 
 When the check is wrong about a line, see [When the docs check is wrong](#when-the-docs-check-is-wrong).
 
@@ -638,8 +646,11 @@ they take longer.
 ## Dependencies
 
 - Prefer Node, Electron and what is already here. A new runtime dependency is named and justified in the PR.
-- Dependabot opens grouped updates once a week for npm and GitHub Actions. Electron majors and TypeScript majors are
-  reviewed by hand, since they can change behaviour beyond what the tests see.
+- Dependabot opens grouped updates once a week for npm and GitHub Actions. Claude looks at them each morning and merges
+  what is safe: its release notes hold no breaking change for us, its versions have been out for three days (a security
+  fix needn't wait), and `check` is green. Electron and TypeScript majors and the Agent SDK can change behaviour beyond
+  what the tests see, so for those it also runs the built app
+  ([decision 2839](decisions/2839-claude-looks-after-ci-and-updates-daily.md)).
 - Dependabot alerts are on. When a tool of ours still asks for a version with a known hole, `overrides` in `package.json`
   gives it the fixed one. Take an entry out when the tool asks for a fixed version itself.
 - Biome and Knip are pinned exactly, so a formatter update never shows up as noise in a feature PR.
