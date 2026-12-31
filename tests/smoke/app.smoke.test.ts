@@ -216,7 +216,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
         await mouse.send("Input.dispatchMouseEvent", { type, button, x, y, clickCount: 1 });
     };
     const view = () => page.evaluate("document.documentElement.dataset.view");
-    await page.keyboard.press("Control+Y");
+    await page.keyboard.press("Control+H");
     await expect.poll(view).toBe("history");
     await page.keyboard.press("Control+Shift+P");
     await expect.poll(view).toBe("pulls");
