@@ -50,8 +50,8 @@ export type QuitDeps = {
   beginShutdown(): void;
   /** Stops every active session and tracked askHost child, and resolves once they have exited. */
   drainSessions(): Promise<void>;
-  /** Terminates the shared session pool process once sessions have drained or timed out. */
-  disposePool(): void;
+  /** Lets go of the session host once sessions have drained or timed out; resolves once a stuck one is killed. */
+  disposePool(): Promise<void>;
   /** Resolves once queued open-sessions.json and settings writes have settled on disk. */
   flushStores(): Promise<void>;
   /** Resolves once session log files have written their final lines. */
@@ -146,7 +146,7 @@ export class QuitSequence {
     // Store writes were frozen by beginShutdown(), so they can finish in parallel while sessions drain.
     const storeFlush = bounded(() => this.deps.flushStores(), this.deps.storeTimeoutMs);
     await bounded(() => this.deps.drainSessions(), this.deps.drainTimeoutMs);
-    this.deps.disposePool();
+    await bounded(() => this.deps.disposePool(), this.deps.storeTimeoutMs);
     await storeFlush;
     await bounded(() => this.deps.flushLogs(), this.deps.logTimeoutMs);
     this.state = "done";

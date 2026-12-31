@@ -3,7 +3,7 @@
   "workspaces": {
     ".": {
       "entry": [
-        "src/main/main.ts",
+        "src/main/start.ts",
         "src/preload/preload.cts",
         "src/preload/preload-panel.cts",
         "src/ui/gallery/main.tsx",
@@ -19,7 +19,7 @@
     },
     "packages/core": {
       "project": ["src/**/*.ts", "tests/**/*.ts"],
-      "entry": ["src/read-only-host.ts", "src/session/session-host.ts"]
+      "entry": ["src/read-only-host.ts"]
     },
     "packages/azure-devops": {
       "entry": ["src/sync.ts"],

@@ -6,7 +6,7 @@ import { type AddressInfo, createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { type ElectronApplication, _electron as electron, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isMac, smokeHome, surfaceOpener } from "./smoke-app.js";
+import { isMac, sessionHosts, smokeHome, surfaceOpener } from "./smoke-app.js";
 
 /**
  * Starts the built app (`npm run build`) the way a person does, under a throwaway HOME with a
@@ -93,14 +93,8 @@ describe("the built app", () => {
     expect(existsSync(icon)).toBe(true);
   });
 
-  it("runs sessions in a utility process of its own", async () => {
-    const utilities = await app.evaluate(({ app }) =>
-      app
-        .getAppMetrics()
-        .filter((m) => m.type === "Utility")
-        .map((m) => m.name),
-    );
-    expect(utilities).toContain("moonvane session");
+  it("runs sessions in a process of its own", () => {
+    expect(sessionHosts(app.process().pid)).toHaveLength(1);
   });
 
   it("gives the renderer page no Node: no require, no process", async () => {
@@ -312,23 +306,14 @@ sandbox label="Another" "<p>Beside it</p>"`,
     expect(await page.evaluate(`moonvane.start(${JSON.stringify(other)}, "plan")`)).toBe("2");
     warmSessionMs = performance.now() - t0;
     process.stdout.write(`Second session start (warm pool): ${Math.round(warmSessionMs)} ms\n`);
-    const processes = () =>
-      app.evaluate(({ app }) => app.getAppMetrics().filter((m) => m.name === "moonvane session").length);
-    expect(await processes()).toBe(1);
+    const hosts = sessionHosts(app.process().pid);
+    expect(hosts).toHaveLength(1);
     expect(await list()).toMatchObject([
       { id: "1", state: "running" },
       { id: "2", state: "running" },
     ]);
     // Measure two-session shared pool RSS while both sessions are live.
-    const twoSessionKib = await app.evaluate(({ app }) =>
-      Math.max(
-        ...app
-          .getAppMetrics()
-          .filter((m) => m.name === "moonvane session")
-          .map((m) => m.memory.workingSetSize),
-      ),
-    );
-    multiSessionBytes = twoSessionKib * 1024;
+    multiSessionBytes = hosts[0]?.bytes ?? 0;
     expect(multiSessionBytes).toBeGreaterThan(0);
     process.stdout.write(`Two-session pool memory: ${Math.round(multiSessionBytes / 1_000_000)} MB\n`);
     // Workspaces split/move: move session 2 beside session 1 in a row split, resize, even, then move back to its own row.
@@ -360,7 +345,7 @@ sandbox label="Another" "<p>Beside it</p>"`,
       { state: "running" },
       { id: "2", state: "stopped", exitCode: expect.any(Number) },
     ]);
-    expect(await processes()).toBe(1);
+    expect(sessionHosts(app.process().pid)).toHaveLength(1);
     await page.evaluate(`moonvane.archive("2")`);
     await page.evaluate(`moonvane.rename("1", "Fix the login")`);
     expect(await list()).toMatchObject([{ id: "1", title: "Fix the login" }]);
@@ -1111,7 +1096,7 @@ describe("the built app, launched again", () => {
   }, 90_000);
 
   it("measures the memory of main, the window and each session once the sessions are back and idle", async () => {
-    // vc's host is a utilityProcess, so Electron's metrics cover it too; a working set is in KiB, resident on Linux.
+    // A working set is in KiB, resident on Linux.
     const kib = await app.evaluate(({ app, BrowserWindow }) => {
       const metrics = app.getAppMetrics();
       const of = (pid: number | undefined) => metrics.find((m) => m.pid === pid)?.memory.workingSetSize ?? 0;
@@ -1119,14 +1104,14 @@ describe("the built app, launched again", () => {
       return {
         main: of(process.pid),
         renderer: of(window?.webContents.getOSProcessId()),
-        sessions: metrics.filter((m) => m.name === "moonvane session").map((m) => m.memory.workingSetSize),
       };
     });
-    expect(kib.sessions).toHaveLength(1);
+    const hosts = sessionHosts(app.process().pid);
+    expect(hosts).toHaveLength(1);
     const memory = {
       mainBytes: kib.main * 1024,
       rendererBytes: kib.renderer * 1024,
-      perSessionBytes: Math.max(...kib.sessions) * 1024,
+      perSessionBytes: hosts[0]?.bytes ?? 0,
       multiSessionBytes,
     };
     expect(Object.values(memory).every((bytes) => bytes > 0)).toBe(true);

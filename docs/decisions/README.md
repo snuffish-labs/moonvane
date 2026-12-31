@@ -36,7 +36,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0027. Azure DevOps's main-side code is one class in its package; core takes the JSON-file and git-diff helpers](0027-azure-devops-class-and-core-helpers.md) | Accepted | 2026-12-17 |
 | [0028. The pane keys follow Vim's window keys, except where a session can be in only one place](0028-pane-keys.md) | Accepted | 2026-12-17 |
 | [0029. Right-click menus: the OS's own for text, links and images, a Mocka menu for app things](0029-right-click-menus.md) | Accepted | 2026-12-17 |
-| [0030. Multiplex sessions in one shared utilityProcess](0030-shared-session-host.md) | Accepted | 2026-12-18 |
+| [0030. Multiplex sessions in one shared utilityProcess](0030-shared-session-host.md) | Accepted; its `utilityProcess` superseded by NNNN | 2026-12-18 |
 | [0031. Deepen the session host seam and isolate shared-pool termination](0031-session-host-seam-and-pool-termination.md) | Accepted | 2026-12-18 |
 | [0032. Code is coloured in a Web Worker with a token cache and hunk-first diffs](0032-shiki-worker.md) | Accepted | 2026-12-18 |
 | [0033. Replace Visual Companion with native AG-UI + DSL surfaces](0033-agui-dsl-surfaces.md) | Accepted | 2026-12-19 |
@@ -236,6 +236,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2619. `main` is checked in the merge queue, not again after the merge](2619-main-is-checked-in-the-merge-queue.md) | Accepted | 2026-12-30 |
 | [2626. CI's jobs take about the same time, and the unit tests run in two](2626-ci-jobs-of-about-the-same-length.md) | Accepted | 2026-12-30 |
 | [2658. A launch ends what a crash left running](2658-a-launch-ends-what-a-crash-left.md) | Accepted | 2026-12-30 |
+| [NNNN. The session host is a process of its own](NNNN-the-session-host-is-a-process-of-its-own.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 
