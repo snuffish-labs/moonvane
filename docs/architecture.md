@@ -1588,6 +1588,12 @@ name, folder, place and Claude Code session, and when. The file keeps 30 days an
 its session had a Claude Code session (a trust prompt comes first) gets it when the host reports its session id
 (`sessionLearned`), in the same run.
 
+An earlier ask open in Needs you shows what was said around it. The window asks for that with `history:around` once the
+ask has stood open for 250 ms, and main reads the conversation file with core's `historyAround`: your last message before
+the ask and Claude's last words after it, then Claude's first words once it had left the queue, each cut to 4000
+characters. Nothing of it is kept. A conversation that is
+gone is an error, which the window shows, as the SDK reads it as an empty one.
+
 `Entries` (`src/shared/entries.ts`) is the one list of what Needs you shows: the queue's cards, then the new mentions of
 you on work items, the failed builds on your branches, what Claude asked in the chats, the pushes to the pull requests you review, your own that
 reviewers wrote new comments on ([Azure DevOps](#azure-devops)) and what coordinators decided without you. An entry counts or is quiet, as its kind says

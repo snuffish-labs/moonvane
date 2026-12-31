@@ -668,3 +668,7 @@ answers are made up.
 drawn over the build in Mocha and Latte on 2026-12-31, after direction *Two arrows in the title bar*, which Snuffish picked
 that day for [#2700](https://github.com/snuffish-labs/moonvane/issues/2700). Every board from before lacks the arrows, and
 it wins over them there.
+
+`NY-earlier` shows an earlier ask open in Needs you: the answer first, with the conversation under it. It is drawn over the
+build in Mocha and Latte on 2026-12-31, after direction *Answer first, conversation under it*, which Snuffish picked that
+day for [#2804](https://github.com/snuffish-labs/moonvane/issues/2804).

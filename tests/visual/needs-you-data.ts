@@ -180,11 +180,28 @@ const near = (id: number, title: string) => ({ ...ITEMS["item-bug"], id, title, 
 
 /** What waits on the NY boards: a question, an edit and a folder's settings, three mentions, and comments on a pull request of yours. */
 export const needsYou: BridgeData = withEntries({
+  around: {
+    before: [
+      { role: "user", text: "Show why a refund failed in the order list, so support doesn't have to open the log." },
+      {
+        role: "assistant",
+        text: "The provider sends a reason with each failed refund. The list has room for it in two places, and they read quite differently.",
+      },
+    ],
+    after: [
+      {
+        role: "assistant",
+        text: "Under the row it is. The reason stands in the quiet text colour, and only on refunds that failed.",
+      },
+    ],
+  },
   ...{ past, decisions: "[]", diffs: [], sessions: base.sessions },
   earlier: [
     left(2, "Free issues", "Pick the issues to start", "2404"),
     left(5, "shop-api", "Load this folder's settings?", null, { kind: "trust", outcome: "approved" }),
-    left(7, "Refund reasons", "Placement of the reason: pick one", "under the row"),
+    left(7, "Refund reasons", "Placement of the reason: pick one", "under the row", {
+      ...{ kind: "question", cwd: "/Users/me/work/shop-api", since: now - 7 * HOUR - 4 * 60_000 },
+    }),
     left(26, "Refund reasons", "Which provider first?", "Both", { kind: "question" }),
     left(30, "Settings docs", "Approve Bash?", null, { kind: "approval", outcome: "denied" }),
     left(50, "Coordinates in search", "Pick something", "reply"),

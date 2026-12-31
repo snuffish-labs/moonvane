@@ -184,6 +184,7 @@ describe("honest offline notes across Work, Needs you and Palette", () => {
         picture={vi.fn()}
         earlier={[]}
         onReopen={vi.fn()}
+        around={async () => ({ before: [], after: [] })}
       />,
     );
     expect(screen.getByText("offline")).toBeTruthy();
