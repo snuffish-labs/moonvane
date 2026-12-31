@@ -79,7 +79,7 @@ it("asks the next MoonVane again what nothing came of, and breaks off what may b
   soFar.heard({ type: "app", ask: "a", call: { tool: "stop_app", server: "web" } });
   soFar.told({ type: "phase-done-reply", ask: 2, ok: true });
   soFar.told({ type: "coordinated", ask: 2, value: {} });
-  const error = expect.stringContaining("restarted into a new version");
+  const error = expect.stringContaining("MoonVane closed while");
   expect(soFar.leaves()).toEqual({
     again: [phase, propose],
     broken: [

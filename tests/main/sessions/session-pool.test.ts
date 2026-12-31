@@ -43,6 +43,7 @@ function makePair() {
 
 class FakePoolProcess extends EventEmitter implements PoolProcess {
   pid = 4242;
+  socket = "/host/s";
   stdout = new PassThrough();
   stderr = new PassThrough();
   sent: { msg: PoolMainMsg; ports: FakePort[] }[] = [];
@@ -60,7 +61,7 @@ class FakePoolProcess extends EventEmitter implements PoolProcess {
   takes = vi.fn();
   holds = vi.fn(() => ({ texts: () => [], letGo: () => undefined }));
   hears = vi.fn();
-  leave = vi.fn(async () => ({ socket: "/host/s", pid: this.pid }));
+  leave = vi.fn(async () => ({ socket: this.socket, pid: this.pid }));
 
   crash(code: number): void {
     this.emit("exit", code);

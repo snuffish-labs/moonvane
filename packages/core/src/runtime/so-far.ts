@@ -1,4 +1,4 @@
-// What a session told MoonVane that still holds: a new build that comes to a running session starts from this.
+// What a session told MoonVane that still holds: the next MoonVane that comes to a running session starts from this.
 
 import type { Card, HostMsg, MainMsg, WaitingSurface } from "../protocol.js";
 
@@ -6,8 +6,7 @@ import type { Card, HostMsg, MainMsg, WaitingSurface } from "../protocol.js";
 const LASTS = ["session", "mode", "effort", "background", "doing", "asked", "queued"] as const;
 
 /** What Claude reads when MoonVane left in the middle of a call: the new one knows nothing of it. */
-const LEFT =
-  "MoonVane restarted into a new version while it did this. Some of it may be done, so look before you try again.";
+const LEFT = "MoonVane closed while it did this. Some of it may be done, so look before you try again.";
 
 const isLast = (msg: HostMsg): boolean => (LASTS as readonly string[]).includes(msg.type);
 

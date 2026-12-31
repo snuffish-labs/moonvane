@@ -197,7 +197,7 @@ import { Forecasts } from "./sessions/forecast.js";
 import { hostArgs } from "./sessions/host-command.js";
 import { sessionChannel, startSessionHost } from "./sessions/host-process.js";
 import { LandsOnFile } from "./sessions/lands-on.js";
-import { comeToLeft, sayLeft } from "./sessions/left-hosts.js";
+import { LeftHosts } from "./sessions/left-hosts.js";
 import { LeftRunning } from "./sessions/left-running.js";
 import { Looked } from "./sessions/looked.js";
 import { serveSessions } from "./sessions/main-sessions.js";
@@ -902,6 +902,7 @@ function sessionsFor(host: string, extra: string[]) {
         // Any lingering cards from a replaced run leave before the new host posts its list.
         needsYou.onSessionEnded(id);
         sessionNames.started(id);
+        keepHosts(all);
         const sessionLog = sessionLogOf(id);
         log.info(`session ${id} started (pid ${child.pid}), logging to ${sessionLog.path}`);
         sessionLog.info(`started (pid ${child.pid})`);
@@ -943,6 +944,7 @@ function sessionsFor(host: string, extra: string[]) {
       },
       exited(id, unexpected, moves) {
         otherApps.rest(id);
+        keepHosts(all);
         plans.sessionExited(id, unexpected);
         needsYou.onSessionEnded(id);
         coordinators.drop(id);
@@ -1341,7 +1343,16 @@ const reviewPoints = new ReviewPoints(
   showFailure("Review may start over after a restart", "writing review-points.json"),
 );
 
-const leftHostsFile = join(app.getPath("userData"), "left-hosts.json");
+const leftHosts = new LeftHosts(
+  join(app.getPath("userData"), "left-hosts.json"),
+  showFailure("A crash or a new build would stop your sessions", "writing left-hosts.json"),
+);
+
+/** Says where the session hosts are as sessions start and end, for the MoonVane that starts after a crash. */
+function keepHosts(all: Sessions): void {
+  const open = new Set(all.list().map(({ id }) => id));
+  leftHosts.keep(sessionPool?.standing((id) => (open.has(id) ? all.linkOf(id) : null)) ?? []);
+}
 
 const leftRunning = new LeftRunning(
   join(app.getPath("userData"), "session-processes.json"),
@@ -1882,7 +1893,7 @@ const leaveSessions = async () => {
   );
   // Not before: until the hosts are told, a session still gets what the window sends it.
   waitingMessages.freezeForQuit();
-  await sayLeft(leftHostsFile, await left);
+  await leftHosts.leave(await left);
   await waitingMessages.flushed();
 };
 
@@ -1923,7 +1934,10 @@ const quitSequence = new QuitSequence({
     sessions?.stayPut();
     looked.quit();
     workspaceStore.freezeForQuit();
-    if (!leaving) waitingMessages.freezeForQuit();
+    if (!leaving) {
+      waitingMessages.freezeForQuit();
+      leftHosts.forget();
+    }
     reviewPoints.freezeForQuit();
     settingsStore.dispose();
     alerts.clearAll();
@@ -1952,6 +1966,7 @@ const quitSequence = new QuitSequence({
     Promise.allSettled([
       workspaceStore.flushed(),
       waitingMessages.flushed(),
+      leftHosts.flushed(),
       reviewPoints.flushed(),
       settingsStore.flushed(),
       always.flushed(),
@@ -1985,6 +2000,10 @@ app.on("browser-window-focus", () => {
 });
 app.on("activate", () => showWindow());
 app.on("will-quit", (e) => quitSequence.onWillQuit(e));
+// Also when a stop took too long, or something calls `app.exit`.
+app.on("quit", () => {
+  if (!leaving) sessionPool?.endAll();
+});
 app.on("window-all-closed", () => app.quit());
 
 function currentVersions(): Versions {
@@ -2454,17 +2473,17 @@ function cannotStart(err: unknown): void {
   app.quit();
 }
 
-/** Goes on with the session hosts that the last MoonVane left as it quit for this build. */
+/** Goes on with the session hosts of the last MoonVane, which quit for this build or crashed. */
 async function comeToHosts(): Promise<void> {
   try {
     const stuck = ({ pid }: LeftHost, err: unknown) =>
       log.error(`the session host that the last MoonVane left (pid ${pid}) doesn't answer, so it is ended`, err);
-    for (const { host, sessions: running, runs } of await comeToLeft(leftHostsFile, stuck)) {
+    for (const { host, sessions: running, runs } of await leftHosts.come(stuck)) {
       log.info(`goes on with ${running.length} sessions in the host the last MoonVane left (pid ${host.pid})`);
       sessionPool?.adopt(host, running, runs);
     }
   } catch (err) {
-    showFailure("MoonVane can't go on with the sessions it left", "reading left-hosts.json")(err);
+    showFailure("MoonVane can't go on with the sessions of its last run", "reading left-hosts.json")(err);
   }
 }
 

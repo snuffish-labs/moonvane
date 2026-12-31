@@ -657,8 +657,8 @@ export class Wakes {
       quitAt === null
         ? "MoonVane opened. It had ended without a quit, as after a crash or a restart of the machine, so it isn't known since when it was closed."
         : `MoonVane opened. The person had quit it at ${timeOf(quitAt, at)}, so it was closed for ${lasted(at - quitAt)}.`;
-    /** For a coordinator with sessions that a restart into a new build left at work. */
-    const wentOn = `MoonVane was started again, in a new version.${quitAt === null ? "" : ` The person had quit it at ${timeOf(quitAt, at)}.`} The sessions that ran went on meanwhile.`;
+    /** For a coordinator with sessions that a restart into a new build, or a crash, left at work. */
+    const wentOn = `${quitAt === null ? "MoonVane was started again. It had ended without a quit, as after a crash." : `MoonVane was started again, in a new version. The person had quit it at ${timeOf(quitAt, at)}.`} The sessions that ran went on meanwhile.`;
     const list = this.#sessions()?.list() ?? [];
     await Promise.all(
       list.map(async ({ id, coordinator }) => {

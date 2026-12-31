@@ -116,6 +116,7 @@ function makePair() {
 
 class FakePoolProcess extends EventEmitter implements PoolProcess {
   pid = 5150;
+  socket = "/host/s";
   stdout = new PassThrough();
   stderr = new PassThrough();
   sent: { msg: PoolMainMsg; ports: FakePort[] }[] = [];

@@ -692,7 +692,7 @@ const picksOf = ({ mode, model, effort }: Entry) => ({ mode, model, ...(effort &
 
 /** What Claude is told when its session moved to a newer MoonVane, which ended the `servers` it had started. */
 const movedText = (servers: readonly RunningTask[]) =>
-  `MoonVane was updated and this session moved to the new version, which stopped what you had left running: ${servers.map((s) => `"${s.description}"`).join(", ")}. Start it again if the work still needs it.`;
+  `MoonVane was started again and this session moved to it, which stopped what you had left running: ${servers.map((s) => `"${s.description}"`).join(", ")}. Start it again if the work still needs it.`;
 
 /** What Claude is told when another branch comes to the folder it works in. */
 function switchedText({ from, to, by }: Switched): string {
