@@ -46,9 +46,10 @@ function useDrawn(list: RefObject<HTMLElement | null>): [number, () => void] {
   // They stay when find closes, or what it scrolled to would go.
   if (finding && count !== Number.POSITIVE_INFINITY) setCount(Number.POSITIVE_INFINITY);
   useEffect(() => {
-    // Before the window's own keys, which look for the row to go to. G comes here from outside the list too.
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "G" || (e.target instanceof Node && list.current?.contains(e.target)))
+    // Before the window's own keys, which look for the row to go to. From the view around the list they go into it too.
+    const onKey = ({ target }: KeyboardEvent) => {
+      const at = list.current;
+      if (at && target instanceof Node && (at.contains(target) || target.contains(at)))
         flushSync(() => setCount(Number.POSITIVE_INFINITY));
     };
     window.addEventListener("keydown", onKey, { capture: true });

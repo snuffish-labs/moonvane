@@ -1929,15 +1929,18 @@ describe("Needs you's Earlier list", () => {
     60_000,
   );
 
-  /** Needs you with 300 asks in Earlier, the oldest of them `Question 300`; every third is an approval. */
-  async function openLong() {
+  /** Needs you with 300 asks in Earlier, the oldest of them `Question 300`; every third is an approval, and the first `unopened` have no session to open. */
+  async function openLong(unopened = 0) {
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
       reducedMotion: "reduce",
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
     });
     const long = Array.from({ length: 300 }, (_, i) =>
-      ask(`l${i}`, i % 3 === 0 ? "approval" : "question", i + 1, { asked: `Question ${i + 1}` }),
+      ask(`l${i}`, i % 3 === 0 ? "approval" : "question", i + 1, {
+        asked: `Question ${i + 1}`,
+        ...(i < unopened && { claudeSession: null }),
+      }),
     );
     const data: BridgeData = {
       past,
@@ -1974,9 +1977,13 @@ describe("Needs you's Earlier list", () => {
     await page.close();
   }, 60_000);
 
-  it("reaches the oldest row with G and with find while it isn't drawn yet (EL1)", async () => {
-    const keys = await openLong();
-    await keys.rows.first().focus();
+  it("reaches a row by the keys and by find while it isn't drawn yet (EL1)", async () => {
+    const keys = await openLong(100);
+    // ↓ goes from the view into the list, past the rows with no session to open, which here are all of the first.
+    await keys.page.locator(".kd-window-main").focus();
+    await keys.page.keyboard.press("ArrowDown");
+    const first = keys.list.getByRole("button", { name: /^Question 101\b/ });
+    expect(await first.evaluate((el) => el === document.activeElement)).toBe(true);
     await keys.page.keyboard.press("Shift+G");
     expect(await keys.oldest.evaluate((el) => el === document.activeElement)).toBe(true);
     await keys.page.close();
