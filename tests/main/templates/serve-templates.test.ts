@@ -19,7 +19,12 @@ afterEach(() => {
 /** A profile with a shelf of your own, and two projects with a kit: a shop you trusted for good, and a blog you didn't. */
 function served() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "mv-templates-")));
-  const [library, shop, blog, plain] = ["library", "shop", "blog", "plain"].map((name) => join(root, name));
+  const [library, shop, blog, plain] = [
+    join(root, "library"),
+    join(root, "shop"),
+    join(root, "blog"),
+    join(root, "plain"),
+  ];
   for (const dir of [library, join(shop, ".moonvane/surfaces"), join(blog, ".moonvane/surfaces"), plain])
     mkdirSync(dir, { recursive: true });
   writeFileSync(join(library, "ships.kdl"), SHIPS);
