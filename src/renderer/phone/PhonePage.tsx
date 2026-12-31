@@ -4,6 +4,7 @@ import { Button } from "../../ui/components/Button.js";
 import { errorText } from "../error-text.js";
 import { CardPage } from "./CardPage.js";
 import { follow } from "./follow.js";
+import { inApp, tellApp } from "./in-app.js";
 import { ListPage } from "./ListPage.js";
 import { useNotify } from "./notify.js";
 import { ClosedSession, SessionPage } from "./SessionPage.js";
@@ -46,6 +47,10 @@ export function PhonePage() {
       }),
     [round, at],
   );
+  // One you just answered is still in the list, with Undo. A list from before the computer went away says nothing of now.
+  const waiting =
+    shown?.view === "page" && !shown.lost ? shown.shown.waiting.filter((row) => row.until === undefined).length : 0;
+  useEffect(() => tellApp(waiting), [waiting]);
   const notify = useNotify(shown?.view === "page");
   useEffect(() => {
     // From phone-push.js, when the page was open already.
@@ -115,9 +120,6 @@ export function PhonePage() {
     </main>
   );
 }
-
-/** The iPhone app (apps/iphone) shows this page and adds its name to Safari's. */
-const inApp = () => navigator.userAgent.includes("MoonVaneApp");
 
 /** What the phone is called in Settings; a page can't read the name its owner gave it. */
 const deviceName = () => {

@@ -3,6 +3,7 @@ import type { PhoneAt, PhoneList, PhoneRow } from "../../shared/phone.js";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { inApp } from "./in-app.js";
 import type { Notify } from "./notify.js";
 import { type Heard, Lost, Problem, useNow } from "./Parts.js";
 import { send } from "./send.js";
@@ -80,7 +81,11 @@ export function ListPage({ list, notify, onOpen, onSaid, ...heard }: Props) {
   return (
     <div className="kp-body">
       <h1>Needs you</h1>
-      {heard.lost ? <Lost {...heard} /> : <p className="kp-note">{list.computer} · heard from just now</p>}
+      {heard.lost ? (
+        <Lost {...heard} />
+      ) : (
+        <p className="kp-note">{inApp() ? "Heard from just now" : `${list.computer} · heard from just now`}</p>
+      )}
       {problem && <Problem>{problem}</Problem>}
       {notify.problem && <Problem>{notify.problem}</Problem>}
       {notify.asking === "ask" && (

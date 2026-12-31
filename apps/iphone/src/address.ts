@@ -8,6 +8,9 @@ function hostOf(url: URL): string | null {
   return url.protocol === "https:" && url.port === "" && url.hostname.endsWith(".ts.net") ? url.hostname : null;
 }
 
+/** What its owner calls the computer. */
+export const nameOf = (host: string): string => host.replace(/\..*/, "");
+
 const urlOf = (text: string): URL | null => (URL.canParse(text) ? new URL(text) : null);
 
 /** Reads a scanned or typed address, with or without `https://`; null for anything that isn't MoonVane's. */

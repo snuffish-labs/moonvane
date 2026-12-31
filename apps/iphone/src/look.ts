@@ -11,6 +11,8 @@ export const LATTE = {
   "fg-2": "#5c5f77",
   "fg-disabled": "#9ca0b0",
   accent: "#8737ed",
+  waiting: "#9f5200",
+  "waiting-surface": "#ede3d7",
   primary: "#8839ef",
   "primary-active": "#6c00cc",
   "primary-disabled": "#ccd0da",
@@ -28,6 +30,8 @@ export const MOCHA: typeof LATTE = {
   "fg-2": "#bac2de",
   "fg-disabled": "#6c7086",
   accent: "#cba6f7",
+  waiting: "#fab387",
+  "waiting-surface": "#41363c",
   primary: "#cba6f7",
   "primary-active": "#a581cf",
   "primary-disabled": "#313244",
@@ -39,6 +43,7 @@ export const TYPE = {
   title: { fontFamily: "Figtree-Bold", fontSize: 25.8, lineHeight: 29.7 },
   name: { fontFamily: "Figtree-SemiBold", fontSize: 16, lineHeight: 24 },
   line: { fontFamily: "Figtree-Regular", fontSize: 14.8, lineHeight: 20.7 },
+  count: { fontFamily: "Figtree-SemiBold", fontSize: 14.8, lineHeight: 20.7 },
 } as const;
 
 /** `--space-1` to `--space-4` under a finger. */
