@@ -440,6 +440,14 @@ body,
   justify-self: end;
   margin-right: calc(-1 * var(--space-1));
 }
+/* Beside the list that Settings or the Tour has in the sidebar's place, once it is drawn. */
+.kd-window-main > .kd-sidebar-divider {
+  display: none;
+  grid-area: 1 / 1 / -1 / 2;
+}
+.kd-window-main > :is(.kd-settings, .kd-tour) ~ .kd-sidebar-divider {
+  display: flex;
+}
 .kd-window[data-zen="true"] > .kd-sidebar-divider {
   display: none;
 }
