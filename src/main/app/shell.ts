@@ -137,7 +137,7 @@ export function sessionArgs(
   worktreeOf: string | null,
   inWorktree = worktreeOf !== null,
 ): string[] {
-  const { resume, from, readOnly, coordinator, startedByCoordinator, scheduled, skill, disallowedTools } = start;
+  const { resume, from, readOnly, coordinator, startedByCoordinator, scheduled, title, skill, disallowedTools } = start;
   const chosen = chosenArgs(start);
   const ownStart = resume || from || readOnly || coordinator || startedByCoordinator || scheduled || inWorktree;
   const drop = new Set([
@@ -151,6 +151,8 @@ export function sessionArgs(
     ...(coordinator ? ["--coordinator"] : []),
     ...(startedByCoordinator ? ["--started-by-coordinator"] : []),
     ...(scheduled ? ["--scheduled"] : []),
+    // In one word: the user wrote it, and it may look like a flag.
+    ...(title && !resume ? [`--title=${title}`] : []),
     ...(worktreeOf !== null ? ["--worktree-of", worktreeOf] : []),
     ...trustArgs(start),
     ...(skill ? ["--review-skill", skill.name] : []),

@@ -60,6 +60,12 @@ describe("the sidebar's Scheduled list", () => {
     expect(row.textContent).toMatch(/Won't run again · onceSkipped .*: the run before it still worked/);
   });
 
+  it("says how many earlier runs are in History", () => {
+    expect(show({ earlier: 6 }).row.textContent).toContain("6 earlier runs in History");
+    cleanup();
+    expect(show({ earlier: 1 }).row.textContent).toContain("1 earlier run in History");
+  });
+
   it("says why one couldn't start, and that one for a single time won't again", () => {
     const { row } = show({ next: null, when: { at: NOW - 60_000 }, error: "The folder is gone" });
     expect(row.textContent).toContain("Won't run again · once");

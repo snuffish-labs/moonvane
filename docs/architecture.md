@@ -440,9 +440,14 @@ the coordinator started it (`begunAt`), all in `open-sessions.json`.
 `RulesPage` (`Rules.tsx`) are the other tabs' pages. The conversation stays mounted under them, hidden and without its keys, and `look` tells main that nobody looks
 at it.
 
-`WorkspaceStore` keeps a session that has a `startedBy` in its coordinator's workspace (`gather` in
-`src/shared/workspaces.ts`): after each change and at launch, one that stands elsewhere joins it as a tab that isn't
-shown, and sessions it didn't start go to a row of theirs. `WorkLeft` reads the branch in such a session's folder, and whether a
+`parentsOf` (`src/shared/parents.ts`) says which session another stands under: its coordinator (`startedBy`), or the one it
+was started from (`childOf`), which `Sessions` finds by the `link` that a review skill's session and a handoff outside a
+plan keep ([decision 2806](decisions/2806-a-session-stands-under-the-one-it-was-started-from.md)). The session of a plan's
+newest phase stands for those before it. `WorkspaceStore` keeps each session in the workspace of the one over it (`gather`
+in `src/shared/workspaces.ts`): after each change and at launch, one that stands elsewhere joins it as a tab that isn't
+shown, and sessions that don't stand under a coordinator leave its row. Once the one over them is archived, those of an
+ordinary session get rows of their own (`release`). The window lists them by the same `parentsOf` (`underParents` in
+`src/renderer/window/sessions.ts`). `WorkLeft` reads the branch in such a session's folder, and whether a
 remote has it, each time it reads what isn't pushed there (`Sessions.noteBranch`). The window makes the coordinator's
 words from its sessions' rows in one function, `coordinatorStatus` (`src/renderer/window/coordinator-rows.ts`).
 
@@ -1055,7 +1060,9 @@ counts now. Once the sessions are back after a launch, main looks every 20 s whi
 MoonVane was closed or the computer slept is due as well, and `nextOf` then counts from now, so it runs once.
 
 `startScheduled` makes a new worktree when you asked for one and calls `Sessions.startScheduled`. That is a session like any
-other, with the message as its `firstMessage` and the schedule's id as `schedule`. Each start of it passes `--scheduled`, with which
+other, with the message as its `firstMessage`, the message's first line as its name, which its host also gives Claude Code (`--title`) for its history, and the schedule's id as `schedule`.
+Once it is listed, `putAwayRuns` archives the schedule's runs before it, and the schedule counts them as `earlier`
+([decision 2790](decisions/2790-a-schedules-runs-are-named-after-it.md)). Each start of it passes `--scheduled`, with which
 the host asks before the session sends something, as for a coordinator's. `Sessions.scheduleGoes` says whether a run
 isn't over: Claude works in it or waits on a card, something it started still runs (but for a server), a quit or a crash
 cut either off, or Claude hasn't got its message. A time that comes until then is skipped, and the schedule keeps which as

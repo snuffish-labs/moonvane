@@ -2129,17 +2129,24 @@ describe("starting from a handoff", () => {
   it("starts one on a schedule with its message, and goes on as one after a relaunch", async () => {
     const { sessions, last, starts } = setup();
     const schedule = {
-      ...{ id: "weekdays", message: "Read new crash reports", folder: "/work/a", folders: [], mode: "auto" as const },
+      ...{
+        id: "weekdays",
+        message: "Read new crash reports\nand say what is new",
+        folder: "/work/a",
+        folders: [],
+        mode: "auto" as const,
+      },
       ...{ model: "opus", worktree: false, when: { days: [1], time: "08:00" }, next: null },
     };
     const { ready } = sessions.startScheduled("/work/a", schedule, ["/work/b"]);
     expect(sessions.scheduleGoes("weekdays", noCard)).toBe("waits");
     last().ready();
     await ready;
-    expect(starts).toMatchObject([{ mode: "auto", model: "opus", scheduled: true }]);
+    expect(starts).toMatchObject([{ mode: "auto", model: "opus", scheduled: true, title: "Read new crash reports" }]);
+    expect(sessions.list()).toMatchObject([{ title: "Read new crash reports", schedule: "weekdays" }]);
     expect(last().posted).toEqual([
       { msg: { type: "folders", folders: ["/work/b"] } },
-      { msg: { type: "write", id: "first", text: "Read new crash reports" } },
+      { msg: { type: "write", id: "first", text: "Read new crash reports\nand say what is new" } },
     ]);
     // It may ask for trust in the folder first, which nobody is there to give.
     expect(sessions.scheduleGoes("weekdays", noCard)).toBe("waits");

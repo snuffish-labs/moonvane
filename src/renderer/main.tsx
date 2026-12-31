@@ -1238,6 +1238,7 @@ function useRows(
         readOnly: s.info.readOnly === true,
         coordinator: s.info.coordinator !== undefined,
         ...(s.info.link !== undefined && { link: s.info.link }),
+        scheduled: s.info.schedule !== undefined,
         queued: s.info.state === "queued",
         ...(s.info.item && { item: s.info.item }),
         ...(s.info.landsOn && { landsOn: s.info.landsOn }),

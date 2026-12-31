@@ -1186,6 +1186,14 @@ describe("a session row's right-click menu", () => {
     check({ rows: oneRowEach([{ ...entry("a", "kladler"), pull: true }]) }, true);
   });
 
+  it("marks the row of a session that started on a schedule with a clock", () => {
+    menuWin({
+      rows: oneRowEach([{ ...entry("a", "Read new crash reports"), scheduled: true }, entry("b", "kladler")]),
+    });
+    expect(rowNamed("Scheduled, ?Read new crash reports").querySelector("svg.kd-session-plan")).not.toBeNull();
+    expect(rowNamed("kladler").querySelector("svg.kd-session-plan")).toBeNull();
+  });
+
   it("outlines the row it is open on and leaves it unselected", () => {
     menuWin();
     open("dotfiles");
