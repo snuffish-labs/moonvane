@@ -178,7 +178,7 @@ export const USES: Record<string, readonly Use[]> = {
   "earlier-version": [inside(".kd-surf-rev-switch")],
   "pin-a-surface": [...click("Pin · Unpin", STAGE)],
   "show-or-hide-the-stage": [...click("Hide stage · Show stage")],
-  "save-as-template": [...click("Save as template")],
+  "save-as-template": [...press("↵", { at: ".kd-save-template" }), ...click("Save · Update", ".kd-save-template")],
   "copy-the-reply": [...click("Copy DSL")],
   "maximize-the-stage": [
     ...press("{session.maximize}", { in: SESSION }),

@@ -4,6 +4,7 @@ import type { DrawingEnd, MoonVaneBridge } from "../../shared/ipc.js";
 /** What a surface asks of the app that draws it. */
 export type SurfaceHost = Pick<MoonVaneBridge, "saveTemplate" | "onDrawingEnded"> & {
   settings: Pick<MoonVaneBridge["settings"], "onChange" | "set">;
+  templates: Pick<MoonVaneBridge["templates"], "list" | "remove" | "tell">;
 };
 
 export const SurfaceHostContext = createContext<SurfaceHost | null>(null);
