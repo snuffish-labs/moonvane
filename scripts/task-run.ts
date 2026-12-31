@@ -242,6 +242,9 @@ class Run {
 
 async function sessions(run: Run): Promise<void> {
   const start = (words: string): Act[] => [{ press: "Mod+n" }, { write: words }, { press: "Enter" }];
+  // Claude Code for the launch folder starts as the window takes text. A session sent in that same moment waits for
+  // it, and nobody writes that fast: the first one comes once the launch folder's has answered.
+  await run.say("Ready yet?", "Answered: Ready yet?");
   await run.task("Start a session, until your message shows", start("First task"), inSession("First task"));
   await run.wait(inSession("Answered: First task"));
   await run.task("Start a session, until Claude's first words", start("Second task"), inSession("Answered: Second"));
