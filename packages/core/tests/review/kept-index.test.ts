@@ -123,10 +123,13 @@ it("keeps a copy while someone reads by it, and removes it once a newer one took
   const reading = new Promise<void>((resolve) => {
     end = resolve;
   });
-  let first = "";
-  const slow = withKeptIndex(cwd, async (env) => {
-    first = env.GIT_INDEX_FILE ?? "";
-    await reading;
+  let slow = Promise.resolve();
+  // Its copy is there once the reading starts, so not before that.
+  const first = await new Promise<string>((started) => {
+    slow = withKeptIndex(cwd, async (env) => {
+      started(env.GIT_INDEX_FILE ?? "");
+      await reading;
+    });
   });
   writeFileSync(file, "two\n");
   git(cwd, "add", "a.txt");

@@ -280,7 +280,7 @@ it("closes More when a key it shows is pressed over it, and the view that opens 
   const menu = page.getByRole("menu");
   await more(page).click();
   await menu.waitFor();
-  await page.keyboard.press("Meta+y");
+  await page.keyboard.press("Meta+h");
   await page.getByRole("heading", { name: "History" }).waitFor();
   await menu.waitFor({ state: "hidden" });
   await expect.poll(() => page.evaluate(() => document.activeElement?.closest("main") !== null)).toBe(true);

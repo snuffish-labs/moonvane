@@ -33,6 +33,9 @@ describe("windowKey", () => {
       modifiers: ["meta", "shift"],
     });
     expect(press("k", { control: true }, "linux")).toMatchObject({ keyCode: "k", modifiers: ["control"] });
+    // History's key: the Mac's menu has no Hide on it any more.
+    expect(press("h", { meta: true })).toMatchObject({ keyCode: "h", modifiers: ["meta"] });
+    expect(press("h", { control: true }, "linux")).toMatchObject({ keyCode: "h", modifiers: ["control"] });
   });
 
   it("goes by the key itself with ⌥, which types another letter on a Mac", () => {
@@ -53,6 +56,12 @@ describe("windowKey", () => {
     expect(press("q", { meta: true })).toBeNull();
     expect(press("F", { meta: true, shift: true })).toBeNull();
     expect(press(",", { meta: true })).toBeNull();
+    // Hide others stays the Mac menu's, now that ⌘H alone is the window's; elsewhere no menu has it.
+    expect(press("˙", { meta: true, alt: true, code: "KeyH" })).toBeNull();
+    expect(press("h", { control: true, alt: true, code: "KeyH" }, "linux")).toMatchObject({
+      keyCode: "H",
+      modifiers: ["control", "alt"],
+    });
   });
 });
 

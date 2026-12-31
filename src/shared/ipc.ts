@@ -303,7 +303,6 @@ export type PastScreen = {
 /** A surface a past session's user answered: what was decided, when (YYYY-MM-DD), and the surface to replay. */
 export type PastDecision = StoredSurfaceDecision;
 
-/** History (⌘Y, plan M2): Claude Code's past sessions in every project. */
 /** Your shelves of surface templates (plan LB3): each project's kit and your own. */
 export type TemplatesBridge = {
   /**
@@ -348,6 +347,7 @@ export type TemplatesBridge = {
   onChange(fn: () => void): () => void;
 };
 
+/** History (⌘H, plan M2): Claude Code's past sessions in every project. */
 export type HistoryBridge = {
   /** Every project's sessions, newest first. */
   list(): Promise<PastSession[]>;

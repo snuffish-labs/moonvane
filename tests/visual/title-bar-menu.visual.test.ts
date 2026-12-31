@@ -40,7 +40,7 @@ it("lets the mouse pick in the menu of places, though the bar it hangs in moves 
   await page.addInitScript(installBridge, data);
   await page.goto(url);
   await windowReady(page);
-  await page.keyboard.press("Meta+y");
+  await page.keyboard.press("Meta+h");
   await page.getByRole("button", { name: "Show: Everywhere" }).click();
   const region = (selector: string) =>
     page.evaluate<string>(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).webkitAppRegion`);

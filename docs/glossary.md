@@ -43,7 +43,7 @@ do.
 | Group | A heading you make in the sidebar over workspaces you put under it, of any repository ([decision 2811](decisions/2811-your-groups-stand-over-the-projects.md)). A project's heading is no group: MoonVane makes that. |
 | Handoff | What one phase leaves the next: goal, what's done, decisions and why, what didn't work, next steps, files to read first and open questions, plus what MoonVane checked itself. You can edit it; the next phase starts from it ([decision 0017](decisions/0017-handoffs-between-phases.md)). |
 | Hint | A short label `f` puts on everything you can click; typing it clicks that thing ([decision 0016](decisions/0016-vim-style-keys.md)). |
-| History | The view of past sessions (⌘Y), to search, reopen or continue them. |
+| History | The view of past sessions (⌘H), to search, reopen or continue them. |
 | Iteration | One push to a pull request, as Azure DevOps counts them. The Iterations tab compares two. |
 | MoonVane | The desktop app. It runs every session and owns the chat, the cards and the window ([decision 0002](decisions/0002-kladler-orchestrates.md)). |
 | Landing | A coordinator's tab with its sessions in the order to push them in, and why each stands there. Git works the order out, and you can change it and leave sessions out ([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)). Its button pushes them and opens their draft pull requests on GitHub or in Azure DevOps ([decision 2266](decisions/2266-landing-opens-pull-requests-on-github-too.md)). |

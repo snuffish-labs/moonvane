@@ -115,7 +115,7 @@ it.each([
   {
     name: "history",
     what: "history list",
-    open: (p: Page) => p.keyboard.press("Meta+y"),
+    open: (p: Page) => p.keyboard.press("Meta+h"),
     panel: ".kd-history-main",
     size: [1440, 900],
     // 400px, and all but the preview's 400.

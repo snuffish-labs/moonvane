@@ -139,7 +139,7 @@ describe("the Tour", () => {
     cleanup();
     show("history", {}, false);
     expect(document.querySelector(".kd-tour-meta")?.textContent).toBe(
-      "Finding things and the keyboard · CtrlY · Space Y",
+      "Finding things and the keyboard · CtrlH · Space Y",
     );
   });
 
