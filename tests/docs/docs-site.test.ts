@@ -10,7 +10,11 @@ import { GROUPS } from "../../scripts/docs-site/pages.ts";
 import { listProblems } from "../../scripts/docs-site.ts";
 
 const paths = new Set(GROUPS.flatMap((group) => group.pages));
-const page = (path: string) => renderPage(path, readFileSync(`docs/${path}.md`, "utf8"), paths);
+// Once for every test: parsing all 37 pages takes seconds on CI's machines.
+const pages = new Map(
+  [...paths].map((path) => [path, renderPage(path, readFileSync(`docs/${path}.md`, "utf8"), paths)]),
+);
+const all = (html: string, pattern: RegExp) => [...html.matchAll(pattern)].map(([, value = ""]) => value);
 
 describe("the docs site's pages", () => {
   it("lists every guide and reference page in one group", () => {
@@ -18,17 +22,14 @@ describe("the docs site's pages", () => {
   });
 
   it("has every heading that a link between two pages names", () => {
-    const pages = new Map([...paths].map((path) => [path, page(path)]));
-    const parsed = new Map(
-      [...pages].map(([path, one]) => [path, new DOMParser().parseFromString(guidePage({ pages }, one), "text/html")]),
-    );
-    const broken = [...parsed].flatMap(([path, dom]) =>
-      [...dom.querySelectorAll("a[href*='#']")]
-        .map((a) => a.getAttribute("href") ?? "")
-        .filter((href) => !href.startsWith("https:"))
+    // Not through a DOM: jsdom takes seconds for these pages.
+    const ids = new Map([...pages].map(([path, { html }]) => [path, new Set(all(html, /<h\d id="([^"]+)"/g))]));
+    const broken = [...pages].flatMap(([path, one]) =>
+      all(guidePage({ pages }, one), /<a[^>]* href="([^"]*#[^"]+)"/g)
+        .filter((href) => !href.startsWith("https:") && href !== "#main")
         .filter((href) => {
           const url = new URL(href, `https://site/${path}.html`);
-          return !parsed.get(url.pathname.slice(1, -".html".length))?.getElementById(decodeURI(url.hash.slice(1)));
+          return !ids.get(url.pathname.slice(1, -".html".length))?.has(decodeURI(url.hash.slice(1)));
         })
         .map((href) => `${path}: ${href}`),
     );
@@ -36,7 +37,6 @@ describe("the docs site's pages", () => {
   });
 
   it("starts with the search, and shows three pages of each group before the rest", () => {
-    const pages = new Map([...paths].map((path) => [path, page(path)]));
     const dom = new DOMParser().parseFromString(homePage({ pages }), "text/html");
     expect(dom.querySelector(".night h1")?.textContent).toBe("What do you want to do?");
     const sessions = [...dom.querySelectorAll(".tile")].find((t) => t.querySelector("h2")?.textContent === "Sessions");
@@ -147,7 +147,6 @@ describe("the page's script", () => {
     vi.resetModules();
     vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => undefined }));
     Element.prototype.scrollIntoView = () => undefined;
-    const pages = new Map([...paths].map((path) => [path, page(path)]));
     document.body.innerHTML = new DOMParser().parseFromString(homePage({ pages }), "text/html").body.innerHTML;
     document.body.dataset.root = "";
   });
