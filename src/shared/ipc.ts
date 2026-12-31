@@ -143,6 +143,7 @@ import type { ScheduleAsk, Schedules } from "./schedule.js";
 import type { SentComment } from "./sent-comments.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
+import type { Shelves, TemplateRef } from "./templates.js";
 import type { Terminal, TerminalSize } from "./terminal.js";
 import type { TourMarks } from "./tour-marks.js";
 import type { Target, Workspace } from "./workspaces.js";
@@ -302,6 +303,23 @@ export type PastScreen = {
 export type PastDecision = StoredSurfaceDecision;
 
 /** History (⌘Y, plan M2): Claude Code's past sessions in every project. */
+/** Your shelves of surface templates (plan LB3): each project's kit and your own. */
+export type TemplatesBridge = {
+  /**
+   * Your own shelf, and the shelf of each project you worked in, newest first. Main hands those folders out, so a
+   * template there can be named afterwards. A project whose kit you haven't trusted for good lists with `trusted: false`
+   * and nothing of it.
+   */
+  list(): Promise<Shelves>;
+  /** One template's source. Rejects for a file that isn't a template there, and for a project's shelf that isn't read. */
+  read(at: TemplateRef): Promise<string>;
+  /**
+   * Calls `fn` after the files of a listed shelf changed, in MoonVane or outside it: list again then. A shelf whose
+   * folder wasn't there at the last list isn't followed yet. Returns its unsubscribe.
+   */
+  onChange(fn: () => void): () => void;
+};
+
 export type HistoryBridge = {
   /** Every project's sessions, newest first. */
   list(): Promise<PastSession[]>;
@@ -1033,6 +1051,7 @@ export type MoonVaneBridge = {
   performance: PerformanceBridge;
   /** Saves a surface's source as a template in the kit of `cwd`, a folder main handed out; resolves with its path there. */
   saveTemplate(cwd: string, dsl: string): Promise<string>;
+  templates: TemplatesBridge;
   /**
    * Calls `fn` when a drawing with code ended by itself, or main ended it for what it used: the host of its address, and
    * why. Returns an unsubscribe.

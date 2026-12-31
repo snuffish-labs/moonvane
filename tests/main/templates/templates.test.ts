@@ -1,6 +1,10 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { trustFingerprint, worktreeFingerprint } from "@moonvane/core/folder-settings";
+import { worktreesOf } from "@moonvane/core/protocol";
 import { describe, expect, it } from "vitest";
-import { templateArgs } from "../../../src/main/templates/templates.js";
+import { remembersTrust, templateArgs } from "../../../src/main/templates/templates.js";
 
 describe("templateArgs", () => {
   const library = "/profile/library";
@@ -29,5 +33,26 @@ describe("templateArgs", () => {
       ...["--own-templates", library],
       ...["--untold-template", "/profile/library/how-an-order-ships.kdl"],
     ]);
+  });
+});
+
+describe("remembersTrust", () => {
+  it("holds while the folder's settings are the ones remembered, for it or for it and its worktrees", () => {
+    const shop = realpathSync(mkdtempSync(join(tmpdir(), "mv-trust-")));
+    try {
+      mkdirSync(join(shop, ".moonvane/surfaces"), { recursive: true });
+      writeFileSync(join(shop, ".moonvane/surfaces/late-orders.kdl"), 'surface "late" { text "Hi" }');
+      const forGood = { [shop]: trustFingerprint(shop) };
+      const withWorktrees = { [worktreesOf(shop)]: worktreeFingerprint(shop, shop) };
+      expect(remembersTrust({}, shop)).toBe(false);
+      expect(remembersTrust(forGood, shop)).toBe(true);
+      expect(remembersTrust(withWorktrees, shop)).toBe(true);
+      // What was trusted is another set of settings now.
+      writeFileSync(join(shop, ".mcp.json"), '{"mcpServers":{}}');
+      expect(remembersTrust(forGood, shop)).toBe(false);
+      expect(remembersTrust(withWorktrees, shop)).toBe(false);
+    } finally {
+      rmSync(shop, { recursive: true, force: true });
+    }
   });
 });

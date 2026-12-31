@@ -517,6 +517,11 @@ export function installBridge(data: BridgeData): void {
     },
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
+    templates: {
+      list: async () => ({ own: [], ownProblem: null, projects: [] }),
+      read: refused,
+      onChange: () => () => undefined,
+    },
     app: appBridge(data.app),
     otherApp: {
       shown: (session, fn) => {

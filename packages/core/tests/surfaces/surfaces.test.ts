@@ -826,7 +826,7 @@ describe("surface tools", () => {
       const call = await connectTools(broker, { ownTemplates: own });
       expect(await call("surface_template", { file: "ships.kdl" })).toEqual({ text: ships, isError: false });
       expect(await call("surface_template", { file: "../ships.kdl" })).toEqual({
-        text: "The user has no template `../ships.kdl`",
+        text: "There is no template `../ships.kdl`",
         isError: true,
       });
 

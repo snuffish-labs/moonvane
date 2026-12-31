@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { folderSettings } from "../../src/claude-code/folder-settings.js";
-import { readOwnTemplate, readSurfaceKit, saveTemplate } from "../../src/surfaces/kit.js";
+import { listKit, listOwn, readSurfaceKit, readTemplate, saveTemplate } from "../../src/surfaces/kit.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -251,9 +251,74 @@ describe("the user's own templates", () => {
     const outside = join(library({ "outside.kdl": ships }), "outside.kdl");
     mkdirSync(join(own, "deep.kdl"));
     symlinkSync(outside, join(own, "link.kdl"));
-    expect(readOwnTemplate(own, "late-orders.kdl")).toBe(late);
+    expect(readTemplate(own, "late-orders.kdl")).toBe(late);
     for (const file of ["notes.md", "deep.kdl", relative(own, outside), "link.kdl", "none.kdl", outside])
-      expect(() => readOwnTemplate(own, file)).toThrow(`The user has no template \`${file}\``);
+      expect(() => readTemplate(own, file)).toThrow(`There is no template \`${file}\``);
+  });
+});
+
+describe("the window's list of a shelf", () => {
+  const late =
+    '# template: Late orders by week\n# when: To see which weeks ran late.\nsurface "late" title="Late" { text "Hi" }';
+
+  it("has every template of a kit with its name, use and age, and the kit's macros and tokens", () => {
+    const cwd = project({
+      "late-orders.kdl": late,
+      "ships.kdl": 'surface "ships" title="How an order ships" { stat value=1 }',
+      "macros.kdl": 'define "stat" params=["value"] { text $param.value }',
+      "tokens.kdl": 'tokens {\n  --brand "#0a7"\n}',
+      "notes.md": "Not a surface",
+    });
+    const kit = listKit(cwd);
+    expect(kit).toEqual({
+      templates: [
+        {
+          file: "late-orders.kdl",
+          name: "Late orders by week",
+          when: "To see which weeks ran late.",
+          changed: expect.any(Number),
+          problem: null,
+        },
+        { file: "ships.kdl", name: "How an order ships", when: null, changed: expect.any(Number), problem: null },
+      ],
+      macros: [{ name: "stat", params: ["value"] }],
+      tokens: [{ name: "--brand", value: "#0a7" }],
+      problems: [],
+    });
+    expect(Math.abs((kit.templates[0]?.changed ?? 0) - Date.now())).toBeLessThan(60_000);
+  });
+
+  it("lists a file with an error by what is wrong and where, under the name it gives itself", () => {
+    const cwd = project({
+      "broken.kdl": '# template: Returns by reason\nsurface "x" title="X" {\n  nonsense "y"\n}',
+      "empty.kdl": "",
+      "macros.kdl": 'define "bad" { html "x" }',
+    });
+    mkdirSync(join(cwd, ".moonvane/surfaces/folder.kdl"));
+    symlinkSync("gone.kdl", join(cwd, ".moonvane/surfaces/link.kdl"));
+    const { templates, problems, macros } = listKit(cwd);
+    expect(templates.map(({ file, name, problem }) => [file, name, problem])).toEqual([
+      ["broken.kdl", "Returns by reason", { message: "Unknown primitive 'nonsense'", line: 3, col: 3 }],
+      ["empty.kdl", "empty.kdl", expect.objectContaining({ line: 1, col: 1 })],
+    ]);
+    expect(problems).toEqual([
+      expect.stringMatching(/^\.moonvane\/surfaces\/macros\.kdl: 1:\d+ Unknown primitive 'html'/),
+    ]);
+    expect(macros).toEqual([]);
+  });
+
+  it("has your own templates, checked without any project's macros, and says when the folder can't be read", () => {
+    const own = library({ "late-orders.kdl": late, "stats.kdl": 'surface "s" title="Stats" { stat value=1 }' });
+    expect(listOwn(own)).toEqual({
+      templates: [
+        expect.objectContaining({ file: "late-orders.kdl", name: "Late orders by week", problem: null }),
+        expect.objectContaining({ file: "stats.kdl", name: "Stats", problem: expect.objectContaining({ line: 1 }) }),
+      ],
+      problem: null,
+    });
+    expect(listOwn(join(own, "none"))).toEqual({ templates: [], problem: null });
+    symlinkSync("loop", join(own, "loop"));
+    expect(listOwn(join(own, "loop"))).toEqual({ templates: [], problem: expect.stringMatching(/ELOOP/) });
   });
 });
 

@@ -358,6 +358,9 @@ sending to the page, which listens with `on`.
 | `feedback:send` | ask | `feedback.send(report)` | Saves the feedback and files its issue. |
 | `feedback:ask` | tell | `feedback.ask()` | Asks for Send feedback from the page (Space f), as the Help menu does. |
 | `surface:save-template` | ask | `saveTemplate(cwd, dsl)` | Saves a surface as a new `.kdl` file in `.moonvane/surfaces/` of a folder main handed out, and resolves with its path there. Refuses source with an error, and never writes over a file. |
+| `templates:list` | ask | `templates.list()` | Your shelves of [templates](dsl-surfaces.md#slots-persistence-and-replies): your own, from the profile's `library`, and the kit of each project you worked in, newest first. Each template comes with its file, its name, what it is for, whether Claude is told of it, when the file changed, and what is wrong with it, with line and column, when it has an error. A project's shelf also has its macros and tokens. Main hands the projects' folders out. A kit is read only where you had MoonVane remember your trust in the folder's settings as they are now; another lists as `trusted: false`, with nothing of it ([decision NNNN](../decisions/NNNN-the-window-lists-a-kit-only-where-trust-is-remembered.md)). |
+| `templates:read` | ask | `templates.read(at)` | One template's source, by its shelf and its file's name. Refuses a folder main didn't hand out, a project's shelf that isn't read, and a name that isn't a `.kdl` file itself in the shelf's folder. |
+| `templates:changed` | push | `templates.onChange(fn)` | The files of a shelf in the last list changed, in MoonVane or outside it, so the window lists again. A shelf whose folder wasn't there at that list isn't followed until the next one. |
 
 ## Window and Settings
 

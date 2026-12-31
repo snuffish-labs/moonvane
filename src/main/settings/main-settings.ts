@@ -657,6 +657,12 @@ export class MainSettings {
     if (failed) throw new Error(`Couldn't open ${this.keysFile()}: ${failed}`);
   }
 
+  /** The folders Claude Code worked in, newest first: your projects. One in a worktree MoonVane made is its repository's. */
+  async projectFolders(): Promise<string[]> {
+    const { listHistory, worktrees } = this.deps;
+    return recentFolders(await worktrees.startedIn(await listHistory()), existsSync, PROJECTS).map((f) => f.path);
+  }
+
   /** Settings › Projects: one project's unreadable file shows on its own row, not in place of the list. */
   async projects(): Promise<Project[]> {
     const { listHistory, worktrees } = this.deps;

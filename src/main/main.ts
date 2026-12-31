@@ -224,6 +224,7 @@ import { serveServers } from "./settings/serve-servers.js";
 import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
+import { serveTemplates } from "./templates/serve-templates.js";
 import { templateArgs } from "./templates/templates.js";
 import { serveTerminal } from "./terminal/serve-terminal.js";
 import { shellEnv } from "./terminal/shell-env.js";
@@ -364,6 +365,7 @@ const DRAWING_FRAMES = "drawing:frames";
 const PERFORMANCE_SLOW = "performance:slow";
 const WINDOW_DRAWN = "window:drawn";
 const PERFORMANCE_HOUR_CHANGED = "performance:hour-changed";
+const TEMPLATES_CHANGED = "templates:changed";
 const SPINNER_CHANGED = "look:spinner-changed";
 const CODE_LOOK_CHANGED = "look:code-changed";
 const VIM_CHANGED = "keys:vim-changed";
@@ -2956,6 +2958,17 @@ app.whenReady().then(async () => {
     });
     handle(OTHER_APP_SHARE, (id) => claudesOtherApps.share(String(id)));
     serveTerminal({ handle, terminals, folderOf: appFolderOf });
+    serveTemplates({
+      handle,
+      library: libraryDir(),
+      projects: () => settingsStore.projectFolders(),
+      trusted: () => settingsStore.current.trustedFolders,
+      untold: () => settingsStore.current.untoldTemplates,
+      folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),
+      hand: (folders) => knownFolders.hand(folders),
+      changed: () => win?.webContents.send(TEMPLATES_CHANGED),
+      failed: (err) => log.error("following a shelf of templates", err),
+    });
     handle(SETUP_WELCOME, () => firstRun.welcome());
     handle(SETUP_DONE, () => firstRun.done());
     handle(SETUP_TOOLS, () => findTools(computer));

@@ -2,7 +2,7 @@
 // templates the user keeps for every project. Claude gets a short index of them in its prompt and reads a template's
 // source only when it needs one.
 
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type Diagnostic,
@@ -62,7 +62,8 @@ function firstError(diagnostics: readonly Diagnostic[]): string | null {
   return d ? `${d.line}:${d.col} ${d.message}` : null;
 }
 
-function tokenLines(text: string): string[] {
+/** The tokens of a kit's `tokens.kdl`, each with its value. */
+function readTokens(text: string): [name: string, value: string][] {
   // The block has to sit in a surface to be checked as one; on the same line, so an error keeps its line number.
   const { surface, diagnostics } = parseAndValidateSurface(`surface "kit" title="Kit" {${text}\n}`);
   const error = firstError(diagnostics);
@@ -74,7 +75,11 @@ function tokenLines(text: string): string[] {
     .flatMap((n) => n.children)
     .find((entry) => !["string", "number", "ident"].includes(entry.args[0]?.kind ?? ""));
   if (odd) throw new Error(`${odd.span.line}:${odd.span.col} The value of ${odd.kind} needs quotes`);
-  const tokens = Object.entries(extractTokens(surface));
+  return Object.entries(extractTokens(surface));
+}
+
+function tokenLines(text: string): string[] {
+  const tokens = readTokens(text);
   const more = tokens.length - MAX_TOKENS;
   return [
     `Design tokens. When you mock up this project's UI, copy the ones the mockup uses into the surface's \`tokens\` block:`,
@@ -219,13 +224,76 @@ export function readSurfaceKit(cwd: string | null, own: string | null, untold: r
 }
 
 /**
- * The source of one of the user's own templates, by its file's name in `dir`. Only a `.kdl` file that is itself in
- * that folder: a session asks for it by a name of its own choosing.
+ * The source of one template, by its file's name on the shelf `dir`. Only a `.kdl` file that is itself in that folder:
+ * a session, or the window, asks for it by a name of its own choosing.
  */
-export function readOwnTemplate(dir: string, file: string): string {
+export function readTemplate(dir: string, file: string): string {
   const found = readdirSync(dir, { withFileTypes: true }).find((f) => f.name === file);
-  if (!found?.isFile() || !file.endsWith(".kdl")) throw new Error(`The user has no template \`${file}\``);
+  if (!found?.isFile() || !file.endsWith(".kdl")) throw new Error(`There is no template \`${file}\``);
   return readFileSync(join(dir, file), "utf8");
+}
+
+/** A template as the window lists it. */
+export type ShelfTemplate = {
+  file: string;
+  /** What its file calls it, else its surface's title, else its file's name. */
+  name: string;
+  /** What its file says it is for; null when it doesn't. */
+  when: string | null;
+  /** When the file last changed, in ms. */
+  changed: number;
+  /** Why no surface can start from it, with where in the file when the DSL says; null for one that is fine. */
+  problem: { message: string; line: number | null; col: number | null } | null;
+};
+
+/** What the window lists of one file on a shelf; null for one that went away since the folder was read. */
+function shelfTemplate(dir: string, file: string, macros: MacroSet): ShelfTemplate | null {
+  const changed = statSync(join(dir, file), { throwIfNoEntry: false })?.mtimeMs;
+  if (changed === undefined) return null;
+  const broken = (message: string, line: number | null = null, col: number | null = null) => ({ message, line, col });
+  try {
+    const text = readFileSync(join(dir, file), "utf8");
+    const { surface, diagnostics } = parseAndValidateSurface(text, macros);
+    const error = diagnostics.find((d) => d.severity === "error");
+    const { template = surface ? extractSurfaceSummary(surface).title : file, when = null } = saidOf(text);
+    const problem = error ? broken(error.message, error.line, error.col) : surface ? null : broken("It has no surface");
+    return { file, name: template, when, changed, problem };
+  } catch (err) {
+    return { file, name: file, when: null, changed, problem: broken(err instanceof Error ? err.message : String(err)) };
+  }
+}
+
+/** A project's kit as the window lists it: every template, also one with an error, and its macros and tokens. */
+export type ListedKit = {
+  templates: ShelfTemplate[];
+  macros: { name: string; params: string[] }[];
+  tokens: { name: string; value: string }[];
+  /** What is wrong with the folder, `tokens.kdl` or `macros.kdl`. */
+  problems: string[];
+};
+
+/** Reads the kit of `cwd`, a folder the user trusts, for the window's list. */
+export function listKit(cwd: string): ListedKit {
+  const dir = join(cwd, KIT_DIR);
+  const { names: files, error } = kitFiles(cwd);
+  const problems = error ? [error] : [];
+  const read = reader(dir, `${KIT_DIR}/`, problems);
+  const tokens = (files.includes(TOKENS_FILE) && read(TOKENS_FILE, readTokens)) || [];
+  const macros = (files.includes(MACROS_FILE) && read(MACROS_FILE, readMacros)) || NO_MACROS;
+  return {
+    templates: files
+      .filter((f) => f !== TOKENS_FILE && f !== MACROS_FILE)
+      .flatMap((file) => shelfTemplate(dir, file, macros) ?? []),
+    macros: [...macros.values()].map(({ name, params }) => ({ name, params })),
+    tokens: tokens.map(([name, value]) => ({ name, value })),
+    problems,
+  };
+}
+
+/** Reads the user's own templates in `dir` for the window's list, and why the folder can't be read when it can't. */
+export function listOwn(dir: string): { templates: ShelfTemplate[]; problem: string | null } {
+  const { names, error } = kdlFiles(dir, "Your own templates");
+  return { templates: names.flatMap((file) => shelfTemplate(dir, file, NO_MACROS) ?? []), problem: error };
 }
 
 /** A surface's title as a file name: lowercase letters, digits and dashes. */

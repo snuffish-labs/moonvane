@@ -162,7 +162,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. It also starts one that was added since the session began. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
 
-- **Templates.** `packages/core/src/surfaces/kit.ts`, `packages/core/src/surfaces/feature.ts` (`surface_template`), `src/main/templates/templates.ts`. The surface templates of a project's kit and your own, in the profile's `library`: what a session's prompt lists of them, which of them you keep from Claude (`untoldTemplates`), and how Claude gets the source of one of your own. [The window](#the-window)
+- **Templates.** `packages/core/src/surfaces/kit.ts`, `packages/core/src/surfaces/feature.ts` (`surface_template`), `src/main/templates/templates.ts`, `src/main/templates/serve-templates.ts` (`serveTemplates`), `src/shared/templates.ts`. The surface templates of a project's kit and your own, in the profile's `library`: what a session's prompt lists of them, which of them you keep from Claude (`untoldTemplates`), how Claude gets the source of one of your own, and the list of both shelves for the window. [The window](#the-window)
 
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
@@ -1195,6 +1195,15 @@ Main starts each session host with the folder (`--own-templates`) and with the t
 (`--untold-template`, from `untoldTemplates`). Claude reads a project's template as a file of its folder. It gets one of
 your own from `surface_template`, a tool of MoonVane's own that returns one `.kdl` file of that folder by its name, so
 the profile stays outside what a session may read or change without asking.
+
+The window gets the shelves from main (`templates:list`, `listShelves`): your own, and the kit of each folder Claude
+Code worked in, as Settings › Projects has them (`MainSettings.projectFolders`). Main reads a kit only where
+`trustedFolders` has the fingerprint the folder's settings have now, for the folder or for it and its worktrees
+(`remembersTrust`); any other kit lists as not trusted, with none of its files read
+([decision NNNN](decisions/NNNN-the-window-lists-a-kit-only-where-trust-is-remembered.md)). A template with an error is
+listed with what is wrong and where. `serveTemplates` watches the folders of the shelves it last listed and sends
+`templates:changed` when their files change, also outside MoonVane, 100 ms after the first of a run of changes. No view
+uses these yet: the Library does (plan LB5).
 
 **Context meter.** Claude Code says how full a session's context is, and after its first answer how large the model's
 window is. Before that answer it can name a larger one, so `AgentStatus` keeps to the window from before a rewind, and
