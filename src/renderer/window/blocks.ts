@@ -1,5 +1,5 @@
 // What the sidebar's list is made of: workspaces, and when it is grouped a heading per repository over its own, with one
-// more where workspaces share a branch (decision 2470). Your groups stand over those (decision DECISION).
+// more where workspaces share a branch (decision 2470). Your groups stand over those (decision 2811).
 
 import { fullName } from "../../shared/place.js";
 import type { Group } from "../../shared/workspaces.js";

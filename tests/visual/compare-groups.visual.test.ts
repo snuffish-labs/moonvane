@@ -238,7 +238,8 @@ it("makes a group from a workspace's menu, and takes its name at once", async ()
     clip: { x: 0, y: 0, width: 400, height: HEIGHT },
   });
   await page.keyboard.press("Enter");
-  await page.getByRole("region", { name: "Waiting for others" }).waitFor();
+  // The press that ends the name leaves the group open, with the workspace in it.
+  await page.getByRole("region", { name: "Waiting for others" }).locator(".kd-session").waitFor();
   expect(await page.evaluate(() => document.activeElement?.className)).toBe("kd-headed-head");
   await page.close();
 });

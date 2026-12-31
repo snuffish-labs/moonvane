@@ -1694,6 +1694,9 @@ Asked for by Snuffish on 2026-12-29: more than the sort at the list's heading. T
 - ✓ **WL10.** Fold away the sessions that have been idle for a day
   ([#2466](https://github.com/snuffish-labs/moonvane/issues/2466)).
 
+- ✓ **WL11.** Your own groups over the list, boards `GP-list`, `GP-menu` and `GP-rail`
+  ([#2800](https://github.com/snuffish-labs/moonvane/issues/2800)).
+
 ## AR · After the architecture review
 
 A review on 2026-12-24 of what was built since 2026-12-20 looked for what parallel lanes did twice or left half-joined.

@@ -1,4 +1,4 @@
-// Your groups over the sidebar's workspaces (decision DECISION): as main has them, what the window asks of main about
+// Your groups over the sidebar's workspaces (decision 2811): as main has them, what the window asks of main about
 // them, and which one you are naming.
 
 import { useCallback, useEffect, useMemo, useState } from "react";

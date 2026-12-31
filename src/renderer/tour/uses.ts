@@ -306,6 +306,10 @@ export const USES: Record<string, readonly Use[]> = {
   "fold-idle-sessions": [...click("Fold away idle for a day"), inside('.kd-headed[data-kind="idle"]')],
   "show-some-workspaces": [...click("Needs you · Working · Unsent changes", ".kd-view")],
   "group-workspaces": [...click("Nothing · Project"), inside(".kd-headed-line")],
+  "groups-of-your-own": [
+    ...click("New group… · Take out of its group · Remove group"),
+    inside('.kd-headed[data-kind="group"]'),
+  ],
   "order-workspaces": [
     drop('.kd-sidebar-list:has([data-dragged="gap"])'),
     ...press("⌥↑ · ⌥↓", { at: SIDEBAR }),

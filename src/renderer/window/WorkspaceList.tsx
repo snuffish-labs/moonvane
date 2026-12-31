@@ -70,8 +70,10 @@ function NameField({ name, onDone }: { name: string; onDone: (name: string, keys
         // The window's own keys act on ↵ and Esc too.
         if (!(e.metaKey || e.ctrlKey || e.altKey)) e.stopPropagation();
         if (e.nativeEvent.isComposing) return;
-        if (e.key === "Enter") close(e.currentTarget.value, true);
-        if (e.key === "Escape") close(name, true);
+        if (e.key !== "Enter" && e.key !== "Escape") return;
+        // The heading gets the focus at once, and the rest of the press would fold it.
+        e.preventDefault();
+        close(e.key === "Enter" ? e.currentTarget.value : name, true);
       }}
     />
   );

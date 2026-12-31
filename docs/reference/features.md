@@ -152,6 +152,7 @@ claims.
 | Resize the sidebar and panels | Give any part more room. The sizes are kept. | Drag an edge; double-click it to put it back. | ← → on a focused edge | |
 | Sort workspaces | By where something last happened, or in your own order. | Sort, in the menu of the button at the WORKSPACES heading. | | |
 | Group workspaces by project | A heading for each repository, and one for a branch that several sessions share. They fold. | Group by, in the menu of the button at the WORKSPACES heading. | ← → on a heading | |
+| Groups of your own | Headings you make and name, over the workspaces you put under them, of any repository. They stay across launches. | Move to group, in a row's right-click menu. Then drag rows onto the group. | ← → · ⌥↑ · ⌥↓ on a heading | |
 | Show only some workspaces | Lists only the sessions that work, that have unsent changes or that need you. What needs you is always listed. | Show, in the menu of the button at the WORKSPACES heading. | | |
 | Fold away idle sessions | Those where nothing happened for a day stand under one line at the end of the list. Nothing is archived. | The line at the bottom of the sidebar's list, and Fold away idle for a day in the menu at WORKSPACES. | ← → on the line | |
 | Order workspaces by hand | Put the rows in the order you like, by dragging or with keys. The order is kept. | Drag a row up or down the list, or Move up and Move down in its right-click menu. | ⌥↑ · ⌥↓ on a row | |
