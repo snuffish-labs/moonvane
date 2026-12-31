@@ -701,7 +701,7 @@ stops none of them. `SessionPool.leave` tells each host, and main writes where t
   again. A server that Claude left running ends with the move, and Claude is told which. A coordinator hears of no stop. An
   answer in the outbox and a message that waits hold a move up too. The old host ends with its last session.
 
-- `SessionInfo.oldBuild` is on a session until it has moved. A message that waited for the end of its turn waits on, and
+- `SessionInfo.oldBuild` is on a session until it has moved, and its chat says so under Working. A message that waited for the end of its turn waits on, and
   doesn't become a draft (`goes` in `waiting-messages.json`).
 
 - What Claude asks MoonVane meanwhile waits, such as `phase_done`, and the time main has to answer starts when the new
@@ -748,7 +748,8 @@ failed (`Wakes.opened`, [decision 0089](decisions/0089-a-cut-session-goes-on-onl
 second quit while it asks goes ahead, so a window that doesn't answer can't keep the app open. When you let them finish, it
 quits once none is busy, and none still starts that a message of yours waits for, and that has held for a moment. Where
 closing the window quits, its `close` asks `mayQuit` first, since a closed window can't ask. `NeedsYou.takeBackAllowed` then takes back the held answers that
-would start work, and the others are sent as before.
+would start work, and the others are sent as before. With *Quit, they go on* (`leave`) all of them are sent, and the
+sessions are left to the next MoonVane.
 
 **Messages that wait.** Only the window has the messages that wait for a turn to end, so `src/renderer/session/unsent.ts` has
 main keep them in `waiting-messages.json` (`WaitingMessages`), by the session's link. The next launch gives them to the

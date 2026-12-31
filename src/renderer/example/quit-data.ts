@@ -54,6 +54,11 @@ export function quitWhileBusy(now: number): BridgeData {
   };
 }
 
+/** The same sessions in the new build, where each still finishes its turn in the one you left. */
+export function backInNewBuild(now: number): BridgeData {
+  return { ...quitWhileBusy(now), sessions: sessions(now, (i) => (i < 3 ? { oldBuild: true } : {})) };
+}
+
 /** The same sessions after Quit now, once MoonVane is open again. */
 export function backAfterQuitNow(now: number): BridgeData {
   return {
