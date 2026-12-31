@@ -176,15 +176,23 @@ export function branchLines({ switched, branch }: Pick<SessionInfo, "switched" |
   return lines;
 }
 
-/** Which repository a session is in, on which of its branches, for the list to group by; undefined until it is known. */
-export function atOf(info: SessionInfo, inbox: Inbox): SessionEntry["at"] {
-  const pull = info.pull ?? info.own;
+/**
+ * Which repository a session is in, on which of its branches, for the list to group by; undefined until it is known. A
+ * review skill's is where its pull request is, with the session of `all` that has that open (decision NNNN).
+ */
+export function atOf(info: SessionInfo, inbox: Inbox, all: readonly SessionInfo[]): SessionEntry["at"] {
+  const its = info.pull ?? info.own;
+  const pull = its ?? info.skill?.pull;
   if (!pull) {
     const { repository, workBranch: branch } = info;
     return repository && { repository, folder: info.cwd, ...(branch !== undefined && { branch }) };
   }
   const { organization, repositoryId, repository: name, source: branch } = pull;
-  const there = { folder: info.cwd, branch };
+  const open = its
+    ? undefined
+    : all.find((s) => [s.pull, s.own].some((p) => p && samePull(p, pull)));
+  const elsewhere = !its && info.workBranch !== branch;
+  const there = { folder: open?.cwd ?? info.cwd, branch, ...(elsewhere && { elsewhere: true as const }) };
   if (onGitHub(pull)) return { repository: gitHubPlace(organization, name), ...there };
   // A session from before its project was kept has it from any pull request of the repository in the list.
   const listed =
