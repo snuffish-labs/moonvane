@@ -1,0 +1,50 @@
+name: Docs site
+
+# The guide and the reference as a website (decision 2837), published on GitHub Pages at every merge. The repository's
+# Pages setting has GitHub Actions as its source.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One publish at a time. A newer merge takes the place of one that waits, and never stops one that is under way.
+concurrency:
+  group: pages
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run docs:site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/site
+
+  # Apart from the build, so only this job may publish.
+  publish:
+    needs: build
+    # A run started by hand on another branch only builds.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

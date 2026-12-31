@@ -95,6 +95,7 @@ On macOS, open an ad-hoc signed app the first time with right-click and Open. A 
 | To | Read |
 | --- | --- |
 | Learn MoonVane from scratch | [Getting started](docs/guide/getting-started.md) |
+| Read the guide with a search and pictures | [The docs site](https://snuffish-labs.github.io/moonvane/) |
 | See what MoonVane can do | [Take the Tour](docs/guide/take-the-tour.md): press F1 in the app |
 | Do one task, such as review a pull request or run a plan | [The how-to guides](docs/README.md#by-kind) |
 | Look up a key, a setting or a file MoonVane keeps | [Keyboard shortcuts](docs/reference/keys.md), [settings](docs/reference/settings.md), [profile folder](docs/reference/profile.md) |

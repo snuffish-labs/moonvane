@@ -2973,7 +2973,7 @@ Snuffish on 2026-12-16. Each item is one PR.
 
   - ✓ D10a. The site, built from the Markdown and checked in CI.
 
-  - D10b. Published on GitHub Pages from `main`. Needs Snuffish to turn on Pages.
+  - ✓ D10b. Published on GitHub Pages from `main`.
 
   - D10c. Help in the app that links to it: ⇧F1 puts a ? on every part
     ([#2833](https://github.com/snuffish-labs/moonvane/issues/2833)).
