@@ -4,6 +4,7 @@ import axe from "axe-core";
 import type { Browser, Locator, Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { keepOnly } from "./gallery-parts.js";
 import { launch } from "./pages.js";
 
 /** A surface's controls in the built component gallery, used with a real keyboard, in both Mocha and Latte. */
@@ -23,8 +24,9 @@ async function expectNoSeriousAxe(selector: string): Promise<void> {
   expect(issues).toEqual([]);
 }
 
-function surfaceIn(mode: "mocha" | "latte", title: string): { locator: Locator; selector: string } {
+async function surfaceIn(mode: "mocha" | "latte", title: string): Promise<{ locator: Locator; selector: string }> {
   const selector = `[data-theme="${mode}"] section.kd-surf[aria-label="${title}"]`;
+  await keepOnly(page, selector);
   return { locator: page.locator(selector), selector };
 }
 
@@ -47,7 +49,7 @@ afterAll(async () => {
 
 describe("surface controls", () => {
   it.each(["mocha", "latte"] as const)("writes each control with the keyboard alone in %s", async (mode) => {
-    const { locator: surf, selector } = surfaceIn(mode, "Controls");
+    const { locator: surf, selector } = await surfaceIn(mode, "Controls");
     await surf.scrollIntoViewIfNeeded();
     await surf.getByRole("textbox", { name: "Filter suites" }).focus();
     await page.keyboard.type("core");
@@ -75,7 +77,7 @@ describe("surface controls", () => {
   });
 
   it.each(["mocha", "latte"] as const)("fits a 300px stage, and reads while pointed at, in %s", async (mode) => {
-    const { locator: surf, selector } = surfaceIn(mode, "Controls");
+    const { locator: surf, selector } = await surfaceIn(mode, "Controls");
     await surf.evaluate((el) => Object.assign(el.style, { width: "300px" }));
     const past = await surf.evaluate((el) => {
       const right = el.getBoundingClientRect().right;
