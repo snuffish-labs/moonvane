@@ -75,7 +75,7 @@ running session does.
 
 ## Leave it alone
 
-The sessions stand under the coordinator's row in the sidebar. The **Overview** beside the conversation groups them by
+The sessions stand under the coordinator's row in the sidebar. Right-click one in the Overview for the same menu as there. The **Overview** beside the conversation groups them by
 what they need. MoonVane builds it itself, so it costs no tokens. Click a session there to open it.
 
 ![A coordinator with three working sessions: MoonVane woke it at 08:58, it says nothing needs you, and the Overview lists the sessions and today's use](images/coordinator-working.png#gh-dark-mode-only)
@@ -155,7 +155,7 @@ a card, and take it back in Settings › Permissions.
 
 **Notes**, beside it, has what the sessions learned about the repository, such as how long the tests take. The
 coordinator writes them, and the sessions it starts later can read them. Press **New note** (N) to add one, **Edit** (E)
-to change the one you are on, or **Remove**.
+to change the one you are on, or **Remove**. A right-click on a note has both.
 
 ## Set the limits
 

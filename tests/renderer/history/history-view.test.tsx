@@ -7,6 +7,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { PastPlan } from "../../../src/main/plans/plans.js";
 import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../../../src/shared/ipc.js";
+import { rightClick } from "../../helpers/right-click.js";
 import { renderInApp } from "../../helpers/surface-host.js";
 import "../../helpers/setup-ui-sdk.js";
 import { cliCommand } from "../../../src/renderer/cli-command.js";
@@ -991,7 +992,32 @@ describe("History", () => {
     expect(names()).toEqual(["Plan", "Phase 1 · Map the cart", "Handoff 1 → 2", "Phase 2 · Payment service"]);
     const row = screen.getByRole("button", { name: /Handoff 1 → 2/ });
     expect(lineOf(/Handoff 1/)).toBe("Handoff 1 → 21-to-2.md1.6k tokens");
+    // Each row's right-click menu does what its preview offers, without showing it.
+    const menuOn = async (row: RegExp, menu: RegExp) =>
+      rightClick(screen.getByRole("button", { name: row }).closest(".kd-list-row") as Element, menu);
+    const onPlan = await menuOn(/^Plan/, /^Plan$/);
+    expect(onPlan.rows).toEqual(["Open phase 2↵"]);
+    onPlan.pick(/^Open phase 2/);
+    await waitFor(() => expect(history.reopen).toHaveBeenLastCalledWith(sessions[0]?.sessionId));
+    const onPhase = await menuOn(/^Phase 1/, new RegExp(sessions[1]?.title ?? ""));
+    expect(onPhase.rows).toEqual(["Reopen↵", "Continue in a new session⌘↵", "Back to CLI", "Archive"]);
+    onPhase.pick(/^Reopen/);
+    await waitFor(() => expect(history.reopen).toHaveBeenLastCalledWith(sessions[1]?.sessionId));
+    const onHandoff = await menuOn(/Handoff 1/, /^Handoff 1 → 2$/);
+    expect(onHandoff.rows).toEqual([
+      "Open phase 2↵",
+      "Reopen phase 1",
+      "Ask phase 1",
+      "Start again from this handoff⌘↵",
+    ]);
+    expect(screen.queryByText(/Read by phase 2's session/)).toBeNull();
+    onHandoff.pick(/^Ask phase 1/);
+    expect(await screen.findByRole("textbox", { name: "Question for phase 1" })).toBeTruthy();
+    expect(screen.getByText(/Read by phase 2's session/)).toBeTruthy();
+    // Moving on closes the box, and coming back doesn't open it.
+    fireEvent.focus(screen.getByRole("button", { name: /^Phase 1/ }));
     fireEvent.focus(row);
+    expect(screen.queryByRole("textbox", { name: "Question for phase 1" })).toBeNull();
     const pane = screen.getByRole("complementary", { name: "Preview" });
     expect(pane.textContent).toContain("Read by phase 2's session as its first message.");
     expect([...pane.querySelectorAll(".kd-history-preview-head")].map((h) => h.textContent)).toEqual([

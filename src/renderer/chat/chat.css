@@ -339,6 +339,15 @@
   flex-direction: column;
   gap: var(--space-1);
 }
+/* Its right-click menu is open. */
+.kd-reply[data-open] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: var(--focus-offset);
+}
+/* The reply has its own edge, which a review's note doesn't. */
+.kd-reply > :is(.kd-review-note, .kd-review-error) {
+  padding: 0;
+}
 /* Far from the view (far-replies.ts): the browser leaves out what is in it, and --tall, its height, stands in. */
 .kd-reply[data-far] {
   content-visibility: auto;

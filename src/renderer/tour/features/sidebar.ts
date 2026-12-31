@@ -503,7 +503,7 @@ export const SIDEBAR: FeatureGroup = {
     {
       id: "right-click-menus",
       name: "Right-click menus",
-      does: "Rows, tabs, files, diff lines, code blocks, cards and your own messages each have one.",
+      does: "Rows, tabs, files, diff lines, code blocks, cards and messages each have one.",
       wayIn: "Right-click, or focus it and press the key.",
       keys: "⇧F10 · Menu",
       shortcuts: ["Everywhere: Open the right-click menu for the focused row"],

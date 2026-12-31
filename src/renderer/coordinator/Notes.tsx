@@ -16,6 +16,7 @@ import type { MoonVaneBridge } from "../../shared/ipc.js";
 import type { FolderNotes, Note, RepositoryNotes } from "../../shared/notes.js";
 import { shortName } from "../../shared/session-name.js";
 import { Button } from "../../ui/components/Button.js";
+import { ContextMenu } from "../../ui/components/Menu.js";
 import { useShortcut } from "../answer-key.js";
 import { useKeys } from "../bound-keys.js";
 import { clockTime } from "../clock.js";
@@ -237,7 +238,16 @@ function Lines(props: {
           note.id === edited?.note ? (
             <Fragment key={note.id}>{editing}</Fragment>
           ) : (
-            <div key={note.id} className="kd-surf-row" data-clicks>
+            <ContextMenu
+              key={note.id}
+              className="kd-surf-row"
+              data-clicks=""
+              top={{ kind: "none", label: note.text }}
+              groups={[
+                [{ label: "Edit", onSelect: () => edit(note) }],
+                [{ label: "Remove", destructive: true, onSelect: () => remove(note) }],
+              ]}
+            >
               <button
                 type="button"
                 className="kd-surf-row-main"
@@ -257,7 +267,7 @@ function Lines(props: {
                   Remove
                 </Button>
               </span>
-            </div>
+            </ContextMenu>
           ),
         )}
         {/* Its line was removed or changed meanwhile. What you typed is still yours to copy, and saving says why not. */}

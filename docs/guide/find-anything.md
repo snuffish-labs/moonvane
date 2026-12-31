@@ -100,10 +100,13 @@ refining it. The button beside it does that in the session you were last in. **C
 to paste anywhere else. **Save as template** keeps the surface in the folder's `.moonvane/surfaces/`, where Claude finds
 it in new sessions.
 
+Right-click a surface's tab for **Pin** or **Unpin** and **Copy DSL**.
+
 Right-click a session's row, or focus it and press ⇧F10, for **Reopen** (↵), **Continue in a new session** (⌘↵),
 **Back to CLI** and **Archive** (**Restore** under **Archived**). The menu acts on the row you clicked, even when the
 preview shows another, and a right-click does not move the preview. The review of a teammate's pull request only reopens
-or archives: a pull request has one review, and Claude can't write in it.
+or archives: a pull request has one review, and Claude can't write in it. Under **Plans**, a plan and a handoff have what
+the preview's buttons do.
 
 **Worktrees kept** lists the sessions whose worktree is still there with nobody in it, and the preview says why.
 

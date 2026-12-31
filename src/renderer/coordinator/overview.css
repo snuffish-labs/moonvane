@@ -22,3 +22,8 @@
 .kd-surf-row-icon > :is(.kd-ring, .kd-spark) {
   display: block;
 }
+/* The right-click menu of a session or a note is open. */
+:is(.kd-coordinator-overview, .kd-coordinator-page) .kd-surf-row[data-open] > .kd-surf-row-main::after {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(-1 * var(--focus-width));
+}

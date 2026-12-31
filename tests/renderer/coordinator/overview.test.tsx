@@ -7,8 +7,12 @@ import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { CoordinatorOverview } from "../../../src/renderer/coordinator/Overview.js";
 import { installBridge } from "../../../src/renderer/example/bridge.js";
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
+import { SessionMenus } from "../../../src/renderer/window/row-menu.js";
+import type { SessionEntry } from "../../../src/renderer/window/Window.js";
 import type { WayOut } from "../../../src/shared/landing.js";
 import type { Limits } from "../../../src/shared/limits.js";
+import { rightClick } from "../../helpers/right-click.js";
+import { rowActions } from "../../helpers/row-actions.js";
 import "../../helpers/setup-ui-sdk.js";
 
 afterEach(() => {
@@ -43,6 +47,15 @@ function snap(id: string, info: Partial<SessionInfo>, more: Partial<SessionSnaps
 const lane = (id: string, info: Partial<SessionInfo>, more: Partial<SessionSnapshot> = {}) =>
   snap(id, { startedBy: "co", begunAt: NOW, ...info }, more);
 
+/** The one session the sidebar has a row for, and what its menu does. */
+const entries: SessionEntry[] = [
+  {
+    ...{ id: "2", name: "Works", ring: "working", status: "Working", age: "now", steps: undefined },
+    ...{ path: "~/work/shop-web", branch: [], activeAt: 0, asks: false, done: false },
+  },
+];
+const actions = rowActions();
+
 /** Draws the overview of the coordinator `co` among `sessions`. */
 function show(
   sessions: readonly SessionSnapshot[],
@@ -62,7 +75,12 @@ function show(
   ];
   const onOpen = vi.fn();
   const views = { subscribe: () => () => undefined, getSnapshot: () => all, limits };
-  render(<CoordinatorOverview views={views} id="co" tools={null} onOpen={onOpen} />);
+  const menus = { sessions: entries, mac: true, vimKeys: false, actions, onPlace: vi.fn() };
+  render(
+    <SessionMenus.Provider value={menus}>
+      <CoordinatorOverview views={views} id="co" tools={null} onOpen={onOpen} />
+    </SessionMenus.Provider>,
+  );
   return onOpen;
 }
 const titles = () => [...document.querySelectorAll(".kd-surf-card-head")].map((h) => h.textContent);
@@ -113,6 +131,16 @@ describe("CoordinatorOverview", () => {
     fireEvent.click(within(group).getByRole("button", { name: /^Works too/ }));
     expect(onOpen).toHaveBeenCalledExactlyOnceWith("6");
     expect(screen.queryByText("Not its own")).toBeNull();
+  });
+
+  it("has the menu a session has in the sidebar on its row", async () => {
+    const onOpen = show([lane("1", { title: "Idles" }), lane("2", { title: "Works" }, working)]);
+    vi.useRealTimers();
+    const menu = await rightClick(screen.getByText("Works").closest(".kd-surf-row") as Element, /^Works$/);
+    expect(menu.rows).toContain("Archive⌘⌫");
+    menu.pick(/^Rename/);
+    expect(actions.rename).toHaveBeenCalledExactlyOnceWith("2");
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it("says of an idle session that its folder was made again, in place of its task", () => {

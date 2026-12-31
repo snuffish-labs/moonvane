@@ -12,7 +12,8 @@ import {
 } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { rightClick } from "../../helpers/right-click.js";
 import "../../helpers/setup-ui-sdk.js";
 import { ClaudeTurn } from "../../../src/renderer/chat/ClaudeTurn.js";
 import { outcomeOf } from "../../../src/renderer/chat/outcome.js";
@@ -723,5 +724,32 @@ describe("ClaudeTurn", () => {
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     const dialog = await screen.findByRole("dialog", { name: "File preview" });
     expect(dialog.querySelector("h1")?.textContent).toBe("Done");
+  });
+
+  it("copies any reply and previews the final one from its right-click menu", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    const message = claude("m", [said("Not yet"), said("# Done")]);
+    render(<ClaudeTurn messages={[message]} results={new Map()} live={false} result={null} />);
+    const reply = (text: string) => screen.getByText(text).closest(".kd-reply") as Element;
+    let menu = await rightClick(reply("Not yet"), /^Claude's reply$/);
+    expect(menu.rows).toEqual(["Copy"]);
+    menu.pick(/^Copy/);
+    expect(writeText).toHaveBeenLastCalledWith("Not yet");
+    expect((await screen.findByRole("status")).textContent).toBe("Copied Claude's reply");
+    menu = await rightClick(reply("Done"), /^Claude's reply$/);
+    expect(menu.rows).toEqual(["Copy", "Preview"]);
+    menu.pick(/^Preview/);
+    expect(await screen.findByRole("dialog", { name: "File preview" })).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+
+  it("leaves a code block in a reply to the block's own menu", async () => {
+    const message = claude("m", [said("Run this:\n\n```sh\nnpm test\n```")]);
+    render(<ClaudeTurn messages={[message]} results={new Map()} live={false} result={null} />);
+    fireEvent.contextMenu(screen.getByText(/npm test/));
+    await screen.findByRole("menu");
+    expect(screen.getAllByRole("menu")).toHaveLength(1);
+    expect(screen.queryByRole("menu", { name: "Claude's reply" })).toBeNull();
   });
 });

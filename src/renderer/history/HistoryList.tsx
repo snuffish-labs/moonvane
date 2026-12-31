@@ -3,7 +3,7 @@
 import { Check, MessageSquare, PanelTop } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, type RefObject, useDeferredValue } from "react";
 import type { Place } from "../../shared/place.js";
-import type { MenuAction } from "../../ui/components/Menu.js";
+import type { MenuAction, MenuTop } from "../../ui/components/Menu.js";
 import { PullIcon } from "../../ui/components/SessionRow.js";
 import { ageOf } from "../clock.js";
 import { markedRuns } from "../find/marked-runs.js";
@@ -104,6 +104,12 @@ export function groupRows(rows: readonly HistoryRow[], now: number) {
   return groups;
 }
 
+/** What a row's menu starts with: the session it acts on, but for a plan or a handoff what the row says. */
+const menuTop = ({ session, plan }: HistoryRow, title: string): MenuTop =>
+  plan && (plan.handoff || !plan.phase)
+    ? { kind: "none", label: title }
+    : { kind: "header", ring: "idle", name: session.title, folder: placeOf(session) };
+
 /** More rows than a window has room for. */
 const IN_SIGHT = 60;
 
@@ -151,12 +157,7 @@ export function HistoryList(props: {
         onKeyDown={(e) => onKeyDown(e, row)}
         columns={COLUMNS}
         cells={opening === row.session.sessionId ? ["Opening…", cells[1]] : cells}
-        {...(!row.plan && {
-          menu: {
-            top: { kind: "header", ring: "idle", name: row.session.title, folder: placeOf(row.session) },
-            groups: menuOf(row),
-          },
-        })}
+        menu={{ top: menuTop(row, title), groups: menuOf(row) }}
       />
     );
   };

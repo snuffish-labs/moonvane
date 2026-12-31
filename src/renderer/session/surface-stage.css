@@ -234,6 +234,15 @@
   color: var(--fg);
   font-weight: 600;
 }
+/* Its right-click menu is open. */
+.kd-stage-tab[data-open] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+/* The stage has its own edge, which a review's note doesn't. */
+.kd-stage-note > p {
+  padding: 0;
+}
 /* Claude names these; one too long for the stage is cut, with the whole name on hover. */
 .kd-stage-tab-name {
   overflow: hidden;

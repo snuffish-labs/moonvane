@@ -3,10 +3,11 @@
 // got, and a handoff's preview with its sections and what you can do from it.
 
 import { MessageSquare } from "lucide-react";
-import { type CSSProperties, useState } from "react";
+import type { CSSProperties } from "react";
 import type { PastPlan } from "../../main/plans/plans.js";
 import type { PastSession } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import type { MenuAction } from "../../ui/components/Menu.js";
 import { ageOf } from "../clock.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { AskPhase } from "../handoff/AskPhase.js";
@@ -189,6 +190,64 @@ export interface HandoffActions {
   startAgain: (file: string) => void;
 }
 
+/** The phase that read `phase`'s handoff, or is to, and its session while that can be reopened. */
+function readerOf(plan: PastPlan, phase: Ran, act: HandoffActions) {
+  const h = phase.handoff;
+  const ran = nextPhase(plan, phase);
+  return {
+    to: h && "to" in h && h.to !== null ? h.to : phase.number + 1,
+    ran,
+    // Only while its transcript is there.
+    next: ran && act.reopenable(ran.session) ? ran : undefined,
+  };
+}
+
+/**
+ * The right-click menu of a plan's row: what its preview's buttons do. `session` is the one the row opens, and `onAsk`
+ * shows the box of Ask phase N in the preview. Not for a phase's row, which has its session's own menu.
+ */
+export function planMenu(
+  { plan, phase }: PlanRow,
+  session: string,
+  act: HandoffActions,
+  onAsk: () => void,
+): MenuAction[][] {
+  if (!phase) {
+    const opens = plan.ran.findLast((p) => p.session === session);
+    const label = `Open phase ${opens?.number}`;
+    return [[{ label, keys: "↵", disabled: act.busy, onSelect: () => act.reopen(session) }]];
+  }
+  const { to, next } = readerOf(plan, phase, act);
+  const h = phase.handoff;
+  const { busy } = act;
+  return [
+    [
+      ...(next
+        ? [{ label: `Open phase ${to}`, keys: "↵", disabled: busy, onSelect: () => act.reopen(next.session) }]
+        : []),
+      {
+        label: `Reopen phase ${phase.number}`,
+        ...(next ? {} : { keys: "↵" }),
+        disabled: busy,
+        onSelect: () => act.reopen(phase.session),
+      },
+      { label: `Ask phase ${phase.number}`, disabled: busy, onSelect: onAsk },
+    ],
+    ...(h && "outline" in h
+      ? [
+          [
+            {
+              label: "Start again from this handoff",
+              keys: modKey(act.mac, "↵"),
+              disabled: busy,
+              onSelect: () => act.startAgain(h.file),
+            },
+          ],
+        ]
+      : []),
+  ];
+}
+
 /** The sections a handoff's preview shows, as the board does: what the next phase needs to know. */
 const PREVIEW_SECTIONS = [
   { key: "decisions", heading: "Decisions and why" },
@@ -200,15 +259,18 @@ const PREVIEW_SECTIONS = [
  * and Open phase N+1 (↵), Reopen phase N (↵ while phase N+1 has no session to open), Ask phase N and Start again from
  * this handoff (⌘↵).
  */
-export function HandoffPreview(props: { plan: PastPlan; phase: Ran; act: HandoffActions }) {
-  const { plan, phase, act } = props;
-  const [asking, setAsking] = useState(false);
+export function HandoffPreview(props: {
+  plan: PastPlan;
+  phase: Ran;
+  act: HandoffActions;
+  /** Whether the box of Ask phase N shows. */
+  asking: boolean;
+  onAsking: (on: boolean) => void;
+}) {
+  const { plan, phase, act, asking, onAsking } = props;
   const h = phase.handoff;
   if (!h) return null;
-  const to = "to" in h && h.to !== null ? h.to : phase.number + 1;
-  const ranNext = nextPhase(plan, phase);
-  // The next phase can be reopened only while its transcript is there.
-  const next = ranNext && act.reopenable(ranNext.session) ? ranNext : undefined;
+  const { to, ran: ranNext, next } = readerOf(plan, phase, act);
   return (
     <aside className="kd-history-preview" aria-label="Preview">
       <h2 className="kd-history-preview-title">
@@ -232,7 +294,7 @@ export function HandoffPreview(props: { plan: PastPlan; phase: Ran; act: Handoff
         >
           Reopen phase {phase.number}
         </Button>
-        <Button variant="secondary" disabled={act.busy} onClick={() => setAsking(true)}>
+        <Button variant="secondary" disabled={act.busy} onClick={() => onAsking(true)}>
           Ask phase {phase.number}
         </Button>
         {"outline" in h && (
@@ -246,7 +308,7 @@ export function HandoffPreview(props: { plan: PastPlan; phase: Ran; act: Handoff
           phase={phase.number}
           ask={(q) => act.ask(phase.session, q)}
           add={(text) => act.reopen(next?.session ?? phase.session, text)}
-          onClose={() => setAsking(false)}
+          onClose={() => onAsking(false)}
         />
       )}
       {"error" in h ? (
