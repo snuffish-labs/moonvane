@@ -1,0 +1,42 @@
+name: Try (temporary)
+
+# Keeps node_modules for CI's jobs (decision NNNN), which then take it in some 6 seconds instead of installing for 20.
+# A run sees only the caches of its own branch and of main, so main makes this one, once for each lockfile. It looks at
+# every merge, since GitHub drops caches when the repository has more than fits.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # As in ci.yml: the few jobs that start the app fetch Electron's binary themselves.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - id: packages
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+          key: packages-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json') }}
+          lookup-only: true
+      - uses: actions/setup-node@v7
+        if: steps.packages.outputs.cache-hit != 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+        if: steps.packages.outputs.cache-hit != 'true'
+      - uses: actions/cache/save@v6
+        if: steps.packages.outputs.cache-hit != 'true'
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+          key: ${{ steps.packages.outputs.cache-primary-key }}
