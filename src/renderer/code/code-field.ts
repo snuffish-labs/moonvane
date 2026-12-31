@@ -399,6 +399,8 @@ export function refuseWrites(file: HTMLElement, on: { begin: () => void; end: ()
 export function useCodeField(article: RefObject<HTMLElement | null>): number {
   const [writes, setWrites] = useState(0);
   const at = useRef<ReturnType<typeof selectionIn>>(null);
+  // As React draws, before it changes the lines: the browser may not have said yet what was selected since.
+  const drawnOver = article.current && selectionIn(article.current);
   // Where an input method wrote, by the line's place in the file: the row itself is drawn afresh.
   const wrote = useRef<{ row: number; column: number } | null>(null);
   const had = useRef(false);
@@ -492,7 +494,8 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
     had.current = first !== null;
     if (first && came && document.activeElement === file) putCursor(first);
     if (went) at.current = null;
-    if (at.current && inCode(document.activeElement) && file.contains(document.activeElement)) putBack(at.current);
+    const held = drawnOver ?? at.current;
+    if (held && inCode(document.activeElement) && file.contains(document.activeElement)) putBack(held);
   });
   return writes;
 }
