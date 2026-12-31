@@ -109,7 +109,7 @@ export function TemplatePanel(props: {
       <p className="kd-library-panel-text">{when ?? "Its file doesn't say, so Claude goes by its name."}</p>
       {!problem && (
         <>
-          <h3 className="kd-library-panel-head">How it looks, with its example data</h3>
+          <h3 className="kd-library-panel-head">How it looks, with example numbers</h3>
           {source === undefined && <p className="kd-library-note">Reading the template…</p>}
           {source && "error" in source && (
             <p className="kd-library-error" role="alert">

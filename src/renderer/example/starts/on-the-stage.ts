@@ -2,6 +2,7 @@
 
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
 import { SWITCH } from "../demo-data.js";
+import { libraryShelves } from "../library-data.js";
 import {
   changed,
   EMPTY_CART,
@@ -110,4 +111,8 @@ export const starts: Record<string, () => Start> = {
       bridge.saveTemplate = async () => ".moonvane/surfaces/late-orders-last-week.kdl";
     },
   }),
+  "templates you kept": () => {
+    const { data } = twoAnswers();
+    return { data: { ...data, templates: libraryShelves(Date.now()) } };
+  },
 };

@@ -179,6 +179,7 @@ export const USES: Record<string, readonly Use[]> = {
   "pin-a-surface": [...click("Pin · Unpin", STAGE)],
   "show-or-hide-the-stage": [...click("Hide stage · Show stage")],
   "save-as-template": [...click("Save as template")],
+  library: [...press("{window.library}"), ...click("Library", SIDEBAR)],
   "copy-the-reply": [...click("Copy DSL")],
   "maximize-the-stage": [
     ...press("{session.maximize}", { in: SESSION }),

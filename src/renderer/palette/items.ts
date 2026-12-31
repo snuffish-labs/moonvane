@@ -460,7 +460,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
       "Show the Library",
       chips("window.library"),
       () => c.go({ view: "library" }),
-      "templates surfaces shelf",
+      "templates surfaces",
     ),
     command(
       "performance",

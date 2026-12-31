@@ -397,6 +397,7 @@ describe("the window", () => {
       "Needs you2⌘0",
       "Pull requests3⇧⌘P",
       "Work⇧⌘D",
+      "Library⇧⌘Y",
       // The list's view, an icon.
       "",
       "New session⌘N",
@@ -404,7 +405,7 @@ describe("the window", () => {
       "dotfiles⌘2Idle · now~/Projects/dotfiles",
       "More",
     ]);
-    expect(rows[5]?.getAttribute("aria-current")).toBe("true");
+    expect(rows[6]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMALIdle · now");
   });
@@ -499,7 +500,7 @@ describe("the window", () => {
     fireEvent.keyDown(window, { key: "2", metaKey: true });
     fireEvent.keyDown(window, { key: "1", ctrlKey: true });
     expect(onPick.mock.calls).toEqual([["a"]]);
-    expect(within(screen.getByRole("navigation", { name: "Sessions" })).getAllByRole("button")[6]?.textContent).toBe(
+    expect(within(screen.getByRole("navigation", { name: "Sessions" })).getAllByRole("button")[7]?.textContent).toBe(
       "dotfilesCtrl2Idle · now~/Projects/dotfiles",
     );
   });
@@ -1521,9 +1522,12 @@ describe("the window's normal mode", () => {
     expect(at()).toBe("Pull requests⇧");
     press("ArrowDown");
     press("j");
+    expect(at()).toBe("Library⇧");
+    press("j");
     expect(at()).toBe("New session");
     press("j");
     expect(at()).toBe("kladler");
+    press("k");
     press("k");
     press("k");
     press("ArrowUp");

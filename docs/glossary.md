@@ -47,6 +47,7 @@ do.
 | Iteration | One push to a pull request, as Azure DevOps counts them. The Iterations tab compares two. |
 | MoonVane | The desktop app. It runs every session and owns the chat, the cards and the window ([decision 0002](decisions/0002-kladler-orchestrates.md)). |
 | Landing | A coordinator's tab with its sessions in the order to push them in, and why each stands there. Git works the order out, and you can change it and leave sessions out ([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)). Its button pushes them and opens their draft pull requests on GitHub or in Azure DevOps ([decision 2266](decisions/2266-landing-opens-pull-requests-on-github-too.md)). |
+| Library | The view of every surface template on its shelf, as a list or as pictures, where you rename, copy, move or delete one and say whether Claude is told of it. |
 | Lane | A row's CPU or memory over time in Performance, on the same time as the rows over and under it. |
 | Leader | Space in normal mode: it opens a panel of the keys that can follow it. |
 | Looked at | A session is looked at while the focused window shows it. Its row counts what changed since you last did ([decision 0066](decisions/0066-looked-at-a-session.md)). |

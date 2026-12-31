@@ -11,6 +11,7 @@ import { LIBRARY_START, type LibraryAt } from "../../../src/renderer/library/pla
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import type { TemplatesBridge } from "../../../src/shared/ipc.js";
 import type { ProjectShelf, Template } from "../../../src/shared/templates.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import { pressKey } from "../../helpers/press-key.js";
 import { rightClick } from "../../helpers/right-click.js";
 import { renderInApp, withCodeDrawings } from "../../helpers/surface-host.js";
@@ -333,6 +334,31 @@ describe("the Library", () => {
     expect(row("Open questions").closest("li")?.textContent).toContain("What is still open.");
   });
 
+  it("answers to its keys' new keys alone when they are changed", async () => {
+    bindKeys({ "library.view": "%", "library.find": "Mod+Shift+U", "library.rename": "F6", "library.delete": "F7" });
+    await open();
+    const first = () => act(() => row("Late orders by week").focus());
+    first();
+    for (const old of ["V", "/", "F2", "Mod+Backspace"]) key(old);
+    expect(document.querySelectorAll(".kd-library-card")).toHaveLength(0);
+    expect(document.activeElement).toBe(row("Late orders by week"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(titles()).toHaveLength(5);
+    // The chips show the new keys too.
+    expect(document.querySelector(".kd-library-mode")?.textContent).toBe("ListPictures%");
+    key("Mod+Shift+U");
+    expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+    first();
+    key("F6");
+    fireEvent.keyDown(await screen.findByRole("dialog", { name: "Rename the template" }), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    first();
+    key("F7");
+    await waitFor(() => expect(titles()).not.toContain("Late orders by week"));
+    key("%");
+    expect(document.querySelectorAll(".kd-library-card")).toHaveLength(4);
+  });
+
   it("opens at the template another view asked for", async () => {
     renderInApp(
       <Library
@@ -355,8 +381,11 @@ describe("the Library", () => {
       );
       await open(templates, on);
       const figure = await within(panel()).findByRole("figure", { name: "The storeroom" });
-      expect(figure.textContent).toContain(
-        on ? "A drawing with code doesn't run while you look through templates." : "Drawings with code are off.",
+      // The setting is read first.
+      await waitFor(() =>
+        expect(figure.textContent).toContain(
+          on ? "A drawing with code doesn't run while you look through templates." : "Drawings with code are off.",
+        ),
       );
       key("V");
       await waitFor(() => expect(document.querySelector(".kd-library-picture .kd-surf")).toBeTruthy());

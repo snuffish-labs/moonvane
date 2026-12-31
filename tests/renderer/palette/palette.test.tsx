@@ -320,6 +320,7 @@ describe("the palette", () => {
       ["Commands", "Show Pull requests", "", "⇧⌘P"],
       ["Commands", "Show Work", "", "⇧⌘D"],
       ["Commands", "Show History", "", "⌘Y"],
+      ["Commands", "Show the Library", "", "⇧⌘Y"],
       ["Commands", "Show Performance", "", ""],
       ["Commands", "Maximize or restore the pane", "", ""],
       ["Commands", "Maximize or restore the stage or the plan", "", "⇧⌘S"],
@@ -536,6 +537,7 @@ describe("the palette", () => {
       [{ view: "pulls" }],
       [{ view: "devops" }],
       [{ view: "history" }],
+      [{ view: "library" }],
       [{ view: "performance" }],
     ]);
     expect(c.newSession).toHaveBeenCalledTimes(2);
@@ -581,6 +583,7 @@ describe("the palette", () => {
       "Show Pull requests",
       "Show Work",
       "Show History",
+      "Show the Library",
       "Show Performance",
       "Show the Review tab",
       "Show the running app",

@@ -638,6 +638,7 @@ The sizes, in pixels:
 | The Reviews panel | 360 | 300 | 560 | The tab, 600 |
 | Reviewers beside your own PR | 363 | 220 | 480 | The comments or files, 600 |
 | History's list | Three fifths of the view | 400 | All but the preview's 400 | The preview, 400 |
+| The Library's template panel | 480 | 360 | All but the list's 400 | The list, 400 |
 | A work item's details | 300 | 240 | 480 | |
 | The picked item beside a DevOps list, one width for every tab | 400, or 480 from a 2200px window | 320 | 800 | The list, 600 |
 | The picked pull request beside its list, under 2000px | 400, or 480 from an 1800px window | 320 | 800 | The list, 600 |

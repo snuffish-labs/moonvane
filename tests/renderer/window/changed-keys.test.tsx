@@ -123,6 +123,7 @@ const WINDOW: Partial<Record<ShortcutId, string>> = {
   "window.pulls": "go pulls",
   "window.devops": "go devops",
   "window.history": "go history",
+  "window.library": "go library",
   "window.nextCard": "next",
   "window.sessionBelow": "pick below",
   "window.sessionAbove": "pick above",

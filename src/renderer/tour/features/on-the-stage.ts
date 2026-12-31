@@ -355,6 +355,43 @@ export const ON_THE_STAGE: FeatureGroup = {
       },
     },
     {
+      id: "library",
+      name: "Library",
+      does: "Every surface template you kept, on its shelf: a project's own, or yours in every project. Look through them as a list or as pictures, rename, copy, move or delete one, and say whether Claude is told of it.",
+      wayIn: "Library, in the sidebar.",
+      keys: "{window.library} · {library.view} list or pictures · {library.find} search · {library.rename} rename · {library.delete} delete",
+      shortcuts: [
+        "Everywhere: Show the Library, where your surface templates are",
+        "Everywhere: Show the templates as a list or as pictures, in the Library",
+        "Everywhere: Go to the search field, in the Library",
+        "Everywhere: Rename the picked template, in the Library",
+        "Everywhere: Move the picked template to the trash, in the Library",
+        "Everywhere: Go to the picture before or after, in the Library; ← and → too",
+      ],
+      ...{ commands: ["library"], line: ["library"], views: ["library"] },
+      place: "library",
+      demonstration: {
+        from: "templates you kept",
+        steps: [
+          {
+            says: "{window.library} opens the Library: every template you kept, under its shelf. The picked one is whole beside them.",
+            does: [{ press: "{window.library}" }],
+            shows: "How it looks, with example numbers",
+          },
+          {
+            says: "{library.view} shows them as pictures, each drawn from its file's own example data.",
+            does: [{ press: "{library.view}" }],
+            shows: { picked: "Pictures", in: "Show the templates as" },
+          },
+          {
+            says: "{library.find} goes to the search, which reads the names and what each is for.",
+            does: [{ press: "{library.find}" }, { write: "doorstep" }],
+            shows: { gone: "Slowest pages" },
+          },
+        ],
+      },
+    },
+    {
       id: "copy-the-reply",
       name: "Copy a surface or its reply",
       does: "Copies a surface's source, or the reply it would send, to paste somewhere else.",
