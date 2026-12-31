@@ -2634,7 +2634,8 @@ you scroll. The tracking issue is [#2802](https://github.com/snuffish-labs/moonv
 
 - ✓ **EL1.** Its rows are drawn as you scroll ([#2803](https://github.com/snuffish-labs/moonvane/issues/2803)).
 
-- **EL2.** One click shows an earlier ask beside the list, a double-click opens its session ([#2804](https://github.com/snuffish-labs/moonvane/issues/2804)).
+- ✓ **EL2.** One click shows an earlier ask beside the list, a double-click opens its session ([#2804](https://github.com/snuffish-labs/moonvane/issues/2804)). Snuffish
+  picked *Answer first, conversation under it* on 2026-12-31 (board `NY-earlier`).
 
 - ✓ **EL3.** ⇥ steps through the filters ([#2812](https://github.com/snuffish-labs/moonvane/issues/2812)).
 
@@ -2854,9 +2855,9 @@ shows them as a list or as pictures, picked on 2026-12-31. The tracking issue is
 
 - ✓ **LB1.** A template has a name and says when to use it ([#2774](https://github.com/snuffish-labs/moonvane/issues/2774)).
 
-- **LB2.** Your own templates, in every project ([#2775](https://github.com/snuffish-labs/moonvane/issues/2775)).
+- ✓ **LB2.** Your own templates, in every project ([#2775](https://github.com/snuffish-labs/moonvane/issues/2775)).
 
-- **LB3.** List, rename, move and delete templates from the window
+- ✓ **LB3.** List, rename, move and delete templates from the window
   ([#2776](https://github.com/snuffish-labs/moonvane/issues/2776)).
 
 - **LB4.** Saving asks for a name and a shelf ([#2777](https://github.com/snuffish-labs/moonvane/issues/2777)).
@@ -2890,7 +2891,7 @@ in for each level, was picked on 2026-12-31. The tracking issue is
 - ✓ **SU2.** A thin tree that stays readable several levels deep
   ([#2799](https://github.com/snuffish-labs/moonvane/issues/2799)).
 
-- **SU3.** Clear the sessions you're done with ([#2805](https://github.com/snuffish-labs/moonvane/issues/2805)).
+- ✓ **SU3.** Clear the sessions you're done with ([#2805](https://github.com/snuffish-labs/moonvane/issues/2805)).
 
 ## Docs
 

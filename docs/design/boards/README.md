@@ -247,6 +247,11 @@ boards draw without one.
 needs you, and in a split. It was drawn over the build on 2026-12-31, after direction *B1 · Thin tree* that Snuffish picked
 from three for [#2799](https://github.com/snuffish-labs/moonvane/issues/2799).
 
+`SU-clear-menu`, 560px wide, is the View menu with Clear sessions at its end, which `WV-menu` is drawn without, and
+`SU-clear` the dialog it opens. They were drawn over the build on 2026-12-31, after direction *1 · Pick from a list* that
+Snuffish picked from [three](https://claude.ai/artifact/QmBCdaNFERrxREFM6bYP83) for
+[#2805](https://github.com/snuffish-labs/moonvane/issues/2805).
+
 `CO-still-runs` was drawn over the build on 2026-12-28, after direction *A · It works, and says on what* that Snuffish picked
 from three for [#2248](https://github.com/snuffish-labs/moonvane/issues/2248).
 
@@ -663,3 +668,7 @@ answers are made up.
 drawn over the build in Mocha and Latte on 2026-12-31, after direction *Two arrows in the title bar*, which Snuffish picked
 that day for [#2700](https://github.com/snuffish-labs/moonvane/issues/2700). Every board from before lacks the arrows, and
 it wins over them there.
+
+`NY-earlier` shows an earlier ask open in Needs you: the answer first, with the conversation under it. It is drawn over the
+build in Mocha and Latte on 2026-12-31, after direction *Answer first, conversation under it*, which Snuffish picked that
+day for [#2804](https://github.com/snuffish-labs/moonvane/issues/2804).

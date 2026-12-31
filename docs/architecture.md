@@ -162,6 +162,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. It also starts one that was added since the session began. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
 
+- **Templates.** `packages/core/src/surfaces/kit.ts`, `packages/core/src/surfaces/feature.ts` (`surface_template`), `src/main/templates/templates.ts`, `src/main/templates/serve-templates.ts` (`serveTemplates`), `src/main/templates/template-uses.ts` (`TemplateUses`), `src/shared/templates.ts`. The surface templates of a project's kit and your own, in the profile's `library`: what a session's prompt lists of them, which of them you keep from Claude (`untoldTemplates`), how many it lists and which first (`templatesTold`, `templatesToldMost`, and when you last used each, in the profile's `template-uses.json`), how Claude gets the source of one of your own, and the list of both shelves for the window. [The window](#the-window)
+
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
 ## Sessions
@@ -1232,6 +1234,39 @@ surface can name feeds, such as `git.status`, that the session host reads on a t
 turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)). For `azdo.prChecks` it asks main, which answers from
 the PR inbox. `process.task` shows the background tasks Claude Code reports to the session host.
 
+**Templates.** A template is one whole surface in a `.kdl` file. A project's are in its kit, `.moonvane/surfaces/` in the
+session's folder, and are read only when you trust that folder. Your own are in `library` in the profile, and every
+session is told of them, after the project's ([decision 2793](decisions/2793-your-own-templates-are-in-the-profile.md)).
+Main starts each session host with the folder (`--own-templates`) and with the templates you keep from Claude
+(`--untold-template`, from `untoldTemplates`). Claude reads a project's template as a file of its folder. It gets one of
+your own from `surface_template`, a tool of MoonVane's own that returns one `.kdl` file of that folder by its name, so
+the profile stays outside what a session may read or change without asking.
+
+Settings says which templates a prompt lists, and main turns that into the host's flags (`templateArgs`).
+`templatesTold` is `chosen` (all but `untoldTemplates`), `all` (no `--untold-template`) or `none`
+(`--templates-most 0`, which lists no template and gives Claude no `surface_template`; a kit's tokens and macros are
+still listed). `templatesToldMost` is the most a prompt lists for both shelves (`--templates-most`). Where there are
+more, the ones you used last get the room: `templates:used` records a use in `template-uses.json`, by the file's path
+and outside the template's file, and main names the used ones to the host, the last used first (`--used-template`).
+`offerToSaveTemplate` adds one sentence to the prompt (`--offer-save-template`)
+([decision 2816](decisions/2816-a-templates-last-use-is-kept-in-the-profile.md)).
+
+The window gets the shelves from main (`templates:list`, `listShelves`): your own, and the kit of each folder Claude
+Code worked in, as Settings › Projects has them (`MainSettings.projectFolders`). Main reads a kit only where
+`trustedFolders` has the fingerprint the folder's settings have now, for the folder or for it and its worktrees
+(`remembersTrust`); any other kit lists as not trusted, with none of its files read
+([decision 2795](decisions/2795-the-window-lists-a-kit-only-where-trust-is-remembered.md)). A template with an error is
+listed with what is wrong and where. `serveTemplates` watches the folders of the shelves it last listed and sends
+`templates:changed` when their files change, also outside MoonVane, 100 ms after the first of a run of changes.
+
+The window changes a template through main too (`templates:rename`, `describe`, `duplicate`, `move`, `delete`, `tell`,
+`used`),
+and core's `kit.ts` does the work on the files. No change writes over a file: a new one is made with `wx` and a taken
+name gets a number, a rename or a move writes the new file before the old one goes, and a delete moves the file to the
+system's trash, which only main can do ([decision 2801](decisions/2801-no-change-to-a-template-writes-over-a-file.md)).
+`surface:save-template` takes a name, what the template is for and a shelf, and without them still saves as before.
+No view uses these yet: the Library does (plan LB5).
+
 **Context meter.** Claude Code says how full a session's context is, and after its first answer how large the model's
 window is. Before that answer it can name a larger one, so `AgentStatus` keeps to the window from before a rewind, and
 after a restart to the one in `~/.moonvane/model-windows.json` (`packages/core/src/session/model-windows.ts`), which
@@ -1552,6 +1587,12 @@ what it asked (an approval's tool; its command is on the list in memory and neve
 name, folder, place and Claude Code session, and when. The file keeps 30 days and at most 300 asks. A card that left before
 its session had a Claude Code session (a trust prompt comes first) gets it when the host reports its session id
 (`sessionLearned`), in the same run.
+
+An earlier ask open in Needs you shows what was said around it. The window asks for that with `history:around` once the
+ask has stood open for 250 ms, and main reads the conversation file with core's `historyAround`: your last message before
+the ask and Claude's last words after it, then Claude's first words once it had left the queue, each cut to 4000
+characters. Nothing of it is kept. A conversation that is
+gone is an error, which the window shows, as the SDK reads it as an empty one.
 
 `Entries` (`src/shared/entries.ts`) is the one list of what Needs you shows: the queue's cards, then the new mentions of
 you on work items, the failed builds on your branches, what Claude asked in the chats, the pushes to the pull requests you review, your own that

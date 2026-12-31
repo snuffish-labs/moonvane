@@ -93,7 +93,7 @@ it.concurrent.each([
       await windowReady(page);
       await page.evaluate(`moonvane.history.screens = async () => ${JSON.stringify(filters === 6 ? screens : [])};
       moonvane.history.archived = async () => ${JSON.stringify([id(149)])};`);
-      await page.keyboard.press("Meta+y");
+      await page.keyboard.press("Meta+h");
       await page.getByText(/^Archived · 1$/).waitFor();
       await page.screenshot({ path: resolve(shots, `full-history-${filters}-${width}-${colorScheme}.png`) });
       const head = page.locator(".kd-history-head");
@@ -115,7 +115,7 @@ it("leaves the rows far from the view out of the page's layout, at the height th
   await page.addInitScript(installBridge, withEntries(few));
   await page.goto(url);
   await windowReady(page);
-  await page.keyboard.press("ControlOrMeta+y");
+  await page.keyboard.press("ControlOrMeta+h");
   const rows = page.locator(".kd-history-list .kd-list-rows > li");
   await expect.poll(() => rows.count()).toBe(past.length);
   const [laidOut, held, whole] = await page.locator(".kd-history-list").evaluate((list) => {

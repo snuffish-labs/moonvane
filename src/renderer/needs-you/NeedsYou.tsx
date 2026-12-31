@@ -66,16 +66,19 @@ import { Earlier } from "./Earlier.js";
 import { EntryHead, EntryRow } from "./EntryRow.js";
 import { Foot, wayOf } from "./Foot.js";
 import type { QueueAnswer } from "./outbox.js";
+import { PastBeside, type ReadAround } from "./Past.js";
 import {
   FILTERS,
   type Filter,
   filtered,
   fits,
   groupsOf,
+  isPast,
   type Listed,
   linkIn,
   listed,
   type NeedsYouAt,
+  pastName,
   shownCard,
 } from "./place.js";
 import { Quiet } from "./Quiet.js";
@@ -104,7 +107,14 @@ const CONTROL = ["a[href]", "button:not(:disabled)", "input", "textarea", '[tabi
   .map((c) => `.kd-needs-read ${c}:not([tabindex="-1"], .kd-needs-open)`)
   .join();
 
-const rowNamed = (item: Listed) => document.getElementById(`kd-needs-${item.card.id}`);
+/** The row of what is open under this name. */
+const rowNamed = (open: string) => document.getElementById(`kd-needs-${open}`);
+
+/** Whether `at` is in a list outside the view, such as the sidebar's, whose keys walk its own rows. */
+const inOtherList = (at: Element, view: Element | null) => {
+  const list = at.closest("[data-nav-list]");
+  return list !== null && !view?.contains(list);
+};
 
 /** Whether ⇥ steps the chips from here: from them, the open entry as a whole, or what is around the view. */
 const stepsFrom = (at: Element, view: Element) =>
@@ -114,9 +124,12 @@ const stepsFrom = (at: Element, view: Element) =>
  * Where L goes, into what stands beside the list, whose controls ⇥ then goes through, and H, to the open entry's row or
  * else the first: from there ⇥ goes on over the rows.
  */
-function crossing(key: string, at: Element, view: Element, open: Listed | undefined): HTMLElement | null {
+function crossing(key: string, at: Element, view: Element, open: string | undefined): HTMLElement | null {
   if (key === "h" && !at.closest(".kd-needs-row"))
-    return (open && rowNamed(open)) ?? view.querySelector<HTMLElement>(".kd-needs-row:not(:disabled, .kd-needs-sent)");
+    return (
+      (open === undefined ? null : rowNamed(open)) ??
+      view.querySelector<HTMLElement>(".kd-needs-row:not(:disabled, .kd-needs-sent)")
+    );
   if (key === "l" && (!at.closest(READING) || at.matches(".kd-needs-open")))
     return view.querySelector<HTMLElement>(CONTROL);
   return null;
@@ -128,7 +141,7 @@ function useMoves(
   covered: boolean,
   filter: Filter,
   onFilter: (filter: Filter) => void,
-  open: Listed | undefined,
+  open: string | undefined,
 ) {
   useEffect(() => {
     if (covered) return;
@@ -148,8 +161,7 @@ function useMoves(
     const onKey = (e: KeyboardEvent) => {
       const { target: at } = e;
       if (!view.current || !(at instanceof Element) || e.defaultPrevented || typing(at) || layerOpen()) return;
-      // The sidebar's rows and Earlier's have keys of their own.
-      if (at.closest("[data-nav-list]")) return;
+      if (inOtherList(at, view.current)) return;
       if (e.key !== "Tab") cross(e, at, view.current);
       else if (stepsFrom(at, view.current)) step(e, at);
     };
@@ -349,8 +361,9 @@ function Beside({
   return item && room ? about(item, back) : null;
 }
 
-/** Beside the list while no entry is open. */
-function NothingOpen(props: {
+/** Beside the list while no entry that waits is open: an earlier ask, or that there is nothing. */
+function NoneWaiting(props: {
+  past: ReactNode;
   /** The shown place has nothing, and others have. */
   nowhere: { name: string; elsewhere: number } | null;
   /** How many wait that the picked chip leaves out. */
@@ -360,7 +373,8 @@ function NothingOpen(props: {
   newSession: string;
   onNewSession: () => void;
 }) {
-  const { nowhere, hidden, onAll, newSession, onNewSession } = props;
+  const { past, nowhere, hidden, onAll, newSession, onNewSession } = props;
+  if (past) return past;
   if (nowhere) {
     const { name, elsewhere } = nowhere;
     const others = elsewhere === 1 ? "1 waits in another place" : `${elsewhere} wait in other places`;
@@ -441,19 +455,71 @@ function entryHints(item: Listed, mac: boolean, chips: Chips): KeyHint[] {
 }
 
 /**
- * The keys that act now, for the view's foot: with no card open (board CO-needs-quiet) the quiet rows' own.
+ * The keys that act now, at the view's foot: with nothing open (board CO-needs-quiet) the quiet rows' own. Nothing
+ * while no key does.
  */
-function hintsFor(
-  item: Listed | undefined,
-  { mac, chips, cards, quiet, sending }: { mac: boolean; chips: Chips; cards: number; quiet: number; sending: boolean },
-): KeyHint[] {
-  const several = (item ? cards : quiet) > 1;
-  return [
-    ...(several ? [[["J", "K"], "move"] satisfies KeyHint] : []),
-    ...(item ? entryHints(item, mac, chips) : [[["↵"], "look"] satisfies KeyHint]),
-    ...(item && several ? [[[chips("queue.skip")], "skip"] satisfies KeyHint] : []),
+function Hints(props: {
+  item: Listed | undefined;
+  past: PastAsk | undefined;
+  mac: boolean;
+  chips: Chips;
+  cards: number;
+  /** All that J and K go to once something is open. */
+  rows: number;
+  quiet: number;
+  sending: boolean;
+}) {
+  const { item, past, mac, chips, cards, rows, quiet, sending } = props;
+  const open = item !== undefined || past !== undefined;
+  if (!open && quiet === 0) return null;
+  const other: KeyHint[] = past?.claudeSession === null ? [] : [[["↵"], past ? "open session" : "look"]];
+  const hints: KeyHint[] = [
+    ...((open ? rows : rows + quiet) > 1 ? [[["J", "K"], "move"] satisfies KeyHint] : []),
+    ...(item ? entryHints(item, mac, chips) : other),
+    ...(item && cards > 1 ? [[[chips("queue.skip")], "skip"] satisfies KeyHint] : []),
     ...(sending ? [[[chips("queue.undo")], "undo"] satisfies KeyHint] : []),
   ];
+  return <KeysFooter hints={hints} />;
+}
+
+/**
+ * What stands open under the chip picked, an entry that waits or an earlier ask, and `here`, what `NeedsYouAt` calls it.
+ * With an earlier ask no entry is open, so no key answers one that doesn't show. `stops`: all that J and K go to.
+ */
+function useOpen(
+  shown: readonly Listed[],
+  earlier: readonly PastAsk[],
+  { open, filter }: NeedsYouAt,
+  { onReopen, onAt }: Pick<NeedsYouProps, "onReopen" | "onAt">,
+) {
+  const pasts = useMemo(() => earlier.filter((a) => fits(a, filter)), [earlier, filter]);
+  const stops = useMemo(() => [...shown.map((e) => e.card.id), ...pasts.map(pastName)], [shown, pasts]);
+  const past = pasts.find((a) => pastName(a) === open);
+  // An ask that the chip or the place hides isn't what is open any more, or ⌘J would start from it.
+  const hidden = !past && isPast(open);
+  useEffect(() => {
+    if (hidden) onAt((was) => ({ ...was, open: null }));
+  }, [hidden, onAt]);
+  const current = past ? undefined : shownCard(shown, open);
+  const session = past?.claudeSession;
+  const reopenPast = useMemo(() => (session ? () => onReopen(session) : null), [session, onReopen]);
+  return { pasts, past, current, here: past ? pastName(past) : current?.card.id, stops, reopenPast };
+}
+
+/**
+ * Where J and K go from `here` among `stops`. While nothing is open they move the focus between the quiet rows' buttons,
+ * and J goes on from the last of them to the first stop.
+ */
+function nextStop(
+  by: 1 | -1,
+  { here, stops, wrap }: { here: string | undefined; stops: readonly string[]; wrap: boolean },
+  view: HTMLElement | null,
+): string | HTMLElement | undefined {
+  if (here !== undefined) return stops[moveBy(by, stops.indexOf(here), stops.length, wrap)];
+  const looks = [...(view?.querySelectorAll<HTMLElement>(".kd-needs-quiet") ?? [])];
+  const at = looks.indexOf(document.activeElement as HTMLElement);
+  if (by === 1 && at === looks.length - 1 && stops.length > 0) return stops[0];
+  return looks[moveBy(by, at, looks.length, wrap)];
 }
 
 interface NeedsYouProps {
@@ -515,6 +581,8 @@ interface NeedsYouProps {
   earlier: readonly PastAsk[];
   /** Opens an earlier ask's Claude Code session. */
   onReopen: (claudeSession: string) => void;
+  /** Reads what was said around an earlier ask. */
+  around: ReadAround;
 }
 
 /**
@@ -554,8 +622,9 @@ export function NeedsYou(props: NeedsYouProps) {
     about,
     earlier,
     onReopen,
+    around,
   } = props;
-  const { open, filter } = at;
+  const { filter } = at;
   const chips = useKeys(mac);
   // The bar under the open entry, where its card puts its answers.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -585,15 +654,15 @@ export function NeedsYou(props: NeedsYouProps) {
   const decided = useMemo(() => queue.filter(isDecided), [queue]);
   const shown = useMemo(() => filtered(entries, filter), [entries, filter]);
   const section = useRef<HTMLElement>(null);
-  const current = shownCard(shown, open);
+  const { pasts, past, current, here, stops, reopenPast } = useOpen(shown, earlier, at, props);
   const back = linkIn(current, at);
   // J, K and S open an entry without moving focus, so nothing else would bring its row into sight.
-  useActiveInView(current && `kd-needs-${current.card.id}`);
+  useActiveInView(here && `kd-needs-${here}`);
   // The next entry starts at its top, not where the last one was scrolled to.
   // biome-ignore lint/correctness/useExhaustiveDependencies: another entry is what it waits for.
   useLayoutEffect(() => {
     if (reading.current) reading.current.scrollTop = 0;
-  }, [current?.card.id]);
+  }, [here]);
   const newest = sending.at(-1)?.card.id;
   // Skip's card: the next one, wrapping to the first.
   const after = current && shown[(shown.indexOf(current) + 1) % shown.length];
@@ -612,23 +681,22 @@ export function NeedsYou(props: NeedsYouProps) {
   );
   useEffect(() => {
     if (covered) return;
-    const inList = (t: EventTarget | null) => t instanceof Element && t.closest("[data-nav-list]") !== null;
-    const show = (to: Listed | undefined) => {
-      if (!to || to === current) return;
-      onOpen(to.card.id);
+    const show = (to: string | undefined) => {
+      if (to === undefined || to === here) return;
+      const fromRow = document.activeElement?.matches(".kd-needs-row") === true;
+      // Its row may not be drawn yet.
+      flushSync(() => onOpen(to));
       // From a row the focus goes along, or ↵ would open the row it was on.
-      if (document.activeElement?.matches(".kd-needs-row")) rowNamed(to)?.focus();
+      if (fromRow) rowNamed(to)?.focus();
     };
-    // With no card open, the quiet rows are all there is to walk: J and K move the focus between their buttons.
     const walk = (by: 1 | -1) => {
-      if (current) return show(shown[moveBy(by, shown.indexOf(current), shown.length, wrap)]);
-      const looks = [...(section.current?.querySelectorAll<HTMLElement>(".kd-needs-quiet") ?? [])];
-      const at = looks.indexOf(document.activeElement as HTMLElement);
-      looks[moveBy(by, at, looks.length, wrap)]?.focus();
+      const to = nextStop(by, { here, stops, wrap }, section.current);
+      if (typeof to === "string") show(to);
+      else to?.focus();
     };
     const keys: Record<string, () => void> = { j: () => walk(1), k: () => walk(-1) };
     const bound: Partial<Record<ShortcutId, () => void>> = {
-      "queue.skip": () => show(after),
+      "queue.skip": () => show(after?.card.id),
       "queue.filters": () =>
         section.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus(),
       // The newest answer still in the outbox.
@@ -640,7 +708,8 @@ export function NeedsYou(props: NeedsYouProps) {
     if (current && "build" in current) bound["queue.log"] = () => goTo(current);
     else if (current) keys.Enter = () => goTo(current);
     const [quiet] = decided;
-    if (!current && quiet) keys.Enter = () => goTo(quiet);
+    if (here === undefined && quiet) keys.Enter = () => goTo(quiet);
+    if (reopenPast) keys.Enter = reopenPast;
     if (current && "mention" in current) bound["queue.notNow"] = () => setAside(current);
     const onKey = (e: KeyboardEvent) => {
       const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
@@ -653,15 +722,16 @@ export function NeedsYou(props: NeedsYouProps) {
         return;
       // A held key would undo one answer after another, or run through the cards. In the sidebar, j/k walk its rows, and
       // U still undoes, as the line about the answer says.
-      const listsKey = inList(e.target) && !isKey(e, "queue.undo", mac);
+      const inOther = e.target instanceof Element && inOtherList(e.target, section.current);
+      const listsKey = inOther && !isKey(e, "queue.undo", mac);
       if (!act || e.defaultPrevented || e.repeat || typing(e.target) || listsKey || layerOpen()) return;
       e.preventDefault();
       act();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shown, current, after, newest, onOpen, undo, covered, goTo, setAside, decided, wrap, mac]);
-  useMoves(section, covered, filter, onFilter, current);
+  }, [stops, here, current, reopenPast, after, newest, onOpen, undo, covered, goTo, setAside, decided, wrap, mac]);
+  useMoves(section, covered, filter, onFilter, here);
   const where = (item: Listed) => ({
     item,
     place: place(item),
@@ -795,13 +865,25 @@ export function NeedsYou(props: NeedsYouProps) {
                     // ↵ is the open entry's from here on, not the row's.
                     reading.current?.focus();
                   }}
+                  onGo={() => goTo(item)}
                 />
               ))}
             </section>
           ))}
           {buildsTrouble && <p className="kd-needs-empty">Some failed builds may be missing. {buildsTrouble}</p>}
           <Quiet rows={decided} sessionName={sessionName} now={now} onLook={goTo} />
-          <Earlier asks={earlier.filter((a) => fits(a, filter))} onReopen={onReopen} now={now} />
+          <Earlier
+            asks={pasts}
+            open={past}
+            onShow={(ask) => onOpen(pastName(ask))}
+            onPick={(ask) => {
+              // Before the focus goes there, as nothing may have been open.
+              flushSync(() => onOpen(pastName(ask)));
+              reading.current?.focus();
+            }}
+            onReopen={onReopen}
+            now={now}
+          />
         </div>
         <div className="kd-needs-read" data-kind={current?.card.kind}>
           {current ? (
@@ -838,7 +920,10 @@ export function NeedsYou(props: NeedsYouProps) {
               />
             </ActionsSlot>
           ) : (
-            <NothingOpen
+            <NoneWaiting
+              past={
+                past && <PastBeside key={here} ask={past} {...{ reading, now }} read={around} onOpen={reopenPast} />
+              }
               nowhere={nowhere && only ? { name: only.name, elsewhere } : null}
               hidden={entries.length}
               onAll={() => onAt((was) => ({ ...was, filter: "all" }))}
@@ -849,17 +934,14 @@ export function NeedsYou(props: NeedsYouProps) {
         </div>
         <Beside item={current} back={back} about={about} />
       </Parts>
-      {shown.length + decided.length > 0 && (
-        <KeysFooter
-          hints={hintsFor(current, {
-            mac,
-            chips,
-            cards: shown.length,
-            quiet: decided.length,
-            sending: newest !== undefined,
-          })}
-        />
-      )}
+      <Hints
+        item={current}
+        {...{ mac, chips, past }}
+        cards={shown.length}
+        rows={stops.length}
+        quiet={decided.length}
+        sending={newest !== undefined}
+      />
     </section>
   );
 }

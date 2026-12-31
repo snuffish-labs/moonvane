@@ -196,13 +196,15 @@ A link opens in the browser, only on a click or Enter, by the same rule as a lin
 
 ## Tools, patches and AG-UI events
 
-`createSurfaceFeature` (`packages/core/src/surfaces/feature.ts`) registers three in-process MCP tools:
+`createSurfaceFeature` (`packages/core/src/surfaces/feature.ts`) registers three in-process MCP tools, and a fourth in
+a session whose prompt lists [templates of your own](#slots-persistence-and-replies):
 
 | Tool | Role |
 | --- | --- |
 | `surface_open` | Parses and validates a `surface` block, emits `moonvane.surface.open` and blocks when `wait` is true. |
 | `surface_patch` | Applies a `patch` block (`data /path = val`, `set @id.prop val`, `append @id { ... }`, `replace @id { ... }`, `remove @id`) and emits `moonvane.surface.patch` and RFC-6902 `STATE_DELTA`. |
 | `surface_close` | Closes an open surface and emits `moonvane.surface.close`. While drawings with code are off, the first try at one that holds a `sandbox` is refused, since it couldn't come back. |
+| `surface_template` | Returns the source of one of your own templates, by its file name. While drawings with code are off, it says so before the source of one that holds a `sandbox`. |
 
 The tools are always in Claude's view (`alwaysLoad`), never behind tool search. `SURFACE_PROMPT` tells Claude to open a
 surface for every answer that can be shown, also when nobody asked for one
@@ -371,6 +373,9 @@ In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes th
 - **Save as template.** Beside Copy DSL, it saves the same source to the project kit of the session's folder
   (`saveTemplate`), in a new file named after the surface's title; a taken name gets a number. New sessions there list
   it. The folder's first template changes what its project settings load, so the trust card asks about it once more.
+  Main can also save it under a name, with what it is for, on either shelf (`saveTemplate(cwd, dsl, as)`): the file
+  is then named after the name and begins with the `# template:` and `# when:` lines. The button doesn't ask for them
+  yet (plan LB4).
 - **Open in a new session.** The stage starts a session in the same folder and sends it the surface's source, with a
   request to show it with `surface_open` (`src/renderer/surface/reopen-message.ts`), so Claude can revise it there.
   History does the same in the past session's folder, or sends it to the session the window showed last.
@@ -390,9 +395,38 @@ In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes th
   values, each macro's name and params, and each template's file and name. Claude reads the file of a template it wants to start from. A template's
   file may begin with the comment lines `# template: <name>` and `# when: <what it is for>`: the prompt then lists it by that name, with
   what it is for, so Claude can tell when it fits. Without them it goes by its surface's title. The prompt
-  takes at most 40 tokens, 40 macros and 20 templates, by file name, and says how many more there are. The kit is read once, when
+  takes at most 40 tokens and 40 macros, by file name, and as many templates as [`templatesToldMost`](settings.md) says, 20 at first, and says how many more there are. The kit is read once, when
   the session starts, and only when the folder's project settings load: the trust card lists `.moonvane/surfaces`. A
   token over 120 characters is listed without its value, for Claude to read in the file. A file with an error is left out, and a notice in the chat says why.
+- **Your own templates.** The templates you keep for every project are `.kdl` files in `library` in the
+  [profile folder](profile.md), in the same format: your own shelf, beside the project's
+  ([decision 2793](../decisions/2793-your-own-templates-are-in-the-profile.md)). Main names the folder to the session host
+  (`--own-templates`, `templateArgs` in `src/main/templates/templates.ts`), and `readSurfaceKit` lists them in every
+  session's prompt after the project's, by file name: also in a folder without a kit, and in one you didn't trust, since
+  they are your own files. The templates a prompt takes are for both shelves together. One that has an error, or that
+  uses a macro the session's project doesn't define, is left out, and a notice in the chat says why. So is a link:
+  MoonVane reads only a file that is itself in the folder, and the Library lists a link with that as what is wrong. Claude reads none of
+  them from the folder: it asks for one's source with `surface_template`, which hands out a `.kdl` file of that folder by
+  its name and nothing else, so no approval card asks about a read outside the session's folder, and a change to the
+  shelf still asks as any write there does. A template that holds a `sandbox` opens only while drawings with code are
+  on, as any surface does.
+- **Templates kept from Claude.** `untoldTemplates` in [settings](settings.md) lists the templates, on either shelf,
+  that a prompt leaves out. The choice is yours, so it isn't in the file, which a project shares through git. Main hands
+  a new session the ones on its two shelves (`--untold-template`). `surface_template` doesn't hand one of them out
+  either: it answers as for a file that isn't there. The window sets it with `templates.tell`, and a rename, a move or
+  a delete of a template through MoonVane keeps the list in step.
+- **How many templates a prompt lists, and which.** Three [settings](settings.md) say it, and main hands them to a new
+  session as flags. `templatesTold` is `chosen` (every template but the ones in `untoldTemplates`), `all` (every one) or
+  `none`: then the prompt lists no template and Claude gets no `surface_template`, while the kit's tokens and macros are
+  listed and work as before. `templatesToldMost` is the most it lists for both shelves together: 10, 20 or 40. With
+  more than that, the templates you used last get the room, the last used first, and then the rest in their order, the
+  project's before your own. The prompt says how many each shelf has more. When you last used a template is kept by its
+  file's path in `template-uses.json` in the [profile folder](profile.md), not in the template's file, so using a
+  project's template changes nothing in its repository (`templates.used`,
+  [decision 2816](../decisions/2816-a-templates-last-use-is-kept-in-the-profile.md)).
+- **The offer to save a template.** With `offerToSaveTemplate` on, a new session's prompt has one more sentence, 134
+  characters: when Claude draws the same kind of surface a third time in the session, it may say once that you can
+  keep it with Save as template. Off, the prompt doesn't have it. A coordinator and a read-only session never do.
 - **Pins.** In Comment mode, a click anywhere on a `frame` drops a numbered pin and opens its note. ↵ or Done closes the
   note; Delete pin takes the pin away, and so does leaving its note empty. From the keyboard, ↵ on the frame drops a pin
   in its middle, and the arrow keys move the focused pin by 1%. The reply sends each as `pin @frame "note" x=40 y=12.5`:

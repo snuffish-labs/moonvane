@@ -25,9 +25,11 @@ export function EntryRow(
     now: number;
     menu: Omit<Parameters<typeof ContextMenu>[0], "children" | "className">;
     onOpen: () => void;
+    /** Goes where the entry is answered. */
+    onGo: () => void;
   },
 ) {
-  const { item, place, about, waited, open, now, menu, onOpen } = props;
+  const { item, place, about, waited, open, now, menu, onOpen, onGo } = props;
   const where = [place, rowAbout(item, about)].filter((s) => s !== null).join(" ");
   return (
     <ContextMenu className="kd-needs-menu" {...menu}>
@@ -37,6 +39,7 @@ export function EntryRow(
         className="kd-needs-row"
         aria-current={open || undefined}
         onClick={onOpen}
+        onDoubleClick={onGo}
       >
         <RowLines {...rowOf(item, now)} age={waited}>
           {"asked" in item && item.asked.passedOn && <PassedOn why={item.asked.passedOn.why} />}

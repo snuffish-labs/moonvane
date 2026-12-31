@@ -114,6 +114,16 @@ it("brings the messages that waited back as one draft after a quit, not as sent,
   expect(kept.a).toEqual([]);
 });
 
+it("says that something is in the message box, also what you never sent", async () => {
+  const client = (await launch()).client("a");
+  render(<Box client={client} />);
+  expect(client.getSnapshot().writes).toBe(false);
+  type("Half a sentence");
+  expect(client.getSnapshot().writes).toBe(true);
+  type("");
+  expect(client.getSnapshot().writes).toBe(false);
+});
+
 it("brings a question about code back under its lines, for you to send, and only the rest to the message box", async () => {
   const question = "About `a.ts`, line 2, which reads:\n\n```\nlet a = 1;\n```\n\nWhy one?";
   waits((await launch()).client("a"), "Then the tests", question);

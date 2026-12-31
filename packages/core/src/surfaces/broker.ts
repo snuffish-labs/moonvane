@@ -209,6 +209,11 @@ export class SurfaceBroker {
     return { ...read, valid: read.valid && diagnostics.length === 0, diagnostics };
   }
 
+  /** Whether `dsl` is a surface that only its `sandbox` keeps from opening now, with drawings with code off. */
+  refusesCodeIn(dsl: string): boolean {
+    return this.validated(dsl).diagnostics.some((d) => d.code === "sandbox-off");
+  }
+
   /** All currently open surfaces for reconnecting tabs (`moonvane.surface.snapshot`). */
   snapshot(): SurfaceSnapshotItem[] {
     return [...this.live.values()].map(toSnapshotItem);

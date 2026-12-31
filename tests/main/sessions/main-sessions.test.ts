@@ -235,6 +235,7 @@ function createHarness(
     })),
   };
   const knownFolders = new KnownFolders(() => [{ cwd: repoA }]);
+  const templates = { library: join(root, "library"), changed: vi.fn() };
   const reviews = {
     trees: vi.fn(async () => ({ from: "tree1", to: "tree2", at: 1_000 })),
     diff: vi.fn(async () => []),
@@ -319,6 +320,7 @@ function createHarness(
   const readDefaultModel = vi.fn(overrides.readDefaultModel ?? (async () => "Opus · high"));
   const searchHistory = vi.fn(async () => []);
   const historyPreview = vi.fn(async () => ({ first: "hi", recent: [] }));
+  const historyAround = vi.fn(async () => ({ before: [], after: [] }));
   const surfaces = {
     counts: new Map([["11111111-1111-1111-1111-111111111111", { screens: 2, decisions: 1 }]]),
     decisions: [{ id: "a decision" }],
@@ -375,6 +377,7 @@ function createHarness(
     originBranches,
     cloudPulls,
     knownFolders,
+    templates,
     isTeammates: (cwd) => cwd.endsWith("-pr-7"),
     earlyStarts,
     reviewedIn: (cwd) =>
@@ -414,6 +417,7 @@ function createHarness(
     callOutput: overrides.callOutput ?? (async () => null),
     searchHistory,
     historyPreview,
+    historyAround,
     readDefaultModel,
     claudeModels: async () => [],
     // Without this the handlers read the surface history in the real home folder.
@@ -456,6 +460,7 @@ function createHarness(
     originBranches,
     cloudPulls,
     knownFolders,
+    templates,
     reviews,
     skillReviews,
     looked,
@@ -474,6 +479,7 @@ function createHarness(
     readDefaultModel,
     searchHistory,
     historyPreview,
+    historyAround,
     surfaces,
     earlyStarts,
     worktrees,
@@ -1479,6 +1485,7 @@ describe("what the page asks of main", () => {
     ],
     ["review:over", ["1", "team-review"], (h) => h.sessions.reviewOver, ["1", "team-review"]],
     ["history:preview", [PAST], (h) => h.historyPreview, [PAST]],
+    ["history:around", [PAST, 1, 2], (h) => h.historyAround, [PAST, 1, 2]],
     ["history:archive", [{ id: PAST, archived: true }], (h) => h.settings.archivePastSession, [PAST, true]],
   ])("%s reaches what does it", async (channel, args, does, told) => {
     const h = createHarness();
@@ -1555,9 +1562,11 @@ describe("what the page asks of main", () => {
     expect(() => h.invoke("review:tick", "1", "team-review", 2, true, 3)).toThrow("a finding it can't read");
     expect(() => h.invoke("review:over", "1", null)).toThrow("a review it can't read");
     expect(() => h.invoke("history:preview", { id: PAST })).toThrow("A past session's id must be a string");
+    expect(() => h.invoke("history:around", PAST, "1", 2)).toThrow("with when it asked and when that was answered");
     expect(h.sessions.stop).not.toHaveBeenCalled();
     expect(h.reviews.reviewed).not.toHaveBeenCalled();
     expect(h.historyPreview).not.toHaveBeenCalled();
+    expect(h.historyAround).not.toHaveBeenCalled();
   });
 });
 
@@ -1830,6 +1839,33 @@ describe("serveSessions History channels", () => {
     await expect(h.invoke("surface:save-template", h.repoB, 7)).rejects.toThrow(/must be a string/);
     expect(await h.invoke("surface:save-template", h.repoB, dsl)).toBe(".moonvane/surfaces/cache.kdl");
     expect(readFileSync(join(h.repoB, ".moonvane/surfaces/cache.kdl"), "utf8")).toBe(dsl);
+    expect(h.templates.changed).toHaveBeenCalledOnce();
+  });
+
+  it("saves a surface under a name, with what it is for, on the shelf asked for", async () => {
+    const h = createHarness();
+    const dsl = 'surface "s" title="Late orders last week" { text "Hi" }';
+    const as = { name: "Late orders by week", when: "To see which weeks ran late.", shelf: "own" };
+    // Your own shelf is in no session's folder, so the folder isn't asked about.
+    const own = join(h.templates.library, "late-orders-by-week.kdl");
+    expect(await h.invoke("surface:save-template", h.repoB, dsl, as)).toBe(own);
+    expect(readFileSync(own, "utf8")).toBe(
+      `# template: Late orders by week\n# when: To see which weeks ran late.\n${dsl}`,
+    );
+    expect(await h.invoke("surface:save-template", h.repoB, dsl, { ...as, when: null })).toBe(
+      own.replace(".kdl", "-2.kdl"),
+    );
+
+    const project = { ...as, shelf: "project" };
+    await expect(h.invoke("surface:save-template", h.repoB, dsl, project)).rejects.toThrow(/isn't a folder you picked/);
+    await h.invoke("history:list");
+    expect(await h.invoke("surface:save-template", h.repoB, dsl, project)).toBe(
+      ".moonvane/surfaces/late-orders-by-week.kdl",
+    );
+    expect(h.templates.changed).toHaveBeenCalledTimes(3);
+    for (const bad of [{ ...as, shelf: "shared" }, { ...as, name: 7 }, { name: "Late orders", shelf: "own" }, "own"])
+      await expect(h.invoke("surface:save-template", h.repoB, dsl, bad)).rejects.toThrow(/saved with a name/);
+    await expect(h.invoke("surface:save-template", h.repoB, dsl, { ...as, name: " " })).rejects.toThrow(/needs a name/);
   });
 
   it("hands the page the past decisions and screens", async () => {

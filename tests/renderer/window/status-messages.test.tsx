@@ -89,6 +89,7 @@ function win(messages: readonly StatusMessage[] = said) {
       onTour={vi.fn()}
       onSetup={vi.fn()}
       tourCrumb=""
+      clear={{ count: () => 0, open: () => undefined }}
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={messages[0]?.text ?? null}
@@ -244,6 +245,7 @@ describe("the status bar's earlier messages", () => {
       reopen: vi.fn(),
       openDecision: vi.fn(),
       newSession: vi.fn(),
+      clear: vi.fn(),
       next: vi.fn(),
       step: vi.fn(),
       review: vi.fn(),

@@ -373,6 +373,18 @@ describe("MainSettings", () => {
     expect(h.store.current.trustedFolders["/tmp/repo"]).toBe("fp-123");
   });
 
+  it("changes which templates Claude isn't told of from the list as it is then, so two changes at once both hold", async () => {
+    const h = harness();
+    const [late, ships] = ["/work/shop/.moonvane/surfaces/late-orders.kdl", "/profile/library/ships.kdl"];
+    await Promise.all([
+      h.store.changeUntoldTemplates((now) => [...now, late]),
+      h.store.changeUntoldTemplates((now) => [...now, ships]),
+    ]);
+    expect(h.store.current.untoldTemplates).toEqual([late, ships]);
+    await h.store.changeUntoldTemplates((now) => now.filter((path) => path !== late));
+    expect(h.store.current.untoldTemplates).toEqual([ships]);
+  });
+
   it("says which folder you forgot, once it is off the list, so a session's own trust there goes too", async () => {
     const h = harness();
     h.store.rememberTrust("/tmp/repo", "one", () => undefined);

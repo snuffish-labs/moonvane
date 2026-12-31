@@ -4,7 +4,7 @@ import type { SessionInfo } from "../../../main/sessions/sessions.js";
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
 import type { Layout, Pane, Side, Target, Workspace } from "../../../shared/workspaces.js";
 import type { BridgeData } from "../bridge.js";
-import { MIN, six, started, three, total } from "../sidebar-data.js";
+import { doneWith, MIN, six, started, three, total } from "../sidebar-data.js";
 import { arrange, list, type Start } from "../start.js";
 
 // What main does to the rows, as far as these demonstrations go. Importing it from `workspaces.ts` would put all of that
@@ -142,6 +142,19 @@ export const starts: Record<string, () => Start> = {
   "a session idle for days": () => {
     const now = { activeAt: Date.now() };
     return start(three([now, now, { activeAt: Date.now() - 4 * 24 * 60 * MIN }]));
+  },
+  "sessions you are done with": () => {
+    const data = doneWith();
+    return {
+      data,
+      answers: (bridge) => {
+        bridge.archive = async (id) => {
+          data.sessions = data.sessions.filter((s) => s.id !== id);
+          list(data.sessions);
+          return null;
+        };
+      },
+    };
   },
   "work not committed": () => {
     const data = three([{ workLeft: { files: 3, commits: 2 } }, { workLeft: { files: 0, commits: 1 } }]);

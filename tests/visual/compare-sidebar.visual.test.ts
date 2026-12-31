@@ -6,6 +6,7 @@ import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import { railData } from "../../src/renderer/example/rail-data.js";
+import { doneWith } from "../../src/renderer/example/sidebar-data.js";
 import { pickMore } from "./more.js";
 import { launch } from "./pages.js";
 import { sideBySide } from "./side-by-side.js";
@@ -279,7 +280,7 @@ it("closes More when a key it shows is pressed over it, and the view that opens 
   const menu = page.getByRole("menu");
   await more(page).click();
   await menu.waitFor();
-  await page.keyboard.press("Meta+y");
+  await page.keyboard.press("Meta+h");
   await page.getByRole("heading", { name: "History" }).waitFor();
   await menu.waitFor({ state: "hidden" });
   await expect.poll(() => page.evaluate(() => document.activeElement?.closest("main") !== null)).toBe(true);
@@ -491,6 +492,64 @@ describe.each(["mocha", "latte"] as const)("a tree of sessions beside its board,
     expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
     const drawn = readFileSync(resolve(boards, `${name}.png`));
     await sideBySide(page, name, drawn, build, resolve(out, `${name}.png`), 400, 800);
+    await page.close();
+  });
+});
+
+describe.each(["mocha", "latte"] as const)("Clear sessions beside its boards, in %s", (mode) => {
+  const archived = (page: Page) => page.evaluate(() => (window as unknown as { archived: string[] }).archived);
+
+  /** The build beside board `name`, and what axe finds in the part that is new. */
+  const compare = async (page: Page, board: string, width: number, part: string) => {
+    const name = `${board}-${mode}`;
+    const clip = { x: 0, y: 0, width, height: 800 };
+    const build = await page.screenshot({ path: resolve(out, "build", `${name}.png`), clip });
+    await page.addScriptTag({ content: axe.source });
+    const results = (await page.evaluate(`axe.run('${part}')`)) as axe.AxeResults;
+    expect(results.violations.map((v) => v.id)).toEqual([]);
+    const other = await browser.newPage();
+    const drawn = readFileSync(resolve(boards, `${name}.png`));
+    await sideBySide(other, name, drawn, build, resolve(out, `${name}.png`), width, 800);
+    await other.close();
+  };
+
+  it("looks as SU-clear-menu and SU-clear, and archives what is ticked", async () => {
+    const page = await open(mode, false, doneWith());
+    await page.getByRole("button", { name: "List view" }).click();
+    const item = page.getByRole("menuitem", { name: /^Clear sessions…/ });
+    await item.hover();
+    await compare(page, "SU-clear-menu", 560, '[role="menu"]');
+    await item.click();
+    await page.getByRole("checkbox", { name: /^Finished/ }).waitFor();
+    // The strip's own scrim is for a session that starts: over the dialog's it would be darker than the rest.
+    const strip = page.locator(".kd-plan-strip");
+    expect(await strip.evaluate((el) => getComputedStyle(el, "::after").content)).toBe("none");
+    await compare(page, "SU-clear", 1280, ".kd-clear");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => archived(page)).toEqual(["5", "2", "3"]);
+    await page.getByText(/^Archived 3 sessions/).waitFor();
+    await page.close();
+  });
+
+  it("has only what stands under the row it was opened from, and nothing you half wrote in", async () => {
+    const page = await open(mode, false, doneWith());
+    const row = page.locator('[data-row="w1"] .kd-session').first();
+    await row.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Clear sessions…" }).click();
+    const lines = page.locator(".kd-clear-name");
+    await lines.first().waitFor();
+    expect(await lines.allTextContents()).toEqual(["team-review Refund emails"]);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: /^3 idle/ }).click();
+    await page.locator('[data-row="w5"] .kd-session').click();
+    await page
+      .getByRole("textbox", { name: /message/i })
+      .last()
+      .fill("Also the");
+    await page.getByRole("button", { name: "List view" }).click();
+    await page.getByRole("menuitem", { name: /^Clear sessions…/ }).click();
+    await lines.first().waitFor();
+    expect(await lines.allTextContents()).toEqual(["team-review Refund emails", "Webhook retries", "Label printer"]);
     await page.close();
   });
 });

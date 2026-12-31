@@ -346,6 +346,7 @@ const bridge: MoonVaneBridge = {
     decisions: () => ipcRenderer.invoke("history:decisions"),
     search: (query, ids) => ipcRenderer.invoke("history:search", { query, ids }),
     preview: (sessionId) => ipcRenderer.invoke("history:preview", sessionId),
+    around: (sessionId, since, at) => ipcRenderer.invoke("history:around", sessionId, since, at),
     archived: () => ipcRenderer.invoke("history:archived"),
     archive: (sessionId, archived) => ipcRenderer.invoke("history:archive", { id: sessionId, archived }),
     reopen: (sessionId) => ipcRenderer.invoke("history:reopen", sessionId),
@@ -507,7 +508,23 @@ const bridge: MoonVaneBridge = {
     sessionPull: (sessionId) => ipcRenderer.invoke("pulls:session-pull", sessionId),
     openSessionPull: (sessionId, text) => ipcRenderer.invoke("pulls:session-open", sessionId, text),
   },
-  saveTemplate: (cwd, dsl) => ipcRenderer.invoke("surface:save-template", cwd, dsl),
+  saveTemplate: (cwd, dsl, as) => ipcRenderer.invoke("surface:save-template", cwd, dsl, as),
+  templates: {
+    list: () => ipcRenderer.invoke("templates:list"),
+    read: (at) => ipcRenderer.invoke("templates:read", at),
+    rename: (at, name) => ipcRenderer.invoke("templates:rename", at, name),
+    describe: (at, when) => ipcRenderer.invoke("templates:describe", at, when),
+    duplicate: (at, name) => ipcRenderer.invoke("templates:duplicate", at, name),
+    move: (at, to) => ipcRenderer.invoke("templates:move", at, to),
+    remove: (at) => ipcRenderer.invoke("templates:delete", at),
+    tell: (at, told) => ipcRenderer.invoke("templates:tell", at, told),
+    used: (at) => ipcRenderer.invoke("templates:used", at),
+    onChange(fn) {
+      const listener = () => fn();
+      ipcRenderer.on("templates:changed", listener);
+      return () => ipcRenderer.off("templates:changed", listener);
+    },
+  },
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
     changed: (sessionId) => ipcRenderer.invoke("review:changed", sessionId),

@@ -90,6 +90,13 @@ export const starts: Record<string, () => Start> = {
   "some have left": () => ({
     data: {
       ...oneAsks,
+      around: {
+        before: [
+          { role: "user", text: "Send a webhook again when the shop's server doesn't answer." },
+          { role: "assistant", text: "Refunds already have a queue that tries again. Webhooks could share it." },
+        ],
+        after: [{ role: "assistant", text: "They share the refunds' queue now, with five tries over an hour." }],
+      },
       earlier: [
         past(12, "Retry failed webhooks", "Which queue should failed webhooks go to?", {
           ...{ kind: "question", outcome: "answered", said: "The one refunds use" },

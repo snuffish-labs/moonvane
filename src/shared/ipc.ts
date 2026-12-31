@@ -74,6 +74,7 @@ import type { PlanChange } from "@moonvane/core/plan-draft";
 import type {
   AnswerMsg,
   AppSize,
+  AskAround,
   EffortLevel,
   ImageInput,
   Kind,
@@ -143,6 +144,7 @@ import type { ScheduleAsk, Schedules, TrustAsk } from "./schedule.js";
 import type { SentComment } from "./sent-comments.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
+import type { SaveAs, ShelfRef, Shelves, TemplateRef } from "./templates.js";
 import type { Terminal, TerminalSize } from "./terminal.js";
 import type { TourMarks } from "./tour-marks.js";
 import type { Group, Target, Workspace } from "./workspaces.js";
@@ -301,6 +303,50 @@ export type PastScreen = {
 /** A surface a past session's user answered: what was decided, when (YYYY-MM-DD), and the surface to replay. */
 export type PastDecision = StoredSurfaceDecision;
 
+/** Your shelves of surface templates (plan LB3): each project's kit and your own. */
+export type TemplatesBridge = {
+  /**
+   * Your own shelf, and the shelf of each project you worked in, newest first. Main hands those folders out, so a
+   * template there can be named afterwards. A project whose kit you haven't trusted for good lists with `trusted: false`
+   * and nothing of it.
+   */
+  list(): Promise<Shelves>;
+  /**
+   * One template's source. This and every change below reject for a file that isn't a template there (a kit's
+   * `tokens.kdl` and `macros.kdl` are none), or is gone, for a folder main didn't hand out, and for a project's shelf
+   * that isn't read.
+   */
+  read(at: TemplateRef): Promise<string>;
+  /**
+   * Gives a template another name: in the line its file begins with, and as its file's name. Resolves with the file's
+   * name now. A taken file name gets a number.
+   */
+  rename(at: TemplateRef, name: string): Promise<string>;
+  /** Says what a template is for, in the lines its file begins with, or with null no longer. */
+  describe(at: TemplateRef, when: string | null): Promise<void>;
+  /** Copies a template to a new one on the same shelf, called `name`. Resolves with the new one's file name. */
+  duplicate(at: TemplateRef, name: string): Promise<string>;
+  /**
+   * Moves a template to the other shelf, or to another project's, in a folder main handed out. Resolves with its
+   * file's name there: a taken one gets a number. Your choice of whether Claude is told of it goes along.
+   */
+  move(at: TemplateRef, to: ShelfRef): Promise<string>;
+  /** Moves a template's file to the system's trash. */
+  remove(at: TemplateRef): Promise<void>;
+  /** Has Claude told of a template in new sessions, or not: kept in `untoldTemplates`, not in the file. */
+  tell(at: TemplateRef, told: boolean): Promise<void>;
+  /**
+   * Records that a template was used now, to start a surface or a session. Kept in the profile, not in the template's
+   * file; a rename and a move keep it, and a delete drops it.
+   */
+  used(at: TemplateRef): Promise<void>;
+  /**
+   * Calls `fn` after the files of a listed shelf changed, in MoonVane or outside it: list again then. A shelf whose
+   * folder wasn't there at the last list isn't followed yet. Returns its unsubscribe.
+   */
+  onChange(fn: () => void): () => void;
+};
+
 /** History (⌘H, plan M2): Claude Code's past sessions in every project. */
 export type HistoryBridge = {
   /** Every project's sessions, newest first. */
@@ -317,6 +363,8 @@ export type HistoryBridge = {
   archive(sessionId: string, archived: boolean): Promise<string[]>;
   /** A past session's preview: the message it started with and its last few, as plain text. */
   preview(sessionId: string): Promise<SessionPreview>;
+  /** What was said in a past session around an ask that waited from `since` to `at`, in ms since the epoch. */
+  around(sessionId: string, since: number, at: number): Promise<AskAround>;
   /** Goes on with a past session in its folder, in the window's session already resuming it if there is one; resolves
    * with that session's id once it runs. */
   reopen(sessionId: string): Promise<string>;
@@ -385,6 +433,8 @@ export type SettingKey =
   | "coordinatorDollars"
   | "coordinatorShare"
   | "queueOrder"
+  | "templatesTold"
+  | "templatesToldMost"
   | "sound"
   | "quietHours"
   | "hintLetters"
@@ -1051,8 +1101,14 @@ export type MoonVaneBridge = {
   needsYou: NeedsYouBridge;
   history: HistoryBridge;
   performance: PerformanceBridge;
-  /** Saves a surface's source as a template in the kit of `cwd`, a folder main handed out; resolves with its path there. */
-  saveTemplate(cwd: string, dsl: string): Promise<string>;
+  /**
+   * Saves a surface's source as a new template. Without `as`: in the kit of `cwd`, a folder main handed out, named
+   * after the surface's title. With `as`: under that name, with what it is for, on that shelf, where `cwd` counts only
+   * for the project's. Resolves with its path: in the folder for a project's shelf, whole for your own. Never writes
+   * over a file.
+   */
+  saveTemplate(cwd: string, dsl: string, as?: SaveAs): Promise<string>;
+  templates: TemplatesBridge;
   /**
    * Calls `fn` when a drawing with code ended by itself, or main ended it for what it used: the host of its address, and
    * why. Returns an unsubscribe.

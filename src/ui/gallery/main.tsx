@@ -707,6 +707,7 @@ const noActions: RowActions = {
   runPlan: () => undefined,
   backToCli: () => undefined,
   archive: () => undefined,
+  clear: () => undefined,
   openCloud: () => undefined,
   bringHome: () => undefined,
   landOn: () => undefined,
@@ -744,6 +745,7 @@ function WindowSample() {
         mac
         rows={rows}
         order={order}
+        clear={{ count: () => 0, open: () => undefined }}
         groups={noGroups}
         waiting={2}
         pulls={pullsCount(inboxSample)}
@@ -1019,6 +1021,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         onOpenCloud={() => undefined}
         earlier={[]}
         onReopen={() => undefined}
+        around={async () => ({ before: [], after: [] })}
         queue={[
           {
             sessionId: "1",

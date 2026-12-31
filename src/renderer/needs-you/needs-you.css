@@ -389,11 +389,58 @@
   color: var(--fg-2);
   font-weight: 400;
 }
-.kd-needs-past:disabled {
-  cursor: default;
+/* What came of an earlier ask (board NY-earlier). An answer of yours is marked as a picked option is. */
+.kd-needs-left {
+  display: grid;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+  overflow-wrap: anywhere;
 }
-.kd-needs-past:disabled:hover {
-  background: none;
+.kd-needs-left[data-mine] {
+  border-color: var(--pick);
+  background: var(--pick-surface);
+}
+.kd-needs-left-how {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-needs-left-when {
+  margin: 0 0 var(--space-2);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  overflow-wrap: anywhere;
+}
+/* What was said around it, under what came of it. */
+.kd-needs-around {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-1);
+  padding-top: var(--space-4);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-needs-around > h3 {
+  margin: 0;
+}
+.kd-needs-said-around {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.kd-needs-typed {
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+  white-space: pre-wrap;
+}
+.kd-needs-unread {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--text-sm);
 }
 
 /* Where a cloud session's question comes from (board CL-asks), set off from the comment over it and from the buttons under it. */

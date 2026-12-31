@@ -84,7 +84,7 @@ const failHistory = async (p: Page) => {
   await p.evaluate(`moonvane.history.list = () => {
     throw new TypeError("Cannot read properties of undefined (reading 'lastModified')");
   }`);
-  await p.keyboard.press("Meta+y");
+  await p.keyboard.press("Meta+h");
   await p.getByRole("heading", { name: "History couldn't be shown" }).waitFor();
 };
 
@@ -121,7 +121,7 @@ const BOARDS: Board[] = [
   },
   {
     board: "RN-kept",
-    keys: ["Meta+y"],
+    keys: ["Meta+h"],
     open: (p) => p.getByText("Its worktree is kept:").waitFor(),
     data: keptWorktrees(now),
   },
@@ -209,7 +209,7 @@ const BOARDS: Board[] = [
   },
   {
     board: "V-History",
-    keys: ["Meta+y"],
+    keys: ["Meta+h"],
     open: (p) => p.getByText("Regenerate the docs screenshots for the new theme.").waitFor(),
     data: {
       past: historyPast,
@@ -225,7 +225,7 @@ const BOARDS: Board[] = [
   },
   {
     board: "I-History",
-    keys: ["Meta+y"],
+    keys: ["Meta+h"],
     open: async (p) => {
       await p.getByText(/^Plans/).click();
       // The board previews the handoff from phase 2 to 3.

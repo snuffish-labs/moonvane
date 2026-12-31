@@ -5,7 +5,7 @@ import { type BuildEntry, type CloudEntry, type CommentsEntry, counted, type Ent
 import { threadKey } from "../devops/place.js";
 import { chatOf, type Route, sessionOf, type To } from "../window/route.js";
 import type { Split } from "./belongs.js";
-import { filtered, type Listed, listed, type NeedsYouAt, opening, shownCard } from "./place.js";
+import { filtered, isPast, type Listed, listed, type NeedsYouAt, opening, shownCard } from "./place.js";
 
 /** The entry you land on from outside: the open one among those the filter shows, else the first. */
 function landing(waiting: readonly Listed[], { filter, open }: NeedsYouAt): Listed | undefined {
@@ -18,7 +18,7 @@ function landing(waiting: readonly Listed[], { filter, open }: NeedsYouAt): List
 function after(waiting: readonly Listed[], { filter, open }: NeedsYouAt, inView: boolean): Listed | undefined {
   const fitting = filtered(waiting, filter);
   if (fitting.length === 0) return waiting[0];
-  const showing = inView ? shownCard(fitting, open) : undefined;
+  const showing = inView && !isPast(open) ? shownCard(fitting, open) : undefined;
   return fitting[(showing ? fitting.indexOf(showing) + 1 : 0) % fitting.length];
 }
 

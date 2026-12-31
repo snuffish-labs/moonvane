@@ -110,7 +110,7 @@ claims.
 | A coordinator's proposal | Read and change the briefs of the sessions a coordinator wants to start, and start them from here. | Under the Approvals chip in Needs you. | E edits a brief · P goes to the next picture · ⌘↵ starts them | A coordinator. |
 | Decided without you | A quiet row says how often a coordinator wrote to its sessions since you last looked. | Under Quiet · not counted in Needs you. | | A coordinator. |
 | Hand off or compact? | When a plan's session is about to compact by itself, Claude pauses until you pick a handoff or compact. | A card under the Approvals chip in Needs you. | | A plan run as phases. |
-| Earlier: what left the queue | What was asked, how it ended and what you answered, for the last 30 days. A row opens its session. | Below everything that waits in Needs you. | | |
+| Earlier: what left the queue | What was asked, how it ended and what you answered, for the last 30 days. A click shows what was said around it, a double-click opens its session. | Below everything that waits in Needs you. | | |
 
 ## Reviewing Claude's changes
 
@@ -156,6 +156,7 @@ claims.
 | Groups of your own | Headings you make and name, over the workspaces you put under them, of any repository. They stay across launches. | Move to group, in a row's right-click menu. Then drag rows onto the group. | ← → · ⌥↑ · ⌥↓ on a heading | |
 | Show only some workspaces | Lists only the sessions that work, that have unsent changes or that need you. What needs you is always listed. | Show, in the menu of the button at the WORKSPACES heading. | | |
 | Fold away idle sessions | Those where nothing happened for a day stand under one line at the end of the list. Nothing is archived. | The line at the bottom of the sidebar's list, and Fold away idle for a day in the menu at WORKSPACES. | ← → on the line | |
+| Clear sessions | Archive the sessions you are done with, all at once: finished ones, those you never used, and idle ones you tick. One that works, needs you, is pinned or has unsent changes is never listed. | Clear sessions, in the menu of the button at the WORKSPACES heading, and in the right-click menu of a session with others under it, then for only those. | | |
 | Order workspaces by hand | Put the rows in the order you like, by dragging or with keys. The order is kept. | Drag a row up or down the list, or Move up and Move down in its right-click menu. | ⌥↑ · ⌥↓ on a row | |
 | Pin a workspace | A pinned row stays on top, so its number stays the same. | Pin workspace, in its row's right-click menu. | | |
 | Step into a workspace | Its sessions slide out beside the row, so you can open the one you want. | Point at a row that has several sessions. | L in · H out | A workspace with several sessions. |

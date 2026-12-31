@@ -2,7 +2,7 @@
 // No Electron import: Electron APIs enter through narrow callbacks so unit tests exercise every handler directly.
 
 import { existsSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { type AzureDevOps, sessionItemOf } from "@moonvane/azure-devops";
 import { readChecklist } from "@moonvane/core/checklist-store";
 import { claudeSources, defaultModel, type ModelInfo, type ProjectModelSettings } from "@moonvane/core/default-model";
@@ -11,6 +11,7 @@ import { buildSdkEnv, loadToken } from "@moonvane/core/env";
 import {
   callOutput,
   folderHistory,
+  historyAround,
   historyMessages,
   historyPreview,
   historySession,
@@ -21,7 +22,7 @@ import {
 } from "@moonvane/core/history";
 import { PERMISSION_MODES, type PermissionMode, type SignIn, type StoredSession } from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
-import { saveTemplate } from "@moonvane/core/surface-kit";
+import { KIT_DIR, saveTemplate } from "@moonvane/core/surface-kit";
 import { isIssue } from "@moonvane/github/protocol";
 import { hostOfKey, numberOf, numberOfKey } from "@moonvane/pulls/protocol";
 import type { PullText } from "../../shared/cloud-pull-text.js";
@@ -40,6 +41,7 @@ import { QUIT_ANSWERS } from "../../shared/quitting.js";
 import type { Schedule, ScheduleAsk } from "../../shared/schedule.js";
 import { sentCommentsOf } from "../../shared/sent-comments.js";
 import type { OpenAt } from "../../shared/settings.js";
+import type { SaveAs } from "../../shared/templates.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
 import type { QuitAsk } from "../app/quit-ask.js";
@@ -191,6 +193,7 @@ const HISTORY_CONTINUE = "history:continue";
 const HISTORY_BRING_BACK = "history:bring-back";
 const HISTORY_KEPT = "history:kept";
 const HISTORY_PREVIEW = "history:preview";
+const HISTORY_AROUND = "history:around";
 const HISTORY_ARCHIVED = "history:archived";
 const HISTORY_ARCHIVE = "history:archive";
 const HISTORY_PLANS = "history:plans";
@@ -298,6 +301,14 @@ export function parseResizeArg(arg: unknown): { split: string; ratio: number } {
 }
 
 const isTextOrNull = (v: unknown): v is string | null => v === null || typeof v === "string";
+
+/** How a surface is saved as a template, as the page asks: its name, what it is for and its shelf. */
+function saveAsOf(arg: unknown): SaveAs {
+  const { name, when, shelf } = recordOf(arg);
+  if (typeof name !== "string" || !isTextOrNull(when) || (shelf !== "project" && shelf !== "own"))
+    throw new Error("A template is saved with a name, what it is for or null, and a shelf");
+  return { name, when, shelf };
+}
 
 /** The folder of a coordinator's that the page acts on; whether it is one of its is main's to look up. */
 function itsFolderOf(folder: unknown): string {
@@ -475,6 +486,8 @@ export interface MainSessionsDeps<
     open: (session: CloudSession, text: PullText) => ReturnType<typeof openAzurePull>;
   };
   knownFolders: Pick<KnownFolders, "check" | "hand">;
+  /** The folder of your own surface templates, and what tells the window that a shelf has another file. */
+  templates: { library: string; changed: () => void };
   /** Whether a folder holds a teammate's pull request, which isn't one to start a session in. */
   isTeammates: (cwd: string) => boolean;
   earlyStarts: Pick<EarlyStarts, "begin" | "end">;
@@ -566,6 +579,7 @@ export interface MainSessionsDeps<
   listHistory?: () => Promise<StoredSession[]>;
   searchHistory?: typeof searchHistory;
   historyPreview?: typeof historyPreview;
+  historyAround?: typeof historyAround;
   historyMessages?: typeof historyMessages;
   callOutput?: typeof callOutput;
   readChecklist?: typeof readChecklist;
@@ -619,6 +633,7 @@ export function serveSessions<
     originBranches,
     cloudPulls,
     knownFolders,
+    templates,
     isTeammates,
     earlyStarts,
     reviewedIn,
@@ -655,6 +670,7 @@ export function serveSessions<
   const readHistory = deps.listHistory ?? listHistory;
   const searchPast = deps.searchHistory ?? searchHistory;
   const previewPast = deps.historyPreview ?? historyPreview;
+  const readAround = deps.historyAround ?? historyAround;
   const readPast = deps.historyMessages ?? historyMessages;
   const readOutput = deps.callOutput ?? callOutput;
   const readNoted = deps.readChecklist ?? readChecklist;
@@ -1346,6 +1362,11 @@ export function serveSessions<
     if (typeof id !== "string") throw new Error("A past session's id must be a string");
     return previewPast(id);
   });
+  handle(HISTORY_AROUND, (id, since, at) => {
+    if (typeof id !== "string" || !Number.isFinite(since) || !Number.isFinite(at))
+      throw new Error("A past session's id must be a string, with when it asked and when that was answered");
+    return readAround(id, since as number, at as number);
+  });
   /** The folder a past session goes on in, with its worktree put back if archiving it removed that. */
   const folderAgain = async (cwd: string) => {
     await worktrees.bringBack(cwd);
@@ -1366,11 +1387,21 @@ export function serveSessions<
   handle(HISTORY_KEPT, async () => worktrees.keptFor(await readHistory(), openFolders()));
   handle(HISTORY_BRING_BACK, async (id) => worktrees.bringBack((await pastSession(id)).cwd));
 
-  handle(SURFACE_SAVE_TEMPLATE, async (cwd, dsl) => {
-    if (typeof dsl !== "string") throw new Error("A surface's source must be a string");
+  /** The shelf's folder a surface is saved to: your own, or the kit of a folder main handed out. */
+  const savesTo = async (cwd: unknown, shelf: SaveAs["shelf"]): Promise<{ dir: string; as: string }> => {
+    if (shelf === "own") return { dir: templates.library, as: templates.library };
     // With the worktree gone, its repository is where a new session finds the template.
     const repository = typeof cwd === "string" ? await worktrees.removedOf(cwd) : null;
-    return saveTemplate(repository ?? knownFolders.check(cwd, home), dsl);
+    return { dir: join(repository ?? knownFolders.check(cwd, home), KIT_DIR), as: KIT_DIR };
+  };
+  handle(SURFACE_SAVE_TEMPLATE, async (cwd, dsl, as) => {
+    if (typeof dsl !== "string") throw new Error("A surface's source must be a string");
+    const named = as === undefined ? null : saveAsOf(as);
+    const to = await savesTo(cwd, named?.shelf ?? "project");
+    const file = saveTemplate(to.dir, dsl, named);
+    // A shelf's first file makes its folder, which nothing follows yet.
+    templates.changed();
+    return `${to.as}/${file}`;
   });
 
   // --- Review ---
