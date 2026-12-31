@@ -139,6 +139,10 @@ in this session, Snuffish or anyone else ([decision 1614](docs/decisions/1614-an
   `npm run draw -- <board> <file>` does this: [*Draw three directions*](docs/development.md#draw-three-directions).
 - **Ask once, where the user will see it.** Show the drawings with the question in the session, and link them from the
   step's issue. A lane that can't ask the user itself hands the drawings to the session that planned it.
+- **A pick is a loop** ([decision 2907](docs/decisions/2907-a-pick-can-be-a-mix.md)). The user picks one, or names those
+  they like. Then draw three new directions that each combine those in another way, and go on until they pick. A mix is a
+  new idea, not the old ones side by side: say what it took from which, and go on with the letters (D, E, F). Say in the
+  question that a mix is an answer. One asked for after a pick takes that pick back.
 - **Carry on meanwhile.** Do the parts that don't depend on the pick, then the next step. Never build your
   recommendation while you wait, and never take silence as a yes.
 - **Write down the pick.** Put it on the step's issue with its date and who picked, and draw the picked direction as the

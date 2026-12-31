@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright-core";
@@ -67,6 +67,16 @@ it("takes back what was typed, ticked and scrolled, and the scroll of a part tha
   );
   await drawDirections(page, file, out);
   expect(await found(page)).toEqual(["a", false, 30]);
+  await page.close();
+});
+
+it("calls a mix of earlier directions by the letters after theirs", async () => {
+  const page = await browser.newPage();
+  await page.setContent(VIEW);
+  const { file, out } = directionsFile("", "", "");
+  writeFileSync(file, readFileSync(file, "utf8").replace("{ question", '{ letters: "DEF", question'));
+  await drawDirections(page, file, out);
+  expect(readdirSync(out).filter((name) => /^[A-Z]\.png$/.test(name))).toEqual(["D.png", "E.png", "F.png"]);
   await page.close();
 });
 

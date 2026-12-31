@@ -410,6 +410,8 @@ export default {
 };
 ```
 
+For a mix of earlier directions, add `letters: "DEF"` beside `question`, so that no letter means two things.
+
 It writes `today.png`, `A.png`, `B.png`, `C.png` and `sheet.png`, which has all four with your words over them, to
 `dist/screenshots/directions/<board>`. Each direction is taken back before the next is drawn. Build new parts from
 the app's own classes and tokens, and look at the sheet before you show it.
