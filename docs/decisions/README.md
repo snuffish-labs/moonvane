@@ -278,6 +278,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2824. ⌘H shows History, and the Mac's Hide gives its key up](2824-history-has-the-macs-hide-key.md) | Accepted | 2026-12-31 |
 | [2837. A docs site, built from the same Markdown](2837-a-docs-site-from-the-same-markdown.md) | Accepted | 2026-12-31 |
 | [2846. Main reads an image Claude names, and hands it to the chat](2846-main-reads-an-image-claude-names.md) | Accepted | 2026-12-31 |
+| [2869. Sessions on your own server run in the session host, reached over SSH](2869-sessions-on-your-own-server.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 

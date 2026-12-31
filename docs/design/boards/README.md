@@ -687,3 +687,10 @@ day for [#2804](https://github.com/snuffish-labs/moonvane/issues/2804).
 The `DS-*` boards are the docs site: its front page and a guide page, at 1440×900 and on a phone (390×844). They are taken
 from the build in Mocha and Latte on 2026-12-31, after direction *F · Like the app*, which Snuffish picked that day for
 [#2831](https://github.com/snuffish-labs/moonvane/issues/2831).
+
+The `SV-*` boards are `moonvane --remote-control` in a server's terminal, drawn on 2026-12-31
+([#2857](https://github.com/snuffish-labs/moonvane/issues/2857)) as real terminal output in the app's own terminal colours. Only
+Mocha: a server's terminal has the colours of the program you open it in. Snuffish picked a mix of two directions, *E · A live
+menu* and *F · One screen and a command line*. `SV-setup` and `SV-connect` are the first time. `SV-home`, `SV-settings` and
+`SV-command` are 100 columns wide. `SV-narrow` and `SV-narrow-session` are 48, as over SSH from a phone: the menu is then the
+whole screen, and what you choose opens over it.
