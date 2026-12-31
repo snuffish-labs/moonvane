@@ -188,6 +188,7 @@ import {
 import { useCloses } from "./window/closes.js";
 import { coordinatorRows, hasFailed } from "./window/coordinator-rows.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
+import { useGroups } from "./window/groups.js";
 import { stageAvailable, stageShows, uncoverChat, useEscRestores } from "./window/maximize.js";
 import { type News, type Say, useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
@@ -228,10 +229,12 @@ import {
   placeOf,
   planRows,
   reviewRow,
+  shortOf,
   shortPath,
   stageOf,
   TRUST,
   underCloud,
+  underParents,
   waitsAloud,
   whyNotIn,
   withClashes,
@@ -891,8 +894,9 @@ function HomeView(
           home.draft.clear();
         }}
         onSchedule={async (ask) => {
-          await bridge().schedules.add(ask);
-          home.draft.clear();
+          const asks = await bridge().schedules.add(ask);
+          if (!asks) home.draft.clear();
+          return asks;
         }}
         onOpenCloud={async (cwd, task) => {
           const id = await bridge().cloud.start(cwd, task);
@@ -1204,7 +1208,7 @@ function useVisited(session: string | null): readonly string[] {
   return visited;
 }
 
-/** The sidebar's rows: a session each, and one per plan for its phases' sessions. */
+/** The sidebar's rows: a session each, and one per plan for its phases' sessions, saying which one it stands under. */
 function useRows(
   sessions: readonly SessionSnapshot[],
   plans: ReadonlyMap<string, PlanView>,
@@ -1236,8 +1240,9 @@ function useRows(
         starting: s.starting,
         readOnly: s.info.readOnly === true,
         coordinator: s.info.coordinator !== undefined,
-        ...(s.info.coordinator && s.info.link !== undefined && { link: s.info.link }),
-        ...(s.info.startedBy !== undefined && { startedBy: s.info.startedBy }),
+        ...(s.info.link !== undefined && { link: s.info.link }),
+        ...shortOf(s.info),
+        scheduled: s.info.schedule !== undefined,
         queued: s.info.state === "queued",
         ...(s.info.item && { item: s.info.item }),
         ...(s.info.landsOn && { landsOn: s.info.landsOn }),
@@ -1254,7 +1259,7 @@ function useRows(
     }),
     plans,
   );
-  return withClashes(coordinatorRows(rows, sessions, limits), found);
+  return withClashes(coordinatorRows(underParents(rows, infos), sessions, limits), found);
 }
 
 /**
@@ -2851,6 +2856,7 @@ function App({ views }: { views: SessionViews }) {
     [goToSession, setNotice, pane.restore],
   );
   const drag = useSessionDrag(moveTo);
+  const groups = useGroups(setNotice);
   const order = useRowOrder(
     rows,
     drag,
@@ -2865,6 +2871,7 @@ function App({ views }: { views: SessionViews }) {
           },
         ),
     rowOf(route),
+    groups,
   );
   useLooked(shown?.info, pages.onPage, setNotice);
   useEndedReviews(sessions, setNotice);
@@ -2991,6 +2998,8 @@ function App({ views }: { views: SessionViews }) {
     bringHome: (id) => void bringHome(id, null),
     landOn,
     pickTarget: (id, branch) => setLanding({ id, branch }),
+    putIn: (id, group) => void groups.put(id, group),
+    newGroup: groups.make,
     pin: (id, on) => {
       order.onPin(true);
       void bridge()
@@ -3174,6 +3183,7 @@ function App({ views }: { views: SessionViews }) {
       mac={mac}
       rows={order.rows}
       order={order}
+      groups={groups}
       moved={movedSince(rows, now)}
       waiting={counted(queue.waiting).length}
       pulls={pullsCount(inbox)}

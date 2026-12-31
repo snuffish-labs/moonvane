@@ -17,20 +17,48 @@ export type ScheduleAsk = {
   model: string | null;
   /** Each run starts in a new worktree of the folder. */
   worktree: boolean;
+  /**
+   * Whether its runs load the folder's own settings: the fingerprint of those you trusted, false for your user settings
+   * only. Absent where there were none to ask about, or you trusted them for good.
+   */
+  trusted?: string | false;
   when: When;
+};
+
+/** What trusting the folder's settings would load, asked before a session in it is scheduled. */
+export type TrustAsk = {
+  hooks: number;
+  mcpServers: number;
+  files: number;
+  /** Files that couldn't be read, which Claude Code may still load. */
+  unreadable: number;
+  fingerprint: string;
 };
 
 export type Schedule = ScheduleAsk & {
   id: string;
   mode: PermissionMode;
-  /** When it runs next, in ms since the epoch: a time that has passed was missed, or waits for the run before it. Null once it has no more. */
+  /** When it runs next, in ms since the epoch: a time that has passed was missed, or waits for the usage limit. Null once it has no more. */
   next: number | null;
   /** Why its last run couldn't start. */
   error?: string;
+  /** The last time that passed since its last run began, while that wasn't over: it isn't made up for. */
+  skipped?: Skipped;
+  /** How many of its runs went to History as a next one started; absent for none. */
+  earlier?: number;
 };
 
-/** `untilQuit`: they can't be kept on this computer, so they go when MoonVane quits. */
-export type Schedules = { list: Schedule[]; untilQuit?: true };
+/** What a schedule and each run of it are called: the first line of the message. */
+export const calledAfter = (message: string): string => message.trim().split("\n", 1)[0]?.trim() ?? "";
+
+/** `waited`: the run before it waited for the user, and didn't work. */
+export type Skipped = { at: number; waited: boolean };
+
+/**
+ * `untilQuit`: they can't be kept on this computer, so they go when MoonVane quits. `limitOpens`: when the plan's usage
+ * limit resets, in ms since the epoch, while it is full; those that are due wait for that.
+ */
+export type Schedules = { list: Schedule[]; untilQuit?: true; limitOpens?: number };
 
 /** The first time after `after` that `when` names; null for none. */
 export function nextOf(when: When, after: number): number | null {

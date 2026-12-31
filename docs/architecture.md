@@ -100,7 +100,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **A newer build.** `src/main/updates/newer-build.ts`, `src/renderer/updates/NewerBuildEntry.tsx`. Ask GitHub at launch and every hour whether the Package workflow has built a newer `main`, and say so at the sidebar's foot. [Packaging](#packaging)
 
-- **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
+- **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/list/beside.ts` has the sizes of a picked item's panel, for Work and the pull requests. `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
 
 - **The one place that shows.** `src/shared/place.ts`, `src/renderer/places/`, `placeOfFolder` in `src/main/sessions/repository.ts`, `src/renderer/needs-you/belongs.ts`. The repository or project that narrows Work, Pull requests, Needs you and History, picked in the title bar and kept in the page's `localStorage` as `moonvane.place` ([decision 2218](decisions/2218-one-place-for-the-whole-window.md)). A place's id comes from where it is hosted, so a folder, a work item and a pull request of one project meet without comparing names. A pull request's clone has no remote, so its session is in its pull request's place, by the list.
 
@@ -162,7 +162,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. It also starts one that was added since the session began. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
 
-- **Templates.** `packages/core/src/surfaces/kit.ts`, `packages/core/src/surfaces/feature.ts` (`surface_template`), `src/main/templates/templates.ts`, `src/main/templates/serve-templates.ts` (`serveTemplates`), `src/shared/templates.ts`. The surface templates of a project's kit and your own, in the profile's `library`: what a session's prompt lists of them, which of them you keep from Claude (`untoldTemplates`), how Claude gets the source of one of your own, and the list of both shelves for the window. [The window](#the-window)
+- **Templates.** `packages/core/src/surfaces/kit.ts`, `packages/core/src/surfaces/feature.ts` (`surface_template`), `src/main/templates/templates.ts`, `src/main/templates/serve-templates.ts` (`serveTemplates`), `src/main/templates/template-uses.ts` (`TemplateUses`), `src/shared/templates.ts`. The surface templates of a project's kit and your own, in the profile's `library`: what a session's prompt lists of them, which of them you keep from Claude (`untoldTemplates`), how many it lists and which first (`templatesTold`, `templatesToldMost`, and when you last used each, in the profile's `template-uses.json`), how Claude gets the source of one of your own, and the list of both shelves for the window. [The window](#the-window)
 
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
@@ -197,10 +197,13 @@ for the session you are about to start (`session:early`), and `EarlyStarts` (`sr
 the pool as `Sessions` would. It keeps what the process says. The session that Send starts takes the process over in place of
 a spawn of its own, and hears all of it. It is only taken for the same folder, arguments, trust and sign-in, and while all
 that its start read is the same (`startFingerprint`): else it isn't used. Another mode or model is set on it (`starts-with`), and one you take back
-starts a new one, since only a start knows your own default. It ends when you empty the box, leave New session, pick another
+starts a new one, since only a start knows your own default. It ends a minute after you empty the box, so that what you write instead finds it ready, and at once when you leave New session, pick another
 folder or a place that has no folder yet, when the page goes, and when MoonVane quits, also when it leaves its sessions to a new build. It also ends when its folder asks for
 trust, before any Claude Code runs there, so the card is always the session's
-([decision 2711](decisions/2711-claude-code-starts-as-you-write.md)).
+(decisions [2711](decisions/2711-claude-code-starts-as-you-write.md) and
+[2788](decisions/2788-an-empty-box-keeps-claude-code-a-minute.md)). Its session host posts `commands` once Claude Code has listed its
+slash commands, and main passes them on in `session:early-changed`, where New session's `/` menu gets them. For a session in a new
+worktree or at a set time one starts only once a `/` starts a word, to list them, and ends when it has.
 
 **Stopping.** Stop, Archive and the ready timeout ask `SessionPool` to send `{ type: "stop", id }` over the typed pool
 control protocol (`PoolMainMsg` and `PoolHostMsg` in `@moonvane/core/protocol`). Inside the host, `attachPoolPort`
@@ -210,8 +213,9 @@ pool process and its descendants only when no sibling session is active in that 
 detaches the hung handle and warns in the log so sibling sessions stay alive
 ([decision 0031](decisions/0031-session-host-seam-and-pool-termination.md)). On `stop` a session interrupts Claude
 Code's turn, but only while one runs, then ends the CLI: a CLI still starting never answers an interrupt.
-Quitting stops every session, waits up to 3 s for them to exit, then lets go of the host, which ends. A crash of
-MoonVane closes the socket, and the host stops its sessions and ends in the same way.
+Quitting stops every session, waits up to 3 s for them to exit, then tells the host to `end`. When
+the socket closes without that word, MoonVane crashed, and the host keeps its sessions for the next one (*After a crash*,
+below).
 The logs note each step. Quitting denies the cards still open and cancels blocking surfaces. On macOS,
 closing the window hides it and takes MoonVane out of the Dock; the sessions keep running and the Spark in the menu bar
 opens it again ([decision 0070](decisions/0070-closing-leaves-the-menu-bar.md)). Elsewhere, closing quits. Every way to
@@ -303,6 +307,8 @@ coordinator either way. `queued` in `open-sessions.json` is the branch, so the q
 only way to lift that before the window resets: it keeps when you pressed Raise for today, which counts until midnight.
 While either matters the clock is looked at once a minute. Signing in to Claude with another token, or turning
 `claudeLogin` on or off, forgets the reading, and those of the sessions that started before that no longer count.
+A window that refused a session is kept too, as `full`, until it resets or a session may work again, also with extra
+usage: schedules wait for it.
 Each change goes to the window and moves the queue up, and `Wakes.limitsChanged` tells the coordinators with work that
 isn't done when no new session may start any more.
 
@@ -438,9 +444,15 @@ the coordinator started it (`begunAt`), all in `open-sessions.json`.
 `RulesPage` (`Rules.tsx`) are the other tabs' pages. The conversation stays mounted under them, hidden and without its keys, and `look` tells main that nobody looks
 at it.
 
-`WorkspaceStore` keeps a session that has a `startedBy` in its coordinator's workspace (`gather` in
-`src/shared/workspaces.ts`): after each change and at launch, one that stands elsewhere joins it as a tab that isn't
-shown, and sessions it didn't start go to a row of theirs. `WorkLeft` reads the branch in such a session's folder, and whether a
+`parentsOf` (`src/shared/parents.ts`) says which session another stands under: its coordinator (`startedBy`), or the one it
+was started from (`childOf`), which `Sessions` finds by the `link` that a review skill's session and one from a handoff
+keep ([decision 2806](decisions/2806-a-session-stands-under-the-one-it-was-started-from.md)). The session of a plan's
+newest phase stands for those before it, and keeps the link of what the first was started from. A launch gathers no
+session until `Plans` has found which ones run a plan (`plansFound`). `WorkspaceStore` keeps each session in the workspace of the one over it (`gather`
+in `src/shared/workspaces.ts`): after each change and at launch, one that stands elsewhere joins it as a tab that isn't
+shown, and sessions that don't stand under a coordinator leave its row. Once the one over them is archived, those of an
+ordinary session get rows of their own (`release`). The window lists them by the same `parentsOf` (`underParents` in
+`src/renderer/window/sessions.ts`). `WorkLeft` reads the branch in such a session's folder, and whether a
 remote has it, each time it reads what isn't pushed there (`Sessions.noteBranch`). The window makes the coordinator's
 words from its sessions' rows in one function, `coordinatorStatus` (`src/renderer/window/coordinator-rows.ts`).
 
@@ -696,17 +708,17 @@ through its `spawn`, which refuses one that isn't read-only in a folder `AzureDe
 
 **Restarting into a new build.** When you quit so that the sessions go on (`leave`, the fourth answer to `QuitAsk`), main
 stops none of them. `SessionPool.leave` tells each host, and main writes where the hosts listen to `left-hosts.json`
-(`left-hosts.ts`).
+(`LeftHosts`, `left-hosts.ts`).
 
 - The host closes the window's tabs, listens again and keeps what its sessions say. It waits 10 minutes for the next
   MoonVane, then stops them and ends. One that doesn't let go within 1.5 seconds is left out of the file, so its sessions
   come back as cut off. `SoFar` (`packages/core/src/runtime/so-far.ts`) knows what of all they said still
   holds: the open cards and surfaces, the turn, what runs beside it.
 
-- The next launch reads the file before it brings sessions back (`comeToLeft`). Each host answers with a `hello`: its
+- The next launch reads the file before it brings sessions back (`LeftHosts.come`). Each host answers with a `hello`: its
   sessions, and `SPEAKS`, the version of what the two say to each other. `Sessions` starts from what still holds, as if it
   had heard it all along (`repeating`, so nothing counts or alerts twice). Then the host sends what it kept. When `SPEAKS`
-  differs, the new build lets go of the host, which stops its sessions: they come back as cut off. So raise `SPEAKS`
+  differs, the new build tells the host to `end`, which stops its sessions: they come back as cut off. So raise `SPEAKS`
   when an older host couldn't read a message, or the window what an older session says.
 
 - New sessions start in the new build's own host. `Moves` (`moves.ts`) moves the others one at a time, each once it has
@@ -716,13 +728,13 @@ stops none of them. `SessionPool.leave` tells each host, and main writes where t
   again. A server that Claude left running ends with the move, and Claude is told which. A coordinator hears of no stop. An
   answer in the outbox and a message that waits hold a move up too. The old host ends with its last session.
 
-- `SessionInfo.oldBuild` is on a session until it has moved, and its chat says so under Working. A message that waited for
+- `SessionInfo.wentOn` is on a session until it has moved, with how MoonVane closed (`quit` or `crash`), and its chat says so under Working. A message that waited for
   the end of its turn waits on, and doesn't become a draft (`goes` in `waiting-messages.json`). A quit for a new build
   waits up to 8 seconds for a session that is on its way.
 
 - What Claude asks MoonVane meanwhile waits, such as `phase_done`, and the time main has to answer starts when the new
   one is there (`MainClock`). What the old one was asked and hadn't answered is asked again when nothing can have come of it
-  yet: `phase_done`, and a coordinator's proposal, which keeps its card. Any other call fails, and says that some of
+  yet: `phase_done`, and a coordinator's proposal that you haven't started, which keeps its card. Any other call fails, and says that some of
   it may be done.
 
 - A host that doesn't answer within 3 seconds is stuck: the launch ends it and all under it, and its sessions come back as
@@ -730,11 +742,22 @@ stops none of them. `SessionPool.leave` tells each host, and main writes where t
 
 - A coordinator with such sessions is told in its wake at the launch that they went on, not that MoonVane was closed.
 
-**After a crash.** The session host stops its sessions when MoonVane goes. If the host dies too, or is stuck, Claude Code
-finishes the command it is in before it sees that nobody listens. So main keeps the host and every process a session
-says it `started` in `session-processes.json` (`LeftRunning`), and the next launch ends those that still
-run, with what runs under them, before a session comes back
-([decision 2658](decisions/2658-a-launch-ends-what-a-crash-left.md)).
+**After a crash.** A force quit is one too. The host then does as after a quit for a new build: it keeps its sessions for 10
+minutes, and the next launch goes on with them ([decision 2786](decisions/2786-sessions-go-on-after-a-crash.md)).
+
+- Main can't write where the hosts are as it crashes, so `LeftHosts.keep` has `left-hosts.json` right each time a session
+  starts or ends. An ordinary quit deletes the file (`forget`), but
+  not before it was read: the sessions of the last run are then the next launch's.
+
+- Once a launch has gone on with sessions, it writes the file again only after a minute. When it crashes before that, the
+  next launch finds no host and stops them, so a session that makes MoonVane crash does so twice at most.
+
+- Every exit of MoonVane's own says `end`, also `app.exit` and a quit whose stop took too long (Electron's `quit` event).
+
+- If the host dies too, or is stuck, Claude Code finishes the command it is in before it sees that nobody listens. So main
+  keeps the host and every process a session says it `started` in `session-processes.json` (`LeftRunning`). The next launch
+  ends those that still run and that it doesn't go on with, with what runs under them, before a session comes back
+  ([decision 2658](decisions/2658-a-launch-ends-what-a-crash-left.md)).
 
 **After a quit.** At a launch each coordinator with a session that isn't done gets one wake, once every session has started or
 failed (`Wakes.opened`, [decision 0089](decisions/0089-a-cut-session-goes-on-only-under-your-rule.md)).
@@ -882,7 +905,14 @@ in the same file's list, written in the same rename; a launch maps each place to
 one. Pinned rows come first and those that need you next; a pin is a number on the workspace, its place among the pinned
 (`workspace:pin`), saved with the layout. `workspace:order` puts the rows in
 another order, and the pinned ones' pins with them. A plan's next phase shares the pin of the phases
-before it, whose rows are hidden. `Sessions` notes on each session when a turn in it last started or ended (`activeAt`), and `open-sessions.json`
+before it, whose rows are hidden.
+
+**Groups.** `WorkspaceStore` also has your groups, an id and a name each, in your order
+([decision 2811](decisions/2811-your-groups-stand-over-the-projects.md)). A workspace has the id of the one it is in, which it
+shares with a plan's phases as it does a pin. Main sends the groups before the workspaces (`groups:changed`), so a row never names
+one the window doesn't know. `src/renderer/window/groups.ts` asks for what you do with them, and `blocks.ts` puts them over the rest.
+
+**Activity.** `Sessions` notes on each session when a turn in it last started or ended (`activeAt`), and `open-sessions.json`
 keeps that across launches.
 
 **Names.** A session's row is named after its task: main reads its Claude Code title, summary or first prompt
@@ -900,6 +930,11 @@ and a folder git can't read is logged once and shown as `?`.
 The commits left are counted again only once a branch, `HEAD` or the repository's settings changed since the last read
 (`folderReads`). So a folder where nothing moved costs two git starts, three with files not committed. A session's start
 is 20 to 28 in all and a turn's 6 to 12, which `tests/smoke/git-reads.smoke.test.ts` holds.
+
+`gitStatus` goes by a copy of the folder's index (`withKeptIndex`, `packages/core/src/review/kept-index.ts`), which git
+refreshes once each time the index has changed: one more start then. Without it, git would read every file that is as new
+as the index again at each look, as all are in a new worktree, since MoonVane's status takes no lock to note what it found
+([decision 2792](decisions/2792-status-reads-by-a-copy-of-the-index.md)).
 
 **One git for one question.** Starting a process blocks the main process for a few milliseconds, and your messages and
 Claude's words pass through it. So what is asked of a folder at the same moment is one git process, shared by all who
@@ -1049,14 +1084,25 @@ main would start it afresh otherwise.
 What you schedule is in `schedules.json`, encrypted, and `Scheduler` (`src/main/schedule/schedules.ts`) starts it
 ([decision 2434](decisions/2434-a-scheduled-run-asks-before-it-sends.md)). The page sends the message, the folders, the mode, the model and the time
 with `schedules:add`. `checkSchedule` in `main-sessions.ts` checks the folders as for any start, and names the mode that
-counts now. Once the sessions are back after a launch, main looks every 20 s which ones are due. A time that passed while
+counts now. `trustAskOf` (`src/main/schedule/trust.ts`) then reads the folder's settings by core's rules (`trustedAlready`): with
+something to ask it answers what they would load and keeps nothing, and the page asks (`TrustFirst.tsx`) and sends it
+again with `trusted`, the fingerprint you said yes to or `false`. A run passes a yes as `--trusted-before`. In a new
+worktree it does while there is nothing left to ask about the folder, remembered ones included, and the worktree loads
+nothing more than the folder (`trustedIn`, `loadsNothingMore`). It passes a `false` as `--user-settings`, with which the host loads your user settings and
+doesn't ask. Forget ends a yes (`Scheduler.forgetTrust`)
+([decision 2808](decisions/2808-schedule-asks-for-trust-first.md)). Once the sessions are back after a launch, main looks every 20 s which ones are due. A time that passed while
 MoonVane was closed or the computer slept is due as well, and `nextOf` then counts from now, so it runs once.
 
 `startScheduled` makes a new worktree when you asked for one and calls `Sessions.startScheduled`. That is a session like any
-other, with the message as its `firstMessage` and the schedule's id as `schedule`. Each start of it passes `--scheduled`, with which
+other, with the message as its `firstMessage`, the message's first line as its name, which its host also gives Claude Code (`--title`) for its history, and the schedule's id as `schedule`.
+Once it is listed, `putAwayRuns` archives the schedule's runs before it, and the schedule counts them as `earlier`
+([decision 2790](decisions/2790-a-schedules-runs-are-named-after-it.md)). Each start of it passes `--scheduled`, with which
 the host asks before the session sends something, as for a coordinator's. `Sessions.scheduleGoes` says whether a run
 isn't over: Claude works in it or waits on a card, something it started still runs (but for a server), a quit or a crash
-cut either off, or Claude hasn't got its message. The next one is held until then. None starts while *Quit when it is done*
+cut either off, or Claude hasn't got its message. A time that comes until then is skipped, and the schedule keeps which as
+`skipped`, for its row ([decision 2772](decisions/2772-a-scheduled-time-waits-for-the-limit-or-is-skipped.md)). While the plan's 5-hour or 7-day limit is
+full (`CoordinatorLimits.fullUntil`), nothing starts and what is due stays due, so it runs once when the limit opens;
+`limitOpens` tells the page when. None starts while *Quit when it is done*
 waits: it is due at the next launch.
 
 A run whose folder is gone, or whose worktree can't be made, has no session. A banner says why, the schedule keeps it as `error`, and one
@@ -1196,6 +1242,15 @@ Main starts each session host with the folder (`--own-templates`) and with the t
 your own from `surface_template`, a tool of MoonVane's own that returns one `.kdl` file of that folder by its name, so
 the profile stays outside what a session may read or change without asking.
 
+Settings says which templates a prompt lists, and main turns that into the host's flags (`templateArgs`).
+`templatesTold` is `chosen` (all but `untoldTemplates`), `all` (no `--untold-template`) or `none`
+(`--templates-most 0`, which lists no template and gives Claude no `surface_template`; a kit's tokens and macros are
+still listed). `templatesToldMost` is the most a prompt lists for both shelves (`--templates-most`). Where there are
+more, the ones you used last get the room: `templates:used` records a use in `template-uses.json`, by the file's path
+and outside the template's file, and main names the used ones to the host, the last used first (`--used-template`).
+`offerToSaveTemplate` adds one sentence to the prompt (`--offer-save-template`)
+([decision 2816](decisions/2816-a-templates-last-use-is-kept-in-the-profile.md)).
+
 The window gets the shelves from main (`templates:list`, `listShelves`): your own, and the kit of each folder Claude
 Code worked in, as Settings › Projects has them (`MainSettings.projectFolders`). Main reads a kit only where
 `trustedFolders` has the fingerprint the folder's settings have now, for the folder or for it and its worktrees
@@ -1204,7 +1259,8 @@ Code worked in, as Settings › Projects has them (`MainSettings.projectFolders`
 listed with what is wrong and where. `serveTemplates` watches the folders of the shelves it last listed and sends
 `templates:changed` when their files change, also outside MoonVane, 100 ms after the first of a run of changes.
 
-The window changes a template through main too (`templates:rename`, `describe`, `duplicate`, `move`, `delete`, `tell`),
+The window changes a template through main too (`templates:rename`, `describe`, `duplicate`, `move`, `delete`, `tell`,
+`used`),
 and core's `kit.ts` does the work on the files. No change writes over a file: a new one is made with `wx` and a taken
 name gets a number, a rename or a move writes the new file before the old one goes, and a delete moves the file to the
 system's trash, which only main can do ([decision 2801](decisions/2801-no-change-to-a-template-writes-over-a-file.md)).
@@ -1259,7 +1315,9 @@ assets on the `example:` scheme (`serveExampleRequest`) under `EXAMPLE_CSP`, whi
 window's page frame it, and as a `sandbox` refuses it popups, dialogs, downloads and the window's address. The page asks
 for a new host each time (`exampleFor` in `src/shared/example.ts`), so an example has its own origin and process and its
 storage starts empty; it empties that again as it goes. The window posts what to show, at what pace and how it looks (`Show`), and the
-example answers that it is there or why not (`ExampleAnswer`); each checks the sender's origin and all that arrives. The
+example answers that it begins a step you can follow, which is when the frame shows, that it is there or why not (`ExampleAnswer`); each checks the sender's origin and all that arrives. Up to two frames are
+kept ahead while the Tour shows, unseen: one that is loaded, and one that is started on the feature you point at
+(`src/renderer/tour/frames.ts`, [decision 2813](decisions/2813-tours-start-before-you-pick-them.md)). The
 example's `load` event comes after it listens, so it doesn't have to say that it is ready. It can't take the keyboard by
 itself, as a drawing can't, and Esc gives it back. While the window has the keyboard, `focus()` in the example does
 nothing. A demonstration is acted by a pointer in the example (`pointer.ts`, at the pace `pace.ts` keeps), and the

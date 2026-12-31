@@ -200,6 +200,8 @@ export type HostMsg =
   | { type: "begins"; id: string }
   /** The turn ended: the session waits for the user's next message. */
   | { type: "idle" }
+  /** The slash commands and skills the session offers, once Claude Code has listed them. */
+  | { type: "commands"; commands: SlashCommandInfo[] }
   /** The shells, subagents and workflows that run beside the turns, whenever they change: one can outlive its turn. */
   | { type: "background"; tasks: RunningTask[] }
   /**
@@ -633,8 +635,9 @@ const RATE_LIMIT_STATES: readonly unknown[] = [
 /** A plan window's reading, checked where it enters, as from a file. */
 export function isRateLimit(data: unknown): data is RateLimit {
   if (typeof data !== "object" || data === null) return false;
-  const { window, utilization, resetsAt, status } = data as Record<string, unknown>;
+  const { window, utilization, resetsAt, status, overage } = data as Record<string, unknown>;
   const known = (n: unknown) => n === null || (typeof n === "number" && Number.isFinite(n));
+  if (overage !== undefined && overage !== true) return false;
   return typeof window === "string" && known(utilization) && known(resetsAt) && RATE_LIMIT_STATES.includes(status);
 }
 
@@ -1061,6 +1064,16 @@ function backgroundOf(sent: unknown): HostMsg | null {
   return tasks.length === sent.length ? { type: "background", tasks } : null;
 }
 
+const isSlashCommand = (sent: unknown): sent is SlashCommandInfo => {
+  if (typeof sent !== "object" || sent === null) return false;
+  const { name, description, argumentHint } = sent as Record<string, unknown>;
+  return isText(name) && isText(description) && isText(argumentHint);
+};
+
+function commandsOf(sent: unknown): HostMsg | null {
+  return Array.isArray(sent) && sent.every(isSlashCommand) ? { type: "commands", commands: sent } : null;
+}
+
 function doingOf(call: unknown): HostMsg | null {
   if (call === null) return { type: "doing", call };
   if (typeof call !== "object") return null;
@@ -1144,6 +1157,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["always", alwaysMsgOf],
   ["asked", askedOf],
   ["background", (m) => backgroundOf(m.tasks)],
+  ["commands", (m) => commandsOf(m.commands)],
   ["doing", (m) => doingOf(m.call)],
   ["latest", (m) => latestOf(m.turn)],
   ["phase-done", (m) => phaseDoneOf(m.ask)],
@@ -1636,6 +1650,8 @@ export type RateLimit = {
   utilization: number | null;
   resetsAt: number | null;
   status: "allowed" | "allowed_warning" | "rejected";
+  /** The window may be used up, and the session goes on with extra usage that is paid for. */
+  overage?: true;
 };
 
 /**

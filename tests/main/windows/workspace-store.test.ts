@@ -8,7 +8,7 @@ import type { MainMsg } from "@moonvane/core/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type OpenSession, type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
 import { WorkspaceStore } from "../../../src/main/windows/workspace-store.js";
-import { type Layout, panes, type Workspace } from "../../../src/shared/workspaces.js";
+import { type Group, type Layout, panes, type Workspace } from "../../../src/shared/workspaces.js";
 
 vi.mock("node:fs/promises", { spy: true });
 
@@ -84,9 +84,13 @@ function draw(rows: readonly Workspace[]): string[] {
 const paneOf = (rows: readonly Workspace[], session: string) =>
   rows.flatMap((r) => panes(r.root)).find((p) => p.tabs.includes(session))?.id as string;
 
-function harness(file = join(tempDir(), "open-sessions.json")) {
+function harness(
+  file = join(tempDir(), "open-sessions.json"),
+  phasesBefore: (session: string) => readonly string[] = () => [],
+) {
   const forked: { cwd: string; proc: FakeProcess }[] = [];
   const changes: Workspace[][] = [];
+  const groups: Group[][] = [];
   const saveErrors: unknown[] = [];
   const errors: { what: string; err: unknown }[] = [];
   let changedCalls = 0;
@@ -94,11 +98,13 @@ function harness(file = join(tempDir(), "open-sessions.json")) {
   const store = new WorkspaceStore({
     file,
     onChange: (next) => changes.push(next),
+    onGroups: (next) => groups.push(next),
     onSaveError: (err) => saveErrors.push(err),
     onError: (what, err) => {
       errors.push({ what, err });
       return `e${errors.length}`;
     },
+    phasesBefore,
   });
 
   const sessions = new Sessions(
@@ -124,7 +130,7 @@ function harness(file = join(tempDir(), "open-sessions.json")) {
     },
   );
 
-  return { file, store, sessions, forked, changes, saveErrors, errors, changedCalls: () => changedCalls };
+  return { file, store, sessions, forked, changes, groups, saveErrors, errors, changedCalls: () => changedCalls };
 }
 
 beforeEach(() => {
@@ -293,7 +299,7 @@ describe("WorkspaceStore", () => {
     expect(renameSpy).toHaveBeenCalledTimes(1);
     expect(existsSync(`${file}.moonvane.tmp`)).toBe(false);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
-      ...{ sessions: savedSessions, workspaces: savedWorkspaces, quitAt: null, countedOnce: true },
+      ...{ sessions: savedSessions, groups: [], workspaces: savedWorkspaces, quitAt: null, countedOnce: true },
     });
 
     for (const f of forked) f.proc.ready();
@@ -315,6 +321,7 @@ describe("WorkspaceStore", () => {
       sessions: [{ ...A, activeAt: null, link: expect.any(String) }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
       quitAt: null,
+      groups: [],
       countedOnce: true,
     });
     forked[0]?.proc.ready();
@@ -435,6 +442,7 @@ describe("WorkspaceStore", () => {
       [{ root: { tabs: [0], active: 0 }, focus: 0 }, /workspaces is not a list/],
       [[{ root: { tabs: [0], active: 0 }, focus: 1 }], /focuses a session it doesn't hold/],
       [[{ root: { tabs: [2], active: 2 }, focus: 2 }], /isn't in the list/],
+      [[{ root: { tabs: [0], active: 0 }, focus: 0, group: "g1" }], /in a group that isn't there/],
       [
         [{ root: { dir: "row", ratio: 0.5, a: { tabs: [0], active: 0 }, b: { tabs: [0], active: 0 } }, focus: 0 }],
         /two places/,
@@ -447,11 +455,13 @@ describe("WorkspaceStore", () => {
     ];
     for (const [workspaces, pattern] of cases) {
       const file = join(tempDir(), "open-sessions.json");
-      writeFileSync(file, JSON.stringify({ sessions: savedSessions, workspaces }));
+      const groups = [{ id: "g2", name: "Later" }];
+      writeFileSync(file, JSON.stringify({ sessions: savedSessions, workspaces, groups }));
       const { store, sessions, forked } = harness(file);
 
       const { failures } = await store.restore(sessions, { dir: null, baseDir: dir });
       expect(draw(store.list())).toEqual(["[1*] @1", "[2*] @2"]);
+      expect(store.groups()).toEqual(groups);
       for (const f of forked) f.proc.ready();
       expect(await failures).toEqual([
         { session: null, what: expect.any(String), why: expect.stringMatching(pattern), id: "e1" },
@@ -583,6 +593,7 @@ describe("WorkspaceStore", () => {
       sessions: [{ ...A, cwd: project, activeAt: expect.any(Number), link: expect.any(String) }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
       quitAt: null,
+      groups: [],
       countedOnce: true,
     });
   });
@@ -623,6 +634,39 @@ describe("WorkspaceStore", () => {
     expect(changes).toHaveLength(countBeforeError);
   });
 
+  it("keeps your groups, their order and what is in them across launches, and the workspaces of one you remove", async () => {
+    const { file, store, sessions, forked, groups } = harness();
+    const started = ["/work/a", "/work/b", "/work/c"].map((cwd) => sessions.start(cwd, null));
+    for (const f of forked) f.proc.ready();
+    await Promise.all(started);
+    const release = store.makeGroup("New group", "2");
+    const later = store.makeGroup("Later", "3");
+    store.renameGroup(release, "Release 4.2");
+    store.orderGroups([later, release]);
+    store.putInGroup("1", release);
+    store.putInGroup("3", null);
+    const own = [
+      { id: later, name: "Later" },
+      { id: release, name: "Release 4.2" },
+    ];
+    expect(groups.at(-1)).toEqual(own);
+    expect(() => store.putInGroup("1", "gone")).toThrow("No group gone");
+    await store.flushed();
+
+    const next = harness(file);
+    await next.store.restore(next.sessions, { dir: null, baseDir: "/" });
+    expect(next.groups).toEqual([own]);
+    expect(next.store.groups()).toEqual(own);
+    expect(next.store.list().map((r) => r.group)).toEqual([release, release, undefined]);
+    next.store.removeGroup(release);
+    expect(next.store.groups().map((g) => g.name)).toEqual(["Later"]);
+    expect(next.store.list().map((r) => [r.focus, r.group])).toEqual([
+      ["1", undefined],
+      ["2", undefined],
+      ["3", undefined],
+    ]);
+  });
+
   it("keeps a coordinator's row for it and the sessions it starts, wherever one is moved", async () => {
     const { store, sessions, forked, file } = harness();
     const coordinator = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
@@ -652,12 +696,85 @@ describe("WorkspaceStore", () => {
     writeFileSync(file, JSON.stringify({ ...saved, workspaces: [row([0, 3]), row([1]), row([2])] }));
     const next = harness(file);
     await next.store.restore(next.sessions, { dir: null, baseDir: "/" });
+    next.store.plansFound();
     expect(draw(next.store.list())).toEqual(["[1* 4 3] @1", "[2*] @2"]);
     await next.store.flushed();
     writeFileSync(file, JSON.stringify({ ...saved, workspaces: [row([1, 0, 2, 3])] }));
     const last = harness(file);
     await last.store.restore(last.sessions, { dir: null, baseDir: "/" });
+    last.store.plansFound();
     expect(draw(last.store.list())).toEqual(["[1* 3 4] @1", "[2*] @2"]);
+  });
+
+  it("keeps what a session started in its row, through a launch, and gives each its own once it is archived", async () => {
+    const { store, sessions, forked, file } = harness();
+    const first = sessions.start("/work/a", null);
+    forked[0]?.proc.ready();
+    const top = await first;
+    void sessions.start("/work/b", null);
+    const review = (of: string) => {
+      const skill = { name: "team-review", of: sessions.linkOf(of) };
+      return sessions.startSkill("/work/a", skill, "/team-review").id;
+    };
+    review(review(top));
+    review(top);
+    expect(draw(store.list())).toEqual(["[1* 3 4 5] @1", "[2*] @2"]);
+    // It isn't a coordinator: another session has a place beside it, and its own go to no other row.
+    store.move("2", { pane: paneOf(store.list(), "1"), zone: "right" });
+    expect(draw(store.list())).toEqual(["([1* 3 4 5] | [2*]) @2"]);
+    store.move("2", "own");
+    store.move("3", "own");
+    expect(draw(store.list())).toEqual(["[1* 4 5 3] @1", "[2*] @2"]);
+    await store.flushed();
+
+    const next = harness(file);
+    await next.store.restore(next.sessions, { dir: null, baseDir: "/" });
+    next.store.plansFound();
+    expect(draw(next.store.list())).toEqual(["[1* 4 5 3] @1", "[2*] @2"]);
+    await next.sessions.archive("1");
+    expect(draw(next.store.list())).toEqual(["[5*] @5", "[2*] @2", "[3* 4] @3"]);
+  });
+
+  it("gives what a coordinator's session started rows of their own once it is archived, without the coordinator's pin", async () => {
+    const { store, sessions, forked } = harness();
+    const lead = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
+    forked[0]?.proc.ready();
+    const its = sessions.startFor(await lead, "/trees/a", "Dates", "Fix the dates.");
+    forked[1]?.proc.ready();
+    const skill = { name: "team-review", of: sessions.linkOf(await its) };
+    for (let i = 0; i < 2; i++) sessions.startSkill("/trees/a", skill, "/team-review");
+    store.pin("1", true);
+    expect(draw(store.list())).toEqual(["[1* 2 3 4] @1"]);
+    await sessions.archive("2");
+    expect(draw(store.list())).toEqual(["[1*] @1", "[3*] @3", "[4*] @4"]);
+    expect(store.list().map((r) => r.pinned)).toEqual([1, undefined, undefined]);
+  });
+
+  it("puts what a plan's earlier phase started under the newest one, with its pin, and keeps a split at a launch", async () => {
+    const phases = new Map<string, string[]>();
+    const phasesBefore = (id: string) => phases.get(id) ?? [];
+    const { store, sessions, forked, file } = harness(undefined, phasesBefore);
+    const first = sessions.start("/work/a", null);
+    forked[0]?.proc.ready();
+    const review = { name: "team-review", of: sessions.linkOf(await first) };
+    sessions.startSkill("/work/a", review, "/team-review");
+    store.pin("1", true);
+    void sessions.start("/work/a", null);
+    phases.set("3", ["1"]);
+    store.takeOver(["1"], "3");
+    expect(draw(store.list())).toEqual(["[1*] @1", "[3* 2] @3"]);
+    expect(store.list().map((r) => r.pinned)).toEqual([1, 1]);
+    store.move("2", { pane: paneOf(store.list(), "3"), zone: "right" });
+    await store.flushed();
+
+    phases.clear();
+    const next = harness(file, phasesBefore);
+    await next.store.restore(next.sessions, { dir: null, baseDir: "/" });
+    next.forked[0]?.proc.ready();
+    expect(draw(next.store.list())).toEqual(["[1*] @1", "([3*] | [2*]) @2"]);
+    phases.set("3", ["1"]);
+    next.store.plansFound();
+    expect(draw(next.store.list())).toEqual(["[1*] @1", "([3*] | [2*]) @2"]);
   });
 
   it("freezes persistence on freezeForQuit so stopAll leaves the last open sessions and layout intact on disk", async () => {
@@ -728,6 +845,7 @@ describe("WorkspaceStore", () => {
         { root: { dir: "row", ratio: 0.5, a: { tabs: [0], active: 0 }, b: { tabs: [1], active: 1 } }, focus: 1 },
       ],
       quitAt: null,
+      groups: [],
       countedOnce: true,
     });
 
@@ -745,6 +863,7 @@ describe("WorkspaceStore", () => {
       sessions: [{ ...any, cwd: "/work/b" }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
       quitAt: null,
+      groups: [],
       countedOnce: true,
     });
   });

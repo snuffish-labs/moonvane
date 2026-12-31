@@ -42,6 +42,8 @@ interface SessionRowProps {
   plan?: boolean;
   /** A review session's row (RS2): its name starts with the pull request's icon, and how far it is shows whole. */
   pull?: boolean;
+  /** It started on a schedule: its name starts with a clock. */
+  scheduled?: boolean;
   /** Your own pull request's session: what it says shows whole too. */
   own?: boolean;
   /** Its workspace is pinned: its name starts with a pin. */
@@ -66,11 +68,21 @@ export function PullIcon() {
   );
 }
 
-/** A pin, before the name of a pinned workspace. */
+/** A clock, before the name of a session that started on a schedule. */
+export function ClockIcon() {
+  return (
+    <svg width={14} height={14} viewBox="0 0 14 14" role="img" aria-label="Scheduled," className="kd-session-plan">
+      <circle cx="7" cy="7" r="5.25" />
+      <path d="M7 4v3l1.75 1.25" />
+    </svg>
+  );
+}
+
+/** A solid pin leaning right, before the name of a pinned workspace. */
 export function PinIcon() {
   return (
-    <svg width={14} height={14} viewBox="0 0 14 14" role="img" aria-label="Pinned," className="kd-session-plan">
-      <path d="M5 1.500h4M5.500 1.500v4L3.500 8.500h7L8.500 5.500v-4M7 8.500v4" />
+    <svg width={16} height={16} viewBox="0 0 24 24" role="img" aria-label="Pinned," className="kd-session-pin">
+      <path transform="rotate(40 12 12)" d="M8 3h8M9 3v7l-3 4v1h12v-1l-3-4V3zM12 15v7" />
     </svg>
   );
 }
@@ -285,6 +297,7 @@ export function SessionRow(props: SessionRowProps) {
             </svg>
           )}
           {pull && <PullIcon />}
+          {props.scheduled && <ClockIcon />}
           {name}
         </span>
         {kbd && <Kbd keys={kbd} />}
@@ -298,6 +311,47 @@ export function SessionRow(props: SessionRowProps) {
         {props.home && <span className="kd-session-since">Brought home · {props.home}</span>}
         <ClashLines clashes={clashes} />
         <PathLine path={path} folder={props.folder} workLeft={workLeft} branch={props.branch} />
+      </span>
+    </button>
+  );
+}
+
+/** The states that the ring of a thin row says by itself, so the row ends with how long it has been so. */
+const RING_SAYS = ["Idle", "Working", "Done"];
+/** What a done thin row ends with in place of that, where its work wasn't checked. */
+const UNCHECKED: Partial<Record<Checked["tests"], string>> = { failed: "tests failed", none: "no test run" };
+
+/** One line for a session under the one that started it (board SU-tree): its name, then how long, or what it is at. */
+export function ThinRow(
+  props: Pick<
+    SessionRowProps,
+    "name" | "word" | "state" | "status" | "age" | "checked" | "clashes" | "selected" | "onSelect" | "onKeyDown"
+  > & {
+    /** What the one that started it is called, which only the line down the left shows. */
+    under: string | undefined;
+  },
+) {
+  const { name, status, age, checked, under } = props;
+  const unchecked = checked && UNCHECKED[checked.tests];
+  const end = unchecked ?? (RING_SAYS.includes(status) ? age : undefined);
+  return (
+    <button
+      type="button"
+      className="kd-session"
+      aria-current={props.selected || undefined}
+      onClick={props.onSelect}
+      onKeyDown={props.onKeyDown}
+    >
+      <StatusRing state={props.state} size={14} />
+      <RailWord word={props.word} />
+      <span className="kd-session-words">
+        <span className="kd-session-name">{name}</span>
+        <span className="kd-session-end" data-checked={unchecked && checked.tests}>
+          {end !== undefined && <span className="kd-sr-only">{status} </span>}
+          {end ?? status}
+        </span>
+        <ClashLines clashes={props.clashes} />
+        {under !== undefined && <span className="kd-sr-only">, under {under}</span>}
       </span>
     </button>
   );

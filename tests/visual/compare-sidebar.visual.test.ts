@@ -95,6 +95,55 @@ function sidebarData(): BridgeData {
   };
 }
 
+/** Sessions that others were started from: five levels deep, two side by side, and one folded over one that needs you. */
+function treeData(): BridgeData {
+  const plain = railData(1);
+  const now = Date.now();
+  const at = (minutes: number) => ({ state: "running" as const, startedAt: now - minutes * 60_000 - 30_000 });
+  const of = (id: string) => ({ name: "team-review", of: `link-${id}` });
+  const web = "/Users/me/work/shop-web";
+  const session = (id: string, title: string, minutes: number, more: object = {}) => ({
+    ...{ ...at(minutes), id, title, cwd: web, link: `link-${id}`, activeAt: now - minutes * 60_000 - 30_000 },
+    ...more,
+  });
+  const review = (id: string, over: string, title: string, minutes: number, more: object = {}) =>
+    session(id, `team-review ${title}`, minutes, { skill: of(over), childOf: over, ...more });
+  const sessions = [
+    session("a", "Account header", 120),
+    review("a1", "a", "Account header", 120),
+    session("b", "Account header (2)", 60, { childOf: "a" }),
+    review("b1", "b", "Account header (2)", 60),
+    session("c", "Account header (3)", 20, { childOf: "b" }),
+    review("c1", "c", "Account header (3)", 2),
+    session("d", "Account header (4)", 8, { childOf: "c" }),
+    review("d1", "d", "Account header (4)", 4),
+    session("l", "Session list layout", 60),
+    session("m", "Dock icon states", 25),
+    review("m1", "m", "Dock icon states", 20),
+    session("s", "Docs screenshots", 12, { cwd: "/Users/me/work/shop-docs" }),
+    review("s1", "s", "Docs screenshots", 2, { cwd: "/Users/me/work/shop-docs" }),
+  ];
+  const hello = plain.said?.["1"]?.[0] as object;
+  const card = { id: "q", kind: "approval", tool: "Bash", input: { command: "npm test" }, since: now - 150_000 };
+  const said = (id: string) => ({
+    ...{ ...hello, threadId: id, usage, busy: id === "d1" },
+    cards: ["c1", "s1"].includes(id) ? [card] : [],
+  });
+  const pane = (id: string, tabs: [string, ...string[]]) => ({ kind: "pane" as const, id, tabs, active: tabs[0] });
+  const beside = { kind: "split" as const, id: "s0", dir: "row" as const, ratio: 0.5 };
+  return {
+    ...plain,
+    sessions: sessions as unknown as BridgeData["sessions"],
+    waiting: [],
+    said: Object.fromEntries(sessions.map(({ id }) => [id, [said(id)]])),
+    workspaces: [
+      { id: "w1", root: pane("p1", ["a", "a1", "b", "b1", "c", "c1", "d", "d1"]), focus: "a" },
+      { id: "w2", root: { ...beside, a: pane("p2", ["l"]), b: pane("p3", ["m", "m1"]) }, focus: "l" },
+      { id: "w3", root: pane("p4", ["s", "s1"]), focus: "s" },
+    ],
+  };
+}
+
 async function open(mode: "mocha" | "latte", rail = false, data = sidebarData()): Promise<Page> {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },
@@ -420,6 +469,80 @@ describe.each(["mocha", "latte"] as const)("dragging a workspace, in %s", (mode)
     await page.mouse.up();
     const moves = await page.evaluate(() => (window as unknown as { moves: unknown[] }).moves);
     expect(moves).toEqual([["1", { pane: "p4", zone: "centre" }]]);
+    await page.close();
+  });
+});
+
+describe.each(["mocha", "latte"] as const)("a tree of sessions beside its board, in %s", (mode) => {
+  it("looks as SU-tree", async () => {
+    const page = await open(mode, false, treeData());
+    const docs = page.locator('[data-row="w3"]');
+    await docs.getByRole("button", { name: "Fold its sessions" }).click();
+    await docs.getByRole("button", { name: "Show its sessions" }).waitFor();
+    await page.mouse.move(900, 400);
+    const name = `SU-tree-${mode}`;
+    const build = await page.screenshot({
+      path: resolve(out, "build", `${name}.png`),
+      clip: { x: 0, y: 0, width: 400, height: 800 },
+    });
+    await page.addScriptTag({ content: axe.source });
+    const results = (await page.evaluate("axe.run('.kd-sidebar')")) as axe.AxeResults;
+    const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    const drawn = readFileSync(resolve(boards, `${name}.png`));
+    await sideBySide(page, name, drawn, build, resolve(out, `${name}.png`), 400, 800);
+    await page.close();
+  });
+});
+
+describe("a tree of sessions where there is little room", () => {
+  const lefts = (page: Page) =>
+    page
+      .locator('[data-row="w1"] [data-depth] .kd-session-name')
+      .evaluateAll((names) => names.slice(0, 5).map((name) => Math.round(name.getBoundingClientRect().left)));
+
+  it("cuts a long status short of the name", async () => {
+    const page = await open("mocha", false, treeData());
+    const row = page.locator('[data-row="w1"] .kd-workspace-thin').nth(1);
+    await row.locator(".kd-session-end").evaluate((end) => {
+      end.textContent = "Run the full integration test suite and watch for failures";
+    });
+    const name = await row.locator(".kd-session-name").boundingBox();
+    const end = await row.locator(".kd-session-end").boundingBox();
+    expect(name?.width).toBeGreaterThan(60);
+    expect((end?.x ?? 0) + (end?.width ?? 0)).toBeLessThan(240);
+    await page.close();
+  });
+
+  it("keeps its steps under the heading of a branch", async () => {
+    const data = treeData();
+    const at = { repository: { id: "github.com/shop/web", name: "shop-web" }, workBranch: "main" };
+    const sessions = data.sessions.map((s) => (s.cwd.endsWith("web") ? { ...s, ...at } : s));
+    // One that needs you would stand over the headings.
+    const said = { ...data.said, c1: data.said?.b ?? [] };
+    const page = await open("mocha", false, { ...data, sessions, said });
+    const plain = await lefts(page);
+    await page.evaluate(() => localStorage.setItem("moonvane.workspaceGrouping", "project"));
+    await page.reload();
+    await page.locator('.kd-headed[data-kind="branch"] .kd-workspace-thin').first().waitFor();
+    // The branch's rows stand in by a ring and its gap.
+    expect(await lefts(page)).toEqual(plain.map((left) => left + 22));
+    await page.screenshot({
+      path: resolve(out, "build", "SU-tree-branch.png"),
+      clip: { x: 0, y: 0, width: 400, height: 800 },
+    });
+    await page.close();
+  });
+
+  it("slides out a split's own sessions on the rail", async () => {
+    const page = await open("mocha", true, treeData());
+    await page.locator('[data-row="w2"] .kd-workspace-main').hover();
+    const out = page.locator('[data-row="w2"] .kd-workspace-member');
+    await out.first().waitFor();
+    expect(await out.locator(".kd-session-name").allTextContents()).toEqual([
+      "Session list layout",
+      "Dock icon states",
+    ]);
     await page.close();
   });
 });

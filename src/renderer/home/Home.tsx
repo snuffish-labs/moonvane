@@ -1,7 +1,7 @@
 // Home (NS1, board "New session"): the sky an empty session shows, before there is a session. Its message box also
 // holds the folder, the mode and the model, and the session starts when the first message is sent.
 
-import type { ImageInput, PermissionMode, RecentFolder } from "@moonvane/core/protocol";
+import type { ImageInput, PermissionMode, RecentFolder, SlashCommandInfo } from "@moonvane/core/protocol";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CloudRepository, CloudStart } from "../../main/cloud/cloud-start.js";
 import type { OpenPlan } from "../../main/plans/plans.js";
@@ -10,12 +10,13 @@ import type { CoordinatorHere, SessionFolder } from "../../main/sessions/session
 import { cloudHost } from "../../shared/cloud-host.js";
 import type { ShortcutId } from "../../shared/default-keys.js";
 import type { EarlyAsk } from "../../shared/early-start.js";
-import type { ScheduleAsk, When } from "../../shared/schedule.js";
+import type { ScheduleAsk, TrustAsk, When } from "../../shared/schedule.js";
 import { isAside } from "../../ui/sheet-open.js";
 import { isKey } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { Composer } from "../chat/Composer.js";
 import { EmptyMore, EmptySky, FolderErrors, Ground, useSessionFolder } from "../chat/EmptySession.js";
+import { insideOpenFence } from "../chat/fences.js";
 import { withFiles } from "../chat/files.js";
 import { useAttachments } from "../chat/images.js";
 import { answerOf } from "../chat/use-file-names.js";
@@ -26,6 +27,7 @@ import { errorText } from "../error-text.js";
 import { lazyView } from "../lazy-view.js";
 import { saysWhen } from "../schedule/words.js";
 import { bashCommand } from "../session/session-client.js";
+import { folderName } from "../window/sessions.js";
 import { MODELS, MODES } from "./choices.js";
 import { EarlyLine, type EarlyStarter, useEarlyStart } from "./early-start.js";
 import { FolderMenu, type Others } from "./FolderMenu.js";
@@ -53,6 +55,10 @@ const WorktreeNote = lazyView(async () => (await import("./WorktreeNote.js")).Wo
 const CoordinatorNote = lazyView(async () => (await import("./CoordinatorNote.js")).CoordinatorNote);
 // The window opens on home. The clock comes right after its first paint, alone at its end of the row, so nothing moves.
 const WhenMenu = lazyView(async () => (await import("../schedule/WhenMenu.js")).WhenMenu);
+// Only a schedule in a folder with settings of its own needs it.
+const TrustFirst = lazyView(async () => (await import("../schedule/TrustFirst.js")).TrustFirst);
+
+const NO_COMMANDS: SlashCommandInfo[] = [];
 
 const pathOnDisk = (file: File) => bridge().filePath(file);
 
@@ -162,8 +168,8 @@ export type HomeProps = {
   onStart: (at: StartIn, first: FirstMessage, where: Where) => Promise<void>;
   /** Starts Claude Code before you send (`moonvane.earlyStart`). */
   earlyStart: EarlyStarter;
-  /** Has the session start on a schedule (`moonvane.schedules.add()`); a rejection is shown as `onStart`'s is. */
-  onSchedule: (ask: ScheduleAsk) => Promise<void>;
+  /** Has the session start on a schedule (`moonvane.schedules.add()`), or resolves with what to ask first; a rejection is shown as `onStart`'s is. */
+  onSchedule: (ask: ScheduleAsk) => Promise<TrustAsk | null>;
   /** The sessions in a turn or waiting for the user, which a new one could get in the way of. */
   busy: readonly Busy[];
   /**
@@ -196,9 +202,15 @@ const picksOf = ({ mode, model }: HomeProps["draft"], its: Picked | undefined): 
   model: model === undefined ? (its?.model ?? null) : model,
 });
 
+/** Whether a word starts with `/` where the box lists commands: not in a shell line or an open code block. */
+const namesCommand = (message: string): boolean =>
+  bashCommand(message) === null &&
+  [...message.matchAll(/(?<!\S)\//g)].some(({ index }) => !insideOpenFence(message.slice(0, index)));
+
 /**
  * The session that Claude Code starts early for, without the servers you turned off for a work item; null while none can
  * start before you send. Until the folder is read its project can still ask for a new worktree, which is no folder yet.
+ * One for a new worktree or a set time can't use what starts here, so that only starts for a `/`, to list its commands.
  */
 function earlyAskOf(
   draft: HomeProps["draft"],
@@ -208,8 +220,25 @@ function earlyAskOf(
   when: When | null,
   picks: Picked,
 ): EarlyAsk | null {
-  if (cwd === null || folder === null || where !== "folder" || draft.where === "cloud" || when !== null) return null;
+  if (cwd === null || folder === null || where === "coordinate" || draft.where === "cloud") return null;
+  if (!startsHere(where, when) && !namesCommand(draft.message)) return null;
   return { cwd, ...picks, blockedServers: (draft.from?.blockAdoTools && draft.from.adoTools) || [] };
+}
+
+/** Whether the session starts in the folder itself once you send, so on what started there early. */
+const startsHere = (where: Where, when: When | null) => where === "folder" && when === null;
+
+/** What home shows of the early start: its line, where the session goes on in it, and the commands for `/`. */
+function shownOf(
+  { now, offered }: Pick<ReturnType<typeof useEarlyStart>, "now" | "offered">,
+  folder: string | null,
+  draft: HomeProps["draft"],
+  { where }: ReturnType<typeof placeIn>,
+  when: When | null,
+) {
+  // What claude.ai offers isn't known here, and a coordinator is no session of the folder.
+  const lists = offered?.cwd === folder && where !== "coordinate" && draft.where !== "cloud";
+  return { line: startsHere(where, when) ? now : null, commands: lists && offered ? offered.commands : NO_COMMANDS };
 }
 
 /** Home's rows for the mode: the user's own first, then Claude Code's. */
@@ -384,12 +413,48 @@ function useOthers(
   };
 }
 
+/** What Schedule asked of a folder's settings, until you answer it or pick another folder or Now. */
+function useTrustFirst(
+  folder: string | null,
+  when: When | null,
+  mac: boolean,
+  schedule: (when: When, trusted: string | false) => void,
+  onCancel: () => void,
+) {
+  const [asked, setAsked] = useState<{ folder: string; asks: TrustAsk; nth: number } | null>(null);
+  const ask = (what: { folder: string; asks: TrustAsk } | null) =>
+    setAsked((was) => what && { ...what, nth: (was?.nth ?? 0) + 1 });
+  if (!asked || !when || asked.folder !== folder) return { ask, question: null };
+  const over = (then: () => void) => {
+    setAsked(null);
+    then();
+  };
+  const question = (
+    <Suspense fallback={null}>
+      <TrustFirst
+        // Asked again, it takes the focus again: the message box had it, and was off meanwhile.
+        key={asked.nth}
+        folder={folderName(folder)}
+        asks={asked.asks}
+        mac={mac}
+        onAnswer={(trusted) => over(() => schedule(when, trusted))}
+        onCancel={() => over(onCancel)}
+      />
+      <Ground />
+    </Suspense>
+  );
+  return { ask, question };
+}
+
+/** The folder it starts in. A work item's project says where its code is, so an unknown one asks instead of guessing. */
+const folderOf = ({ draft, lastFolder, recent }: HomeProps): string | null =>
+  draft.folder ?? (draft.from ? null : (lastFolder ?? recent[0]?.path ?? null));
+
 /** The one screen that starts a session. The window shows it whenever no session is, and on ⌘N. */
 export function Home(props: HomeProps) {
   const { mac, draft, recent, covered, readFolder, readFiles } = props;
   const { images, files, setError, setStarting } = draft;
-  // A work item's project says where its code is, so an unknown one asks instead of guessing.
-  const folder = draft.folder ?? (draft.from ? null : (props.lastFolder ?? recent[0]?.path ?? null));
+  const folder = folderOf(props);
   const reading = useRef<{ folder: string; read: Promise<SessionFolder> } | null>(null);
   const read = useCallback(() => {
     if (folder === null) return Promise.reject(new Error("No folder is picked"));
@@ -415,7 +480,9 @@ export function Home(props: HomeProps) {
     props.earlyStart,
     earlyAskOf(draft, folder, state, place, wait.when, picks),
     draft.message.trim() !== "",
+    !startsHere(place.where, wait.when),
   );
+  const { line, commands } = shownOf(early, folder, draft, place, wait.when);
   const pickWhere = (to: Place) => {
     draft.setWhere(to);
     setError(null);
@@ -460,20 +527,29 @@ export function Home(props: HomeProps) {
     text: withFiles(messageWith(draft.message.trim(), command === null ? parts : [], host), filePaths()),
     images: pictures(),
   });
-  /** Keeps it for its time, in place of starting it. */
-  const schedule = async (when: When, { cwd, ...at }: StartIn) => {
+  /** Keeps it for its time, in place of starting it. True when the folder's settings were asked about first. */
+  const schedule = async (when: When, { cwd, ...at }: StartIn, trusted?: string | false) => {
     const refusal = waitRefusal(command, images.attachments.length);
     if (refusal) throw new Error(refusal);
     // Sent before the folder was read: its project may always start in a new worktree.
     const { where } = state ? place : placeIn(draft.where, await readNow());
-    await props.onSchedule({ ...at, folder: cwd, message: first().text, worktree: where === "worktree", when });
+    const ask = { ...at, folder: cwd, message: first().text, worktree: where === "worktree", when };
+    const asks = await props.onSchedule({ ...ask, ...(trusted !== undefined && { trusted }) });
+    trust.ask(asks && { folder: cwd, asks });
     // The window has emptied the form by now, its folder too, and the next one would land in the folder shown last.
-    draft.setFolder(cwd);
+    if (!asks) draft.setFolder(cwd);
+    return asks !== null;
   };
+  const scheduleAt = (when: When, trusted?: string | false) => {
+    let asks = false;
+    void run(async (at) => {
+      asks = await schedule(when, at, trusted);
+      // Home stays, and the box was off meanwhile.
+    }).then(() => asks || draft.focus());
+  };
+  const trust = useTrustFirst(folder, wait.when, mac, scheduleAt, draft.focus);
   const send = () => {
-    const { when } = wait;
-    // Home stays, and the box was off meanwhile.
-    if (when) return void run((at) => schedule(when, at)).then(draft.focus);
+    if (wait.when) return scheduleAt(wait.when);
     // It may be in the middle of an answer, when the shell takes no line.
     if (place.where === "coordinate" && command !== null)
       return setError("A coordinator takes a message, not a command. Pick This folder to run this in a session.");
@@ -562,7 +638,7 @@ export function Home(props: HomeProps) {
           queued={[]}
           onSendNow={() => undefined}
           onDelete={() => undefined}
-          commands={[]}
+          commands={commands}
           history={[]}
           attachments={images.attachments}
           onAttach={(picked) => !draft.starting && void images.attach(picked)}
@@ -588,7 +664,7 @@ export function Home(props: HomeProps) {
                   mac={mac}
                   onWorktree={() => pickWhere("worktree")}
                 />
-                <EarlyLine now={early.now} />
+                <EarlyLine now={line} />
               </>
             )
           }
@@ -636,35 +712,36 @@ export function Home(props: HomeProps) {
             </div>
           }
         />
-        {draft.from ? (
-          <>
-            <Suspense fallback={null}>
-              <ItemContext
-                draft={draft.from}
-                asksFolder={folder === null}
-                onChange={(next) => {
-                  draft.setFrom(next);
-                  draft.focus();
-                }}
-              >
-                <FolderErrors folder={state} error={error} />
-              </ItemContext>
-            </Suspense>
-            <Ground />
-          </>
-        ) : (
-          <EmptyMore
-            folder={state}
-            error={error}
-            onStarter={(text) => {
-              if (draft.starting) return;
-              draft.setMessage(text);
-              draft.focus();
-            }}
-            onReview={() => void run(props.onReview)}
-            onContinue={props.onContinue}
-          />
-        )}
+        {trust.question ??
+          (draft.from ? (
+            <>
+              <Suspense fallback={null}>
+                <ItemContext
+                  draft={draft.from}
+                  asksFolder={folder === null}
+                  onChange={(next) => {
+                    draft.setFrom(next);
+                    draft.focus();
+                  }}
+                >
+                  <FolderErrors folder={state} error={error} />
+                </ItemContext>
+              </Suspense>
+              <Ground />
+            </>
+          ) : (
+            <EmptyMore
+              folder={state}
+              error={error}
+              onStarter={(text) => {
+                if (draft.starting) return;
+                draft.setMessage(text);
+                draft.focus();
+              }}
+              onReview={() => void run(props.onReview)}
+              onContinue={props.onContinue}
+            />
+          ))}
       </div>
     </section>
   );

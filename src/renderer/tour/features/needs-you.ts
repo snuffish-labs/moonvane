@@ -41,7 +41,7 @@ export const NEEDS_YOU: FeatureGroup = {
       name: "Filter what waits",
       does: "Show only questions, approvals, surfaces, plans, or what comes from Work or the cloud.",
       wayIn: "The chips over the list.",
-      keys: "{queue.filters}",
+      keys: "⇥ · {queue.filters}",
       shortcuts: ["Needs you: Go to the filters"],
       place: "needs-you",
       demonstration: {
@@ -52,8 +52,8 @@ export const NEEDS_YOU: FeatureGroup = {
             shows: "How long should a failed webhook be retried?",
           },
           {
-            says: "{queue.filters} goes to the chips, and → picks the next one. Approvals leaves only what a session wants to do.",
-            does: [{ press: "{queue.filters} → →" }],
+            says: "⇥ goes from chip to chip. Approvals leaves only what a session wants to do.",
+            does: [{ press: "Tab Tab" }],
             shows: { gone: "How long should a failed webhook be retried?" },
           },
         ],

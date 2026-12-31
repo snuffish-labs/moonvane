@@ -1090,6 +1090,14 @@ describe("SessionHub control messages", () => {
     expect(JSON.stringify(snap)).toContain("a.txt");
   });
 
+  it("tells main which slash commands the session offers", () => {
+    const posted: HostMsg[] = [];
+    const { hub } = setup({ onHostMsg: (m) => void posted.push(m) });
+    const commands = [{ name: "review", description: "Review the diff", argumentHint: "" }];
+    hub.setCommands(commands);
+    expect(posted).toEqual([{ type: "commands", commands }]);
+  });
+
   it("stays busy when a command ends after Send now had Claude begin", async () => {
     const { shell, runs } = hangingShell();
     const { hub, tab, sent } = setup({ shell });

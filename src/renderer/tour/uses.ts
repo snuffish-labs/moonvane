@@ -190,7 +190,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Needs you", SIDEBAR),
     inside(".kd-titlebar-waiting"),
   ],
-  "filter-what-waits": [...press("{queue.filters}", { in: NEEDS }), inside(".kd-needs-chips")],
+  "filter-what-waits": [...press("⇥ · {queue.filters}", { in: NEEDS }), inside(".kd-needs-chips")],
   "answer-with-keys": [...press("J · K · 1–9 · {question.recommended} · ⌘↵ · {queue.skip}", { in: NEEDS })],
   "what-an-entry-is-about": [inside(".kd-needs-about")],
   "undo-an-answer": [
@@ -306,12 +306,17 @@ export const USES: Record<string, readonly Use[]> = {
   "fold-idle-sessions": [...click("Fold away idle for a day"), inside('.kd-headed[data-kind="idle"]')],
   "show-some-workspaces": [...click("Needs you · Working · Unsent changes", ".kd-view")],
   "group-workspaces": [...click("Nothing · Project"), inside(".kd-headed-line")],
+  "groups-of-your-own": [
+    ...click("New group… · Take out of its group · Remove group"),
+    inside('.kd-headed[data-kind="group"]'),
+  ],
   "order-workspaces": [
     drop('.kd-sidebar-list:has([data-dragged="gap"])'),
     ...press("⌥↑ · ⌥↓", { at: SIDEBAR }),
     ...click("Move up · Move down", '.kd-ctx:not([aria-label="This row"])'),
   ],
   "pin-a-workspace": [...click("Pin workspace · Unpin workspace")],
+  "sessions-it-started": [inside(".kd-workspace-thin")],
   "fold-its-sessions": [
     ...click("Fold its sessions · Show its sessions"),
     ...press("← · →", { at: ".kd-workspace-led" }),
@@ -341,7 +346,7 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "its-phases": [inside(".kd-brief-phase"), inside(".kd-coordinator-overview .kd-surf-row:has(.kd-plan-rings)")],
   "its-pictures": [...press("{briefs.picture}", { in: ".kd-lines-picture" }), inside(".kd-lines-picture")],
-  "its-sessions": [inside(".kd-workspace-led")],
+  "its-sessions": [inside(".kd-workspace-led[data-coordinator]")],
   "its-overview": [inside(".kd-coordinator-overview")],
   wakes: [inside(".kd-wake")],
   "take-back": [...press("{coordinator.takeBack}", { in: COORDINATOR }), ...click("Take back")],

@@ -14,6 +14,7 @@ import {
 import { useRowOrder } from "../../../src/renderer/window/row-order.js";
 import { Window as Bare } from "../../../src/renderer/window/Window.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
+import { groupsWith } from "../../helpers/groups.js";
 import "../../helpers/setup-ui-sdk.js";
 import { routeTo } from "../../helpers/routes.js";
 import { rowActions } from "../../helpers/row-actions.js";
@@ -27,8 +28,10 @@ const said: StatusMessage[] = [
   { text: "Archived kladler. History (⌘Y) can reopen it.", at: at(19, 58, 0) },
 ];
 
+const NO_GROUPS = groupsWith();
+
 /** The window with the real drag of sessions, as main.tsx gives it. */
-function Window(props: Omit<Parameters<typeof Bare>[0], "drag" | "order">) {
+function Window(props: Omit<Parameters<typeof Bare>[0], "drag" | "order" | "groups">) {
   return (
     <Bare
       {...props}
@@ -37,7 +40,9 @@ function Window(props: Omit<Parameters<typeof Bare>[0], "drag" | "order">) {
         { on: false, row: null },
         vi.fn(async () => true),
         null,
+        NO_GROUPS,
       )}
+      groups={NO_GROUPS}
       drag={useSessionDrag(vi.fn())}
     />
   );

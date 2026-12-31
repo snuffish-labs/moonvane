@@ -19,6 +19,10 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
   and → on it, folds them away and shows them again. Folded, the row still counts how they do and says when one needs
   you, and MoonVane remembers it the next time you start it.
   [Work with a coordinator](work-with-a-coordinator.md) says how to start one.
+- A review skill's session stands under the session it reviews, and so does the one you
+  [handed off to](hand-off-to-a-new-session.md). Each has one line, a step in from the one it came from. The arrow, ← and →
+  fold them in the same way, and one that needs you still shows. Archive the session over them, and they have rows of
+  their own.
 - ⌘1–9 opens the session a row focuses.
 - ⇧⌘J shows the session below and ⇧⌘K the one above. They stop at every session in the order you
   see: a coordinator, then each one under it unless you folded them, and those in a group or split one by one. They work from any view and
@@ -32,6 +36,11 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
   git, stands right under its project. Click a heading to fold it, or press ← and → on it. Pinned workspaces and those
   that need you stay over all projects. A review skill's session stands under the branch of the pull request it reviews,
   beside your review of it.
+- Make headings of your own: right-click a row, pick **Move to group** › **New group…** and write a name. Drag other rows
+  onto the group, or pick it under **Move to group**. A group can hold sessions of any repository, and stands over the
+  projects. Drag a row off it, or pick **Take out of its group**, to have it back under its project.
+- Right-click a group's heading to rename it, move it or remove it. Removing it closes nothing: its rows go back to
+  where they would stand. Sessions in a group stay there also when nothing happened for a day.
 - Pick a repository or project in the title bar (⇧F), and the projects elsewhere fold to their headings. Click one to
   open it. **Everywhere** brings your own folds back.
 - **Sort**, in the same menu, puts the rows in **Your order**, or by **Recent activity**, the one where Claude last
@@ -50,7 +59,7 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - A workspace that needs you moves to the top, whatever the order. **Pin workspace**, in a row's right-click menu, keeps
   one above even those, so its ⌘ number stays the same. **Unpin workspace** puts it back.
 - Right-click a session row, or focus it and press ⇧F10, for its menu: New session in this folder (⌥⌘N), Rename,
-  Mark done, Hand off…, Run as phases…, Back to CLI, Lands on, Place in this workspace (beside, below or as a tab), Pin workspace, Move up,
+  Mark done, Hand off…, Run as phases…, Back to CLI, Lands on, Place in this workspace (beside, below or as a tab), Move to group, Pin workspace, Move up,
   Move down and Archive.
   The same menu opens on a session in a group's slide-out and on a pane's tab. It acts on the one you opened it on, not
   the session shown, and the shown session stays as it is.

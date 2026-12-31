@@ -2,7 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-25
-- **Amended by:** [1813. A pointer plays each demonstration](1813-a-pointer-plays-each-demonstration.md) (point 6)
+- **Amended by:** [1813. A pointer plays each demonstration](1813-a-pointer-plays-each-demonstration.md) (point 6),
+  [2813. A tour starts before you pick it](2813-tours-start-before-you-pick-them.md) (what it costs)
 
 ## Context
 

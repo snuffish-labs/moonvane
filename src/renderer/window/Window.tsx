@@ -40,6 +40,7 @@ import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js
 import type { SessionDrag } from "./drag.js";
 import { focusMessageBox, focusPane, keepFocus, moveBy, normalKey, useKeyMode, useViewFocus } from "./focus.js";
 import { isShown, listed, useFolded } from "./folded.js";
+import type { Groups } from "./groups.js";
 import { HintLayer, useHints } from "./hints.js";
 import { useLeader } from "./leader.js";
 import { MoreMenu } from "./MoreMenu.js";
@@ -122,9 +123,11 @@ export interface SessionEntry {
   readOnly?: boolean;
   /** A coordinator (decision 0071): it changes no file, so it has no Review tab and is neither handed off nor run as phases. */
   coordinator?: boolean;
-  /** What a coordinator is known by across launches, as its `id` isn't: what its fold is kept under. */
+  /** What it is called right under the session that started it, whose name then needs no saying again; absent for `name`. */
+  short?: string;
+  /** What it is known by across launches, as its `id` isn't: what its fold is kept under. */
   link?: string;
-  /** The coordinator that started it, whose row it stays in. */
+  /** The session it stands under and whose row it stays in: the coordinator that started it, or the one it was started from. */
   startedBy?: string;
   /** It waits to start (plan CO10): with no folder yet it has no Review tab, and can't be marked done or run as phases. */
   queued?: boolean;
@@ -132,6 +135,8 @@ export interface SessionEntry {
   item?: WorkItemKey;
   /** A review session (RS2): its row starts with the pull request's icon, and it isn't renamed or handed off. */
   pull?: boolean;
+  /** It started on a schedule: its row starts with a clock. */
+  scheduled?: boolean;
   /** Where its pull request is, as the breadcrumb names it. */
   host?: string;
   /** The session of your own pull request, whose state can need a second line. */
@@ -182,6 +187,8 @@ export interface WorkspaceEntry {
   focus: SessionEntry;
   /** Its place among the pinned ones, lowest first; absent while it isn't pinned. */
   pinned?: number;
+  /** The id of the group of yours it is in. */
+  group?: string;
   /** The row of the cloud session it goes on from, which it stands right under, and what it is called there. */
   under?: { row: string; name: string };
 }
@@ -193,6 +200,8 @@ interface WindowProps {
   rows: readonly WorkspaceEntry[];
   /** How the rows are grouped and sorted, which of them show, and what holds them still. */
   order: Omit<RowOrder, "rows" | "onPin">;
+  /** Your groups over the rows, and the one you are naming. */
+  groups: Groups;
   /** "4 moved since 09:53", beside the list's heading; absent while no row counts changes. */
   moved?: string | null;
   /** How many cards wait in Needs you. */
@@ -400,7 +409,7 @@ type KeyProps = OnShown &
     wrap: boolean;
     /** The rows that no folded heading hides, which the keys go by. */
     listed: readonly WorkspaceEntry[];
-    /** Whether a row is a coordinator's whose sessions are folded. */
+    /** Whether the sessions a row lists under its first are folded. */
     folded: (row: WorkspaceEntry) => boolean;
     /** Keeps the rows still, since you step through them. */
     onStep: () => void;
@@ -457,8 +466,8 @@ function sessionAct(id: SessionKey, p: KeyProps): (() => void) | undefined {
 }
 
 /**
- * Shows the session below the shown one (1) or above it (-1), of all that the sidebar lists: a coordinator's unless they
- * are folded, a group's and a split's one by one. From a view that shows none, the first or the last.
+ * Shows the session below the shown one (1) or above it (-1), of all that the sidebar lists: those under another unless
+ * they are folded, a group's and a split's one by one. From a view that shows none, the first or the last.
  */
 function stepSession(by: -1 | 1, p: KeyProps): void {
   // The one shown counts where it is folded away too, so the next is the one after it.
@@ -1253,8 +1262,12 @@ function DevOpsEntry({ view, work, mac, go }: { view: View; work: number; mac: b
 
 type Sidebar = ReturnType<typeof useSidebar>;
 
-const SidebarEdge = ({ divider }: Sidebar) =>
-  divider && <Divider {...divider} className="kd-sidebar-divider" what="sidebar" dir="row" step={16} />;
+/** The sidebar's edge, or (`inView`) that of the list in its place, which is part of the view. */
+const SidebarEdge = ({ divider, view, inView }: Pick<Sidebar, "divider"> & { view: View; inView: boolean }) =>
+  divider &&
+  !!inItsPlace(view) === inView && (
+    <Divider {...divider} className="kd-sidebar-divider" what="sidebar" dir="row" step={16} />
+  );
 
 /**
  * MoonVane's window (plan step 2b, layout concept Queue; board App flows queue and session): the title bar with
@@ -1266,6 +1279,7 @@ export function Window(props: WindowProps) {
     mac,
     rows,
     order,
+    groups,
     waiting,
     pulls,
     work,
@@ -1546,7 +1560,7 @@ export function Window(props: WindowProps) {
         <div className="kd-sidebar-list" {...order.hold}>
           {rows.length === 0 && <NoSessions onDropFolder={props.onDropFolder} />}
           <WorkspaceList
-            {...{ order, mac, drag }}
+            {...{ order, groups, mac, drag }}
             shown={rowOf(route)}
             rail={sidebar.rail}
             vimKeys={vim.vimKeys}
@@ -1562,6 +1576,7 @@ export function Window(props: WindowProps) {
                 actions={rowActions}
                 onSelect={onPick}
                 drag={drag}
+                groups={groups.list}
                 lands={order.lands}
                 nudge={order.nudge(row.id)}
                 onPlace={(session, key) => onPanes(placeKey(key, session, rows, paneSession))}
@@ -1586,10 +1601,11 @@ export function Window(props: WindowProps) {
           />
         </div>
       </nav>
-      <SidebarEdge {...sidebar} />
+      <SidebarEdge divider={sidebar.divider} view={view} inView={false} />
       {/* tabIndex -1: focus rests on the view itself while it has nothing better, so its keys reach it. */}
       <main ref={main} className="kd-window-main" tabIndex={-1}>
         {children}
+        <SidebarEdge divider={sidebar.divider} view={view} inView />
       </main>
       {hints && <HintLayer hints={hints} typed={typed} />}
       {leaderPanel && (

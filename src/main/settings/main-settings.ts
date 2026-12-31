@@ -602,10 +602,13 @@ export class MainSettings {
     return this.settings.archivedSessions;
   }
 
-  /** Keeps which surface templates Claude isn't told of, by their files' paths, in place of the list before. */
-  async setUntoldTemplates(untoldTemplates: string[]): Promise<void> {
+  /**
+   * Changes which surface templates Claude isn't told of, by their files' paths. `change` gets the list as it is when
+   * its turn comes, so two changes at once both hold.
+   */
+  async changeUntoldTemplates(change: (now: readonly string[]) => string[]): Promise<void> {
     await this.inTurn(async () => {
-      await this.saveSettings({ untoldTemplates });
+      await this.saveSettings({ untoldTemplates: change(this.settings.untoldTemplates) });
       await this.pushSettings();
     });
   }

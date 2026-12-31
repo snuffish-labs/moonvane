@@ -54,8 +54,8 @@ export function serveTemplates(deps: {
   /** A folder the window names, refused unless main handed it out. */
   folder: (cwd: unknown) => string;
   hand: (folders: readonly string[]) => void;
-  /** Keeps `untoldTemplates`, in place of the list before. */
-  setUntold: (untold: string[]) => Promise<void>;
+  /** Changes `untoldTemplates` from what it is when the change's turn comes. */
+  changeUntold: (change: (now: readonly string[]) => string[]) => Promise<void>;
   /** When each template was last used, kept by its file's path. */
   uses: Pick<TemplateUses, "now" | "used" | "moved">;
   /** Moves a file to the system's trash, where the user can get it back. */
@@ -65,8 +65,10 @@ export function serveTemplates(deps: {
   /** A shelf can't be followed any more. */
   failed: (err: unknown) => void;
 }): { close: () => void } {
-  const { handle, library, projects, trusted, untold, setUntold, uses, trash, folder, hand, changed, failed } = deps;
+  const { handle, library, projects, trusted, untold, changeUntold, uses, trash, folder, hand, changed, failed } = deps;
   const watchers = new Map<string, FSWatcher>();
+  /** The folders that couldn't be followed when last tried. */
+  const unfollowed = new Set<string>();
   let gathering: NodeJS.Timeout | null = null;
   const unfollow = (dir: string) => {
     watchers.get(dir)?.close();
@@ -91,7 +93,14 @@ export function serveTemplates(deps: {
         unfollow(dir);
         failed(err);
       };
-      watchers.set(dir, watch(dir, heard).on("error", gone));
+      try {
+        watchers.set(dir, watch(dir, heard).on("error", gone));
+        unfollowed.delete(dir);
+      } catch (err) {
+        // The list is read all the same; why the folder isn't followed is said once.
+        if (!unfollowed.has(dir)) failed(err);
+        unfollowed.add(dir);
+      }
     }
   };
 
@@ -126,8 +135,7 @@ export function serveTemplates(deps: {
    */
   const carry = async (was: string, now: string | null) => {
     uses.moved(was, now);
-    if (!untold().includes(was)) return;
-    await setUntold([...untold().filter((path) => path !== was), ...(now === null ? [] : [now])]);
+    await changeUntold((untold) => untold.flatMap((path) => (path === was ? (now ?? []) : path)));
   };
   /** An answer that changes the template the window names, and has the window list again. */
   const change = (make: (dir: string, file: string, arg: unknown) => unknown) => async (ref: unknown, arg: unknown) => {
@@ -180,7 +188,7 @@ export function serveTemplates(deps: {
     change(async (dir, file, told) => {
       if (typeof told !== "boolean") throw new Error("Claude is told of a template, or isn't");
       const path = templatePath(dir, file);
-      await setUntold([...untold().filter((kept) => kept !== path), ...(told ? [] : [path])]);
+      await changeUntold((untold) => [...untold.filter((kept) => kept !== path), ...(told ? [] : [path])]);
     }),
   );
   handle(

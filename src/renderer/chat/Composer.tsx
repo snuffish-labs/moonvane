@@ -16,6 +16,7 @@ import {
   type DragEvent,
   type KeyboardEvent as KeyEvent,
   type ReactNode,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -461,6 +462,7 @@ function useLists(
   menu: TriggerMenuController,
   caret: number,
   shell: boolean,
+  box: RefObject<HTMLTextAreaElement | null>,
 ) {
   const before = value.slice(0, caret);
   const words = !shell && !insideOpenFence(before);
@@ -470,7 +472,15 @@ function useLists(
   useEffect(() => {
     if (finds) menu.setOpen(true);
   }, [menu, finds]);
-  const triggers = finds ? AT : words ? triggersFor(before, commands) : NO_TRIGGERS;
+  const naming = !finds && words && triggersFor(before, commands) === SLASH;
+  const listed = commands.length > 0;
+  const lists = useRef(naming);
+  lists.current = naming;
+  // On New session they come once Claude Code runs, which can be after the `/` was typed.
+  useEffect(() => {
+    if (listed && lists.current && box.current === document.activeElement) menu.setOpen(true);
+  }, [menu, listed, box]);
+  const triggers = finds ? AT : naming ? SLASH : NO_TRIGGERS;
   return { triggers, named: found, problems };
 }
 
@@ -514,7 +524,7 @@ export function Composer(props: ComposerProps) {
   const bare = !carries(props);
   const shell = bare && /^\s*!/.test(value);
   const sendable = canSend(props);
-  const { triggers, named, problems } = useLists(props, menu, caret, shell);
+  const { triggers, named, problems } = useLists(props, menu, caret, shell, box);
 
   useEffect(() => {
     const el = box.current;

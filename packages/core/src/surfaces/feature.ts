@@ -1,5 +1,6 @@
 // SurfaceFeature: MoonVane's in-process MCP server (`kladler_ui`) and Feature definition for DSL surfaces.
 
+import { join } from "node:path";
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import type { Diagnostic, JsonObject } from "@moonvane/dsl";
 import { z } from "zod";
@@ -94,8 +95,11 @@ export type SurfaceFeatureOptions = {
   askerFor?: (toolUseId: string | undefined) => PendingAsker;
   /** Optional extra prompt lines appended after `SURFACE_PROMPT`. */
   extraPrompt?: string;
-  /** The folder of the user's own templates, when the prompt lists any: Claude then gets one's source by its name. */
-  ownTemplates?: string;
+  /**
+   * The folder of the user's own templates, when the prompt lists any: Claude then gets one's source by its name. Not
+   * one of `untold`, the paths of the templates the user keeps from Claude.
+   */
+  ownTemplates?: { dir: string; untold: readonly string[] };
 };
 
 /** The id of the tool call an MCP tool's handler was called for. */
@@ -174,7 +178,10 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
             { file: z.string().describe("The template's file name, as the prompt lists it") },
             async (args) => {
               try {
-                const source = readTemplate(ownTemplates, args.file);
+                // One the user keeps from Claude reads as one that isn't there.
+                if (ownTemplates.untold.includes(join(ownTemplates.dir, args.file)))
+                  throw new Error(`There is no template \`${args.file}\``);
+                const source = readTemplate(ownTemplates.dir, args.file);
                 return textResult(broker.refusesCodeIn(source) ? `${TEMPLATE_CODE_OFF}\n\n${source}` : source);
               } catch (err) {
                 return textResult(err instanceof Error ? err.message : String(err), true);

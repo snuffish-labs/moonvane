@@ -1,6 +1,6 @@
 # 2456. A coordinator's workspace is for its own sessions
 
-- **Status:** Accepted
+- **Status:** Accepted; what was started from its sessions amended by [2806](2806-a-session-stands-under-the-one-it-was-started-from.md)
 - **Date:** 2026-12-29
 - **Amends:** [2251. A coordinator's sessions stay in its workspace](2251-a-coordinators-sessions-stay-with-it.md)
 

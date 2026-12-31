@@ -215,16 +215,10 @@
 }
 /* The picked one beside the list, where the view has room (list/room.ts). */
 .kd-pulls:has(> .kd-pull-panel) {
-  --beside: var(--item-panel);
   grid-template-columns: minmax(0, 1fr) var(--beside);
 }
 .kd-pulls:has(> .kd-pull-panel) > .kd-pulls-main {
   grid-area: 2 / 1;
-}
-@media (min-width: 1800px) {
-  .kd-pulls:has(> .kd-pull-panel) {
-    --beside: var(--item-panel-wide);
-  }
 }
 @media (min-width: 2000px) {
   .kd-pulls:has(> .kd-pull-panel) {

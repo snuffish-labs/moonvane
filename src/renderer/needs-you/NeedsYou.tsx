@@ -1,7 +1,19 @@
 import type { Discussion, ExplainedBuild, FailedStep, NewComment } from "@moonvane/azure-devops/protocol";
 import type { ProposalCard } from "@moonvane/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 import {
   aboutOf,
   type Counted,
@@ -25,7 +37,9 @@ import { Card } from "../../ui/components/Card.js";
 import { ActionsSlot, CardActions } from "../../ui/components/CardActions.js";
 import { isLong } from "../../ui/components/Change.js";
 import { Choices } from "../../ui/components/Choices.js";
+import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
+import { Kbd } from "../../ui/components/Kbd.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { recommended } from "../../ui/components/QuestionCard.js";
@@ -38,9 +52,11 @@ import { useActiveInView } from "../in-view.js";
 import { modKey, typing } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
 import { useWindow } from "../list/room.js";
+import { usePanelSize, useWidth } from "../panel-size.js";
 import { fixable, logUrl } from "../parts/FailedBuild.js";
 import { Nowhere } from "../places/Nowhere.js";
 import { narrowTo } from "../places/narrowed.js";
+import { stepTabs } from "../tabs.js";
 import { moveBy } from "../window/focus.js";
 import type { Go } from "../window/route.js";
 import { AskedView } from "./Asked.js";
@@ -50,7 +66,18 @@ import { Earlier } from "./Earlier.js";
 import { EntryHead, EntryRow } from "./EntryRow.js";
 import { Foot, wayOf } from "./Foot.js";
 import type { QueueAnswer } from "./outbox.js";
-import { FILTERS, filtered, fits, groupsOf, type Listed, linkIn, listed, type NeedsYouAt, shownCard } from "./place.js";
+import {
+  FILTERS,
+  type Filter,
+  filtered,
+  fits,
+  groupsOf,
+  type Listed,
+  linkIn,
+  listed,
+  type NeedsYouAt,
+  shownCard,
+} from "./place.js";
 import { Quiet } from "./Quiet.js";
 import { SaidView } from "./Said.js";
 import { answeredAt } from "./ways.js";
@@ -69,6 +96,67 @@ const ORDER_LABEL: Record<QueueOrder, string> = {
   "least-sure": "least sure first, then oldest",
   oldest: "oldest first",
 };
+
+/** The open entry with its bar, and what the window has room for beside them. */
+const READING = ".kd-needs-read, .kd-needs-about";
+/** What ⇥ goes to beside the list. */
+const CONTROL = ["a[href]", "button:not(:disabled)", "input", "textarea", '[tabindex="0"]']
+  .map((c) => `.kd-needs-read ${c}:not([tabindex="-1"], .kd-needs-open)`)
+  .join();
+
+const rowNamed = (item: Listed) => document.getElementById(`kd-needs-${item.card.id}`);
+
+/** Whether ⇥ steps the chips from here: from them, the open entry as a whole, or what is around the view. */
+const stepsFrom = (at: Element, view: Element) =>
+  at.closest(".kd-needs-chips") !== null || at.matches(".kd-needs-open") || at.contains(view);
+
+/**
+ * Where L goes, into what stands beside the list, whose controls ⇥ then goes through, and H, to the open entry's row or
+ * else the first: from there ⇥ goes on over the rows.
+ */
+function crossing(key: string, at: Element, view: Element, open: Listed | undefined): HTMLElement | null {
+  if (key === "h" && !at.closest(".kd-needs-row"))
+    return (open && rowNamed(open)) ?? view.querySelector<HTMLElement>(".kd-needs-row:not(:disabled, .kd-needs-sent)");
+  if (key === "l" && (!at.closest(READING) || at.matches(".kd-needs-open")))
+    return view.querySelector<HTMLElement>(CONTROL);
+  return null;
+}
+
+/** The keys that move about in the view: ⇥ and ⇧⇥ from chip to chip, and L and H to what stands beside the list and to the list. */
+function useMoves(
+  view: RefObject<HTMLElement | null>,
+  covered: boolean,
+  filter: Filter,
+  onFilter: (filter: Filter) => void,
+  open: Listed | undefined,
+) {
+  useEffect(() => {
+    if (covered) return;
+    const step = (e: KeyboardEvent, at: Element) => {
+      const values = FILTERS.map((f) => f.value);
+      if (!stepTabs(e, values, filter, (next) => flushSync(() => onFilter(next)))) return;
+      // A chip with nothing under it took the open entry away, and the focus with it.
+      const to = at.closest(".kd-needs-chips") ? '.kd-needs-chips [aria-checked="true"]' : ".kd-needs-open";
+      view.current?.querySelector<HTMLElement>(to)?.focus({ preventScroll: true });
+    };
+    const cross = (e: KeyboardEvent, at: Element, inView: Element) => {
+      const to = e.metaKey || e.ctrlKey || e.altKey ? null : crossing(e.key, at, inView, open);
+      if (!to) return;
+      e.preventDefault();
+      to.focus();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const { target: at } = e;
+      if (!view.current || !(at instanceof Element) || e.defaultPrevented || typing(at) || layerOpen()) return;
+      // The sidebar's rows and Earlier's have keys of their own.
+      if (at.closest("[data-nav-list]")) return;
+      if (e.key !== "Tab") cross(e, at, view.current);
+      else if (stepsFrom(at, view.current)) step(e, at);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view, covered, filter, onFilter, open]);
+}
 
 const isDecided = (item: Entry): item is DecidedEntry => "decided" in item;
 
@@ -210,6 +298,40 @@ function OpenBody(props: {
         answer(item, { compact: false });
       }}
     />
+  );
+}
+
+/** The list's width and that of what the open entry is about, in pixels, and what the entry keeps (DESIGN.md › Divider). */
+const LIST = { min: 300, max: 640 };
+const ABOUT = { min: 320, max: 960 };
+const ENTRY = { least: 340, leastWide: 600, usual: 1160 };
+
+const within = ({ min, max }: { min: number; max: number }, room: number) => Math.max(min, Math.min(max, room));
+
+/** The list, the open entry and what it is about. The sizes live here, so a drag draws none of them again. */
+function Parts({ children }: { children: ReactNode }) {
+  const parts = useRef<HTMLDivElement>(null);
+  const wide = useWindow("(min-width: 2000px)");
+  const room = useWindow(ABOUT_ROOM);
+  // No limit until it is drawn.
+  const width = useWidth(parts) || Number.POSITIVE_INFINITY;
+  const listMax = within(LIST, width - (room ? ENTRY.leastWide + ABOUT.min : ENTRY.least));
+  const list = usePanelSize("needs-list", { usual: wide ? 520 : 376, min: LIST.min, max: listMax });
+  const about = usePanelSize("needs-about", {
+    // All that the entry leaves.
+    usual: Math.max(480, width - list.value - ENTRY.usual),
+    min: ABOUT.min,
+    max: within(ABOUT, width - list.value - ENTRY.leastWide),
+  });
+  const style = { "--needs-list": `${list.value}px`, "--needs-about": `${about.value}px` } as CSSProperties;
+  return (
+    <div ref={parts} className="kd-needs-parts" style={style}>
+      {children}
+      <Divider {...list} className="kd-needs-divider" what="needs you list" dir="row" step={16} />
+      {room && (
+        <Divider {...about} className="kd-needs-about-divider" what="about panel" dir="row" side="after" step={16} />
+      )}
+    </div>
   );
 }
 
@@ -399,7 +521,7 @@ interface NeedsYouProps {
  * Needs you (plan steps 4b, N1, N2, NY3): the list of what waits, narrowed by the filter chips, and beside it the open
  * entry over the bar with its buttons. J and K open the next and previous card, Skip the next one, wrapping, and a
  * key focuses the chips; an open question takes 1–9 and ⌘↵. An answer waits in main's outbox, folded with Undo, until
- * your next press; each step is announced.
+ * your next press; each step is announced. ⇥ steps the chips, L goes into the open entry and H back to the list.
  */
 export function NeedsYou(props: NeedsYouProps) {
   const {
@@ -458,6 +580,7 @@ export function NeedsYou(props: NeedsYouProps) {
     },
     [onOpenComment, onOpenMentioned, onOpenCloud, onHandOff, go],
   );
+  const onFilter = useCallback((filter: Filter) => onAt((was) => ({ ...was, filter, linked: null })), [onAt]);
   const entries = useMemo(() => listed(queue), [queue]);
   const decided = useMemo(() => queue.filter(isDecided), [queue]);
   const shown = useMemo(() => filtered(entries, filter), [entries, filter]);
@@ -491,7 +614,10 @@ export function NeedsYou(props: NeedsYouProps) {
     if (covered) return;
     const inList = (t: EventTarget | null) => t instanceof Element && t.closest("[data-nav-list]") !== null;
     const show = (to: Listed | undefined) => {
-      if (to && to !== current) onOpen(to.card.id);
+      if (!to || to === current) return;
+      onOpen(to.card.id);
+      // From a row the focus goes along, or ↵ would open the row it was on.
+      if (document.activeElement?.matches(".kd-needs-row")) rowNamed(to)?.focus();
     };
     // With no card open, the quiet rows are all there is to walk: J and K move the focus between their buttons.
     const walk = (by: 1 | -1) => {
@@ -535,6 +661,7 @@ export function NeedsYou(props: NeedsYouProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [shown, current, after, newest, onOpen, undo, covered, goTo, setAside, decided, wrap, mac]);
+  useMoves(section, covered, filter, onFilter, current);
   const where = (item: Listed) => ({
     item,
     place: place(item),
@@ -575,7 +702,7 @@ export function NeedsYou(props: NeedsYouProps) {
   const nowhere = only !== null && elsewhere > 0 && nothing && decided.length === 0;
   return (
     <section ref={section} className="kd-needs" aria-labelledby="kd-needs-title">
-      <div className="kd-needs-parts">
+      <Parts>
         <div className="kd-needs-list">
           <h1 id="kd-needs-title" className="kd-needs-title">
             Needs you
@@ -588,8 +715,7 @@ export function NeedsYou(props: NeedsYouProps) {
             aria-label="Show"
             value={filter}
             onValueChange={(v) => {
-              const picked = FILTERS.find((f) => f.value === v)?.value ?? "all";
-              onAt((was) => ({ ...was, filter: picked, linked: null }));
+              onFilter(FILTERS.find((f) => f.value === v)?.value ?? "all");
             }}
           >
             {FILTERS.map((f) => (
@@ -604,6 +730,7 @@ export function NeedsYou(props: NeedsYouProps) {
                 </span>
               </label>
             ))}
+            <Kbd keys="⇥" />
           </RadioGroup>
           {elsewhere > 0 && !nowhere && (
             <p className="kd-needs-elsewhere">
@@ -721,7 +848,7 @@ export function NeedsYou(props: NeedsYouProps) {
           )}
         </div>
         <Beside item={current} back={back} about={about} />
-      </div>
+      </Parts>
       {shown.length + decided.length > 0 && (
         <KeysFooter
           hints={hintsFor(current, {

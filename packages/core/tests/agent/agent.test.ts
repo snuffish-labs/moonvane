@@ -200,6 +200,10 @@ describe("agent.ts buildOptions", () => {
     expect(buildOptions(config({ permissionMode: "default" })).permissionMode).toBe("default");
     expect(buildOptions(config()).permissionMode).toBeUndefined();
   });
+  it("names a new session in Claude Code's history", () => {
+    expect(buildOptions(config({ title: "Read new crash reports" })).title).toBe("Read new crash reports");
+    expect(buildOptions(config())).not.toHaveProperty("title");
+  });
   it("passes disallowedTools through only when non-empty", () => {
     expect(buildOptions(config({ disallowedTools: ["mcp__ado", "mcp__ado__*"] })).disallowedTools).toEqual([
       "mcp__ado",
@@ -1086,6 +1090,8 @@ describe("agent.ts usage readings", () => {
       status: "allowed_warning",
     });
     expect(rateLimitReading({ status: "rejected" })).toMatchObject({ window: "plan", resetsAt: null });
+    expect(rateLimitReading({ status: "rejected" })).not.toHaveProperty("overage");
+    expect(rateLimitReading({ status: "rejected", isUsingOverage: true })).toMatchObject({ overage: true });
   });
 
   it("adds up the tokens of every model the session used", () => {

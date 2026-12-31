@@ -3,7 +3,7 @@ import type { BridgeData } from "../../src/renderer/example/bridge.js";
 import { beforeCoordinator } from "../../src/renderer/example/coordinator-data.js";
 import {
   backAfterQuitNow,
-  backInNewBuild,
+  backWhileBusy,
   QUITTING,
   quitWhileBusy,
   WAITED,
@@ -79,6 +79,30 @@ const crashReports: Schedule = {
   next: new Date().setHours(24 + 7, 30, 0, 0),
 };
 
+/** One that is due while the usage limit is full, and one whose last time was skipped. */
+const heldBack: Schedule[] = [
+  {
+    ...crashReports,
+    ...{ id: "update", message: "Update the dependencies, run the tests and tell me what broke" },
+    ...{ folder: "/Users/me/work/shop-web", when: { days: [1, 2, 3, 4, 5], time: "08:00" } },
+    next: now - 60 * 60_000,
+  },
+  { ...crashReports, skipped: { at: new Date().setHours(7, 30, 0, 0), waited: true } },
+];
+
+/** A schedule whose latest run is done, among the sessions, with the runs before it in History. */
+const ran: BridgeData = {
+  ...newSession,
+  sessions: [
+    ...newSession.sessions.slice(0, 1),
+    {
+      ...{ id: "4", title: "Read new crash reports", cwd: "/Users/me/work/checkout-api", schedule: "crashes" },
+      ...{ state: "running", startedAt: now - 2 * 60 * 60_000, done: true, doneByClaude: now - 2 * 60 * 60_000 },
+    },
+  ],
+  schedules: [{ ...crashReports, earlier: 6 }],
+};
+
 const BOARDS: Board[] = [
   {
     board: "New-session",
@@ -132,7 +156,8 @@ const BOARDS: Board[] = [
   },
   { board: "QA-asks", keys: ["Meta+1"], open: quits("asks"), data: quitWhileBusy(now) },
   { board: "QA-waits", keys: ["Meta+1"], open: quits("waits"), data: quitWhileBusy(now) },
-  { board: "QA-moves", keys: ["Meta+1"], open: writesTwo, data: backInNewBuild(now) },
+  { board: "QA-moves", keys: ["Meta+1"], open: writesTwo, data: backWhileBusy(now, "quit") },
+  { board: "QA-crash", keys: ["Meta+1"], open: writesTwo, data: backWhileBusy(now, "crash") },
   {
     board: "QA-back",
     keys: ["Meta+1"],
@@ -161,6 +186,37 @@ const BOARDS: Board[] = [
       await p.getByRole("button", { name: /^Read new crash reports/ }).waitFor();
     },
     data: { ...newSession, schedules: [crashReports] },
+  },
+  {
+    board: "Schedule-trust",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await p.getByRole("textbox").fill("Update the dependencies, run the tests and tell me what broke");
+      await p.getByRole("button", { name: /^When it starts/ }).click();
+      await p.getByRole("button", { name: /^Weekdays/ }).click();
+      await p.getByRole("button", { name: /^Schedule/ }).click();
+      await p.getByRole("button", { name: /^Trust and schedule/ }).waitFor();
+    },
+    data: {
+      ...newSession,
+      schedules: [crashReports],
+      trustAsk: { hooks: 1, mcpServers: 1, files: 2, unreadable: 0, fingerprint: "f1" },
+    },
+  },
+  {
+    board: "Scheduled-run",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await p.getByRole("button", { name: /^Scheduled, ?Read new crash reports/ }).waitFor();
+      await p.getByText("6 earlier runs in History").waitFor();
+    },
+    data: ran,
+  },
+  {
+    board: "Scheduled",
+    keys: ["Meta+n"],
+    open: (p) => p.getByRole("button", { name: /Waits for the usage limit/ }).waitFor(),
+    data: { ...newSession, schedules: heldBack, limitOpens: new Date().setHours(14, 10, 0, 0) },
   },
 ];
 writesBesideBoards(BOARDS);

@@ -67,9 +67,11 @@ const openAll = () => {
 /** Each row's two sides as text, without Rewind and Copy: yours, then Claude's. */
 const rows = () => [...document.querySelectorAll(".kd-turn")].map((row) => [...row.children].map(withoutActions));
 
-it("says under Working that the session is still in the build you left, until the turn ends", () => {
-  const props = { messages: [you("u", "Go")], oldBuild: true };
-  const at = "In the build you left. It moves here when the turn ends.";
+it.each([
+  ["quit", "In the build you left. It moves here when the turn ends."],
+  ["crash", "Went on while MoonVane was closed. The session restarts when the turn ends."],
+] as const)("says under Working that the session went on through a %s, until the turn ends", (wentOn, at) => {
+  const props = { messages: [you("u", "Go")], wentOn };
   log({ ...props, busy: true, working: true });
   expect(screen.getByText("Working").parentElement?.textContent).toContain(at);
   cleanup();

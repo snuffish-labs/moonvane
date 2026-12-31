@@ -79,7 +79,7 @@ it("asks the next MoonVane again what nothing came of, and breaks off what may b
   soFar.heard({ type: "app", ask: "a", call: { tool: "stop_app", server: "web" } });
   soFar.told({ type: "phase-done-reply", ask: 2, ok: true });
   soFar.told({ type: "coordinated", ask: 2, value: {} });
-  const error = expect.stringContaining("restarted into a new version");
+  const error = expect.stringContaining("MoonVane closed while");
   expect(soFar.leaves()).toEqual({
     again: [phase, propose],
     broken: [
@@ -89,6 +89,9 @@ it("asks the next MoonVane again what nothing came of, and breaks off what may b
   });
   // The one after that is asked again too, and hears nothing of the calls that were broken off.
   expect(soFar.leaves()).toEqual({ again: [phase, propose], broken: [] });
+  // You pressed Start, and MoonVane crashed before all of its sessions ran.
+  soFar.told({ type: "started", id: "card", start: ["Add the export"] });
+  expect(soFar.leaves()).toEqual({ again: [phase], broken: [{ type: "coordinated", ask: 1, error }] });
 });
 
 it("breaks off no call for the app that the user stopped", () => {

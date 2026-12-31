@@ -127,7 +127,7 @@ it("brings a question about code back under its lines, for you to send, and only
 
 it("has what you sent wait on in a session that ran on through a restart, but sends no draft by itself", async () => {
   kept.a = [says("Only a draft"), goes("Then the tests")];
-  const next = (await launch([{ id: "a", oldBuild: true }])).client("a");
+  const next = (await launch([{ id: "a", wentOn: "quit" }])).client("a");
   render(<Box client={next} />);
   expect(box().value).toBe("Only a draft");
   expect(next.getSnapshot().queue.map(({ text, held }) => [text, held])).toEqual([["Then the tests", undefined]]);
