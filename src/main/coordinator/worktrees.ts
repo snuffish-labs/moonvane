@@ -433,6 +433,12 @@ export class Worktrees {
     // Such as the clone a pull request of yours is fixed in: it has no remote, so the work couldn't leave it.
     if (isIn(onDisk(dirname(this.root)), repository))
       throw new Error(`${folder} is in a clone MoonVane keeps for itself, which has no remote to push to.`);
+    // Both at once, as New session asks this each time it opens; one by one only to say which it is that fails.
+    const isCommitted = await git(folder, ["rev-parse", "HEAD^{commit}", "HEAD:./"]).then(
+      () => true,
+      () => false,
+    );
+    if (isCommitted) return repository;
     await checkCommit(folder);
     await git(folder, ["rev-parse", "--verify", "--quiet", "HEAD:./"]).catch(() => {
       throw new Error(`${folder} isn't committed, so a worktree doesn't have it.`);
