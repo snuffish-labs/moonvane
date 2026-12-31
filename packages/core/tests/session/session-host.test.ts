@@ -24,21 +24,17 @@ afterEach(() => {
 
 describe("a folder's surface kit", () => {
   const WITH_MACRO = 'surface "m" wait=false { stat value=1 }';
-  /** Claude Code asking MoonVane's own MCP server to open a surface. */
-  const opens = (dsl: string) => ({
+  /** Claude Code calling a tool of MoonVane's own MCP server for surfaces. */
+  const calls = (name: string, args: Record<string, string>) => ({
     type: "control_request",
     request_id: "open-1",
     request: {
       subtype: "mcp_message",
       server_name: SURFACE_SERVER_NAME,
-      message: {
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name: "surface_open", arguments: { dsl } },
-      },
+      message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
     },
   });
+  const opens = (dsl: string) => calls("surface_open", { dsl });
 
   /** Runs a session in a folder with a kit; `heard` is what Claude Code was sent at its start. */
   function sessionWithKit(trusted: boolean, dsl = WITH_MACRO, argv: string[] = []) {
@@ -52,13 +48,19 @@ describe("a folder's surface kit", () => {
       'define "stat" params=["value"] { text $param.value }',
     );
     writeFileSync(join(project, ".moonvane/surfaces/broken.kdl"), "nonsense");
+    return sessionIn(dir, trusted, opens(dsl), argv);
+  }
+
+  /** Runs a session in `dir`'s `project`, whose Claude Code asks `first` of MoonVane once it has started. */
+  function sessionIn(dir: string, trusted: boolean, first: object, argv: string[]) {
+    const project = join(dir, "project");
     const cli = join(dir, "listening-claude.mjs");
     writeFileSync(
       cli,
       `import { appendFileSync } from "node:fs";
 appendFileSync("heard", process.argv.join(" "));
 process.stdin.on("data", (d) => appendFileSync("heard", d));
-process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(opens(dsl)))}));\n`,
+process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(first))}));\n`,
     );
     process.env.MOONVANE_CLAUDE = cli;
     const posted: unknown[] = [];
@@ -115,6 +117,29 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(ope
       await vi.waitFor(() => expect(heard()).toContain(answer), { timeout: 10_000 });
       await stop();
     }
+  }, 20_000);
+
+  it("tells a session in a folder without a kit of the user's own templates, and hands it one's source", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kladler-host-"));
+    dirs.push(dir);
+    mkdirSync(join(dir, "project"));
+    const own = join(dir, "library");
+    mkdirSync(own);
+    writeFileSync(
+      join(own, "ships.kdl"),
+      '# when: To explain shipping.\nsurface "ships" title="How an order ships" { text "Packed" }',
+    );
+    writeFileSync(join(own, "untold.kdl"), 'surface "u" title="Kept from Claude" { text "Hi" }');
+    writeFileSync(join(own, "broken.kdl"), "nonsense");
+    const argv = ["--own-templates", own, "--untold-template", join(own, "untold.kdl")];
+    const { heard, stop } = sessionIn(dir, false, calls("surface_template", { file: "ships.kdl" }), argv);
+    await vi.waitFor(() => expect(heard()).toContain('`ships.kdl`: \\"How an order ships\\", for'), {
+      timeout: 10_000,
+    });
+    expect(heard()).not.toContain("Kept from Claude");
+    expect(heard()).not.toContain("broken.kdl");
+    await vi.waitFor(() => expect(heard()).toContain('text \\"Packed\\"'), { timeout: 10_000 });
+    await stop();
   }, 20_000);
 
   it("asks for trust first in a folder that has nothing else to trust", async () => {

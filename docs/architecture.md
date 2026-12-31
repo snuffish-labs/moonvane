@@ -162,6 +162,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. It also starts one that was added since the session began. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
 
+- **Templates.** `packages/core/src/surfaces/kit.ts`, `packages/core/src/surfaces/feature.ts` (`surface_template`), `src/main/templates/templates.ts`. The surface templates of a project's kit and your own, in the profile's `library`: what a session's prompt lists of them, which of them you keep from Claude (`untoldTemplates`), and how Claude gets the source of one of your own. [The window](#the-window)
+
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
 ## Sessions
@@ -1185,6 +1187,14 @@ as a message. A
 surface can name feeds, such as `git.status`, that the session host reads on a timer and pushes into its data without a
 turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)). For `azdo.prChecks` it asks main, which answers from
 the PR inbox. `process.task` shows the background tasks Claude Code reports to the session host.
+
+**Templates.** A template is one whole surface in a `.kdl` file. A project's are in its kit, `.moonvane/surfaces/` in the
+session's folder, and are read only when you trust that folder. Your own are in `library` in the profile, and every
+session is told of them, after the project's ([decision NNNN](decisions/NNNN-your-own-templates-are-in-the-profile.md)).
+Main starts each session host with the folder (`--own-templates`) and with the templates you keep from Claude
+(`--untold-template`, from `untoldTemplates`). Claude reads a project's template as a file of its folder. It gets one of
+your own from `surface_template`, a tool of MoonVane's own that returns one `.kdl` file of that folder by its name, so
+the profile stays outside what a session may read or change without asking.
 
 **Context meter.** Claude Code says how full a session's context is, and after its first answer how large the model's
 window is. Before that answer it can name a larger one, so `AgentStatus` keeps to the window from before a rewind, and

@@ -192,6 +192,11 @@ export type Settings = {
   keptItems: Record<string, string>;
   /** Claude Code sessions archived in History (plan M2 H2): it hides them until restored; their transcripts stay. */
   archivedSessions: string[];
+  /**
+   * The surface templates Claude isn't told of, each by its file's path: in the repository's `.moonvane/surfaces/`, or in
+   * the profile's `library` for one of your own. A template that isn't here is listed in a session's prompt.
+   */
+  untoldTemplates: string[];
   /** Settings › Vim's Hint letters. */
   hintLetters: HintLetters;
   /** Settings › Vim's Leave a text field. */
@@ -290,6 +295,7 @@ export const DEFAULT_SETTINGS: Settings = {
   coordinatorDollars: 30,
   coordinatorShare: 80,
   archivedSessions: [],
+  untoldTemplates: [],
   hintLetters: "home-row",
   leaveField: "esc",
   leaderPause: 400,
@@ -337,6 +343,7 @@ export async function readSettings(file: string): Promise<Settings> {
     coordinatorDollars = DEFAULT_SETTINGS.coordinatorDollars,
     coordinatorShare = DEFAULT_SETTINGS.coordinatorShare,
     archivedSessions = [],
+    untoldTemplates = [],
     hintLetters = DEFAULT_SETTINGS.hintLetters,
     leaveField = DEFAULT_SETTINGS.leaveField,
     leaderPause = DEFAULT_SETTINGS.leaderPause,
@@ -384,6 +391,7 @@ export async function readSettings(file: string): Promise<Settings> {
     coordinatorDollars: coordinatorDollarsOf(coordinatorDollars),
     coordinatorShare: coordinatorShareOf(coordinatorShare),
     archivedSessions: archivedOf(archivedSessions, file),
+    untoldTemplates: untoldTemplatesOf(untoldTemplates, file),
     hintLetters: hintLettersOf(hintLetters),
     leaveField: leaveFieldOf(leaveField),
     leaderPause: leaderPauseOf(leaderPause),
@@ -582,6 +590,12 @@ function itemFoldersOf(value: unknown, file: string): Record<string, string> {
 function newWorktreeInOf(value: unknown, file: string): string[] {
   if (!Array.isArray(value) || !value.every((v) => typeof v === "string"))
     throw new Error(`${file}: "newWorktreeIn" is not a list of folders`);
+  return value;
+}
+
+function untoldTemplatesOf(value: unknown, file: string): string[] {
+  if (!Array.isArray(value) || !value.every((v) => typeof v === "string"))
+    throw new Error(`${file}: "untoldTemplates" is not a list of files`);
   return value;
 }
 

@@ -115,6 +115,10 @@ type ParsedArgs = {
   reviewSkill: string | null;
   /** Tool specs disallowed for this session via `--disallow-tool`. */
   disallowedTools: string[];
+  /** The folder of the user's own templates, which every session is told of; null when main names none. */
+  ownTemplates: string | null;
+  /** The paths of the templates the user keeps from Claude, as this session's two shelves have them. */
+  untoldTemplates: string[];
 };
 
 function takeFlagValue(
@@ -135,6 +139,7 @@ const TEXT_FLAGS = {
   "--trust-for": "trustFor",
   "--trusted-before": "trustedBefore",
   "--review-skill": "reviewSkill",
+  "--own-templates": "ownTemplates",
 } as const;
 const isTextFlag = (flag: string): flag is keyof typeof TEXT_FLAGS => Object.hasOwn(TEXT_FLAGS, flag);
 
@@ -147,6 +152,8 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
     out[TEXT_FLAGS[flag]] = value;
   } else if (flag === "--disallow-tool" && value) {
     out.disallowedTools.push(value);
+  } else if (flag === "--untold-template" && value) {
+    out.untoldTemplates.push(value);
   }
 }
 
@@ -156,7 +163,13 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
  */
 const hasFlag = (argv: readonly string[], flag: string) => argv.some((arg) => arg.split("=")[0] === flag);
 
-const VALUE_FLAGS = new Set(["--permission-mode", "--effort", "--disallow-tool", ...Object.keys(TEXT_FLAGS)]);
+const VALUE_FLAGS = new Set([
+  "--permission-mode",
+  "--effort",
+  "--disallow-tool",
+  "--untold-template",
+  ...Object.keys(TEXT_FLAGS),
+]);
 
 function parseHostArgs(argv: readonly string[]): ParsedArgs {
   const out: ParsedArgs = {
@@ -176,6 +189,8 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     trustedBefore: null,
     reviewSkill: null,
     disallowedTools: [],
+    ownTemplates: null,
+    untoldTemplates: [],
   };
   for (let i = 0; i < argv.length; i += 1) {
     const raw = argv[i] ?? "";
@@ -410,6 +425,26 @@ function buildCombinedFeature(
       [ANSWERS_SERVER]: answers,
     },
     hooks,
+  };
+}
+
+/**
+ * Reads the kit of `cwd`, a folder the user trusts, and the user's own templates in `own`, which need no trust: they are
+ * their files. The chat says what Claude won't see of them. Gives what the surface tools take of it.
+ */
+function useKit(
+  hub: SessionHub,
+  cwd: string | null,
+  own: string | null,
+  untold: readonly string[],
+): { extraPrompt?: string; ownTemplates?: string } {
+  const kit = readSurfaceKit(cwd, own, untold);
+  for (const problem of kit.problems) hub.notice(`Claude won't see a surface file of this folder. ${problem}`);
+  for (const problem of kit.ownProblems) hub.notice(`Claude won't see a template of your own. ${problem}`);
+  hub.surfaces.broker.useMacros(kit.macros);
+  return {
+    ...(kit.prompt ? { extraPrompt: kit.prompt } : {}),
+    ...(own !== null && kit.listsOwn ? { ownTemplates: own } : {}),
   };
 }
 
@@ -1278,18 +1313,18 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   hub.setProjectSettings(trusted);
   allowSkill(hub, args.reviewSkill, cwd, trusted);
 
-  const kit = trusted ? readSurfaceKit(cwd) : null;
-  for (const problem of kit?.problems ?? []) hub.notice(`Claude won't see a surface file of this folder. ${problem}`);
-  if (kit) hub.surfaces.broker.useMacros(kit.macros);
+  // A coordinator and a read-only session show no surfaces.
+  const own = readOnly || args.coordinator ? null : args.ownTemplates;
+  const surfaceOptions = {
+    ...useKit(hub, trusted ? cwd : null, own, args.untoldTemplates),
+    askerFor: (toolUseId: string | undefined) => hub.askerFor(toolUseId),
+  };
   // One for each agent: an MCP server serves one connection.
   const featureFor = (): Feature =>
     args.coordinator
       ? coordinatorFeature(hub.coordinatorCalls, hub.cards, cwd)
       : buildCombinedFeature(
-          createSurfaceFeature(hub.surfaces.broker, {
-            ...(kit?.prompt ? { extraPrompt: kit.prompt } : {}),
-            askerFor: (toolUseId) => hub.askerFor(toolUseId),
-          }),
+          createSurfaceFeature(hub.surfaces.broker, surfaceOptions),
           () => phaseDone.check(),
           () => opts.host.postMessage({ type: "work-done" }),
           compact,

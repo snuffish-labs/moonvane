@@ -224,6 +224,7 @@ import { serveServers } from "./settings/serve-servers.js";
 import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
+import { templateArgs } from "./templates/templates.js";
 import { serveTerminal } from "./terminal/serve-terminal.js";
 import { shellEnv } from "./terminal/shell-env.js";
 import { Terminals } from "./terminal/terminals.js";
@@ -874,6 +875,12 @@ function sessionsFor(host: string, extra: string[]) {
       [
         ...sessionArgs(extra, start, worktreeRepository(worktreesDir(), cwd), worktreeOf(worktreesDir(), cwd) !== null),
         ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
+        ...templateArgs(
+          libraryDir(),
+          settingsStore.current.untoldTemplates,
+          cwd,
+          worktreeRepository(worktreesDir(), cwd),
+        ),
         ...(process.platform === "linux" || existsSync(APP_CONTROL) ? ["--other-apps"] : []),
       ],
       JSON.stringify(settingsStore.current.trustedFolders),
@@ -1493,6 +1500,8 @@ const yourPulls = (): InboxPull[] | null => yourPullsOf(devOps.state());
 
 /** Where the sessions a coordinator starts get their worktrees. */
 const worktreesDir = () => join(app.getPath("userData"), "worktrees");
+/** Your own surface templates, which every session is told of (plan LB2). */
+const libraryDir = () => join(app.getPath("userData"), "library");
 const worktrees = new Worktrees(worktreesDir());
 
 let sessions: Sessions | null = null;

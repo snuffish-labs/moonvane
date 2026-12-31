@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { Feature } from "../feature.js";
 import type { PendingAsker } from "../session/pending-work.js";
 import type { SurfaceBroker, SurfaceOpenResult, SurfacePatchResult } from "./broker.js";
+import { readOwnTemplate } from "./kit.js";
 import { CODE_DRAWING_PROMPT, SURFACE_PROMPT } from "./prompt.js";
 
 export const SURFACE_SERVER_NAME = "kladler_ui";
@@ -15,6 +16,7 @@ export const SURFACE_MCP_TOOLS: ReadonlySet<string> = new Set([
   `mcp__${SURFACE_SERVER_NAME}__surface_open`,
   `mcp__${SURFACE_SERVER_NAME}__surface_patch`,
   `mcp__${SURFACE_SERVER_NAME}__surface_close`,
+  `mcp__${SURFACE_SERVER_NAME}__surface_template`,
 ]);
 
 const REPAIR_HINTS: Readonly<Record<string, string>> = {
@@ -84,11 +86,16 @@ function formatPatchResult(res: SurfacePatchResult): ToolTextResult {
   return textResult(`Patched "${res.id}" (rev ${res.rev}, ${res.applied} ops applied).${missing}${unseen}`);
 }
 
+const TEMPLATE_CODE_OFF =
+  "The user has drawings with code off, so a surface can't hold this template's <sandbox>. Draw that part with `drawing`, or leave it out.";
+
 export type SurfaceFeatureOptions = {
   /** Resolves which asker (main or subagent) invoked a tool call. */
   askerFor?: (toolUseId: string | undefined) => PendingAsker;
   /** Optional extra prompt lines appended after `SURFACE_PROMPT`. */
   extraPrompt?: string;
+  /** The folder of the user's own templates, when the prompt lists any: Claude then gets one's source by its name. */
+  ownTemplates?: string;
 };
 
 /** The id of the tool call an MCP tool's handler was called for. */
@@ -155,10 +162,31 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
     },
   );
 
+  const { ownTemplates } = opts;
+  // The only way to them that needs no approval: one file's text by its name, and nothing else of that folder.
+  const templateTool =
+    ownTemplates === undefined
+      ? []
+      : [
+          tool(
+            "surface_template",
+            "Get the source of one of the user's own templates, to start a surface from.",
+            { file: z.string().describe("The template's file name, as the prompt lists it") },
+            async (args) => {
+              try {
+                const source = readOwnTemplate(ownTemplates, args.file);
+                return textResult(broker.refusesCodeIn(source) ? `${TEMPLATE_CODE_OFF}\n\n${source}` : source);
+              } catch (err) {
+                return textResult(err instanceof Error ? err.message : String(err), true);
+              }
+            },
+          ),
+        ];
+
   const server = createSdkMcpServer({
     name: SURFACE_SERVER_NAME,
     version: "0.1.0",
-    tools: [openTool, patchTool, closeTool],
+    tools: [openTool, patchTool, closeTool, ...templateTool],
     // Behind tool search, Claude would have to look the tools up first, and answers in Markdown instead.
     alwaysLoad: true,
   });

@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { folderSettings } from "../../src/claude-code/folder-settings.js";
-import { readSurfaceKit, saveTemplate } from "../../src/surfaces/kit.js";
+import { readOwnTemplate, readSurfaceKit, saveTemplate } from "../../src/surfaces/kit.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -18,9 +18,21 @@ function project(files: Record<string, string>): string {
   return cwd;
 }
 
+/** A folder of the user's own templates. */
+function library(files: Record<string, string>): string {
+  const dir = mkdtempSync(join(tmpdir(), "kd-library-"));
+  dirs.push(dir);
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+  return dir;
+}
+
+/** What a session reads in a trusted folder whose user has no templates of their own. */
+const projectKit = (cwd: string) => readSurfaceKit(cwd, null, []);
+const NO_OWN = { ownProblems: [], listsOwn: false };
+
 describe("readSurfaceKit", () => {
   it("lists the tokens with their values and each template by its file and title, not its content", () => {
-    const { prompt, problems } = readSurfaceKit(
+    const { prompt, problems } = projectKit(
       project({
         "tokens.kdl": 'tokens {\n  --brand "#0a7"\n  --gap "12px"\n}',
         "release-gate.kdl": 'surface "gate" title="Release gate" wait=true { text "Secret detail" }',
@@ -36,7 +48,7 @@ describe("readSurfaceKit", () => {
 
   it("lists a template by the name and the use its first comment lines give, and by its title without them", () => {
     const gate = 'surface "gate" title="Release gate" wait=true { text "Go?" }';
-    const { prompt, problems } = readSurfaceKit(
+    const { prompt, problems } = projectKit(
       project({
         "a-both.kdl": `# template: Go or no go\n# when: Before a release, to decide with the checks in view.\n# $data: {"open":2}\n${gate}`,
         "b-name.kdl": `#template:  Only "a" name  \r\n\n${gate}`,
@@ -61,7 +73,7 @@ describe("readSurfaceKit", () => {
   it("cuts a long line on what a template is for, as it cuts a title", () => {
     const text = `# when: ${"x".repeat(300)}\nsurface "gate" title="Gate" { text "Go?" }`;
     const line =
-      readSurfaceKit(project({ "gate.kdl": text }))
+      projectKit(project({ "gate.kdl": text }))
         .prompt?.split("\n")
         .at(-1) ?? "";
     expect(line).toBe(`- \`.moonvane/surfaces/gate.kdl\`: "Gate", for "${"x".repeat(119)}…"`);
@@ -70,7 +82,7 @@ describe("readSurfaceKit", () => {
   it("lists each macro by its name and params, and lets templates use them", () => {
     const macros = 'define "stat" params=["label", "value"] { card title=$param.label { text $param.value } }';
     const gate = 'surface "gate" title="Gate" { stat label="Open" value=1 }';
-    const kit = readSurfaceKit(project({ "macros.kdl": macros, "gate.kdl": gate }));
+    const kit = projectKit(project({ "macros.kdl": macros, "gate.kdl": gate }));
     expect(kit.problems).toEqual([]);
     expect(kit.prompt).toContain("- `stat label= value=`");
     expect(kit.prompt).toContain('gate.kdl`: "Gate"');
@@ -79,22 +91,23 @@ describe("readSurfaceKit", () => {
   });
 
   it("uses none of the macros when one is wrong, and says where", () => {
-    const kit = readSurfaceKit(project({ "macros.kdl": 'define "ok" { text "x" }\ndefine "bad" { html "x" }' }));
+    const kit = projectKit(project({ "macros.kdl": 'define "ok" { text "x" }\ndefine "bad" { html "x" }' }));
     expect(kit).toEqual({
       macros: new Map(),
       prompt: null,
       problems: [".moonvane/surfaces/macros.kdl: 2:16 Unknown primitive 'html'"],
+      ...NO_OWN,
     });
   });
 
   it("says nothing for a folder without a kit", () => {
-    const none = { macros: new Map(), prompt: null, problems: [] };
-    expect(readSurfaceKit(project({}))).toEqual(none);
-    expect(readSurfaceKit(join(tmpdir(), "kd-no-such-folder"))).toEqual(none);
+    const none = { macros: new Map(), prompt: null, problems: [], ...NO_OWN };
+    expect(projectKit(project({}))).toEqual(none);
+    expect(projectKit(join(tmpdir(), "kd-no-such-folder"))).toEqual(none);
   });
 
   it("leaves out a file it can't use, with its line, and keeps the others", () => {
-    const { prompt, problems } = readSurfaceKit(
+    const { prompt, problems } = projectKit(
       project({
         "tokens.kdl": 'tokens {\n  --gap 12 "px"\n}',
         "broken.kdl": 'surface "x" title="X" {\n  nonsense "y"\n}',
@@ -111,12 +124,12 @@ describe("readSurfaceKit", () => {
   });
 
   it("names a long token without its value, since a cut one would be copied broken", () => {
-    const { prompt } = readSurfaceKit(project({ "tokens.kdl": `tokens { --shadow "${"0 1px 2px, ".repeat(20)}" }` }));
+    const { prompt } = projectKit(project({ "tokens.kdl": `tokens { --shadow "${"0 1px 2px, ".repeat(20)}" }` }));
     expect(prompt).toContain("- `--shadow`: long, so read it in `.moonvane/surfaces/tokens.kdl`");
   });
 
   it("asks for quotes around a value the DSL reads as a call", () => {
-    const { prompt, problems } = readSurfaceKit(project({ "tokens.kdl": "tokens {\n  --brand rgb(1, 2, 3)\n}" }));
+    const { prompt, problems } = projectKit(project({ "tokens.kdl": "tokens {\n  --brand rgb(1, 2, 3)\n}" }));
     expect(prompt).toBeNull();
     expect(problems).toEqual([expect.stringMatching(/tokens\.kdl: 2:\d+ The value of --brand needs quotes/)]);
   });
@@ -127,12 +140,12 @@ describe("readSurfaceKit", () => {
     mkdirSync(join(cwd, ".moonvane"));
     symlinkSync("surfaces", join(cwd, ".moonvane/surfaces"));
     const problem = expect.stringMatching(/^\.moonvane\/surfaces: ELOOP/);
-    expect(readSurfaceKit(cwd)).toEqual({ macros: new Map(), prompt: null, problems: [problem] });
+    expect(projectKit(cwd)).toEqual({ macros: new Map(), prompt: null, problems: [problem], ...NO_OWN });
     expect(folderSettings(cwd)).toMatchObject({ files: [".moonvane/surfaces"], unreadable: [problem] });
   });
 
   it("takes only a tokens block in tokens.kdl", () => {
-    const { prompt, problems } = readSurfaceKit(project({ "tokens.kdl": 'text "Hello"' }));
+    const { prompt, problems } = projectKit(project({ "tokens.kdl": 'text "Hello"' }));
     expect(prompt).toBeNull();
     expect(problems).toEqual([expect.stringContaining("nothing else")]);
   });
@@ -142,12 +155,105 @@ describe("readSurfaceKit", () => {
       "tokens.kdl": `tokens {\n${Array.from({ length: 45 }, (_, i) => `  --t${i} "${i}px"`).join("\n")}\n}`,
     };
     for (let i = 10; i < 33; i++) files[`t${i}.kdl`] = `surface "t${i}" title="${"Long ".repeat(100)}" { text "Hi" }`;
-    const { prompt } = readSurfaceKit(project(files));
+    const { prompt } = projectKit(project(files));
     expect(prompt?.match(/surfaces\/t\d+\.kdl/g)).toHaveLength(20);
     expect(prompt?.match(/^- `--t/gm)).toHaveLength(40);
     expect(prompt).toContain("and 3 more");
     expect(prompt).toContain("and 5 more");
     expect(prompt?.length).toBeLessThan(6000);
+  });
+});
+
+describe("the user's own templates", () => {
+  const late =
+    '# template: Late orders by week\n# when: To see which weeks ran late.\nsurface "late" title="Late" { text "Hi" }';
+  const ships = 'surface "ships" title="How an order ships" { text "Packed, then sent" }';
+
+  it("are listed in a folder without a kit, and in one the user doesn't trust, by the name Claude asks for them by", () => {
+    const own = library({ "late-orders.kdl": late, "ships.kdl": ships, "notes.md": "Not a surface" });
+    for (const cwd of [project({}), null]) {
+      const kit = readSurfaceKit(cwd, own, []);
+      expect(kit).toMatchObject({ problems: [], ownProblems: [], listsOwn: true });
+      expect(kit.prompt).toMatch(/^### The user's own templates\n\n.*`surface_template`/);
+      expect(kit.prompt?.split("\n").filter((line) => line.startsWith("- "))).toEqual([
+        '- `late-orders.kdl`: "Late orders by week", for "To see which weeks ran late."',
+        '- `ships.kdl`: "How an order ships"',
+      ]);
+      expect(kit.prompt).not.toContain("Packed, then sent");
+    }
+  });
+
+  it("come after the project's, and the limit of 20 holds for both together", () => {
+    const files: Record<string, string> = {};
+    for (let i = 10; i < 28; i++) files[`p${i}.kdl`] = `surface "p${i}" title="Project ${i}" { text "Hi" }`;
+    const own = library({ "a.kdl": ships, "b.kdl": late, "c.kdl": ships, "d.kdl": ships });
+    const { prompt = "" } = readSurfaceKit(project(files), own, []);
+    const lines = prompt?.split("\n").filter((line) => line.startsWith("- ")) ?? [];
+    expect(lines).toHaveLength(21);
+    expect(lines.slice(0, 18).every((line) => line.startsWith("- `.moonvane/surfaces/p"))).toBe(true);
+    expect(lines.slice(18)).toEqual([
+      '- `a.kdl`: "How an order ships"',
+      '- `b.kdl`: "Late orders by week", for "To see which weeks ran late."',
+      "- and 2 more, which this list has no room for",
+    ]);
+    files["p28.kdl"] = files["p29.kdl"] = 'surface "p" title="Project" { text "Hi" }';
+    expect(readSurfaceKit(project(files), own, [])).toMatchObject({ listsOwn: false });
+  });
+
+  it("leave out a broken one with why, and one that needs a macro this project doesn't define", () => {
+    const own = library({ "broken.kdl": 'surface "x" title="X" {\n  nonsense "y"\n}', "ships.kdl": ships });
+    const stat = 'surface "s" title="Stats" { stat value=1 }';
+    writeFileSync(join(own, "stats.kdl"), stat);
+    const without = readSurfaceKit(null, own, []);
+    expect(without.ownProblems).toEqual([
+      "broken.kdl: 2:3 Unknown primitive 'nonsense'",
+      expect.stringMatching(/^stats\.kdl: 1:\d+ Unknown primitive 'stat'/),
+    ]);
+    expect(without.problems).toEqual([]);
+    expect(without.prompt).toContain("ships.kdl");
+    expect(without.prompt).not.toContain("broken.kdl");
+    const withMacro = readSurfaceKit(
+      project({ "macros.kdl": 'define "stat" params=["value"] { text $param.value }' }),
+      own,
+      [],
+    );
+    expect(withMacro.prompt).toContain('- `stats.kdl`: "Stats"');
+  });
+
+  it("leave out what the user keeps from Claude, on either shelf, and that takes no room", () => {
+    const cwd = project({ "gate.kdl": 'surface "gate" title="Release gate" { text "Go?" }', "old.kdl": ships });
+    const own = library({ "late-orders.kdl": late, "ships.kdl": ships });
+    const untold = [join(cwd, ".moonvane/surfaces/old.kdl"), join(own, "ships.kdl"), join(own, "gate.kdl")];
+    const { prompt } = readSurfaceKit(cwd, own, untold);
+    expect(prompt?.split("\n").filter((line) => line.startsWith("- "))).toEqual([
+      '- `.moonvane/surfaces/gate.kdl`: "Release gate"',
+      '- `late-orders.kdl`: "Late orders by week", for "To see which weeks ran late."',
+    ]);
+    expect(readSurfaceKit(null, own, [join(own, "late-orders.kdl"), join(own, "ships.kdl")])).toEqual({
+      macros: new Map(),
+      prompt: null,
+      problems: [],
+      ...NO_OWN,
+    });
+  });
+
+  it("says when their folder can't be read, and nothing when there is none yet", () => {
+    const own = library({});
+    symlinkSync("loop", join(own, "loop"));
+    expect(readSurfaceKit(null, join(own, "loop"), []).ownProblems).toEqual([
+      expect.stringMatching(/^Your own templates: ELOOP/),
+    ]);
+    expect(readSurfaceKit(null, join(own, "none"), [])).toMatchObject({ prompt: null, ownProblems: [] });
+  });
+
+  it("hand Claude one template's source by its file name, and nothing else of the folder or outside it", () => {
+    const own = library({ "late-orders.kdl": late, "notes.md": "Not a surface" });
+    const outside = join(library({ "outside.kdl": ships }), "outside.kdl");
+    mkdirSync(join(own, "deep.kdl"));
+    symlinkSync(outside, join(own, "link.kdl"));
+    expect(readOwnTemplate(own, "late-orders.kdl")).toBe(late);
+    for (const file of ["notes.md", "deep.kdl", relative(own, outside), "link.kdl", "none.kdl", outside])
+      expect(() => readOwnTemplate(own, file)).toThrow(`The user has no template \`${file}\``);
   });
 });
 
@@ -160,7 +266,7 @@ describe("saveTemplate", () => {
     const path = saveTemplate(cwd, surface("Välj en cache: Redis?"));
     expect(path).toBe(".moonvane/surfaces/valj-en-cache-redis.kdl");
     expect(readFileSync(join(cwd, path), "utf8")).toBe(surface("Välj en cache: Redis?"));
-    expect(readSurfaceKit(cwd).prompt).toContain(`\`${path}\`: "Välj en cache: Redis?"`);
+    expect(projectKit(cwd).prompt).toContain(`\`${path}\`: "Välj en cache: Redis?"`);
   });
 
   it("never writes over a file or takes the tokens' name", () => {

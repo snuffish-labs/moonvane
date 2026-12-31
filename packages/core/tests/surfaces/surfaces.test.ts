@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parseMacros } from "@moonvane/dsl";
 import type { StreamChunk } from "@tanstack/ai";
 import { describe, expect, it, vi } from "vitest";
@@ -568,6 +571,7 @@ describe("SurfaceController & SurfaceFeature", () => {
       "mcp__kladler_ui__surface_open",
       "mcp__kladler_ui__surface_patch",
       "mcp__kladler_ui__surface_close",
+      "mcp__kladler_ui__surface_template",
     ]);
   });
 
@@ -809,6 +813,32 @@ describe("surface tools", () => {
     const bad = await call("surface_patch", { dsl: 'patch "m" { append @m { stat val=2 } }' });
     expect(bad.text).toContain("Macro 'stat' needs value=");
     expect(bad.text).toContain("Pass every param");
+  });
+
+  it("gives Claude one of the user's own templates by its name, and refuses its drawing with code while they are off", async () => {
+    const own = mkdtempSync(join(tmpdir(), "kd-library-"));
+    const ships = 'surface "ships" title="How an order ships" wait=false { text "Packed, then sent" }';
+    const map = 'surface "map" title="Where orders go" wait=false { sandbox "<p>Map</p>" label="Map" }';
+    writeFileSync(join(own, "ships.kdl"), ships);
+    writeFileSync(join(own, "map.kdl"), map);
+    try {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const call = await connectTools(broker, { ownTemplates: own });
+      expect(await call("surface_template", { file: "ships.kdl" })).toEqual({ text: ships, isError: false });
+      expect(await call("surface_template", { file: "../ships.kdl" })).toEqual({
+        text: "The user has no template `../ships.kdl`",
+        isError: true,
+      });
+
+      const off = await call("surface_template", { file: "map.kdl" });
+      expect(off.text).toMatch(/^The user has drawings with code off, .*<sandbox>.*\n\nsurface "map"/);
+      expect((await call("surface_open", { dsl: map })).text).toContain("[sandbox-off]");
+      broker.codeAllowed = true;
+      expect(await call("surface_template", { file: "map.kdl" })).toEqual({ text: map, isError: false });
+      expect((await call("surface_open", { dsl: map })).isError).toBe(false);
+    } finally {
+      rmSync(own, { recursive: true, force: true });
+    }
   });
 
   it("refuses a drawing with code while they are off, opened or patched in, and says what to do", async () => {

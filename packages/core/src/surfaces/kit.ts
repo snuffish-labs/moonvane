@@ -1,5 +1,6 @@
-// A project's own surface tokens, macros and templates, from the `.kdl` files in its `.moonvane/surfaces/`. Claude gets a short
-// index of them in its prompt and reads a template's file only when it needs one.
+// A project's own surface tokens, macros and templates, from the `.kdl` files in its `.moonvane/surfaces/`, and the
+// templates the user keeps for every project. Claude gets a short index of them in its prompt and reads a template's
+// source only when it needs one.
 
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,10 +23,10 @@ const MAX_TOKENS = 40;
 const MAX_MACROS = 40;
 const MAX_TEXT = 120;
 
-/** The kit's files. The home folder's `.moonvane/surfaces` holds MoonVane's own `.jsonl` records, which are not a kit. */
-export function kitFiles(cwd: string): { names: string[]; error: string | null } {
+/** The `.kdl` files in `dir`, by name; none when there is no such folder. `as` names the folder in the error. */
+function kdlFiles(dir: string, as: string): { names: string[]; error: string | null } {
   try {
-    const names = readdirSync(join(cwd, KIT_DIR), { withFileTypes: true })
+    const names = readdirSync(dir, { withFileTypes: true })
       .filter((f) => !f.isDirectory() && f.name.endsWith(".kdl"))
       .map((f) => f.name)
       .sort();
@@ -33,17 +34,24 @@ export function kitFiles(cwd: string): { names: string[]; error: string | null }
   } catch (err) {
     const code = err instanceof Error && "code" in err ? err.code : null;
     if (code === "ENOENT" || code === "ENOTDIR") return { names: [], error: null };
-    return { names: [], error: `${KIT_DIR}: ${err instanceof Error ? err.message : String(err)}` };
+    return { names: [], error: `${as}: ${err instanceof Error ? err.message : String(err)}` };
   }
 }
+
+/** The kit's files. The home folder's `.moonvane/surfaces` holds MoonVane's own `.jsonl` records, which are not a kit. */
+export const kitFiles = (cwd: string) => kdlFiles(join(cwd, KIT_DIR), KIT_DIR);
 
 export type SurfaceKit = {
   /** What surfaces may use beside the primitives. */
   macros: MacroSet;
-  /** What the session's prompt says about the kit; null without one. */
+  /** What the session's prompt says about the kit and the user's own templates; null without either. */
   prompt: string | null;
-  /** Files left out of the prompt, each with why. */
+  /** The folder's files left out of the prompt, each with why. */
   problems: string[];
+  /** The user's own templates left out of the prompt, each with why. */
+  ownProblems: string[];
+  /** Whether the prompt lists any of the user's own templates, whose source Claude then asks MoonVane for. */
+  listsOwn: boolean;
 };
 
 const quoted = (text: string): string =>
@@ -114,52 +122,110 @@ function saidOf(text: string): { template?: string; when?: string } {
   return said;
 }
 
-function templateLine(file: string, text: string, macros: MacroSet): string {
+/** A template's line in the prompt, under the name Claude gets its source by. */
+function templateLine(as: string, text: string, macros: MacroSet): string {
   const { surface, diagnostics } = parseAndValidateSurface(text, macros);
   const error = firstError(diagnostics);
   if (error) throw new Error(error);
   if (!surface) throw new Error("It has no surface");
   const { template = extractSurfaceSummary(surface).title, when } = saidOf(text);
-  return `- \`${KIT_DIR}/${file}\`: ${quoted(template)}${when === undefined ? "" : `, for ${quoted(when)}`}`;
+  return `- \`${as}\`: ${quoted(template)}${when === undefined ? "" : `, for ${quoted(when)}`}`;
 }
 
-/** Reads the kit of a folder the user trusts: its text goes into Claude's prompt. */
-export function readSurfaceKit(cwd: string): SurfaceKit {
-  const { names: files, error } = kitFiles(cwd);
-  const problems = error ? [error] : [];
-  const read = <T>(file: string, use: (text: string) => T): T | null => {
+const TEMPLATES =
+  "Templates, each with its name and, where its file says so, what it is for. When one fits what you are about to show, read its file and start from it, with an `id` of your own and this case's content:";
+const OWN_TEMPLATES =
+  "The user keeps these for every project, each with its name and, where its file says so, what it is for. They are in no folder of yours: when one fits what you are about to show, get its source with `surface_template` and start from it, with an `id` of your own and this case's content:";
+
+/** Reads a shelf's files for the prompt, noting in `failed` each one that is left out, as `as` and its name. */
+const reader =
+  (dir: string, as: string, failed: string[]) =>
+  <T>(file: string, use: (text: string) => T): T | null => {
     try {
-      return use(readFileSync(join(cwd, KIT_DIR, file), "utf8"));
+      return use(readFileSync(join(dir, file), "utf8"));
     } catch (err) {
-      problems.push(`${KIT_DIR}/${file}: ${err instanceof Error ? err.message : String(err)}`);
+      failed.push(`${as}${file}: ${err instanceof Error ? err.message : String(err)}`);
       return null;
     }
   };
+
+/** A shelf's files without the ones the user keeps from Claude, which `untold` has by their paths. */
+const told = (dir: string, names: string[], untold: readonly string[]) =>
+  names.filter((file) => !untold.includes(join(dir, file)));
+
+/** What the prompt says of the kit of `cwd`, and how many of its templates the user has Claude told of. */
+function readKit(cwd: string, untold: readonly string[]) {
+  const { names: files, error } = kitFiles(cwd);
+  const problems = error ? [error] : [];
+  const read = reader(join(cwd, KIT_DIR), `${KIT_DIR}/`, problems);
   const tokens = files.includes(TOKENS_FILE) ? read(TOKENS_FILE, tokenLines) : null;
   const macros = (files.includes(MACROS_FILE) && read(MACROS_FILE, readMacros)) || NO_MACROS;
-  const names = files.filter((f) => f !== TOKENS_FILE && f !== MACROS_FILE);
+  const names = told(
+    join(cwd, KIT_DIR),
+    files.filter((f) => f !== TOKENS_FILE && f !== MACROS_FILE),
+    untold,
+  );
   const templates = names
     .slice(0, MAX_TEMPLATES)
-    .flatMap((file) => read(file, (text) => templateLine(file, text, macros)) ?? []);
+    .flatMap((file) => read(file, (text) => templateLine(`${KIT_DIR}/${file}`, text, macros)) ?? []);
   const more = names.length - MAX_TEMPLATES;
   const sections = [
     ...(tokens ? [tokens.join("\n")] : []),
     ...(macros.size > 0 ? [macroLines(macros).join("\n")] : []),
     ...(templates.length > 0
-      ? [
-          [
-            "Templates, each with its name and, where its file says so, what it is for. When one fits what you are about to show, read its file and start from it, with an `id` of your own and this case's content:",
-            ...templates,
-            ...(more > 0 ? [`- and ${more} more in \`${KIT_DIR}/\``] : []),
-          ].join("\n"),
-        ]
+      ? [[TEMPLATES, ...templates, ...(more > 0 ? [`- and ${more} more in \`${KIT_DIR}/\``] : [])].join("\n")]
       : []),
   ];
+  const prompt = sections.length > 0 ? `### This project's surfaces\n\n${sections.join("\n\n")}` : null;
+  return { macros, prompt, problems, templates: names.length };
+}
+
+const NO_KIT: ReturnType<typeof readKit> = { macros: NO_MACROS, prompt: null, problems: [], templates: 0 };
+
+/** What the prompt says of the user's own templates in `dir`: as many as there is `room` for. */
+function readOwn(dir: string, untold: readonly string[], room: number, macros: MacroSet) {
+  const { names: files, error } = kdlFiles(dir, "Your own templates");
+  const problems = error ? [error] : [];
+  const read = reader(dir, "", problems);
+  const names = told(dir, files, untold);
+  // One that uses a macro fits only where the project defines it, so it is checked with this session's.
+  const templates = names
+    .slice(0, room)
+    .flatMap((file) => read(file, (text) => templateLine(file, text, macros)) ?? []);
+  const more = names.length - room;
+  const lines = [...templates, ...(more > 0 ? [`- and ${more} more, which this list has no room for`] : [])];
+  const prompt =
+    templates.length > 0 ? `### The user's own templates\n\n${[OWN_TEMPLATES, ...lines].join("\n")}` : null;
+  return { prompt, problems };
+}
+
+/**
+ * Reads what a session's prompt says of the surfaces its user has: the kit of `cwd`, a folder the user trusts, or null
+ * for none, and the templates of their own in `own`, which need no trust. `untold` are the paths of the templates the
+ * user keeps from Claude. The project's templates come first, and the limit holds for both together.
+ */
+export function readSurfaceKit(cwd: string | null, own: string | null, untold: readonly string[]): SurfaceKit {
+  const kit = cwd === null ? NO_KIT : readKit(cwd, untold);
+  const room = Math.max(0, MAX_TEMPLATES - kit.templates);
+  const mine = own === null ? { prompt: null, problems: [] } : readOwn(own, untold, room, kit.macros);
+  const prompts = [kit.prompt, mine.prompt].filter((prompt) => prompt !== null);
   return {
-    macros,
-    prompt: sections.length > 0 ? `### This project's surfaces\n\n${sections.join("\n\n")}` : null,
-    problems,
+    macros: kit.macros,
+    prompt: prompts.length > 0 ? prompts.join("\n\n") : null,
+    problems: kit.problems,
+    ownProblems: mine.problems,
+    listsOwn: mine.prompt !== null,
   };
+}
+
+/**
+ * The source of one of the user's own templates, by its file's name in `dir`. Only a `.kdl` file that is itself in
+ * that folder: a session asks for it by a name of its own choosing.
+ */
+export function readOwnTemplate(dir: string, file: string): string {
+  const found = readdirSync(dir, { withFileTypes: true }).find((f) => f.name === file);
+  if (!found?.isFile() || !file.endsWith(".kdl")) throw new Error(`The user has no template \`${file}\``);
+  return readFileSync(join(dir, file), "utf8");
 }
 
 /** A surface's title as a file name: lowercase letters, digits and dashes. */

@@ -196,13 +196,15 @@ A link opens in the browser, only on a click or Enter, by the same rule as a lin
 
 ## Tools, patches and AG-UI events
 
-`createSurfaceFeature` (`packages/core/src/surfaces/feature.ts`) registers three in-process MCP tools:
+`createSurfaceFeature` (`packages/core/src/surfaces/feature.ts`) registers three in-process MCP tools, and a fourth in
+a session whose prompt lists [templates of your own](#slots-persistence-and-replies):
 
 | Tool | Role |
 | --- | --- |
 | `surface_open` | Parses and validates a `surface` block, emits `moonvane.surface.open` and blocks when `wait` is true. |
 | `surface_patch` | Applies a `patch` block (`data /path = val`, `set @id.prop val`, `append @id { ... }`, `replace @id { ... }`, `remove @id`) and emits `moonvane.surface.patch` and RFC-6902 `STATE_DELTA`. |
 | `surface_close` | Closes an open surface and emits `moonvane.surface.close`. While drawings with code are off, the first try at one that holds a `sandbox` is refused, since it couldn't come back. |
+| `surface_template` | Returns the source of one of your own templates, by its file name. While drawings with code are off, it says so before the source of one that holds a `sandbox`. |
 
 The tools are always in Claude's view (`alwaysLoad`), never behind tool search. `SURFACE_PROMPT` tells Claude to open a
 surface for every answer that can be shown, also when nobody asked for one
@@ -393,6 +395,20 @@ In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes th
   takes at most 40 tokens, 40 macros and 20 templates, by file name, and says how many more there are. The kit is read once, when
   the session starts, and only when the folder's project settings load: the trust card lists `.moonvane/surfaces`. A
   token over 120 characters is listed without its value, for Claude to read in the file. A file with an error is left out, and a notice in the chat says why.
+- **Your own templates.** The templates you keep for every project are `.kdl` files in `library` in the
+  [profile folder](profile.md), in the same format: your own shelf, beside the project's
+  ([decision NNNN](../decisions/NNNN-your-own-templates-are-in-the-profile.md)). Main names the folder to the session host
+  (`--own-templates`, `templateArgs` in `src/main/templates/templates.ts`), and `readSurfaceKit` lists them in every
+  session's prompt after the project's, by file name: also in a folder without a kit, and in one you didn't trust, since
+  they are your own files. The 20 templates a prompt takes are for both shelves together. One that has an error, or that
+  uses a macro the session's project doesn't define, is left out, and a notice in the chat says why. Claude reads none of
+  them from the folder: it asks for one's source with `surface_template`, which hands out a `.kdl` file of that folder by
+  its name and nothing else, so no approval card asks about a read outside the session's folder, and a change to the
+  shelf still asks as any write there does. A template that holds a `sandbox` opens only while drawings with code are
+  on, as any surface does.
+- **Templates kept from Claude.** `untoldTemplates` in [settings](settings.md) lists the templates, on either shelf,
+  that a prompt leaves out. The choice is yours, so it isn't in the file, which a project shares through git. Main hands
+  a new session the ones on its two shelves (`--untold-template`).
 - **Pins.** In Comment mode, a click anywhere on a `frame` drops a numbered pin and opens its note. ↵ or Done closes the
   note; Delete pin takes the pin away, and so does leaving its note empty. From the keyboard, ↵ on the frame drops a pin
   in its middle, and the arrow keys move the focused pin by 1%. The reply sends each as `pin @frame "note" x=40 y=12.5`:
