@@ -1928,6 +1928,75 @@ describe("Needs you's Earlier list", () => {
     },
     60_000,
   );
+
+  /** Needs you with 300 asks in Earlier, the oldest of them `Question 300`; every third is an approval. */
+  async function openLong() {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const long = Array.from({ length: 300 }, (_, i) =>
+      ask(`l${i}`, i % 3 === 0 ? "approval" : "question", i + 1, { asked: `Question ${i + 1}` }),
+    );
+    const data: BridgeData = {
+      past,
+      sessions: [],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      earlier: long,
+    };
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("Meta+0");
+    const list = page.getByRole("region", { name: "Earlier" });
+    await list.waitFor();
+    const oldest = list.getByRole("button", { name: /^Question 300\b/ });
+    return { page, list, oldest, rows: list.getByRole("button") };
+  }
+
+  it("draws its rows as you scroll, and counts and narrows all of them (EL1)", async () => {
+    const { page, list, oldest, rows } = await openLong();
+    expect(await list.getByRole("heading").textContent()).toBe("Earlier 300");
+    expect(await rows.count()).toBe(60);
+    await rows.first().hover();
+    // More rows come under the last ones before you reach them, so a wheel never stops at an end that isn't one.
+    const scrolled = async () => {
+      await page.mouse.wheel(0, 900);
+      return oldest.count();
+    };
+    await expect.poll(scrolled, { interval: 50, timeout: 20_000 }).toBe(1);
+    expect(await rows.count()).toBe(300);
+    await page.locator(".kd-needs-chip", { hasText: "Approvals" }).click();
+    expect(await list.getByRole("heading").textContent()).toBe("Earlier 100");
+    await page.close();
+  }, 60_000);
+
+  it("reaches the oldest row with G and with find while it isn't drawn yet (EL1)", async () => {
+    const keys = await openLong();
+    await keys.rows.first().focus();
+    await keys.page.keyboard.press("Shift+G");
+    expect(await keys.oldest.evaluate((el) => el === document.activeElement)).toBe(true);
+    await keys.page.close();
+
+    const find = await openLong();
+    // Find loads after the window's first paint, so a press can come before it.
+    const box = find.page.getByRole("textbox", { name: "Find", exact: true });
+    const opened = async () => {
+      if ((await box.count()) === 0) await find.page.keyboard.press("Meta+f");
+      return box.count();
+    };
+    await expect.poll(opened).toBe(1);
+    await find.page.keyboard.type("Question 300");
+    const count = find.page.locator(".kd-find-count");
+    await expect.poll(() => count.textContent()).toBe("1 of 1");
+    await expect.poll(() => find.oldest.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
+    await find.page.keyboard.press("Escape");
+    expect(await find.oldest.count()).toBe(1);
+    await find.page.close();
+  }, 60_000);
 });
 
 describe("a surface in Needs you", () => {
