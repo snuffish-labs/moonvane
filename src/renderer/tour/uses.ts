@@ -60,7 +60,7 @@ const RUNS = ".kd-run";
 const SEARCH = ".kd-search";
 const HISTORY = ".kd-history";
 /** The views with help on each part. */
-const HELPS = `${NEEDS}, ${WORK}, ${HISTORY}, .kd-performance`;
+const HELPS = `${NEEDS}, ${WORK}, ${HISTORY}, .kd-performance, ${PULLS}, .kd-review`;
 const PANES = ".kd-workspace-panes";
 const PALETTE = ".kd-palette";
 

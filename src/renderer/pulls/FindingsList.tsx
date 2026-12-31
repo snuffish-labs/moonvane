@@ -7,6 +7,7 @@ import type { ReviewReport } from "../../shared/findings.js";
 import { Button } from "../../ui/components/Button.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { useKeys } from "../bound-keys.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { SeverityTag } from "../parts/SeverityTag.js";
 import { ListFilter } from "../review/FileFilter.js";
 import { sureOf } from "../review/Finding.js";
@@ -92,7 +93,10 @@ export function FindingsList(props: {
       <div className="kd-review-files-head">
         {order}
         <p className="kd-review-progress-line">
-          <span>{handledWords(handled, found.length)}</span>
+          <span>
+            {handledWords(handled, found.length)}
+            <HelpMark part="review.findings" />
+          </span>
           <span className="kd-listed-from" title={byWhom(reports)}>
             from {byWhom(reports)}
           </span>

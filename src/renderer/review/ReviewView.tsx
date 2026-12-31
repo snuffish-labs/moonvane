@@ -24,6 +24,8 @@ import { sheetOpen } from "../../ui/sheet-open.js";
 import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { cursorRow, isSelecting, letGo, useCursor } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
+import { HelpKeys } from "../help/HelpKeys.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { isMac, modKey } from "../keys.js";
 import { aloneOf } from "./alone.js";
 import { useAnswers } from "./answers.js";
@@ -380,6 +382,7 @@ function Head(props: {
           </button>
         ))}
       </fieldset>
+      <HelpMark part="session-review" />
       <LayoutPick split={split} onSplit={onSplit} />
       <span className="kd-review-verdict">
         {props.reviews}
@@ -399,10 +402,15 @@ function Head(props: {
         >
           Approve
         </Button>
+        <HelpMark part="session-review.send" />
       </span>
     </header>
   );
 }
+
+/** Its keys. Zen mode hides the parts that help speaks of, so it has none. */
+const Foot = ({ inZen, hints }: { inZen: boolean; hints: readonly KeyHint[] }) =>
+  inZen ? <KeysFooter hints={hints} /> : <HelpKeys hints={hints} />;
 
 /** What stands over the review: an approval card its verdict doesn't answer, and that all of it is committed. */
 function Notes({
@@ -975,7 +983,8 @@ export function ReviewView(props: ReviewProps) {
               />
             </div>
           </ShellBody>
-          <KeysFooter
+          <Foot
+            inZen={alone.on}
             hints={
               sessionZenHints(chips, mac, alone, selecting, asking.ask !== undefined, toSend.length) ??
               hintsFor(chips, mac, asking.ask?.key, selecting, inLines, {

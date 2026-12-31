@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import { isAside, layerOpen } from "../../ui/sheet-open.js";
 import { isKey } from "../bound-keys.js";
-import { endHelp, forHelp, stepMarks, toggleHelp, useHelp } from "./helping.js";
+import { endHelp, forHelp, stepMarks, toggleHelp, useHelp, whenHidden } from "./helping.js";
 
 /** A view's keys footer, with the key that turns help on; while it is on, the footer has help's own keys (board HL-on). */
 export function HelpKeys({ hints, className }: { hints: readonly KeyHint[]; className?: string }) {
@@ -19,8 +19,9 @@ export function HelpKeys({ hints, className }: { hints: readonly KeyHint[]; clas
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  // Its marks go with the view.
+  // Its marks go with the view, or stay in one that steps aside.
   useEffect(() => endHelp, []);
+  useEffect(() => (on && at.current ? whenHidden(at.current, endHelp) : undefined), [on]);
   useEffect(() => {
     if (!on) return;
     // Before the view's own keys, which ⇥ and Esc are too.

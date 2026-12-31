@@ -75,7 +75,7 @@ import {
 } from "../runtime/lifecycle.js";
 import { type HostPort, type SessionRunOpts, trackTabPorts } from "../runtime/pool.js";
 import { type ControlOpts, ServerControl, serveControl } from "../runtime/server-control.js";
-import { refusesOwn, runSessionServer } from "../runtime/session-server.js";
+import { refusesOwn, refusesPried, runSessionServer } from "../runtime/session-server.js";
 import { createSurfaceFeature, handOnDraft, type TemplateMaking } from "../surfaces/feature.js";
 import {
   appendShownBefore,
@@ -1443,10 +1443,11 @@ export type OnServer = {
   /** Where the host keeps what it needs. */
   folder: string;
   pageOrigin: string;
-} & Pick<ControlOpts, "onlyHere" | "placeFor">;
+} & Pick<ControlOpts, "onlyHere" | "placeFor" | "accounts" | "repositories">;
 
 /** Makes this process the session host of a server, which stays. */
-export function serveOnServer({ line, command, folder, pageOrigin, onlyHere, placeFor }: OnServer): void {
+export function serveOnServer({ line, command, folder, pageOrigin, ...asked }: OnServer): void {
+  refusesPried();
   refusesOwn(command);
   const sessions = new KeptSessions(join(folder, "sessions.json"));
   runSessionServer({
@@ -1457,7 +1458,7 @@ export function serveOnServer({ line, command, folder, pageOrigin, onlyHere, pla
       sessions,
       signIn: ownLogin(join(folder, "no-login")),
       control: (running) => {
-        const control = new ServerControl(running, { kept: sessions, onlyHere, placeFor, titleOf: sessionTitle });
+        const control = new ServerControl(running, { kept: sessions, ...asked, titleOf: sessionTitle });
         serveControl(
           { fd: command },
           (ask) => control.answer(ask),
@@ -1466,7 +1467,7 @@ export function serveOnServer({ line, command, folder, pageOrigin, onlyHere, pla
             process.exit(1);
           },
         );
-        return (id) => control.heard(id);
+        return (id, msg) => control.heard(id, msg);
       },
     },
   });

@@ -21,6 +21,7 @@ import { bridge } from "../bridge.js";
 import { commentPreview } from "../chat/markdown-profiles.js";
 import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { FIELDS } from "../keys.js";
 import { linesOf } from "../review/comments.js";
 import { DraftMenu } from "../review/Drafts.js";
@@ -502,6 +503,7 @@ export function ThreadsTab(props: {
           <button type="button" aria-pressed={mine} className="kd-review-scope" onClick={() => setMine(!mine)}>
             Mine
           </button>
+          <HelpMark part="review.threads" />
         </div>
         {group("Open", open)}
         {group("Resolved", settled)}

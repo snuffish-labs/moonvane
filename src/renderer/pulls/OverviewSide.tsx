@@ -2,6 +2,7 @@ import type { FirstRead, InboxPull, Policy } from "@moonvane/azure-devops/protoc
 import type { FileDiff } from "@moonvane/core";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { modKey } from "../keys.js";
 import { Avatar } from "../parts/Avatar.js";
 import { isGenerated } from "../review/generated.js";
@@ -221,7 +222,10 @@ export function OverviewSide(props: {
             onFinish={onFinish}
           />
         )}
-        <h3 className="kd-pulls-caps">Your review</h3>
+        <h3 className="kd-pulls-caps">
+          Your review
+          <HelpMark part="review.finish" />
+        </h3>
         {files.length > 0 && (
           <progress
             className="kd-review-progress"

@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Sets MoonVane up on this computer from an unpacked package for a server, uses it as somebody who signs in would, and
+# takes it away again. For a computer that is thrown away, such as CI's: it needs systemd and sudo without a password.
+set -euo pipefail
+package=$1
+
+# Whether $1 is in what the rest of the words print. They may fail: what they say then is the point.
+says() {
+  local wanted=$1 out
+  shift
+  out=$("$@" 2>&1 || true)
+  echo "\$ ${*: -3}"
+  echo "$out"
+  grep -qF -- "$wanted" <<< "$out" || { echo "::error::It doesn't say: $wanted"; sudo journalctl -u moonvane --no-pager | tail -20; exit 1; }
+}
+as_service() { sudo runuser -u moonvane -- env -C /var/lib/moonvane HOME=/var/lib/moonvane "$@"; }
+command=(moonvane --remote-control)
+
+says "MoonVane doesn't run on this server" "$package/bin/moonvane" --remote-control check
+says "Runs, and starts with the server" "$package/bin/moonvane" --remote-control setup
+says "Claude        Not signed in" "${command[@]}" check
+says "Sam <sam@example.com>" "${command[@]}" commits-as Sam sam@example.com
+says "Made as sam@example.com" "${command[@]}" check
+
+# What Claude runs in a session is the service's user.
+says "Only the user who set MoonVane up here can do that" as_service "${command[@]}" resume
+pid=$(systemctl show moonvane -p MainPID --value)
+says "$(printf 'NoNewPrivs:\t1')" grep NoNewPrivs "/proc/$pid/status"
+# Also on a system that lets programs of one user look into each other.
+scope=/proc/sys/kernel/yama/ptrace_scope
+if [ -e $scope ]; then before=$(cat $scope); echo 0 | sudo tee $scope > /dev/null; fi
+says "Permission denied" as_service sh -c "echo x > /proc/$pid/mem"
+
+as_service git init -q -b main repos/acme/api
+as_service git -C repos/acme/api commit -q --allow-empty -m "One"
+says "Session s1 starts on it" "${command[@]}" start api Say hi
+says "Say hi" "${command[@]}" status
+
+# A crash, and a start of the server: the session is there again.
+sudo kill -9 "$pid"
+for _ in $(seq 40); do sleep 0.5; moonvane --remote-control status > /dev/null 2>&1 && break; done
+says "Say hi" "${command[@]}" status
+sudo systemctl stop moonvane.service moonvane.socket
+sudo systemctl start moonvane.socket moonvane.service
+says "Say hi" "${command[@]}" status
+
+# A program that a session could get into: the host doesn't run. Root sets it up again, for who it was set up for.
+sudo chmod 755 /opt/moonvane/bin/node
+sudo systemctl restart moonvane.service
+sleep 2
+says "A session could get into this process" "${command[@]}" logs
+says "Runs, and starts with the server" sudo env -u SUDO_USER "${command[@]}" setup
+says "Runs, and starts with the server" "${command[@]}" check
+if [ -e $scope ]; then echo "$before" | sudo tee $scope > /dev/null; fi
+says "Runs, and starts with the server" "$package/bin/moonvane" --remote-control setup
+
+says "Nothing is removed yet" "${command[@]}" remove
+sudo systemctl stop moonvane.service moonvane.socket
+says "repos/acme/api: no remote to push to" "${command[@]}" remove
+says "MoonVane is removed" "${command[@]}" remove --yes
+[ ! -e /opt/moonvane ] && [ ! -e /etc/systemd/system/moonvane.service ] && sudo test -d /var/lib/moonvane/repos/acme/api
+echo "The server was set up, used and taken away."

@@ -207,9 +207,14 @@ the server. MoonVane can't connect to one yet
 ([decision 2871](decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)). A second socket, guarded the same way,
 takes one ask on each line and gives one answer (`packages/core/src/runtime/server-control.ts`,
 [decision 2883](decisions/2883-a-servers-command-has-a-socket-of-its-own.md)). The command's
-[words](reference/server-command.md) use it (`src/server/words.ts`). A pause, and a session's task until Claude has it,
+[words](reference/server-command.md) use it (`src/server/words.ts`). A look at one session also gives its last turn and
+what it waits for, and an answer to that names the card it is for, so it never lands on a newer one
+(`packages/core/src/runtime/server-look.ts`). A pause, and a session's task until Claude has it,
 are in `sessions.json` too, so both hold through a restart. A session that the command starts gets its folder from
-`src/server/repositories.ts`.
+`src/server/repositories.ts`. `src/server/install.ts` makes the service's user, the program, the service and the sockets,
+and `src/server/look-after.ts` has the words for that. The host's Node may be run but not read by the service's user, so
+that Linux keeps a session's command out of the host's memory, and the host refuses to run where nothing does
+([decision 2889](decisions/2889-the-setup-makes-a-user-and-a-node-nobody-can-look-into.md)).
 
 A session is ready once its host posts `ready` on its session port. A session that exits first
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying
@@ -1164,7 +1169,7 @@ that needs the app fails instead of missing the answer.
 
 What several views use has a home of its own in `src/renderer`: `parts/` holds components (`Avatar`, `TypeIcon`,
 `ImageView`, `SendFrame`, a failed build's log), `code/` the code colouring and the field a cursor moves in, `list/` the
-grouped lists, `places/` the one place that shows, `find/` the find box and its marks, and `review/` the diffs. Small helpers without a folder, such as
+grouped lists, `places/` the one place that shows, `find/` the find box and its marks, `help/` the ? on a view's parts, and `review/` the diffs. Small helpers without a folder, such as
 `clock.ts` and `keys.ts`, stand beside `main.tsx`. The views `surface`,
 `devops` and `pulls` never import each other, and what is shared imports no view
 ([decision 1873](decisions/1873-views-stay-behind-boundaries.md)); `tests/build/import-boundary.test.ts` checks both.
