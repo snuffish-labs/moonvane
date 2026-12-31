@@ -408,6 +408,8 @@ export type SessionProcess = {
   readonly pid?: number | undefined;
   readonly stdout: NodeJS.ReadableStream | null;
   readonly stderr: NodeJS.ReadableStream | null;
+  /** What still holds of what it said to an earlier MoonVane, when it runs since then; absent for one that starts. */
+  readonly standing?: readonly HostMsg[];
   postMessage(msg: MainMsg, transfer?: unknown[]): void;
   on(event: "message", fn: (data: unknown) => void): unknown;
   on(event: "exit", fn: (code: number) => void): unknown;
@@ -789,6 +791,8 @@ export class Sessions {
   private entries = new Map<string, Entry>();
   private nextId = 1;
   private batching = false;
+  /** What a turn counts for: nothing while a session says again what an earlier MoonVane heard and counted. */
+  private counts: 0 | 1 = 1;
 
   constructor(
     /** Forks a session's process in `cwd`; with `resume`, that Claude Code session goes on in place. */
@@ -2242,6 +2246,7 @@ export class Sessions {
     }
     entry.child = child;
     entry.told = false;
+    const goesOn = this.goesOnIn(entry, child);
     this.events.forked(id, child);
     this.changed();
     let err = "";
@@ -2261,7 +2266,7 @@ export class Sessions {
         this.changed();
         reject(new Error(late));
       }, READY_MS);
-      child.on("message", (data) =>
+      const hears = (data: unknown) =>
         this.onHostMessage(entry, child, data, () => {
           if (late !== null || entry.info.state !== "starting") return;
           clearTimeout(timer);
@@ -2270,10 +2275,10 @@ export class Sessions {
           // Before the first read begins the conversation: until then there is no push to tell of.
           this.tellPushes();
           this.tellFirstReads();
-          this.tellStart(entry);
+          if (!goesOn) this.tellStart(entry);
           resolve();
-        }),
-      );
+        });
+      child.on("message", hears);
       child.on("exit", (code) => {
         if (entry.child !== child) return;
         clearTimeout(timer);
@@ -2290,7 +2295,18 @@ export class Sessions {
         if (!wasReady) reject(notReady(id, entry.stopping, err, code));
         else if (!entry.stopping) this.events.died({ ...entry.info });
       });
+      this.counts = 0;
+      child.standing?.forEach(hears);
+      this.counts = 1;
     });
+  }
+
+  /** Whether a session runs since an earlier MoonVane: it has all that a start tells it, and nothing of it was cut off. */
+  private goesOnIn(entry: Entry, { standing = [] }: SessionProcess): boolean {
+    if (standing.length === 0) return false;
+    entry.told = true;
+    entry.info = notCut(entry.info);
+    return true;
   }
 
   /**
@@ -2339,7 +2355,7 @@ export class Sessions {
     if (turning) entry.settled = false;
     // Claude has what it was told with this turn, so the row and the chat needn't say it any more.
     const { switched: _, ...info } = entry.info;
-    entry.info = { ...(turning ? info : entry.info), activeAt: Date.now() };
+    entry.info = { ...(turning ? info : entry.info), ...(this.counts === 1 && { activeAt: Date.now() }) };
     this.changed();
   }
 
@@ -2348,9 +2364,9 @@ export class Sessions {
     if (msg.type === "turn" || msg.type === "idle") this.onTurn(entry, msg.type === "turn");
     if (msg.type === "idle") this.onIdle(entry);
     // What it asks at this turn's end is another question, though it may read the same.
-    if (msg.type === "turn") entry.lastAsked = null;
     if (msg.type === "turn") {
-      entry.info = { ...entry.info, turns: (entry.info.turns ?? 0) + 1 };
+      entry.lastAsked = null;
+      entry.info = { ...entry.info, turns: (entry.info.turns ?? 0) + this.counts };
       this.changed();
     }
     if (msg.type === "spent") {

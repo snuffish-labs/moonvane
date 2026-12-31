@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, expect, it, vi } from "vitest";
-import { type HostLine, hostLines } from "../../src/runtime/host-line.js";
+import { type HostLine, type HostWord, hostLines, SPEAKS } from "../../src/runtime/host-line.js";
 import type { SessionRunOpts, TabPort } from "../../src/runtime/pool.js";
 import { serveSessions } from "../../src/runtime/session-server.js";
 
@@ -36,23 +36,25 @@ async function repeats({ host, onStopReady, onExit }: SessionRunOpts): Promise<v
   host.postMessage({ type: "ready" });
 }
 
-function serve(comesMs?: number) {
+function serve(comesMs?: number, awayMs?: number) {
   const folder = mkdtempSync(join(tmpdir(), "moonvane-host-"));
   folders.push(folder);
   const socket = join(folder, "s");
   const ends: number[] = [];
   const onEnd = (code: number) => void ends.push(code);
-  serveSessions({ socket, pageOrigin: "app://kladler", runSession: repeats, onEnd, ...(comesMs && { comesMs }) });
+  const waits = { ...(comesMs && { comesMs }), ...(awayMs && { awayMs }) };
+  serveSessions({ socket, pageOrigin: "app://kladler", runSession: repeats, onEnd, ...waits });
   return { socket, ends };
 }
 
-async function come(socket: string) {
+async function come(socket: string, hearsAtOnce = true) {
   await vi.waitFor(() => expect(existsSync(socket)).toBe(true));
   const line = connect(socket);
   lines.push(line);
   const heard: HostLine[] = [];
   const say = hostLines(line, (said) => heard.push(said));
   await once(line, "connect");
+  if (hearsAtOnce) say({ to: "host", word: { type: "here" } });
   const hears = (said: HostLine) => vi.waitFor(() => expect(heard).toContainEqual(said));
   const starts = async (id: string) => {
     say({ to: "pool", msg: { type: "spawn", id, cwd: "/repo", args: [], trusted: "{}" } });
@@ -107,6 +109,43 @@ it("stops its sessions and ends when MoonVane goes, however it goes", async () =
   await starts("1");
   expect(ends).toEqual([]);
   line.destroy();
+  await vi.waitFor(() => expect(ends).toEqual([0]));
+});
+
+it("keeps its sessions for the next one when MoonVane leaves for it, and what they say meanwhile", async () => {
+  const { socket, ends } = serve();
+  const first = await come(socket);
+  await first.starts("1");
+  first.say({ to: "tab-opens", id: "1", tab: 1 });
+  await first.hears({ to: "tab", id: "1", tab: 1, text: "hello" });
+  first.say({ to: "host", word: { type: "leave" } });
+  await first.hears({ to: "host", word: { type: "left" } });
+  // The window's tab closed with it, which the session said before MoonVane had left.
+  expect(first.heard.slice(-2)).toEqual([
+    { to: "session", id: "1", msg: { type: "turn" } },
+    { to: "host", word: { type: "left" } },
+  ]);
+  first.say({ to: "session", id: "1", msg: "late" });
+  first.line.end();
+
+  const next = await come(socket, false);
+  const said = [{ type: "cards", cards: [] }, { type: "surfaces", surfaces: [] }, { type: "ready" }, { type: "turn" }];
+  await next.hears({ to: "host", word: { type: "hello", speaks: SPEAKS, sessions: [{ id: "1", said }] } as HostWord });
+  expect(next.heard).toHaveLength(1);
+  next.say({ to: "host", word: { type: "here" } });
+  await next.hears({ to: "session", id: "1", msg: { type: "failed", error: '"late"', gone: false, tries: 1 } });
+  expect(ends).toEqual([]);
+  // That one didn't leave: it went.
+  next.line.destroy();
+  await vi.waitFor(() => expect(ends).toEqual([0]));
+});
+
+it("stops its sessions when no MoonVane comes back", async () => {
+  const { socket, ends } = serve(undefined, 50);
+  const { say, line, starts } = await come(socket);
+  await starts("1");
+  say({ to: "host", word: { type: "leave" } });
+  line.end();
   await vi.waitFor(() => expect(ends).toEqual([0]));
 });
 

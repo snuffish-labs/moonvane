@@ -127,6 +127,10 @@ class FakePoolProcess extends EventEmitter implements PoolProcess {
     this.killed = true;
     return true;
   }
+
+  takes = vi.fn();
+  hears = vi.fn();
+  leave = vi.fn(async () => ({ socket: "/host/s", pid: this.pid }));
   crash(code: number): void {
     this.emit("exit", code);
   }

@@ -3,7 +3,7 @@
 
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { alive, processStart } from "@moonvane/core/process";
-import { killProcessTree } from "./session-pool.js";
+import { descendants, killProcessTree } from "./session-pool.js";
 
 /** A process, told apart by its start from a later one that got its pid. */
 type Started = { pid: number; start: string };
@@ -35,14 +35,19 @@ export class LeftRunning {
     return this.saving;
   }
 
-  /** Ends what the last run left, with the commands it runs, as quitting would have. Returns the pids it ended. */
-  async end(): Promise<number[]> {
+  /**
+   * Ends what the last run left, with the commands it runs, as quitting would have. Returns the pids it ended. What runs
+   * under `hosts` goes on: MoonVane left those for this one.
+   */
+  async end(hosts: readonly number[] = []): Promise<number[]> {
     const data = await readJsonFile(this.file);
     if (data === undefined) return [];
     if (!Array.isArray(data) || !data.every(isStarted)) throw new Error(`${this.file} is not a list of processes`);
+    const goOn = new Set((await Promise.all(hosts.map(async (pid) => [pid, ...(await descendants(pid))]))).flat());
     const ended: number[] = [];
     for (const { pid, start } of data) {
-      if (processStart(pid) !== start) continue;
+      if (goOn.has(pid)) this.started(pid);
+      if (goOn.has(pid) || processStart(pid) !== start) continue;
       const { killed, also } = await killProcessTree(pid, () => processStart(pid) !== start);
       if (also instanceof Error) throw also;
       if (killed) ended.push(pid, ...also);
