@@ -2,7 +2,7 @@
 // written in the same second as the index, which after a checkout can be every file, until a git that may lock the index
 // notes what it found. MoonVane's own reads never lock the user's, so without a copy each of them would read all again.
 
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -29,7 +29,9 @@ function newFile(): string {
 
 /** The index of the checkout `cwd` is in, from git's own files; undefined where there is none, as before the first `add`. */
 function indexOf(cwd: string): string | undefined {
-  for (let at = cwd; ; at = dirname(at)) {
+  if (!existsSync(cwd)) return undefined;
+  // Git goes up from where a link leads, which can be another repository than the one the link is in.
+  for (let at = realpathSync(cwd); ; at = dirname(at)) {
     const dotGit = join(at, ".git");
     if (existsSync(dotGit)) {
       const named = statSync(dotGit).isFile() && /^gitdir: (.+)$/m.exec(readFileSync(dotGit, "utf8"))?.[1];
@@ -42,8 +44,11 @@ function indexOf(cwd: string): string | undefined {
 
 async function refresh(cwd: string, index: string, file: string): Promise<void> {
   await copyIndex(index, file);
-  // Quiet about files that changed or conflict: those are what the reader asks for, not a failure.
-  await git(cwd, ["update-index", "-q", "--unmerged", "--refresh"], { GIT_INDEX_FILE: file });
+  // Without the hook a repository can have for a changed index, since the user's didn't change. Quiet about files that
+  // changed or conflict: those are what the reader asks for, not a failure.
+  await git(cwd, ["-c", "core.hooksPath=/dev/null", "update-index", "-q", "--unmerged", "--refresh"], {
+    GIT_INDEX_FILE: file,
+  });
 }
 
 /**

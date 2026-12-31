@@ -1,5 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, it } from "vitest";
@@ -55,13 +65,16 @@ it("sees an edit of the same size made in the second the index was written", asy
 });
 
 it("sees each edit, and what was staged or committed, after the copy was made", async () => {
-  const { cwd, file } = repo();
+  const { cwd, file, index } = repo();
   expect(await pathsIn(cwd)).toEqual([]);
   writeFileSync(file, "two\n");
   expect(await pathsIn(cwd)).toEqual(["a.txt"]);
   git(cwd, "commit", "-qam", "second");
+  // Some time ago, or the index itself would be read.
+  utimesSync(index, THEN + 1, THEN + 1);
   expect(await pathsIn(cwd)).toEqual([]);
   git(cwd, "rm", "-q", "--cached", "a.txt");
+  utimesSync(index, THEN + 2, THEN + 2);
   expect((await gitStatus(cwd)).files.map((f) => f.state).sort()).toEqual(["deleted", "untracked"]);
 });
 
@@ -74,13 +87,34 @@ it("goes by the repository the folder is in now, when it becomes one of its own"
   expect(await gitStatus(inside)).toMatchObject({ branch: "own", files: [{ path: "new.txt", state: "untracked" }] });
 });
 
-it("goes by the index of a worktree, not by that of its repository", async () => {
-  const { cwd } = repo();
+it("goes by the index of a worktree, not by that of its repository, also through a link", async () => {
+  const { cwd, index } = repo();
   const tree = join(mkdtempSync(join(tmpdir(), "core-kept-index-")), "tree");
   git(cwd, "worktree", "add", "-q", "-b", "other", tree);
   utimesSync(join(cwd, ".git", "worktrees", "tree", "index"), THEN, THEN);
+  mkdirSync(join(tree, "sub"));
+  symlinkSync(join(tree, "sub"), join(cwd, "link"));
   git(cwd, "rm", "-q", "--cached", "a.txt");
-  expect(await gitStatus(tree)).toMatchObject({ branch: "other", changed: 0 });
+  utimesSync(index, THEN, THEN);
+  for (const folder of [tree, join(cwd, "link")]) {
+    expect(await indexFor(folder)).toBeDefined();
+    expect(await gitStatus(folder)).toMatchObject({ branch: "other", changed: 0 });
+  }
+});
+
+it("goes by the index itself in the second it was written, when a copy would be no better", async () => {
+  const { cwd, index } = repo();
+  const soon = Date.now() / 1000 + 60;
+  utimesSync(index, soon, soon);
+  expect(await indexFor(cwd)).toBeUndefined();
+});
+
+it("runs none of the repository's hooks", async () => {
+  const { cwd } = repo();
+  const ran = join(cwd, ".git", "ran");
+  writeFileSync(join(cwd, ".git", "hooks", "post-index-change"), `#!/bin/sh\ntouch "${ran}"\n`, { mode: 0o755 });
+  expect(await indexFor(cwd)).toBeDefined();
+  expect(existsSync(ran)).toBe(false);
 });
 
 it("keeps a copy while someone reads by it, and removes it once a newer one took its place", async () => {
@@ -116,13 +150,11 @@ it("makes a copy again once the system has cleaned its temporary files", async (
 });
 
 it("makes a copy again after one that couldn't be made", async () => {
-  const { cwd, index } = repo();
-  const good = readFileSync(index);
-  writeFileSync(index, "no index");
-  utimesSync(index, THEN, THEN);
+  const { cwd } = repo();
+  writeFileSync(join(cwd, ".git", "info", "attributes"), "*.txt filter=broken\n");
+  git(cwd, "config", "filter.broken.required", "true");
+  git(cwd, "config", "filter.broken.clean", "false");
   await expect(gitStatus(cwd)).rejects.toThrow();
-  rmSync(index);
-  writeFileSync(index, good);
-  utimesSync(index, THEN, THEN);
+  git(cwd, "config", "filter.broken.clean", "cat");
   expect(await pathsIn(cwd)).toEqual([]);
 });
