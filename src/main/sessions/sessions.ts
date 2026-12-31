@@ -7,7 +7,6 @@ import { type Again, heardOf, isFinished, notAgain } from "./done-again.js";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import type { PlanDraft } from "@moonvane/core/plan";
 import {
@@ -679,6 +678,8 @@ const leftClean = ({ clean, quietSince, busy, turning, info }: Entry) =>
 const ON_ITS_WAY_MS = 500;
 /** How long a turn that you stopped may take to end before its session is stopped with it. */
 const TURN_ENDS_MS = 3_000;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** What was picked for it, on its start or in its menu since. */
 const picksOf = ({ mode, model, effort }: Entry) => ({ mode, model, ...(effort && { effort }) });
