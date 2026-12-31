@@ -1,4 +1,4 @@
-# NUMB. The server's view is plain Node, and answers approvals
+# 2893. The server's view is plain Node, and answers approvals
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
