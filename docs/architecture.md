@@ -200,7 +200,7 @@ folder or a place that has no folder yet, when the page goes, and when MoonVane 
 trust, before any Claude Code runs there, so the card is always the session's
 ([decision 2711](decisions/2711-claude-code-starts-as-you-write.md)). Its session host posts `commands` once Claude Code has listed its
 slash commands, and main passes them on in `session:early-changed`, where New session's `/` menu gets them. For a session in a new
-worktree or at a set time one starts only once a `/` starts a word, to list them, and Send never takes it.
+worktree or at a set time one starts only once a `/` starts a word, to list them, and ends when it has.
 
 **Stopping.** Stop, Archive and the ready timeout ask `SessionPool` to send `{ type: "stop", id }` over the typed pool
 control protocol (`PoolMainMsg` and `PoolHostMsg` in `@moonvane/core/protocol`). Inside the host, `attachPoolPort`

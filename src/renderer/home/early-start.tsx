@@ -18,8 +18,14 @@ export type EarlyStarter = {
 /**
  * Has Claude Code start for the session `ask` once `wrote` is called, for as long as something is written and it can
  * start before you send. Leaving ends it, except while a message is being `sent`: what sends that takes it over.
+ * With `toList` the session can't use it: it only starts while the folder's commands aren't known, and ends once they are.
  */
-export function useEarlyStart({ set, onChange }: EarlyStarter, ask: EarlyAsk | null, written: boolean) {
+export function useEarlyStart(
+  { set, onChange }: EarlyStarter,
+  ask: EarlyAsk | null,
+  written: boolean,
+  toList: boolean,
+) {
   const [begun, setBegun] = useState(false);
   const [now, setNow] = useState<EarlyStart | null>(null);
   /** What the last one to list its commands offered: the next one in that folder takes a while to list them again. */
@@ -33,7 +39,8 @@ export function useEarlyStart({ set, onChange }: EarlyStarter, ask: EarlyAsk | n
     [onChange],
   );
   if (begun && !written) setBegun(false);
-  const wanted = begun && ask ? JSON.stringify(ask) : null;
+  const listed = toList && offered?.cwd === ask?.cwd;
+  const wanted = begun && ask && !listed ? JSON.stringify(ask) : null;
   const asked = useRef<string | null>(null);
   const sending = useRef(false);
   useEffect(() => {

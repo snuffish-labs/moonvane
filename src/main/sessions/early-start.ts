@@ -100,12 +100,15 @@ export class EarlyStarts {
     },
   ) {}
 
-  /** Has one start for a session in `cwd`, or go on when that is what already starts. */
-  begin(cwd: string, start: SessionStart): void {
+  /**
+   * Has one start for a session in `cwd`, or go on when that is what already starts. The window hears of it by `asked`,
+   * the folder as it named it, which can be a link to `cwd`.
+   */
+  begin(cwd: string, start: SessionStart, asked = cwd): void {
     const key = this.deps.keyOf(cwd, start, EARLY);
     if (this.now?.key === key && this.now.runWith(start)) return;
     void this.end();
-    let known: EarlyStart = { cwd, since: Date.now(), ready: false, commands: null };
+    let known: EarlyStart = { cwd: asked, since: Date.now(), ready: false, commands: null };
     const early: Early = new Early(this.deps.fork(cwd, start, EARLY), key, start, (data) => {
       if (this.now !== early) return;
       const msg = hostMsgOf(data);

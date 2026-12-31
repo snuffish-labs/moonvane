@@ -16,6 +16,7 @@ import { isKey } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { Composer } from "../chat/Composer.js";
 import { EmptyMore, EmptySky, FolderErrors, Ground, useSessionFolder } from "../chat/EmptySession.js";
+import { insideOpenFence } from "../chat/fences.js";
 import { withFiles } from "../chat/files.js";
 import { useAttachments } from "../chat/images.js";
 import { answerOf } from "../chat/use-file-names.js";
@@ -198,8 +199,10 @@ const picksOf = ({ mode, model }: HomeProps["draft"], its: Picked | undefined): 
   model: model === undefined ? (its?.model ?? null) : model,
 });
 
-/** A `/` that starts a word, where the box lists commands. */
-const NAMES_COMMAND = /(?:^|\s)\//;
+/** Whether a word starts with `/` where the box lists commands: not in a shell line or an open code block. */
+const namesCommand = (message: string): boolean =>
+  bashCommand(message) === null &&
+  [...message.matchAll(/(?<!\S)\//g)].some(({ index }) => !insideOpenFence(message.slice(0, index)));
 
 /**
  * The session that Claude Code starts early for, without the servers you turned off for a work item; null while none can
@@ -215,7 +218,7 @@ function earlyAskOf(
   picks: Picked,
 ): EarlyAsk | null {
   if (cwd === null || folder === null || where === "coordinate" || draft.where === "cloud") return null;
-  if (!startsHere(where, when) && !NAMES_COMMAND.test(draft.message)) return null;
+  if (!startsHere(where, when) && !namesCommand(draft.message)) return null;
   return { cwd, ...picks, blockedServers: (draft.from?.blockAdoTools && draft.from.adoTools) || [] };
 }
 
@@ -438,6 +441,7 @@ export function Home(props: HomeProps) {
     props.earlyStart,
     earlyAskOf(draft, folder, state, place, wait.when, picks),
     draft.message.trim() !== "",
+    !startsHere(place.where, wait.when),
   );
   const { line, commands } = shownOf(early, folder, draft, place, wait.when);
   const pickWhere = (to: Place) => {

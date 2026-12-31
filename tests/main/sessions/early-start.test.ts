@@ -117,6 +117,13 @@ describe("Claude Code that starts before you send", () => {
     expect(t.shown.at(-1)).toMatchObject({ cwd: SHOP, ready: true });
   });
 
+  it("is told of by the name the window has for the folder, which can be a link", () => {
+    const t = setup();
+    t.early.begin(SHOP, PLAIN, "/home/me/shop");
+    t.process(0).says(RUNS);
+    expect(t.shown.at(-1)).toMatchObject({ cwd: "/home/me/shop" });
+  });
+
   it("says which commands it offers, before it is ready or after", () => {
     const t = setup();
     const commands = [{ name: "review", description: "Review the diff", argumentHint: "" }];

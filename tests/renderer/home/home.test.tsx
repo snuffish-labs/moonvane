@@ -203,8 +203,19 @@ describe("Claude Code that starts as you write", () => {
     expect(set.mock.calls).toEqual([[ask()]]);
     await says(ready);
     await waitFor(() => expect(listed()).toEqual(["/code-review"]));
-    // The session starts at its time, so nothing is ready for it.
+    // The session starts at its time, so nothing is ready for it, and what listed them has no more to do.
     expect(line()).toBeUndefined();
+    expect(set.mock.calls).toEqual([[ask()], [null]]);
+    type("Round");
+    type("/co");
+    expect(set).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts for no path in a shell line or a code block, where / lists nothing", async () => {
+    const { set } = await writing();
+    fireEvent.click(within(await clock()).getByRole("button", { name: /^Every day/ }));
+    for (const text of ["!ls /tmp", "```\n// a note", "src/total.ts"]) type(text);
+    expect(set).not.toHaveBeenCalled();
   });
 
   it("lists none for a coordinator", async () => {
