@@ -73,8 +73,14 @@ type ViewProps = Pick<
   "sort" | "onSort" | "grouping" | "onGrouping" | "show" | "onShow" | "counts" | "foldIdle" | "onFoldIdle"
 >;
 
-/** The button at the heading of WORKSPACES that picks how its rows are grouped and sorted, and which show (board WV-menu). */
-export function ViewMenu(props: ViewProps) {
+/** Opens Clear sessions, and counts what it would have ticked. */
+export type Clear = { count: () => number; open: () => void };
+
+/** A component of its own, so that it counts only while the menu is open. */
+const ClearCount = ({ count }: Pick<Clear, "count">) => <span className="kd-view-count">{count()}</span>;
+
+/** The button at the heading of WORKSPACES that picks how its rows are grouped and sorted, and which show (board WV-menu), and clears the sessions you are done with (SU-clear-menu). */
+export function ViewMenu({ clear, ...props }: ViewProps & { clear: Clear }) {
   const { sort, onSort, grouping, onGrouping, show, onShow, counts, foldIdle, onFoldIdle } = props;
   const reset = () => {
     onSort("own");
@@ -125,6 +131,12 @@ export function ViewMenu(props: ViewProps) {
           <span className="kd-view-tick" />
           <span className="kd-ctx-label">Back to how it was</span>
           <span className="kd-ctx-keys">⌫</span>
+        </MenuItem>
+        <MenuSeparator className="kd-ctx-rule" />
+        <MenuItem className="kd-ctx-item" value="clear" onSelect={clear.open}>
+          <span className="kd-view-tick" />
+          <span className="kd-ctx-label">Clear sessions…</span>
+          <ClearCount count={clear.count} />
         </MenuItem>
       </MenuContent>
     </Menu>

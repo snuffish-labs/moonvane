@@ -7,6 +7,7 @@ import {
   afterPhase,
   archive,
   backToCli,
+  clearAll,
   finishStopOwn,
   markDone,
   scopeOf,
@@ -288,6 +289,56 @@ describe("markDone and archive", () => {
     const notice = vi.fn();
     archive(session, notice);
     await vi.waitFor(() => expect(notice).toHaveBeenCalledWith("Couldn't archive Payments: busy"));
+  });
+});
+
+describe("clearAll", () => {
+  const its = ["1", "2", "3"].map((id) => ({ ...session, id, title: `S${id}` }));
+  /** Main's answer for each session, or its error. */
+  const archives = (answers: Record<string, unknown>) => {
+    const archive = vi.fn(async (id: string) => {
+      const answer = answers[id];
+      if (answer instanceof Error) throw answer;
+      return answer ?? null;
+    });
+    vi.stubGlobal("moonvane", { archive });
+    return archive;
+  };
+
+  it("archives what stands under a session before it, and says what became of them and their worktrees", async () => {
+    const archive = archives({
+      "1": { branch: "a" },
+      "2": { stays: "it has changes" },
+      "3": { stays: "it has changes" },
+    });
+    const notice = vi.fn();
+    await clearAll(its, () => false, notice);
+    expect(archive.mock.calls.map(([id]) => id)).toEqual(["3", "2", "1"]);
+    expect(notice).toHaveBeenCalledExactlyOnceWith({
+      news: "Archived 3 sessions. A worktree is removed; the work stays on its branch. 2 worktrees stay: it has changes. History (CtrlY) can reopen them.",
+    });
+  });
+
+  it("leaves one that is in use again by the time its turn comes, and says so", async () => {
+    let busy = "";
+    const archive = archives({});
+    archive.mockImplementation(async (id: string) => {
+      if (id === "3") busy = "2";
+      return null;
+    });
+    const notice = vi.fn();
+    await clearAll(its, (id) => id === busy, notice);
+    expect(archive.mock.calls.map(([id]) => id)).toEqual(["3", "1"]);
+    expect(notice).toHaveBeenCalledExactlyOnceWith({
+      news: "Archived 2 of 3 sessions. S2 stays, since it is in use again. History (CtrlY) can reopen them.",
+    });
+  });
+
+  it("goes on after one that can't be archived, and says which", async () => {
+    archives({ "2": new Error("no such session") });
+    const notice = vi.fn();
+    await clearAll(its, () => false, notice);
+    expect(notice).toHaveBeenCalledExactlyOnceWith("Archived 2 of 3 sessions. Couldn't archive S2: no such session.");
   });
 });
 

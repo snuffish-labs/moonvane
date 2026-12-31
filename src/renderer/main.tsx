@@ -178,6 +178,7 @@ import {
   archiveEnded,
   backToCli,
   canGoOn,
+  clearAll,
   finishStopOwn,
   markDone,
   scopeOf,
@@ -185,6 +186,7 @@ import {
   viewName,
   warnsOfWaiting,
 } from "./window/actions.js";
+import { clearable, clearFacts, hasDrafts, isBusyAgain } from "./window/clear.js";
 import { useCloses } from "./window/closes.js";
 import { coordinatorRows, hasFailed } from "./window/coordinator-rows.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
@@ -226,6 +228,7 @@ import {
   neverSent,
   oneRowEach,
   ownRow,
+  phasesOf,
   placeOf,
   planRows,
   reviewRow,
@@ -263,6 +266,7 @@ const OwnPull = lazyView(async () => (await import("./pulls/OwnPull.js")).OwnPul
 const PullsView = lazyView(async () => (await import("./pulls/PullsView.js")).PullsView);
 const ReviewSession = lazyView(async () => (await import("./pulls/ReviewSession.js")).ReviewSession);
 const QuitView = lazyView(async () => (await import("./window/QuitView.js")).QuitView);
+const ClearSheet = lazyView(async () => (await import("./window/ClearSheet.js")).ClearSheet);
 const RenameSheet = lazyView(async () => (await import("./session-menu/RenameSheet.js")).RenameSheet);
 const BranchPicker = lazyView(async () => (await import("./session-menu/BranchPicker.js")).BranchPicker);
 const RunPhase = lazyView(async () => (await import("./session-menu/RunPhase.js")).RunPhase);
@@ -1253,6 +1257,7 @@ function useRows(
         ...(s.info.workLeft !== undefined && !s.info.ended && { workLeft: s.info.workLeft }),
         unsent: neverSent(s.info),
         failed: hasFailed(s.info),
+        ...clearFacts(s.info, s.written === true, infos),
       };
       if (s.info.pull) return reviewRow(row, s.info.pull, reviews.get(s.info.id));
       return s.info.own ? ownRow(row, s.info.own, comments) : row;
@@ -1644,6 +1649,31 @@ function Renaming(props: { session: SessionInfo | null; onClose: () => void }) {
         name={session.title ?? ""}
         unnamed={session.task ?? folderName(session.cwd)}
         rename={(title) => bridge().rename(session.id, title)}
+        onClose={onClose}
+      />
+    </Suspense>
+  );
+}
+
+/** Clear sessions, for the sessions under one or for all; nothing while it is closed. */
+function Clearing(props: {
+  at: { under: string | null } | null;
+  rows: readonly WorkspaceEntry[];
+  now: number;
+  drafted: (id: string) => boolean;
+  onArchive: (ids: readonly string[]) => void;
+  onClose: () => void;
+}) {
+  const { at, rows, now, drafted, onArchive, onClose } = props;
+  if (!at) return null;
+  const over = rows.flatMap((r) => r.sessions).find((s) => s.id === at.under);
+  return (
+    <Suspense fallback={null}>
+      <ClearSheet
+        under={over?.name ?? null}
+        list={clearable(rows, now, at.under, drafted)}
+        // A plan's row stands for its earlier phases too, which would take its place.
+        onArchive={(picked) => onArchive(picked.flatMap(({ session }) => phasesOf(session).map((s) => s.id)))}
         onClose={onClose}
       />
     </Suspense>
@@ -2898,6 +2928,15 @@ function App({ views }: { views: SessionViews }) {
   // A row's menu acts on the session it was opened on, shown or not; the keys act on the shown one.
   const infoOf = (id: string) => sessions.find((s) => s.info.id === id)?.info;
   const rename = (id: string) => setRenaming(infoOf(id) ?? null);
+  /** Clear sessions is open, for the sessions under one or for all. */
+  const [clearing, setClearing] = useState<{ under: string | null } | null>(null);
+  const drafted = (id: string) => {
+    const info = infoOf(id);
+    return info !== undefined && hasDrafts(info);
+  };
+  // As they are now, for a clear that is still under way.
+  const busyAgain = useRef<(id: string) => boolean>(() => false);
+  busyAgain.current = (id) => isBusyAgain(order.rows, id) || drafted(id);
   /** The session and its branch, which gets another target from every branch there is. */
   const [landing, setLanding] = useState<{ id: string; branch: string } | null>(null);
   const landOn = (id: string, branch: string, to: string | null) =>
@@ -2994,6 +3033,7 @@ function App({ views }: { views: SessionViews }) {
       const info = infoOf(id);
       if (info && !losesMessages(info)) archive(info, setNotice);
     },
+    clear: (id) => setClearing({ under: id }),
     openCloud: openCloudWith(setNotice),
     bringHome: (id) => void bringHome(id, null),
     landOn,
@@ -3183,6 +3223,10 @@ function App({ views }: { views: SessionViews }) {
       mac={mac}
       rows={order.rows}
       order={order}
+      clear={{
+        count: () => clearable(order.rows, now, null, drafted).filter((one) => one.ticked).length,
+        open: () => setClearing({ under: null }),
+      }}
       groups={groups}
       moved={movedSince(rows, now)}
       waiting={counted(queue.waiting).length}
@@ -3566,6 +3610,20 @@ function App({ views }: { views: SessionViews }) {
         onClose={() => setNewPlan(null)}
       />
       <Renaming session={renaming} onClose={() => setRenaming(null)} />
+      <Clearing
+        at={clearing}
+        rows={order.rows}
+        now={now}
+        drafted={drafted}
+        onArchive={(ids) =>
+          void clearAll(
+            ids.flatMap((id) => infoOf(id) ?? []),
+            (id) => busyAgain.current(id),
+            setNotice,
+          )
+        }
+        onClose={() => setClearing(null)}
+      />
       <Landing at={landing} landOn={landOn} onClose={() => setLanding(null)} />
       <RunningPhase
         id={phaseFor}
@@ -3624,6 +3682,7 @@ function App({ views }: { views: SessionViews }) {
             go((from) => ({ view: "history", ...atDecision(decision, from.history) }));
           },
           newSession: () => openHome(),
+          clear: () => setClearing({ under: null }),
           next,
           step,
           review: () => showOver("review"),

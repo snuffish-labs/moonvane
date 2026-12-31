@@ -83,6 +83,27 @@ export const started = (): BridgeData => {
   return shopWith(5, [{ id: "w1", root: pane("p1", "1", "3", "4", "5"), focus: "1" }, alone("2")], its);
 };
 
+/** Six sessions, of which you are done with a review and one marked done, never used one, and left one for days. */
+export const doneWith = (): BridgeData => {
+  const DAY = 24 * 60 * MIN;
+  const workLeft = { files: 0, commits: 0 };
+  const ago = (ms: number) => ({ turns: 3, activeAt: now - ms, workLeft });
+  const review = { by: "team-review", at: now - 120 * MIN, from: now - 130 * MIN, findings: [], over: true as const };
+  const its: Partial<SessionInfo>[] = [
+    { ...ago(20 * MIN), link: "refund-emails", reviews: [review] },
+    { ...ago(2 * DAY), done: true },
+    {
+      ...{ title: "team-review Refund emails", childOf: "1", ...ago(120 * MIN) },
+      skill: { name: "team-review", of: "refund-emails" },
+    },
+    ago(35 * MIN),
+    { title: "New shelf labels", activeAt: now - 3 * DAY, workLeft },
+    ago(4 * DAY),
+  ];
+  const rows = [{ id: "w1", root: pane("p1", "1", "3"), focus: "1" }, ...["2", "4", "5", "6"].map(alone)];
+  return shopWith(6, rows, its);
+};
+
 /** Six sessions in three rows: two as tabs, one alone and three side by side. */
 export const six = (): BridgeData =>
   shopWith(6, [
