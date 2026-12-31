@@ -2162,7 +2162,7 @@ describe("starting from a handoff", () => {
   });
 
   it("starts a review skill in your folder, named for it and the pull request, and knows it after a restart", async () => {
-    const { sessions, last } = setup();
+    const { sessions, last, starts } = setup();
     const pull = {
       ...{ organization: "contoso", project: "Shop", repositoryId: "r-1", id: 7, title: "Retry payments" },
       ...{ repository: "web-shop", source: "retry", me: "me" },
@@ -2175,6 +2175,8 @@ describe("starting from a handoff", () => {
     next.sessions.bringBack(sessions.open());
     const skill = { name: "team-review", pull };
     expect(next.sessions.list()).toMatchObject([{ cwd: "/work/a", title: "team-review !7", skill }]);
+    // Its host is told, since what the skill allows itself holds as long as the session runs.
+    expect([starts.at(-1)?.skill, next.starts.at(-1)?.skill]).toEqual([skill, skill]);
   });
 
   it("keeps what a review skill found in a session's changes on that session, with what matters ticked", async () => {

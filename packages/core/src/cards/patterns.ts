@@ -3,7 +3,7 @@
 // Settings, and it then counts for what the pattern says, also for calls that change something.
 
 import type { Kind } from "../protocol.js";
-import { commandsIn, type ShellCommand, UNKNOWN } from "./shell-commands.js";
+import { type ShellCommand, UNKNOWN } from "./shell-commands.js";
 
 /** Characters in a pattern. */
 const MOST = 200;
@@ -16,11 +16,12 @@ const TAKES_TARGET =
 /** A word that names what a command does, rather than what it does it to. */
 const NAMES = /^[a-z][\w.:-]*$/i;
 
-type Pattern = { words: string[]; more: boolean };
+/** `looks`: only for as long as git just looks, or makes something new. */
+type Pattern = { words: string[]; more: boolean; looks?: true | undefined };
 
 /** What a pattern's kind is kept and shown as. */
-const kindOf = ({ words, more }: Pattern): Kind => ({
-  key: JSON.stringify(["pattern", words, more]),
+const kindOf = ({ words, more, looks }: Pattern): Kind => ({
+  key: JSON.stringify(["pattern", words, more, ...(looks ? [looks] : [])]),
   text: [...words, ...(more ? ["*"] : [])].join(" "),
 });
 
@@ -39,33 +40,64 @@ export function patternKind(typed: string): Kind | null {
 /** The pattern a kind is; null for any other kind. */
 export function patternOf({ key }: Kind): Pattern | null {
   if (!key.startsWith('["pattern",')) return null;
-  const [, words, more] = JSON.parse(key) as [string, string[], boolean];
-  return { words, more };
+  const [, words, more, looks] = JSON.parse(key) as [string, string[], boolean, true?];
+  return { words, more, looks };
 }
 
-const covers = ({ words, more }: Pattern, { words: given, files }: ShellCommand): boolean =>
+/** Options that have git run a program, write a file or read any other one, cut short or not. */
+const DOES_MORE = /^-\w*O|^--(op|ou|upl|ext|no-i)/;
+/** Whether git only looks, or makes something new. A fetch can also write over a branch, when it says which. */
+const onlyLooks = ({ words, grows }: ShellCommand): boolean =>
+  !grows &&
+  !words.some((word) => word.startsWith(UNKNOWN) || DOES_MORE.test(word)) &&
+  !(words[1] === "fetch" && words.some((word) => /^\+|:/.test(word)));
+
+const startsWith = (words: string[], more: boolean, { words: given, files }: ShellCommand): boolean =>
   (more ? given.length >= words.length : given.length === words.length) &&
   words.every((word, i) => word === given[i]) &&
   // It says nothing of a file that is written over.
   files.every((file) => /^&[\d-]$|^\/dev\/null$/.test(file));
 
-/** Whether each command of `source` is one that a pattern covers, or that `harmless` lets stand beside one. */
+const covers = ({ words, more, looks }: Pattern, command: ShellCommand): boolean =>
+  (!looks || onlyLooks(command)) && startsWith(words, more, command);
+
+/** Whether each of `commands` is one that a pattern covers, or that `harmless` lets stand beside one. */
 export function patternsCover(
   patterns: readonly Pattern[],
-  source: string,
+  commands: readonly ShellCommand[],
   harmless: (command: ShellCommand) => boolean,
 ): boolean {
   if (patterns.length === 0) return false;
-  const commands = commandsIn(source);
-  return commands?.every((one) => patterns.some((pattern) => covers(pattern, one)) || harmless(one)) ?? false;
+  return commands.every((one) => patterns.some((pattern) => covers(pattern, one)) || harmless(one));
+}
+
+/** What git does that only looks, or makes something new: all that a skill's rule for the whole of git covers here. */
+const GIT_LOOKS = [
+  ...["blame", "cat-file", "describe", "diff", "diff-tree", "fetch", "for-each-ref", "grep", "log", "ls-files"],
+  ...["ls-tree", "merge-base", "range-diff", "rev-list", "rev-parse", "shortlog", "show", "show-ref", "status"],
+  ...["worktree add", "worktree list"],
+].map((does) => kindOf({ words: ["git", ...does.split(" ")], more: true, looks: true }));
+
+/**
+ * The commands that a rule in a skill's `allowed-tools` covers, such as `Bash(npm test:*)`. One for a program alone says
+ * too little of what it lets through, so git's counts for what looks, and one of a program that takes a target for nothing.
+ */
+export function ruleKinds(rule: string): Kind[] {
+  const kind = patternKind(/^Bash\((.+)\)$/.exec(rule)?.[1]?.replace(/:\*$/, " *") ?? "");
+  const pattern = kind && patternOf(kind);
+  if (!pattern) return [];
+  const [program = ""] = pattern.words;
+  if (!pattern.more) return [kind];
+  if (/^git( -C)?$/.test(pattern.words.join(" "))) return GIT_LOOKS;
+  return TAKES_TARGET.test(program.replace(/^.*\//, "")) ? [] : [kind];
 }
 
 /**
- * The patterns a card offers for the one command of `source` that isn't harmless, the narrowest first: its first words, up
+ * The patterns a card offers for the one of `commands` that isn't harmless, the narrowest first: its first words, up
  * to three, and the same with one less. A program alone is never offered, since `git *` says too little.
  */
-export function patternsFor(source: string, harmless: (command: ShellCommand) => boolean): Kind[] {
-  const [command, another] = commandsIn(source)?.filter((one) => !harmless(one)) ?? [];
+export function patternsFor(commands: readonly ShellCommand[], harmless: (command: ShellCommand) => boolean): Kind[] {
+  const [command, another] = commands.filter((one) => !harmless(one));
   const program = command?.words[0] ?? "";
   if (!command || another || !patternKind(program) || TAKES_TARGET.test(program.replace(/^.*\//, ""))) return [];
   const ends = command.words.findIndex((word, i) => i === 3 || !NAMES.test(word) || word.includes(UNKNOWN));

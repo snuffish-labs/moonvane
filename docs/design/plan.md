@@ -2743,6 +2743,13 @@ directions; all three were made the same day.
 - ✓ **RV8.** What a real review skill's run on a pull request showed is wrong in the Reviews panel and Findings
   ([#2682](https://github.com/snuffish-labs/moonvane/issues/2682)).
 
+- **RV9.** Be asked less by a review skill, and answer it without leaving the review
+  ([#2683](https://github.com/snuffish-labs/moonvane/issues/2683)). In two parts:
+
+  - ✓ **RV9a.** What a skill allows itself holds for its whole review, and Always sees past `git -C`.
+
+  - **RV9b.** Answer from the review. Waits for a pick among three directions.
+
 ## BF · Back and forward
 
 Snuffish asked on 2026-12-31 for a way back and forward through the views, as in a web browser, with the mouse's side

@@ -261,7 +261,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 
 /**
  * A Claude Code CLI that does what the message says: "auto" or "manual" is a compact of that kind and "compacted" its
- * end, each through the session's hooks, and "phase_done", "work_done", "report {…}" or "read_notes {…}" calls that tool. "run …" is that command, before it runs, "open Calculator" the call for that, and "list" lists the tools of the server that has work_done. What it was told back lands in
+ * end, each through the session's hooks, and "phase_done", "work_done", "report {…}" or "read_notes {…}" calls that tool. "run …" is that command, before it runs, "ask …" Claude Code asking about it, "open Calculator" the call for that, and "list" lists the tools of the server that has work_done. What it was told back lands in
  * the file `told`, a line each, and then the turn ends. Each user message lands in the file `got`.
  */
 const OBEDIENT_CLI = `import { appendFileSync } from "node:fs";
@@ -293,6 +293,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     else if (text === "find Calculator") ask({ subtype: "mcp_message", server_name: "moonvane-other-apps", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "find_other_app", arguments: { what: "Calculator" } } } });
     else if (name) ask({ subtype: "mcp_message", server_name: "kladler-phase", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: JSON.parse(input || "{}") } } });
     else if (text.startsWith("run ")) hook("PreToolUse", { tool_name: "Bash", tool_input: { command: text.slice(4) }, tool_use_id: "t1" });
+    else if (text.startsWith("ask ")) ask({ subtype: "can_use_tool", tool_name: "Bash", input: { command: text.slice(4) }, tool_use_id: "t3", permission_suggestions: [] });
     else if (text === "open Calculator") hook("PreToolUse", { tool_name: "mcp__moonvane-other-apps__open_other_app", tool_input: { id: "com.apple.calculator", name: "Calculator" }, tool_use_id: "t2" }, -1);
     else if (text === "compacted" || text === "compacted-manual") hook("PostCompact", { trigger: text === "compacted" ? "auto" : "manual", compact_summary: "" });
     else hook("PreCompact", { trigger: text, custom_instructions: null });
@@ -651,6 +652,34 @@ describe("a push", () => {
     expect(await s.turn("run git push")).toEqual({});
     expect(cards(s)).toEqual([]);
     await s.stop();
+  }, 20_000);
+});
+
+describe("a session started with a review skill", () => {
+  afterEach(() => void vi.unstubAllEnvs());
+
+  it("does what the skill allows itself without a card, in every turn, and asks for the rest", async () => {
+    const home = mkdtempSync(join(tmpdir(), "kladler-home-"));
+    dirs.push(home);
+    vi.stubEnv("HOME", home);
+    mkdirSync(join(home, ".claude/skills/team-review"), { recursive: true });
+    writeFileSync(
+      join(home, ".claude/skills/team-review/SKILL.md"),
+      "---\nallowed-tools: Read, Bash(npm run check:*)\n---\nReview it.\n",
+    );
+    const cards = (s: ReturnType<typeof sessionOn>) => s.posted.flatMap((m) => (m.type === "card" ? [m.card] : []));
+    const s = sessionOn(OBEDIENT_CLI, {}, ["--review-skill", "team-review"]);
+    expect(await s.turn("ask npm run check")).toMatchObject({ behavior: "allow" });
+    expect(await s.turn("ask npm run check -- src")).toMatchObject({ behavior: "allow" });
+    expect(cards(s)).toEqual([]);
+    void s.turn("ask npm run deploy");
+    await vi.waitFor(() => expect(cards(s)).toMatchObject([{ detail: "npm run deploy" }]), { timeout: 10_000 });
+    await s.stop();
+
+    const other = sessionOn(OBEDIENT_CLI);
+    void other.turn("ask npm run check");
+    await vi.waitFor(() => expect(cards(other)).toHaveLength(1), { timeout: 10_000 });
+    await other.stop();
   }, 20_000);
 });
 

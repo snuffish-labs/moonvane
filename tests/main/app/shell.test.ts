@@ -228,6 +228,15 @@ describe("shell.ts", () => {
         disallowedTools: ["mcp__ado", "mcp__ado__*"],
       }),
     ).toEqual(["--disallow-tool", "mcp__ado", "--disallow-tool", "mcp__ado__*"]);
+    const pull = {
+      ...{ organization: "contoso", project: "Shop", repositoryId: "r-1", id: 7, title: "Retry payments" },
+      ...{ repository: "web-shop", source: "retry", me: "me" },
+    };
+    const skill = { name: "team-review", pull };
+    const start = { mode: null, model: null, from: null, readOnly: false, coordinator: false, skill };
+    expect(argsOf([], { ...start, resume: "s-1", startedByCoordinator: false })).toEqual([
+      ...["--resume", "s-1", "--review-skill", "team-review"],
+    ]);
   });
 
   it("keeps only vc's origin in the window and hands http(s) links out", () => {

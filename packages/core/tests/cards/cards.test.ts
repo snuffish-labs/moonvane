@@ -34,6 +34,41 @@ function broker(askRules: string[] = []) {
 
 const signal = () => new AbortController().signal;
 
+describe("what a review skill allows itself", () => {
+  const call = (b: CardBroker, command: string, more: object = {}) =>
+    void b.canUseTool("Bash", { command }, {
+      ...{ signal: signal(), toolUseID: "t1", decisionReason: "This command requires approval", suggestions: [] },
+      ...more,
+    } as never);
+
+  it("runs without a card, unless it sends something, or a rule or a hook of the user's asks", () => {
+    const { b, cards } = broker();
+    b.allowSkill(["Bash(gh api:*)", "Bash(git:*)"]);
+    call(b, "gh api repos/o/r");
+    call(b, "git blame a.ts");
+    expect(cards).toEqual([]);
+    const asks = [
+      () => call(b, "gh api -X DELETE repos/o/r"),
+      () => call(b, "git push"),
+      () => call(b, "git blame a.ts", { matchedAskRule: "Bash(git *)" }),
+      () => call(b, "git blame a.ts", { decisionReason: "", suggestions: undefined }),
+      () => call(b, "git blame a.ts", { defaultToNo: true }),
+    ];
+    for (const [i, ask] of asks.entries()) {
+      ask();
+      expect(cards).toHaveLength(i + 1);
+    }
+  });
+
+  it("waits while Claude plans", () => {
+    const { b, cards } = broker();
+    b.allowSkill(["Bash(git:*)"]);
+    b.note("t1", { cwd: "/repo", mode: "plan" });
+    call(b, "git blame a.ts");
+    expect(cards).toHaveLength(1);
+  });
+});
+
 describe("cards.ts CardBroker approvals", () => {
   const ask = (b: CardBroker, suggestions?: PermissionUpdate[]) =>
     b.canUseTool("Bash", { command: "touch a.txt" }, {

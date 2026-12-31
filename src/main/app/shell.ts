@@ -137,7 +137,8 @@ export function sessionArgs(
   worktreeOf: string | null,
   inWorktree = worktreeOf !== null,
 ): string[] {
-  const { resume, mode, model, from, readOnly, coordinator, startedByCoordinator, scheduled, disallowedTools } = start;
+  const { resume, mode, model, from, readOnly, coordinator, startedByCoordinator, scheduled } = start;
+  const { skill, disallowedTools } = start;
   const chosen = [...(mode ? ["--permission-mode", mode] : []), ...(model ? ["--model", model] : [])];
   const ownStart = resume || from || readOnly || coordinator || startedByCoordinator || scheduled || inWorktree;
   const drop = new Set([
@@ -153,6 +154,7 @@ export function sessionArgs(
     ...(scheduled ? ["--scheduled"] : []),
     ...(worktreeOf !== null ? ["--worktree-of", worktreeOf] : []),
     ...trustArgs(start),
+    ...(skill ? ["--review-skill", skill.name] : []),
     ...(disallowedTools ?? []).flatMap((tool) => ["--disallow-tool", tool]),
   ];
   return [...without(extra, drop), ...origin, ...chosen, ...kind];

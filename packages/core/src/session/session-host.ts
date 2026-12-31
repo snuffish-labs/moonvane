@@ -21,6 +21,7 @@ import type { CardBroker } from "../cards/cards.js";
 import { askBeforeOpening, askBeforeSending, seeCalls } from "../cards/sends.js";
 import { buildSdkEnv, claudePath, loadToken } from "../claude-code/env.js";
 import { folderSettings, trustFingerprint, worktreeFingerprint } from "../claude-code/folder-settings.js";
+import { skillRules } from "../claude-code/skills.js";
 import { sessionCwd } from "../conversation/cwd.js";
 import {
   historyMessages,
@@ -105,6 +106,8 @@ type ParsedArgs = {
   trustFor: string | null;
   /** The fingerprint of the folder's settings you trusted in this session before it was started again; null for none. */
   trustedBefore: string | null;
+  /** The review skill MoonVane started it with, whose own rules hold as long as it runs; null for any other session. */
+  reviewSkill: string | null;
   /** Tool specs disallowed for this session via `--disallow-tool`. */
   disallowedTools: string[];
 };
@@ -126,6 +129,7 @@ const TEXT_FLAGS = {
   "--worktree-of": "worktreeOf",
   "--trust-for": "trustFor",
   "--trusted-before": "trustedBefore",
+  "--review-skill": "reviewSkill",
 } as const;
 const isTextFlag = (flag: string): flag is keyof typeof TEXT_FLAGS => Object.hasOwn(TEXT_FLAGS, flag);
 
@@ -162,6 +166,7 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     worktreeOf: null,
     trustFor: null,
     trustedBefore: null,
+    reviewSkill: null,
     disallowedTools: [],
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -440,6 +445,17 @@ function trustedAlready(
     return `Trusted this worktree's project settings for this plan (${worktreeOf}).`;
   if (trustedBefore === fp) return "Trusted this folder's project settings, as you did before in this session.";
   return null;
+}
+
+/** Lets the review skill `name` do what it allows itself. Without trust Claude Code loads none of the folder's skills. */
+function allowSkill(hub: SessionHub, name: string | null, cwd: string, trusted: boolean): void {
+  if (name === null) return;
+  try {
+    hub.cards.allowSkill(skillRules(name, trusted ? cwd : null));
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    hub.notice(`What /${name} allows itself can't be read, so Claude asks for it: ${why}`);
+  }
 }
 
 /** Answers the open trust card once the user had the same settings trusted from another session's card. */
@@ -1246,6 +1262,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   if (stopping) return donePromise;
   hub.setProjectSettings(trusted);
+  allowSkill(hub, args.reviewSkill, cwd, trusted);
 
   const kit = trusted ? readSurfaceKit(cwd) : null;
   for (const problem of kit?.problems ?? []) hub.notice(`Claude won't see a surface file of this folder. ${problem}`);

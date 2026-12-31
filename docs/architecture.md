@@ -400,7 +400,10 @@ hook answers "ask", and `canUseTool` lets that one call through. `PreSkillShellC
 kinds the user pressed Always for, and lets a call through when it has every one of the call's.
 A pattern such as `gh api *` (`cards/patterns.ts`, [decision 2639](decisions/2639-always-can-cover-a-pattern.md)) is a kind
 too: it covers a command line when each command in it starts with a pattern's words or changes nothing. The card offers up to
-two (`wider`), the answer names the one picked by its key, and Settings adds and edits them (`putAlways`).
+two (`wider`), the answer names the one picked by its key, and Settings adds and edits them (`putAlways`). `git -C` to
+another worktree of the same repository is read as `git` there. The host of a session started with a review skill
+(`--review-skill`) reads the skill's `allowed-tools` (`skillRules`) and hands them to `CardBroker` as patterns too
+([decision 2719](decisions/2719-a-review-skills-own-rules-hold.md)).
 A card that waits already stays, since what it is about can have changed. Claude Code isn't told. `canUseTool` doesn't hear where a call runs or in which mode, so a `PreToolUse` hook (`seeCalls`)
 notes both for each call.
 

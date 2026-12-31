@@ -393,6 +393,8 @@ export type SessionStart = {
   startedByCoordinator: boolean;
   /** It started on a schedule, with nobody there. */
   scheduled?: true;
+  /** The review skill it was started with, which may do what it allows itself as long as the session runs. */
+  skill?: SkillRun | undefined;
   /** Tool specs to disallow via `--disallow-tool` when the user opted in. */
   disallowedTools?: string[];
   /** What the trust in your own pull request's settings is remembered under (`pullTrustKey`). */
@@ -2230,6 +2232,7 @@ export class Sessions {
           startedByCoordinator: entry.info.startedBy !== undefined,
           ...scheduledOf(info.schedule),
           ...trustOf(entry),
+          skill: info.skill,
           ...(blocked?.length && { disallowedTools: disallowAdoTools(blocked) }),
           ...(entry.info.handoff ? { handoffFile: entry.info.handoff.file } : {}),
         },

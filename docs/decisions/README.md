@@ -235,7 +235,8 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2559. On Wayland MoonVane asks the desktop's portal for the stop key itself](2559-linux-stop-key-through-the-portal.md) | Accepted | 2026-12-30 |
 | [2620. On Linux a shared window shows only when it is surely the one Claude uses](2620-a-shared-window-shows-when-it-is-surely-the-apps.md) | Accepted | 2026-12-30 |
 | [2623. A GraphQL query that only asks has no card](2623-a-query-that-only-asks-has-no-card.md) | Accepted | 2026-12-30 |
-| [2639. Always can cover every command that starts the same way](2639-always-can-cover-a-pattern.md) | Accepted | 2026-12-30 |
+| [2639. Always can cover every command that starts the same way](2639-always-can-cover-a-pattern.md) | Accepted; a path in another worktree amended by 2719 | 2026-12-30 |
+| [2719. What a review skill allows itself holds for its whole review](2719-a-review-skills-own-rules-hold.md) | Accepted | 2026-12-31 |
 | [2619. `main` is checked in the merge queue, not again after the merge](2619-main-is-checked-in-the-merge-queue.md) | Accepted | 2026-12-30 |
 | [2626. CI's jobs take about the same time, and the unit tests run in two](2626-ci-jobs-of-about-the-same-length.md) | Accepted | 2026-12-30 |
 | [2658. A launch ends what a crash left running](2658-a-launch-ends-what-a-crash-left.md) | Accepted | 2026-12-30 |
