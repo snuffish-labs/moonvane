@@ -1,9 +1,10 @@
 import { resolve } from "node:path";
-import { type Browser, chromium, type Locator, type Page } from "playwright-core";
+import type { Browser, Locator, Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll } from "vitest";
 import type { BridgeData } from "../../src/renderer/example/bridge.js";
 import { allocator, DRAFT, PATH } from "../../src/renderer/example/diff-data.js";
+import { launch } from "./pages.js";
 import { FOCUS_RULE, installAtTop } from "./top-bridge.js";
 import { windowReady } from "./window-ready.js";
 
@@ -23,10 +24,7 @@ export function builtPages(port: number) {
     const local = server.resolvedUrls?.local[0];
     if (!local) throw new Error("vite preview printed no local URL");
     url = new URL("index.html", local).href;
-    browser = await chromium.launch({
-      args: [FOCUS_RULE],
-      ...(process.env.CHROMIUM_PATH && { executablePath: process.env.CHROMIUM_PATH }),
-    });
+    browser = await launch([FOCUS_RULE]);
   }, 60_000);
   afterAll(async () => {
     await browser?.close();
@@ -34,14 +32,13 @@ export function builtPages(port: number) {
   });
 
   return async (mode: "mocha" | "latte", os: "mac" | "windows", data: BridgeData): Promise<Page> => {
-    const context = await browser.newContext({
+    const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
       colorScheme: mode === "mocha" ? "dark" : "light",
       reducedMotion: "reduce",
       permissions: ["clipboard-read", "clipboard-write"],
       userAgent: os === "mac" ? MAC : WINDOWS,
     });
-    const page = await context.newPage();
     await installAtTop(page, data);
     await page.goto(url);
     await windowReady(page);

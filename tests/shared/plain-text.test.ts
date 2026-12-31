@@ -17,5 +17,8 @@ describe("a comment's words on one line", () => {
       "Like this: <details> log </details> then this",
     ],
     ["Either a | b or #12", "Either a | b or #12"],
+    ["Why not \\`code in RATES\\`?", "Why not `code in RATES`?"],
+    ["Keep \\*both\\* of a\\_b\\_c and \\&lt;", "Keep *both* of a_b_c and &lt;"],
+    ["Split on `\\.` and not on \\.", "Split on \\. and not on ."],
   ])("%j", (markdown, words) => expect(commentWords(markdown)).toBe(words));
 });

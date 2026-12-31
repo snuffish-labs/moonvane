@@ -168,6 +168,7 @@ import { SavedPlans } from "./plans/saved-plans.js";
 import { bothHosts } from "./pulls/both-hosts.js";
 import { PullFindings } from "./pulls/findings.js";
 import { Follows, followAnswerOf, sessionBranch } from "./pulls/follows.js";
+import { LastSkills } from "./pulls/last-skills.js";
 import {
   serveClaudeAccount,
   serveDevOps,
@@ -2264,6 +2265,7 @@ const pullFindings = new PullFindings({
   },
   onChange: (reports) => win?.webContents.send(PULLS_FINDINGS_CHANGED, reports),
 });
+const lastSkills = new LastSkills(join(app.getPath("userData"), "pull-skills.json"));
 const items = bothItems(devOps, gitHub, issueWrites);
 
 /** What to do to the work items of the sessions whose pull requests opened or were merged (plan DO16). */
@@ -2511,6 +2513,12 @@ app.whenReady().then(async () => {
     // The page loads in a process of its own while the rest is set up here. Nothing it asks for is answered before that.
     const page = createWindow(PAGE_URL);
     win = page;
+    // Made hidden once the window has its page, when Status ring is on, so the first click shows a page that has loaded.
+    // Not once it is drawn: what drives the app from outside, as the smoke tests do, can quit it then, in the middle of
+    // making this window, and Electron crashes.
+    page.webContents.once("did-finish-load", () => {
+      if (settingsStore.current.statusRing) panel ??= createPanel();
+    });
     // A page that never says so must not keep the sessions waiting.
     setTimeout(drawn, DRAWN_BY_MS);
     // Tailscale answering slowly, or not at all, is no reason to keep the window from opening.
@@ -2523,6 +2531,12 @@ app.whenReady().then(async () => {
       "tour.json",
       "MoonVane can't read what the Tour marks",
       "Every feature counts as not tried until you use it again.",
+    );
+    load(
+      lastSkills,
+      "pull-skills.json",
+      "MoonVane can't read which review skills you used",
+      "The Reviews panel lists them by name until you start one.",
     );
     load(
       newerBuilds,
@@ -2884,6 +2898,8 @@ app.whenReady().then(async () => {
         isTeammates: hosts.isTeammates,
         mayRead: hosts.mayRead,
         start: (folder, skill, message) => showStart(all.startSkill(folder, skill, message), skill.name),
+        last: lastSkills,
+        notKept: showFailure("MoonVane can't keep which review skill you used last", "writing pull-skills.json"),
       }),
       startReview: (found) => startReview(found, null),
       startOwn: (found) => {
@@ -2914,10 +2930,6 @@ app.whenReady().then(async () => {
     alerts.onSettingsChanged();
     applyStatusRing();
     void refreshDockMenu();
-    // Made hidden once the window is drawn, when Status ring is on, so the first click shows a page that has loaded.
-    void windowDrawn.then(() => {
-      if (settingsStore.current.statusRing && !quitting) panel ??= createPanel();
-    });
   } catch (err) {
     cannotStart(err);
   }

@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import axe from "axe-core";
-import { type Browser, chromium, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
@@ -18,6 +18,7 @@ import {
   work,
 } from "../../src/renderer/example/item-data.js";
 import { pickMore } from "./more.js";
+import { launch } from "./pages.js";
 import { settingsStub } from "./settings-bridge.js";
 import { windowReady } from "./window-ready.js";
 
@@ -40,7 +41,7 @@ beforeAll(async () => {
   const local = server.resolvedUrls?.local[0];
   if (!local) throw new Error("vite preview printed no local URL");
   url = new URL("index.html", local).href;
-  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  browser = await launch();
   mkdirSync(shots, { recursive: true });
 }, 60_000);
 

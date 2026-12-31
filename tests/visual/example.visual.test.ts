@@ -1,12 +1,13 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { type Browser, chromium, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { railData } from "../../src/renderer/example/rail-data.js";
 import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
 import { exampleFor, lookOf, type Show } from "../../src/shared/example.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
+import { launch } from "./pages.js";
 import { FOCUS_RULE, installAtTop } from "./top-bridge.js";
 import { windowReady } from "./window-ready.js";
 
@@ -25,10 +26,7 @@ beforeAll(async () => {
   const local = server.resolvedUrls?.local[0];
   if (!local) throw new Error("vite preview printed no local URL");
   url = local;
-  browser = await chromium.launch({
-    args: [FOCUS_RULE],
-    ...(process.env.CHROMIUM_PATH && { executablePath: process.env.CHROMIUM_PATH }),
-  });
+  browser = await launch([FOCUS_RULE]);
   mkdirSync(shots, { recursive: true });
 }, 60_000);
 

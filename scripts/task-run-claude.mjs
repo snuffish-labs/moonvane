@@ -1,7 +1,7 @@
 // The stand-in for Claude Code that `npm run tasks` gives the built app. It answers at once, so every wait the run
 // measures is MoonVane's own, and writes down when it heard what, in `heard` in the home folder.
 import { randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -44,13 +44,14 @@ const STORE = {
   ],
 };
 
-/** Changes a line in seven of each of the five files the run made. */
-function changeFiles() {
-  for (let n = 0; n < 5; n++) {
-    const file = join(process.cwd(), "src", `file${n}.ts`);
+/** Changes every line whose number divides by `every`, in each file the run made in `folder`. */
+function changeFiles(folder, every) {
+  const all = readdirSync(join(process.cwd(), folder), { withFileTypes: true });
+  for (const { name } of all.filter((one) => one.isFile())) {
+    const file = join(process.cwd(), folder, name);
     writeFileSync(
       file,
-      readFileSync(file, "utf8").replace(/= (\d+);/g, (all, d) => (d % 7 ? all : `= ${d} + 1;`)),
+      readFileSync(file, "utf8").replace(/= (\d+);/g, (all, d) => (d % every ? all : `= ${d} + 1;`)),
     );
   }
 }
@@ -95,7 +96,9 @@ async function turn(user) {
   }
   if (text.includes("approval")) await ask("Bash", { command: "npm test", description: "Run the tests" });
   if (text.includes("question")) await ask("AskUserQuestion", { questions: [STORE] });
-  if (text.includes("change")) changeFiles();
+  if (text.includes("change")) changeFiles("src", 7);
+  // A change of ordinary size: many files, with a little in each.
+  if (text.includes("many")) changeFiles(join("src", "many"), 50);
   const answer = `Answered: ${text.slice(0, 40)}`;
   const message = {
     id: `m${randomUUID()}`,

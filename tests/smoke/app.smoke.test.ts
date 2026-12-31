@@ -57,7 +57,7 @@ async function openSettings(): Promise<Page> {
     items.find((i) => i.label === "Settings…")?.click();
   });
   await page.getByRole("navigation", { name: "Settings sections" }).waitFor();
-  // The answer panel is made hidden once the main window is drawn, so it may come only now.
+  // The answer panel is made hidden once the main window has loaded, so it may come only now.
   const besidesPanel = () => app.windows().filter((w) => w.url() !== "app://kladler/panel.html").length;
   await expect.poll(besidesPanel).toBe(1);
   return page;
