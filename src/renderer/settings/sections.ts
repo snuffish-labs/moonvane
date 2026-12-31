@@ -11,6 +11,7 @@ import {
   COORDINATOR_TURNS,
   LEADER_PAUSES,
   TAB_WIDTHS,
+  TEMPLATES_TOLD_MOST,
   UNDO_WINDOWS,
   USAGE_WARNINGS,
 } from "../../shared/settings.js";
@@ -32,7 +33,7 @@ export type VimKey = { key: Extract<ShortcutId, "leader" | "hints" | "command">;
 
 /**
  * `code`: shows a small diff over its rows. `claude`: the section's rows live in Claude Code's own settings file, not MoonVane's. `rules`: lists Claude Code's
- * permission rules. `keys`: lists the window's shortcuts. `advanced`: shows troubleshooting actions. `accounts`: Azure
+ * permission rules. `library`: says what the Library holds and where your own templates are kept. `keys`: lists the window's shortcuts. `advanced`: shows troubleshooting actions. `accounts`: Azure
  * DevOps sign-in. `servers`: the MCP servers and plugins Claude Code has. `phone`: the steps that pair a phone. `projects`: folders Claude Code worked in.
  */
 export type Section = {
@@ -41,6 +42,7 @@ export type Section = {
   claude?: boolean;
   code?: boolean;
   rules?: boolean;
+  library?: boolean;
   keys?: boolean;
   advanced?: boolean;
   accounts?: boolean;
@@ -348,6 +350,51 @@ export const SECTIONS: Section[] = [
             label: "No new sessions past this share of the 5-hour window",
             note: "Those a coordinator would start wait until the window resets. The running ones go on.",
             options: COORDINATOR_SHARES.map((n) => ({ value: String(n), label: `${n}%` })),
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "surfaces",
+    title: SECTION_NAMES.surfaces,
+    library: true,
+    groups: [
+      {
+        title: "What Claude is told",
+        rows: [
+          {
+            key: "templatesTold",
+            label: "Templates in a new session",
+            note: "Claude gets each one's name and when to use it. Each template has its own switch in the Library.",
+            options: [
+              { value: "all", label: "All" },
+              { value: "chosen", label: "Those switched on" },
+              { value: "none", label: "None" },
+            ],
+          },
+          {
+            key: "templatesToldMost",
+            label: "At most",
+            note: "Each one costs a line in every session's prompt. Past this, the ones used last come first.",
+            options: TEMPLATES_TOLD_MOST.map((n) => ({ value: String(n), label: String(n) })),
+          },
+          {
+            key: "offerToSaveTemplate",
+            label: "Offer to save",
+            note: "When Claude draws the same kind of surface a third time, it offers to make it a template.",
+            options: ON_OFF,
+          },
+        ],
+      },
+      {
+        title: "New session",
+        rows: [
+          {
+            key: "templatesOnNewSession",
+            label: "Templates under the message box",
+            note: "The three you used last, in place of the starters.",
+            options: ON_OFF,
           },
         ],
       },

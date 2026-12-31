@@ -384,6 +384,7 @@ export const STARTING: FeatureGroup = {
       does: "The three templates you used last stand where the starters do. The session's surface starts from the one you pick.",
       wayIn:
         "Under New session's message box, once you have used a template. Its chip on the message box takes it off again.",
+      settings: ["templatesOnNewSession"],
       place: "home",
       demonstration: {
         from: "home, with templates",

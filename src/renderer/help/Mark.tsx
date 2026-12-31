@@ -5,13 +5,11 @@ import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
 import { systemText } from "../../shared/key-map.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { type Chips, useKeys } from "../bound-keys.js";
-import { FILE } from "../chat/markdown-profiles.js";
 import { errorText } from "../error-text.js";
 import { isMac } from "../keys.js";
-import { forHelp, markDrawn, markGone, openMark, toggleMore, useHelp } from "./helping.js";
+import { forHelp, markDrawn, markGone, openMark, toggleMore, useHelp, whenHidden } from "./helping.js";
 import { type HelpPart, PARTS } from "./parts.js";
 import { linkFrom, readPage, sectionOf, siteUrl } from "./section.js";
-import "../chat/chat.css";
 import "./help.css";
 
 const isShortcut = (key: string): key is ShortcutId => key in DEFAULT_KEYS;
@@ -54,7 +52,7 @@ function Section({ page, heading }: { page: string; heading: string | null }) {
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
     <section ref={box} className="kd-md kd-help-section" aria-label="From the guide" tabIndex={0}>
       {text !== null && (
-        <Markdown {...FILE} components={{ a }}>
+        <Markdown headingIds={false} components={{ a }}>
           {text}
         </Markdown>
       )}
@@ -64,12 +62,16 @@ function Section({ page, heading }: { page: string; heading: string | null }) {
 
 const CONTROL = "a, button, input, select, textarea, summary, label";
 
-/** What a press does in the open box: ↵ on a control outside help stays that control's, and G G a list's. */
+/** Where ↵ and G G are the view's own: its lists, the file tree and the diffs. */
+const OWN =
+  '[data-nav-list], [role="tree"], .kd-review-diffs, .kd-threads-list, .kd-finding, .kd-overview-text, .kd-yours-list';
+
+/** What a press does in the open box: ↵ on a control outside help stays that control's. */
 function boxKey({ key, target }: KeyboardEvent, url: string): (() => void) | null {
-  const on = target instanceof Element ? target.closest(CONTROL) : null;
+  if (!(target instanceof Element) || (!target.matches(".kd-help-mark") && target.closest(OWN))) return null;
+  const on = target.closest(CONTROL);
   if (key === "Enter" && (!on || on.matches(".kd-help-mark, .kd-help-more"))) return toggleMore;
-  const inList = target instanceof Element && target.closest("[data-nav-list]") !== null;
-  return key.toLowerCase() === "g" && !inList ? () => window.open(url, "_blank", "noopener") : null;
+  return key.toLowerCase() === "g" ? () => window.open(url, "_blank", "noopener") : null;
 }
 
 /** ↵ and G, before the view's own keys, which ↵ is too. */
@@ -87,13 +89,22 @@ function useBoxKeys(url: string) {
   }, [url]);
 }
 
+/** The keys that scroll the open section. */
+const SCROLLS = /^(Arrow(Up|Down)|Page(Up|Down)|Home|End)$/;
+
 function Box({ part, id, more }: { part: HelpPart; id: string; more: boolean }) {
   const { title, says, page, heading } = PARTS[part];
   const chips = useKeys();
   const url = siteUrl({ page, heading });
   useBoxKeys(url);
   return (
-    <div className="kd-help-box" role="note" aria-label={title}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: only keeps its keys from the view, which React sends them to.
+    <div
+      className="kd-help-box"
+      role="note"
+      aria-label={title}
+      onKeyDown={(e) => SCROLLS.test(e.key) && e.stopPropagation()}
+    >
       <h3 className="kd-help-title">{title}</h3>
       {more ? (
         <Section key={part} page={page} heading={heading} />
@@ -122,16 +133,27 @@ export function Mark({ part }: { part: HelpPart }) {
   const says = `${id}says`;
   const help = useHelp();
   const open = help?.at === id;
+  // Another card can come under the same mark, which then stays the open one.
+  const now = useRef(part);
+  now.current = part;
   useEffect(() => {
     markDrawn(id);
-    return () => markGone(id);
+    return () => markGone(id, now.current);
   }, [id]);
+  const mark = useRef<HTMLButtonElement>(null);
+  // Its tab can step aside without going.
+  useEffect(
+    () => (open && mark.current ? whenHidden(mark.current, () => markGone(id, now.current)) : undefined),
+    [open, id],
+  );
   return (
     <>
       <button
+        ref={mark}
         id={id}
         type="button"
         className="kd-help-mark"
+        data-part={part}
         aria-label={`Help: ${PARTS[part].title}`}
         aria-describedby={open && !help.more ? says : undefined}
         aria-expanded={open}

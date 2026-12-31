@@ -112,18 +112,24 @@ export function ListGroup(props: {
   count: number;
   /** What stands before the title, such as a ring that says the group waits on you. */
   icon?: ReactNode;
+  /** Its ?, while help is on. */
+  help?: ReactNode;
   /** Folds the group to its `ListFold` line; without it the group is always open. */
   onFold?: () => void;
   children: ReactNode;
 }) {
-  const { title, count, icon, onFold, children } = props;
+  const { title, count, icon, help, onFold, children } = props;
   const id = useId();
-  const label = <GroupLabel title={title} count={count} />;
+  const label = (
+    <span id={id}>
+      <GroupLabel title={title} count={count} />
+    </span>
+  );
   return (
     <section className="kd-list-group" aria-labelledby={id}>
       <div className="kd-list-group-name">
         {(onFold || icon) && <span className="kd-list-mark">{onFold ? <Chevron open /> : icon}</span>}
-        <h2 id={id} className="kd-list-caps">
+        <h2 className="kd-list-caps">
           {onFold ? (
             <button type="button" aria-expanded="true" onClick={onFold}>
               {label}
@@ -131,6 +137,7 @@ export function ListGroup(props: {
           ) : (
             label
           )}
+          {help}
         </h2>
       </div>
       <ul className="kd-list-rows">{children}</ul>

@@ -11,6 +11,7 @@ import type { MenuAction } from "../../ui/components/Menu.js";
 import { ageOf } from "../clock.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { AskPhase } from "../handoff/AskPhase.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { modKey } from "../keys.js";
 import type { Line } from "./HistoryList.js";
 
@@ -134,7 +135,10 @@ export function PlanPreview(props: { plan: PastPlan; session: string; busy: bool
   const opens = plan.ran.findLast((p) => p.session === session);
   return (
     <aside className="kd-history-preview" aria-label="Preview">
-      <h2 className="kd-history-preview-title">{planName(plan)}</h2>
+      <h2 className="kd-history-preview-title">
+        {planName(plan)}
+        <HelpMark part="history.plan" />
+      </h2>
       <p className="kd-history-preview-meta">
         {plan.file} · {plan.ran.length} of {plan.phases} phases
       </p>
@@ -275,6 +279,7 @@ export function HandoffPreview(props: {
     <aside className="kd-history-preview" aria-label="Preview">
       <h2 className="kd-history-preview-title">
         Handoff {phase.number} → {to}
+        <HelpMark part="history.plan" />
       </h2>
       <p className="kd-history-preview-meta">{h.name}</p>
       <p className="kd-history-note">

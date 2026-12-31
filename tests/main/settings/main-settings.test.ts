@@ -134,6 +134,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const store = new MainSettings({
     settingsFile: join(userData, "settings.json"),
     keysFile: join(userData, "keys.json"),
+    libraryFolder: join(userData, "library"),
     home,
     appData,
     platform: "darwin",
@@ -616,6 +617,20 @@ describe("MainSettings", () => {
 
     h.openPath.mockResolvedValueOnce("no editor");
     await expect(h.store.openKeyMap()).rejects.toThrow(/Couldn't open/);
+  });
+
+  it("names the folder of your own templates, and makes it before the system shows it", async () => {
+    const h = harness();
+    const folder = join(h.userData, "library");
+    expect((await h.store.snapshot()).libraryFolder).toBe("~/.config/moonvane/library");
+    expect(existsSync(folder)).toBe(false);
+
+    await h.store.openLibraryFolder();
+    expect(existsSync(folder)).toBe(true);
+    expect(h.openPath).toHaveBeenCalledWith(folder);
+
+    h.openPath.mockResolvedValueOnce("no file manager");
+    await expect(h.store.openLibraryFolder()).rejects.toThrow(`Couldn't open ${folder}: no file manager`);
   });
 
   it("applies zoom, chained look CSS, and reduced motion on window load and setting changes", async () => {

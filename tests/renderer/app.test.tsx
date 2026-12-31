@@ -1571,6 +1571,7 @@ describe("the Tour", () => {
     const settings: SettingsSnapshot = {
       ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, always: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
       ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
+      libraryFolder: "",
     };
     const onChange = (fn: (now: SettingsSnapshot) => void) => {
       fn(settings);
@@ -3711,6 +3712,7 @@ describe("a cloud session", () => {
     const settings: SettingsSnapshot = {
       ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, always: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
       ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
+      libraryFolder: "",
     };
     const onChange = (fn: (now: SettingsSnapshot) => void) => {
       fn(settings);

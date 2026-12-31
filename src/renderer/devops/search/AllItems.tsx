@@ -12,6 +12,7 @@ import { layerOpen } from "../../../ui/sheet-open.js";
 import { isKey, useKeys } from "../../bound-keys.js";
 import { useFindField } from "../../find/find-key.js";
 import { markedRuns } from "../../find/marked-runs.js";
+import { HelpMark } from "../../help/HelpMark.js";
 import { typing } from "../../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../../list/ListGroup.js";
 import { Avatar } from "../../parts/Avatar.js";
@@ -434,6 +435,7 @@ export function AllItems(
         <>
           <div className="kd-work-sum" role="status">
             <h2>{searchLead(found, search.asked)}.</h2>
+            <HelpMark part="devops.all" />
             <p>{noteOf(found, search.asked, now)}</p>
           </div>
           {found.items.length > 0 ? (

@@ -274,7 +274,18 @@ const needsYou: Row[] = [
   change("queue.undo", "Undo the last answer while it waits to send", ["queue"]),
   change("queue.notNow", "Not now, to a mention", ["queue"]),
   change("queue.filters", "Go to the filters", ["queue"]),
-  change("window.help", "Show help on each part of the view", ["queue"]),
+  change("window.help", "Show help on each part of the view", [
+    "queue",
+    "history",
+    "performance",
+    ...DEVOPS,
+    "pipelines",
+    "pulls",
+    ...PULL,
+    "own pull",
+    "review",
+    "cloud review",
+  ]),
 ];
 
 const pulls: Row[] = [

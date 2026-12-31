@@ -143,7 +143,9 @@ function ListOver(props: { onClose: () => void; onLeave: () => void; children: R
   useEffect(() => {
     // The filter keeps the focus it was given as the panel opened.
     if (over.current?.contains(document.activeElement)) return;
-    const first = over.current?.querySelector<HTMLElement>('button:not([tabindex="-1"]), [tabindex="0"]');
+    const first = over.current?.querySelector<HTMLElement>(
+      'button:not([tabindex="-1"], .kd-help-mark), [tabindex="0"]',
+    );
     first?.focus({ preventScroll: true });
   }, []);
   return (
@@ -152,7 +154,10 @@ function ListOver(props: { onClose: () => void; onLeave: () => void; children: R
       className="kd-review-list-over"
       aria-label="Pick a file"
       onKeyDown={closesOnEsc(onClose)}
-      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && onLeave()}
+      // The box of its ? stands in the page itself.
+      onBlur={(e) =>
+        !e.currentTarget.contains(e.relatedTarget) && !e.relatedTarget?.closest(".kd-help-box") && onLeave()
+      }
     >
       {children}
     </section>

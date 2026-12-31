@@ -2108,6 +2108,7 @@ function applyLauncher(): Promise<void> {
 const settingsStore = new MainSettings({
   settingsFile: join(app.getPath("userData"), "settings.json"),
   keysFile: join(app.getPath("userData"), "keys.json"),
+  libraryFolder: libraryDir(),
   home: app.getPath("home"),
   appData: app.getPath("appData"),
   platform: process.platform,

@@ -28,6 +28,7 @@ it("reads the settings again when the window gets the focus, since the CLI may h
       keyMap: DEFAULT_KEYS,
       always: {},
       keysFile: "",
+      libraryFolder: "",
     });
     return () => void listening--;
   };

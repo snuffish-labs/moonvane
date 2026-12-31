@@ -8,6 +8,7 @@ import { useState } from "react";
 import type { SprintBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { errorText } from "../../error-text.js";
+import { HelpMark } from "../../help/HelpMark.js";
 import { saidBy } from "../WorkBand.js";
 import { datesOf } from "./progress.js";
 import { nameAt, type SprintState } from "./useSprint.js";
@@ -135,6 +136,7 @@ export function SprintNav(props: {
       >
         <span aria-hidden="true">›</span>
       </Button>
+      <HelpMark part="devops.sprint" />
     </div>
   );
 }

@@ -27,7 +27,7 @@ import type { ShortcutId } from "../../../shared/default-keys.js";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Divider } from "../../../ui/components/Divider.js";
-import { type KeyHint, KeysFooter } from "../../../ui/components/KeysFooter.js";
+import type { KeyHint } from "../../../ui/components/KeysFooter.js";
 import { Spark } from "../../../ui/components/Spark.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
 import { sheetOpen } from "../../../ui/sheet-open.js";
@@ -35,6 +35,9 @@ import { actOf, isKey, useKeys } from "../../bound-keys.js";
 import { ageOf } from "../../clock.js";
 import { errorText } from "../../error-text.js";
 import { Findable } from "../../find/Findable.js";
+import { HelpKeys } from "../../help/HelpKeys.js";
+import { HelpMark } from "../../help/HelpMark.js";
+import type { HelpPart } from "../../help/parts.js";
 import { PullLink } from "../../linked.js";
 import { useRestFocus } from "../../list/rest-focus.js";
 import { usePanelSize } from "../../panel-size.js";
@@ -131,11 +134,14 @@ export function useItem(
   return { item: known?.item ?? null, at: known?.at, title, error, again, checked };
 }
 
-function Section(props: { title: string; edit?: ReactNode; children: ReactNode }) {
-  const { title, edit, children } = props;
+function Section(props: { title: string; help?: HelpPart | undefined; edit?: ReactNode; children: ReactNode }) {
+  const { title, help, edit, children } = props;
   return (
     <section className="kd-item-section">
-      <h3 className="kd-item-caps">{title}</h3>
+      <h3 className="kd-item-caps">
+        {title}
+        {help && <HelpMark part={help} />}
+      </h3>
       {edit && <div className="kd-item-section-head">{edit}</div>}
       {children}
     </section>
@@ -165,7 +171,7 @@ function Criteria(props: { title: string; text: Text; from?: string; check?: Cri
   const { title, text, from, check = null, edit } = props;
   const items = useMemo(() => listOf(text), [text]);
   return (
-    <Section title={title} edit={edit}>
+    <Section title={title} help={from ? undefined : "devops.criteria"} edit={edit}>
       {items ? (
         <ul className="kd-item-tile kd-item-rows" aria-label={title}>
           {items.map((item, i) => {
@@ -313,8 +319,8 @@ function Standing(props: {
   );
 }
 
-function Discussion(props: { comments: WorkItemDetails["comments"]; now: number; reply: ReactNode }) {
-  const { comments, now, reply } = props;
+function Discussion(props: { comments: WorkItemDetails["comments"]; now: number; reply: ReactNode; keyed: boolean }) {
+  const { comments, now, reply, keyed } = props;
   const box = reply && <div className="kd-item-tile">{reply}</div>;
   if ("error" in comments)
     return (
@@ -323,9 +329,16 @@ function Discussion(props: { comments: WorkItemDetails["comments"]; now: number;
         {box}
       </Section>
     );
-  if (comments.length === 0) return box && <Section title="Discussion">{box}</Section>;
+  if (comments.length === 0)
+    return (
+      box && (
+        <Section title="Discussion" help="devops.reply">
+          {box}
+        </Section>
+      )
+    );
   return (
-    <Section title={`Discussion, ${comments.length}`}>
+    <Section title={`Discussion, ${comments.length}`} help={keyed ? "devops.reply" : undefined}>
       <div className="kd-item-tile">
         <ul className="kd-item-said">
           {comments.map((c) => {
@@ -439,7 +452,7 @@ function Details(
   const { related, branches, pulls, morePulls, attachments } = item;
   return (
     <>
-      <Section title="Details">
+      <Section title="Details" help={props.keyed ? "devops.move" : undefined}>
         <dl className="kd-item-facts">
           {factsOf(item, props.gives).map(
             ([name, value, give]) =>
@@ -530,11 +543,19 @@ function PartOf({ parent, onOpen }: { parent: NearItem; onOpen: (item: OpenItem)
 /** The description under who wrote it, or what starts one. */
 function Description({ item, edit }: { item: WorkItemDetails; edit: ReactNode }) {
   const { description, createdBy } = item;
-  if (!description) return edit && <Section title="Description">{edit}</Section>;
+  if (!description)
+    return (
+      edit && (
+        <Section title="Description" help="devops.text">
+          {edit}
+        </Section>
+      )
+    );
   const by = <span className="kd-item-note">Written by {createdBy.you ? "you" : createdBy.name}</span>;
   return (
     <Section
       title="Description"
+      help={edit ? "devops.text" : undefined}
       edit={
         <>
           {by}
@@ -564,12 +585,17 @@ function Under(props: {
   children: NearItem[];
   onOpen: (item: OpenItem) => void;
   adds: ReactNode;
+  keyed: boolean;
 }) {
-  const { item, children, onOpen, adds } = props;
+  const { item, children, onOpen, adds, keyed } = props;
   if (children.length === 0 && !adds) return null;
   const name = onGitHub(item) ? "Sub-issues" : "Tasks";
   return (
-    <Section title={children.length > 0 ? `${name}, ${done(children)} of ${children.length} done` : name} edit={adds}>
+    <Section
+      title={children.length > 0 ? `${name}, ${done(children)} of ${children.length} done` : name}
+      help={keyed ? "devops.tasks" : undefined}
+      edit={adds}
+    >
       {children.length > 0 && <Near items={children} onOpen={onOpen} />}
     </Section>
   );
@@ -636,8 +662,8 @@ function Body(props: {
         {here?.asked}
       </div>
       <div className="kd-item-column">
-        <Under {...{ item, children, onOpen }} adds={props.adds} />
-        <Discussion comments={item.comments} now={now} reply={props.reply} />
+        <Under {...{ item, children, onOpen }} adds={props.adds} keyed={props.keyed} />
+        <Discussion comments={item.comments} now={now} reply={props.reply} keyed={props.keyed} />
       </div>
     </>
   );
@@ -775,7 +801,10 @@ function ItemBody(
           <div className="kd-item-scroll">
             <header className="kd-item-top">
               <div>
-                <h2 className="kd-item-title">{(item ?? props.id).title}</h2>
+                <h2 className="kd-item-title">
+                  {(item ?? props.id).title}
+                  <HelpMark part={onGitHub(props.id) ? "devops.issue" : "devops.item"} />
+                </h2>
                 {item && props.edits && !props.edits.editing && (
                   <EditButton what="title" keyed={firstPart(item) === "title"} edits={props.edits} />
                 )}
@@ -936,7 +965,7 @@ function Foot({ open, item, edits }: { open: WorkItemKey; item: WorkItemDetails 
     ...(!hub ? [[[chips("devops.history")], "history"] as KeyHint] : []),
     [["Esc"], "back"],
   ];
-  return <KeysFooter className="kd-work-foot" hints={hints} />;
+  return <HelpKeys className="kd-work-foot" hints={hints} />;
 }
 
 /** Reads the item again once you have signed in again, and says whether what shows is kept from before the network or the sign-in went. */
