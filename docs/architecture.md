@@ -715,7 +715,7 @@ stops none of them. `SessionPool.leave` tells each host, and main writes where t
   again. A server that Claude left running ends with the move, and Claude is told which. A coordinator hears of no stop. An
   answer in the outbox and a message that waits hold a move up too. The old host ends with its last session.
 
-- `SessionInfo.oldBuild` is on a session until it has moved, and its chat says so under Working. A message that waited for
+- `SessionInfo.wentOn` is on a session until it has moved, with how MoonVane closed (`quit` or `crash`), and its chat says so under Working. A message that waited for
   the end of its turn waits on, and doesn't become a draft (`goes` in `waiting-messages.json`). A quit for a new build
   waits up to 8 seconds for a session that is on its way.
 

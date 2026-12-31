@@ -248,7 +248,7 @@ it("moves a session to the new build, with what you wrote meanwhile and word of 
   const own = hostIn(folderOf());
   const after = moonvane(own);
   await after.opens(saved, left);
-  expect(after.all.list()[0]?.oldBuild).toBe(true);
+  expect(after.all.list()[0]?.wentOn).toBe("quit");
   const tab = new Tab();
   after.all.connectTab(id, tab);
   tab.emit("message", { data: "one" });
@@ -271,7 +271,7 @@ it("moves a session to the new build, with what you wrote meanwhile and word of 
   expect(old.runIn(a).told).not.toContain("three");
   expect(own.runIn(a).told.filter((told) => told === "three")).toHaveLength(1);
   expect(after.all.list()).toMatchObject([{ id, state: "running" }]);
-  expect(after.all.list()[0]?.oldBuild).toBeUndefined();
+  expect(after.all.list()[0]?.wentOn).toBeUndefined();
   await vi.waitFor(() => expect(old.ends).toEqual([0]));
 });
 
@@ -293,7 +293,7 @@ it("leaves a session where it is when MoonVane quits as it is about to move", as
   await moves;
   await vi.waitFor(() => expect(old.runIn(a).told).toContain("one"));
   expect(own.runs.size).toBe(0);
-  expect(after.all.list()[0]).toMatchObject({ state: "running", oldBuild: true });
+  expect(after.all.list()[0]).toMatchObject({ state: "running", wentOn: "quit" });
 });
 
 it("keeps the effort of a session that moves, and what you wrote meanwhile for when it can start", async () => {
@@ -453,7 +453,7 @@ it("goes on after a crash with what a session does, but not when MoonVane crashe
   const settled = new LeftHosts(file, failed, 1_000);
   const [found] = await second.opensAgain(saved, settled);
   await vi.waitFor(() => expect(second.heard).toContainEqual([id, { type: "spent", usd: 1, tokens: 500 }]));
-  expect(second.all.list()).toMatchObject([{ id, state: "running", oldBuild: true }]);
+  expect(second.all.list()).toMatchObject([{ id, state: "running", wentOn: "crash" }]);
   expect(second.all.list()[0]?.cut).toBeUndefined();
   expect(second.all.working(id)).toBe(true);
   expect(existsSync(file)).toBe(false);

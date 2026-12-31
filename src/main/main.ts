@@ -1866,7 +1866,7 @@ const movesLater = (id: string) =>
   waitingMessages.of(sessions?.linkOf(id) ?? "").some(({ goes }) => goes);
 
 const moves = new Moves({
-  left: () => (sessions?.list() ?? []).filter((s) => s.oldBuild && s.state === "running").map(({ id }) => id),
+  left: () => (sessions?.list() ?? []).filter((s) => s.wentOn && s.state === "running").map(({ id }) => id),
   busy: movesLater,
   move: async (id) => {
     log.info(`session ${id} moves to this build`);

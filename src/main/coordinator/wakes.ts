@@ -670,7 +670,7 @@ export class Wakes {
         const headline = quitAt === null ? "MoonVane opened. It had ended without a quit" : "MoonVane opened";
         // It is why the rest is told now, and this doesn't wait for more to come.
         held.facts.unshift(
-          { at, headline, text: this.#its(id).some((one) => one.oldBuild) ? wentOn : text, opened: closed },
+          { at, headline, text: this.#its(id).some((one) => one.wentOn) ? wentOn : text, opened: closed },
           ...[...lost, ...found].flatMap((fact) => fact ?? []),
         );
         held.due = true;

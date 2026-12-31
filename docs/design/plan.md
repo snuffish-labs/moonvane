@@ -2806,7 +2806,7 @@ proposal that they go on, and the next start picks them up. The tracking issue i
 - ✓ **SC2.** The next start goes on with the sessions, unless MoonVane crashed again within a minute
   ([#2770](https://github.com/snuffish-labs/moonvane/issues/2770)).
 
-- **SC3.** What a session says after a crash. Snuffish picked other words under *Working* on 2026-12-31
+- ✓ **SC3.** What a session says after a crash. Snuffish picked other words under *Working* on 2026-12-31
   ([#2771](https://github.com/snuffish-labs/moonvane/issues/2771)).
 
 ## RM · Right-click menus the app still misses

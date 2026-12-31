@@ -3,7 +3,7 @@ import type { BridgeData } from "../../src/renderer/example/bridge.js";
 import { beforeCoordinator } from "../../src/renderer/example/coordinator-data.js";
 import {
   backAfterQuitNow,
-  backInNewBuild,
+  backWhileBusy,
   QUITTING,
   quitWhileBusy,
   WAITED,
@@ -132,7 +132,8 @@ const BOARDS: Board[] = [
   },
   { board: "QA-asks", keys: ["Meta+1"], open: quits("asks"), data: quitWhileBusy(now) },
   { board: "QA-waits", keys: ["Meta+1"], open: quits("waits"), data: quitWhileBusy(now) },
-  { board: "QA-moves", keys: ["Meta+1"], open: writesTwo, data: backInNewBuild(now) },
+  { board: "QA-moves", keys: ["Meta+1"], open: writesTwo, data: backWhileBusy(now, "quit") },
+  { board: "QA-crash", keys: ["Meta+1"], open: writesTwo, data: backWhileBusy(now, "crash") },
   {
     board: "QA-back",
     keys: ["Meta+1"],

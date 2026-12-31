@@ -147,7 +147,7 @@ it("goes on with a turn when MoonVane crashes, but not when it crashes again at 
   await crash(app);
 
   const next = await launch();
-  await next.page.getByRole("button", { name: "Stop", exact: false }).first().waitFor();
+  await next.page.getByText("Went on while MoonVane was closed.").waitFor();
   expect([alive(host.pid), alive(first.pid)]).toEqual([true, true]);
   expect(startsSoFar().at(-1)).toEqual(first);
   await crash(next.app);
