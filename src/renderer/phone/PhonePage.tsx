@@ -116,8 +116,14 @@ export function PhonePage() {
   );
 }
 
+/** The iPhone app (apps/iphone) shows this page and adds its name to Safari's. */
+const inApp = () => navigator.userAgent.includes("MoonVaneApp");
+
 /** What the phone is called in Settings; a page can't read the name its owner gave it. */
-const deviceName = () => /iPhone|iPad/.exec(navigator.userAgent)?.[0] ?? "Phone";
+const deviceName = () => {
+  const name = /iPhone|iPad/.exec(navigator.userAgent)?.[0] ?? "Phone";
+  return inApp() ? `${name} app` : name;
+};
 
 /** Board PH-code. The scanned address has the code after its #, which the browser never sends. */
 function Pair({ onPaired }: { onPaired: () => void }) {
@@ -125,7 +131,7 @@ function Pair({ onPaired }: { onPaired: () => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   // Safari and the Home Screen keep their own cookies, and a code works once: it should be used where you'll be.
-  const inBrowser = !matchMedia("(display-mode: standalone)").matches;
+  const inBrowser = !inApp() && !matchMedia("(display-mode: standalone)").matches;
   const pair = async () => {
     setBusy(true);
     setProblem("");
@@ -140,6 +146,13 @@ function Pair({ onPaired }: { onPaired: () => void }) {
       setBusy(false);
     }
   };
+  // The app opens this with the code it scanned, so scanning was the press. A code works once: it leaves the address.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the code the page opened with.
+  useEffect(() => {
+    if (!inApp() || code === "" || location.hash === "") return;
+    history.replaceState(null, "", "/");
+    void pair();
+  }, []);
   return (
     <main className="kp">
       <form

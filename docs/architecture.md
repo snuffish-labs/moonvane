@@ -1947,6 +1947,13 @@ carries it without reading it. A phone gives its address at `/api/push`, and onl
 MoonVane would otherwise call whatever address a phone names. One that Apple calls gone is dropped. The page's service
 worker, `phone-push.js`, shows the notification and opens the page on a tap; it caches nothing.
 
+**In the iPhone app.** `apps/iphone` is an Expo app that shows this same page in a web view, so it is a phone like any
+other to `PhoneDoor`. It goes only to an HTTPS address under `ts.net` (`address.ts`), and gives every other link to
+Safari. It adds `MoonVaneApp` to the browser's name, by which the page knows to leave out the Home Screen, to pair by
+itself with the code the app scanned, and to call itself *iPhone app* in Settings. The app keeps the computer's address,
+and never the secret, which stays in the page's cookie. It has a lockfile of its own and is no npm workspace, so nothing
+of Expo reaches the desktop app.
+
 **Staying awake.** With Settings › Phone's second switch on, `KeepAwake` holds Electron's `powerSaveBlocker` for as long as
 a session works, starts or waits for you, background work included, and two minutes more, since a coordinator is woken a
 minute after the work it waits for. It keeps the computer from sleeping by itself, not the screen from turning off nor a

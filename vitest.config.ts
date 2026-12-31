@@ -19,7 +19,7 @@ export default defineConfig({
     ],
   },
   test: {
-    include: ["tests/**/*.test.{ts,tsx}"],
+    include: ["tests/**/*.test.{ts,tsx}", "apps/iphone/tests/**/*.test.ts"],
     // The smoke test launches the built app and needs a display (`npm run test:smoke`); the visual checks need the
     // built gallery and a Chromium (`npm run test:visual`).
     exclude: ["tests/smoke/**", "tests/visual/**"],

@@ -2893,6 +2893,21 @@ in for each level, was picked on 2026-12-31. The tracking issue is
 
 - ✓ **SU3.** Clear the sessions you're done with ([#2805](https://github.com/snuffish-labs/moonvane/issues/2805)).
 
+## IA · MoonVane as an iPhone app
+
+A real app on the iPhone, with React Native and Expo, that shows the page MoonVane serves to phones you paired
+([PH](#ph--moonvane-on-your-iphone)). Snuffish asked for it on 2026-12-31: free, only for Snuffish, and with today's code.
+The tracking issue is [#2852](https://github.com/snuffish-labs/moonvane/issues/2852).
+
+- **IA1.** The decision, this plan, and the smallest app tried on a real iPhone
+  ([#2853](https://github.com/snuffish-labs/moonvane/issues/2853)).
+
+- **IA2.** Connect, pair and open MoonVane in the app
+  ([#2854](https://github.com/snuffish-labs/moonvane/issues/2854)).
+
+- **IA3.** The guide page: installing it from the Mac, and again every week
+  ([#2855](https://github.com/snuffish-labs/moonvane/issues/2855)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
