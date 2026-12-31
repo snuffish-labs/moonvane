@@ -2,6 +2,7 @@
 // workspaces, atomic writes to open-sessions.json, and batched launch restore. No Electron import, so tests run
 // against real temp folders.
 
+import { randomUUID } from "node:crypto";
 import { sessionItemOf } from "@moonvane/azure-devops";
 import type { ReviewPush } from "@moonvane/azure-devops/protocol";
 import { SESSION_ID } from "@moonvane/core/history";
@@ -9,23 +10,29 @@ import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-fil
 import { allTokens, storedUsage } from "@moonvane/core/stored-usage";
 import type { PassedOn } from "../../shared/cards.js";
 import { ownReviewsOf } from "../../shared/findings.js";
+import { parentsOf, topOf } from "../../shared/parents.js";
 import { sentCommentsOf } from "../../shared/sent-comments.js";
 import {
   activate,
   counter,
   even,
   fromSaved,
+  type Group,
   gather,
+  groupsOf,
   move,
   order,
   pin,
+  putIn,
+  release,
   resize,
   type SavedWorkspace,
   savedWorkspacesOf,
-  sharePin,
   sync,
   type Target,
+  takeOver,
   toSaved,
+  ungrouped,
   type Workspace,
 } from "../../shared/workspaces.js";
 import { modelOf, modeOf, projectFolder } from "../app/shell.js";
@@ -35,12 +42,13 @@ import type { OpenSession, ReviewPull, Sessions, StartsWith } from "../sessions/
 import type { LaunchFailure } from "./launch-failures.js";
 
 /**
- * The file: the sessions, and the sidebar's workspaces naming them by their place in that list (decision 0026).
+ * The file: the sessions, your groups, and the sidebar's workspaces naming them by their place in that list (decision 0026).
  * `quitAt` is when MoonVane quit; null while it runs, so also after a crash. `countedOnce` isn't in files from when each
  * restart of a session counted all its tokens again.
  */
 type OpenSessions = {
   sessions: OpenSession[];
+  groups: Group[];
   workspaces: SavedWorkspace[];
   quitAt: number | null;
   countedOnce: boolean;
@@ -52,9 +60,13 @@ type ReadOpenSessions = OpenSessions & { layoutError: Error | null };
 export type WorkspaceStoreDeps = {
   file: string;
   onChange: (workspaces: Workspace[]) => void;
+  /** Called with your groups, in their order, before `onChange` puts workspaces in one that is new. */
+  onGroups: (groups: Group[]) => void;
   onSaveError: (err: unknown) => void;
   /** Logs what a launch couldn't do, and answers with its id in the log. */
   onError: (what: string, err: unknown) => string;
+  /** The open sessions whose phases of a plan come before the one a session runs, which stands for them all; the latest last. */
+  phasesBefore: (session: string) => readonly string[];
 };
 
 export type RestoreOptions = {
@@ -74,17 +86,26 @@ export type RestoreResult = {
  */
 export class WorkspaceStore {
   private workspaces: Workspace[] = [];
+  private own: Group[] = [];
   private newId = counter();
   private sessions: Sessions | null = null;
   private saving: Promise<void> = Promise.resolve();
   private saveFailed = false;
   private frozen = false;
   private restoring = false;
+  /** Whether a launch hasn't found yet which sessions run a plan, so which one stands for its earlier phases isn't known. */
+  private waitsForPlans = false;
+  /** The session at the top over each that one other than a coordinator started, so that they part once that is archived. */
+  private tops: ReadonlyMap<string, string> = new Map();
 
   constructor(private readonly deps: WorkspaceStoreDeps) {}
 
   list(): Workspace[] {
     return this.workspaces;
+  }
+
+  groups(): Group[] {
+    return this.own;
   }
 
   /** Resolves once every queued save so far has settled. */
@@ -100,25 +121,78 @@ export class WorkspaceStore {
   }
 
   move(sessionId: string, target: Target): void {
-    const moved = move(this.workspaces, sessionId, target, this.newId);
-    this.mutate(gather(moved, this.sessions?.list() ?? [], this.newId));
+    this.mutate(this.gathered(move(this.workspaces, sessionId, target, this.newId)));
   }
 
   activate(sessionId: string): void {
     this.mutate(activate(this.workspaces, sessionId));
   }
 
-  pin(sessionId: string, on: boolean, phasesBefore: (session: string) => readonly string[]): void {
-    this.mutate(pin(this.workspaces, sessionId, on, phasesBefore));
+  pin(sessionId: string, on: boolean): void {
+    this.mutate(pin(this.workspaces, sessionId, on, this.deps.phasesBefore));
   }
 
   order(rows: readonly string[]): void {
     this.mutate(order(this.workspaces, rows));
   }
 
-  /** Gives the row of `session`, a phase of a plan, the pin of the phases `before` it. */
-  sharePin(before: readonly string[], session: string): void {
-    this.mutate(sharePin(this.workspaces, before, session));
+  /** Makes a group called `name`, after the others, with the workspace of `session` in it. Answers with its id. */
+  makeGroup(name: string, session: string): string {
+    const id = randomUUID();
+    const rows = putIn(this.workspaces, session, id, this.deps.phasesBefore);
+    this.regroup([...this.own, { id, name }], rows);
+    return id;
+  }
+
+  renameGroup(id: string, name: string): void {
+    this.group(id);
+    this.regroup(this.own.map((g) => (g.id === id ? { id, name } : g)));
+  }
+
+  /** Takes the group away. The workspaces in it stay, in none. */
+  removeGroup(id: string): void {
+    this.group(id);
+    const rows = this.workspaces.map((row) => (row.group === id ? ungrouped(row) : row));
+    this.regroup(
+      this.own.filter((g) => g.id !== id),
+      rows,
+    );
+  }
+
+  /** Puts the groups in the order of `ids`; one they leave out, as another window just made it, comes last. */
+  orderGroups(ids: readonly string[]): void {
+    const place = ({ id }: Group) => (ids.includes(id) ? ids.indexOf(id) : ids.length);
+    this.regroup(this.own.toSorted((a, b) => place(a) - place(b)));
+  }
+
+  /** Puts the workspace of `session` in the group `id`, or in none. */
+  putInGroup(session: string, id: string | null): void {
+    if (id !== null) this.group(id);
+    this.mutate(putIn(this.workspaces, session, id, this.deps.phasesBefore));
+  }
+
+  private group(id: string): Group {
+    const group = this.own.find((g) => g.id === id);
+    if (!group) throw new Error(`No group ${id}`);
+    return group;
+  }
+
+  private regroup(groups: Group[], rows = this.workspaces): void {
+    this.own = groups;
+    this.deps.onGroups(groups);
+    this.mutate(rows);
+  }
+
+  /** Has `session`, a phase of a plan, stand for the phases `before` it: with their pin and group, and what they started under it. */
+  takeOver(before: readonly string[], session: string): void {
+    this.mutate(takeOver(this.gathered(this.workspaces), before, session));
+  }
+
+  /** A launch has found which of its sessions run a plan: from here each stands in the row of the one that started it. */
+  plansFound(): void {
+    if (!this.waitsForPlans) return;
+    this.waitsForPlans = false;
+    if (this.sessions) this.syncSessions(this.sessions);
   }
 
   resize(split: string, ratio: number): void {
@@ -136,15 +210,37 @@ export class WorkspaceStore {
     this.update(sessions, this.follow(this.workspaces, sessions));
   }
 
-  /** `rows` in step with `sessions`. One a coordinator started stands in its coordinator's row. */
+  /** `rows` in step with `sessions`. One that another started stands in that one's row, and in its own once that is archived. */
   private follow(rows: readonly Workspace[], sessions: Sessions): Workspace[] {
     const list = sessions.list();
-    const synced = sync(
-      rows,
-      list.map((s) => s.id),
-      this.newId,
+    const ids = list.map((s) => s.id);
+    const parents = parentsOf(list, this.deps.phasesBefore);
+    const freed = [...this.tops].filter(([id]) => ids.includes(id) && !parents.has(id));
+    const parted = [...new Set(freed.map(([, top]) => top))].reduce(
+      (next, top) =>
+        release(
+          next,
+          freed.flatMap(([id, was]) => (was === top ? [id] : [])),
+          top,
+          ids.filter((id) => this.tops.get(id) !== top),
+          this.newId,
+        ),
+      [...rows],
     );
-    return gather(synced, list, this.newId);
+    return this.gathered(sync(parted, ids, this.newId), list, parents);
+  }
+
+  /** `rows` with each session in the row of the one it stands under. */
+  private gathered(
+    rows: readonly Workspace[],
+    list = this.sessions?.list() ?? [],
+    parents = parentsOf(list, this.deps.phasesBefore),
+  ): Workspace[] {
+    if (this.waitsForPlans) return [...rows];
+    const led = new Set(list.flatMap((s) => (s.coordinator ? [s.id] : [])));
+    const started = [...parents].filter(([, by]) => !led.has(by));
+    this.tops = new Map(started.map(([id]) => [id, topOf(id, parents)]));
+    return gather(rows, list, parents, this.newId);
   }
 
   /**
@@ -163,14 +259,17 @@ export class WorkspaceStore {
     };
     const saved = await readOpenSessions(this.deps.file).catch((err: unknown) => {
       fail("Reading the open sessions", err);
-      return { sessions: [], workspaces: [], quitAt: null, countedOnce: true, layoutError: null };
+      return { sessions: [], groups: [], workspaces: [], quitAt: null, countedOnce: true, layoutError: null };
     });
     const { quitAt } = saved;
     if (saved.layoutError) fail("Reading the workspaces", saved.layoutError);
     if (!saved.countedOnce) saved.sessions = await Promise.all(saved.sessions.map((s) => this.countedOnce(s)));
     // MoonVane quit while the file was read: nothing would stop a session that starts now.
     if (this.frozen) return { failures: Promise.resolve([]), quitAt };
+    this.own = saved.groups;
+    this.deps.onGroups(this.own);
     this.restoring = true;
+    this.waitsForPlans = true;
     let started: { id: string; cwd: string; ready: Promise<string> }[];
     try {
       started = sessions.bringBack(saved.sessions, quitAt === null ? "crash" : "quit");
@@ -239,7 +338,13 @@ export class WorkspaceStore {
 
   private save(sessions: Sessions, quitAt: number | null = null): void {
     const workspaces = toSaved(this.workspaces, sessions.openIds());
-    const open: OpenSessions = { sessions: sessions.open(), workspaces, quitAt, countedOnce: true };
+    const open: OpenSessions = {
+      sessions: sessions.open(),
+      groups: this.own,
+      workspaces,
+      quitAt,
+      countedOnce: true,
+    };
     this.saving = this.saving
       .then(() => writeOpenSessions(this.deps.file, open))
       .catch((err: unknown) => {
@@ -257,10 +362,12 @@ export class WorkspaceStore {
  */
 async function readOpenSessions(file: string): Promise<ReadOpenSessions> {
   const data = await readJsonFile(file);
-  if (data === undefined) return { sessions: [], workspaces: [], quitAt: null, countedOnce: true, layoutError: null };
+  if (data === undefined)
+    return { sessions: [], groups: [], workspaces: [], quitAt: null, countedOnce: true, layoutError: null };
   // Files written before workspaces (plan M8) are the list alone; each session comes back in a row of its own.
   const {
     sessions,
+    groups = [],
     workspaces = [],
     quitAt = null,
     countedOnce = false,
@@ -277,12 +384,15 @@ async function readOpenSessions(file: string): Promise<ReadOpenSessions> {
     throw new Error(`${file}: a queued session has no coordinator or no brief`);
   if (quitAt !== null && typeof quitAt !== "number") throw new Error(`${file}: quitAt is not a time`);
   if (typeof countedOnce !== "boolean") throw new Error(`${file}: countedOnce is not true or false`);
+  let own: Group[] = [];
   try {
-    const saved = savedWorkspacesOf(workspaces, list.length, file);
-    return { sessions: list, workspaces: saved, quitAt, countedOnce, layoutError: null };
+    own = groupsOf(groups, file);
+    const saved = savedWorkspacesOf(workspaces, list.length, own, file);
+    return { sessions: list, groups: own, workspaces: saved, quitAt, countedOnce, layoutError: null };
   } catch (err) {
     const layoutError = err instanceof Error ? err : new Error(String(err));
-    return { sessions: list, workspaces: [], quitAt, countedOnce, layoutError };
+    // The groups that could be read stay, though the workspaces that were in them can't.
+    return { sessions: list, groups: own, workspaces: [], quitAt, countedOnce, layoutError };
   }
 }
 
@@ -493,7 +603,8 @@ function pushUntoldIn(pushUntold: unknown, file: string): Pick<OpenSession, "pus
 /** The settings you trusted in a session; none for most, and in files from before that was kept. */
 function trustedIn(trusted: unknown, file: string): Pick<OpenSession, "trusted"> {
   if (trusted === undefined) return {};
-  if (typeof trusted !== "string") throw new Error(`${file}: a session's trusted is not a fingerprint`);
+  if (typeof trusted !== "string" && trusted !== false)
+    throw new Error(`${file}: a session's trusted is not a fingerprint`);
   return { trusted };
 }
 
@@ -623,6 +734,7 @@ function linkOf(value: unknown, file: string): HandoffLink | null {
     tokens,
     from,
     at,
+    of,
   } = typeof value === "object" ? (value as Record<string, unknown>) : ({} as Record<string, unknown>);
   const count = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
   if (
@@ -630,9 +742,10 @@ function linkOf(value: unknown, file: string): HandoffLink | null {
     (phase !== null && !count(phase)) ||
     !count(tokens) ||
     !count(at) ||
-    typeof from !== "string"
+    typeof from !== "string" ||
+    (of !== undefined && typeof of !== "string")
   ) {
     throw new Error(`${file}: a session's handoff is not one`);
   }
-  return { file: path, phase, tokens, from, at };
+  return { file: path, phase, tokens, from, at, ...(of !== undefined && { of }) };
 }

@@ -153,6 +153,11 @@ describe("shell.ts", () => {
     ]);
     const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
     expect(argsOf([], { ...scheduled, resume: id })).toContain("--scheduled");
+    expect(argsOf([], { ...scheduled, resume: id, userSettings: true })).toContain("--user-settings");
+    // Its name in one word, so that one like a flag isn't read as that. A session that goes on has its name.
+    const title = "--read-only is broken";
+    expect(argsOf([], { ...scheduled, resume: null, title })).toContain(`--title=${title}`);
+    expect(argsOf([], { ...scheduled, resume: id, title })).not.toContain(`--title=${title}`);
   });
 
   it("tells the host of your own pull request what its trust is remembered under", () => {

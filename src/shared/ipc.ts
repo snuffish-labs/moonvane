@@ -139,14 +139,14 @@ import type { QuitBridge } from "./quitting.js";
 import type { ReviewSkill, ReviewSkills } from "./review-skills.js";
 import type { FilesSince } from "./rewind-files.js";
 import type { Rules } from "./rules.js";
-import type { ScheduleAsk, Schedules } from "./schedule.js";
+import type { ScheduleAsk, Schedules, TrustAsk } from "./schedule.js";
 import type { SentComment } from "./sent-comments.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
 import type { SaveAs, ShelfRef, Shelves, TemplateRef } from "./templates.js";
 import type { Terminal, TerminalSize } from "./terminal.js";
 import type { TourMarks } from "./tour-marks.js";
-import type { Target, Workspace } from "./workspaces.js";
+import type { Group, Target, Workspace } from "./workspaces.js";
 
 /** How a drawing with code came to its end without the user or Claude ending it. */
 export type DrawingEnd = "memory" | "busy" | "slow" | "frame" | "crashed" | { left: string };
@@ -781,8 +781,12 @@ interface NewerBuildBridge {
 interface SchedulesBridge {
   /** Calls `fn` with them, then after each change and each run, until the returned function is called. */
   on(fn: (schedules: Schedules) => void, onError: (err: Error) => void): () => void;
-  /** Rejects for a time that has passed, a folder main didn't hand out, and one that holds a teammate's pull request. */
-  add(ask: ScheduleAsk): Promise<void>;
+  /**
+   * Resolves with null once it is scheduled, else with what to ask first about the folder's own settings: nothing is
+   * scheduled then, and the answer goes with the next ask as `trusted`.
+   * Rejects for a time that has passed, a folder main didn't hand out, and one that holds a teammate's pull request.
+   */
+  add(ask: ScheduleAsk): Promise<TrustAsk | null>;
   remove(id: string): Promise<void>;
   /** Starts it now; rejects while its last run is at work or waits for the user. */
   run(id: string): Promise<void>;
@@ -875,6 +879,21 @@ export type WorkspacesBridge = {
   resize(split: string, ratio: number): Promise<void>;
   /** Gives every split in a workspace an even share. */
   even(row: string): Promise<void>;
+};
+
+/** Your groups in the sidebar: headings you make over workspaces you put under them. */
+export type GroupsBridge = {
+  /** Calls `fn` with the groups now, in their order, then after each change, until the returned function is called. */
+  on(fn: (groups: Group[]) => void, onError: (err: Error) => void): () => void;
+  /** Makes a group with a session's workspace in it, and answers with its id. */
+  make(name: string, session: string): Promise<string>;
+  rename(id: string, name: string): Promise<void>;
+  /** Takes a group away. The workspaces in it stay, in none. */
+  remove(id: string): Promise<void>;
+  /** Puts the groups in the order of `ids`. */
+  order(ids: string[]): Promise<void>;
+  /** Puts a session's workspace in a group, or in none. */
+  put(session: string, id: string | null): Promise<void>;
 };
 
 /** Non-modal runtime error banners pushed from main, buffered until the window mounts. */
@@ -1048,6 +1067,7 @@ export type MoonVaneBridge = {
   schedules: SchedulesBridge;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */
   workspaces: WorkspacesBridge;
+  groups: GroupsBridge;
   /** The system's folder picker; the chosen folder, or null when the user cancels (plan step 5). */
   pickFolder(): Promise<string | null>;
   /** Folders Claude Code worked in that are still there, newest first, at most eight. */

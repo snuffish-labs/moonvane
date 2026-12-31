@@ -437,9 +437,16 @@ body,
 /* Over the sidebar's edge, half of it on each side. */
 .kd-sidebar-divider {
   grid-area: side;
-  display: var(--sidebar-shown, flex);
   justify-self: end;
   margin-right: calc(-1 * var(--space-1));
+}
+/* Beside the list that Settings or the Tour has in the sidebar's place, once it is drawn. */
+.kd-window-main > .kd-sidebar-divider {
+  display: none;
+  grid-area: 1 / 1 / -1 / 2;
+}
+.kd-window-main > :is(.kd-settings, .kd-tour) ~ .kd-sidebar-divider {
+  display: flex;
 }
 .kd-window[data-zen="true"] > .kd-sidebar-divider {
   display: none;
@@ -639,6 +646,42 @@ body,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.kd-headed-group {
+  flex: none;
+  fill: none;
+  stroke: var(--fg-2);
+  stroke-width: var(--stroke-2);
+}
+/* A group's name while you write it, where it stood after the chevron. */
+.kd-headed-head[data-naming] {
+  box-sizing: border-box;
+  padding-left: calc(var(--space-3) + var(--ring-md) + var(--space-2));
+  cursor: default;
+}
+.kd-headed-field {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--space-1);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+}
+.kd-headed-field:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
+/* A group with nothing in it yet: a dashed place to drop a workspace. */
+.kd-headed-none {
+  margin: var(--space-2) var(--space-3);
+  padding: var(--space-2);
+  border: var(--rule) dashed var(--line-control);
+  border-radius: var(--radius-2);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-ui);
+  text-align: center;
+}
 .kd-headed-end {
   display: flex;
   flex: none;
@@ -655,11 +698,14 @@ body,
 }
 /* Those on one branch stand in from it, their rings in its words' column. */
 .kd-window:not([data-rail="true"]) .kd-headed[data-kind="branch"] {
-  & :is(.kd-session, .kd-workspace-row) {
+  & :is(.kd-workspace:not(.kd-workspace-thin) > .kd-session, .kd-workspace-row) {
     padding-left: calc(var(--space-3) + var(--ring-md) + var(--space-2));
   }
-  & .kd-workspace-under {
+  & .kd-workspace:not(.kd-workspace-thin) > .kd-workspace-under {
     padding-left: calc(var(--space-3) + 2 * (var(--ring-md) + var(--space-2)));
+  }
+  & .kd-workspace-thin {
+    --under: calc(var(--space-3) + var(--ring-md) + var(--space-2));
   }
 }
 /* SESSIONS while there are none: a dashed place to drop a folder. */
@@ -851,16 +897,52 @@ body,
   .kd-workspace > .kd-session .kd-session-clash {
     display: none;
   }
-  /* A session a coordinator started stands under its row, its ring in that row's words' column. */
+  /* A session that another started stands under its row, its ring in that row's words' column. */
   .kd-workspace-listed > .kd-session {
     padding-left: calc(var(--space-3) + var(--ring-md) + var(--space-2));
   }
   .kd-workspace-listed > .kd-workspace-under {
     padding-left: calc(var(--space-3) + 2 * (var(--ring-md) + var(--space-2)));
   }
+  /* One line under the session that started it (board SU-tree), a ring's width in for each step, with a line down each. */
+  .kd-workspace-thin {
+    --under: var(--space-3);
+    position: relative;
+    & > .kd-session {
+      /* A long status gives way to the name. */
+      grid-template-columns: var(--ring-md) minmax(0, 1fr) fit-content(50%);
+      padding-block: var(--space-1);
+      padding-left: calc(var(--under) + var(--steps) * var(--ring-md));
+    }
+    & > .kd-workspace-under {
+      padding-left: calc(var(--under) + (var(--steps) + 1) * var(--ring-md) + var(--space-2));
+    }
+    &:not(:last-child) > :is(.kd-session, .kd-workspace-under) {
+      border-bottom-color: transparent;
+    }
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      left: calc(var(--under) + (var(--ring-md) - var(--rule)) / 2);
+      width: calc(var(--steps) * var(--ring-md));
+      background: repeating-linear-gradient(
+        to right,
+        var(--line-frame) 0 var(--rule),
+        transparent var(--rule) var(--ring-md)
+      );
+      pointer-events: none;
+    }
+  }
+  .kd-workspace-led:is([data-coordinator], :has(> .kd-workspace-listed:first-child)) > .kd-workspace-thin {
+    --under: calc(var(--space-3) + var(--ring-md) + var(--space-2));
+  }
+}
+.kd-workspace-thin .kd-session-name {
+  font-weight: 400;
 }
 /* A cloud session and the one here that goes on from it are one group: no rule between them. */
-.kd-workspace-cloud:has(+ .kd-workspace-listed) > .kd-session {
+.kd-workspace-cloud:has(+ .kd-workspace-listed, + .kd-workspace-led > .kd-workspace-listed:first-child) > .kd-session {
   border-bottom-color: transparent;
 }
 .kd-workspace-row {
@@ -1821,8 +1903,15 @@ body,
     padding: var(--space-1) var(--space-half);
     font: 600 var(--text-xs) / var(--leading-xs) var(--font-ui);
   }
+  .kd-headed[data-kind="group"] > .kd-headed-line > .kd-headed-head {
+    gap: 0;
+  }
+  .kd-headed-field {
+    width: 100%;
+  }
   .kd-headed-head[aria-expanded="true"] > .kd-headed-end,
   .kd-headed-chevron,
+  .kd-headed-none,
   .kd-headed-number,
   .kd-headed-end > .kd-session-left {
     display: none;
@@ -1883,7 +1972,7 @@ body,
   }
   /* A line down its left says that a coordinator and its sessions are one group. */
   .kd-workspace-led,
-  .kd-workspace-cloud:has(+ .kd-workspace-listed),
+  .kd-workspace-cloud:has(+ .kd-workspace-listed, + .kd-workspace-led > .kd-workspace-listed:first-child),
   .kd-workspace-cloud + .kd-workspace-listed {
     box-shadow: inset var(--space-half) 0 0 var(--line-frame);
   }

@@ -111,7 +111,7 @@ describe("the stage's Templates tab", () => {
     expect(document.activeElement).toBe(refunds);
     fireEvent.click(within(refunds).getByRole("button", { name: /^Use here/ }));
     await waitFor(() => expect(templates.used).toHaveBeenCalledWith({ shelf: "own", file: "refund-reasons.kdl" }));
-    expect(send).toHaveBeenLastCalledWith(expect.stringContaining("`surface_template`, file `refund-reasons.kdl`"));
+    expect(send).toHaveBeenLastCalledWith(expect.stringContaining('text "Damaged in the post"'));
   });
 
   it("has a right-click menu on a card, which also uses it in a new session", async () => {

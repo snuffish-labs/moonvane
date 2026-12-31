@@ -257,7 +257,7 @@ export const WindowSession = memo(function WindowSession(props: {
               : Promise.reject(new Error("This session has no handoff")),
           onItsOwn: views.isOnItsOwn(id),
           stillRuns: info.background,
-          oldBuild: info.oldBuild,
+          wentOn: info.wentOn,
           archiving: archiving && (
             <ArchiveAsk
               {...archiving}

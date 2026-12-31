@@ -18,7 +18,7 @@ sending to the page, which listens with `on`.
 | `sessions:changed` | push | `sessions(fn)` | The list again after each change. |
 | `session:start` | ask | `start(cwd, mode, model, item, coordinate, worktree, folders)` | Starts a session in a folder main handed out (picked, dropped, recent, from History, or a session's own); resolves with its id, and refuses any other folder. With `coordinate` it resolves with the coordinator of the folder's repository, the one it has or a new one, and the sessions that starts from then on, its queued ones too, get the mode and model. It starts none for a teammate's pull request. With `worktree`, the first message, the session starts in a new worktree of the folder, on a branch named after that ([decision 1601](../decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)); refused with why when there can't be one, and together with `coordinate`. The session works in `folders` too, each checked as `session:folders` does; refused with `coordinate`. |
 | `session:early` | ask | `earlyStart.set(ask)` | Starts Claude Code for the session you are about to start on New session, in a folder main handed out, or sets another mode or model on the one that started. `null` ends it. `session:start` takes it over, and ends one it has no use for ([decision 2711](../decisions/2711-claude-code-starts-as-you-write.md)). Does nothing where no session may start, which `session:start` then says. |
-| `session:early-changed` | push | `earlyStart.onChange(fn)` | That Claude Code starts, since when, and that it is ready; `null` once it is taken over or ended. |
+| `session:early-changed` | push | `earlyStart.onChange(fn)` | That Claude Code starts, since when, that it is ready, and the slash commands and skills it offers once it has listed them; `null` once it is taken over or ended. |
 | `session:stop` | ask | `stop(id)` | Stops a session's process. |
 | `session:restart` | ask | `restart(id)` | Restarts it, resuming its Claude Code session. Answers whether it then gets its first message, which never reached it. |
 | `session:conversation` | ask | `conversationOf(id)` | What was said in a session that can't start because its folder is gone, as Claude Code kept it, with its checklist and why that can't be shown, if it can't; empty for one without a conversation. |
@@ -66,6 +66,13 @@ sending to the page, which listens with `on`.
 | `workspace:order` | ask | `workspaces.order(rows)` | Puts the workspaces in the order you dragged them to, and the pinned ones' pins too. |
 | `workspace:resize` | ask | `workspaces.resize(split, ratio)` | Sets a divider, kept between 15% and 85%. |
 | `workspace:even` | ask | `workspaces.even(row)` | Gives every split in a workspace an even share. |
+| `groups:list` | ask | `groups.on(fn)` | Your groups in the sidebar, in your order, once, as `fn` subscribes ([decision 2811](../decisions/2811-your-groups-stand-over-the-projects.md)). |
+| `groups:changed` | push | `groups.on(fn)` | The groups again after each change, before the workspaces that name them. |
+| `group:make` | ask | `groups.make(name, session)` | Makes a group after the others with a session's workspace in it, and answers with its id. |
+| `group:rename` | ask | `groups.rename(id, name)` | Names a group. Main refuses a blank name. |
+| `group:remove` | ask | `groups.remove(id)` | Takes a group away. The workspaces in it stay, in none. |
+| `group:order` | ask | `groups.order(ids)` | Puts the groups in the order you moved them to. |
+| `group:put` | ask | `groups.put(session, id)` | Puts a session's workspace in a group, or in none (null). |
 | `session:connect` | tell | `connect(id)` | Asks for a message port to a session's process. |
 | `session:port` | push | none | The port `session:connect` asked for, or none when main refused. The preload posts it to the page. |
 | `folders:pick` | ask | `pickFolder()` | The system's folder picker. |
@@ -80,9 +87,9 @@ sending to the page, which listens with `on`.
 | `newer-build:get` | ask | `newerBuild.on(fn, onError)` | The newer build of MoonVane to tell of, once, as `fn` subscribes: its commit, when it was built, when the running one is from, how many changes it has, the newest three titles and its page on GitHub. Null when there is none, when you turned it down, and always in a checkout. |
 | `newer-build:changed` | push | `newerBuild.on(fn, onError)` | The same again after each look at GitHub, and once you turned one down. |
 | `newer-build:not-this` | ask | `newerBuild.notThis(commit)` | Not this one: nothing is said until there is a build after it. Rejects a commit that isn't the one it told of. |
-| `schedules:list` | ask | `schedules.on(fn, onError)` | The sessions on a schedule, once, as `fn` subscribes: for each what it starts with, when it runs next and why its last run couldn't start. `untilQuit` when this computer can't keep them safely. |
+| `schedules:list` | ask | `schedules.on(fn, onError)` | The sessions on a schedule, once, as `fn` subscribes: for each what it starts with, when it runs next, why its last run couldn't start, which time was skipped and how many earlier runs went to History. `limitOpens` while the plan's limit is full and they wait for it. `untilQuit` when this computer can't keep them safely. |
 | `schedules:changed` | push | `schedules.on(fn, onError)` | The same again after each change and each run. |
-| `schedules:add` | ask | `schedules.add(ask)` | Schedules a session. Main checks each folder as `session:start` does, and keeps the mode that counts now ([decision 2434](../decisions/2434-a-scheduled-run-asks-before-it-sends.md)). Rejects a time that has passed. |
+| `schedules:add` | ask | `schedules.add(ask)` | Schedules a session. Main checks each folder as `session:start` does, and keeps the mode that counts now ([decision 2434](../decisions/2434-a-scheduled-run-asks-before-it-sends.md)). Where the folder has settings that nobody answered for, it schedules nothing and says what they would load; the page asks and sends it again with the answer as `trusted` ([decision 2808](../decisions/2808-schedule-asks-for-trust-first.md)). Rejects a time that has passed. |
 | `schedules:remove` | ask | `schedules.remove(id)` | Takes one off the schedule. A session it started stays. |
 | `schedules:run` | ask | `schedules.run(id)` | Starts it now. Rejects while its last run is at work or waits for you. |
 | `cloud:list` | ask | `cloud.on(fn)` | The saved cloud sessions, newest first, once, as `fn` subscribes ([decision 1546](../decisions/1546-cloud-sessions-show-their-state-from-github.md)). |

@@ -692,6 +692,7 @@ describe("a review session", () => {
     expect(items.map((t) => t.replace(/[⌘⌫D›]+$/, ""))).toEqual([
       "Mark done",
       "Place in this workspace",
+      "Move to group",
       "Pin workspace",
       "Move up⌥↑",
       "Move down⌥↓",

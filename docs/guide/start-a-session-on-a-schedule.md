@@ -13,7 +13,8 @@ each morning.
 2. Press the clock beside **Send**, and pick **Once**, **Every day**, **Weekdays** or **Every week**. Write the time.
 3. Press **Schedule** (↵).
 
-It gets a row under **Scheduled** in the sidebar, below your workspaces, which says when it is next and how often.
+It gets a row under **Scheduled** in the sidebar, below your workspaces, which says when it is next, how
+often, and its folder.
 
 A message with an image or a `!` command, a coordinator, a cloud session, a plan and a session for a work item can't be
 scheduled.
@@ -23,8 +24,16 @@ scheduled.
 A schedule runs while MoonVane is open, and doesn't wake the computer. One that was missed runs once when you open
 MoonVane again.
 
-Each run is a session of its own in the sidebar. While the last run still works or waits for you, the next one is held,
-and its row says **Waits for its last run**. Go on with that session, or archive it.
+Each run is a session of its own in the sidebar, with a clock before its name, which is the first line of the message.
+When the next run starts, the one before it goes to History (⌘Y), and its worktree goes if nothing
+is left in it. The row under **Scheduled** says how many are there: **6 earlier runs in History**.
+
+When the last run still works or waits for you at the next time, that
+time is skipped and isn't made up for: the row says **Skipped today 08:00: the run before it still waited for you**. Go on
+with that session, or archive it.
+
+While your plan's usage limit is full, nothing starts. The row says **Waits for the usage limit, opens 14:10**, and the
+session runs once when the limit opens.
 
 ## What it does without you
 
@@ -38,7 +47,20 @@ A run works in the mode you scheduled it with. In every mode it asks you, with a
 MoonVane can't see everything: a script that pushes, or a server of your own, can still send something. Pick **Ask first**
 for a run that uses those.
 
-A folder that you haven't trusted, or whose settings changed, asks for your trust before the run begins.
+A folder can have settings of its own, such as hooks and MCP servers, that you haven't trusted. **Schedule** then asks
+first, while you are there:
+
+- **Trust and schedule** (⌘↵) loads them in every run, until they change.
+- **User settings only** runs with your own settings, and doesn't ask again.
+- **Cancel** (Esc) goes back to your message, and nothing is scheduled.
+
+![New session with a message, and under it the question whether to load shop-web's settings in its scheduled runs](images/schedule-trust.png#gh-dark-mode-only)
+![New session with a message, and under it the question whether to load shop-web's settings in its scheduled runs](images/schedule-trust-latte.png#gh-light-mode-only)
+
+When the settings changed since your yes, the next run asks for your trust before it begins, and so does each one after it.
+Remove the schedule and make it again to answer for all of them. **Forget** in Settings › Permissions ends your yes too.
+
+A run in a new worktree has the settings as you committed them. Commit your changes to them first, or each run asks.
 
 ## Run it now, or remove it
 

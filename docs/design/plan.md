@@ -1417,6 +1417,10 @@ side.
 - ✓ **RZ4.** History, the pull request list and DevOps
   ([#1287](https://github.com/snuffish-labs/moonvane/issues/1287)).
 
+- ✓ **RZ5.** The panes that came later or were left: Work's item panel, the picked pull request in every window, Needs you,
+  a pipeline run's jobs, Settings and the Tour
+  ([decision 2791](../decisions/2791-every-pane-in-a-view-is-resizable.md)).
+
 ## SR · The sidebar's rail
 
 The sidebar folds to its rail at any window width, and the rail is something to work from: each session has a word of
@@ -1693,6 +1697,9 @@ Asked for by Snuffish on 2026-12-29: more than the sort at the list's heading. T
 
 - ✓ **WL10.** Fold away the sessions that have been idle for a day
   ([#2466](https://github.com/snuffish-labs/moonvane/issues/2466)).
+
+- ✓ **WL11.** Your own groups over the list, boards `GP-list`, `GP-menu` and `GP-rail`
+  ([#2800](https://github.com/snuffish-labs/moonvane/issues/2800)).
 
 ## AR · After the architecture review
 
@@ -2619,6 +2626,18 @@ Snuffish asked for a new look on 2026-12-29. The tracking issue is
 
 - ✓ **NY5.** A comment only a program wrote no longer needs you, picked by Snuffish on 2026-12-29 ([#2449](https://github.com/snuffish-labs/moonvane/issues/2449)).
 
+## EL · The Earlier list
+
+A click on a row of Needs you's *Earlier* leaves the view for its session, and all of its rows are drawn at once.
+Snuffish asked on 2026-12-31 to read a row in place, with a double-click to open its session, and for rows that come as
+you scroll. The tracking issue is [#2802](https://github.com/snuffish-labs/moonvane/issues/2802).
+
+- ✓ **EL1.** Its rows are drawn as you scroll ([#2803](https://github.com/snuffish-labs/moonvane/issues/2803)).
+
+- **EL2.** One click shows an earlier ask beside the list, a double-click opens its session ([#2804](https://github.com/snuffish-labs/moonvane/issues/2804)).
+
+- ✓ **EL3.** ⇥ steps through the filters ([#2812](https://github.com/snuffish-labs/moonvane/issues/2812)).
+
 ## PM · What MoonVane and its sessions use
 
 You can't see what MoonVane costs the computer: which session keeps a core busy, whether memory grows over a day, or why
@@ -2794,6 +2813,21 @@ directions.
 
 - ✓ **NB7.** How it looks ([#2697](https://github.com/snuffish-labs/moonvane/issues/2697)).
 
+## SC · Sessions go on through a crash or a force quit
+
+A crash of MoonVane cut every session off, though the process they run in was unharmed. On 2026-12-31 Snuffish picked from a
+proposal that they go on, and the next start picks them up. The tracking issue is
+[#2768](https://github.com/snuffish-labs/moonvane/issues/2768).
+
+- ✓ **SC1.** The session host waits when its line to MoonVane breaks, and MoonVane writes where it is as sessions start and
+  end ([#2769](https://github.com/snuffish-labs/moonvane/issues/2769)).
+
+- ✓ **SC2.** The next start goes on with the sessions, unless MoonVane crashed again within a minute
+  ([#2770](https://github.com/snuffish-labs/moonvane/issues/2770)).
+
+- ✓ **SC3.** What a session says after a crash. Snuffish picked other words under *Working* on 2026-12-31
+  ([#2771](https://github.com/snuffish-labs/moonvane/issues/2771)).
+
 ## RM · Right-click menus the app still misses
 
 A sweep on 2026-12-31 for everything a person can point at that has no right-click menu, or whose menu leaves out what
@@ -2822,7 +2856,7 @@ shows them as a list or as pictures, picked on 2026-12-31. The tracking issue is
 
 - ✓ **LB2.** Your own templates, in every project ([#2775](https://github.com/snuffish-labs/moonvane/issues/2775)).
 
-- **LB3.** List, rename, move and delete templates from the window
+- ✓ **LB3.** List, rename, move and delete templates from the window
   ([#2776](https://github.com/snuffish-labs/moonvane/issues/2776)).
 
 - **LB4.** Saving asks for a name and a shelf ([#2777](https://github.com/snuffish-labs/moonvane/issues/2777)).
@@ -2843,6 +2877,20 @@ shows them as a list or as pictures, picked on 2026-12-31. The tracking issue is
 
 - **LB11.** Make a template with help, from start to end
   ([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)).
+
+## SU · Sessions under the one that started them
+
+Whatever a session starts stands under it in the sidebar, as a coordinator's sessions do. The look, a thin tree with a step
+in for each level, was picked on 2026-12-31. The tracking issue is
+[#2797](https://github.com/snuffish-labs/moonvane/issues/2797).
+
+- ✓ **SU1.** One mechanism for the session another stands under
+  ([#2798](https://github.com/snuffish-labs/moonvane/issues/2798)).
+
+- ✓ **SU2.** A thin tree that stays readable several levels deep
+  ([#2799](https://github.com/snuffish-labs/moonvane/issues/2799)).
+
+- **SU3.** Clear the sessions you're done with ([#2805](https://github.com/snuffish-labs/moonvane/issues/2805)).
 
 ## Docs
 

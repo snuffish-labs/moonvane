@@ -112,9 +112,26 @@ describe("Claude Code that starts before you send", () => {
     t.process(0).says({ type: "ready" });
     expect(t.shown).toEqual([]);
     t.process(0).says(RUNS);
-    expect(t.shown).toEqual([{ cwd: SHOP, since: expect.any(Number), ready: false }]);
+    expect(t.shown).toEqual([{ cwd: SHOP, since: expect.any(Number), ready: false, commands: null }]);
     t.process(0).says(UP);
     expect(t.shown.at(-1)).toMatchObject({ cwd: SHOP, ready: true });
+  });
+
+  it("is told of by the name the window has for the folder, which can be a link", () => {
+    const t = setup();
+    t.early.begin(SHOP, PLAIN, "/home/me/shop");
+    t.process(0).says(RUNS);
+    expect(t.shown.at(-1)).toMatchObject({ cwd: "/home/me/shop" });
+  });
+
+  it("says which commands it offers, before it is ready or after", () => {
+    const t = setup();
+    const commands = [{ name: "review", description: "Review the diff", argumentHint: "" }];
+    t.early.begin(SHOP, PLAIN);
+    t.process(0).says(RUNS, { type: "commands", commands });
+    expect(t.shown.at(-1)).toMatchObject({ ready: false, commands });
+    t.process(0).says(UP);
+    expect(t.shown.at(-1)).toMatchObject({ ready: true, commands });
   });
 
   it("ends where the folder's settings ask for trust, and the session you send asks itself", async () => {

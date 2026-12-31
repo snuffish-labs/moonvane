@@ -87,6 +87,16 @@ it.each([
       "Quieter status bar",
       "Clickable diagram nodes",
     ]);
+  // Solid and in the accent, so it is seen at a glance beside the words.
+  const pin = page.getByRole("img", { name: "Pinned," });
+  const accent = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.color = "var(--accent)";
+    const { color } = getComputedStyle(probe);
+    probe.remove();
+    return color;
+  });
+  expect(await pin.evaluate((e) => getComputedStyle(e).fill)).toBe(accent);
   await page.screenshot({ path: resolve(shots, `workspace-pinned-${mode}.png`) });
   await page.getByRole("button", { name: /^Pinned,\s*Rewind/ }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Unpin workspace" }).waitFor();

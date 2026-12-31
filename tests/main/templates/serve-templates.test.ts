@@ -50,6 +50,7 @@ function served() {
   };
   const trash = join(root, "trash");
   mkdirSync(trash);
+  let saving = Promise.resolve();
   const uses = new TemplateUses(join(root, "template-uses.json"));
   const { close } = serveTemplates({
     handle: (channel, answer) => void handlers.set(channel, answer),
@@ -57,7 +58,12 @@ function served() {
     projects: async () => [shop, blog, plain],
     trusted: () => settings.trusted,
     untold: () => settings.untold,
-    setUntold: async (untold) => void (settings.untold = untold),
+    // As the settings do it: each change in its turn, from the list as it is then, after a write that takes a moment.
+    changeUntold: (change) => {
+      const done = saving.then(() => void (settings.untold = change(settings.untold)));
+      saving = done;
+      return done;
+    },
     uses,
     // Electron's trash is the one thing here that isn't the real one: a folder stands in for it.
     trash: async (path) => renameSync(path, join(trash, basename(path))),
@@ -209,6 +215,17 @@ it("moves a template between the shelves without writing over one, and deletes i
   expect(readdirSync(trash)).toEqual(["broken.kdl"]);
   expect(readdirSync(kit).sort()).toEqual(["late-orders.kdl", "ships.kdl"]);
   expect(settings.untold).toEqual([]);
+});
+
+it("keeps both choices when you turn two templates off at once", async () => {
+  const { library, shop, settings, ask, list } = served();
+  await list();
+  const kit = join(shop, ".moonvane/surfaces");
+  await Promise.all([
+    ask("templates:tell", { shelf: "own", file: "ships.kdl" }, false),
+    ask("templates:tell", { shelf: "project", folder: shop, file: "late-orders.kdl" }, false),
+  ]);
+  expect(settings.untold).toEqual([join(kit, "broken.kdl"), join(library, "ships.kdl"), join(kit, "late-orders.kdl")]);
 });
 
 it("records when a template was last used, outside its file, and keeps that through a rename and a move", async () => {

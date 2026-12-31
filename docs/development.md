@@ -94,7 +94,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Types | `tsc` with `strict` and the extra checks in `tsconfig.json`, such as `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` | Any type error |
 | Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
-| Docs | `npm run lint:docs`, in a job of its own ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out |
+| Docs | `npm run lint:docs`, in the docs job ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out |
 | Tests | Vitest | Any failing test in MoonVane, `packages/dsl`, `packages/core`, `packages/pulls`, `packages/azure-devops` or `packages/github`, such as a key or a setting that [no feature claims](#the-list-of-features) |
 | Coverage | Vitest with `--coverage` ([Coverage](#coverage)) | A suite whose lines, statements, functions or branches fall under the floors in its vitest config |
 | Build | `npm run build` | Any build error |
@@ -108,9 +108,10 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load the session host, the Azure DevOps sync or the read-only host, misses an icon, packs the workspace packages' sources, or quits within 20 s of a start with a fresh profile |
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
-CI runs these as parallel jobs: the docs check, the visual checks (seven jobs that share the files), MoonVane's own unit
-tests (three jobs, whose coverage a fourth puts together, [decision 2626](decisions/2626-ci-jobs-of-about-the-same-length.md)) and its other
-checks (including `@moonvane/dsl`, `@moonvane/core`, `@moonvane/pulls` and `@moonvane/azure-devops`). One job, `check`, gathers their results, and it is the status branch protection requires. A
+CI runs these as parallel jobs that take about the same time, some three minutes
+([decision 2787](decisions/2787-ci-jobs-of-three-minutes.md)): the docs check with the workspace packages' suites, the visual
+checks (eight jobs that share the files), MoonVane's own unit tests (four jobs, whose coverage a fifth puts together,
+[decision 2626](decisions/2626-ci-jobs-of-about-the-same-length.md)) and its other checks with the app launch. One job, `check`, gathers their results, and it is the status branch protection requires. A
 pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
 the root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else,
 the workflow included, runs them all. A newer push to a pull request cancels its older run; runs in the merge queue are
@@ -134,6 +135,10 @@ jobs would still wait for machines and run. Each job that tests first looks whet
 stops when it isn't (*Stop if the merge queue started over*). So a red run in the queue with only that step failed says
 nothing about the pull request.
 
+Most of the repository's size is pictures: the design boards, the guide's and the readme's. CI's checkout leaves them out, so
+it takes about 3 seconds instead of 15. A test that reads one fails with a missing file, unless its job runs
+`scripts/fetch-pictures.sh`, as the docs job and the visual jobs do beside `npm ci`.
+
 A checkout of the repository that stalls is stopped after a minute and done once more (the *Check out again after a stall*
 step in `ci.yml`), so its job doesn't stand still until its time is up. A new job that checks out uses the same two steps:
 `*checkout` and `*checkout-again`, or `*checkout-all` and `*checkout-all-again` when it needs the whole history.
@@ -152,8 +157,11 @@ each with a display of its own (`scripts/at-once.sh`), so a new file needs no li
 - **Startup.** How long the relaunch takes to show the window and to bring its sessions back: `Startup:` in the log,
   and `dist/perf/startup.json`. It launches three times and keeps the fastest of each, since a busy CI machine slows
   any one launch and slow code slows all three.
-- **Memory.** With the sessions back and idle, the resident memory of main, the window's renderer and the shared
-  session host, from Electron's `app.getAppMetrics()`: `Memory:` in the log, and `dist/perf/memory.json`.
+- **Memory.** With the sessions back and idle, the memory that main, the window's renderer and the shared session host
+  each hold alone (`RssAnon` and `RssShmem` in `/proc/<pid>/status`): `Memory:` in the log, and
+  `dist/perf/memory.json`. The pages of Electron's program file and the system's libraries don't count, since the processes
+  share them ([decision 2794](decisions/2794-memory-counts-what-a-process-holds-alone.md)). On a Mac it is all resident
+  memory, so compare its numbers only with a Mac's.
 
 `tests/smoke/git-reads.smoke.test.ts` counts the `git` processes the main process starts when a session starts and when
 a turn ends, with real git and the stand-in of `npm run tasks`. Starting a process blocks the main process for a few
@@ -176,7 +184,7 @@ frame, and that every IPC channel main answers refuses it. A new channel is chec
 
 CI runs each suite's tests with `--coverage` and prints its summary. Each suite's `vitest.config.ts` sets floors for
 lines, statements, functions and branches, about a point under what its tests reached when they were set, and the step
-fails under any of them. MoonVane's own suite runs in two halves, and the *Coverage* job holds what they reached together to
+fails under any of them. MoonVane's own suite runs in four parts, and the *Coverage* job holds what they reached together to
 its floors. `npm run check` doesn't measure coverage. Why, and how the floors move, is in
 [decision 0036](decisions/0036-test-coverage-floors.md). To see a suite's numbers locally:
 
@@ -196,7 +204,8 @@ one is over its budget. Why budgets fail the build and trends don't is in
 - **Startup budget.** `scripts/startup-budget.ts` runs after the smoke test and checks the two times in
   `dist/perf/startup.json`. Their budgets are about 1.5 × the slowest of at least 10 CI runs.
 - **Memory budget.** `scripts/memory-budget.ts` runs after the smoke test and checks main, the window's renderer and
-  the largest session in `dist/perf/memory.json`. Its budgets are about 1.5 × the largest of at least 10 CI runs.
+  the largest session in `dist/perf/memory.json`. Its budgets are about 1.25 × the largest of at least 10 CI runs, less
+  than for the times, since these numbers hardly differ from run to run.
 - **Bundle budget.** `scripts/bundle-budget.ts` runs after `npm run build` and checks the renderer's JS at first paint and
   its largest chunk in `dist/renderer/assets`. The total has no budget: the script prints it and writes it to
   `dist/perf/bundle.json` for the trend ([decision 2176](decisions/2176-total-js-only-reports.md)). A PR that has to
@@ -312,7 +321,7 @@ and Mocha from one page (`writeBoth` in `compare-boards.ts`), since the app foll
 axe and a screenshot read all that is on the page, and the gallery holds every surface twice. So a test of one surface
 first takes the rest out with `keepOnly` (`tests/visual/gallery-parts.ts`).
 
-CI spreads the files over seven jobs, *Visual 1/7* to *7/7*, with Vitest's `--shard`
+CI spreads the files over eight jobs, *Visual 1/8* to *8/8*, with Vitest's `--shard`
 ([decision 1539](decisions/1539-vitest-runs-every-suite.md)). `tests/visual/deal.ts` deals out whole files by how long each
 took in CI, which `tests/visual/seconds.json` lists, and each job starts with its longest file. A file that isn't in the
 list counts as an average one, so a new file needs no line. When one job runs much longer than the others, put today's
@@ -323,10 +332,10 @@ are.
 To run one job's files:
 
 ```sh
-npm run test:visual -- --shard=2/7
+npm run test:visual -- --shard=2/8
 ```
 
-The screenshots go to `dist/screenshots`. CI gathers the seven jobs' in one `screenshots` artifact with each PR.
+The screenshots go to `dist/screenshots`. CI gathers the eight jobs' in one `screenshots` artifact with each PR.
 A merge queue run draws no side-by-sides and keeps the screenshots only of a job that failed, since nobody reviews it.
 
 #### Compare a view with its board
@@ -423,7 +432,7 @@ Then bring [`reference/features.md`](reference/features.md) in line, which
 ### Docs check
 
 `npm run lint:docs` runs [markdownlint](https://github.com/DavidAnson/markdownlint-cli2) (`.markdownlint-cli2.jsonc`)
-and `scripts/check-docs.ts`. It runs in a job of its own on every pull request, prose-only ones too. It fails on:
+and `scripts/check-docs.ts`. It runs in the docs job on every pull request, prose-only ones too. It fails on:
 
 - Markdown that breaks the [style](style.md) rules.
 - A relative link or `#heading` that doesn't exist.

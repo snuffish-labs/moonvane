@@ -67,6 +67,39 @@ export const SIDEBAR: FeatureGroup = {
       },
     },
     {
+      id: "sessions-it-started",
+      name: "What a session started",
+      does: "The review a skill makes of a session's changes, and the session you hand off to, stand under it in one line each, a step in for each level. Folded, one that needs you still shows.",
+      wayIn: "The rows under a session's in the sidebar, and the arrow on it that folds them.",
+      keys: "← · → on the rows",
+      place: "session",
+      demonstration: {
+        from: "what a session started",
+        steps: [
+          {
+            says: "The review of a session stands under it, and so does the session it handed off to, with a review of its own.",
+            does: [],
+            shows: "Gift cards",
+          },
+          {
+            says: "A click opens one, as on any row.",
+            does: [{ click: "Gift cards", in: "Sessions" }],
+            shows: "Plan how gift cards work",
+          },
+          {
+            says: "The arrow folds them under its row, where one that needs you still shows.",
+            does: [{ click: "Fold its sessions", in: "Sessions" }],
+            shows: "Show its sessions",
+          },
+          {
+            says: "Another click shows them all.",
+            does: [{ click: "Show its sessions", in: "Sessions" }],
+            shows: "Fold its sessions",
+          },
+        ],
+      },
+    },
+    {
       id: "panes",
       name: "Panes side by side",
       does: "Several sessions in sight at once, beside and over each other, each pane with tabs of its own.",
@@ -284,6 +317,35 @@ export const SIDEBAR: FeatureGroup = {
       },
     },
     {
+      id: "groups-of-your-own",
+      name: "Groups of your own",
+      does: "Headings you make and name, over the workspaces you put under them, of any repository. They stay across launches.",
+      wayIn: "Move to group, in a row's right-click menu. Then drag rows onto the group.",
+      keys: "← → · ⌥↑ · ⌥↓ on a heading",
+      place: "session",
+      demonstration: {
+        from: "three sessions",
+        steps: [
+          { says: "Three workspaces under no heading.", does: [], shows: "Cart totals" },
+          {
+            says: "A row's right-click menu can put it in a group.",
+            does: [{ menu: "Cart totals" }, { click: "Move to group" }],
+            shows: "New group…",
+          },
+          {
+            says: "A new group has the workspace in it from the start, and you write its name where it stands.",
+            does: [{ click: "New group…" }, { write: "Before release" }, { press: "Enter" }],
+            shows: "Before release",
+          },
+          {
+            says: "Right-click its heading to rename, move or remove it. Removing it closes nothing.",
+            does: [{ menu: "Before release" }],
+            shows: "Remove group",
+          },
+        ],
+      },
+    },
+    {
       id: "show-some-workspaces",
       name: "Show only some workspaces",
       does: "Lists only the sessions that work, that have unsent changes or that need you. What needs you is always listed.",
@@ -380,7 +442,9 @@ export const SIDEBAR: FeatureGroup = {
       wayIn: "Point at a row that has several sessions.",
       keys: "L in · H out",
       needs: "A workspace with several sessions.",
-      shortcuts: ["Everywhere: Step into a workspace's sessions in the sidebar or History's preview, or back out"],
+      shortcuts: [
+        "Everywhere: Step into a workspace's sessions in the sidebar, History's preview or Needs you's open card, or back out",
+      ],
       place: "session",
       demonstration: {
         from: "several workspaces",

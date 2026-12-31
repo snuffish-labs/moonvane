@@ -116,6 +116,7 @@ function makePair() {
 
 class FakePoolProcess extends EventEmitter implements PoolProcess {
   pid = 5150;
+  socket = "/host/s";
   stdout = new PassThrough();
   stderr = new PassThrough();
   sent: { msg: PoolMainMsg; ports: FakePort[] }[] = [];
@@ -1907,6 +1908,31 @@ describe("starting from a handoff", () => {
     }
   });
 
+  it("says which open session one was started from: what a review reads, or what a handoff is from", async () => {
+    const { sessions, last } = setup();
+    const start = async (handoff: HandoffLink | null) => {
+      const started = sessions.start("/work/a", null, null, null, null, handoff);
+      last().ready();
+      return started;
+    };
+    const top = await start(null);
+    last().emit("message", { type: "session", id: OLD });
+    const handoff = { file: "/h.md", phase: null, tokens: 1, from: OLD, at: 1 };
+    const next = await start({ ...handoff, of: sessions.linkOf(top) });
+    await start(handoff);
+    sessions.startSkill("/work/a", { name: "team-review", of: sessions.linkOf(next) }, "/team-review");
+    const over = (of: Sessions) => of.list().map((s) => s.childOf);
+    expect(over(sessions)).toEqual([undefined, top, undefined, next]);
+    expect(sessions.list().some((s) => s.startedBy !== undefined)).toBe(false);
+    // `/clear` gives it another conversation, and it is still the one that handed off.
+    const launched = setup();
+    launched.sessions.bringBack(sessions.open().map((s, i) => (i === 0 ? { ...s, resume: null } : s)));
+    for (const proc of launched.forked) proc.ready();
+    expect(over(launched.sessions)).toEqual([undefined, "1", undefined, "2"]);
+    await launched.sessions.archive("1");
+    expect(over(launched.sessions)).toEqual([undefined, undefined, "2"]);
+  });
+
   it("counts a session's turns and tokens, and keeps when its coordinator started it, across a restart and a launch", async () => {
     const { sessions, forked, last } = setup();
     const coordinator = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
@@ -2100,55 +2126,82 @@ describe("starting from a handoff", () => {
     expect(next.last().posted).toEqual([]);
   });
 
+  const noCard = () => false;
   it("starts one on a schedule with its message, and goes on as one after a relaunch", async () => {
     const { sessions, last, starts } = setup();
     const schedule = {
-      ...{ id: "weekdays", message: "Read new crash reports", folder: "/work/a", folders: [], mode: "auto" as const },
+      ...{
+        id: "weekdays",
+        message: "Read new crash reports\nand say what is new",
+        folder: "/work/a",
+        folders: [],
+        mode: "auto" as const,
+      },
       ...{ model: "opus", worktree: false, when: { days: [1], time: "08:00" }, next: null },
     };
-    const { ready } = sessions.startScheduled("/work/a", schedule, ["/work/b"]);
-    expect(sessions.scheduleGoes("weekdays")).toBe(true);
+    const { ready } = sessions.startScheduled("/work/a", schedule, ["/work/b"], null);
+    expect(sessions.scheduleGoes("weekdays", noCard)).toBe("waits");
     last().ready();
     await ready;
-    expect(starts).toMatchObject([{ mode: "auto", model: "opus", scheduled: true }]);
+    expect(starts).toMatchObject([{ mode: "auto", model: "opus", scheduled: true, title: "Read new crash reports" }]);
+    expect(sessions.list()).toMatchObject([{ title: "Read new crash reports", schedule: "weekdays" }]);
     expect(last().posted).toEqual([
       { msg: { type: "folders", folders: ["/work/b"] } },
-      { msg: { type: "write", id: "first", text: "Read new crash reports" } },
+      { msg: { type: "write", id: "first", text: "Read new crash reports\nand say what is new" } },
     ]);
     // It may ask for trust in the folder first, which nobody is there to give.
-    expect(sessions.scheduleGoes("weekdays")).toBe(true);
+    expect(sessions.scheduleGoes("weekdays", noCard)).toBe("waits");
 
     const next = setup();
     next.sessions.bringBack(sessions.open());
     next.last().ready();
     expect(next.starts).toMatchObject([{ scheduled: true }]);
     next.last().emit("message", { type: "session", id: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
-    expect(next.sessions.scheduleGoes("weekdays")).toBe(false);
+    expect(next.sessions.scheduleGoes("weekdays", noCard)).toBe(null);
     next.last().emit("message", { type: "turn" });
-    expect(next.sessions.scheduleGoes("weekdays")).toBe(true);
-    expect(next.sessions.scheduleGoes("another")).toBe(false);
+    expect(next.sessions.scheduleGoes("weekdays", noCard)).toBe("works");
+    expect(next.sessions.scheduleGoes("weekdays", (id) => id === "1")).toBe("waits");
+    expect(next.sessions.scheduleGoes("another", noCard)).toBe(null);
 
     // Quit while it waited on a card: it goes on once you let it.
     const cut = setup();
     cut.sessions.bringBack(next.sessions.open().map((s) => ({ ...s, cut: "quit" as const })));
     cut.last().ready();
-    expect(cut.sessions.scheduleGoes("weekdays")).toBe(true);
+    expect(cut.sessions.scheduleGoes("weekdays", noCard)).toBe("waits");
     for (const type of ["turn", "work"]) cut.last().emit("message", { type });
     cut.last().emit("message", { type: "background", tasks: [TESTS] });
     cut.last().emit("message", { type: "idle" });
-    expect(cut.sessions.scheduleGoes("weekdays")).toBe(true);
+    expect(cut.sessions.scheduleGoes("weekdays", noCard)).toBe("works");
     // Quit while only a subagent waited on a card.
     const beside = setup();
     beside.sessions.bringBack(cut.sessions.open(), "quit");
     beside.last().ready();
-    expect(beside.sessions.scheduleGoes("weekdays")).toBe(true);
+    expect(beside.sessions.scheduleGoes("weekdays", noCard)).toBe("waits");
 
     cut.last().emit("message", { type: "background", tasks: [{ ...TESTS, server: true }] });
-    expect(cut.sessions.scheduleGoes("weekdays")).toBe(false);
+    expect(cut.sessions.scheduleGoes("weekdays", noCard)).toBe(null);
     const server = setup();
     server.sessions.bringBack(cut.sessions.open(), "quit");
     server.last().ready();
-    expect(server.sessions.scheduleGoes("weekdays")).toBe(false);
+    expect(server.sessions.scheduleGoes("weekdays", noCard)).toBe(null);
+  });
+
+  it("starts one with what you said of its folder's settings on its schedule, also after a relaunch", async () => {
+    const schedule = {
+      ...{ id: "daily", message: "Read them", folder: "/work/a", folders: [], mode: "auto" as const, model: null },
+      ...{ worktree: false, when: { days: [1], time: "08:00" }, next: null },
+    };
+    for (const [trusted, start] of [
+      ["f1", { trustedBefore: "f1" }],
+      [false, { userSettings: true }],
+    ] as const) {
+      const { sessions, starts } = setup();
+      void sessions.startScheduled("/work/a", schedule, [], trusted);
+      expect(starts).toMatchObject([start]);
+      const next = setup();
+      next.sessions.bringBack(sessions.open());
+      expect(next.starts).toMatchObject([start]);
+    }
   });
 
   it("holds a schedule for a run that couldn't start, which does start at the next launch", async () => {
@@ -2157,13 +2210,13 @@ describe("starting from a handoff", () => {
       ...{ id: "daily", message: "Read them", folder: "/work/a", folders: [], mode: "default" as const, model: null },
       ...{ worktree: false, when: { days: [1], time: "08:00" }, next: null },
     };
-    const { id, ready } = sessions.startScheduled("/work/a", schedule, []);
+    const { id, ready } = sessions.startScheduled("/work/a", schedule, [], null);
     last().emit("exit", 1);
     await expect(ready).rejects.toThrow("exited (1)");
-    expect(sessions.scheduleGoes("daily")).toBe(true);
+    expect(sessions.scheduleGoes("daily", noCard)).toBe("waits");
     expect(sessions.open()).toMatchObject([{ firstMessage: "Read them", schedule: "daily" }]);
     await sessions.archive(id);
-    expect(sessions.scheduleGoes("daily")).toBe(false);
+    expect(sessions.scheduleGoes("daily", noCard)).toBe(null);
   });
 
   it("starts a review skill in your folder, named for it and the pull request, and knows it after a restart", async () => {

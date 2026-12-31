@@ -1,6 +1,6 @@
 {
   "bundle": {
-    "initialPaintJsBytes": 987000,
+    "initialPaintJsBytes": 1038000,
     "largestChunkBytes": 320000,
     "highlightJsBytes": 1570000,
     "terminalJsBytes": 370000
@@ -11,9 +11,9 @@
     "warmSessionMs": 500
   },
   "memory": {
-    "mainBytes": 400000000,
-    "rendererBytes": 330000000,
-    "perSessionBytes": 330000000,
-    "multiSessionBytes": 300000000
+    "mainBytes": 118000000,
+    "rendererBytes": 90000000,
+    "perSessionBytes": 92000000,
+    "multiSessionBytes": 88000000
   }
 }

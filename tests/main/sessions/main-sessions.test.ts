@@ -34,6 +34,7 @@ import {
 import { Reviews } from "../../../src/main/sessions/review.js";
 import type { SessionInfo, SessionItem, Sessions } from "../../../src/main/sessions/sessions.js";
 import type { AtWork } from "../../../src/shared/decided.js";
+import type { Schedule } from "../../../src/shared/schedule.js";
 
 type FakePort = { id: string; closed: boolean; close(): void };
 type FakeEvent = {
@@ -119,6 +120,7 @@ function createHarness(
     start: vi.fn(async () => "2"),
     startWith: vi.fn(async () => "2"),
     startScheduled: vi.fn(() => ({ id: "2", ready: Promise.resolve() })),
+    runGoes: vi.fn((_id: string): "works" | "waits" | null => null),
     say: vi.fn((_id: string, _text: string, _by: object) => true),
     worksIn: vi.fn((_cwd: string) => false),
     stop: vi.fn(async () => {}),
@@ -203,6 +205,12 @@ function createHarness(
     even: vi.fn(),
     order: vi.fn(),
     pin: vi.fn(),
+    groups: vi.fn(() => []),
+    makeGroup: vi.fn(),
+    renameGroup: vi.fn(),
+    removeGroup: vi.fn(),
+    orderGroups: vi.fn(),
+    putInGroup: vi.fn(),
   };
   let cloudIds = 0;
   const pickFolder = vi.fn(
@@ -319,6 +327,7 @@ function createHarness(
   };
 
   let portSeq = 0;
+  const scheduleTrust = vi.fn((_at: string, _schedule: Schedule): string | false | null => null);
   const api = serveSessions<FakePort, FakeEvent, FakeEvent>({
     ipcMain: {
       on(channel, listener) {
@@ -382,6 +391,7 @@ function createHarness(
     plans,
     savedPlans,
     drafts,
+    scheduleTrust,
     flushNeedsYou,
     pickFolder,
     controlWindow,
@@ -458,6 +468,7 @@ function createHarness(
     plans,
     savedPlans,
     drafts,
+    scheduleTrust,
     flushNeedsYou,
     controlWindow,
     openExternal,
@@ -600,6 +611,7 @@ describe("serveSessions IPC handlers", () => {
     expect(h.earlyStarts.begin).toHaveBeenCalledExactlyOnceWith(
       h.repoB,
       expect.objectContaining({ mode: "plan", model: null, disallowedTools: ["mcp__azure", "mcp__azure__*"] }),
+      h.repoB,
     );
     h.earlyStarts.end.mockClear();
     await h.invoke("session:start", { cwd: h.repoB, mode: "plan", model: null, coordinate: true });
@@ -649,6 +661,29 @@ describe("serveSessions IPC handlers", () => {
     await expect(h.api.checkSchedule({ ...ask, folder: teammates })).rejects.toThrow("nothing is scheduled there");
   });
 
+  it("has a schedule's earlier runs go to History, with their worktrees, and leaves its latest and other sessions", async () => {
+    const h = createHarness();
+    const run = (id: string, schedule?: string) => ({ id, cwd: h.repoA, ...(schedule && { schedule }) });
+    h.sessions.list.mockReturnValue([run("1"), run("2", "weekdays"), run("3", "daily"), run("4", "weekdays")]);
+    const deps = { hasCard: () => false, onFailed: vi.fn() };
+    expect(await h.api.putAwayRuns("weekdays", "4", deps)).toBe(1);
+    expect(h.callOrder.slice(0, 2)).toEqual(["flush:2", "archive:2"]);
+    expect(h.sessions.archive).toHaveBeenCalledExactlyOnceWith("2");
+    expect(h.worktrees.remove).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a run that you went on with meanwhile, and one that can't go doesn't keep the next", async () => {
+    const h = createHarness();
+    const run = (id: string) => ({ id, cwd: h.repoA, schedule: "weekdays" });
+    h.sessions.list.mockReturnValue([run("1"), run("2"), run("3"), run("4")]);
+    h.sessions.runGoes.mockImplementation((id: string) => (id === "1" ? "works" : null));
+    h.sessions.archive.mockRejectedValueOnce(new Error("no"));
+    const onFailed = vi.fn();
+    expect(await h.api.putAwayRuns("weekdays", "4", { hasCard: () => false, onFailed })).toBe(1);
+    expect(h.sessions.archive.mock.calls).toEqual([["2"], ["3"]]);
+    expect(onFailed).toHaveBeenCalledExactlyOnceWith("2", new Error("no"));
+  });
+
   it("starts what is scheduled in a folder nobody picked since the launch, in a new worktree each time", async () => {
     const h = createHarness();
     const schedule = {
@@ -656,14 +691,20 @@ describe("serveSessions IPC handlers", () => {
       ...{ model: null, worktree: true, when: { days: [1], time: "08:00" }, next: null },
     };
     h.worktrees.makeFor.mockResolvedValueOnce("/profile/worktrees/read-them");
+    h.scheduleTrust.mockImplementation((at) => (at === h.repoB ? null : "print"));
     expect((await h.api.startScheduled(schedule)).id).toBe("2");
     // Its worktree went when that was archived.
     expect(h.worktrees.bringBack).toHaveBeenCalledWith(h.repoB);
     expect(h.worktrees.makeFor).toHaveBeenCalledWith(h.repoB, "Read them", expect.any(Function));
-    expect(h.sessions.startScheduled).toHaveBeenLastCalledWith("/profile/worktrees/read-them", schedule, [h.repoA]);
+    expect(h.sessions.startScheduled).toHaveBeenLastCalledWith(
+      "/profile/worktrees/read-them",
+      schedule,
+      [h.repoA],
+      "print",
+    );
     const here = { ...schedule, worktree: false };
     await h.api.startScheduled(here);
-    expect(h.sessions.startScheduled).toHaveBeenLastCalledWith(h.repoB, here, [h.repoA]);
+    expect(h.sessions.startScheduled).toHaveBeenLastCalledWith(h.repoB, here, [h.repoA], null);
     rmSync(h.repoB, { recursive: true });
     await expect(h.api.startScheduled(here)).rejects.toThrow();
     expect(h.sessions.startScheduled).toHaveBeenCalledTimes(2);
@@ -1342,6 +1383,9 @@ describe("serveSessions IPC handlers", () => {
     expect(() => h.invoke("workspace:even", 42)).toThrow(/Even sizes takes a workspace/);
 
     expect(() => h.invoke("workspace:pin", { session: "1" })).toThrow(/A pin is on or off/);
+    expect(() => h.invoke("group:make", { name: "  ", session: "1" })).toThrow(/A group needs a name/);
+    expect(() => h.invoke("group:put", { session: "1" })).toThrow(/A group's id must be a string/);
+    expect(() => h.invoke("group:order", "g1")).toThrow(/An order is a list of groups/);
     expect(() => h.invoke("workspace:order", ["w1", 2])).toThrow(/An order is a list of workspaces/);
 
     h.invoke("window:control", "close");
@@ -1417,8 +1461,14 @@ describe("what the page asks of main", () => {
     ["session:lands-on", [{ id: "1", branch: "fix", to: null }], (h) => h.forecasts.landOn, ["1", "fix", null]],
     ["session:targets", ["1"], (h) => h.forecasts.targetsOf, ["1"]],
     ["workspace:move", [{ session: "1", to: "own" }], (h) => h.workspaceStore.move, ["1", "own"]],
-    ["workspace:pin", [{ session: "1", on: true }], (h) => h.workspaceStore.pin, ["1", true, expect.any(Function)]],
+    ["workspace:pin", [{ session: "1", on: true }], (h) => h.workspaceStore.pin, ["1", true]],
     ["workspace:order", [["w2", "w1"]], (h) => h.workspaceStore.order, [["w2", "w1"]]],
+    ["group:make", [{ name: " Release 4.2 ", session: "1" }], (h) => h.workspaceStore.makeGroup, ["Release 4.2", "1"]],
+    ["group:rename", [{ id: "g1", name: "Later" }], (h) => h.workspaceStore.renameGroup, ["g1", "Later"]],
+    ["group:remove", ["g1"], (h) => h.workspaceStore.removeGroup, ["g1"]],
+    ["group:order", [["g2", "g1"]], (h) => h.workspaceStore.orderGroups, [["g2", "g1"]]],
+    ["group:put", [{ session: "1", id: "g1" }], (h) => h.workspaceStore.putInGroup, ["1", "g1"]],
+    ["group:put", [{ session: "1", id: null }], (h) => h.workspaceStore.putInGroup, ["1", null]],
     ["workspace:resize", [{ split: "s1", ratio: 0.4 }], (h) => h.workspaceStore.resize, ["s1", 0.4]],
     ["workspace:even", ["w1"], (h) => h.workspaceStore.even, ["w1"]],
     ["review:done", ["1", []], (h) => h.reviews.reviewed, ["1"]],

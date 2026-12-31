@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { alive } from "@moonvane/core/process";
@@ -7,7 +7,7 @@ import { type ElectronApplication, _electron as electron, type Page } from "play
 import { afterEach, beforeAll, expect, it } from "vitest";
 import { sessionHosts, smokeHome } from "./smoke-app.js";
 
-/** The built app, quit for a new build in the middle of a turn, with a stand-in for Claude Code. */
+/** The built app, quit for a new build or killed in the middle of a turn, with a stand-in for Claude Code. */
 const root = resolve(import.meta.dirname, "..", "..");
 const { home, env, profileDir } = smokeHome();
 const project = mkdtempSync(join(tmpdir(), "moonvane-handover-"));
@@ -65,6 +65,12 @@ async function launch() {
   return { app, page: await app.firstWindow() };
 }
 
+async function crash(app: ElectronApplication): Promise<void> {
+  const ended = once(app.process(), "exit");
+  app.process().kill("SIGKILL");
+  await ended;
+}
+
 const startsSoFar = () =>
   existsSync(starts)
     ? readFileSync(starts, "utf8")
@@ -103,7 +109,7 @@ it("goes on with a turn in a new build, and moves the session there once that is
   // It can close the window before Playwright has the click's end.
   void goesOn.click().catch(() => undefined);
   await gone;
-  expect([alive(host.pid), alive(first.pid)]).toEqual([true, true]);
+  expect([alive(host), alive(first.pid)]).toEqual([true, true]);
 
   const next = await launch();
   await next.page.getByText("I count the files.").waitFor();
@@ -113,7 +119,7 @@ it("goes on with a turn in a new build, and moves the session there once that is
   writeFileSync(go, "");
   await next.page.getByText("All of it is counted.").first().waitFor();
   await expect.poll(startsSoFar, { timeout: 20_000 }).toEqual([first, { pid: expect.any(Number), resumed: true }]);
-  await expect.poll(() => alive(host.pid) || alive(first.pid), { timeout: 15_000 }).toBe(false);
+  await expect.poll(() => alive(host) || alive(first.pid), { timeout: 15_000 }).toBe(false);
   const heard = readFileSync(told, "utf8").trim().split("\n");
   expect(heard.map((line) => line.startsWith(`${first.pid} `))).toEqual([true, true]);
   expect(heard[1]).toContain("Then the folders.");
@@ -127,5 +133,27 @@ it("goes on with a turn in a new build, and moves the session there once that is
   const quits = once(next.app.process(), "exit");
   await next.app.evaluate((electron) => electron.app.quit());
   await quits;
-  await expect.poll(() => alive(own.pid) || alive(moved.pid), { timeout: 15_000 }).toBe(false);
+  await expect.poll(() => alive(own) || alive(moved.pid), { timeout: 15_000 }).toBe(false);
+}, 150_000);
+
+it("goes on with a turn when MoonVane crashes, but not when it crashes again at once", async () => {
+  for (const file of [go, starts, told]) rmSync(file, { force: true });
+  const { app, page } = await launch();
+  await write(page, "Count the files.");
+  await page.getByText("I count the files.").first().waitFor();
+  const [host] = sessionHosts(app.process().pid);
+  const first = startsSoFar().at(-1);
+  if (!host || !first) throw new Error("No session runs.");
+  await crash(app);
+
+  const next = await launch();
+  await next.page.getByText("Went on while MoonVane was closed.").waitFor();
+  expect([alive(host), alive(first.pid)]).toEqual([true, true]);
+  expect(startsSoFar().at(-1)).toEqual(first);
+  await crash(next.app);
+  expect([alive(host), alive(first.pid)]).toEqual([true, true]);
+
+  await launch();
+  await expect.poll(() => alive(host) || alive(first.pid), { timeout: 20_000 }).toBe(false);
+  await expect.poll(() => startsSoFar().at(-1)?.pid, { timeout: 20_000 }).not.toBe(first.pid);
 }, 150_000);

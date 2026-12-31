@@ -391,6 +391,15 @@
   stroke: var(--fg-2);
   stroke-width: var(--stroke-2);
 }
+.kd-session-pin {
+  margin-right: var(--space-1);
+  vertical-align: middle;
+  fill: var(--accent);
+  stroke: var(--accent);
+  stroke-width: var(--stroke-icon);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .kd-session-status,
 .kd-session-since,
 .kd-session-clash,
@@ -401,6 +410,20 @@
   font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* How a thin row ends: how long, or what it is at. */
+.kd-session-end {
+  color: var(--fg-2);
+  overflow: hidden;
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-session-end[data-checked="failed"] {
+  color: var(--error);
+}
+.kd-session-end[data-checked="none"] {
+  color: var(--waiting);
 }
 .kd-session-status {
   color: var(--fg-2);
@@ -534,6 +557,8 @@ button.kd-session-clash:focus-visible {
 /* Nor do the words of a check, under 4.5:1 there in Latte: the mark keeps the colour. */
 .kd-session:hover .kd-session-status[data-checked],
 .kd-session[aria-current="true"] .kd-session-status[data-checked],
+.kd-session:hover .kd-session-end[data-checked],
+.kd-session[aria-current="true"] .kd-session-end[data-checked],
 .kd-session:hover .kd-session-clash,
 .kd-session[aria-current="true"] .kd-session-clash,
 .kd-session:hover .kd-session-since > span,

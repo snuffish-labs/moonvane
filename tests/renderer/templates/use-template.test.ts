@@ -5,6 +5,7 @@ import type { TemplateRef } from "../../../src/shared/templates.js";
 
 const SHOP = "/work/shop-web";
 const LATE = '# $data: {"days":[]}\nsurface "late" title="Late orders by week" {\n  text "Run ```npm test```"\n}\n';
+const REFUNDS = 'surface "refunds" title="Refund reasons" {\n  text "Damaged in the post"\n}\n';
 const own = { shelf: "own", file: "refund-reasons.kdl", name: "Refund reasons" } as const;
 const project = {
   shelf: "project",
@@ -17,18 +18,38 @@ const unread = async (): Promise<string> => {
 };
 
 describe("what a session is sent to use a template", () => {
-  it("names one of your own for surface_template, whatever its size and wherever the session works", async () => {
+  it("carries one of your own in the message, wherever the session works and whenever it started", async () => {
+    const read = vi.fn(async (_at: TemplateRef) => REFUNDS);
     for (const cwd of [SHOP, "/work/docs-site", null]) {
-      expect(await templateMessage(unread, own, cwd, " For week 52\n")).toBe(
+      expect(await templateMessage(read, own, cwd, " For week 52\n")).toBe(
         [
           "Start a surface from my template “Refund reasons”.",
-          "Get its source with `surface_template`, file `refund-reasons.kdl`.",
+          "Its source is below.",
+          "",
+          "```kdl",
+          REFUNDS.trimEnd(),
+          "```",
+          "",
           "Open it with `surface_open`, with an `id` of your own and this case's content. A `# $data:` line it begins with is example data, not this case's.",
           "",
           "For week 52",
         ].join("\n"),
       );
     }
+    expect(read).toHaveBeenCalledWith({ shelf: "own", file: "refund-reasons.kdl" });
+  });
+
+  it("has Claude get one of your own that is too large for a message, and say so when it can't", async () => {
+    const large = `surface "s" {\n  text "${"x".repeat(MESSAGE_CHARS)}"\n}\n`;
+    const message = await templateMessage(async () => large, own, SHOP, "For week 52");
+    expect(message.split("\n")[1]).toBe(
+      "It is too large for a message: get its source with `surface_template`, file `refund-reasons.kdl`. If you have no such tool, or it has no such file, say so and stop.",
+    );
+    expect(message.length).toBeLessThan(500);
+    // What you wrote counts too: with it the message is over the size.
+    const nearly = `surface "s" {\n  text "${"x".repeat(MESSAGE_CHARS - 400)}"\n}\n`;
+    expect(await templateMessage(async () => nearly, own, SHOP, "")).toContain("Its source is below.");
+    expect(await templateMessage(async () => nearly, own, SHOP, "y".repeat(400))).toContain("`surface_template`");
   });
 
   it("names the project's file to a session in that folder, whatever its size, and adds nothing you didn't write", async () => {
@@ -66,9 +87,9 @@ describe("using a template", () => {
     const did: string[] = [];
     const used = vi.fn(async (_at: TemplateRef) => void did.push("used"));
     const send = vi.fn(async (_message: string) => void did.push("sent"));
-    await sendTemplate({ read: unread, used }, own, { cwd: SHOP, wrote: "For week 52", send });
+    await sendTemplate({ read: async () => REFUNDS, used }, own, { cwd: SHOP, wrote: "For week 52", send });
     expect(did).toEqual(["sent", "used"]);
-    expect(send.mock.calls[0]?.[0]).toContain("file `refund-reasons.kdl`.");
+    expect(send.mock.calls[0]?.[0]).toContain('text "Damaged in the post"');
     expect(used).toHaveBeenCalledWith({ shelf: "own", file: "refund-reasons.kdl" });
   });
 
@@ -83,9 +104,9 @@ describe("using a template", () => {
     );
     expect(send).not.toHaveBeenCalled();
     const refuses = () => Promise.reject(new Error("The session has ended"));
-    await expect(sendTemplate({ read: unread, used }, own, { cwd: SHOP, wrote: "", send: refuses })).rejects.toThrow(
-      "The session has ended",
-    );
+    await expect(
+      sendTemplate({ read: unread, used }, project, { cwd: SHOP, wrote: "", send: refuses }),
+    ).rejects.toThrow("The session has ended");
     expect(used).not.toHaveBeenCalled();
   });
 });

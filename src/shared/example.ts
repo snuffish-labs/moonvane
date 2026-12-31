@@ -40,9 +40,11 @@ export type Pace = (typeof PACES)[number];
  * are the keys as they are bound here, so those the page names work in the example. */
 export type Show = { type: "show"; feature: string; step: number; pace: Pace; look: ExampleLook; keys: KeyMap };
 
-/** What the example answers: that it got there, or in words for the user why it didn't. */
+/** What the example answers: that it begins a step you can follow, that it got there, or in words for the user why
+ * it didn't. */
 export type ExampleAnswer =
-  { type: "there"; feature: string; step: number } | { type: "failed"; feature: string; step: number; why: string };
+  | { type: "begins" | "there"; feature: string; step: number }
+  | { type: "failed"; feature: string; step: number; why: string };
 
 /** A frame's address, and the origin to post to and to hear from. */
 export type ExamplePlace = { src: string; origin: string };
@@ -116,7 +118,7 @@ export function answerIn(data: unknown): ExampleAnswer | null {
   const said = fieldsOf(data);
   const place = placeIn(said);
   if (!place) return null;
-  if (said.type === "there") return { type: "there", ...place };
+  if (said.type === "begins" || said.type === "there") return { type: said.type, ...place };
   return said.type === "failed" && typeof said.why === "string" ? { type: "failed", ...place, why: said.why } : null;
 }
 

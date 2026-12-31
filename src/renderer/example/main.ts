@@ -7,7 +7,7 @@ import type { KeyMap } from "../../shared/key-map.js";
 import { errorText } from "../error-text.js";
 import type { Step } from "../tour/features/demonstration.js";
 import { wear } from "./look.js";
-import { beginStep, holdTimers, keepPace } from "./pace.js";
+import { beginStep, holdTimers, isActed, keepPace } from "./pace.js";
 import type { play, Stage } from "./play.js";
 import type { Start } from "./start.js";
 
@@ -98,6 +98,18 @@ async function start(feature: string, bound: KeyMap): Promise<Playing> {
 
 holdTimers();
 
+// The Tour may load this page before it says what to show. What every example needs is then here already. A file that
+// can't be read is asked for again as it starts, which says why.
+window.addEventListener("load", () => {
+  const all = [
+    import("./bridge.js"),
+    import("./demo-data.js"),
+    import("./play.js"),
+    import("../tour/features/index.js"),
+  ];
+  Promise.all(all).catch(() => undefined);
+});
+
 let started: Promise<Playing> | null = null;
 /** The last thing asked for: a step waits for the one before it. */
 let asked: Promise<void> = Promise.resolve();
@@ -121,6 +133,7 @@ async function show({ feature, step, pace, keys }: Show): Promise<void> {
   playing.entered = true;
   for (const next of steps.slice(playing.at, step)) {
     beginStep(playing.at + 1);
+    if (isActed()) answer({ type: "begins", feature, step });
     try {
       await play(next, stage);
     } catch (err) {

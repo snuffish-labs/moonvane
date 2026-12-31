@@ -4,7 +4,7 @@
 import { type ReactNode, Suspense } from "react";
 import type { TemplatesBridge } from "../../shared/ipc.js";
 import { lazyView } from "../lazy-view.js";
-import { type PickedTemplate, sendTemplate } from "../parts/use-template.js";
+import { type PickedTemplate, templateMessage } from "../parts/use-template.js";
 import { TemplateChip } from "../templates/TemplateChip.js";
 import type { Where } from "./WhereMenu.js";
 
@@ -49,20 +49,20 @@ export function useStartTemplate(templates: StartTemplates | undefined, draft: D
     refusal: (what: string) =>
       template && `${what} can't start from a template. Take “${template.name}” off the message first.`,
     /**
-     * Does `how` with the first message, which `first` makes from what the user wrote. With a template picked the
-     * message asks for its surface first, and once `how` is done the template counts as used. Only a session in the
-     * folder itself is known to work there: a new worktree and a coordinator get a project's template in the message.
+     * The session's first message, which `first` makes from what the user wrote: with a template picked it asks for
+     * its surface before that. Only a session in the folder itself is known to work there, so a new worktree and a
+     * coordinator get a project's template in the message.
      */
-    withFirst: <First,>(
-      at: { cwd: string; where: Where },
-      first: (wrote?: string) => First,
-      how: (first: First) => Promise<void>,
-    ): Promise<void> => {
-      if (!templates || !template) return how(first());
-      return sendTemplate(templates, template, {
-        ...{ cwd: at.where === "folder" ? at.cwd : null, wrote: draft.message.trim() },
-        send: (text) => how(first(text)),
-      });
+    first: async <First,>(at: { cwd: string; where: Where }, first: (wrote?: string) => First): Promise<First> => {
+      if (!templates || !template) return first();
+      const cwd = at.where === "folder" ? at.cwd : null;
+      return first(await templateMessage(templates.read, template, cwd, draft.message.trim()));
+    },
+    /** Counts the picked template as used now, once its message is on its way. */
+    used: async () => {
+      if (!templates || !template) return;
+      const { name: _, ...at } = template;
+      await templates.used(at);
     },
   };
 }

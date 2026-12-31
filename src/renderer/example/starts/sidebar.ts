@@ -4,7 +4,7 @@ import type { SessionInfo } from "../../../main/sessions/sessions.js";
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
 import type { Layout, Pane, Side, Target, Workspace } from "../../../shared/workspaces.js";
 import type { BridgeData } from "../bridge.js";
-import { MIN, six, three, total } from "../sidebar-data.js";
+import { MIN, six, started, three, total } from "../sidebar-data.js";
 import { arrange, list, type Start } from "../start.js";
 
 // What main does to the rows, as far as these demonstrations go. Importing it from `workspaces.ts` would put all of that
@@ -89,17 +89,17 @@ function moved(rows: Workspace[], session: string, to: Target, id: string): Work
 }
 
 /** The sidebar's workspaces kept as main keeps them, from the first rows of `data`. */
-function keepsRows({ workspaces = [] }: BridgeData) {
-  let rows = workspaces;
+function keepsRows(data: BridgeData) {
   let made = 0;
-  const now = (next: Workspace[]) => {
-    rows = next;
-    arrange(rows);
+  // The bridge puts rows in groups itself, so both go by the same ones.
+  const now = (change: (rows: Workspace[]) => Workspace[]) => {
+    data.workspaces = change(data.workspaces ?? []);
+    arrange(data.workspaces);
   };
   return ({ workspaces: asked }: MoonVaneBridge) => {
-    asked.move = async (session, to) => now(moved(rows, session, to, `new-${++made}`));
+    asked.move = async (session, to) => now((rows) => moved(rows, session, to, `new-${++made}`));
     asked.activate = async (session) =>
-      now(
+      now((rows) =>
         rows.flatMap((row) =>
           paneWith(row, holding(session))
             ? redone(row, (pane) => (holding(session)(pane) ? { ...pane, active: session } : pane), session)
@@ -108,11 +108,13 @@ function keepsRows({ workspaces = [] }: BridgeData) {
       );
     asked.order = async (ids) => {
       const next = ids.values();
-      const row = (id: string | undefined) => rows.find((r) => r.id === id);
-      now(rows.map((was) => (ids.includes(was.id) ? (row(next.next().value) ?? was) : was)));
+      now((rows) => {
+        const row = (id: string | undefined) => rows.find((r) => r.id === id);
+        return rows.map((was) => (ids.includes(was.id) ? (row(next.next().value) ?? was) : was));
+      });
     };
     asked.pin = async (session, on) =>
-      now(
+      now((rows) =>
         rows.map((row) => {
           if (!paneWith(row, holding(session))) return row;
           const { pinned: _, ...rest } = row;
@@ -129,6 +131,7 @@ const PARTED = "5d1e0c7a9b3f4e2d8c6a7b1f0e9d3c5b2a4f6e81";
 export const starts: Record<string, () => Start> = {
   "three sessions": () => start(three()),
   "several workspaces": () => start(six()),
+  "what a session started": () => start(started()),
   "sessions at different times": () =>
     start(three([50, 20, 2].map((minutes) => ({ activeAt: Date.now() - minutes * MIN })))),
   "sessions in two projects": () => {

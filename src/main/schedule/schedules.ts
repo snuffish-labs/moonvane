@@ -4,18 +4,32 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { isObject } from "@moonvane/core/json-file";
-import { nextOf, type Schedule, type ScheduleAsk, type Schedules, type When } from "../../shared/schedule.js";
+import { repositoryOfTrust } from "../../shared/pull-trust.js";
+import {
+  nextOf,
+  type Schedule,
+  type ScheduleAsk,
+  type Schedules,
+  type Skipped,
+  type When,
+} from "../../shared/schedule.js";
 import { modelOf, modeOf } from "../app/shell.js";
+import { onDisk, repositoryIn } from "../sessions/repository.js";
 import { canSeal, readSealed, type SealedFile, writeSealed } from "../settings/sealed-file.js";
 
 /** How often to look whether one is due. A look rather than a timer for each: a timer stops while the computer sleeps. */
 export const LOOK_EVERY_MS = 20_000;
 
 export type SchedulerDeps = SealedFile & {
-  /** Starts a session for it; resolves once that is listed, which then says itself why it doesn't run. */
-  start: (schedule: Schedule) => Promise<unknown>;
-  /** Whether the run before isn't over: it works, or waits for the user. */
-  goes: (id: string) => boolean;
+  /**
+   * Starts a session for it, and resolves with how many runs before it went to History. The session is listed by then, and
+   * says itself why it doesn't run.
+   */
+  start: (schedule: Schedule) => Promise<number>;
+  /** What the run before does while it isn't over; null once it is. */
+  goes: (id: string) => "works" | "waits" | null;
+  /** When the plan's usage limit resets, in ms since the epoch; null while it isn't full. */
+  fullUntil: () => number | null;
   onChange: () => void;
   onError: (what: string, detail: string, err: unknown) => void;
 };
@@ -36,24 +50,49 @@ function whenOf(value: unknown): When {
 
 /** What the window asks for, or the file has, checked as it comes in. */
 export function askOf(value: unknown): ScheduleAsk {
-  const { message, folder, folders, mode, model, worktree, when } = isObject(value) ? value : {};
+  const { message, folder, folders, mode, model, worktree, trusted, when } = isObject(value) ? value : {};
   if (typeof message !== "string" || message.trim() === "") throw new Error("A schedule needs a message for Claude.");
   if (typeof folder !== "string") throw new Error("A schedule needs a folder.");
   if (!Array.isArray(folders) || !folders.every((one) => typeof one === "string"))
     throw new Error("A schedule's other folders are a list.");
   if (typeof worktree !== "boolean") throw new Error("A schedule says whether it starts in a worktree.");
-  return { message, folder, folders, mode: modeOf(mode), model: modelOf(model), worktree, when: whenOf(when) };
+  if (trusted !== undefined && trusted !== false && typeof trusted !== "string")
+    throw new Error("A schedule's trust is a fingerprint or none.");
+  const start = { message, folder, folders, mode: modeOf(mode), model: modelOf(model), worktree };
+  return { ...start, ...(trusted !== undefined && { trusted }), when: whenOf(when) };
+}
+
+function skippedOf(value: unknown): Pick<Schedule, "skipped"> {
+  if (value === undefined) return {};
+  const { at, waited } = isObject(value) ? value : {};
+  if (typeof at !== "number" || typeof waited !== "boolean") throw new Error("One of them skipped something else.");
+  return { skipped: { at, waited } };
+}
+
+function earlierOf(value: unknown): Pick<Schedule, "earlier"> {
+  if (value === undefined) return {};
+  if (typeof value !== "number") throw new Error("One of them has something else for its earlier runs.");
+  return { earlier: value };
 }
 
 function keptOf(value: unknown): Schedule {
   const ask = askOf(value);
-  const { id, next, error } = isObject(value) ? value : {};
+  const { id, next, error, ...rest } = isObject(value) ? value : {};
   if (typeof id !== "string" || (next !== null && typeof next !== "number") || ask.mode === null)
     throw new Error("One of them isn't a schedule.");
+  const skipped = skippedOf(rest.skipped);
   // One for a single time is taken off once it has started, so this one was cut off before that.
-  const cut = next === null ? "MoonVane closed while it was starting." : undefined;
+  const cut = next === null && !skipped.skipped ? "MoonVane closed while it was starting." : undefined;
   const why = typeof error === "string" ? error : cut;
-  return { ...ask, mode: ask.mode, id, next, ...(why !== undefined && { error: why }) };
+  return {
+    ...ask,
+    mode: ask.mode,
+    id,
+    next,
+    ...(why !== undefined && { error: why }),
+    ...skipped,
+    ...earlierOf(rest.earlier),
+  };
 }
 
 export class Scheduler {
@@ -61,6 +100,8 @@ export class Scheduler {
   /** Whether the file may be replaced: not where it isn't safe, nor when what it holds couldn't be read. */
   #keeps = false;
   #starting = new Set<string>();
+  /** `limitOpens` as the window was told it last. */
+  #told: number | null = null;
   /** One write at a time, so that the newest list is the one that stays. */
   #saving: Promise<void> = Promise.resolve();
 
@@ -87,7 +128,12 @@ export class Scheduler {
   }
 
   all(): Schedules {
-    return { list: this.#list, ...(!this.#keeps && { untilQuit: true }) };
+    const limitOpens = this.deps.fullUntil();
+    return {
+      list: this.#list,
+      ...(!this.#keeps && { untilQuit: true }),
+      ...(limitOpens !== null && { limitOpens }),
+    };
   }
 
   async add(ask: ScheduleAsk & { mode: Schedule["mode"] }): Promise<void> {
@@ -101,6 +147,20 @@ export class Scheduler {
     await this.#set(this.#list.filter((one) => one.id !== id));
   }
 
+  /** Runs no longer go by the trust you gave where `key` says, which you forgot: a key of `trustedFolders`. They ask. */
+  async forgetTrust(key: string): Promise<void> {
+    const place = onDisk(repositoryOfTrust(key));
+    const goesBy = ({ trusted, folder }: Schedule) =>
+      typeof trusted === "string" && [onDisk(folder), repositoryIn(folder)].includes(place);
+    if (!this.#list.some(goesBy)) return;
+    await this.#set(
+      this.#list.map((one) => {
+        const { trusted: _, ...rest } = one;
+        return goesBy(one) ? rest : one;
+      }),
+    );
+  }
+
   /** Starts it now, whenever it is due. */
   async run(id: string): Promise<void> {
     const schedule = this.#find(id);
@@ -109,13 +169,26 @@ export class Scheduler {
   }
 
   /**
-   * Starts each one whose time has come, once however often it was missed. While the run before it works or waits for the
-   * user it stays due, so a run that is stuck on a card doesn't get another one beside it each day.
+   * Starts each one whose time has come, once however often it was missed. A time that comes while the run before it works
+   * or waits for the user is skipped (decision 2772), so that a no holds. While the usage limit is full
+   * it stays due, and the run before counts once it opens: you may write in that one meanwhile.
    */
   async look(): Promise<void> {
     const now = Date.now();
-    const due = this.#list.filter(({ id, next }) => next !== null && next <= now && !this.#isBusy(id));
-    await Promise.all(due.map((one) => this.#start(one)));
+    const limitOpens = this.deps.fullUntil();
+    if (limitOpens !== this.#told) {
+      this.#told = limitOpens;
+      this.deps.onChange();
+    }
+    const due = this.#list.flatMap((one) => (one.next !== null && one.next <= now ? [{ one, at: one.next }] : []));
+    await Promise.all(
+      due.map(({ one, at }) => {
+        if (this.#starting.has(one.id)) return undefined;
+        if (limitOpens !== null) return undefined;
+        const goes = this.deps.goes(one.id);
+        return goes ? this.#skip(one, { at, waited: goes === "waits" }) : this.#start(one);
+      }),
+    );
   }
 
   /** Resolves once what changed is on disk. */
@@ -124,7 +197,11 @@ export class Scheduler {
   }
 
   #isBusy(id: string): boolean {
-    return this.#starting.has(id) || this.deps.goes(id);
+    return this.#starting.has(id) || this.deps.goes(id) !== null;
+  }
+
+  #skip(schedule: Schedule, skipped: Skipped): Promise<void> {
+    return this.#change(schedule.id, (one) => ({ ...one, next: nextOf(one.when, Date.now()), skipped }));
   }
 
   #find(id: string): Schedule {
@@ -134,25 +211,26 @@ export class Scheduler {
   }
 
   async #start(schedule: Schedule): Promise<void> {
-    const { id, error: _, ...rest } = schedule;
+    const { id, when } = schedule;
     this.#starting.add(id);
-    const next = nextOf(rest.when, Date.now());
+    const next = nextOf(when, Date.now());
     try {
       // Before it starts: should MoonVane crash meanwhile, a run that is lost is better than one that happens twice.
-      await this.#change(id, { ...rest, id, next });
-      await this.deps.start(schedule);
+      await this.#change(id, ({ error: _, skipped: __, ...one }) => ({ ...one, next }));
+      const gone = await this.deps.start(schedule);
+      if (next !== null && gone > 0) await this.#change(id, (one) => ({ ...one, earlier: (one.earlier ?? 0) + gone }));
       if (next === null) await this.#set(this.#list.filter((one) => one.id !== id));
     } catch (err) {
-      await this.#change(id, { ...rest, id, next, error: said(err) });
+      await this.#change(id, (one) => ({ ...one, error: said(err) }));
       this.deps.onError("A scheduled session couldn't start", said(err), err);
     } finally {
       this.#starting.delete(id);
     }
   }
 
-  /** Changes one that is still there: the user can remove it while it starts. */
-  #change(id: string, to: Schedule): Promise<void> {
-    return this.#set(this.#list.map((one) => (one.id === id ? to : one)));
+  /** Changes one as it is now, if it is still there: the user can remove it, or forget its folder, while it starts. */
+  #change(id: string, to: (one: Schedule) => Schedule): Promise<void> {
+    return this.#set(this.#list.map((one) => (one.id === id ? to(one) : one)));
   }
 
   #set(list: Schedule[]): Promise<void> {

@@ -1,0 +1,14 @@
+/* What Schedule asks of a folder's settings (DESIGN.md, "Empty session", Home): under the message box, where the starters were. */
+
+.kd-trust-first:focus {
+  outline: none;
+}
+.kd-trust-first > .kd-card {
+  gap: var(--space-4);
+  max-width: none;
+  padding: var(--space-4);
+}
+.kd-trust-first .kd-card-label {
+  color: var(--fg);
+  font: 600 var(--text-md) / var(--leading-md) var(--font-ui);
+}

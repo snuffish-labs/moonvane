@@ -127,7 +127,7 @@ export const IN_A_SESSION: FeatureGroup = {
       id: "slash-commands",
       name: "Slash commands",
       does: "Lists Claude Code's commands and your skills as you type.",
-      wayIn: "/ anywhere in the message box.",
+      wayIn: "/ anywhere in the message box, in a session and on New session.",
       keys: "/",
       place: "session",
       demonstration: {

@@ -59,7 +59,7 @@ async function home(changes: Partial<Omit<HomeProps, "draft">> & { used?: boolea
     readFiles: vi.fn(async () => []),
     earlyStart: { set: () => undefined, onChange: () => () => undefined },
     onStart,
-    onSchedule: vi.fn(async () => undefined),
+    onSchedule: vi.fn(async () => null),
     onOpenCloud,
     openPlans: vi.fn(async () => []),
     onRunPlan: vi.fn(async () => undefined),
@@ -81,7 +81,8 @@ const send = () => act(async () => void fireEvent.keyDown(box(), { key: "Enter" 
 const tiles = () => screen.findByRole("region", { name: "Start from a template" });
 const tile = async (name: RegExp) => within(await tiles()).getByRole("button", { name });
 const starter = () => screen.queryByRole("button", { name: /^Map this folder/ });
-const text = (onStart: { mock: { calls: unknown[][] } }) => (onStart.mock.calls[0]?.[1] as { text: string }).text;
+const text = (onStart: { mock: { calls: unknown[][] } }) =>
+  (onStart.mock.calls[0]?.[1] as { text: string } | undefined)?.text;
 
 describe("New session's templates", () => {
   it("shows the three used last where the starters stand, of the folder's project and your own", async () => {
@@ -146,12 +147,12 @@ describe("New session's templates", () => {
     expect(templates.used).not.toHaveBeenCalled();
   });
 
-  it("sends a `!` line with a template as a message, and one of your own by its file's name", async () => {
+  it("sends a `!` line with a template as a message, and one of your own in it", async () => {
     const { onStart, templates } = await home();
     fireEvent.click(await tile(/^Refund reasons/));
     write("!important: only this month");
     await send();
-    expect(text(onStart)).toContain("Get its source with `surface_template`, file `refund-reasons.kdl`.");
+    expect(text(onStart)).toContain(`Its source is below.\n\n\`\`\`kdl\n${SOURCES["refund-reasons.kdl"]}\n\`\`\``);
     expect(text(onStart)).toMatch(/\n\n!important: only this month$/);
     expect(templates.used).toHaveBeenCalledExactlyOnceWith({ shelf: "own", file: "refund-reasons.kdl" });
   });

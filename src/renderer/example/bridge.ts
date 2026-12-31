@@ -33,7 +33,7 @@ import type {
 import type { FileDiff } from "@moonvane/core";
 import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
-import type { Noted, SessionPreview } from "@moonvane/core/protocol";
+import type { Noted, SessionPreview, SlashCommandInfo } from "@moonvane/core/protocol";
 import type { FoundIssues, GitHubState, Repositories } from "@moonvane/github/protocol";
 import type { BuildCause, RunDetails, RunLog } from "@moonvane/pulls/protocol";
 import type { UIMessage } from "@tanstack/ai";
@@ -76,11 +76,11 @@ import type { Timeline, UsedBy } from "../../shared/performance.js";
 import type { ReviewSkills } from "../../shared/review-skills.js";
 import type { FilesSince } from "../../shared/rewind-files.js";
 import type { Rules } from "../../shared/rules.js";
-import type { Schedule } from "../../shared/schedule.js";
+import type { Schedule, TrustAsk } from "../../shared/schedule.js";
 import type { Settings } from "../../shared/settings.js";
 import type { Terminal } from "../../shared/terminal.js";
 import type { TourMarks } from "../../shared/tour-marks.js";
-import type { Workspace } from "../../shared/workspaces.js";
+import type { Group, Workspace } from "../../shared/workspaces.js";
 import type { ExampleApp } from "./app-data.js";
 import type { ExampleShell } from "./shell-data.js";
 
@@ -106,6 +106,10 @@ export type BridgeData = {
   newerBuild?: NewerBuild;
   /** The sessions that start on a schedule; none when left out. */
   schedules?: Schedule[];
+  /** What Schedule asks first about the folder's settings; it takes no schedule when left out. */
+  trustAsk?: TrustAsk;
+  /** When the usage limit that holds those back opens; it isn't full when left out. */
+  limitOpens?: number;
   /** The limits coordinators' sessions are held to; as at the first launch when left out. */
   limits?: Limits;
   /** All that waits on you, as main sends it; `withEntries` puts the rest of the data that waits in it. */
@@ -113,6 +117,8 @@ export type BridgeData = {
   inbox: Inbox;
   /** How far Claude Code gets with its start once you write on New session; it starts none when left out. */
   early?: "starting" | "ready";
+  /** The commands that that Claude Code offers. */
+  offers?: SlashCommandInfo[];
   /** The pushed branch that every session here could open a pull request from; none when left out. */
   sessionPull?: SessionPull;
   /** A new computer, which opens on the guided start: its tools, what each sign-in says, and what is yours on GitHub. */
@@ -267,6 +273,7 @@ export type BridgeData = {
   earlier?: PastAsk[];
   /** The sidebar's workspaces; without, each session has a row of its own. */
   workspaces?: Workspace[];
+  groups?: readonly Group[];
   /** The workspaces main sends after a move; without, they stay as they are. */
   moved?: Workspace[];
   /** Settings, as main tells them to the page; it never says without them. */
@@ -446,6 +453,24 @@ export function installBridge(data: BridgeData): void {
   };
   // Where main's next workspaces go, for a move with `moved` to send.
   let pushWorkspaces: (rows: Workspace[]) => void = () => undefined;
+  let madeGroups = 0;
+  let groups = [...(data.groups ?? [])];
+  let pushGroups: (groups: Group[]) => void = () => undefined;
+  const nowGroups = (next: Group[]) => {
+    groups = next;
+    pushGroups(next);
+  };
+  /** Has the rows that `are` get the group, or none. */
+  const putIn = (are: (row: Workspace) => boolean, group: string | null) => {
+    const its = (data.workspaces ?? ownRows()).map((row) => {
+      if (!are(row)) return row;
+      const { group: _, ...rest } = row;
+      return group === null ? rest : { ...rest, group };
+    });
+    data.workspaces = its;
+    pushWorkspaces(its);
+  };
+  const holding = (session: string) => (row: Workspace) => JSON.stringify(row.root).includes(`"${session}"`);
   let pushSessions: (list: SessionInfo[]) => void = () => undefined;
   let pushEarly: (now: EarlyStart | null) => void = () => undefined;
   let pushLooks: (looks: Settings["sprintLooks"]) => void = () => undefined;
@@ -508,7 +533,12 @@ export function installBridge(data: BridgeData): void {
     },
     earlyStart: {
       set: async (ask) => {
-        if (data.early) pushEarly(ask && { cwd: ask.cwd, since: Date.now(), ready: data.early === "ready" });
+        if (!data.early) return;
+        const now = ask && { cwd: ask.cwd, since: Date.now(), ready: data.early === "ready", commands: null };
+        pushEarly(now);
+        const { offers } = data;
+        // Claude Code lists them a while after it began.
+        if (now && offers) setTimeout(() => pushEarly({ ...now, commands: offers }), 300);
       },
       onChange: (fn) => {
         pushEarly = fn;
@@ -590,10 +620,10 @@ export function installBridge(data: BridgeData): void {
     },
     schedules: {
       on: (fn) => {
-        fn({ list: data.schedules ?? [] });
+        fn({ list: data.schedules ?? [], ...(data.limitOpens !== undefined && { limitOpens: data.limitOpens }) });
         return () => undefined;
       },
-      add: refused,
+      add: async () => data.trustAsk ?? refused(),
       remove: refused,
       run: refused,
     },
@@ -690,6 +720,32 @@ export function installBridge(data: BridgeData): void {
       },
       resize: refused,
       even: refused,
+    },
+    // What main does with your groups, which the rows follow.
+    groups: {
+      on: (fn) => {
+        pushGroups = fn;
+        fn(groups);
+        return () => undefined;
+      },
+      make: async (name, session) => {
+        const id = `made-${++madeGroups}`;
+        nowGroups([...groups, { id, name }]);
+        putIn(holding(session), id);
+        return id;
+      },
+      rename: async (id, name) => {
+        nowGroups(groups.map((g) => (g.id === id ? { id, name } : g)));
+      },
+      remove: async (id) => {
+        nowGroups(groups.filter((g) => g.id !== id));
+        putIn((row) => row.group === id, null);
+      },
+      order: async (ids) => nowGroups(ids.flatMap((id) => groups.find((g) => g.id === id) ?? [])),
+      put: async (session, id) => {
+        (window as unknown as { moves: unknown[] }).moves.push(["group", session, id]);
+        putIn(holding(session), id);
+      },
     },
     pickFolder: async () => null,
     recentFolders: async () =>

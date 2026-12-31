@@ -211,6 +211,48 @@ describe("the user's own templates", () => {
     expect(readSurfaceKit(project(files), own, TOLD)).toMatchObject({ listsOwn: false });
   });
 
+  it("give the room to the ones used last when there are more than the most, on either shelf", () => {
+    const cwd = project({ "p1.kdl": ships, "p2.kdl": ships, "p3.kdl": late });
+    const own = library({ "a.kdl": ships, "b.kdl": ships, "c.kdl": late });
+    const used = [join(own, "c.kdl"), join(cwd, ".moonvane/surfaces/p3.kdl"), join(own, "gone.kdl")];
+    const files = (most: number) =>
+      (readSurfaceKit(cwd, own, { ...TOLD, used, most }).prompt ?? "")
+        .split("\n")
+        .filter((line) => line.startsWith("- "))
+        .map((line) => /^- `(?:\.moonvane\/surfaces\/)?([\w.]+)`/.exec(line)?.[1] ?? line);
+    // With room for all, when each was used changes nothing.
+    expect(files(6)).toEqual(["p1.kdl", "p2.kdl", "p3.kdl", "a.kdl", "b.kdl", "c.kdl"]);
+    expect(files(4)).toEqual(["p3.kdl", "p1.kdl", "p2.kdl", "c.kdl", "- and 2 more, which this list has no room for"]);
+    expect(files(1)).toEqual(["c.kdl", "- and 2 more, which this list has no room for"]);
+  });
+
+  it("are none in a prompt that is to list no template, where the kit's tokens and macros still are", () => {
+    const cwd = project({
+      "tokens.kdl": 'tokens {\n  --brand "#0a7"\n}',
+      "macros.kdl": 'define "stat" params=["value"] { text $param.value }',
+      "gate.kdl": ships,
+    });
+    const kit = readSurfaceKit(cwd, library({ "ships.kdl": ships }), { ...TOLD, most: 0 });
+    expect(kit).toMatchObject({ problems: [], ...NO_OWN });
+    expect(kit.macros.has("stat")).toBe(true);
+    expect(kit.prompt).toContain('- `--brand` "#0a7"');
+    expect(kit.prompt).toContain("- `stat value=`");
+    expect(kit.prompt).not.toContain(".kdl`:");
+    expect(kit.prompt).not.toContain("more");
+  });
+
+  it("can be offered: the prompt then says once that a surface drawn three times can be saved as one", () => {
+    const offer = /^When you draw the same kind of surface a third time .* Save as template\.$/;
+    expect(readSurfaceKit(null, null, { ...TOLD, offer: true }).prompt).toMatch(offer);
+    expect(readSurfaceKit(null, null, TOLD).prompt).toBeNull();
+    const [first, ...rest] = (
+      readSurfaceKit(project({ "gate.kdl": ships }), library({ "ships.kdl": ships }), { ...TOLD, offer: true })
+        .prompt ?? ""
+    ).split("\n\n");
+    expect(first).toMatch(offer);
+    expect(rest.filter((part) => part.startsWith("### "))).toHaveLength(2);
+  });
+
   it("leave out a broken one with why, and one that needs a macro this project doesn't define", () => {
     const own = library({ "broken.kdl": 'surface "x" title="X" {\n  nonsense "y"\n}', "ships.kdl": ships });
     const stat = 'surface "s" title="Stats" { stat value=1 }';
@@ -268,6 +310,29 @@ describe("the user's own templates", () => {
     for (const file of ["notes.md", "deep.kdl", relative(own, outside), "link.kdl", "none.kdl", outside])
       expect(() => readTemplate(own, file)).toThrow(`There is no template \`${file}\``);
   });
+
+  it("leave a link out of the prompt and say why, since Claude can't get its source, and list it so in the window", () => {
+    const own = library({ "late-orders.kdl": late });
+    const outside = join(library({ "outside.kdl": ships }), "outside.kdl");
+    symlinkSync(outside, join(own, "link.kdl"));
+    symlinkSync(outside, join(own, "untold-link.kdl"));
+    const kit = readSurfaceKit(null, own, { ...TOLD, untold: [join(own, "untold-link.kdl")] });
+    const why = "It is a link, and MoonVane reads only a file that is itself in the folder";
+    expect(kit.ownProblems).toEqual([`link.kdl: ${why}`]);
+    expect(kit.prompt).toContain("late-orders.kdl");
+    expect(kit.prompt).not.toContain("link.kdl");
+    expect(listOwn(own).templates.map((t) => [t.file, t.name, t.problem?.message ?? null])).toEqual([
+      ["late-orders.kdl", "Late orders by week", null],
+      ["link.kdl", "link.kdl", why],
+      ["untold-link.kdl", "untold-link.kdl", why],
+    ]);
+    const cwd = project({ "gate.kdl": ships });
+    symlinkSync(outside, join(cwd, ".moonvane/surfaces/link.kdl"));
+    expect(listKit(cwd).templates.map((t) => [t.file, t.problem?.message ?? null])).toEqual([
+      ["gate.kdl", null],
+      ["link.kdl", why],
+    ]);
+  });
 });
 
 describe("the window's list of a shelf", () => {
@@ -313,6 +378,8 @@ describe("the window's list of a shelf", () => {
     expect(templates.map(({ file, name, problem }) => [file, name, problem])).toEqual([
       ["broken.kdl", "Returns by reason", { message: "Unknown primitive 'nonsense'", line: 3, col: 3 }],
       ["empty.kdl", "empty.kdl", expect.objectContaining({ line: 1, col: 1 })],
+      // Also a link to nothing: it says that it is a link, and nothing is read through it.
+      ["link.kdl", "link.kdl", expect.objectContaining({ message: expect.stringMatching(/^It is a link/) })],
     ]);
     expect(problems).toEqual([
       expect.stringMatching(/^\.moonvane\/surfaces\/macros\.kdl: 1:\d+ Unknown primitive 'html'/),

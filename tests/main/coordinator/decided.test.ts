@@ -63,7 +63,14 @@ async function launch() {
   const words = new Words(join(root, "coordinators.json"), failed, () => queueMicrotask(count));
   words.load();
   const store = new WorkspaceStore({
-    ...{ file: join(root, "open-sessions.json"), onChange: () => undefined, onError: () => "e1", onSaveError: failed },
+    ...{
+      file: join(root, "open-sessions.json"),
+      onChange: () => undefined,
+      onGroups: () => undefined,
+      onError: () => "e1",
+      onSaveError: failed,
+    },
+    phasesBefore: () => [],
   });
   const count = () => sessions.countDecided((coordinator, at) => words.decidedSince(coordinator, at));
   const sessions: Sessions = new Sessions(

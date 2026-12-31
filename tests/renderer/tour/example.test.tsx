@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { settings } from "../../../src/renderer/example/settings-data.js";
-import { Example } from "../../../src/renderer/tour/Example.js";
+import { Ahead, Example } from "../../../src/renderer/tour/Example.js";
 import type { Play } from "../../../src/renderer/tour/play.js";
 import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 import { lookOf } from "../../../src/shared/example.js";
@@ -62,6 +63,90 @@ const ignored = {
   ...{ back: vi.fn(), next: vi.fn(), pause: vi.fn(), goOn: vi.fn(), onReached: () => undefined, onTaken: vi.fn() },
 } satisfies Partial<Play>;
 
+/** The Tour's list of `features` with the example of `picked`, and an example ahead of it. */
+function List({ features, picked }: { features: string[]; picked: string }) {
+  const list = useRef<HTMLElement>(null);
+  return (
+    <>
+      <nav ref={list}>
+        {features.map((id) => (
+          <button key={id} type="button" className="kd-tour-feature" data-feature={id}>
+            {id}
+          </button>
+        ))}
+      </nav>
+      <Ahead list={list} keys={DEFAULT_KEYS} />
+      <Example key={picked} feature={picked} name={picked} needs={undefined} keys={DEFAULT_KEYS} play={null} />
+    </>
+  );
+}
+
+describe("the example ahead", () => {
+  const features = ["the-queue", "undo-an-answer", "new-worktree"];
+  const frames = () => [...document.querySelectorAll("iframe")];
+  const answer = (from: HTMLIFrameElement | undefined, feature: string) => {
+    if (!from) throw new Error("No frame to answer from");
+    const data = { type: "there", feature, step: 0 };
+    act(() => {
+      window.dispatchEvent(new MessageEvent("message", { data, source: windowIn(from), origin: originOf(from) }));
+    });
+  };
+  /** Shows the list with its first feature there, and gives the frame that then loads ahead. */
+  function open() {
+    // jsdom has no frames that would load anew, nor the way to move one that doesn't.
+    Object.assign(HTMLElement.prototype, { moveBefore: HTMLElement.prototype.insertBefore });
+    const shown = render(<List features={features} picked="the-queue" />);
+    act(() => void vi.advanceTimersByTime(200));
+    expect(frames()).toHaveLength(1);
+    fireEvent.load(frames()[0] as HTMLIFrameElement);
+    answer(frames()[0], "the-queue");
+    const ahead = frames().find((f) => f.closest(".kd-tour-ahead"));
+    if (!ahead) throw new Error("Nothing loads ahead");
+    const told = vi.spyOn(windowIn(ahead), "postMessage").mockImplementation(() => undefined);
+    fireEvent.load(ahead);
+    const pick = (picked: string) => {
+      act(() => void vi.advanceTimersByTime(200));
+      shown.rerender(<List features={features} picked={picked} />);
+    };
+    return { ahead, told, pick };
+  }
+
+  it("starts on the feature you point at, and shows as soon as you pick that", () => {
+    const { ahead, told, pick } = open();
+    fireEvent.pointerOver(screen.getByRole("button", { name: "undo-an-answer" }));
+    act(() => void vi.advanceTimersByTime(40));
+    expect(told).toHaveBeenCalledWith(expect.objectContaining({ feature: "undo-an-answer", step: 0 }), originOf(ahead));
+    answer(ahead, "undo-an-answer");
+    // The one after it loads meanwhile.
+    expect(frames()).toHaveLength(3);
+    pick("undo-an-answer");
+    const now = screen.getByTitle<HTMLIFrameElement>("undo-an-answer, on made-up data");
+    expect(now).toBe(ahead);
+    expect(now.dataset.shown).toBe("");
+  });
+
+  it("starts on none that the pointer only passes, and on one you press at once", () => {
+    const { told } = open();
+    fireEvent.pointerOver(screen.getByRole("button", { name: "undo-an-answer" }));
+    act(() => void vi.advanceTimersByTime(39));
+    fireEvent.pointerOver(document.querySelector("nav") as HTMLElement);
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(told).not.toHaveBeenCalled();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "new-worktree" }));
+    expect(told).toHaveBeenCalledWith(expect.objectContaining({ feature: "new-worktree" }), expect.anything());
+  });
+
+  it("never shows a feature the example started on another one", () => {
+    const { ahead, pick } = open();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "undo-an-answer" }));
+    answer(ahead, "undo-an-answer");
+    pick("new-worktree");
+    const now = screen.getByTitle<HTMLIFrameElement>("new-worktree, on made-up data");
+    expect(now).not.toBe(ahead);
+    expect(now.dataset.shown).toBeUndefined();
+  });
+});
+
 describe("the Tour's example", () => {
   it("tells the frame, at its own origin, what to show and how the window looks, again when that changes", () => {
     const told = show();
@@ -84,9 +169,9 @@ describe("the Tour's example", () => {
     say(there, { source: window });
     say(there, { origin: "https://example.com" });
     say({ type: "there" });
-    expect(frame().dataset.there).toBeUndefined();
+    expect(frame().dataset.shown).toBeUndefined();
     say(there);
-    expect(frame().dataset.there).toBe("true");
+    expect(frame().dataset.shown).toBe("");
   });
 
   it("asks it again now and then, and says so when it has stopped", () => {
@@ -103,10 +188,29 @@ describe("the Tour's example", () => {
     expect(screen.getByRole("alert").textContent).toContain("It stopped by itself.");
   });
 
-  it("starts nothing for a feature that is only passed by", () => {
-    render(<Example feature="the-queue" name="The queue" needs={undefined} keys={DEFAULT_KEYS} play={null} />);
-    act(() => void vi.advanceTimersByTime(199));
-    expect(document.querySelector("iframe")).toBeNull();
+  it("shows the frame from the moment a step is played in it, which isn't yet that the step is done", () => {
+    show();
+    const room = frame().closest(".kd-tour-room");
+    say({ type: "begins", feature: "undo-an-answer", step: 1 });
+    expect(frame().dataset.shown).toBe("");
+    expect(room?.getAttribute("aria-busy")).toBe("true");
+  });
+
+  it("starts at once for a feature you pick, and for one that comes right after another only once you stay", () => {
+    const draw = (feature: string) => (
+      <Example key={feature} feature={feature} name={feature} needs={undefined} keys={DEFAULT_KEYS} play={null} />
+    );
+    const { rerender } = render(draw("undo-an-answer"));
+    act(() => void vi.advanceTimersByTime(200));
+    rerender(draw("the-queue"));
+    expect(document.querySelector("iframe")).not.toBeNull();
+    for (const passed of ["undo-an-answer", "new-worktree"]) {
+      rerender(draw(passed));
+      act(() => void vi.advanceTimersByTime(199));
+      expect(document.querySelector("iframe")).toBeNull();
+    }
+    act(() => void vi.advanceTimersByTime(1));
+    expect(document.querySelector("iframe")).not.toBeNull();
   });
 
   it("says in its place why it couldn't start, and tries again with a new one", () => {
@@ -178,7 +282,7 @@ describe("the Tour's example", () => {
 
   it("is drawn smaller to fit where there is less room than the app needs, and never larger", () => {
     show();
-    const room = frame().parentElement;
+    const room = frame().closest(".kd-tour-room");
     if (!room) throw new Error("The frame has no room");
     const size = (width: number, height: number) => {
       Object.defineProperties(room, {

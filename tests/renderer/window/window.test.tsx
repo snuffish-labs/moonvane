@@ -44,6 +44,7 @@ import {
   shortPath,
   stageOf,
   statusOf,
+  whyNotIn,
   withClashes,
   workspaceRows,
 } from "../../../src/renderer/window/sessions.js";
@@ -62,6 +63,7 @@ import {
   type Target,
   type Workspace,
 } from "../../../src/shared/workspaces.js";
+import { groupsWith } from "../../helpers/groups.js";
 import { onSession, routeTo } from "../../helpers/routes.js";
 import { rowActions } from "../../helpers/row-actions.js";
 import "../../helpers/setup-ui-sdk.js";
@@ -93,14 +95,18 @@ function Stage(p: {
   );
 }
 
+const NO_GROUPS = groupsWith();
+
 /** The window with the real drag of sessions, as main.tsx gives it: a drop asks `onMove` to move the session. */
 function Window({
   onMove,
   ...props
-}: Omit<Parameters<typeof Bare>[0], "drag" | "order"> &
-  Partial<Pick<Parameters<typeof Bare>[0], "order">> & { onMove?: (s: string, to: Target) => void }) {
+}: Omit<Parameters<typeof Bare>[0], "drag" | "order" | "groups"> &
+  Partial<Pick<Parameters<typeof Bare>[0], "order" | "groups">> & { onMove?: (s: string, to: Target) => void }) {
   const drag = useSessionDrag(onMove ?? vi.fn());
-  return <Bare order={useRowOrder(props.rows, drag, async () => true, rowOf(props.route))} {...props} drag={drag} />;
+  const groups = props.groups ?? NO_GROUPS;
+  const order = useRowOrder(props.rows, drag, async () => true, rowOf(props.route), groups);
+  return <Bare order={order} {...props} groups={groups} drag={drag} />;
 }
 
 const idle: SessionState = {
@@ -476,7 +482,7 @@ describe("the window", () => {
 
   it("holds the rows still while hints label them", () => {
     const onHints = vi.fn();
-    const { result } = renderHook(() => useRowOrder([], { on: false, row: null }, async () => true, null));
+    const { result } = renderHook(() => useRowOrder([], { on: false, row: null }, async () => true, null, NO_GROUPS));
     const held = { ...result.current, onHints };
     const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
     rect.mockReturnValue(new DOMRect(10, 10, 40, 20));
@@ -1061,6 +1067,7 @@ describe("a session row's right-click menu", () => {
       "Run as phases…",
       "Back to CLI⇧⌘E",
       "Place in this workspace›",
+      "Move to group›",
       "Pin workspace",
       "Move up⌥↑",
       "Move down⌥↓",
@@ -1183,6 +1190,14 @@ describe("a session row's right-click menu", () => {
     check({ route: HOME, behind: HOME }, false);
     check({ route: NEEDS_YOU, behind: NEEDS_YOU }, true);
     check({ rows: oneRowEach([{ ...entry("a", "kladler"), pull: true }]) }, true);
+  });
+
+  it("marks the row of a session that started on a schedule with a clock", () => {
+    menuWin({
+      rows: oneRowEach([{ ...entry("a", "Read new crash reports"), scheduled: true }, entry("b", "kladler")]),
+    });
+    expect(rowNamed("Scheduled, ?Read new crash reports").querySelector("svg.kd-session-plan")).not.toBeNull();
+    expect(rowNamed("kladler").querySelector("svg.kd-session-plan")).toBeNull();
   });
 
   it("outlines the row it is open on and leaves it unselected", () => {
@@ -2984,6 +2999,18 @@ describe("the sidebar's width", () => {
     expect(width()).toBe("240px");
   });
 
+  it.each(["settings", "tour"] as const)("sizes the list of %s with its edge too, which has no rail", (at) => {
+    localStorage.setItem("moonvane.sidebar.rail", "true");
+    win(true, [entry("a", "kladler")], ...USUAL, { route: moved(onSession("a"), { view: at }) });
+    for (let i = 0; i < 20; i++) fireEvent.keyDown(divider(), { key: "ArrowLeft" });
+    expect(width()).toBe("200px");
+    fireEvent.keyDown(divider(), { key: "ArrowRight" });
+    expect(width()).toBe("216px");
+    expect(localStorage.getItem("moonvane.sidebar.rail")).toBe("true");
+    fireEvent.doubleClick(divider());
+    expect(width()).toBe("240px");
+  });
+
   const rail = () => document.querySelector(".kd-window")?.getAttribute("data-rail") === "true";
   const drag = (from: number, ...to: number[]) => {
     divider().setPointerCapture = vi.fn();
@@ -3169,8 +3196,8 @@ describe("the sidebar's workspaces", () => {
     const { age: _, ...web } = entry("c", "Coordinator · shop-web");
     const led: SessionEntry[] = [
       { ...web, coordinator: true, ring: "working", status: "2 sessions · 2 working" },
-      { ...entry("s1", "Date filter"), path: "shop-web @ lanes/dates", project: "~/code/shop-web" },
-      entry("s2", "Report export"),
+      { ...entry("s1", "Date filter"), startedBy: "c", path: "shop-web @ lanes/dates", project: "~/code/shop-web" },
+      { ...entry("s2", "Report export"), startedBy: "c" },
       entry("x", "Login"),
     ];
     /** The sessions as tabs of the coordinator's pane, the later one first, and s1 the one main last showed. */
@@ -3289,6 +3316,23 @@ describe("the sidebar's workspaces", () => {
       });
     });
 
+    it("has one of its own once an ordinary session started another, with what that one started in the same list", () => {
+      const [, first, second, other] = led;
+      const top = entry("c", "Account header");
+      const deeper = { ...second, startedBy: "s1" } as SessionEntry;
+      const rows = workspaceRows(joined(), [{ ...top, link: "a1" }, first, deeper, other] as SessionEntry[]);
+      show("x", { rows });
+      const group = screen.getByRole("region", { name: "Account header and its sessions" });
+      const names = () => [...group.querySelectorAll(".kd-session-name")].map((n) => n.textContent);
+      expect(names()).toEqual(["Account header", "Date filter", "Report export"]);
+      fireEvent.click(within(group).getByRole("button", { name: "Fold its sessions" }));
+      expect(names()).toEqual(["Account header"]);
+      // It is no coordinator: another session has a place beside it, and its own stay.
+      const [row, login] = rows as [WorkspaceEntry, WorkspaceEntry];
+      expect(whyNotIn(row, rows, "x")).toBeNull();
+      expect(whyNotIn(login, rows, "s2")).toBe("It stays with the session that started it");
+    });
+
     it("shows its pin once, and unpins from each of its rows", () => {
       const actions = rowActions();
       show("s1", {
@@ -3346,9 +3390,147 @@ describe("the sidebar's workspaces", () => {
     });
   });
 
+  describe("a tree of sessions", () => {
+    const all: SessionEntry[] = [
+      { ...entry("a", "Account header"), link: "a1" },
+      { ...entry("r1", "team-review Account header"), short: "team-review", startedBy: "a", age: "2h" },
+      { ...entry("b", "Account header (2)"), startedBy: "a", age: "1h" },
+      entry("x", "Login"),
+      {
+        ...entry("r2", "team-review Account header (2)"),
+        short: "team-review",
+        startedBy: "b",
+        ring: "waiting" as const,
+      },
+      { ...entry("r3", "code-review Account header"), short: "code-review", startedBy: "a", ring: "working" as const },
+    ].map((s) => ({ ...s, ...(s.ring !== "idle" && { status: s.ring === "waiting" ? "Approval" : "Working" }) }));
+    const ids = all.map((s) => s.id);
+    /** The sessions as main keeps them: those under a in its pane, x beside it once `beside`. */
+    function kept(beside: boolean): Workspace[] {
+      const newId = counter();
+      const rows = ["r1", "b", "r2", "r3"].reduce((w, id) => join(w, id, "a", newId), sync([], ids, newId));
+      const pane = panes((rows[0] as Workspace).root)[0]?.id as string;
+      return beside ? move(rows, "x", { pane, zone: "right" }, newId) : rows;
+    }
+    const show = (session: string, beside = false, as = (s: SessionEntry) => s) =>
+      win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        rows: workspaceRows(kept(beside), all.map(as)),
+        route: onSession(session),
+      });
+    /** Each row of the tree: how deep it is, its name, and how its one line ends. */
+    const tree = () =>
+      [...screen.getByRole("region", { name: /and its sessions$/ }).querySelectorAll<HTMLElement>("[data-depth]")].map(
+        (row) =>
+          [row.dataset.depth, row.querySelector(".kd-session-name")?.firstChild?.textContent].join(" ") +
+          (row.querySelector(".kd-session-end")
+            ? ` | ${row.querySelector(".kd-session-end")?.lastChild?.textContent}`
+            : ""),
+      );
+    const DEEP = ["1 team-review | 2h", "1 Account header (2) | 1h", "2 team-review | Approval", "1 code-review | now"];
+    const focused = () => document.activeElement?.querySelector(".kd-session-name")?.firstChild?.textContent;
+    const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
+
+    it("has each session in one line right under the one that started it, a review by its skill alone", () => {
+      const onPick = show("r2");
+      expect(tree()).toEqual(["0 Account header", ...DEEP]);
+      const row = list().getByRole("button", { name: /^team-review.*Approval.*under Account header \(2\)$/ });
+      expect(row.getAttribute("aria-current")).toBe("true");
+      fireEvent.click(list().getByRole("button", { name: /^code-review.*Working/ }));
+      expect(onPick).toHaveBeenLastCalledWith("r3");
+    });
+
+    it("moves its workspace to a group from the menu of any row in it", () => {
+      show("a");
+      for (const name of [/^Account header/, /^code-review.*Working/]) {
+        const [row] = list().getAllByRole("button", { name });
+        fireEvent.contextMenu(row as HTMLElement, { button: 2 });
+        expect(screen.getByRole("menuitem", { name: "Move to group" })).toBeTruthy();
+        fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+      }
+    });
+
+    it("still lists one that needs you once it is folded, and ⇧⌘J stops there", () => {
+      localStorage.setItem("moonvane.coordinatorsFolded", "a1");
+      const onPick = show("a");
+      expect(tree()).toEqual(["0 Account header", "1 team-review | Approval"]);
+      fireEvent.keyDown(document.body, { key: "J", metaKey: true, shiftKey: true });
+      expect(onPick).toHaveBeenLastCalledWith("r2");
+      cleanup();
+      show("r3");
+      expect(list().getAllByRole("button", { current: true })).toEqual([
+        list().getByRole("button", { name: /^Account header/ }),
+      ]);
+    });
+
+    it("is walked with ← to the session over a row and → to the first under it", () => {
+      show("a");
+      list()
+        .getByRole("button", { name: /^team-review.*Approval/ })
+        .focus();
+      press("ArrowLeft");
+      expect(focused()).toBe("Account header (2)");
+      press("ArrowRight");
+      expect(focused()).toBe("team-review");
+      press("ArrowRight");
+      expect(focused()).toBe("team-review");
+      press("h");
+      press("h");
+      expect(focused()).toBe("Account header");
+      press("h");
+      expect(tree()).toHaveLength(2);
+    });
+
+    it("lists the sessions of a split too, with those under each, and counts only its own in the row", () => {
+      show("x", true);
+      const deeper = DEEP.map((line) => `${Number(line[0]) + 1}${line.slice(1)}`);
+      expect(tree()).toEqual(["0 Login", "1 Account header | now", ...deeper, "1 Login | now"]);
+      expect(document.querySelector(".kd-workspace-main .kd-session-name")?.textContent).toBe("Login +1 2 panes");
+      expect(document.querySelector(".kd-workspace-fly")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Fold its sessions" }));
+      expect(tree()).toEqual(["0 Login", "1 team-review | Approval"]);
+      // Its own have no row of theirs then either, also one that asks in its chat.
+      cleanup();
+      show("x", true, (s) => (s.id === "a" ? { ...s, asks: true } : s));
+      expect(tree()).toEqual(["0 Login", "1 Account header | now", "1 team-review | Approval"]);
+    });
+
+    it("has a coordinator's own sessions say all of theirs, and what one of them started in one line", () => {
+      const led = all.map((s) => (s.id === "a" ? { ...s, coordinator: true } : s));
+      win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        rows: workspaceRows(kept(false), led),
+        route: onSession("a"),
+      });
+      expect(tree()).toEqual([
+        ...["0 Account header", "1 team-review Account header", "1 Account header (2)", "2 team-review | Approval"],
+        "1 code-review Account header",
+      ]);
+      // The coordinator's row counts those it started, and this isn't one.
+      fireEvent.click(screen.getByRole("button", { name: "Fold its sessions" }));
+      expect(tree()).toEqual(["0 Account header", "2 team-review | Approval"]);
+    });
+
+    it("says on a row what a full one would: a check that failed, a conflict, and the review's whole name once alone", () => {
+      const clash = { id: "x", name: "Login", file: "a.ts", path: "src/a.ts", more: 0, parted: "abc" };
+      const orphan = { ...entry("r1", "team-review Account header"), short: "team-review" };
+      const said = all.map((s) => {
+        if (s.id === "b") return { ...s, ring: "done" as const, status: "Done", checked: { tests: "failed" as const } };
+        if (s.id === "r3") return { ...s, clashes: [clash] };
+        return s.id === "x" ? { ...orphan, id: "x" } : s;
+      });
+      win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        rows: workspaceRows(kept(true), said),
+        route: onSession("a"),
+      });
+      expect(tree()).toContain("2 Account header (2) | tests failed");
+      expect(tree().at(-1)).toBe("1 team-review Account header | now");
+      expect(list().getByRole("button", { name: "Would conflict with Login · a.ts" })).toBeDefined();
+    });
+  });
+
   describe("the keys to the session above and below", () => {
     const coordinator = { ...entry("k", "Coordinator · shop-web"), coordinator: true };
-    const all = [...sessions, coordinator, entry("s1", "Date filter"), entry("s2", "Report export")];
+    const its = [entry("s1", "Date filter"), entry("s2", "Report export")].map((s) => ({ ...s, startedBy: "k" }));
+    const all = [...sessions, coordinator, ...its];
     const cloud = oneRowEach([{ ...entry("cloud:1", "In the cloud"), cloud: true }]);
     /** A cloud session, a group (a, b), a split (c, d) and a coordinator with two sessions, as the sidebar lists them. */
     function everyKind(): WorkspaceEntry[] {
@@ -4236,7 +4418,15 @@ describe("a review session's row", () => {
     fireEvent.contextMenu(screen.getByRole("button", { name: /!1482 Retry/ }), { button: 2, clientX: 30, clientY: 40 });
     const items = screen.getAllByRole("menuitem").map((m) => m.textContent?.replace(/[⌘⌫D›]+$/, ""));
     expect(items).toEqual([
-      ...["Mark done", "Place in this workspace", "Pin workspace", "Move up⌥↑", "Move down⌥↓", "Archive"],
+      ...[
+        "Mark done",
+        "Place in this workspace",
+        "Move to group",
+        "Pin workspace",
+        "Move up⌥↑",
+        "Move down⌥↓",
+        "Archive",
+      ],
     ]);
   });
 });
