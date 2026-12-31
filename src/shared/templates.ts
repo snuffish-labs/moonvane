@@ -36,8 +36,8 @@ export type ProjectShelf = {
   templates: Template[];
   /** The kit's macros and tokens, to show, not to change. */
   macros: { name: string; params: string[] }[];
-  /** The text of the kit's `macros.kdl` while it has no error, with which the window draws what uses them; else null. */
-  macrosSource: string | null;
+  /** The text of the kit's `macros.kdl` while it has no error, with which the window draws what uses them. */
+  macrosSource?: string;
   tokens: { name: string; value: string }[];
   /** What is wrong with the folder, `tokens.kdl` or `macros.kdl`. */
   problems: string[];

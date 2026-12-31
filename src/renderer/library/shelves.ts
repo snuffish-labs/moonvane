@@ -11,7 +11,8 @@ import { type KitTab, type ShelfTab, shelfTab, templateKey } from "./place.js";
 export type Row = { at: TemplateRef; key: string; template: Template; macros: MacroSet };
 
 /** A kit's macros from the text main read of them; none while it has none, or its file has a mistake. */
-const macrosOf = (source: string | null): MacroSet => (source === null ? NO_MACROS : parseMacros(source).macros);
+const macrosOf = (source: string | undefined): MacroSet =>
+  source === undefined ? NO_MACROS : parseMacros(source).macros;
 
 const hasError = (diagnostics: readonly { severity: string }[]) => diagnostics.some((d) => d.severity === "error");
 

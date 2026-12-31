@@ -317,15 +317,7 @@ describe("the Library", () => {
 
   it("offers every project to move one of your own to, when there is more than one", async () => {
     const more: ProjectShelf = {
-      ...{
-        folder: "/Users/me/Projects/shop-api",
-        trusted: true,
-        templates: [],
-        macros: [],
-        macrosSource: null,
-        tokens: [],
-        problems: [],
-      },
+      ...{ folder: "/Users/me/Projects/shop-api", trusted: true, templates: [], macros: [], tokens: [], problems: [] },
     };
     await open(
       bridgeWith((kept) => ({ ...kept, shelves: { ...kept.shelves, projects: [...kept.shelves.projects, more] } })),
@@ -457,9 +449,7 @@ describe("the Library", () => {
 
   it("draws a template that uses one of its kit's macros with it, in the panel and in its picture", async () => {
     const uses = '# template: Orders today\nsurface "today" title="Today" {\n  stat label="Orders" value="128"\n}';
-    await open(
-      bridgeWith(withProject({ templates: [one("today.kdl", "Orders today")] }, { "today.kdl": uses })),
-    );
+    await open(bridgeWith(withProject({ templates: [one("today.kdl", "Orders today")] }, { "today.kdl": uses })));
     await waitFor(() => expect(panel().querySelector(".kd-surf")?.textContent).toContain("Orders128"));
     expect(panel().textContent).not.toContain("Unknown primitive");
     key("V");
@@ -541,9 +531,7 @@ describe("the Library", () => {
     const uses = '# template: Stock, live\nsurface "stock" title="Stock" slot=stage {\n  live label="The storeroom"\n}';
     const kit = { macros: [{ name: "live", params: ["label"] }], macrosSource: live };
     await open(
-      bridgeWith(
-        withProject({ ...kit, templates: [one("stock.kdl", "Stock, live")] }, { "stock.kdl": uses }),
-      ),
+      bridgeWith(withProject({ ...kit, templates: [one("stock.kdl", "Stock, live")] }, { "stock.kdl": uses })),
     );
     const figure = await within(panel()).findByRole("figure", { name: "The storeroom" });
     await waitFor(() =>

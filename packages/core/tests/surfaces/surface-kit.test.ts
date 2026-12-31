@@ -388,7 +388,7 @@ describe("the window's list of a shelf", () => {
     ]);
     expect(macros).toEqual([]);
     // A file with a mistake isn't handed on: the window draws only with what could be read.
-    expect(macrosSource).toBeNull();
+    expect(macrosSource).toBeUndefined();
   });
 
   it("has your own templates, checked without any project's macros, and says when the folder can't be read", () => {
