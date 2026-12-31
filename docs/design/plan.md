@@ -2698,7 +2698,7 @@ saves 50 ms on something done many times a day, or 300 ms on something done a fe
 
 - ✓ **FM16.** Review draws the files in sight first ([#2670](https://github.com/snuffish-labs/moonvane/issues/2670)).
 
-- **FM17.** A long session that came back shows at once ([#2671](https://github.com/snuffish-labs/moonvane/issues/2671)).
+- ✓ **FM17.** A long session that came back shows at once ([#2671](https://github.com/snuffish-labs/moonvane/issues/2671)).
 
 - ✓ **FM18.** Claude Code starts before you send ([#2672](https://github.com/snuffish-labs/moonvane/issues/2672)). Snuffish picked *When you begin to write* from three drawn directions on 2026-12-31.
 
