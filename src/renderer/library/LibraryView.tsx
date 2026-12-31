@@ -6,6 +6,7 @@ import { Bookmark, TriangleAlert } from "lucide-react";
 import {
   type CSSProperties,
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -32,11 +33,22 @@ import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.
 import { usePanelSize, useWidth } from "../panel-size.js";
 import { stepTabs } from "../tabs.js";
 import { folderName, shortPath } from "../window/sessions.js";
+import { KitList, MacroPanel } from "./Kit.js";
 import "./library.css";
 import { Pictures } from "./Pictures.js";
-import { type LibraryAt, type ShelfTab, templateKey } from "./place.js";
+import { type KitTab, type LibraryAt, type ShelfTab, templateKey } from "./place.js";
 import { RenameTemplate } from "./RenameTemplate.js";
-import { type Group, groupsOf, problemText, type Row, shownGroups, usedAgo } from "./shelves.js";
+import {
+  type Group,
+  groupsOf,
+  type KitRow,
+  kitGroups,
+  kitShown,
+  problemText,
+  type Row,
+  shownGroups,
+  usedAgo,
+} from "./shelves.js";
 import { type Source, type Target, type TemplateActs, TemplatePanel } from "./TemplatePanel.js";
 
 type Mode = "list" | "pictures";
@@ -193,7 +205,8 @@ function Head(props: {
   tabs: readonly { tab: ShelfTab; label: string; title?: string }[];
   shelf: ShelfTab;
   onShelf: (to: ShelfTab) => void;
-  mode: Mode;
+  /** Null under Macros and Tokens, which are lists alone. */
+  mode: Mode | null;
   onMode: (to: Mode) => void;
   query: string;
   onQuery: (q: string) => void;
@@ -229,22 +242,27 @@ function Head(props: {
         </RadioGroup>
         <Kbd keys="⇥" />
       </div>
+      {/* Stays without its switch, so the search keeps its place. */}
       <div className="kd-library-mode">
-        <RadioGroup
-          className="kd-segmented"
-          aria-label="Show the templates as"
-          value={mode}
-          onValueChange={(v) => onMode(v === "pictures" ? "pictures" : "list")}
-        >
-          {(["list", "pictures"] as const).map((m) => (
-            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-            <label key={m} className="kd-segment">
-              <Radio value={m} className="kd-sr-only" />
-              {m === "list" ? "List" : "Pictures"}
-            </label>
-          ))}
-        </RadioGroup>
-        <Kbd keys={chips("library.view")} />
+        {mode !== null && (
+          <>
+            <RadioGroup
+              className="kd-segmented"
+              aria-label="Show the templates as"
+              value={mode}
+              onValueChange={(v) => onMode(v === "pictures" ? "pictures" : "list")}
+            >
+              {(["list", "pictures"] as const).map((m) => (
+                // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+                <label key={m} className="kd-segment">
+                  <Radio value={m} className="kd-sr-only" />
+                  {m === "list" ? "List" : "Pictures"}
+                </label>
+              ))}
+            </RadioGroup>
+            <Kbd keys={chips("library.view")} />
+          </>
+        )}
       </div>
       <label className="kd-library-find">
         <input
@@ -275,7 +293,8 @@ function isOurs(e: globalThis.KeyboardEvent, view: HTMLElement): boolean {
 
 interface ViewActs {
   find: () => void;
-  view: () => void;
+  /** Null under Macros and Tokens, which are a list alone. */
+  view: (() => void) | null;
   /** Null while no template is picked. */
   rename: (() => void) | null;
   remove: (() => void) | null;
@@ -335,9 +354,11 @@ const PANEL_MIN = 360;
 const TEMPLATES_MIN = 400;
 
 /** The keys that act where you are, for the view's foot. */
-function hintsOf(row: Row | undefined, mode: Mode, shelves: boolean, chips: Chips): KeyHint[] {
+function hintsOf(row: Row | undefined, mode: Mode | null, shelves: boolean, chips: Chips): KeyHint[] {
   const find: KeyHint = [[chips("library.find")], "find"];
   const step: KeyHint[] = shelves ? [[["⇥"], "switch shelf"]] : [];
+  // Macros and tokens are a list, with nothing to do to them here.
+  if (mode === null) return [[["J", "K"], "next, previous"], find, ...step];
   if (!row) return [find, ...step];
   const move: KeyHint[] =
     mode === "list"
@@ -444,28 +465,80 @@ function useTemplateActs(given: {
   return { said, renaming, setRenaming, actsOf, targetsOf, menuOf, rename };
 }
 
-/** The shelves' tabs with how many templates each has, All first. */
-const tabsOf = (groups: readonly Group[]) => [
-  { tab: "all" as ShelfTab, label: `All · ${groups.reduce((n, g) => n + g.rows.length, 0)}` },
-  ...groups.map((g) => ({
-    tab: g.tab,
-    label: `${g.name} · ${g.rows.length}`,
-    ...(g.at.shelf === "project" && { title: shortPath(g.at.folder) }),
-  })),
-];
+const KIT_NAMES: Record<KitTab, string> = { macros: "Macros", tokens: "Tokens" };
+const isKit = (tab: ShelfTab): tab is KitTab => tab === "macros" || tab === "tokens";
+
+/** The shelves' tabs with how many each has: All first, then each shelf of templates, then the kits' macros and tokens. */
+function tabsOf(groups: readonly Group[], shelves: Shelves | null) {
+  const kits = (["macros", "tokens"] as const).flatMap((tab) => {
+    const of = shelves ? kitGroups(shelves, tab) : [];
+    return of.length > 0 ? [{ tab, label: `${KIT_NAMES[tab]} · ${of.reduce((n, g) => n + g.rows.length, 0)}` }] : [];
+  });
+  return [
+    { tab: "all" as ShelfTab, label: `All · ${groups.reduce((n, g) => n + g.rows.length, 0)}` },
+    ...groups.map((g) => ({
+      tab: g.tab,
+      label: `${g.name} · ${g.rows.length}`,
+      ...(g.at.shelf === "project" && { title: shortPath(g.at.folder) }),
+    })),
+    ...kits,
+  ];
+}
+
+/** What shows under Macros or Tokens: the rows that match, and the one that is picked; nothing under another tab. */
+function kitUnder(shelves: Shelves | null, shelf: ShelfTab, { query, picked }: LibraryAt) {
+  if (!shelves || !isKit(shelf)) return null;
+  const groups = kitShown(kitGroups(shelves, shelf), query);
+  const rows = groups.flatMap((g) => g.rows.map((row) => ({ row, folder: g.folder })));
+  return { kind: shelf, groups, shown: rows.find(({ row }) => row.key === picked) ?? rows[0] };
+}
 
 /** Where the templates would be when there are none to show: not read yet, none kept, none found, or an empty shelf. */
-function NoTemplates(props: { read: boolean; failed: boolean; none: boolean; query: string; onClear: () => void }) {
-  const { read, failed, none, query, onClear } = props;
+function NoTemplates(props: {
+  /** What the shelf holds, as one of them is called. */
+  what: "template" | "macro" | "token";
+  read: boolean;
+  failed: boolean;
+  none: boolean;
+  query: string;
+  onClear: () => void;
+}) {
+  const { what, read, failed, none, query, onClear } = props;
   if (!read) return failed ? null : <p className="kd-library-note">Reading your templates…</p>;
   if (none) return <EmptyState scene="back" line="No templates yet. Save as template, on a surface, keeps one here." />;
   if (!query) return <EmptyState scene="back" line="No templates on this shelf." />;
   return (
-    <EmptyState scene="same" line={`No template matches “${query}”.`}>
+    <EmptyState scene="same" line={`No ${what} matches “${query}”.`}>
       <Button variant="secondary" kbd="Esc" onClick={onClear}>
         Clear the search
       </Button>
     </EmptyState>
+  );
+}
+
+/** What the shelf under the picked tab holds: a kit's macros or tokens, or templates as a list or as pictures. */
+function ShelfRows(props: {
+  kit: ReturnType<typeof kitUnder>;
+  groups: readonly Group[];
+  mode: Mode;
+  shown: Row | undefined;
+  query: string;
+  now: number;
+  sources: ReadonlyMap<string, Source>;
+  onPick: (row: Row | KitRow) => void;
+  menuOf: (row: Row) => RowMenu;
+  /** What stands in their place when there are none of them. */
+  none: (what: "template" | "macro" | "token") => ReactNode;
+}) {
+  const { kit, groups, mode, shown, query, now, sources, onPick, menuOf, none } = props;
+  if (kit) {
+    if (kit.groups.length === 0) return none(kit.kind === "macros" ? "macro" : "token");
+    return <KitList kind={kit.kind} groups={kit.groups} shown={kit.shown?.row} onPick={onPick} />;
+  }
+  if (groups.length === 0) return none("template");
+  if (mode === "list") return <TemplateList {...{ groups, shown, query, now, onPick, menuOf }} />;
+  return (
+    <Pictures {...{ groups, shown, now, sources, onPick, menuOf }} notes={(group) => <ShelfNotes group={group} />} />
   );
 }
 
@@ -500,6 +573,27 @@ function useMoves(view: RefObject<HTMLElement | null>) {
   return { panel, field, toList, toPicked: () => setAsked((n) => n + 1) };
 }
 
+/** What the Library shows where you are in it: the shelf, its rows, and what stands whole in the panel beside them. */
+function shownAt(
+  shelves: Shelves | null,
+  groups: readonly Group[],
+  tabs: readonly { tab: ShelfTab }[],
+  at: LibraryAt,
+  mode: Mode,
+) {
+  // All when the chosen shelf has nothing left.
+  const shelf = tabs.some((t) => t.tab === at.shelf) ? at.shelf : "all";
+  const shownIn = shownGroups(groups, shelf, at.query);
+  const rows = shownIn.flatMap((g) => g.rows);
+  const shown = rows.find((r) => r.key === at.picked) ?? rows[0];
+  const kit = kitUnder(shelves, shelf, at);
+  const macro = kit?.kind === "macros" ? kit.shown : undefined;
+  // A list shows only the picked one's surface; one with a mistake has none to draw.
+  const drawn = (mode === "pictures" ? rows : rows.filter((r) => r === shown)).filter((r) => !r.template.problem);
+  const beside = shown !== undefined || macro !== undefined;
+  return { shelf, shownIn, rows, shown, kit, macro, showAs: kit ? null : mode, drawn, beside };
+}
+
 /**
  * The Library (plan LB5): every template on your shelves, found by its name and by what it is for. The files stay the
  * truth: each change here is one main makes to a file, and the list is read again when a shelf's files change.
@@ -518,24 +612,15 @@ export function LibraryView(props: {
   const { shelves, error, read } = useShelves(templates);
   const [mode, setMode] = useMode();
   const groups = useMemo(() => (shelves ? groupsOf(shelves) : []), [shelves]);
-  const tabs = useMemo(() => tabsOf(groups), [groups]);
-  // All when the chosen shelf has nothing left.
-  const shelf = tabs.some((t) => t.tab === at.shelf) ? at.shelf : "all";
+  const tabs = useMemo(() => tabsOf(groups, shelves), [groups, shelves]);
   const { query } = at;
-  const shownIn = shownGroups(groups, shelf, query);
-  const rows = shownIn.flatMap((g) => g.rows);
-  const shown = rows.find((r) => r.key === at.picked) ?? rows[0];
-  // A list shows only the picked one's surface; one with a mistake has none to draw.
-  const drawn = mode === "pictures" ? rows : rows.filter((r) => r === shown);
-  const sources = useSources(
-    templates,
-    drawn.filter((r) => !r.template.problem),
-  );
+  const { shelf, shownIn, rows, shown, kit, macro, showAs, drawn, beside } = shownAt(shelves, groups, tabs, at, mode);
+  const sources = useSources(templates, drawn);
 
   const view = useRef<HTMLElement>(null);
   const { panel, field, toList, toPicked } = useMoves(view);
   const onPicked = (picked: string) => onAt((was) => (was.picked === picked ? was : { ...was, picked }));
-  const pick = (row: Row) => onPicked(row.key);
+  const pick = (row: Row | KitRow) => onPicked(row.key);
   const search = (to: string) => onAt((was) => ({ ...was, query: to }));
   const onShelf = (to: ShelfTab) => onAt((was) => ({ ...was, shelf: to }));
   const clear = () => {
@@ -550,10 +635,12 @@ export function LibraryView(props: {
       field.current?.focus();
       field.current?.select();
     },
-    view: () => {
-      setMode(mode === "list" ? "pictures" : "list");
-      toPicked();
-    },
+    view:
+      showAs &&
+      (() => {
+        setMode(showAs === "list" ? "pictures" : "list");
+        toPicked();
+      }),
     rename: shown ? actsOf(shown).rename : null,
     remove: shown ? actsOf(shown).remove : null,
     clear: query ? clear : null,
@@ -572,37 +659,35 @@ export function LibraryView(props: {
       aria-label="Library"
       style={{ "--library-panel": `${panel.value}px` } as CSSProperties}
     >
-      <Head {...{ field, tabs, shelf, onShelf, mode, query, toList, chips }} onMode={setMode} onQuery={search} />
-      <div className="kd-library-main" data-alone={!shown || undefined}>
+      <Head
+        {...{ field, tabs, shelf, onShelf, query, toList, chips }}
+        mode={showAs}
+        onMode={setMode}
+        onQuery={search}
+      />
+      <div className="kd-library-main" data-alone={!beside || undefined}>
         {error && <Says text={error} failed />}
         {acts.said && <Says {...acts.said} />}
-        {shownIn.length === 0 && (
-          <NoTemplates
-            read={shelves !== null}
-            failed={error !== null}
-            none={none}
-            query={query.trim()}
-            onClear={clear}
-          />
-        )}
-        {shownIn.length > 0 && mode === "list" && (
-          <TemplateList groups={shownIn} shown={shown} query={query} now={now} onPick={pick} menuOf={menuOf} />
-        )}
-        {shownIn.length > 0 && mode === "pictures" && (
-          <Pictures
-            groups={shownIn}
-            shown={shown}
-            now={now}
-            sources={sources}
-            notes={(group) => <ShelfNotes group={group} />}
-            onPick={pick}
-            menuOf={menuOf}
-          />
-        )}
+        <ShelfRows
+          {...{ kit, mode, shown, query, now, sources, menuOf }}
+          groups={shownIn}
+          onPick={pick}
+          none={(what) => (
+            <NoTemplates
+              what={what}
+              read={shelves !== null}
+              failed={error !== null}
+              none={none}
+              query={query.trim()}
+              onClear={clear}
+            />
+          )}
+        />
       </div>
-      {shown && (
+      {beside && (
         <Divider {...panel} className="kd-library-divider" what="template panel" dir="row" side="after" step={16} />
       )}
+      {macro && <MacroPanel key={macro.row.key} row={macro.row} folder={macro.folder} />}
       {shown && (
         <TemplatePanel
           key={shown.key}
@@ -615,7 +700,7 @@ export function LibraryView(props: {
           onSettings={onSettings}
         />
       )}
-      <KeysFooter className="kd-library-foot" hints={hintsOf(shown, mode, tabs.length > 1, chips)} />
+      <KeysFooter className="kd-library-foot" hints={hintsOf(shown, showAs, tabs.length > 1, chips)} />
       {renamed && (
         <RenameTemplate
           name={renamed.template.name}

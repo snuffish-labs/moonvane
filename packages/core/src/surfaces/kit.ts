@@ -307,6 +307,8 @@ function shelfTemplate(dir: string, file: string, macros: MacroSet): ShelfTempla
 export type ListedKit = {
   templates: ShelfTemplate[];
   macros: { name: string; params: string[] }[];
+  /** The text of `macros.kdl` while it has no error, for a window that draws what uses the macros; null without. */
+  macrosSource: string | null;
   tokens: { name: string; value: string }[];
   /** What is wrong with the folder, `tokens.kdl` or `macros.kdl`. */
   problems: string[];
@@ -319,12 +321,14 @@ export function listKit(cwd: string): ListedKit {
   const problems = error ? [error] : [];
   const read = reader(dir, `${KIT_DIR}/`, problems);
   const tokens = (files.includes(TOKENS_FILE) && read(TOKENS_FILE, readTokens)) || [];
-  const macros = (files.includes(MACROS_FILE) && read(MACROS_FILE, readMacros)) || NO_MACROS;
+  const kept = files.includes(MACROS_FILE) ? read(MACROS_FILE, (text) => ({ text, macros: readMacros(text) })) : null;
+  const macros = kept?.macros ?? NO_MACROS;
   return {
     templates: files
       .filter((f) => f !== TOKENS_FILE && f !== MACROS_FILE)
       .flatMap((file) => shelfTemplate(dir, file, macros) ?? []),
     macros: [...macros.values()].map(({ name, params }) => ({ name, params })),
+    macrosSource: kept?.text ?? null,
     tokens: tokens.map(([name, value]) => ({ name, value })),
     problems,
   };

@@ -360,6 +360,8 @@ describe("the window's list of a shelf", () => {
         { file: "ships.kdl", name: "How an order ships", when: null, changed: expect.any(Number), problem: null },
       ],
       macros: [{ name: "stat", params: ["value"] }],
+      // As the file has them, for the window to draw with.
+      macrosSource: 'define "stat" params=["value"] { text $param.value }',
       tokens: [{ name: "--brand", value: "#0a7" }],
       problems: [],
     });
@@ -374,7 +376,7 @@ describe("the window's list of a shelf", () => {
     });
     mkdirSync(join(cwd, ".moonvane/surfaces/folder.kdl"));
     symlinkSync("gone.kdl", join(cwd, ".moonvane/surfaces/link.kdl"));
-    const { templates, problems, macros } = listKit(cwd);
+    const { templates, problems, macros, macrosSource } = listKit(cwd);
     expect(templates.map(({ file, name, problem }) => [file, name, problem])).toEqual([
       ["broken.kdl", "Returns by reason", { message: "Unknown primitive 'nonsense'", line: 3, col: 3 }],
       ["empty.kdl", "empty.kdl", expect.objectContaining({ line: 1, col: 1 })],
@@ -385,6 +387,8 @@ describe("the window's list of a shelf", () => {
       expect.stringMatching(/^\.moonvane\/surfaces\/macros\.kdl: 1:\d+ Unknown primitive 'html'/),
     ]);
     expect(macros).toEqual([]);
+    // A file with a mistake isn't handed on: the window draws only with what could be read.
+    expect(macrosSource).toBeNull();
   });
 
   it("has your own templates, checked without any project's macros, and says when the folder can't be read", () => {

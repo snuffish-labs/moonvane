@@ -60,7 +60,7 @@ function Card(props: {
         {problem ? (
           <span className="kd-library-picture-none">Has a mistake</span>
         ) : (
-          source && "source" in source && <Drawn source={source.source} />
+          source && "source" in source && <Drawn source={source.source} macros={row.macros} />
         )}
       </div>
       <button

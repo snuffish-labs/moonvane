@@ -1,4 +1,5 @@
-// The Library's example shelves (plan LB5): a made-up shop's templates, three in its repository and two of your own.
+// The Library's example shelves (plans LB5 and LB8): a made-up shop's templates, three in its repository and two of your
+// own, and the macros and tokens of its kit.
 
 import type { Shelves, Template } from "../../shared/templates.js";
 import type { BridgeData } from "./bridge.js";
@@ -43,6 +44,31 @@ const ALL: { shelf: "project" | "own"; file: string; name: string; when: string;
     },
   ];
 
+/** The shop's `macros.kdl`. The second reads inside the order it is given, so nothing made up can stand for it. */
+const MACROS_SOURCE = [
+  'define "stat" params=["label" "value"] { card title=$param.label { text $param.value } }',
+  'define "order-row" params=["order"] { text $param.order.total }',
+].join("\n");
+const MACROS: Shelves["projects"][number]["macros"] = [
+  { name: "stat", params: ["label", "value"] },
+  { name: "order-row", params: ["order"] },
+];
+
+const TOKENS: Shelves["projects"][number]["tokens"] = [
+  { name: "--brand", value: "#0a7c66" },
+  { name: "--brand-ink", value: "#064e40" },
+  { name: "--ground", value: "#fbfaf7" },
+  { name: "--ink", value: "#1c1b19" },
+  { name: "--ink-quiet", value: "#6b6861" },
+  { name: "--edge", value: "#e4e1d9" },
+  { name: "--late", value: "#c2410c" },
+  { name: "--corner", value: "6px" },
+  { name: "--corner-card", value: "10px" },
+  { name: "--gap", value: "12px" },
+  { name: "--font", value: "Inter, system-ui, sans-serif" },
+  { name: "--font-code", value: "JetBrains Mono, monospace" },
+];
+
 /** The shelves at `now`, and each template's source as the example's bridge keeps it. */
 export function libraryShelves(now: number): NonNullable<BridgeData["templates"]> {
   const on = (shelf: "project" | "own"): Template[] =>
@@ -53,7 +79,12 @@ export function libraryShelves(now: number): NonNullable<BridgeData["templates"]
   const shelves: Shelves = {
     own: on("own"),
     ownProblem: null,
-    projects: [{ folder: FOLDER, trusted: true, templates: on("project"), macros: [], tokens: [], problems: [] }],
+    projects: [
+      {
+        ...{ folder: FOLDER, trusted: true, templates: on("project"), tokens: TOKENS, problems: [] },
+        ...{ macros: MACROS, macrosSource: MACROS_SOURCE },
+      },
+    ],
   };
   const sources = Object.fromEntries(ALL.map((t) => [t.file, fileOf(t.name, t.when, t.shown())]));
   return { shelves, sources };

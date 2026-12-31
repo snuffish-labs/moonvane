@@ -30,7 +30,9 @@ const template = (file: string, name: string, more: Partial<Template> = {}): Tem
 const shelves = (project: Template[], own: Template[] = []): Shelves => ({
   own,
   ownProblem: null,
-  projects: [{ folder: CWD, trusted: true, templates: project, macros: [], tokens: [], problems: [] }],
+  projects: [
+    { folder: CWD, trusted: true, templates: project, macros: [], macrosSource: null, tokens: [], problems: [] },
+  ],
 });
 
 function open(given: { dsl?: string; data?: JsonObject; listed?: Shelves | Error } = {}) {
@@ -224,7 +226,9 @@ describe("Save as template", () => {
     const untrusted: Shelves = {
       own: [],
       ownProblem: null,
-      projects: [{ folder: CWD, trusted: false, templates: [], macros: [], tokens: [], problems: [] }],
+      projects: [
+        { folder: CWD, trusted: false, templates: [], macros: [], macrosSource: null, tokens: [], problems: [] },
+      ],
     };
     const first = open({ listed: untrusted });
     await waitFor(() => expect(first.templates.list).toHaveBeenCalled());

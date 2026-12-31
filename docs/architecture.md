@@ -1297,6 +1297,8 @@ system's trash, which only main can do ([decision 2801](decisions/2801-no-change
 `surface:save-template` takes a name, what the template is for and a shelf, and without them still saves as before.
 The Library (`src/renderer/library/`) is the view over these calls. It draws a template with the window's own surface
 renderer, from the example data the file starts with (`# $data:`, which `printedData` of `@moonvane/dsl` reads). A
+macro is drawn the same way, from the source main lists with it (`draws`, core's `listKit`): the macro alone in a
+surface, turned into primitives, each param with its own name as its value. A
 `sandbox` in a template is code, and never runs there: the Library's surface host says that it is only looked through
 (`browsing`), and `SandboxNode` then shows the drawing as one that isn't allowed to run, with the setting on or off.
 

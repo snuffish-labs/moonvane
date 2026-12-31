@@ -73,7 +73,7 @@ function projectShelf(
   untold: readonly string[],
   uses: Readonly<Record<string, number>>,
 ): ProjectShelf {
-  const none = { folder, templates: [], macros: [], tokens: [], problems: [] };
+  const none = { folder, templates: [], macros: [], macrosSource: null, tokens: [], problems: [] };
   try {
     const { names, error } = kitFiles(folder);
     // Without a kit there is nothing to read, and so nothing to trust.
