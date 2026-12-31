@@ -1857,9 +1857,9 @@ const movesLater = (id: string) =>
 const moves = new Moves({
   left: () => (sessions?.list() ?? []).filter((s) => s.oldBuild && s.state === "running").map(({ id }) => id),
   busy: movesLater,
-  move: async (id, now) => {
-    log.info(`session ${id} moves to this build${now ? ", and stops what it does" : ""}`);
-    await (now ? sessions?.moveNow(id) : sessions?.move(id, () => movesLater(id)));
+  move: async (id) => {
+    log.info(`session ${id} moves to this build`);
+    await sessions?.move(id, () => movesLater(id));
   },
   onError: (id, err) => {
     // Its row says why. Until now its coordinator was told of no stop.
@@ -2804,7 +2804,6 @@ app.whenReady().then(async () => {
         },
       },
       quitAsk,
-      moves,
       plans,
       savedPlans,
       drafts,

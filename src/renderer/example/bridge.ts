@@ -867,7 +867,6 @@ export function installBridge(data: BridgeData): void {
       },
       answer: refused,
     },
-    moveNow: refused,
     errors: {
       onChange: (fn) => {
         fn(data.errors ?? []);

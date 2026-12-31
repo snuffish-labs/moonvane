@@ -16,8 +16,9 @@ middle of its turn. Snuffish picked a handover on 2026-12-31: the sessions go on
 - Only a restart into a new build leaves the host. An ordinary quit and a crash end the sessions, as before.
 - You say so in the question that quitting asks: *Quit, they go on* is its default. MoonVane can't tell by itself why you
   quit. Snuffish picked this on 2026-12-31 over a button in *Newer build* and over starting the new build beside the old.
-- A session that is still in a turn says so under *Working* in its chat, and a strip over the window counts them and can
-  move them at once. Snuffish picked both over its row in the sidebar.
+- A session that is still in a turn says so under *Working* in its chat. Snuffish picked this over its row in the sidebar.
+  A strip over the window, which counted such sessions and could move them at once, was built beside it and taken out the
+  same day, at Snuffish's ask.
 - The new build shows the old host's sessions and answers their cards. Each session moves when it has nothing left to do.
 - The two builds pass on the window's messages as they are, with one version number (`SPEAKS`) raised by hand.
 - A host that nobody comes to ends after 10 minutes, so Claude never works on unseen.

@@ -245,7 +245,6 @@ const AboutEntry = lazyView(async () => (await import("./needs-you/About.js")).A
 const OpenCloud = lazyView(async () => (await import("./cloud/OpenCloud.js")).OpenCloud);
 const ErrorBanner = lazyView(async () => (await import("./window/ErrorBanner.js")).ErrorBanner);
 const FeedbackView = lazyView(async () => (await import("./feedback/FeedbackView.js")).FeedbackView);
-const OldBuildStrip = lazyView(async () => (await import("./window/OldBuildStrip.js")).OldBuildStrip);
 const HandoffSheet = lazyView(async () => (await import("./handoff/HandoffSheet.js")).HandoffSheet);
 const RunningHandoffDialog = lazyView(
   async () => (await import("./handoff/RunningHandoffDialog.js")).RunningHandoffDialog,
@@ -3229,11 +3228,6 @@ function App({ views }: { views: SessionViews }) {
               </Suspense>
             </ErrorBoundary>
           )}
-          <ErrorBoundary view="The strip about the build you left">
-            <Suspense fallback={null}>
-              <OldBuildStrip sessions={sessions} notice={setNotice} />
-            </Suspense>
-          </ErrorBoundary>
           <LimitBanner usages={sessions.map((s) => s.usage)} now={now} />
         </div>
       }
