@@ -196,8 +196,9 @@ A link opens in the browser, only on a click or Enter, by the same rule as a lin
 
 ## Tools, patches and AG-UI events
 
-`createSurfaceFeature` (`packages/core/src/surfaces/feature.ts`) registers three in-process MCP tools, and a fourth in
-a session whose prompt lists [templates of your own](#slots-persistence-and-replies):
+`createSurfaceFeature` (`packages/core/src/surfaces/feature.ts`) registers three in-process MCP tools, a fourth in
+a session whose prompt lists [templates of your own](#slots-persistence-and-replies), and a fifth in a session that
+makes a template:
 
 | Tool | Role |
 | --- | --- |
@@ -205,6 +206,7 @@ a session whose prompt lists [templates of your own](#slots-persistence-and-repl
 | `surface_patch` | Applies a `patch` block (`data /path = val`, `set @id.prop val`, `append @id { ... }`, `replace @id { ... }`, `remove @id`) and emits `moonvane.surface.patch` and RFC-6902 `STATE_DELTA`. |
 | `surface_close` | Closes an open surface and emits `moonvane.surface.close`. While drawings with code are off, the first try at one that holds a `sandbox` is refused, since it couldn't come back. |
 | `surface_template` | Returns the source of one of your own templates, by its file name. While drawings with code are off, it says so before the source of one that holds a `sandbox`. |
+| `template_examples` | Only in a session that makes a template ([decision 2890](../decisions/2890-a-session-that-makes-a-template-draws-its-draft.md)): names the data the draft can be tried with, as a name for the data the open draft shows and up to two more sets, each a name and a whole `$data` object. Main keeps them in the template draft. |
 
 The tools are always in Claude's view (`alwaysLoad`), never behind tool search. `SURFACE_PROMPT` tells Claude to open a
 surface for every answer that can be shown, also when nobody asked for one
@@ -428,6 +430,12 @@ In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes th
   its name and nothing else, so no approval card asks about a read outside the session's folder, and a change to the
   shelf still asks as any write there does. A template that holds a `sandbox` opens only while drawings with code are
   on, as any surface does.
+- **A session that makes a template.** In the session of a [template draft](../glossary.md) (`--makes-template`), the
+  prompt also holds `TEMPLATE_MAKING_PROMPT`: ask first, draw the draft as one surface with `wait=false`, keep all that
+  differs between uses in `$data`, name the example data with `template_examples`, and leave saving to the user. Each
+  time Claude opens or patches a surface of its own that doesn't wait, the session host sends main its source, as
+  `printSurface` writes it with its data, and main keeps it as the draft. A surface that waits for a reply, and a
+  subagent's, is not the draft.
 - **Templates kept from Claude.** `untoldTemplates` in [settings](settings.md) lists the templates, on either shelf,
   that a prompt leaves out. The choice is yours, so it isn't in the file, which a project shares through git. Main hands
   a new session the ones on its two shelves (`--untold-template`). `surface_template` doesn't hand one of them out

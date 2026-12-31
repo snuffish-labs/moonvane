@@ -138,8 +138,7 @@ export function sessionArgs(
   worktreeOf: string | null,
   inWorktree = worktreeOf !== null,
 ): string[] {
-  const { resume, from, readOnly, coordinator, startedByCoordinator, scheduled, title, skill, disallowedTools } = start;
-  const { makesTemplate } = start;
+  const { resume, from, readOnly, coordinator, startedByCoordinator, scheduled, title, disallowedTools } = start;
   const chosen = chosenArgs(start);
   const ownStart = resume || from || readOnly || coordinator || startedByCoordinator || scheduled || inWorktree;
   const drop = new Set([
@@ -157,8 +156,7 @@ export function sessionArgs(
     ...(title && !resume ? [`--title=${title}`] : []),
     ...(worktreeOf !== null ? ["--worktree-of", worktreeOf] : []),
     ...trustArgs(start),
-    ...(skill ? ["--review-skill", skill.name] : []),
-    ...(makesTemplate ? ["--makes-template"] : []),
+    ...madeForArgs(start),
     ...(disallowedTools ?? []).flatMap((tool) => ["--disallow-tool", tool]),
   ];
   return [...without(extra, drop), ...origin, ...chosen, ...kind];
@@ -169,6 +167,12 @@ const chosenArgs = ({ mode, model, effort }: SessionStart): string[] => [
   ...(mode ? ["--permission-mode", mode] : []),
   ...(model ? ["--model", model] : []),
   ...(effort ? ["--effort", effort] : []),
+];
+
+/** What it was started for beside its conversation: a review skill to run, or a template to make. */
+const madeForArgs = ({ skill, makesTemplate }: SessionStart): string[] => [
+  ...(skill ? ["--review-skill", skill.name] : []),
+  ...(makesTemplate ? ["--makes-template"] : []),
 ];
 
 /** What you trusted before: your own pull requests' settings, and the folder's in this session. */

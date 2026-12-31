@@ -841,6 +841,7 @@ function notReady(id: string, stopped: boolean, stderr: string, code: number): E
 const bySchedule = (schedule: string | undefined) => schedule !== undefined && { schedule };
 const bySkill = (skill: SkillRun | undefined) => skill && { skill };
 const byDraft = (makes: string | undefined) => makes !== undefined && { makes };
+const makingOf = ({ makes }: Pick<SessionInfo, "makes">) => makes !== undefined && { makesTemplate: true as const };
 const withComments = (comments: SentComment[] | undefined) => comments && { comments };
 const withReviews = (reviews: OwnReview[] | undefined) => reviews && { reviews };
 const scheduledOf = ({ schedule, title }: Pick<SessionInfo, "schedule" | "title">) =>
@@ -2452,7 +2453,7 @@ export class Sessions {
           ...scheduledOf(info),
           ...trustOf(entry),
           skill: info.skill,
-          ...(info.makes !== undefined && { makesTemplate: true as const }),
+          ...makingOf(info),
           ...(blocked?.length && { disallowedTools: disallowAdoTools(blocked) }),
           ...(entry.info.handoff ? { handoffFile: entry.info.handoff.file } : {}),
         },
