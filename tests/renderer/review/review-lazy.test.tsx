@@ -2,9 +2,12 @@
 
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { FileDiffView } from "../../../src/renderer/review/FileDiffView.js";
+import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 
 afterEach(() => {
   cleanup();
@@ -34,8 +37,8 @@ const fileOf = (path: string, rows: number): FileDiff => ({
   ],
 });
 
-/** An IntersectionObserver that reports nothing until `show()` says every watched element came into view. */
-function stubObserver() {
+/** An IntersectionObserver that reports nothing until `show()` says, `within` act, that every watched element came into view. */
+function stubObserver(within: (report: () => void) => void = act) {
   const watching: { cb: IntersectionObserverCallback; els: Element[] }[] = [];
   class Observer {
     cb: IntersectionObserverCallback;
@@ -51,7 +54,7 @@ function stubObserver() {
   }
   vi.stubGlobal("IntersectionObserver", Observer);
   return () =>
-    act(() => {
+    within(() => {
       for (const w of watching)
         w.cb(
           w.els.map((target) => ({ isIntersecting: true, target }) as IntersectionObserverEntry),
@@ -72,6 +75,56 @@ it("draws a file's rows only once it comes near the view, keeping its hunk heade
   show();
   expect(screen.getByText("const line0 = 0;").closest(".kd-review-rows-later")).toBeNull();
   expect(document.querySelector(".kd-review-rows-later")).toBeNull();
+});
+
+it("never loses a file's height when it comes near before its hunks have come", async () => {
+  // Without act, which would draw all there is to draw, the later hunks included.
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+  const show = stubObserver(flushSync);
+  const at = document.createElement("div");
+  const now = () => [
+    at.querySelector("article")?.hasAttribute("data-room"),
+    at.querySelectorAll(".kd-review-row").length,
+  ];
+  const root = createRoot(at);
+  const steps = new Promise((done) => {
+    // Told right after the first draw, before React goes on with what can wait.
+    new MutationObserver((_, first) => {
+      first.disconnect();
+      const before = now();
+      // The file is watched from its effect on.
+      flushSync(() => undefined);
+      show();
+      done([before, now()]);
+    }).observe(at, { childList: true });
+  });
+  root.render(<FileDiffView file={fileOf("src/a.ts", 3)} folded={false} lines={async () => []} split={false} />);
+  expect(await steps).toEqual([
+    [true, 0],
+    [false, 3],
+  ]);
+  root.unmount();
+});
+
+it("draws the lines of the files in sight as the review opens, before the browser says which are near", async () => {
+  stubObserver();
+  const nothing = () => Promise.reject(new Error("This isn't part of this test"));
+  render(
+    <ReviewView
+      {...{ newer: () => Promise.resolve(0), onChat: () => undefined, send: () => undefined }}
+      {...{ lines: nothing, revert: nothing, open: nothing, reviewed: nothing }}
+      diff={() => Promise.resolve([fileOf("src/a.ts", 2000), fileOf("src/b.ts", 900), fileOf("src/c.ts", 5)])}
+      sessionId="lazy"
+      link="lazy-link"
+    />,
+  );
+  await screen.findByRole("article", { name: "src/a.ts" });
+  // The first is too large to show unasked, so it takes no room.
+  const rows = ["a", "b", "c"].map((name) => {
+    const file = screen.getByRole("article", { name: `src/${name}.ts` });
+    return file.querySelectorAll(".kd-review-row").length;
+  });
+  expect(rows).toEqual([0, 900, 0]);
 });
 
 it("lays a hunk not drawn yet out as its drawn lines, wrapped and hung alike, so it keeps their height when drawn", () => {

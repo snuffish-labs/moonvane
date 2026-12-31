@@ -155,7 +155,8 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2112. A drag in the list of workspaces only changes its order](2112-a-drag-in-the-list-only-orders-it.md) | Accepted | 2026-12-27 |
 | [2129. The window tells its parts what it holds by a property, not by a `:has()` rule](2129-no-has-rules-on-the-window.md) | Accepted | 2026-12-27 |
 | [2139. Your own pull request opens without a session](2139-your-own-pull-request-opens-without-a-session.md) | Accepted | 2026-12-28 |
-| [2141. A review counts how its far-off lines wrap, and lays none of them out](2141-a-review-counts-how-far-off-lines-wrap.md) | Accepted | 2026-12-27 |
+| [2141. A review counts how its far-off lines wrap, and lays none of them out](2141-a-review-counts-how-far-off-lines-wrap.md) | Accepted; its lines-only part superseded by [2701](2701-a-review-opens-with-the-files-in-sight.md) | 2026-12-27 |
+| [2701. A review opens with the files in sight, and leaves the others out whole](2701-a-review-opens-with-the-files-in-sight.md) | Accepted | 2026-12-30 |
 | [2603. A review skill hands its findings in](2603-a-review-skill-hands-its-findings-in.md) | Accepted | 2026-12-30 |
 | [2176. The renderer's total JS only reports](2176-total-js-only-reports.md) | Accepted | 2026-12-28 |
 | [2160. Claude keeps the checklist and its choices with tools of MoonVane's own](2160-claude-keeps-the-checklist-with-moonvanes-tools.md) | Accepted | 2026-12-28 |

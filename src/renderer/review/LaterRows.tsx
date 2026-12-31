@@ -1,16 +1,17 @@
 // A hunk's lines before they are drawn: plain and unseen, for find and the ruler. The browser lays them out only once
 // they come near the view, so opening a review doesn't take longer with each line in it.
 
-import type { DiffLine as Line } from "@moonvane/core";
+import type { Hunk, DiffLine as Line } from "@moonvane/core";
 import {
   type CSSProperties,
   createContext,
   Fragment,
+  type Ref,
   type RefObject,
+  use,
   useContext,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { CodeLooks } from "./code-look.js";
@@ -18,60 +19,151 @@ import { hangOf } from "./indent.js";
 import { splitRows } from "./split.js";
 import { hangIn, longestOf, wrappedRows } from "./wrapped-rows.js";
 
-/** How wide the diffs are and a character of their code, in pixels, for the rows not drawn yet to count how they wrap. */
-type Sizes = { diffs: number; char: number };
+/**
+ * How wide the diffs are and a character of their code, in pixels, for the rows not drawn yet to count how they wrap, and
+ * the room a file's lines have in all and for their code, in characters. A review's files are all as wide.
+ */
+type Sizes = { diffs: number; char: number; across: number; unified: number; split: number };
 
 export const DiffsSizes = createContext<Sizes | null>(null);
 
-/** How many characters the probe, `.kd-review-chars`, is wide. */
+/** How many characters `.kd-review-chars` is wide. */
 const PROBE = 100;
 
-/**
- * The sizes of `pane`, whose `chars` is as wide as `PROBE` characters of its code. They follow the pane's width, the
- * code's size in Settings, and its font once that has loaded.
- */
-export function useSizes(pane: RefObject<HTMLElement | null>, chars: RefObject<HTMLElement | null>): Sizes | null {
-  const [sizes, setSizes] = useState<Sizes | null>(null);
-  // Before the first paint, so the scrollbar is right from the start.
-  useLayoutEffect(() => {
-    const [el, probe] = [pane.current, chars.current];
-    if (!el || !probe) return;
-    const measure = () => {
-      const [diffs, char] = [el.offsetWidth, probe.getBoundingClientRect().width / PROBE];
-      // Hidden, it has no width; it keeps the one it had.
-      if (diffs && char) setSizes((was) => (was?.diffs === diffs && was.char === char ? was : { diffs, char }));
-    };
-    measure();
-    const resized = new ResizeObserver(measure);
-    resized.observe(el);
-    resized.observe(probe);
-    return () => resized.disconnect();
-  }, [pane, chars]);
-  return sizes;
+/** What `useSizes` measures: as wide as a file is in the diffs, with nothing in it. */
+export function SizesProbe({ ref }: { ref: Ref<HTMLDivElement> }) {
+  return (
+    <div ref={ref} className="kd-review-probe" aria-hidden="true">
+      <div className="kd-review-chars" />
+      <div className="kd-review-rows-later" />
+      <div data-split>
+        <div className="kd-review-rows-later" />
+      </div>
+    </div>
+  );
 }
 
 const px = (length: string) => Number.parseFloat(length) || 0;
 
-/** How many characters of code fit across a row, and across the diffs. */
-type Fit = { code: number; diffs: number };
+function sizesOf(pane: HTMLElement, probe: HTMLElement): Sizes | null {
+  const [chars, unified, split] = probe.querySelectorAll(".kd-review-chars, .kd-review-rows-later");
+  const char = (chars?.getBoundingClientRect().width ?? 0) / PROBE;
+  const across = probe.clientWidth;
+  // Hidden, it has no width; the sizes stay the ones they were.
+  if (!unified || !split || !pane.offsetWidth || !char || !across) return null;
+  const inside = (rows: Element) => {
+    const { paddingLeft, paddingRight, columnGap } = getComputedStyle(rows);
+    return { all: across - px(paddingLeft) - px(paddingRight), gap: px(columnGap) };
+  };
+  const half = inside(split);
+  return {
+    ...{ diffs: pane.offsetWidth, char, across: across / char },
+    ...{ unified: inside(unified).all / char, split: (half.all - half.gap) / 2 / char },
+  };
+}
 
 /**
- * What fits in `rows` as it stands. The code's paddings are its own, and the gap the one between a split's sides, so
- * asking for them doesn't lay out the lines inside.
+ * The sizes of `pane`, by the `SizesProbe` in it. They follow the pane's width, the code's size in Settings, and its
+ * font once that has loaded.
  */
-function fitOf(rows: HTMLElement, split: boolean, char: number): Fit | null {
-  const { clientWidth } = rows;
-  if (clientWidth === 0) return null;
-  const { paddingLeft, paddingRight, columnGap } = getComputedStyle(rows);
-  const all = clientWidth - px(paddingLeft) - px(paddingRight);
-  const code = split ? (all - px(columnGap)) / 2 : all;
-  return { code: Math.max(1, Math.floor(code / char)), diffs: clientWidth / char };
+export function useSizes(pane: RefObject<HTMLElement | null>, probe: RefObject<HTMLElement | null>): Sizes | null {
+  const [sizes, setSizes] = useState<Sizes | null>(null);
+  // Before the first paint, so the scrollbar is right from the start.
+  useLayoutEffect(() => {
+    const [el, at] = [pane.current, probe.current];
+    if (!el || !at) return;
+    const measure = () => {
+      const now = sizesOf(el, at);
+      const isSame = (was: Sizes, now: Sizes) => (Object.keys(now) as (keyof Sizes)[]).every((k) => was[k] === now[k]);
+      if (now) setSizes((was) => (was && isSame(was, now) ? was : now));
+    };
+    measure();
+    const resized = new ResizeObserver(measure);
+    for (const each of [el, at, ...at.children]) resized.observe(each);
+    return () => resized.disconnect();
+  }, [pane, probe]);
+  return sizes;
+}
+
+/** How many characters of code fit across a row, and across a file. */
+type Fit = { code: number; across: number };
+
+/** What fits in a file whose line numbers have `digits`. The probe's gutter holds the three each has room for. */
+function fitOf(sizes: Sizes, split: boolean, digits: number): Fit {
+  const wider = Math.max(0, digits - 3);
+  const code = split ? sizes.split - wider : sizes.unified - 2 * wider;
+  return { code: Math.max(1, Math.floor(code)), across: sizes.across };
+}
+
+/**
+ * A file whose lines aren't drawn yet: how many rows each hunk's lines wrap to, and as `room` how tall all of it is, so
+ * the browser leaves it out until it comes near. Neither is there once they are drawn, nor for a file that shows none.
+ */
+export function useLaterFile(props: {
+  hunks: readonly Hunk[];
+  on: boolean;
+  split: boolean;
+  /** Whether the lines wrap; a split's always do. */
+  wraps: boolean;
+  /** How long its longest line number is. */
+  digits: number;
+  /** Whether its header has a button: its rule then comes on top of --file-head, and is otherwise part of it. */
+  buttons: boolean;
+  /** Whether its hunks' heads have a Revert, which makes them taller. */
+  reverts: boolean;
+  /** How many gaps' buttons stand between the hunks; null when what else shows there isn't counted. */
+  gaps: number | null;
+}): { rows: readonly number[]; room?: CSSProperties } {
+  const { hunks, on, split, wraps, digits, buttons, reverts, gaps } = props;
+  const { tabWidth } = useContext(CodeLooks);
+  // Drawn, it doesn't ask, so its lines aren't drawn again as the diffs are measured.
+  const sizes = on ? use(DiffsSizes) : null;
+  const fit = useMemo(() => sizes && fitOf(sizes, split, digits), [sizes, split, digits]);
+  const rows = useMemo(
+    () => (on ? hunks.map((h) => rowsOf(h.lines, split, wraps, tabWidth, fit)) : []),
+    [on, hunks, split, wraps, tabWidth, fit],
+  );
+  // Unwrapped, a line longer than fits takes a scrollbar's height.
+  const scrolls = useMemo(() => {
+    if (!on || split || wraps || !fit) return false;
+    const lines = hunks.flatMap((h) => h.lines);
+    return longestIn(lines, tabWidth) > fit.code;
+  }, [on, hunks, split, wraps, tabWidth, fit]);
+  if (!on || gaps === null) return { rows };
+  const room = [
+    `var(--file-head)${buttons ? " + var(--rule)" : ""}`,
+    `${hunks.length} * ${reverts ? "var(--control-md)" : "var(--diff-head)"}`,
+    `${gaps} * var(--diff-head)`,
+    `${rows.reduce((n, count) => n + count, 0)} * var(--diff-row)`,
+    ...(scrolls ? ["var(--space-2)"] : []),
+  ];
+  return { rows, room: { "--room": `calc(${room.join(" + ")})` } as CSSProperties };
+}
+
+const longestIn = (lines: readonly Line[], tab: number) =>
+  longestOf(
+    lines.map((l) => l.text),
+    tab,
+  );
+
+/** How many rows a hunk's lines take, each as one until it is known what fits. */
+function rowsOf(lines: readonly Line[], split: boolean, wraps: boolean, tab: number, fit: Fit | null): number {
+  if (split) {
+    const room = { first: fit?.code ?? Number.POSITIVE_INFINITY, hang: () => 0 };
+    const tall = (l: Line | null) => (l ? wrappedRows(l.text, tab, room) : 1);
+    return splitRows(lines).reduce((n, r) => n + Math.max(tall(r.left), tall(r.right)), 0);
+  }
+  if (!wraps || !fit) return lines.length;
+  const room = { first: fit.code, hang: hangIn(fit.across * 0.4, tab) };
+  return lines.reduce((n, l) => n + wrappedRows(l.text, tab, room), 0);
 }
 
 const NONE: readonly Line[] = [];
 
 export function LaterRows(props: {
   lines: readonly Line[];
+  /** How many rows they take. */
+  rows: number | undefined;
   /** Whether they wait for Show: then it is empty, and there only for zen mode to know they weren't read. */
   waits: boolean;
   split: boolean;
@@ -80,41 +172,14 @@ export function LaterRows(props: {
   /** Whether the file is deleted, so its lines go by their old number. */
   deleted: boolean;
 }) {
-  const { split, wraps, deleted } = props;
+  const { rows = 0, split, wraps, deleted } = props;
   const lines = props.waits ? NONE : props.lines;
   const { tabWidth } = useContext(CodeLooks);
-  const sizes = useContext(DiffsSizes);
-  const box = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState<Fit | null>(null);
-  useLayoutEffect(() => {
-    const now = box.current && sizes && fitOf(box.current, split, sizes.char);
-    if (now) setFit((was) => (was?.code === now.code && was.diffs === now.diffs ? was : now));
-  }, [split, sizes]);
-  const rows = useMemo(() => {
-    if (split) {
-      const room = { first: fit?.code ?? Number.POSITIVE_INFINITY, hang: () => 0 };
-      const tall = (l: Line | null) => (l ? wrappedRows(l.text, tabWidth, room) : 1);
-      return splitRows(lines).reduce((n, r) => n + Math.max(tall(r.left), tall(r.right)), 0);
-    }
-    if (!wraps || !fit) return lines.length;
-    const room = { first: fit.code, hang: hangIn(fit.diffs * 0.4, tabWidth) };
-    return lines.reduce((n, l) => n + wrappedRows(l.text, tabWidth, room), 0);
-  }, [lines, split, wraps, tabWidth, fit]);
   // Unwrapped, the longest line says whether the file scrolls sideways, which takes a scrollbar's height.
-  const longest = useMemo(
-    () =>
-      split || wraps
-        ? 0
-        : longestOf(
-            lines.map((l) => l.text),
-            tabWidth,
-          ),
-    [lines, split, wraps, tabWidth],
-  );
+  const longest = useMemo(() => (split || wraps ? 0 : longestIn(lines, tabWidth)), [lines, split, wraps, tabWidth]);
   const drawn = useMemo(() => laterRows(lines, split, deleted, tabWidth), [lines, split, deleted, tabWidth]);
   return (
     <div
-      ref={box}
       className="kd-review-rows-later"
       style={{ "--rows": rows, "--longest": longest } as CSSProperties}
       aria-hidden="true"

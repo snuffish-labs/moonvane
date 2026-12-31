@@ -1200,6 +1200,13 @@ button.kd-session-clash:focus-visible {
   font: var(--text-base) / var(--leading-base) var(--font-ui);
 }
 
+/* @ui-sdk sets it on whatever has a right-click menu, once that is drawn, and nothing in it reads it. Inherited, it had
+   a whole file's lines styled twice. */
+@property --hold-delay {
+  syntax: "*";
+  inherits: false;
+}
+
 /* The right-click menu (DESIGN.md "Menu"). It appears without motion, so nothing here transitions. */
 .kd-ctx {
   box-sizing: border-box;

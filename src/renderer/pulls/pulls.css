@@ -576,6 +576,7 @@
   flex: none;
   flex-direction: column;
   gap: var(--space-4);
+  --rail-width: inherit;
   width: var(--rail-width);
   padding: var(--space-3);
   box-sizing: border-box;

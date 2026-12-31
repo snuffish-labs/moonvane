@@ -2696,7 +2696,7 @@ saves 50 ms on something done many times a day, or 300 ms on something done a fe
 - **FM15, not built.** Compiled script kept between launches, or main in one file: neither gained enough, and the second
   made a launch into a folder slower on the Mac ([#2669](https://github.com/snuffish-labs/moonvane/issues/2669)).
 
-- **FM16.** Review draws the files in sight first ([#2670](https://github.com/snuffish-labs/moonvane/issues/2670)).
+- ✓ **FM16.** Review draws the files in sight first ([#2670](https://github.com/snuffish-labs/moonvane/issues/2670)).
 
 - **FM17.** A long session that came back shows at once ([#2671](https://github.com/snuffish-labs/moonvane/issues/2671)).
 
