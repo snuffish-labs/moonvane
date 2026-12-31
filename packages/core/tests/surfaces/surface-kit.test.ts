@@ -43,6 +43,7 @@ describe("readSurfaceKit", () => {
         "c-use.kdl": `# when: After a failed deploy.\n# when: Never this one.\n${gate}`,
         "d-late.kdl": `${gate}\n# template: Too late to count`,
         "e-none.kdl": gate,
+        "f-after.kdl": `// Kept by the web team.\n  # template: After a note\n${gate}`,
       }),
     );
     expect(problems).toEqual([]);
@@ -53,12 +54,16 @@ describe("readSurfaceKit", () => {
       '- `.moonvane/surfaces/c-use.kdl`: "Release gate", for "After a failed deploy."',
       '- `.moonvane/surfaces/d-late.kdl`: "Release gate"',
       '- `.moonvane/surfaces/e-none.kdl`: "Release gate"',
+      '- `.moonvane/surfaces/f-after.kdl`: "After a note"',
     ]);
   });
 
   it("cuts a long line on what a template is for, as it cuts a title", () => {
     const text = `# when: ${"x".repeat(300)}\nsurface "gate" title="Gate" { text "Go?" }`;
-    const line = readSurfaceKit(project({ "gate.kdl": text })).prompt?.split("\n").at(-1) ?? "";
+    const line =
+      readSurfaceKit(project({ "gate.kdl": text }))
+        .prompt?.split("\n")
+        .at(-1) ?? "";
     expect(line).toBe(`- \`.moonvane/surfaces/gate.kdl\`: "Gate", for "${"x".repeat(119)}…"`);
   });
 

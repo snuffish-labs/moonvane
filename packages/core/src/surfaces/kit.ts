@@ -104,9 +104,10 @@ function macroLines(macros: MacroSet): string[] {
  */
 function saidOf(text: string): { template?: string; when?: string } {
   const said: { template?: string; when?: string } = {};
-  for (const line of text.split("\n")) {
-    if (line.trim() === "") continue;
-    if (!line.startsWith("#")) break;
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (line === "") continue;
+    if (!line.startsWith("#") && !line.startsWith("//")) break;
     const [, key, value] = /^#\s*(template|when):\s*(.*\S)\s*$/.exec(line) ?? [];
     if ((key === "template" || key === "when") && value !== undefined) said[key] ??= value;
   }

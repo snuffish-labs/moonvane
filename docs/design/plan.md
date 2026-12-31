@@ -2814,11 +2814,11 @@ stays without a menu.
 ## LB · A library for surface templates
 
 Save as template writes a file that the app never shows again. LB gives the templates a name and a use, a shelf of your
-own beside the project's, and a place in the app to find, see, use and change them. Where that place is waits for a pick
-among three drawn directions. The tracking issue is [#2773](https://github.com/snuffish-labs/moonvane/issues/2773),
-which has the groups the steps land in.
+own beside the project's, and a place in the app to find, see, use and change them. That place is a Library view that
+shows them as a list or as pictures, picked on 2026-12-31. The tracking issue is
+[#2773](https://github.com/snuffish-labs/moonvane/issues/2773), which has the groups the steps land in.
 
-- **LB1.** A template has a name and says when to use it ([#2774](https://github.com/snuffish-labs/moonvane/issues/2774)).
+- ✓ **LB1.** A template has a name and says when to use it ([#2774](https://github.com/snuffish-labs/moonvane/issues/2774)).
 
 - **LB2.** Your own templates, in every project ([#2775](https://github.com/snuffish-labs/moonvane/issues/2775)).
 
@@ -2840,6 +2840,9 @@ which has the groups the steps land in.
 
 - **LB10.** Try whether Claude picks a fitting template, on a real account
   ([#2783](https://github.com/snuffish-labs/moonvane/issues/2783)).
+
+- **LB11.** Make a template with help, from start to end
+  ([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)).
 
 ## Docs
 

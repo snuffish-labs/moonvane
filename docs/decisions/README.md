@@ -252,6 +252,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2718. Sessions go on while you restart into a new build](2718-sessions-go-on-in-a-new-build.md) | Accepted | 2026-12-31 |
 | [2707. More and shorter CI jobs: six visual, three unit, and *MoonVane* does two things at once](2707-more-and-shorter-ci-jobs.md) | Accepted | 2026-12-31 |
 | [2747. Trust looks behind links out of a repository](2747-trust-looks-behind-links-out-of-a-repository.md) | Accepted | 2026-12-31 |
+| [2784. A template says its name and its use in comment lines](2784-a-template-says-its-name-in-comment-lines.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 
