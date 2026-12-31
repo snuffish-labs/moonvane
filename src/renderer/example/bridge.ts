@@ -451,16 +451,24 @@ export function installBridge(data: BridgeData): void {
   };
   // Where main's next workspaces go, for a move with `moved` to send.
   let pushWorkspaces: (rows: Workspace[]) => void = () => undefined;
+  let madeGroups = 0;
   let groups = [...(data.groups ?? [])];
   let pushGroups: (groups: Group[]) => void = () => undefined;
-  const putIn = (session: string, group: string | null) => {
-    const its = (data.workspaces ?? ownRows()).map(({ group: was, ...row }) => {
-      const now = row.focus === session ? group : was;
-      return now ? { ...row, group: now } : row;
+  const nowGroups = (next: Group[]) => {
+    groups = next;
+    pushGroups(next);
+  };
+  /** Has the rows that `are` get the group, or none. */
+  const putIn = (are: (row: Workspace) => boolean, group: string | null) => {
+    const its = (data.workspaces ?? ownRows()).map((row) => {
+      if (!are(row)) return row;
+      const { group: _, ...rest } = row;
+      return group === null ? rest : { ...rest, group };
     });
     data.workspaces = its;
     pushWorkspaces(its);
   };
+  const holding = (session: string) => (row: Workspace) => JSON.stringify(row.root).includes(`"${session}"`);
   let pushSessions: (list: SessionInfo[]) => void = () => undefined;
   let pushEarly: (now: EarlyStart | null) => void = () => undefined;
   let pushLooks: (looks: Settings["sprintLooks"]) => void = () => undefined;
@@ -707,21 +715,22 @@ export function installBridge(data: BridgeData): void {
         return () => undefined;
       },
       make: async (name, session) => {
-        const id = `made-${groups.length}`;
-        groups = [...groups, { id, name }];
-        pushGroups(groups);
-        putIn(session, id);
+        const id = `made-${++madeGroups}`;
+        nowGroups([...groups, { id, name }]);
+        putIn(holding(session), id);
         return id;
       },
       rename: async (id, name) => {
-        groups = groups.map((g) => (g.id === id ? { id, name } : g));
-        pushGroups(groups);
+        nowGroups(groups.map((g) => (g.id === id ? { id, name } : g)));
       },
-      remove: refused,
-      order: refused,
+      remove: async (id) => {
+        nowGroups(groups.filter((g) => g.id !== id));
+        putIn((row) => row.group === id, null);
+      },
+      order: async (ids) => nowGroups(ids.flatMap((id) => groups.find((g) => g.id === id) ?? [])),
       put: async (session, id) => {
         (window as unknown as { moves: unknown[] }).moves.push(["group", session, id]);
-        putIn(session, id);
+        putIn(holding(session), id);
       },
     },
     pickFolder: async () => null,

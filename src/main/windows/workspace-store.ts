@@ -373,13 +373,15 @@ async function readOpenSessions(file: string): Promise<ReadOpenSessions> {
     throw new Error(`${file}: a queued session has no coordinator or no brief`);
   if (quitAt !== null && typeof quitAt !== "number") throw new Error(`${file}: quitAt is not a time`);
   if (typeof countedOnce !== "boolean") throw new Error(`${file}: countedOnce is not true or false`);
+  let own: Group[] = [];
   try {
-    const own = groupsOf(groups, file);
+    own = groupsOf(groups, file);
     const saved = savedWorkspacesOf(workspaces, list.length, own, file);
     return { sessions: list, groups: own, workspaces: saved, quitAt, countedOnce, layoutError: null };
   } catch (err) {
     const layoutError = err instanceof Error ? err : new Error(String(err));
-    return { sessions: list, groups: [], workspaces: [], quitAt, countedOnce, layoutError };
+    // The groups that could be read stay, though the workspaces that were in them can't.
+    return { sessions: list, groups: own, workspaces: [], quitAt, countedOnce, layoutError };
   }
 }
 

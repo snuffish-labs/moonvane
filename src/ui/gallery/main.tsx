@@ -719,6 +719,7 @@ const noActions: RowActions = {
 const noGroups: Groups = {
   list: [],
   naming: null,
+  asked: { current: false },
   make: () => undefined,
   onNaming: () => undefined,
   rename: () => undefined,

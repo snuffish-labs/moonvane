@@ -452,11 +452,13 @@ describe("WorkspaceStore", () => {
     ];
     for (const [workspaces, pattern] of cases) {
       const file = join(tempDir(), "open-sessions.json");
-      writeFileSync(file, JSON.stringify({ sessions: savedSessions, workspaces }));
+      const groups = [{ id: "g2", name: "Later" }];
+      writeFileSync(file, JSON.stringify({ sessions: savedSessions, workspaces, groups }));
       const { store, sessions, forked } = harness(file);
 
       const { failures } = await store.restore(sessions, { dir: null, baseDir: dir });
       expect(draw(store.list())).toEqual(["[1*] @1", "[2*] @2"]);
+      expect(store.groups()).toEqual(groups);
       for (const f of forked) f.proc.ready();
       expect(await failures).toEqual([
         { session: null, what: expect.any(String), why: expect.stringMatching(pattern), id: "e1" },

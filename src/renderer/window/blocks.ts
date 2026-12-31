@@ -130,10 +130,14 @@ export const withIdle = (blocks: readonly Block[], away: readonly Block[]): read
 
 /**
  * The blocks with only the rows that have a session `shows` says, and only the headings that then head some. A row that
- * lists its sessions under its first keeps only those of them; the others hold theirs in one row, and keep all. A group
- * with nothing under it goes too, unless `bare`.
+ * lists its sessions under its first keeps only those of them; the others hold theirs in one row, and keep all. A heading
+ * with nothing under it goes too, unless it `stays`.
  */
-export const some = (blocks: readonly Block[], shows: (session: SessionEntry) => boolean, bare: boolean): Block[] =>
+export const some = (
+  blocks: readonly Block[],
+  shows: (session: SessionEntry) => boolean,
+  stays: (heading: Block) => boolean,
+): Block[] =>
   blocks.flatMap((b) => {
     if (!b.parts) {
       if (!b.rows.some((r) => r.sessions.some(shows))) return [];
@@ -142,8 +146,8 @@ export const some = (blocks: readonly Block[], shows: (session: SessionEntry) =>
       );
       return [{ ...b, rows }];
     }
-    const parts = some(b.parts, shows, bare);
-    return parts.length > 0 || (bare && b.parts.length === 0) ? [{ ...b, parts, rows: rowsOf(parts) }] : [];
+    const parts = some(b.parts, shows, stays);
+    return parts.length > 0 || stays(b) ? [{ ...b, parts, rows: rowsOf(parts) }] : [];
   });
 
 /** The workspaces that no folded heading hides, which the keys go by. */

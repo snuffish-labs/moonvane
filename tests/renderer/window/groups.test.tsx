@@ -3,14 +3,15 @@ import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@t
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { narrowTo } from "../../../src/renderer/places/narrowed.js";
+import { useGroups } from "../../../src/renderer/window/groups.js";
 import { sessionMenu } from "../../../src/renderer/window/row-menu.js";
 import { useRowOrder } from "../../../src/renderer/window/row-order.js";
 import { oneRowEach } from "../../../src/renderer/window/sessions.js";
 import type { SessionEntry, WorkspaceEntry } from "../../../src/renderer/window/Window.js";
 import { WorkspaceList } from "../../../src/renderer/window/WorkspaceList.js";
+import type { MoonVaneBridge } from "../../../src/shared/ipc.js";
 import type { Place } from "../../../src/shared/place.js";
 import type { Group } from "../../../src/shared/workspaces.js";
-import { groupsWith } from "../../helpers/groups.js";
 import { rowActions } from "../../helpers/row-actions.js";
 import "../../helpers/setup-ui-sdk.js";
 
@@ -40,45 +41,65 @@ const rows = [
   row("s3", "shop"),
 ];
 
-/** The sidebar's list over a main that does what it is asked: what it was asked is in `asked`. */
-function Sidebar({
-  rows: first,
-  groups: own,
-  drags = null,
-  asked,
-}: {
+interface SidebarProps {
   rows: WorkspaceEntry[];
   groups: Group[];
   drags?: string | null;
   asked: ReturnType<typeof asks>;
-}) {
-  const [rows, setRows] = useState(first);
-  const [list, setList] = useState(own);
-  const [naming, onNaming] = useState<string | null>(null);
-  const groups = groupsWith({
-    ...{ list, naming, onNaming },
-    put: async (session, id) => {
-      asked.put(session, id);
-      setRows((all) =>
-        all.map((r) => {
-          const { group: _, ...rest } = r;
-          if (r.focus.id !== session) return r;
-          return id === null ? rest : { ...rest, group: id };
-        }),
-      );
-      return true;
+  main?: ReturnType<typeof mainWith>;
+}
+
+const inGroup = (group: string | null) => (row: WorkspaceEntry) => {
+  const { group: _, ...rest } = row;
+  return group === null ? rest : { ...rest, group };
+};
+
+/** Main's groups and rows, which do what the window asks; `row` has it change a workspace by itself. */
+function mainWith(groups: Group[], asked: ReturnType<typeof asks>) {
+  let own = groups;
+  let push: (groups: Group[]) => void = () => undefined;
+  const now = (next: Group[]) => {
+    own = next;
+    act(() => push(own));
+  };
+  const main = {
+    row: (_session: string, _to: (row: WorkspaceEntry) => WorkspaceEntry): void => undefined,
+  };
+  const bridge = {
+    on: (fn: typeof push) => {
+      push = fn;
+      fn(own);
+      return () => undefined;
     },
-    order: async (ids) => {
-      asked.groups(ids.join(" "));
-      setList((all) => ids.flatMap((id) => all.find((g) => g.id === id) ?? []));
-      return true;
+    make: async (name: string, session: string) => {
+      now([...own, { id: "made", name }]);
+      act(() => main.row(session, inGroup("made")));
+      return "made";
     },
-    rename: (id, name) => {
+    rename: async (id: string, name: string) => {
       asked.rename(id, name);
-      setList((all) => all.map((g) => (g.id === id ? { id, name } : g)));
+      now(own.map((g) => (g.id === id ? { id, name } : g)));
     },
-    remove: asked.remove,
-  });
+    remove: async (id: string) => asked.remove(id),
+    order: async (ids: string[]) => {
+      asked.groups(ids.join(" "));
+      now(ids.flatMap((id) => own.find((g) => g.id === id) ?? []));
+    },
+    put: async (session: string, id: string | null) => {
+      asked.put(session, id);
+      act(() => main.row(session, inGroup(id)));
+    },
+  };
+  window.moonvane = { groups: bridge } as unknown as MoonVaneBridge;
+  return main;
+}
+
+/** The sidebar's list over a main that does what it is asked: what it was asked is in `asked`. */
+function Sidebar({ rows: first, groups: own, drags = null, asked, ...given }: SidebarProps) {
+  const [rows, setRows] = useState(first);
+  const [main] = useState(() => given.main ?? mainWith(own, asked));
+  const groups = useGroups(asked.error);
+  main.row = (session, to) => setRows((all) => all.map((r) => (r.focus.id === session ? to(r) : r)));
   const drag = { on: drags !== null, row: drags };
   const place = async (ids: string[]) => {
     asked.place(ids.map((id) => rows.find((r) => r.id === id)?.focus.id).join(" "));
@@ -91,7 +112,7 @@ function Sidebar({
         {...{ order, groups, shown: null, rail: false, vimKeys: false, mac: true }}
         drag={{ ...drag, session: null, over: null, source: () => ({}) as never, target: () => ({}) as never }}
         draw={(r) => (
-          <p key={r.id} data-row={r.id}>
+          <p key={r.id} data-row={r.id} onDoubleClick={() => groups.make(r.focus.id)}>
             {r.focus.id}
           </p>
         )}
@@ -100,7 +121,14 @@ function Sidebar({
   );
 }
 
-const asks = () => ({ put: vi.fn(), groups: vi.fn(), rename: vi.fn(), remove: vi.fn(), place: vi.fn() });
+const asks = () => ({
+  put: vi.fn(),
+  groups: vi.fn(),
+  rename: vi.fn(),
+  remove: vi.fn(),
+  place: vi.fn(),
+  error: vi.fn(),
+});
 const list = () => screen.getByTestId("list");
 const LINES = ".kd-headed-line, .kd-headed-none, p[data-row]";
 /** What stands in the list, line by line; a heading by its name. */
@@ -256,6 +284,44 @@ describe("your groups in the sidebar", () => {
     fireEvent.keyDown(name(" Release 4.3 "), { key: "Enter" });
     expect(asked.rename).toHaveBeenCalledExactlyOnceWith("g1", "Release 4.3");
     expect(document.activeElement).toBe(within(group("Release 4.3")).getByRole("button"));
+  });
+
+  it("show a new one with its name to write, also where the list shows only what needs you", async () => {
+    localStorage.setItem("moonvane.workspacesShow", "waiting");
+    const asked = asks();
+    const main = mainWith([], asked);
+    render(<Sidebar rows={[row("a1", "api", { ring: "waiting" })]} groups={[]} main={main} asked={asked} />);
+    await act(async () => void fireEvent.doubleClick(screen.getByText("a1")));
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Name of the group" }));
+    fireEvent.keyDown(document.activeElement as Element, { key: "Enter" });
+    expect(lines()).toEqual(["a1"]);
+  });
+
+  it("keep a workspace that needed you a moment ago when it is dragged among those over them", async () => {
+    const asked = asks();
+    const main = mainWith([RELEASE], asked);
+    const waits = [row("a1", "api", { ring: "waiting" }), row("s1", "shop", { group: "g1", ring: "waiting" })];
+    render(<Sidebar rows={waits} groups={[RELEASE]} drags="ws1" main={main} asked={asked} />);
+    act(() => main.row("s1", () => row("s1", "shop", { group: "g1" })));
+    expect(lines()).toEqual(["a1", "s1", "Release 4.2"]);
+    at("dragOver", 0);
+    await act(async () => at("drop", 0));
+    expect(asked.put).not.toHaveBeenCalled();
+  });
+
+  it("get a plan's next phase once the pointer leaves the list, and a workspace you put in one at once", async () => {
+    const asked = asks();
+    const main = mainWith([RELEASE], asked);
+    const waits = [row("a1", "api"), row("s1", "shop", { ring: "waiting" })];
+    render(<Sidebar rows={waits} groups={[RELEASE]} main={main} asked={asked} />);
+    fireEvent.pointerMove(list());
+    act(() => main.row("s1", () => row("s1", "shop", { group: "g1" })));
+    expect(lines()[0]).toBe("s1");
+    fireEvent.pointerLeave(list());
+    expect(lines()).toEqual(["Release 4.2", "s1", "a1"]);
+    fireEvent.pointerMove(list());
+    await act(async () => void fireEvent.doubleClick(screen.getByText("a1")));
+    expect(under("New group")).toBe("a1");
   });
 
   it("are taken away from their menu", () => {

@@ -383,7 +383,7 @@ export function useRowOrder(
   drag: Pick<SessionDrag, "on" | "row">,
   placeAt: (ids: string[]) => Promise<boolean>,
   open: string | null,
-  own: Pick<Groups, "list" | "order" | "put">,
+  own: Pick<Groups, "list" | "naming" | "asked" | "order" | "put">,
 ) {
   const sort = useSyncExternalStore<Sort>(subscribe, () =>
     localStorage.getItem(SORT) === "recent" ? "recent" : "own",
@@ -401,10 +401,11 @@ export function useRowOrder(
     grouping: Grouping;
     show: Show;
     foldIdle: boolean;
+    groups: Groups["list"];
     blocks: readonly Block[];
     were: ReadonlySet<string>;
   }>({
-    ...{ sort, grouping, show, foldIdle, blocks: [] },
+    ...{ sort, grouping, show, foldIdle, groups: own.list, blocks: [] },
     // The sessions that were listed, of all in `blocks`.
     were: new Set(),
   });
@@ -417,13 +418,16 @@ export function useRowOrder(
     if (drag.row === null) setLanding((l) => (l?.dropped ? l : null));
   }, [drag.row]);
   const wasIn = new Map(flat(shown.current.blocks).map((r) => [r.id, r.group]));
-  // Another order, a group or a pin of yours shows at once. A plan's next phase gets a pin by itself, so that one waits.
+  const regroups = own.asked.current && all.some((r) => wasIn.has(r.id) && wasIn.get(r.id) !== r.group);
+  if (regroups) own.asked.current = false;
+  // Another order, a new group or a pin of yours shows at once. A plan's next phase gets both by itself, so that waits.
   const picked =
     shown.current.sort !== sort ||
     shown.current.grouping !== grouping ||
     shown.current.show !== show ||
     shown.current.foldIdle !== foldIdle ||
-    all.some((r) => wasIn.has(r.id) && wasIn.get(r.id) !== r.group) ||
+    own.list.some(({ id }) => !shown.current.groups.some((g) => g.id === id)) ||
+    regroups ||
     (pinning.current &&
       flat(shown.current.blocks).some((was) => all.some((r) => r.id === was.id && r.pinned !== was.pinned)));
   if (picked) pinning.current = false;
@@ -441,13 +445,14 @@ export function useRowOrder(
   };
   const wanted = sorted(all, sort, how);
   const every = still ? asShown(flat(wanted), shownAs(shown.current.blocks), how) : wanted;
-  const listing = (blocks: readonly Block[]) => some(blocks, shows, show === "all");
+  const listing = (blocks: readonly Block[]) => some(blocks, shows, (b) => show === "all" || b.id === own.naming);
   const base = listing(every);
   shown.current = {
     sort,
     grouping,
     show,
     foldIdle,
+    groups: own.list,
     blocks: every,
     were: new Set(flat(base).flatMap((r) => r.sessions.map((s) => s.id))),
   };
@@ -481,10 +486,12 @@ export function useRowOrder(
   /** Where the dragged row `moved` lands at height `y` of `list`. */
   const landingOver = (list: Element, y: number, moved: string): Landing | null => {
     const block = find(every, moved);
-    const from = block && groupIn(block, own.list);
+    if (!block) return null;
+    const from = groupIn(block, own.list);
     const group = groupAt(list, y);
-    // What stands over all headings, and a heading, is in no group while it is dragged.
-    if (!block || block.heading || rank(block) < 2 || inCloud(block) || group === (from ?? null))
+    // What stands over all headings, also one the list still holds there, keeps its group while it is dragged.
+    const over = rank(block) < 2 || shownAs(every).over.has(moved);
+    if (over || block.heading || inCloud(block) || group === (from ?? null))
       return landingAt(lists, moved, above(list, y));
     const into = { moved, group };
     if (sort === "recent") {

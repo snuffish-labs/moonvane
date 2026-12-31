@@ -1,7 +1,7 @@
 // Your groups over the sidebar's workspaces (decision 2811): as main has them, what the window asks of main about
 // them, and which one you are naming.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Group } from "../../shared/workspaces.js";
 import { bridge } from "../bridge.js";
 import { errorText } from "../error-text.js";
@@ -17,6 +17,8 @@ export interface Groups {
   /** Makes one with the session's workspace in it, and asks for its name. */
   make: (session: string) => void;
   onNaming: (id: string | null) => void;
+  /** Whether you asked for another workspace in a group, or out of one, that the list hasn't shown yet. */
+  asked: RefObject<boolean>;
   rename: (id: string, name: string) => void;
   remove: (id: string) => void;
   /** Whether main has put them in this order. */
@@ -43,15 +45,25 @@ export function useGroups(onError: (message: string) => void): Groups {
       ),
     [onError],
   );
+  const asked = useRef(false);
+  const moves = useCallback(
+    async (does: Promise<unknown>, what: string) => {
+      asked.current = true;
+      const done = await told(does, what);
+      if (!done) asked.current = false;
+      return done;
+    },
+    [told],
+  );
   return useMemo(
     () => ({
-      ...{ list, naming, onNaming },
-      make: (session) => void told(bridge().groups.make(NEW, session).then(onNaming), "make a group"),
+      ...{ list, naming, onNaming, asked },
+      make: (session) => void moves(bridge().groups.make(NEW, session).then(onNaming), "make a group"),
       rename: (id, name) => void told(bridge().groups.rename(id, name), "rename the group"),
-      remove: (id) => void told(bridge().groups.remove(id), "remove the group"),
+      remove: (id) => void moves(bridge().groups.remove(id), "remove the group"),
       order: (ids) => told(bridge().groups.order(ids), "move the group"),
-      put: (session, id) => told(bridge().groups.put(session, id), "move the workspace"),
+      put: (session, id) => moves(bridge().groups.put(session, id), "move the workspace"),
     }),
-    [list, naming, told],
+    [list, naming, told, moves],
   );
 }

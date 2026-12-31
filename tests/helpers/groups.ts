@@ -5,6 +5,7 @@ import type { Groups } from "../../src/renderer/window/groups.js";
 export const groupsWith = (over: Partial<Groups> = {}): Groups => ({
   list: [],
   naming: null,
+  asked: { current: false },
   make: vi.fn(),
   onNaming: vi.fn(),
   rename: vi.fn(),
