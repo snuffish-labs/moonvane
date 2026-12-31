@@ -122,6 +122,29 @@ export function slideBack(el: HTMLElement, over: HTMLElement, bottom: () => numb
 }
 
 /**
+ * Takes out what is over `top` of Claude's side of a turn, which then stands as it did. Moved with the turn as it
+ * closes, the texts of a long one would each be laid out anew, and nobody sees them. It is measured now, and done once
+ * the returned function is called.
+ */
+function cutOver(turn: HTMLElement, top: number): () => void {
+  const claude = turn.querySelector(":scope > .kd-turn-claude");
+  if (!claude) return () => undefined;
+  const all = [...claude.children] as HTMLElement[];
+  const places = all.map((el) => el.getBoundingClientRect());
+  const shown = places.findIndex((at) => at.bottom > top);
+  // One stays over the first that shows, whose own place may go by what it stands under.
+  const stays = shown - 1;
+  const start =
+    claude.getBoundingClientRect().top + claude.clientTop + Number.parseFloat(getComputedStyle(claude).paddingTop);
+  const down = (places[stays]?.top ?? 0) - start;
+  return () => {
+    if (stays < 1) return;
+    for (const el of all.slice(0, stays)) el.remove();
+    all[stays]?.style.setProperty("margin-top", `${down}px`);
+  };
+}
+
+/**
  * Folds a turn that is about to give way to its row: what you saw of it closes to the row, and the turn under it rises
  * with its edge. React is done with `turn` once its row stands, so the element itself does the move over the log.
  */
@@ -135,6 +158,7 @@ export function foldTurn(turn: HTMLElement, log: HTMLElement): void {
   const top = now - (row?.matches(".kd-fold") ? row.getBoundingClientRect().height : 0);
   const edge = Math.min(top + height, view.bottom);
   if (edge <= view.top || top >= view.bottom) return;
+  const cut = cutOver(turn, view.top - (top - now));
   requestAnimationFrame(() => {
     // The whole chat went.
     if (!log.isConnected) return;
@@ -150,6 +174,7 @@ export function foldTurn(turn: HTMLElement, log: HTMLElement): void {
     ghost.dataset.leaving = "";
     const over = column.getBoundingClientRect();
     ghost.style.inset = `${view.top - over.top}px ${over.right - view.right}px ${over.bottom - view.bottom}px ${view.left - over.left}px`;
+    cut();
     turn.style.top = `${top - view.top}px`;
     ghost.append(turn);
     column.append(ghost);
