@@ -1,5 +1,5 @@
 // Builds the docs site from docs/guide and docs/reference (#2831) into dist/site: plain HTML, the app's own tokens and
-// fonts, and the guide's pictures. `npm run docs:site`; open dist/site/index.html through any static server.
+// fonts, and the guide's pictures. `npm run docs:site`; serve dist/site to look at it.
 
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire, stripTypeScriptTypes } from "node:module";

@@ -21,7 +21,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0012. Claude's first read of a teammate's PR runs in Klådler's own clone](0012-pr-clones.md) | Accepted | 2026-12-16 |
 | [0013. The canvas wins on look; every UI PR shows mockup and build side by side](0013-build-what-the-board-shows.md) | Accepted | 2026-12-16 |
 | [0014. Feedback goes to a local folder and a GitHub issue](0014-feedback-goes-to-a-folder-and-an-issue.md) | Accepted | 2026-12-16 |
-| [0015. Docs follow Diátaxis, live in the repository, and are checked in CI](0015-docs-structure-and-checks.md) | Accepted | 2026-12-16 |
+| [0015. Docs follow Diátaxis, live in the repository, and are checked in CI](0015-docs-structure-and-checks.md) | Accepted; "no docs site" superseded by 2837 | 2026-12-16 |
 | [0016. Vim-style keys: a normal mode, a Space leader, hints and a command line](0016-vim-style-keys.md) | Accepted | 2026-12-16 |
 | [0017. Handoffs start a fresh session, written by a read-only fork and kept git-ignored in the repo](0017-handoffs-between-phases.md) | Accepted | 2026-12-16 |
 | [0018. Search boxes match fuzzily, by runs and word starts](0018-fuzzy-search.md) | Accepted | 2026-12-16 |
@@ -274,6 +274,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2813. A tour starts before you pick it](2813-tours-start-before-you-pick-them.md) | Accepted | 2026-12-31 |
 | [2814. Every interface change checks for a Tab key](2814-check-for-a-tab-key.md) | Accepted | 2026-12-31 |
 | [2824. ⌘H shows History, and the Mac's Hide gives its key up](2824-history-has-the-macs-hide-key.md) | Accepted | 2026-12-31 |
+| [2837. A docs site, built from the same Markdown](2837-a-docs-site-from-the-same-markdown.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 
