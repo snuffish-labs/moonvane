@@ -2800,7 +2800,8 @@ stays without a menu.
 - ✓ **RM1.** Work: All items, the sprint's board, Threads, the short list of pipelines and what waits to go out, and in
   My work what its open rows offer ([#2738](https://github.com/snuffish-labs/moonvane/issues/2738)).
 
-- **RM2.** Pull requests and Review ([#2739](https://github.com/snuffish-labs/moonvane/issues/2739)).
+- ✓ **RM2.** Pull requests and Review: folders and chapters in the file tree, your drafts, the comments and checks of your
+  own pull request, and the pushes in Iterations ([#2739](https://github.com/snuffish-labs/moonvane/issues/2739)).
 
 - **RM3.** The chat, the stage, History and the coordinator
   ([#2740](https://github.com/snuffish-labs/moonvane/issues/2740)).

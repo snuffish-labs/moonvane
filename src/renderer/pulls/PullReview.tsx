@@ -52,6 +52,7 @@ import {
   CommentText,
   DraftEditing,
   DraftLook,
+  DraftMenu,
   EditableDraft,
   type FileComments,
   Quote,
@@ -294,31 +295,39 @@ function OtherDrafts(props: {
         // A suggested change says itself what it was written on.
         const code = at.state === "waits" && !suggestionOf(d.text) ? codeOf(d) : null;
         return (
-          <Comment key={`${d.thread} ${d.path} ${placeKey(d)} ${d.text}`} author="You" when="draft">
-            <p className="kd-review-thread-where">
-              <OtherDraftWhere draft={d} stand={at} />
-            </p>
-            {code === null ? <Quote part={d.part} /> : <pre className="kd-draft-was">{code}</pre>}
-            <EditableDraft
-              draft={d}
-              acts={(edit) => (
-                <span className="kd-draft-acts">
-                  {edit}
-                  {show && (
-                    <Button variant="quiet" onClick={show}>
-                      Show the line now
+          <DraftMenu
+            key={`${d.thread} ${d.path} ${placeKey(d)} ${d.text}`}
+            className="kd-draft-menu"
+            draft={d}
+            onDiscard={() => onDiscard(d)}
+            also={show ? [{ label: "Show the line now", onSelect: show }] : []}
+          >
+            <Comment author="You" when="draft">
+              <p className="kd-review-thread-where">
+                <OtherDraftWhere draft={d} stand={at} />
+              </p>
+              {code === null ? <Quote part={d.part} /> : <pre className="kd-draft-was">{code}</pre>}
+              <EditableDraft
+                draft={d}
+                acts={(edit) => (
+                  <span className="kd-draft-acts">
+                    {edit}
+                    {show && (
+                      <Button variant="quiet" onClick={show}>
+                        Show the line now
+                      </Button>
+                    )}
+                    <Button variant="quiet" onClick={() => onDiscard(d)}>
+                      Discard
                     </Button>
-                  )}
-                  <Button variant="quiet" onClick={() => onDiscard(d)}>
-                    Discard
-                  </Button>
-                </span>
-              )}
-            >
-              <CommentText text={d.text} before={d.before ?? null} note={suggestedNote(pull)} />
-              {at.state === "waits" && at.changed && <p className="kd-draft-note">{changedGoes(pull)}</p>}
-            </EditableDraft>
-          </Comment>
+                  </span>
+                )}
+              >
+                <CommentText text={d.text} before={d.before ?? null} note={suggestedNote(pull)} />
+                {at.state === "waits" && at.changed && <p className="kd-draft-note">{changedGoes(pull)}</p>}
+              </EditableDraft>
+            </Comment>
+          </DraftMenu>
         );
       })}
     </section>
@@ -446,21 +455,23 @@ function Thread({
         </article>
       ))}
       {replies.drafts.map((d) => (
-        <Comment key={d.text} author="You" when="draft reply">
-          <EditableDraft
-            draft={d}
-            acts={(edit) => (
-              <span className="kd-draft-acts">
-                {edit}
-                <Button variant="quiet" onClick={() => replies.onDiscard(d)}>
-                  Discard
-                </Button>
-              </span>
-            )}
-          >
-            <CommentMarkdown source={d.text} />
-          </EditableDraft>
-        </Comment>
+        <DraftMenu key={d.text} className="kd-draft-menu" draft={d} onDiscard={() => replies.onDiscard(d)}>
+          <Comment author="You" when="draft reply">
+            <EditableDraft
+              draft={d}
+              acts={(edit) => (
+                <span className="kd-draft-acts">
+                  {edit}
+                  <Button variant="quiet" onClick={() => replies.onDiscard(d)}>
+                    Discard
+                  </Button>
+                </span>
+              )}
+            >
+              <CommentMarkdown source={d.text} />
+            </EditableDraft>
+          </Comment>
+        </DraftMenu>
       ))}
       {replies.writing ? (
         <ReplyBox thread={thread.id} replies={replies} />
@@ -520,21 +531,23 @@ function SaidThread(props: {
         </Said>
       ))}
       {replies.drafts.map((d) => (
-        <Said key={d.text} at="You">
-          <EditableDraft
-            draft={d}
-            acts={(edit) => (
-              <p className="kd-draft-note">
-                Draft reply, only you see it {edit}{" "}
-                <Button variant="quiet" onClick={() => replies.onDiscard(d)}>
-                  Discard
-                </Button>
-              </p>
-            )}
-          >
-            <CommentMarkdown source={d.text} />
-          </EditableDraft>
-        </Said>
+        <DraftMenu key={d.text} className="kd-draft-menu" draft={d} onDiscard={() => replies.onDiscard(d)}>
+          <Said at="You">
+            <EditableDraft
+              draft={d}
+              acts={(edit) => (
+                <p className="kd-draft-note">
+                  Draft reply, only you see it {edit}{" "}
+                  <Button variant="quiet" onClick={() => replies.onDiscard(d)}>
+                    Discard
+                  </Button>
+                </p>
+              )}
+            >
+              <CommentMarkdown source={d.text} />
+            </EditableDraft>
+          </Said>
+        </DraftMenu>
       ))}
       <Said at={null}>
         {replies.writing ? (
@@ -1472,6 +1485,7 @@ export function PullReview({
               threads={all}
               host={host}
               drafts={drafts.map(follow.shown)}
+              onDiscard={discard}
               files={files}
               isLost={(t) => isLost(t, shownRange)}
               pushes={readyOr(pushes, [])}

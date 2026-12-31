@@ -28,6 +28,7 @@ function tab(over: Partial<ComponentProps<typeof ThreadsTab>> = {}) {
     onShow: vi.fn(),
     onReply: vi.fn(),
     onReplyWith: vi.fn(),
+    onDiscard: vi.fn(),
   };
   render(
     <ThreadsTab
@@ -117,6 +118,20 @@ describe("a pull request thread's menu", () => {
     tab({ threads: [], drafts: [draft], onShow });
     fireEvent.click(screen.getByText("Why?"));
     expect(screen.getByRole("alert").textContent).toContain("Couldn't open src/new.ts in Files");
+  });
+
+  it("shows a draft of yours in Files and discards it, from its own row's menu", async () => {
+    const draft: PullDraft = { path: "src/new.ts", line: 3, text: "Why?", removed: false, head: "a" };
+    const { onShow, onDiscard } = tab({ drafts: [draft] });
+    const row = screen.getByText("Why?").closest(".kd-threads-menu") as HTMLElement;
+    rightClick(row);
+    expect(screen.getByRole("menu", { name: "src/new.ts · line 3" })).toBeTruthy();
+    expect(items()).toEqual(["Show in Files", "Discard"]);
+    fireEvent.click(item("Show in Files"));
+    expect(onShow.mock.calls[0]?.[0]).toBe("src/new.ts");
+    rightClick(row);
+    fireEvent.click(item("Discard"));
+    expect(onDiscard).toHaveBeenCalledWith(draft);
   });
 
   it("offers no settling on a thread that is settled or waiting for Post, and no Files for the whole pull request", () => {

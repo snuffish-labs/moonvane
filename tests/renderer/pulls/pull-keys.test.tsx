@@ -10,6 +10,7 @@ import { keyText } from "../../../src/shared/key-map.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { selectLines } from "../../helpers/code-lines.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
+import { rightClick } from "../../helpers/right-click.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
 import { writeIn } from "../../helpers/write-in.js";
 
@@ -330,6 +331,28 @@ describe.each(NEW_KEYS)("a pull request's review, its keys changed to %s", (key)
     expect(tabShown()).toContain("Iterations");
     pressKey(key, tab);
     expect(tabShown()).toContain("Files");
+  });
+
+  it("sets either end of the comparison from a push's menu, with keys on the picked push only", async () => {
+    const { range } = await open("Iterations", {}, [push(1), push(2), push(3)]);
+    const row = (n: number) =>
+      within(region("Iterations tab"))
+        .getByText(`Iteration ${n}`, { selector: ".kd-pushes-title" })
+        .closest("li") as Element;
+    await waitFor(() => expect(range).toHaveBeenCalled());
+    let menu = await rightClick(row(3), /^Iteration 3$/);
+    expect(menu.rows).toEqual(["Compare from hereF", "Compare to hereT"]);
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    menu = await rightClick(row(2), /^Iteration 2$/);
+    expect(menu.rows).toEqual(["Compare from here", "Compare to here"]);
+    menu.pick(/^Compare to/);
+    await waitFor(() => expect(range).toHaveBeenLastCalledWith({ from: 0, to: 2 }));
+    (await rightClick(row(1), /^Iteration 1$/)).pick(/^Compare from/);
+    await waitFor(() => expect(range).toHaveBeenLastCalledWith({ from: 1, to: 2 }));
+    // FROM stands before TO.
+    await rightClick(row(3), /^Iteration 3$/);
+    const from = screen.getByRole("menuitem", { name: /^Compare from/ });
+    expect(from.getAttribute("aria-disabled")).toBe("true");
   });
 
   describe("on your own pull request", () => {

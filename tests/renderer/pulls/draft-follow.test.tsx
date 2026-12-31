@@ -25,6 +25,7 @@ import {
   WAIT,
 } from "../../helpers/followed-drafts.js";
 import { openFiles } from "../../helpers/open-files.js";
+import { rightClick } from "../../helpers/right-click.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
 import { heldBy, writeIn } from "../../helpers/write-in.js";
 
@@ -252,4 +253,36 @@ it("has a draft wait when its file or push is gone, on a removed line, or from a
 it("shows what stands after the cut when nothing was put in a changed line's place", () => {
   const cut = { ...pushed, hunks: pushed.hunks.map((h) => ({ ...h, lines: h.lines.filter((l) => l.new !== 19) })) };
   expect(at(draft(15, WAIT, ""), [cut])).toMatchObject({ near: { line: 20 } });
+});
+
+it("edits and discards a draft from its right-click menu, in the diff and above the files", async () => {
+  review(drafts);
+  let menu = await rightClick(await card(LOGS), /^Your draft$/);
+  expect(menu.rows).toEqual(["Edit", "Discard"]);
+  // Only the draft's menu, not the lines' it stands in.
+  expect(screen.getAllByRole("menu")).toHaveLength(1);
+  menu.pick(/^Edit/);
+  const box = await screen.findByRole("textbox", { name: "Edit your draft" });
+  // Its box has its own buttons.
+  fireEvent.contextMenu(box.closest("article") as HTMLElement);
+  expect(screen.queryByRole("menuitem", { name: "Discard" })).toBeNull();
+  fireEvent.keyDown(box, { key: "Escape" });
+  menu = await rightClick(await card(WAIT), /^Your draft$/);
+  expect(menu.rows).toEqual(["Edit", "Show the line now", "Discard"]);
+  menu.pick(/^Discard/);
+  expect(readDrafts(key)).toEqual(drafts.slice(0, 2));
+  (await rightClick(await card(LOGS), /^Your draft$/)).pick(/^Discard/);
+  expect(readDrafts(key)).toEqual(drafts.slice(1, 2));
+});
+
+it("opens the box in Files when Edit is picked on a draft's row in Threads", async () => {
+  review(drafts);
+  await card(LOGS);
+  fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+  const row = screen.getByText(LOGS).closest("li") as HTMLElement;
+  const menu = await rightClick(row, new RegExp(PATH));
+  expect(menu.rows).toEqual(["Edit", "Show in Files", "Discard"]);
+  menu.pick(/^Edit/);
+  expect(heldBy(await screen.findByRole("textbox", { name: "Edit your draft" }))).toBe(LOGS);
+  expect(screen.getByRole("tab", { name: /^Files/ }).getAttribute("aria-selected")).toBe("true");
 });

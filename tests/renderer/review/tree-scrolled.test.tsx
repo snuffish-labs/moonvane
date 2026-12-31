@@ -62,7 +62,7 @@ describe("the line over the list", () => {
   const show = (chapters: ListChapter[] | null) => {
     const { container } = render(
       <FileTree
-        {...{ onTurn: vi.fn(), onToggleViewed: vi.fn(), onMarkAll: vi.fn(), onPick: vi.fn() }}
+        {...{ onTurn: vi.fn(), onToggleViewed: vi.fn(), onMarkAll: vi.fn(), onPick: vi.fn(), onCopy: vi.fn() }}
         rows={rowsOf(FILES, chapters, null)}
         query=""
         here={undefined}

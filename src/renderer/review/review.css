@@ -892,6 +892,21 @@
   border-left: calc(2 * var(--rule)) solid var(--accent);
   border-radius: var(--radius-2);
 }
+/* The right-click menu of a draft is open. In zen mode a draft has no box, so the outline stands off its words. */
+.kd-review-draft[data-open],
+.kd-draft-menu[data-open] > * {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
+.kd-zen-said[data-open],
+.kd-draft-menu[data-open] > .kd-zen-said-row {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: var(--space-1);
+}
+/* Its box is the draft's own. */
+.kd-draft-menu {
+  display: contents;
+}
 .kd-review-draft-head {
   display: flex;
   justify-content: space-between;

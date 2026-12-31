@@ -1,11 +1,12 @@
 import type { ExplainedBuild, FailedStep, InboxPull, Policy } from "@moonvane/azure-devops/protocol";
-import { useState } from "react";
+import { type MouseEvent, useState } from "react";
 import { EmptyState } from "../../ui/components/EmptyState.js";
+import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { ageOf } from "../clock.js";
 import { Findable } from "../find/Findable.js";
 import { BuildLog, buildWay, fixable, logUrl, whyOf } from "../parts/FailedBuild.js";
-import { CardAction, type Fix, type useFixes } from "./CardAction.js";
+import { CardAction, type Fix, mainOf, onCard, type useFixes } from "./CardAction.js";
 import { type Check, checksOf, stopsLine, votesLine } from "./checks.js";
 import { hostOf, onGitHub } from "./host.js";
 import { walk } from "./tab-keys.js";
@@ -75,6 +76,13 @@ function saysOf({ policy, build }: Check, pull: InboxPull, trouble: string | nul
   return policy.about === "votes" ? votesLine(pull.reviewers, onGitHub(pull) ? "reviewed" : "voted") : null;
 }
 
+/** What a check's card offers on a right-click: its button and its run; none for a check with neither. */
+function menuOf({ build }: Check, main: MenuAction | null): MenuAction[][] {
+  if (!build) return [];
+  const open = { label: buildWay(build), onSelect: () => window.open(logUrl(build), "_blank", "noopener") };
+  return [...(main ? [[main]] : []), [open]];
+}
+
 /**
  * The Checks tab of your own pull request (board F-Author-checks): every policy, what stops the merge first. A failed
  * build that was read says why and shows its log, and its session can fix it.
@@ -119,16 +127,26 @@ export function YourChecks(props: {
               {checks.map((c) => {
                 const press = pressOf(c);
                 const says = saysOf(c, pull, trouble);
-                return (
-                  // biome-ignore lint/a11y/useKeyWithClickEvents: J and K pick a card from the keyboard.
-                  <li
-                    key={c.policy.id}
-                    id={checkId(c)}
-                    className="kd-yours-card"
-                    aria-current={c === picked || undefined}
-                    aria-label={c.policy.name}
-                    onClick={() => onPick(c)}
-                  >
+                const main =
+                  c.build && press
+                    ? {
+                        picked: c === picked,
+                        fix: fixOf(c.build),
+                        asks,
+                        main: "fix" as const,
+                        onAct: press,
+                        onOpenSession: press,
+                      }
+                    : null;
+                const card = {
+                  id: checkId(c),
+                  className: "kd-yours-card",
+                  "aria-current": c === picked || undefined,
+                  "aria-label": c.policy.name,
+                  onClick: (e: MouseEvent<HTMLElement>) => onCard(e) && onPick(c),
+                };
+                const body = (
+                  <>
                     <span className="kd-yours-mark">
                       <StatusRing state={STATE[c.policy.state].ring} size={16} />
                     </span>
@@ -155,17 +173,24 @@ export function YourChecks(props: {
                         </>
                       )}
                     </div>
-                    {c.build && press && (
-                      <CardAction
-                        picked={c === picked}
-                        fix={fixOf(c.build)}
-                        asks={asks}
-                        main="fix"
-                        onAct={press}
-                        onOpenSession={press}
-                        ringOf={ringOf}
-                      />
-                    )}
+                    {main && <CardAction {...main} ringOf={ringOf} />}
+                  </>
+                );
+                const groups = menuOf(c, main && mainOf(main));
+                return groups.length > 0 ? (
+                  <ContextMenu
+                    key={c.policy.id}
+                    render={<li />}
+                    top={{ kind: "none", label: c.policy.name }}
+                    groups={groups}
+                    {...card}
+                  >
+                    {body}
+                  </ContextMenu>
+                ) : (
+                  // biome-ignore lint/a11y/useKeyWithClickEvents: J and K pick a card from the keyboard.
+                  <li key={c.policy.id} {...card}>
+                    {body}
                   </li>
                 );
               })}

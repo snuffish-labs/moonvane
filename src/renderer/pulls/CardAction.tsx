@@ -1,5 +1,5 @@
 import type { ExplainedBuild, InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
-import { useState } from "react";
+import { type MouseEvent, useState } from "react";
 import { buildId } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -55,8 +55,10 @@ function sessionNote(ring: RingState | null): string {
   return "done in session";
 }
 
-/** A card's main button (Claude's step, or Fix in a session), and how its fix session is going. */
-export function CardAction(props: {
+/** Whether a click is on the card itself: one in its right-click menu reaches the card too, and picks nothing. */
+export const onCard = (e: MouseEvent<HTMLElement>) => e.currentTarget.contains(e.target as Node);
+
+type Main = {
   picked: boolean;
   fix: Fix | null;
   /** Its session asks on this page, and starts on the fix once you answer. */
@@ -64,10 +66,25 @@ export function CardAction(props: {
   main: Act;
   onAct: (act: Act) => void;
   onOpenSession: (id: string) => void;
-  ringOf: (session: string) => RingState | null;
-}) {
-  const { picked, fix, asks, main, onAct, onOpenSession, ringOf } = props;
-  if (asks && fix?.state === "started")
+};
+
+/** What a card's main button says and does, also in its right-click menu; null while its session waits for your answer. */
+export function mainOf({ picked, fix, asks, main, onAct, onOpenSession }: Main) {
+  if (asks && fix?.state === "started") return null;
+  return {
+    label: ACT_LABEL[main],
+    ...(picked && { keys: "↵" }),
+    disabled: fix?.state === "starting" && (main === "fix" || main === "fixIt"),
+    // One button, as the board draws it: once a fix session runs, it opens that session instead of a second.
+    onSelect: () => (fix?.state === "started" ? onOpenSession(fix.session) : onAct(main)),
+  };
+}
+
+/** A card's main button (Claude's step, or Fix in a session), and how its fix session is going. */
+export function CardAction(props: Main & { ringOf: (session: string) => RingState | null }) {
+  const { picked, fix, ringOf } = props;
+  const main = mainOf(props);
+  if (!main)
     return (
       <div className="kd-yours-act">
         <span className="kd-pulls-tag">waits for your answer</span>
@@ -75,14 +92,13 @@ export function CardAction(props: {
     );
   return (
     <div className="kd-yours-act">
-      {/* One button, as the board draws it: once a fix session runs, it opens that session instead of a second. */}
       <Button
         variant={picked ? "primary" : "secondary"}
         {...(picked ? { kbd: "↵" } : {})}
-        disabled={fix?.state === "starting" && (main === "fix" || main === "fixIt")}
-        onClick={() => (fix?.state === "started" ? onOpenSession(fix.session) : onAct(main))}
+        disabled={main.disabled}
+        onClick={main.onSelect}
       >
-        {ACT_LABEL[main]}
+        {main.label}
       </Button>
       {fix?.state === "starting" && <span className="kd-yours-note">Checking out the branch…</span>}
       {fix?.state === "started" && <span className="kd-yours-note">{sessionNote(ringOf(fix.session))}</span>}

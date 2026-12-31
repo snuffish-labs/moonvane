@@ -9,6 +9,7 @@ import { Walkthrough } from "../../../src/renderer/pulls/Walkthrough.js";
 import { FileTree } from "../../../src/renderer/review/FileTree.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 import { branchOf, filesUnder, type ListChapter, rowsOf, turn, turnAll } from "../../../src/renderer/review/tree.js";
+import { rightClick } from "../../helpers/right-click.js";
 import { writeIn } from "../../helpers/write-in.js";
 import "../../helpers/setup-ui-sdk.js";
 
@@ -39,20 +40,21 @@ const nothing = {
   isChanged: () => false,
   onToggleViewed: vi.fn(),
   onPick: vi.fn(),
+  onCopy: vi.fn(),
   comments: new Map([
     ["src/api/pay.ts", 2],
     ["src/web/cart.ts", 1],
   ]),
 };
 /** The tree over FILES, keeping what is viewed and folded as a review does. */
-function Tree(props: { chapters?: ListChapter[]; viewed?: string[]; here?: string }) {
+function Tree(props: { chapters?: ListChapter[]; viewed?: string[]; here?: string; query?: string }) {
   const [viewed, setViewed] = useState(new Set(props.viewed));
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
   return (
     <FileTree
       {...nothing}
       rows={rowsOf(FILES, props.chapters ?? null, { turned, at: 0 })}
-      query=""
+      query={props.query ?? ""}
       here={props.here}
       filesIn={filesUnder(FILES, props.chapters ?? null)}
       onTurn={(row) => setTurned(turn(turned, row.id))}
@@ -69,6 +71,40 @@ function Tree(props: { chapters?: ListChapter[]; viewed?: string[]; here?: strin
 const texts = () => screen.getAllByRole("treeitem").map((li) => li.textContent);
 const ring = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name: `All viewed in ${name}` });
 const drawn = (name: string) => ring(name).parentElement?.querySelector(".kd-ring")?.getAttribute("data-state");
+
+describe("the right-click menu of a row that holds others", () => {
+  const row = (name: string) => ring(name).closest("[role=treeitem]") as HTMLElement;
+
+  it("folds a folder, copies its path and marks its files, and outlines the row", async () => {
+    render(<Tree viewed={["src/api/pay.ts"]} />);
+    let menu = await rightClick(row("src/api/"), /^src\/api\/$/);
+    expect(menu.rows).toEqual(["Fold", "Copy path", "Mark all viewedV"]);
+    expect(row("src/api/").hasAttribute("data-open")).toBe(true);
+    menu.pick(/^Copy path/);
+    expect(nothing.onCopy).toHaveBeenLastCalledWith("src/api");
+    menu = await rightClick(row("src/api/"), /^src\/api\/$/);
+    menu.pick(/^Mark all viewed/);
+    expect([drawn("src/api/"), drawn("src/web/")]).toEqual(["done", "idle"]);
+    menu = await rightClick(row("src/api/"), /^src\/api\/$/);
+    expect(menu.rows[2]).toBe("Mark all not viewedV");
+    menu.pick(/^Fold/);
+    expect(row("src/api/").getAttribute("aria-expanded")).toBe("false");
+    expect((await rightClick(row("src/api/"), /^src\/api\/$/)).rows[0]).toBe("Unfold");
+  });
+
+  it("has no path to copy on a chapter", async () => {
+    render(<Tree chapters={CHAPTERS} />);
+    const menu = await rightClick(row("1 · Paying"), /^1 · Paying$/);
+    expect(menu.rows).toEqual(["Fold", "Mark all viewedV"]);
+    menu.pick(/^Mark all viewed/);
+    expect(drawn("1 · Paying")).toBe("done");
+  });
+
+  it("folds nothing while the list is filtered, as every row stays open", async () => {
+    render(<Tree query="api" />);
+    expect((await rightClick(row("src/api/"), /^src\/api\/$/)).rows).toEqual(["Copy path", "Mark all viewedV"]);
+  });
+});
 
 describe("a row that holds others", () => {
   it("sums what a folded folder holds, however deep, and says nothing of it while it is open", () => {

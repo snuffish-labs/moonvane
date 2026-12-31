@@ -118,6 +118,7 @@ export function FileList(props: Props) {
           onMarkAll={onMarkAll}
           comments={comments}
           onPick={onPick}
+          onCopy={(path) => void copy(path, path)}
           around={(f, row) => (
             <ContextMenu
               className="kd-file-menu"
