@@ -1,12 +1,13 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { type Browser, chromium, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import { clockAt, REOPENED_AT } from "../../src/renderer/example/coordinator-data.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { brokenLabels } from "./labels.js";
+import { launch } from "./pages.js";
 import { sideBySide } from "./side-by-side.js";
 import { windowReady } from "./window-ready.js";
 
@@ -34,7 +35,7 @@ export function builtWindow(port: number) {
     const local = server.resolvedUrls?.local[0];
     if (!local) throw new Error("vite preview printed no local URL");
     url = new URL("index.html", local).href;
-    browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+    browser = await launch();
     mkdirSync(resolve(out, "build"), { recursive: true });
   }, 60_000);
   afterAll(async () => {
@@ -42,6 +43,8 @@ export function builtWindow(port: number) {
     await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
   });
 }
+
+type Mode = "mocha" | "latte";
 
 /** A board, the keys that open its view in the main window, and the data it is drawn with. */
 export interface Board {
@@ -101,19 +104,37 @@ const OPENED_AT: Record<string, number> = {
   },
 };
 
+/** The board's own render, in a mode. */
+export const renderOf = (board: string, mode: Mode) => readFileSync(resolve(boards, `${board}-${mode}.png`));
+
+/**
+ * Writes what a page shows beside its board in both modes. The page opened in Latte: the app follows the system's theme,
+ * so it needn't open again for Mocha, which comes last since `npm run draw` changes what the page then shows.
+ */
+export async function writeBoth(page: Page, board: string, render: (mode: Mode) => Buffer | Promise<Buffer>) {
+  // The build alone too: `npm run docs:screenshots` takes the guide's pictures from here.
+  const shoot = (mode: Mode) => page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
+  const latte = await shoot("latte");
+  await page.emulateMedia({ colorScheme: "dark" });
+  const build = { mocha: await shoot("mocha"), latte };
+  // A board of a wide window sets its own size as it opens.
+  const { width, height } = page.viewportSize() ?? {};
+  for (const mode of ["mocha", "latte"] as const) {
+    const path = resolve(out, `${board}-${mode}.png`);
+    await sideBySide(page, `${board} · ${mode}`, await render(mode), build[mode], path, width, height);
+  }
+}
+
 /** Writes each board in both modes. */
 export function writesBesideBoards(all: Board[]) {
-  describe.each([
-    ["mocha", "dark"],
-    ["latte", "light"],
-  ] as const)("the boards beside the build in %s", (mode, colorScheme) => {
+  describe("the boards beside the build in both modes", () => {
     // Side by side: each board has its own page, and one at a time they take over 6 minutes.
     it.concurrent.each(all)(
       "writes $board beside its board",
       async ({ board, keys, open, data }) => {
         const page = await browser.newPage({
           viewport: { width: 1440, height: 900 },
-          colorScheme,
+          colorScheme: "light",
           reducedMotion: "reduce",
           userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
           // Their boards tell the time in 24 hours.
@@ -145,21 +166,8 @@ export function writesBesideBoards(all: Board[]) {
           return root.scrollTop;
         });
         expect(scrolled).toBe(0);
-        // The build alone too: `npm run docs:screenshots` takes the guide's pictures from here.
         expect(await brokenLabels(page)).toEqual([]);
-        const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
-        const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
-        // A board of a wide window sets its own size as it opens.
-        const { width, height } = page.viewportSize() ?? {};
-        await sideBySide(
-          page,
-          `${board} · ${mode}`,
-          render,
-          build,
-          resolve(out, `${board}-${mode}.png`),
-          width,
-          height,
-        );
+        await writeBoth(page, board, (mode) => renderOf(board, mode));
         await page.close();
         expect(errors).toEqual([]);
       },
@@ -189,8 +197,7 @@ export function writesBesideMochaBoards(all: Board[]) {
         await open(page);
         expect(await brokenLabels(page)).toEqual([]);
         const build = await page.screenshot({ path: resolve(out, "build", `${board}-mocha.png`) });
-        const render = readFileSync(resolve(boards, `${board}-mocha.png`));
-        await sideBySide(page, `${board} · mocha`, render, build, resolve(out, `${board}-mocha.png`));
+        await sideBySide(page, `${board} · mocha`, renderOf(board, "mocha"), build, resolve(out, `${board}-mocha.png`));
         await page.close();
         expect(errors).toEqual([]);
       },

@@ -147,6 +147,11 @@ It then launches the app again and measures it:
 - **Memory.** With the sessions back and idle, the resident memory of main, the window's renderer and the shared
   session host, from Electron's `app.getAppMetrics()`: `Memory:` in the log, and `dist/perf/memory.json`.
 
+`tests/smoke/git-reads.smoke.test.ts` counts the `git` processes the main process starts when a session starts and when
+a turn ends, with real git and the stand-in of `npm run tasks`. Starting a process blocks the main process for a few
+ms, so a count that grows is a wait that grows, and a count is the same on every computer. The test fails over the
+ceilings it names; lower them when the count falls.
+
 `tests/smoke/break-out.smoke.test.ts` runs a hostile [drawing with code](reference/dsl-surfaces.md#drawings-with-code) in
 the app (`tests/smoke/hostile-drawing.html`). It tries about 60 ways to reach the network, the page around it, the
 computer and MoonVane, some of them again after a press, and the test fails when one gets something or anything is
@@ -211,7 +216,9 @@ depend on the computer. In Claude Code's cloud, put `xvfb-run -a` before it.
 **The things you do most, timed.** `npm run tasks` starts the built app the same way, with a stand-in for Claude Code that
 answers at once, so every wait it measures is MoonVane's own. It starts sessions, answers an approval and a question,
 opens Review and each view, and writes in a conversation of 150 turns, each with the real keys, five times over. One
-more launch each time has a stand-in that takes 5 seconds to start, to time when you can write then. For
+more launch each time has a stand-in that takes 5 seconds to start, to time when you can write then. Another starts
+ten sessions, quits and launches again, to time the launch with them coming back, the first show of a long session
+that came back, and Review on a change of 40 files. For
 each task it prints the presses and clicks it takes, and the middle, fastest and slowest time from the last press to
 what you wait for:
 
@@ -222,7 +229,7 @@ Allow it from Needs you, until Claude has the answer                    1    800
 Show History, the first time                                            1     335 ms     328 ms     341 ms
 ```
 
-Run `npm run build` first. It takes about seven minutes, and like `npm run perf` it isn't a check. In Claude Code's
+Run `npm run build` first. It takes about nine minutes, and like `npm run perf` it isn't a check. In Claude Code's
 cloud, put `xvfb-run -a` before it. A task is a few lines in `scripts/task-run.ts`; what the stand-in answers is in
 `scripts/task-run-claude.mjs`.
 
@@ -262,7 +269,8 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
   Chromium with `FOCUS_RULE`, as the app does.
 - **Every demonstration.** `tests/visual/demonstrations-<group>.visual.test.ts` plays each one in a group of the Tour's
   list to its last step, in the example as the Tour frames it. A step does what a person would and names what must be on
-  screen after it, so a key that was rebound or a button that was renamed fails there, by the feature's name. The last
+  screen after it, so a key that was rebound or a button that was renamed fails there, by the feature's name. The page
+  around the example is an empty one. The last
   step's picture is in `dist/screenshots/demonstrations/`. When `queue-and-limits` gives no answer at all, as it has in
   CI, the failure says whether its page is locked, where its script was and which errors the page had. The steps stand
   with the feature in `src/renderer/tour/features/`, and what they start from in `src/renderer/example/starts/`.
@@ -284,6 +292,11 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
   them, and the build decides that order, not the imports. `tests/visual/style-order.visual.test.ts` fails when a built
   page loads any other stylesheet first. The `small` group in `vite.renderer.config.ts` keeps the shared ones first.
 - **Compare.** The side-by-sides below.
+
+Opening the app is what these tests cost most, so they open it as seldom as they can. A test file gets its browser from
+`launch` in `tests/visual/pages.ts`, which keeps a page a test closes, emptied, for the next one
+([decision 2678](decisions/2678-visual-tests-keep-their-pages.md)). A board is shot in Latte
+and Mocha from one page (`writeBoth` in `compare-boards.ts`), since the app follows the system's theme while it is open.
 
 CI spreads the files over five jobs, *Visual 1/5* to *5/5*, with Vitest's `--shard`
 ([decision 1539](decisions/1539-vitest-runs-every-suite.md)). `tests/visual/deal.ts` deals out whole files by how long each

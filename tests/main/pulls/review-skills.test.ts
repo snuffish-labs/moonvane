@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { expect, it, vi } from "vitest";
+import { LastSkills } from "../../../src/main/pulls/last-skills.js";
 import { SkillReviews } from "../../../src/main/pulls/review-skills.js";
 
 const PULL = {
@@ -26,17 +27,20 @@ function addSkill(root: string, name: string, frontmatter: string): void {
   writeFileSync(join(root, ".claude", "skills", name, "SKILL.md"), `---\n${frontmatter}\n---\nDo it.\n`);
 }
 
-function open(more: { workedIn?: string[]; picked?: string; mayRead?: boolean; pulls?: InboxPull[] } = {}) {
+type Given = { workedIn?: string[]; picked?: string; mayRead?: boolean; pulls?: InboxPull[]; file?: string };
+function open(more: Given = {}) {
   const home = emptyFolder();
+  const last = new LastSkills(more.file ?? join(home, "pull-skills.json"));
+  const notKept = vi.fn();
   const start = vi.fn(() => "4");
   const reviews = new SkillReviews({
-    ...{ home, start, isTeammates: (folder) => folder.includes("teammate") },
+    ...{ home, start, last, notKept, isTeammates: (folder) => folder.includes("teammate") },
     pulls: () => more.pulls ?? [PULL],
     checkoutOf: (repository) => (repository === "contoso/r-1" && more.picked) || null,
     workedIn: async () => more.workedIn ?? [],
     mayRead: () => more.mayRead ?? true,
   });
-  return { home, start, reviews };
+  return { home, start, last, notKept, reviews };
 }
 
 it("lists the review skills of your folder of the repository, then your own, which win over one with its name", async () => {
@@ -121,4 +125,43 @@ it("starts nothing in a folder with a teammate's pull request checked out, whose
   git(folder, "checkout", "-q", "--detach");
   const at = { ...PULL, head: git(folder, "rev-parse", "HEAD") };
   expect(await open({ workedIn: [folder], pulls: [at] }).reviews.of(at)).toMatchObject({ onPull: true });
+});
+
+it("puts the skill you started last in the repository first, also after a restart, and leaves the others by name", async () => {
+  const folder = clone(ORIGIN);
+  for (const name of ["a-review", "b-review", "c-review"]) addSkill(folder, name, "description: One");
+  const docs = clone("https://dev.azure.com/contoso/Shop/_git/docs");
+  for (const name of ["a-review", "b-review"]) addSkill(docs, name, "description: One");
+  const other = { ...PULL, repository: "docs", repositoryId: "r-2", id: 8 };
+  const given = { workedIn: [folder, docs], pulls: [PULL, other], file: join(emptyFolder(), "pull-skills.json") };
+  const { reviews } = open(given);
+  const names = async (of: SkillReviews, pull = PULL) => (await of.of(pull)).skills.map((s) => s.name);
+  expect((await reviews.of(PULL)).skills.some((s) => "usedAt" in s)).toBe(false);
+
+  await reviews.start(PULL, "b-review", "");
+  await reviews.start(PULL, "c-review", "");
+  await reviews.start(other, "b-review", "");
+  const later = open(given);
+  later.last.load();
+  const { skills } = await later.reviews.of(PULL);
+  expect(skills.map((s) => s.name)).toEqual(["c-review", "a-review", "b-review"]);
+  expect(skills.map((s) => typeof s.usedAt)).toEqual(["number", "undefined", "undefined"]);
+  expect(await names(later.reviews, other)).toEqual(["b-review", "a-review"]);
+
+  rmSync(join(folder, ".claude", "skills", "c-review"), { recursive: true });
+  expect(await names(later.reviews)).toEqual(["a-review", "b-review"]);
+});
+
+it("starts a skill also when it can't keep that you did, and says so", async () => {
+  const folder = clone(ORIGIN);
+  addSkill(folder, "team-review", "description: The team's rules");
+  const { reviews, notKept } = open({ workedIn: [folder], file: join(emptyFolder(), "gone", "pull-skills.json") });
+  expect(await reviews.start(PULL, "team-review", "")).toBe("4");
+  expect(notKept).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: "ENOENT" }));
+});
+
+it("refuses a file that doesn't say which skills you used", () => {
+  const file = join(emptyFolder(), "pull-skills.json");
+  writeFileSync(file, '{ "contoso/r-1": "team-review" }');
+  expect(() => new LastSkills(file).load()).toThrow("doesn't say which review skills you used");
 });

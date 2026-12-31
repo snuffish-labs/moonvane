@@ -1,7 +1,8 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { type Browser, chromium } from "playwright-core";
+import type { Browser } from "playwright-core";
 import { afterAll, beforeAll, describe, it } from "vitest";
+import { launch } from "./pages.js";
 import { watchForSilence } from "./why-silent.js";
 
 /** What a demonstration that gives no answer is said to have been doing: only a run that fails asks it. */
@@ -10,7 +11,7 @@ let browser: Browser;
 
 beforeAll(async () => {
   mkdirSync(shots, { recursive: true });
-  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  browser = await launch();
 });
 
 afterAll(() => browser?.close());

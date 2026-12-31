@@ -827,11 +827,19 @@ window is in front. It never fetches: a commit counts as pushed when a remote-tr
 clones, a pull request's branch or target as it was fetched. A folder with no remote has no commits to push, which `noRemote` says to a coordinator. Read-only sessions are left out,
 and a folder git can't read is logged once and shown as `?`.
 
-What depends on the branches (the branch, whether it is pushed, the commits left) is asked of git again only once a
-branch, `HEAD` or the repository's settings changed since the last read (`folderReads`). So a folder where nothing moved
-costs three git starts, four with files not committed, and not a dozen or more.
+The commits left are counted again only once a branch, `HEAD` or the repository's settings changed since the last read
+(`folderReads`). So a folder where nothing moved costs two git starts, three with files not committed.
 
-**Which git.** Core's `git` (`packages/core/src/review/diff.ts`) starts the `git` first on the `PATH`. On a Mac where
+**One git for one question.** Starting a process blocks the main process for a few milliseconds, and your messages and
+Claude's words pass through it. So what is asked of a folder at the same moment is one git process, shared by all who
+ask (`sharedRead`, `packages/core/src/review/shared-read.ts`): `gitStatus`, and `refsOf`
+(`packages/core/src/review/refs.ts`), which reads where every branch is and what is checked out. The branch the work lands on,
+whether a branch is pushed and the commit of `HEAD` are worked out from those refs, and not asked for one by one. An
+answer is never older than the question: a read under way isn't joined, since the folder can have changed after it began.
+Those who ask meanwhile start one of their own
+([decision 2677](decisions/2677-a-shared-git-read-begins-after-you-ask.md)).
+
+**Which git.** Core's `git` (`packages/core/src/review/git.ts`) starts the `git` first on the `PATH`. On a Mac where
 that is Apple's `/usr/bin/git`, a launcher that looks up the real one at every start, `gitProgram`
 (`packages/core/src/review/git-program.ts`) asks `xcrun --find git` once and starts that one: it takes a third of the
 CPU. It asks again when that git is gone, as after an update of Xcode, and starts `git` when xcrun finds none.
@@ -1977,7 +1985,8 @@ them in the file list's place and `FindingsTab.tsx` is the report.
 **The Reviews panel.** A review skill can also start from the review. `SkillReviews` (`src/main/pulls/review-skills.ts`)
 finds your folder of the repository and the skills in it and in `~/.claude` (`skills.ts` in `packages/core`), never the
 pull request's own version of one, so none starts while that folder has the pull request checked out
-([decision 2653](decisions/2653-a-review-skill-runs-in-your-own-folder.md)). It starts one as an ordinary session there (`Sessions.startSkill`). The session keeps which skill and pull request it is for (`SessionInfo.skill`), so the
+([decision 2653](decisions/2653-a-review-skill-runs-in-your-own-folder.md)). It starts one as an ordinary session there (`Sessions.startSkill`), and `LastSkills` (`last-skills.ts`) keeps which one
+you started last in each repository, in `pull-skills.json`, so it stands first. The session keeps which skill and pull request it is for (`SessionInfo.skill`), so the
 window finds the run among its sessions (`src/renderer/pulls/runs.ts`, given them by `skill-runs.ts`) and the panel (`ReviewsPanel.tsx`) draws it from the
 session's own connection. The panel stands beside whichever tab shows, in the context rail's place in Files.
 

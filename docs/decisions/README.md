@@ -131,6 +131,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1975. Nothing in a drawing with code is copied](1975-nothing-in-a-drawing-is-copied.md) | Accepted | 2026-12-26 |
 | [2008. A question asked in a session's Review is a turn in its chat](2008-a-question-in-review-is-a-turn-in-the-sessions-chat.md) | Accepted | 2026-12-26 |
 | [2654. Claude answers each comment of your review](2654-claude-answers-each-comment-of-your-review.md) | Accepted | 2026-12-30 |
+| [2677. A shared git read begins after you ask](2677-a-shared-git-read-begins-after-you-ask.md) | Accepted | 2026-12-31 |
 | [2663. An unchanged file shows for the answers on it](2663-an-unchanged-file-shows-for-its-answers.md) | Accepted | 2026-12-30 |
 | [2009. Quitting asks while sessions are busy, and can wait for them](2009-quitting-asks-and-can-wait.md) | Accepted | 2026-12-26 |
 | [1979. A drawing with code keeps its pictures in its own process](1979-a-drawing-keeps-its-pictures-in-its-own-process.md) | Accepted | 2026-12-26 |
@@ -144,6 +145,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2110. An issue on GitHub goes through Work's own code, known by its repository](2110-an-issue-goes-through-works-own-code.md) | Accepted | 2026-12-27 |
 | [2074. A session's Review has the zen mode of pull requests](2074-zen-in-a-sessions-review.md) | Accepted | 2026-12-27 |
 | [2653. A review skill runs in your own folder](2653-a-review-skill-runs-in-your-own-folder.md) | Accepted | 2026-12-30 |
+| [2680. The review skill you used last stands first](2680-the-review-skill-you-used-last-stands-first.md) | Accepted | 2026-12-31 |
 | [2099. Your drafts can go to a pull request that no longer asks you](2099-drafts-can-go-to-a-pull-request-that-left.md) | Accepted | 2026-12-27 |
 | [2101. You say where a branch lands, and the forecast goes by it](2101-you-say-where-a-branch-lands.md) | Accepted | 2026-12-27 |
 | [2105. A Would conflict line opens Review on what changed since the two parted](2105-review-since-they-parted.md) | Accepted | 2026-12-27 |
@@ -236,6 +238,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2619. `main` is checked in the merge queue, not again after the merge](2619-main-is-checked-in-the-merge-queue.md) | Accepted | 2026-12-30 |
 | [2626. CI's jobs take about the same time, and the unit tests run in two](2626-ci-jobs-of-about-the-same-length.md) | Accepted | 2026-12-30 |
 | [2658. A launch ends what a crash left running](2658-a-launch-ends-what-a-crash-left.md) | Accepted | 2026-12-30 |
+| [2678. The visual tests keep their pages open for each other](2678-visual-tests-keep-their-pages.md) | Accepted | 2026-12-30 |
 
 ## Adding a record
 

@@ -2,12 +2,15 @@
 // tree id from `snapshot`, so every review scope (this turn, since my review, the whole session) is one
 // tree-to-tree diff, and untracked files count like any other ([decision 0009](../../../../docs/decisions/0009-diff-snapshots.md)).
 
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { copyFile, lstat, mkdir, mkdtemp, readFile, rm, rmdir, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
-import { gitProgram } from "./git-program.js";
+import { answer, git } from "./git.js";
+import { branchNameOf, firstOf, MAIN_LINE, ORIGINS_MAIN, type Refs, refsOf } from "./refs.js";
+
+export { git } from "./git.js";
+export { FETCHED, type Refs, refsOf } from "./refs.js";
 
 export type DiffLine = {
   kind: "context" | "add" | "del";
@@ -54,40 +57,6 @@ export type FileDiff = {
    */
   generated?: boolean;
 };
-
-// Byte limit for one diff; git's output past it is an error, not a silent cut.
-const MAX_OUTPUT = 64 * 1024 * 1024;
-
-export async function git(
-  cwd: string,
-  args: string[],
-  env?: NodeJS.ProcessEnv,
-  input?: string | Buffer,
-  encoding: "utf8" | "base64" = "utf8",
-  signal?: AbortSignal,
-): Promise<string> {
-  const program = await gitProgram();
-  return new Promise((resolve, reject) => {
-    const child = execFile(
-      program,
-      ["-C", cwd, "-c", "core.quotePath=false", ...args],
-      {
-        ...{ encoding, maxBuffer: MAX_OUTPUT, env: env ? { ...process.env, ...env } : process.env },
-        ...(signal ? { signal } : {}),
-      },
-      (err, out, stderr) => {
-        // execFile encodes both streams alike, and git's reason is text whatever the output is.
-        const why = Buffer.from(stderr, encoding).toString().trim();
-        if (err) reject(new Error(`git ${args[0]} failed in ${cwd}: ${why || err.message}`));
-        else resolve(out);
-      },
-    );
-    child.stdin?.on("error", () => {
-      // A git that stops before it has read it all breaks the pipe: its exit says why, and rejects above.
-    });
-    if (input !== undefined) child.stdin?.end(input);
-  });
-}
 
 const indexPathCache = new Map<string, string>();
 
@@ -210,26 +179,8 @@ const FORECAST_ENV = {
   GIT_COMMITTER_DATE: "@0 +0000",
 };
 
-/** Runs git where an exit code of 1 is an answer, not a failure: what it printed, and whether it exited with 0. */
-async function answer(cwd: string, args: string[], signal?: AbortSignal): Promise<{ out: string; ok: boolean }> {
-  const program = await gitProgram();
-  return new Promise((resolve, reject) => {
-    const opts = { encoding: "utf8", maxBuffer: MAX_OUTPUT, ...(signal ? { signal } : {}) } as const;
-    execFile(program, ["-C", cwd, "-c", "core.quotePath=false", ...args], opts, (err, out, stderr) => {
-      if (!err || err.code === 1) resolve({ out, ok: !err });
-      else reject(new Error(`git ${args[0]} failed in ${cwd}: ${stderr.trim() || err.message}`));
-    });
-  });
-}
-
 /** A folder of a repository as `snapshot` kept it. */
 type Folder = { cwd: string; tree: string };
-
-/** The commit `cwd`'s `HEAD` names; none on a branch that has no commit yet, which has nothing to merge from. */
-export async function headOf(cwd: string): Promise<string | undefined> {
-  const head = await answer(cwd, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
-  return head.ok ? head.out.trim() : undefined;
-}
 
 /**
  * The files that would conflict if a folder of a repository, kept as a tree by `snapshot`, were merged with another
@@ -242,8 +193,8 @@ export async function mergeConflicts(
   a: Folder,
   b: Folder | { commit: string },
 ): Promise<{ files: string[]; parted: string } | null> {
-  const ours = await headOf(a.cwd);
-  const theirs = "commit" in b ? b.commit : await headOf(b.cwd);
+  const ours = (await refsOf(a.cwd)).head;
+  const theirs = "commit" in b ? b.commit : (await refsOf(b.cwd)).head;
   if (!ours || !theirs) return null;
   const parted = await answer(a.cwd, ["merge-base", ours, theirs]);
   if (!parted.ok) return null;
@@ -282,7 +233,8 @@ export type Point = { tree: string; head: string | undefined; at: number };
 /** The folder as it is now, as a point to compare with later. */
 export async function pointNow(cwd: string): Promise<Point> {
   const at = Math.floor(Date.now() / 1000);
-  const head = await headOf(cwd);
+  // Before the tree: one that is older than its commit would show what a pull in between brought in as work done here.
+  const { head } = await refsOf(cwd);
   return { tree: await snapshot(cwd), head, at };
 }
 
@@ -301,11 +253,12 @@ const moved = new WeakMap<Point, { head: string; main: string; tree: string }>()
 
 /** The folder as it was at `point`, moved over what came in from the main line since, or until `now`. */
 export async function overMain(cwd: string, point: Point, now?: Point): Promise<string> {
-  const head = now ? now.head : await headOf(cwd);
-  if (!point.head || !head || head === point.head) return point.tree;
-  const ref = await mainLine(cwd);
-  if (!ref) return point.tree;
-  const main = (await git(cwd, ["rev-parse", `${ref}^{commit}`])).trim();
+  if (!point.head || (now && (!now.head || now.head === point.head))) return point.tree;
+  const refs = await refsOf(cwd);
+  const head = now ? now.head : refs.head;
+  if (!head || head === point.head) return point.tree;
+  const main = firstOf(refs, MAIN_LINE)?.commit;
+  if (!main) return point.tree;
   const last = moved.get(point);
   if (last?.head === head && last.main === main) return last.tree;
   // From the top, where git names a clash by its path in the tree.
@@ -457,48 +410,50 @@ async function landedOnMain(cwd: string, from: string, to: string): Promise<Map<
 }
 
 /**
- * The branch the work in `cwd` lands on, as last fetched: the one `origin/HEAD` names, else origin's `main` or
- * `master`, else a local one. Its name without the remote, and its commit. Null when the repository has none.
+ * The branch work lands on, as last fetched: the one `origin/HEAD` names, else origin's `main` or `master`, else a local
+ * one. Its name without the remote, and its commit. Null when the repository has none.
  */
-export async function landingBranch(cwd: string): Promise<{ branch: string; commit: string } | null> {
-  const ref = await mainLine(cwd);
-  if (!ref) return null;
-  const commit = (await git(cwd, ["rev-parse", `${ref}^{commit}`])).trim();
-  const name = (await git(cwd, ["rev-parse", "--abbrev-ref", ref])).trim();
-  return { branch: name.replace(/^origin\//, ""), commit };
+export function landingBranchOf(refs: Refs): { branch: string; commit: string } | null {
+  const main = firstOf(refs, MAIN_LINE);
+  return main ? { branch: branchNameOf(main.to || main.name), commit: main.commit } : null;
 }
 
+/** The same for the repository `cwd` is in. */
+export const landingBranch = async (cwd: string): Promise<{ branch: string; commit: string } | null> =>
+  landingBranchOf(await refsOf(cwd));
+
 /** The branch `name` as last fetched: origin's, else a local one. Null when there is neither. */
-async function branchNamed(cwd: string, name: string): Promise<{ branch: string; commit: string } | null> {
-  const ref = await firstRef(cwd, [`refs/remotes/origin/${name}`, `refs/heads/${name}`]);
-  return ref ? { branch: name, commit: (await git(cwd, ["rev-parse", `${ref}^{commit}`])).trim() } : null;
+function branchNamed(refs: Refs, name: string): { branch: string; commit: string } | null {
+  const found = firstOf(refs, [`refs/remotes/origin/${name}`, `refs/heads/${name}`]);
+  return found ? { branch: name, commit: found.commit } : null;
 }
 
 /**
- * The branch `HEAD`'s work lands on: `chosen` where you said which, else `landingBranch`. Null when `HEAD` already holds
- * its commit or names none itself, which leaves nothing to merge, and when `chosen` is gone.
+ * The branch `HEAD`'s work lands on, by `refs` as read in `cwd`: `chosen` where you said which, else
+ * `landingBranchOf`. Null when `HEAD` already holds its commit or names none itself, which leaves nothing to merge, and
+ * when `chosen` is gone.
  */
-export async function landsOn(cwd: string, chosen?: string): Promise<{ branch: string; commit: string } | null> {
-  if (!(await headOf(cwd))) return null;
-  const target = await (chosen === undefined ? landingBranch(cwd) : branchNamed(cwd, chosen));
-  if (!target || (await answer(cwd, ["merge-base", "--is-ancestor", target.commit, "HEAD"])).ok) return null;
-  return target;
+export async function landsOn(
+  cwd: string,
+  refs: Refs,
+  chosen?: string,
+): Promise<{ branch: string; commit: string } | null> {
+  if (!refs.head) return null;
+  const target = chosen === undefined ? landingBranchOf(refs) : branchNamed(refs, chosen);
+  if (!target || target.commit === refs.head) return null;
+  return (await answer(cwd, ["merge-base", "--is-ancestor", target.commit, refs.head])).ok ? null : target;
 }
 
 /**
  * Whether origin's main line, as last fetched, holds everything `HEAD` changed since the two parted, so that merging it
- * would change nothing there. True after a squash merge too, whose commit is none of `HEAD`'s.
+ * would change nothing there, by `refs` as read in `cwd`. True after a squash merge too, whose commit is none of `HEAD`'s.
  */
-export async function hasLanded(cwd: string): Promise<boolean> {
-  const main = await firstRef(cwd, ["origin/HEAD", "origin/main", "origin/master"]);
+export async function hasLanded(cwd: string, refs: Refs): Promise<boolean> {
+  const main = firstOf(refs, ORIGINS_MAIN)?.commit;
   if (!main) return false;
+  // HEAD as it is now: a commit made since `refs` were read hasn't landed.
   const { tree, conflicts } = await mergeTree(cwd, main, "HEAD");
   return conflicts.length === 0 && tree === (await git(cwd, ["rev-parse", `${main}^{tree}`])).trim();
-}
-
-/** The branch the work in `cwd` lands on, as a ref: origin's as last fetched, else a local one. */
-function mainLine(cwd: string): Promise<string | undefined> {
-  return firstRef(cwd, ["origin/HEAD", "origin/main", "origin/master", "main", "master"]);
 }
 
 /**
@@ -755,16 +710,9 @@ function lineOf(value: unknown): DiffLine {
  * names, else a local `main` or `master`. For the Branch vs main scope.
  */
 export async function branchBase(cwd: string, head = "HEAD"): Promise<string> {
-  const main = await firstRef(cwd, ["origin/HEAD", "main", "master"]);
+  const main = firstOf(await refsOf(cwd), ["refs/remotes/origin/HEAD", "refs/heads/main", "refs/heads/master"])?.commit;
   if (!main) throw new Error(`No main branch in ${cwd}: neither origin/HEAD, main nor master exists`);
   return (await git(cwd, ["merge-base", head, main])).trim();
-}
-
-async function firstRef(cwd: string, refs: string[]): Promise<string | undefined> {
-  for (const ref of refs) {
-    if ((await answer(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])).ok) return ref;
-  }
-  return undefined;
 }
 
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/;

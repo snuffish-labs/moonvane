@@ -30,7 +30,8 @@ const changed: FileDiff = {
 const HAS: ReviewSkills = {
   folder: "/Users/me/work/web-shop",
   skills: [
-    { name: "team-review", description: "The team's rules", yours: false },
+    { name: "team-review", description: "The team's rules", yours: false, usedAt: NOW - 24 * 60 * 60_000 },
+    { name: "docs-review", description: "Words and links", yours: false },
     { name: "security-review", description: "", yours: true },
   ],
 };
@@ -121,10 +122,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("opens on ⇧R with your review skills, starts the first on ↵, and follows it in its chat", async () => {
+it("opens on ⇧R with your review skills, starts the one you used last on ↵, and follows it in its chat", async () => {
   const { pull, calls, run, shows } = await open();
   pressKey("Shift+R");
-  expect((await row("team-review")).textContent).toContain("The team's rules · from web-shop");
+  expect((await row("team-review")).textContent).toContain("The team's rules · used yesterday");
+  expect((await row("docs-review")).textContent).toContain("Words and links · from web-shop");
   expect((await row("security-review")).textContent).toContain("yours");
   expect(panel().textContent).toContain("Runs as a session of its own in ~/work/web-shop.");
   expect(document.activeElement).toBe(panel());
@@ -146,6 +148,16 @@ it("opens on ⇧R with your review skills, starts the first on ↵, and follows 
   expect(run.agent.interrupt).toHaveBeenCalled();
   fireEvent.click(inPanel().getByRole("button", { name: "‹ Reviews" }));
   expect(await row("team-review")).toBeTruthy();
+});
+
+it("offers no skill before you used one in the repository, so ↵ starts none", async () => {
+  const skills = HAS.skills.map(({ usedAt: _, ...skill }) => skill);
+  const { calls } = await open({ has: { ...HAS, skills } });
+  pressKey("Shift+R");
+  expect((await row("team-review")).textContent).toContain("The team's rules · from web-shop");
+  expect(panel().querySelector("[data-variant=primary]")).toBeNull();
+  pressKey("Enter");
+  expect(calls.start).not.toHaveBeenCalled();
 });
 
 it("says in the header how long a review has worked, and that one waits for you", async () => {
