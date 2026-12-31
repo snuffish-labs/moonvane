@@ -72,8 +72,8 @@ export function sessionNamed(said: string, sessions: readonly ServerSession[]): 
   return only;
 }
 
-/** Asks the server's host, and gives how it is doing after that. */
-export async function askServer(ask: ServerAsk, socket: string): Promise<ServerStatus> {
+/** Asks the server's host. */
+export async function askServer(ask: ServerAsk, socket: string): Promise<Exclude<ServerAnswer, { error: string }>> {
   const line = connect(socket);
   try {
     await once(line, "connect");
@@ -89,14 +89,14 @@ export async function askServer(ask: ServerAsk, socket: string): Promise<ServerS
   // Of the same build: the command and the host are installed together.
   const answer = JSON.parse(said) as ServerAnswer;
   if ("error" in answer) throw new Error(answer.error);
-  return answer.status;
+  return answer;
 }
 
 async function stop(named: string, socket: string): Promise<string> {
-  const before = await askServer({ word: "status" }, socket);
+  const { status: before } = await askServer({ word: "status" }, socket);
   const { id, name } = sessionNamed(named, before.sessions);
-  const { sessions } = await askServer({ word: "stop", session: id }, socket);
-  const after = sessions.find((session) => session.id === id);
+  const { status } = await askServer({ word: "stop", session: id }, socket);
+  const after = status.sessions.find((session) => session.id === id);
   const left = after && onlyHereWords(after);
   return [
     after?.stops ? `"${name}" stops once its turn is over.` : `"${name}" is stopped.`,
@@ -104,15 +104,25 @@ async function stop(named: string, socket: string): Promise<string> {
   ].join("\n");
 }
 
+async function start(repository: string, task: string, socket: string): Promise<string> {
+  const { status, started } = await askServer({ word: "start", repository, task }, socket);
+  const session = status.sessions.find(({ id }) => id === started);
+  if (!session)
+    throw new Error("The session ended as it started. `moonvane --remote-control status` lists the others.");
+  return `Session ${session.id} starts on it, in ${session.folder}.`;
+}
+
 /** What the word `words[0]` prints. Null when there is no such word, or it takes something else. */
 export async function wordText(words: readonly string[], socket: string): Promise<string | null> {
   const [word, named, ...more] = words;
   if (word === "stop" && named !== undefined && more.length === 0) return stop(named, socket);
+  // Its words may come in one or in several, as you would type them.
+  if (word === "start" && named !== undefined && more.length > 0) return start(named, more.join(" "), socket);
   if (named !== undefined) return null;
-  if (word === "status") return statusText(await askServer({ word }, socket), Date.now());
+  if (word === "status") return statusText((await askServer({ word }, socket)).status, Date.now());
   if (word === "pause") {
     await askServer({ word }, socket);
-    return "Claude is stopped in every session, and no new one starts. `moonvane --remote-control resume` goes on.";
+    return "Claude is stopped in the sessions that worked, and no new one starts. `moonvane --remote-control resume` goes on.";
   }
   if (word === "resume") {
     await askServer({ word }, socket);

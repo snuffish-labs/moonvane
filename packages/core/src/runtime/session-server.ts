@@ -7,7 +7,7 @@ import { createServer, type Socket } from "node:net";
 import { dirname } from "node:path";
 import { type HostMsg, type MainMsg, type PoolHostMsg, poolMainMsgOf, type SignIn } from "../protocol.js";
 import { type HostLine, type HostWord, hostLines, SPEAKS, type Standing } from "./host-line.js";
-import type { KeptSessions, Spawn } from "./kept-sessions.js";
+import type { Kept, KeptSessions } from "./kept-sessions.js";
 import { installStopHandlers } from "./lifecycle.js";
 import { MainClock } from "./main-clock.js";
 import { attachPoolPort, type HostPort, type PoolParentPort, type SessionRunOpts, type TabPort } from "./pool.js";
@@ -31,6 +31,8 @@ export type HostSessions = {
   all: () => { id: string; said: HostMsg[] }[];
   tell: (id: string, msg: MainMsg) => void;
   stop: (id: string) => void;
+  /** Starts one under a number of its own, which it gives back. */
+  start: (session: Omit<Kept, "type" | "id">) => string;
 };
 
 export type SessionServerOpts = {
@@ -152,6 +154,12 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
       all: () => [...sessions].map(([id, { soFar }]) => ({ id, said: soFar.said() })),
       tell: (id, msg) => hear({ to: "session", id, msg }),
       stop: (id) => hearsPool({ type: "stop", id }),
+      start: (session) => {
+        const id = String(Math.max(0, ...[...sessions.keys()].map(Number)) + 1);
+        starts({ ...session, type: "spawn", id });
+        if (!line) left.push({ id, said: [] });
+        return id;
+      },
     }) ?? (() => undefined);
 
   const portOf = (id: string, served: Served): HostPort => ({
@@ -194,11 +202,12 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     starts(msg);
   };
 
-  const starts = (msg: Spawn): void => {
+  const starts = (msg: Kept): void => {
     const served: Served = { hear: () => undefined, tabs: new Map(), soFar: new SoFar() };
     sessions.set(msg.id, served);
     stays?.sessions.started(msg);
-    hearPool({ data: stays ? { ...msg, signIn: stays.signIn } : msg, ports: [portOf(msg.id, served)] });
+    const { first: _, ...spawn } = msg;
+    hearPool({ data: stays ? { ...spawn, signIn: stays.signIn } : spawn, ports: [portOf(msg.id, served)] });
   };
 
   const closeTab = (served: Served, tab: number): void => {

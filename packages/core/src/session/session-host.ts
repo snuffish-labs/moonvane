@@ -1403,11 +1403,10 @@ export type OnServer = {
   /** Where the host keeps what it needs. */
   folder: string;
   pageOrigin: string;
-  onlyHere: ControlOpts["onlyHere"];
-};
+} & Pick<ControlOpts, "onlyHere" | "placeFor">;
 
 /** Makes this process the session host of a server, which stays. */
-export function serveOnServer({ line, command, folder, pageOrigin, onlyHere }: OnServer): void {
+export function serveOnServer({ line, command, folder, pageOrigin, onlyHere, placeFor }: OnServer): void {
   refusesOwn(command);
   const sessions = new KeptSessions(join(folder, "sessions.json"));
   runSessionServer({
@@ -1418,7 +1417,7 @@ export function serveOnServer({ line, command, folder, pageOrigin, onlyHere }: O
       sessions,
       signIn: ownLogin(join(folder, "no-login")),
       control: (running) => {
-        const control = new ServerControl(running, { kept: sessions, onlyHere, titleOf: sessionTitle });
+        const control = new ServerControl(running, { kept: sessions, onlyHere, placeFor, titleOf: sessionTitle });
         serveControl(
           { fd: command },
           (ask) => control.answer(ask),

@@ -1,13 +1,19 @@
 // `moonvane --remote-control`: MoonVane's sessions on a server, in plain Node. No Electron import here.
 
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { PAGE_ORIGIN } from "../main/app/shell.js";
+import { Worktrees } from "../main/coordinator/worktrees.js";
 import { workLeftIn } from "../main/sessions/work-left.js";
+import { placeFor } from "./repositories.js";
 import { COMMAND_SOCKET, wordText } from "./words.js";
 
 export const REMOTE_USAGE = [
   "Usage: moonvane --remote-control <word>",
   "",
   "  status           How the server and its sessions are doing",
+  "  start <repository> <task>",
+  '                   Start a session on a branch of its own, such as start acme/api "Add order export"',
   "  stop <session>   Stop one after its turn, by its number or name",
   "  pause            Stop Claude in every session, and start nothing new",
   "  resume           Go on after a pause",
@@ -31,7 +37,13 @@ async function serve(): Promise<void> {
   // They are for this process, and its sessions' commands would get them too.
   for (const name of ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"]) delete process.env[name];
   const { serveOnServer } = await import("@moonvane/core/session-host");
-  serveOnServer({ ...service, pageOrigin: PAGE_ORIGIN, onlyHere: workLeftIn });
+  const places = { folder: join(homedir(), "repos"), worktrees: new Worktrees(join(service.folder, "worktrees")) };
+  serveOnServer({
+    ...service,
+    pageOrigin: PAGE_ORIGIN,
+    onlyHere: workLeftIn,
+    placeFor: (repository, task) => placeFor(repository, task, places),
+  });
 }
 
 export async function remoteControl(words: readonly string[]): Promise<void> {

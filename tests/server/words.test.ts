@@ -10,7 +10,9 @@ import { KeptSessions } from "../../packages/core/src/runtime/kept-sessions.js";
 import type { SessionRunOpts } from "../../packages/core/src/runtime/pool.js";
 import { ServerControl, serveControl } from "../../packages/core/src/runtime/server-control.js";
 import { serveSessions } from "../../packages/core/src/runtime/session-server.js";
+import { Worktrees } from "../../src/main/coordinator/worktrees.js";
 import { workLeftIn } from "../../src/main/sessions/work-left.js";
+import { placeFor } from "../../src/server/repositories.js";
 import { askServer, lasted, sessionNamed, statusText, wordText } from "../../src/server/words.js";
 
 const ends: (() => void)[] = [];
@@ -27,6 +29,7 @@ function server() {
   execFileSync("git", ["init", "-q", repo]);
   const [line, command] = [join(folder, "line"), join(folder, "command")];
   const kept = new KeptSessions(join(folder, "sessions.json"));
+  const worktrees = new Worktrees(join(folder, "state", "worktrees"));
   const runs: Run[] = [];
   const end = serveSessions({
     socket: line,
@@ -43,7 +46,12 @@ function server() {
       sessions: kept,
       signIn: { noProfiles: "/none" },
       control: (sessions) => {
-        const control = new ServerControl(sessions, { kept, onlyHere: workLeftIn, titleOf: async () => null });
+        const control = new ServerControl(sessions, {
+          kept,
+          onlyHere: workLeftIn,
+          placeFor: (repository, task) => placeFor(repository, task, { folder: join(folder, "repos"), worktrees }),
+          titleOf: async () => null,
+        });
         ends.push(
           serveControl(
             command,
@@ -68,7 +76,7 @@ function server() {
     return runs[Number(id) - 1] as Run;
   };
   const says = (...words: string[]) => wordText(words, command);
-  return { repo, command, starts, says };
+  return { folder, repo, command, runs, kept, starts, says };
 }
 
 it("says how each session is doing, and what is only on the server", async () => {
@@ -162,4 +170,51 @@ it("rounds down to the largest unit", () => {
     "1 day",
     "2 days",
   ]);
+});
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@t", ...args], { encoding: "utf8" }).trim();
+
+/** A clone on the server that is a commit behind its origin. */
+function cloneIn(folder: string, name: string): { origin: string } {
+  const origin = join(folder, "origins", name);
+  execFileSync("git", ["init", "-q", "-b", "main", origin]);
+  git(origin, "commit", "-q", "--allow-empty", "-m", "One");
+  execFileSync("git", ["clone", "-q", origin, join(folder, "repos", name)]);
+  git(origin, "commit", "-q", "--allow-empty", "-m", "Two");
+  return { origin };
+}
+
+it("starts a session on a branch of its own from origin's newest commit, and gives it the task once it hears", async () => {
+  const { folder, runs, kept, says } = server();
+  cloneIn(folder, "acme/api");
+  expect(await says("start", "api", "Add", "order export")).toMatch(
+    /^Session 1 starts on it, in .*add-order-export\.$/,
+  );
+  const [run] = runs;
+  if (!run) throw new Error("Nothing started.");
+  expect(git(run.opts.cwd, "log", "-1", "--format=%s")).toBe("Two");
+  expect(git(run.opts.cwd, "branch", "--show-current")).toContain("add-order-export");
+  await vi.waitFor(() => expect(run.told).toEqual([{ type: "write", id: "first", text: "Add order export" }]));
+  expect(await says("status")).toContain("○ 1  Add order export");
+  // Until Claude has it, a restart gives it again.
+  expect(kept.all()[0]?.first).toBe("Add order export");
+  run.say({ type: "session", id: "11111111-2222-3333-4444-555555555555" });
+  expect(kept.all()[0]?.first).toBeUndefined();
+});
+
+it("starts nothing where it can't, and says why", async () => {
+  const { folder, runs, says } = server();
+  await expect(says("start", "acme/api", "x")).rejects.toThrow("There is none in");
+  cloneIn(folder, "acme/api");
+  cloneIn(folder, "other/api");
+  await expect(says("start", "api", "x")).rejects.toThrow("2 repositories are called api: acme/api, other/api.");
+  await expect(says("start", "../acme/api", "x")).rejects.toThrow("The server has acme/api, other/api.");
+  await expect(says("start", "acme/api", " ")).rejects.toThrow("Say what the session is to do.");
+  // Its clone can't be brought up to date, so it would start from old code.
+  rmSync(join(folder, "origins"), { recursive: true });
+  await expect(says("start", "acme/api", "x")).rejects.toThrow("does not appear to be a git repository");
+  await says("pause");
+  await expect(says("start", "acme/api", "x")).rejects.toThrow("The server is paused");
+  expect(runs).toEqual([]);
 });

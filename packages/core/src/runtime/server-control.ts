@@ -5,10 +5,13 @@ import { createServer, type Socket } from "node:net";
 import { createInterface } from "node:readline";
 import { isObject } from "../json-file.js";
 import type { HostMsg } from "../protocol.js";
-import type { KeptSessions, Spawn } from "./kept-sessions.js";
+import type { Kept, KeptSessions } from "./kept-sessions.js";
 import type { HostSessions } from "./session-server.js";
 
-export type ServerAsk = { word: "status" | "pause" | "resume" } | { word: "stop"; session: string };
+export type ServerAsk =
+  | { word: "status" | "pause" | "resume" }
+  | { word: "stop"; session: string }
+  | { word: "start"; repository: string; task: string };
 
 export type SessionState = "needs-you" | "working" | "done" | "idle" | "ended";
 
@@ -29,15 +32,17 @@ export type ServerSession = {
 };
 
 export type ServerStatus = { since: number; paused: boolean; sessions: ServerSession[] };
-export type ServerAnswer = { status: ServerStatus } | { error: string };
+/** `started`: the session that a start gave. */
+export type ServerAnswer = { status: ServerStatus; started?: string } | { error: string };
 
 const NEW_SESSION = "New session";
 /** What a session that was working hears when you resume. */
 const GO_ON = "I paused you, and you can go on now. Look first at what the step you were in has done.";
 
 export function askOf(value: unknown): ServerAsk | null {
-  const { word, session } = isObject(value) ? value : {};
+  const { word, session, repository, task } = isObject(value) ? value : {};
   if (word === "status" || word === "pause" || word === "resume") return { word };
+  if (word === "start" && typeof repository === "string" && typeof task === "string") return { word, repository, task };
   return word === "stop" && typeof session === "string" ? { word, session } : null;
 }
 
@@ -63,6 +68,8 @@ const valueOf = (args: readonly string[], flag: string): string | null => {
 export type ControlOpts = {
   kept: KeptSessions;
   onlyHere: (folder: string) => Promise<OnlyHere>;
+  /** Makes a session's own folder, a worktree of `repository`. */
+  placeFor: (repository: string, task: string) => Promise<{ cwd: string; repository: string }>;
   /** What Claude Code calls a conversation; null while it has no name. */
   titleOf: (conversation: string, folder: string) => Promise<string | null>;
 };
@@ -72,6 +79,8 @@ export class ServerControl {
   private readonly states = new Map<string, { state: SessionState; since: number }>();
   /** Those that stop once their turn is over. */
   private readonly stops = new Set<string>();
+  /** Those that were told in this run what they are to do. */
+  private readonly told = new Set<string>();
 
   constructor(
     private readonly sessions: HostSessions,
@@ -82,6 +91,7 @@ export class ServerControl {
   heard(id: string): void {
     const session = this.sessions.all().find((one) => one.id === id);
     if (!session) return;
+    this.tellFirst(id, session.said);
     const state = stateOf(session.said);
     if (this.states.get(id)?.state !== state) this.states.set(id, { state, since: Date.now() });
     if (state !== "working" && this.stops.delete(id)) this.sessions.stop(id);
@@ -93,9 +103,35 @@ export class ServerControl {
       this.stops.add(ask.session);
       this.heard(ask.session);
     }
+    if (ask.word === "start") {
+      const started = await this.start(ask.repository, ask.task);
+      return { status: await this.status(), started };
+    }
     if (ask.word === "pause") this.pause();
     if (ask.word === "resume") this.resume();
     return { status: await this.status() };
+  }
+
+  private async start(repository: string, task: string): Promise<string> {
+    const refuses = () => {
+      if (this.opts.kept.paused) throw new Error("The server is paused, so nothing new starts. Resume it first.");
+    };
+    refuses();
+    if (task.trim() === "") throw new Error("Say what the session is to do.");
+    const place = await this.opts.placeFor(repository, task);
+    // Paused while git made the folder.
+    refuses();
+    // In one word: it may look like a flag.
+    const args = [`--title=${task.trim().split("\n")[0]}`, "--worktree-of", place.repository];
+    return this.sessions.start({ cwd: place.cwd, args, trusted: "{}", first: task });
+  }
+
+  /** Has a session begin on its task as soon as it can hear, also after a restart that came before Claude had it. */
+  private tellFirst(id: string, said: readonly HostMsg[]): void {
+    const first = this.opts.kept.all().find((one) => one.id === id)?.first;
+    if (first === undefined || this.told.has(id) || !said.some(({ type }) => type === "ready")) return;
+    this.told.add(id);
+    this.sessions.tell(id, { type: "write", id: "first", text: first });
   }
 
   /** Claude stops in each session that works. Paused twice, those of the first time still go on later. */
@@ -123,7 +159,7 @@ export class ServerControl {
     };
   }
 
-  private async row({ id, cwd, args }: Spawn): Promise<ServerSession> {
+  private async row({ id, cwd, args }: Kept): Promise<ServerSession> {
     const conversation = valueOf(args, "--resume");
     const [title, onlyHere] = await Promise.all([
       conversation === null ? null : this.opts.titleOf(conversation, cwd),

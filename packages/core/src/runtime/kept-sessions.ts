@@ -7,6 +7,8 @@ import { isObject } from "../json-file.js";
 import { type HostMsg, type PoolMainMsg, poolMainMsgOf, trustedMsgOf } from "../protocol.js";
 
 export type Spawn = Extract<PoolMainMsg, { type: "spawn" }>;
+/** `first`: what it is to do, until Claude Code has a conversation that holds it. */
+export type Kept = Spawn & { first?: string };
 
 /** What picks where a session starts from. One that is started again resumes instead, on the model it has by then. */
 const STARTS = ["--resume", "--fork", "--title", "--model"];
@@ -47,7 +49,7 @@ export function argsAfter(args: string[], cwd: string, msg: HostMsg): string[] {
 }
 
 /** A copy of a past session runs where that one ran, which isn't always the folder it was started with. */
-function whereItRuns(spawn: Spawn, folderOf: (id: string) => string): Spawn {
+function whereItRuns(spawn: Kept, folderOf: (id: string) => string): Kept {
   const at = spawn.args.indexOf("--fork");
   const from = at < 0 ? undefined : spawn.args[at + 1];
   if (from === undefined) return spawn;
@@ -62,7 +64,7 @@ function whereItRuns(spawn: Spawn, folderOf: (id: string) => string): Spawn {
 }
 
 export class KeptSessions {
-  private readonly sessions: Map<string, Spawn>;
+  private readonly sessions: Map<string, Kept>;
   /** While all are paused: those that Claude was stopped in, and that go on after. */
   paused: readonly string[] | null;
 
@@ -76,11 +78,11 @@ export class KeptSessions {
     this.paused = paused;
   }
 
-  all(): Spawn[] {
+  all(): Kept[] {
     return [...this.sessions.values()];
   }
 
-  started({ signIn: _, ...spawn }: Spawn): void {
+  started({ signIn: _, ...spawn }: Kept): void {
     this.sessions.set(spawn.id, whereItRuns(spawn, this.folderOf));
     this.save();
   }
@@ -103,7 +105,9 @@ export class KeptSessions {
     if (!spawn) return;
     const args = argsAfter(spawn.args, spawn.cwd, msg);
     if (args.join("\0") === spawn.args.join("\0")) return;
-    this.sessions.set(id, { ...spawn, args });
+    const { first, ...rest } = spawn;
+    const held = msg.type === "session" && msg.id !== null;
+    this.sessions.set(id, { ...rest, args, ...(first !== undefined && !held && { first }) });
     this.save();
   }
 
@@ -135,7 +139,7 @@ export class KeptSessions {
   }
 }
 
-function readKept(file: string): { sessions: Spawn[]; paused: string[] | null } {
+function readKept(file: string): { sessions: Kept[]; paused: string[] | null } {
   let text: string;
   try {
     text = readFileSync(file, "utf8");
@@ -151,7 +155,8 @@ function readKept(file: string): { sessions: Spawn[]; paused: string[] | null } 
   const spawns = sessions.map((one) => {
     const spawn = poolMainMsgOf(one);
     if (spawn?.type !== "spawn") throw new Error(`${file} has a session that can't be read`);
-    return spawn;
+    const { first } = one as { first?: unknown };
+    return typeof first === "string" ? { ...spawn, first } : spawn;
   });
   return { sessions: spawns, paused: stopped };
 }
