@@ -1652,6 +1652,9 @@ the design of CT1, CT2, CT3, CT5, CT7 and CT15 on 2026-12-26.
   alerts, boards `CO-session-asks`, `CO-session-asked` and `CO-needs-stuck`
   ([#2558](https://github.com/snuffish-labs/moonvane/issues/2558)).
 
+- ✓ **CT18.** Sessions whose clean folders were removed come back by themselves at a launch
+  ([#2676](https://github.com/snuffish-labs/moonvane/issues/2676)).
+
 ## WL · The workspaces list
 
 Asked for by Snuffish on 2026-12-24: sort the sidebar's workspaces by recent activity, and with it tell same-named ones

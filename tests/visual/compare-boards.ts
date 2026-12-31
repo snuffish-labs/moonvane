@@ -63,6 +63,7 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-needs-stuck": clockAt(12, 35) },
   ...{ "CO-needs-quiet": clockAt(12, 0), "CO-rules": clockAt(12, 8), "CO-notes": clockAt(12, 8) },
   ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46), "CO-folder-gone": clockAt(13, 46) },
+  ...{ "CO-folders-back": clockAt(13, 46) },
   ...{
     "CO-decided": clockAt(12, 8),
     "CO-taken-back": clockAt(12, 8),

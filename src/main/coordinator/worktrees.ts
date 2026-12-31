@@ -161,7 +161,12 @@ function checkoutFor(tree: string, repository: string): string {
 }
 
 /** Where to look for what a worktree was made from: the checkout, where that is known, or the folders it can be among. */
-type MadeFrom = { checkout: string | undefined; folders: () => Promise<readonly string[]> };
+type MadeFrom = {
+  checkout: string | undefined;
+  folders: () => Promise<readonly string[]>;
+  /** The branch it was on, where that is known. */
+  branch?: string;
+};
 
 /**
  * The branch of `repository` that was checked out in its worktree `dir`, which is gone: as git still lists it when only the
@@ -536,13 +541,13 @@ export class Worktrees {
     };
   }
 
-  /** Puts back the worktree that `lostFrom` finds, on its branch as that is now. Nothing for one that is there. */
-  async makeAgain(cwd: string, made: MadeFrom): Promise<void> {
+  /** Puts back the worktree that `lostFrom` finds, on its branch as that is now. Nothing for one that is there, nor when it isn't `wanted` at its turn. */
+  async makeAgain(cwd: string, { wanted, ...made }: MadeFrom & { wanted?: () => boolean }): Promise<void> {
     const dir = this.#treeAt(cwd);
     if (dir === null) return;
     await this.#inTurn(async () => {
       // Only in its turn: another session of the same worktree may have had it made just before.
-      if (!this.isGone(cwd)) return;
+      if (!this.isGone(cwd) || wanted?.() === false) return;
       const lost = await this.#lost(dir, made);
       if (!lost) throw new Error(`MoonVane found no branch to make ${dir} again from.`);
       const brought = await includedIn(lost.checkout);
@@ -562,15 +567,17 @@ export class Worktrees {
   }
 
   /** What the worktree that is gone from `dir` was of, while its branch is still there. */
-  async #lost(dir: string, { checkout, folders }: MadeFrom): Promise<Made | null> {
+  async #lost(dir: string, { checkout, folders, branch: on }: MadeFrom): Promise<Made | null> {
     const known = await removedFrom(dir);
     if (known) return (await hasRef(known.repository, `refs/heads/${known.branch}`)) ? known : null;
     // Only a folder in it is gone, and the rest can hold work.
     if (existsSync(dir)) return null;
     const from = checkout !== undefined && existsSync(checkout) ? [checkout] : await folders();
     const repository = from.map(repositoryIn).find((one) => folderOf(one) === basename(dirname(dir)));
-    const branch = repository === undefined ? null : await branchOnceIn(repository, dir);
-    if (repository === undefined || branch === null) return null;
+    if (repository === undefined) return null;
+    if (on !== undefined && !(await hasRef(repository, `refs/heads/${on}`))) return null;
+    const branch = on ?? (await branchOnceIn(repository, dir));
+    if (branch === null) return null;
     return { repository, branch, checkout: stillOf(checkout ?? repository, repository) };
   }
 

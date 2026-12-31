@@ -227,6 +227,10 @@ from the build in Mocha and Latte on 2026-12-30, after direction *A · One row p
 2026-12-30, after direction *A · One row per plan* that Snuffish picked from three for
 [#2578](https://github.com/snuffish-labs/moonvane/issues/2578).
 
+`CO-folders-back` is the coordinator after a launch that made three sessions' folders again. It is taken from the build in
+Mocha and Latte on 2026-12-31, after direction *A · They come back by themselves* that Snuffish picked from three for
+[#2676](https://github.com/snuffish-labs/moonvane/issues/2676).
+
 `CO-folded` and `CO-unfolded` are the sidebar's left 400px with a coordinator's sessions folded and not. They were drawn over
 the build on 2026-12-29, after direction *A · Arrow on the coordinator* that Snuffish picked from three for
 [#2459](https://github.com/snuffish-labs/moonvane/issues/2459). Its arrow is on every coordinator's row, which the older

@@ -18,6 +18,7 @@ import {
   draftOf,
   endDate,
   folderGone,
+  foldersBack,
   itsNotes,
   itsRules,
   oneLeftOut,
@@ -429,6 +430,20 @@ const BOARDS: Board[] = [
       await p.getByRole("button", { name: "Make the folder again" }).waitFor();
     },
     data: folderGone(),
+  },
+  {
+    board: "CO-folders-back",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("Its folder was made again · 14 turns").waitFor();
+      await p.getByText("all three sessions are back").waitFor();
+      // The turn stands whole at the log's end.
+      await p.waitForFunction(() => {
+        const log = document.querySelector(".kd-chat");
+        return log && log.scrollTop > 0 && log.scrollTop + log.clientHeight > log.scrollHeight - 1;
+      });
+    },
+    data: foldersBack(),
   },
   {
     board: "CO-session-ended",
