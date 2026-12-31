@@ -470,7 +470,7 @@ export const PULLS: FeatureGroup = {
       name: "Start your team's review skill",
       does: "Start a review skill on the pull request you are reading, follow its chat beside the code, and see what each one found. It runs as a session of its own in your folder of the repository.",
       wayIn: "Reviews in the review's header.",
-      keys: "{pull.reviews} · ↵ starts the first",
+      keys: "{pull.reviews} · ↵ starts the one you used last",
       shortcuts: ["Review: Open or close the Reviews panel: your review skills, and how each goes"],
       needs: EITHER,
       place: "pulls",

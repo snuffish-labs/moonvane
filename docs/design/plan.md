@@ -2720,6 +2720,12 @@ directions; all three were made the same day.
 - ✓ **RV5.** An answer on a file Claude left as it was shows under its line too, and an answered question says so
   ([#2662](https://github.com/snuffish-labs/moonvane/issues/2662)).
 
+- **RV6.** A review skill reviews a session's own changes
+  ([#2664](https://github.com/snuffish-labs/moonvane/issues/2664)). Waits for a pick among six directions.
+
+- ✓ **RV7.** The review skill you used last in a repository stands first in the Reviews panel
+  ([#2675](https://github.com/snuffish-labs/moonvane/issues/2675)).
+
 ## BF · Back and forward
 
 Snuffish asked on 2026-12-31 for a way back and forward through the views, as in a web browser, with the mouse's side
