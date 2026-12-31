@@ -1,15 +1,14 @@
-// Whether the Package workflow has built a newer `main` than the MoonVane that runs (plan LD10). It asks GitHub without a
-// sign-in, as the repository is public, and downloads nothing: there is no auto-update (decision 0003). No Electron
-// import, so tests drive it.
+// Whether there is a newer release than the MoonVane that runs (plan LD10, RE1). It asks GitHub without a sign-in, as the
+// repository is public, and downloads nothing: there is no auto-update (decision 0003). No Electron import, so tests
+// drive it.
 
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isObject } from "@moonvane/core/json-file";
 import type { NewerBuild } from "../../shared/newer-build.js";
 
 const REPOSITORY = "https://api.github.com/repos/snuffish-labs/moonvane";
-const RUNS = "/actions/workflows/package.yml/runs?branch=main&event=push&status=success&per_page=1";
-/** As long as package.yml keeps the files (`retention-days`): an older build can't be downloaded. */
-const KEPT_MS = 14 * 24 * 3_600_000;
+/** The newest release; GitHub leaves out drafts. */
+const LATEST = "/releases/latest";
 /** How many titles the notice has room for. */
 const TITLES = 3;
 
@@ -38,7 +37,6 @@ type NewerBuildsDeps = {
   /** The commit this MoonVane was built from; null in a checkout, which `git pull` updates. */
   mine: string | null;
   get: (url: string) => Promise<Response>;
-  now: () => number;
   /** The window should show this, or nothing. */
   changed: (build: NewerBuild | null) => void;
 };
@@ -46,7 +44,7 @@ type NewerBuildsDeps = {
 export class NewerBuilds {
   #deps: NewerBuildsDeps;
   #found: NewerBuild | null = null;
-  /** The commit of the build you said Not this one to. */
+  /** The tag of the release you said Not this one to. */
   #notThis: string | null = null;
 
   constructor(deps: NewerBuildsDeps) {
@@ -63,7 +61,7 @@ export class NewerBuilds {
 
   /** The newer build to tell of; null when there is none, or when you turned it down. */
   now(): NewerBuild | null {
-    return this.#found?.commit === this.#notThis ? null : this.#found;
+    return this.#found?.tag === this.#notThis ? null : this.#found;
   }
 
   /** Asks GitHub. A failure throws, and what was found before stays. */
@@ -74,38 +72,38 @@ export class NewerBuilds {
     changed(this.now());
   }
 
-  /** Not this one: nothing is said until there is a build after it. Throws when that can't be kept. */
-  turnDown(commit: unknown): void {
-    if (this.#found === null || commit !== this.#found.commit) throw new Error("That isn't the newer build.");
+  /** Not this one: nothing is said until there is a release after it. Throws when that can't be kept. */
+  turnDown(tag: unknown): void {
+    if (this.#found === null || tag !== this.#found.tag) throw new Error("That isn't the newer build.");
     // In one rename, so a crash leaves the old file.
     const tmp = `${this.#deps.file}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify({ notThis: commit }, null, 2)}\n`);
+    writeFileSync(tmp, `${JSON.stringify({ notThis: tag }, null, 2)}\n`);
     renameSync(tmp, this.#deps.file);
-    this.#notThis = this.#found.commit;
+    this.#notThis = this.#found.tag;
     this.#deps.changed(this.now());
   }
 
   async #newest(mine: string): Promise<NewerBuild | null> {
-    const runs = await this.#ask(RUNS);
-    const run: unknown = isObject(runs) && Array.isArray(runs.workflow_runs) ? runs.workflow_runs[0] : undefined;
-    if (run === undefined) return null;
-    if (!isObject(run) || typeof run.head_sha !== "string" || typeof run.html_url !== "string") {
-      throw new Error("GitHub listed a build without its commit or its page");
+    const release = await this.#ask(LATEST);
+    // There is none yet.
+    if (release === null) return null;
+    if (!isObject(release) || typeof release.tag_name !== "string" || typeof release.html_url !== "string") {
+      throw new Error("GitHub's newest release has no tag or no page");
     }
-    const { head_sha: commit, html_url: url } = run;
-    const builtAt = timeOf(run.updated_at);
-    if (commit === mine || this.#deps.now() - builtAt > KEPT_MS) return null;
+    const { tag_name: tag, html_url: url } = release;
+    const builtAt = timeOf(release.published_at);
     // Its first page has every changed file with its lines; the second has the counts alone.
-    const between = await this.#ask(`/compare/${mine}...${commit}?per_page=1&page=2`);
-    // A commit GitHub doesn't know, or one beside `main`: a build of your own, which none on `main` replaces.
+    const between = await this.#ask(`/compare/${mine}...${tag}?per_page=1&page=2`);
+    // The same commit, one that is newer than the release, one GitHub doesn't know, or one beside `main`: a build of
+    // your own, which no release replaces.
     if (between === null || !isObject(between) || between.status !== "ahead") return null;
     const { ahead_by: changes, base_commit: base } = between;
     if (typeof changes !== "number" || !isObject(base) || !isObject(base.commit) || !isObject(base.commit.committer)) {
       throw new Error("GitHub compared the builds without saying how far apart they are");
     }
-    const listed = await this.#ask(`/commits?sha=${commit}&per_page=${Math.min(TITLES, changes)}`);
+    const listed = await this.#ask(`/commits?sha=${tag}&per_page=${Math.min(TITLES, changes)}`);
     if (!Array.isArray(listed)) throw new Error("GitHub didn't list the newer build's changes");
-    return { commit, url, builtAt, yoursAt: timeOf(base.commit.committer.date), changes, newest: listed.map(titleOf) };
+    return { tag, url, builtAt, yoursAt: timeOf(base.commit.committer.date), changes, newest: listed.map(titleOf) };
   }
 
   /** GitHub's answer to `path`; null when it has no such thing. */

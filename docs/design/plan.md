@@ -2893,6 +2893,16 @@ in for each level, was picked on 2026-12-31. The tracking issue is
 
 - ✓ **SU3.** Clear the sessions you're done with ([#2805](https://github.com/snuffish-labs/moonvane/issues/2805)).
 
+## RE · Releases on GitHub
+
+MoonVane as a download with a number, so it needn't run from `npm start`. Asked for by Snuffish on 2026-12-31, with one every
+Wednesday. The tracking issue is [#2847](https://github.com/snuffish-labs/moonvane/issues/2847).
+
+- ✓ **RE1.** The Newer build notice follows releases, and the AppImage starts on a new Ubuntu
+  ([#2848](https://github.com/snuffish-labs/moonvane/issues/2848)).
+
+- **RE2.** Release from the Actions tab and every Wednesday ([#2849](https://github.com/snuffish-labs/moonvane/issues/2849)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

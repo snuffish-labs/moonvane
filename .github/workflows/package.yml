@@ -229,15 +229,17 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: APP="${ISOLATED_EXE%/Contents/*}" node scripts/try-beside-host.mjs
-      # The packaged main itself, run from the isolated copy with a fresh profile and folder (issue 566): it must
-      # still run 20 s later and write main.log into the isolated profile. A crash prints macOS crash reports.
+      # The packaged main itself, run with a fresh profile and folder (issue 566): it must still run 20 s later and write
+      # main.log into the isolated profile. On Linux it is the AppImage as you download it, which mounts itself outside
+      # the checkout: the unpacked app would start where the AppImage can't (decision 2850). A crash prints macOS crash
+      # reports.
       - name: Packaged app starts with a fresh profile
         shell: bash
         run: |
           profile=$(mktemp -d); project=$(mktemp -d)
-          run=("$ISOLATED_EXE" --user-data-dir="$profile" --dir "$project")
-          if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run -a "${run[@]}" --no-sandbox); fi
-          "${run[@]}" > "$profile/out" 2>&1 &
+          run=("$ISOLATED_EXE")
+          if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run -a release/*.AppImage); fi
+          "${run[@]}" --user-data-dir="$profile" --dir "$project" > "$profile/out" 2>&1 &
           pid=$!
           sleep 20
           cat "$profile/out"

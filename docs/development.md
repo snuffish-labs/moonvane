@@ -485,8 +485,8 @@ then verifies the packaged modules with `node` against the isolated copy:
 - On macOS, MoonVane App Control (`scripts/app-control.mjs` builds it) finds and opens Calculator for a stand-in that
   is signed as MoonVane, and refuses the same ask from anything else (`scripts/try-app-control.mjs`).
 
-Last, it starts the isolated packaged app itself with an empty profile (`--user-data-dir`) and an empty folder
-(`--dir`), on Linux under xvfb. The app must still run 20 s later and write `main.log`. When it has quit, the step
+Last, it starts the packaged app itself with an empty profile (`--user-data-dir`) and an empty folder (`--dir`): on macOS
+the isolated copy, on Linux the AppImage as you download it, under xvfb. The app must still run 20 s later and write `main.log`. When it has quit, the step
 prints its output, `main.log` and, on macOS, the newest crash report, whose stack says where it died
 ([issue 566](https://github.com/snuffish-labs/moonvane/issues/566)).
 
