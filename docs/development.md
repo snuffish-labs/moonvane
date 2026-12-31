@@ -126,7 +126,7 @@ never cancelled, so every merge is checked.
 When nothing else has merged since a pull request's own run began, the queue holds the very files that run passed with. So
 `check` leaves a mark named by those files (an artifact, `tested-<tree>`), and a queue run whose files have one skips
 the jobs and is green in under a minute
-([decision NNNN](decisions/NNNN-the-queue-reuses-a-run-with-the-same-files.md)). Such a run measures no performance, so the
+([decision 2767](decisions/2767-the-queue-reuses-a-run-with-the-same-files.md)). Such a run measures no performance, so the
 trend leaves it out.
 
 When something ahead of a pull request leaves the queue, GitHub tests it again in a new run and drops the old one, whose

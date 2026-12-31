@@ -1,4 +1,4 @@
-# NNNN. The merge queue doesn't test the same files twice
+# 2767. The merge queue doesn't test the same files twice
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
