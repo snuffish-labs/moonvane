@@ -19,8 +19,11 @@ import { canSeal, readSealed, type SealedFile, writeSealed } from "../settings/s
 export const LOOK_EVERY_MS = 20_000;
 
 export type SchedulerDeps = SealedFile & {
-  /** Starts a session for it; resolves once that is listed, which then says itself why it doesn't run. */
-  start: (schedule: Schedule) => Promise<unknown>;
+  /**
+   * Starts a session for it, and resolves with how many runs before it went to History. The session is listed by then, and
+   * says itself why it doesn't run.
+   */
+  start: (schedule: Schedule) => Promise<number>;
   /** What the run before does while it isn't over; null once it is. */
   goes: (id: string) => "works" | "waits" | null;
   /** When the plan's usage limit resets, in ms since the epoch; null while it isn't full. */
@@ -61,6 +64,12 @@ function skippedOf(value: unknown): Pick<Schedule, "skipped"> {
   return { skipped: { at, waited } };
 }
 
+function earlierOf(value: unknown): Pick<Schedule, "earlier"> {
+  if (value === undefined) return {};
+  if (typeof value !== "number") throw new Error("One of them has something else for its earlier runs.");
+  return { earlier: value };
+}
+
 function keptOf(value: unknown): Schedule {
   const ask = askOf(value);
   const { id, next, error, ...rest } = isObject(value) ? value : {};
@@ -70,7 +79,15 @@ function keptOf(value: unknown): Schedule {
   // One for a single time is taken off once it has started, so this one was cut off before that.
   const cut = next === null && !skipped.skipped ? "MoonVane closed while it was starting." : undefined;
   const why = typeof error === "string" ? error : cut;
-  return { ...ask, mode: ask.mode, id, next, ...(why !== undefined && { error: why }), ...skipped };
+  return {
+    ...ask,
+    mode: ask.mode,
+    id,
+    next,
+    ...(why !== undefined && { error: why }),
+    ...skipped,
+    ...earlierOf(rest.earlier),
+  };
 }
 
 export class Scheduler {
@@ -181,7 +198,8 @@ export class Scheduler {
     try {
       // Before it starts: should MoonVane crash meanwhile, a run that is lost is better than one that happens twice.
       await this.#change(id, { ...rest, id, next });
-      await this.deps.start(schedule);
+      const earlier = (rest.earlier ?? 0) + (await this.deps.start(schedule));
+      if (next !== null && earlier > 0) await this.#change(id, { ...rest, id, next, earlier });
       if (next === null) await this.#set(this.#list.filter((one) => one.id !== id));
     } catch (err) {
       await this.#change(id, { ...rest, id, next, error: said(err) });

@@ -904,6 +904,11 @@ The commits left are counted again only once a branch, `HEAD` or the repository'
 (`folderReads`). So a folder where nothing moved costs two git starts, three with files not committed. A session's start
 is 20 to 28 in all and a turn's 6 to 12, which `tests/smoke/git-reads.smoke.test.ts` holds.
 
+`gitStatus` goes by a copy of the folder's index (`withKeptIndex`, `packages/core/src/review/kept-index.ts`), which git
+refreshes once each time the index has changed: one more start then. Without it, git would read every file that is as new
+as the index again at each look, as all are in a new worktree, since MoonVane's status takes no lock to note what it found
+([decision 2792](decisions/2792-status-reads-by-a-copy-of-the-index.md)).
+
 **One git for one question.** Starting a process blocks the main process for a few milliseconds, and your messages and
 Claude's words pass through it. So what is asked of a folder at the same moment is one git process, shared by all who
 ask (`sharedRead`, `packages/core/src/review/shared-read.ts`): `gitStatus`, `snapshot`, and `refsOf`
@@ -1056,7 +1061,9 @@ counts now. Once the sessions are back after a launch, main looks every 20 s whi
 MoonVane was closed or the computer slept is due as well, and `nextOf` then counts from now, so it runs once.
 
 `startScheduled` makes a new worktree when you asked for one and calls `Sessions.startScheduled`. That is a session like any
-other, with the message as its `firstMessage` and the schedule's id as `schedule`. Each start of it passes `--scheduled`, with which
+other, with the message as its `firstMessage`, the message's first line as its name, which its host also gives Claude Code (`--title`) for its history, and the schedule's id as `schedule`.
+Once it is listed, `putAwayRuns` archives the schedule's runs before it, and the schedule counts them as `earlier`
+([decision 2790](decisions/2790-a-schedules-runs-are-named-after-it.md)). Each start of it passes `--scheduled`, with which
 the host asks before the session sends something, as for a coordinator's. `Sessions.scheduleGoes` says whether a run
 isn't over: Claude works in it or waits on a card, something it started still runs (but for a server), a quit or a crash
 cut either off, or Claude hasn't got its message. A time that comes until then is skipped, and the schedule keeps which as

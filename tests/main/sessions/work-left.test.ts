@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -68,6 +68,8 @@ describe("folderReads", () => {
 
   it("asks git little of a folder where nothing moved, and still counts what is changed in it", async () => {
     const cwd = lane();
+    // Some time ago, so that the first read makes the copy of the index, whenever in a second it comes.
+    utimesSync(join(cwd, ".git", "index"), 1_700_000_000, 1_700_000_000);
     const { read, readBranch } = folderReads();
     const both = () => Promise.all([readBranch(cwd), read(cwd)]);
     const first = await startsOf(both);

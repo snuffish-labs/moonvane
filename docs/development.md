@@ -157,8 +157,11 @@ each with a display of its own (`scripts/at-once.sh`), so a new file needs no li
 - **Startup.** How long the relaunch takes to show the window and to bring its sessions back: `Startup:` in the log,
   and `dist/perf/startup.json`. It launches three times and keeps the fastest of each, since a busy CI machine slows
   any one launch and slow code slows all three.
-- **Memory.** With the sessions back and idle, the resident memory of main, the window's renderer and the shared
-  session host, from Electron's `app.getAppMetrics()`: `Memory:` in the log, and `dist/perf/memory.json`.
+- **Memory.** With the sessions back and idle, the memory that main, the window's renderer and the shared session host
+  each hold alone (`RssAnon` and `RssShmem` in `/proc/<pid>/status`): `Memory:` in the log, and
+  `dist/perf/memory.json`. The pages of Electron's program file and the system's libraries don't count, since the processes
+  share them ([decision 2794](decisions/2794-memory-counts-what-a-process-holds-alone.md)). On a Mac it is all resident
+  memory, so compare its numbers only with a Mac's.
 
 `tests/smoke/git-reads.smoke.test.ts` counts the `git` processes the main process starts when a session starts and when
 a turn ends, with real git and the stand-in of `npm run tasks`. Starting a process blocks the main process for a few
@@ -201,7 +204,8 @@ one is over its budget. Why budgets fail the build and trends don't is in
 - **Startup budget.** `scripts/startup-budget.ts` runs after the smoke test and checks the two times in
   `dist/perf/startup.json`. Their budgets are about 1.5 × the slowest of at least 10 CI runs.
 - **Memory budget.** `scripts/memory-budget.ts` runs after the smoke test and checks main, the window's renderer and
-  the largest session in `dist/perf/memory.json`. Its budgets are about 1.5 × the largest of at least 10 CI runs.
+  the largest session in `dist/perf/memory.json`. Its budgets are about 1.25 × the largest of at least 10 CI runs, less
+  than for the times, since these numbers hardly differ from run to run.
 - **Bundle budget.** `scripts/bundle-budget.ts` runs after `npm run build` and checks the renderer's JS at first paint and
   its largest chunk in `dist/renderer/assets`. The total has no budget: the script prints it and writes it to
   `dist/perf/bundle.json` for the trend ([decision 2176](decisions/2176-total-js-only-reports.md)). A PR that has to
