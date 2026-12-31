@@ -50,8 +50,8 @@ export type SessionServerOpts = {
   stays?: {
     sessions: KeptSessions;
     signIn: SignIn;
-    /** Gets the sessions once, and gives what hears of each that said something or ended. */
-    control?: (sessions: HostSessions) => (id: string) => void;
+    /** Gets the sessions once, and gives what hears of each that said `msg` or, without one, ended. */
+    control?: (sessions: HostSessions) => (id: string, msg?: HostMsg) => void;
   };
   keptMost?: number;
   unreadMost?: number;
@@ -182,7 +182,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
       const { broken } = stays && !line ? served.soFar.leaves() : { broken: [] };
       for (const data of broken) served.hear({ data });
       if (broken.length === 0) say({ to: "session", id, msg });
-      heard(id);
+      heard(id, msg);
     },
     on: (_event, fn) => (served.hear = fn),
   });

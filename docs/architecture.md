@@ -207,7 +207,9 @@ the server. MoonVane can't connect to one yet
 ([decision 2871](decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)). A second socket, guarded the same way,
 takes one ask on each line and gives one answer (`packages/core/src/runtime/server-control.ts`,
 [decision 2883](decisions/2883-a-servers-command-has-a-socket-of-its-own.md)). The command's
-[words](reference/server-command.md) use it (`src/server/words.ts`). A pause, and a session's task until Claude has it,
+[words](reference/server-command.md) use it (`src/server/words.ts`). A look at one session also gives its last turn and
+what it waits for, and an answer to that names the card it is for, so it never lands on a newer one
+(`packages/core/src/runtime/server-look.ts`). A pause, and a session's task until Claude has it,
 are in `sessions.json` too, so both hold through a restart. A session that the command starts gets its folder from
 `src/server/repositories.ts`. `src/server/install.ts` makes the service's user, the program, the service and the sockets,
 and `src/server/look-after.ts` has the words for that. The host's Node may be run but not read by the service's user, so
