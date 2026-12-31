@@ -166,6 +166,27 @@ describe("New session's templates", () => {
     expect(text(onStart)).toContain(`Its source is below.\n\n\`\`\`kdl\n${SOURCES["late-orders-by-week.kdl"]}\n\`\`\``);
   });
 
+  it("keeps a scheduled session's template in its message, and counts the use once it is kept", async () => {
+    const asks = { hooks: 1, mcpServers: 0, files: 1, unreadable: 0, fingerprint: "f1" };
+    const onSchedule = vi.fn<HomeProps["onSchedule"]>(async () => asks);
+    const { templates } = await home({ onSchedule });
+    fireEvent.click(await tile(/^Late orders by week/));
+    fireEvent.click(await screen.findByRole("button", { name: /^When it starts/ }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "When it starts" })).getByRole("button", { name: /^Every day/ }),
+    );
+    write("For last week");
+    await send();
+    expect(onSchedule.mock.calls[0]?.[0].message).toMatch(
+      /^Start a surface from my template “Late orders by week”\.\n[^]*\n\nFor last week$/,
+    );
+    // It asked about the folder's settings first, so nothing is kept yet.
+    expect(templates.used).not.toHaveBeenCalled();
+    onSchedule.mockResolvedValue(null);
+    await send();
+    expect(templates.used).toHaveBeenCalledTimes(1);
+  });
+
   it("sends nothing of a template to claude.ai, and says how to go on", async () => {
     const readFolder = async () => ({ ...folder, cloud: { repository: "acme/shop-web", from: null } });
     const { onOpenCloud, templates } = await home({ readFolder });

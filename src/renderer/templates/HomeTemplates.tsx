@@ -1,12 +1,15 @@
 // New session's templates (plan LB6, board LB-home): the three used last, where the starters stand. Picking one puts
 // it on the message box, and the session's first message asks for its surface.
 
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 import type { TemplatesBridge } from "../../shared/ipc.js";
+import { lazyView } from "../lazy-view.js";
 import type { PickedTemplate } from "../parts/use-template.js";
 import { type Shelved, shelvesFor, useShelves } from "./shelves.js";
-import { TemplatePicture } from "./TemplatePicture.js";
 import "./templates.css";
+
+// It draws a surface, which the window's first paint needn't read: only a home with a template that was used does.
+const TemplatePicture = lazyView(async () => (await import("./TemplatePicture.js")).TemplatePicture);
 
 const SHOWN = 3;
 
@@ -55,7 +58,9 @@ export function HomeTemplates(props: {
           const picked = sameAs(props.picked, shelved);
           return (
             <div key={`${at.shelf}/${at.file}`} className="kd-template-tile" data-picked={picked || undefined}>
-              <TemplatePicture read={props.templates.read} at={at} changed={template.changed} size="tile" />
+              <Suspense fallback={<div className="kd-template-picture" data-size="tile" />}>
+                <TemplatePicture read={props.templates.read} at={at} changed={template.changed} size="tile" />
+              </Suspense>
               <button
                 type="button"
                 className="kd-template-tile-pick"

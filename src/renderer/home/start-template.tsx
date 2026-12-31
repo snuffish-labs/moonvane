@@ -1,15 +1,12 @@
 // The template a new session's surface starts from (plan LB6, board LB-home): the tiles under the message box, the chip
 // on it, and the first message that asks for the surface.
 
-import { type ReactNode, Suspense } from "react";
+import type { ReactNode } from "react";
 import type { TemplatesBridge } from "../../shared/ipc.js";
-import { lazyView } from "../lazy-view.js";
 import { type PickedTemplate, templateMessage } from "../parts/use-template.js";
+import { HomeTemplates } from "../templates/HomeTemplates.js";
 import { TemplateChip } from "../templates/TemplateChip.js";
 import type { Where } from "./WhereMenu.js";
-
-// Only a window with a template that was used needs them, and each draws a surface.
-const HomeTemplates = lazyView(async () => (await import("../templates/HomeTemplates.js")).HomeTemplates);
 
 export type StartTemplates = Pick<TemplatesBridge, "list" | "read" | "used" | "onChange">;
 
@@ -39,11 +36,9 @@ export function useStartTemplate(templates: StartTemplates | undefined, draft: D
     tiles:
       templates &&
       ((starters: ReactNode) => (
-        <Suspense fallback={null}>
-          <HomeTemplates templates={templates} folder={folder} picked={template} onPick={pick}>
-            {starters}
-          </HomeTemplates>
-        </Suspense>
+        <HomeTemplates templates={templates} folder={folder} picked={template} onPick={pick}>
+          {starters}
+        </HomeTemplates>
       )),
     /** Why `what` can't start while a template is picked, which only a session's first message carries; else null. */
     refusal: (what: string) =>
