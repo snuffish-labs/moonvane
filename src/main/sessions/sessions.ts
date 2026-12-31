@@ -1978,10 +1978,11 @@ export class Sessions {
     const on = branch && !branch.main ? branch.name : undefined;
     let changed = false;
     for (const entry of this.entries.values()) {
+      if (entry.info.cwd !== cwd || entry.info.state === "queued") continue;
+      const switched = this.noteSwitch(entry, branch, undefined);
       const { workBranch, ...info } = entry.info;
-      if (info.cwd !== cwd || info.state === "queued" || workBranch === on) continue;
       entry.info = { ...info, ...(on !== undefined && { workBranch: on }) };
-      changed = true;
+      changed ||= switched || workBranch !== on;
     }
     if (changed) this.changed();
   }
@@ -1991,23 +1992,26 @@ export class Sessions {
     const to = branch?.name ?? null;
     const from = entry.knows;
     entry.knows = shared ? to : undefined;
+    const { switched: was, ...info } = entry.info;
+    const tell = (text: string) =>
+      this.send(info.id, { type: "context", id: "branch", text, by: byMoonVane("branch") });
+    const byItself = shared?.by?.id === info.id;
+    // Also once the one that switched it is gone.
+    if (was?.from === to && !byItself) {
+      entry.info = info;
+      tell(`Your working folder is on ${to ?? "no branch"} again.`);
+      return true;
+    }
     // Claude begins with the branch as it is.
     if (!shared || from === undefined || from === to || entry.resume === null) return false;
-    const { switched: was, ...info } = entry.info;
     // One that switched it knows, and what it was told before is over.
-    if (shared.by?.id === info.id) {
+    if (byItself) {
       entry.info = info;
       return was !== undefined;
     }
-    const known = was ? was.from : from;
-    const switched = known === to ? undefined : { from: known, to, at: Date.now(), by: shared.by?.name ?? null };
-    entry.info = switched ? { ...info, switched } : info;
-    this.send(info.id, {
-      type: "context",
-      id: "branch",
-      text: switched ? switchedText(switched) : `Your working folder is on ${to ?? "no branch"} again.`,
-      by: byMoonVane("branch"),
-    });
+    const switched = { from: was ? was.from : from, to, at: Date.now(), by: shared.by?.name ?? null };
+    entry.info = { ...info, switched };
+    tell(switchedText(switched));
     return true;
   }
 

@@ -919,12 +919,12 @@ CPU. It asks again when that git is gone, as after an update of Xcode, and start
 
 The same poll reads the folder's branch, and `Sessions.noteBranch` keeps it as `workBranch`, unless it is the
 repository's default one. Where only read-only sessions and coordinators are, it reads nothing but the branch, and
-`Sessions.noteWorkBranch` keeps it for the grouped list alone.
+`Sessions.noteWorkBranch` keeps it for the grouped list.
 
 **One folder, several sessions.** `WorkLeft` reads the branch of a folder that sessions share behind other windows too
 while they work side by side. When it changed, `Sessions.noteBranch` puts `switched` on each
 session but the one that did it, tells their Claude at once with a `context` message, and takes it off at the next turn's
-start. `FolderEditors` (`src/main/sessions/editors.ts`) reads the sessions' transcripts, subagents' too, for who did it
+start, or once the branch is back, also when no session shares the folder any more. `FolderEditors` (`src/main/sessions/editors.ts`) reads the sessions' transcripts, subagents' too, for who did it
 (a `git` or `gh` command that switches) and for who edited which file, which `Reviews` puts on each file as `editors`.
 Nothing of it is saved. The number after a name that two sessions have is `sameName`, which `Sessions.list` gives.
 
