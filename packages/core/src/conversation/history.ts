@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
+import { open, readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import { type DslNode, type DslValue, parseDsl } from "@moonvane/dsl";
@@ -75,15 +75,101 @@ const stored = (all: SDKSessionInfo[]): StoredSession[] =>
       : [],
   );
 
-/**
- * Every project's sessions, newest first. Sessions with no folder are left out (nothing to continue in), and so are
- * those another tool ran in a folder of its own: they are not the user's work.
- */
-export async function listHistory(
-  list: ListFn = async (o) => (await agentSdk()).listSessions(o),
-): Promise<StoredSession[]> {
-  return stored(await list({ limit: LIST_LIMIT })).sort((a, b) => b.lastModified - a.lastModified);
+/** A session's transcripts, one in each project folder it was worked on in, and what tells that they or its name changed. */
+type Stamp = { paths: string[]; at: string };
+
+/** The stamp of each session under `root`, by its id. */
+async function stampsIn(root: string): Promise<Map<string, Stamp>> {
+  const found = new Map<string, Transcript[]>();
+  for (const one of await transcripts(root))
+    if (SESSION_ID.test(one.id)) found.set(one.id, [...(found.get(one.id) ?? []), one]);
+  const each = [...found].map(async ([id, all]): Promise<[string, Stamp]> => {
+    const own = all.map(({ path }) => path).sort();
+    // Claude Code can keep the name you gave a session in its folder.
+    const names = all.flatMap(({ folder }) => (folder ? [join(folder, "custom-title.json")] : []));
+    const at = await Promise.all([...own, ...names].map((file) => stat(file).catch(ifGone(null))));
+    return [id, { paths: own, at: [...own, ...at.map((one) => one && `${one.mtimeMs} ${one.size}`)].join() }];
+  });
+  return new Map(await Promise.all(each));
 }
+
+/** How much of a transcript's end says whether its session went on in another one, which Claude Code then lists instead. */
+const END = 65_536;
+
+async function goesOn(path: string): Promise<boolean> {
+  const file = await open(path);
+  try {
+    const { size } = await file.stat();
+    const { buffer, bytesRead } = await file.read({ position: Math.max(0, size - END), buffer: Buffer.alloc(END) });
+    return buffer.subarray(0, bytesRead).includes('"type":"continued-in"');
+  } finally {
+    await file.close();
+  }
+}
+
+/** With more transcripts changed than this, one read of them all is quicker than one of each. */
+const FEW = 20;
+
+/**
+ * Reads every project's sessions, newest first, and asks the disk again only about those whose transcript in `root`
+ * changed since the last time. Sessions with no folder are left out (nothing to continue in), and so are those another
+ * tool ran in a folder of its own: they are not the user's work.
+ */
+export function historyReader(
+  root: string,
+  list: ListFn = async (o) => (await agentSdk()).listSessions(o),
+  info: InfoFn = async (i, o) => (await agentSdk()).getSessionInfo(i, o),
+): () => Promise<StoredSession[]> {
+  let kept: { stamps: Map<string, Stamp>; sessions: Map<string, SDKSessionInfo> } | null = null;
+
+  /** Brings what is kept up to date with `stamps`; null when all has to be read anew. */
+  const update = async (stamps: Map<string, Stamp>): Promise<SDKSessionInfo[] | null> => {
+    if (!kept) return null;
+    const { stamps: before, sessions } = kept;
+    // Older ones that the list had no room for may take the place of one that is gone.
+    if ([...before.keys()].some((id) => !stamps.has(id))) return null;
+    const news = [...stamps].filter(([id, stamp]) => before.get(id)?.at !== stamp.at);
+    if (news.length > FEW) return null;
+    // Asked for one, Claude Code has it from any of its folders, and also when it went on in another session.
+    for (const [, { paths }] of news) if (paths.length > 1 || (paths[0] && (await goesOn(paths[0])))) return null;
+    const changed = news.map(([id]) => id);
+    const now = await Promise.all(changed.map((id) => info(id, {})));
+    changed.forEach((id, i) => {
+      if (now[i]) sessions.set(id, now[i]);
+      else sessions.delete(id);
+    });
+    kept = { stamps, sessions };
+    return [...sessions.values()];
+  };
+
+  const read = async (): Promise<StoredSession[]> => {
+    // Before the sessions, so what is written meanwhile counts as changed the next time.
+    // A folder that can't be read is Claude Code's to skip.
+    const stamps = await stampsIn(root).catch(() => null);
+    const updated = stamps && (await update(stamps).catch(() => null));
+    if (updated) return newest(updated);
+    const all = await list({ limit: LIST_LIMIT });
+    // Claude Code may keep them elsewhere, where a change wouldn't be seen.
+    kept =
+      stamps && all.length > 0 && all.every((s) => stamps.has(s.sessionId))
+        ? { stamps, sessions: new Map(all.map((s) => [s.sessionId, s])) }
+        : null;
+    return newest(all);
+  };
+  const newest = (all: SDKSessionInfo[]) =>
+    stored(all.sort((a, b) => b.lastModified - a.lastModified).slice(0, LIST_LIMIT));
+
+  let last: Promise<unknown> = Promise.resolve();
+  return () => {
+    // One after another: two at once would each bring the same list up to date.
+    const next = last.then(read, read);
+    last = next;
+    return next;
+  };
+}
+
+/** Every project's sessions, as `historyReader` reads them. */
+export const listHistory = historyReader(PROJECTS_ROOT);
 
 /**
  * All the sessions Claude Code kept for `dir`, a real path, its other worktrees' left out. Claude Code names a
@@ -553,13 +639,15 @@ const ifGone =
     throw err;
   };
 
-type DirCache = { mtimeMs: number; entries: [string, string][] };
+/** `folder` is what Claude Code keeps beside the transcript, such as its subagents' ones; null when it has none. */
+type Transcript = { id: string; path: string; folder: string | null };
+type DirCache = { mtimeMs: number; entries: Transcript[] };
 const dirCache = new Map<string, Map<string, DirCache>>();
 const SETTLED_MS = 1000;
 
-/** Session id → transcript path, from one walk of the projects folder, reusing settled subdirs by mtime. */
-async function transcriptIndex(root: string): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
+/** Each session's transcript, from one walk of the projects folder, reusing settled subdirs by mtime. */
+async function transcripts(root: string): Promise<Transcript[]> {
+  const out: Transcript[] = [];
   const dirs = await readdir(root, { withFileTypes: true }).catch(ifGone([]));
   const prev = dirCache.get(root) ?? new Map<string, DirCache>();
   const next = new Map<string, DirCache>();
@@ -574,17 +662,17 @@ async function transcriptIndex(root: string): Promise<Map<string, string>> {
         const cached = prev.get(d.name);
         if (cached && cached.mtimeMs === st.mtimeMs && now - st.mtimeMs >= SETTLED_MS) {
           next.set(d.name, cached);
-          for (const [id, file] of cached.entries) out.set(id, file);
+          out.push(...cached.entries);
           return;
         }
         const files = await readdir(dirPath).catch(ifGone<string[]>([]));
-        const entries: [string, string][] = [];
-        for (const f of files) {
-          if (!f.endsWith(".jsonl")) continue;
-          const pair: [string, string] = [f.slice(0, -".jsonl".length), join(dirPath, f)];
-          entries.push(pair);
-          out.set(pair[0], pair[1]);
-        }
+        const names = new Set(files);
+        const entries = files.flatMap((f) => {
+          if (!f.endsWith(".jsonl")) return [];
+          const id = f.slice(0, -".jsonl".length);
+          return [{ id, path: join(dirPath, f), folder: names.has(id) ? join(dirPath, id) : null }];
+        });
+        out.push(...entries);
         next.set(d.name, { mtimeMs: st.mtimeMs, entries });
       }),
   );
@@ -757,7 +845,7 @@ export type SearchOptions = {
 export async function searchHistory(query: string, ids: string[], opts: SearchOptions = {}): Promise<SessionMatch[]> {
   const q = query.trim().slice(0, TITLE_LIMIT);
   if (q.length < SEARCH_MIN) return [];
-  const index = await transcriptIndex(opts.root ?? PROJECTS_ROOT);
+  const index = new Map((await transcripts(opts.root ?? PROJECTS_ROOT)).map(({ id, path }) => [id, path]));
   const read = opts.read;
   const { inJson, inText } = queryRegexes(q);
   const queue = ids.flatMap((id) => {

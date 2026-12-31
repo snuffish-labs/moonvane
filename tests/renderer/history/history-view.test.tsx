@@ -3,13 +3,15 @@
 import type { SessionMatch, StoredSession } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useRef, useState } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { PastPlan } from "../../../src/main/plans/plans.js";
 import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../../../src/shared/ipc.js";
 import { renderInApp } from "../../helpers/surface-host.js";
 import "../../helpers/setup-ui-sdk.js";
 import { cliCommand } from "../../../src/renderer/cli-command.js";
-import { historyRows, HistoryView as View } from "../../../src/renderer/history/HistoryView.js";
+import { HistoryList } from "../../../src/renderer/history/HistoryList.js";
+import { type HistoryRow, historyRows, HistoryView as View } from "../../../src/renderer/history/HistoryView.js";
 import { atDecision, HISTORY_START, type HistoryAt, rowKey } from "../../../src/renderer/history/place.js";
 import { narrowTo } from "../../../src/renderer/places/narrowed.js";
 import { keepFocus, useViewFocus } from "../../../src/renderer/window/focus.js";
@@ -1408,4 +1410,25 @@ describe("the width of History's list", () => {
     fireEvent.doubleClick(again.divider);
     expect(again.list()).toBe("720px");
   });
+});
+
+it("draws the rows in sight before the others, down to the picked one, and counts them all", () => {
+  const rows = Array.from({ length: 200 }, (_, n) => ({
+    session: { ...stored(1, `Session ${n}`, "/u/shop", 1), sessionId: `s${n}` },
+    snippet: null,
+  }));
+  // What React has drawn when it first shows them.
+  const first = (shown: HistoryRow | undefined) => {
+    const at = document.createElement("div");
+    at.innerHTML = renderToString(
+      <HistoryList
+        {...{ list: { current: null }, rows, shown, settled: true, query: "", now: NOW, only: null, kept: null }}
+        {...{ opening: null, onPick: noop, onOpen: noop, onKeyDown: noop, menuOf: () => [] }}
+      />,
+    );
+    return at;
+  };
+  expect(first(rows[0]).querySelectorAll(".kd-list-title")).toHaveLength(60);
+  expect(first(rows[0]).querySelector("h2")?.textContent).toBe("Today, 200");
+  expect([...first(rows[120]).querySelectorAll(".kd-list-title")].at(-1)?.textContent).toBe("Session 120");
 });

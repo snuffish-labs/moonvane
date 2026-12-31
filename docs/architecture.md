@@ -1690,7 +1690,9 @@ a manual `/compact` is never held, and Claude Code compacts anyway when the conv
 
 ## History
 
-History lists Claude Code's past sessions from its own transcripts (core's `listHistory`), with how many surfaces and
+History lists Claude Code's past sessions from its own transcripts (core's `listHistory`). Main keeps the list while it
+runs, and each read asks Claude Code only about transcripts whose time or size changed since the last one. The window
+draws the rows in sight first and the others right after. A row has how many surfaces and
 decisions each left (`summarizeSurfaceHistory` in `packages/core/src/surfaces/history-store.ts`). A decision is a
 surface as it was when last answered, with what was picked, the recommendation, the options, the comments and the note
 read out of it (`decisionDetails`), so closing or reopening the surface later doesn't change it. Main adds the

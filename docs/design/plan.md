@@ -2702,6 +2702,8 @@ saves 50 ms on something done many times a day, or 300 ms on something done a fe
 
 - ✓ **FM18.** Claude Code starts before you send ([#2672](https://github.com/snuffish-labs/moonvane/issues/2672)). Snuffish picked *When you begin to write* from three drawn directions on 2026-12-31.
 
+- ✓ **FM19.** History shows its rows at once ([#2689](https://github.com/snuffish-labs/moonvane/issues/2689)).
+
 ## RV · Your team's own review skills and rules
 
 A team's own review skills and rules know its code better than a recipe of MoonVane's could, and what they find should

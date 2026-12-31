@@ -1,7 +1,7 @@
 // History's list (board V-History): its rows on shared columns, in groups by day, or by plan under Plans.
 
 import { Check, MessageSquare, PanelTop } from "lucide-react";
-import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useDeferredValue } from "react";
 import type { Place } from "../../shared/place.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { PullIcon } from "../../ui/components/SessionRow.js";
@@ -104,6 +104,9 @@ export function groupRows(rows: readonly HistoryRow[], now: number) {
   return groups;
 }
 
+/** More rows than a window has room for. */
+const IN_SIGHT = 60;
+
 export function HistoryList(props: {
   list: RefObject<HTMLDivElement | null>;
   rows: readonly HistoryRow[];
@@ -125,6 +128,10 @@ export function HistoryList(props: {
   menuOf: (row: HistoryRow) => MenuAction[][];
 }) {
   const { list, rows, shown, settled, query, now, only, kept, opening, onPick, onOpen, onKeyDown, menuOf } = props;
+  // The rows under those in sight come once these show; the picked one takes the focus as History opens.
+  const all = useDeferredValue(true, false);
+  const until = all ? rows.length : Math.max(IN_SIGHT, shown ? rows.indexOf(shown) + 1 : 0);
+  const first = new Set(rows.slice(0, until));
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const drawn = (row: HistoryRow) => {
     const { icon, title, number, cells } = lineOf(row, now, only, kept?.[row.session.sessionId]);
@@ -158,7 +165,7 @@ export function HistoryList(props: {
       <GroupedList columns={COLUMNS}>
         {groupRows(rows, now).map((g) => (
           <ListGroup key={g.key} title={g.title} count={g.rows.length}>
-            {g.rows.map(drawn)}
+            {g.rows.filter((row) => first.has(row)).map(drawn)}
           </ListGroup>
         ))}
       </GroupedList>
