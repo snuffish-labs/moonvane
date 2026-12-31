@@ -2606,7 +2606,8 @@ size to their budgets. The full list is in [Development › What CI checks](deve
 
 `electron-builder.yml` builds an ad-hoc signed macOS app (zip) and a Linux AppImage
 ([decision 0003](decisions/0003-tech-stack.md)); the Package workflow builds both from `main` and checks that the
-packaged app starts the packaged session host. MoonVane's code goes in `app.asar`, with its production dependencies in
+packaged app starts the packaged session host. A server gets a `tar.gz` without Electron, with a Node of its own
+(`scripts/server-package.mjs`, [decision 2886](decisions/2886-a-server-gets-one-file-with-its-own-node.md)). MoonVane's code goes in `app.asar`, with its production dependencies in
 `app.asar/node_modules`. Those include the workspace packages main imports (`@moonvane/dsl`, `@moonvane/core`,
 `@moonvane/pulls` and `@moonvane/azure-devops`), which is why they are in the root `dependencies`, not `devDependencies`; the Package workflow
 checks that the packaged main loads all four. `@moonvane/core` and its production dependencies go beside `app.asar` in

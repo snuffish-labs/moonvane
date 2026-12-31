@@ -83,6 +83,7 @@ jobs:
             sed -nE '/^v[0-9]+\.[0-9]+\.[0-9]+$/p' | sort -V | tail -1)
           [ "$newest" = "$BEFORE" ] || { echo "::error::$newest came after this run was planned. Start a new one."; exit 1; }
           gh release create "v$VERSION" "files/MoonVane-$VERSION-arm64-mac.zip" "files/MoonVane-$VERSION.AppImage" \
+            "files/moonvane-server-$VERSION-linux-x64.tar.gz" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "MoonVane $VERSION" --notes "$NOTES"
         env:
           GH_TOKEN: ${{ github.token }}

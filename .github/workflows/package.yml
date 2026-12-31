@@ -1,7 +1,8 @@
 name: Package
 
-# The ad-hoc signed macOS app and the Linux AppImage (decision 0003), built from main and kept as run artifacts. The
-# Release workflow builds what it publishes here too, so a release passes the same checks.
+# The ad-hoc signed macOS app, the Linux AppImage (decision 0003) and the package for a server without a window (decision
+# 2869), built from main and kept as run artifacts. The Release workflow builds what it publishes here too, so a release
+# passes the same checks.
 on:
   push:
     branches: [main]
@@ -18,6 +19,9 @@ on:
       - src/main/plans/plans.ts
       - assets/icons/**
       - scripts/core-deps.mjs
+      - scripts/server-package.mjs
+      - bin/moonvane.mjs
+      - src/server/**
       - scripts/pty-helper.mjs
       - scripts/app-control.mjs
       - native/app-control/**
@@ -284,10 +288,34 @@ jobs:
           fi
           echo "The packaged app quit within 20 s"
           exit 1
+      # As on a server: outside the checkout, through a link, and with no Node on the path. The host's own line proves that
+      # its packaged dependencies load.
+      - name: Package for a server runs on its own
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          node scripts/server-package.mjs
+          there=$(mktemp -d)
+          tar -xzf release/moonvane-server-*.tar.gz -C "$there"
+          ln -s "$there/moonvane-server/bin/moonvane" "$there/moonvane"
+          cd "$there"
+          alone=(env -i PATH=/usr/bin:/bin)
+          "${alone[@]}" ./moonvane --remote-control | tee said
+          grep -q "Usage: moonvane --remote-control" said
+          ("${alone[@]}" ./moonvane --remote-control status || true) 2>&1 | tee said
+          grep -q "MoonVane doesn't run on this server" said
+          grep -o 'node_modules/@anthropic-ai/[^}]*/claude' moonvane-server/bin/moonvane | tee said
+          "${alone[@]}" "moonvane-server/$(cat said)" --version
+          host=moonvane-server/node_modules/@moonvane/core/dist/session/session-host.js
+          ("${alone[@]}" moonvane-server/bin/node "$host" || true) 2>&1 | tee said
+          grep -q "runs only inside MoonVane" said
       - uses: actions/upload-artifact@v7
         with:
           name: moonvane-${{ runner.os }}
           path: |
             release/*.zip
             release/*.AppImage
+            release/*.tar.gz
           retention-days: 14
