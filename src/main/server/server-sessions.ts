@@ -1,4 +1,4 @@
-// The sessions on your own server, as MoonVane has them here (decision NUMB): a line to its session host over the
+// The sessions on your own server, as MoonVane has them here (decision 2905): a line to its session host over the
 // system's own SSH, which comes back by itself. Nothing here knows a process on the server by its number: those are for
 // that computer, and ending one here would end another program's. No Electron import, so tests go through a real host.
 

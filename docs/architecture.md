@@ -226,7 +226,7 @@ that Linux keeps a session's command out of the host's memory, and the host refu
 **The server's sessions here.** `ServerSessions` (`src/main/server/server-sessions.ts`) runs the system's `ssh` to the
 `serverAddress` setting and talks to the host there as to the one here (`HostProcess`). It keeps a list of its own beside
 `Sessions`, which never has them: what main does with a session's folder, record or process would act on this computer
-([decision NUMB](decisions/NUMB-a-servers-sessions-are-a-list-of-their-own.md)). `serveSessions` joins the two lists for the
+([decision 2905](decisions/2905-a-servers-sessions-are-a-list-of-their-own.md)). `serveSessions` joins the two lists for the
 window, whose ids for the server's begin with `server-`, and hands a tab or a stop to whichever has the session. What such a
 session asks MoonVane for and only one here can have, such as the app pane, gets a no that says so. A line that is cut comes
 back by itself, after half a second at first and every 30 seconds in the end. When it is away for 10 seconds the rows say
