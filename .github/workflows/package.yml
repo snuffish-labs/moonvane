@@ -1,6 +1,7 @@
 name: Package
 
-# The ad-hoc signed macOS app and the Linux AppImage (decision 0003), built from main and kept as run artifacts.
+# The ad-hoc signed macOS app and the Linux AppImage (decision 0003), built from main and kept as run artifacts. The
+# Release workflow builds what it publishes here too, so a release passes the same checks.
 on:
   push:
     branches: [main]
@@ -36,13 +37,23 @@ on:
       - packages/pulls/package.json
       - packages/pulls/src/**
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to build.
+        type: string
+        required: true
+      version:
+        description: The version the app says it is, in place of package.json's.
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 # A newer push to a PR replaces its run; every push to main gets its own group, so each merge is packaged.
 concurrency:
-  group: package-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: package-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -62,13 +73,16 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run package -- ${{ matrix.target }}
+      - run: npm run package -- ${{ matrix.target }} ${{ inputs.version && '-c.extraMetadata.version="$VERSION"' }}
         env:
+          VERSION: ${{ inputs.version }}
           # electron-builder otherwise leaves a pull request's build unsigned. The signature is ad hoc, so it needs no secret.
           CSC_FOR_PULL_REQUEST: "true"
       # Copy the packaged app outside the checkout once so every check below runs where Node can never fall back to
@@ -235,6 +249,8 @@ jobs:
       # reports.
       - name: Packaged app starts with a fresh profile
         shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
           profile=$(mktemp -d); project=$(mktemp -d)
           run=("$ISOLATED_EXE")
@@ -247,7 +263,8 @@ jobs:
           if kill -0 "$pid" 2>/dev/null; then
             kill "$pid" 2>/dev/null || true
             wait "$pid" 2>/dev/null || true
-            grep -q "started" "$profile/logs/main.log" || { echo "main.log missing from isolated --user-data-dir"; exit 1; }
+            says="MoonVane ${VERSION:-$(node -p 'require("./package.json").version')} started"
+            grep -qF "$says" "$profile/logs/main.log" || { echo "main.log in --user-data-dir doesn't say: $says"; exit 1; }
             echo "The packaged app still runs after 20 s"
             exit 0
           fi
