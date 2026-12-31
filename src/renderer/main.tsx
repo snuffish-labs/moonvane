@@ -1238,6 +1238,7 @@ function useRows(
         coordinator: s.info.coordinator !== undefined,
         ...(s.info.coordinator && s.info.link !== undefined && { link: s.info.link }),
         ...(s.info.startedBy !== undefined && { startedBy: s.info.startedBy }),
+        scheduled: s.info.schedule !== undefined,
         queued: s.info.state === "queued",
         ...(s.info.item && { item: s.info.item }),
         ...(s.info.landsOn && { landsOn: s.info.landsOn }),

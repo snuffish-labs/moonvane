@@ -132,6 +132,8 @@ export interface SessionEntry {
   item?: WorkItemKey;
   /** A review session (RS2): its row starts with the pull request's icon, and it isn't renamed or handed off. */
   pull?: boolean;
+  /** It started on a schedule: its row starts with a clock. */
+  scheduled?: boolean;
   /** Where its pull request is, as the breadcrumb names it. */
   host?: string;
   /** The session of your own pull request, whose state can need a second line. */

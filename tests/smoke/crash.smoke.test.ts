@@ -58,7 +58,7 @@ async function launchWithCommand() {
 function hostOf(app: ElectronApplication): number {
   const [host] = sessionHosts(app.process().pid);
   if (!host) throw new Error("MoonVane has no session host.");
-  return host.pid;
+  return host;
 }
 
 const launch = () =>

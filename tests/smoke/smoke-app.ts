@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseAndValidateSurface } from "@moonvane/dsl";
@@ -44,14 +44,24 @@ export function smokeHome(): { home: string; env: Record<string, string>; profil
   return { home, env, profileDir };
 }
 
-/** The session hosts of the MoonVane with process `pid`, each with the memory it holds. */
-export function sessionHosts(pid: number | undefined): { pid: number; bytes: number }[] {
-  const table = execFileSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,rss=,args="], { encoding: "utf8" });
+/** The processes of the session hosts of the MoonVane with process `pid`. */
+export function sessionHosts(pid: number | undefined): number[] {
+  const table = execFileSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,args="], { encoding: "utf8" });
   return table.split("\n").flatMap((row) => {
-    const [own, parent, kib, ...args] = row.trim().split(/\s+/);
-    if (Number(parent) !== pid || !args.some((arg) => arg.startsWith("--session-host="))) return [];
-    return [{ pid: Number(own), bytes: Number(kib) * 1024 }];
+    const [own, parent, ...args] = row.trim().split(/\s+/);
+    return Number(parent) === pid && args.some((arg) => arg.startsWith("--session-host=")) ? [Number(own)] : [];
   });
+}
+
+/**
+ * The memory that process `pid` alone holds. On Linux that leaves out the pages of Electron's program file and the
+ * system's libraries, over 100 MB that all of the app's processes share. macOS's `ps` can't tell those apart.
+ */
+export function ownBytes(pid: number): number {
+  const lines = isMac
+    ? [execFileSync("ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8" })]
+    : readFileSync(`/proc/${pid}/status`, "utf8").match(/^Rss(Anon|Shmem):.*$/gm);
+  return (lines ?? []).reduce((sum, line) => sum + Number(/\d+/.exec(line)?.[0]) * 1024, 0);
 }
 
 type SurfaceOpener = (id: string, body: string, data?: Record<string, unknown>) => Promise<FrameLocator>;

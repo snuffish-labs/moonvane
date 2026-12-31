@@ -32,7 +32,7 @@ import { isCommitted, type WayOut } from "../../shared/landing.js";
 import { startedAt } from "../../shared/limits.js";
 import type { Place } from "../../shared/place.js";
 import { pullTrustKey, repositoryOfTrust } from "../../shared/pull-trust.js";
-import type { Schedule } from "../../shared/schedule.js";
+import { calledAfter, type Schedule } from "../../shared/schedule.js";
 import type { SentComment } from "../../shared/sent-comments.js";
 import { givenName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
@@ -401,6 +401,8 @@ export type SessionStart = {
   startedByCoordinator: boolean;
   /** It started on a schedule, with nobody there. */
   scheduled?: true;
+  /** What Claude Code's history calls it from its first message on, where that is MoonVane's to say. */
+  title?: string;
   /** The review skill it was started with, which may do what it allows itself as long as the session runs. */
   skill?: SkillRun | undefined;
   /** Tool specs to disallow via `--disallow-tool` when the user opted in. */
@@ -825,7 +827,8 @@ const bySchedule = (schedule: string | undefined) => schedule !== undefined && {
 const bySkill = (skill: SkillRun | undefined) => skill && { skill };
 const withComments = (comments: SentComment[] | undefined) => comments && { comments };
 const withReviews = (reviews: OwnReview[] | undefined) => reviews && { reviews };
-const scheduledOf = (schedule: string | undefined) => schedule !== undefined && { scheduled: true as const };
+const scheduledOf = ({ schedule, title }: Pick<SessionInfo, "schedule" | "title">) =>
+  schedule !== undefined && { scheduled: true as const, ...(title !== undefined && { title }) };
 const trustOf = ({ info: { own }, trusted }: Entry): Pick<SessionStart, "trustFor" | "trustedBefore"> => ({
   ...(own && { trustFor: pullTrustKey(own) }),
   ...(trusted !== null && { trustedBefore: trusted }),
@@ -978,8 +981,8 @@ export class Sessions {
     folders: string[],
   ): { id: string; ready: Promise<void> } {
     this.refuse(cwd, false);
-    const start = { ...FRESH, cwd, mode, model, folders, firstMessage: message, schedule, activeAt: Date.now() };
-    const entry = this.register(start, null);
+    const start = { ...FRESH, cwd, title: calledAfter(message), mode, model, folders, firstMessage: message, schedule };
+    const entry = this.register({ ...start, activeAt: Date.now() }, null);
     return { id: entry.info.id, ready: this.spawn(entry) };
   }
 
@@ -1012,11 +1015,17 @@ export class Sessions {
    */
   scheduleGoes(schedule: string, hasCard: (id: string) => boolean): "works" | "waits" | null {
     const runs = [...this.entries.values()].filter(({ info, stopping }) => info.schedule === schedule && !stopping);
+    const goes = runs.map(({ info }) => this.runGoes(info.id, hasCard));
+    return goes.find((one) => one === "waits") ?? goes.find((one) => one !== null) ?? null;
+  }
+
+  /** What run `id` does while it isn't over; null once it is. */
+  runGoes(id: string, hasCard: (id: string) => boolean): "works" | "waits" | null {
+    const { info, firstMessage, turning } = this.entry(id);
     // Claude hasn't got the message of one that asks for trust in its folder, or that couldn't start.
-    const held = runs.some(({ info, firstMessage }) => firstMessage !== null || info.cut !== undefined);
-    const going = runs.filter(({ info, turning }) => turning || worksBeside(info));
-    if (held || going.some(({ info }) => hasCard(info.id))) return "waits";
-    return going.length > 0 ? "works" : null;
+    if (firstMessage !== null || info.cut !== undefined) return "waits";
+    if (!turning && !worksBeside(info)) return null;
+    return hasCard(id) ? "waits" : "works";
   }
 
   /**
@@ -2378,7 +2387,7 @@ export class Sessions {
           readOnly: entry.info.readOnly === true,
           coordinator: entry.info.coordinator !== undefined,
           startedByCoordinator: entry.info.startedBy !== undefined,
-          ...scheduledOf(info.schedule),
+          ...scheduledOf(info),
           ...trustOf(entry),
           skill: info.skill,
           ...(blocked?.length && { disallowedTools: disallowAdoTools(blocked) }),

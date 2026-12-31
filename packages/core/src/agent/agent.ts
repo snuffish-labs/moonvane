@@ -74,6 +74,8 @@ export type AgentConfig = {
    * Takes the place of forkOf, which always forks.
    */
   resume?: { id: string; fork: boolean } | null;
+  /** What Claude Code's history calls a new session; absent for its own words. A resumed one keeps what it has. */
+  title?: string | null;
   /** The user trusted this folder's project settings. */
   trusted: boolean;
   /** Read tools only, whatever `trusted`, `permissionMode`, `canUseTool` and `feature` say (`readOnlyOptionsFor`). */
@@ -312,6 +314,7 @@ function startOptions(cfg: AgentConfig): Partial<Options> {
     ...resumeOptions(cfg),
     ...(cfg.model ? { model: cfg.model } : {}),
     ...(cfg.effort ? { effort: cfg.effort } : {}),
+    ...(cfg.title ? { title: cfg.title } : {}),
   };
 }
 

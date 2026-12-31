@@ -109,7 +109,7 @@ it("goes on with a turn in a new build, and moves the session there once that is
   // It can close the window before Playwright has the click's end.
   void goesOn.click().catch(() => undefined);
   await gone;
-  expect([alive(host.pid), alive(first.pid)]).toEqual([true, true]);
+  expect([alive(host), alive(first.pid)]).toEqual([true, true]);
 
   const next = await launch();
   await next.page.getByText("I count the files.").waitFor();
@@ -119,7 +119,7 @@ it("goes on with a turn in a new build, and moves the session there once that is
   writeFileSync(go, "");
   await next.page.getByText("All of it is counted.").first().waitFor();
   await expect.poll(startsSoFar, { timeout: 20_000 }).toEqual([first, { pid: expect.any(Number), resumed: true }]);
-  await expect.poll(() => alive(host.pid) || alive(first.pid), { timeout: 15_000 }).toBe(false);
+  await expect.poll(() => alive(host) || alive(first.pid), { timeout: 15_000 }).toBe(false);
   const heard = readFileSync(told, "utf8").trim().split("\n");
   expect(heard.map((line) => line.startsWith(`${first.pid} `))).toEqual([true, true]);
   expect(heard[1]).toContain("Then the folders.");
@@ -133,7 +133,7 @@ it("goes on with a turn in a new build, and moves the session there once that is
   const quits = once(next.app.process(), "exit");
   await next.app.evaluate((electron) => electron.app.quit());
   await quits;
-  await expect.poll(() => alive(own.pid) || alive(moved.pid), { timeout: 15_000 }).toBe(false);
+  await expect.poll(() => alive(own) || alive(moved.pid), { timeout: 15_000 }).toBe(false);
 }, 150_000);
 
 it("goes on with a turn when MoonVane crashes, but not when it crashes again at once", async () => {
