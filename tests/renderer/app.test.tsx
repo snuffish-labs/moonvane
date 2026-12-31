@@ -1570,11 +1570,8 @@ describe("the Tour", () => {
   it("stands over Settings and Settings over it, each as you left it, one step back at a time", async () => {
     const settings: SettingsSnapshot = {
       ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, always: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
-      ...{
-        keysFile: "",
-        libraryFolder: "",
-        claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } },
-      },
+      ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
+      libraryFolder: "",
     };
     const onChange = (fn: (now: SettingsSnapshot) => void) => {
       fn(settings);
@@ -3714,11 +3711,8 @@ describe("a cloud session", () => {
     const main = cloud([done]);
     const settings: SettingsSnapshot = {
       ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, always: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
-      ...{
-        keysFile: "",
-        libraryFolder: "",
-        claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } },
-      },
+      ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
+      libraryFolder: "",
     };
     const onChange = (fn: (now: SettingsSnapshot) => void) => {
       fn(settings);

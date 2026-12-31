@@ -45,62 +45,62 @@ const shelves: Shelves = {
   ],
 };
 
-/** Settings on Surfaces, with shelves that `list` answers, and what tells of a change to them. */
-function open(given: { list?: () => Promise<Shelves>; find?: string; settings?: SettingsSnapshot } = {}) {
+/** Settings, opened on Surfaces. */
+function View(props: Pick<Parameters<typeof SettingsView>[0], "onChange" | "onAction" | "library">) {
+  const [at, setAt] = useState({ ...SETTINGS_START, ...settingsAt("Surfaces") });
+  return (
+    <SettingsView
+      {...props}
+      settings={snapshot}
+      effort={null}
+      onRemoveRule={vi.fn()}
+      onRemoveAlways={vi.fn()}
+      onPutAlways={vi.fn()}
+      onForgetFolder={vi.fn()}
+      onForgetTour={vi.fn()}
+      accounts={null}
+      servers={null}
+      optOut={{
+        repos: async () => [],
+        neverRead: async () => undefined,
+        readAgain: async () => undefined,
+        pickRepoCheckout: async () => null,
+        clearRepoCheckout: async () => undefined,
+      }}
+      phone={{
+        onChange: () => () => undefined,
+        look: async () => undefined,
+        offer: async () => undefined,
+        withdraw: async () => undefined,
+        remove: async () => undefined,
+        openTailscale: async () => undefined,
+      }}
+      keyBridge={{ bindKey: async () => undefined, listenForKey: async () => undefined }}
+      projects={[]}
+      onSetProject={vi.fn()}
+      onAbout={vi.fn()}
+      mac
+      at={at}
+      onAt={setAt}
+      onBack={vi.fn()}
+    />
+  );
+}
+
+/** Opens it with shelves that `list` answers; `changed` is main telling of a change to them. */
+function open(list: () => Promise<Shelves> = async () => shelves) {
   const onChange = vi.fn(async (_key: string, _value: string | null) => undefined);
   const onAction = vi.fn(async (_action: string) => undefined);
   let changed = () => undefined as void;
   const library = {
-    list: vi.fn(given.list ?? (async () => shelves)),
+    list,
     onChange: (fn: () => void) => {
       changed = fn;
       return () => undefined;
     },
   };
-  function View() {
-    const [at, setAt] = useState({ ...SETTINGS_START, ...settingsAt(given.find ?? "Surfaces") });
-    return (
-      <SettingsView
-        settings={given.settings ?? snapshot}
-        effort={null}
-        onChange={onChange}
-        onRemoveRule={vi.fn()}
-        onRemoveAlways={vi.fn()}
-        onPutAlways={vi.fn()}
-        onForgetFolder={vi.fn()}
-        onAction={onAction}
-        onForgetTour={vi.fn()}
-        accounts={null}
-        servers={null}
-        library={library}
-        optOut={{
-          repos: async () => [],
-          neverRead: async () => undefined,
-          readAgain: async () => undefined,
-          pickRepoCheckout: async () => null,
-          clearRepoCheckout: async () => undefined,
-        }}
-        phone={{
-          onChange: () => () => undefined,
-          look: async () => undefined,
-          offer: async () => undefined,
-          withdraw: async () => undefined,
-          remove: async () => undefined,
-          openTailscale: async () => undefined,
-        }}
-        keyBridge={{ bindKey: async () => undefined, listenForKey: async () => undefined }}
-        projects={[]}
-        onSetProject={vi.fn()}
-        onAbout={vi.fn()}
-        mac
-        at={at}
-        onAt={setAt}
-        onBack={vi.fn()}
-      />
-    );
-  }
-  render(<View />);
-  return { onChange, onAction, library, changed: () => act(async () => changed()) };
+  render(<View onChange={onChange} onAction={onAction} library={library} />);
+  return { onChange, onAction, changed: () => act(async () => changed()) };
 }
 
 const surfaces = () => within(screen.getByRole("region", { name: "Surfaces" }));
@@ -120,7 +120,7 @@ describe("Settings › Surfaces", () => {
 
   it("counts again when a template comes or goes, and says how the first one comes", async () => {
     const list = vi.fn(async (): Promise<Shelves> => ({ own: [], ownProblem: null, projects: [] }));
-    const { changed } = open({ list });
+    const { changed } = open(list);
     expect(await surfaces().findByText("0 templates, 0 macros and 0 tokens")).toBeTruthy();
     expect(row(/^0 templates/)).toContain("Save as template, on a surface, makes the first.");
     list.mockResolvedValue({ own: [template("two-options")], ownProblem: null, projects: [] });
@@ -130,10 +130,10 @@ describe("Settings › Surfaces", () => {
   });
 
   it("says why the shelves, or your own, can't be read", async () => {
-    open({ list: async () => ({ ...shelves, ownProblem: "EACCES: permission denied" }) });
+    open(async () => ({ ...shelves, ownProblem: "EACCES: permission denied" }));
     expect(await surfaces().findByText("Can't read your own templates: EACCES: permission denied")).toBeTruthy();
     cleanup();
-    open({ list: async () => Promise.reject(new Error("The profile folder is gone")) });
+    open(async () => Promise.reject(new Error("The profile folder is gone")));
     expect(await surfaces().findByText("Can't read the shelves: The profile folder is gone")).toBeTruthy();
   });
 

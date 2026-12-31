@@ -496,6 +496,17 @@ export function SettingsView({
       </div>
     ));
 
+  const libraryOf = (s: Section) =>
+    s.library && (
+      <WhenNear hidden={!matchesLibrary}>
+        <SurfacesLibrary
+          templates={library}
+          folder={settings.libraryFolder}
+          onOpenFolder={() => reportError(onAction("openLibraryFolder"))}
+        />
+      </WhenNear>
+    );
+
   const keyGoal = { row: keyRow, onLeft: () => setKeyRow(null) };
   const allKeys = (s: Section) => (
     <>
@@ -608,15 +619,7 @@ export function SettingsView({
               </header>
               {s.accounts && <WhenNear hidden={!matchesAccounts}>{accounts}</WhenNear>}
               {s.servers && <WhenNear hidden={!matchesServers}>{servers}</WhenNear>}
-              {s.library && (
-                <WhenNear hidden={!matchesLibrary}>
-                  <SurfacesLibrary
-                    templates={library}
-                    folder={settings.libraryFolder}
-                    onOpenFolder={() => reportError(onAction("openLibraryFolder"))}
-                  />
-                </WhenNear>
-              )}
+              {libraryOf(s)}
               {/* A search is for a row, so it leaves the preview out. */}
               {s.code && !q && <CodePreview look={codeLookOf(settings)} />}
               {!s.keys && groupsOf(s)}

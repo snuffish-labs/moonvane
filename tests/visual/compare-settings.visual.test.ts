@@ -72,6 +72,7 @@ const SCROLLED: Record<string, { name: string; passed: number; hovered: string }
 /** Scrolls or searches the page as its board draws it. */
 async function arrange(page: Page, board: string): Promise<void> {
   if (board === "SF-search") await page.getByRole("searchbox", { name: "Search settings" }).fill("size");
+  if (board === "LB-settings") await page.getByText("5 templates, 2 macros and 12 tokens").waitFor();
   const group = SCROLLED[board];
   if (!group) return;
   await page.locator(".kd-settings-to-group", { hasText: group.name }).click();
@@ -92,7 +93,6 @@ describe("the Settings boards beside the build", () => {
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
       await showSettings(page, url, section, [board === "SE-login" ? settingsStubOnLogin : settingsStub, shelvesStub]);
-      if (board === "LB-settings") await page.getByText("5 templates, 2 macros and 12 tokens").waitFor();
       if (board === "SE-login") await page.getByText("5 connectors").waitFor();
       if (board === "SE-servers") {
         const line = "claude mcp add --transport http linear https://mcp.linear.app/mcp";
