@@ -118,6 +118,13 @@ function createHarness(
       error: null,
     },
   ];
+  const server = {
+    list: vi.fn((): SessionInfo[] => []),
+    connectTab: vi.fn((id: string) => id === "server-1"),
+    stop: vi.fn((id: string) => id === "server-1"),
+    keyOf: vi.fn((id: string) => (id === "server-1" ? "server north 1" : undefined)),
+    mayHave: vi.fn((key: string) => key === "server north 1"),
+  };
   const sessions = {
     list: vi.fn((): { cwd: string; [field: string]: unknown }[] => sessionList),
     connectTab: vi.fn((id: string) => id === "1"),
@@ -378,6 +385,7 @@ function createHarness(
       return pair;
     },
     sessions: sessions as unknown as Sessions,
+    server,
     coordinators,
     limits,
     words: { decided: () => decided },
@@ -462,6 +470,7 @@ function createHarness(
     repoA,
     repoB,
     sessions,
+    server,
     coordinators,
     decided,
     landings,
@@ -586,6 +595,21 @@ describe("serveSessions IPC handlers", () => {
 
     await h.invoke("session:archive", "1");
     expect(h.callOrder.slice(0, 2)).toEqual(["flush:1", "archive:1"]);
+  });
+
+  it("lists the sessions on your own server beside those here, connects to one, and ends it there", async () => {
+    const h = createHarness();
+    const [here] = h.sessions.list();
+    h.server.list.mockReturnValue([{ ...here, id: "server-1", server: { name: "north" } } as SessionInfo]);
+    expect(h.invokeRaw("sessions:list", makeEvent("page"))).toMatchObject([{ id: "1" }, { id: "server-1" }]);
+    const page = makeEvent("page");
+    h.emit("session:connect", page, "server-1");
+    expect(page.sender.messages[0]?.transfer).toHaveLength(1);
+    expect(await h.invoke("session:archive", "server-1")).toBeNull();
+    // An answer you gave it just now was meant.
+    expect(h.callOrder).toEqual(["flush:server-1"]);
+    expect(h.server.stop).toHaveBeenCalledWith("server-1");
+    expect(h.sessions.archive).not.toHaveBeenCalled();
   });
 
   it("removes a session's worktree once it is archived, and leaves it to a conversation that goes on in a terminal", async () => {
@@ -1426,14 +1450,18 @@ describe("what the page asks of main", () => {
     const listed = h.sessions.list().map((s, i) => ({ ...s, id: String(s.id), link: `link-${i}` }));
     h.sessions.list.mockReturnValue(listed);
     const [session] = listed;
-    const links = new Set(listed.map((s) => s.link));
     const messages = [{ text: "Then the tests", images: [] }];
     expect(h.invoke("session:unsent", session?.id)).toEqual(messages);
     expect(h.waitingMessages.of).toHaveBeenCalledExactlyOnceWith(session?.link);
     h.invoke("session:keep-unsent", { id: session?.id, messages });
-    expect(h.waitingMessages.keep).toHaveBeenCalledExactlyOnceWith(session?.link, messages, links);
+    expect(h.waitingMessages.keep).toHaveBeenCalledExactlyOnceWith(session?.link, messages, expect.any(Function));
+    // What those that are listed, here and on your server, still wait to be sent stays.
+    const isThere = h.waitingMessages.keep.mock.calls[0]?.[2];
+    expect(["link-0", "server north 1", "link-gone"].map(isThere)).toEqual([true, true, false]);
     h.invoke("session:keep-unsent", { id: "gone", messages });
     expect(h.waitingMessages.keep).toHaveBeenCalledTimes(1);
+    h.invoke("session:keep-unsent", { id: "server-1", messages });
+    expect(h.waitingMessages.keep).toHaveBeenLastCalledWith("server north 1", messages, expect.any(Function));
     expect(() => h.invoke("session:keep-unsent", { id: session?.id, messages: "x" })).toThrow("Not a list");
   });
 

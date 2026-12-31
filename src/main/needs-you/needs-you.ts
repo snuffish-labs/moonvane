@@ -177,6 +177,8 @@ export type NeedsYouEvents = {
   changed(waiting: readonly Waiting[], opened: readonly Waiting[], sending: readonly Sending[]): void;
   /** After a counted ask leaves or learns its Claude Code session: the Earlier list, newest first. */
   earlierChanged(asks: readonly PastAsk[]): void;
+  /** An answer you gave in session `sessionId` never got there, and its card still waits. */
+  unsent(sessionId: string): void;
 };
 
 /**
@@ -197,6 +199,8 @@ export class NeedsYou {
   private earlierAsks: PastAsk[] = [];
   /** Asks from this run whose session had no Claude Code session yet, by MoonVane's session id. */
   private unopened = new Map<PastAsk, string>();
+  /** Since when each ask of a session out of reach waits, by its card id, for when that can be reached again. */
+  private away = new Map<string, ReadonlyMap<string, number>>();
   private saveQueue: Promise<void> = Promise.resolve();
 
   /**
@@ -253,6 +257,8 @@ export class NeedsYou {
     else if (msg.type === "surfaces") this.resetSurfaces(sessionId, msg.surfaces);
     else if (msg.type === "surface") this.addSurface(sessionId, msg.surface);
     else if (msg.type === "surface-closed") this.remove(sessionId, msg.id, "surface", msg.outcome);
+    // It has said all that waits, so what comes after this is new.
+    else if (msg.type === "ready") this.away.delete(sessionId);
   }
 
   /** Closes every open card and surface of `sessionId` as `"ended"` when its process exits or is replaced. */
@@ -260,6 +266,15 @@ export class NeedsYou {
     for (const item of this.items.filter((w) => w.sessionId === sessionId)) {
       this.removeItem(item, "ended");
     }
+  }
+
+  /** `sessionId` goes on out of reach, so nothing of it can be answered now: its cards leave, and none is over. */
+  onSessionAway(sessionId: string): void {
+    const its = this.items.filter((w) => w.sessionId === sessionId);
+    this.away.set(sessionId, new Map(its.map(({ card, since }) => [card.id, since])));
+    const answered = [...this.held.values()].some(({ item }) => item.sessionId === sessionId);
+    for (const item of its) this.takeOut(item);
+    if (answered) this.events.unsent(sessionId);
   }
 
   /** The cards still waiting, in the settings' order: the queue less the answers in the outbox and what doesn't count. */
@@ -417,7 +432,7 @@ export class NeedsYou {
     clearTimeout(h.timer);
     this.held.delete(key);
     // The card is open (leaving the queue drops its held answer), so its session takes the answer and closes it.
-    this.answer(h.item.sessionId, h.msg);
+    if (!this.answer(h.item.sessionId, h.msg)) this.events.unsent(h.item.sessionId);
     this.changed();
   }
 
@@ -469,10 +484,13 @@ export class NeedsYou {
     this.add({ sessionId, card: ask, since: surface.openedAt });
   }
 
-  private add(item: Waiting): void {
+  private add(asked: Waiting): void {
+    const since = this.away.get(asked.sessionId)?.get(asked.card.id);
+    const item = since === undefined ? asked : { ...asked, since };
     this.items = [...this.items, item];
-    // A surface that doesn't count is still followed, so it can count again, but it never alerts.
-    this.changed(this.waiting.includes(item) ? [item] : []);
+    // A surface that doesn't count is still followed, so it can count again, but it never alerts. Neither does one that
+    // is back.
+    this.changed(since === undefined && this.waiting.includes(item) ? [item] : []);
   }
 
   private remove(sessionId: string, id: string, group: "card" | "surface", how: Closing): void {
@@ -483,7 +501,11 @@ export class NeedsYou {
   }
 
   private removeItem(item: Waiting, how: Closing): void {
-    const counted = this.rules().screens || item.card.kind !== "surface";
+    if (this.rules().screens || item.card.kind !== "surface") this.recordEarlier(item, how);
+    this.takeOut(item);
+  }
+
+  private takeOut(item: Waiting): void {
     this.items = this.items.filter((w) => w !== item);
     const key = heldKey(item.sessionId, item.card.id);
     const h = this.held.get(key);
@@ -491,7 +513,6 @@ export class NeedsYou {
       clearTimeout(h.timer);
       this.held.delete(key);
     }
-    if (counted) this.recordEarlier(item, how);
     this.changed();
     for (const waiter of [...this.flushWaiters]) {
       if (waiter.pending.delete(item) && waiter.pending.size === 0) waiter.resolve();

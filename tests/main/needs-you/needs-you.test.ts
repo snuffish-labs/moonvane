@@ -100,6 +100,7 @@ function needsYou(
   const sent: [string, QueueReplyMsg][] = [];
   let queue: readonly Waiting[] = [];
   let sending: readonly Waiting[] = [];
+  const unsent: string[] = [];
   // `-` for each card that left the list, `+` for each that is news in it.
   const entries = new Entries(
     ({ news, gone }) => log.push(...gone.map((e) => `-${name(e)}`), ...news.map((e) => `+${name(e)}`)),
@@ -114,6 +115,7 @@ function needsYou(
         sending = held;
       },
       earlierChanged: (asks) => earlierEvents.push(asks),
+      unsent: (sessionId) => unsent.push(sessionId),
     },
     options.sendAnswer ??
       ((sessionId, msg) => {
@@ -138,6 +140,7 @@ function needsYou(
     earlierEvents,
     errors,
     sent,
+    unsent,
     now,
     openCard,
     closeCard,
@@ -301,6 +304,26 @@ describe("needs-you.ts", () => {
     expect(queue()).toEqual(["s2/y"]);
   });
 
+  it("puts a session's cards away while it can't be reached, and back as they were, as no news", () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 16, 12) });
+    const { q, queue, openCard, log } = needsYou();
+    openCard("s1", "x");
+    openCard("s1", "answered elsewhere");
+    const [x] = q.waiting;
+    q.onSessionAway("s1");
+    expect(queue()).toEqual([]);
+    expect(q.earlier).toEqual([]);
+    vi.advanceTimersByTime(60_000);
+    log.length = 0;
+    q.onHostMessage("s1", { type: "cards", cards: [x?.card as Card] });
+    expect(q.waiting).toEqual([x]);
+    expect(log).toEqual([]);
+    q.onHostMessage("s1", { type: "ready" });
+    // One that comes now is new, whatever its id was.
+    openCard("s1", "answered elsewhere");
+    expect(log).toEqual(["+s1/answered elsewhere"]);
+  });
+
   it("answers go to the card's own session, only while the card is open, and a card's never to a surface", () => {
     const { q, sent, openCard, closeCard } = needsYou();
     openCard("s2", "y");
@@ -346,6 +369,22 @@ describe("the outbox", () => {
     vi.advanceTimersByTime(1);
     expect(sent).toEqual([["s1", msg("x")]]);
     expect(sending()).toEqual([]);
+  });
+
+  it("says that an answer didn't go when its session can't take it, or went out of reach before it left", () => {
+    vi.useFakeTimers();
+    const { q, openCard, queue, unsent } = needsYou(OUTBOX_MS, {}, { sendAnswer: () => false });
+    openCard("s1", "x");
+    q.hold("s1", msg("x"));
+    expect(unsent).toEqual([]);
+    vi.advanceTimersByTime(OUTBOX_MS);
+    expect(unsent).toEqual(["s1"]);
+    expect(queue()).toEqual(["s1/x"]);
+    q.hold("s1", msg("x"));
+    q.onSessionAway("s1");
+    expect(unsent).toEqual(["s1", "s1"]);
+    vi.advanceTimersByTime(OUTBOX_MS);
+    expect(unsent).toHaveLength(2);
   });
 
   it("refuses direct card lookup and answer while a card is held in the outbox, and allows them after undo", () => {
@@ -823,6 +862,7 @@ describe("needs-you.ts against SessionHub over its host port", () => {
       {
         changed: (_waiting, just) => opened.push(...just.map((w) => w.card)),
         earlierChanged: () => {},
+        unsent: () => {},
       },
       (_sessionId, msg) => {
         if (!toHost) return false;

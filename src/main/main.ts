@@ -191,6 +191,7 @@ import { foundTwice } from "./pulls/same-problem.js";
 import { LOOK_EVERY_MS, Scheduler } from "./schedule/schedules.js";
 import { serveSchedules } from "./schedule/serve-schedules.js";
 import { trustAskOf, trustedIn } from "./schedule/trust.js";
+import { ServerSessions } from "./server/server-sessions.js";
 import { askSpendFile, countingAsks } from "./sessions/ask-spend.js";
 import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
 import { EarlyStarts } from "./sessions/early-start.js";
@@ -584,9 +585,11 @@ const workspaceStore = new WorkspaceStore({
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));
 /** What MoonVane's own asks of Claude cost each day, by kind. */
 const askSpend = askSpendFile(join(app.getPath("userData"), "ask-spend.json"));
+/** What the window lists: the sessions here, and those on your own server. */
+const shownSessions = () => [...(sessions?.list() ?? []), ...server.list()];
 /** Session display details for Needs you's Earlier history and the Status ring tray. */
 function sessionMeta(id: string): { sessionName: string; cwd: string; place?: string; claudeSession: string | null } {
-  const info = sessions?.list().find((s) => s.id === id);
+  const info = shownSessions().find((s) => s.id === id);
   const cwd = info?.cwd ?? "";
   const pull = info && (info.pull ?? info.own) ? hosts.reviewedIn(cwd)?.pull : null;
   const place = pull ? placeOfPull(pull) : info?.place;
@@ -594,7 +597,8 @@ function sessionMeta(id: string): { sessionName: string; cwd: string; place?: st
     sessionName: plans.planTitleFor(id) ?? (info ? nameOf(info) : `Session ${id}`),
     cwd,
     ...(place && { place: place.id }),
-    claudeSession: sessions && info ? sessions.claudeSession(id) : null,
+    // That of one on your server is on the server, where History here can't open it.
+    claudeSession: sessions && info && !info.server ? sessions.claudeSession(id) : null,
   };
 }
 /** Plan runs, phase checks and handoffs (plan M4, decision 0017): one deep module owning plans.json, watchers and handoffs. */
@@ -748,6 +752,43 @@ function handleTrustMsg(all: Sessions, id: string, msg: Extract<HostMsg, { type:
 function sendAlways(all: Sessions, to: string): void {
   const session = all.list().find((s) => s.id === to);
   if (session) all.send(to, always.msgFor(allowedIn(session.cwd, session.own)));
+}
+
+/** As `sendAlways`, for session `to` on your own server. */
+function sendAlwaysThere(to: string): void {
+  const place = server.placeOf(to);
+  if (place !== null) server.send(to, always.msgFor({ place, inFolder: false }));
+}
+
+/**
+ * The sessions on your own server (plan SV6). Main keeps them apart from those here: what it does in a session's folder,
+ * or to its process, would act on this computer.
+ */
+const server = new ServerSessions({
+  changed() {
+    tellSessions();
+    workspaceStore.syncElsewhere(server.list());
+  },
+  message(id, msg) {
+    needsYou.onHostMessage(id, msg);
+    const place = server.placeOf(id);
+    if (msg.type === "always" && place !== null) void always.add(place, msg.kinds);
+  },
+  ready(id) {
+    sendAlwaysThere(id);
+    server.send(id, { type: "code-drawings", on: settingsStore.current.codeDrawings });
+  },
+  gone(id, cut) {
+    if (cut) needsYou.onSessionAway(id);
+    else needsYou.onSessionEnded(id);
+  },
+  log: (text) => log.info(text),
+});
+
+function tellSessions(): void {
+  const list = shownSessions();
+  win?.webContents.send(SESSIONS_CHANGED, list);
+  panel?.webContents.send(SESSIONS_CHANGED, list);
 }
 
 /** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
@@ -1019,8 +1060,7 @@ function sessionsFor(host: string, extra: string[]) {
         claudesOtherApps.prune(activeIds);
         editors.track();
         void windowDrawn.then(() => forecasts.track(all.list()));
-        win?.webContents.send(SESSIONS_CHANGED, list);
-        panel?.webContents.send(SESSIONS_CHANGED, list);
+        tellSessions();
         phoneLink.listChanged();
         keepAwake.look();
         workspaceStore.syncSessions(all);
@@ -1284,12 +1324,21 @@ const needsYou = new NeedsYou(
       scheduler?.followRuns();
     },
     earlierChanged: (asks) => win?.webContents.send(NEEDS_YOU_EARLIER, asks),
+    // One here that can't take it has ended, and its card with it.
+    unsent: (sessionId) => {
+      const there = server.list().find((s) => s.id === sessionId);
+      if (!there) return;
+      reportError(
+        `Your answer to ${there.title} didn't go`,
+        `MoonVane can't reach ${there.server?.name} now. Its question is back in Needs you once it can.`,
+      );
+    },
   },
   (sessionId, msg) =>
     // Main starts a coordinator's sessions itself, on this press alone: no session is told of it to start them.
     msg.type === "answer" && "start" in msg.answer
       ? coordinators.startProposal(sessionId, msg.id, msg.answer.start, msg.answer.leftOut, msg.answer.phases)
-      : (sessions?.send(sessionId, msg) ?? false),
+      : sessions?.send(sessionId, msg) || server.send(sessionId, msg),
   () => ({
     outboxMs: settingsStore.current.undoWindow * 1000,
     screens: settingsStore.current.countScreens,
@@ -1892,6 +1941,7 @@ void app.whenReady().then(() => {
   powerMonitor.on("shutdown", () => (shutdownAt = Date.now()));
   powerMonitor.on("suspend", () => mainWatch.sleeps(true));
   powerMonitor.on("resume", () => mainWatch.sleeps(false));
+  powerMonitor.on("resume", () => server.tryNow());
 });
 
 /** The sessions that get a message of yours once they run: the window has it, and quitting would cut its turn off. */
@@ -2040,6 +2090,7 @@ app.on("browser-window-created", (_, w) => {
 });
 // A finished turn is seen once any MoonVane window is in front: the main one, Settings or the answer panel.
 app.on("browser-window-focus", () => {
+  server.tryNow();
   alerts.onAnyWindowFocused();
   readRows();
   void cloudWatch.look();
@@ -2151,10 +2202,12 @@ const settingsStore = new MainSettings({
     repoCheckouts: (checkouts) => win?.webContents.send("pulls:repo-checkouts-changed", checkouts),
     followPulls: () => void follows.look(devOps.state(), true),
     phone: (on) => void phoneLink.turn(on),
+    server: (address) => server.turn(address),
     limits: () => limits.look(),
     claudeLogin: () => signInChanged(),
     codeDrawings: (on) => {
       for (const { id } of sessions?.list() ?? []) sessions?.send(id, { type: "code-drawings", on });
+      for (const { id } of server.list()) server.send(id, { type: "code-drawings", on });
     },
   },
   onZoomed: (factor) => windows.placeTrafficLights(factor),
@@ -2287,6 +2340,7 @@ const always = new Always({
   isSafe: (encrypted) => byKeychain(encrypted, process.platform),
   onChange: () => {
     if (sessions) for (const { id } of sessions.list()) sendAlways(sessions, id);
+    for (const { id } of server.list()) sendAlwaysThere(id);
     settingsStore.pushSettings().catch((err: unknown) => log.error("couldn't send the settings again", err));
   },
   onError: (what, detail, err) => reportError(what, withErrorId(detail, log.error(what, err))),
@@ -2773,6 +2827,7 @@ app.whenReady().then(async () => {
     if (launchDir) knownFolders.hand([launchDir]);
     const back = bringSessionsBack(all, launchDir);
     back.catch(cannotStart);
+    void sessionsListed.then(() => server.turn(settingsStore.current.serverAddress));
     // Once the window has something to show, as each brings it forward.
     page.once("ready-to-show", () => {
       for (const extraDir of pendingOpenFiles) if (extraDir !== launchDir) openFolderInSession(extraDir);
@@ -2842,6 +2897,7 @@ app.whenReady().then(async () => {
       fromPanel,
       makeChannel: () => new MessageChannelMain(),
       sessions,
+      server,
       coordinators,
       limits,
       landings,

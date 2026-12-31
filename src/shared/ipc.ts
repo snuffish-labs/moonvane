@@ -485,7 +485,7 @@ export type SettingsBridge = {
    * Saves one setting where it lives (MoonVane's settings.json or Claude Code's); null removes a Claude Code default.
    * Rejects when main doesn't know the setting or its value.
    */
-  set(key: SettingKey, value: string | null): Promise<void>;
+  set(key: SettingKey | "serverAddress", value: string | null): Promise<void>;
   /** Steps the text size, which is every window's zoom, by 10 points, or puts it back to 100%. */
   zoom(zoom: Zoom): Promise<void>;
   /** The default model's effort; asking takes a moment, as only Claude Code knows which model an alias is today. */

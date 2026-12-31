@@ -6,7 +6,12 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import type { MainMsg } from "@moonvane/core/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { type OpenSession, type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
+import {
+  type OpenSession,
+  type SessionInfo,
+  type SessionProcess,
+  Sessions,
+} from "../../../src/main/sessions/sessions.js";
 import { WorkspaceStore } from "../../../src/main/windows/workspace-store.js";
 import { type Group, type Layout, panes, type Workspace } from "../../../src/shared/workspaces.js";
 
@@ -895,5 +900,22 @@ describe("WorkspaceStore", () => {
     const { store: bad, sessions: badSessions } = harness(file);
     const badRes = await bad.restore(badSessions, { dir: null, baseDir: tempDir() });
     expect((await badRes.failures)[0]?.why).toMatch(/handoff is not one/);
+  });
+
+  it("gives the sessions on your own server rows beside those here, and leaves them to the server in the file", async () => {
+    const h = harness();
+    const north = { id: "server-1", cwd: "/srv/shop", state: "running", server: { name: "north" } } as SessionInfo;
+    h.store.syncElsewhere([north]);
+    h.sessions.start("/work/a", null).catch(() => undefined);
+    h.forked[0]?.proc.ready();
+    expect(draw(h.store.list())).toEqual(["[1*] @1", "[server-1*] @server-1"]);
+    h.store.move("server-1", { pane: paneOf(h.store.list(), "1"), zone: "right" });
+    expect(draw(h.store.list())).toEqual(["([1*] | [server-1*]) @server-1"]);
+    await h.store.flushed();
+    const { sessions, workspaces } = JSON.parse(readFileSync(h.file, "utf8"));
+    expect(sessions).toHaveLength(1);
+    expect(workspaces).toEqual([{ root: { tabs: [0], active: 0 }, focus: 0 }]);
+    h.store.syncElsewhere([]);
+    expect(draw(h.store.list())).toEqual(["[1*] @1"]);
   });
 });

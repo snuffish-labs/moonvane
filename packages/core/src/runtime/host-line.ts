@@ -27,6 +27,8 @@ export type HostWord =
   | { type: "leave" }
   /** The host waits. What its sessions say from here on is for the next one. */
   | { type: "left" }
+  /** Another MoonVane came to the server, which has one at a time: this one is to leave it to that. */
+  | { type: "taken" }
   /** How a server and its sessions are: once MoonVane hears, and at each change. */
   | ({ type: "server" } & ServerNews)
   /** The host is to stop its sessions and end. A line that breaks without it is a MoonVane that crashed. */
@@ -79,7 +81,7 @@ function hostWordOf(value: unknown): HostWord | null {
     const news = newsOf(recordOf(value));
     return news && { type, ...news };
   }
-  if (type === "here" || type === "leave" || type === "left" || type === "end") return { type };
+  if (type === "here" || type === "leave" || type === "left" || type === "taken" || type === "end") return { type };
   if (type !== "hello" || typeof speaks !== "number" || !Array.isArray(sessions)) return null;
   return { type, speaks, sessions: sessions.flatMap((one) => standingOf(one) ?? []) };
 }

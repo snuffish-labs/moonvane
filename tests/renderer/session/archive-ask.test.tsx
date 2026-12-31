@@ -89,6 +89,17 @@ describe("archiving a session at work", () => {
     check();
   });
 
+  it("waits on while your server can't be reached, since nothing says then how its turn goes", () => {
+    const there = { ...its, server: { name: "north" } };
+    const { now, onGo } = ask("later", { info: there });
+    now({ info: { ...there, server: { name: "north", lostAt: NOW } }, busy: false });
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(onGo).not.toHaveBeenCalled();
+    now({ info: there, busy: false });
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(onGo).toHaveBeenCalledOnce();
+  });
+
   it.each(NEW_KEYS)("archives later on its changed key alone, %s, which the button shows", (key) => {
     bindKeys({ "session.archiveLater": key });
     const { onTo } = ask("asks");

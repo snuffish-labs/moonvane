@@ -49,7 +49,7 @@ describe("MoonVane's settings", () => {
     };
     await writeSettings(f, saved);
     expect(readFileSync(f, "utf8")).toBe(
-      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "reduceMotion": "on",\n  "density": "compact",\n  "codeFont": "system",\n  "accent": "teal",\n  "diffLayout": "unified",\n  "codeSize": 13,\n  "tabWidth": 8,\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "trackedRepositories": {},\n  "repoCheckouts": {},\n  "itemFolders": {},\n  "newWorktreeIn": [],\n  "team": null,\n  "sprintLooks": {},\n  "keptItems": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "countComments": true,\n  "countMentions": true,\n  "countBuilds": true,\n  "finishNotices": false,\n  "wrapLines": true,\n  "readCode": true,\n  "readDiscussions": true,\n  "codeDrawings": false,\n  "followPulls": true,\n  "phone": false,\n  "phoneAwake": false,\n  "vimKeys": true,\n  "modeChip": true,\n  "listWrap": false,\n  "tourMarks": true,\n  "gitHub": false,\n  "claudeLogin": false,\n  "offerToSaveTemplate": true,\n  "templatesOnNewSession": true,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "phaseEnd": "auto",\n  "handoffAt": 60,\n  "coordinatorSessions": 3,\n  "coordinatorTurns": 40,\n  "coordinatorDollars": 30,\n  "coordinatorShare": 80,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ],\n  "untoldTemplates": [],\n  "templatesTold": "chosen",\n  "templatesToldMost": 20,\n  "hintLetters": "home-row",\n  "leaveField": "esc",\n  "leaderPause": 400,\n  "hlPanes": "after-space"\n}\n',
+      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "reduceMotion": "on",\n  "density": "compact",\n  "codeFont": "system",\n  "accent": "teal",\n  "diffLayout": "unified",\n  "codeSize": 13,\n  "tabWidth": 8,\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "trackedRepositories": {},\n  "repoCheckouts": {},\n  "itemFolders": {},\n  "newWorktreeIn": [],\n  "team": null,\n  "sprintLooks": {},\n  "keptItems": {},\n  "serverAddress": null,\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "countComments": true,\n  "countMentions": true,\n  "countBuilds": true,\n  "finishNotices": false,\n  "wrapLines": true,\n  "readCode": true,\n  "readDiscussions": true,\n  "codeDrawings": false,\n  "followPulls": true,\n  "phone": false,\n  "phoneAwake": false,\n  "vimKeys": true,\n  "modeChip": true,\n  "listWrap": false,\n  "tourMarks": true,\n  "gitHub": false,\n  "claudeLogin": false,\n  "offerToSaveTemplate": true,\n  "templatesOnNewSession": true,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "phaseEnd": "auto",\n  "handoffAt": 60,\n  "coordinatorSessions": 3,\n  "coordinatorTurns": 40,\n  "coordinatorDollars": 30,\n  "coordinatorShare": 80,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ],\n  "untoldTemplates": [],\n  "templatesTold": "chosen",\n  "templatesToldMost": 20,\n  "hintLetters": "home-row",\n  "leaveField": "esc",\n  "leaderPause": 400,\n  "hlPanes": "after-space"\n}\n',
     );
     expect(await readSettings(f)).toEqual(saved);
   });
@@ -125,6 +125,14 @@ describe("MoonVane's settings", () => {
   it("tells the page its zoom, for what keeps its size on screen, and nothing at 100%", () => {
     expect(lookCss({ ...DEFAULT_SETTINGS, textSize: 75 })).toBe("html:root { --zoom: 0.75; }");
     expect(lookCss(DEFAULT_SETTINGS)).toBeNull();
+  });
+
+  it("takes a server's address as one word, and none that SSH would take for an option", () => {
+    const now = { ...DEFAULT_SETTINGS };
+    expect(changeOf("serverAddress", "sam@north.example.com", now)).toEqual({ serverAddress: "sam@north.example.com" });
+    expect(changeOf("serverAddress", null, now)).toEqual({ serverAddress: null });
+    for (const bad of ["", "-oProxyCommand=sh", "sam@north uptime", 7])
+      expect(() => changeOf("serverAddress", bad, now)).toThrow("A server's address is one word");
   });
 
   it("check a change from the Settings window", () => {

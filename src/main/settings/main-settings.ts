@@ -111,6 +111,7 @@ export interface MainSettingsDeps {
     keptItems: (kept: Settings["keptItems"]) => void;
     followPulls: () => void;
     phone: (on: boolean) => void;
+    server: (address: Settings["serverAddress"]) => void;
     limits: () => void;
   };
   /** Every window has this zoom now, 1 being 100%. */
@@ -436,6 +437,7 @@ export class MainSettings {
     if ("codeDrawings" in change) this.deps.notifyMain.codeDrawings(this.settings.codeDrawings);
     if ("claudeLogin" in change) this.deps.notifyMain.claudeLogin();
     if ("phone" in change) this.deps.notifyMain.phone(this.settings.phone);
+    if ("serverAddress" in change) this.deps.notifyMain.server(this.settings.serverAddress);
     if ("sprintLooks" in change) this.deps.notifyMain.sprintLooks(this.settings.sprintLooks);
     if ("keptItems" in change) this.deps.notifyMain.keptItems(this.settings.keptItems);
     if ("repoCheckouts" in change) this.deps.notifyMain.repoCheckouts(this.settings.repoCheckouts);

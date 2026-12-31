@@ -430,6 +430,20 @@ it("tells the one that comes to a server how its sessions are, and again once th
   await vi.waitFor(() => expect(states().at(-1)).toEqual([]));
 });
 
+it("tells the one on a server that another took its place, and hears nothing more from it", async () => {
+  const { socket, runs } = serveStaying(repeats);
+  const first = await come(socket);
+  await first.starts("1");
+  const closed = once(first.line, "close");
+  const next = await come(socket);
+  await first.hears({ to: "host", word: { type: "taken" } });
+  first.say({ to: "session", id: "1", msg: { type: "stop-turn" } });
+  await closed;
+  runs[0]?.host.postMessage({ type: "queued", count: 1 });
+  await next.hears({ to: "session", id: "1", msg: { type: "queued", count: 1 } });
+  expect(JSON.stringify(first.heard)).not.toContain('"count":1');
+});
+
 it("doesn't bring back a session that crashed before the server started again", async () => {
   const { socket, runs, restart } = serveStaying();
   const { starts, hears } = await come(socket);

@@ -167,6 +167,9 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Server.** `src/server/`, `bin/moonvane.mjs`. `moonvane --remote-control`: the session host on a server of your own, without Electron, and the [words](reference/server-command.md) that manage it. [Sessions](#sessions)
 
+- **Your server's sessions.** `src/main/server/server-sessions.ts` (`ServerSessions`). The line to a server of your own over
+  SSH, and its sessions as the window lists them beside those here. [Sessions](#sessions)
+
 - **Core.** `packages/core` (`@moonvane/core`). The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge, read-only host (one query) and read-only sessions (`readOnlyOptionsFor` in `agent/agent.ts`, `session/read-only-mark.ts`). [Core and features](#core-and-features)
 
 - **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. It also starts one that was added since the session began. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
@@ -204,7 +207,7 @@ next MoonVane takes over from one that hangs. systemd opens its socket for a use
 session's commands can't reach it, and the host refuses to run on a socket they can. It keeps its sessions in
 `sessions.json` in the service's state folder (`packages/core/src/runtime/kept-sessions.ts`), and starts them again with
 the server ([decision 2871](decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)). The `line` word
-(`src/server/line.ts`) joins that socket to SSH for MoonVane, which doesn't use it yet. The host also says there how it and
+(`src/server/line.ts`) joins that socket to SSH for MoonVane. The host also says there how it and
 its sessions are, once MoonVane hears and at each change. A second socket, guarded the same way,
 takes one ask on each line and gives one answer (`packages/core/src/runtime/server-control.ts`,
 [decision 2883](decisions/2883-a-servers-command-has-a-socket-of-its-own.md)). The command's
@@ -219,6 +222,20 @@ are in `sessions.json` too, so both hold through a restart. A session that the c
 and `src/server/look-after.ts` has the words for that. The host's Node may be run but not read by the service's user, so
 that Linux keeps a session's command out of the host's memory, and the host refuses to run where nothing does
 ([decision 2889](decisions/2889-the-setup-makes-a-user-and-a-node-nobody-can-look-into.md)).
+
+**The server's sessions here.** `ServerSessions` (`src/main/server/server-sessions.ts`) runs the system's `ssh` to the
+`serverAddress` setting and talks to the host there as to the one here (`HostProcess`). It keeps a list of its own beside
+`Sessions`, which never has them: what main does with a session's folder, record or process would act on this computer
+([decision NUMB](decisions/NUMB-a-servers-sessions-are-a-list-of-their-own.md)). `serveSessions` joins the two lists for the
+window, whose ids for the server's begin with `server-`, and hands a tab or a stop to whichever has the session. What such a
+session asks MoonVane for and only one here can have, such as the app pane, gets a no that says so. A line that is cut comes
+back by itself, after half a second at first and every 30 seconds in the end. When it is away for 10 seconds the rows say
+since when, and what the sessions ask leaves Needs you until it is back. An answer that was still on its way then didn't go,
+and a notice says so.
+
+A server has one MoonVane at a time, so the host tells the one it lets go that another came (`taken` in `host-line.ts`). That
+one doesn't come back by itself, or the two would take the server from each other for ever; it does when you go to its window
+or the computer wakes.
 
 A session is ready once its host posts `ready` on its session port. A session that exits first
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying

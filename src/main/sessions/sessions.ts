@@ -387,6 +387,11 @@ export type SessionInfo = {
   wayOut?: WayOut;
   /** What it is told first, while it is queued. */
   brief?: string;
+  /**
+   * It is on your own server (decision NUMB), by its name; `lostAt` since when MoonVane can't reach that. Absent for one
+   * on this computer. `cwd` is then a folder there. `repository`: the one the server gave it a worktree of.
+   */
+  server?: { name: string; repository?: string; lostAt?: number };
   /** A command runs in one of its terminals, or an app's server that MoonVane started in it: both end with the session. */
   runsBeside?: true;
 };

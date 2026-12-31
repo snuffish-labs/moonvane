@@ -546,6 +546,7 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
 - Selected: `--surface-high` fill. Rows are separated by a `--line` hairline.
 - A plan's row (one for all its phases) starts its name with the plan strip's 14px link icon in `--fg-2`, `--space-1` before the name, and its status line with the phase: `Phase 2/5 · Done · 1m`. In a coordinator's overview (board `CO-plan`) the row says `Phase 3/5 · Export button · 4 turns`, with the plan strip's rings under it, the session's own as its state has it.
 - A review session's row starts its name with a 14px pull request icon in `--fg-2`, `--space-1` before the name. Its status line has no age and wraps to a second line rather than being cut: `Reviewing · 12 of 40 files · 3 drafts`. The third line is `repository @ branch`.
+- A row of a session on your own server (boards `SV-window` and `SV-away`) has the server and the repository there on its third line: `north · acme/shop-web`. While the server can't be reached the ring is idle and the status line, which then wraps, says since when in place of the age: `Can't reach north · from 10:04`.
 
 ### Head and keys of DevOps
 

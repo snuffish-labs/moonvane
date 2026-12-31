@@ -112,8 +112,13 @@ and an item opens over it.
 ## What MoonVane uses
 
 MoonVane runs `moonvane --remote-control line` over SSH. It joins what MoonVane and the service say to each other through
-`/run/moonvane/line`, and isn't for you to type. That socket too is only for the user who signs in to the server, and
+`/run/moonvane/line`, and isn't for you to type. MoonVane goes to the address in the setting
+[`serverAddress`](settings.md), with the keys and the settings that `ssh` in your terminal uses, and asks you nothing: the
+address must work there without a password first. That socket too is only for the user who signs in to the server, and
 nothing on it can be reached over the network without SSH.
+
+One MoonVane uses the server at a time, and the last that comes has it. The one before says that it can't reach the server
+until you go back to its window, which takes the server back.
 
 ## Who can use it
 

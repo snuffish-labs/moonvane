@@ -26,13 +26,14 @@ const settings: SessionSettings = {
 /** What the user's own Claude Code settings start a session on. */
 const askDefault = async () => "Opus 5.6 · high";
 
-function menu(live = true, over: Partial<SessionSettings> = {}, review = false) {
+function menu(live = true, over: Partial<SessionSettings> = {}, review = false, server?: string) {
   const change = vi.fn();
   render(
     <SessionMenu
       mac
       settings={{ ...settings, ...over }}
       review={review}
+      server={server}
       current="claude-opus-5-5"
       context={null}
       live={live}
@@ -61,6 +62,15 @@ describe("the session menu", () => {
       expect(screen.queryByRole("button", { name })).toBeNull();
     for (const name of [/^Mark done/, /^Archive/, /^Compact context/])
       expect(screen.getByRole("button", { name })).toBeTruthy();
+  });
+
+  it("has for one on your own server what works there, and nothing of this computer", () => {
+    menu(true, {}, false, "north");
+    for (const name of [/^Rename/, /^Hand off/, /^Run as phases/, /^Back to CLI/, /^Mark done/, /^Archive/, /^Reset/])
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    for (const name of [/^Stop on north/, /^Compact context/])
+      expect(screen.getByRole("button", { name })).toBeTruthy();
+    expect(screen.getByRole("radiogroup", { name: "Mode" })).toBeTruthy();
   });
 
   it("names the model, effort and context in effect, and the mode only when it isn't Ask first", () => {

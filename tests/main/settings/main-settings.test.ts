@@ -114,6 +114,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
 
   const followPulls = vi.fn();
   const phone = vi.fn();
+  const server = vi.fn();
   const limits = vi.fn();
   const codeDrawings = vi.fn();
   const claudeLogin = vi.fn();
@@ -167,6 +168,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
       repoCheckouts: (c) => repoCheckouts.push(c),
       followPulls,
       phone,
+      server,
       limits,
       codeDrawings,
       claudeLogin,

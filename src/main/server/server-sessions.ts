@@ -1,0 +1,369 @@
+// The sessions on your own server, as MoonVane has them here (decision NUMB): a line to its session host over the
+// system's own SSH, which comes back by itself. Nothing here knows a process on the server by its number: those are for
+// that computer, and ending one here would end another program's. No Electron import, so tests go through a real host.
+
+import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { Duplex } from "node:stream";
+import type { ServerNews, Standing } from "@moonvane/core/host-line";
+import { type HostMsg, hostMsgOf, type MainMsg, poolHostMsgOf } from "@moonvane/core/protocol";
+import type { ServerSession } from "@moonvane/core/server-control";
+import { HostProcess, sessionChannel } from "../sessions/host-process.js";
+import type { SessionInfo } from "../sessions/sessions.js";
+
+/** SSH's own handshake, and a server that has to start its host first. */
+const ANSWERS_MS = 30_000;
+/** A line that is cut for less than this and comes back is no news. */
+const CUT_MS = 10_000;
+/** How long to wait before each try, and from then on. */
+const AGAIN_MS = [500, 2_000, 5_000, 15_000, 30_000];
+
+/** A line that stood this long wasn't cut by what cut the one before. */
+const STOOD_MS = 60_000;
+
+/** Why Claude can't have what it asked MoonVane for. */
+const NOT_THERE = "That is only for sessions on the computer that MoonVane runs on. This one is on a server.";
+
+/** What the window knows of the server itself. */
+export type ServerState = {
+  address: string;
+  name: string;
+  paused: boolean;
+  /** Since when MoonVane can't reach it, and why; null while it does. */
+  lost: { since: number; why: string } | null;
+};
+
+export type ServerEvents = {
+  /** The list, or how the server is. */
+  changed(): void;
+  message(id: string, msg: HostMsg): void;
+  /** It runs, and it is known where: it can be told what you chose for sessions there. */
+  ready(id: string): void;
+  /** It ended, or can't be reached: `cut` when it goes on there. */
+  gone(id: string, cut: boolean): void;
+  log(text: string): void;
+};
+
+/** The host's name in an address for SSH: `sam@north.example.com` is `north`. */
+const nameIn = (address: string) => address.replace(/^.*@/, "").split(".")[0] || address;
+
+/** The line to `address`, as `ssh` in a terminal would go there, with the same keys and settings. It asks nothing. */
+export function dialServer(address: string): ChildProcessWithoutNullStreams {
+  // A line that is frozen counts as cut after 15 s.
+  const settings = ["BatchMode=yes", "ConnectTimeout=15", "ServerAliveInterval=5", "ServerAliveCountMax=3"];
+  const options = settings.flatMap((one) => ["-o", one]);
+  // In full: SSH runs it without your shell's own settings, where the PATH may be shorter.
+  return spawn("ssh", ["-T", ...options, "--", address, "/usr/local/bin/moonvane --remote-control line"]);
+}
+
+/** The answer to what a session asks that only a session here can have; null for any other message. */
+function refusal(msg: HostMsg): MainMsg | null {
+  if (msg.type === "app") return { type: "app-answered", ask: msg.ask, error: NOT_THERE };
+  if (msg.type === "coordinate") return { type: "coordinated", ask: msg.ask, error: NOT_THERE };
+  if (msg.type === "feed") return { type: "feed", ask: msg.ask, value: { error: NOT_THERE } };
+  return null;
+}
+
+type Channel = ReturnType<typeof sessionChannel>["port1"];
+
+export class ServerSessions {
+  private host: HostProcess | null = null;
+  private child: ChildProcessWithoutNullStreams | null = null;
+  private readonly ports = new Map<string, Channel>();
+  private rows: ServerSession[] = [];
+  /** What each asks at the end of its turn, and what it runs beside it. */
+  private readonly says = new Map<string, Pick<SessionInfo, "asked" | "background">>();
+  /** Those that run, and whose repository the server hasn't said yet. */
+  private readonly unplaced = new Set<string>();
+  /** The server has said which sessions it has. */
+  private known = false;
+  private address: string | null = null;
+  private name = "";
+  private paused = false;
+  private lost: ServerState["lost"] = null;
+  private cut: ReturnType<typeof setTimeout> | undefined;
+  private again: ReturnType<typeof setTimeout> | undefined;
+  private tries = 0;
+  private cameAt = 0;
+  /** No line is there or on its way: it waits for its next try, or for you where another MoonVane has the server. */
+  private waits = false;
+  private taken = false;
+  /** Why the line ended last, which every try would say again. */
+  private said = "";
+
+  constructor(
+    private readonly events: ServerEvents,
+    private readonly dial = dialServer,
+    private readonly cutMs = CUT_MS,
+  ) {}
+
+  /** Null while you have no server. */
+  get state(): ServerState | null {
+    const { address, name, paused, lost } = this;
+    return address === null ? null : { address, name, paused, lost };
+  }
+
+  /** Follows the server at `address` from here on, or none. The one before goes on with its sessions. */
+  turn(address: string | null): void {
+    if (address === this.address) return;
+    const { child } = this;
+    this.child = this.host = null;
+    child?.kill();
+    clearTimeout(this.cut);
+    clearTimeout(this.again);
+    this.cut = this.again = undefined;
+    this.waits = this.taken = this.known = false;
+    for (const id of [...this.ports.keys()]) this.drops(id, true);
+    this.address = address;
+    this.name = nameIn(address ?? "");
+    this.rows = [];
+    this.paused = false;
+    this.lost = null;
+    this.tries = 0;
+    this.said = "";
+    this.events.changed();
+    this.start();
+  }
+
+  /** An id of the window's for session `id` there. The server counts its own, and so does MoonVane. */
+  private idOf(id: string): string {
+    return `server-${id}`;
+  }
+
+  list(): SessionInfo[] {
+    const { name, lost } = this;
+    return this.rows.map(({ id, name: title, folder, place, since, repository }) => ({
+      ...{ id: this.idOf(id), cwd: folder, title, state: "running" as const, startedAt: since, activeAt: since },
+      ...{ repository: place, place },
+      ...this.says.get(this.idOf(id)),
+      server: { name, ...(repository !== null && { repository }), ...(lost && { lostAt: lost.since }) },
+    }));
+  }
+
+  private start(): void {
+    void this.connect().catch((err: Error) => this.events.log(err.message));
+  }
+
+  /** Tries at once, as when this computer wakes or you come back to MoonVane. */
+  tryNow(): void {
+    if (!this.waits) return;
+    clearTimeout(this.again);
+    this.start();
+  }
+
+  /** Tells session `id` something; false when it isn't there to hear it. */
+  send(id: string, msg: Exclude<MainMsg, { type: "tab" }>): boolean {
+    const port = this.portOf(id);
+    port?.postMessage(msg);
+    return port !== undefined;
+  }
+
+  /** Hands a window's tab to session `id`; false when it isn't there. */
+  connectTab(id: string, tab: unknown): boolean {
+    const port = this.portOf(id);
+    port?.postMessage({ type: "tab" }, [tab]);
+    return port !== undefined;
+  }
+
+  /** While the line is cut nothing would get there. */
+  private portOf(id: string): Channel | undefined {
+    return this.host ? this.ports.get(id) : undefined;
+  }
+
+  /** Where session `id` works, for what is kept by place; null while the server hasn't said. */
+  placeOf(id: string): string | null {
+    const row = this.rowOf(id);
+    return row ? `${this.name}:${row.place.id}` : null;
+  }
+
+  /** What session `id` is called where its messages are kept over a quit; undefined when it isn't one of its. */
+  keyOf(id: string): string | undefined {
+    const row = this.rowOf(id);
+    // The folder too: the server counts its sessions anew once it has none.
+    return row && `${this.keys}${row.id} ${row.folder}`;
+  }
+
+  /** Whether `key` is of a session that may still be there. */
+  mayHave(key: string): boolean {
+    if (this.address === null || !key.startsWith(this.keys)) return false;
+    return !this.known || this.rows.some((row) => key === this.keyOf(this.idOf(row.id)));
+  }
+
+  private get keys(): string {
+    return `server ${this.address} `;
+  }
+
+  private rowOf(id: string): ServerSession | undefined {
+    return this.rows.find((row) => this.idOf(row.id) === id);
+  }
+
+  /** Ends session `id` on the server; false when it isn't one of its. Throws while the server can't be reached. */
+  stop(id: string): boolean {
+    if (!this.rowOf(id)) return false;
+    if (!this.host || !this.ports.has(id)) throw new Error(`MoonVane can't reach ${this.name} now.`);
+    this.host.postMessage({ type: "stop", id: id.slice(this.idOf("").length) });
+    return true;
+  }
+
+  private async connect(): Promise<void> {
+    this.again = undefined;
+    this.waits = this.taken = false;
+    if (this.address === null) return;
+    const child = this.dial(this.address);
+    this.child = child;
+    let said = "";
+    child.stderr.on("data", (text: Buffer) => {
+      said = `${said}${text}`.slice(-2_000);
+    });
+    // Its types only know the web's streams, and it takes Node's as well.
+    const line = Duplex.from({ readable: child.stdout, writable: child.stdin } as never) as Duplex;
+    const ended = new Promise<string>((resolve) => {
+      child.once("error", (err) => resolve(`ssh didn't start: ${err.message}`));
+      child.once("close", () => resolve(said.trim().split("\n").at(-1) ?? ""));
+    });
+    void ended.then(() => line.destroy());
+    const host = new HostProcess("", undefined, null);
+    let why = "The line was cut.";
+    line.on("error", (err: NodeJS.ErrnoException) => {
+      // Else it said something that this side can't read.
+      if (err.code !== "ERR_STREAM_PREMATURE_CLOSE") why = err.message;
+      child.kill();
+    });
+    try {
+      const standing = await host.greets(line, ANSWERS_MS);
+      if (this.child !== child) return void child.kill();
+      if (standing) this.follow(host, standing);
+      else why = "It hung up at once. Its MoonVane may be older or newer than this one.";
+    } catch {
+      why = "It doesn't answer.";
+    }
+    if (this.host !== host) child.kill();
+    // What SSH or the server's end says of it is nearer to the cause.
+    const last = await ended;
+    if (this.child === child) this.goes(host, last || why);
+  }
+
+  private follow(host: HostProcess, standing: readonly Standing[]): void {
+    this.host = host;
+    this.cameAt = Date.now();
+    clearTimeout(this.cut);
+    this.cut = undefined;
+    const back = this.lost !== null;
+    this.lost = null;
+    // What was on its way when you turned to another server is of the one before.
+    const its =
+      <T>(hear: (said: T) => void) =>
+      (said: T) => {
+        if (this.host === host) hear(said);
+      };
+    host.on(
+      "starts",
+      its((id: string) => this.takes(host, id)),
+    );
+    host.on(
+      "server",
+      its((news: ServerNews) => this.hears(news)),
+    );
+    host.on(
+      "taken",
+      its(() => {
+        this.taken = true;
+      }),
+    );
+    host.on(
+      "message",
+      its((data: unknown) => {
+        const msg = poolHostMsgOf(data);
+        if (msg?.type === "exit") this.drops(this.idOf(msg.id), false);
+      }),
+    );
+    const before = [...this.ports.keys()];
+    this.ports.clear();
+    for (const { id, said } of standing) {
+      this.takes(host, id);
+      for (const msg of said) this.heard(this.idOf(id), msg);
+    }
+    // They ended while the line was cut.
+    for (const id of before) if (!this.ports.has(id)) this.events.gone(id, false);
+    host.hears();
+    if (back) this.events.changed();
+  }
+
+  /** Session `there` of the server is one of the window's from here on. */
+  private takes(host: HostProcess, there: string): void {
+    const id = this.idOf(there);
+    const { port1, port2 } = sessionChannel();
+    this.ports.set(id, port1);
+    // What it said of itself before a cut, it says again.
+    this.says.delete(id);
+    port1.on("message", ({ data }: { data: unknown }) => {
+      const msg = hostMsgOf(data);
+      if (!msg) return this.events.log(`ignored a message from ${id}: ${JSON.stringify(data).slice(0, 200)}`);
+      const refused = refusal(msg);
+      if (refused) port1.postMessage(refused);
+      if (this.host === host) this.heard(id, msg);
+    });
+    port1.start();
+    host.takes(there, port2);
+  }
+
+  private heard(id: string, msg: HostMsg): void {
+    this.events.message(id, msg);
+    if (msg.type === "ready") {
+      if (this.rowOf(id)) this.events.ready(id);
+      else this.unplaced.add(id);
+    }
+    if (msg.type !== "asked" && msg.type !== "background") return;
+    const { asked, background } = this.says.get(id) ?? {};
+    const now = msg.type === "asked" ? { asked: msg.asked, background } : { asked, background: msg.tasks };
+    this.says.set(id, {
+      ...(now.asked && { asked: now.asked }),
+      ...(now.background && now.background.length > 0 && { background: now.background }),
+    });
+    this.events.changed();
+  }
+
+  private hears({ name, paused, sessions }: ServerNews): void {
+    this.name = name;
+    this.paused = paused;
+    this.rows = sessions;
+    this.known = true;
+    this.events.changed();
+    for (const id of this.unplaced) {
+      if (!this.rowOf(id)) continue;
+      this.unplaced.delete(id);
+      this.events.ready(id);
+    }
+  }
+
+  private drops(id: string, cut: boolean): void {
+    this.ports.get(id)?.close();
+    this.unplaced.delete(id);
+    if (this.ports.delete(id)) this.events.gone(id, cut);
+  }
+
+  /** The line is gone, or never came. */
+  private goes(host: HostProcess, last: string): void {
+    const why = this.taken ? "Another MoonVane uses it now." : last;
+    if (this.host === host) {
+      this.host = null;
+      if (Date.now() - this.cameAt > STOOD_MS) this.tries = 0;
+      for (const port of this.ports.values()) port.close();
+    }
+    const since = Date.now();
+    const loses = () => {
+      this.lost = { since: this.lost?.since ?? since, why };
+      for (const id of [...this.ports.keys()]) this.drops(id, true);
+      this.events.changed();
+    };
+    // At the start nothing is there that could come back unseen.
+    if (this.lost || this.ports.size === 0) loses();
+    else this.cut ??= setTimeout(loses, this.cutMs);
+    if (why !== this.said) this.events.log(`the line to the server ended: ${why}`);
+    this.said = why;
+    this.waits = true;
+    // The two would take it from each other for ever. You are at the other one, until you come back to this.
+    if (this.taken) return;
+    this.again = setTimeout(() => this.start(), AGAIN_MS[Math.min(this.tries, AGAIN_MS.length - 1)]);
+    this.tries += 1;
+  }
+}
