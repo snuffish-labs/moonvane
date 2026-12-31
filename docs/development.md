@@ -94,7 +94,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Types | `tsc` with `strict` and the extra checks in `tsconfig.json`, such as `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` | Any type error |
 | Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
-| Docs | `npm run lint:docs`, in the docs job ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out |
+| Docs | `npm run lint:docs`, in the docs job ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out, a PNG that can't be read |
 | Docs site | `npm run docs:site`, in the docs job ([The docs site](#the-docs-site)) | A guide or reference page that the site doesn't list, or can't show |
 | Tests | Vitest | Any failing test in MoonVane, `packages/dsl`, `packages/core`, `packages/pulls`, `packages/azure-devops` or `packages/github`, such as a key or a setting that [no feature claims](#the-list-of-features) |
 | Coverage | Vitest with `--coverage` ([Coverage](#coverage)) | A suite whose lines, statements, functions or branches fall under the floors in its vitest config |
@@ -136,6 +136,9 @@ When something ahead of a pull request leaves the queue, GitHub tests it again i
 jobs would still wait for machines and run. Each job that tests first looks whether its run's branch is still there, and
 stops when it isn't (*Stop if the merge queue started over*). So a red run in the queue with only that step failed says
 nothing about the pull request.
+
+Each morning Claude reads the runs that failed since the day before, and looks for the cause of every test that failed
+by chance ([decision 2839](decisions/2839-claude-looks-after-ci-and-updates-daily.md)).
 
 Most of the repository's size is pictures: the design boards, the guide's and the readme's. CI's checkout leaves them out, so
 it takes about 3 seconds instead of 15. A test that reads one fails with a missing file, unless its job runs
@@ -449,6 +452,8 @@ and `scripts/check-docs.ts`. It runs in the docs job on every pull request, pros
 - An `npm run` script no `package.json` defines.
 - A page under `docs/` its folder's `README.md` doesn't link.
 - An em-dash, or a filler word the style guide rules out.
+- A PNG file that can't be read: one that doesn't start as a PNG does, stops before its end, or has a chunk that
+  doesn't match its checksum. It reads every PNG in the repository, the boards too.
 
 When the check is wrong about a line, see [When the docs check is wrong](#when-the-docs-check-is-wrong).
 
@@ -647,8 +652,11 @@ they take longer.
 ## Dependencies
 
 - Prefer Node, Electron and what is already here. A new runtime dependency is named and justified in the PR.
-- Dependabot opens grouped updates once a week for npm and GitHub Actions. Electron majors and TypeScript majors are
-  reviewed by hand, since they can change behaviour beyond what the tests see.
+- Dependabot opens grouped updates once a week for npm and GitHub Actions. Claude looks at them each morning and merges
+  what is safe: its release notes hold no breaking change for us, its versions have been out for three days (a security
+  fix needn't wait), and `check` is green. Electron and TypeScript majors and the Agent SDK can change behaviour beyond
+  what the tests see, so for those it also runs the built app
+  ([decision 2839](decisions/2839-claude-looks-after-ci-and-updates-daily.md)).
 - Dependabot alerts are on. When a tool of ours still asks for a version with a known hole, `overrides` in `package.json`
   gives it the fixed one. Take an entry out when the tool asks for a fixed version itself.
 - Biome and Knip are pinned exactly, so a formatter update never shows up as noise in a feature PR.

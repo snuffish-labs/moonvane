@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { docProblems } from "../../scripts/check-docs.ts";
+import { docProblems, pictureProblems } from "../../scripts/check-docs.ts";
 
-function repo(files: Record<string, string>): string {
+function repo(files: Record<string, string | Buffer>): string {
   const root = mkdtempSync(join(tmpdir(), "check-docs-"));
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -113,6 +113,36 @@ describe("docProblems", () => {
     const root = repo({ "package.json": pkg, "docs/design/plan.md": plan, "docs/other.md": plan });
     expect(docProblems(root, ["docs/design/plan.md", "docs/other.md"], ["package.json"])).toEqual([
       "docs/design/plan.md:7: put a blank line before this item, so an edit beside it merges cleanly",
+    ]);
+  });
+});
+
+/** A picture of one pixel. */
+const PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+describe("pictureProblems", () => {
+  it("passes a PNG whose chunks match their checksums", () => {
+    const root = repo({ "docs/boards/one.png": PIXEL });
+    expect(pictureProblems(root, ["docs/boards/one.png"])).toEqual([]);
+  });
+
+  it("reports a PNG with bytes changed inside its picture data", () => {
+    const changed = Buffer.from(PIXEL);
+    changed.write("2706", changed.indexOf("IDAT") + 6, "latin1");
+    const root = repo({ "docs/boards/one.png": PIXEL, "docs/boards/two.png": changed });
+    expect(pictureProblems(root, ["docs/boards/one.png", "docs/boards/two.png"])).toEqual([
+      "docs/boards/two.png: its IDAT chunk doesn't match its checksum, so the picture can't be read",
+    ]);
+  });
+
+  it("reports a PNG that stops before its end, and a file that isn't one", () => {
+    const root = repo({ "a.png": PIXEL.subarray(0, PIXEL.length - 12), "b.png": "<svg/>" });
+    expect(pictureProblems(root, ["a.png", "b.png"])).toEqual([
+      "a.png: is cut off, so the picture can't be read",
+      "b.png: doesn't start as a PNG does, so the picture can't be read",
     ]);
   });
 });

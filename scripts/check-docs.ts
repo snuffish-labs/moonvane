@@ -2,11 +2,13 @@
 // has, or an `npm run` script no package.json defines; or when a folder's README.md leaves out a page beside it, so
 // an index can't fall behind; or on an em-dash or a filler word that docs/style.md rules out (decision 0015); or on
 // what makes parallel PRs collide: two decision records with one number, a record the index lists twice, or list
-// items with no blank line between them in the pages most PRs edit (decision 0043). Prints one line per problem.
+// items with no blank line between them in the pages most PRs edit (decision 0043); or on a PNG that can't be read.
+// Prints one line per problem.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, normalize } from "node:path";
+import { crc32 } from "node:zlib";
 
 /** GitHub's id for a heading: its text lowercased, punctuation dropped, spaces as hyphens. */
 export function slug(heading: string): string {
@@ -170,17 +172,54 @@ export function docProblems(root: string, files: readonly string[], packageFiles
   return [...pageProblems, ...indexProblems(root, files), ...decisionProblems(root, files)];
 }
 
+const PNG_START = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** What is wrong with a PNG's bytes, by the checksum each of its chunks carries, or null for a sound one. */
+function pngFault(bytes: Buffer): string | null {
+  if (!bytes.subarray(0, 8).equals(PNG_START)) return "doesn't start as a PNG does";
+  let at = 8;
+  while (at + 12 <= bytes.length) {
+    const end = at + 12 + bytes.readUInt32BE(at);
+    if (end > bytes.length) break;
+    const type = bytes.toString("latin1", at + 4, at + 8);
+    if (crc32(bytes.subarray(at + 4, end - 4)) !== bytes.readUInt32BE(end - 4)) {
+      return `its ${type} chunk doesn't match its checksum`;
+    }
+    if (type === "IEND") return null;
+    at = end;
+  }
+  return "is cut off";
+}
+
+/**
+ * The PNG files in `pictures` (relative to `root`) that can't be read. Nothing else opens every picture: a board
+ * is only decoded when a test compares a build with it, and a guide picture only when someone looks.
+ */
+export function pictureProblems(root: string, pictures: readonly string[]): string[] {
+  return pictures.flatMap((file) => {
+    const fault = pngFault(readFileSync(join(root, file)));
+    return fault ? [`${file}: ${fault}, so the picture can't be read`] : [];
+  });
+}
+
 if (import.meta.main) {
+  // -z: without it git writes a name with a letter outside ASCII in quotes, as escapes, which is no path to read.
   const tracked = (pattern: string) =>
-    execFileSync("git", ["ls-files", pattern], { encoding: "utf8" }).split("\n").filter(Boolean);
+    execFileSync("git", ["ls-files", "-z", pattern], { encoding: "utf8" }).split("\0").filter(Boolean);
   // Test fixtures are other projects' docs, and Markdown under a package's src is prompts that ship.
   const files = tracked("*.md").filter((file) => !/(^|\/)(tests\/fixtures|src|docs\/plans)\//.test(file));
-  const problems = docProblems(
-    process.cwd(),
-    files,
-    tracked("*package.json").filter((f) => !f.includes("fixtures")),
-  );
+  const pictures = tracked("*.png");
+  const problems = [
+    ...docProblems(
+      process.cwd(),
+      files,
+      tracked("*package.json").filter((f) => !f.includes("fixtures")),
+    ),
+    ...pictureProblems(process.cwd(), pictures),
+  ];
   for (const problem of problems) process.stderr.write(`${problem}\n`);
   if (problems.length > 0) process.exit(1);
-  process.stdout.write(`Docs check: ${files.length} pages, no broken links or scripts.\n`);
+  process.stdout.write(
+    `Docs check: ${files.length} pages, no broken links or scripts; ${pictures.length} pictures, all can be read.\n`,
+  );
 }
