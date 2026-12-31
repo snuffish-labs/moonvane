@@ -103,6 +103,20 @@ describe("a worktree that was removed outside MoonVane", () => {
     expect(git(tree, "branch", "--show-current")).toBe("fix/zones");
   });
 
+  it("comes back on the branch you say, which its folder isn't named after, and not when that is gone", async () => {
+    git(tree, "checkout", "-qb", "fix/zones");
+    git(web, "worktree", "remove", "--force", tree);
+    await expect(worktrees.makeAgain(tree, { ...folders, branch: "fix/dates" })).rejects.toThrow("found no branch");
+    await worktrees.makeAgain(tree, { ...folders, branch: "fix/zones" });
+    expect(git(tree, "branch", "--show-current")).toBe("fix/zones");
+  });
+
+  it("isn't made when nothing wants it any more at its turn", async () => {
+    git(web, "worktree", "remove", "--force", tree);
+    await worktrees.makeAgain(tree, { ...folders, wanted: () => false });
+    expect(existsSync(tree)).toBe(false);
+  });
+
   it("can't without its branch or its repository, nor for a folder that is no worktree of MoonVane's", async () => {
     git(web, "worktree", "remove", "--force", tree);
     expect(await worktrees.lostFrom(tree, { checkout: undefined, folders: async () => [top] })).toBeNull();

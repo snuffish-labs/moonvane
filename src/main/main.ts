@@ -913,6 +913,16 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           log.error(`looking for the branch of ${cwd}, which is gone`, err);
           return null;
         }),
+      async makeAgain(id, cwd, branch) {
+        try {
+          // Archived while it waited for its turn, it needs none.
+          const wanted = () => sessions?.list().some((s) => s.id === id) === true;
+          await worktrees.makeAgain(cwd, { checkout: sessions?.checkoutOf(id), folders: workedIn, branch, wanted });
+        } catch (err) {
+          log.error(`making ${cwd} again, which is gone`, err);
+          throw err;
+        }
+      },
       async startPlan(id, cwd, { draft, commits, file: saved }) {
         const file = saved !== undefined && existsSync(saved) ? saved : await savedPlans.saveIn(cwd, draft);
         return { file, message: await plans.begin(id, file, cwd, commits) };
@@ -1305,7 +1315,11 @@ async function workedIn(): Promise<string[]> {
 
 /** What each session's folder holds that isn't committed or pushed, for its row (plan SW1). */
 const workLeft = new WorkLeft({
-  before: () => sessions?.stopGone(),
+  before: () => {
+    sessions?.stopGone();
+    // Now, so that it goes by the same read of the branches.
+    forecasts.look();
+  },
   sessions: () => sessions?.list() ?? [],
   ...folderReads(),
   note: (cwd, left, at) => sessions?.noteWorkLeft(cwd, left, at),
@@ -1317,7 +1331,6 @@ const workLeft = new WorkLeft({
     sessions?.markFinished((id) => needsYou.waiting.some((w) => w.sessionId === id));
     wakes.settled();
     void landings.look();
-    forecasts.look();
   },
   // Behind other windows too while sessions work side by side: one that switches the branch does it to the others.
   inFront: () => !quitting && (win?.isFocused() === true || sessions?.workSideBySide() === true),

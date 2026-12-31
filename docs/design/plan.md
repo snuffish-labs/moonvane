@@ -1652,6 +1652,9 @@ the design of CT1, CT2, CT3, CT5, CT7 and CT15 on 2026-12-26.
   alerts, boards `CO-session-asks`, `CO-session-asked` and `CO-needs-stuck`
   ([#2558](https://github.com/snuffish-labs/moonvane/issues/2558)).
 
+- ✓ **CT18.** Sessions whose clean folders were removed come back by themselves at a launch
+  ([#2676](https://github.com/snuffish-labs/moonvane/issues/2676)).
+
 ## WL · The workspaces list
 
 Asked for by Snuffish on 2026-12-24: sort the sidebar's workspaces by recent activity, and with it tell same-named ones
@@ -2686,7 +2689,7 @@ saves 50 ms on something done many times a day, or 300 ms on something done a fe
 
 - ✓ **FM12.** Time what the second round found, and count the processes a session starts ([#2666](https://github.com/snuffish-labs/moonvane/issues/2666)).
 
-- **FM13.** One git read for one question asked at the same moment ([#2667](https://github.com/snuffish-labs/moonvane/issues/2667)).
+- ✓ **FM13.** One git read for one question asked at the same moment ([#2667](https://github.com/snuffish-labs/moonvane/issues/2667)).
 
 - **FM14.** The window opens before the sessions are ready ([#2668](https://github.com/snuffish-labs/moonvane/issues/2668)).
 

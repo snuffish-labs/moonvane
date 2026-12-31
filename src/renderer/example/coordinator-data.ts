@@ -860,6 +860,34 @@ export function folderGone(): BridgeData {
   };
 }
 
+/** MoonVane opened at 13:45 and made the folders of all three sessions again, which were removed while it was closed (board CO-folders-back). */
+export function foldersBack(): BridgeData {
+  const before = briefedSessions();
+  const at = clockAt(13, 45);
+  const made = "is back in its folder, made again from its branch.";
+  const opened: Wake = {
+    ...{ at, headline: "MoonVane opened", closedAt: clockAt(13, 44), more: 0 },
+    text: "13:45 MoonVane opened. The person had quit it at 13:44, so it was closed for a minute.",
+    answer: `MoonVane restarted, and all three sessions are back.
+
+- [#4215 Report export](session:3b60ae15) ${made}
+  its pull request is open, and CI runs
+- [#4211 Date filter](session:9f2c41d7) ${made}
+  its pull request conflicts with main
+- [#4220 Dependency upgrade](session:c81d07f2) ${made} It was already done.`,
+  };
+  const back = (turns: number) => ({ turns, folderBack: true as const, activeAt: at, startedAt: at });
+  return {
+    ...before,
+    sessions: changed(before, { "2": { tokens: 57_000, wakes: 19 }, "3": back(9), "4": back(14), "5": back(4) }),
+    said: {
+      ...before.said,
+      "2": [{ ...{ ...loginHello, ...coordinatorHello(71) }, messages: withConflict(opened) }],
+      ...Object.fromEntries(["3", "4", "5"].map((id) => [id, [restingHello(id, 71)]])),
+    },
+  };
+}
+
 const wakeOf = ({ at, headline, more }: Wake) => ({ at, headline, more, sent: at });
 
 /**
