@@ -69,7 +69,7 @@ describe("folderReads", () => {
   it("asks git little of a folder where nothing moved, and still counts what is changed in it", async () => {
     const cwd = lane();
     const { read, readBranch } = folderReads();
-    const both = async () => [await readBranch(cwd), await read(cwd)];
+    const both = () => Promise.all([readBranch(cwd), read(cwd)]);
     const first = await startsOf(both);
     expect(first.found).toEqual([
       { name: "lane", pushed: false },
@@ -77,9 +77,9 @@ describe("folderReads", () => {
     ]);
     const again = await startsOf(both);
     expect(again.found).toEqual(first.found);
-    // Where the branches are, twice, and the folder's status.
-    expect(again.starts).toBe(3);
-    expect(first.starts).toBeGreaterThan(10);
+    // Where the branches are, for both, and the folder's status.
+    expect(again.starts).toBe(2);
+    expect(first.starts).toBeGreaterThan(again.starts);
     writeFileSync(join(cwd, "b"), "changed");
     expect(await read(cwd)).toEqual({ files: 1, commits: 1 });
   });

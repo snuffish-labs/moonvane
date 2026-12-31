@@ -1,14 +1,15 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Browser, chromium, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { drawDirections } from "./draw-directions.js";
+import { launch } from "./pages.js";
 
 /** What `npm run draw` does to the view a compare test has open. */
 let browser: Browser;
 beforeAll(async () => {
-  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  browser = await launch();
 });
 afterAll(() => browser?.close());
 

@@ -269,7 +269,8 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
   Chromium with `FOCUS_RULE`, as the app does.
 - **Every demonstration.** `tests/visual/demonstrations-<group>.visual.test.ts` plays each one in a group of the Tour's
   list to its last step, in the example as the Tour frames it. A step does what a person would and names what must be on
-  screen after it, so a key that was rebound or a button that was renamed fails there, by the feature's name. The last
+  screen after it, so a key that was rebound or a button that was renamed fails there, by the feature's name. The page
+  around the example is an empty one. The last
   step's picture is in `dist/screenshots/demonstrations/`. When `queue-and-limits` gives no answer at all, as it has in
   CI, the failure says whether its page is locked, where its script was and which errors the page had. The steps stand
   with the feature in `src/renderer/tour/features/`, and what they start from in `src/renderer/example/starts/`.
@@ -291,6 +292,11 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
   them, and the build decides that order, not the imports. `tests/visual/style-order.visual.test.ts` fails when a built
   page loads any other stylesheet first. The `small` group in `vite.renderer.config.ts` keeps the shared ones first.
 - **Compare.** The side-by-sides below.
+
+Opening the app is what these tests cost most, so they open it as seldom as they can. A test file gets its browser from
+`launch` in `tests/visual/pages.ts`, which keeps a page a test closes, emptied, for the next one
+([decision 2678](decisions/2678-visual-tests-keep-their-pages.md)). A board is shot in Latte
+and Mocha from one page (`writeBoth` in `compare-boards.ts`), since the app follows the system's theme while it is open.
 
 CI spreads the files over five jobs, *Visual 1/5* to *5/5*, with Vitest's `--shard`
 ([decision 1539](decisions/1539-vitest-runs-every-suite.md)). `tests/visual/deal.ts` deals out whole files by how long each

@@ -3,7 +3,7 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { git, hasLanded, headOf, landingBranch } from "@moonvane/core/diff";
+import { FETCHED, git, hasLanded, landingBranchOf, type Refs, refsOf } from "@moonvane/core/diff";
 import { gitStatus } from "@moonvane/core/git-feeds";
 import { checkoutOf, configOf, onDisk, repositoryOf } from "./repository.js";
 import { inGit } from "./session-folder.js";
@@ -12,25 +12,18 @@ import { type Branch, type FolderLeft, hasWork, type SessionInfo, type Switcher 
 /** How long after one read of the folders the next one starts, while the window is in front. */
 export const WORK_LEFT_MS = 10_000;
 
-/** Where MoonVane's own clones, which have no remote, keep the pull requests' branches and targets as fetched. */
-const FETCHED = "refs/kladler";
-
 /**
  * The commits of what is checked out that no remote has, as of the last fetch or push; null with nowhere to push to, and
  * 0 once origin's main line holds what they changed: a branch squashed into it and then deleted there is on no remote.
  */
-async function commitsLeft(cwd: string, unsure?: () => void): Promise<number | null> {
-  const [remotes, fetched, head] = await Promise.all([
-    git(cwd, ["remote"]),
-    git(cwd, ["for-each-ref", "--count=1", FETCHED]),
-    // Before the first commit there is no HEAD to count from.
-    headOf(cwd),
-  ]);
-  if (!remotes && !fetched) return null;
-  if (!head) return 0;
+async function commitsLeft(cwd: string, refs: Refs, unsure?: () => void): Promise<number | null> {
+  const fetched = [...refs.all.keys()].some((name) => name.startsWith(`${FETCHED}/`));
+  if (!fetched && !(await git(cwd, ["remote"]))) return null;
+  // Before the first commit there is no HEAD to count from.
+  if (!refs.head) return 0;
   const left = Number(await git(cwd, ["rev-list", "--count", "HEAD", "--not", "--remotes", `--glob=${FETCHED}/*`]));
   if (left === 0) return 0;
-  const landed = await hasLanded(cwd).catch(() => {
+  const landed = await hasLanded(cwd, refs).catch(() => {
     // A git before 2.38 can't tell what has landed. Then they count, as any other commit does.
     unsure?.();
     return false;
@@ -41,52 +34,37 @@ async function commitsLeft(cwd: string, unsure?: () => void): Promise<number | n
 /** The files not committed and the commits not pushed in `cwd`; none outside git. Rejects when git can't be read. */
 export async function workLeftIn(
   cwd: string,
-  commitsIn: (cwd: string) => Promise<number | null> = commitsLeft,
+  commitsIn: (cwd: string) => Promise<number | null> = async (dir) => commitsLeft(dir, await refsOf(dir)),
 ): Promise<FolderLeft> {
   if (!inGit(cwd)) return { commits: 0, files: 0 };
   const [{ changed }, commits] = await Promise.all([gitStatus(cwd), commitsIn(cwd)]);
   return { commits: commits ?? 0, files: changed, ...(commits === null && { noRemote: true }) };
 }
 
-/** What HEAD names, where each branch is and when git's settings changed: what the branch and its commits left go by. */
-async function refsIn(cwd: string): Promise<string> {
-  const format = "--format=%(HEAD) %(objectname) %(refname) %(symref)";
-  const refs = await git(cwd, ["for-each-ref", format, "refs/heads", "refs/remotes", FETCHED]);
-  // git marks the branch that is checked out; without one, HEAD is a commit itself, or a branch with none yet.
-  const head =
-    refs.startsWith("*") || refs.includes("\n*")
-      ? ""
-      : ((await headOf(cwd)) ?? (await git(cwd, ["branch", "--show-current"])));
-  const config = configOf(repositoryOf(cwd));
-  const changed = existsSync(config) ? statSync(config).mtimeMs : null;
-  return JSON.stringify([refs, head, rebasedIn(cwd), changed]);
-}
-
-/**
- * `ask`, but git is asked again only once a branch, HEAD or the remotes of the folder have changed since its answer. One
- * that `ask` calls unsure is not kept.
- */
-function untilMoved<T>(ask: (cwd: string, unsure?: () => void) => Promise<T>): (cwd: string) => Promise<T> {
-  const last = new Map<string, { refs: string; answer: T }>();
+/** `commitsLeft`, but git counts again only once a branch, HEAD or the remotes of the folder have changed since. */
+function commitsUntilMoved(): (cwd: string) => Promise<number | null> {
+  const last = new Map<string, { by: string; commits: number | null }>();
   return async (cwd) => {
-    if (!inGit(cwd)) return ask(cwd);
-    // Read first: a branch that moves while git answers then makes the next read ask again.
-    const refs = await refsIn(cwd);
+    // Read first: a branch that moves while git counts then makes the next read count again.
+    const refs = await refsOf(cwd);
+    const config = configOf(repositoryOf(cwd));
+    const changed = existsSync(config) ? statSync(config).mtimeMs : null;
+    const by = JSON.stringify([refs.text, changed]);
     const was = last.get(cwd);
-    if (was?.refs === refs) return was.answer;
+    if (was?.by === by) return was.commits;
     let sure = true;
-    const answer = await ask(cwd, () => {
+    const commits = await commitsLeft(cwd, refs, () => {
       sure = false;
     });
-    if (sure) last.set(cwd, { refs, answer });
-    return answer;
+    if (sure) last.set(cwd, { by, commits });
+    return commits;
   };
 }
 
 /** `workLeftIn` and `branchIn` for folders read again and again. */
 export function folderReads(): Pick<WorkLeftOptions, "read" | "readBranch"> {
-  const commits = untilMoved(commitsLeft);
-  return { read: (cwd) => workLeftIn(cwd, commits), readBranch: untilMoved(branchIn) };
+  const commits = commitsUntilMoved();
+  return { read: (cwd) => workLeftIn(cwd, commits), readBranch: branchIn };
 }
 
 /** The branch a rebase is under way on in `cwd`; null for none. Read from git's own files, since each folder is asked often. */
@@ -108,16 +86,18 @@ function sharedIn(sessions: readonly SessionInfo[]): Set<string> {
 }
 
 /** The branch checked out in `cwd`; null outside git and on a detached HEAD. Rejects when git can't be read. */
-export async function branchIn(cwd: string): Promise<Branch | null> {
-  if (!inGit(cwd)) return null;
-  const name = (await git(cwd, ["branch", "--show-current"])).trim();
+export const branchIn = async (cwd: string): Promise<Branch | null> =>
+  inGit(cwd) ? branchOf(cwd, await refsOf(cwd)) : null;
+
+/** The same by `refs`, as read in `cwd`. */
+export function branchOf(cwd: string, refs: Refs): Branch | null {
   // A rebase takes the branch off HEAD until it is done.
-  const rebased = name ? null : rebasedIn(cwd);
-  const on = name || rebased;
+  const rebased = refs.branch ? null : rebasedIn(cwd);
+  const on = refs.branch || rebased;
   if (!on) return null;
-  const remote = await git(cwd, ["for-each-ref", "--count=1", `refs/remotes/*/${on}`]);
-  const main = (await landingBranch(cwd))?.branch === on;
-  return { name: on, pushed: remote.trim() !== "", ...(rebased && { rebasing: true }), ...(main && { main }) };
+  const pushed = [...refs.all.keys()].some((name) => /^refs\/remotes\/[^/]+\/(.+)$/.exec(name)?.[1] === on);
+  const main = landingBranchOf(refs)?.branch === on;
+  return { name: on, pushed, ...(rebased && { rebasing: true }), ...(main && { main }) };
 }
 
 type WorkLeftOptions = {
@@ -190,13 +170,17 @@ export class WorkLeft {
     this.branches.set(cwd, { name, at });
   }
 
+  private async readOwnBranch(cwd: string, shared: boolean): Promise<void> {
+    if (shared) await this.readShared(cwd);
+    else this.opts.noteBranch(cwd, await this.opts.readBranch(cwd));
+  }
+
   private async readOne(cwd: string, shared: boolean): Promise<void> {
     // A push while git reads is later than what git finds.
     const at = Date.now();
     try {
-      if (shared) await this.readShared(cwd);
-      else this.opts.noteBranch(cwd, await this.opts.readBranch(cwd));
-      const left = await this.opts.read(cwd);
+      // Together, so git is asked once for what both go by.
+      const [left] = await Promise.all([this.opts.read(cwd), this.readOwnBranch(cwd, shared)]);
       this.broken.delete(cwd);
       this.opts.note(cwd, left, at);
     } catch (err) {

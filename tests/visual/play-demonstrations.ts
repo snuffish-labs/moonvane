@@ -1,17 +1,16 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { type Browser, chromium } from "playwright-core";
-import { build, preview } from "vite";
+import type { Browser } from "playwright-core";
+import { build, type Plugin, preview } from "vite";
 import { afterAll, beforeAll, it } from "vitest";
-import { railData } from "../../src/renderer/example/rail-data.js";
 import type { FeatureGroup } from "../../src/renderer/tour/features/feature.js";
 import { isNoticed } from "../../src/renderer/tour/marks.js";
 import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
 import { exampleFor, lookOf, type Show } from "../../src/shared/example.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
-import { FOCUS_RULE, installAtTop } from "./top-bridge.js";
+import { launch } from "./pages.js";
+import { FOCUS_RULE } from "./top-bridge.js";
 import { watchForSilence } from "./why-silent.js";
-import { windowReady } from "./window-ready.js";
 
 const root = resolve(import.meta.dirname, "..", "..");
 const shots = resolve(root, "dist", "screenshots", "demonstrations");
@@ -55,6 +54,18 @@ async function noticing(): Promise<string> {
       tour.notice({ mac: navigator.userAgent.includes("Mac"), keys: () => (${JSON.stringify(DEFAULT_KEYS)}), used: (id) => console.info("used " + id) });`;
 }
 
+/** An empty page around the example, on the origin it answers to: the app itself there would double what a test opens. */
+const AROUND = "/around.html";
+const around: Plugin = {
+  name: "around",
+  configurePreviewServer({ middlewares }) {
+    middlewares.use(AROUND, (_req, res) => {
+      res.setHeader("Content-Type", "text/html");
+      res.end("<!doctype html><title>Around the example</title>");
+    });
+  },
+};
+
 /**
  * Plays every demonstration of a group to its last step, in the example as the Tour frames it. Each step fails when what
  * it says must show doesn't, so a key that was rebound or a button that was renamed fails here, by the feature. Every
@@ -70,15 +81,13 @@ export function playsAll(group: FeatureGroup): void {
     server = await preview({
       configFile: resolve(root, "vite.renderer.config.ts"),
       preview: { port: 4431, strictPort: false },
+      plugins: [around],
     });
     const local = server.resolvedUrls?.local[0];
     if (!local) throw new Error("vite preview printed no local URL");
-    url = local;
+    url = new URL(AROUND, local).href;
     notices = await noticing();
-    browser = await chromium.launch({
-      args: [FOCUS_RULE],
-      ...(process.env.CHROMIUM_PATH && { executablePath: process.env.CHROMIUM_PATH }),
-    });
+    browser = await launch([FOCUS_RULE]);
     mkdirSync(shots, { recursive: true });
   }, 60_000);
 
@@ -105,9 +114,7 @@ export function playsAll(group: FeatureGroup): void {
     const used = new Set<string>();
     page.on("console", (said) => said.text().startsWith("used ") && used.add(said.text().slice(5)));
     await page.addInitScript(notices);
-    await installAtTop(page, railData(3));
     await page.goto(url);
-    await windowReady(page);
     const place = exampleFor(new URL(url));
     const look = { ...lookOf(DEFAULT_SETTINGS), theme: "mocha" as const };
     await page.evaluate(

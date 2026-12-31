@@ -4,6 +4,7 @@ import axe from "axe-core";
 import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { launch } from "./pages.js";
 
 /**
  * Interactive visual and axe-core regression suite over the v1.1 DSL surface fixtures in the built component gallery
@@ -34,7 +35,7 @@ beforeAll(async () => {
   server = await preview({ configFile: resolve(root, "vite.config.ts"), preview: { port: 4174, strictPort: false } });
   const url = server.resolvedUrls?.local[0];
   if (!url) throw new Error("vite preview printed no local URL");
-  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  browser = await launch();
   page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
   await page.goto(url);
   await page.evaluate("document.fonts.ready");
