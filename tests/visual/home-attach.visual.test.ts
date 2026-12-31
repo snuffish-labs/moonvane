@@ -5,12 +5,14 @@ import type { Browser } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { SLASH_COMMANDS } from "../../src/renderer/example/slash-commands.js";
 import { launch } from "./pages.js";
 import { windowReady } from "./window-ready.js";
 
 /**
  * Verifies Home's paperclip Attach button and attached file chip (D12: 1) render cleanly with zero footer overflow
- * and zero serious or critical axe violations in Mocha and Latte, at 1200×800 and 800×800.
+ * and zero serious or critical axe violations in Mocha and Latte, at 1200×800 and 800×800. Then that `/` lists the
+ * commands of the Claude Code that starts as you write.
  */
 const root = resolve(import.meta.dirname, "..", "..");
 const shots = resolve(root, "dist", "screenshots");
@@ -94,6 +96,36 @@ describe.each([
       expect(overflow, `footer overflow at ${width}px`).toBe(false);
       await page.screenshot({ path: resolve(shots, `cs6-home-${width}-${mode}.png`) });
     }
+    await page.close();
+  }, 60_000);
+
+  it("lists Claude Code's commands for a / typed before it had any, and keeps them when the box is emptied", async () => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      colorScheme,
+      reducedMotion: "reduce",
+    });
+    await page.addInitScript(
+      `(${installBridge})(${JSON.stringify({ ...data, early: "ready", offers: SLASH_COMMANDS })})`,
+    );
+    await page.goto(url);
+    await windowReady(page);
+    const box = page.getByRole("textbox", { name: "Message Claude" });
+    const names = page.getByRole("listbox", { name: "Slash commands" }).locator(".kd-menu-name");
+    await page.getByRole("button", { name: /^When it starts/ }).waitFor();
+    await box.pressSequentially("/code");
+    expect(await names.count()).toBe(0);
+    await expect.poll(() => names.allTextContents()).toEqual(["/code-review"]);
+    await page.screenshot({ path: resolve(shots, `home-commands-${mode}.png`) });
+    await box.press("Tab");
+    expect(await box.inputValue()).toBe("/code-review ");
+    await box.fill("");
+    await box.pressSequentially("/");
+    expect(await names.count()).toBe(SLASH_COMMANDS.length);
+    // The whole list has to fit in the window, over the box or under it.
+    const menu = await page.locator(".kd-menu").boundingBox();
+    expect(menu && menu.y >= 0 && menu.y + menu.height <= 900).toBe(true);
+    await page.screenshot({ path: resolve(shots, `home-commands-all-${mode}.png`) });
     await page.close();
   }, 60_000);
 });

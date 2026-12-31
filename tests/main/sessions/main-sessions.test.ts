@@ -597,6 +597,7 @@ describe("serveSessions IPC handlers", () => {
     expect(h.earlyStarts.begin).toHaveBeenCalledExactlyOnceWith(
       h.repoB,
       expect.objectContaining({ mode: "plan", model: null, disallowedTools: ["mcp__azure", "mcp__azure__*"] }),
+      h.repoB,
     );
     h.earlyStarts.end.mockClear();
     await h.invoke("session:start", { cwd: h.repoB, mode: "plan", model: null, coordinate: true });

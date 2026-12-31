@@ -508,6 +508,7 @@ export class SessionHub {
 
   setCommands(commands: SlashCommandInfo[]): void {
     this.status.setCommands(commands);
+    this.opts.onHostMsg?.({ type: "commands", commands });
   }
 
   setMcpServers(servers: McpServerInfo[]): void {
