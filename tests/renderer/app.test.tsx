@@ -640,7 +640,7 @@ describe("starting a session", () => {
     await open({ sessions: [info("a"), coordinator] }, { history });
     const shownFrom = async (name: string) => {
       await act(async () => void fireEvent.click(row(name)));
-      await press("y", { ctrlKey: true });
+      await press("h", { ctrlKey: true });
       await screen.findByRole("button", { name: "Open in a new session" });
       return screen.queryAllByRole("button", { name: /^Open in “/ }).map((b) => b.textContent);
     };
@@ -997,11 +997,11 @@ describe("going from one view to another", () => {
     };
     const at = (name: string) => ({ place: { id: `github.com/harbor/${name}`, name } });
     await open({ sessions: [info("a", at("web")), info("b", at("api"))] }, { history });
-    await press("y", { ctrlKey: true });
+    await press("h", { ctrlKey: true });
     const search = () => screen.findByRole<HTMLInputElement>("searchbox");
     writeIn(await search(), "cart");
     await act(async () => void fireEvent.click(row("Session b")));
-    await press("y", { ctrlKey: true });
+    await press("h", { ctrlKey: true });
     expect((await search()).value).toBe("cart");
     await run("Rate limiter");
     expect((await search()).value).toBe("");
@@ -1577,7 +1577,7 @@ describe("the Tour", () => {
       return () => undefined;
     };
     await open({ sessions: two }, { settings: { onChange } });
-    await press("y", { ctrlKey: true });
+    await press("h", { ctrlKey: true });
     await pickMore("Settings");
     await clickLate("Vim");
     await press(":");
@@ -2091,7 +2091,7 @@ describe("a card in Needs you", () => {
     expect(screen.queryByText(/Old one$/)).toBeNull();
     await press("j", { ctrlKey: true });
     expect(screen.queryByText(/npm ci/)).toBeNull();
-    await press("y", { ctrlKey: true });
+    await press("h", { ctrlKey: true });
     await screen.findByRole("button", { name: /^Dates in web/ });
     expect(screen.queryByRole("button", { name: /^Aliases/ })).toBeNull();
     // Only History knows of this one.
@@ -2233,7 +2233,7 @@ describe("a row's menu", () => {
     expect(start).not.toHaveBeenCalled();
     await pickFromRow("Session b", "Archive");
     expect(archive).toHaveBeenCalledWith("b");
-    await says("Archived Session b. History (CtrlY) can reopen it.");
+    await says("Archived Session b. History (CtrlH) can reopen it.");
   });
 
   it("hands it to a terminal, and not one that has stopped", async () => {
@@ -2245,7 +2245,7 @@ describe("a row's menu", () => {
     await w.say("b", { type: "context", context: { cwd: "/work/b", sessionId, forkOf: null } });
     await pickFromRow("Session b", "Back to CLI");
     await says(
-      "Copied. Paste it in a terminal to go on there. Session b is archived here; History (CtrlY) can reopen it.",
+      "Copied. Paste it in a terminal to go on there. Session b is archived here; History (CtrlH) can reopen it.",
     );
     expect(writeText).toHaveBeenCalledWith(`cd '/work/b' && claude --resume ${sessionId}`);
     expect(archive).toHaveBeenCalledExactlyOnceWith("b", true);

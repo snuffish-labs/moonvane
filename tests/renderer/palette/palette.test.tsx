@@ -320,7 +320,7 @@ describe("the palette", () => {
       ["Commands", "Go forward", "", "⌃⌘→"],
       ["Commands", "Show Pull requests", "", "⇧⌘P"],
       ["Commands", "Show Work", "", "⇧⌘D"],
-      ["Commands", "Show History", "", "⌘Y"],
+      ["Commands", "Show History", "", "⌘H"],
       ["Commands", "Show Performance", "", ""],
       ["Commands", "Clear sessions…", "", ""],
       ["Commands", "Maximize or restore the pane", "", ""],

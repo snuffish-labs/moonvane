@@ -87,7 +87,7 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
       await p.evaluate(`moonvane.history.list = () => {
         throw new TypeError("Cannot read properties of undefined (reading 'lastModified')");
       }`);
-      await p.keyboard.press("Meta+y");
+      await p.keyboard.press("Meta+h");
       await p.getByRole("button", { name: "What went wrong" }).click();
       await p.getByText(/It is in MoonVane's log/).waitFor();
     },
@@ -131,10 +131,10 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
       await p.getByRole("menuitem", { name: "In review" }).waitFor();
     },
   },
-  { name: "history", keys: ["Meta+y"], open: (p) => p.getByRole("heading", { name: "History" }).waitFor() },
+  { name: "history", keys: ["Meta+h"], open: (p) => p.getByRole("heading", { name: "History" }).waitFor() },
   {
     name: "history-decision",
-    keys: ["Meta+y"],
+    keys: ["Meta+h"],
     open: async (p) => {
       await p.getByText(/^Decisions · /).click();
       await p.getByRole("heading", { name: "Your note" }).waitFor();
@@ -142,7 +142,7 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
   },
   {
     name: "history-nothing-found",
-    keys: ["Meta+y"],
+    keys: ["Meta+h"],
     open: async (p) => {
       await p.getByRole("searchbox").fill("nowhere to be found");
       await p.getByRole("button", { name: /^Clear the search/ }).waitFor();
@@ -1859,7 +1859,7 @@ describe("a past decision picked in the palette", () => {
     // Its own key later finds History as you left it.
     await page.keyboard.press("Meta+0");
     await page.getByRole("heading", { name: "Needs you" }).waitFor();
-    await page.keyboard.press("Meta+y");
+    await page.keyboard.press("Meta+h");
     await preview.getByText("About Uploads v2").waitFor();
     await expect.poll(focused).toBe("Uploads v2");
     expect(await page.getByRole("radio", { name: /^Decisions/ }).isChecked()).toBe(true);
@@ -2028,7 +2028,7 @@ describe("Needs you's Earlier list", () => {
     await page.keyboard.press("h");
     await page.keyboard.press("Shift+G");
     expect(await isOpen(300)).toBe("true");
-    await page.keyboard.press("Meta+y");
+    await page.keyboard.press("Meta+h");
     await list.waitFor({ state: "detached" });
     await page.keyboard.press("Meta+0");
     await list.waitFor();
@@ -2037,7 +2037,7 @@ describe("Needs you's Earlier list", () => {
 
     // The rows after it still come as you scroll.
     await row(150).click();
-    await page.keyboard.press("Meta+y");
+    await page.keyboard.press("Meta+h");
     await list.waitFor({ state: "detached" });
     await page.keyboard.press("Meta+0");
     await expect.poll(() => isOpen(150)).toBe("true");

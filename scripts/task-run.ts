@@ -271,7 +271,7 @@ async function cards(run: Run): Promise<void> {
   await run.heardTask("Allow it from Needs you, until Claude has the answer", allow, "control_response");
   await ask("Another approval", "Approve Bash?");
   await run.press("Mod+j", sees(".kd-needs", "npm test"));
-  const allowAndGoOn: Act[] = [...allow, { press: "Mod+y" }];
+  const allowAndGoOn: Act[] = [...allow, { press: "Mod+h" }];
   await run.heardTask("Allow it and go on to something else, until Claude has it", allowAndGoOn, "control_response");
   await ask("Now a question", "Which store?");
   await run.task(
@@ -305,7 +305,7 @@ async function review(run: Run): Promise<void> {
 async function views(run: Run): Promise<void> {
   const all: [string, Act, string][] = [
     ["Needs you", { press: "Mod+0" }, sees(".kd-needs")],
-    ["History", { press: "Mod+y" }, sees(".kd-history")],
+    ["History", { press: "Mod+h" }, sees(".kd-history")],
     ["Pull requests", { press: "Mod+Shift+p" }, sees(".kd-pulls")],
     ["Work", { press: "Mod+Shift+d" }, sees(".kd-work")],
     ["Settings", { menu: SETTINGS_MENU }, sees("nav[aria-label='Settings sections']")],
@@ -454,7 +454,7 @@ async function comeBack(): Promise<Timed[]> {
       await run.task("Show a session with 150 turns that came back", show, long);
       for (const round of ["the first time", "again"]) {
         const rows = sees(".kd-history-list .kd-list-title", "Old task number");
-        await run.task(`Show History with ${OLD} old conversations, ${round}`, [{ press: "Mod+y" }], rows);
+        await run.task(`Show History with ${OLD} old conversations, ${round}`, [{ press: "Mod+h" }], rows);
         await run.show("Task number 1", "Answered: Task number 1");
         await run.rest(1000);
       }

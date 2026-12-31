@@ -305,7 +305,7 @@ claims.
 | Every setting in ⌘K | Type a setting's name, and Settings opens on its row. | A setting's name, in ⌘K. | ⌘K | |
 | Back and forward | Goes through the views you have been on, as in a browser. What you wrote stays, and what is gone is skipped. | The arrows in the title bar, the side buttons of your mouse, or the keys. | ⌃⌘← back · ⌃⌘→ forward | |
 | Find in what you look at | Marks every match in a conversation, a diff or an item, also in what is folded, and counts them. | The key in any view. Lists with a field of their own go to that. | ⌘F · ↵ next · ⇧↵ previous | |
-| History | Search the titles and words of every past session, its handoffs and its surfaces. | History in More, the menu at the foot of the sidebar. | ⌘Y · Space Y | |
+| History | Search the titles and words of every past session, its handoffs and its surfaces. | History in More, the menu at the foot of the sidebar. | ⌘H · Space Y | |
 | Reopen a past session | Go on in the same conversation, or in a new one from a copy of it. Archive hides one from the list. | The buttons beside a session in History. | ↵ · ⌘↵ in a new one | |
 | Worktrees that stayed | Lists the worktrees that archiving left behind, each with why: files not committed, or a program that runs. | Worktrees kept, over the list in History. | | A worktree that stayed. |
 | Decisions | Every surface you answered, found by what you picked, the options, why or your note. | Decisions, over the list in History. | | A surface you have answered. |

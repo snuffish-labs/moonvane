@@ -264,7 +264,7 @@ describe("markDone and archive", () => {
     archive(session, notice);
     expect(bridge.archive).toHaveBeenCalledWith("1");
     await vi.waitFor(() =>
-      expect(notice).toHaveBeenCalledWith({ news: "Archived Payments. History (CtrlY) can reopen it." }),
+      expect(notice).toHaveBeenCalledWith({ news: "Archived Payments. History (CtrlH) can reopen it." }),
     );
   });
 
@@ -280,7 +280,7 @@ describe("markDone and archive", () => {
     const notice = vi.fn();
     archive(session, notice);
     await vi.waitFor(() =>
-      expect(notice).toHaveBeenCalledWith({ news: `Archived Payments. ${words} History (CtrlY) can reopen it.` }),
+      expect(notice).toHaveBeenCalledWith({ news: `Archived Payments. ${words} History (CtrlH) can reopen it.` }),
     );
   });
 
@@ -315,7 +315,7 @@ describe("clearAll", () => {
     await clearAll(its, () => false, notice);
     expect(archive.mock.calls.map(([id]) => id)).toEqual(["3", "2", "1"]);
     expect(notice).toHaveBeenCalledExactlyOnceWith({
-      news: "Archived 3 sessions. A worktree is removed; the work stays on its branch. 2 worktrees stay: it has changes. History (CtrlY) can reopen them.",
+      news: "Archived 3 sessions. A worktree is removed; the work stays on its branch. 2 worktrees stay: it has changes. History (CtrlH) can reopen them.",
     });
   });
 
@@ -330,7 +330,7 @@ describe("clearAll", () => {
     await clearAll(its, (id) => id === busy, notice);
     expect(archive.mock.calls.map(([id]) => id)).toEqual(["3", "1"]);
     expect(notice).toHaveBeenCalledExactlyOnceWith({
-      news: "Archived 2 of 3 sessions. S2 stays, since it is in use again. History (CtrlY) can reopen them.",
+      news: "Archived 2 of 3 sessions. S2 stays, since it is in use again. History (CtrlH) can reopen them.",
     });
   });
 
@@ -376,7 +376,7 @@ describe("backToCli", () => {
     // The command goes to the session's folder, so that has to stay.
     expect(archive).toHaveBeenCalledWith("1", true);
     expect(notice).toHaveBeenCalledExactlyOnceWith({
-      news: "Copied. Paste it in a terminal to go on there. Payments is archived here; History (⌘Y) can reopen it.",
+      news: "Copied. Paste it in a terminal to go on there. Payments is archived here; History (⌘H) can reopen it.",
     });
   });
 

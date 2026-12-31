@@ -283,7 +283,7 @@ const BOARDS: Board[] = [
   },
   {
     board: "PW-history",
-    keys: ["Meta+y"],
+    keys: ["Meta+h"],
     open: async (p) => {
       await p.getByRole("radio", { name: "Sessions · 7" }).waitFor({ state: "attached" });
       await pickAtlas(p);

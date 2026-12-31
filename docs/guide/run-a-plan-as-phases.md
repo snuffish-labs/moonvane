@@ -197,7 +197,7 @@ handoff runs the plan's next phase not done, and its first message names it.
 
 ## Look back at a plan
 
-History (⌘Y) has a **Plans** filter once a plan has run. Each plan is a group: its phases' sessions in order, each with
+History (⌘H) has a **Plans** filter once a plan has run. Each plan is a group: its phases' sessions in order, each with
 the handoff it wrote. Pick a handoff to read its decisions, what didn't work and its next steps, and see how full each
 phase's session got. From there:
 
