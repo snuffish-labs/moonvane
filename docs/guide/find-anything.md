@@ -112,3 +112,16 @@ the preview's buttons do.
 
 **Archive** hides a session from History, and **Archived** lists it again with **Restore**. Its Claude Code
 conversation stays on disk either way.
+
+## Find a template
+
+**Library** in the sidebar (⇧⌘Y) lists every surface template you kept: those of each project, and your own. Pick a
+shelf in the row at the top, or step through them with ⇥. **List** has a line for each template, and **Pictures** (V)
+a small picture of what each draws. / goes to the search, which reads the names and what each template is for.
+
+The panel at the right shows the picked template whole. **Duplicate** copies it, **Move to** puts it on the other
+shelf, and **Delete** (⌘⌫) moves its file to the trash, where you can get it back. F2 renames it. The switch says
+whether Claude is told of it in new sessions. A right-click on a template has the same.
+
+A project's templates show once you trusted its project settings for good. A drawing with code in a template doesn't
+run while you look through the Library.
