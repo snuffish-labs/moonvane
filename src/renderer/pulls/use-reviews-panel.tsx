@@ -65,9 +65,14 @@ export function useSkillsPanel(props: {
   const [error, setError] = useState<string | null>(null);
   const skills = read && "skills" in read ? read.skills.skills : [];
 
-  /** What is written to one run isn't sent to another. */
+  const [unsent, setUnsent] = useState<ReadonlyMap<string | null, string>>(new Map());
+
+  /** What is written to one run isn't sent to another, and is there again when you come back to it. */
   const follow = (name: string | null) => {
-    if (name !== at) question.setText("");
+    if (name !== at) {
+      setUnsent(new Map(unsent).set(at, question.text));
+      question.setText(unsent.get(name) ?? "");
+    }
     setAt(name);
   };
   /** Has a skill review, one at a time, and says whether it does. */
@@ -95,10 +100,15 @@ export function useSkillsPanel(props: {
     isShown: isOpen && !zen.on,
     /** It lies over the tab, for want of room beside it. */
     isOver: isOpen && !zen.on && isCramped,
+    /** Opens it, or closes it. What waits for your answer shows first. */
     toggle: () => {
       if (zen.on) zen.leave();
-      setOpen(zen.on || !isOpen);
+      const waiting = runs.filter((r) => r.state === "waits");
+      const asks = waiting.some((r) => r.skill === at) ? undefined : waiting[0];
+      if (asks) follow(asks.skill);
+      setOpen(zen.on || !isOpen || asks !== undefined);
     },
+    close: () => setOpen(false),
     /** Closes where it would lie over what you go to. */
     makeWay: () => {
       if (isCramped) setOpen(false);
@@ -186,7 +196,7 @@ export function useReviewsPanel(props: {
     /** Its key, and the context rail's, which has that back while the panel stands in its place. */
     keys: (mac: boolean, toggleRail: () => void) => [
       { is: (e: KeyboardEvent) => panel.isKey(e, mac), act: panel.toggle },
-      { is: (e: KeyboardEvent) => isRailKey(e, mac), act: isShown ? panel.toggle : toggleRail },
+      { is: (e: KeyboardEvent) => isRailKey(e, mac), act: isShown ? panel.close : toggleRail },
     ],
     command,
     seeSuggestions: () => onTab("files"),

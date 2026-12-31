@@ -5,6 +5,7 @@ import type { FileDiff } from "@moonvane/core";
 import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { UNREAD_MS } from "../../../src/renderer/answer-key.js";
 import { SessionReview } from "../../../src/renderer/ask/SessionReview.js";
 import { accountHello, accountReview } from "../../../src/renderer/example/account-data.js";
 import { SkillRuns, type Started } from "../../../src/renderer/pulls/skill-runs.js";
@@ -37,7 +38,6 @@ const READS = {
   revert: async () => undefined,
   open: async () => undefined,
   reviewed: async () => undefined,
-  send: () => undefined,
 };
 
 type Given = {
@@ -55,7 +55,7 @@ async function show(given: Given = {}) {
   vi.stubGlobal("moonvane", { review });
   const own = running(given.said ?? accountHello(NOW).messages);
   const run = running();
-  const onChat = vi.fn();
+  const [onChat, sent] = [vi.fn(), vi.fn()];
   const calls = { skills: vi.fn(), start: vi.fn(), again: vi.fn(), open: vi.fn() };
   const drawn = (more: Given) => {
     const { run: ran, reviews, alone } = { ...given, ...more };
@@ -73,16 +73,23 @@ async function show(given: Given = {}) {
     const view = (
       <SessionReview
         {...READS}
+        send={sent}
         {...{ sessionId: "1", link: LINK, onChat, claude: own.claude, stopped: false }}
         own={{ reviews, tick: async () => undefined, over: async () => undefined }}
       />
     );
-    return alone ? view : <SkillRuns value={{ sessions, client: () => run.claude, calls }}>{view}</SkillRuns>;
+    return alone ? (
+      view
+    ) : (
+      <SkillRuns value={{ sessions, client: () => run.claude, waits: () => () => () => undefined, calls }}>
+        {view}
+      </SkillRuns>
+    );
   };
   const { rerender } = render(drawn({}));
   await screen.findByRole("article", { name: FILE.path });
   document.querySelector<HTMLElement>("[data-view-focus]")?.focus();
-  return { review, calls, onChat, run, shows: (more: Given) => rerender(drawn(more)) };
+  return { review, calls, onChat, sent, run, shows: (more: Given) => rerender(drawn(more)) };
 }
 
 const panel = () => screen.getByRole("complementary", { name: "Reviews of these changes" });
@@ -120,6 +127,25 @@ it("opens on ⇧R with your review skills, and starts the one you used last on �
   expect((await row("team-review")).textContent).toContain("At work");
   pressKey("Shift+R");
   noPanel();
+});
+
+it("answers what a skill asks with ⌘↵ in the panel, which approves your changes only outside it", async () => {
+  const { run, sent } = await show({ run: { ring: "waiting", since: NOW } });
+  run.card("approval");
+  const answer = vi.spyOn(run.claude, "send");
+  fireEvent.click(screen.getByRole("button", { name: /^Review waits/ }));
+  expect(within(panel()).getByText("npm test")).toBeTruthy();
+  // Too soon to have been read, so it does nothing at all.
+  pressKey("Mod+Enter", panel(), { mac: false });
+  expect(answer).not.toHaveBeenCalled();
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + UNREAD_MS);
+  pressKey("Mod+Enter", panel(), { mac: false });
+  vi.mocked(Date.now).mockRestore();
+  expect(answer).toHaveBeenCalledWith({ type: "answer", id: "c1", answer: { decision: "allow" } });
+  // Nor when the note of a Deny is written.
+  fireEvent.click(within(panel()).getByRole("button", { name: "Deny…" }), { detail: 0 });
+  pressKey("Mod+Enter", within(panel()).getByRole("button", { name: "Back" }), { mac: false });
+  expect(sent).not.toHaveBeenCalled();
 });
 
 it("shows what a skill found, and goes to it", async () => {

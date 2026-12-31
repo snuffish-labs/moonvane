@@ -10,7 +10,7 @@ import type {
   ThreadSuggestion,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { TURN_FLAG } from "@moonvane/core/protocol";
+import { type ApprovalCard, TURN_FLAG } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { ReviewReport } from "../../shared/findings.js";
@@ -431,6 +431,12 @@ export const skillMessages: UIMessage[] = [
     ],
   },
 ];
+
+/** What team-review asks before it goes on, for a minute now. */
+export const skillAsks: ApprovalCard = {
+  ...{ id: "ask", kind: "approval", tool: "Bash", detail: "./scripts/check-payments.sh --since main" },
+  ...{ rule: "Bash(./scripts/check-payments.sh --since main)", exact: true },
+};
 
 /** The PRD-Iterations board's pushes: Anna opened the PR, then pushed three commits. */
 export const boardPushes: PullIteration[] = [

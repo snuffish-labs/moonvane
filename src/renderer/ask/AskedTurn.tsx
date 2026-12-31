@@ -73,6 +73,8 @@ function Question({ message, here }: { message: UIMessage; here: boolean }) {
 export type AskedTurnProps = {
   turn: Turn;
   live: boolean;
+  /** It stands still until you answer what Claude asks. */
+  waits?: boolean;
   /** All that was said in the running turn, when `turn` is only the end of it: a command from before it can still run. */
   during?: readonly UIMessage[] | undefined;
   changed: ReadonlySet<string> | null;

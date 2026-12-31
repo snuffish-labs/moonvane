@@ -18,6 +18,7 @@ import {
   reviewedPull,
   reviewSession,
   reviewSkills,
+  skillAsks,
   skillMessages,
   skillSession,
   teamReview,
@@ -289,6 +290,11 @@ const runningData: BridgeData = {
   said: { [runId]: [{ ...phaseHello, messages: skillMessages, busy: true }] },
   reviewSkills,
 };
+const asksData: BridgeData = {
+  ...runningData,
+  waiting: [{ sessionId: runId, card: skillAsks, since: now - 60_000 }],
+  said: { [runId]: [{ ...phaseHello, messages: skillMessages, busy: true, cards: [skillAsks] }] },
+};
 
 const authorData: BridgeData = {
   past,
@@ -366,6 +372,17 @@ const BOARDS: Board[] = [
       await p.getByText("Two findings so far.").waitFor();
     },
     data: runningData,
+  },
+  {
+    board: "RV-asks",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await startReview(p);
+      await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
+      await p.keyboard.press("Shift+r");
+      await p.getByText("team-review is waiting for you").waitFor();
+    },
+    data: asksData,
   },
   {
     board: "PRD-Session",

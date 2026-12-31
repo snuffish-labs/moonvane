@@ -2,9 +2,11 @@
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ContextType } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UNREAD_MS } from "../../../src/renderer/answer-key.js";
+import type { WatchWaits } from "../../../src/renderer/chat/ChatColumn.js";
 import { Reports } from "../../../src/renderer/pulls/findings.js";
 import { keyOf } from "../../../src/renderer/pulls/next.js";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
@@ -60,12 +62,31 @@ async function open(given: { has?: ReviewSkills; reports?: Partial<ReviewReport>
   };
   const [run, asked] = [running(), running()];
   const onBack = vi.fn();
+  let says: Parameters<WatchWaits>[0] = () => undefined;
+  const watch: WatchWaits = (fn) => {
+    says = fn;
+    return () => undefined;
+  };
+  const waits = () => watch;
+  /** Needs you holds your yes to a card of the review's. */
+  const held = (id: string) => {
+    const card = { id, kind: "approval", tool: "Bash", detail: "npm test", rule: null } as const;
+    const answer = {
+      sessionId: "7",
+      card,
+      since: NOW,
+      outcome: "approved",
+      said: "Allow",
+      until: NOW + 5000,
+    } as const;
+    act(() => says(new Map([[id, NOW]]), new Map([[id, answer]])));
+  };
   const reports = (given.reports ?? []).map((r) => ({
     ...{ by: "team-review", commit: "abc", at: "2026-12-16T11:48:00Z", findings: [] },
     ...r,
   }));
   const review = (sessions: readonly Started[]) => (
-    <SkillRuns value={{ sessions, client: () => run.claude, calls }}>
+    <SkillRuns value={{ sessions, client: () => run.claude, waits, calls }}>
       <Reports value={reports.length > 0 ? { [keyOf(pull)]: reports } : {}}>
         <PullReview
           pull={pull}
@@ -102,7 +123,7 @@ async function open(given: { has?: ReviewSkills; reports?: Partial<ReviewReport>
         },
       ]),
     );
-  return { pull, calls, run, asked, onBack, shows };
+  return { pull, calls, run, asked, onBack, shows, held };
 }
 
 const panel = () => screen.getByRole("complementary", { name: /^Reviews of !/ });
@@ -213,7 +234,8 @@ it("leads from a skill's row to what there is to do about its run", async () => 
 
   shows({ ring: "waiting", status: "Needs you" });
   await act("Answer, team-review");
-  expect(calls.open).toHaveBeenCalledWith("7");
+  expect(inPanel().getByRole("textbox", { name: "Message team-review" })).toBeTruthy();
+  await act("‹ Reviews");
 
   shows({}, { state: "stopped", error: "The folder is gone" });
   expect((await row("team-review")).textContent).toContain("Stopped: The folder is gone");
@@ -238,11 +260,124 @@ it("doesn't take a review that broke off for one that is over", async () => {
 });
 
 it("shows a review that waits for you also when its skill isn't listed", async () => {
-  const { calls, shows } = await open({ has: { folder: null, skills: [] } });
+  const { shows } = await open({ has: { folder: null, skills: [] } });
   shows({ ring: "waiting", status: "Needs you" });
   pressKey("Shift+R");
-  fireEvent.click(await inPanel().findByRole("button", { name: "Answer, team-review" }));
-  expect(calls.open).toHaveBeenCalledWith("7");
+  fireEvent.click(await inPanel().findByRole("button", { name: "‹ Reviews" }));
+  expect(inPanel().getByRole("button", { name: "Answer, team-review" })).toBeTruthy();
+});
+
+describe("what a review asks you", () => {
+  /** A review that got to a command it has to ask about. */
+  async function asks() {
+    const opened = await open();
+    const { run, shows } = opened;
+    run.claude.sendChat("/team-review 1");
+    run.starts();
+    run.writes("I read the rules.");
+    run.card("approval");
+    shows({ ring: "waiting", status: "Needs you" });
+    return { ...opened, sent: vi.spyOn(run.claude, "send") };
+  }
+  const allowed = { type: "answer", id: "c1", answer: { decision: "allow" } };
+
+  it("stands in its chat, which Review waits leads to, and is answered there", async () => {
+    const { calls, sent } = await asks();
+    fireEvent.click(screen.getByRole("button", { name: /Review waits/ }));
+    expect(inPanel().getByText("I read the rules.")).toBeTruthy();
+    expect(inPanel().getByText("team-review is waiting for you")).toBeTruthy();
+    expect(inPanel().getByText("npm test")).toBeTruthy();
+    expect(inPanel().queryByText(/waits for your answer in the session/)).toBeNull();
+    // Claude does nothing until then.
+    expect(inPanel().queryByRole("status")).toBeNull();
+    const allow = inPanel().getByRole("button", { name: /^Allow/ });
+    allow.focus();
+    fireEvent.click(allow);
+    expect(sent).toHaveBeenCalledWith(allowed);
+    expect(document.activeElement).toBe(panel());
+    expect(calls.open).not.toHaveBeenCalled();
+  });
+
+  it("is led to from another skill's chat too, and closes on a second press and on Esc", async () => {
+    await asks();
+    pressKey("Shift+R");
+    fireEvent.click(await inPanel().findByRole("button", { name: "‹ Reviews" }));
+    pressKey("Shift+R", panel());
+    expect(inPanel().getByText("team-review is waiting for you")).toBeTruthy();
+    pressKey("Shift+R", panel());
+    expect(screen.queryByRole("complementary", { name: /^Reviews of !/ })).toBeNull();
+    pressKey("Shift+R");
+    fireEvent.click(await inPanel().findByRole("button", { name: "‹ Reviews" }));
+    pressKey("Escape", panel());
+    expect(screen.queryByRole("complementary", { name: /^Reviews of !/ })).toBeNull();
+  });
+
+  it.each(["the panel", "its message box"])("is allowed with ⌘↵ in %s, once it could be read", async (at) => {
+    const { sent } = await asks();
+    pressKey("Shift+R");
+    const on = at === "the panel" ? panel() : inPanel().getByRole("textbox", { name: "Message team-review" });
+    act(() => on.focus());
+    pressKey("Mod+Enter", on, { mac: false });
+    expect(sent).not.toHaveBeenCalled();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + UNREAD_MS);
+    pressKey("Mod+Enter", on, { mac: false });
+    vi.mocked(Date.now).mockRestore();
+    expect(sent).toHaveBeenCalledWith(allowed);
+    // It is no key of the review's meanwhile.
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("leaves ⌘↵ to the review outside the panel", async () => {
+    const { sent } = await asks();
+    pressKey("Shift+R");
+    expect(inPanel().getByRole("button", { name: /^Allow/ }).textContent).toMatch(/↵$/);
+    act(() => screen.getByRole("tab", { name: "Files · 1" }).focus());
+    expect(inPanel().getByRole("button", { name: /^Allow/ }).textContent).toBe("Allow");
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + UNREAD_MS);
+    pressKey("Mod+Enter", screen.getByRole("tab", { name: "Files · 1" }), { mac: false });
+    vi.mocked(Date.now).mockRestore();
+    expect(sent).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("keeps the words you were writing to it while you look at the list", async () => {
+    await asks();
+    pressKey("Shift+R");
+    writeIn(inPanel().getByRole("textbox", { name: "Message team-review" }), "Only read");
+    fireEvent.click(inPanel().getByRole("button", { name: "‹ Reviews" }));
+    fireEvent.click(await inPanel().findByRole("button", { name: "Answer, team-review" }));
+    expect(inPanel().getByRole("textbox", { name: "Message team-review" })).toHaveProperty("value", "Only read");
+  });
+
+  it("is closed by what you write instead, which goes in at once", async () => {
+    const { run } = await asks();
+    pressKey("Shift+R");
+    const box = inPanel().getByRole("textbox", { name: "Message team-review" });
+    const instead = vi.spyOn(run.claude, "sendInstead");
+    writeIn(box, "Only read the code");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(instead).toHaveBeenCalledWith("Only read the code", []);
+  });
+
+  it("is left alone where Needs you holds your answer to it", async () => {
+    const { run, held } = await asks();
+    pressKey("Shift+R");
+    held("c1");
+    expect(await inPanel().findByText("You allowed the command in Needs you")).toBeTruthy();
+    const box = inPanel().getByRole("textbox", { name: "Message team-review" });
+    const instead = vi.spyOn(run.claude, "sendInstead");
+    writeIn(box, "And the webhook");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(instead).not.toHaveBeenCalled();
+  });
+
+  it("is a surface that only the session shows", async () => {
+    const { calls, shows } = await open();
+    shows({ ring: "waiting", status: "Needs you" });
+    pressKey("Shift+R");
+    fireEvent.click(await inPanel().findByRole("button", { name: "Open the session" }));
+    expect(calls.open).toHaveBeenCalledWith("7");
+  });
 });
 
 it("makes way for what you go to where it lies over the tab", async () => {

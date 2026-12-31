@@ -2069,7 +2069,8 @@ pull request's own version of one, so none starts while that folder has the pull
 ([decision 2653](decisions/2653-a-review-skill-runs-in-your-own-folder.md)). It starts one as an ordinary session there (`Sessions.startSkill`), and `LastSkills` (`last-skills.ts`) keeps which one
 you started last in each repository, in `pull-skills.json`, so it stands first. The session keeps which skill and pull request it is for (`SessionInfo.skill`), so the
 window finds the run among its sessions (`src/renderer/pulls/runs.ts`, given them by `skill-runs.ts`) and the panel (`ReviewsPanel.tsx`) draws it from the
-session's own connection. The panel stands beside whichever tab shows, in the context rail's place in Files.
+session's own connection. What a run asks shows there too (`RunAsks.tsx`): the chat's own band and cards, answered over that
+connection, with what Needs you holds of your answers from `waitsOf`. The panel stands beside whichever tab shows, in the context rail's place in Files.
 
 **A review skill on a session's changes.** The same skills can review what a session changed itself (`review:start-skill`).
 `SkillReviews.startOn` starts one as another session in the same folder, whose command names two git trees: the folder as

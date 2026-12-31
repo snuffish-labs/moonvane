@@ -2573,6 +2573,7 @@ function App({ views }: { views: SessionViews }) {
     () => ({
       sessions,
       client: (id: string) => views.client(id),
+      waits: waitsOf,
       calls: {
         skills: bridge().pulls.skills,
         start: bridge().pulls.startSkill,

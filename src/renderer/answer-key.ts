@@ -57,13 +57,13 @@ export function useShortcut(on: boolean, id: ShortcutId, onPress: () => void, ma
 /**
  * ⌘↵ gives the open card's main answer from anywhere in the window while `on`. It never answers a card under a sheet or
  * menu, whose own ⌘↵ it may be, nor one that just took the place of another, so a held or doubled ⌘↵ answers only one.
- * In a text field it is that field's, but for one that `writesIn` names, where it answers in place of what it does there.
+ * In a text field it is that field's. Only where `isFirstIn` says so does it answer in place of what it does there.
  */
 export function useAnswerKey(
   on: boolean,
   mac: boolean,
   onAnswer: () => void,
-  writesIn?: (field: EventTarget | null) => boolean,
+  isFirstIn?: (at: EventTarget | null) => boolean,
 ) {
   const [shownAt] = useState(Date.now);
   useEffect(() => {
@@ -76,18 +76,18 @@ export function useAnswerKey(
       e.preventDefault();
       onAnswer();
     };
-    // Before the field hears it. A press too soon does nothing there either, as it was meant for a card.
-    const onWriting = (e: KeyboardEvent) => {
-      if (e.isComposing || !typing(e.target) || !writesIn?.(e.target) || !isIts(e, listOf(e.target))) return;
+    // Before what it is pressed in hears it. A press too soon does nothing there either, as it was meant for a card.
+    const onFirst = (e: KeyboardEvent) => {
+      if (e.isComposing || !isFirstIn?.(e.target) || !isIts(e, listOf(e.target))) return;
       e.preventDefault();
       e.stopPropagation();
       if (!e.repeat && isRead()) onAnswer();
     };
     window.addEventListener("keydown", onKey);
-    window.addEventListener("keydown", onWriting, true);
+    window.addEventListener("keydown", onFirst, true);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("keydown", onWriting, true);
+      window.removeEventListener("keydown", onFirst, true);
     };
-  }, [on, mac, shownAt, onAnswer, writesIn]);
+  }, [on, mac, shownAt, onAnswer, isFirstIn]);
 }

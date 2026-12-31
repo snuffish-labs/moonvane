@@ -631,6 +631,11 @@ the skills are made up. The panel's key is ⇧R, as R is Reply's in Threads. `RV
 *The one you used last*, which Snuffish picked that day for [#2675](https://github.com/snuffish-labs/moonvane/issues/2675): that
 skill stands first, says when, and has the filled Start.
 
+`RV-asks` is `RV-running` once the skill asks before it runs a command. It is drawn over the build in Mocha and Latte on
+2026-12-31, after direction *In the Reviews panel, in its chat*, which Snuffish picked that day for
+[#2683](https://github.com/snuffish-labs/moonvane/issues/2683). The drawing gave a reason that MoonVane doesn't know, so the
+board has the words of a chat's own approval instead. The sessions at the left are filler.
+
 `RV-answers` shows Claude's answer to each comment of your last review of a session, in the files' place, with the open one
 under its line. It is drawn over the build in Mocha and Latte on 2026-12-30, after direction *A list beside the code*, which
 Snuffish picked that day for [#2556](https://github.com/snuffish-labs/moonvane/issues/2556). It was drawn again the same day after *Its file among
