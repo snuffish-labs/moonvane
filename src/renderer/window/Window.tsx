@@ -82,9 +82,10 @@ export interface SessionEntry {
   path: string;
   /**
    * The repository its folder is in, or that folder outside git, and the branch there unless it is the default one,
-   * which the list groups by; absent until they are known.
+   * which the list groups by; absent until they are known. `elsewhere`: it works in a folder that is on another branch, so
+   * what isn't committed there isn't this one's.
    */
-  at?: { repository: Place; folder: string; branch?: string } | undefined;
+  at?: { repository: Place; folder: string; branch?: string; elsewhere?: true } | undefined;
   /** What its row says in place of `path` under a heading, which says the rest; "" when that is all of it. */
   where?: string;
   /** Its whole folder, on hover, where `path` names a repository and branch in its place. */

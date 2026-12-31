@@ -70,10 +70,12 @@ function onBranches(blocks: readonly Block[]): Block[] {
     if (id === null || !on || on.length < 2) return [block];
     if (on[0] !== block) return [];
     const rows = rowsOf(on);
-    const there = rows.flatMap((r) => r.sessions).filter(({ at }) => at && id === `${at.folder}#${at.branch}`);
+    const there = rows
+      .flatMap((r) => r.sessions)
+      .filter(({ at }) => at && !at.elsewhere && id === `${at.folder}#${at.branch}`);
     // One that only reads, first in the folder, has no count.
     const workLeft = there.map((s) => s.workLeft).find((left) => left !== undefined);
-    return [{ id, rows, parts: on, heading: { kind: "branch", name: there[0]?.at?.branch ?? "", workLeft } }];
+    return [{ id, rows, parts: on, heading: { kind: "branch", name: at(block)?.branch ?? "", workLeft } }];
   });
 }
 
@@ -140,8 +142,8 @@ function saidOf(session: SessionEntry, [project, branch]: readonly Block[]): Ses
     ...rest,
     ...{ at, where },
     ...(item && { item }),
-    // The branch's heading has the count for all who work there.
-    ...(workLeft !== undefined && !onBranch && { workLeft }),
+    // The branch's heading has the count for all who work there, and another branch's isn't said here.
+    ...(workLeft !== undefined && !onBranch && !at.elsewhere && { workLeft }),
   };
 }
 

@@ -1202,6 +1202,7 @@ function useRows(
   limits: Limits | null,
   inbox: Inbox,
 ): SessionEntry[] {
+  const infos = sessions.map((s) => s.info);
   const found = new Map(sessions.flatMap((s) => (s.info.wouldConflict ? [[s.info.id, s.info.wouldConflict]] : [])));
   const rows = planRows(
     sessions.map((s) => {
@@ -1213,7 +1214,7 @@ function useRows(
         age: ageOf(Math.max(0, now - s.since)),
         steps: s.steps,
         path: placeOf(s.info),
-        at: atOf(s.info, inbox),
+        at: atOf(s.info, inbox, infos),
         ...((s.info.worktreeOf ?? s.info.branch) !== undefined && { folder: shortPath(s.info.cwd) }),
         branch: branchLines(s.info, now),
         activeAt: s.info.activeAt ?? 0,

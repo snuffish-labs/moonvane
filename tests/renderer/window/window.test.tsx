@@ -276,23 +276,23 @@ describe("where a session is, for its project's heading", () => {
 
   it("is its folder's repository, and its branch when that isn't the default one", () => {
     const repository = { id: "github.com/harbor/api", name: "api" };
-    expect(atOf(info, none)).toBeUndefined();
-    expect(atOf({ ...info, repository }, none)).toEqual({ repository, folder: "/clones/a" });
-    expect(atOf({ ...info, repository, workBranch: "dates" }, none)).toMatchObject({ branch: "dates" });
+    expect(atOf(info, none, [])).toBeUndefined();
+    expect(atOf({ ...info, repository }, none, [])).toEqual({ repository, folder: "/clones/a" });
+    expect(atOf({ ...info, repository, workBranch: "dates" }, none, [])).toMatchObject({ branch: "dates" });
   });
 
   it("is its pull request's repository, in the project that the list knows", () => {
     const there = { folder: "/clones/a", branch: "dates" };
-    expect(atOf({ ...info, pull: { ...pull, repositoryId: "812" } }, none)).toEqual({
+    expect(atOf({ ...info, pull: { ...pull, repositoryId: "812" } }, none, [])).toEqual({
       repository: { id: "github.com/harbor/tiles", name: "Tiles" },
       ...there,
     });
     const synced = { state: "synced", pulls: [{ ...pull, id: 3, project: "Map app" }] } as unknown as Inbox;
-    expect(atOf({ ...info, own: pull }, synced)?.repository.id).toBe("dev.azure.com/harbor/map app/tiles");
-    expect(atOf({ ...info, pull: { ...pull, project: "Map app" } }, none)?.repository.id).toBe(
+    expect(atOf({ ...info, own: pull }, synced, [])?.repository.id).toBe("dev.azure.com/harbor/map app/tiles");
+    expect(atOf({ ...info, pull: { ...pull, project: "Map app" } }, none, [])?.repository.id).toBe(
       "dev.azure.com/harbor/map app/tiles",
     );
-    expect(atOf({ ...info, pull }, none)?.repository).toEqual({ id: "dev.azure.com/harbor/r1", name: "Tiles" });
+    expect(atOf({ ...info, pull }, none, [])?.repository).toEqual({ id: "dev.azure.com/harbor/r1", name: "Tiles" });
   });
 
   it("is the repository a cloud session works in, on either host", () => {
