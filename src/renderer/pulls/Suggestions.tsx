@@ -85,6 +85,14 @@ function useHandled(at: string, onError: (message: string) => void) {
       onError(`Couldn't read which suggestions you handled: ${errorText(err)}`);
     }
   }, [at]);
+  const keep = (next: Set<string>) => {
+    try {
+      writeHandled(at, next);
+    } catch (err) {
+      onError(`Couldn't keep which suggestions you handled: ${errorText(err)}`);
+    }
+    setHandled(next);
+  };
   return {
     left: <C extends SuggestedComment>(comments: readonly C[]) =>
       comments.filter((c) => !handled.has(suggestionKey(c))),
@@ -97,12 +105,14 @@ function useHandled(at: string, onError: (message: string) => void) {
     add: (c: SuggestedComment, isDiscarded: boolean) => {
       const next = new Set(handled).add(suggestionKey(c));
       if (isDiscarded) next.add(discardedKey(c));
-      try {
-        writeHandled(at, next);
-      } catch (err) {
-        onError(`Couldn't keep which suggestions you handled: ${errorText(err)}`);
-      }
-      setHandled(next);
+      keep(next);
+    },
+    /** A finding you added is left again, as its draft is gone. */
+    leave: (key: string) => {
+      if (!handled.has(key)) return;
+      const next = new Set(handled);
+      next.delete(key);
+      keep(next);
     },
   };
 }
@@ -137,8 +147,8 @@ type Options = {
   ready: boolean;
   /** Whether a line of the file as the pull request has it shows in the diff now. */
   isShown: (path: string, line: number) => boolean;
-  /** Adds a suggestion, as Claude wrote it or as you edited it, to your drafts. */
-  onAdd: (comment: Offered) => void;
+  /** Adds a suggestion, as Claude wrote it or as you edited it, to your drafts; `finding` is the key of a finding. */
+  onAdd: (comment: Offered, finding: string | undefined) => void;
   onError: (message: string) => void;
   /** Gives the review itself the focus, for a suggestion that goes and has no file around it. */
   refocus: () => void;
@@ -195,7 +205,7 @@ export function useSuggestions({ pull, asked, found, pullKey, ready, isShown, on
   const add = (c: Offered): boolean => {
     const text = editing?.key === suggestionKey(c) ? editing.text.trim() : c.text;
     if (!text) return false;
-    onAdd({ ...c, text });
+    onAdd({ ...c, text }, c.finding && suggestionKey(c));
     handle(c, false);
     return true;
   };
@@ -380,6 +390,8 @@ export function useSuggestions({ pull, asked, found, pullKey, ready, isShown, on
     isOld,
     /** Brings one that is left into sight as the current one, in the review `from` is in. */
     show: goTo,
+    /** The draft a finding was added as is gone, so it is left again; for its key. */
+    leave: ofChat.leave,
     /** What you did with a finding; null while it is left. */
     answerOf: ofChat.answerOf,
     current,

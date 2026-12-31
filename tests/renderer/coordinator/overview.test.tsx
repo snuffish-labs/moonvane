@@ -115,6 +115,11 @@ describe("CoordinatorOverview", () => {
     expect(screen.queryByText("Not its own")).toBeNull();
   });
 
+  it("says of an idle session that its folder was made again, in place of its task", () => {
+    show([lane("1", { title: "Is back", task: "Adds the export", turns: 14, folderBack: true })]);
+    expect(line("Is back")).toBe("Its folder was made again · 14 turns");
+  });
+
   it("has those that wait for a free place in a group of their own, and one that couldn't start under Stopped", () => {
     const queued = { state: "queued" as const };
     show([

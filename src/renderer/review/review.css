@@ -1093,6 +1093,7 @@
   margin: 0;
 }
 .kd-review-thread-where {
+  overflow-wrap: anywhere;
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }

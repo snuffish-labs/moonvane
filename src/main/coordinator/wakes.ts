@@ -716,6 +716,11 @@ export class Wakes {
       this.#stopped.set(id, { at: closedAt, left: this.#leftIn(session), cut: wasCut(), rested: !wasCut(), gone });
       return { at, headline: `${name} couldn't start again`, text, session: id, found };
     }
+    if (session.folderBack && !waits()) {
+      const text = `${link} runs again. Its folder was removed while MoonVane was closed, and MoonVane made it again from its branch. Everything committed is there.`;
+      const found = () => this.#session(id)?.folderBack === true;
+      return { at, headline: `${name} runs again`, text, session: id, found };
+    }
     // Without a conversation it starts with its brief, by itself.
     if (claude === null || !waits()) return null;
     const tool = (await this.#read(id, this.#deps.lastCalls(claude)))?.at(-1)?.name;

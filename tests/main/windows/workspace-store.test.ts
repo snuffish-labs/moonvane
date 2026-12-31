@@ -379,6 +379,7 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"skill":{"name":"team-review"}}]', /review skill is not one/],
       ['[{"cwd":"/a","resume":null,"mode":null,"comments":[{"path":"a.ts","n":1}]}]', /review are not ones/],
       ['[{"cwd":"/a","resume":null,"mode":null,"trusted":true}]', /trusted is not a fingerprint/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"clean":1}]', /clean is not a branch/],
       ['[{"cwd":"/a","resume":null,"mode":null,"begunAt":"now"}]', /begunAt is not a time/],
       ['[{"cwd":"/a","resume":null,"mode":null,"turns":null}]', /turns is not a number/],
       ['[{"cwd":"/a","resume":null,"mode":null,"tokens":"many"}]', /tokens is not a number/],

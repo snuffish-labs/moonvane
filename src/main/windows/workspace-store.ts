@@ -361,6 +361,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     cut = false,
     cutBeside = false,
     checkout,
+    clean,
     workLink,
     plan,
     pictures,
@@ -418,6 +419,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     cut,
     cutBeside,
     ...checkoutIn(checkout, file),
+    ...cleanIn(clean, file),
     ...workLinkIn(workLink, file),
     ...planIn(plan, file),
     ...picturesIn(pictures, file),
@@ -437,6 +439,13 @@ function checkoutIn(checkout: unknown, file: string): Pick<OpenSession, "checkou
   if (checkout === undefined) return {};
   if (typeof checkout !== "string") throw new Error(`${file}: a session's checkout is not a folder`);
   return { checkout };
+}
+
+/** The branch of a session's folder with nothing uncommitted; not there when something was, and in files from before that was kept. */
+function cleanIn(clean: unknown, file: string): Pick<OpenSession, "clean"> {
+  if (clean === undefined) return {};
+  if (typeof clean !== "string") throw new Error(`${file}: a session's clean is not a branch`);
+  return { clean };
 }
 
 /** The schedule that started a session; not there for most. */

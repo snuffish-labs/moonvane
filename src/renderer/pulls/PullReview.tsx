@@ -1021,7 +1021,12 @@ export function PullReview({
     loaded.state === "loading"
       ? []
       : drafts.filter((d) => (d.thread === undefined ? !isPlacing(d) && !shownInline(d) : strayReply(d)));
-  const discard = (d: DraftComment) => setDrafts(drafts.filter((x) => x !== follow.origin(d)));
+  /** Takes a draft away with `keep`. A finding it was added from is left again, so the review doesn't lose it. */
+  const remove = (d: PullDraft, keep: (next: PullDraft[]) => void) => {
+    keep(drafts.filter((x) => x !== d));
+    if (d.finding !== undefined) suggestions.leave(d.finding);
+  };
+  const discard = (d: DraftComment) => remove(follow.origin(d), setDrafts);
   // Finish review lists what is on screen, so the words being changed are kept first.
   const finish = (vote: Vote | null) => {
     edits.save();
@@ -1092,11 +1097,8 @@ export function PullReview({
     pullKey: key,
     ready: loaded.state !== "loading",
     isShown: (path, line) => shown(path, line, false) === spotKey(path, line, false),
-    onAdd: (c) =>
-      setDrafts([
-        ...drafts,
-        { path: c.path, line: c.line, removed: false, text: c.text, head: c.head === undefined ? head : c.head },
-      ]),
+    onAdd: ({ path, line, text, head: its = head }, finding) =>
+      setDrafts([...drafts, { path, line, removed: false, text, head: its, ...(finding && { finding }) }]),
     onError: setDraftError,
     refocus,
   });
@@ -1671,7 +1673,7 @@ export function PullReview({
           return outcome;
         }}
         setDrafts={setDrafts}
-        keepDrafts={keepDrafts}
+        onRemove={(d) => remove(d, keepDrafts)}
         settles={settling.settles.map((s) => ({ ...s, where: whereSettled(all, s) }))}
         onSettled={(gone) => settling.set(settling.settles.filter((s) => !gone.some((g) => g.thread === s.thread)))}
         onJump={(to) => {
@@ -1685,7 +1687,12 @@ export function PullReview({
         refocus={refocus}
         keys={keysOf(
           tab,
-          { chapters: chapters !== null, stepped: steppedIn(pull), ask: claude !== undefined },
+          {
+            chapters: chapters !== null,
+            stepped: steppedIn(pull),
+            ask: claude !== undefined,
+            found: suggestions.foundLeft > 0,
+          },
           focusOn,
           chips,
           mac,
@@ -1940,10 +1947,13 @@ const iterationKeys = (chips: Chips): [string, string][] => [
   ["Esc", "pull requests"],
 ];
 
-/** The keys the foot lists for the tab shown. */
+/** Where N goes: findings come before Claude's other suggestions. */
+const nextWords = (found: boolean) => (found ? "next finding" : "next suggestion");
+
+/** The keys the foot lists for the tab shown. `found`: a review skill's finding is left. */
 function keysOf(
   tab: ReviewTab,
-  has: { chapters: boolean; stepped: Stepped; ask: boolean },
+  has: { chapters: boolean; stepped: Stepped; ask: boolean; found: boolean },
   focus: FocusOn,
   chips: Chips,
   mac: boolean,
@@ -1957,7 +1967,7 @@ function keysOf(
     return [
       ["K", "back"],
       ...(zen.suggestions > 0
-        ? ([[chips("pull.nextSuggestion"), "next suggestion"]] satisfies [string, string][])
+        ? ([[chips("pull.nextSuggestion"), nextWords(has.found)]] satisfies [string, string][])
         : []),
       [modKey(mac, "↵", true), "finish review"],
     ];
@@ -1971,7 +1981,7 @@ function keysOf(
 
 function keysIn(
   tab: ReviewTab,
-  has: { chapters: boolean; stepped: Stepped; ask: boolean },
+  has: { chapters: boolean; stepped: Stepped; ask: boolean; found: boolean },
   focus: FocusOn,
   chips: Chips,
   mac: boolean,
@@ -2266,14 +2276,14 @@ function useFocusOn(root: RefObject<HTMLElement | null>): [FocusOn, (on: FocusOn
 
 /** At most five keys for what has the focus on Files. */
 function keysFor(
-  has: { chapters: boolean; ask: boolean },
+  has: { chapters: boolean; ask: boolean; found: boolean },
   focus: FocusOn,
   chips: Chips,
   mac: boolean,
 ): [string, string][] {
   const ask: [string, string][] = has.ask ? [[chips("pull.ask"), "ask Claude"]] : [];
   const viewed: [string, string] = [chips("review.viewed"), "viewed"];
-  const next: [string, string] = [chips("pull.nextSuggestion"), "next suggestion"];
+  const next: [string, string] = [chips("pull.nextSuggestion"), nextWords(has.found)];
   const keys: Record<FocusOn, [string, string][]> = {
     suggestion: [
       [chips("pull.addSuggestion"), "add"],
@@ -2322,8 +2332,8 @@ function Tally(props: {
       {left > 0 && (
         <span className="kd-pull-tally-left">
           <Spark size={12} />
-          Claude has {leftWords(found, left - found)} in this PR · <b>{chips("pull.nextSuggestion")}</b> next{" "}
-          {found > 0 ? "finding" : "suggestion"}
+          Claude has {leftWords(found, left - found)} in this PR · <b>{chips("pull.nextSuggestion")}</b>{" "}
+          {nextWords(found > 0)}
         </span>
       )}
       {read(left === 0)}
@@ -2353,7 +2363,7 @@ function PostFoot({
   isOutside,
   post,
   setDrafts,
-  keepDrafts,
+  onRemove,
   onJump,
   onSeeChanges,
   refocus,
@@ -2373,8 +2383,8 @@ function PostFoot({
   isOutside: (draft: PullDraft) => boolean;
   post: (comments: PostComment[], settles: PostSettle[], vote: Vote, seen: string | null) => Promise<PostOutcome>;
   setDrafts: (next: PullDraft[]) => void;
-  /** Keeps the drafts without taking the focus out of the sheet. */
-  keepDrafts: (next: PullDraft[]) => void;
+  /** Takes a draft away without taking the focus out of the sheet. */
+  onRemove: (draft: PullDraft) => void;
   onJump: (to: PullDraft | PostSettle) => void;
   /** Shows the pushes made since you read, in Files. */
   onSeeChanges: (range: PushRange) => void;
@@ -2409,7 +2419,7 @@ function PostFoot({
           }}
           onJump={onJump}
           onSeeChanges={onSeeChanges}
-          onRemove={(d) => keepDrafts(drafts.filter((x) => x !== d))}
+          onRemove={onRemove}
           onRemoveSettle={(s) => onSettled([s])}
           onClose={close}
         />
