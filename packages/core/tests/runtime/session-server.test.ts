@@ -9,7 +9,8 @@ import type { HostMsg } from "../../src/protocol.js";
 import { END, type HostLine, type HostWord, hostLines, SPEAKS } from "../../src/runtime/host-line.js";
 import { KeptSessions } from "../../src/runtime/kept-sessions.js";
 import type { SessionRunOpts, TabPort } from "../../src/runtime/pool.js";
-import { serveSessions } from "../../src/runtime/session-server.js";
+import { type ControlOpts, ServerControl } from "../../src/runtime/server-control.js";
+import { type HostSessions, serveSessions } from "../../src/runtime/session-server.js";
 
 const folders: string[] = [];
 const lines: Socket[] = [];
@@ -270,9 +271,15 @@ it("lets go of a MoonVane that says what it can't read", async () => {
 });
 
 /** A host on a server: `restart` stops it as the server does, and starts it again. */
+/** What the server's command finds out about a folder, a repository or an account. */
+type Asked = Omit<ControlOpts, "kept">;
+const controlled = (kept: KeptSessions, asked: Asked) => (sessions: HostSessions) =>
+  new ServerControl(sessions, { kept, ...asked });
+
 function serveStaying(
   runSession: (opts: SessionRunOpts) => Promise<void> = repeats,
   limits: { keptMost?: number; unreadMost?: number } = {},
+  asked?: Asked,
 ) {
   const folder = mkdtempSync(join(tmpdir(), "moonvane-host-"));
   folders.push(folder);
@@ -291,7 +298,7 @@ function serveStaying(
       onEnd: (code) => void ends.push(code),
       comesMs: 10,
       awayMs: 10,
-      stays: { sessions: kept, signIn: { noProfiles: "/none" } },
+      stays: { sessions: kept, signIn: { noProfiles: "/none" }, ...(asked && { control: controlled(kept, asked) }) },
       ...limits,
     });
   };
@@ -399,6 +406,28 @@ it("lets go on a server of one that hangs once too much waits for it", async () 
   for (let i = 0; i < 10; i += 1) runs[0]?.host.postMessage({ type: "sent", text });
   hangs.line.resume();
   await once(hangs.line, "close");
+});
+
+it("tells the one that comes to a server how its sessions are, and again once that changes", async () => {
+  const asked: Asked = {
+    onlyHere: async () => ({ commits: 2, files: 0, remote: true }),
+    placeFor: async () => ({ cwd: "/repo", repository: "acme/cart" }),
+    placeOf: (folder) => ({ id: folder, name: "acme/cart" }),
+    accounts: () => Promise.reject(new Error("nobody asks for them here")),
+    repositories: () => ["acme/cart"],
+    titleOf: async () => "Fix the cart",
+  };
+  const { socket, runs } = serveStaying(repeats, {}, asked);
+  const { starts, heard } = await come(socket);
+  const states = () =>
+    heard.flatMap((said) => (said.to === "host" && said.word.type === "server" ? [said.word.sessions] : []));
+  await starts("1");
+  const its = { id: "1", folder: "/repo", place: { id: "/repo", name: "acme/cart" } };
+  await vi.waitFor(() => expect(states().at(-1)).toMatchObject([{ ...its, state: "idle" }]));
+  runs[0]?.host.postMessage({ type: "turn" });
+  await vi.waitFor(() => expect(states().at(-1)).toMatchObject([{ ...its, state: "working" }]));
+  runs[0]?.onExit(0);
+  await vi.waitFor(() => expect(states().at(-1)).toEqual([]));
 });
 
 it("doesn't bring back a session that crashed before the server started again", async () => {
