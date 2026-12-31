@@ -2,9 +2,9 @@
 // after the trust card was answered.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, sep } from "node:path";
+import { basename, join, sep } from "node:path";
 import { isFolder } from "./skill-settings.js";
 
 /**
@@ -27,12 +27,13 @@ const IN_SKILLS = /^(.+)\/\.claude(\/skills(\/.*)?)?$/is;
 /** What `git ls-files -s` says of another repository in this one: a submodule. */
 const SUBMODULE = /^160000 [^\t]*\t/;
 
+const isLink = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+
 /**
- * Every `.claude/skills` below `cwd`, a folder in a git repository, by its path from there. Found by running Claude Code
- * 2.1.358: it takes them from any depth, through links and from repositories in this one, and leaves out what git
- * ignores, unless it is committed. Agents and commands in subfolders don't load.
+ * Every `.claude/skills` that git knows of below `cwd`, a folder in a git repository, and every link, by their paths from
+ * there: git lists a link as one file, and not what is behind it.
  */
-export function skillFoldersBelow(cwd: string): string[] {
+function listedByGit(cwd: string): { dirs: string[]; links: string[] } {
   const tracked = gitList(cwd, "ls-files", "-z", "--stage");
   const untracked = gitList(cwd, "ls-files", "-z", "--others", "--exclude-standard");
   const files = [...tracked.map((line) => line.slice(line.indexOf("\t") + 1)), ...untracked];
@@ -40,16 +41,37 @@ export function skillFoldersBelow(cwd: string): string[] {
     const above = IN_SKILLS.exec(file)?.[1];
     return above === undefined ? [] : [`${above}/.claude/skills`];
   });
+  // Looked at on the disk: git goes on calling a committed file a file when a link has taken its place.
+  const ownLinks = files.filter((file) => !file.endsWith("/") && isLink(join(cwd, file)));
   // One without `.git` is a submodule that was never fetched, where git would answer for this repository.
   const repositories = [
     ...tracked.filter((line) => SUBMODULE.test(line)).map((line) => line.replace(SUBMODULE, "")),
     // Git names another repository's folder, and not what is in it.
     ...untracked.filter((file) => file.endsWith("/")).map((file) => file.slice(0, -1)),
-  ].filter((dir) => existsSync(join(cwd, dir, ".git")));
-  const theirs = repositories.flatMap((dir) =>
-    [".claude/skills", ...skillFoldersBelow(join(cwd, dir))].map((skills) => `${dir}/${skills}`),
-  );
-  return [...new Set([...own, ...theirs])].filter((dir) => isFolder(join(cwd, dir))).sort();
+  ].filter((dir) => !isLink(join(cwd, dir)) && existsSync(join(cwd, dir, ".git")));
+  const theirs = repositories.map((dir) => {
+    const { dirs, links } = listedByGit(join(cwd, dir));
+    const from = (path: string) => `${dir}/${path}`;
+    return { dirs: [".claude/skills", ...dirs].map(from), links: links.map(from) };
+  });
+  return {
+    dirs: [...own, ...theirs.flatMap(({ dirs }) => dirs)],
+    links: [...ownLinks, ...theirs.flatMap(({ links }) => links)],
+  };
+}
+
+/**
+ * Every `.claude/skills` below `cwd`, a folder in a git repository, by its path from there, and why some couldn't be
+ * looked for. Throws when git can't answer. Found by running Claude Code 2.1.358: it takes them from any depth, through
+ * links and from repositories in this one, and leaves out what git ignores, unless it is committed. Behind a link to a
+ * folder outside `cwd` it takes them all, also what a repository there ignores. Agents and commands in subfolders don't
+ * load.
+ */
+export function skillFoldersBelow(cwd: string): { dirs: string[]; failed: string | null } {
+  const { dirs, links } = listedByGit(cwd);
+  const behind = goThrough(cwd, [], linkedFolders(cwd, links.sort()));
+  const listed = dirs.filter((dir) => realFolder(join(cwd, dir)) !== null);
+  return { dirs: [...new Set([...listed, ...behind.dirs])].sort(), failed: behind.failed };
 }
 
 /** How many folders a search without git goes through: about a fifth of a second, and the session waits for it. */
@@ -70,54 +92,87 @@ function realFolder(path: string): string | null {
   }
 }
 
-/** A folder to go through, by its path from where the session starts, and where it leads when it is a link. */
-type Below = { dir: string; real: string | null };
+/** A folder to go through: its path from where the session starts, and its real one. */
+type Below = { dir: string; real: string };
 
-/** The folders right in `cwd`'s folder `dir`, and why they can't be told. */
-function foldersIn(cwd: string, dir: string): { folders: Below[]; failed: string | null } {
-  const folder = join(cwd, dir);
+/** The folders behind `links`, but not those in `cwd`: they are found where they are. */
+function linkedFolders(cwd: string, links: string[]): Below[] {
+  const start = realpathSync(cwd);
+  return links.flatMap((dir) => {
+    const real = PASSED_OVER.has(basename(dir)) ? null : realFolder(join(cwd, dir));
+    return real === null || isIn(start, real) ? [] : [{ dir, real }];
+  });
+}
+
+/** The folders right in `cwd`'s folder `at`, those behind links out of `cwd` there, and why they can't be told. */
+function foldersIn(cwd: string, at: Below): { folders: Below[]; links: Below[]; failed: string | null } {
+  const folder = join(cwd, at.dir);
+  const pathOf = (name: string) => (at.dir === "" ? name : `${at.dir}/${name}`);
   try {
     const entries = readdirSync(folder, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
-    const folders = entries.flatMap((entry): Below[] => {
-      const real = entry.isSymbolicLink() ? realFolder(join(folder, entry.name)) : null;
-      const goes = !PASSED_OVER.has(entry.name) && (entry.isDirectory() || real !== null);
-      return goes ? [{ dir: dir === "" ? entry.name : `${dir}/${entry.name}`, real }] : [];
-    });
-    return { folders, failed: null };
+    const folders = entries
+      .filter((entry) => entry.isDirectory() && !PASSED_OVER.has(entry.name))
+      .map(({ name }) => ({ dir: pathOf(name), real: join(at.real, name) }));
+    const links = entries.filter((entry) => entry.isSymbolicLink()).map(({ name }) => pathOf(name));
+    return { folders, links: linkedFolders(cwd, links), failed: null };
   } catch (err) {
     // One that went away meanwhile holds nothing.
     const gone = !existsSync(folder);
-    return { folders: [], failed: gone ? null : err instanceof Error ? err.message : String(err) };
+    return { folders: [], links: [], failed: gone ? null : err instanceof Error ? err.message : String(err) };
   }
 }
 
 /**
- * The same for a `cwd` that isn't in a git repository, nearest first, and why some couldn't be looked for. Found by
- * running Claude Code 2.1.358: there it takes them from every folder below, through links too, also from one that a
- * repository inside ignores. So git's lists don't do, and this goes through the folders.
+ * Every `.claude/skills` in the folders `from` and below them, and why some couldn't be looked for. Nearest first, and
+ * what is behind links last, so that a big folder there doesn't take the place of the session's own.
  */
-export function skillFoldersWithoutGit(cwd: string): { dirs: string[]; failed: string | null } {
+function goThrough(cwd: string, from: Below[], links: Below[]): { dirs: string[]; failed: string | null } {
   const home = existsSync(homedir()) ? realpathSync(homedir()) : null;
-  // A Mac asks the user before a program may look in Documents or Downloads.
-  if (home !== null && isIn(cwd, home)) return { dirs: [], failed: "the whole home folder isn't searched" };
-  const linked = new Set<string>();
-  // A folder in here is found where it is, and a link back up would never end.
-  const known = (real: string) => linked.has(real) || isIn(cwd, real) || isIn(real, cwd);
-  const below: Below[] = [{ dir: "", real: null }];
+  // Each folder once, or a link back up would never end. Where the session starts is searched already.
+  const seen = new Set([realpathSync(cwd)]);
+  const below: Below[] = [];
   let failed: string | null = null;
-  for (const [i, { dir }] of below.entries()) {
+  const add = (folders: Below[]) => {
+    for (const folder of folders) {
+      if (seen.has(folder.real)) continue;
+      seen.add(folder.real);
+      // A Mac asks the user before a program may look in Documents or Downloads.
+      if (home !== null && isIn(folder.real, home)) failed ??= "the whole home folder isn't searched";
+      else below.push(folder);
+    }
+  };
+  add(from);
+  let behind = [...links];
+  for (let i = 0; ; i++) {
+    if (i === below.length) {
+      add(behind);
+      behind = [];
+    }
+    const folder = below[i];
+    if (folder === undefined) break;
     if (i === MOST_FOLDERS) {
       failed = `only the nearest ${MOST_FOLDERS} folders were searched`;
       break;
     }
-    const found = foldersIn(cwd, dir);
+    const found = foldersIn(cwd, folder);
     failed ??= found.failed;
-    for (const folder of found.folders) {
-      if (folder.real !== null && known(folder.real)) continue;
-      if (folder.real !== null) linked.add(folder.real);
-      below.push(folder);
-    }
+    add(found.folders);
+    behind.push(...found.links);
   }
-  const dirs = below.slice(1, MOST_FOLDERS).map(({ dir }) => `${dir}/.claude/skills`);
+  const dirs = below.slice(0, MOST_FOLDERS).map(({ dir }) => `${dir}/.claude/skills`);
   return { dirs: dirs.filter((dir) => realFolder(join(cwd, dir)) !== null), failed };
+}
+
+/**
+ * The same for a `cwd` that isn't in a git repository, nearest first. Found by running Claude Code 2.1.358: there it
+ * takes them from every folder below, through links too, also from one that a repository inside ignores. So git's lists
+ * don't do, and this goes through the folders.
+ */
+export function skillFoldersWithoutGit(cwd: string): { dirs: string[]; failed: string | null } {
+  const real = realpathSync(cwd);
+  const home = existsSync(homedir()) ? realpathSync(homedir()) : null;
+  if (home !== null && isIn(real, home)) return { dirs: [], failed: "the whole home folder isn't searched" };
+  const { folders, links, failed } = foldersIn(cwd, { dir: "", real });
+  const { dirs, failed: failedBelow } = goThrough(cwd, folders, links);
+  return { dirs, failed: failed ?? failedBelow };
 }

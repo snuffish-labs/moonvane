@@ -95,14 +95,18 @@ function namedFiles(cwd: string): { files: string[]; inGit: boolean } {
 function projectFiles(cwd: string): { files: string[]; failed: string | null } {
   const { files, inGit } = namedFiles(cwd);
   const { dirs, failed } = skillFoldersIn(cwd, inGit);
-  const below = dirs.filter((dir) => skillSettingsIn(join(cwd, dir)).length > 0);
+  // A link can lead to a folder above, whose skills are named already.
+  const named = new Set(files.filter(isSkillDir).map((dir) => realpathSync(join(cwd, dir))));
+  const below = dirs.filter(
+    (dir) => !named.has(realpathSync(join(cwd, dir))) && skillSettingsIn(join(cwd, dir)).length > 0,
+  );
   return { files: [...files, ...below], failed: failed && `Skills in subfolders: ${failed}` };
 }
 
 function skillFoldersIn(cwd: string, inGit: boolean): { dirs: string[]; failed: string | null } {
   if (!inGit) return skillFoldersWithoutGit(cwd);
   try {
-    return { dirs: skillFoldersBelow(cwd), failed: null };
+    return skillFoldersBelow(cwd);
   } catch (err) {
     return { dirs: [], failed: err instanceof Error ? err.message : String(err) };
   }
