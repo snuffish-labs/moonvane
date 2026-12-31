@@ -98,12 +98,28 @@ function macroLines(macros: MacroSet): string[] {
   ];
 }
 
+/**
+ * What a template says of itself in the comment lines it begins with: `# template: <name>` and `# when: <when it fits>`.
+ * The DSL reads past a comment, so a surface's own props can't clash with them: `when` is one already.
+ */
+function saidOf(text: string): { template?: string; when?: string } {
+  const said: { template?: string; when?: string } = {};
+  for (const line of text.split("\n")) {
+    if (line.trim() === "") continue;
+    if (!line.startsWith("#")) break;
+    const [, key, value] = /^#\s*(template|when):\s*(.*\S)\s*$/.exec(line) ?? [];
+    if ((key === "template" || key === "when") && value !== undefined) said[key] ??= value;
+  }
+  return said;
+}
+
 function templateLine(file: string, text: string, macros: MacroSet): string {
   const { surface, diagnostics } = parseAndValidateSurface(text, macros);
   const error = firstError(diagnostics);
   if (error) throw new Error(error);
   if (!surface) throw new Error("It has no surface");
-  return `- \`${KIT_DIR}/${file}\`: ${quoted(extractSurfaceSummary(surface).title)}`;
+  const { template = extractSurfaceSummary(surface).title, when } = saidOf(text);
+  return `- \`${KIT_DIR}/${file}\`: ${quoted(template)}${when === undefined ? "" : `, for ${quoted(when)}`}`;
 }
 
 /** Reads the kit of a folder the user trusts: its text goes into Claude's prompt. */
@@ -131,7 +147,7 @@ export function readSurfaceKit(cwd: string): SurfaceKit {
     ...(templates.length > 0
       ? [
           [
-            "Templates. When one fits what you are about to show, read its file and start from it, with an `id` of your own and this case's content:",
+            "Templates, each with its name and, where its file says so, what it is for. When one fits what you are about to show, read its file and start from it, with an `id` of your own and this case's content:",
             ...templates,
             ...(more > 0 ? [`- and ${more} more in \`${KIT_DIR}/\``] : []),
           ].join("\n"),

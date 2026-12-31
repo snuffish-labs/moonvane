@@ -34,6 +34,34 @@ describe("readSurfaceKit", () => {
     expect(prompt).not.toContain("notes.md");
   });
 
+  it("lists a template by the name and the use its first comment lines give, and by its title without them", () => {
+    const gate = 'surface "gate" title="Release gate" wait=true { text "Go?" }';
+    const { prompt, problems } = readSurfaceKit(
+      project({
+        "a-both.kdl": `# template: Go or no go\n# when: Before a release, to decide with the checks in view.\n# $data: {"open":2}\n${gate}`,
+        "b-name.kdl": `#template:  Only "a" name  \r\n\n${gate}`,
+        "c-use.kdl": `# when: After a failed deploy.\n# when: Never this one.\n${gate}`,
+        "d-late.kdl": `${gate}\n# template: Too late to count`,
+        "e-none.kdl": gate,
+      }),
+    );
+    expect(problems).toEqual([]);
+    const lines = prompt?.split("\n").filter((line) => line.startsWith("- `.moonvane/surfaces/"));
+    expect(lines).toEqual([
+      '- `.moonvane/surfaces/a-both.kdl`: "Go or no go", for "Before a release, to decide with the checks in view."',
+      '- `.moonvane/surfaces/b-name.kdl`: "Only \\"a\\" name"',
+      '- `.moonvane/surfaces/c-use.kdl`: "Release gate", for "After a failed deploy."',
+      '- `.moonvane/surfaces/d-late.kdl`: "Release gate"',
+      '- `.moonvane/surfaces/e-none.kdl`: "Release gate"',
+    ]);
+  });
+
+  it("cuts a long line on what a template is for, as it cuts a title", () => {
+    const text = `# when: ${"x".repeat(300)}\nsurface "gate" title="Gate" { text "Go?" }`;
+    const line = readSurfaceKit(project({ "gate.kdl": text })).prompt?.split("\n").at(-1) ?? "";
+    expect(line).toBe(`- \`.moonvane/surfaces/gate.kdl\`: "Gate", for "${"x".repeat(119)}…"`);
+  });
+
   it("lists each macro by its name and params, and lets templates use them", () => {
     const macros = 'define "stat" params=["label", "value"] { card title=$param.label { text $param.value } }';
     const gate = 'surface "gate" title="Gate" { stat label="Open" value=1 }';
