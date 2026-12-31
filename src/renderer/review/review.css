@@ -260,7 +260,11 @@
   color: var(--fg-2);
   font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-.kd-listed-where > :first-child {
+.kd-listed-place {
+  display: flex;
+  min-width: 0;
+}
+.kd-listed-place > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

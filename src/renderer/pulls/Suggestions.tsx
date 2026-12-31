@@ -1,6 +1,6 @@
 import type { InboxPull, SuggestedComment } from "@moonvane/azure-devops/protocol";
 import type { Finding } from "@moonvane/core/protocol";
-import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { DraftActs, DraftComment, FoldedDraft } from "../../ui/components/Comment.js";
 import { Spark } from "../../ui/components/Spark.js";
@@ -86,9 +86,14 @@ const FindingBody = (props: {
 /** Says that Claude's first read found the same problem, with its words a click away (plan RV10, board RV-both). */
 export function Twin({ of }: { of: SuggestedComment }) {
   const [isOpen, setOpen] = useState(false);
+  const line = useRef<HTMLParagraphElement>(null);
+  // Its words push the card's buttons down, which may have been the last in view.
+  useLayoutEffect(() => {
+    if (isOpen) line.current?.closest("[data-suggestion]")?.scrollIntoView?.({ block: "nearest" });
+  }, [isOpen]);
   return (
     <>
-      <p className="kd-finding-twin">
+      <p ref={line} className="kd-finding-twin">
         Claude's first read found this too.
         <Button variant="quiet" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
           {isOpen ? "Hide its words" : "Show its words"}

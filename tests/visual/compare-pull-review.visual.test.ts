@@ -330,7 +330,7 @@ const openFound: Board["open"] = async (p) => {
     .getByRole("button", { name: /The card can be charged twice/ })
     .first()
     .click();
-  await p.getByText("What happens").waitFor();
+  await p.getByText("What happens").first().waitFor();
 };
 
 const BOARDS: Board[] = [
@@ -861,6 +861,57 @@ describe("the Overview's structure", () => {
     },
     60_000,
   );
+});
+
+describe("a finding that the first read has too, with little room", () => {
+  it("keeps its line in its row, and its card's buttons in view once the first read's words are open", async () => {
+    const [charged, , fraud] = comparedReview.findings;
+    const [first] = comparedReview.twice?.same ?? [];
+    if (!charged || !fraud || !first || foundTwicePull.firstRead?.state !== "read") throw new Error("No RV-both data");
+    const long = { ...fraud, path: "src/payments/PaymentRetryWorkerWithBackoffAndLimits.ts", line: 1240 };
+    const comment = { ...first.comment, text: "Does the worker charge the card a second time? ".repeat(8).trim() };
+    const { read } = foundTwicePull.firstRead;
+    const pull: typeof foundTwicePull = {
+      ...foundTwicePull,
+      firstRead: { state: "read", read: { ...read, comments: [comment, ...read.comments.slice(1)] } },
+    };
+    const report = {
+      ...comparedReview,
+      findings: comparedReview.findings.map((f) => (f === fraud ? long : f)),
+      twice: { of: "", same: [{ ...first, comment }, ...(comparedReview.twice?.same.slice(1) ?? [])] },
+    };
+    const page = await browser.newPage({ viewport: { width: 1440, height: 760 }, reducedMotion: "reduce" });
+    await page.addInitScript(installBridge, {
+      ...foundTwiceData,
+      inbox: inboxOf([pull, ...pulls.slice(1)]),
+      findings: { [keyOf(pull)]: [report] },
+    });
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("Control+Shift+p");
+    await openFound(page);
+    const row = page.getByRole("button", { name: /^Fraud declines are retried/ }).first();
+    expect(await row.textContent()).toMatch(/:1240By both · Verified$/);
+    const [place, name] = await Promise.all(
+      [".kd-listed-place", ".kd-listed-place > span"].map((of) =>
+        row.locator(of).evaluate((el) => ({ cut: el.scrollWidth > el.clientWidth })),
+      ),
+    );
+    expect([place?.cut, name?.cut]).toEqual([false, true]);
+    const card = page.locator('[data-suggestion][data-current="true"]');
+    await card.getByRole("button", { name: "Show its words" }).click();
+    const [pane, discard] = await Promise.all([
+      page.locator(".kd-review-diffs").first().boundingBox(),
+      page
+        .locator('[data-suggestion][data-current="true"]')
+        .getByRole("button", { name: /^Discard/ })
+        .boundingBox(),
+    ]);
+    if (!pane || !discard) throw new Error("No diffs or no card");
+    expect(discard.y + discard.height).toBeLessThanOrEqual(pane.y + pane.height);
+    await page.screenshot({ path: resolve(out, "build", "RV-both-little-room.png") });
+    await page.close();
+  }, 60_000);
 });
 
 // The canvas draws the narrow review in Mocha only, as a 900×680 window at 60,40 on its 1440×900 board.
