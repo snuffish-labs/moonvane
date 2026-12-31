@@ -225,6 +225,8 @@ type ReviewChatProps = {
   changed: ReadonlySet<string> | null;
   /** The review skill whose session it is (plan RV3); absent for the one you ask about the pull request. */
   skill?: string;
+  /** What stands under the last turn once it is over. */
+  after?: ReactNode;
   /** Draws a turn another way than as a question and its answer. */
   Turn?: ComponentType<AskedTurnProps>;
   placeholder?: string;
@@ -234,7 +236,7 @@ type ReviewChatProps = {
 
 /** Ask Claude: the session's conversation, then the box, whose question carries the lines selected. */
 function ReviewChat(props: ReviewChatProps) {
-  const { claude, stopped, onGo, skill, Turn = AskedTurn, onCommand } = props;
+  const { claude, stopped, onGo, skill, after, Turn = AskedTurn, onCommand } = props;
   const { placeholder = skill ? `Message ${skill}` : "Ask Claude about this PR…" } = props;
   const chips = useKeys();
   const { text: written, setText, about, setAbout } = props.question;
@@ -273,6 +275,7 @@ function ReviewChat(props: ReviewChatProps) {
           <SurfaceTitles.Provider value={titles}>
             <Turns turns={turns} busy={busy} changed={props.changed} Turn={Turn} />
           </SurfaceTitles.Provider>
+          {!busy && after}
           {queue.map((q) => (
             <QueuedQuestion
               key={q.id}

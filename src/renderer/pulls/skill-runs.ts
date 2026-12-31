@@ -2,6 +2,7 @@
 // the window reads this as it opens.
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import type { RunningTask } from "@moonvane/core/protocol";
 import { createContext } from "react";
 import type { ReviewSkills } from "../../shared/review-skills.js";
 import type { SessionClient } from "../session/session-client.js";
@@ -20,6 +21,8 @@ export type Run = {
   isRunning: boolean;
   /** Since when it is so, in ms since the epoch. */
   since: number;
+  /** What works on though its turn is over, such as helpers. */
+  goesOn: readonly RunningTask[];
   /** Why it stopped, where that is known. */
   error: string | undefined;
   claude: SessionClient;
