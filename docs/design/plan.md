@@ -2704,6 +2704,10 @@ saves 50 ms on something done many times a day, or 300 ms on something done a fe
 
 - ✓ **FM19.** History shows its rows at once ([#2689](https://github.com/snuffish-labs/moonvane/issues/2689)).
 
+- **FM20.** A message sent the moment it is written shows as soon as before, on a Mac ([#2750](https://github.com/snuffish-labs/moonvane/issues/2750)). The round's last timing run found it: 155 to 264 ms.
+
+- **FM21.** Claude Code is ready as soon after launch as before, on a Mac ([#2751](https://github.com/snuffish-labs/moonvane/issues/2751)). The same run found it: about 0.3 s later.
+
 ## RV · Your team's own review skills and rules
 
 A team's own review skills and rules know its code better than a recipe of MoonVane's could, and what they find should
