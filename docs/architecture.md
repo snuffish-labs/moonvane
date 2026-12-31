@@ -372,7 +372,11 @@ from again before anything in History goes on in it. Both wait their turn behind
 `Worktrees.lostFrom` finds what can be put back: the repository of the checkout in `open-sessions.json`, or else the one among the folders you
 work or worked in that `worktrees/<repository>-<hash>` names, and the branch from git's own list of worktrees, or by the folder's name once git has
 forgotten it. `session:make-folder` calls `Worktrees.makeAgain`, which leaves what `bringBack` reads, and starts
-the session again. Claude then hears that what it hadn't committed is most likely lost. A session that never ran since the launch has no process to tell its conversation, so the window reads
+the session again. Claude then hears that what it hadn't committed is most likely lost.
+At a launch `Sessions.bringBack` does the same by itself through `makeAgain`, for a session with `clean` in `open-sessions.json`: its folder had nothing
+uncommitted when `WorkLeft` last read it, and nothing worked there since; `clean` names the branch to make it on
+([decision 2679](decisions/2679-a-launch-makes-a-clean-folder-again.md)). `SessionInfo.folderMaking` keeps the folder from being read until it is there. `SessionInfo.folderBack` says so until Claude has work again, and the
+coordinator hears it in the wake of the launch. A session that never ran since the launch has no process to tell its conversation, so the window reads
 it with `session:conversation`, and the checklist that was kept with it.
 
 With `--started-by-coordinator` the host also gives the session a tool, `report({ done, left, learned, asks })`, beside `work_done`
@@ -840,11 +844,12 @@ clones, a pull request's branch or target as it was fetched. A folder with no re
 and a folder git can't read is logged once and shown as `?`.
 
 The commits left are counted again only once a branch, `HEAD` or the repository's settings changed since the last read
-(`folderReads`). So a folder where nothing moved costs two git starts, three with files not committed.
+(`folderReads`). So a folder where nothing moved costs two git starts, three with files not committed. A session's start
+is about 20 in all and a turn's about 9, which `tests/smoke/git-reads.smoke.test.ts` holds.
 
 **One git for one question.** Starting a process blocks the main process for a few milliseconds, and your messages and
 Claude's words pass through it. So what is asked of a folder at the same moment is one git process, shared by all who
-ask (`sharedRead`, `packages/core/src/review/shared-read.ts`): `gitStatus`, and `refsOf`
+ask (`sharedRead`, `packages/core/src/review/shared-read.ts`): `gitStatus`, `snapshot`, and `refsOf`
 (`packages/core/src/review/refs.ts`), which reads where every branch is and what is checked out. The branch the work lands on,
 whether a branch is pushed and the commit of `HEAD` are worked out from those refs, and not asked for one by one. An
 answer is never older than the question: a read under way isn't joined, since the folder can have changed after it began.
@@ -896,7 +901,7 @@ session, whose chat opens the newest turn that holds a decision it counts, once 
 list.
 
 **Would conflict.** Each time a session ends a turn, when one joins or leaves a repository, and when a branch has moved since
-the last time (`Forecasts.look`, each time `WorkLeft` has read the folders), `Forecasts` (`src/main/sessions/forecast.ts`) keeps every checkout
+the last time (`Forecasts.look`, each time `WorkLeft` reads the folders), `Forecasts` (`src/main/sessions/forecast.ts`) keeps every checkout
 of its repository that has a writable session as a tree and asks git, pair by pair, whether they would merge
 (`mergeConflicts` in `packages/core/src/review/diff.ts`: `git merge-tree --write-tree` on two commits made of the trees, on
 the merge base of the checkouts' `HEAD`s). `Sessions.noteWouldConflict` puts the other session, the files and that merge
@@ -1056,6 +1061,12 @@ somewhere with its `go`; what `go` isn't told is as you left it. `App` keeps not
 `Window`, with the sidebar, the title bar and the keys, takes the route and `go` rather than a prop for each way in. A
 view gets its own place and what changes it (`at` and `onAt`), and nothing else about where the window is. What a sync or a sign-out takes away closes from `closes.ts`, also behind
 another view.
+
+Back and Forward are `src/renderer/window/trail.ts`. It watches what the window shows rather than who asked for it, and
+keeps a short list of *stops*: a view and what is open in it, never what you wrote there, so going back takes nothing
+away. A place that is gone is passed over, and what the app opens by itself is no step. Main hears the mouse's side
+buttons (`before-mouse-event`), stops Chromium from going back in the page by itself, and sends `window:side-button`
+([decision 2703](decisions/2703-back-and-forward.md)).
 
 A link between a pull request and a work item (`src/renderer/linked.tsx`) goes there with `go` too, and leaves the way
 back in the place it goes to (`from`, made by `came-from.ts`). It holds the place it was followed from with that one's own

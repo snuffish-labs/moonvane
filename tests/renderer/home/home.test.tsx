@@ -250,6 +250,18 @@ describe("home", () => {
     expect(readFolder.mock.calls).toEqual([[KLADLER], [DOTFILES]]);
   });
 
+  it("reads the folder once for a message sent before that read was in", async () => {
+    let found: (folder: SessionFolder) => void = () => undefined;
+    const readFolder = vi.fn(() => new Promise<SessionFolder>((resolve) => (found = resolve)));
+    const { onStart } = await home({ readFolder });
+    write("Plan the release");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(onStart).not.toHaveBeenCalled();
+    await act(async () => found(folderWith("Old work")));
+    await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+    expect(readFolder).toHaveBeenCalledOnce();
+  });
+
   it("lists the picked folder's files for an @", async () => {
     const { readFiles } = await home();
     act(() => box().focus());

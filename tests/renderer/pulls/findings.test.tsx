@@ -97,6 +97,9 @@ const draft = (text: string) => screen.findByText(`Could you look at this: ${tex
 beforeEach(() => {
   vi.stubGlobal("matchMedia", windowOf(false));
 });
+/** The keys the foot lists. */
+const foot = () => [...document.querySelectorAll(".kd-keys-bar-hints > span")].map((k) => k.textContent);
+
 afterEach(() => {
   cleanup();
   localStorage.clear();
@@ -106,6 +109,8 @@ afterEach(() => {
 it("shows a finding on its line with what happens, the proof and the fix, and adds its comment to your review", async () => {
   await open([report([TWICE])]);
   expect(screen.getByText(/Claude has 1 finding in this PR/)).toBeTruthy();
+  expect(document.querySelector(".kd-pull-tally-left")?.textContent).toContain("N next finding");
+  expect(foot()).toContain("Nnext finding");
   const card = screen.getByRole("region", { name: "Finding on line 4: Charged twice" });
   expect(card.textContent).toContain("BlockingCharged twiceVerified");
   pressKey("n");
@@ -117,6 +122,23 @@ it("shows a finding on its line with what happens, the proof and the fix, and ad
   expect(await draft("Charged twice")).toBeTruthy();
   expect(screen.queryByRole("region", { name: /^Finding on line/ })).toBeNull();
   expect(screen.getByText(/1 comment drafted/)).toBeTruthy();
+});
+
+it("leaves a finding to handle again once you discard the comment you added from it, edited or not", async () => {
+  await open([report([TWICE, SLOW])]);
+  const list = openList();
+  fireEvent.click(list.getByRole("button", { name: /^Charged twice/ }));
+  pressKey("a");
+  const added = (await draft("Charged twice")).closest("article") as HTMLElement;
+  expect(list.getByText("1 of 2 handled")).toBeTruthy();
+  fireEvent.click(within(added).getByRole("button", { name: "Edit" }));
+  const box = screen.getByRole("textbox", { name: "Edit your draft" });
+  fireEvent.keyDown(writeIn(box, "Charged two times"), { key: "Enter", metaKey: true });
+  const edited = (await screen.findByText("Charged two times")).closest("article") as HTMLElement;
+  fireEvent.click(within(edited).getByRole("button", { name: /^Discard/ }));
+  expect(list.getByText("0 of 2 handled")).toBeTruthy();
+  expect(list.getByRole("button", { name: /^Charged twice/ }).textContent).toMatch(/Verified$/);
+  expect(screen.getByRole("region", { name: "Finding on line 4: Charged twice" })).toBeTruthy();
 });
 
 it("lists them the most serious first in the files' place, and marks what you did with each", async () => {

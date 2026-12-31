@@ -419,6 +419,7 @@ const SEARCH_ISSUES = "search:issues";
 /** The Needs you queue's push channels (src/shared/ipc.ts's NeedsYouBridge; written in src/preload/preload.cts too). */
 const NEEDS_YOU_QUEUE = "needs-you:queue";
 const NEEDS_YOU_JUMP = "needs-you:jump";
+const SIDE_BUTTON = "window:side-button";
 const NEEDS_YOU_CHIME = "needs-you:chime";
 const NEEDS_YOU_EARLIER = "needs-you:earlier";
 /** How long quitting waits for the outbox's answers to reach their sessions before it stops them. */
@@ -938,6 +939,16 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           log.error(`looking for the branch of ${cwd}, which is gone`, err);
           return null;
         }),
+      async makeAgain(id, cwd, branch) {
+        try {
+          // Archived while it waited for its turn, it needs none.
+          const wanted = () => sessions?.list().some((s) => s.id === id) === true;
+          await worktrees.makeAgain(cwd, { checkout: sessions?.checkoutOf(id), folders: workedIn, branch, wanted });
+        } catch (err) {
+          log.error(`making ${cwd} again, which is gone`, err);
+          throw err;
+        }
+      },
       async startPlan(id, cwd, { draft, commits, file: saved }) {
         const file = saved !== undefined && existsSync(saved) ? saved : await savedPlans.saveIn(cwd, draft);
         return { file, message: await plans.begin(id, file, cwd, commits) };
@@ -1079,6 +1090,11 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   openFeedback: () => void openFeedback(),
   zoom: (zoom) => {
     settingsStore.set("zoom", zoom).catch(showFailure("MoonVane couldn't save the zoom", "saving the zoom"));
+  },
+  sideButton: (way) => {
+    // The page never hears this button.
+    tourMarks.tried("back-and-forward");
+    if (win && !win.isDestroyed()) win.webContents.send(SIDE_BUTTON, way);
   },
   registerAppProtocol: (handler) => protocol.handle("app", handler),
   registerDrawingProtocol: (handler) => protocol.handle(DRAWING_SCHEME, handler),
@@ -1337,7 +1353,11 @@ async function workedIn(): Promise<string[]> {
 
 /** What each session's folder holds that isn't committed or pushed, for its row (plan SW1). */
 const workLeft = new WorkLeft({
-  before: () => sessions?.stopGone(),
+  before: () => {
+    sessions?.stopGone();
+    // Now, so that it goes by the same read of the branches.
+    forecasts.look();
+  },
   sessions: () => sessions?.list() ?? [],
   ...folderReads(),
   note: (cwd, left, at) => sessions?.noteWorkLeft(cwd, left, at),
@@ -1349,7 +1369,6 @@ const workLeft = new WorkLeft({
     sessions?.markFinished((id) => needsYou.waiting.some((w) => w.sessionId === id));
     wakes.settled();
     void landings.look();
-    forecasts.look();
   },
   // Behind other windows too while sessions work side by side: one that switches the branch does it to the others.
   inFront: () => !quitting && (win?.isFocused() === true || sessions?.workSideBySide() === true),

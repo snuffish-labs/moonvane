@@ -34,6 +34,12 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 });
 `;
 
+async function crash(app: ElectronApplication): Promise<void> {
+  const ended = once(app.process(), "exit");
+  app.process().kill("SIGKILL");
+  await ended;
+}
+
 let command = 0;
 afterEach(() => {
   if (command > 0 && alive(command)) process.kill(command, "SIGKILL");
@@ -53,12 +59,6 @@ function hostOf(app: ElectronApplication): number {
   const [host] = sessionHosts(app.process().pid);
   if (!host) throw new Error("MoonVane has no session host.");
   return host.pid;
-}
-
-async function crash(app: ElectronApplication): Promise<void> {
-  const crashed = once(app.process(), "exit");
-  app.process().kill("SIGKILL");
-  await crashed;
 }
 
 const launch = () =>
@@ -88,5 +88,6 @@ it("ends the command that a crash of the session host too left running, once Moo
 
   const again = await launch();
   await expect.poll(() => alive(command), { timeout: 30_000 }).toBe(false);
-  await again.evaluate(({ app }) => app.exit(0)).catch(() => undefined);
+  // Not with app.exit: while its window still opens, Electron can hang on that and never end.
+  await crash(again);
 }, 150_000);

@@ -555,6 +555,18 @@
   align-items: center;
   gap: var(--space-2);
 }
+/* In a narrow list its choices stay on one line, without the Spark, and nearer when there are three. */
+.kd-pull-walk {
+  container: kd-pull-walk / inline-size;
+}
+@container kd-pull-walk (max-width: 259px) {
+  .kd-pull-walk-order .kd-spark {
+    display: none;
+  }
+  .kd-pull-walk-order:has(> button:nth-of-type(3)) > .kd-review-scope {
+    padding-inline: var(--space-1);
+  }
+}
 .kd-pull-walk-order .kd-kbd {
   margin-left: var(--space-1);
 }

@@ -73,7 +73,7 @@ async function write(words: string): Promise<void> {
   await page.locator(".kd-session-view", { hasText: `Answered: ${words}` }).waitFor();
 }
 
-// Today's counts are 94 and 49. A reader that asks git by itself what another just asked adds to them.
+// Today's counts are 20 and 9. A reader that asks git by itself what another just asked adds to them.
 it("starts no more git processes for a new session and for a turn's end than it does today", async () => {
   const before = await settled();
   await page.keyboard.press(`${mod}+n`);
@@ -81,6 +81,6 @@ it("starts no more git processes for a new session and for a turn's end than it 
   const afterStart = await settled();
   await write("Second thing");
   const afterTurn = await settled();
-  expect(afterStart - before).toBeLessThanOrEqual(105);
-  expect(afterTurn - afterStart).toBeLessThanOrEqual(55);
+  expect(afterStart - before).toBeLessThanOrEqual(24);
+  expect(afterTurn - afterStart).toBeLessThanOrEqual(12);
 }, 60_000);

@@ -149,6 +149,9 @@ import type { Target, Workspace } from "./workspaces.js";
 /** How a drawing with code came to its end without the user or Claude ending it. */
 export type DrawingEnd = "memory" | "busy" | "slow" | "frame" | "crashed" | { left: string };
 
+/** A step through where the window has been. */
+export type Way = "back" | "forward";
+
 /** The Needs you queue across sessions (plan step 4), for the window's queue view and ⌘J. */
 export type NeedsYouBridge = {
   /**
@@ -996,6 +999,8 @@ export type MoonVaneBridge = {
   toggleTheme(): Promise<void>;
   /** Closes, minimises or toggles maximise on the main window (for platforms where MoonVane draws the traffic lights). */
   controlWindow(action: WindowControlAction): Promise<void>;
+  /** Calls `fn` for each press of the mouse's side buttons over the window. Returns its unsubscribe. */
+  onSideButton(fn: (way: Way) => void): () => void;
   /**
    * The mode Claude Code starts a session in `cwd` with (its project's settings, then the user's), or null when none
    * sets one; without `cwd`, only the user's: what the session menu's Reset goes back to.

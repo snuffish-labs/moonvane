@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { answer, git } from "./git.js";
 import { branchNameOf, firstOf, MAIN_LINE, ORIGINS_MAIN, type Refs, refsOf } from "./refs.js";
+import { sharedRead } from "./shared-read.js";
 
 export { git } from "./git.js";
 export { FETCHED, type Refs, refsOf } from "./refs.js";
@@ -71,10 +72,15 @@ async function indexPathFor(cwd: string): Promise<string> {
 
 /**
  * The folder as it is now, untracked files included and ignored ones left out, as a git tree id. Uses a copy of
- * the index, so what the user has staged is untouched; the new blobs land in the repository's object store. `signal`
- * ends a git that takes too long.
+ * the index, so what the user has staged is untouched; the new blobs land in the repository's object store. Those who
+ * ask at the same moment share one, except one with a `signal`, which ends a git that takes too long.
  */
-export async function snapshot(cwd: string, signal?: AbortSignal): Promise<string> {
+export const snapshot = (cwd: string, signal?: AbortSignal): Promise<string> =>
+  signal ? writeTree(cwd, signal) : sharedTree(cwd);
+
+const sharedTree = sharedRead((cwd) => writeTree(cwd));
+
+async function writeTree(cwd: string, signal?: AbortSignal): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "moonvane-snapshot-"));
   try {
     const index = join(dir, "index");
@@ -163,6 +169,7 @@ export async function diffTrees(repo: string, a: string, b: string): Promise<Fil
 export async function diffSince(cwd: string, base: string, now?: string): Promise<FileDiff[]> {
   if (base.startsWith("-")) throw new Error(`Not a git revision: ${base}`);
   const to = now ?? (await snapshot(cwd));
+  if (to === base) return [];
   return parseDiff(
     await git(cwd, ["diff", "--no-color", "--no-ext-diff", "--full-index", "--find-renames", base, to, "--"]),
   );

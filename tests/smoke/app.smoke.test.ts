@@ -208,6 +208,30 @@ sandbox label="Another" "<p>Beside it</p>"`,
     expect(await page.locator("iframe").count()).toBe(2);
     await page.getByRole("tab", { name: /Code/ }).first().click();
     await expect.poll(() => page.locator("iframe").count()).toBe(4);
+
+    // A side button of the mouse goes one place for each press, also over a drawing, whose frame has the press.
+    const mouse = await page.context().newCDPSession(page);
+    const press = async (button: "back" | "forward", x: number, y: number) => {
+      for (const type of ["mousePressed", "mouseReleased"] as const)
+        await mouse.send("Input.dispatchMouseEvent", { type, button, x, y, clickCount: 1 });
+    };
+    const view = () => page.evaluate("document.documentElement.dataset.view");
+    await page.keyboard.press("Control+Y");
+    await expect.poll(view).toBe("history");
+    await page.keyboard.press("Control+Shift+P");
+    await expect.poll(view).toBe("pulls");
+    await press("back", 700, 400);
+    await expect.poll(view).toBe("history");
+    await press("back", 700, 400);
+    await expect.poll(view).toBe("session");
+    const frame = page.locator("iframe:visible").first();
+    await frame.waitFor();
+    const box = await frame.boundingBox();
+    if (!box) throw new Error("The drawing has no box");
+    await press("forward", box.x + box.width / 2, box.y + 20);
+    await expect.poll(view).toBe("history");
+    await press("back", 700, 400);
+    await expect.poll(view).toBe("session");
     expect(readFileSync(file, "utf8")).toContain('"codeDrawings": true');
     await flip();
     await expect.poll(() => readFileSync(file, "utf8")).toContain('"codeDrawings": false');

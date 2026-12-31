@@ -24,7 +24,7 @@ function window(first: { work: Work; inbox: Inbox }) {
   const hook = renderHook(
     ({ work, inbox }) => {
       const { route, go, change } = useRoute();
-      useCloses(work, inbox, change);
+      useCloses(work, inbox, change, { current: null });
       return { route, go };
     },
     { initialProps: first },
