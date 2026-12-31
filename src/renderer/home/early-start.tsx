@@ -1,0 +1,80 @@
+// Claude Code starts for the session on New session at your first key there (decision 2711), and the line under the
+// buttons says so (boards New-session-starting and New-session-ready).
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { EarlyAsk, EarlyStart } from "../../shared/early-start.js";
+import { Spark } from "../../ui/components/Spark.js";
+import { elapsed } from "../window/Starting.js";
+import { folderName } from "../window/sessions.js";
+
+export type EarlyStarter = {
+  /** Has Claude Code start for this session, or sets what changed on the running one; null ends it. */
+  set: (ask: EarlyAsk | null) => void;
+  /** Calls `fn` as it starts, is ready or is no more, until the returned function is called. */
+  onChange: (fn: (now: EarlyStart | null) => void) => () => void;
+};
+
+/**
+ * Has Claude Code start for the session `ask` once `wrote` is called, for as long as something is written and it can
+ * start before you send. Leaving ends it, except while a message is being `sent`: what sends that takes it over.
+ */
+export function useEarlyStart({ set, onChange }: EarlyStarter, ask: EarlyAsk | null, written: boolean) {
+  const [begun, setBegun] = useState(false);
+  const [now, setNow] = useState<EarlyStart | null>(null);
+  useEffect(() => onChange(setNow), [onChange]);
+  if (begun && !written) setBegun(false);
+  const wanted = begun && ask ? JSON.stringify(ask) : null;
+  const asked = useRef<string | null>(null);
+  const sending = useRef(false);
+  useEffect(() => {
+    // Sent before the folder was read: the session starts by itself, and a second start would only slow it.
+    if (sending.current || asked.current === wanted) return;
+    asked.current = wanted;
+    set(wanted === null ? null : (JSON.parse(wanted) as EarlyAsk));
+  }, [wanted, set]);
+  const end = useCallback(() => {
+    if (sending.current || asked.current === null) return;
+    asked.current = null;
+    set(null);
+  }, [set]);
+  useEffect(() => end, [end]);
+  return {
+    now: wanted === null ? null : now,
+    wrote: () => setBegun(true),
+    sent: async (how: () => Promise<void>) => {
+      sending.current = true;
+      try {
+        await how();
+      } finally {
+        sending.current = false;
+        end();
+        // When it couldn't be sent, the next key has one start again.
+        setBegun(false);
+      }
+    },
+  };
+}
+
+/** The line under the buttons; nothing while no Claude Code starts. */
+export const EarlyLine = ({ now }: { now: EarlyStart | null }) => now && <Line {...now} />;
+
+function Line({ cwd, since, ready }: EarlyStart) {
+  const [at, setAt] = useState(Date.now);
+  useEffect(() => {
+    if (ready) return;
+    const t = setInterval(() => setAt(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [ready]);
+  return (
+    <p className="kd-home-early" data-ready={ready || undefined}>
+      {ready ? <span aria-hidden="true">✓</span> : <Spark size={12} />}
+      <span>
+        {/* The time stands apart, or a screen reader would say the line again each second. */}
+        <span role="status">
+          {ready ? `Claude Code is ready in ${folderName(cwd)}` : `Starting Claude Code in ${folderName(cwd)}`}
+        </span>
+        {!ready && <span aria-hidden="true"> · {elapsed(at - since)}</span>}
+      </span>
+    </p>
+  );
+}

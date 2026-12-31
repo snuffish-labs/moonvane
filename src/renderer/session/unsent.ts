@@ -1,8 +1,10 @@
 // Has main keep what a session hasn't been sent (`waiting-messages.json`): only the window has the messages that wait
-// for Claude's turn to end, so without it a quit or a crash loses them. They come back as a draft in the message box.
+// for Claude's turn to end, so without it a quit or a crash loses them. They come back as a draft in the message box, but
+// wait on in a session that ran on through a restart.
 
 import { askedLines } from "@moonvane/core/asked-lines";
 import { useEffect, useRef } from "react";
+import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { UnsentMessage } from "../../shared/ipc.js";
 import type { useAttachments } from "../chat/images.js";
 import type { SessionClient, SessionClientSnapshot } from "./session-client.js";
@@ -21,7 +23,7 @@ type Store = {
 const unsentIn = ({ taken, unsent, queue }: SessionClientSnapshot): UnsentMessage[] => [
   ...(taken ? [taken] : []),
   ...unsent,
-  ...queue.map(({ text, images }) => ({ text, images })),
+  ...queue.map(({ text, images, held }) => ({ text, images, ...(!held && { goes: true as const }) })),
 ];
 
 type Followed = { stop: () => void; look: () => void };
@@ -33,7 +35,7 @@ type Followed = { stop: () => void; look: () => void };
 function follow(
   client: SessionClient,
   firsts: () => UnsentMessage[],
-  before: number,
+  before: readonly UnsentMessage[],
   save: (messages: UnsentMessage[]) => void,
 ): Followed {
   let last = client.getSnapshot();
@@ -44,7 +46,7 @@ function follow(
     starting = firsts().length;
     save([...firsts(), ...unsentIn(client.getSnapshot())]);
   };
-  if (starting + unsentIn(last).length !== before) now();
+  if (JSON.stringify([...firsts(), ...unsentIn(last)]) !== JSON.stringify(before)) now();
   const off = client.subscribe(() => {
     const next = client.getSnapshot();
     const { queue, unsent, taken } = last;
@@ -69,7 +71,7 @@ function follow(
 /** Gives each session of `views` what it hadn't been sent when MoonVane closed, and keeps what it isn't sent from then on. */
 export function keepUnsent(views: SessionViews, { read, keep, onFailure }: Store): void {
   const followed = new Map<string, Followed>();
-  const start = async (id: string, isReview: boolean) => {
+  const start = async ({ id, pull, oldBuild }: SessionInfo) => {
     const client = views.client(id);
     const messages = await read(id).catch((err: unknown) => {
       onFailure("the messages that waited", err);
@@ -78,17 +80,20 @@ export function keepUnsent(views: SessionViews, { read, keep, onFailure }: Store
     if (!followed.has(id)) return;
     // A question about code stands under its lines, with a Send of its own, and so does all else in a pull request's
     // review, which has no box for a draft.
-    const isAsked = ({ text }: UnsentMessage) => isReview || askedLines(text) !== null;
-    client.bringBack(messages.filter(isAsked), "queue");
+    const isAsked = ({ text }: UnsentMessage) => pull !== undefined || askedLines(text) !== null;
+    const goesOn = ({ goes }: UnsentMessage) => goes === true && oldBuild === true;
+    const stay = messages.filter((m) => !goesOn(m));
+    client.bringBack(messages.filter(goesOn), "goes");
+    client.bringBack(stay.filter(isAsked), "queue");
     client.bringBack(
-      messages.filter((m) => !isAsked(m)),
+      stay.filter((m) => !isAsked(m)),
       "box",
     );
     const save = (unsent: UnsentMessage[]) =>
       void keep(id, unsent).catch((err: unknown) => onFailure("keeping a message that waits", err));
     followed.set(
       id,
-      follow(client, () => views.firstsOf(id), messages.length, save),
+      follow(client, () => views.firstsOf(id), messages, save),
     );
   };
   const look = () => {
@@ -105,7 +110,7 @@ export function keepUnsent(views: SessionViews, { read, keep, onFailure }: Store
     for (const { info } of listed) {
       if (followed.has(info.id)) continue;
       followed.set(info.id, { stop: () => undefined, look: () => undefined });
-      void start(info.id, info.pull !== undefined);
+      void start(info);
     }
   };
   views.subscribe(look);

@@ -19,6 +19,7 @@ import {
   CHOICE_TOOL,
   type ChatQuestion,
   type Doing,
+  type EffortLevel,
   FIND_OTHER_APP_TOOL,
   HAND_IN_FINDINGS_TOOL,
   type HostMsg,
@@ -38,6 +39,7 @@ import {
   type SlashCommandInfo,
   STOP_APP_TOOL,
   STOPPED_WAITING,
+  type StartsWithMsg,
   type SubagentInfo,
   type TurnEnd,
   type UnsayMsg,
@@ -129,6 +131,8 @@ export type SessionServerMsg =
 export type SessionHubOptions = {
   context: SessionContext;
   clock?: Clock;
+  /** What main's time to answer is taken with; `clock` when left out. */
+  mainClock?: Clock | undefined;
   threadId?: string;
   graceMs?: number;
   settings?: SettingsInitial;
@@ -315,10 +319,11 @@ export class SessionHub {
       setAuth: (a, err) => this.setAuth(a, err),
       threadId: () => this.threadId,
     };
-    this.mainFeeds = new MainFeeds((ask, name) => this.opts.onHostMsg?.({ type: "feed", ask, name }), this.clock);
+    const mainClock = opts.mainClock ?? this.clock;
+    this.mainFeeds = new MainFeeds((ask, name) => this.opts.onHostMsg?.({ type: "feed", ask, name }), mainClock);
     this.coordinatorCalls = new CoordinatorCalls(
       (ask, call) => this.opts.onHostMsg?.({ type: "coordinate", ask, call }),
-      this.clock,
+      mainClock,
     );
     this.appCalls = new AppCalls((msg) => this.opts.onHostMsg?.(msg));
     this.surfaces = new SurfaceController({
@@ -329,7 +334,11 @@ export class SessionHub {
         readFeed(name, { cwd: this.opts.context.cwd, main: this.mainFeeds, tasks: this.backgroundTasks }),
       now: () => this.clock.now(),
     });
-    this.settings = new SettingsController({ ...core, keepMode: (mode) => this.keepMode(mode) }, opts.settings);
+    const keeps = {
+      keepMode: (mode: string | null) => this.keepMode(mode),
+      keepEffort: (effort: EffortLevel | null) => opts.onHostMsg?.({ type: "effort", effort }),
+    };
+    this.settings = new SettingsController({ ...core, ...keeps }, opts.settings);
     this.subagents = new SubagentController(core, (id) => this.status.subagent(id), this.cards);
   }
 
@@ -416,6 +425,19 @@ export class SessionHub {
     void this.settings.loadModels(agent).catch(() => undefined);
     for (const run of this.held.splice(0)) run();
     this.sayNext();
+  }
+
+  /** Sets the mode and model picked after Claude Code had started: before anything the user sends. */
+  startsWith(picked: Pick<StartsWithMsg, "mode" | "model">): void {
+    if (!this.agent) {
+      this.held.push(() => this.startsWith(picked));
+      return;
+    }
+    this.settings.startsWith(picked).catch((err: unknown) => {
+      this.notice(
+        `Claude Code didn't take what you picked on New session: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
   }
 
   setAuth(auth: AuthState, error?: string): void {
@@ -996,6 +1018,12 @@ export class SessionHub {
     this.appCalls.stop();
     settle("interrupt", this.cards, this.surfaces.broker);
     void this.agent?.interrupt().catch(() => undefined);
+  }
+
+  /** Ends Claude's turn, and a `!` command that runs. */
+  stopAll(): void {
+    this.bashRun?.abort();
+    this.stopTurn();
   }
 
   /** Shows a coordinator's proposal as main has it now; one whose turn was stopped meanwhile goes back as cancelled. */

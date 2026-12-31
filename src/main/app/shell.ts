@@ -137,9 +137,13 @@ export function sessionArgs(
   worktreeOf: string | null,
   inWorktree = worktreeOf !== null,
 ): string[] {
-  const { resume, mode, model, from, readOnly, coordinator, startedByCoordinator, scheduled } = start;
+  const { resume, mode, model, effort, from, readOnly, coordinator, startedByCoordinator, scheduled } = start;
   const { skill, disallowedTools } = start;
-  const chosen = [...(mode ? ["--permission-mode", mode] : []), ...(model ? ["--model", model] : [])];
+  const chosen = [
+    ...(mode ? ["--permission-mode", mode] : []),
+    ...(model ? ["--model", model] : []),
+    ...(effort ? ["--effort", effort] : []),
+  ];
   const ownStart = resume || from || readOnly || coordinator || startedByCoordinator || scheduled || inWorktree;
   const drop = new Set([
     ...(ownStart ? START_FLAGS : []),

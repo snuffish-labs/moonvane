@@ -304,6 +304,11 @@ export class NeedsYou {
     return this.items.find((w) => w.sessionId === sessionId && w.card.id === cardId)?.card;
   }
 
+  /** The id of the proposal that waits in coordinator `sessionId`. */
+  proposalIn(sessionId: string): string | undefined {
+    return this.items.find((w) => w.sessionId === sessionId && w.card.kind === "proposal")?.card.id;
+  }
+
   /** Sends an answer or surface reply to its session now; false when gone or already held in the outbox. */
   answer(sessionId: string, msg: QueueReplyMsg): boolean {
     const open = this.card(sessionId, msg.id);

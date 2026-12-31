@@ -55,6 +55,7 @@ import type { AppPage, AppPlace, AppServer } from "../../shared/app-pane.js";
 import type { Entry, PastAsk, Sending, Waiting } from "../../shared/cards.js";
 import type { PullText } from "../../shared/cloud-pull-text.js";
 import type { AtWork, DecidedBy } from "../../shared/decided.js";
+import type { EarlyStart } from "../../shared/early-start.js";
 import type { OwnReview, ReviewReports } from "../../shared/findings.js";
 import type {
   AppBridge,
@@ -110,6 +111,8 @@ export type BridgeData = {
   /** All that waits on you, as main sends it; `withEntries` puts the rest of the data that waits in it. */
   waiting: Entry[];
   inbox: Inbox;
+  /** How far Claude Code gets with its start once you write on New session; it starts none when left out. */
+  early?: "starting" | "ready";
   /** The pushed branch that every session here could open a pull request from; none when left out. */
   sessionPull?: SessionPull;
   /** A new computer, which opens on the guided start: its tools, what each sign-in says, and what is yours on GitHub. */
@@ -444,6 +447,7 @@ export function installBridge(data: BridgeData): void {
   // Where main's next workspaces go, for a move with `moved` to send.
   let pushWorkspaces: (rows: Workspace[]) => void = () => undefined;
   let pushSessions: (list: SessionInfo[]) => void = () => undefined;
+  let pushEarly: (now: EarlyStart | null) => void = () => undefined;
   let pushLooks: (looks: Settings["sprintLooks"]) => void = () => undefined;
   let pushDiscussions: (discussions: Discussions) => void = () => undefined;
   const onQueue = new Set<(waiting: Entry[], sending: Sending[]) => void>();
@@ -501,6 +505,15 @@ export function installBridge(data: BridgeData): void {
       pushSessions = fn;
       fn(sessions);
       return () => undefined;
+    },
+    earlyStart: {
+      set: async (ask) => {
+        if (data.early) pushEarly(ask && { cwd: ask.cwd, since: Date.now(), ready: data.early === "ready" });
+      },
+      onChange: (fn) => {
+        pushEarly = fn;
+        return () => undefined;
+      },
     },
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
@@ -854,6 +867,7 @@ export function installBridge(data: BridgeData): void {
       },
       answer: refused,
     },
+    moveNow: refused,
     errors: {
       onChange: (fn) => {
         fn(data.errors ?? []);

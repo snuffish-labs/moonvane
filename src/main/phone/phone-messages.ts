@@ -47,11 +47,13 @@ export class PhoneMessages {
     this.deps.send(session, { type: "write", ...message });
   }
 
-  heard(session: string, msg: HostMsg): void {
+  /** `repeats`: the session ran on through a restart of MoonVane, and says again how it stands. */
+  heard(session: string, msg: HostMsg, repeats = false): void {
     const waits = this.kept.get(session);
     if (!waits) return;
     // Its process is new, and whatever the one before still held ended with that.
-    if (msg.type === "ready") for (const message of waits) this.deps.send(session, { type: "write", ...message });
+    if (msg.type === "ready" && !repeats)
+      for (const message of waits) this.deps.send(session, { type: "write", ...message });
     if (msg.type !== "wrote") return;
     const left = waits.filter(({ id }) => id !== msg.id);
     if (left.length > 0) this.kept.set(session, left);

@@ -14,7 +14,7 @@ claims.
 
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
-| New session | One screen starts every session: write what it should do, and pick the folder, the mode, the model and where it runs. | The + beside WORKSPACES in the sidebar, or “new” in ⌘K. | ⌘N · ⇧⌘N · Space S | |
+| New session | One screen starts every session: write what it should do, and pick the folder, the mode, the model and where it runs. Claude Code starts as you write, so it is ready when you send. | The + beside WORKSPACES in the sidebar, or “new” in ⌘K. | ⌘N · ⇧⌘N · Space S | |
 | Pick a recent folder | The folder in the message box opens a list of the folders Claude Code worked in. The first four have a number. | The folder in the message box on New session. | ⌘O, then 1–4 | |
 | Work in more folders | Tick other folders, and Claude reads and changes files there too. It takes only their files, never their settings. | The boxes in the folder's menu on New session. In a session that runs already, Works in, in the session menu. | ⌘O, then Space on a folder | |
 | Start on a schedule | A session starts by itself, once or on the days you pick, while MoonVane is open. What it may not do by itself waits in Needs you. | The clock beside Send on New session. What is scheduled stands under your workspaces. | | |
@@ -372,4 +372,5 @@ claims.
 | Badge, bounce and chime | The app icon counts what waits. On a Mac it can bounce, and a chime can tell you too. | Comes when a card opens while MoonVane is out of sight. Settings › Needs you & alerts has each. | | |
 | The next waiting card, from any app | Brings MoonVane forward on the next card that waits, whatever app you are in. | The key in any app. Settings › Keyboard turns it on and off. | ⌥⌘J | |
 | moonvane . in a terminal | Opens MoonVane on New session, with the folder your terminal is in. | moonvane and a folder, in a terminal. | | |
+| Sessions go on through a restart | Quit to start a new build while sessions are busy, and they work on. Start MoonVane within 10 minutes and it has them again. | Quit MoonVane while a session works, and press Quit, they go on. | | |
 | Quit once they are done | Quitting while sessions are busy asks first. MoonVane can wait for them and then quit by itself. | Quit MoonVane while a session works. | | |

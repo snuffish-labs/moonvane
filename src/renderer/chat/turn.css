@@ -175,6 +175,9 @@
 .kd-turn-time {
   font-variant-numeric: tabular-nums;
 }
+.kd-turn-build {
+  color: var(--fg-2);
+}
 
 /* A container query can't read a token, so its 540px is written out. Your side moves on top. */
 @container kd-chat (max-width: 540px) {

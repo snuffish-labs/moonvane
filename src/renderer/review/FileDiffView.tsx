@@ -11,6 +11,7 @@ import {
   type Ref,
   type RefObject,
   useContext,
+  useDeferredValue,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -38,7 +39,7 @@ import { isGenerated } from "./generated.js";
 import { useHoveredName } from "./hovered-name.js";
 import { BinaryDiff } from "./ImageDiff.js";
 import { guidesOf, hangOf } from "./indent.js";
-import { LaterRows } from "./LaterRows.js";
+import { LaterRows, useLaterFile } from "./LaterRows.js";
 import { type EditActs, LineEditor } from "./LineEditor.js";
 import { LongFile } from "./LongFile.js";
 import { LinesMenu, opener, undoWords, useLineTarget, useNote } from "./menus.js";
@@ -69,6 +70,8 @@ type FileDiffProps = {
   markAt?: (spot: Spot) => boolean;
   /** Draw the file now, near the view or not: it holds notes or drafts that keys like N walk to. */
   keepDrawn?: boolean;
+  /** It is in sight as the review opens, so its lines are drawn with it and not a frame later. */
+  opensInSight?: boolean;
   /** The file's lines now, read when a gap is first opened. */
   lines: () => Promise<string[]>;
   /** Told how many lines the file has, once they are read. */
@@ -124,7 +127,18 @@ export function useFileActs(acts: FileActs): RefObject<FileActs> {
 
 type ReviewedFileProps = Pick<
   FileDiffProps,
-  "file" | "folded" | "split" | "shut" | "only" | "why" | "mac" | "notesAt" | "boxAt" | "markAt" | "keepDrawn"
+  | "file"
+  | "folded"
+  | "split"
+  | "shut"
+  | "only"
+  | "why"
+  | "mac"
+  | "notesAt"
+  | "boxAt"
+  | "markAt"
+  | "keepDrawn"
+  | "opensInSight"
 > &
   Pick<FileComments, "drafts" | "writing" | "asked" | "suggestedNote" | "quotesPart"> & {
     viewed: boolean;
@@ -200,16 +214,27 @@ type Whole =
 export type Reverting =
   { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; state: "error"; message: string } | null;
 
+export const sizeOf = (file: FileDiff) => file.hunks.reduce((n, h) => n + h.lines.length, 0);
+
+/** Whether a file waits for Show: a very large diff, or a generated one. */
+export const waitsForShow = (file: FileDiff) => sizeOf(file) > LARGE || isGenerated(file);
+
 /**
  * Whether a file's rows are drawn: rows, colours and word marks only for a file near the viewport, so a long review
  * stays quick to open and scroll; a very large diff or a generated file waits for Show. The one that is `up` in zen mode
  * draws at once, for the cursor to go in.
  */
-function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDrawn: boolean, up: boolean) {
-  const near = useNear(article, ".kd-review-diffs");
-  const size = file.hunks.reduce((n, h) => n + h.lines.length, 0);
+function useDrawn(
+  article: RefObject<HTMLElement | null>,
+  file: FileDiff,
+  opensInSight: boolean | undefined,
+  keepDrawn: boolean,
+  up: boolean,
+) {
+  const near = useNear(article, ".kd-review-diffs", opensInSight);
+  const size = sizeOf(file);
   const [showLarge, setShowLarge] = useState(false);
-  const large = (size > LARGE || isGenerated(file)) && !showLarge && !keepDrawn;
+  const large = waitsForShow(file) && !showLarge && !keepDrawn;
   const foldedAs = `${isGenerated(file) ? "Generated" : "Large diff"} · ${size.toLocaleString("en")} ${size === 1 ? "line" : "lines"}`;
   const drawn = (near || keepDrawn || up) && !large;
   return { foldedAs, large, drawn, long: drawn && size > LARGE, setShowLarge };
@@ -515,6 +540,34 @@ function lastShown(file: FileDiff, open: ReadonlySet<number>, whole: Whole): num
 /** A file's lines are one text field with a cursor, of which Split opens one side at a time. */
 const isField = (file: FileDiff, drawn: boolean) => drawn && file.hunks.length > 0;
 
+const NONE: readonly Hunk[] = [];
+
+/**
+ * The hunks to draw now, and what stands in for the lines of a file that `waits` to come near. That one's hunks come
+ * once the review shows: most of a long review is in them, and none of it is seen yet.
+ */
+function useHunks(
+  file: FileDiff,
+  p: Omit<Parameters<typeof useLaterFile>[0], "hunks" | "on" | "gaps"> & {
+    waits: boolean;
+    drawn: boolean;
+    gaps: number;
+    shut: ReadonlySet<number> | undefined;
+    open: ReadonlySet<number>;
+  },
+) {
+  const { waits, drawn, gaps, shut, open, ...looks } = p;
+  // A folded hunk has what is said of it under its head, and an open gap its lines.
+  const counted = !shut?.size && open.size === 0;
+  const on = waits && file.hunks.length > 0;
+  const later = useLaterFile({ ...looks, hunks: file.hunks, on, gaps: counted ? gaps : null });
+  // A file that comes near before that takes its hunks with it: without them or its room, the ones after it would jump.
+  const filled = useDeferredValue(true, later.room === undefined) || drawn;
+  const hunks = filled ? file.hunks : NONE;
+  // Without its hunks, the gap after the last one waits too.
+  return { later, isRoom: later.room && "", hunks, end: filled ? hunks.length : null };
+}
+
 export function FileDiffView(props: FileDiffProps) {
   const {
     ref,
@@ -525,6 +578,7 @@ export function FileDiffView(props: FileDiffProps) {
     boxAt,
     markAt,
     keepDrawn = false,
+    opensInSight,
     lines,
     onRead,
     onGaps,
@@ -547,7 +601,13 @@ export function FileDiffView(props: FileDiffProps) {
   const openFile = () => openAt?.(firstLine);
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const article = useRef<HTMLElement>(null);
-  const { foldedAs, large, drawn, long, setShowLarge } = useDrawn(article, file, keepDrawn, typeof only === "number");
+  const { foldedAs, large, drawn, long, setShowLarge } = useDrawn(
+    article,
+    file,
+    opensInSight,
+    keepDrawn,
+    typeof only === "number",
+  );
   const colours = useColours(drawn ? file : null, whole.state === "read" ? whole.lines : null);
   const marks = useMemo(
     () => (drawn ? new Map(file.hunks.flatMap((h) => [...marksOf(h.lines)])) : new Map<Line, never>()),
@@ -742,8 +802,16 @@ export function FileDiffView(props: FileDiffProps) {
   };
 
   const gaps = gapsShown(file, only);
-  const gapView = (before: number) => {
-    const gap = gaps.get(before);
+  const lastNumber = lastShown(file, open, whole);
+  const { later, isRoom, hunks, end } = useHunks(file, {
+    ...{ split, wraps: wrap.data === true, reverts: revert !== undefined, gaps: gaps.size, shut, open },
+    digits: String(lastNumber).length,
+    buttons: [openAt, wrap.button].some(Boolean),
+    waits: [folded, drawn, large].every((shows) => !shows),
+    drawn,
+  });
+  const gapView = (before: number | null) => {
+    const gap = before !== null && gaps.get(before);
     if (!gap) return null;
     const read = opened.get(before);
     if (read) return rows(read, `gap ${before}`);
@@ -774,7 +842,8 @@ export function FileDiffView(props: FileDiffProps) {
       data-wrap={wrap.data}
       data-colouring={colours.waiting}
       hidden={only === null}
-      style={numbersTo(lastShown(file, open, whole))}
+      data-room={isRoom}
+      style={{ ...numbersTo(lastNumber), ...later.room }}
       onKeyDown={wrap.onKeyDown}
       onMouseDown={(e) => {
         selectFrom(e);
@@ -829,7 +898,7 @@ export function FileDiffView(props: FileDiffProps) {
             revert: revert ? (hunk) => setReverting({ hunk, state: "asking" }) : undefined,
           }}
         >
-          {file.hunks.map((h, i) => (
+          {hunks.map((h, i) => (
             <div
               key={`${h.oldStart},${h.newStart}`}
               className="kd-review-hunk"
@@ -875,6 +944,7 @@ export function FileDiffView(props: FileDiffProps) {
                 // Lines that wait for Show are none, and zen mode knows by it that they weren't read.
                 <LaterRows
                   lines={h.lines}
+                  rows={later.rows[i]}
                   waits={large}
                   split={split}
                   wraps={wrap.data === true}
@@ -885,7 +955,7 @@ export function FileDiffView(props: FileDiffProps) {
             </div>
           ))}
           <div className="kd-review-hunk" data-split={split || undefined}>
-            {gapView(file.hunks.length)}
+            {gapView(end)}
           </div>
         </LinesMenu>
       )}

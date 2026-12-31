@@ -155,7 +155,8 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2112. A drag in the list of workspaces only changes its order](2112-a-drag-in-the-list-only-orders-it.md) | Accepted | 2026-12-27 |
 | [2129. The window tells its parts what it holds by a property, not by a `:has()` rule](2129-no-has-rules-on-the-window.md) | Accepted | 2026-12-27 |
 | [2139. Your own pull request opens without a session](2139-your-own-pull-request-opens-without-a-session.md) | Accepted | 2026-12-28 |
-| [2141. A review counts how its far-off lines wrap, and lays none of them out](2141-a-review-counts-how-far-off-lines-wrap.md) | Accepted | 2026-12-27 |
+| [2141. A review counts how its far-off lines wrap, and lays none of them out](2141-a-review-counts-how-far-off-lines-wrap.md) | Accepted; its lines-only part superseded by [2701](2701-a-review-opens-with-the-files-in-sight.md) | 2026-12-27 |
+| [2701. A review opens with the files in sight, and leaves the others out whole](2701-a-review-opens-with-the-files-in-sight.md) | Accepted | 2026-12-30 |
 | [2603. A review skill hands its findings in](2603-a-review-skill-hands-its-findings-in.md) | Accepted | 2026-12-30 |
 | [2176. The renderer's total JS only reports](2176-total-js-only-reports.md) | Accepted | 2026-12-28 |
 | [2160. Claude keeps the checklist and its choices with tools of MoonVane's own](2160-claude-keeps-the-checklist-with-moonvanes-tools.md) | Accepted | 2026-12-28 |
@@ -232,6 +233,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2561. Claude's first read goes by the target branch's rules](2561-the-first-read-goes-by-the-target-branchs-rules.md) | Accepted | 2026-12-30 |
 | [2539. MoonVane uses apps on Linux through the accessibility service, with code of its own](2539-linux-apps-through-the-accessibility-service.md) | Accepted | 2026-12-30 |
 | [2600. Claude's texts far from the view are left out of the chat's layout](2600-far-answers-are-left-out.md) | Accepted | 2026-12-30 |
+| [2724. A chat shows with only the texts at its end laid out](2724-a-chat-lays-out-its-end-first.md) | Accepted | 2026-12-31 |
 | [2559. On Wayland MoonVane asks the desktop's portal for the stop key itself](2559-linux-stop-key-through-the-portal.md) | Accepted | 2026-12-30 |
 | [2620. On Linux a shared window shows only when it is surely the one Claude uses](2620-a-shared-window-shows-when-it-is-surely-the-apps.md) | Accepted | 2026-12-30 |
 | [2623. A GraphQL query that only asks has no card](2623-a-query-that-only-asks-has-no-card.md) | Accepted | 2026-12-30 |
@@ -240,11 +242,13 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2619. `main` is checked in the merge queue, not again after the merge](2619-main-is-checked-in-the-merge-queue.md) | Accepted | 2026-12-30 |
 | [2626. CI's jobs take about the same time, and the unit tests run in two](2626-ci-jobs-of-about-the-same-length.md) | Accepted | 2026-12-30 |
 | [2658. A launch ends what a crash left running](2658-a-launch-ends-what-a-crash-left.md) | Accepted | 2026-12-30 |
+| [2711. Claude Code starts as you write](2711-claude-code-starts-as-you-write.md) | Accepted | 2026-12-31 |
 | [2706. The session host is a process of its own](2706-the-session-host-is-a-process-of-its-own.md) | Accepted | 2026-12-31 |
 | [2703. Back and forward follow what the window shows](2703-back-and-forward.md) | Accepted | 2026-12-31 |
 | [2715. A review and its skill's session stand under their pull request's branch](2715-reviews-stand-with-their-pull-request.md) | Accepted | 2026-12-31 |
 | [2679. A launch makes a session's folder again by itself when nothing in it was lost](2679-a-launch-makes-a-clean-folder-again.md) | Accepted | 2026-12-31 |
 | [2678. The visual tests keep their pages open for each other](2678-visual-tests-keep-their-pages.md) | Accepted | 2026-12-30 |
+| [2718. Sessions go on while you restart into a new build](2718-sessions-go-on-in-a-new-build.md) | Accepted | 2026-12-31 |
 | [2707. More and shorter CI jobs: six visual, three unit, and *MoonVane* does two things at once](2707-more-and-shorter-ci-jobs.md) | Accepted | 2026-12-31 |
 
 ## Adding a record

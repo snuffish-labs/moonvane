@@ -493,6 +493,45 @@ describe("Plans", () => {
       await h.cleanup();
     });
 
+    it("checks a phase_done that came while a new build was still finding what the session runs", async () => {
+      const h = await ranPhase2({ phaseEnd: "ask" });
+      await runAndSend(h);
+      await h.cleanup();
+      const after = h.makePlans();
+      await after.load();
+      await h.sessions.start(h.cwd, null, CLAUDE);
+      const another = "99999999-9999-4999-8999-999999999999";
+      const syncing = after.sync([
+        { id: "1", claude: another },
+        { id: "2", claude: CLAUDE },
+      ]);
+      expect(await after.calledDone("2")).toMatchObject({ ok: false, phase: 3, open: ["Release notes"] });
+      await syncing;
+      await after.sync([]);
+    });
+
+    it("ends a phase with its turn when that ran on through a restart, not as one that MoonVane closed on", async () => {
+      const h = makeHarness({ phaseEnd: "ask" });
+      await h.sessions.start(h.cwd, "acceptEdits", CLAUDE);
+      writeTranscript(h.projects, CLAUDE, h.cwd, 90_000);
+      await runAndSend(h);
+      h.plans.turnStarted("1");
+      writeFileSync(h.plan, TICKED);
+      expect(await h.plans.calledDone("1")).toEqual({ ok: true, ended: true });
+      await h.cleanup();
+      const after = h.makePlans();
+      await after.load();
+      await h.sessions.start(h.cwd, null, CLAUDE);
+      after.turnStarted("2", true);
+      await after.sync([{ id: "2", claude: CLAUDE }]);
+      expect(after.view("2")?.paused).toBeUndefined();
+      expect(h.phaseNexts).toEqual([]);
+      after.turnEnded("2");
+      await h.untilPhaseDones(1);
+      expect(h.phaseNexts).toEqual([{ from: "2", step: "ask" }]);
+      await after.sync([]);
+    });
+
     it("goes on after a restart with the plan it ran last, of several", async () => {
       const h = makeHarness();
       const other = join(h.cwd, "plan.md");

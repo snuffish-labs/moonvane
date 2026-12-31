@@ -1,7 +1,13 @@
 import type { Page } from "playwright-core";
 import type { BridgeData } from "../../src/renderer/example/bridge.js";
 import { beforeCoordinator } from "../../src/renderer/example/coordinator-data.js";
-import { backAfterQuitNow, QUITTING, quitWhileBusy, WAITED } from "../../src/renderer/example/quit-data.js";
+import {
+  backAfterQuitNow,
+  backInNewBuild,
+  QUITTING,
+  quitWhileBusy,
+  WAITED,
+} from "../../src/renderer/example/quit-data.js";
 import type { Schedule } from "../../src/shared/schedule.js";
 import { type Board, builtWindow, writesBesideBoards, writesBesideMochaBoards } from "./compare-boards.js";
 import { modelMenu, modeMenu, newSession, now } from "./compare-data.js";
@@ -49,14 +55,19 @@ const notBack: BridgeData = {
   ],
 };
 
-/** Writes two messages that wait for Cart total rounding's turn, and has ⌘Q ask or wait. */
-const quits = (phase: "asks" | "waits") => async (p: Page) => {
+/** Writes two messages that wait for Cart total rounding's turn. */
+const writesTwo = async (p: Page) => {
   const box = p.getByRole("textbox", { name: "Message Claude" });
   for (const text of WAITED) {
     await box.fill(text);
     await box.press("Enter");
   }
   await p.getByText("Then run the checkout tests.").waitFor();
+};
+
+/** Has ⌘Q ask or wait while they do. */
+const quits = (phase: "asks" | "waits") => async (p: Page) => {
+  await writesTwo(p);
   await p.evaluate((q) => (window as unknown as { quits: (q: unknown) => void }).quits(q), { ...QUITTING, phase });
   await p.getByRole("button", { name: "Quit now" }).waitFor();
 };
@@ -75,6 +86,19 @@ const BOARDS: Board[] = [
     open: (p) => p.getByRole("button", { name: /^Continue / }).waitFor(),
     data: newSession,
   },
+  ...(["starting", "ready"] as const).map((early) => ({
+    board: `New-session-${early}`,
+    keys: ["Meta+n"],
+    open: async (p: Page) => {
+      await p.getByRole("button", { name: /^Continue / }).waitFor();
+      await p.getByRole("button", { name: /^When it starts/ }).waitFor();
+      await p.getByRole("textbox", { name: "Message Claude" }).fill("Round the order total once, ");
+      // The board was drawn 2 seconds into the start.
+      const shows = early === "ready" ? "Claude Code is ready in shop-web" : "· 2s";
+      await p.locator(".kd-home-early", { hasText: shows }).waitFor();
+    },
+    data: { ...newSession, early },
+  })),
   {
     board: "New-session-mode",
     keys: ["Meta+n"],
@@ -108,6 +132,7 @@ const BOARDS: Board[] = [
   },
   { board: "QA-asks", keys: ["Meta+1"], open: quits("asks"), data: quitWhileBusy(now) },
   { board: "QA-waits", keys: ["Meta+1"], open: quits("waits"), data: quitWhileBusy(now) },
+  { board: "QA-moves", keys: ["Meta+1"], open: writesTwo, data: backInNewBuild(now) },
   {
     board: "QA-back",
     keys: ["Meta+1"],

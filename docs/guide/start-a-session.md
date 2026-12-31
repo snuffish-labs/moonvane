@@ -18,6 +18,11 @@ Press ⌘N, or the **+** beside `WORKSPACES` in the sidebar. Home also shows whe
 4. Press **Send** (↵). It stays off until there is a folder and a message (or attached images or files). The session then
    shows, and you can write on in its message box at once.
 
+Claude Code starts at your first key, so it is ready, or nearly, when you send. The line under the buttons says how far it is.
+It runs the folder's start hooks and MCP servers then, and uses no tokens. Empty the box or go to another view, and it ends.
+It waits for Send in a folder whose settings you haven't trusted yet, and when the session goes to a new worktree, a
+coordinator, the cloud or a set time.
+
 To give Claude files on your computer before the session starts, press the paperclip icon (**Attach files**) at the left
 of the message box, drop files onto the box, or paste them. Dropping a folder onto the box still opens that folder.
 

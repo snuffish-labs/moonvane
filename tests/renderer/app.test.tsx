@@ -2454,6 +2454,9 @@ describe("the session menu", () => {
       fn({ didTimeout: false, timeRemaining: () => 0 });
       return 0;
     });
+    // Nor does jsdom load fonts, as the window does while it is idle.
+    Object.assign(document, { fonts: { load: async () => [] } });
+    onTestFinished(() => void Reflect.deleteProperty(document, "fonts"));
     const drawn = vi.fn();
     let list: (sessions: SessionInfo[]) => void = () => undefined;
     const sessions: MoonVaneBridge["sessions"] = (fn) => {

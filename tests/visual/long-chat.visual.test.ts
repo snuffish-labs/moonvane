@@ -55,10 +55,29 @@ async function openLong(): Promise<Page> {
   await page.keyboard.press("Meta+1");
   await page.getByText("Answer 79.").waitFor();
   await expect.poll(() => far(page)).toBeGreaterThan(40);
+  // They are left out at a guess of their height first, and measured once the page has nothing to do.
+  await expect.poll(() => offBy(page)).toBeLessThanOrEqual(1);
   return page;
 }
 
 describe("a long conversation", () => {
+  it("lays out only the texts at its end to show the first time, and stays there as the others are measured", async () => {
+    const page = await openWindow("mocha", "mac", data);
+    // Nothing is measured until the test says so.
+    await page.evaluate("window.requestIdleCallback = (then) => { window.idle = then; return 1; }");
+    await page.keyboard.press("Meta+1");
+    await page.getByText("Answer 79.").waitFor();
+    // Those left out as it was drawn: what goes far later has its height already.
+    expect(await far(page)).toBeGreaterThan(40);
+    expect(await offBy(page)).toBeGreaterThan(1);
+    const left = () => log(page).evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+    expect(await left()).toBe(0);
+    for (let i = 0; i < 10; i++) await page.evaluate("window.idle()");
+    expect(await offBy(page)).toBeLessThanOrEqual(1);
+    expect(await left()).toBe(0);
+    await page.close();
+  });
+
   it("leaves out the texts far from the view, and is as tall as with all of them", async () => {
     const page = await openLong();
     expect(await offBy(page)).toBeLessThanOrEqual(1);
@@ -66,6 +85,41 @@ describe("a long conversation", () => {
     await expect.poll(() => page.locator(".kd-reply:not([data-far])").first().textContent()).toContain("Answer 0.");
     expect(await far(page)).toBeGreaterThan(40);
     expect(await offBy(page)).toBeLessThanOrEqual(1);
+    await page.close();
+  });
+
+  it("measures them all before a scroll you begin meanwhile, which then goes as far as it would", async () => {
+    const page = await openWindow("mocha", "mac", data);
+    await page.evaluate("window.requestIdleCallback = () => 1");
+    await page.keyboard.press("Meta+1");
+    await page.getByText("Answer 79.").waitFor();
+    expect(await offBy(page)).toBeGreaterThan(1);
+    await log(page).hover();
+    await page.mouse.wheel(0, -300);
+    const left = () => log(page).evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+    await expect.poll(left).toBe(300);
+    expect(await offBy(page)).toBeLessThanOrEqual(1);
+    await page.close();
+  });
+
+  it("closes a turn with only what showed of it, from where that stood", async () => {
+    const page = await openLong();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.addStyleTag({ content: ":root { --motion-band: 60000ms; }" });
+    const last = (at: string) =>
+      page
+        .locator(`${at} .kd-reply`)
+        .last()
+        .evaluate((el) => el.getBoundingClientRect().top);
+    const stood = await last(".kd-chat");
+    const box = page.getByRole("textbox", { name: "Message Claude" });
+    await box.fill("Now the receipts");
+    await box.press("Enter");
+    const leaving = ".kd-chat[data-leaving] > .kd-turn";
+    await page.locator(leaving).waitFor();
+    // A pixel is what the log's end is rounded to.
+    expect(Math.abs((await last(leaving)) - stood)).toBeLessThanOrEqual(1);
+    expect(await page.locator(`${leaving} .kd-reply`).count()).toBeLessThan(15);
     await page.close();
   });
 

@@ -4,7 +4,7 @@
 
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir, release, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -31,6 +31,7 @@ import type { Builds, InboxPull, NamedRepo, NewComment } from "@moonvane/azure-d
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { claudeSources } from "@moonvane/core/default-model";
 import { buildSdkEnv, checkClaudeAccount, claudePath, countConnectors, ownLogin } from "@moonvane/core/env";
+import { startFingerprint } from "@moonvane/core/folder-settings";
 import { historyMessages, lastCalls, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
 import {
@@ -189,20 +190,23 @@ import { LOOK_EVERY_MS, Scheduler } from "./schedule/schedules.js";
 import { serveSchedules } from "./schedule/serve-schedules.js";
 import { askSpendFile, countingAsks } from "./sessions/ask-spend.js";
 import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
+import { EarlyStarts } from "./sessions/early-start.js";
 import { FolderEditors } from "./sessions/editors.js";
 import { Forecasts } from "./sessions/forecast.js";
 import { hostArgs } from "./sessions/host-command.js";
 import { sessionChannel, startSessionHost } from "./sessions/host-process.js";
 import { LandsOnFile } from "./sessions/lands-on.js";
+import { comeToLeft, sayLeft } from "./sessions/left-hosts.js";
 import { LeftRunning } from "./sessions/left-running.js";
 import { Looked } from "./sessions/looked.js";
 import { serveSessions } from "./sessions/main-sessions.js";
+import { Moves } from "./sessions/moves.js";
 import { folderOnGitHub } from "./sessions/repository.js";
 import { hasStart, Reviews } from "./sessions/review.js";
 import { ReviewPoints } from "./sessions/review-points.js";
 import { SessionNames } from "./sessions/session-names.js";
-import { KILL_MS, SessionPool } from "./sessions/session-pool.js";
-import { type ReviewPull, Sessions } from "./sessions/sessions.js";
+import { KILL_MS, type LeftHost, SessionPool, type SpawnedWith } from "./sessions/session-pool.js";
+import { type ReviewPull, type SessionStart, Sessions } from "./sessions/sessions.js";
 import { spendFile } from "./sessions/spend.js";
 import { WaitingMessages } from "./sessions/waiting-messages.js";
 import { folderReads, WorkLeft, workLeftIn } from "./sessions/work-left.js";
@@ -271,6 +275,7 @@ for (const { from, to } of profileMoves) log.info(`Moved ${from} to ${to}`);
 
 /** Non-modal runtime error banners pushed to the main window (src/shared/ipc.ts's ErrorsBridge; written in src/preload/preload.cts too). */
 const ERRORS_CHANGED = "errors:changed";
+const EARLY_CHANGED = "session:early-changed";
 const QUIT_CHANGED = "quit:changed";
 const SETUP_CHECKS_CHANGED = "setup:checks-changed";
 /** The sessions on a schedule, after each change (src/main/schedule/serve-schedules.ts answers the asks). */
@@ -694,7 +699,10 @@ function tellAlerts(id: string, msg: HostMsg): void {
     phoneLink.listChanged();
   }
   keepAwake.look();
-  quitAsk.look(msg.type === "background" && msg.tasks.length === 0 ? READS_MS : undefined);
+  // Claude reads what a task came to in a turn of its own.
+  const settleMs = msg.type === "background" && msg.tasks.length === 0 ? READS_MS : undefined;
+  quitAsk.look(settleMs);
+  moves.look(id, settleMs);
 }
 
 /**
@@ -769,7 +777,7 @@ function forwardPlanHostMsg(all: Sessions, id: string, msg: HostMsg): void {
       plans.onHostReady(id);
       return;
     case "turn":
-      plans.turnStarted(id);
+      plans.turnStarted(id, all.repeating);
       return;
     case "failed":
       plans.turnFailed(id, msg.error);
@@ -817,7 +825,7 @@ function handlePhaseDone(all: Sessions, id: string, ask: number | undefined): vo
     });
 }
 
-function sessionsFor(host: string, extra: string[]): Sessions {
+function sessionsFor(host: string, extra: string[]) {
   sessionPool ??= new SessionPool({
     fork: () => {
       if (!existsSync(host)) {
@@ -828,7 +836,6 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       );
       // It ends by itself once MoonVane is gone, unless it is stuck.
       if (child.pid !== undefined) leftRunning.started(child.pid);
-      hostPid = child.pid;
       return child;
     },
     makeChannel: sessionChannel,
@@ -859,27 +866,36 @@ function sessionsFor(host: string, extra: string[]): Sessions {
     },
   });
   const pool = sessionPool;
+  const spawnedWith = (cwd: string, start: SessionStart, id: string): SpawnedWith => {
+    const planTrusted = plans.trustedFoldersForSpawn(id, start.handoffFile);
+    return [
+      cwd,
+      [
+        ...sessionArgs(extra, start, worktreeRepository(worktreesDir(), cwd), worktreeOf(worktreesDir(), cwd) !== null),
+        ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
+        ...(process.platform === "linux" || existsSync(APP_CONTROL) ? ["--other-apps"] : []),
+      ],
+      JSON.stringify(settingsStore.current.trustedFolders),
+      signIn(),
+      ...(Object.keys(planTrusted).length > 0 ? ([JSON.stringify(planTrusted)] as const) : ([] as const)),
+    ];
+  };
+  const early = new EarlyStarts({
+    fork: (cwd, start, id) => pool.spawn(id, ...spawnedWith(cwd, start, id)),
+    keyOf: (cwd, start, id) =>
+      JSON.stringify([
+        spawnedWith(cwd, { ...start, mode: null, model: null }, id),
+        // It read the settings and instructions as they were, and a folder made anew isn't the one it runs in.
+        existsSync(cwd) && startFingerprint(cwd),
+        statSync(cwd, { throwIfNoEntry: false })?.ino,
+      ]),
+    started: (pid) => leftRunning.started(pid),
+    changed: (now) => win?.webContents.send(EARLY_CHANGED, now),
+  });
+  earlyStarts = early;
   const all: Sessions = new Sessions(
-    (cwd, start, id) => {
-      const planTrusted = plans.trustedFoldersForSpawn(id, start.handoffFile);
-      return pool.spawn(
-        id,
-        cwd,
-        [
-          ...sessionArgs(
-            extra,
-            start,
-            worktreeRepository(worktreesDir(), cwd),
-            worktreeOf(worktreesDir(), cwd) !== null,
-          ),
-          ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
-          ...(process.platform === "linux" || existsSync(APP_CONTROL) ? ["--other-apps"] : []),
-        ],
-        JSON.stringify(settingsStore.current.trustedFolders),
-        signIn(),
-        Object.keys(planTrusted).length > 0 ? JSON.stringify(planTrusted) : undefined,
-      );
-    },
+    (cwd, start, id) =>
+      pool.goOn(all.linkOf(id), id) ?? early.take(cwd, start, id) ?? pool.spawn(id, ...spawnedWith(cwd, start, id)),
     {
       forked(id, child) {
         // Any lingering cards from a replaced run leave before the new host posts its list.
@@ -896,7 +912,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       message(id, msg) {
         needsYou.onHostMessage(id, msg);
         fromHost(all, id, msg);
-        if (msg.type === "coordinate") void coordinators.answer(id, msg.ask, msg.call).then(countDecided);
+        if (msg.type === "coordinate")
+          void coordinators.answer(id, msg.ask, msg.call, needsYou.proposalIn(id)).then(countDecided);
         if (msg.type === "app") {
           const { ask, call } = msg;
           void appAnswer(id, call).then((said) => all.send(id, { type: "app-answered", ask, ...said }));
@@ -923,12 +940,12 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       badMessage(id, data) {
         log.warn(`ignored a message from the session in ${id}: ${JSON.stringify(data).slice(0, 200)}`);
       },
-      exited(id, unexpected) {
+      exited(id, unexpected, moves) {
         otherApps.rest(id);
         plans.sessionExited(id, unexpected);
         needsYou.onSessionEnded(id);
         coordinators.drop(id);
-        wakes.exited(id);
+        wakes.exited(id, moves);
         onDoing(id, null);
         readRows();
       },
@@ -972,6 +989,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
         alerts.onSessionsChanged(list);
         quitAsk.look();
+        moves.look();
         entries.onSessions(list);
         coordinators.follow(list);
         looked.track(list);
@@ -1007,7 +1025,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
     },
     hosts,
   );
-  return all;
+  return { all, early };
 }
 
 let panel: BrowserWindow | null = null;
@@ -1155,7 +1173,9 @@ const createWindow = (url: string): BrowserWindow => {
     if (!isMainFrame || isSameDocument) return;
     appPages?.hideAll();
     terminals.leaveAll();
+    void earlyStarts?.end();
   });
+  w.on("closed", () => void earlyStarts?.end());
   return w;
 };
 const showWindow = (): void => windows.showWindow();
@@ -1214,13 +1234,15 @@ const alerts = new Alerts({
 
 const entries = new Entries(
   (change) => {
-    alerts.onEntriesChanged(change);
+    // The MoonVane before this one alerted you to those.
+    alerts.onEntriesChanged(sessions?.repeating ? { ...change, news: [] } : change);
     const queue = [change.entries, needsYou.sending, settingsStore.current.queueOrder];
     win?.webContents.send(NEEDS_YOU_QUEUE, ...queue);
     panel?.webContents.send(NEEDS_YOU_QUEUE, ...queue);
     phoneLink.listChanged();
     keepAwake.look();
     quitAsk.look();
+    moves.look();
   },
   (id) => sessionMeta(id).sessionName,
   () => {
@@ -1318,6 +1340,8 @@ const reviewPoints = new ReviewPoints(
   showFailure("Review may start over after a restart", "writing review-points.json"),
 );
 
+const leftHostsFile = join(app.getPath("userData"), "left-hosts.json");
+
 const leftRunning = new LeftRunning(
   join(app.getPath("userData"), "session-processes.json"),
   showFailure("A crash may leave Claude Code running for a while", "writing session-processes.json"),
@@ -1341,7 +1365,7 @@ function trackReviews(list: ReturnType<Sessions["list"]>): void {
 function followReviews(all: Sessions, id: string, msg: HostMsg): void {
   // One whose first turn begins before the window is drawn is followed from here.
   if (msg.type === "turn" || msg.type === "begins") trackReviews(all.list().filter((s) => s.id === id));
-  reviews.heard(id, msg);
+  reviews.heard(id, msg, all.repeating);
 }
 
 /** The folders of the open sessions, and those you worked in before: one of them has the repository of a worktree that is gone. */
@@ -1674,8 +1698,7 @@ function loadCoordinators(): void {
   );
 }
 let sessionPool: SessionPool | null = null;
-/** The session host's process, for what MoonVane uses. */
-let hostPid: number | undefined;
+let earlyStarts: EarlyStarts | null = null;
 
 /** The servers and pages of the sessions' apps (plan LD3). The pages need Electron to be ready. */
 const appServers = new AppServers((session) => win?.webContents.send(APP_CHANGED, session));
@@ -1746,7 +1769,7 @@ const usage = new Performance(process.pid, processTable(join(root, "dist", "nati
     });
   return {
     electron: app.getAppMetrics(),
-    host: hostPid,
+    hosts: sessionPool?.pids ?? [],
     pages: pagesOf({
       ...{ main: win, panel, isDrawing },
       apps: linked(
@@ -1799,6 +1822,8 @@ const usageSummary = () =>
 
 /** How long quitting waits for sessions and read-only hosts to exit cleanly before killing the shared pool process. */
 const QUIT_DRAIN_MS = 3_000;
+/** The same when MoonVane leaves them to the next build: longer, since one that moves gets there first. */
+const LEAVE_DRAIN_MS = 12_000;
 /** How long quitting waits for queued open-sessions.json and settings writes to land on disk. */
 const STORE_FLUSH_MS = 2_000;
 
@@ -1817,6 +1842,49 @@ const startingWithMessage = () =>
     .filter(({ link, state }) => state === "starting" && waitingMessages.of(link ?? "").length > 0)
     .map(({ id }) => id);
 
+/** How long that waits for a session to start here: the hosts still have to be let go of after it. */
+const MOVES_MS = 8_000;
+/** MoonVane quits for a new build, and leaves its sessions to that. */
+let leaving = false;
+/** Something runs in the session, waits for you, or is on its way there: your answer or what the window has yet to send. */
+const movesLater = (id: string) =>
+  alerts.goesOn(id) ||
+  needsYou.waitsIn(id) ||
+  needsYou.answered.some(({ item }) => item.sessionId === id) ||
+  waitingMessages.of(sessions?.linkOf(id) ?? "").some(({ goes }) => goes);
+
+const moves = new Moves({
+  left: () => (sessions?.list() ?? []).filter((s) => s.oldBuild && s.state === "running").map(({ id }) => id),
+  busy: movesLater,
+  move: async (id, now) => {
+    log.info(`session ${id} moves to this build${now ? ", and stops what it does" : ""}`);
+    await (now ? sessions?.moveNow(id) : sessions?.move(id, () => movesLater(id)));
+  },
+  onError: (id, err) => {
+    // Its row says why. Until now its coordinator was told of no stop.
+    log.error(`moving session ${id} to this build`, err);
+    wakes.exited(id);
+  },
+});
+
+const leaveSessions = async () => {
+  const all = sessions;
+  // A proposal that is being started has its card back by then, and the next MoonVane shows it.
+  await worktrees.stop();
+  // One that is on its way here gets there first, with what you wrote to it meanwhile.
+  await Promise.race([moves.stop(), new Promise((resolve) => setTimeout(resolve, MOVES_MS))]);
+  await new Promise((resolve) => setImmediate(resolve));
+  if (!all || !sessionPool) return;
+  const left = sessionPool.leave(
+    (id) => all.linkOf(id),
+    (pid, err) => log.error(`the session host (pid ${pid}) doesn't let go, so its sessions end`, err),
+  );
+  // Not before: until the hosts are told, a session still gets what the window sends it.
+  waitingMessages.freezeForQuit();
+  await sayLeft(leftHostsFile, await left);
+  await waitingMessages.flushed();
+};
+
 const quitAsk = new QuitAsk({
   busy: () =>
     [...new Set([...alerts.atWork, ...startingWithMessage()])].map((id) => {
@@ -1833,6 +1901,7 @@ const quitAsk = new QuitAsk({
     if (win && !win.isDestroyed()) win.webContents.send(QUIT_CHANGED, quitting);
   },
   goes: () => needsYou.takeBackAllowed(),
+  leaves: () => (leaving = true),
   quit: () => app.quit(),
 });
 
@@ -1849,9 +1918,11 @@ const quitSequence = new QuitSequence({
       .then(() => undefined),
   beginShutdown: () => {
     quitting = true;
+    void moves.stop();
+    sessions?.stayPut();
     looked.quit();
     workspaceStore.freezeForQuit();
-    waitingMessages.freezeForQuit();
+    if (!leaving) waitingMessages.freezeForQuit();
     reviewPoints.freezeForQuit();
     settingsStore.dispose();
     alerts.clearAll();
@@ -1860,12 +1931,22 @@ const quitSequence = new QuitSequence({
   },
   drainSessions: () => {
     const active = sessions;
-    const stops = (active?.list() ?? []).map((s) => Promise.resolve().then(() => active?.stop(s.id)));
+    const stops = leaving
+      ? [leaveSessions().catch((err: unknown) => log.error("leaving the sessions to the next build", err))]
+      : (active?.list() ?? []).map((s) => Promise.resolve().then(() => active?.stop(s.id)));
+    // Asked before its host is left, which then ends it by itself: nothing of that is heard here any more.
+    const unused = earlyStarts?.end();
     // Quitting before a host has ended would cut off its stop, and leave Claude Code running.
-    const hosts = [readOnlyHosts.dispose(), worktrees.stop(), appServers.stopAll(), terminals.stop()];
+    const hosts = [
+      ...(leaving ? [] : [unused]),
+      readOnlyHosts.dispose(),
+      worktrees.stop(),
+      appServers.stopAll(),
+      terminals.stop(),
+    ];
     return Promise.allSettled([...stops, ...hosts]).then(() => undefined);
   },
-  disposePool: () => sessionPool?.dispose() ?? Promise.resolve(),
+  disposePool: () => (leaving ? undefined : sessionPool?.dispose()) ?? Promise.resolve(),
   flushStores: () =>
     Promise.allSettled([
       workspaceStore.flushed(),
@@ -1880,7 +1961,9 @@ const quitSequence = new QuitSequence({
   // On the next turn, not in a microtask: Electron ignores a quit until its current quit event handling returns.
   retriggerQuit: () => setImmediate(() => app.quit()),
   unregisterShortcuts: () => globalShortcut.unregisterAll(),
-  drainTimeoutMs: QUIT_DRAIN_MS,
+  get drainTimeoutMs() {
+    return leaving ? LEAVE_DRAIN_MS : QUIT_DRAIN_MS;
+  },
   storeTimeoutMs: STORE_FLUSH_MS,
   logTimeoutMs: LOG_FLUSH_MS,
 });
@@ -2058,7 +2141,7 @@ function tellPhones(id: string, msg: HostMsg): void {
   const link = sessions?.linkOf(id);
   if (link === undefined) return;
   phoneFollows.heard(link, msg);
-  phoneMessages.heard(link, msg);
+  phoneMessages.heard(link, msg, sessions?.repeating);
 }
 const byLink = (link: string) => sessions?.list().find((s) => s.link === link);
 function sendTo(link: string, msg: FollowMsg | WriteMsg): void {
@@ -2363,14 +2446,29 @@ function cannotStart(err: unknown): void {
   app.quit();
 }
 
+/** Goes on with the session hosts that the last MoonVane left as it quit for this build. */
+async function comeToHosts(): Promise<void> {
+  try {
+    const stuck = ({ pid }: LeftHost, err: unknown) =>
+      log.error(`the session host that the last MoonVane left (pid ${pid}) doesn't answer, so it is ended`, err);
+    for (const { host, sessions: running, runs } of await comeToLeft(leftHostsFile, stuck)) {
+      log.info(`goes on with ${running.length} sessions in the host the last MoonVane left (pid ${host.pid})`);
+      sessionPool?.adopt(host, running, runs);
+    }
+  } catch (err) {
+    showFailure("MoonVane can't go on with the sessions it left", "reading left-hosts.json")(err);
+  }
+}
+
 /**
  * Brings back the sessions of the last run, and starts one in `launchDir`. Resolves once each has started or failed.
  * With none back (including a clean install) the window opens on Home, so a session can be started from there.
  */
 async function bringSessionsBack(all: Sessions, launchDir: string | null): Promise<void> {
+  await comeToHosts();
   // Before a session comes back, or two Claude Codes would work in it.
   await leftRunning
-    .end()
+    .end(sessionPool?.pids)
     .then((pids) => {
       if (pids.length > 0) log.info(`ended what the last run left running (pid ${pids.join(", ")})`);
     })
@@ -2382,6 +2480,7 @@ async function bringSessionsBack(all: Sessions, launchDir: string | null): Promi
     baseDir: process.env.INIT_CWD ?? process.cwd(),
   });
   listed();
+  sessionPool?.hearAdopted();
   const list = await failures;
   // Quitting stops the sessions still starting: that is no failure to show.
   const open = all.list();
@@ -2583,7 +2682,7 @@ app.whenReady().then(async () => {
       );
     void devOps.start();
     void Promise.all([gitHub.load(), issueWrites.load()]).then(() => gitHub.follow());
-    const all = sessionsFor(host, vcPassThrough(argv));
+    const { all, early } = sessionsFor(host, vcPassThrough(argv));
     sessions = all;
     const pendingOpenFiles = openFiles.ready();
     const launchDir = projectDir(argv) ?? pendingOpenFiles.shift() ?? null;
@@ -2669,6 +2768,7 @@ app.whenReady().then(async () => {
       },
       knownFolders,
       isTeammates: hosts.isTeammates,
+      earlyStarts: early,
       reviewedIn: hosts.reviewedIn,
       reopenReview: (key, resume) => {
         // An open one still keeps its drafts once the pull request has left the inbox, where there is none to start.
@@ -2688,8 +2788,15 @@ app.whenReady().then(async () => {
       skillReviews,
       looked,
       forecasts,
-      waitingMessages,
+      waitingMessages: {
+        of: (link) => waitingMessages.of(link),
+        keep(...kept) {
+          waitingMessages.keep(...kept);
+          moves.look();
+        },
+      },
       quitAsk,
+      moves,
       plans,
       savedPlans,
       drafts,

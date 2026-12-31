@@ -109,3 +109,23 @@ it.concurrent.each([
     }
   },
 );
+
+it("leaves the rows far from the view out of the page's layout, at the height they have", async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await page.addInitScript(installBridge, withEntries(few));
+  await page.goto(url);
+  await windowReady(page);
+  await page.keyboard.press("ControlOrMeta+y");
+  const rows = page.locator(".kd-history-list .kd-list-rows > li");
+  await expect.poll(() => rows.count()).toBe(past.length);
+  const [laidOut, held, whole] = await page.locator(".kd-history-list").evaluate((list) => {
+    const all = [...list.querySelectorAll<HTMLElement>(".kd-list-rows > li")];
+    const shown = all.filter((row) => row.firstElementChild?.checkVisibility({ contentVisibilityAuto: true })).length;
+    const before = list.scrollHeight;
+    for (const row of all) row.style.contentVisibility = "visible";
+    return [shown, before, list.scrollHeight];
+  });
+  expect(laidOut).toBeLessThan(100);
+  expect(held).toBe(whole);
+  await page.close();
+});

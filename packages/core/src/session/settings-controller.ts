@@ -7,6 +7,7 @@ import {
   PERMISSION_MODES,
   type PermissionMode,
   READ_ONLY_REASON,
+  type StartsWithMsg,
 } from "../protocol.js";
 import { READ_ONLY_OPTIONS } from "../read-only/read-only.js";
 import {
@@ -59,6 +60,8 @@ export type SettingsHub = {
   usageModel: () => string | null;
   /** The mode a restart goes on in; null is the user's own default. */
   keepMode: (mode: string | null) => void;
+  /** The effort that a session goes on with when MoonVane moves it to a new build. */
+  keepEffort: (effort: EffortLevel | null) => void;
 };
 
 /** The model, effort and permission-mode switcher. Values carry over to the next session. */
@@ -191,6 +194,23 @@ export class SettingsController {
     this.pickedModel(model);
   }
 
+  /** Sets what was picked for a session that isn't sent yet: as with a start, Claude Code says whether it knows the model. */
+  startsWith(picked: Pick<StartsWithMsg, "mode" | "model">): Promise<void> {
+    const change = this.setPicked(picked).finally(() => this.broadcast());
+    this.changing = Promise.all([this.changing, change.catch(() => undefined)]).then(() => undefined);
+    return change;
+  }
+
+  private async setPicked({ mode, model }: Pick<StartsWithMsg, "mode" | "model">): Promise<void> {
+    const control = this.hub.agent()?.control;
+    if (!control) throw new Error(AGENT_STOPPED);
+    // Both at once: a message sent while the first is answered would go before the second.
+    await Promise.all([
+      model !== undefined && control.setModel(model).then(() => this.pickedModel(model)),
+      mode !== undefined && this.applyMode(control, mode, false),
+    ]);
+  }
+
   /** What the user sent. `/model haiku` is a pick as the menu's is, but for that Claude Code itself makes the change. */
   sent(text: string): void {
     const named = /^\/model\s+(\S+)$/.exec(text.trim())?.[1];
@@ -232,6 +252,7 @@ export class SettingsController {
     }
     await control.setEffort(effort as EffortLevel | null);
     this.settings = { ...this.settings, effort: effort as EffortLevel | null };
+    this.hub.keepEffort(this.settings.effort);
   }
 
   /**

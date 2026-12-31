@@ -203,6 +203,10 @@ from the build on 2026-12-29 after Snuffish picked *A · Pick when, on New sessi
 [three](https://claude.ai/artifact/LRKAAaQkqsTCWVN6G2ihwD) for [#2376](https://github.com/snuffish-labs/moonvane/issues/2376).
 Its clock before Send wins over the row without one on every older board of home.
 
+`New-session-starting` is New session while Claude Code starts for what you write, and `New-session-ready` the same once it is
+ready. Both are drawn over the build in Mocha and Latte on 2026-12-31, after direction *A · When you begin to write* that
+Snuffish picked for [#2672](https://github.com/snuffish-labs/moonvane/issues/2672).
+
 `New-session-mode` is New session with the mode's menu open, drawn from the build on 2026-12-27 after Snuffish asked for it
 in the layout of the model's.
 `New-session-model` is New session with the model's menu open, drawn from the build on 2026-12-26 after Snuffish asked for it

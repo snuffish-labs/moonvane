@@ -172,6 +172,14 @@ const bridge: MoonVaneBridge = {
   drawn: () => ipcRenderer.send("window:drawn"),
   connect: (id) => ipcRenderer.send("session:connect", id),
   sessions: (fn, onError) => subscribe("sessions:changed", "sessions:list", fn, onError),
+  earlyStart: {
+    set: (ask) => ipcRenderer.invoke("session:early", ask),
+    onChange(fn) {
+      const listener = (_e: unknown, now: Parameters<typeof fn>[0]) => fn(now);
+      ipcRenderer.on("session:early-changed", listener);
+      return () => ipcRenderer.off("session:early-changed", listener);
+    },
+  },
   start: (cwd, mode, model, item, coordinate, worktree, folders) =>
     ipcRenderer.invoke("session:start", {
       cwd,
@@ -576,6 +584,7 @@ const bridge: MoonVaneBridge = {
     onChange: (fn) => subscribe("quit:changed", "quit:get", fn),
     answer: (to) => ipcRenderer.invoke("quit:answer", to),
   },
+  moveNow: () => ipcRenderer.invoke("sessions:move-now"),
   errors: {
     onChange: (fn) => subscribe("errors:changed", "errors:get", fn),
     dismiss: (id) => ipcRenderer.invoke("errors:dismiss", id),

@@ -62,6 +62,13 @@ export const OUTSIDE: FeatureGroup = {
       noDemonstration: "It starts in your terminal, outside MoonVane's window, so the Tour can't play it here.",
     },
     {
+      id: "go-on-in-a-new-build",
+      name: "Sessions go on through a restart",
+      does: "Quit to start a new build while sessions are busy, and they work on. Start MoonVane within 10 minutes and it has them again.",
+      wayIn: "Quit MoonVane while a session works, and press Quit, they go on.",
+      noDemonstration: "It would quit the app you are reading this in.",
+    },
+    {
       id: "quit-while-busy",
       name: "Quit once they are done",
       does: "Quitting while sessions are busy asks first. MoonVane can wait for them and then quit by itself.",

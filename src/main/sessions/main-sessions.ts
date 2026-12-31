@@ -25,6 +25,7 @@ import { saveTemplate } from "@moonvane/core/surface-kit";
 import { isIssue } from "@moonvane/github/protocol";
 import { hostOfKey, numberOf, numberOfKey } from "@moonvane/pulls/protocol";
 import type { PullText } from "../../shared/cloud-pull-text.js";
+import type { EarlyAsk } from "../../shared/early-start.js";
 import { foldersOf as itsFolders } from "../../shared/folders.js";
 import type {
   ItemStart,
@@ -68,10 +69,12 @@ import type { SavedPlans } from "../plans/saved-plans.js";
 import type { SkillReviews } from "../pulls/review-skills.js";
 import { readProjectModelSettings } from "../settings/claude-settings.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
-import { adoMcpServers } from "./ado-tools.js";
+import { adoMcpServers, disallowAdoTools } from "./ado-tools.js";
+import type { EarlyStarts } from "./early-start.js";
 import { folderFiles } from "./folder-files.js";
 import type { Forecasts } from "./forecast.js";
 import type { Looked } from "./looked.js";
+import type { Moves } from "./moves.js";
 import {
   checkoutOf,
   folderOnGitHub,
@@ -93,6 +96,7 @@ const SESSION_PORT = "session:port";
 /** The window's sessions: the list and what the window can ask of them (step 2a). */
 const SESSIONS_LIST = "sessions:list";
 const SESSION_START = "session:start";
+const SESSION_EARLY = "session:early";
 const ITEM_START = "item:start";
 const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
@@ -101,6 +105,7 @@ const SESSION_OUTPUT = "session:output";
 /** What ⌘Q asks while sessions are busy. */
 const QUIT_GET = "quit:get";
 const QUIT_ANSWER = "quit:answer";
+const SESSIONS_MOVE_NOW = "sessions:move-now";
 const SESSION_UNSENT = "session:unsent";
 const SESSION_KEEP_UNSENT = "session:keep-unsent";
 const SESSION_MAKE_FOLDER = "session:make-folder";
@@ -322,6 +327,19 @@ function parseStartArg(arg: unknown) {
   return { cwd, item, coordinate, worktree, folders, mode: modeOf(mode), model: modelOf(model) };
 }
 
+/** The session that Claude Code starts early for; null for none any more. */
+function earlyAskOf(arg: unknown): EarlyAsk | null {
+  if (arg === null) return null;
+  const { cwd, mode, model, blockedServers } = recordOf(arg);
+  if (
+    typeof cwd !== "string" ||
+    !Array.isArray(blockedServers) ||
+    !blockedServers.every((one) => typeof one === "string")
+  )
+    throw new Error("An early start takes a folder and the servers it gets no tools of");
+  return { cwd, mode: modeOf(mode), model: modelOf(model), blockedServers };
+}
+
 export function parseHistorySearchArg(arg: unknown): { query: string; ids: string[] } {
   const { query, ids } = recordOf(arg);
   if (typeof query !== "string" || !Array.isArray(ids) || !ids.every((id) => typeof id === "string")) {
@@ -403,6 +421,7 @@ export interface MainSessionsDeps<
     | "isOne"
     | "remove"
     | "bringBack"
+    | "isGone"
     | "removedOf"
     | "keptFor"
     | "startedIn"
@@ -427,6 +446,7 @@ export interface MainSessionsDeps<
   knownFolders: Pick<KnownFolders, "check" | "hand">;
   /** Whether a folder holds a teammate's pull request, which isn't one to start a session in. */
   isTeammates: (cwd: string) => boolean;
+  earlyStarts: Pick<EarlyStarts, "begin" | "end">;
   /** The pull request a folder is the worktree of, and what the inbox has of it now; null for any other folder. */
   reviewedIn: AzureDevOps["reviewedIn"];
   /** Shows the review session of a pull request, or starts it on the past conversation `resume`; its id. */
@@ -454,6 +474,7 @@ export interface MainSessionsDeps<
   forecasts: Pick<Forecasts, "landOn" | "targetsOf">;
   waitingMessages: Pick<WaitingMessages, "of" | "keep">;
   quitAsk: Pick<QuitAsk, "quitting" | "answer">;
+  moves: Pick<Moves, "now">;
   plans: Pick<
     Plans,
     | "open"
@@ -563,6 +584,7 @@ export function serveSessions<
     cloudPulls,
     knownFolders,
     isTeammates,
+    earlyStarts,
     reviewedIn,
     reopenReview,
     reviews,
@@ -571,6 +593,7 @@ export function serveSessions<
     forecasts,
     waitingMessages,
     quitAsk,
+    moves,
     plans,
     savedPlans,
     drafts,
@@ -715,22 +738,38 @@ export function serveSessions<
   };
   handle(SESSION_START, async (arg) => {
     const { cwd, item, coordinate, worktree, folders, ...as } = parseStartArg(arg);
-    // A past session's, whose worktree went when that was archived.
-    if (typeof cwd === "string") await worktrees.bringBack(cwd);
-    const folder = knownFolders.check(cwd, home);
-    const from = item === null ? null : sessionItemOf(item);
-    // The coordinator runs in the repository's own folder, which doesn't say whose branch was asked from.
-    if (coordinate && isTeammates(folder))
-      throw new Error(`${folder} holds a teammate's pull request, so no coordinator starts for it.`);
-    const others = besides(folders, folder);
-    const at = worktree === null ? folder : await worktrees.makeFor(folder, worktree, promised);
-    // A coordinator outlives the item it is first asked about, so the item isn't its own.
-    const id = coordinate
-      ? await coordinators.start(folder, as, from)
-      : await sessions.start(at, as.mode, null, null, as.model, null, from, null, others);
-    // Only once it runs: a folder no session can start in is no use to the next item.
-    if (from) settings.rememberItemFolder(from, folder);
-    return id;
+    try {
+      // A past session's, whose worktree went when that was archived.
+      if (typeof cwd === "string") await worktrees.bringBack(cwd);
+      const folder = knownFolders.check(cwd, home);
+      const from = item === null ? null : sessionItemOf(item);
+      // The coordinator runs in the repository's own folder, which doesn't say whose branch was asked from.
+      if (coordinate && isTeammates(folder))
+        throw new Error(`${folder} holds a teammate's pull request, so no coordinator starts for it.`);
+      const others = besides(folders, folder);
+      const at = worktree === null ? folder : await worktrees.makeFor(folder, worktree, promised);
+      // A coordinator outlives the item it is first asked about, so the item isn't its own.
+      const id = coordinate
+        ? await coordinators.start(folder, as, from)
+        : await sessions.start(at, as.mode, null, null, as.model, null, from, null, others);
+      // Only once it runs: a folder no session can start in is no use to the next item.
+      if (from) settings.rememberItemFolder(from, folder);
+      return id;
+    } finally {
+      // What was sent took the one that had started, or had no use for it.
+      void earlyStarts.end();
+    }
+  });
+  handle(SESSION_EARLY, async (arg) => {
+    const ask = earlyAskOf(arg);
+    // One in a folder where none may start says so once it is sent.
+    if (!ask || isTeammates(ask.cwd) || worktrees.isGone(ask.cwd)) return void earlyStarts.end();
+    const { mode, model, blockedServers } = ask;
+    earlyStarts.begin(knownFolders.check(ask.cwd, home), {
+      ...{ resume: null, from: null, mode, model },
+      ...{ readOnly: false, coordinator: false, startedByCoordinator: false },
+      ...(blockedServers.length > 0 && { disallowedTools: disallowAdoTools(blockedServers) }),
+    });
   });
   const itemStartFolder = (
     organization: string,
@@ -812,6 +851,7 @@ export function serveSessions<
     if (to === undefined) throw new Error("Quitting is answered with stay, now or later");
     quitAsk.answer(to);
   });
+  handle(SESSIONS_MOVE_NOW, () => moves.now());
   handle(SESSION_MAKE_FOLDER, async (arg) => {
     const id = idOf(arg);
     const session = sessions.list().find((s) => s.id === id);

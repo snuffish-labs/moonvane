@@ -3,7 +3,8 @@
 // network), does each task with the real keys, and times it in the window from the last press to what you wait for.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type ElectronApplication, _electron as electron, type Page } from "playwright-core";
@@ -388,6 +389,32 @@ async function launch(task: string, startMs: number, rest: (run: Run) => Promise
   }
 }
 
+/** How many conversations History has after months of use. */
+const OLD = 300;
+
+/** Conversations of `project` from before, an hour apart, as Claude Code keeps them. */
+function oldConversations({ home, project }: Home): void {
+  const folder = join(home, ".claude", "projects", project.replace(/[^a-zA-Z0-9]/g, "-"));
+  mkdirSync(folder, { recursive: true });
+  for (let n = 1; n <= OLD; n++) {
+    const sessionId = randomUUID();
+    const at = new Date(Date.now() - n * 3_600_000);
+    let parentUuid: string | null = null;
+    const lines = Array.from({ length: 40 }, (_, i) => {
+      const uuid = randomUUID();
+      const text = i === 0 ? `Old task number ${n}` : `Part ${i}. ${"The refund goes back to the card. ".repeat(10)}`;
+      const type = i % 2 ? "assistant" : "user";
+      const message = { role: type, content: i % 2 ? [{ type: "text", text }] : text };
+      const line = { type, uuid, parentUuid, isSidechain: false, cwd: project, sessionId, message, timestamp: at };
+      parentUuid = uuid;
+      return JSON.stringify(line);
+    });
+    const file = join(folder, `${sessionId}.jsonl`);
+    writeFileSync(file, `${lines.join("\n")}\n`);
+    utimesSync(file, at, at);
+  }
+}
+
 /** Ten sessions, one of them long, that come back at the next launch: what the day after starts from. */
 async function comeBack(): Promise<Timed[]> {
   const home = homeFolder(MANY.files);
@@ -407,6 +434,7 @@ async function comeBack(): Promise<Timed[]> {
       throw err;
     }
     await before.end("quit");
+    oldConversations(home);
     const { run, ms, end } = await open(home, []);
     try {
       run.timed.push({
@@ -421,6 +449,12 @@ async function comeBack(): Promise<Timed[]> {
       // Read first: the sessions are still coming back, and this is the time to show one, not the rest of the launch.
       const show: Act[] = [{ read: 3000 }, { row: "A long one" }];
       await run.task("Show a session with 150 turns that came back", show, long);
+      for (const round of ["the first time", "again"]) {
+        const rows = sees(".kd-history-list .kd-list-title", "Old task number");
+        await run.task(`Show History with ${OLD} old conversations, ${round}`, [{ press: "Mod+y" }], rows);
+        await run.show("Task number 1", "Answered: Task number 1");
+        await run.rest(1000);
+      }
       await run.start("Edit many files", "Answered: Edit many files");
       await run.task(
         `Open Review on ${MANY.files} changed files, until the first file's lines show`,
@@ -441,6 +475,12 @@ async function once(): Promise<Timed[]> {
   const slow = await launch("Launch with a Claude Code that takes 5 s, until you can write", 5000, async (run) => {
     const write: Act[] = [{ press: "Mod+l" }, { write: "Written early" }, { press: "Enter" }];
     await run.task("Write before it is ready, until the answer", write, inSession("Answered: Written early"));
+    const slowly: Act[] = [{ press: "Mod+n" }, { write: "Written slowly" }, { read: 5000 }, { press: "Enter" }];
+    await run.task(
+      "Write for 5 s and start a session, until the answer",
+      slowly,
+      inSession("Answered: Written slowly"),
+    );
   });
   const all = await launch("Launch, until you can write", 0, async (run) => {
     for (const some of [sessions, cards, review, views, longOne]) await some(run);

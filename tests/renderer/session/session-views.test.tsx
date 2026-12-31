@@ -316,7 +316,9 @@ describe("SessionViews", () => {
       views.sendFirst("3", "! npm test"),
     ];
     expect(sent).toEqual([]);
-    expect(views.firstsOf("1")).toEqual([{ text: "Fix the login", images: [] }]);
+    expect(views.firstsOf("1")).toEqual([{ text: "Fix the login", images: [], goes: true }]);
+    // A command isn't a message, so the build it waits for doesn't get it as one.
+    expect(views.firstsOf("3")).toEqual([{ text: "! npm test", images: [] }]);
     const heard = vi.fn();
     views.subscribe(heard);
     unsettled.delete("1");

@@ -123,6 +123,7 @@ import type { Entry, PastAsk, Sending } from "./cards.js";
 import type { PullText } from "./cloud-pull-text.js";
 import type { AtWork, DecidedBy, ItsTurn } from "./decided.js";
 import type { ShortcutId } from "./default-keys.js";
+import type { EarlyAsk, EarlyStart } from "./early-start.js";
 import type { ReviewReports } from "./findings.js";
 import type { KeyMap, VimKeys } from "./key-map.js";
 import type { Landing, Shown } from "./landing.js";
@@ -840,8 +841,8 @@ export type ErrorsBridge = {
 /** Window chrome actions sent by MoonVane's own traffic-light controls off macOS. */
 export type WindowControlAction = "close" | "minimize" | "maximize";
 
-/** A message you wrote to a session that it hasn't been sent. */
-export type UnsentMessage = { text: string; images: ImageInput[] };
+/** A message you wrote to a session that it hasn't been sent. `goes`: you sent it, and it waits for Claude's turn to end. */
+export type UnsentMessage = { text: string; images: ImageInput[]; goes?: true };
 
 export type MoonVaneBridge = {
   /** Tells main that the window shows what it opened on, so what only fills it in can be read now. */
@@ -866,6 +867,13 @@ export type MoonVaneBridge = {
     worktree?: string,
     folders?: string[],
   ): Promise<string>;
+  /** Claude Code started for the session you are about to start, which `start` then takes over (decision 2711). */
+  earlyStart: {
+    /** Has one start for this session, or sets on the running one what changed; null ends it. */
+    set(ask: EarlyAsk | null): Promise<void>;
+    /** Calls `fn` as it starts, is ready or is no more, until the returned function is called. */
+    onChange(fn: (now: EarlyStart | null) => void): () => void;
+  };
   /** Where a file or folder dropped on the page is on disk; empty for one with no path, such as a web page's. */
   pathOf(file: File): string;
   /** Where a file attached to a message is on disk; empty for one with no path. Unlike `pathOf`, tells main nothing. */
@@ -1052,6 +1060,8 @@ export type MoonVaneBridge = {
   onVimKeys(fn: (vim: VimKeys) => void, onError: (err: Error) => void): () => void;
   errors: ErrorsBridge;
   quit: QuitBridge;
+  /** Stops what the sessions in the build you left still do, and moves them to this one. Resolves once each was tried. */
+  moveNow(): Promise<void>;
   /** Puts a view that couldn't be drawn in main's log, with its error's text; resolves with the id it has there. */
   viewFailed(view: string, text: string): Promise<string>;
   settings: SettingsBridge;

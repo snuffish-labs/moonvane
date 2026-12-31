@@ -249,8 +249,9 @@ export class Reviews {
   }
 
   /** What session `id` says of itself: the folder is kept as Claude begins on a message, and as it is done. */
-  heard(id: string, msg: HostMsg): void {
-    if (msg.type === "turn") void this.turnStarted(id);
+  /** `repeats`: the session ran on through a restart of MoonVane, so its turn began before that. */
+  heard(id: string, msg: HostMsg, repeats = false): void {
+    if (msg.type === "turn" && !repeats) void this.turnStarted(id);
     const session = this.sessions.get(id);
     if (!session) return;
     if (msg.type === "begins") session.turns.started(msg.id, keptNow(session.cwd));
