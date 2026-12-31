@@ -1057,7 +1057,7 @@ again with `trusted`, the fingerprint you said yes to or `false`. A run passes a
 worktree it does while there is nothing left to ask about the folder, remembered ones included, and the worktree loads
 nothing more than the folder (`trustedIn`, `loadsNothingMore`). It passes a `false` as `--user-settings`, with which the host loads your user settings and
 doesn't ask. Forget ends a yes (`Scheduler.forgetTrust`)
-([decision KKKK](decisions/KKKK-schedule-asks-for-trust-first.md)). Once the sessions are back after a launch, main looks every 20 s which ones are due. A time that passed while
+([decision 2808](decisions/2808-schedule-asks-for-trust-first.md)). Once the sessions are back after a launch, main looks every 20 s which ones are due. A time that passed while
 MoonVane was closed or the computer slept is due as well, and `nextOf` then counts from now, so it runs once.
 
 `startScheduled` makes a new worktree when you asked for one and calls `Sessions.startScheduled`. That is a session like any
