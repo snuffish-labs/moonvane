@@ -2,8 +2,30 @@
 // process of its own, so Electron's message ports don't reach it: a line says which session or tab it is for instead.
 
 import type { Duplex } from "node:stream";
+import { type HostMsg, hostMsgOf } from "../protocol.js";
+
+/**
+ * Which messages the two know. A host can outlive the build it came from, so raise this when a build can no longer read
+ * what the one before it says, or be read by it: the sessions left in that host are then cut off, as by a quit.
+ */
+export const SPEAKS = 1;
+
+/** A session that a host runs already as MoonVane comes to it, and what it has said that still holds. */
+export type Standing = { id: string; said: HostMsg[] };
+
+/** What the two say about the host itself. */
+export type HostWord =
+  /** The host's first word to a MoonVane that comes. */
+  | { type: "hello"; speaks: number; sessions: Standing[] }
+  /** MoonVane hears from now on: the host says what it kept since the MoonVane before this one left. */
+  | { type: "here" }
+  /** MoonVane is about to quit for a new build: the host is to wait for that, with its sessions. */
+  | { type: "leave" }
+  /** The host waits. What its sessions say from here on is for the next one. */
+  | { type: "left" };
 
 export type HostLine =
+  | { to: "host"; word: HostWord }
   /** The pool's own: `PoolMainMsg` one way, `PoolHostMsg` the other. */
   | { to: "pool"; msg: unknown }
   /** What went over the session's port: `MainMsg` one way, `HostMsg` the other. */
@@ -12,10 +34,28 @@ export type HostLine =
   | { to: "tab"; id: string; tab: number; text: string }
   | { to: "tab-opens" | "tab-closes"; id: string; tab: number };
 
+const recordOf = (value: unknown) =>
+  (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+
+/** A session's messages, without those that this build doesn't know. */
+function standingOf(value: unknown): Standing | null {
+  const { id, said } = recordOf(value);
+  if (typeof id !== "string" || !Array.isArray(said)) return null;
+  return { id, said: said.flatMap((msg) => hostMsgOf(msg) ?? []) };
+}
+
+function hostWordOf(value: unknown): HostWord | null {
+  const { type, speaks, sessions } = recordOf(value);
+  if (type === "here" || type === "leave" || type === "left") return { type };
+  if (type !== "hello" || typeof speaks !== "number" || !Array.isArray(sessions)) return null;
+  return { type, speaks, sessions: sessions.flatMap((one) => standingOf(one) ?? []) };
+}
+
 /** A line, checked where it enters; the message in it is checked by whoever it is for. */
 function hostLineOf(text: string): HostLine {
-  const line: unknown = JSON.parse(text);
-  const { to, id, tab, msg, text: said } = (line ?? {}) as Record<string, unknown>;
+  const { to, id, tab, msg, text: said, word } = recordOf(JSON.parse(text));
+  const about = to === "host" ? hostWordOf(word) : null;
+  if (about) return { to: "host", word: about };
   if (to === "pool") return { to, msg };
   if (to === "session" && typeof id === "string") return { to, id, msg };
   if (typeof id === "string" && typeof tab === "number") {

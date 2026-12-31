@@ -208,6 +208,11 @@ export class Alerts {
     return [...new Set([...this.working, ...this.background, ...this.beginning])];
   }
 
+  /** Whether session `id` does something that ends by itself, or is about to: a server it started runs on. */
+  goesOn(id: string): boolean {
+    return this.working.has(id) || this.awaiting.has(id) || this.beginning.includes(id);
+  }
+
   /** The sessions about to begin on a message of yours, as while Claude Code starts. */
   get beginning(): string[] {
     const { asking } = this;

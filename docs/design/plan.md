@@ -2760,21 +2760,21 @@ build takes them over. Snuffish asked for it on 2026-12-31, picked the handover 
 tracking issue is [#2690](https://github.com/snuffish-labs/moonvane/issues/2690). NB7 starts with a pick from three
 directions.
 
-- **NB1.** Try it: a session host that a replaced app leaves running, on Linux and on a Mac
+- ✓ **NB1.** Try it: a session host that a replaced app leaves running, on Linux and on a Mac
   ([#2691](https://github.com/snuffish-labs/moonvane/issues/2691)).
 
-- **NB2.** The session host is a process of its own behind a private socket
+- ✓ **NB2.** The session host is a process of its own behind a private socket
   ([#2692](https://github.com/snuffish-labs/moonvane/issues/2692)).
 
-- **NB3.** A new build attaches to the host the old one left
+- ✓ **NB3.** A new build attaches to the host the old one left
   ([#2693](https://github.com/snuffish-labs/moonvane/issues/2693)).
 
-- **NB4.** Each session moves to the new build when it has nothing left to do
+- ✓ **NB4.** Each session moves to the new build when it has nothing left to do
   ([#2694](https://github.com/snuffish-labs/moonvane/issues/2694)).
 
-- **NB5.** What asks MoonVane waits while it restarts ([#2695](https://github.com/snuffish-labs/moonvane/issues/2695)).
+- ✓ **NB5.** What asks MoonVane waits while it restarts ([#2695](https://github.com/snuffish-labs/moonvane/issues/2695)).
 
-- **NB6.** An ordinary quit, a crash and a stuck host leave nothing running
+- ✓ **NB6.** An ordinary quit, a crash and a stuck host leave nothing running
   ([#2696](https://github.com/snuffish-labs/moonvane/issues/2696)).
 
 - **NB7.** How it looks ([#2697](https://github.com/snuffish-labs/moonvane/issues/2697)).

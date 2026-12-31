@@ -5,8 +5,10 @@
 import { execFile } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { type MainMsg, type PoolMainMsg, poolHostMsgOf, type SignIn } from "@moonvane/core/protocol";
+import type { Standing } from "@moonvane/core/host-line";
+import { type HostMsg, type MainMsg, type PoolMainMsg, poolHostMsgOf, type SignIn } from "@moonvane/core/protocol";
 import type { NamedProcess } from "./early-start.js";
+import type { Held, SessionProcess } from "./sessions.js";
 
 /** How long a session has to exit after `stop` before the pool escalates (SIGKILL when sole, else detach). */
 export const KILL_MS = 5_000;
@@ -26,7 +28,17 @@ export type PoolProcess = {
   on(event: "message", fn: (data: unknown) => void): unknown;
   on(event: "exit", fn: (code: number) => void): unknown;
   kill(): boolean;
+  /** Main goes on with a session that runs in it already, over `port`. */
+  takes(id: string, port: unknown): void;
+  /** Keeps what the window writes to session `id` from now on. */
+  holds(id: string): Held;
+  hears(): void;
+  /** Lets go of it for the next MoonVane, which finds it there. */
+  leave(): Promise<LeftHost>;
 };
+
+/** A host that MoonVane left as it quit for a new build. */
+export type LeftHost = { socket: string; pid: number };
 
 /** Kills a wedged pool process and the processes it started; `cancelled` becomes true if the session exits first. */
 export type KillTree = (pid: number, cancelled: () => boolean) => Promise<{ killed: boolean; also: number[] | Error }>;
@@ -69,6 +81,7 @@ class SessionHandle extends EventEmitter implements NamedProcess {
     readonly pool: PoolProcess,
     private port: PoolPort,
     private onKill: (handle: SessionHandle) => boolean,
+    readonly before?: { said: readonly HostMsg[]; hold: () => Held },
   ) {
     super();
     this.port.on("message", (e) => {
@@ -115,9 +128,17 @@ class SessionHandle extends EventEmitter implements NamedProcess {
   }
 }
 
+/** A session that a host goes on running, from an earlier MoonVane: its run there, and by its link who it is. */
+export type LeftSession = { link: string; run: string };
+
 export class SessionPool {
+  /** The host that new sessions start in. */
   private pool: PoolProcess | null = null;
+  /** That one and those that earlier MoonVanes left, without the ones given up as stuck. */
+  private readonly hosts = new Set<PoolProcess>();
   private active = new Map<string, SessionHandle>();
+  /** The sessions that run in hosts from before and nobody went on with yet, by link. */
+  private readonly left = new Map<string, { proc: PoolProcess; standing: Standing }>();
   private nextRunId = 1;
 
   constructor(private opts: SessionPoolOptions) {}
@@ -155,11 +176,75 @@ export class SessionPool {
     return handle;
   }
 
-  /** Lets go of the host, which then ends. One that still has a session after its stop may be stuck: it is killed. */
+  /** Takes over a host that an earlier MoonVane left. Which of `sessions` are whose is in `runs`. */
+  adopt(proc: PoolProcess, sessions: readonly Standing[], runs: readonly LeftSession[]): void {
+    this.follow(proc);
+    for (const standing of sessions) {
+      const link = runs.find(({ run }) => run === standing.id)?.link ?? standing.id;
+      this.left.set(link, { proc, standing });
+      this.nextRunId = Math.max(this.nextRunId, Number(standing.id) + 1);
+    }
+  }
+
+  /** Goes on with the session known by `link`, which still runs in a host from before; null when none does. */
+  goOn(link: string, sessionId: string): SessionProcess | null {
+    const found = this.left.get(link);
+    if (!found) return null;
+    this.left.delete(link);
+    const { proc, standing } = found;
+    const { port1, port2 } = this.opts.makeChannel();
+    const handle = new SessionHandle(standing.id, sessionId, proc, port1, (h) => this.stopSession(h), {
+      said: standing.said,
+      hold: () => proc.holds(standing.id),
+    });
+    this.active.set(standing.id, handle);
+    proc.takes(standing.id, port2);
+    return handle;
+  }
+
+  /** Hears from the hosts from before, once each session that goes on has its place. Stops the others there. */
+  hearAdopted(): void {
+    for (const { proc, standing } of this.left.values()) proc.postMessage({ type: "stop", id: standing.id });
+    this.left.clear();
+    for (const proc of [...this.hosts]) {
+      if (proc === this.pool) continue;
+      proc.hears();
+      this.endEmptied(proc);
+    }
+  }
+
+  /** Leaves every host to the next MoonVane, and answers which sessions run in each. One that doesn't answer is stuck. */
+  async leave(
+    linkOf: (id: string) => string,
+    onStuck: (pid: number | undefined, err: unknown) => void,
+  ): Promise<(LeftHost & { sessions: LeftSession[] })[]> {
+    const left = [...this.hosts].map(async (proc) => {
+      try {
+        const host = await proc.leave();
+        const its = [...this.active.values()].filter((h) => h.pool === proc && !h.waits && !h.stopping);
+        return [{ ...host, sessions: its.map((h) => ({ link: linkOf(h.sessionId), run: h.runId })) }];
+      } catch (err) {
+        onStuck(proc.pid, err);
+        return [];
+      }
+    });
+    return (await Promise.all(left)).flat();
+  }
+
+  /** The processes of its hosts. */
+  get pids(): number[] {
+    return [...this.hosts].flatMap(({ pid }) => pid ?? []);
+  }
+
+  /** Lets go of the hosts, which then end. One that still has a session after its stop may be stuck: it is killed. */
   async dispose(): Promise<void> {
-    const proc = this.pool;
+    const hosts = [...this.hosts];
+    this.hosts.clear();
     this.pool = null;
-    if (!proc) return;
+    await Promise.all(hosts.map((proc) => this.letGo(proc)));
+  }
+
+  private async letGo(proc: PoolProcess): Promise<void> {
     let left = false;
     for (const handle of this.active.values()) {
       if (handle.pool !== proc) continue;
@@ -174,7 +259,7 @@ export class SessionPool {
     if (handle.ended) return false;
     if (handle.stopping) return true;
     handle.stopping = true;
-    if (this.pool !== handle.pool || handle.waits) {
+    if (!this.hosts.has(handle.pool) || handle.waits) {
       this.active.delete(handle.runId);
       queueMicrotask(() => handle.finish(0));
       return true;
@@ -211,7 +296,7 @@ export class SessionPool {
       return;
     }
     // Retire the wedged pool before async ps so a new session forks a fresh host instead of joining one about to die.
-    if (this.pool === proc) this.pool = null;
+    this.forget(proc);
     const killTree = this.opts.killTree ?? killProcessTree;
     let result: { killed: boolean; also: number[] | Error };
     try {
@@ -241,11 +326,21 @@ export class SessionPool {
     if (this.pool) return this.pool;
     const proc = this.opts.fork();
     this.pool = proc;
+    this.follow(proc);
+    return proc;
+  }
+
+  private follow(proc: PoolProcess): void {
+    this.hosts.add(proc);
     proc.stdout?.on("data", (d: Buffer | string) => this.opts.onPoolLog?.("stdout", d));
     proc.stderr?.on("data", (d: Buffer | string) => this.opts.onPoolLog?.("stderr", d));
     proc.on("message", (data) => this.onPoolMessage(proc, data));
     proc.on("exit", (code) => this.onPoolExit(proc, code));
-    return proc;
+  }
+
+  private forget(proc: PoolProcess): void {
+    this.hosts.delete(proc);
+    if (this.pool === proc) this.pool = null;
   }
 
   private onPoolMessage(proc: PoolProcess, data: unknown): void {
@@ -260,10 +355,19 @@ export class SessionPool {
     }
     this.active.delete(msg.id);
     handle.finish(msg.code);
+    this.endEmptied(proc);
+  }
+
+  /** A host from before has done what it stayed for once its last session is over. */
+  private endEmptied(proc: PoolProcess): void {
+    if (proc === this.pool || !this.hosts.has(proc)) return;
+    if ([...this.active.values()].some((handle) => handle.pool === proc)) return;
+    this.forget(proc);
+    proc.kill();
   }
 
   private onPoolExit(proc: PoolProcess, code: number): void {
-    if (this.pool === proc) this.pool = null;
+    this.forget(proc);
     for (const [id, handle] of this.active) {
       if (handle.pool !== proc) continue;
       this.active.delete(id);
@@ -311,7 +415,7 @@ function sigkillAll(pids: number[]): number[] | Error {
 }
 
 /** Every process under `pid`, parents before their children, from `ps`. */
-async function descendants(pid: number): Promise<number[]> {
+export async function descendants(pid: number): Promise<number[]> {
   if (process.platform === "win32") throw new Error("Windows has no ps to list them");
   const table = await new Promise<string>((resolve, reject) =>
     execFile("ps", ["-A", "-o", "pid=,ppid="], (err, out) => (err ? reject(err) : resolve(out))),

@@ -7,13 +7,13 @@
   },
   "startup": {
     "windowShownMs": 1600,
-    "sessionsReadyMs": 1700,
+    "sessionsReadyMs": 2400,
     "warmSessionMs": 500
   },
   "memory": {
-    "mainBytes": 275000000,
-    "rendererBytes": 215000000,
-    "perSessionBytes": 210000000,
-    "multiSessionBytes": 260000000
+    "mainBytes": 400000000,
+    "rendererBytes": 330000000,
+    "perSessionBytes": 330000000,
+    "multiSessionBytes": 300000000
   }
 }

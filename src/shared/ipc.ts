@@ -841,8 +841,8 @@ export type ErrorsBridge = {
 /** Window chrome actions sent by MoonVane's own traffic-light controls off macOS. */
 export type WindowControlAction = "close" | "minimize" | "maximize";
 
-/** A message you wrote to a session that it hasn't been sent. */
-export type UnsentMessage = { text: string; images: ImageInput[] };
+/** A message you wrote to a session that it hasn't been sent. `goes`: you sent it, and it waits for Claude's turn to end. */
+export type UnsentMessage = { text: string; images: ImageInput[]; goes?: true };
 
 export type MoonVaneBridge = {
   /** Tells main that the window shows what it opened on, so what only fills it in can be read now. */

@@ -656,17 +656,22 @@ export class SessionClient {
     this.postQueued();
   }
 
-  /** Gives back the messages that waited when MoonVane closed: to `queue` where no message box takes up a draft. */
-  bringBack(messages: readonly UnsentMessage[], to: "box" | "queue"): void {
+  /**
+   * Gives back the messages that waited when MoonVane closed: to `queue` where no message box takes up a draft. One that
+   * `goes` waits on for Claude's turn to end, and is sent then.
+   */
+  bringBack(messages: readonly UnsentMessage[], to: "box" | "queue" | "goes"): void {
     if (messages.length === 0) return;
+    const back = messages.map(({ text, images }) => ({ text, images }));
+    const held = to === "queue" ? { held: true as const } : {};
     this.snap =
       to === "box"
-        ? { ...this.snap, unsent: [...this.snap.unsent, ...messages] }
-        : {
-            ...this.snap,
-            queue: [...messages.map((m) => ({ id: newLocalId("q"), ...m, held: true as const })), ...this.snap.queue],
-          };
+        ? { ...this.snap, unsent: [...this.snap.unsent, ...back] }
+        : { ...this.snap, queue: [...back.map((m) => ({ id: newLocalId("q"), ...m, ...held })), ...this.snap.queue] };
     this.emit();
+    if (to !== "goes" || !this.ready) return;
+    this.sendWaiting(true);
+    this.postQueued();
   }
 
   /** Hands over what came back as one draft: as many of the messages as one message may hold, the rest the next time. */

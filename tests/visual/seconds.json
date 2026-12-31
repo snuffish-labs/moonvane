@@ -1,6 +1,7 @@
 {
   "a11y": 11,
   "cards": 12,
+  "chat-in-window": 80,
   "comment-field": 23,
   "compare-app": 15,
   "compare-ask": 24,
@@ -77,6 +78,7 @@
   "restyle": 10,
   "review": 70,
   "review-sent": 4,
+  "review-session": 43,
   "scrollbars": 14,
   "settings": 35,
   "settings-scroll": 25,
@@ -89,7 +91,7 @@
   "trees": 8,
   "whole-file": 17,
   "why-silent": 8,
-  "window": 208,
+  "window": 92,
   "work-item": 112,
   "workspace-order": 4,
   "written-sheets": 2

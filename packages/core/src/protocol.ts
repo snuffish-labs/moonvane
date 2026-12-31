@@ -230,6 +230,8 @@ export type HostMsg =
   | { type: "sent"; text: string; images?: ImageInput[] }
   /** The session's permission mode changed: main starts it again in this one, or in the user's own default (null). */
   | { type: "mode"; mode: PermissionMode | null }
+  /** The effort picked in the session menu changed (null: the user's own default). Claude Code keeps no session's. */
+  | { type: "effort"; effort: EffortLevel | null }
   /** How many user messages are currently queued behind the running turn across connected clients. */
   | { type: "queued"; count: number }
   /** What main had MoonVane say (`SayMsg`) went to Claude as a turn of its own, which starts now, with the `id` main gave it. */
@@ -1102,6 +1104,12 @@ function modeMsgOf(value: unknown): HostMsg | null {
   return mode ? { type: "mode", mode } : null;
 }
 
+function effortMsgOf(value: unknown): HostMsg | null {
+  if (value === null) return { type: "effort", effort: null };
+  const effort = EFFORT_LEVELS.find((e) => e === value);
+  return effort ? { type: "effort", effort } : null;
+}
+
 function queuedOf(count: unknown): HostMsg | null {
   return typeof count === "number" && Number.isInteger(count) && count >= 0 ? { type: "queued", count } : null;
 }
@@ -1123,6 +1131,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ],
   ["up", (m) => (typeof m.ok === "boolean" ? { type: "up", ok: m.ok } : null)],
   ["mode", (m) => modeMsgOf(m.mode)],
+  ["effort", (m) => effortMsgOf(m.effort)],
   ["queued", (m) => queuedOf(m.count)],
   ["said", (m) => saidMsgOf(m.id)],
   ["withdrawn", (m) => withdrawnOf(m.id)],

@@ -52,6 +52,18 @@ it("ends Claude Code and the command it runs, which a crash left", async () => {
   await expect.poll(() => alive(claude.command), { timeout: 10_000 }).toBe(false);
 }, 15_000);
 
+it("leaves what runs under a host that goes on, also for the launch after a crash", async () => {
+  const [host, other] = [await claudeInACommand(), await claudeInACommand()];
+  const before = launch();
+  for (const pid of [host.command, other.pid]) before.started(pid);
+  await before.flushed();
+  const now = launch();
+  expect(await now.end([host.pid])).toEqual([other.pid, other.command]);
+  await now.flushed();
+  expect(alive(host.command)).toBe(true);
+  expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject([{ pid: host.command }]);
+}, 15_000);
+
 it("leaves another program that got the pid since", async () => {
   const other = await claudeInACommand();
   writeFileSync(file, JSON.stringify([{ pid: other.pid, start: "another start" }]));

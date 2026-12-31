@@ -178,7 +178,8 @@ session process directly ([decision 0031](decisions/0031-session-host-seam-and-p
 ([decision 0030](decisions/0030-shared-session-host.md)).
 
 **The socket.** The host listens on a Unix socket in a new folder in the system's temporary one that only
-you can open. The first MoonVane that comes is the only one it takes: it stops listening then. Both send lines of JSON
+you can open. It takes one MoonVane at a time and stops listening once that is there. It listens again only when that one
+said that it leaves for a new build (*Restarting into a new build*, below). Both send lines of JSON
 (`packages/core/src/runtime/host-line.ts`), each for the pool, for a session or for a tab of one. The window can't reach
 the socket, so main passes on what a tab and its session say. The sign-in goes this way too, never in an argument or a
 file. What the host writes to its stdout and stderr goes to MoonVane's log
@@ -195,7 +196,7 @@ the pool as `Sessions` would. It keeps what the process says. The session that S
 a spawn of its own, and hears all of it. It is only taken for the same folder, arguments, trust and sign-in, and while all
 that its start read is the same (`startFingerprint`): else it isn't used. Another mode or model is set on it (`starts-with`), and one you take back
 starts a new one, since only a start knows your own default. It ends when you empty the box, leave New session, pick another
-folder or a place that has no folder yet, when the page goes, and when MoonVane quits. It also ends when its folder asks for
+folder or a place that has no folder yet, when the page goes, and when MoonVane quits, also when it leaves its sessions to a new build. It also ends when its folder asks for
 trust, before any Claude Code runs there, so the card is always the session's
 ([decision 2711](decisions/2711-claude-code-starts-as-you-write.md)).
 
@@ -231,7 +232,7 @@ card. The host marks the Claude Code session in `~/.moonvane/read-only/` before 
 Claude Code's tools ([decision 0071](decisions/0071-a-coordinator-is-a-session-without-file-tools.md)). `buildOptions`
 gives it no built-in tool, no settings, no memory, no `canUseTool` and only its own MCP server, `moonvane-coordinator`, with a system
 prompt of its own (core's `coordinator.ts`) in place of Claude Code's. It has no surfaces, `phase_done` or `work_done`,
-asks no folder trust, refuses `set-mode`, and starts on Sonnet at low effort unless `--model` names another model. A
+asks no folder trust, refuses `set-mode`, and starts on Sonnet at low effort unless `--model` or `--effort` names another. A
 resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`, `start_sessions`, `note_word`, `list_words`, `message_session`, `pass_on`, `read_notes`, `write_note`, `ask_user`) posts `coordinate` to main with an `ask` number and waits for the
 `coordinated` message with the same number, for at most 10 s; `start_sessions` waits for a person, so it has no limit, and `ask_user` asks main only once the person has answered its card. An error in it reaches Claude as a tool error, so main decides what each
 call may do.
@@ -688,6 +689,41 @@ from the later wakes' text (`thenYou` in `src/renderer/chat/then.ts`): both side
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
 through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.
 
+**Restarting into a new build.** When you quit so that the sessions go on (`leave`, the fourth answer to `QuitAsk`), main
+stops none of them. `SessionPool.leave` tells each host, and main writes where the hosts listen to `left-hosts.json`
+(`left-hosts.ts`).
+
+- The host closes the window's tabs, listens again and keeps what its sessions say. It waits 10 minutes for the next
+  MoonVane, then stops them and ends. One that doesn't let go within 1.5 seconds is left out of the file, so its sessions
+  come back as cut off. `SoFar` (`packages/core/src/runtime/so-far.ts`) knows what of all they said still
+  holds: the open cards and surfaces, the turn, what runs beside it.
+
+- The next launch reads the file before it brings sessions back (`comeToLeft`). Each host answers with a `hello`: its
+  sessions, and `SPEAKS`, the version of what the two say to each other. `Sessions` starts from what still holds, as if it
+  had heard it all along (`repeating`, so nothing counts or alerts twice). Then the host sends what it kept. When `SPEAKS`
+  differs, the new build lets go of the host, which stops its sessions: they come back as cut off. So raise `SPEAKS`
+  when an older host couldn't read a message, or the window what an older session says.
+
+- New sessions start in the new build's own host. `Moves` (`moves.ts`) moves the others one at a time, each once it has
+  had no turn, no command that ends by itself and nothing that waits for you for 2 seconds: `Sessions.move` stops it in the
+  old host and starts it in the new one with `--resume`, and with the effort picked in its menu (`--effort`), which Claude
+  Code doesn't keep. What the window wrote to it meanwhile goes in after that, also when that start fails and you start it
+  again. A server that Claude left running ends with the move, and Claude is told which. A coordinator hears of no stop. An
+  answer in the outbox and a message that waits hold a move up too. The old host ends with its last session.
+
+- `SessionInfo.oldBuild` is on a session until it has moved. A message that waited for the end of its turn waits on, and
+  doesn't become a draft (`goes` in `waiting-messages.json`).
+
+- What Claude asks MoonVane meanwhile waits, such as `phase_done`, and the time main has to answer starts when the new
+  one is there (`MainClock`). What the old one was asked and hadn't answered is asked again when nothing can have come of it
+  yet: `phase_done`, and a coordinator's proposal, which keeps its card. Any other call fails, and says that some of
+  it may be done.
+
+- A host that doesn't answer within 3 seconds is stuck: the launch ends it and all under it, and its sessions come back as
+  cut off.
+
+- A coordinator with such sessions is told in its wake at the launch that they went on, not that MoonVane was closed.
+
 **After a crash.** The session host stops its sessions when MoonVane goes. If the host dies too, or is stuck, Claude Code
 finishes the command it is in before it sees that nobody listens. So main keeps the host and every process a session
 says it `started` in `session-processes.json` (`LeftRunning`), and the next launch ends those that still
@@ -726,7 +762,8 @@ would start work, and the others are sent as before.
 
 **Messages that wait.** Only the window has the messages that wait for a turn to end, so `src/renderer/session/unsent.ts` has
 main keep them in `waiting-messages.json` (`WaitingMessages`), by the session's link. The next launch gives them to the
-message box as a draft, which is kept the same way until you send or delete it. A review has no box, so its questions
+message box as a draft, which is kept the same way until you send or delete it. In a session that ran on through a
+restart into a new build, what you had sent still goes in at the end of the turn. A review has no box, so its questions
 wait among its lines again, `held` so that no turn's end sends them. The first message of a session that is still
 starting is kept too, and joins those in its chat once the session has read its folder's settings
 (`SessionClient.settled`). All of them wait there until Claude Code is ready (`started`), so they also outlive a start

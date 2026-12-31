@@ -7,6 +7,7 @@ import type { UnsentMessage } from "../../shared/ipc.js";
 const isUnsent = (v: unknown): v is UnsentMessage =>
   isObject(v) &&
   typeof v.text === "string" &&
+  (v.goes === undefined || v.goes === true) &&
   Array.isArray(v.images) &&
   v.images.every((i) => isObject(i) && typeof i.mimeType === "string" && typeof i.data === "string");
 
