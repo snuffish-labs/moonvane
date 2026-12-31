@@ -11,6 +11,7 @@ export const SECTION_NAMES = {
   "needs-you": "Needs you & alerts",
   permissions: "Permissions",
   phone: "Phone",
+  server: "Your server",
   accounts: "Accounts",
   servers: "Servers and plugins",
   projects: "Projects",

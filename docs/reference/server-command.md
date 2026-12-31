@@ -4,7 +4,7 @@ The words of `moonvane --remote-control`, which runs and manages MoonVane's sess
 ([decision 2869](../decisions/2869-sessions-on-your-own-server.md)). `src/server/remote-words.ts` lists them
 (`REMOTE_WORDS`), and `tests/docs/server-command-reference.test.ts` fails when the words here and that list differ.
 
-MoonVane can't connect to a server yet (SV6), so until then you see its sessions only with this command.
+[Run sessions on your own server](../guide/run-sessions-on-your-own-server.md) goes through it from the start.
 
 The command comes in `moonvane-server-<version>-linux-x64.tar.gz`, a file of each release
 ([decision 2886](../decisions/2886-a-server-gets-one-file-with-its-own-node.md)). It needs Linux on x64 with systemd, glibc
@@ -112,8 +112,8 @@ and an item opens over it.
 ## What MoonVane uses
 
 MoonVane runs `moonvane --remote-control line` over SSH. It joins what MoonVane and the service say to each other through
-`/run/moonvane/line`, and isn't for you to type. MoonVane goes to the address in the setting
-[`serverAddress`](settings.md), with the keys and the settings that `ssh` in your terminal uses, and asks you nothing: the
+`/run/moonvane/line`, and isn't for you to type. MoonVane goes to the address under Settings › **Your server**
+([`serverAddress`](settings.md)), with the keys and the settings that `ssh` in your terminal uses, and asks you nothing: the
 address must work there without a password first. That socket too is only for the user who signs in to the server, and
 nothing on it can be reached over the network without SSH.
 

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
+import type { ServerState } from "../../src/main/server/server-sessions.js";
 import { installBridge } from "../../src/renderer/example/bridge.js";
 import { railData } from "../../src/renderer/example/rail-data.js";
 import type { Shelves, Template } from "../../src/shared/templates.js";
@@ -43,6 +44,10 @@ const SETTINGS_BOARDS = [
   { board: "SE-servers", section: "Servers and plugins", mode: "latte" },
   { board: "LB-settings", section: "Surfaces", mode: "mocha" },
   { board: "LB-settings", section: "Surfaces", mode: "latte" },
+  { board: "SV-add", section: "Your server", mode: "mocha" },
+  { board: "SV-add", section: "Your server", mode: "latte" },
+  { board: "SV-server", section: "Your server", mode: "mocha" },
+  { board: "SV-server", section: "Your server", mode: "latte" },
 ] as const;
 
 const template = (name: string): Template => ({
@@ -69,6 +74,18 @@ const SCROLLED: Record<string, { name: string; passed: number; hovered: string }
   "SF-keyboard": { name: "Needs you", passed: 76, hovered: "Keyboard" },
 };
 
+/** A server that MoonVane reaches, for SV-server. */
+const NORTH: ServerState = {
+  ...{ address: "sam@north.example.com", name: "north", reached: true, paused: false, lost: null },
+};
+const northStub = `window.moonvane.settings.ownServer.onChange = (fn) => { fn(${JSON.stringify(NORTH)}); return () => {}; }`;
+
+/** What main says for a board that isn't as the others. */
+const STUBS: Partial<Record<string, string[]>> = {
+  "SE-login": [settingsStubOnLogin, shelvesStub],
+  "SV-server": [settingsStub, northStub],
+};
+
 /** Scrolls or searches the page as its board draws it. */
 async function arrange(page: Page, board: string): Promise<void> {
   if (board === "SF-search") await page.getByRole("searchbox", { name: "Search settings" }).fill("size");
@@ -92,7 +109,7 @@ describe("the Settings boards beside the build", () => {
       });
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      await showSettings(page, url, section, [board === "SE-login" ? settingsStubOnLogin : settingsStub, shelvesStub]);
+      await showSettings(page, url, section, STUBS[board] ?? [settingsStub, shelvesStub]);
       if (board === "SE-login") await page.getByText("5 connectors").waitFor();
       if (board === "SE-servers") {
         const line = "claude mcp add --transport http linear https://mcp.linear.app/mcp";

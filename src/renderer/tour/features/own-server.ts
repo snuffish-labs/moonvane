@@ -1,0 +1,17 @@
+import type { FeatureGroup } from "./feature.js";
+
+export const OWN_SERVER: FeatureGroup = {
+  name: "Your own server",
+  features: [
+    {
+      id: "your-own-server",
+      name: "Sessions on your own server",
+      does: "Runs sessions on a Linux server of your own, so they go on with this computer closed. They stand among yours, and you read, write and answer as in the others.",
+      wayIn: "Settings › Your server, with the address you use after ssh.",
+      needs: "A server set up with moonvane --remote-control, that you reach over SSH with a key.",
+      settings: ["server"],
+      place: "settings:server",
+      noDemonstration: "It takes a server of your own, and the example has none.",
+    },
+  ],
+};

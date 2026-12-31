@@ -70,6 +70,7 @@ function settings(section: "Keyboard" | "Vim", first: KeysFile = {}) {
           pickRepoCheckout: async () => null,
           clearRepoCheckout: none,
         }}
+        server={null}
         phone={{ onChange: () => () => {}, look: none, offer: none, withdraw: none, remove: none, openTailscale: none }}
         keyBridge={keyBridge}
         projects={[]}

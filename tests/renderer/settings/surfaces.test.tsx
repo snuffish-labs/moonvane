@@ -67,6 +67,7 @@ function View(props: Pick<Parameters<typeof SettingsView>[0], "onChange" | "onAc
         pickRepoCheckout: async () => null,
         clearRepoCheckout: async () => undefined,
       }}
+      server={null}
       phone={{
         onChange: () => () => undefined,
         look: async () => undefined,

@@ -33,7 +33,7 @@ it("covers every channel used by the Answer Panel preload", () => {
 
 // Without a display the smoke test can't run, so this is the check that a handler main adds has its row.
 it("lists every channel main answers, and main answers every channel the page has the preload invoke or send", () => {
-  const main = `${read("src/main/main.ts")}\n${read("src/main/sessions/main-sessions.ts")}\n${read("src/main/pulls/main-pulls.ts")}\n${read("src/main/phone/serve-phone.ts")}\n${read("src/main/github/serve-github.ts")}\n${read("src/main/app-pane/serve-app.ts")}\n${read("src/main/terminal/serve-terminal.ts")}\n${read("src/main/settings/serve-servers.ts")}\n${read("src/main/performance/serve-performance.ts")}\n${read("src/main/templates/serve-templates.ts")}\n${read("src/main/templates/serve-template-drafts.ts")}`;
+  const main = `${read("src/main/main.ts")}\n${read("src/main/sessions/main-sessions.ts")}\n${read("src/main/pulls/main-pulls.ts")}\n${read("src/main/phone/serve-phone.ts")}\n${read("src/main/server/serve-own-server.ts")}\n${read("src/main/github/serve-github.ts")}\n${read("src/main/app-pane/serve-app.ts")}\n${read("src/main/terminal/serve-terminal.ts")}\n${read("src/main/settings/serve-servers.ts")}\n${read("src/main/performance/serve-performance.ts")}\n${read("src/main/templates/serve-templates.ts")}\n${read("src/main/templates/serve-template-drafts.ts")}`;
   const named = new Map([...main.matchAll(/const ([A-Z_]+)\s*=\s*"([a-z-]+:[a-z-]+)"/g)].map(([, n, c]) => [n, c]));
   const answered = [
     ...`${main}\n${read("src/main/pulls/pipelines.ts")}`.matchAll(

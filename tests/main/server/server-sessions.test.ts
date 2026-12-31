@@ -75,8 +75,10 @@ it("lists the server's sessions, hears them and answers them", async () => {
   const run = await at.starts("1", "Fix the cart");
   run.say({ type: "card", card: APPROVAL });
   const { sessions, heard } = follow(at.command);
-  expect(sessions.state).toEqual({ address: "sam@north.example.com", name: "north", paused: false, lost: null });
+  const state = { address: "sam@north.example.com", name: "north", paused: false, lost: null };
+  expect(sessions.state).toEqual({ ...state, reached: false });
   await soon(() => expect(sessions.list()).toHaveLength(1));
+  expect(sessions.state?.reached).toBe(true);
   expect(sessions.list()[0]).toMatchObject({
     ...{ id: "server-1", title: "Fix the cart", cwd: at.repo, state: "running" },
     server: { name: sessions.state?.name },
