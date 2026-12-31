@@ -7,7 +7,6 @@ import { secondsOf } from "./vitest.config.ts";
 export default defineConfig({
   test: {
     projects: ["vitest.config.ts", "packages/*/vitest.config.ts"],
-    maxWorkers: "100%",
     sequence: { sequencer: byTime(secondsOf) },
   },
 });
