@@ -8,6 +8,7 @@ import {
   quitWhileBusy,
   WAITED,
 } from "../../src/renderer/example/quit-data.js";
+import type { Waiting } from "../../src/shared/cards.js";
 import type { Schedule } from "../../src/shared/schedule.js";
 import { type Board, builtWindow, writesBesideBoards, writesBesideMochaBoards } from "./compare-boards.js";
 import { modelMenu, modeMenu, newSession, now } from "./compare-data.js";
@@ -104,7 +105,7 @@ const ran: BridgeData = {
 };
 
 /** The same while that run waits for you, so another can't start. */
-const install: Card = { id: "a", kind: "approval", tool: "Bash", detail: "npm install", rule: null };
+const install: Waiting["card"] = { id: "a", kind: "approval", tool: "Bash", detail: "npm install", rule: null };
 const waitsForYou: BridgeData = {
   ...ran,
   sessions: ran.sessions.map(({ done: _, doneByClaude: __, ...session }) => session),
