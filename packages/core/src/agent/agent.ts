@@ -228,6 +228,7 @@ export function rateLimitReading(info: SDKRateLimitInfo): RateLimit {
     utilization: u === null ? null : Math.round(u),
     resetsAt: info.resetsAt ?? null,
     status: info.status,
+    ...(info.isUsingOverage && { overage: true }),
   };
 }
 

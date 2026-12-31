@@ -23,11 +23,13 @@ const ask = (when: When) => ({
   ...{ model: null, worktree: false, when },
 });
 
-/** MoonVane started on the same profile. `goes` has the ids of those whose last run still works. */
+/** MoonVane started on the same profile. `goes` has what the last run of each does that isn't over, by its id. */
 async function opened({ keychain = true, start = async (_schedule: Schedule): Promise<unknown> => "1" } = {}) {
   const ran: string[] = [];
   const errors: string[] = [];
-  const goes = new Set<string>();
+  const goes = new Map<string, "works" | "waits">();
+  const limit: { opens: number | null } = { opens: null };
+  const told = vi.fn();
   const scheduler = new Scheduler({
     file,
     crypt: {
@@ -40,12 +42,13 @@ async function opened({ keychain = true, start = async (_schedule: Schedule): Pr
       ran.push(schedule.message);
       return start(schedule);
     },
-    goes: (id) => goes.has(id),
-    onChange: () => undefined,
+    goes: (id) => goes.get(id) ?? null,
+    fullUntil: () => limit.opens,
+    onChange: told,
     onError: (what) => errors.push(what),
   });
   await scheduler.load();
-  return { scheduler, ran, errors, goes, first: () => scheduler.all().list[0] };
+  return { scheduler, ran, errors, goes, limit, told, first: () => scheduler.all().list[0] };
 }
 
 describe("when a schedule is next", () => {
@@ -87,16 +90,70 @@ describe("sessions on a schedule", () => {
     expect(readFileSync(file, "utf8")).not.toContain("crash");
   });
 
-  it("wait for the run before, which may be stuck on a card, and then run once", async () => {
+  it("skip a time that passes while the run before waits for you, so that a no holds", async () => {
     const { scheduler, ran, goes, first } = await opened();
     await scheduler.add(ask(WEEKDAYS));
     const id = first()?.id ?? "";
-    goes.add(id);
-    vi.setSystemTime(at(MONDAY + 1, 9));
+    goes.set(id, "waits");
+    vi.setSystemTime(at(MONDAY, 8));
     await scheduler.look();
     await expect(scheduler.run(id)).rejects.toThrow("last run isn't over");
-    expect(ran).toEqual([]);
+    const skipped = { at: at(MONDAY, 8), waited: true };
+    expect(first()).toMatchObject({ next: at(MONDAY + 1, 8), skipped });
     goes.clear();
+    await scheduler.look();
+    expect(ran).toEqual([]);
+    // Also after a launch, until it runs again.
+    const after = await opened();
+    expect(after.first()).toMatchObject({ skipped });
+    vi.setSystemTime(at(MONDAY + 1, 8));
+    await after.scheduler.look();
+    expect(after.ran).toHaveLength(1);
+    expect(after.first()?.skipped).toBeUndefined();
+  });
+
+  it("keep one for a single time that was skipped, which says so and can be run", async () => {
+    const { scheduler, goes, first } = await opened();
+    await scheduler.add(ask({ at: at(MONDAY, 8) }));
+    goes.set(first()?.id ?? "", "works");
+    vi.setSystemTime(at(MONDAY, 8));
+    await scheduler.look();
+    const after = await opened();
+    expect(after.first()).toMatchObject({ next: null, skipped: { at: at(MONDAY, 8), waited: false } });
+    expect(after.first()?.error).toBeUndefined();
+    await after.scheduler.run(after.first()?.id ?? "");
+    expect(after.scheduler.all().list).toEqual([]);
+  });
+
+  it("wait while the usage limit is full, and run once when it opens", async () => {
+    const { scheduler, ran, limit, told, first } = await opened();
+    await scheduler.add(ask(WEEKDAYS));
+    limit.opens = at(MONDAY, 14, 10);
+    vi.setSystemTime(at(MONDAY, 8));
+    told.mockClear();
+    await scheduler.look();
+    await scheduler.look();
+    expect(ran).toEqual([]);
+    expect(told).toHaveBeenCalledOnce();
+    expect(scheduler.all()).toMatchObject({ list: [{ next: at(MONDAY, 8) }], limitOpens: at(MONDAY, 14, 10) });
+    limit.opens = null;
+    vi.setSystemTime(at(MONDAY, 14, 10));
+    await scheduler.look();
+    await scheduler.look();
+    expect(ran).toHaveLength(1);
+    expect(first()?.next).toBe(at(MONDAY + 1, 8));
+  });
+
+  it("keep a time that waits for the limit while you write in the run before", async () => {
+    const { scheduler, ran, goes, limit, first } = await opened();
+    await scheduler.add(ask(WEEKDAYS));
+    limit.opens = at(MONDAY, 14, 10);
+    vi.setSystemTime(at(MONDAY, 11));
+    goes.set(first()?.id ?? "", "works");
+    await scheduler.look();
+    expect(first()?.skipped).toBeUndefined();
+    goes.clear();
+    limit.opens = null;
     await scheduler.look();
     expect(ran).toHaveLength(1);
   });
