@@ -137,13 +137,8 @@ export function sessionArgs(
   worktreeOf: string | null,
   inWorktree = worktreeOf !== null,
 ): string[] {
-  const { resume, mode, model, effort, from, readOnly, coordinator, startedByCoordinator, scheduled } = start;
-  const { skill, disallowedTools } = start;
-  const chosen = [
-    ...(mode ? ["--permission-mode", mode] : []),
-    ...(model ? ["--model", model] : []),
-    ...(effort ? ["--effort", effort] : []),
-  ];
+  const { resume, from, readOnly, coordinator, startedByCoordinator, scheduled, skill, disallowedTools } = start;
+  const chosen = chosenArgs(start);
   const ownStart = resume || from || readOnly || coordinator || startedByCoordinator || scheduled || inWorktree;
   const drop = new Set([
     ...(ownStart ? START_FLAGS : []),
@@ -163,6 +158,13 @@ export function sessionArgs(
   ];
   return [...without(extra, drop), ...origin, ...chosen, ...kind];
 }
+
+/** What the session was picked to run with. */
+const chosenArgs = ({ mode, model, effort }: SessionStart): string[] => [
+  ...(mode ? ["--permission-mode", mode] : []),
+  ...(model ? ["--model", model] : []),
+  ...(effort ? ["--effort", effort] : []),
+];
 
 /** What you trusted before: your own pull requests' settings, and the folder's in this session. */
 const trustArgs = ({ trustFor, trustedBefore }: SessionStart): string[] => [
