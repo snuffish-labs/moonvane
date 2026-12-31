@@ -226,7 +226,7 @@ const everywhere: Row[] = [
     "Step into a workspace's sessions in the sidebar, History's preview or Needs you's open card, or back out",
     ["sidebar", "history", "queue"],
   ),
-  fixed("together", "← / →", "Fold a coordinator's sessions under its row in the sidebar, or show them", ["sidebar"]),
+  fixed("together", "← / →", "Fold the sessions under a row in the sidebar, or show them", ["sidebar"]),
   fixed("together", "V / S / T", "Place the sidebar's session beside, below or as a tab of the shown one", ["sidebar"]),
   fixed("together", "⌥↑ / ⌥↓", "Move the workspace up or down, on its row in the sidebar", ["sidebar"]),
   change("sidebar.diff", "Show the diff since you looked, on a sidebar row that counts one", ["sidebar"]),

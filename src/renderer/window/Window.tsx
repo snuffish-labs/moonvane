@@ -123,6 +123,8 @@ export interface SessionEntry {
   readOnly?: boolean;
   /** A coordinator (decision 0071): it changes no file, so it has no Review tab and is neither handed off nor run as phases. */
   coordinator?: boolean;
+  /** What it is called right under the session that started it, whose name then needs no saying again; absent for `name`. */
+  short?: string;
   /** What it is known by across launches, as its `id` isn't: what its fold is kept under. */
   link?: string;
   /** The session it stands under and whose row it stays in: the coordinator that started it, or the one it was started from. */
