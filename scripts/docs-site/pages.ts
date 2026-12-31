@@ -31,6 +31,7 @@ export const GROUPS: readonly Group[] = [
       "let-claude-use-another-app",
       "run-work-in-the-cloud",
       "use-it-from-your-iphone",
+      "install-the-iphone-app",
     ),
     tile: { picture: "chat", width: 720, x: -120, y: 0 },
   },
