@@ -24,7 +24,6 @@ const opened = () =>
 while (!existsSync(socket)) await wait(100);
 // It ends when no MoonVane comes.
 const line = connect(socket);
-console.warn(execFileSync("lsappinfo", ["info", "-app", String(host.pid)], { encoding: "utf8" }));
 execFileSync("open", [app]);
 let found = [];
 for (let tries = 0; tries < 40 && found.length === 0; tries++) {
