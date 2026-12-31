@@ -94,7 +94,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Types | `tsc` with `strict` and the extra checks in `tsconfig.json`, such as `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` | Any type error |
 | Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
-| Docs | `npm run lint:docs`, in the docs job ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out |
+| Docs | `npm run lint:docs`, in the docs job ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out, a PNG that can't be read |
 | Docs site | `npm run docs:site`, in the docs job ([The docs site](#the-docs-site)) | A guide or reference page that the site doesn't list, or can't show |
 | Tests | Vitest | Any failing test in MoonVane, `packages/dsl`, `packages/core`, `packages/pulls`, `packages/azure-devops` or `packages/github`, such as a key or a setting that [no feature claims](#the-list-of-features) |
 | Coverage | Vitest with `--coverage` ([Coverage](#coverage)) | A suite whose lines, statements, functions or branches fall under the floors in its vitest config |
@@ -446,6 +446,8 @@ and `scripts/check-docs.ts`. It runs in the docs job on every pull request, pros
 - An `npm run` script no `package.json` defines.
 - A page under `docs/` its folder's `README.md` doesn't link.
 - An em-dash, or a filler word the style guide rules out.
+- A PNG file that can't be read: one that doesn't start as a PNG does, stops before its end, or has a chunk that
+  doesn't match its checksum. It reads every PNG in the repository, the boards too.
 
 When the check is wrong about a line, see [When the docs check is wrong](#when-the-docs-check-is-wrong).
 
