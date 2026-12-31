@@ -161,7 +161,7 @@ const bridge: MoonVaneBridge = {
   },
   newerBuild: {
     on: (fn, onError) => subscribe("newer-build:changed", "newer-build:get", fn, onError),
-    notThis: (commit) => ipcRenderer.invoke("newer-build:not-this", commit),
+    notThis: (tag) => ipcRenderer.invoke("newer-build:not-this", tag),
   },
   schedules: {
     on: (fn, onError) => subscribe("schedules:changed", "schedules:list", fn, onError),

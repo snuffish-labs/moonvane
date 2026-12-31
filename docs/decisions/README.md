@@ -214,7 +214,8 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2427. The terminal is xterm.js under the conversation, and most keys are its program's](2427-the-terminal-is-xterm-js-under-the-conversation.md) | Accepted | 2026-12-29 |
 | [2342. A turn's steps open in a dialog, which reads a long output when it is asked for](2342-a-turns-steps-open-in-a-dialog.md) | Accepted | 2026-12-29 |
 | [2340. Every interface change checks for a right-click option](2340-check-for-a-right-click-option.md) | Accepted | 2026-12-29 |
-| [2403. MoonVane asks GitHub for newer builds, and downloads none](2403-moonvane-asks-github-for-newer-builds.md) | Accepted | 2026-12-29 |
+| [2403. MoonVane asks GitHub for newer builds, and downloads none](2403-moonvane-asks-github-for-newer-builds.md) | Accepted; superseded in part by [9999](9999-the-newer-build-notice-follows-releases.md) | 2026-12-29 |
+| [9999. The Newer build notice follows releases, and the AppImage brings its own FUSE](9999-the-newer-build-notice-follows-releases.md) | Accepted | 2026-12-31 |
 | [2420. A session keeps the trust you gave in it over a restart](2420-a-session-keeps-its-trust.md) | Accepted | 2026-12-29 |
 | [2409. The menu bar icon is an orange tile while something waits](2409-an-orange-tile-while-something-waits.md) | Accepted | 2026-12-29 |
 | [2408. A session can use Claude Code's own login, when you choose it](2408-a-session-can-use-claude-codes-own-login.md) | Accepted | 2026-12-29 |

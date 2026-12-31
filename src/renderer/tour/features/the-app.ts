@@ -619,12 +619,12 @@ export const THE_APP: FeatureGroup = {
             shows: "12 changes",
           },
           {
-            says: "Click it for the newest changes. Get it opens the build's page on GitHub, which has the files.",
+            says: "Click it for the newest changes. Get it opens the release's page on GitHub, which has the files.",
             does: [{ click: "Newer build" }],
             shows: "A newer MoonVane",
           },
           {
-            says: "Not this one puts it away until there is a build after it.",
+            says: "Not this one puts it away until there is a release after it.",
             does: [{ click: "Not this one" }],
             shows: { gone: "12 changes" },
           },

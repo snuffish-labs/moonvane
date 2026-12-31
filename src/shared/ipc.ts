@@ -776,8 +776,8 @@ interface TourBridge {
 interface NewerBuildBridge {
   /** Calls `fn` with the newer build to tell of, or null, then after each change, until the returned function is called. */
   on(fn: (build: NewerBuild | null) => void, onError: (err: Error) => void): () => void;
-  /** Not this one: nothing is said until there is a build after `commit`'s. */
-  notThis(commit: string): Promise<void>;
+  /** Not this one: nothing is said until there is a release after `tag`'s. */
+  notThis(tag: string): Promise<void>;
 }
 
 /** The sessions that start on a schedule while MoonVane is open (plan LD9). */

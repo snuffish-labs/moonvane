@@ -80,14 +80,15 @@ recent folder from the Dock menu's **New session in** submenu.
 
 Every push to `main` builds an ad-hoc signed macOS app and a Linux AppImage. Download them from the artifacts of the
 latest **Package** workflow run. They are kept for 14 days, and GitHub wants you signed in to download them. A build says at the
-foot of the sidebar when there is a newer one. To build one yourself, on the system it is for:
+foot of the sidebar when there is a newer release. To build one yourself, on the system it is for:
 
 ```sh
 npm ci
 npm run package -- --mac   # or --linux; builds, runs npm run core:deps and writes to release/
 ```
 
-On macOS, open an ad-hoc signed app the first time with right-click and Open. A build reads the same token file as
+The system stops a downloaded app the first time: [The first start](docs/guide/get-a-newer-build.md#the-first-start) says how
+to open it on macOS and on Linux. A build reads the same token file as
 `npm start`.
 
 ## Documentation
