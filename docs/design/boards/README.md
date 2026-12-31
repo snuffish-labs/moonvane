@@ -602,6 +602,10 @@ the window is filler.
 the build a run that waits says *waits to start*, since neither host says what it waits for, and your own runs have your
 name rather than *You*.
 
+`PI-log` is a run that failed on a page of its own in a wide window, 1920×1080, with its log to the right of its jobs. It is
+taken from the build in Mocha and Latte on 2026-12-31, after the log was asked for there that day
+([#2742](https://github.com/snuffish-labs/moonvane/issues/2742)).
+
 `PI-short` is the short list of the pipelines under the title bar, over My work, with a run that failed picked. It is panel 1
 that Snuffish picked for the same issue on 2026-12-29, drawn over the build in Mocha and Latte. In the build a failed run
 names the step alone, since the hosts give no more without its log, and a run that waits says *waits to start*.

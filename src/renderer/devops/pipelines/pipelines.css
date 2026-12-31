@@ -59,6 +59,21 @@ button.kd-run-part:focus-visible {
 .kd-run .kd-build-log {
   font-size: var(--text-xs);
 }
+.kd-run-read,
+.kd-run-log {
+  display: flex;
+  flex-direction: column;
+}
+.kd-run-read {
+  gap: var(--space-3);
+}
+.kd-run-log {
+  gap: var(--space-2);
+}
+.kd-run-log:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
 /* A pipeline and its build can have long names, which leave the panel's button its room. */
 .kd-item-panel.kd-run > header > .kd-list-number {
   flex: 0 1 auto;
@@ -72,6 +87,7 @@ button.kd-run-part:focus-visible {
 }
 /* On its own page, in place of the list. */
 .kd-run-page {
+  container: kd-run-page / inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -107,4 +123,31 @@ button.kd-run-part:focus-visible {
 }
 .kd-run-page .kd-run-jobs {
   max-width: var(--composer);
+}
+/* Wide, the log stands beside the jobs, and each scrolls by itself. */
+@container kd-run-page (min-width: 1400px) {
+  .kd-run-page .kd-run-read {
+    flex: 1;
+    flex-direction: row;
+    gap: var(--space-6);
+    min-height: 0;
+  }
+  .kd-run-page .kd-run-list {
+    box-sizing: border-box;
+    flex: none;
+    width: var(--item-panel-wide);
+    /* Room for the lines' own inset, which would be cut where the jobs scroll. */
+    margin-left: calc(-1 * var(--space-2));
+    padding: 0 var(--space-2);
+    overflow-y: auto;
+  }
+  .kd-run-page .kd-run-said {
+    flex: 1;
+    min-width: 0;
+  }
+  .kd-run-page .kd-run-log {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
 }

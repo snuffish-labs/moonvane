@@ -221,6 +221,23 @@ const BOARDS: Board[] = [
     },
   },
   {
+    board: "PI-log",
+    keys: ["Meta+Shift+d"],
+    open: async (p) => {
+      await p.setViewportSize({ width: 1920, height: 1080 });
+      await p.getByRole("tab", { name: "Pipelines" }).click();
+      await p.getByRole("button", { name: "Show VAT on every line" }).click();
+      await p.keyboard.press("Enter");
+      await p.getByText("shows VAT per line").waitFor();
+      // Off the job that comes to stand under it.
+      await p.mouse.move(0, 0);
+    },
+    data: {
+      ...bothWork,
+      pipelines: { runs: pipelineRuns(now), jobs: { 3127: FAILED_JOBS }, log: FAILED_LOG },
+    },
+  },
+  {
     board: "PI-short",
     keys: ["Meta+Shift+d"],
     open: async (p) => {

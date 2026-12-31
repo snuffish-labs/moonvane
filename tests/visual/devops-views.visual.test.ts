@@ -77,6 +77,29 @@ function longNames(): BothRuns {
   return { azure: { ...azure, items: azure.items.map((r) => ({ ...r, ...names })) }, gitHub };
 }
 
+/** A run that failed, with more jobs and more of a log than a window has room for. */
+const longRun: BridgeData = {
+  ...base,
+  pipelines: {
+    runs: pipelineRuns(now),
+    jobs: {
+      3127: {
+        ...FAILED_JOBS,
+        jobs: [
+          ...FAILED_JOBS.jobs,
+          ...Array.from({ length: 60 }, (_, i) => ({ ...FAILED_JOBS.jobs[0], id: `more-${i}`, name: `Shard ${i}` })),
+        ] as typeof FAILED_JOBS.jobs,
+      },
+    },
+    log: { ...FAILED_LOG, log: `${"  ✓ cart keeps its lines (12 ms)\n".repeat(200)}${FAILED_LOG.log}` },
+  },
+};
+const openRun = async (p: Page) => {
+  await p.getByRole("tab", { name: "Pipelines" }).click();
+  await p.getByRole("button", { name: "Show VAT on every line" }).click();
+  await p.keyboard.press("Enter");
+};
+
 type View = {
   name: string;
   data: BridgeData;
@@ -120,6 +143,13 @@ const VIEWS: View[] = [
     },
     ready: (p) => p.getByText("shows VAT per line"),
     of: "main, .kd-runs-button",
+  },
+  {
+    name: "pipeline-run",
+    data: longRun,
+    open: openRun,
+    ready: (p) => p.getByText("shows VAT per line"),
+    of: "main",
   },
   {
     name: "sprint-previous",
@@ -214,5 +244,49 @@ it("keeps the Pipelines button's words in its spoken name where a narrow window 
   await button.waitFor();
   // Its ring and its key are all that is seen.
   expect((await button.boundingBox())?.width).toBeLessThan(80);
+  await window.close();
+});
+
+it("puts a run's log beside its jobs on a wide page, each scrolling by itself, and under them on a narrower one", async () => {
+  const window = await browser.newPage({
+    viewport: { width: 1920, height: 1080 },
+    reducedMotion: "reduce",
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+  });
+  window.setDefaultTimeout(10_000);
+  await window.addInitScript(installBridge, withEntries(longRun));
+  await window.goto(url);
+  await windowReady(window);
+  await window.keyboard.press("Meta+Shift+d");
+  await openRun(window);
+  const jobs = window.getByRole("list", { name: "Jobs" });
+  const log = window.getByRole("region", { name: "Log of Run the unit tests" });
+  await log.getByText("shows VAT per line").waitFor();
+  const boxes = async () => {
+    const [list, said] = [await jobs.boundingBox(), await log.boundingBox()];
+    if (!list || !said) throw new Error("the jobs or the log don't show");
+    return { list, said };
+  };
+
+  const wide = await boxes();
+  expect(wide.said.x).toBeGreaterThan(wide.list.x + wide.list.width);
+  expect(wide.said.y).toBeLessThan(wide.list.y);
+  expect(wide.said.y + wide.said.height).toBeLessThan(1080);
+  // The log goes to its end, and the jobs and what can be done stay where they were.
+  await log.getByText("1 of 212 tests failed").scrollIntoViewIfNeeded();
+  expect((await jobs.boundingBox())?.y).toBe(wide.list.y);
+  expect(await window.getByRole("button", { name: /^Fix in a session/ }).isVisible()).toBe(true);
+  // Another log starts at its top.
+  await window.getByRole("button", { name: /^Install/ }).click();
+  const install = window.getByRole("region", { name: "Log of Install" });
+  await install.getByText("cart keeps its lines").first().waitFor();
+  expect(await install.locator(".kd-run-log").evaluate((e) => e.scrollTop)).toBe(0);
+  await window.getByRole("button", { name: /^Run the unit tests/ }).click();
+  await log.getByText("shows VAT per line").waitFor();
+
+  await window.setViewportSize({ width: 1440, height: 900 });
+  const narrow = await boxes();
+  expect(narrow.said.x).toBeLessThan(narrow.list.x + narrow.list.width);
+  expect(narrow.said.y).toBeGreaterThanOrEqual(narrow.list.y + narrow.list.height);
   await window.close();
 });

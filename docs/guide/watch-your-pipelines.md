@@ -35,7 +35,8 @@ While you look and a run goes on, the list is read every 15 seconds, and otherwi
 
 1. Pick the run with J and K, or click it. The step it failed in is open beside the list, with its log.
 2. Press a job to see its steps, and a step to read its log.
-3. Press ↵ for the run on a page of its own, with all of the log that MoonVane keeps. Esc goes back.
+3. Press ↵ for the run on a page of its own, with all of the log that MoonVane keeps. In a wide window the log
+   stands to the right of the jobs. Esc goes back.
 4. Press W to have Claude say why it failed, from the log.
 5. Press S to start a session that fixes it, in the repository's folder on your computer. It gets the log and the branch.
    When MoonVane doesn't know the folder, New session opens with the same filled in, for you to pick it.
