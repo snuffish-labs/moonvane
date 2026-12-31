@@ -207,7 +207,12 @@ menu*, then *A · The row starts there, its box adds it* from [three](https://cl
 `New-session-when` is New session with the clock's menu open on Weekdays and a session on a schedule in the sidebar, taken
 from the build on 2026-12-29 after Snuffish picked *A · Pick when, on New session* from
 [three](https://claude.ai/artifact/LRKAAaQkqsTCWVN6G2ihwD) for [#2376](https://github.com/snuffish-labs/moonvane/issues/2376).
-Its clock before Send wins over the row without one on every older board of home.
+Its clock before Send wins over the row without one on every older board of home. Taken again on 2026-12-31 with a time field in
+24 hours ([#2523](https://github.com/snuffish-labs/moonvane/issues/2523)). Every time the app writes is in 24 hours, also where
+an older board says AM or PM.
+
+`Scheduled-not-over` is a schedule's menu while its last run waits for you, taken from the build on 2026-12-31 after Snuffish
+picked *A · In the menu, before you press* for [#2523](https://github.com/snuffish-labs/moonvane/issues/2523).
 
 `Schedule-trust` is New session after Schedule in a folder with settings nobody trusted, taken from the build on 2026-12-31
 after Snuffish picked *A · Ask when you press Schedule* for [#2519](https://github.com/snuffish-labs/moonvane/issues/2519).

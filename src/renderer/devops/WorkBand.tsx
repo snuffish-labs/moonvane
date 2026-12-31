@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { useKeys } from "../bound-keys.js";
+import { timeOfDay } from "../clock.js";
 import { isMac } from "../keys.js";
 import "./work-band.css";
 
@@ -17,9 +18,8 @@ type Synced = Extract<Work, { state: "synced" }>;
 /** `at 09:12`, or `Mon 19 Jan, 09:12` when it wasn't today: a copy can be days old. */
 export function when(iso: string, now: number): string {
   const at = new Date(iso);
-  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  if (at.toDateString() === new Date(now).toDateString()) return `at ${time}`;
-  return `${at.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}, ${time}`;
+  if (at.toDateString() === new Date(now).toDateString()) return `at ${timeOfDay(at)}`;
+  return `${at.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}, ${timeOfDay(at)}`;
 }
 
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);

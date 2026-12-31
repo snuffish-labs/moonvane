@@ -143,11 +143,17 @@ by chance ([decision 2839](decisions/2839-claude-looks-after-ci-and-updates-dail
 
 Most of the repository's size is pictures: the design boards, the guide's and the readme's. CI's checkout leaves them out, so
 it takes about 3 seconds instead of 15. A test that reads one fails with a missing file, unless its job runs
-`scripts/fetch-pictures.sh`, as the docs job and the visual jobs do beside `npm ci`.
+`scripts/fetch-pictures.sh`, as the docs job and the visual jobs do beside their first commands.
+
+The jobs don't install the packages, but take the `node_modules` that `main` keeps for the same `package-lock.json` and
+`.nvmrc` ([decision 2877](decisions/2877-ci-keeps-the-installed-packages.md)). The *Keep the packages* workflow
+(`packages.yml`) makes it after a merge, unless it is there. A pull request that changes the lockfile finds none, so its
+jobs run `npm ci` and take some 15 seconds longer. The docs job always installs, which is where a lockfile that doesn't
+fit its `package.json` fails. A new job uses `*kept-packages`, `*node` and `*install`.
 
 A checkout of the repository that stalls is stopped after a minute and done once more (the *Check out again after a stall*
 step in `ci.yml`), so its job doesn't stand still until its time is up. A new job that checks out uses the same two steps:
-`*checkout` and `*checkout-again`, or `*checkout-all` and `*checkout-all-again` when it needs the whole history.
+`*checkout` and `*checkout-again`, or those of the `pr-size` job when it needs the whole history.
 
 ### App launch
 

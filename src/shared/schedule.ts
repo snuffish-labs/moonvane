@@ -56,9 +56,13 @@ export type Skipped = { at: number; waited: boolean };
 
 /**
  * `untilQuit`: they can't be kept on this computer, so they go when MoonVane quits. `limitOpens`: when the plan's usage
- * limit resets, in ms since the epoch, while it is full; those that are due wait for that.
+ * limit resets, in ms since the epoch, while it is full; those that are due wait for that. `goes`: what the last run of
+ * each does that isn't over, by the schedule's id. Run now can't start another until it is.
  */
-export type Schedules = { list: Schedule[]; untilQuit?: true; limitOpens?: number };
+export type Schedules = { list: Schedule[]; untilQuit?: true; limitOpens?: number; goes?: Record<string, RunGoes> };
+
+/** What a run that isn't over does: it works, or waits for the user. */
+export type RunGoes = "works" | "waits";
 
 /** The first time after `after` that `when` names; null for none. */
 export function nextOf(when: When, after: number): number | null {

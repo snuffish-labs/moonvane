@@ -3156,7 +3156,7 @@ describe("the sidebar's workspaces", () => {
 
   it("says in the list's head how many sessions moved since you looked, from when the earliest count began", () => {
     const at = (hour: number, minute: number, day = 23) => new Date(2026, 11, day, hour, minute).getTime();
-    const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const time = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
     const since = (began: number) => ({ added: 1, removed: 0, turns: 1, at: began });
     const now = at(12, 0);
     const alone = oneRowEach([

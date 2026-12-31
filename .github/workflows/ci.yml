@@ -96,7 +96,7 @@ jobs:
         continue-on-error: true
         with: &without-pictures
           # 170 of the repository's 200 MB are pictures that most jobs never read. A job that does, fetches them beside
-          # `npm ci` (scripts/fetch-pictures.sh).
+          # their first commands (scripts/fetch-pictures.sh).
           sparse-checkout: |
             /*
             !/docs/design/boards/
@@ -113,7 +113,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      # The links are checked, those to a picture too.
+      # This job alone always installs, so a lockfile that doesn't fit its package.json fails here. The links are checked,
+      # those to a picture too.
       - run: scripts/at-once.sh "npm ci" scripts/fetch-pictures.sh
       - name: Markdown lint, links and npm scripts named in the docs
         run: npm run lint:docs
@@ -147,11 +148,25 @@ jobs:
       - *still-queued
       - *checkout
       - *checkout-again
-      - uses: actions/setup-node@v7
+      # The installed packages, as packages.yml kept them on main for this lockfile. Until it has, `npm ci` installs them.
+      - &kept-packages
+        id: packages
+        name: Take the packages that main keeps
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+          key: packages-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json') }}
+      - &node
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
+          cache: ${{ steps.packages.outputs.cache-hit != 'true' && 'npm' || '' }}
+      - &install
+        name: Install the packages when none were kept
+        if: steps.packages.outputs.cache-hit != 'true'
+        run: npm ci
       - run: scripts/at-once.sh "npm run typecheck" "npm run lint:code"
       - run: npm run build
       # The renderer's first paint and largest chunk against perf-budgets.json (decision 0021), sizes in the job summary.
@@ -214,11 +229,9 @@ jobs:
       - *still-queued
       - *checkout
       - *checkout-again
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
+      - *kept-packages
+      - *node
+      - *install
       - run: scripts/at-once.sh "npm run build" "node node_modules/electron/install.js"
       # Alone: these measure how much of the machine a drawing takes.
       - run: xvfb-run -a npm run test:smoke -- break-out drawing-limits
@@ -246,11 +259,9 @@ jobs:
       - *still-queued
       - *checkout
       - *checkout-again
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
+      - *kept-packages
+      - *node
+      - *install
       # Some tests read the workspace packages' builds.
       - run: npm run build
       - run: npm test -- --coverage --reporter=default --reporter=blob --shard=${{ matrix.shard }}/5
@@ -274,11 +285,9 @@ jobs:
       - *still-queued
       - *checkout
       - *checkout-again
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
+      - *kept-packages
+      - *node
+      - *install
       - uses: actions/download-artifact@v8
         with:
           pattern: unit-*
@@ -306,12 +315,11 @@ jobs:
       - *still-queued
       - *checkout
       - *checkout-again
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
+      - *kept-packages
+      - *node
+      - *install
       # The two windows come from `npm run build`'s dist/renderer. The side-by-sides read the boards.
-      - run: scripts/at-once.sh "npm ci && npm run build && npm run gallery" scripts/fetch-pictures.sh
+      - run: scripts/at-once.sh "npm run build && npm run gallery" scripts/fetch-pictures.sh
       - name: Visual and accessibility checks
         run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual -- --shard=${{ matrix.shard }}/12
       # Whoever reviews the pull request looks at them. Nobody reviews a merge queue run, so it keeps only a failed one's.
