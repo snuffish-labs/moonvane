@@ -16,6 +16,47 @@ const MANY = 60;
 // The names of this many files fit under their bars; with more only the file you are in is named.
 const NAMES = 8;
 
+/** One part of the way: its bars, and the name under them. */
+type Run = { key: string; name: string | false; count: number };
+
+/** A bar for each step of the way, in runs with a name under them, and which one you are `at`. */
+export function ZenBars(props: { label: string; runs: readonly Run[]; at: number; isTight?: boolean }) {
+  const { label, runs, at } = props;
+  const isMany = runs.reduce((sum, r) => sum + r.count, 0) > MANY;
+  const isTight = props.isTight ?? (isMany || runs.length > NAMES);
+  let from = 0;
+  const placed = runs.map((run) => {
+    const its = { ...run, from };
+    from += run.count;
+    return its;
+  });
+  const isIn = (r: (typeof placed)[number]) => at >= r.from && at < r.from + r.count;
+  return (
+    <div
+      className="kd-zen-map"
+      role="img"
+      aria-label={label}
+      data-many={isMany || undefined}
+      data-tight={isTight || undefined}
+    >
+      <div className="kd-zen-parts">
+        {placed.map((r) => (
+          <span key={r.key} className="kd-zen-part" data-on={isIn(r) || undefined}>
+            <span className="kd-zen-bars">
+              {Array.from({ length: r.count }, (_, i) => {
+                const step = r.from + i;
+                return <span key={step} data-state={step === at ? "on" : step < at ? "done" : undefined} />;
+              })}
+            </span>
+            {!isTight && r.name && <span className="kd-zen-part-name">{r.name}</span>}
+          </span>
+        ))}
+      </div>
+      {isTight && <span className="kd-zen-part-name">{placed.find(isIn)?.name}</span>}
+    </div>
+  );
+}
+
 /**
  * A bar for each change, in runs with a name under them: one chapter's, or in a review without chapters (`byFile`) one
  * file's.
@@ -23,36 +64,18 @@ const NAMES = 8;
 export function ZenMap(props: { stops: Stop[]; index: number; chapters: Chapter[] | null; byFile?: boolean }) {
   const { stops, index: at, chapters, byFile = false } = props;
   if (at === -1) return null;
-  const runs = runsOf(stops, byFile ? "path" : "chapter");
-  const isMany = stops.length > MANY;
-  const isTight = byFile && (isMany || runs.length > NAMES);
   const nameOf = ({ chapter, path }: Stop) =>
     byFile ? nameIn(path) : chapter !== null && `${chapter + 1} · ${chapters?.[chapter]?.title}`;
   return (
-    <div
-      className="kd-zen-map"
-      role="img"
-      aria-label={at === stops.length ? `All ${at} changes` : `Change ${at + 1} of ${stops.length}`}
-      data-many={isMany || undefined}
-      data-tight={isTight || undefined}
-    >
-      <div className="kd-zen-parts">
-        {runs.map(({ first, from, count }) => (
-          <span key={from} className="kd-zen-part" data-on={(at >= from && at < from + count) || undefined}>
-            <span className="kd-zen-bars">
-              {stops.slice(from, from + count).map((s, i) => (
-                <span
-                  key={`${s.path}#${s.hunk}`}
-                  data-state={from + i === at ? "on" : from + i < at ? "done" : undefined}
-                />
-              ))}
-            </span>
-            {!isTight && nameOf(first) && <span className="kd-zen-part-name">{nameOf(first)}</span>}
-          </span>
-        ))}
-      </div>
-      {isTight && <span className="kd-zen-part-name">{nameIn(stops[at]?.path ?? "")}</span>}
-    </div>
+    <ZenBars
+      label={at === stops.length ? `All ${at} changes` : `Change ${at + 1} of ${stops.length}`}
+      at={at}
+      runs={runsOf(stops, byFile ? "path" : "chapter").map(({ first, from, count }) => ({
+        ...{ key: String(from), name: nameOf(first), count },
+      }))}
+      // A chapter's name shows however many there are.
+      {...(!byFile && { isTight: false })}
+    />
   );
 }
 

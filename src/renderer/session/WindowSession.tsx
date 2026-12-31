@@ -119,6 +119,9 @@ function linksOf(id: string, cwd: string, named: string | undefined, acts: RefOb
   return {
     chat,
     coordinator,
+    /** To what review skills found in its changes. */
+    onFindings: () => review("findings"),
+    onEachFinding: () => review("one-at-a-time"),
     /** A mockup's Review changes gives the file. */
     onReview: (path?: string) => review(path === undefined ? "turn" : { path }),
     onReopenSurface: (message: string) => acts.current.reopenSurface(cwd, message),
@@ -233,6 +236,8 @@ export const WindowSession = memo(function WindowSession(props: {
                 live={slot.live}
                 send={slot.sendBeside}
                 onLine={links.chat.onAsked}
+                onReview={links.onFindings}
+                onOne={links.onEachFinding}
               />
             </>
           ),

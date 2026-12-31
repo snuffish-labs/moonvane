@@ -247,3 +247,28 @@
 .kd-zen-next > [role="alert"] {
   margin-left: auto;
 }
+/* A finding under the change it is about (board RV-session-one), in view however long that is: over the pane's padding. */
+.kd-one-finding {
+  position: sticky;
+  bottom: calc(var(--space-6) * -1);
+  z-index: var(--z-raised);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-6) 0 var(--space-4);
+  background: var(--surface-raised);
+}
+.kd-one-finding:focus {
+  outline: none;
+}
+.kd-one-finding > :is(p, header) {
+  margin: 0;
+}
+.kd-one-finding > .kd-zen-next {
+  gap: var(--space-2);
+  padding: 0;
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-one-finding > .kd-zen-next > span:last-child {
+  margin-left: auto;
+}

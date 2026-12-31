@@ -397,13 +397,26 @@ const review: Row[] = [
     ...DIFFS,
     "overview",
   ]),
-  change("review.edit", "Change the code selected in the diff yourself, or the lines the cursor is in", ["review"]),
+  change(
+    "review.edit",
+    "Change the code selected in the diff yourself, or the lines the cursor is in, or what Claude is told of the finding that is open",
+    ["review"],
+  ),
   fixed("app", "↑ ↓ ← →", "Move the cursor in the diff's code; with ⇧, select", DIFFS),
   fixed("app", "⇥ / ⇧⇥", "Take the cursor to Split's new side, or back to its old one", DIFFS),
   change("review.suggest", "Suggest a change to the new lines, in a comment box", DIFFS),
   change("review.wrap", "Wrap the file's diff lines, or unwrap them", DIFFS),
-  change("review.nextAnswer", "Go to Claude's next answer to your comments, in a session's Review", ["review"]),
-  change("review.settle", "Settle the comment whose answer is open, and go to the next answer, in a session's Review", [
+  change(
+    "review.nextAnswer",
+    "Go to Claude's next answer to your comments, or a review skill's next finding, in a session's Review",
+    ["review"],
+  ),
+  change(
+    "review.settle",
+    "Settle the comment whose answer is open, or leave the finding that is open, and go to the next, in a session's Review",
+    ["review"],
+  ),
+  change("review.fix", "Have Claude fix the finding that is open, and go to the next, in a session's Review", [
     "review",
   ]),
   change("review.newest", "Show the newest, once files have changed under a session's Review", ["review"]),
@@ -415,6 +428,9 @@ const review: Row[] = [
   change("pull.commentAnswer", "Turn Claude's answer to a question about lines into your comment on them", [
     "answer",
     "session answer",
+  ]),
+  fixed("go", "↵", "Have Claude fix the finding that shows alone, and go to the next, in a session's Review", [
+    "review",
   ]),
   fixed("app", "Esc", "Leave zen mode, in a session's Review", ["review"]),
   fixed("go", "⌘↵", "Approve the changes, in a session's Review", ["review"]),
@@ -438,7 +454,7 @@ const pull: Row[] = [
     [...PULL, "answer"],
   ),
   change("pull.rail", "Hide or show the context rail", PULL),
-  change("pull.reviews", "Open or close the Reviews panel: your review skills, and how each goes", PULL),
+  change("pull.reviews", "Open or close the Reviews panel: your review skills, and how each goes", [...PULL, "review"]),
   fixed("go", "⇧⌘↵", "Finish review: your drafts, your vote and Post (⌘↵ too)", PULL),
   fixed("go", "⌘↵", "Post your drafts as comments, on a pull request that is open and no longer asks you", PULL),
   fixed("app", "Esc", "Back to the pull requests; in zen mode, out of it first", PULL),
@@ -452,10 +468,11 @@ const pull: Row[] = [
   fixed("two", "gd", "Peek at the definition of a name in the diff; again, of the next name on the line", MOTIONS),
   fixed("go", "↵ / ⇧↵", "In a peek, go to the definition, or list the name's uses in the pull request", ["files"]),
   fixed("two", "zc / zo", "Fold or open the change the focus is in", MOTIONS),
-  change("pull.zen", "Zen mode: read one change at a time, with nothing around it, or go back to all of them", [
-    ...PULL,
-    "review",
-  ]),
+  change(
+    "pull.zen",
+    "Zen mode: read one change at a time, or a review skill's findings, with nothing around it, or go back to all of them",
+    [...PULL, "review"],
+  ),
   fixed("together", "[ / ]", "Step through the filters, in Threads", ["threads"]),
   fixed("go", "↵", "Open the step or the file in Files, in Overview", ["overview"]),
   fixed(

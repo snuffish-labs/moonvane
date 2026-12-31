@@ -284,6 +284,8 @@ const reviewDiff = bridge().review.diff;
 const reviewNewer = bridge().review.newer;
 const reviewed = bridge().review.reviewed;
 const reviewSettle = bridge().review.settle;
+const reviewTick = bridge().review.tick;
+const reviewOver = bridge().review.over;
 const reviewBlobs = bridge().review.blobs;
 const reviewLines = bridge().review.lines;
 const reviewImage = bridge().review.image;
@@ -3491,6 +3493,7 @@ function App({ views }: { views: SessionViews }) {
               newer={reviewNewer}
               reviewed={reviewSent}
               kept={{ sent: kept.info.comments, settle: reviewSettle, blobs: reviewBlobs }}
+              own={{ reviews: kept.info.reviews, tick: reviewTick, over: reviewOver }}
               send={(text) => views.send(kept.info.id, text)}
               lines={reviewLines}
               revert={reviewRevert}

@@ -16,6 +16,8 @@ export type GroupedRow = {
   at: string;
   /** Nothing is left to do with it. */
   isDone: boolean;
+  /** A tick before it, for what is picked with it. */
+  tick?: { label: string; isOn: boolean; onTick: (on: boolean) => void };
   menu: MenuAction[][];
   onPick: (from: Element) => void;
 };
@@ -45,7 +47,7 @@ export function GroupedRows(props: {
     next.focus();
     if (picksOnMove) next.click();
   };
-  const rowOf = (r: GroupedRow) => (
+  const buttonOf = (r: GroupedRow) => (
     <button
       type="button"
       className="kd-listed-row"
@@ -61,6 +63,21 @@ export function GroupedRows(props: {
       </span>
     </button>
   );
+  const rowOf = (r: GroupedRow) => {
+    const { tick } = r;
+    if (!tick) return buttonOf(r);
+    return (
+      <div className="kd-listed-ticked">
+        <input
+          type="checkbox"
+          aria-label={tick.label}
+          checked={tick.isOn}
+          onChange={(e) => tick.onTick(e.target.checked)}
+        />
+        {buttonOf(r)}
+      </div>
+    );
+  };
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: ↑ and ↓ between its rows, which are buttons
     <div ref={list} className="kd-listed" onKeyDown={onKeyDown}>

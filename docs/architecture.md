@@ -2007,7 +2007,10 @@ the session found it and as it is now (`Reviews.trees`). The run knows which ses
 (`SessionInfo.skill.of`), and its `hand_in_findings` names no pull request. `Sessions.handInOwn` then keeps the findings on
 the session they are about (`SessionInfo.reviews`, [decision 2709](decisions/2709-a-reviews-findings-stay-with-the-session.md)),
 each with the line it is on as it reads now (`own-findings.ts`), and `OwnReviews.tsx` draws them at the end of its chat.
-What you have Claude fix goes the way of a review's comments, so Claude answers each with `answer_comments`.
+Review draws the same ones (`own-findings.ts` in main, `own-findings.tsx` in the window): `useTold` places each as it
+places your comments, and a tick goes to the session from either view (`review:tick`). The Reviews panel is a pull request's own
+(`useSkillsPanel`, `SkillsBeside`), which `own-reviews-panel.tsx` hands to Review, since that imports no view. What you have
+Claude fix goes the way of a review's comments, so Claude answers each with `answer_comments`.
 
 **Changes that wait.** Without network, what you approve for a work item isn't refused but kept in `devops-outbox.json`
 (`outbox.ts`), and goes out in that order after the next read of your work that Azure DevOps answers. Online changes

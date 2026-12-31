@@ -1351,39 +1351,6 @@
   margin-left: auto;
 }
 /* What a review skill found (plan RV2, boards RV-list and RV-report). */
-.kd-finding-facts {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--space-1) var(--space-3);
-  margin: 0;
-  color: var(--fg-2);
-  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
-}
-.kd-finding-facts > dd {
-  margin: 0;
-}
-.kd-finding-facts .kd-comment-md {
-  color: var(--fg);
-  font-size: inherit;
-  line-height: inherit;
-}
-.kd-finding-facts .kd-comment-md > :first-child {
-  margin-top: 0;
-}
-.kd-finding-facts .kd-comment-md > :last-child {
-  margin-bottom: 0;
-}
-.kd-finding-name {
-  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
-}
-/* In a folded line the title gives way, never how sure the review is. */
-.kd-draft-folded > b.kd-draft-start {
-  color: var(--fg);
-}
-.kd-draft-folded > b.kd-draft-start + .kd-draft-start,
-.kd-draft-folded > .kd-pulls-tag {
-  flex: none;
-}
 /* In the tab the rows reach the list's edges, as they do beside the code. */
 .kd-findings-tab > .kd-threads-list {
   gap: 0;
