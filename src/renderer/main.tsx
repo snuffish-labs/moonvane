@@ -3737,6 +3737,9 @@ async function draw(at: HTMLElement): Promise<void> {
 void draw(root);
 // The Tour marks what you have used, which the first paint needn't wait for.
 requestIdleCallback(() => void import("./tour/noticing.js"));
+// A review is the first with bold code, and an arrow on a button. Read as it opens, each would lay all of it out again.
+for (const font of ["JetBrains Mono", "Figtree"])
+  requestIdleCallback(() => void document.fonts.load(`600 1em "${font}"`, "a↗"));
 // The views you go to by a key, so the first time is as quick as the next.
 for (const view of [HistoryView, PullsView, DevOpsView, SettingsPage, SessionReview]) {
   // One that can't be read is asked for again when it is drawn, which then says why.

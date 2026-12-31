@@ -3,12 +3,12 @@ import {
   type CSSProperties,
   type PointerEvent,
   type ReactNode,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { articleOf } from "../code/file-at.js";
 import { IN_VIEW_AT } from "./in-view.js";
 import { lengthOf, type RulerNote, rulerMarks } from "./ruler-marks.js";
@@ -131,23 +131,31 @@ export function WithRuler(props: {
   };
   const latest = useRef(measure);
   latest.current = measure;
-  // After each draw: a file folded, a hunk shut or a comment opened moves lines in or out of sight.
-  useLayoutEffect(() => latest.current());
-  useEffect(() => {
+  const sized = useRef<ResizeObserver | null>(null);
+  useLayoutEffect(() => {
     const diffs = diffsIn(box.current);
     if (!diffs) return;
     const onMove = () => latest.current();
     diffs.addEventListener("scroll", onMove, { passive: true });
-    // A gap opened inside a file, or the window resized, draws nothing here; jsdom has no layout to observe.
-    const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onMove);
-    resized?.observe(diffs);
+    // It is told once the browser has laid the page out and before it paints, so the band is there at once.
+    const resized = new ResizeObserver(() => flushSync(onMove));
+    sized.current = resized;
+    // A gap opened inside a file draws nothing here.
     const article = file && articleOf(diffs, file.path);
-    if (article) resized?.observe(article);
+    if (article) resized.observe(article);
     return () => {
       diffs.removeEventListener("scroll", onMove);
-      resized?.disconnect();
+      resized.disconnect();
     };
   }, [file]);
+  // After each draw: a file folded, a hunk shut or a comment opened moves lines in or out of sight. Measuring here would
+  // lay the page out for each draw; observed anew, the diffs are measured once, by the layout the browser does anyway.
+  useLayoutEffect(() => {
+    const diffs = diffsIn(box.current);
+    if (!diffs) return;
+    sized.current?.unobserve(diffs);
+    sized.current?.observe(diffs);
+  });
 
   const lineUnder = (e: PointerEvent<HTMLElement>) => {
     const strip = e.currentTarget.getBoundingClientRect();

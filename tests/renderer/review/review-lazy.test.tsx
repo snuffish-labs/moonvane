@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { FileDiffView } from "../../../src/renderer/review/FileDiffView.js";
+import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 
 afterEach(() => {
   cleanup();
@@ -72,6 +73,26 @@ it("draws a file's rows only once it comes near the view, keeping its hunk heade
   show();
   expect(screen.getByText("const line0 = 0;").closest(".kd-review-rows-later")).toBeNull();
   expect(document.querySelector(".kd-review-rows-later")).toBeNull();
+});
+
+it("draws the lines of the files in sight as the review opens, before the browser says which are near", async () => {
+  stubObserver();
+  const nothing = () => Promise.reject(new Error("This isn't part of this test"));
+  render(
+    <ReviewView
+      {...{ newer: () => Promise.resolve(0), onChat: () => undefined, send: () => undefined }}
+      {...{ lines: nothing, revert: nothing, open: nothing, reviewed: nothing }}
+      diff={() => Promise.resolve([fileOf("src/a.ts", 5), fileOf("src/b.ts", 900), fileOf("src/c.ts", 5)])}
+      sessionId="lazy"
+      link="lazy-link"
+    />,
+  );
+  await screen.findByRole("article", { name: "src/a.ts" });
+  const rows = ["a", "b", "c"].map((name) => {
+    const file = screen.getByRole("article", { name: `src/${name}.ts` });
+    return file.querySelectorAll(".kd-review-row").length;
+  });
+  expect(rows).toEqual([5, 900, 0]);
 });
 
 it("lays a hunk not drawn yet out as its drawn lines, wrapped and hung alike, so it keeps their height when drawn", () => {

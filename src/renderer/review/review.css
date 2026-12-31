@@ -72,6 +72,15 @@
   color: var(--error);
 }
 
+/* The panels alone take these widths: inherited by all in the review, each change would restyle every line of it. */
+@property --files-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --rail-width {
+  syntax: "*";
+  inherits: false;
+}
 .kd-review-body {
   display: flex;
   flex: 1;
@@ -87,6 +96,7 @@
   display: flex;
   flex: none;
   flex-direction: column;
+  --files-width: inherit;
   width: var(--files-width);
   box-sizing: border-box;
   border-right: var(--rule) solid var(--line);
@@ -372,6 +382,13 @@
 .kd-review-file[data-far] {
   content-visibility: auto;
   contain-intrinsic-height: calc(var(--tall) - 2 * var(--rule));
+}
+/* Not drawn yet: the same, with --room, its height as useLaterFile (LaterRows.tsx) counts it. */
+.kd-review-file[data-room] {
+  content-visibility: auto;
+  contain-intrinsic-height: var(--room);
+  /* Also near the view, while its hunks are still to come. */
+  min-height: var(--room);
 }
 /* Zen mode shows one hunk of one file. */
 .kd-review-file[hidden],
@@ -1127,6 +1144,17 @@
   font-family: var(--font-ui);
 }
 
+/* As wide as a file, with stand-ins for its lines that have none, for LaterRows.tsx to read their room. */
+.kd-review-probe {
+  position: absolute;
+  top: 0;
+  right: var(--space-4);
+  left: var(--space-4);
+  height: 0;
+  border: 0 solid transparent;
+  border-inline-width: var(--rule);
+  visibility: hidden;
+}
 /* 100 characters of the diffs' code, for LaterRows.tsx to know how wide one is.
    Zen mode sets the width of what is in the diffs, but not the least and the most it may be. */
 .kd-review-chars {
@@ -1149,7 +1177,7 @@
   font: 400 var(--code-size) / var(--diff-row) var(--font-mono);
   tab-size: var(--tab-width);
 }
-.kd-review-hunk[data-split] .kd-review-rows-later {
+[data-split] > .kd-review-rows-later {
   --gutter: calc(var(--space-4) + var(--gutter-number) + 4ch);
   grid-column: 1 / -1;
   display: grid;
