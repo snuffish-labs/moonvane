@@ -123,6 +123,12 @@ never cancelled, so every merge is checked.
 ([decision 2619](decisions/2619-main-is-checked-in-the-merge-queue.md)). A pull request doesn't need to be up to date with `main` to join the queue. One that conflicts with
 `main` still has to merge `main` in and resolve it first; one that fails in the queue leaves it, and has to be queued again once fixed.
 
+When nothing else has merged since a pull request's own run began, the queue holds the very files that run passed with. So
+`check` leaves a mark named by those files (an artifact, `tested-<tree>`), and a queue run whose files have one skips
+the jobs and is green in under a minute
+([decision 2767](decisions/2767-the-queue-reuses-a-run-with-the-same-files.md)). Such a run measures no performance, so the
+trend leaves it out.
+
 When something ahead of a pull request leaves the queue, GitHub tests it again in a new run and drops the old one, whose
 jobs would still wait for machines and run. Each job that tests first looks whether its run's branch is still there, and
 stops when it isn't (*Stop if the merge queue started over*). So a red run in the queue with only that step failed says
@@ -197,7 +203,7 @@ one is over its budget. Why budgets fail the build and trends don't is in
   raise a size budget sets it about 5 % over the new size, not just above it, so the next PR doesn't hit it. Shiki and its grammars, in `dist/renderer/assets/highlight`, load only
   when code is first coloured, so they have a budget of their own.
 - **Performance trend.** In the merge queue only, `scripts/perf-trend.ts` downloads the `perf` artifacts of the queue's
-  last 10 green runs (the MoonVane job reads Actions for this). It writes each startup and memory number and the total JS, its median
+  last 20 green runs (the MoonVane job reads Actions for this). It writes each startup and memory number and the total JS, its median
   over those runs and this run's change in per cent to the job summary. The step can't fail the job.
 
 **One run to compare with.** `npm run perf` starts the built app in a throwaway home, with a stand-in for Claude Code, and
