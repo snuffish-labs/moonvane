@@ -2752,6 +2752,9 @@ directions; all three were made the same day.
 
   - ✓ **RV9b.** Answer what a skill still asks in its chat in the Reviews panel.
 
+- ✓ **RV10.** One card for a problem that Claude's first read and a review skill both found
+  ([#2684](https://github.com/snuffish-labs/moonvane/issues/2684)).
+
 ## BF · Back and forward
 
 Snuffish asked on 2026-12-31 for a way back and forward through the views, as in a web browser, with the mouse's side

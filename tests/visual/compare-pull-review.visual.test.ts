@@ -13,7 +13,9 @@ import {
   boardPushRead,
   boardThreads,
   chapteredPull,
+  comparedReview,
   foundPull,
+  foundTwicePull,
   pullDiffs,
   reviewedPull,
   reviewSession,
@@ -273,6 +275,13 @@ const foundData: BridgeData = {
   findings: { [keyOf(foundPull)]: [teamReview] },
 };
 
+/** The RV-both board: two of them are what Claude's first read found too (plan RV10). */
+const foundTwiceData: BridgeData = {
+  ...foundData,
+  inbox: inboxOf([foundTwicePull, ...pulls.slice(1)]),
+  findings: { [keyOf(foundTwicePull)]: [comparedReview] },
+};
+
 /** The RV-reviews and RV-running boards: the Reviews panel, before a skill ran and while one does (plan RV3). */
 const { id: runId } = skillSession;
 const skillsData: BridgeData = {
@@ -313,6 +322,17 @@ const authorData: BridgeData = {
   suggestions: yourNextSteps,
 };
 
+/** The findings in the files' place, with the first one's card open. */
+const openFound: Board["open"] = async (p) => {
+  await startReview(p);
+  await p.getByRole("button", { name: "Findings 6" }).click();
+  await p
+    .getByRole("button", { name: /The card can be charged twice/ })
+    .first()
+    .click();
+  await p.getByText("What happens").waitFor();
+};
+
 const BOARDS: Board[] = [
   {
     board: "V-PR",
@@ -327,16 +347,14 @@ const BOARDS: Board[] = [
   {
     board: "RV-list",
     keys: ["Meta+Shift+p"],
-    open: async (p) => {
-      await startReview(p);
-      await p.getByRole("button", { name: "Findings 6" }).click();
-      await p
-        .getByRole("button", { name: /The card can be charged twice/ })
-        .first()
-        .click();
-      await p.getByText("What happens").waitFor();
-    },
+    open: openFound,
     data: foundData,
+  },
+  {
+    board: "RV-both",
+    keys: ["Meta+Shift+p"],
+    open: openFound,
+    data: foundTwiceData,
   },
   {
     board: "RV-report",
