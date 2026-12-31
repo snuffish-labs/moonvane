@@ -12,7 +12,7 @@ permissions:
 
 # One publish at a time. A newer merge takes the place of one that waits, and never stops one that is under way.
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
 
 jobs:
   build:
