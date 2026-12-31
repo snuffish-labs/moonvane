@@ -1276,7 +1276,7 @@ No view uses these yet: the Library does (plan LB5).
 
 **Template drafts.** A template that is still being made is a template draft: a JSON file in the profile's
 `template-drafts`, named by an id main gives it, with what you first asked for and the source of the surface drawn so
-far ([decision NNNN](decisions/NNNN-a-template-draft-is-a-file-in-the-profile.md)). The folder is no shelf.
+far ([decision 2880](decisions/2880-a-template-draft-is-a-file-in-the-profile.md)). The folder is no shelf.
 `listShelves` and the session host read `library` and a project's kit and nothing else, so no session is told of a
 draft and nothing starts from one. The window starts, lists, reads, writes and deletes drafts through main
 (`template-drafts:*`, `serveTemplateDrafts`), which takes only a draft's id, never a path, and reads nothing through a
