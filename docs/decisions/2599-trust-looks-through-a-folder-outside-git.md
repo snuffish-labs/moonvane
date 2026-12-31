@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-30
 - **Amends:** [2538. Trust covers the skills in subfolders that can run something](2538-trust-covers-skills-in-subfolders.md)
+- **Amended by:** [2747. Trust looks behind links out of a repository](2747-trust-looks-behind-links-out-of-a-repository.md)
 
 ## Context
 

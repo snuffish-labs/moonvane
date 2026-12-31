@@ -393,7 +393,12 @@ describe("a skill in a subfolder", () => {
   });
 
   it("is found behind a link in a repository inside this one, and behind one to a folder above", () => {
-    const above = folder({ [`lib/${TIDY}`]: skill(HOOK), [`docs/${TIDY}`]: skill(HOOK), "repo/a.ts": "", "repo/inner/a.ts": "" });
+    const above = folder({
+      [`lib/${TIDY}`]: skill(HOOK),
+      [`docs/${TIDY}`]: skill(HOOK),
+      "repo/a.ts": "",
+      "repo/inner/a.ts": "",
+    });
     const cwd = join(above, "repo");
     git(cwd, "init", "-q");
     git(join(cwd, "inner"), "init", "-q");

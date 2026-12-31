@@ -222,9 +222,11 @@ an agent's permission mode and MCP servers. The card lists such a file with its 
 settings change. New words in a skill don't ask again
 ([decision 2501](../decisions/2501-trust-covers-what-a-skill-can-run.md)).
 In a git repository that goes for skills in subfolders too, such as `packages/web/.claude/skills`, which Claude Code
-loads once Claude works there ([decision 2538](../decisions/2538-trust-covers-skills-in-subfolders.md)).
+loads once Claude works there ([decision 2538](../decisions/2538-trust-covers-skills-in-subfolders.md)), and for skills
+behind a link to a folder outside the repository
+([decision 2747](../decisions/2747-trust-looks-behind-links-out-of-a-repository.md)).
 It goes for a folder that isn't in one as well, such as one that holds several repositories. The card says so when it
-couldn't look everywhere: in your whole home folder, or below the nearest 10,000 folders
+couldn't look everywhere: in your whole home folder, or below the nearest 10,000 folders, also behind links
 ([decision 2599](../decisions/2599-trust-looks-through-a-folder-outside-git.md)).
 
 The card also lists what Claude Code loads from the folders above, such as `../../CLAUDE.md` when you start in a
