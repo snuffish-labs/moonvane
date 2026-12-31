@@ -23,6 +23,8 @@ export interface MenuAction {
   keys?: string;
   destructive?: boolean;
   disabled?: boolean;
+  /** Why it is disabled, on a line under its label. */
+  why?: string;
   /** Set on the items of a submenu that are one choice: whether it is this one, which ends in a check. */
   checked?: boolean;
   onSelect: () => void;
@@ -85,6 +87,7 @@ function Action({ item }: { item: MenuAction }) {
     >
       <span className="kd-ctx-label">{item.label}</span>
       {item.keys && <span className="kd-ctx-keys">{item.keys}</span>}
+      {item.why !== undefined && <span className="kd-ctx-why">{item.why}</span>}
     </MenuItem>
   );
 }

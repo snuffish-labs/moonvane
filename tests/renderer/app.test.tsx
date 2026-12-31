@@ -3385,7 +3385,7 @@ describe("a cloud session", () => {
     await act(async () => void fireEvent.click(linter));
     expect(await screen.findByRole("heading", { name: "ESLint 10 is in." })).toBeTruthy();
     expect(screen.getByText("Merged")).toBeTruthy();
-    expect(screen.getByText(/^pull request 479, at 09:58( AM)?$/)).toBeTruthy();
+    expect(screen.getByText(/^pull request 479, at 09:58$/)).toBeTruthy();
     expect(screen.queryByText(/whether it is working now/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Bring home" })).toBeNull();
     expect(
@@ -3576,12 +3576,11 @@ describe("a cloud session", () => {
     const at = new Date().setHours(9, 40);
     await act(async () => main.push([{ ...done, home: { cwd: worktree, at } }]));
     const cloudRow = within(sidebar()).getAllByRole("button", { name: /^CSV export for reports/ })[0] as HTMLElement;
-    // The clock is the machine's own: 09:40, or 09:40 AM.
-    expect(cloudRow.textContent).toMatch(/Brought home · 09:40( AM)?cloud · shop-web @ csv-export$/);
+    expect(cloudRow.textContent).toMatch(/Brought home · 09:40cloud · shop-web @ csv-export$/);
     await act(async () => void fireEvent.click(cloudRow));
     expect(
       await screen.findByText(
-        /^Review .* main\. Brought home at 09:40( AM)?: a worktree on that branch, with a session in it\.$/,
+        /^Review .* main\. Brought home at 09:40: a worktree on that branch, with a session in it\.$/,
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Bring home" })).toBeNull();

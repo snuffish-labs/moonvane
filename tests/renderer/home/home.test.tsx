@@ -321,7 +321,7 @@ describe("a session on a schedule", () => {
     expect(document.activeElement).toBe(time);
     fireEvent.change(time, { target: { value: "09:30" } });
     fireEvent.keyDown(time, { key: "Enter" });
-    expect(document.querySelector(".kd-sky-path")?.textContent).toMatch(/ on main, weekdays at 0?9[:.]30/);
+    expect(document.querySelector(".kd-sky-path")?.textContent).toMatch(/ on main, weekdays at 09:30/);
     await act(async () => void fireEvent.keyDown(box(), { key: "Enter" }));
     expect(document.activeElement).toBe(box());
     expect(onSchedule).toHaveBeenCalledExactlyOnceWith({
@@ -399,6 +399,29 @@ describe("a session on a schedule", () => {
     fireEvent.change(within(menu).getByLabelText("Day"), { target: { value: "0" } });
     await act(async () => void fireEvent.click(button(/^Schedule/)));
     expect(onSchedule.mock.lastCall?.[0].when).toEqual({ days: [0], time: "17:15" });
+  });
+
+  it("takes a time in 24 hours as you write it, and brings back the last one when it is none", async () => {
+    await home();
+    write("Read new crash reports");
+    const menu = await clock();
+    fireEvent.click(within(menu).getByRole("button", { name: /^Weekdays/ }));
+    const time = within(menu).getByLabelText<HTMLInputElement>("Time");
+    const says = () => document.querySelector(".kd-sky-path")?.textContent;
+    for (const [written, taken] of [
+      ["17", "17:00"],
+      ["9.05", "09:05"],
+      ["2359", "23:59"],
+    ] as const) {
+      fireEvent.change(time, { target: { value: written } });
+      expect(says()).toContain(`weekdays at ${taken}`);
+      fireEvent.blur(time);
+      expect(time.value).toBe(taken);
+    }
+    fireEvent.change(time, { target: { value: "24:10" } });
+    fireEvent.blur(time);
+    expect(time.value).toBe("23:59");
+    expect(says()).toContain("weekdays at 23:59");
   });
 
   it("keeps the last whole date while a year is written too long", async () => {

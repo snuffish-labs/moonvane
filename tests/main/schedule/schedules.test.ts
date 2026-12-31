@@ -179,6 +179,51 @@ describe("sessions on a schedule", () => {
     expect(ran).toHaveLength(1);
   });
 
+  it("end with Run now where they have a single time, but keep it when the run couldn't start", async () => {
+    let broken = true;
+    const { scheduler, first } = await opened({
+      start: async () => {
+        if (broken) throw new Error("/work/shop isn't there");
+        return 0;
+      },
+    });
+    await scheduler.add(ask({ at: at(MONDAY, 18) }));
+    await scheduler.run(first()?.id ?? "");
+    expect(first()).toMatchObject({ next: at(MONDAY, 18), error: "/work/shop isn't there" });
+    broken = false;
+    await scheduler.run(first()?.id ?? "");
+    expect(scheduler.all().list).toEqual([]);
+  });
+
+  it("tell the window when the last run comes to work, wait or end, and only then", async () => {
+    const { scheduler, goes, told, first } = await opened();
+    await scheduler.add(ask(WEEKDAYS));
+    const id = first()?.id ?? "";
+    told.mockClear();
+    scheduler.followRuns();
+    expect(told).not.toHaveBeenCalled();
+    goes.set(id, "waits");
+    scheduler.followRuns();
+    scheduler.followRuns();
+    expect(told).toHaveBeenCalledOnce();
+    expect(scheduler.all().goes).toEqual({ [id]: "waits" });
+    goes.clear();
+    scheduler.followRuns();
+    expect(told).toHaveBeenCalledTimes(2);
+    expect(scheduler.all().goes).toBeUndefined();
+  });
+
+  it("don't say that a run still works once it couldn't start", async () => {
+    const { scheduler, told, first } = await opened({ start: () => Promise.reject(new Error("gone")) });
+    const goes: unknown[] = [];
+    await scheduler.add(ask(WEEKDAYS));
+    told.mockImplementation(() => goes.push(scheduler.all().goes));
+    const id = first()?.id ?? "";
+    await scheduler.run(id);
+    expect(goes[0]).toEqual({ [id]: "works" });
+    expect(goes.at(-1)).toBeUndefined();
+  });
+
   it("aren't started twice while a start takes long", async () => {
     let ready = (_: number) => {};
     const { scheduler, ran } = await opened({ start: () => new Promise((resolve) => (ready = resolve)) });

@@ -103,6 +103,15 @@ const ran: BridgeData = {
   schedules: [{ ...crashReports, earlier: 6 }],
 };
 
+/** The same while that run waits for you, so another can't start. */
+const install: Card = { id: "a", kind: "approval", tool: "Bash", detail: "npm install", rule: null };
+const waitsForYou: BridgeData = {
+  ...ran,
+  sessions: ran.sessions.map(({ done: _, doneByClaude: __, ...session }) => session),
+  waiting: [{ sessionId: "4", since: now - 60_000, card: install }],
+  goes: { crashes: "waits" },
+};
+
 const BOARDS: Board[] = [
   {
     board: "New-session",
@@ -217,6 +226,15 @@ const BOARDS: Board[] = [
     keys: ["Meta+n"],
     open: (p) => p.getByRole("button", { name: /Waits for the usage limit/ }).waitFor(),
     data: { ...newSession, schedules: heldBack, limitOpens: new Date().setHours(14, 10, 0, 0) },
+  },
+  {
+    board: "Scheduled-not-over",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await p.getByText("6 earlier runs in History").click();
+      await p.getByRole("menuitem", { name: /^Run now/ }).waitFor();
+    },
+    data: waitsForYou,
   },
 ];
 writesBesideBoards(BOARDS);

@@ -1,4 +1,5 @@
 import type { Discussion, Discussions } from "@moonvane/azure-devops/protocol";
+import { timeOfDay } from "../../clock.js";
 import type { OpenItem } from "../item/WorkItemPage.js";
 
 export type ThreadGroups = { you: Discussion[]; others: Discussion[]; quiet: Discussion[] };
@@ -29,7 +30,7 @@ const DAY = 24 * 60 * 60_000;
 /** Since when something waits: the time today, "yesterday", or its day. */
 function sinceOf(at: number, now: number): string {
   const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / DAY);
-  if (days <= 0) return new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  if (days <= 0) return timeOfDay(new Date(at));
   return days === 1 ? "yesterday" : dayOf(new Date(at).toISOString(), now);
 }
 

@@ -454,7 +454,7 @@ describe("the pull request inbox", () => {
 
   it("says when the last run's list is from, and that it is reading a new one until that fails", () => {
     const at = new Date(2026, 11, 15, 17, 42).toISOString();
-    const time = new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const time = new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
     view(synced([pull(1, "waiting")], { at, kept: true }));
     expect(screen.getByText(`from ${time} yesterday, reading now`)).toBeTruthy();
     cleanup();
