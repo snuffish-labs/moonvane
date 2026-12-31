@@ -761,11 +761,15 @@ export function serveSessions<
     // One in a folder where none may start says so once it is sent.
     if (!ask || isTeammates(ask.cwd) || worktrees.isGone(ask.cwd)) return void earlyStarts.end();
     const { mode, model, blockedServers } = ask;
-    earlyStarts.begin(knownFolders.check(ask.cwd, home), {
-      ...{ resume: null, from: null, mode, model },
-      ...{ readOnly: false, coordinator: false, startedByCoordinator: false },
-      ...(blockedServers.length > 0 && { disallowedTools: disallowAdoTools(blockedServers) }),
-    });
+    earlyStarts.begin(
+      knownFolders.check(ask.cwd, home),
+      {
+        ...{ resume: null, from: null, mode, model },
+        ...{ readOnly: false, coordinator: false, startedByCoordinator: false },
+        ...(blockedServers.length > 0 && { disallowedTools: disallowAdoTools(blockedServers) }),
+      },
+      ask.cwd,
+    );
   });
   const itemStartFolder = (
     organization: string,

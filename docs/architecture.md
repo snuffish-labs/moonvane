@@ -199,7 +199,9 @@ starts a new one, since only a start knows your own default. It ends a minute af
 folder or a place that has no folder yet, when the page goes, and when MoonVane quits, also when it leaves its sessions to a new build. It also ends when its folder asks for
 trust, before any Claude Code runs there, so the card is always the session's
 (decisions [2711](decisions/2711-claude-code-starts-as-you-write.md) and
-[2788](decisions/2788-an-empty-box-keeps-claude-code-a-minute.md)).
+[2788](decisions/2788-an-empty-box-keeps-claude-code-a-minute.md)). Its session host posts `commands` once Claude Code has listed its
+slash commands, and main passes them on in `session:early-changed`, where New session's `/` menu gets them. For a session in a new
+worktree or at a set time one starts only once a `/` starts a word, to list them, and ends when it has.
 
 **Stopping.** Stop, Archive and the ready timeout ask `SessionPool` to send `{ type: "stop", id }` over the typed pool
 control protocol (`PoolMainMsg` and `PoolHostMsg` in `@moonvane/core/protocol`). Inside the host, `attachPoolPort`

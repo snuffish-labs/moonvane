@@ -1,6 +1,7 @@
 // Claude Code starts for the session on New session at your first key there (decision 2711), and the line under the
 // buttons says so (boards New-session-starting and New-session-ready).
 
+import type { SlashCommandInfo } from "@moonvane/core/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { EarlyAsk, EarlyStart } from "../../shared/early-start.js";
 import { Spark } from "../../ui/components/Spark.js";
@@ -21,15 +22,31 @@ const EMPTY_MS = 60_000;
  * Has Claude Code start for the session `ask` once `wrote` is called, for as long as something is written and it can
  * start before you send. An empty box keeps the one it has for a minute, in the same folder. Leaving ends it, except
  * while a message is being `sent`: what sends that takes it over.
+ * With `toList` the session can't use it: it only starts while the folder's commands aren't known, and ends once they are.
  */
-export function useEarlyStart({ set, onChange }: EarlyStarter, ask: EarlyAsk | null, written: boolean) {
+export function useEarlyStart(
+  { set, onChange }: EarlyStarter,
+  ask: EarlyAsk | null,
+  written: boolean,
+  toList: boolean,
+) {
   const [begun, setBegun] = useState(false);
   const [now, setNow] = useState<EarlyStart | null>(null);
   const [had, setHad] = useState<EarlyAsk | null>(null);
-  useEffect(() => onChange(setNow), [onChange]);
+  /** What the last one to list its commands offered: the next one in that folder takes a while to list them again. */
+  const [offered, setOffered] = useState<{ cwd: string; commands: SlashCommandInfo[] } | null>(null);
+  useEffect(
+    () =>
+      onChange((next) => {
+        setNow(next);
+        if (next?.commands) setOffered({ cwd: next.cwd, commands: next.commands });
+      }),
+    [onChange],
+  );
+  const listed = toList && offered?.cwd === ask?.cwd;
   // An empty box starts nothing, so what you pick meanwhile waits for the next key.
   const kept = written ? ask : had?.cwd === ask?.cwd ? had : null;
-  const wants = begun ? kept : null;
+  const wants = begun && !listed ? kept : null;
   const wanted = wants && JSON.stringify(wants);
   if (wanted !== (had && JSON.stringify(had))) setHad(wants);
   if (begun && !written && !wants) setBegun(false);
@@ -61,6 +78,7 @@ export function useEarlyStart({ set, onChange }: EarlyStarter, ask: EarlyAsk | n
   useEffect(() => end, [end]);
   return {
     now: written && wanted !== null ? now : null,
+    offered,
     wrote: () => setBegun(true),
     sent: async (how: () => Promise<void>) => {
       sending.current = true;
