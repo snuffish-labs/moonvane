@@ -1,7 +1,8 @@
 // The git feeds: the branch, the changed files and the diff totals of a session's folder, as surfaces show them.
 
 import { join } from "node:path";
-import { git } from "../review/diff.js";
+import { git } from "../review/git.js";
+import { sharedRead } from "../review/shared-read.js";
 
 /** Files past this many are counted but not listed, so a surface's data stays small. */
 const MAX_FILES = 200;
@@ -39,7 +40,7 @@ function fileOf(entry: string): ChangedFile | null {
  * Paths are from `cwd`, as `open-file` takes them, and absolute for a file outside it. Takes no lock, so it never gets
  * in the way of a git command Claude runs.
  */
-export async function gitStatus(cwd: string): Promise<GitStatus> {
+export const gitStatus = sharedRead(async (cwd: string): Promise<GitStatus> => {
   const args = ["status", "--porcelain=v2", "--branch", "--untracked-files=all", "-z"];
   const out = await git(cwd, args, { GIT_OPTIONAL_LOCKS: "0" });
   const entries = out.split("\0");
@@ -63,7 +64,7 @@ export async function gitStatus(cwd: string): Promise<GitStatus> {
   const fromCwd = (path: string) => (path.startsWith(prefix) ? path.slice(prefix.length) : join(cwd, up, path));
   const listed = ({ path, state }: ChangedFile) => ({ id: fromCwd(path), path: fromCwd(path), state });
   return { branch, changed: files.length, files: files.slice(0, MAX_FILES).map(listed) };
-}
+});
 
 export type GitDiffStat = { files: number; added: number; removed: number };
 

@@ -623,7 +623,9 @@ it found are made up.
 `RV-reviews` and `RV-running` show the Reviews panel of a pull request's review: the review skills you can start, and one that
 runs. They are drawn over the build in Mocha and Latte on 2026-12-30, after direction *One Reviews panel, on every tab*, which
 Snuffish picked that day for [#2555](https://github.com/snuffish-labs/moonvane/issues/2555). The diffs beside it are filler, and
-the skills are made up. The panel's key is ⇧R, as R is Reply's in Threads.
+the skills are made up. The panel's key is ⇧R, as R is Reply's in Threads. `RV-reviews` was drawn again on 2026-12-31 after
+*The one you used last*, which Snuffish picked that day for [#2675](https://github.com/snuffish-labs/moonvane/issues/2675): that
+skill stands first, says when, and has the filled Start.
 
 `RV-answers` shows Claude's answer to each comment of your last review of a session, in the files' place, with the open one
 under its line. It is drawn over the build in Mocha and Latte on 2026-12-30, after direction *A list beside the code*, which

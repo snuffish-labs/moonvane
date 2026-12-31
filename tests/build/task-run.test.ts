@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { expect, it } from "vitest";
 import { type Timed, table } from "../../scripts/task-run.ts";
@@ -21,10 +21,11 @@ it("has each task's presses and clicks, and the middle, fastest and slowest of i
 });
 
 /** What the stand-in says after each message it is given, as Claude Code would in stream-json. */
-async function said(messages: string[]): Promise<{ type: string; total_cost_usd?: number }[]> {
+async function said(messages: string[], cwd?: string): Promise<{ type: string; total_cost_usd?: number }[]> {
   const home = mkdtempSync(join(tmpdir(), "task-run-"));
-  const claude = spawn(process.execPath, ["scripts/task-run-claude.mjs", "--output-format", "stream-json"], {
-    env: { ...process.env, HOME: home },
+  const standIn = resolve("scripts/task-run-claude.mjs");
+  const claude = spawn(process.execPath, [standIn, "--output-format", "stream-json"], {
+    ...{ cwd, env: { ...process.env, HOME: home } },
   });
   for (const content of messages) claude.stdin.write(`${JSON.stringify({ type: "user", message: { content } })}\n`);
   claude.stdin.end();
@@ -39,4 +40,21 @@ async function said(messages: string[]): Promise<{ type: string; total_cost_usd?
 it("has every turn of the stand-in cost something, as Claude Code's do", async () => {
   const results = (await said(["First task", "Again"])).filter((message) => message.type === "result");
   expect(results.map((result) => result.total_cost_usd)).toEqual([0.001, 0.002]);
+});
+
+it("has the stand-in change a little in each of many files, as a change of ordinary size does", async () => {
+  const project = mkdtempSync(join(tmpdir(), "task-run-project-"));
+  mkdirSync(join(project, "src", "many"), { recursive: true });
+  const lines = Array.from({ length: 120 }, (_, at) => `export const line${at} = ${at};`).join("\n");
+  for (const name of ["a.ts", "b.ts"]) writeFileSync(join(project, "src", "many", name), lines);
+  await said(["Edit many files"], project);
+  for (const name of ["a.ts", "b.ts"]) {
+    const changed = readFileSync(join(project, "src", "many", name), "utf8").split("\n");
+    expect(changed.filter((line) => line.endsWith("+ 1;"))).toEqual([
+      "export const line0 = 0 + 1;",
+      "export const line50 = 50 + 1;",
+      "export const line100 = 100 + 1;",
+    ]);
+  }
+  rmSync(project, { recursive: true });
 });

@@ -11,6 +11,7 @@ import type { ReviewSkill, ReviewSkills } from "../../shared/review-skills.js";
 import { azureRepoOf } from "../plans/phase-checks.js";
 import { gitHubName, remotesOf, repositoryOf } from "../sessions/repository.js";
 import type { SkillRun } from "../sessions/sessions.js";
+import type { LastSkills } from "./last-skills.js";
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -76,7 +77,15 @@ interface SkillsDeps {
   /** Whether Settings › Accounts lets Claude read code in its repository. */
   mayRead: (pull: InboxPull) => boolean;
   start: (folder: string, skill: SkillRun, message: string) => string;
+  /** The skill you started last in each repository. */
+  last: Pick<LastSkills, "in" | "set">;
+  /** The skill started, but which one it was couldn't be kept. */
+  notKept: (err: unknown) => void;
 }
+
+/** A repository's key, as Settings › Accounts has it. */
+const keyOf = ({ organization, repositoryId }: Pick<InboxPull, "organization" | "repositoryId">) =>
+  `${organization}/${repositoryId}`;
 
 export class SkillReviews {
   constructor(private readonly deps: SkillsDeps) {}
@@ -93,7 +102,11 @@ export class SkillReviews {
     const own = from(this.deps.home, true);
     // Of two with one name, Claude Code runs yours.
     const theirs = from(folder, false).filter((s) => !own.some((o) => o.name === s.name));
-    return { folder, skills: [...theirs, ...own].filter(reviews) };
+    const skills = [...theirs, ...own].filter(reviews);
+    const last = this.deps.last.in(keyOf(pull));
+    const first = skills.find((s) => s.name === last?.name);
+    if (!last || !first) return { folder, skills };
+    return { folder, skills: [{ ...first, usedAt: last.at }, ...skills.filter((s) => s !== first)] };
   }
 
   /** Starts `name` on a pull request, with what you wrote after it, and answers with its session's id. */
@@ -104,7 +117,13 @@ export class SkillReviews {
     if (folder === null || !skills.some((s) => s.name === name))
       throw new Error(`Your folder of ${repository} has no review skill named ${name} any more.`);
     const pull = { organization, project, repositoryId, id, title, repository, source, me };
-    return this.deps.start(folder, { name, pull }, `/${name} ${id} ${more}`.trim());
+    const session = this.deps.start(folder, { name, pull }, `/${name} ${id} ${more}`.trim());
+    try {
+      this.deps.last.set(keyOf(pull), { name, at: Date.now() });
+    } catch (err) {
+      this.deps.notKept(err);
+    }
+    return session;
   }
 
   #pull(key: PullKey): InboxPull {
@@ -114,7 +133,7 @@ export class SkillReviews {
   }
 
   async #folderOf(pull: InboxPull): Promise<string | null> {
-    const picked = this.deps.checkoutOf(`${pull.organization}/${pull.repositoryId}`);
+    const picked = this.deps.checkoutOf(keyOf(pull));
     if (picked !== null && existsSync(picked)) return picked;
     const roots = new Set((await this.deps.workedIn()).map(repositoryOf));
     const isIts = (root: string) =>

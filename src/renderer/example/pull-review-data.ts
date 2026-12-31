@@ -387,11 +387,12 @@ export const reviewSession: SessionInfo = {
   pull: reviewPull,
 };
 
-/** The review skills the RV boards' panel lists: the repository's, and one of yours. */
+/** The review skills the RV boards' panel lists: the one used last, then the repository's, and one of yours. */
 export const reviewSkills: ReviewSkills = {
   folder: "/Users/me/work/web-shop",
   skills: [
-    { name: "team-review", description: "The team's rules", yours: false },
+    { name: "team-review", description: "The team's rules", yours: false, usedAt: now - 24 * 60 * 60_000 },
+    { name: "dependency-review", description: "New and changed packages", yours: false },
     { name: "security-review", description: "Ways in and leaked secrets", yours: true },
   ],
 };

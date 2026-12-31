@@ -130,8 +130,8 @@ export function useReviewsPanel(props: {
       },
       { is: (e: KeyboardEvent) => isRailKey(e, mac), act: isShown ? toggle : toggleRail },
     ],
-    /** What ↵ starts, until a review ran. */
-    first: runs.length === 0 && reports.length === 0 ? skills[0]?.name : undefined,
+    /** What ↵ starts, until a review ran: the skill you used last in the repository. */
+    first: runs.length === 0 && reports.length === 0 ? skills.find((s) => s.usedAt !== undefined)?.name : undefined,
     followed: runs.find((r) => r.skill === at) ?? null,
     start: (name: string, more: string) => void start(name, more),
     again: (run: Run) => void again(run),
