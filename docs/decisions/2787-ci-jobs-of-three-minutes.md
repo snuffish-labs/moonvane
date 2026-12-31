@@ -1,4 +1,4 @@
-# MMMM. Every CI job takes about three minutes
+# 2787. Every CI job takes about three minutes
 
 - **Status:** Accepted
 - **Date:** 2026-12-31

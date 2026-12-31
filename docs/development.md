@@ -109,7 +109,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
 CI runs these as parallel jobs that take about the same time, some three minutes
-([decision MMMM](decisions/MMMM-ci-jobs-of-three-minutes.md)): the docs check with the workspace packages' suites, the visual
+([decision 2787](decisions/2787-ci-jobs-of-three-minutes.md)): the docs check with the workspace packages' suites, the visual
 checks (eight jobs that share the files), MoonVane's own unit tests (four jobs, whose coverage a fifth puts together,
 [decision 2626](decisions/2626-ci-jobs-of-about-the-same-length.md)) and its other checks with the app launch. One job, `check`, gathers their results, and it is the status branch protection requires. A
 pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
