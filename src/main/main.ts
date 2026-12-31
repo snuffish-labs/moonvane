@@ -895,9 +895,7 @@ function sessionsFor(host: string, extra: string[]) {
   earlyStarts = early;
   const all: Sessions = new Sessions(
     (cwd, start, id) =>
-      pool.goOn(all.linkOf(id), id) ??
-      early.take(cwd, start, id) ??
-      pool.spawn(id, ...spawnedWith(cwd, start, id)),
+      pool.goOn(all.linkOf(id), id) ?? early.take(cwd, start, id) ?? pool.spawn(id, ...spawnedWith(cwd, start, id)),
     {
       forked(id, child) {
         // Any lingering cards from a replaced run leave before the new host posts its list.
