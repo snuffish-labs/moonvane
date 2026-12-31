@@ -61,7 +61,7 @@ const readGitHub: Now["gitHub"] = {
 const through =
   (heading: string, ...buttons: string[]): Board["open"] =>
   async (p) => {
-    for (const name of buttons) await p.getByRole("button", { name }).click();
+    for (const name of buttons) await p.getByRole("button", { name: new RegExp(`^${name}`) }).click();
     await p.getByRole("heading", { name: heading }).waitFor();
   };
 

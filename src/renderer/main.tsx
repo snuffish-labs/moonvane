@@ -1098,7 +1098,7 @@ function useWhere(there: {
     readOpenAt: bridge().openAt,
     onError,
   });
-  const step = useTrail({
+  const { step, ways } = useTrail({
     ...{ route, shown, behind, mover },
     areBeside: (a, b) => areBeside(workspaces, a, b),
     isThere: (at) =>
@@ -1109,7 +1109,7 @@ function useWhere(there: {
       if (id !== null && id !== now.current.session) activate(id);
     },
   });
-  return { route: shown, behind, go, step, mover, change, covers, landed };
+  return { route: shown, behind, go, step, ways, mover, change, covers, landed };
 }
 
 /**
@@ -2541,7 +2541,7 @@ function App({ views }: { views: SessionViews }) {
   const rows = [...cloudRows(cloud, now), ...here];
   const azureWork = useWork(setNotice);
   const runsNow = useRef<Runs | null>(null);
-  const { route, behind, go, step, mover, change, covers, landed } = useWhere({
+  const { route, behind, go, step, ways, mover, change, covers, landed } = useWhere({
     ...{ sessions, entries, cloud, inbox, runs: runsNow, onError: setNotice },
     workspaces: local.rows,
     work: azureWork,
@@ -3170,6 +3170,7 @@ function App({ views }: { views: SessionViews }) {
       onPick={pickRow}
       onNext={() => next()}
       onWay={step}
+      ways={ways}
       onSideButton={bridge().onSideButton}
       onNew={() => openHome()}
       onDropFolder={dropFolder}

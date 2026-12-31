@@ -207,6 +207,13 @@ The set `/ds-make` builds first. All sizes come from the scales above.
 - A button with a shortcut shows it as a key chip (`<Kbd>`, mono `--text-xs`, 1px edge in the text colour, `--radius-1`) as its last child. Hidden under a coarse pointer.
 - The label stays on one line, since the height is fixed: a choice whose title can run long is an option row (*Question card*), not a button. A row of buttons that doesn't fit wraps to a new line rather than squeezing them.
 
+### Back and Forward
+
+- Two icon buttons in the title bar, between *MoonVane* and the breadcrumb (board `BF-arrows`, `src/renderer/window/Ways.tsx`): a chevron at `--icon` in `--fg-2`, `--control-md` square, no edge, side by side, and `--surface-high` under the pointer. The second ends where the sidebar's rows do.
+- One with nowhere to go is `--fg-disabled` and off. Both always stand there, so neither moves as you go.
+- Their keys are in the tooltip, not in a key chip: the bar has no room for ⌃⌘← and ⌃⌘→ over the sidebar.
+- Below 960px *MoonVane* makes room for them, so they stand right before the breadcrumb. Below 720px they go too, for the session's name, and in zen mode they are away.
+
 ### Split button
 
 - One action that can be done in a few ways, with one you mostly want (boards `GH-merge`, `PL-merge` and `F-Author-reply`, `src/ui/components/SplitButton.tsx`): a primary [button](#button) that says the way it does it, and `--rule` after it a second one with only a 14px chevron, inline padding `--space-2`. The corners between them are square.

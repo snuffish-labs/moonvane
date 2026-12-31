@@ -84,13 +84,13 @@ function start(first: Partial<There> = {}) {
       const top = there.sessions[0]?.id;
       const shown = shownOf(route, there.sessions, top, there.cloud);
       const behind = shownOf(behindOf(route), there.sessions, top, there.cloud);
-      const step = useTrail({
+      const { step, ways } = useTrail({
         ...{ route, shown, behind, mover },
         areBeside: (a, b) => areBeside(there.rows, a, b),
         isThere: (at) => isStillThere(at, there),
         goTo: (stop) => setRoute((from) => wentTo(from, stop)),
       });
-      return { shown, go, change, covers, step, mover };
+      return { shown, go, change, covers, step, ways, mover };
     },
     { initialProps: { ...THERE, ...first } },
   );
@@ -99,6 +99,8 @@ function start(first: Partial<There> = {}) {
   return {
     now,
     route: () => result.current.shown,
+    /** The ways with a step to take. */
+    ways: () => (["back", "forward"] as const).filter((way) => result.current.ways[way]),
     /** Goes to each place, one draw for each. */
     go: (...to: Parameters<Go>[0][]) => {
       for (const one of to) act(() => result.current.go(one));
@@ -172,6 +174,28 @@ describe("back and forward", () => {
     window.act(({ change }) => change.pulls((was) => ({ ...was, row: "shop/r1/8" })));
     window.act(({ covers }) => covers.settings((was) => ({ ...was, section: "vim" })));
     expect(window.all("back")).toEqual(["a"]);
+  });
+});
+
+describe("where there is a step to take", () => {
+  it("is back once you went somewhere, and forward once you came back", () => {
+    const window = start();
+    expect(window.ways()).toEqual([]);
+    window.go({ view: "pulls" }, { view: "history" });
+    expect(window.ways()).toEqual(["back"]);
+    window.step("back");
+    expect(window.ways()).toEqual(["back", "forward"]);
+    window.step("back");
+    expect(window.ways()).toEqual(["forward"]);
+  });
+
+  it("is nowhere once all that was there is gone", () => {
+    const window = start();
+    window.go({ view: "session", id: "b" }, { view: "home" });
+    window.have({ sessions: [session("b")] });
+    expect(window.ways()).toEqual(["back"]);
+    window.have({ sessions: [session("c")] });
+    expect(window.ways()).toEqual([]);
   });
 });
 

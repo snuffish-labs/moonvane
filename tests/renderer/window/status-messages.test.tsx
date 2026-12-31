@@ -59,6 +59,7 @@ function win(messages: readonly StatusMessage[] = said) {
       go={vi.fn()}
       onNext={vi.fn()}
       onWay={() => false}
+      ways={{ back: false, forward: false }}
       onSideButton={() => () => undefined}
       onNew={vi.fn()}
       onShortcuts={vi.fn()}
