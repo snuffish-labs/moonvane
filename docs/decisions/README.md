@@ -238,7 +238,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2619. `main` is checked in the merge queue, not again after the merge](2619-main-is-checked-in-the-merge-queue.md) | Accepted | 2026-12-30 |
 | [2626. CI's jobs take about the same time, and the unit tests run in two](2626-ci-jobs-of-about-the-same-length.md) | Accepted | 2026-12-30 |
 | [2658. A launch ends what a crash left running](2658-a-launch-ends-what-a-crash-left.md) | Accepted | 2026-12-30 |
-| [0000. Claude Code starts as you write](0000-claude-code-starts-as-you-write.md) | Accepted | 2026-12-31 |
+| [2711. Claude Code starts as you write](2711-claude-code-starts-as-you-write.md) | Accepted | 2026-12-31 |
 | [2679. A launch makes a session's folder again by itself when nothing in it was lost](2679-a-launch-makes-a-clean-folder-again.md) | Accepted | 2026-12-31 |
 | [2678. The visual tests keep their pages open for each other](2678-visual-tests-keep-their-pages.md) | Accepted | 2026-12-30 |
 

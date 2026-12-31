@@ -1,4 +1,4 @@
-# 0000. Claude Code starts as you write
+# 2711. Claude Code starts as you write
 
 - **Status:** Accepted
 - **Date:** 2026-12-31

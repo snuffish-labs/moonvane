@@ -1,4 +1,4 @@
-// Claude Code starts for the session on New session at your first key there (decision 0000), and the line under the
+// Claude Code starts for the session on New session at your first key there (decision 2711), and the line under the
 // buttons says so (boards New-session-starting and New-session-ready).
 
 import { useCallback, useEffect, useRef, useState } from "react";

@@ -179,7 +179,7 @@ that its start read is the same (`startFingerprint`): else it isn't used. Anothe
 starts a new one, since only a start knows your own default. It ends when you empty the box, leave New session, pick another
 folder or a place that has no folder yet, when the page goes, and when MoonVane quits. It also ends when its folder asks for
 trust, before any Claude Code runs there, so the card is always the session's
-([decision 0000](decisions/0000-claude-code-starts-as-you-write.md)).
+([decision 2711](decisions/2711-claude-code-starts-as-you-write.md)).
 
 **Stopping.** Stop, Archive and the ready timeout ask `SessionPool` to send `{ type: "stop", id }` over the typed pool
 control protocol (`PoolMainMsg` and `PoolHostMsg` in `@moonvane/core/protocol`). Inside the pool process, `runPool`

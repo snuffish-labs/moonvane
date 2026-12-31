@@ -854,7 +854,7 @@ export type MoonVaneBridge = {
     worktree?: string,
     folders?: string[],
   ): Promise<string>;
-  /** Claude Code started for the session you are about to start, which `start` then takes over (decision 0000). */
+  /** Claude Code started for the session you are about to start, which `start` then takes over (decision 2711). */
   earlyStart: {
     /** Has one start for this session, or sets on the running one what changed; null ends it. */
     set(ask: EarlyAsk | null): Promise<void>;

@@ -1,4 +1,4 @@
-// Starts Claude Code for the session you are about to start (decision 0000): from your first key on New session, so its
+// Starts Claude Code for the session you are about to start (decision 2711): from your first key on New session, so its
 // own start is over, or nearly, once you send. The session that Send starts takes it over; one nobody takes is ended.
 
 import { EventEmitter } from "node:events";
