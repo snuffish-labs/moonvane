@@ -2908,9 +2908,9 @@ Wednesday. The tracking issue is [#2847](https://github.com/snuffish-labs/moonva
 Sessions run on a server of your own and go on with the Mac closed. You see them in MoonVane, on your iPhone, or in the
 server's terminal with `moonvane --remote-control`, which also sets the server up and looks after it. Snuffish asked for it
 on 2026-12-31, and picked how the command looks that day. Why it is built this way is in
-[decision NUM](../decisions/NUM-sessions-on-your-own-server.md), and the tracking issue is
-[#2868](https://github.com/snuffish-labs/moonvane/issues/2868). SV1 lands alone, then SV2 and SV3, SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one
-pull request.
+[decision 2869](../decisions/2869-sessions-on-your-own-server.md), and the tracking issue is
+[#2868](https://github.com/snuffish-labs/moonvane/issues/2868). SV1 lands alone, then SV2 and SV3,
+SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one pull request.
 
 - ✓ **SV1.** The decision, this plan and the boards `SV-*`
   ([#2857](https://github.com/snuffish-labs/moonvane/issues/2857)).
