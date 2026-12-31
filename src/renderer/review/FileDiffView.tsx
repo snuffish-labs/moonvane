@@ -550,17 +550,19 @@ function useHunks(
   file: FileDiff,
   p: Omit<Parameters<typeof useLaterFile>[0], "hunks" | "on" | "gaps"> & {
     waits: boolean;
+    drawn: boolean;
     gaps: number;
     shut: ReadonlySet<number> | undefined;
     open: ReadonlySet<number>;
   },
 ) {
-  const { waits, gaps, shut, open, ...looks } = p;
+  const { waits, drawn, gaps, shut, open, ...looks } = p;
   // A folded hunk has what is said of it under its head, and an open gap its lines.
   const counted = !shut?.size && open.size === 0;
   const on = waits && file.hunks.length > 0;
   const later = useLaterFile({ ...looks, hunks: file.hunks, on, gaps: counted ? gaps : null });
-  const filled = useDeferredValue(true, later.room === undefined);
+  // A file that comes near before that takes its hunks with it: without them or its room, the ones after it would jump.
+  const filled = useDeferredValue(true, later.room === undefined) || drawn;
   const hunks = filled ? file.hunks : NONE;
   // Without its hunks, the gap after the last one waits too.
   return { later, isRoom: later.room && "", hunks, end: filled ? hunks.length : null };
@@ -806,6 +808,7 @@ export function FileDiffView(props: FileDiffProps) {
     digits: String(lastNumber).length,
     buttons: [openAt, wrap.button].some(Boolean),
     waits: [folded, drawn, large].every((shows) => !shows),
+    drawn,
   });
   const gapView = (before: number | null) => {
     const gap = before !== null && gaps.get(before);
