@@ -61,7 +61,8 @@ where it stands, and one on votes says whose are missing. Press J or K for the n
 
 A build that failed says why, as Claude read it, with the end of its log. Press **Fix in a session** (↵) to send both to
 the pull request's session, which fixes the cause on your branch and commits it. Nothing is pushed until
-[you push it](#push-the-fixes). **Open the log** opens it in Azure DevOps.
+[you push it](#push-the-fixes). **Open the log** opens it in Azure DevOps. A
+right-click on the check has both.
 
 MoonVane reads a failed build when you asked for it and it ended in the last 14 days. Another failed build shows only its
 name and state. Where Settings has Claude read no code, there is no **Fix in a session**.
@@ -70,6 +71,7 @@ name and state. Where Settings has Claude read no code, there is no **Fix in a s
 
 **Iterations** lists your pushes, newest first, and opens on the last one against the one before: its commits, the files
 it changed and the threads on them. Press J or K to move, and F or T to pick the push to compare from or to.
+Right-click a push for the same.
 
 Press **Open in Files** (↵) to see what changed between the two in Files. A line over the files names them, and
 **All changes** there goes back to the whole pull request. So does A, in Iterations.
@@ -101,7 +103,8 @@ has one button, which follows the suggestion. Press ↵ on the picked card to us
 | Reply | Opens a reply box with Claude's draft in it. |
 | Push back | Opens the box for a reply that disagrees, with Claude's draft. |
 
-Press R on any card to reply, whatever its suggestion.
+Press R on any card to reply, whatever its suggestion. Right-click a card, or focus it and press ⇧F10, for its button and
+**Reply** in a menu.
 
 ## Fix in a session
 

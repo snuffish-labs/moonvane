@@ -2,6 +2,7 @@ import type { PullIteration, PullThread, PushRange, PushRead } from "@moonvane/a
 import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { ContextMenu } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { isKey, useKeys } from "../bound-keys.js";
 import { ageOf } from "../clock.js";
@@ -193,6 +194,18 @@ export function IterationsTab(props: {
     const next = wrap ? (at + by + ids.length) % ids.length : Math.min(ids.length - 1, Math.max(0, at + by));
     setPicked(ids[next] ?? picked);
   };
+  /** What F and T do from a push, and whether they can: FROM stands before TO. */
+  const setEnd = (end: keyof PushRange, id: number) => range && setRange({ ...range, [end]: id });
+  const can = { from: (id: number) => range && id < range.to, to: (id: number) => range && id > range.from };
+  const menuOf = (id: number) => {
+    const end = (which: "from" | "to", label: string, key: string) => ({
+      label,
+      ...(id === picked && { keys: key }),
+      disabled: !can[which](id) || range?.[which] === id,
+      onSelect: () => setEnd(which, id),
+    });
+    return [[end("from", "Compare from here", "F"), end("to", "Compare to here", "T")]];
+  };
   const keys: Record<string, () => void> = {
     j: () => stepBy(1),
     k: () => stepBy(-1),
@@ -200,8 +213,8 @@ export function IterationsTab(props: {
     arrowup: () => stepBy(-1),
     home: () => setPicked(ids[0] ?? picked),
     end: () => setPicked(ids.at(-1) ?? picked),
-    f: () => range && picked < range.to && setRange({ ...range, from: picked }),
-    t: () => range && picked > range.from && setRange({ ...range, to: picked }),
+    f: () => can.from(picked) && setEnd("from", picked),
+    t: () => can.to(picked) && setEnd("to", picked),
     enter: () => onOpen(range),
   };
   const onKeyDown = (e: KeyboardEvent) => {
@@ -253,7 +266,13 @@ export function IterationsTab(props: {
         <h3 className="kd-pulls-caps">Pushes, newest first</h3>
         <ol className="kd-iterations">
           {newest.map((p) => (
-            <li key={p.id}>
+            <ContextMenu
+              key={p.id}
+              render={<li />}
+              className="kd-pushes-menu"
+              top={{ kind: "none", label: `Iteration ${p.id}` }}
+              groups={menuOf(p.id)}
+            >
               <button
                 type="button"
                 className="kd-pushes-row"
@@ -280,9 +299,14 @@ export function IterationsTab(props: {
                 </span>
                 {ends(p.id)}
               </button>
-            </li>
+            </ContextMenu>
           ))}
-          <li>
+          <ContextMenu
+            render={<li />}
+            className="kd-pushes-menu"
+            top={{ kind: "none", label: target }}
+            groups={menuOf(0)}
+          >
             <button
               type="button"
               className="kd-pushes-row"
@@ -296,7 +320,7 @@ export function IterationsTab(props: {
               </span>
               {ends(0)}
             </button>
-          </li>
+          </ContextMenu>
         </ol>
         {range && (
           <div className="kd-iterations-compare">

@@ -57,6 +57,7 @@ function Tree({ files = FILES, chapters = null, asked }: Shown) {
       onPick={vi.fn()}
       comments={none}
       asked={asked === undefined ? null : { chapter: asked, stays: null }}
+      onCopy={vi.fn()}
       around={drawn}
     />
   );

@@ -9,7 +9,7 @@ import { useKeys } from "../bound-keys.js";
 import { FileFilter, type Filter, NoMatch } from "../review/FileFilter.js";
 import { FilesProgress, ListFoot } from "../review/FileList.js";
 import { FileTree } from "../review/FileTree.js";
-import { fileMenu } from "../review/menus.js";
+import { fileMenu, useNote } from "../review/menus.js";
 import { filesUnder, type ListChapter, rowsOf } from "../review/tree.js";
 import type { Asked } from "../review/tree-focus.js";
 import { hasSoFar, listChapters } from "./by-claude.js";
@@ -67,6 +67,7 @@ type Props = {
  */
 export function Walkthrough(props: Props) {
   const chips = useKeys();
+  const { note, copy } = useNote();
   const { here, onFoldAll, hideViewed, onHideViewed, onMarkAll, filter } = props;
   const { pull, files, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
   const { suggested, comments, narrowed, onPick, chapter, asked, ask, findings, openFile } = props;
@@ -161,6 +162,7 @@ export function Walkthrough(props: Props) {
           suggested={suggested}
           comments={comments}
           asked={asked}
+          onCopy={(path) => void copy(path, path)}
           why={new Map(read?.order.map((o) => [o.path, o.why]))}
           around={(f, row) => (
             <ContextMenu
@@ -169,7 +171,7 @@ export function Walkthrough(props: Props) {
               groups={fileMenu(f, chips, {
                 viewed: isViewed(f),
                 onOpen: openFile ? () => openFile(f.path, null) : undefined,
-                onCopy: () => void navigator.clipboard?.writeText(f.path),
+                onCopy: () => void copy(f.path, f.path),
                 onToggleViewed: () => onToggle(f),
               })}
             >
@@ -182,6 +184,7 @@ export function Walkthrough(props: Props) {
           <p className="kd-review-note">{filter.query === "" ? "Every file is viewed." : "Every match is viewed."}</p>
         )}
       </div>
+      {note}
       <ListFoot
         hideViewed={hideViewed}
         onHideViewed={onHideViewed}

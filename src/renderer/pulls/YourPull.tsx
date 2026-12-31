@@ -11,12 +11,22 @@ import type {
   ThreadSuggestion,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
+import { ContextMenu, type MenuAction, type MenuTop } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { SplitButton } from "../../ui/components/SplitButton.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -41,7 +51,7 @@ import { isChanged, isViewed } from "../review/viewed.js";
 import { stepTabs } from "../tabs.js";
 import type { LinkPlace } from "../window/came-from.js";
 import type { Asked } from "./asked.js";
-import { type Act, CardAction, type Fix, useFixes } from "./CardAction.js";
+import { type Act, CardAction, type Fix, mainOf, onCard, useFixes } from "./CardAction.js";
 import { hostOf, numberOf, onGitHub, openThere } from "./host.js";
 import { asksPush, useReadPush, useSeen, useSeePush } from "./late-push.js";
 import { useHoldsLinks, useLeft, useStays, YOUR_TABS, type YourTab } from "./left.js";
@@ -897,6 +907,26 @@ function workLine(n: number): string {
   return n === 1 ? "1 comment to work through" : `${n} comments to work through`;
 }
 
+/** What a thread's card offers on a right-click: its button, a reply, and its file. */
+function useCardMenu(card: ComponentProps<typeof Card>): { top: MenuTop; groups: MenuAction[][] } {
+  const chips = useKeys();
+  const { thread, picked, fix, asks, main, onPick, onOpenSession, onOpenFile } = card;
+  const { path, line } = thread;
+  // As a press on its button does: what it opens, such as the reply box, is on the picked card.
+  const onAct = (a: Act) => {
+    onPick();
+    card.onAct(a);
+  };
+  const does = main && mainOf({ picked, fix, asks, main, onAct, onOpenSession });
+  const reply = { label: "Reply", ...(picked && { keys: chips("ownPull.reply") }), onSelect: () => onAct("reply") };
+  const top: MenuTop = { kind: "title", title: path ?? "The pull request", ...(line ? { at: `line ${line}` } : {}) };
+  const groups = [
+    [...(does ? [does] : []), ...(main === "reply" ? [] : [reply])],
+    ...(onOpenFile && path ? [[{ label: "Open in Antigravity", onSelect: () => onOpenFile(path, line) }]] : []),
+  ];
+  return { top, groups };
+}
+
 /**
  * One thread: who started it, where, what they said, and how many replies followed; beside it, Fix in a
  * session and how that fix is going.
@@ -943,19 +973,21 @@ function Card(props: {
     onCancel,
     onReply,
   } = props;
+  const menu = useCardMenu(props);
   // Fix it is Fix in a session with a shorter ask, so a card offers one or the other.
   const first = thread.comments[0];
   const replies = thread.comments.length - 1;
   if (!first) return null;
   const who = props.own ? "You" : first.author;
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: J, K and N pick a card from the keyboard.
-    <li
+    <ContextMenu
+      render={<li />}
+      {...menu}
       id={`kd-yours-thread-${thread.id}`}
       className="kd-yours-card"
       aria-current={picked || undefined}
       aria-label={`${who} on ${placeOf(thread)}`}
-      onClick={onPick}
+      onClick={(e) => onCard(e) && onPick()}
       onFocus={(e) => picksBack && e.target.matches("a[data-view-focus]") && onPick()}
     >
       <Avatar name={first.author} avatar={first.avatar} />
@@ -1017,7 +1049,7 @@ function Card(props: {
           ringOf={ringOf}
         />
       )}
-    </li>
+    </ContextMenu>
   );
 }
 

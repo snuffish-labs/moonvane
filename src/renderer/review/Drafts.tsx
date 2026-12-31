@@ -1,8 +1,9 @@
 // Your comments in a review: the drafts under a line, the box one is written in, and a suggested change.
 
 import { quoteOf } from "@moonvane/pulls/protocol";
-import { createContext, type ReactNode, useContext, useRef, useState } from "react";
+import { type ComponentProps, createContext, type ReactNode, useContext, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { ContextMenu, type MenuAction, type MenuTop } from "../../ui/components/Menu.js";
 import { isKey, useKeys } from "../bound-keys.js";
 import { isMac, modKey } from "../keys.js";
 import { useWritingBox } from "../markdown/Box.js";
@@ -53,6 +54,48 @@ export const DraftEditing = createContext<DraftEdits | null>(null);
 
 /** How the view around it draws a draft's words: as they will be read, once it says so. */
 export const DraftLook = createContext<(words: string) => ReactNode>((words) => <p>{words}</p>);
+
+/**
+ * A draft's right-click menu around `children`: Edit where its words can be changed, what else the place offers (`also`),
+ * and Discard. While its words are being changed the box has its own buttons, so there is none.
+ */
+export function DraftMenu({
+  draft,
+  onDiscard,
+  also = [],
+  onEdit,
+  top = { kind: "none", label: "Your draft" },
+  children,
+  ...area
+}: Omit<ComponentProps<typeof ContextMenu>, "top" | "groups"> & {
+  draft: DraftComment;
+  onDiscard: () => void;
+  also?: MenuAction[];
+  /** After Edit, for a place that doesn't show the draft's box itself. */
+  onEdit?: () => void;
+  top?: MenuTop;
+  children: ReactNode;
+}) {
+  const edits = useContext(DraftEditing);
+  const editing = !!edits && edits.textOf(draft) !== null;
+  const edit = () => {
+    edits?.onEdit(draft);
+    onEdit?.();
+  };
+  const ways = [...(edits ? [{ label: "Edit", onSelect: edit }] : []), ...also];
+  const discard = { label: "Discard", destructive: true, onSelect: onDiscard };
+  return (
+    <ContextMenu
+      {...area}
+      data-draft-menu=""
+      top={top}
+      groups={[ways, [discard]].filter((group) => group.length > 0)}
+      onContextMenuCapture={(e) => editing && e.stopPropagation()}
+    >
+      {children}
+    </ContextMenu>
+  );
+}
 
 /** A draft's words with its buttons, Edit first; while it is edited, the box with its words in their place. */
 export function EditableDraft(props: {
@@ -166,7 +209,7 @@ function DraftCard(props: {
   onDiscard: () => void;
 }) {
   const { draft, quoted, said, note, onDiscard } = props;
-  const card = useRef<HTMLElement>(null);
+  const card = useRef<HTMLDivElement>(null);
   const [pointed, setPointed] = useState(false);
   const [focused, setFocused] = useState(false);
   // A comment on one line whole stands right under it, so only what is less or more than that stays marked.
@@ -180,8 +223,11 @@ function DraftCard(props: {
     </Button>
   );
   return (
-    <article
+    <DraftMenu
+      render={<article />}
       ref={card}
+      draft={draft}
+      onDiscard={onDiscard}
       className={said ? "kd-zen-said" : "kd-comment kd-review-draft"}
       onMouseEnter={() => setPointed(true)}
       onMouseLeave={() => setPointed(false)}
@@ -218,7 +264,7 @@ function DraftCard(props: {
           </EditableDraft>
         </>
       )}
-    </article>
+    </DraftMenu>
   );
 }
 

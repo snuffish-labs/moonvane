@@ -23,6 +23,7 @@ import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { FIELDS } from "../keys.js";
 import { linesOf } from "../review/comments.js";
+import { DraftMenu } from "../review/Drafts.js";
 import { LIST, useSidePanel } from "../review/panels.js";
 import { nextTab } from "../tabs.js";
 import { type PullDraft, type PullSettle, readSettles, signed, writeSettles } from "./drafts.js";
@@ -227,7 +228,7 @@ export const placeOf = (path: string | null, line: number | string | null) =>
   path === null ? "The pull request" : line ? `${path.slice(path.lastIndexOf("/") + 1)}:${line}` : path;
 
 /** The title line of a thread's menu: its file and line, or the label the view shows for the whole pull request. */
-const menuTop = (t: PullThread): MenuTop => ({
+const menuTop = (t: Pick<PullThread, "path"> & { line: number | string | null }): MenuTop => ({
   kind: "title",
   title: t.path ?? "The pull request",
   ...(t.line ? { at: `line ${t.line}` } : {}),
@@ -248,6 +249,7 @@ export function ThreadsTab(props: {
   onLed?: () => void;
   /** Your drafts of new threads; replies show in their thread. */
   drafts: PullDraft[];
+  onDiscard: (draft: PullDraft) => void;
   files: FileDiff[];
   /** Whether `files` has other lines under this thread's number: it is on a line removed between two pushes. */
   isLost: (t: PullThread) => boolean;
@@ -511,7 +513,22 @@ export function ThreadsTab(props: {
             </h3>
             <ul>
               {newThreads.map((d) => (
-                <li key={`${d.path} ${linesOf(d)} ${d.text}`} className="kd-threads-menu">
+                <DraftMenu
+                  key={`${d.path} ${linesOf(d)} ${d.text}`}
+                  render={<li />}
+                  className="kd-threads-menu"
+                  top={menuTop({ path: d.path, line: linesOf(d) })}
+                  draft={d}
+                  onDiscard={() => props.onDiscard(d)}
+                  // Its box is in Files.
+                  onEdit={() => show(d.path)}
+                  also={[
+                    { label: "Show in Files", onSelect: () => show(d.path) },
+                    ...(openInEditor
+                      ? [{ label: "Open in Antigravity", onSelect: () => openInEditor(d.path, d.line) }]
+                      : []),
+                  ]}
+                >
                   <button type="button" className="kd-threads-row" onClick={() => show(d.path)}>
                     <span className="kd-threads-row-head">
                       <span className="kd-threads-place">{placeOf(d.path, linesOf(d))}</span>
@@ -525,7 +542,7 @@ export function ThreadsTab(props: {
                     <span className="kd-threads-meta">not posted</span>
                   </button>
                   <OpenRowButton path={d.path} line={d.line} onOpen={openInEditor} />
-                </li>
+                </DraftMenu>
               ))}
             </ul>
           </section>

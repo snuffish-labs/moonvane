@@ -23,6 +23,11 @@
 .kd-tree-row:not([data-here]):hover {
   background: var(--line-hover);
 }
+/* Its right-click menu is open. */
+.kd-tree-row[data-open] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
 /* A folder, a chapter or the generated files: a chevron where a file has its ring, then a bold name. */
 .kd-tree-head {
   display: flex;
