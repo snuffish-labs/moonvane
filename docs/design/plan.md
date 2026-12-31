@@ -2901,7 +2901,7 @@ Wednesday. The tracking issue is [#2847](https://github.com/snuffish-labs/moonva
 - ✓ **RE1.** The Newer build notice follows releases, and the AppImage starts on a new Ubuntu
   ([#2848](https://github.com/snuffish-labs/moonvane/issues/2848)).
 
-- **RE2.** Release from the Actions tab and every Wednesday ([#2849](https://github.com/snuffish-labs/moonvane/issues/2849)).
+- ✓ **RE2.** Release from the Actions tab and every Wednesday ([#2849](https://github.com/snuffish-labs/moonvane/issues/2849)).
 
 ## Docs
 

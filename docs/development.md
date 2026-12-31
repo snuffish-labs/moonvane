@@ -494,7 +494,35 @@ GitHub often has no macOS arm64 runner free. It then gives the job up after abou
 with "The job was not acquired by Runner of type hosted even after multiple attempts", and the run turns red. Nothing in
 the change causes it. The Package again workflow (`.github/workflows/package-again.yml`) then runs that job again, up to
 four times, so a run that stays red is a broken package or an hour without a runner. It leaves a run alone when a job
-in it failed.
+in it failed. It does the same for a Release run.
+
+## Release MoonVane
+
+A release has the macOS app and the Linux AppImage, with a version, for anyone to download. The Release workflow
+(`.github/workflows/release.yml`) makes one every Wednesday at about 09:00 in Stockholm, once there is a first one
+([decision 2851](decisions/2851-releases-by-hand-and-every-wednesday.md)).
+
+To make one by hand:
+
+1. Open [the Release workflow](https://github.com/snuffish-labs/moonvane/actions/workflows/release.yml) and press
+   **Run workflow**, on `main`.
+2. Leave `patch` to take 0.1.4 to 0.1.5, or pick `minor` for 0.2.0. The first release is 0.1.0 whatever you pick.
+3. Press **Run workflow**. It is public as soon as the run is green, usually within 15 minutes.
+
+The run has three jobs:
+
+- **plan** (`scripts/release.ts`) raises the newest tag's version and writes the notes from the titles of the commits since.
+  With nothing new since the last release it says so, and the run ends there, green.
+- **package** is the Package workflow, called with that version. It builds the newest commit of `main` with the version in
+  it and checks the app as every other build. The app has to say its version when it starts.
+- **publish** makes the release with both files. It is the only job that may write to the repository, runs none of our
+  code, and runs only on `main`. A run that is started again stops here when there was another release meanwhile.
+
+A pull request that changes the workflow or its script runs the first two jobs and publishes nothing. When a run is red,
+nothing was published: start one by hand when the cause is gone.
+
+To take a release back, delete it on GitHub and leave its tag. Those who have it keep it, and the next release takes the
+next number. Without the tag it would take the same one, and a MoonVane that was told Not this one wouldn't hear of it.
 
 ## Make the pictures again
 

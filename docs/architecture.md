@@ -2594,8 +2594,8 @@ packaged app starts the packaged session host. MoonVane's code goes in `app.asar
 checks that the packaged main loads all four. `@moonvane/core` and its production dependencies go beside `app.asar` in
 `resources/core/node_modules` (staged from the workspace lockfile by `npm run core:deps`), and the Azure DevOps sync in
 `resources/azure-devops`. Electron's fuses are set at packaging: no `runAsNode`, no `NODE_OPTIONS`, no `--inspect`, the
-app only from an asar with its integrity checked, and cookies encrypted. Nothing is published and there is no
-auto-update yet.
+app only from an asar with its integrity checked, and cookies encrypted. The Release workflow builds the app again with
+its version in it and publishes both files ([Release MoonVane](development.md#release-moonvane)). There is no auto-update.
 
 `npm run package` writes the commit it builds from into the packaged `package.json`, as `commit`. With it `NewerBuilds`
 (`src/main/updates/newer-build.ts`) compares that commit with the newest release's and tells the window what the release has

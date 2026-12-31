@@ -1,25 +1,21 @@
 # Getting started
 
-This tutorial takes you from a fresh clone to a session that has asked you something, changed a file, and had its
+This tutorial takes you from a download to a session that has asked you something, changed a file, and had its
 change reviewed. It takes about ten minutes. Keys are written for the Mac; on Linux, Ctrl stands in for ⌘.
 
 ## What you need
 
-- macOS or Linux, Node 22 (the version in `.nvmrc`) and git. Linux also needs Python 3 and a C++ compiler (`build-essential` on Debian and Ubuntu), which `npm ci` builds the terminal with.
-- A clone of this repository: `git clone https://github.com/snuffish-labs/moonvane`.
+- A Mac with Apple silicon, or Linux on x64, and git.
 - A Claude subscription. Claude Code too, but the welcome shows how to install it if you don't have it.
 - A folder to try it on: a small git repository you don't mind Claude editing.
 
-## 1. Build and start MoonVane
+## 1. Download and start MoonVane
 
-From the repository root:
+1. Open the [newest release](https://github.com/snuffish-labs/moonvane/releases/latest). Under **Assets**, download the file
+   that ends in `mac.zip` for a Mac, or the `.AppImage` for Linux.
+2. Open it as [The first start](get-a-newer-build.md#the-first-start) says: your system stops a downloaded app the first time.
 
-```sh
-npm ci
-npm start
-```
-
-`npm start` builds MoonVane and its workspace packages first, so the first start takes longer.
+To run MoonVane from its code instead, see [Run it from its code](../../README.md#run-it-from-its-code).
 
 ## 2. Connect what you use
 
@@ -177,7 +173,7 @@ Once Claude has written the file:
 
 ## 6. Quit and come back
 
-Quit MoonVane (⌘Q) and run `npm start` again. The sessions that were open come back where they were, conversation
+Quit MoonVane (⌘Q) and open it again. The sessions that were open come back where they were, conversation
 included, since each one resumes its Claude Code session. When some can't, a banner names them and says why, and
 **Show all** lists each with its error id.
 
