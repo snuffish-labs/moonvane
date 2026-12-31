@@ -1,12 +1,13 @@
 import { once } from "node:events";
 import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
-import { connect, type Socket } from "node:net";
+import { connect, createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, expect, it, vi } from "vitest";
 import type { HostMsg } from "../../src/protocol.js";
 import { END, type HostLine, type HostWord, hostLines, SPEAKS } from "../../src/runtime/host-line.js";
+import { KeptSessions } from "../../src/runtime/kept-sessions.js";
 import type { SessionRunOpts, TabPort } from "../../src/runtime/pool.js";
 import { serveSessions } from "../../src/runtime/session-server.js";
 
@@ -267,3 +268,189 @@ it("lets go of a MoonVane that says what it can't read", async () => {
   expect(said.mock.calls.join()).toContain("Not a message between MoonVane and its session host");
   said.mockRestore();
 });
+
+/** A host on a server: `restart` stops it as the server does, and starts it again. */
+function serveStaying(
+  runSession: (opts: SessionRunOpts) => Promise<void> = repeats,
+  limits: { keptMost?: number; unreadMost?: number } = {},
+) {
+  const folder = mkdtempSync(join(tmpdir(), "moonvane-host-"));
+  folders.push(folder);
+  const runs: SessionRunOpts[] = [];
+  const ends: number[] = [];
+  const start = (to: string) =>
+    serveSessions({
+      socket: join(folder, to),
+      pageOrigin: "app://kladler",
+      runSession: (opts) => {
+        runs.push(opts);
+        return runSession(opts);
+      },
+      onEnd: (code) => void ends.push(code),
+      comesMs: 10,
+      awayMs: 10,
+      stays: { sessions: new KeptSessions(join(folder, "sessions.json")), signIn: { noProfiles: "/none" } },
+      ...limits,
+    });
+  let end = start("s");
+  hosts.push((why) => end(why));
+  const restart = async () => {
+    end("the server restarts");
+    await vi.waitFor(() => expect(ends).toHaveLength(1));
+    // Its own name, since the one before still listens in this process.
+    end = start("again");
+    return join(folder, "again");
+  };
+  return { socket: join(folder, "s"), ends, runs, restart };
+}
+
+const waits = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+it("stays on a server with nobody there, whether MoonVane leaves, crashes or says it is done", async () => {
+  const { socket, ends } = serveStaying();
+  await waits(30);
+  const first = await come(socket);
+  await first.starts("1");
+  first.say(END);
+  first.line.end();
+  await waits(30);
+  const second = await come(socket);
+  await second.hears({
+    to: "host",
+    word: expect.objectContaining({ sessions: [{ id: "1", said: expect.any(Array) }] }),
+  });
+  second.say({ to: "pool", msg: { type: "stop", id: "1" } });
+  await second.hears({ to: "pool", msg: { type: "exit", id: "1", code: 0 } });
+  second.line.destroy();
+  await waits(30);
+  await (await come(socket)).starts("2");
+  expect(ends).toEqual([]);
+});
+
+it("has the next one on a server take over from one that hangs, and hears no more of that", async () => {
+  const { socket } = serveStaying();
+  const hangs = await come(socket);
+  await hangs.starts("1");
+  hangs.line.pause();
+  const next = await come(socket);
+  await next.hears({ to: "host", word: expect.objectContaining({ sessions: [{ id: "1", said: expect.any(Array) }] }) });
+  next.say({ to: "tab-opens", id: "1", tab: 1 });
+  await next.hears({ to: "tab", id: "1", tab: 1, text: "hello" });
+  expect(hangs.heard).not.toContainEqual({ to: "tab", id: "1", tab: 1, text: "hello" });
+});
+
+it("goes on with its sessions when the server starts again, as they were by then, but for those you stopped", async () => {
+  const session = "11111111-2222-3333-4444-555555555555";
+  const { socket, runs, restart } = serveStaying();
+  const { say, starts, hears } = await come(socket);
+  await starts("1");
+  await starts("2");
+  runs[0]?.host.postMessage({ type: "session", id: session });
+  runs[0]?.host.postMessage({ type: "mode", mode: "plan" });
+  say({ to: "pool", msg: { type: "stop", id: "2" } });
+  await hears({ to: "pool", msg: { type: "exit", id: "2", code: 0 } });
+
+  const next = await come(await restart());
+  await next.hears({ to: "host", word: { type: "hello", speaks: SPEAKS, sessions: [{ id: "1", said: [] }] } });
+  await next.hears({ to: "session", id: "1", msg: { type: "ready" } });
+  expect(runs).toHaveLength(3);
+  expect(runs[2]).toMatchObject({
+    cwd: "/repo",
+    argv: ["--resume", session, "--permission-mode", "plan"],
+    signIn: { noProfiles: "/none" },
+  });
+});
+
+it("keeps on a server what holds, and not all that was said in days with nobody there", async () => {
+  const { socket, runs } = serveStaying(repeats, { keptMost: 5 });
+  const first = await come(socket);
+  await first.starts("1");
+  first.line.destroy();
+  await first.hears({ to: "session", id: "1", msg: { type: "ready" } });
+  await waits(20);
+  for (let count = 1; count <= 100; count += 1) runs[0]?.host.postMessage({ type: "queued", count });
+  const next = await come(socket);
+  await waits(20);
+  expect(next.heard.length).toBeLessThan(8);
+  const [hello, ...since] = next.heard;
+  expect(JSON.stringify([hello, ...since])).toContain('"count":100');
+});
+
+it("keeps on a server all that is said to one that was greeted and doesn't hear yet", async () => {
+  const { socket, runs } = serveStaying(repeats, { keptMost: 5 });
+  await (await come(socket)).starts("1");
+  const next = await come(socket, false);
+  await next.hears({ to: "host", word: expect.objectContaining({ type: "hello", sessions: [expect.anything()] }) });
+  for (let count = 1; count <= 10; count += 1) runs[0]?.host.postMessage({ type: "queued", count });
+  next.say({ to: "host", word: { type: "here" } });
+  for (let count = 1; count <= 10; count += 1)
+    await next.hears({ to: "session", id: "1", msg: { type: "queued", count } });
+});
+
+it("lets go on a server of one that hangs once too much waits for it", async () => {
+  const { socket, runs } = serveStaying(repeats, { unreadMost: 1_000_000 });
+  const hangs = await come(socket);
+  await hangs.starts("1");
+  hangs.line.pause();
+  const text = "x".repeat(500_000);
+  for (let i = 0; i < 10; i += 1) runs[0]?.host.postMessage({ type: "sent", text });
+  hangs.line.resume();
+  await once(hangs.line, "close");
+});
+
+it("doesn't bring back a session that crashed before the server started again", async () => {
+  const { socket, runs, restart } = serveStaying();
+  const { starts, hears } = await come(socket);
+  await starts("1");
+  runs[0]?.onExit(1);
+  await hears({ to: "pool", msg: { type: "exit", id: "1", code: 1 } });
+  const next = await come(await restart());
+  await next.hears({ to: "host", word: { type: "hello", speaks: SPEAKS, sessions: [] } });
+});
+
+it("waits on a server for a MoonVane that checks a plan's phase", async () => {
+  const ask: HostMsg = { type: "phase-done", ask: 1 };
+  const expired = vi.fn();
+  const { socket, runs } = serveStaying();
+  const first = await come(socket);
+  await first.starts("1");
+  first.line.destroy();
+  await waits(20);
+  runs[0]?.host.postMessage(ask);
+  runs[0]?.mainClock?.setTimeout(expired, 10);
+  await waits(40);
+  expect(expired).not.toHaveBeenCalled();
+  await (await come(socket)).hears({ to: "session", id: "1", msg: ask });
+});
+
+it("answers a call that needs MoonVane at once when none is there on a server", async () => {
+  const { socket, runs } = serveStaying();
+  const first = await come(socket);
+  await first.starts("1");
+  first.line.destroy();
+  await waits(20);
+  const call: HostMsg = { type: "app", ask: "a", call: { tool: "look_at_app", show: [] } };
+  runs[0]?.host.postMessage(call);
+  const next = await come(socket);
+  await next.hears({
+    to: "session",
+    id: "1",
+    msg: expect.objectContaining({ error: expect.stringContaining('"ask":"a"') }),
+  });
+  expect(next.heard).not.toContainEqual({ to: "session", id: "1", msg: call });
+});
+
+it.runIf(process.platform === "linux")(
+  "doesn't listen on a server's socket that its own sessions can open",
+  async () => {
+    const folder = mkdtempSync(join(tmpdir(), "moonvane-host-"));
+    folders.push(folder);
+    const theirs = createServer().listen(join(folder, "s"));
+    await once(theirs, "listening");
+    const { fd } = (theirs as unknown as { _handle: { fd: number } })._handle;
+    const serves = () =>
+      serveSessions({ socket: { fd }, pageOrigin: "x", runSession: repeats, onEnd: () => undefined });
+    expect(serves).toThrow(`This user can open ${join(folder, "s")}`);
+    theirs.close();
+  },
+);
