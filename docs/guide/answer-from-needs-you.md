@@ -55,8 +55,8 @@ what you answered, when it goes and **Undo**.
 
 At the end of the list, **Earlier** shows what left the queue, newest first: what it asked, how it left (answered, approved,
 denied, dismissed by its session, or expired when its session ended or a newer surface took its place) and your
-answer, with the session and when. The filter chips narrow it too. Click a row, or Tab to the
-list and walk it with J and K, then press ↵, to open its session. It keeps the last 30 days, across launches. A command
+answer, with the session and when. The filter chips narrow it too. Click a row to open its
+session. With the keys, press H to go to the list and ⇥ until you are in Earlier, walk it with J and K, and press ↵. It keeps the last 30 days, across launches. A command
 you allowed is there in full until MoonVane quits. After that the row says only "Approve Bash?", since a command can hold a
 token and MoonVane doesn't write it to disk.
 
@@ -72,7 +72,9 @@ to every card.
 | S | Skip to the next card |
 | ⌘J | Go to the next card that waits, from anywhere in the window |
 | ⌥⌘J | The same from any app, when it is on in Settings › Keyboard |
-| / | Go to the filter chips: All, Questions, Approvals, Surfaces, Plans, Work, Cloud |
+| ⇥, ⇧⇥ | Show the next or previous filter: All, Questions, Approvals, Surfaces, Plans, Work, Cloud |
+| / | Go to the filter chips |
+| L, H | Go into the open card, where ⇥ goes through its buttons and links, or back to the list |
 | ↵ | Open the card's session, a mention's work item, a push's review, your pull request with new comments, claude.ai for a cloud session, or the chat a question was asked in |
 | O | Open a failed build's log in Azure DevOps or on GitHub |
 

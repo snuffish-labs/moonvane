@@ -2633,6 +2633,8 @@ you scroll. The tracking issue is [#2802](https://github.com/snuffish-labs/moonv
 
 - **EL2.** One click shows an earlier ask beside the list, a double-click opens its session ([#2804](https://github.com/snuffish-labs/moonvane/issues/2804)).
 
+- ✓ **EL3.** ⇥ steps through the filters ([#2812](https://github.com/snuffish-labs/moonvane/issues/2812)).
+
 ## PM · What MoonVane and its sessions use
 
 You can't see what MoonVane costs the computer: which session keeps a core busy, whether memory grows over a day, or why
