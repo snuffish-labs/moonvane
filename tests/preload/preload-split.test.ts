@@ -206,6 +206,8 @@ describe("preload.cts settings", () => {
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "settings:set", args: ["clearRepoCheckout", "org/r1"] });
     void env.bridge.settings.openKeyMap();
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "settings:open-keys", args: [] });
+    void env.bridge.settings.openLibraryFolder();
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "settings:open-library", args: [] });
     void env.bridge.settings.bindKey("session.rename", "F2");
     expect(env.invokeCalls.at(-1)).toEqual({
       channel: "settings:set",

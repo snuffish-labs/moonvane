@@ -71,6 +71,7 @@ export function SettingsPage(props: {
           <Plugins bridge={bridge().settings.plugins} />
         </>
       }
+      library={bridge().templates}
       keyBridge={bridge().settings}
       phone={bridge().settings.phone}
       projects={projects}
