@@ -1,13 +1,14 @@
 // Template drafts (plan LB11): templates that are still being made, one JSON file each in the profile's
-// `template-drafts`. A draft has what you first asked for and the surface drawn so far, and no name and no shelf. The
-// folder is no shelf: nothing that lists templates, for the window or for Claude, reads it. No Electron import.
+// `template-drafts`. A draft has what you first asked for, the surface drawn so far, the data to try it with and where
+// its talk with Claude is, and no name and no shelf. The folder is no shelf: nothing that lists templates, for the
+// window or for Claude, reads it. No Electron import.
 
 import { randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isObject } from "@moonvane/core/json-file";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
-import type { TemplateDraft } from "../../shared/templates.js";
+import type { DraftDrawn, TemplateDraft } from "../../shared/templates.js";
 
 /** What main names a draft by, and its file by: nothing else is a path into the folder. */
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -17,8 +18,19 @@ const MOST_SOURCE = 1_000_000;
 
 const LINK = "It is a link, and MoonVane reads only a file that is itself in the folder";
 
-/** A draft's file: what you asked for, and the source of the surface drawn so far, empty before the first one. */
-type Kept = { asked: string; dsl: string };
+/** The most sets of data a draft is tried with, and the longest a set's name is. */
+const MOST_EXAMPLES = 3;
+const MOST_NAME = 80;
+const SESSION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Where a draft's talk with Claude is: its folder, and the Claude Code session it goes on in, null before it has one. */
+export type Talk = { cwd: string; session: string | null };
+
+/**
+ * A draft's file: what you asked for, the source of the surface drawn so far, empty before the first one, the data to
+ * try it with, and its talk, null for a draft nobody talked about yet.
+ */
+type Kept = { asked: string; talk: Talk | null } & DraftDrawn;
 
 /**
  * Where the draft `id` is in `dir`. Throws for anything that isn't a draft's id, and for a draft that is gone. A link
@@ -31,12 +43,31 @@ export function draftPath(dir: string, id: string): string {
   return path;
 }
 
+const NO_DRAFT = "Its file holds no draft";
+
+function examplesOf(sets: unknown): DraftDrawn["examples"] {
+  if (!Array.isArray(sets) || sets.length > MOST_EXAMPLES) throw new Error(NO_DRAFT);
+  return sets.map((set: unknown) => {
+    if (!isObject(set) || typeof set.name !== "string" || !isObject(set.data)) throw new Error(NO_DRAFT);
+    return { name: set.name, data: set.data };
+  });
+}
+
+function talkOf(talk: unknown): Talk | null {
+  if (talk === null) return null;
+  if (!isObject(talk) || typeof talk.cwd !== "string") throw new Error(NO_DRAFT);
+  const { cwd, session } = talk;
+  if (session !== null && (typeof session !== "string" || !SESSION.test(session))) throw new Error(NO_DRAFT);
+  return { cwd, session };
+}
+
 function keptIn(path: string): Kept {
   if (!lstatSync(path).isFile()) throw new Error(LINK);
   const data: unknown = JSON.parse(readFileSync(path, "utf8"));
-  if (!isObject(data) || typeof data.asked !== "string" || typeof data.dsl !== "string")
-    throw new Error("Its file holds no draft");
-  return { asked: data.asked, dsl: data.dsl };
+  if (!isObject(data) || typeof data.asked !== "string" || typeof data.dsl !== "string") throw new Error(NO_DRAFT);
+  // A draft from before it had a talk has neither.
+  const { asked, dsl, examples = [], talk = null } = data;
+  return { asked, dsl, examples: examplesOf(examples), talk: talkOf(talk) };
 }
 
 /** In one rename, so a crash leaves the draft as it was. */
@@ -51,20 +82,27 @@ export function startDraft(dir: string, asked: string): string {
   if (asked.length > MOST_ASKED) throw new Error(`That is more than a draft keeps: ${MOST_ASKED} characters`);
   mkdirSync(dir, { recursive: true });
   const id = randomUUID();
-  writeFileSync(join(dir, `${id}.json`), `${JSON.stringify({ asked, dsl: "" } satisfies Kept, null, 2)}\n`, {
-    flag: "wx",
-  });
+  const fresh: Kept = { asked, dsl: "", examples: [], talk: null };
+  writeFileSync(join(dir, `${id}.json`), `${JSON.stringify(fresh, null, 2)}\n`, { flag: "wx" });
   return id;
 }
 
-/** The source of the surface drawn so far in the draft `id`: empty before the first one. */
-export const readDraft = (dir: string, id: string): string => keptIn(draftPath(dir, id)).dsl;
+/** All that the draft `id` keeps: what the window shows of it, and what its talk starts from or goes on with. */
+export const readDraft = (dir: string, id: string): Kept => keptIn(draftPath(dir, id));
 
-/** Keeps `dsl` as what is drawn in the draft `id`, whether or not it is a surface that can be shown yet. */
-export function writeDraft(dir: string, id: string, dsl: string): void {
-  if (dsl.length > MOST_SOURCE) throw new Error(`That is more than a draft keeps: ${MOST_SOURCE} characters`);
+/**
+ * Keeps a part of the draft `id` in place of what it had of that: `dsl`, what is drawn, whether or not it is a surface
+ * that can be shown yet; `examples`, the data to try it with; `talk`, where its talk with Claude is.
+ */
+export function writeDraft(dir: string, id: string, part: Partial<Omit<Kept, "asked">>): void {
+  const { dsl = "", examples = [] } = part;
+  const size = dsl.length + JSON.stringify(examples).length;
+  if (size > MOST_SOURCE) throw new Error(`That is more than a draft keeps: ${MOST_SOURCE} characters`);
+  if (examples.length > MOST_EXAMPLES) throw new Error(`A draft is tried with ${MOST_EXAMPLES} sets of data at most`);
+  if (examples.some((set) => set.name.trim() === "" || set.name.length > MOST_NAME))
+    throw new Error(`Each set of data has a name, of ${MOST_NAME} characters at most`);
   const path = draftPath(dir, id);
-  keep(path, { ...keptIn(path), dsl });
+  keep(path, { ...keptIn(path), ...part });
 }
 
 /** Removes the draft `id` for good: for one that was saved as a template. */

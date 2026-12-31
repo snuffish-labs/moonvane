@@ -142,6 +142,8 @@ function createHarness(
     }),
     reopen: vi.fn(async () => "3"),
     continueFrom: vi.fn(async () => "4"),
+    making: vi.fn(async (_draft: string): Promise<string | null> => null),
+    startMaking: vi.fn(async () => "5"),
     setFolders: vi.fn(),
     open: vi.fn(() => [{ resume: OPEN }]),
     checkoutOf: vi.fn(() => "/work/web"),
@@ -1938,6 +1940,42 @@ describe("serveSessions History channels", () => {
     ).toBe(".moonvane/surfaces/how-an-order-ships.kdl");
     expect(existsSync(join(h.repoB, ".moonvane/surfaces/how-an-order-ships.kdl"))).toBe(true);
     expect(await drafts()).toEqual([]);
+  });
+
+  it("starts the session that makes a draft where you picked, keeps what it draws, and goes on with its talk", async () => {
+    const h = createHarness();
+    const asked = "Which weeks did orders run late?";
+    const id = String(await h.invoke("template-drafts:start", asked));
+    await expect(h.invoke("template-drafts:talk", id, h.repoB)).rejects.toThrow(/isn't a folder you picked/);
+    expect(await h.invoke("template-drafts:talk", id, h.repoA)).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, asked, null);
+
+    const dsl = 'surface "late" title="Late orders by week" { text $data.note }';
+    const examples = [
+      { name: "Last week", data: { note: "Wednesday stands out" } },
+      { name: "A week with no orders", data: { note: "" } },
+    ];
+    const claude = "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+    h.sessions.list.mockReturnValue([
+      { id: "1", cwd: h.repoB },
+      { id: "5", cwd: h.repoA, makes: id },
+    ]);
+    // A session that makes no draft draws a surface like any other.
+    h.api.heardMaking("1", { type: "template-draft", dsl: 'surface "other" { text "Hi" }' });
+    h.api.heardMaking("5", { type: "template-draft", dsl });
+    h.api.heardMaking("5", { type: "template-examples", examples });
+    h.api.heardMaking("5", { type: "session", id: claude });
+    await vi.waitFor(() => expect(h.templates.drafts.changed).toHaveBeenCalledTimes(4));
+    expect(await h.invoke("template-drafts:read", id)).toEqual({ dsl, examples });
+    expect(await h.invoke("template-drafts:list")).toMatchObject([{ id, title: "Late orders by week" }]);
+
+    // Open, it is that session. Archived, its talk goes on in its own folder, wherever the window is.
+    h.sessions.making.mockResolvedValueOnce("5");
+    expect(await h.invoke("template-drafts:talk", id, h.repoB)).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenCalledOnce();
+    expect(await h.invoke("template-drafts:talk", id, h.repoB)).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenLastCalledWith(h.repoA, id, asked, claude);
+    expect(h.worktrees.bringBack).toHaveBeenCalledWith(h.repoA);
   });
 
   it("hands the page the past decisions and screens", async () => {

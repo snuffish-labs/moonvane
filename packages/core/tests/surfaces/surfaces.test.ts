@@ -914,7 +914,9 @@ describe("surface tools", () => {
 
     it("tells Claude what the session is for, and gives any other session neither the words nor the tool", async () => {
       const broker = new SurfaceBroker({ onChunk: () => undefined });
-      expect(createSurfaceFeature(broker, { making: hearing().making }).prompt).toBe(`${SURFACE_PROMPT}\n\n${TEMPLATE_MAKING_PROMPT}`);
+      expect(createSurfaceFeature(broker, { making: hearing().making }).prompt).toBe(
+        `${SURFACE_PROMPT}\n\n${TEMPLATE_MAKING_PROMPT}`,
+      );
       const call = await connectTools(broker);
       await call("surface_open", { dsl: LATE, data: week });
       const out = await call("template_examples", { draft: "late", shown: "Last week", others: [] });

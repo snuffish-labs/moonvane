@@ -129,7 +129,8 @@ const TAKES_VALUE = new Set(["--fork", "--brief", "--permission-mode", "--model"
  * model of its own, whatever the launch asked for. `--started-by-coordinator` goes with every start of a session one
  * started, which begins in its own worktree and not where the launch does. `--scheduled` goes likewise with one that
  * started on a schedule, with nobody there (decision 2434). `worktreeOf` is the repository whose worktree MoonVane made the session's folder as; null for any other.
- * `inWorktree` holds for a folder inside such a worktree too, which begins there as well.
+ * `inWorktree` holds for a folder inside such a worktree too, which begins there as well. `--makes-template` goes with
+ * every start of a session you make a template in (plan LB11).
  */
 export function sessionArgs(
   extra: readonly string[],
@@ -138,6 +139,7 @@ export function sessionArgs(
   inWorktree = worktreeOf !== null,
 ): string[] {
   const { resume, from, readOnly, coordinator, startedByCoordinator, scheduled, title, skill, disallowedTools } = start;
+  const { makesTemplate } = start;
   const chosen = chosenArgs(start);
   const ownStart = resume || from || readOnly || coordinator || startedByCoordinator || scheduled || inWorktree;
   const drop = new Set([
@@ -156,6 +158,7 @@ export function sessionArgs(
     ...(worktreeOf !== null ? ["--worktree-of", worktreeOf] : []),
     ...trustArgs(start),
     ...(skill ? ["--review-skill", skill.name] : []),
+    ...(makesTemplate ? ["--makes-template"] : []),
     ...(disallowedTools ?? []).flatMap((tool) => ["--disallow-tool", tool]),
   ];
   return [...without(extra, drop), ...origin, ...chosen, ...kind];

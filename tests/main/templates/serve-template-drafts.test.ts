@@ -39,18 +39,21 @@ function served(
   mkdirSync(trash, { recursive: true });
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   const changed = vi.fn();
-  serveTemplateDrafts({
+  // Which session it is, and in which folder, is main-sessions' own too: here it answers with what it was asked for.
+  const talk = vi.fn(async (...asked: unknown[]) => JSON.stringify(asked));
+  const { keep } = serveTemplateDrafts({
     handle: (channel, answer) => void handlers.set(channel, answer),
     dir,
     save,
     // Electron's trash is the one thing here that isn't the real one: a folder stands in for it.
     trash: async (path) => renameSync(path, join(trash, basename(path))),
     changed,
+    talk,
   });
   const ask = async (channel: string, ...args: unknown[]) => handlers.get(channel)?.(...args);
   const list = async () => (await ask("template-drafts:list")) as TemplateDraft[];
   const start = async (asked: string) => String(await ask("template-drafts:start", asked));
-  return { root, dir, trash, library, changed, ask, list, start, again: () => served(root, save) };
+  return { root, dir, trash, library, changed, ask, list, start, keep, again: () => served(root, save) };
 }
 
 it("keeps a draft from the first sentence, with no name and no shelf, and has it after a restart", async () => {
@@ -67,13 +70,13 @@ it("keeps a draft from the first sentence, with no name and no shelf, and has it
       problem: null,
     },
   ]);
-  expect(await s.ask("template-drafts:read", id)).toBe("");
+  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: "", examples: [] });
   expect(readdirSync(s.dir)).toEqual([`${id}.json`]);
 
   await s.ask("template-drafts:write", id, LATE);
   const after = s.again();
   expect(await after.list()).toMatchObject([{ id, title: "Late orders by week", drawn: true, problem: null }]);
-  expect(await after.ask("template-drafts:read", id)).toBe(LATE);
+  expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, examples: [] });
 });
 
 it("keeps what is drawn as the talk goes, also when it can't be shown yet, and says what is wrong with it", async () => {
@@ -97,7 +100,7 @@ it("lists a drawing with code as text, like any other", async () => {
   const code = 'surface "clock" title="Clock" { sandbox "<script>document.title = 1</script>" label="A clock" }';
   await s.ask("template-drafts:write", id, code);
   expect(await s.list()).toMatchObject([{ id, title: "Clock", drawn: true, problem: null }]);
-  expect(await s.ask("template-drafts:read", id)).toBe(code);
+  expect(await s.ask("template-drafts:read", id)).toMatchObject({ dsl: code });
 });
 
 it("lists the draft changed last first", async () => {
@@ -127,7 +130,7 @@ it("moves a deleted draft to the trash", async () => {
   await s.ask("template-drafts:write", id, LATE);
   await s.ask("template-drafts:delete", id);
   expect(await s.list()).toEqual([]);
-  expect(JSON.parse(readFileSync(join(s.trash, `${id}.json`), "utf8"))).toEqual({
+  expect(JSON.parse(readFileSync(join(s.trash, `${id}.json`), "utf8"))).toMatchObject({
     asked: "Which weeks did orders run late?",
     dsl: LATE,
   });
@@ -162,18 +165,67 @@ it("saves a draft as it was when that was asked: what comes while it is saved wa
   const saving = s.ask("template-drafts:save", id, null, as);
   const written = s.ask("template-drafts:write", id, LATE.replace("Week 12", "Week 13"));
   const again = s.ask("template-drafts:save", id, null, as);
+  // What its session draws meanwhile waits like the window's write.
+  const drawn = s.keep(id, { dsl: LATE.replace("Week 12", "Week 14") });
   const refused = Promise.all([
     expect(written).rejects.toThrow("There is no such draft"),
     expect(again).rejects.toThrow("There is no such draft"),
+    expect(drawn).rejects.toThrow("There is no such draft"),
   ]);
   await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
   // The later write hasn't reached the file that is being saved.
-  expect(await s.ask("template-drafts:read", id)).toBe(LATE);
+  expect(await s.ask("template-drafts:read", id)).toMatchObject({ dsl: LATE });
   saved("library/late-orders-by-week.kdl");
   expect(await saving).toBe("library/late-orders-by-week.kdl");
   await refused;
   expect(save).toHaveBeenCalledExactlyOnceWith(null, LATE, as);
   expect(await s.list()).toEqual([]);
+});
+
+it("keeps what its session says of a draft, in place of what it had of that, and has it after a restart", async () => {
+  const s = served();
+  const id = await s.start("Which weeks did orders run late?");
+  const sets = [
+    { name: "Last week", data: { late: 5 } },
+    { name: "A week with no orders", data: { late: 0 } },
+  ];
+  const talk = { cwd: "/work/shop-web", session: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" };
+  expect(await s.ask("template-drafts:talk", id, "/work/shop-api")).toBe(
+    JSON.stringify([id, "Which weeks did orders run late?", null, "/work/shop-api"]),
+  );
+  await s.keep(id, { dsl: LATE });
+  await s.keep(id, { examples: sets });
+  await s.keep(id, { talk });
+  expect(s.changed).toHaveBeenCalledTimes(4);
+
+  const after = s.again();
+  expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, examples: sets });
+  // It goes on where its talk is, whichever folder the window is in by then.
+  expect(await after.ask("template-drafts:talk", id, "/work/shop-api")).toBe(
+    JSON.stringify([id, "Which weeks did orders run late?", talk, "/work/shop-api"]),
+  );
+  await after.keep(id, { dsl: LATE.replace("Week 12", "Week 13") });
+  expect(await after.ask("template-drafts:read", id)).toEqual({
+    dsl: LATE.replace("Week 12", "Week 13"),
+    examples: sets,
+  });
+});
+
+it("refuses data to try a draft with that is more than three sets, or has a set without a name", async () => {
+  const s = served();
+  const id = await s.start("Which weeks did orders run late?");
+  const set = (name: string) => ({ name, data: { late: 5 } });
+  await s.keep(id, { examples: [set("Last week")] });
+  await expect(s.keep(id, { examples: ["1", "2", "3", "4"].map(set) })).rejects.toThrow("3 sets of data at most");
+  await expect(s.keep(id, { examples: [set(" ")] })).rejects.toThrow("Each set of data has a name");
+  await expect(s.keep(id, { examples: [{ name: "Big", data: { all: "a".repeat(1_000_001) } }] })).rejects.toThrow(
+    "more than a draft keeps",
+  );
+  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: "", examples: [set("Last week")] });
+  // A file someone changed by hand is checked like any other: its talk is in a Claude Code session, by its id.
+  const kept = JSON.parse(readFileSync(join(s.dir, `${id}.json`), "utf8"));
+  writeFileSync(join(s.dir, `${id}.json`), JSON.stringify({ ...kept, talk: { cwd: "/work", session: "../other" } }));
+  await expect(s.ask("template-drafts:talk", id, "/work")).rejects.toThrow("Its file holds no draft");
 });
 
 it("says that the template is saved when only removing its draft failed", async () => {
@@ -205,7 +257,7 @@ it("takes only a draft's id, and only text, where they enter main", async () => 
   await expect(s.ask("template-drafts:start", "a".repeat(16_001))).rejects.toThrow("more than a draft keeps");
   await expect(s.ask("template-drafts:write", id, "a".repeat(1_000_001))).rejects.toThrow("more than a draft keeps");
   expect(readdirSync(s.dir)).toEqual([`${id}.json`]);
-  expect(await s.ask("template-drafts:read", id)).toBe("");
+  expect(await s.ask("template-drafts:read", id)).toMatchObject({ dsl: "" });
 });
 
 it("lists a draft whose file can't be read with why, so it can be deleted, and reads nothing through a link", async () => {

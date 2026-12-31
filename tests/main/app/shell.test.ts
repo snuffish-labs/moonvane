@@ -145,6 +145,14 @@ describe("shell.ts", () => {
     ]);
   });
 
+  it("tells a session's host that it makes a template, also as it goes on", () => {
+    const start = { mode: null, model: null, from: null, readOnly: false, coordinator: false } as const;
+    const makes = { ...start, startedByCoordinator: false, makesTemplate: true } as const;
+    expect(argsOf([], { ...makes, resume: null })).toEqual(["--makes-template"]);
+    expect(argsOf([], { ...makes, resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" })).toContain("--makes-template");
+    expect(argsOf([], { ...start, startedByCoordinator: false, resume: null })).toEqual([]);
+  });
+
   it("tells a session's host that it started on a schedule, also as it goes on, and not where the launch starts", () => {
     const start = { mode: "auto", model: null, from: null, readOnly: false, coordinator: false } as const;
     const scheduled = { ...start, startedByCoordinator: false, scheduled: true } as const;

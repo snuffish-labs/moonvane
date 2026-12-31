@@ -2141,6 +2141,49 @@ describe("starting from a handoff", () => {
     expect(next.last().posted).toEqual([]);
   });
 
+  it("starts a session that makes a template draft, tells its host so at each start, and finds it by the draft", async () => {
+    const draft = "5d0c6a1e-9b7f-4c3a-8e2d-1f4b6a7c8d9e";
+    const asked = "Which weeks did orders run late?";
+    const { sessions, last, starts } = setup();
+    expect(await sessions.making(draft)).toBeNull();
+    const started = sessions.startMaking("/work/a", draft, asked, null);
+    // Saved before its process is ready, with what it makes.
+    expect(sessions.open()).toMatchObject([{ title: "New template", firstMessage: asked, makes: draft }]);
+    last().ready();
+    expect(await started).toBe("1");
+    expect(starts).toMatchObject([{ resume: null, makesTemplate: true }]);
+    expect(sessions.list()).toMatchObject([{ title: "New template", makes: draft }]);
+    expect(last().posted).toEqual([{ msg: { type: "write", id: "first", text: asked } }]);
+    expect(await sessions.making(draft)).toBe("1");
+    expect(await sessions.making(draft.replace("5d", "6e"))).toBeNull();
+
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    next.last().ready();
+    expect(next.starts).toMatchObject([{ makesTemplate: true }]);
+    await next.sessions.stop("1");
+    const again = next.sessions.making(draft);
+    await new Promise((r) => setImmediate(r));
+    next.last().ready();
+    expect(await again).toBe("1");
+    expect(next.starts).toHaveLength(2);
+
+    // Its talk had a Claude Code session: that goes on, and nothing is said again.
+    const later = setup();
+    const claude = "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+    const resumed = later.sessions.startMaking("/work/a", draft, asked, claude);
+    later.last().ready();
+    await resumed;
+    expect(later.starts).toMatchObject([{ resume: claude, makesTemplate: true }]);
+    expect(later.last().posted).toEqual([]);
+    // Any other session makes none.
+    const other = later.sessions.start("/work/a", null);
+    later.last().ready();
+    await other;
+    expect(later.starts[1]).not.toHaveProperty("makesTemplate");
+    expect(later.sessions.list()[1]).not.toHaveProperty("makes");
+  });
+
   const noCard = () => false;
   it("starts one on a schedule with its message, and goes on as one after a relaunch", async () => {
     const { sessions, last, starts } = setup();

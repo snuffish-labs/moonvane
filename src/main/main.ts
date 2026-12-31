@@ -931,6 +931,7 @@ function sessionsFor(host: string, extra: string[]) {
       message(id, msg) {
         needsYou.onHostMessage(id, msg);
         fromHost(all, id, msg);
+        heardMaking(id, msg);
         if (msg.type === "coordinate")
           void coordinators.answer(id, msg.ask, msg.call, needsYou.proposalIn(id)).then(countDecided);
         if (msg.type === "app") {
@@ -2272,6 +2273,8 @@ const devOpsSignIn = () => signInFile(join(app.getPath("userData"), "devops.json
 
 let pushSetupChecks = (): void => undefined;
 let invalidateModelLabel = (): void => undefined;
+/** What a session that makes a template says of its draft: the sessions' IPC keeps it, once that is served. */
+let heardMaking = (_id: string, _msg: HostMsg): void => undefined;
 
 /** What you pressed Always for, by repository. */
 const always = new Always({
@@ -2935,6 +2938,7 @@ app.whenReady().then(async () => {
       if (win && !win.isDestroyed()) win.webContents.send(SETUP_CHECKS_CHANGED, sessionsApi.currentSetupChecks());
     };
     invalidateModelLabel = () => sessionsApi.invalidateModelLabel();
+    heardMaking = sessionsApi.heardMaking;
     const schedules = new Scheduler({
       file: join(app.getPath("userData"), "schedules.json"),
       crypt: safeStorage,
