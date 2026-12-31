@@ -1417,6 +1417,10 @@ side.
 - ✓ **RZ4.** History, the pull request list and DevOps
   ([#1287](https://github.com/snuffish-labs/moonvane/issues/1287)).
 
+- ✓ **RZ5.** The panes that came later or were left: Work's item panel, the picked pull request in every window, Needs you,
+  a pipeline run's jobs, Settings and the Tour
+  ([decision 2791](../decisions/2791-every-pane-in-a-view-is-resizable.md)).
+
 ## SR · The sidebar's rail
 
 The sidebar folds to its rail at any window width, and the rail is something to work from: each session has a word of

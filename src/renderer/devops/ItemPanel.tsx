@@ -10,6 +10,7 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import {
   type ComponentProps,
+  type CSSProperties,
   createContext,
   type ReactNode,
   type RefObject,
@@ -21,9 +22,12 @@ import {
 } from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { Divider } from "../../ui/components/Divider.js";
 import { isKey } from "../bound-keys.js";
+import { useBesideSize } from "../list/beside.js";
 import { Chevron } from "../list/ListGroup.js";
 import { useRestFocus } from "../list/rest-focus.js";
+import { useWindow } from "../list/room.js";
 import { ReadPicture } from "../parts/Picture.js";
 import { WrittenOn } from "../written.js";
 import { keyOf, sprintOf } from "./groups.js";
@@ -60,6 +64,39 @@ export type Beside = {
 };
 
 export const BesideContext = createContext<Beside | null>(null);
+
+const PanelSize = createContext<ReturnType<typeof useBesideSize> | null>(null);
+
+/** A tab of Work, which knows how wide the panel beside its list is: one width for every tab. */
+export function WorkMain({ name, children }: { name: string; children: ReactNode }) {
+  const main = useRef<HTMLDivElement>(null);
+  const size = useBesideSize("devops-panel", main, useWindow("(min-width: 2200px)") ? 480 : 400);
+  return (
+    <PanelSize.Provider value={size}>
+      <div
+        ref={main}
+        className="kd-work-main"
+        role="tabpanel"
+        aria-label={name}
+        style={{ "--beside": `${size.value}px` } as CSSProperties}
+      >
+        {children}
+      </div>
+    </PanelSize.Provider>
+  );
+}
+
+/** What stands beside a tab's list, with the divider that sizes it. */
+export function BesideList({ children }: { children: ReactNode }) {
+  const size = useContext(PanelSize);
+  if (!size) throw new Error("What is beside a list stands in a tab of the Work view");
+  return (
+    <>
+      <Divider {...size} className="kd-item-panel-divider" what="item panel" dir="row" side="after" step={16} />
+      {children}
+    </>
+  );
+}
 
 /** Whether the list that asks has room for its picked item beside it. */
 export const useBeside = (): boolean => useContext(BesideContext)?.room ?? false;
@@ -279,50 +316,58 @@ export function ItemPanel(props: {
   return (
     <ReadPicture value={readPicture}>
       <WrittenOn on={{ item: key, onItem: openRelated }}>
-        <aside ref={panel} className="kd-item-panel" aria-label={`#${item.id}`} tabIndex={-1} onMouseDown={onMouseDown}>
-          <Head {...{ item, mark, place, read, onOpen, onClose }} />
-          <h2>{read?.title ?? item.title}</h2>
-          <p className="kd-item-panel-who">
-            {who ?? (read && <Who item={read} />)}
-            {read && (
-              <>
-                {" · "}
-                <a href={read.url} target="_blank" rel="noreferrer noopener">
-                  {hostOf(item)} ↗
-                </a>
-              </>
-            )}
-          </p>
-          <div className="kd-item-panel-does">
-            <StartButton item={key} />
-            {beside.move(key, read !== null && isFixedForYou(read))}
-          </div>
-          {read?.readOnly && <ReadOnly what={read.readOnly} onSettings={onSettings} />}
-          {error && <p className="kd-item-error">Couldn't read what it says: {error}</p>}
-          {asked && (
-            <Asked thread={asked} now={now} onNotNow={drafted ? null : notNow}>
-              {answers && (
-                <Reply
-                  {...drafting}
-                  {...key}
-                  item={read}
-                  comments={asked.comments}
-                  items={items}
-                  root={root}
-                  draftKey
-                  {...(waits && drafted && notNow && { notNow })}
-                  onChanged={again}
-                  onLeave={onRest}
-                />
+        <BesideList>
+          <aside
+            ref={panel}
+            className="kd-item-panel"
+            aria-label={`#${item.id}`}
+            tabIndex={-1}
+            onMouseDown={onMouseDown}
+          >
+            <Head {...{ item, mark, place, read, onOpen, onClose }} />
+            <h2>{read?.title ?? item.title}</h2>
+            <p className="kd-item-panel-who">
+              {who ?? (read && <Who item={read} />)}
+              {read && (
+                <>
+                  {" · "}
+                  <a href={read.url} target="_blank" rel="noreferrer noopener">
+                    {hostOf(item)} ↗
+                  </a>
+                </>
               )}
-            </Asked>
-          )}
-          {read ? (
-            <Said item={read} onOpen={openRelated} />
-          ) : (
-            !error && <p className="kd-item-note">Reading what it says…</p>
-          )}
-        </aside>
+            </p>
+            <div className="kd-item-panel-does">
+              <StartButton item={key} />
+              {beside.move(key, read !== null && isFixedForYou(read))}
+            </div>
+            {read?.readOnly && <ReadOnly what={read.readOnly} onSettings={onSettings} />}
+            {error && <p className="kd-item-error">Couldn't read what it says: {error}</p>}
+            {asked && (
+              <Asked thread={asked} now={now} onNotNow={drafted ? null : notNow}>
+                {answers && (
+                  <Reply
+                    {...drafting}
+                    {...key}
+                    item={read}
+                    comments={asked.comments}
+                    items={items}
+                    root={root}
+                    draftKey
+                    {...(waits && drafted && notNow && { notNow })}
+                    onChanged={again}
+                    onLeave={onRest}
+                  />
+                )}
+              </Asked>
+            )}
+            {read ? (
+              <Said item={read} onOpen={openRelated} />
+            ) : (
+              !error && <p className="kd-item-note">Reading what it says…</p>
+            )}
+          </aside>
+        </BesideList>
       </WrittenOn>
     </ReadPicture>
   );

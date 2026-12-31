@@ -1449,11 +1449,11 @@ describe("the pull request inbox", () => {
     expect(screen.getByRole("region", { name: "Review !2" })).toBeTruthy();
   });
 
-  it("keeps the keys on the picked row after a click on the panel's text, and has no divider at 1440px", () => {
+  it("keeps the keys on the picked row after a click on the panel's text, whose divider sizes it at 1440px", () => {
     vi.stubGlobal("matchMedia", windowAt(1440));
     onTestFinished(() => void vi.unstubAllGlobals());
     view(synced([pull(1, "waiting"), pull(2, "waiting")]));
-    expect(screen.queryByRole("separator")).toBeNull();
+    expect(screen.getByRole("separator", { name: /Resize pull request panel/ })).toBeTruthy();
     const panel = screen.getByRole("complementary", { name: "Change 1" });
     act(() => panel.focus());
     fireEvent.mouseDown(within(panel).getByRole("heading", { name: "Change 1" }));

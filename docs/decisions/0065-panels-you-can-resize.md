@@ -1,6 +1,6 @@
 # 0065. Panels are resized with one divider, and keep one size per kind
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by [2791](2791-every-pane-in-a-view-is-resizable.md)
 - **Date:** 2026-12-23
 
 ## Context
