@@ -1207,7 +1207,7 @@ listed with what is wrong and where. `serveTemplates` watches the folders of the
 The window changes a template through main too (`templates:rename`, `describe`, `duplicate`, `move`, `delete`, `tell`),
 and core's `kit.ts` does the work on the files. No change writes over a file: a new one is made with `wx` and a taken
 name gets a number, a rename or a move writes the new file before the old one goes, and a delete moves the file to the
-system's trash, which only main can do ([decision NNNN](decisions/NNNN-no-change-to-a-template-writes-over-a-file.md)).
+system's trash, which only main can do ([decision 2801](decisions/2801-no-change-to-a-template-writes-over-a-file.md)).
 `surface:save-template` takes a name, what the template is for and a shelf, and without them still saves as before.
 No view uses these yet: the Library does (plan LB5).
 

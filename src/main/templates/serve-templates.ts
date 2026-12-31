@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   describeTemplate,
   duplicateTemplate,
+  KIT_FILES,
   moveTemplate,
   readTemplate,
   renameTemplate,
@@ -95,6 +96,8 @@ export function serveTemplates(deps: {
   const shelfDir = (at: TemplateRef): string => {
     if (at.shelf === "own") return library;
     const checked = folder(at.folder);
+    // The kit's tokens and macros lie beside its templates, and a change to a template must not reach them.
+    if (KIT_FILES.includes(at.file)) throw new Error(`There is no template \`${at.file}\``);
     if (!remembersTrust(trusted(), checked))
       throw new Error(`MoonVane reads the templates of ${checked} only once you trust its project settings for good.`);
     return kitOf(checked);
@@ -119,43 +122,60 @@ export function serveTemplates(deps: {
     if (!untold().includes(was)) return;
     await setUntold([...untold().filter((path) => path !== was), ...(now === null ? [] : [now])]);
   };
-  /** Answers `channel` with a change to the template it names, and has the window list again. */
-  const change = (channel: string, make: (dir: string, file: string, arg: unknown) => unknown) =>
-    handle(channel, async (ref, arg) => {
-      const at = refOf(ref);
-      try {
-        return await make(shelfDir(at), at.file, arg);
-      } finally {
-        // Also after one that failed halfway: the window then shows what is there.
-        tell();
-      }
-    });
+  /** An answer that changes the template the window names, and has the window list again. */
+  const change = (make: (dir: string, file: string, arg: unknown) => unknown) => async (ref: unknown, arg: unknown) => {
+    const at = refOf(ref);
+    try {
+      return await make(shelfDir(at), at.file, arg);
+    } finally {
+      // Also after one that failed halfway: the window then shows what is there.
+      tell();
+    }
+  };
 
-  change("templates:rename", async (dir, file, name) => {
-    const now = renameTemplate(dir, file, textOf(name, "A template's name"));
-    await carry(join(dir, file), join(dir, now));
-    return now;
-  });
-  change("templates:describe", (dir, file, when) =>
-    describeTemplate(dir, file, when === null ? null : textOf(when, "What a template is for")),
+  handle(
+    "templates:rename",
+    change(async (dir, file, name) => {
+      const now = renameTemplate(dir, file, textOf(name, "A template's name"));
+      await carry(join(dir, file), join(dir, now));
+      return now;
+    }),
   );
-  change("templates:duplicate", (dir, file, name) => duplicateTemplate(dir, file, textOf(name, "A template's name")));
-  change("templates:move", async (dir, file, to) => {
-    const there = shelfFor(shelfOf(to));
-    if (there === dir) throw new Error("It is on that shelf already");
-    const now = moveTemplate(dir, file, there);
-    await carry(join(dir, file), join(there, now));
-    return now;
-  });
-  change("templates:delete", async (dir, file) => {
-    await trash(templatePath(dir, file));
-    await carry(join(dir, file), null);
-  });
-  change("templates:tell", async (dir, file, told) => {
-    if (typeof told !== "boolean") throw new Error("Claude is told of a template, or isn't");
-    const path = templatePath(dir, file);
-    await setUntold([...untold().filter((kept) => kept !== path), ...(told ? [] : [path])]);
-  });
+  handle(
+    "templates:describe",
+    change((dir, file, when) =>
+      describeTemplate(dir, file, when === null ? null : textOf(when, "What a template is for")),
+    ),
+  );
+  handle(
+    "templates:duplicate",
+    change((dir, file, name) => duplicateTemplate(dir, file, textOf(name, "A template's name"))),
+  );
+  handle(
+    "templates:move",
+    change(async (dir, file, to) => {
+      const there = shelfFor(shelfOf(to));
+      if (there === dir) throw new Error("It is on that shelf already");
+      const now = moveTemplate(dir, file, there);
+      await carry(join(dir, file), join(there, now));
+      return now;
+    }),
+  );
+  handle(
+    "templates:delete",
+    change(async (dir, file) => {
+      await trash(templatePath(dir, file));
+      await carry(join(dir, file), null);
+    }),
+  );
+  handle(
+    "templates:tell",
+    change(async (dir, file, told) => {
+      if (typeof told !== "boolean") throw new Error("Claude is told of a template, or isn't");
+      const path = templatePath(dir, file);
+      await setUntold([...untold().filter((kept) => kept !== path), ...(told ? [] : [path])]);
+    }),
+  );
 
   return {
     close: () => {

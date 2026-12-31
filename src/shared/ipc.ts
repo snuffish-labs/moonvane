@@ -312,8 +312,9 @@ export type TemplatesBridge = {
    */
   list(): Promise<Shelves>;
   /**
-   * One template's source. This and every change below reject for a file that isn't a template there, or is gone, for
-   * a folder main didn't hand out, and for a project's shelf that isn't read.
+   * One template's source. This and every change below reject for a file that isn't a template there (a kit's
+   * `tokens.kdl` and `macros.kdl` are none), or is gone, for a folder main didn't hand out, and for a project's shelf
+   * that isn't read.
    */
   read(at: TemplateRef): Promise<string>;
   /**

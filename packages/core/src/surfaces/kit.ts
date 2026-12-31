@@ -17,6 +17,8 @@ import {
 export const KIT_DIR = ".moonvane/surfaces";
 const TOKENS_FILE = "tokens.kdl";
 const MACROS_FILE = "macros.kdl";
+/** The two files of a kit that are no templates. */
+export const KIT_FILES: readonly string[] = [TOKENS_FILE, MACROS_FILE];
 /** What the index may cost each session: past these the prompt says how many more there are. */
 const MAX_TEMPLATES = 20;
 const MAX_TOKENS = 40;

@@ -233,6 +233,14 @@ it("refuses a change to a file that is gone, to a folder it never handed out, an
     "isn't a folder you picked",
   );
   await expect(ask("templates:tell", late, "no")).rejects.toThrow("is told of a template, or isn't");
+  // A kit's tokens and macros are `.kdl` files beside the templates, and none of them.
+  const tokens = join(shop, ".moonvane/surfaces/tokens.kdl");
+  writeFileSync(tokens, 'token "late" "#c00"');
+  for (const [channel, arg] of [...changes, ["templates:read", undefined] as const])
+    await expect(ask(channel, { shelf: "project", folder: shop, file: "tokens.kdl" }, arg)).rejects.toThrow(
+      "There is no template `tokens.kdl`",
+    );
+  expect(readFileSync(tokens, "utf8")).toBe('token "late" "#c00"');
   expect(readFileSync(join(shop, ".moonvane/surfaces/late-orders.kdl"), "utf8")).toBe(LATE);
   expect([readdirSync(library), readdirSync(trash)]).toEqual([["ships.kdl"], []]);
   expect(settings.untold).toEqual([join(shop, ".moonvane/surfaces/broken.kdl")]);
