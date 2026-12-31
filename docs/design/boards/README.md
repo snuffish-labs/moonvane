@@ -252,6 +252,11 @@ from three for [#2799](https://github.com/snuffish-labs/moonvane/issues/2799).
 Snuffish picked from [three](https://claude.ai/artifact/QmBCdaNFERrxREFM6bYP83) for
 [#2805](https://github.com/snuffish-labs/moonvane/issues/2805).
 
+`K-leader`, the Space panel, and `K-command`, the command line's list, were taken from the build in Mocha and Latte on
+2026-12-31, when History's key became ⌘H ([#2818](https://github.com/snuffish-labs/moonvane/issues/2818)): both show that
+key. Until then they were renders of the canvas, with the sidebar and the name the app had when it was drawn. `SU-clear`
+was taken again that day for the same key in its sentence.
+
 `CO-still-runs` was drawn over the build on 2026-12-28, after direction *A · It works, and says on what* that Snuffish picked
 from three for [#2248](https://github.com/snuffish-labs/moonvane/issues/2248).
 
