@@ -519,6 +519,8 @@ describe("Plans", () => {
       writeFileSync(h.plan, TICKED);
       expect(await h.plans.calledDone("1")).toEqual({ ok: true, ended: true });
       await h.cleanup();
+      // Nothing of it is still being written, or the next one to write would take its file from under it (#2796).
+      expect(JSON.parse(readFileSync(h.profile, "utf8"))).toMatchObject([{ phases: [{ phase: 2, ended: true }] }]);
       const after = h.makePlans();
       await after.load();
       await h.sessions.start(h.cwd, null, CLAUDE);
@@ -751,6 +753,26 @@ describe("Plans", () => {
       await h.plans.run({ cwd: h.cwd });
       (h.live.get("1") as FakeSession).info.stoppedAt = 1;
       expect((await h.plans.run({ cwd: h.cwd }))?.id).toBe("2");
+      await h.cleanup();
+    });
+
+    it("has the next phase stand under what the one before it was started from, and any other session under its writer", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const first = (h.live.get("1") as FakeSession).info;
+      Object.assign(first, { link: "first", skill: { name: "plan", of: "over" } });
+      const midway = await h.plans.writeHandoff("1");
+      await h.plans.startHandoff(midway.file, null, null);
+      expect(h.started.at(-1)?.handoff).toMatchObject({ of: "over" });
+      await h.learn("2", OTHER);
+      (h.live.get("2") as FakeSession).info.link = "second";
+      const { file } = await h.plans.writeHandoff("2");
+      // Nothing is left of the plan: this one runs no phase.
+      writeFileSync(h.plan, PLAN.replaceAll("[ ]", "[x]"));
+      await h.plans.calledDone("2");
+      await h.plans.startHandoff(file, null, null);
+      expect(h.started.at(-1)?.handoff).toMatchObject({ of: "second" });
       await h.cleanup();
     });
 

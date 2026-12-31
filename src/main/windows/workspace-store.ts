@@ -9,6 +9,7 @@ import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-fil
 import { allTokens, storedUsage } from "@moonvane/core/stored-usage";
 import type { PassedOn } from "../../shared/cards.js";
 import { ownReviewsOf } from "../../shared/findings.js";
+import { parentsOf, topOf } from "../../shared/parents.js";
 import { sentCommentsOf } from "../../shared/sent-comments.js";
 import {
   activate,
@@ -19,6 +20,7 @@ import {
   move,
   order,
   pin,
+  release,
   resize,
   type SavedWorkspace,
   savedWorkspacesOf,
@@ -55,6 +57,8 @@ export type WorkspaceStoreDeps = {
   onSaveError: (err: unknown) => void;
   /** Logs what a launch couldn't do, and answers with its id in the log. */
   onError: (what: string, err: unknown) => string;
+  /** The open sessions whose phases of a plan come before the one a session runs, which stands for them all; the latest last. */
+  phasesBefore: (session: string) => readonly string[];
 };
 
 export type RestoreOptions = {
@@ -80,6 +84,10 @@ export class WorkspaceStore {
   private saveFailed = false;
   private frozen = false;
   private restoring = false;
+  /** Whether a launch hasn't found yet which sessions run a plan, so which one stands for its earlier phases isn't known. */
+  private waitsForPlans = false;
+  /** The session at the top over each that one other than a coordinator started, so that they part once that is archived. */
+  private tops: ReadonlyMap<string, string> = new Map();
 
   constructor(private readonly deps: WorkspaceStoreDeps) {}
 
@@ -100,25 +108,31 @@ export class WorkspaceStore {
   }
 
   move(sessionId: string, target: Target): void {
-    const moved = move(this.workspaces, sessionId, target, this.newId);
-    this.mutate(gather(moved, this.sessions?.list() ?? [], this.newId));
+    this.mutate(this.gathered(move(this.workspaces, sessionId, target, this.newId)));
   }
 
   activate(sessionId: string): void {
     this.mutate(activate(this.workspaces, sessionId));
   }
 
-  pin(sessionId: string, on: boolean, phasesBefore: (session: string) => readonly string[]): void {
-    this.mutate(pin(this.workspaces, sessionId, on, phasesBefore));
+  pin(sessionId: string, on: boolean): void {
+    this.mutate(pin(this.workspaces, sessionId, on, this.deps.phasesBefore));
   }
 
   order(rows: readonly string[]): void {
     this.mutate(order(this.workspaces, rows));
   }
 
-  /** Gives the row of `session`, a phase of a plan, the pin of the phases `before` it. */
+  /** Has `session`, a phase of a plan, stand for the phases `before` it: with their pin, and what they started under it. */
   sharePin(before: readonly string[], session: string): void {
-    this.mutate(sharePin(this.workspaces, before, session));
+    this.mutate(sharePin(this.gathered(this.workspaces), before, session));
+  }
+
+  /** A launch has found which of its sessions run a plan: from here each stands in the row of the one that started it. */
+  plansFound(): void {
+    if (!this.waitsForPlans) return;
+    this.waitsForPlans = false;
+    if (this.sessions) this.syncSessions(this.sessions);
   }
 
   resize(split: string, ratio: number): void {
@@ -136,15 +150,37 @@ export class WorkspaceStore {
     this.update(sessions, this.follow(this.workspaces, sessions));
   }
 
-  /** `rows` in step with `sessions`. One a coordinator started stands in its coordinator's row. */
+  /** `rows` in step with `sessions`. One that another started stands in that one's row, and in its own once that is archived. */
   private follow(rows: readonly Workspace[], sessions: Sessions): Workspace[] {
     const list = sessions.list();
-    const synced = sync(
-      rows,
-      list.map((s) => s.id),
-      this.newId,
+    const ids = list.map((s) => s.id);
+    const parents = parentsOf(list, this.deps.phasesBefore);
+    const freed = [...this.tops].filter(([id]) => ids.includes(id) && !parents.has(id));
+    const parted = [...new Set(freed.map(([, top]) => top))].reduce(
+      (next, top) =>
+        release(
+          next,
+          freed.flatMap(([id, was]) => (was === top ? [id] : [])),
+          top,
+          ids.filter((id) => this.tops.get(id) !== top),
+          this.newId,
+        ),
+      [...rows],
     );
-    return gather(synced, list, this.newId);
+    return this.gathered(sync(parted, ids, this.newId), list, parents);
+  }
+
+  /** `rows` with each session in the row of the one it stands under. */
+  private gathered(
+    rows: readonly Workspace[],
+    list = this.sessions?.list() ?? [],
+    parents = parentsOf(list, this.deps.phasesBefore),
+  ): Workspace[] {
+    if (this.waitsForPlans) return [...rows];
+    const led = new Set(list.flatMap((s) => (s.coordinator ? [s.id] : [])));
+    const started = [...parents].filter(([, by]) => !led.has(by));
+    this.tops = new Map(started.map(([id]) => [id, topOf(id, parents)]));
+    return gather(rows, list, parents, this.newId);
   }
 
   /**
@@ -171,6 +207,7 @@ export class WorkspaceStore {
     // MoonVane quit while the file was read: nothing would stop a session that starts now.
     if (this.frozen) return { failures: Promise.resolve([]), quitAt };
     this.restoring = true;
+    this.waitsForPlans = true;
     let started: { id: string; cwd: string; ready: Promise<string> }[];
     try {
       started = sessions.bringBack(saved.sessions, quitAt === null ? "crash" : "quit");
@@ -623,6 +660,7 @@ function linkOf(value: unknown, file: string): HandoffLink | null {
     tokens,
     from,
     at,
+    of,
   } = typeof value === "object" ? (value as Record<string, unknown>) : ({} as Record<string, unknown>);
   const count = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
   if (
@@ -630,9 +668,10 @@ function linkOf(value: unknown, file: string): HandoffLink | null {
     (phase !== null && !count(phase)) ||
     !count(tokens) ||
     !count(at) ||
-    typeof from !== "string"
+    typeof from !== "string" ||
+    (of !== undefined && typeof of !== "string")
   ) {
     throw new Error(`${file}: a session's handoff is not one`);
   }
-  return { file: path, phase, tokens, from, at };
+  return { file: path, phase, tokens, from, at, ...(of !== undefined && { of }) };
 }

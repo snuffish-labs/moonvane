@@ -144,8 +144,8 @@ function diffs(s: SessionEntry, e: KeyboardEvent, { mac, vimKeys, actions }: Key
 }
 
 /**
- * Whether the key was ← or →, or h or l with Vim keys on, among a coordinator's rows, which are a tree of one level: on
- * its own row ← folds its sessions and → shows them or goes to the first, and on one of theirs ← goes back to it.
+ * Whether the key was ← or →, or h or l with Vim keys on, among a session's rows, which are a tree of one level: on its
+ * own row ← folds those under it and → shows them or goes to the first, and on one of theirs ← goes back to it.
  */
 function folds(own: boolean, { folded, onFold }: Fold, e: KeyboardEvent, vimKeys: boolean): boolean {
   const out = e.key === "ArrowLeft" || (vimKeys && e.key === "h");
@@ -174,30 +174,30 @@ function placeOf(row: WorkspaceEntry, drag: SessionDrag, lands: boolean): Place 
 interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd" | "lands" | "nudge"> {
   session: SessionEntry;
   kbd: string | undefined;
-  /** It stands under its coordinator's row, or the cloud session's it goes on from. */
+  /** It stands under the row of the one that started it, or the cloud session's it goes on from. */
   listed?: boolean;
   /** What its row calls it in place of its name. */
   called?: string | undefined;
   /** Whether its workspace is pinned. */
   pinned: boolean;
-  /** The workspace that a drag of this row moves; absent on a session a coordinator lists. */
+  /** The workspace that a drag of this row moves; absent on one listed under another. */
   moves?: string;
   nudge?: Nudge | undefined;
-  /** What tells the list which workspace's row this is; absent inside a coordinator's. */
+  /** What tells the list which workspace's row this is; absent where others stand with it. */
   place?: Place;
-  /** How the coordinator's sessions are folded; absent for one without any, and in every other workspace. */
+  /** How the sessions of its workspace are folded; absent where none stands under another. */
   fold?: Fold | undefined;
 }
 
-/** A session in a row of its own: alone in its workspace, or one of a coordinator's, listed under it. */
+/** A session in a row of its own: alone in its workspace, over those it started, or listed under the one that did. */
 function PlainRow({ session, kbd, listed, called, pinned, moves, nudge, place, fold, ...p }: PlainRowProps) {
   const { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace } = p;
   const own = fold && !listed ? fold : undefined;
-  // Folded, the coordinator's row stands for all of them.
+  // Folded, the first row stands for all of them.
   const current = isShown(session, selected) || own?.holds === true;
   return (
     <RowMenu
-      className={listed ? "kd-workspace kd-workspace-listed" : "kd-workspace"}
+      className={listed || called !== undefined ? "kd-workspace kd-workspace-listed" : "kd-workspace"}
       fold={own}
       session={session}
       mac={mac}
@@ -245,7 +245,7 @@ function PlainRow({ session, kbd, listed, called, pinned, moves, nudge, place, f
   );
 }
 
-/** The arrow on a coordinator's row (board CO-folded): it points down while its sessions show under it. */
+/** The arrow on a row with sessions under it (board CO-folded): it points down while they show. */
 function FoldButton(fold: Fold) {
   const { label, onSelect } = foldAction(fold);
   return (
@@ -264,13 +264,12 @@ function FoldButton(fold: Fold) {
   );
 }
 
-/** A coordinator's row with those of its sessions under it, unless you folded them. A drag of the coordinator's moves them all. */
+/** A session's row with those under it, unless you folded them. A drag of the first moves them all. */
 function LedRows({ row, kbd, place, nudge, ...plain }: Omit<PlainRowProps, "session"> & { row: WorkspaceEntry }) {
   const folded = useFolded()(row);
   const { link } = row.sessions[0] ?? {};
   const holds = folded && row.sessions.some((s) => isShown(s, plain.selected));
-  const has = link !== undefined && row.sessions.length > 1;
-  const theirs = has ? { folded, holds, onFold: (on: boolean) => fold(link, on) } : undefined;
+  const theirs = link !== undefined ? { folded, holds, onFold: (on: boolean) => fold(link, on) } : undefined;
   return (
     <section className="kd-workspace-led" aria-label={`${row.focus.name} and its sessions`} {...place}>
       {(folded ? row.sessions.slice(0, 1) : row.sessions).map((s, i) => (
@@ -281,7 +280,7 @@ function LedRows({ row, kbd, place, nudge, ...plain }: Omit<PlainRowProps, "sess
           kbd={i === 0 ? kbd : undefined}
           listed={i > 0}
           fold={theirs}
-          {...(i === 0 && { moves: row.id, nudge })}
+          {...(i === 0 && { moves: row.id, nudge, called: row.under?.name })}
         />
       ))}
     </section>
@@ -373,8 +372,8 @@ function PaneMap({ row, onSelect }: { row: WorkspaceEntry; onSelect: (id: string
 /**
  * One row of WORKSPACES (board *Workspace · A*): a session alone as a session row; a group (one pane, several tabs)
  * with stacked rings; a split with its pane map. A row with several sessions slides its members out to the right
- * while the pointer or keyboard focus is on it; l or → steps into them, h, ← or Esc back. A coordinator's row lists
- * them under it instead, always (board CO-working).
+ * while the pointer or keyboard focus is on it; l or → steps into them, h, ← or Esc back. A session
+ * that started the others lists them under it instead, always (board CO-working).
  */
 export function WorkspaceRow({
   row,

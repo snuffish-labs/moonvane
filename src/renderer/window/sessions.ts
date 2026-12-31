@@ -6,6 +6,7 @@ import type { PlanView } from "../../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, WouldConflict } from "../../main/sessions/sessions.js";
 import { asksYou, cloudEnded, cloudSaid, pushedSince, pushWords } from "../../shared/cards.js";
 import { cloudHost } from "../../shared/cloud-host.js";
+import { parentsOf } from "../../shared/parents.js";
 import { onGitHub as gitHubPlace, placeOfPull, repositoryIn, repositoryInCloud } from "../../shared/place.js";
 import { nameOf } from "../../shared/session-name.js";
 import { commandsIn, subagentWords, tasksWords } from "../../shared/still-runs.js";
@@ -309,7 +310,7 @@ export function reviewRow(row: SessionEntry, pull: ReviewPull, open: Reviewing |
 /**
  * The sidebar's WORKSPACES from main's workspaces and the session rows (decision 0026). A session with no row of its
  * own (a plan's earlier phase) leaves its pane; a pane left with none goes from the map, and a row with none goes.
- * A coordinator leads its row, before the others in the order they started, and is what the row opens.
+ * A session leads the row of those that stand under it, before them in the order they started, and is what the row opens.
  */
 export function workspaceRows(workspaces: readonly Workspace[], entries: readonly SessionEntry[]): WorkspaceEntry[] {
   const byId = new Map(entries.map((e) => [e.id, e]));
@@ -321,7 +322,7 @@ export function workspaceRows(workspaces: readonly Workspace[], entries: readonl
       return active ? [{ id: pane.id, x, y, w: width, h, tabs, active }] : [];
     });
     const tabs = panes.flatMap((p) => p.tabs);
-    const lead = tabs.find((t) => t.coordinator);
+    const lead = overAll(tabs);
     const sessions = lead ? [lead, ...entries.filter((e) => e !== lead && tabs.includes(e))] : tabs;
     const focus = lead ?? byId.get(w.focus) ?? sessions[0];
     // A pane that went from the map would leave a divider with nothing on one side, so none then.
@@ -401,7 +402,8 @@ export function cloudRows(sessions: readonly CloudRow[], now: number): Workspace
 
 /**
  * The rows on this computer, where the session each cloud session was brought home to stands under it: it says where
- * it is in place of the name they share. One that shares its workspace keeps its place there.
+ * it is in place of the name they share, and what was started from it stands under it still. One that shares its
+ * workspace with others keeps its place there.
  */
 export function underCloud(
   rows: readonly WorkspaceEntry[],
@@ -409,14 +411,14 @@ export function underCloud(
   sessions: readonly Pick<SessionInfo, "id" | "cwd">[],
 ): WorkspaceEntry[] {
   return rows.map((row) => {
-    const [here, other] = row.sessions;
+    const [here] = row.sessions;
     // A plan's row is its newest phase, and the first one is the session that was brought home.
     const ids = here && [here, ...(here.earlierPhases ?? [])].map((s) => s.id);
     const from = cloud.find(({ home }) => {
       const local = home && sessions.find((s) => s.cwd === home.cwd);
       return local && ids?.includes(local.id);
     });
-    if (!here || other || !from) return row;
+    if (!here || !from || (row.sessions.length > 1 && !isLed(row))) return row;
     return { ...row, under: { row: from.id, name: here.name === from.name ? "On this computer" : here.name } };
   });
 }
@@ -424,7 +426,7 @@ export function underCloud(
 /**
  * The workspace the stage lays out in panes for the shown session (WS3): its row when it holds more than one session,
  * else null and the session shows alone. The pane holding the session shows it, as main is told to and may not have
- * answered yet. A coordinator's row in one pane needs no tabs over it: the sidebar lists its sessions. While that pane
+ * answered yet. A session's row with those under it needs no tabs over its one pane: the sidebar lists them. While that pane
  * is `maximized` (TL14) it is the only one, at the stage's full size.
  */
 export function stageOf(
@@ -443,27 +445,61 @@ export function stageOf(
   return { ...row, panes };
 }
 
-/** Whether a row is a coordinator's, which lists its sessions under it instead of sliding them out. */
-export const isLed = (row: WorkspaceEntry): boolean => row.sessions[0]?.coordinator === true;
-
-/** Why a session a coordinator started goes to no other workspace. */
-export const STAYS_LED = "It stays with its coordinator";
-
-/** Whether `session` can leave `row` for a row of its own: a coordinator and the sessions it started stay together. */
-export function canLeave(row: WorkspaceEntry, session: string): boolean {
-  if (row.sessions.find((s) => s.id === session)?.startedBy !== undefined) return false;
-  return row.sessions.some((s) => s.id !== session && s.startedBy !== session);
+/** The one of `sessions` over all that `session` stands under among them: itself when it stands under none. */
+function topIn(sessions: readonly SessionEntry[], session: SessionEntry): SessionEntry {
+  const by = sessions.find((s) => s.id === session.startedBy);
+  return by ? topIn(sessions, by) : session;
 }
 
-/** Why a coordinator and a session it didn't start share no workspace. */
+/** The session that all the others here stand under; undefined when there is no such one, or no others. */
+function overAll(sessions: readonly SessionEntry[]): SessionEntry | undefined {
+  const [first, second] = sessions;
+  const top = first && second && topIn(sessions, first);
+  return sessions.every((s) => topIn(sessions, s) === top) ? top : undefined;
+}
+
+/** Whether a row lists its sessions under the one they all stand under, instead of sliding them out. */
+export const isLed = (row: WorkspaceEntry): boolean => overAll(row.sessions) !== undefined;
+
+/** The session rows, each saying which one it stands under; a plan's stands for its earlier phases too. */
+export function underParents(
+  rows: readonly SessionEntry[],
+  sessions: readonly Pick<SessionInfo, "id" | "startedBy" | "childOf">[],
+): SessionEntry[] {
+  const phases = new Map(rows.map((r) => [r.id, r.earlierPhases?.map((e) => e.id) ?? []]));
+  const parents = parentsOf(sessions, (id) => phases.get(id) ?? []);
+  return rows.map((row) => {
+    const startedBy = parents.get(row.id);
+    return startedBy === undefined ? row : { ...row, startedBy };
+  });
+}
+
+/** Why a session goes to no other workspace than `row`, where the one it stands under is; null for one that can. */
+export function whyStays(row: WorkspaceEntry, session: string): string | null {
+  const entry = row.sessions.find((s) => s.id === session);
+  if (entry?.startedBy === undefined) return null;
+  return topIn(row.sessions, entry).coordinator
+    ? "It stays with its coordinator"
+    : "It stays with the session that started it";
+}
+
+/** Whether `session` can leave `row` for a row of its own: a session and those under it stay together. */
+export function canLeave(row: WorkspaceEntry, session: string): boolean {
+  if (whyStays(row, session) !== null) return false;
+  return row.sessions.some((s) => topIn(row.sessions, s).id !== session);
+}
+
+/** Why a coordinator and a session that doesn't stand under it share no workspace. */
 const ONLY_LED = "Only sessions a coordinator started go beside it";
 
-/** Why `row` doesn't take `session` in its panes, or null when it does: a coordinator's row is for it and those it started. */
+/** Why `row` doesn't take `session` in its panes, or null when it does: a coordinator's row is for it and those under it. */
 export function whyNotIn(row: WorkspaceEntry, rows: readonly WorkspaceEntry[], session: string): string | null {
   if (row.sessions.some((s) => s.id === session)) return null;
-  const entry = rows.flatMap((r) => r.sessions).find((s) => s.id === session);
-  if (entry?.startedBy !== undefined) return STAYS_LED;
-  return isLed(row) || entry?.coordinator ? ONLY_LED : null;
+  const from = rows.find((r) => r.sessions.some((s) => s.id === session));
+  const why = from ? whyStays(from, session) : null;
+  if (why !== null) return why;
+  const led = [...row.sessions, ...(from?.sessions.filter((s) => s.id === session) ?? [])];
+  return led.some((s) => s.coordinator) ? ONLY_LED : null;
 }
 
 /** Each session in a row of its own, as the sidebar shows them until main's workspaces come. */

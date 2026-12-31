@@ -2858,6 +2858,20 @@ shows them as a list or as pictures, picked on 2026-12-31. The tracking issue is
 - **LB11.** Make a template with help, from start to end
   ([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)).
 
+## SU · Sessions under the one that started them
+
+Whatever a session starts stands under it in the sidebar, as a coordinator's sessions do. The look, a thin tree with a step
+in for each level, was picked on 2026-12-31. The tracking issue is
+[#2797](https://github.com/snuffish-labs/moonvane/issues/2797).
+
+- ✓ **SU1.** One mechanism for the session another stands under
+  ([#2798](https://github.com/snuffish-labs/moonvane/issues/2798)).
+
+- **SU2.** A thin tree that stays readable several levels deep
+  ([#2799](https://github.com/snuffish-labs/moonvane/issues/2799)).
+
+- **SU3.** Clear the sessions you're done with ([#2805](https://github.com/snuffish-labs/moonvane/issues/2805)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
