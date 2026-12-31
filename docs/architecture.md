@@ -49,6 +49,14 @@ flowchart LR
 | Read-only host | One query, with a time limit | Claude reads a pull request, answers a question about one, writes a handoff or drafts a plan, with Read, Grep and Glob only. |
 | Terminal host | From the first terminal until quit | Holds the shells of the sessions' terminals, each in a terminal of the system's own. |
 
+**A launch.** Main makes the window as soon as its settings are read, and sets the rest up while the page loads.
+Meanwhile it ends what a crash left running, lists the sessions that come back and starts the launch folder's
+(`bringSessionsBack` in `src/main/main.ts`). What the page asks waits until they are listed (`sessionsListed`), and it
+draws nothing before it has that list, so home never shows in a session's place. The first session's Claude Code starts
+at once. Starting processes keeps main from answering the page, so the rest waits until the page says `window:drawn`,
+or 5 seconds: the other sessions' Claude Code (`othersWait` in `SessionPool`), and git's reads for the rows and
+Review. The answer panel is made as soon as the window has loaded its page.
+
 Every child is an Electron `utilityProcess` on the app's own Node, so a launch from the Dock needs no Node on `PATH`,
 and Electron ends them when the app quits.
 
@@ -791,7 +799,7 @@ the pull request it reviews or works on, with the commit it knows and a push you
 one rename on every change, one write at a time, until `freezeForQuit` notes the quit and freezes persistence before
 the sessions stop. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
 applies the saved workspace layout and writes the file at most once so intermediate single-row layouts never overwrite
-disk. Sessions that fail are one inline error banner once all have started or failed: `launchBanner`
+disk. It resolves once they are listed, not once they run. Sessions that fail are one inline error banner once all have started or failed: `launchBanner`
 (`src/main/windows/launch-failures.ts`) counts them and hands the window each by its name, why and error id. The launch folder (`--dir` or
 `MOONVANE_DIR`) gets a session too, unless one is coming back there.
 

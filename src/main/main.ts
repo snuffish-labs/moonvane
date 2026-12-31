@@ -354,6 +354,7 @@ const DRAWING_ENDED = "drawing:ended";
 const DRAWING_ASK_FRAMES = "drawing:ask-frames";
 const DRAWING_FRAMES = "drawing:frames";
 const PERFORMANCE_SLOW = "performance:slow";
+const WINDOW_DRAWN = "window:drawn";
 const PERFORMANCE_HOUR_CHANGED = "performance:hour-changed";
 const SPINNER_CHANGED = "look:spinner-changed";
 const CODE_LOOK_CHANGED = "look:code-changed";
@@ -434,6 +435,26 @@ protocol.registerSchemesAsPrivileged([
 let win: BrowserWindow | null = null;
 let quitting = false;
 
+let listed = (): void => undefined;
+/**
+ * Resolves once the sessions that come back are listed. The window is made before that, and what it asks for waits
+ * here: it would show no sessions, and one started then would be saved in place of those still to come back.
+ */
+const sessionsListed = new Promise<void>((resolve) => {
+  listed = resolve;
+});
+
+/** How long the sessions wait for the window at most. */
+const DRAWN_BY_MS = 5000;
+let drawn = (): void => undefined;
+/**
+ * Resolves once the window shows what it opened on. Starting processes, such as git for the rows, keeps main from
+ * answering the page, so what can wait does.
+ */
+const windowDrawn = new Promise<void>((resolve) => {
+  drawn = resolve;
+});
+
 // Single-instance lock is scoped per userData dir, so isolated --user-data-dir / test launches still run in parallel.
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) app.quit();
@@ -448,9 +469,10 @@ function openFolderInSession(dir: string): void {
   knownFolders.hand([dir]);
   if (process.platform === "darwin") app.focus({ steal: true });
   showWindow();
-  if (!sessions) return;
-  sessions
-    .start(dir, null)
+  const all = sessions;
+  if (!all) return;
+  sessionsListed
+    .then(() => all.start(dir, null))
     .then(() => showWindow(), showFailure("MoonVane couldn't start a session", `starting a session in ${dir}`));
 }
 
@@ -490,6 +512,9 @@ let dockMenuGen = 0;
 async function refreshDockMenu(): Promise<void> {
   if (process.platform !== "darwin" || !app.dock) return;
   const gen = ++dockMenuGen;
+  // The first read of the history loads the Agent SDK, which keeps main from answering the page.
+  await windowDrawn;
+  if (gen !== dockMenuGen) return;
   try {
     const own = (await listHistory()).filter((s) => !hosts.isTeammates(s.cwd));
     const recent = recentFolders(await worktrees.startedIn(own), existsSync, DOCK_RECENT_FOLDERS);
@@ -706,7 +731,7 @@ function sendAlways(all: Sessions, to: string): void {
 
 /** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
 function fromHost(all: Sessions, id: string, msg: HostMsg): void {
-  reviews.heard(id, msg);
+  followReviews(all, id, msg);
   forwardPlanHostMsg(all, id, msg);
   tellAlerts(id, msg);
   // Another session's card may ask about the same settings, such as in a worktree or later phase of this plan.
@@ -806,6 +831,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       });
     },
     makeChannel: () => new MessageChannelMain(),
+    othersWait: windowDrawn,
     onPoolLog: (stream, chunk) => {
       const text = chunk.toString();
       if (stream === "stderr") {
@@ -883,7 +909,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         if (msg.type === "card-closed") coordinators.drop(id, msg.id);
         coordinators.heard(id, msg);
         wakes.heard(id, msg);
-        if (canSwitch(all, msg)) void workLeft.look();
+        if (canSwitch(all, msg)) readRows();
         tellPhones(id, msg);
         if (msg.type === "idle") {
           plans.turnEnded(id);
@@ -903,7 +929,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         coordinators.drop(id);
         wakes.exited(id);
         onDoing(id, null);
-        void workLeft.look();
+        readRows();
       },
       worktreeOf: (cwd) => worktreeOf(worktreesDir(), cwd),
       isGone: (cwd) => worktrees.isGone(cwd),
@@ -939,7 +965,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         showFailure("A session started without a picture you sent", `reading a picture for session ${id}`)(err),
       changed(list) {
         const activeIds = new Set(list.map((s) => s.id));
-        for (const s of list) if (hasStart(s)) void reviews.track(s.id, s.cwd);
+        void windowDrawn.then(() => trackReviews(all.list()));
         reviews.prune(activeIds);
         sessionNames.prune(activeIds);
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
@@ -952,7 +978,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         otherApps.prune(activeIds);
         claudesOtherApps.prune(activeIds);
         editors.track();
-        forecasts.track(list);
+        void windowDrawn.then(() => forecasts.track(all.list()));
         win?.webContents.send(SESSIONS_CHANGED, list);
         panel?.webContents.send(SESSIONS_CHANGED, list);
         phoneLink.listChanged();
@@ -1234,8 +1260,9 @@ function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean
 
 /** Answers `channel` for MoonVane's page only: any other sender gets an error. */
 function handle(channel: string, fn: (...args: unknown[]) => unknown): void {
-  ipcMain.handle(channel, (e, ...args: unknown[]) => {
+  ipcMain.handle(channel, async (e, ...args: unknown[]) => {
     if (!fromPage(e, PAGE_URL)) throw new Error(`${channel} is only for MoonVane's page`);
+    await sessionsListed;
     return mainWatch.during(channel, () => fn(...args));
   });
 }
@@ -1300,6 +1327,17 @@ const reviews = new Reviews((id, since, committed) => editors.since(id, since, c
   },
 });
 
+/** Has Review know each session's folder as it is before the session changes it. */
+function trackReviews(list: ReturnType<Sessions["list"]>): void {
+  for (const s of list) if (hasStart(s)) void reviews.track(s.id, s.cwd);
+}
+
+function followReviews(all: Sessions, id: string, msg: HostMsg): void {
+  // One whose first turn begins before the window is drawn is followed from here.
+  if (msg.type === "turn" || msg.type === "begins") trackReviews(all.list().filter((s) => s.id === id));
+  reviews.heard(id, msg);
+}
+
 /** The folders of the open sessions, and those you worked in before: one of them has the repository of a worktree that is gone. */
 async function workedIn(): Promise<string[]> {
   const open = sessions?.list().flatMap((s) => [s.cwd, ...(s.folders ?? []), ...(s.startedIn ? [s.startedIn] : [])]);
@@ -1329,6 +1367,9 @@ const workLeft = new WorkLeft({
   // Behind other windows too while sessions work side by side: one that switches the branch does it to the others.
   inFront: () => !quitting && (win?.isFocused() === true || sessions?.workSideBySide() === true),
 });
+
+/** Reads what the sessions' folders hold for their rows, once there are rows to see. */
+const readRows = () => void windowDrawn.then(() => workLeft.look());
 
 /** Which branch each branch's work lands on, where you said so. */
 const landsOnFile = new LandsOnFile(join(app.getPath("userData"), "lands-on.json"));
@@ -1574,12 +1615,12 @@ const landings = new Landings({
       sessions?.tellPushed(id, went.tip);
     } else log.error(`pushing the branch of session ${id} and opening its pull request`, went.err);
     // The rows count what isn't pushed.
-    void workLeft.look();
+    readRows();
   },
   committed: (id) => {
     log.info(`committed what session ${id} had left, as you pressed Commit on its row`);
     // With all of it committed the session can be done.
-    void workLeft.look();
+    readRows();
   },
 });
 /** Reads one of the profile's files; one that can't be read is said, with what goes on instead. */
@@ -1845,7 +1886,7 @@ app.on("browser-window-created", (_, w) => {
 // A finished turn is seen once any MoonVane window is in front: the main one, Settings or the answer panel.
 app.on("browser-window-focus", () => {
   alerts.onAnyWindowFocused();
-  void workLeft.look();
+  readRows();
   void cloudWatch.look();
 });
 app.on("activate", () => showWindow());
@@ -2304,6 +2345,44 @@ devOps.onBuilds((builds) => {
 
 const setMenu = (): void => windows.setMenu();
 
+function cannotStart(err: unknown): void {
+  const id = log.error("starting MoonVane", err);
+  reportError("MoonVane could not start", withErrorId(err instanceof Error ? err.message : String(err), id), {
+    fatal: true,
+  });
+  app.quit();
+}
+
+/**
+ * Brings back the sessions of the last run, and starts one in `launchDir`. Resolves once each has started or failed.
+ * With none back (including a clean install) the window opens on Home, so a session can be started from there.
+ */
+async function bringSessionsBack(all: Sessions, launchDir: string | null): Promise<void> {
+  // Before a session comes back, or two Claude Codes would work in it.
+  await leftRunning
+    .end()
+    .then((pids) => {
+      if (pids.length > 0) log.info(`ended what the last run left running (pid ${pids.join(", ")})`);
+    })
+    .catch(
+      showFailure("MoonVane can't end what its last run left running", "ending what session-processes.json lists"),
+    );
+  const { failures, quitAt } = await workspaceStore.restore(all, {
+    dir: launchDir,
+    baseDir: process.env.INIT_CWD ?? process.cwd(),
+  });
+  listed();
+  const list = await failures;
+  // Quitting stops the sessions still starting: that is no failure to show.
+  const open = all.list();
+  const banner = launchBanner(list, {
+    running: open.some((s) => s.state === "running"),
+    nameOf: (id) => (open.some((s) => s.id === id) ? sessionMeta(id).sessionName : null),
+  });
+  if (banner && !quitting) errorBanners.push(banner.title, banner.detail, banner.each);
+  void wakes.opened(quitAt);
+}
+
 app.whenReady().then(async () => {
   if (!gotSingleInstanceLock) return;
   // Every window, frame and screen shares the default session: what isn't on the list is refused.
@@ -2316,7 +2395,10 @@ app.whenReady().then(async () => {
   const ipc = {
     on: (channel: string, listener: (e: IpcMainEvent, ...args: unknown[]) => void) => ipcMain.on(channel, listener),
     handle: (channel: string, listener: (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown) =>
-      ipcMain.handle(channel, listener),
+      ipcMain.handle(channel, async (e, ...args: unknown[]) => {
+        await sessionsListed;
+        return listener(e, ...args);
+      }),
   };
   ipcMain.on(DRAWING_FRAMES, (e, ms: unknown) => {
     if (fromPage(e, PAGE_URL)) return drawingGuard.frames(typeof ms === "number" ? ms : null);
@@ -2326,6 +2408,10 @@ app.whenReady().then(async () => {
     const moment = fromPage(e, PAGE_URL) ? slowMomentOf(ms, busyMs, doing) : null;
     if (moment) recorder.slow(moment);
     else log.warn(`refused ${PERFORMANCE_SLOW} from ${e.senderFrame?.url ?? "a frame that is gone"}`);
+  });
+  ipcMain.on(WINDOW_DRAWN, (e) => {
+    if (fromPage(e, PAGE_URL)) return drawn();
+    log.warn(`refused ${WINDOW_DRAWN} from ${e.senderFrame?.url ?? "a frame that is gone"}`);
   });
   recorder.start();
   mainWatch.start();
@@ -2386,7 +2472,8 @@ app.whenReady().then(async () => {
     // Settings, key map, plans and earlier history live in separate files; loading them together before devOps or
     // sessions start preserves ordering while cutting startup latency.
     await Promise.all([
-      settingsStore.loadSettings(),
+      // The desktop entry too: a desktop looks it up when the window opens.
+      settingsStore.loadSettings().then(applyLauncher),
       settingsStore.followKeyMap(),
       phones.load().catch((err: unknown) => {
         const id = log.error("reading phones.json", err);
@@ -2433,6 +2520,17 @@ app.whenReady().then(async () => {
         );
       }),
     ]);
+    // The page loads in a process of its own while the rest is set up here. Nothing it asks for is answered before that.
+    const page = createWindow(PAGE_URL);
+    win = page;
+    // Made hidden once the window has its page, when Status ring is on, so the first click shows a page that has loaded.
+    // Not once it is drawn: what drives the app from outside, as the smoke tests do, can quit it then, in the middle of
+    // making this window, and Electron crashes.
+    page.webContents.once("did-finish-load", () => {
+      if (settingsStore.current.statusRing) panel ??= createPanel();
+    });
+    // A page that never says so must not keep the sessions waiting.
+    setTimeout(drawn, DRAWN_BY_MS);
     // Tailscale answering slowly, or not at all, is no reason to keep the window from opening.
     phoneLink
       .start(settingsStore.current.phone)
@@ -2480,6 +2578,12 @@ app.whenReady().then(async () => {
     const pendingOpenFiles = openFiles.ready();
     const launchDir = projectDir(argv) ?? pendingOpenFiles.shift() ?? null;
     if (launchDir) knownFolders.hand([launchDir]);
+    const back = bringSessionsBack(all, launchDir);
+    back.catch(cannotStart);
+    // Once the window has something to show, as each brings it forward.
+    page.once("ready-to-show", () => {
+      for (const extraDir of pendingOpenFiles) if (extraDir !== launchDir) openFolderInSession(extraDir);
+    });
     // Their rows are no reason to keep the window from opening.
     cloudSessions
       .read()
@@ -2493,34 +2597,6 @@ app.whenReady().then(async () => {
           withErrorId(`Their rows are missing from the sidebar. ${why}`, id),
         );
       });
-    // Before a session comes back, or two Claude Codes would work in it.
-    await leftRunning
-      .end()
-      .then((pids) => {
-        if (pids.length > 0) log.info(`ended what the last run left running (pid ${pids.join(", ")})`);
-      })
-      .catch(
-        showFailure("MoonVane can't end what its last run left running", "ending what session-processes.json lists"),
-      );
-    const { first, failures, quitAt } = await workspaceStore.restore(all, {
-      dir: launchDir,
-      baseDir: process.env.INIT_CWD ?? process.cwd(),
-    });
-    for (const extraDir of pendingOpenFiles) {
-      if (extraDir !== launchDir) openFolderInSession(extraDir);
-    }
-    // The window doesn't wait for the sessions coming back: they join its sidebar as each one is ready. With none
-    // back (including a clean install) it opens on Home, so a session can be started from there.
-    void failures.then((list) => {
-      // Quitting stops the sessions still starting: that is no failure to show.
-      const open = all.list();
-      const banner = launchBanner(list, {
-        running: open.some((s) => s.state === "running"),
-        nameOf: (id) => (open.some((s) => s.id === id) ? sessionMeta(id).sessionName : null),
-      });
-      if (banner && !quitting) errorBanners.push(banner.title, banner.detail, banner.each);
-      return wakes.opened(quitAt);
-    });
     const isPage = (e: IpcMainEvent | IpcMainInvokeEvent) => fromPage(e, PAGE_URL);
     const reviewPullOf = ({ pull }: PullSession): ReviewPull => {
       const { organization, project, repositoryId, id, title, repository, source, me } = pull;
@@ -2552,7 +2628,6 @@ app.whenReady().then(async () => {
       words,
       worktrees,
       workedIn,
-      first,
       workspaceStore,
       cloudSessions,
       cloudWatch,
@@ -2643,7 +2718,7 @@ app.whenReady().then(async () => {
     scheduler = schedules;
     const { loaded } = serveSchedules({ handle, scheduler: schedules, check: sessionsApi.checkSchedule });
     // Once the sessions are back: one of them can be a run that still waits for the user.
-    void Promise.all([failures, loaded]).then(() => {
+    void Promise.all([back, loaded]).then(() => {
       const look = () => {
         // One that is due as MoonVane waits to quit runs at the next launch.
         if (!quitting && !quitAsk.waits) void schedules.look();
@@ -2861,22 +2936,11 @@ app.whenReady().then(async () => {
       alerts.onThemeUpdated();
       void applyLauncher();
     });
-    // Before the window: a desktop looks its entry up when the window opens.
-    await applyLauncher();
-    win = createWindow(PAGE_URL);
     applyJump();
     alerts.onSettingsChanged();
     applyStatusRing();
     void refreshDockMenu();
-    // Made hidden once the window has its page, when Status ring is on, so the first click shows a page that has loaded.
-    win.webContents.once("did-finish-load", () => {
-      if (settingsStore.current.statusRing) panel ??= createPanel();
-    });
   } catch (err) {
-    const id = log.error("starting MoonVane", err);
-    reportError("MoonVane could not start", withErrorId(err instanceof Error ? err.message : String(err), id), {
-      fatal: true,
-    });
-    app.quit();
+    cannotStart(err);
   }
 });

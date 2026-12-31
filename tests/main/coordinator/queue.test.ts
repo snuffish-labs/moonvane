@@ -146,9 +146,9 @@ async function launch(broken = new Set<string>()) {
     lastCalls: async () => [],
   });
   held.load();
-  const { first, failures } = await store.restore(sessions, { dir: null, baseDir: root });
+  const { failures } = await store.restore(sessions, { dir: null, baseDir: root });
   expect(await failures).toHaveLength(broken.size);
-  const id = first ?? (await coordinators.start(web, { mode: "auto", model: "opus" }));
+  const id = sessions.list()[0]?.id ?? (await coordinators.start(web, { mode: "auto", model: "opus" }));
 
   const heard = () => processes.get(id)?.posted ?? [];
   const card = () =>

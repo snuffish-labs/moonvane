@@ -73,11 +73,44 @@ function readAll(stream: NodeJS.ReadableStream | null): Promise<string> {
   });
 }
 
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve = (): void => undefined;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 afterEach(() => {
   vi.useRealTimers();
 });
 
 describe("SessionPool", () => {
+  it("starts the first session at once and the others once they may, but not one stopped meanwhile", async () => {
+    const proc = new FakePoolProcess();
+    const { promise, resolve } = deferred();
+    const pool = new SessionPool({ fork: () => proc, makeChannel: makePair, othersWait: promise });
+    const started = () => proc.sent.map(({ msg }) => [msg.type, msg.id]);
+
+    pool.spawn("1", "/repo-a", [], "{}");
+    const stopped = pool.spawn("2", "/repo-b", [], "{}");
+    pool.spawn("3", "/repo-c", [], "{}");
+    expect(started()).toEqual([["spawn", "1"]]);
+
+    const exited = new Promise((done) => stopped.on("exit", done));
+    stopped.kill();
+    expect(await exited).toBe(0);
+    resolve();
+    await promise;
+    expect(started()).toEqual([
+      ["spawn", "1"],
+      ["spawn", "3"],
+    ]);
+    pool.spawn("4", "/repo-d", [], "{}");
+    await promise;
+    expect(started().at(-1)).toEqual(["spawn", "4"]);
+  });
+
   it("runs multiple sessions inside one shared process with isolated ports and logs", async () => {
     const procs: FakePoolProcess[] = [];
     const pool = new SessionPool({
