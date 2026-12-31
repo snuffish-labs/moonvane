@@ -397,7 +397,7 @@ In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes th
   token over 120 characters is listed without its value, for Claude to read in the file. A file with an error is left out, and a notice in the chat says why.
 - **Your own templates.** The templates you keep for every project are `.kdl` files in `library` in the
   [profile folder](profile.md), in the same format: your own shelf, beside the project's
-  ([decision NNNN](../decisions/NNNN-your-own-templates-are-in-the-profile.md)). Main names the folder to the session host
+  ([decision 2793](../decisions/2793-your-own-templates-are-in-the-profile.md)). Main names the folder to the session host
   (`--own-templates`, `templateArgs` in `src/main/templates/templates.ts`), and `readSurfaceKit` lists them in every
   session's prompt after the project's, by file name: also in a folder without a kit, and in one you didn't trust, since
   they are your own files. The 20 templates a prompt takes are for both shelves together. One that has an error, or that

@@ -1190,7 +1190,7 @@ the PR inbox. `process.task` shows the background tasks Claude Code reports to t
 
 **Templates.** A template is one whole surface in a `.kdl` file. A project's are in its kit, `.moonvane/surfaces/` in the
 session's folder, and are read only when you trust that folder. Your own are in `library` in the profile, and every
-session is told of them, after the project's ([decision NNNN](decisions/NNNN-your-own-templates-are-in-the-profile.md)).
+session is told of them, after the project's ([decision 2793](decisions/2793-your-own-templates-are-in-the-profile.md)).
 Main starts each session host with the folder (`--own-templates`) and with the templates you keep from Claude
 (`--untold-template`, from `untoldTemplates`). Claude reads a project's template as a file of its folder. It gets one of
 your own from `surface_template`, a tool of MoonVane's own that returns one `.kdl` file of that folder by its name, so
