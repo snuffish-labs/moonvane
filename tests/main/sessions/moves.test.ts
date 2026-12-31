@@ -8,19 +8,17 @@ afterEach(() => void vi.useRealTimers());
 function movesOf(...left: string[]) {
   const busy = new Set<string>();
   const moved: string[] = [];
-  const hurried: string[] = [];
   const failed: [string, unknown][] = [];
   const moves = new Moves({
     left: () => left.filter((id) => !moved.includes(id)),
     busy: (id) => busy.has(id),
-    move: async (id, now) => {
+    move: async (id) => {
       moved.push(id);
-      if (now) hurried.push(id);
       if (id === "broken") throw new Error("It didn't start.");
     },
     onError: (id, err) => failed.push([id, err]),
   });
-  return { moves, busy, moved, hurried, failed };
+  return { moves, busy, moved, failed };
 }
 
 it("moves a session once it had nothing to do for a moment, and one at work when that is over", async () => {
@@ -65,37 +63,6 @@ it("goes on with the others when one fails, and moves none once MoonVane quits",
   void other.moves.stop();
   await vi.advanceTimersByTimeAsync(SETTLE_MS);
   expect(other.moved).toEqual([]);
-});
-
-it("moves all of them at once when you ask, also those at work", async () => {
-  const { moves, busy, moved, hurried } = movesOf("a", "b");
-  busy.add("a");
-  busy.add("b");
-  moves.look();
-  const tried = moves.now();
-  await vi.advanceTimersByTimeAsync(1);
-  await tried;
-  expect(moved).toEqual(["a", "b"]);
-  expect(hurried).toEqual(["a", "b"]);
-});
-
-it("tries one that has to stay only once when you ask, and then waits for it as before", async () => {
-  const tries: boolean[] = [];
-  let busy = true;
-  const moves = new Moves({
-    left: () => (busy || tries.length < 2 ? ["a"] : []),
-    busy: () => busy,
-    move: async (_id, now) => void tries.push(now),
-    onError: vi.fn(),
-  });
-  const tried = moves.now();
-  await vi.advanceTimersByTimeAsync(60_000);
-  await tried;
-  expect(tries).toEqual([true]);
-  busy = false;
-  moves.look("a");
-  await vi.advanceTimersByTimeAsync(SETTLE_MS);
-  expect(tries).toEqual([true, false]);
 });
 
 it("says when the one under way is over as MoonVane quits", async () => {
