@@ -1,4 +1,14 @@
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -10,10 +20,10 @@ import {
   folderHistory,
   historyMessages,
   historyPreview,
+  historyReader,
   historySession,
   lastCalls,
   lastModel,
-  listHistory,
   recentFolders,
   rewindPoint,
   searchHistory,
@@ -209,7 +219,7 @@ describe("history.ts", () => {
     });
   });
 
-  it("listHistory leaves out sessions with no folder and sorts newest first", async () => {
+  it("the history leaves out sessions with no folder and sorts newest first", async () => {
     const list = vi.fn(
       async () =>
         [
@@ -218,13 +228,13 @@ describe("history.ts", () => {
           { sessionId: "x", summary: "No folder", lastModified: 9 },
         ] as SDKSessionInfo[],
     );
-    const out = await listHistory(list);
+    const out = await historyReader(tempDir(), list)();
     expect(out.map((s) => s.title)).toEqual(["New one", "Old one"]);
     expect(out[0]).toMatchObject({ firstPrompt: "New one", cwd: "/b", gitBranch: "main" });
     expect(out[1]).toMatchObject({ gitBranch: null });
   });
 
-  it("listHistory leaves out the sessions other tools run in folders of their own, but keeps hidden folders", async () => {
+  it("the history leaves out the sessions other tools run in folders of their own, but keeps hidden folders", async () => {
     const at = (cwd: string, lastModified: number) => ({ sessionId: ID, summary: cwd, cwd, lastModified });
     const list = vi.fn(
       async () =>
@@ -236,7 +246,67 @@ describe("history.ts", () => {
           at("/u/Projects/shop", 1),
         ] as SDKSessionInfo[],
     );
-    expect((await listHistory(list)).map((s) => s.cwd)).toEqual(["/u/.dotfiles", "/u/Projects/shop"]);
+    expect((await historyReader(tempDir(), list)()).map((s) => s.cwd)).toEqual(["/u/.dotfiles", "/u/Projects/shop"]);
+  });
+
+  describe("read again", () => {
+    /** A projects folder with a transcript for each id, whose title is its text. */
+    const projects = (...ids: string[]) => {
+      const root = tempDir();
+      mkdirSync(join(root, "-a"));
+      const write = (id: string, title: string) => writeFileSync(join(root, "-a", `${id}.jsonl`), title);
+      for (const [i, id] of ids.entries()) write(id, `Session ${i}`);
+      const read = (id: string) => {
+        const path = join(root, "-a", `${id}.jsonl`);
+        if (!existsSync(path)) return undefined;
+        const { mtimeMs } = statSync(path);
+        return {
+          sessionId: id,
+          summary: readFileSync(path, "utf8"),
+          cwd: "/a",
+          lastModified: mtimeMs,
+        } as SDKSessionInfo;
+      };
+      const all = () => readdirSync(join(root, "-a")).flatMap((f) => read(f.slice(0, -".jsonl".length)) ?? []);
+      const list = vi.fn(async () => all());
+      const info = vi.fn(async (id: string) => read(id));
+      const titles = async (reader: () => Promise<{ title: string }[]>) => (await reader()).map((s) => s.title).sort();
+      return { root, write, list, info, titles, history: historyReader(root, list, info) };
+    };
+
+    it("opens no transcript that didn't change", async () => {
+      const { history, titles, list, info } = projects(ID, ID2);
+      expect(await titles(history)).toEqual(["Session 0", "Session 1"]);
+      expect(await titles(history)).toEqual(["Session 0", "Session 1"]);
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(info).not.toHaveBeenCalled();
+    });
+
+    it("has a session written or renamed since, and asks about those alone", async () => {
+      const { history, titles, write, list, info } = projects(ID, ID2);
+      await history();
+      write(ID, "Another name");
+      write("99999999-2222-3333-4444-555555555555", "A new one");
+      expect(await titles(history)).toEqual(["A new one", "Another name", "Session 1"]);
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(info.mock.calls.map(([id]) => id).sort()).toEqual([ID, "99999999-2222-3333-4444-555555555555"]);
+    });
+
+    it("reads all of them anew once one is gone", async () => {
+      const { root, history, titles, list } = projects(ID, ID2);
+      await history();
+      rmSync(join(root, "-a", `${ID}.jsonl`));
+      expect(await titles(history)).toEqual(["Session 1"]);
+      expect(list).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads all of them each time when Claude Code keeps them elsewhere", async () => {
+      const { list, info } = projects(ID);
+      const history = historyReader(tempDir(), list, info);
+      await history();
+      await history();
+      expect(list).toHaveBeenCalledTimes(2);
+    });
   });
 
   it("folderHistory asks for one folder's sessions without a limit, and historySession for one by its id", async () => {

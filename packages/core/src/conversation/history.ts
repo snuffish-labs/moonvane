@@ -75,15 +75,73 @@ const stored = (all: SDKSessionInfo[]): StoredSession[] =>
       : [],
   );
 
-/**
- * Every project's sessions, newest first. Sessions with no folder are left out (nothing to continue in), and so are
- * those another tool ran in a folder of its own: they are not the user's work.
- */
-export async function listHistory(
-  list: ListFn = async (o) => (await agentSdk()).listSessions(o),
-): Promise<StoredSession[]> {
-  return stored(await list({ limit: LIST_LIMIT })).sort((a, b) => b.lastModified - a.lastModified);
+/** What tells that a transcript changed, by its session's id, for each one under `root`. */
+async function stampsIn(root: string): Promise<Map<string, string>> {
+  const ours = [...(await transcriptIndex(root))].filter(([id]) => SESSION_ID.test(id));
+  const each = ours.map(async ([id, path]) => {
+    const at = await stat(path).catch(ifGone(null));
+    return at && ([id, `${path} ${at.mtimeMs} ${at.size}`] as const);
+  });
+  return new Map((await Promise.all(each)).filter((one) => one !== null));
 }
+
+/** With more transcripts changed than this, one read of them all is quicker than one of each. */
+const FEW = 20;
+
+/**
+ * Reads every project's sessions, newest first, and asks the disk again only about those whose transcript in `root`
+ * changed since the last time. Sessions with no folder are left out (nothing to continue in), and so are those another
+ * tool ran in a folder of its own: they are not the user's work.
+ */
+export function historyReader(
+  root: string,
+  list: ListFn = async (o) => (await agentSdk()).listSessions(o),
+  info: InfoFn = async (i, o) => (await agentSdk()).getSessionInfo(i, o),
+): () => Promise<StoredSession[]> {
+  let kept: { stamps: Map<string, string>; sessions: Map<string, SDKSessionInfo> } | null = null;
+
+  /** Brings what is kept up to date with `stamps`; null when all has to be read anew. */
+  const update = async (stamps: Map<string, string>): Promise<SDKSessionInfo[] | null> => {
+    if (!kept) return null;
+    const { stamps: before, sessions } = kept;
+    // Older ones that the list had no room for may take the place of one that is gone.
+    if ([...before.keys()].some((id) => !stamps.has(id))) return null;
+    const changed = [...stamps.keys()].filter((id) => before.get(id) !== stamps.get(id));
+    if (changed.length > FEW) return null;
+    const now = await Promise.all(changed.map((id) => info(id, {})));
+    changed.forEach((id, i) => {
+      if (now[i]) sessions.set(id, now[i]);
+      else sessions.delete(id);
+    });
+    kept = { stamps, sessions };
+    return [...sessions.values()];
+  };
+
+  const read = async (): Promise<StoredSession[]> => {
+    // Before the sessions, so what is written meanwhile counts as changed the next time.
+    const stamps = await stampsIn(root);
+    const updated = await update(stamps);
+    if (updated) return newest(updated);
+    const all = await list({ limit: LIST_LIMIT });
+    // Claude Code may keep them elsewhere, where a change wouldn't be seen.
+    const isHere = all.every((s) => stamps.has(s.sessionId));
+    kept = isHere ? { stamps, sessions: new Map(all.map((s) => [s.sessionId, s])) } : null;
+    return newest(all);
+  };
+  const newest = (all: SDKSessionInfo[]) =>
+    stored(all.sort((a, b) => b.lastModified - a.lastModified).slice(0, LIST_LIMIT));
+
+  let last: Promise<unknown> = Promise.resolve();
+  return () => {
+    // One after another: two at once would each bring the same list up to date.
+    const next = last.then(read, read);
+    last = next;
+    return next;
+  };
+}
+
+/** Every project's sessions, as `historyReader` reads them. */
+export const listHistory = historyReader(PROJECTS_ROOT);
 
 /**
  * All the sessions Claude Code kept for `dir`, a real path, its other worktrees' left out. Claude Code names a

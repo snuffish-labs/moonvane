@@ -129,6 +129,11 @@
     padding-bottom: var(--space-half);
   }
 }
+/* The browser leaves out the rows far from the view, each as tall as a row is. */
+.kd-history-list .kd-list-rows > li {
+  content-visibility: auto;
+  contain-intrinsic-height: auto calc(var(--control-md) + var(--space-1));
+}
 .kd-history-snippet {
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
