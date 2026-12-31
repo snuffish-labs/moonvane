@@ -9,18 +9,16 @@ export type ExampleFrame = {
   origin: string;
   /** Whether its page has loaded, so that it hears what it is told. */
   loaded: boolean;
-  /** Whether it is drawn, with what its feature's demonstration starts from. */
-  drawn: boolean;
 };
 
 /** What is ahead stands in `host`, unseen, for as long as a Tour shows. */
-type Ahead = { host: HTMLElement; blank: ExampleFrame | null; started: (ExampleFrame & { feature: string }) | null };
+type Ahead = { host: HTMLElement; blank: ExampleFrame | null; started: ExampleFrame | null };
 let ahead: Ahead | null = null;
 
 function frameIn(parent: HTMLElement): ExampleFrame {
   const { src, origin } = exampleFor(location);
   const frame = document.createElement("iframe");
-  const made: ExampleFrame = { frame, origin, loaded: false, drawn: false };
+  const made: ExampleFrame = { frame, origin, loaded: false };
   frame.addEventListener("load", () => {
     made.loaded = true;
   });
@@ -38,7 +36,7 @@ function onAnswer(e: MessageEvent<unknown>): void {
   if (!ahead || !its || e.source !== its.frame.contentWindow || e.origin !== its.origin) return;
   // Why one failed is asked again, and shown, once it is picked.
   if (answerIn(e.data)?.type !== "there") return;
-  its.drawn = true;
+  its.frame.dataset.shown = "";
   ahead.blank ??= frameIn(ahead.host);
 }
 
@@ -53,7 +51,7 @@ export function keepAheadIn(host: HTMLElement): () => void {
   };
 }
 
-/** Has a frame ready for the next feature, as large as `shown`, so that it needn't be laid out again. */
+/** Has a frame ready for the next feature, as large as the one that is `shown`, so that it needn't be laid out again. */
 export function loadAhead(shown: HTMLElement): void {
   if (!ahead) return;
   ahead.host.style.width = `${shown.clientWidth}px`;
@@ -63,9 +61,10 @@ export function loadAhead(shown: HTMLElement): void {
 
 /** Starts a frame on what `show` names, before it is picked, in place of the one started before it. */
 export function startAhead(show: Show): void {
-  if (!ahead || ahead.started?.feature === show.feature) return;
+  if (!ahead || ahead.started?.frame.dataset.feature === show.feature) return;
   ahead.started?.frame.remove();
-  const its = Object.assign(ahead.blank ?? frameIn(ahead.host), { feature: show.feature });
+  const its = ahead.blank ?? frameIn(ahead.host);
+  its.frame.dataset.feature = show.feature;
   ahead.blank = null;
   ahead.started = its;
   const tell = () => its.frame.contentWindow?.postMessage(show, its.origin);
@@ -75,7 +74,7 @@ export function startAhead(show: Show): void {
 
 /** Puts a frame for `feature` in `slot`: the one started on it, else one that is loaded, else a new one. */
 export function takeFrame(slot: HTMLElement, feature: string): ExampleFrame {
-  const isStarted = ahead?.started?.feature === feature;
+  const isStarted = ahead?.started?.frame.dataset.feature === feature;
   const its = isStarted ? ahead?.started : ahead?.blank;
   if (!ahead || !its) return frameIn(slot);
   ahead[isStarted ? "started" : "blank"] = null;

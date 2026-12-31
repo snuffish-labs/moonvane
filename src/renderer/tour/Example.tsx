@@ -210,13 +210,15 @@ function Frame(props: Props & { onFailed: (step: number, why: string) => void })
   const held = pace === "hold";
   const onReached = play?.onReached;
 
-  useEffect(() => {
+  // Before the page is painted, so a frame that is moved here never shows at another size.
+  useLayoutEffect(() => {
     if (its) return;
     const start = () => {
       if (!slot.current) return;
       const taken = takeFrame(slot.current, feature);
       setIts(taken);
-      setShown(taken.drawn);
+      // One that was started ahead is drawn already.
+      setShown(taken.frame.dataset.shown !== undefined);
     };
     const now = performance.now();
     const isAlone = now - lastPicked >= SETTLE_MS;
@@ -247,8 +249,8 @@ function Frame(props: Props & { onFailed: (step: number, why: string) => void })
   }, [its]);
   // The next one loads while you look at this one, and never while this one still starts.
   useEffect(() => {
-    if (shown && room.current) loadAhead(room.current);
-  }, [shown]);
+    if (shown && its) loadAhead(its.frame);
+  }, [shown, its]);
   const isYours = !play || play.state === "yours";
   useLayoutEffect(() => {
     if (!its) return;
