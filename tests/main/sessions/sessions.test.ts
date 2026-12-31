@@ -2304,6 +2304,38 @@ describe("starting from a handoff", () => {
     }
   });
 
+  it("counts a review from when its folder was kept, though you trusted the folder later, also after a restart", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { sessions, last } = setup();
+      const cwd = mkdtempSync(join(tmpdir(), "reviewed-"));
+      const started = sessions.start(cwd, null);
+      last().ready();
+      await started;
+      const link = sessions.list()[0]?.link ?? "";
+      vi.setSystemTime(1_500);
+      const run = sessions.startSkill(cwd, { name: "team-review", of: link, at: 1_000 }, "/team-review");
+      const next = setup();
+      next.sessions.bringBack(sessions.open());
+      last().ready();
+      await run.ready;
+      const call = { tool: "hand_in_findings" as const, by: "team-review", findings: [] };
+      vi.setSystemTime(60_000);
+      last().emit("message", { type: "turn" });
+      last().emit("message", { type: "work" });
+      const cutOff = setup();
+      cutOff.sessions.bringBack(sessions.open());
+      await sessions.handInOwn(run.id, call);
+      expect(sessions.list()[0]?.reviews).toMatchObject([{ at: 60_000, from: 1_000 }]);
+      for (const { sessions } of [next, cutOff]) {
+        await sessions.handInOwn(sessions.list()[1]?.id ?? "", call);
+        expect(sessions.list()[0]?.reviews).toMatchObject([{ at: 60_000, from: 1_000 }]);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the comments you asked for changes with, with Claude's answers, until you settle or answer them", async () => {
     const { sessions, last } = setup();
     const start = sessions.start("/work/a", null);

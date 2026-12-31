@@ -228,7 +228,7 @@ function createHarness(
   };
   const knownFolders = new KnownFolders(() => [{ cwd: repoA }]);
   const reviews = {
-    trees: vi.fn(async () => ({ from: "tree1", to: "tree2" })),
+    trees: vi.fn(async () => ({ from: "tree1", to: "tree2", at: 1_000 })),
     diff: vi.fn(async () => []),
     changed: vi.fn(async () => []),
     newer: vi.fn(async () => 0),
@@ -1457,7 +1457,7 @@ describe("what the page asks of main", () => {
     expect(h.skillReviews.in).toHaveBeenCalledExactlyOnceWith(its.cwd);
     expect(await h.invoke("review:start-skill", "1", "team-review")).toBe("4");
     expect(h.skillReviews.startOn).toHaveBeenCalledExactlyOnceWith(its.cwd, "70e6d2b8", "team-review", {
-      ...{ from: "tree1", to: "tree2" },
+      ...{ from: "tree1", to: "tree2", at: 1_000 },
     });
     await expect(h.invoke("review:start-skill", "9", "team-review")).rejects.toThrow("isn't open any more");
     await expect(h.invoke("review:start-skill", "1", 2)).rejects.toThrow("a review skill it can't read");

@@ -34,7 +34,8 @@ type EditorsOptions = {
  */
 type Known = { cwd: string; top: string; checkout: string; name: string; claude: Set<string>; open: boolean };
 
-const CALL = /"name":"(?:Edit|MultiEdit|Write|NotebookEdit|Bash)"/;
+const EDITS = ["Edit", "MultiEdit", "Write", "NotebookEdit"];
+const CALL = new RegExp(`"name":"(?:${EDITS.join("|")}|Bash)"`);
 /** With what it is given; `checkout -- <file>` puts files back and leaves the branch. */
 const SWITCH = /\b(git|gh)\b[^|;&\n]*\b(?:checkout|switch)\b(?![^|;&\n]* -- )([^|;&\n]*)/g;
 /** A command with no result yet still runs, or its session ended before it did: as long as Claude Code lets one run. */
@@ -76,7 +77,10 @@ function workOf(block: Block, cwd: string): { file: string } | { command: string
   const input = block.input as { file_path?: unknown; notebook_path?: unknown; command?: unknown } | undefined;
   if (block.type !== "tool_use" || !input) return undefined;
   const { command } = input;
-  if (typeof command === "string") return command.search(SWITCH) < 0 ? undefined : { command };
+  if (block.name === "Bash")
+    return typeof command === "string" && command.search(SWITCH) >= 0 ? { command } : undefined;
+  // A line can hold several calls (`api-request-blob`), one that only read a file among them.
+  if (!EDITS.some((name) => name === block.name)) return undefined;
   const file = input.file_path ?? input.notebook_path;
   return typeof file === "string" ? { file: resolve(cwd, file) } : undefined;
 }

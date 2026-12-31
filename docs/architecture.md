@@ -2078,7 +2078,8 @@ the session found it and as it is now (`Reviews.trees`). The run knows which ses
 (`SessionInfo.skill.of`), and its `hand_in_findings` names no pull request. `Sessions.handInOwn` then keeps the findings on
 the session they are about (`SessionInfo.reviews`, [decision 2709](decisions/2709-a-reviews-findings-stay-with-the-session.md)),
 each with the line it is on as it reads now (`own-findings.ts`), and `OwnReviews.tsx` draws them at the end of its chat.
-They count from when the run began (`OwnReview.from`), since the session can change files while it reads, and go by the
+They count from when the second tree was made (`SessionInfo.skill.at`), or from the start of a later run's turn (`OwnReview.from`),
+since the session can change files while it reads or while you are asked to trust the folder, and go by the
 name of the skill it was started with, or of another one its folder or you have that you ran in the same session.
 Review draws the same ones (`own-findings.ts` in main, `own-findings.tsx` in the window): `useTold` places each as it
 places your comments, and a tick goes to the session from either view (`review:tick`). The Reviews panel is a pull request's own
