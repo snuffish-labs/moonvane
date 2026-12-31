@@ -366,6 +366,7 @@ sending to the page, which listens with `on`.
 | `templates:move` | ask | `templates.move(at, to)` | Moves a template to another shelf: yours, or the kit of a folder main handed out. The new file is written first, under a free name, and then the old one goes. Resolves with the file's name there. |
 | `templates:delete` | ask | `templates.remove(at)` | Moves a template's file to the system's trash (`shell.trashItem`). |
 | `templates:tell` | ask | `templates.tell(at, told)` | Whether new sessions' prompts list a template: kept in [`untoldTemplates`](settings.md), which a rename, a move and a delete keep in step. |
+| `templates:used` | ask | `templates.used(at)` | Records that a template was used now, to start a surface or a session: in the profile's [`template-uses.json`](profile.md), by the file's path, not in the template's file. A list then has it as the template's `used`, and a new session's prompt gives the templates used last the room when there are more than [`templatesToldMost`](settings.md). A rename and a move keep it, a delete drops it. |
 | `templates:changed` | push | `templates.onChange(fn)` | The files of a shelf in the last list changed, in MoonVane or outside it, so the window lists again. A shelf whose folder wasn't there at that list isn't followed until the next one. |
 
 ## Window and Settings

@@ -509,6 +509,7 @@ const bridge: MoonVaneBridge = {
     move: (at, to) => ipcRenderer.invoke("templates:move", at, to),
     remove: (at) => ipcRenderer.invoke("templates:delete", at),
     tell: (at, told) => ipcRenderer.invoke("templates:tell", at, told),
+    used: (at) => ipcRenderer.invoke("templates:used", at),
     onChange(fn) {
       const listener = () => fn();
       ipcRenderer.on("templates:changed", listener);

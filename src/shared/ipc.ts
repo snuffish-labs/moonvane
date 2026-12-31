@@ -336,6 +336,11 @@ export type TemplatesBridge = {
   /** Has Claude told of a template in new sessions, or not: kept in `untoldTemplates`, not in the file. */
   tell(at: TemplateRef, told: boolean): Promise<void>;
   /**
+   * Records that a template was used now, to start a surface or a session. Kept in the profile, not in the template's
+   * file; a rename and a move keep it, and a delete drops it.
+   */
+  used(at: TemplateRef): Promise<void>;
+  /**
    * Calls `fn` after the files of a listed shelf changed, in MoonVane or outside it: list again then. A shelf whose
    * folder wasn't there at the last list isn't followed yet. Returns its unsubscribe.
    */
@@ -425,6 +430,8 @@ export type SettingKey =
   | "coordinatorDollars"
   | "coordinatorShare"
   | "queueOrder"
+  | "templatesTold"
+  | "templatesToldMost"
   | "sound"
   | "quietHours"
   | "hintLetters"

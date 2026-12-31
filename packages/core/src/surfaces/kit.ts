@@ -20,7 +20,6 @@ const MACROS_FILE = "macros.kdl";
 /** The two files of a kit that are no templates. */
 export const KIT_FILES: readonly string[] = [TOKENS_FILE, MACROS_FILE];
 /** What the index may cost each session: past these the prompt says how many more there are. */
-const MAX_TEMPLATES = 20;
 const MAX_TOKENS = 40;
 const MAX_MACROS = 40;
 const MAX_TEXT = 120;
@@ -157,71 +156,97 @@ const reader =
   };
 
 /** A shelf's files without the ones the user keeps from Claude, which `untold` has by their paths. */
-const told = (dir: string, names: string[], untold: readonly string[]) =>
+const toldOf = (dir: string, names: string[], untold: readonly string[]) =>
   names.filter((file) => !untold.includes(join(dir, file)));
 
-/** What the prompt says of the kit of `cwd`, and how many of its templates the user has Claude told of. */
+/**
+ * Which templates a session's prompt lists, as the user set it: none whose path is in `untold`, and at most `most` for
+ * both shelves together, where 0 lists none. Past that, the ones in `used` get the room: it has the paths of the
+ * templates the user used, the last used first. With `offer`, the prompt says a surface can be saved as a template.
+ */
+export type Told = { untold: readonly string[]; used: readonly string[]; most: number; offer: boolean };
+
+const OFFER =
+  "When you draw the same kind of surface a third time in this session, you may say once that the user can keep it with Save as template.";
+
+/** What the prompt says of the kit of `cwd` beside its templates, and the templates the user has Claude told of. */
 function readKit(cwd: string, untold: readonly string[]) {
+  const dir = join(cwd, KIT_DIR);
   const { names: files, error } = kitFiles(cwd);
   const problems = error ? [error] : [];
-  const read = reader(join(cwd, KIT_DIR), `${KIT_DIR}/`, problems);
+  const read = reader(dir, `${KIT_DIR}/`, problems);
   const tokens = files.includes(TOKENS_FILE) ? read(TOKENS_FILE, tokenLines) : null;
   const macros = (files.includes(MACROS_FILE) && read(MACROS_FILE, readMacros)) || NO_MACROS;
-  const names = told(
-    join(cwd, KIT_DIR),
-    files.filter((f) => f !== TOKENS_FILE && f !== MACROS_FILE),
-    untold,
-  );
-  const templates = names
-    .slice(0, MAX_TEMPLATES)
-    .flatMap((file) => read(file, (text) => templateLine(`${KIT_DIR}/${file}`, text, macros)) ?? []);
-  const more = names.length - MAX_TEMPLATES;
   const sections = [
     ...(tokens ? [tokens.join("\n")] : []),
     ...(macros.size > 0 ? [macroLines(macros).join("\n")] : []),
-    ...(templates.length > 0
-      ? [[TEMPLATES, ...templates, ...(more > 0 ? [`- and ${more} more in \`${KIT_DIR}/\``] : [])].join("\n")]
-      : []),
   ];
-  const prompt = sections.length > 0 ? `### This project's surfaces\n\n${sections.join("\n\n")}` : null;
-  return { macros, prompt, problems, templates: names.length };
+  const names = toldOf(
+    dir,
+    files.filter((f) => !KIT_FILES.includes(f)),
+    untold,
+  );
+  return { dir, macros, sections, problems, read, names };
 }
 
-const NO_KIT: ReturnType<typeof readKit> = { macros: NO_MACROS, prompt: null, problems: [], templates: 0 };
-
-/** What the prompt says of the user's own templates in `dir`: as many as there is `room` for. */
-function readOwn(dir: string, untold: readonly string[], room: number, macros: MacroSet) {
+/** The user's own templates in `dir` that they have Claude told of. */
+function readOwn(dir: string, untold: readonly string[]) {
   const { names: files, error } = kdlFiles(dir, "Your own templates");
   const problems = error ? [error] : [];
-  const read = reader(dir, "", problems);
-  const names = told(dir, files, untold);
-  // One that uses a macro fits only where the project defines it, so it is checked with this session's.
-  const templates = names
-    .slice(0, room)
-    .flatMap((file) => read(file, (text) => templateLine(file, text, macros)) ?? []);
-  const more = names.length - room;
-  const lines = [...templates, ...(more > 0 ? [`- and ${more} more, which this list has no room for`] : [])];
-  const prompt =
-    templates.length > 0 ? `### The user's own templates\n\n${[OWN_TEMPLATES, ...lines].join("\n")}` : null;
-  return { prompt, problems };
+  return { dir, problems, read: reader(dir, "", problems), names: toldOf(dir, files, untold) };
+}
+
+const NO_SHELF: ReturnType<typeof readOwn> = { dir: "", problems: [], read: () => null, names: [] };
+
+/**
+ * The files of the two shelves the prompt has room for. Past `most`, the ones used last come first, and then the rest
+ * in their order: the project's before the user's own, each by file name.
+ */
+function roomFor(kit: { dir: string; names: string[] }, own: { dir: string; names: string[] }, told: Told) {
+  const all = [kit, own].flatMap((shelf) => shelf.names.map((file) => ({ shelf, file, path: join(shelf.dir, file) })));
+  if (all.length <= told.most) return all;
+  const rank = (path: string) => {
+    const at = told.used.indexOf(path);
+    return at < 0 ? told.used.length : at;
+  };
+  return all.sort((a, b) => rank(a.path) - rank(b.path)).slice(0, told.most);
 }
 
 /**
  * Reads what a session's prompt says of the surfaces its user has: the kit of `cwd`, a folder the user trusts, or null
- * for none, and the templates of their own in `own`, which need no trust. `untold` are the paths of the templates the
- * user keeps from Claude. The project's templates come first, and the limit holds for both together.
+ * for none, and the templates of their own in `own`, which need no trust. `told` says which templates it lists.
  */
-export function readSurfaceKit(cwd: string | null, own: string | null, untold: readonly string[]): SurfaceKit {
-  const kit = cwd === null ? NO_KIT : readKit(cwd, untold);
-  const room = Math.max(0, MAX_TEMPLATES - kit.templates);
-  const mine = own === null ? { prompt: null, problems: [] } : readOwn(own, untold, room, kit.macros);
-  const prompts = [kit.prompt, mine.prompt].filter((prompt) => prompt !== null);
+export function readSurfaceKit(cwd: string | null, own: string | null, told: Told): SurfaceKit {
+  const kit = cwd === null ? { ...NO_SHELF, macros: NO_MACROS, sections: [] } : readKit(cwd, told.untold);
+  const mine = own === null ? NO_SHELF : readOwn(own, told.untold);
+  const listed = roomFor(kit, mine, told);
+  const theirs = listed.filter((t) => t.shelf === kit).map((t) => t.file);
+  const yours = listed.filter((t) => t.shelf === mine).map((t) => t.file);
+  // One of the user's own that uses a macro fits only where the project defines it, so it is checked with this session's.
+  const line = (as: string, file: string) => (text: string) => templateLine(`${as}${file}`, text, kit.macros);
+  const kitLines = theirs.flatMap((file) => kit.read(file, line(`${KIT_DIR}/`, file)) ?? []);
+  const ownLines = yours.flatMap((file) => mine.read(file, line("", file)) ?? []);
+  const more = [kit.names.length - theirs.length, mine.names.length - yours.length] as const;
+  const sections = [
+    ...kit.sections,
+    ...(kitLines.length > 0
+      ? [[TEMPLATES, ...kitLines, ...(more[0] > 0 ? [`- and ${more[0]} more in \`${KIT_DIR}/\``] : [])].join("\n")]
+      : []),
+  ];
+  const ownMore = more[1] > 0 ? [`- and ${more[1]} more, which this list has no room for`] : [];
+  const prompts = [
+    ...(told.offer ? [OFFER] : []),
+    ...(sections.length > 0 ? [`### This project's surfaces\n\n${sections.join("\n\n")}`] : []),
+    ...(ownLines.length > 0
+      ? [`### The user's own templates\n\n${[OWN_TEMPLATES, ...ownLines, ...ownMore].join("\n")}`]
+      : []),
+  ];
   return {
     macros: kit.macros,
     prompt: prompts.length > 0 ? prompts.join("\n\n") : null,
     problems: kit.problems,
     ownProblems: mine.problems,
-    listsOwn: mine.prompt !== null,
+    listsOwn: ownLines.length > 0,
   };
 }
 

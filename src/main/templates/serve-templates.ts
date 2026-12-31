@@ -13,6 +13,7 @@ import {
   templatePath,
 } from "@moonvane/core/surface-kit";
 import type { ShelfRef, TemplateRef } from "../../shared/templates.js";
+import type { TemplateUses } from "./template-uses.js";
 import { kitOf, listShelves, remembersTrust } from "./templates.js";
 
 /** How long changes to a shelf's files are gathered before the window hears of them: a save is several. */
@@ -55,6 +56,8 @@ export function serveTemplates(deps: {
   hand: (folders: readonly string[]) => void;
   /** Keeps `untoldTemplates`, in place of the list before. */
   setUntold: (untold: string[]) => Promise<void>;
+  /** When each template was last used, kept by its file's path. */
+  uses: Pick<TemplateUses, "now" | "used" | "moved">;
   /** Moves a file to the system's trash, where the user can get it back. */
   trash: (path: string) => Promise<void>;
   /** Tells the window that a shelf's files changed. */
@@ -62,7 +65,7 @@ export function serveTemplates(deps: {
   /** A shelf can't be followed any more. */
   failed: (err: unknown) => void;
 }): { close: () => void } {
-  const { handle, library, projects, trusted, untold, setUntold, trash, folder, hand, changed, failed } = deps;
+  const { handle, library, projects, trusted, untold, setUntold, uses, trash, folder, hand, changed, failed } = deps;
   const watchers = new Map<string, FSWatcher>();
   let gathering: NodeJS.Timeout | null = null;
   const unfollow = (dir: string) => {
@@ -106,7 +109,7 @@ export function serveTemplates(deps: {
   handle("templates:list", async () => {
     const folders = await projects();
     hand(folders);
-    const shelves = listShelves(library, folders, trusted(), untold());
+    const shelves = listShelves(library, folders, trusted(), untold(), uses.now());
     follow([library, ...shelves.projects.filter((p) => p.trusted).map((p) => kitOf(p.folder))]);
     return shelves;
   });
@@ -117,8 +120,12 @@ export function serveTemplates(deps: {
 
   /** Where a template goes: a project's kit needs no trust to be written to, as Save as template needs none. */
   const shelfFor = (to: ShelfRef): string => (to.shelf === "own" ? library : kitOf(folder(to.folder)));
-  /** Carries your choice of what Claude is told from the file at `was` to the one at `now`, or with null drops it. */
+  /**
+   * Carries what MoonVane keeps of the file at `was` to the one at `now`, or with null drops it: when you last used it,
+   * and your choice of what Claude is told.
+   */
   const carry = async (was: string, now: string | null) => {
+    uses.moved(was, now);
     if (!untold().includes(was)) return;
     await setUntold([...untold().filter((path) => path !== was), ...(now === null ? [] : [now])]);
   };
@@ -175,6 +182,10 @@ export function serveTemplates(deps: {
       const path = templatePath(dir, file);
       await setUntold([...untold().filter((kept) => kept !== path), ...(told ? [] : [path])]);
     }),
+  );
+  handle(
+    "templates:used",
+    change((dir, file) => uses.used(templatePath(dir, file))),
   );
 
   return {
