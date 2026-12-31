@@ -1243,7 +1243,7 @@ assets on the `example:` scheme (`serveExampleRequest`) under `EXAMPLE_CSP`, whi
 window's page frame it, and as a `sandbox` refuses it popups, dialogs, downloads and the window's address. The page asks
 for a new host each time (`exampleFor` in `src/shared/example.ts`), so an example has its own origin and process and its
 storage starts empty; it empties that again as it goes. The window posts what to show, at what pace and how it looks (`Show`), and the
-example answers that it is there or why not (`ExampleAnswer`); each checks the sender's origin and all that arrives. The
+example answers that it begins a step you can follow, which is when the frame shows, that it is there or why not (`ExampleAnswer`); each checks the sender's origin and all that arrives. The
 example's `load` event comes after it listens, so it doesn't have to say that it is ready. It can't take the keyboard by
 itself, as a drawing can't, and Esc gives it back. While the window has the keyboard, `focus()` in the example does
 nothing. A demonstration is acted by a pointer in the example (`pointer.ts`, at the pace `pace.ts` keeps), and the

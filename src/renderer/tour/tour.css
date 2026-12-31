@@ -269,8 +269,8 @@
   border: 0;
   transform-origin: 0 0;
 }
-/* It shows once it is where it should be, not while it gets there. */
-.kd-tour-room > iframe:not([data-there]) {
+/* It shows once the step it was asked for begins, not while it starts or does the steps before that. */
+.kd-tour-room > iframe:not([data-shown]) {
   visibility: hidden;
 }
 /* Over all of the example, so a press never reaches it while it is shown. */

@@ -41,6 +41,7 @@ describe("what the Tour and the example say", () => {
     expect(showIn({ ...show, pace: "fast" })).toBeNull();
     const there = { type: "there", feature: "a", step: 2 };
     expect(answerIn(there)).toEqual(there);
+    expect(answerIn({ ...there, type: "begins" })).toEqual({ ...there, type: "begins" });
     const failed = { type: "failed", feature: "a", step: 0, why: "No." };
     expect(answerIn(failed)).toEqual(failed);
   });

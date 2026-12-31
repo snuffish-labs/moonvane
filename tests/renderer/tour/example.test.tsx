@@ -84,9 +84,9 @@ describe("the Tour's example", () => {
     say(there, { source: window });
     say(there, { origin: "https://example.com" });
     say({ type: "there" });
-    expect(frame().dataset.there).toBeUndefined();
+    expect(frame().dataset.shown).toBeUndefined();
     say(there);
-    expect(frame().dataset.there).toBe("true");
+    expect(frame().dataset.shown).toBe("true");
   });
 
   it("asks it again now and then, and says so when it has stopped", () => {
@@ -103,10 +103,28 @@ describe("the Tour's example", () => {
     expect(screen.getByRole("alert").textContent).toContain("It stopped by itself.");
   });
 
-  it("starts nothing for a feature that is only passed by", () => {
-    render(<Example feature="the-queue" name="The queue" needs={undefined} keys={DEFAULT_KEYS} play={null} />);
-    act(() => void vi.advanceTimersByTime(199));
-    expect(document.querySelector("iframe")).toBeNull();
+  it("shows the frame from the moment a step is played in it, which isn't yet that the step is done", () => {
+    show();
+    const room = frame().parentElement;
+    say({ type: "begins", feature: "undo-an-answer", step: 1 });
+    expect(frame().dataset.shown).toBe("true");
+    expect(room?.getAttribute("aria-busy")).toBe("true");
+  });
+
+  it("starts at once for a feature you pick, and for one that comes right after another only once you stay", () => {
+    const draw = (feature: string) => (
+      <Example key={feature} feature={feature} name={feature} needs={undefined} keys={DEFAULT_KEYS} play={null} />
+    );
+    act(() => void vi.advanceTimersByTime(200));
+    const { rerender } = render(draw("the-queue"));
+    expect(document.querySelector("iframe")).not.toBeNull();
+    for (const passed of ["undo-an-answer", "new-worktree"]) {
+      rerender(draw(passed));
+      act(() => void vi.advanceTimersByTime(199));
+      expect(document.querySelector("iframe")).toBeNull();
+    }
+    act(() => void vi.advanceTimersByTime(1));
+    expect(document.querySelector("iframe")).not.toBeNull();
   });
 
   it("says in its place why it couldn't start, and tries again with a new one", () => {

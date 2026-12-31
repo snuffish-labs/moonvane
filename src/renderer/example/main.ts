@@ -7,7 +7,7 @@ import type { KeyMap } from "../../shared/key-map.js";
 import { errorText } from "../error-text.js";
 import type { Step } from "../tour/features/demonstration.js";
 import { wear } from "./look.js";
-import { beginStep, holdTimers, keepPace } from "./pace.js";
+import { beginStep, holdTimers, isActed, keepPace } from "./pace.js";
 import type { play, Stage } from "./play.js";
 import type { Start } from "./start.js";
 
@@ -121,6 +121,7 @@ async function show({ feature, step, pace, keys }: Show): Promise<void> {
   playing.entered = true;
   for (const next of steps.slice(playing.at, step)) {
     beginStep(playing.at + 1);
+    if (isActed()) answer({ type: "begins", feature, step });
     try {
       await play(next, stage);
     } catch (err) {

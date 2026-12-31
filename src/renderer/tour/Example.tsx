@@ -13,8 +13,10 @@ import type { Play, PlayState } from "./play.js";
 const LEAST = { width: 960, height: 560 };
 /** Longer than the example waits for itself to start and then for a step, so only one that can't answer gets here. */
 const MOST_WAIT_MS = 40_000;
-/** How long a feature is looked at before its example starts, so a search or J held down doesn't start one for each. */
+/** An example that comes sooner than this after the one before waits this long before it starts, so a search or J held
+ * down doesn't start one for each feature. */
 const SETTLE_MS = 200;
+let lastPicked = Number.NEGATIVE_INFINITY;
 /** How often an example that shows is asked again. One whose process has ended leaves an empty frame and says nothing. */
 const ASK_MS = 5000;
 
@@ -155,6 +157,8 @@ function Frame(props: Props & { onFailed: (step: number, why: string) => void })
   const [loaded, setLoaded] = useState(false);
   /** The step the example is at, once it has got to one. */
   const [reached, setReached] = useState<number | null>(null);
+  /** It can be seen from the moment a step is played in it, which takes seconds. */
+  const [shown, setShown] = useState(false);
   const there = reached === step;
   const heard = useRef(true);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -166,6 +170,10 @@ function Frame(props: Props & { onFailed: (step: number, why: string) => void })
   const onReached = play?.onReached;
 
   useEffect(() => {
+    const now = performance.now();
+    const isAlone = now - lastPicked >= SETTLE_MS;
+    lastPicked = now;
+    if (isAlone) return setSettled(true);
     const settle = setTimeout(() => setSettled(true), SETTLE_MS);
     return () => clearTimeout(settle);
   }, []);
@@ -174,8 +182,10 @@ function Frame(props: Props & { onFailed: (step: number, why: string) => void })
       if (e.source !== frame.current?.contentWindow || e.origin !== place.origin) return;
       const said = answerIn(e.data);
       heard.current = true;
-      if (said?.type === "there") setReached(said.step);
-      else if (said) onFailed(said.step, said.why);
+      if (!said) return;
+      if (said.type === "failed") return onFailed(said.step, said.why);
+      setShown(true);
+      if (said.type === "there") setReached(said.step);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
@@ -214,7 +224,7 @@ function Frame(props: Props & { onFailed: (step: number, why: string) => void })
           // It may not take the keyboard by itself: pressing in it or tabbing to it gives it.
           allow="focus-without-user-activation 'none'"
           referrerPolicy="no-referrer"
-          data-there={reached !== null || undefined}
+          data-shown={shown || undefined}
           // While it is shown it isn't yours to go into, by Tab either.
           tabIndex={play && play.state !== "yours" ? -1 : undefined}
           style={{ width: `${100 / scale}%`, height: `${100 / scale}%`, scale: String(scale) }}
