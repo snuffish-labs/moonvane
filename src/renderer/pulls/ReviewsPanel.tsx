@@ -16,7 +16,7 @@ import { ReplyMarkdown } from "../chat/Markdown.js";
 import { outcomeOf } from "../chat/outcome.js";
 import { type ToolCall, toolOutputs, toolResults, toolStatus } from "../chat/turn.js";
 import { type Group, type Item, receiptGroups, turnParts } from "../chat/turn-steps.js";
-import { ageOf } from "../clock.js";
+import { ageOf, clock } from "../clock.js";
 import { FIELDS } from "../keys.js";
 import { REVIEWS, WithSidePanel } from "../review/panels.js";
 import { shortPath } from "../window/sessions.js";
@@ -80,7 +80,7 @@ function stateOf(props: Omit<RowProps, "panel" | "isFirst"> & { run: Run | null;
   if (!report)
     return run
       ? { says: `Answered in its chat · ${ago(now - run.since)}`, act: "follow" as const }
-      : { says: aboutOf(skill, pull), act: again };
+      : { says: aboutOf(skill, pull, now), act: again };
   const says = `${counted(report.findings.length, "finding")} · ${ago(now - Date.parse(report.at))}`;
   if (!isNewest) return { says: `${says}, before the latest push`, act: again };
   if (report.findings.length > 0) return { says, act: "see" as const };
@@ -135,9 +135,13 @@ function SkillRow({ skill, panel, pull, now }: RowProps) {
   );
 }
 
-/** What it does in its own words, and where it is from. */
-const aboutOf = ({ description, yours }: ReviewSkill, pull: InboxPull) =>
-  [description, yours ? "yours" : `from ${pull.repository}`].filter(Boolean).join(" · ");
+/** What it does in its own words, and where it is from, or when you used it for the one you used last. */
+function aboutOf({ description, yours, usedAt }: ReviewSkill, pull: InboxPull, now: number): string {
+  const from = yours ? "yours" : `from ${pull.repository}`;
+  return [description, usedAt === undefined ? from : `used ${clock(usedAt, now).day || "today"}`]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 function Row(props: { name: string; says: string; title?: string; act: ReactNode; menu?: MenuAction[] }) {
   const { name, says, title, act, menu } = props;

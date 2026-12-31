@@ -89,12 +89,23 @@ function unfolded(markdown: string): string {
   return said.trim() ? said : markdown.replace(/<\/?(?:details|summary)>/gi, " ");
 }
 
+/** Code, where a backslash is a backslash, or a sign with one in front of it, which Markdown shows as the sign alone. */
+const CODE_OR_ESCAPED = /(`+)(?!`)[\s\S]*?[^`]\1(?!`)|\\([!-/:-@[-`{-~])/g;
+/** Where Unicode has no characters of its own, so a sign can wait there while the Markdown around it is taken out. */
+const PRIVATE_USE = 0xe000;
+
 /** What someone wrote in a comment, on one line: no Markdown signs, folds or table lines, for a row or a notification. */
 export function commentWords(markdown: string): string {
   const words = unfolded(markdown)
+    .replace(CODE_OR_ESCAPED, (raw, _ticks, sign?: string) =>
+      sign ? String.fromCharCode(PRIVATE_USE + sign.charCodeAt(0)) : raw,
+    )
     .replace(/<br\s*\/?>/gi, " ")
     // A table's rule under its head says nothing, and its cells are words apart.
     .replace(/^[ \t]*\|?(?:[ \t]*:?-+:?[ \t]*\|)+[ \t:-]*$/gm, "")
     .replace(/^[ \t]*\|.*$/gm, (row) => row.replaceAll("|", " "));
-  return commentText(plainText(words)).replace(/\s+/g, " ").trim();
+  return commentText(plainText(words))
+    .replace(/[\ue021-\ue07e]/g, (kept) => String.fromCharCode(kept.charCodeAt(0) - PRIVATE_USE))
+    .replace(/\s+/g, " ")
+    .trim();
 }

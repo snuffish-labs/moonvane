@@ -147,6 +147,11 @@ It then launches the app again and measures it:
 - **Memory.** With the sessions back and idle, the resident memory of main, the window's renderer and the shared
   session host, from Electron's `app.getAppMetrics()`: `Memory:` in the log, and `dist/perf/memory.json`.
 
+`tests/smoke/git-reads.smoke.test.ts` counts the `git` processes the main process starts when a session starts and when
+a turn ends, with real git and the stand-in of `npm run tasks`. Starting a process blocks the main process for a few
+ms, so a count that grows is a wait that grows, and a count is the same on every computer. The test fails over the
+ceilings it names; lower them when the count falls.
+
 `tests/smoke/break-out.smoke.test.ts` runs a hostile [drawing with code](reference/dsl-surfaces.md#drawings-with-code) in
 the app (`tests/smoke/hostile-drawing.html`). It tries about 60 ways to reach the network, the page around it, the
 computer and MoonVane, some of them again after a press, and the test fails when one gets something or anything is
@@ -211,7 +216,9 @@ depend on the computer. In Claude Code's cloud, put `xvfb-run -a` before it.
 **The things you do most, timed.** `npm run tasks` starts the built app the same way, with a stand-in for Claude Code that
 answers at once, so every wait it measures is MoonVane's own. It starts sessions, answers an approval and a question,
 opens Review and each view, and writes in a conversation of 150 turns, each with the real keys, five times over. One
-more launch each time has a stand-in that takes 5 seconds to start, to time when you can write then. For
+more launch each time has a stand-in that takes 5 seconds to start, to time when you can write then. Another starts
+ten sessions, quits and launches again, to time the launch with them coming back, the first show of a long session
+that came back, and Review on a change of 40 files. For
 each task it prints the presses and clicks it takes, and the middle, fastest and slowest time from the last press to
 what you wait for:
 
@@ -222,7 +229,7 @@ Allow it from Needs you, until Claude has the answer                    1    800
 Show History, the first time                                            1     335 ms     328 ms     341 ms
 ```
 
-Run `npm run build` first. It takes about seven minutes, and like `npm run perf` it isn't a check. In Claude Code's
+Run `npm run build` first. It takes about nine minutes, and like `npm run perf` it isn't a check. In Claude Code's
 cloud, put `xvfb-run -a` before it. A task is a few lines in `scripts/task-run.ts`; what the stand-in answers is in
 `scripts/task-run-claude.mjs`.
 
