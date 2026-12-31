@@ -87,6 +87,13 @@ jobs:
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
+      # When a pull request ahead of it changes, the merge queue starts a new run and deletes the old one's branch, but the
+      # old run stays in line for machines. Its jobs stop here, so they don't test what can't merge. Only git's 2 says
+      # that the branch is gone; a network error doesn't stop a job.
+      - &still-queued
+        name: Stop if the merge queue started over
+        if: github.event_name == 'merge_group'
+        run: git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF" || [ $? != 2 ]
       # As in `scope`, with only the newest commit.
       - &checkout
         id: checkout
@@ -141,13 +148,7 @@ jobs:
       # Typecheck, build and tests need Electron's types, not its binary.
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
-      # When a pull request ahead of it changes, the merge queue starts a new run and deletes the old one's branch, but the
-      # old run stays in line for machines. Its jobs stop here, so they don't test what can't merge. Only git's 2 says
-      # that the branch is gone; a network error doesn't stop a job.
-      - &still-queued
-        name: Stop if the merge queue started over
-        if: github.event_name == 'merge_group'
-        run: git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF" || [ $? != 2 ]
+      - *still-queued
       - *checkout
       - *checkout-again
       - uses: actions/setup-node@v7
