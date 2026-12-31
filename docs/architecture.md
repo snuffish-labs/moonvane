@@ -901,6 +901,11 @@ The commits left are counted again only once a branch, `HEAD` or the repository'
 (`folderReads`). So a folder where nothing moved costs two git starts, three with files not committed. A session's start
 is 20 to 28 in all and a turn's 6 to 12, which `tests/smoke/git-reads.smoke.test.ts` holds.
 
+`gitStatus` goes by a copy of the folder's index (`withKeptIndex`, `packages/core/src/review/kept-index.ts`), which git
+refreshes once each time the index has changed: one more start then. Without it, git would read every file that is as new
+as the index again at each look, as all are in a new worktree, since MoonVane's status takes no lock to note what it found
+([decision 2792](decisions/2792-status-reads-by-a-copy-of-the-index.md)).
+
 **One git for one question.** Starting a process blocks the main process for a few milliseconds, and your messages and
 Claude's words pass through it. So what is asked of a folder at the same moment is one git process, shared by all who
 ask (`sharedRead`, `packages/core/src/review/shared-read.ts`): `gitStatus`, `snapshot`, and `refsOf`
