@@ -8,7 +8,7 @@ MoonVane can't connect to a server yet (SV6), so until then you see its sessions
 
 The command comes in `moonvane-server-<version>-linux-x64.tar.gz`, a file of each release
 ([decision 2886](../decisions/2886-a-server-gets-one-file-with-its-own-node.md)). It needs Linux on x64 with systemd, glibc
-and git. `setup` runs from the unpacked folder, and puts `moonvane` on the path.
+and git. To set a server up, unpack the file there and run `bin/moonvane --remote-control` in its folder.
 
 ## Words
 
@@ -28,8 +28,18 @@ and git. `setup` runs from the unpacked folder, and puts `moonvane` on the path.
 | `remove [--yes]` | Take MoonVane off this server. What the sessions made stays |
 | `serve` | Run the sessions. systemd starts this, with two sockets |
 
-A word that fails says why on stderr and exits with 1. With no word, the command opens [the view](#the-view). It lists the
-words instead in a script, and on a server that isn't set up.
+A word that fails says why on stderr and exits with 1. With no word, the command opens
+[the setup](#the-setup) or [the view](#the-view) in a terminal, and lists the words in a script.
+
+## The setup
+
+On a server where MoonVane isn't yet, the command goes through what the server needs, one question at a time: the server
+itself, MoonVane, Claude, GitHub, Azure DevOps and who the sessions' commits are made by. ↑ ↓ choose an answer, ↵ goes on
+and esc stops. You can skip GitHub and Azure DevOps. When all is done, the view opens.
+
+The setup runs the words under [*Words*](#words), and what it finds done on the server it doesn't ask. So after a stop the
+same command goes on where you left, but asks again for what you skipped. Once the server has a session, the command
+opens the view instead.
 
 ## The view
 

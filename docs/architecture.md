@@ -210,8 +210,9 @@ takes one ask on each line and gives one answer (`packages/core/src/runtime/serv
 [words](reference/server-command.md) use it (`src/server/words.ts`). A look at one session also gives its last turn and
 what it waits for, and an answer to that names the card it is for, so it never lands on a newer one
 (`packages/core/src/runtime/server-look.ts`). With no word the command is a full-screen view in plain Node
-(`src/server/view/`, [decision 2893](decisions/2893-the-servers-view-is-plain-node.md)): `view.ts` looks every 2 seconds and
-owns the terminal, `keys.ts` says what a key changes, and `screen.ts` turns that into lines. A pause, and a session's task until Claude has it,
+(`src/server/view/`, [decision 2893](decisions/2893-the-servers-view-is-plain-node.md)): `view.ts` looks every 2 seconds, `terminal.ts`
+owns the terminal, `keys.ts` says what a key changes, and `screen.ts` turns that into lines. Until the
+server can work it goes through the setup instead (`set-up.ts` and `steps.ts`). A pause, and a session's task until Claude has it,
 are in `sessions.json` too, so both hold through a restart. A session that the command starts gets its folder from
 `src/server/repositories.ts`. `src/server/install.ts` makes the service's user, the program, the service and the sockets,
 and `src/server/look-after.ts` has the words for that. The host's Node may be run but not read by the service's user, so

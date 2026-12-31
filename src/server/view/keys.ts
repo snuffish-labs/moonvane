@@ -52,7 +52,7 @@ const EDITS: Record<string, (typed: Typed) => Typed> = {
 };
 
 /** `typed` after a key that writes; null for one that doesn't. */
-function edited(typed: Typed, { name = "", sequence = "", ctrl, meta }: Key): Typed | null {
+export function edited(typed: Typed, { name = "", sequence = "", ctrl, meta }: Key): Typed | null {
   const edit = `${ctrl ? "^" : ""}${name}`;
   if (Object.hasOwn(EDITS, edit)) return EDITS[edit]?.(typed) ?? null;
   // One that starts with an escape is a key without a letter, such as an arrow.
@@ -60,7 +60,7 @@ function edited(typed: Typed, { name = "", sequence = "", ctrl, meta }: Key): Ty
   return written === "" ? null : { ...typed, before: typed.before + written };
 }
 
-const isEnter = ({ name }: Key) => name === "return" || name === "enter";
+export const isEnter = ({ name }: Key) => name === "return" || name === "enter";
 
 /** The place `by` further in a list of `length`, which ends at both ends. */
 const moved = (at: number, by: number, length: number) => Math.max(0, Math.min(at + by, length - 1));

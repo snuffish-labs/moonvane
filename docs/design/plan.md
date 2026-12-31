@@ -2921,7 +2921,7 @@ SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one pull request.
 - ✓ **SV3.** `moonvane --remote-control` and its words, such as `status` and `start`, and a Linux package without a window
   ([#2859](https://github.com/snuffish-labs/moonvane/issues/2859)).
 
-- **SV4.** The questions that set the server up, and connect your computer and iPhone, and the words that look after what
+- ✓ **SV4.** The questions that set the server up, and the words that look after what
   they set up: `check`, `logs`, `update` and `remove`
   ([#2860](https://github.com/snuffish-labs/moonvane/issues/2860)).
 
