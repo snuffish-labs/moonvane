@@ -6,6 +6,7 @@ import { type Again, heardOf, isFinished, notAgain } from "./done-again.js";
 
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import type { PlanDraft } from "@moonvane/core/plan";
@@ -37,6 +38,7 @@ import { givenName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { readPicture } from "../coordinator/pictures.js";
 import type { HandoffLink } from "../plans/handoffs.js";
+import { hasSkill } from "../pulls/review-skills.js";
 import { disallowAdoTools } from "./ado-tools.js";
 import { ownFindings } from "./own-findings.js";
 import { checkoutOf, onDisk, repositoryIn, whereIs } from "./repository.js";
@@ -519,6 +521,10 @@ type Entry = {
   turning: boolean;
   /** How many of them ended. */
   ended: number;
+  /** From when the review it does reads: its first turn's start, whatever turns it took since. Null when it does none. */
+  reviewsFrom: number | null;
+  /** It handed in a review, so its next turn may be another one, or only an answer. */
+  handedIn: boolean;
   /** Claude has something to do: from its work's start to the turn's end, without a `! <cmd>`. */
   busy: boolean;
   /** Its last start: resolves once it was ready, rejects with why it wasn't. */
@@ -735,6 +741,9 @@ const helped = ({ again, info }: Pick<Entry, "again" | "info">) =>
 
 /** `OpenSession`'s `cutBeside` of a session, should MoonVane end now. */
 const besideNow = (e: Entry) => !e.busy && (cutNow(e) === true || e.info.cutBeside === true);
+
+/** When the turn that was cut off began; null for none. */
+const cutOffAt = ({ cut, activeAt }: OpenSession) => (cut ? activeAt : null);
 
 const notCut = ({ cut: _, cutBeside: __, ...info }: Entry["info"]): Entry["info"] => info;
 
@@ -1345,6 +1354,8 @@ export class Sessions {
       endAsked: null,
       turning: false,
       ended: 0,
+      reviewsFrom: cutOffAt(start),
+      handedIn: false,
       busy: false,
       checkout,
       folderNews: null,
@@ -1656,8 +1667,17 @@ export class Sessions {
    * of what the same skill found before, with what blocks and what should be fixed ticked. Answers what Claude is told.
    */
   async handInOwn(id: string, { by: named, findings }: OwnFindingsCall): Promise<{ text: string } | { error: string }> {
-    const { skill } = this.entry(id).info;
-    const by = skill?.of === undefined ? named : skill.name;
+    const reviewer = this.entry(id);
+    const { skill, cwd: folder } = reviewer.info;
+    // You can have the session a skill runs in run another one too.
+    const isOther = skill !== undefined && named !== skill.name && hasSkill(homedir(), folder, named);
+    const by = skill?.of === undefined || isOther ? named : skill.name;
+    const at = Date.now();
+    // In a session of its own Claude can change files while it reads, but in the session itself it does one after the other.
+    const from = skill?.of === undefined ? at : (reviewer.reviewsFrom ?? at);
+    // Another skill in the same turn begins now at the earliest.
+    reviewer.reviewsFrom = at;
+    reviewer.handedIn = true;
     const reviewed = () => (skill?.of === undefined ? this.entry(id) : this.entryOf(skill.of));
     const cwd = reviewed()?.info.cwd;
     const found = cwd === undefined ? [] : await ownFindings(checkoutOf(cwd), findings);
@@ -1666,7 +1686,7 @@ export class Sessions {
     if (!entry)
       return { error: "The session whose changes you reviewed is archived. Give the user your findings in the chat." };
     const others = (entry.info.reviews ?? []).filter((r) => r.by !== by);
-    entry.info = { ...entry.info, reviews: [...others, { by, at: Date.now(), findings: found }] };
+    entry.info = { ...entry.info, reviews: [...others, { by, at, from, findings: found }] };
     this.changed();
     const many = `${findings.length} ${findings.length === 1 ? "finding shows" : "findings show"}`;
     return { text: `${many} in the chat of the session that made the changes. The user picks what Claude fixes.` };
@@ -2512,8 +2532,13 @@ export class Sessions {
     if (entry.turning === turning) return;
     entry.turning = turning;
     entry.quietSince = Date.now();
-    if (turning) entry.settled = false;
-    else entry.ended += 1;
+    if (turning) {
+      entry.settled = false;
+      entry.reviewsFrom ??= Date.now();
+    } else {
+      entry.ended += 1;
+      if (entry.handedIn && !worksBeside(entry.info)) entry.reviewsFrom = null;
+    }
     // Claude has what it was told with this turn, so the row and the chat needn't say it any more.
     const { switched: _, ...info } = entry.info;
     entry.info = { ...(turning ? info : entry.info), ...(!this.repeats && { activeAt: Date.now() }) };

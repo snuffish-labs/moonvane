@@ -56,6 +56,7 @@ const finding = (severity: Severity, title: string, path: string, line: number, 
 export const accountReview = (now: number): OwnReview => ({
   by: "team-review",
   at: now - 2 * MIN,
+  from: now - 5 * MIN,
   findings: [
     finding("blocking", "The buttons cover the last field", "src/settings/AccountPage.tsx", 45, {
       happens: "On a short window the sticky buttons lie over Security, and its last field can't be reached.",

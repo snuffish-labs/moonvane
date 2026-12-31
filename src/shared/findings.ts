@@ -13,10 +13,11 @@ export type ReviewReports = Record<string, ReviewReport[]>;
 export type OwnFinding = Finding & { ticked: boolean; before?: string[] };
 
 /**
- * What one skill found in a session's changes, and when it handed that in, in ms since the epoch. The session keeps it, and
- * its findings until you have sent or discarded them: it is then `over`.
+ * What one skill found in a session's changes, when it handed that in, and from when it read them, in ms since the epoch:
+ * a change after `from` it may not have seen. The session keeps it, and its findings until you have sent or discarded
+ * them: it is then `over`.
  */
-export type OwnReview = { by: string; at: number; findings: OwnFinding[]; over?: true };
+export type OwnReview = { by: string; at: number; from: number; findings: OwnFinding[]; over?: true };
 
 function ownFindingOf(v: unknown): OwnFinding | null {
   const finding = findingOf(v);
@@ -29,11 +30,13 @@ function ownFindingOf(v: unknown): OwnFinding | null {
 
 function ownReviewOf(v: unknown): OwnReview | null {
   if (typeof v !== "object" || v === null) return null;
-  const { by, at, findings, over } = v as Record<string, unknown>;
-  if (typeof by !== "string" || typeof at !== "number" || !Array.isArray(findings)) return null;
+  // One saved before `from` was kept has none.
+  const { by, at, from = at, findings, over } = v as Record<string, unknown>;
+  if (typeof by !== "string" || typeof at !== "number" || typeof from !== "number" || !Array.isArray(findings))
+    return null;
   const whole = findings.map(ownFindingOf).filter((f) => f !== null);
   if (whole.length !== findings.length || (over !== undefined && over !== true)) return null;
-  return { by, at, findings: whole, ...(over && { over }) };
+  return { by, at, from, findings: whole, ...(over && { over }) };
 }
 
 /** The reviews of a session's changes that a file gives; null when one isn't whole. */

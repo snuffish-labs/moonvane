@@ -17,7 +17,7 @@ const APPEARANCE = { path: "src/settings/Appearance.tsx", removed: false };
 const finding = { proof: "Followed from the change.", fix: "See the comment.", verified: true, ticked: true };
 /** What a review skill found in the change that added the switch. */
 const reviewed = (): OwnReview => ({
-  ...{ by: "team-review", at: Date.now() - 120_000 },
+  ...{ by: "team-review", at: Date.now() - 120_000, from: Date.now() - 360_000 },
   findings: [
     {
       ...{
