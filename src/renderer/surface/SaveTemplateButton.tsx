@@ -8,7 +8,6 @@ import { BookmarkPlus } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import type { SaveAs, Shelves, Template } from "../../shared/templates.js";
 import { Button } from "../../ui/components/Button.js";
-import type { Report } from "../../ui/components/ReportButton.js";
 import { errorText } from "../error-text.js";
 import { type SurfaceHost, useSurfaceHost } from "./host.js";
 import "./save-template.css";
@@ -31,6 +30,30 @@ const folderName = (cwd: string) => cwd.split("/").filter(Boolean).at(-1) ?? cwd
 /** The templates a shelf lists; none for a project whose kit isn't read. */
 const onShelf = (shelves: Shelves | null, shelf: Shelf, cwd: string): Template[] =>
   (shelf === "own" ? shelves?.own : shelves?.projects.find((p) => p.folder === cwd)?.templates) ?? [];
+
+/**
+ * Saves `dsl` as a template, in place of `old` when that is given: its file goes to the system's trash first, so the
+ * name is free and the old content can be put back. Resolves with what to say, and rejects with why it couldn't.
+ */
+async function saveAs(host: SurfaceHost, cwd: string, dsl: string, as: SaveAs, old: Template | null): Promise<string> {
+  const at = as.shelf === "own" ? ({ shelf: as.shelf } as const) : ({ shelf: as.shelf, folder: cwd } as const);
+  let trashed = false;
+  try {
+    if (old) {
+      await host.templates.remove({ ...at, file: old.file });
+      trashed = true;
+    }
+    const path = await host.saveTemplate(cwd, dsl, as);
+    const file = path.split("/").at(-1) ?? path;
+    // Trashing the old file dropped your choice to keep it from Claude.
+    if (old && !old.told) await host.templates.tell({ ...at, file }, false);
+    const said = as.shelf === "own" ? `${file}, with your own templates` : path;
+    return old ? `Updated ${said}. The one before is in the system's trash.` : `Saved as ${said}.`;
+  } catch (err) {
+    const where = trashed ? " The one before is in the system's trash." : "";
+    throw new Error(`Couldn't save the template: ${errorText(err)}${where}`);
+  }
+}
 
 /** Two choices on a row, moved through with the arrows. */
 function Segments<T extends string>(props: {
@@ -61,7 +84,8 @@ function SaveSheet(props: {
   cwd: string;
   surface: DslNode;
   data: JsonObject;
-  onSaved: (report: Report) => void;
+  /** Saved: what to say beside the button. */
+  onSaved: (said: string) => void;
   onClose: () => void;
 }) {
   const { cwd, surface, data, onSaved, onClose } = props;
@@ -98,40 +122,36 @@ function SaveSheet(props: {
   const sameAsBefore = before !== undefined && before.shelf === shelf && plain(before.name) === plain(name);
   const update = there !== null && (picked ?? (sameAsBefore ? "update" : "both")) === "update";
 
-  const save = async (e: FormEvent) => {
+  const save = (e: FormEvent) => {
     e.preventDefault();
     if (saving) return;
     setSaving(true);
     setError(null);
-    let trashed = false;
-    try {
-      const at = shelf === "own" ? ({ shelf } as const) : ({ shelf, folder: cwd } as const);
-      if (update && there) {
-        await host.templates.remove({ ...at, file: there.file });
-        trashed = true;
-      }
-      // The data is the comment line the source begins with.
-      const dsl = hasData && bare ? source.slice(source.indexOf("\n") + 1) : source;
-      const path = await host.saveTemplate(cwd, dsl, { name, when: when.trim() || null, shelf });
-      const file = path.split("/").at(-1) ?? path;
-      // Trashing the old file dropped your choice to keep it from Claude.
-      if (update && there && !there.told) await host.templates.tell({ ...at, file }, false);
-      saved.set(`${cwd}\n${id}`, { name, shelf });
-      const as = shelf === "own" ? `${file}, with your own templates` : path;
-      onSaved({
-        text: update ? `Updated ${as}. The one before is in the system's trash.` : `Saved as ${as}.`,
-        failed: false,
-      });
-    } catch (err) {
-      setError(
-        `Couldn't save the template: ${errorText(err)}${trashed ? " The one before is in the system's trash." : ""}`,
-      );
-      setSaving(false);
-    }
+    // The data is the comment line the source begins with.
+    const dsl = hasData && bare ? source.slice(source.indexOf("\n") + 1) : source;
+    saveAs(host, cwd, dsl, { name, when: when.trim() || null, shelf }, update ? there : null).then(
+      (text) => {
+        saved.set(`${cwd}\n${id}`, { name, shelf });
+        onSaved(text);
+      },
+      (err: unknown) => {
+        setError(errorText(err));
+        setSaving(false);
+      },
+    );
   };
 
   return (
-    <form onSubmit={(e) => void save(e)}>
+    <form
+      onSubmit={save}
+      // When to use it is one line in the file, so Enter saves there as it does in the name.
+      onKeyDown={(e) => {
+        const field = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+        if (!field || e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        e.currentTarget.requestSubmit();
+      }}
+    >
       <header className="kd-sheet-bar">
         <PopoverTitle className="kd-sheet-title">Save as template</PopoverTitle>
       </header>
@@ -157,12 +177,6 @@ function SaveSheet(props: {
             rows={2}
             value={when}
             onChange={(e) => setWritten(e.target.value)}
-            // It is one line in the file, so Enter saves as it does in the name.
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
-              e.preventDefault();
-              e.currentTarget.form?.requestSubmit();
-            }}
           />
           <span id={`${ids}hint`} className="kd-save-template-hint">
             A line on what it shows and what it is for. It is what Claude reads to know when the template fits.
@@ -244,7 +258,7 @@ export function SaveTemplateButton(props: { cwd: string; surface: DslNode; data:
   // Each opening is a sheet of its own: one that is still closing would keep what the last one held.
   const [opened, setOpened] = useState(0);
   const [open, setOpen] = useState(false);
-  const [report, setReport] = useState<Report | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
   const show = (next: boolean) => {
     if (next) setOpened(opened + 1);
     setOpen(next);
@@ -261,22 +275,23 @@ export function SaveTemplateButton(props: { cwd: string; surface: DslNode; data:
           side="top"
           align="start"
           sideOffset={8}
+          collisionPadding={24}
           initialFocus=".kd-save-template-name"
         >
           <SaveSheet
             key={opened}
             {...props}
             onClose={() => setOpen(false)}
-            onSaved={(said) => {
-              setReport(said);
+            onSaved={(text) => {
+              setSaid(text);
               setOpen(false);
             }}
           />
         </PopoverContent>
       </Popover>
-      {report && (
+      {said && (
         <span className="kd-report" role="status">
-          {report.text}
+          {said}
         </span>
       )}
     </>

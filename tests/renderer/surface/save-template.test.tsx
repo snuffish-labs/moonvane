@@ -101,7 +101,9 @@ describe("Save as template", () => {
     fireEvent.click(leaveOut());
     fireEvent.click(save());
     await waitFor(() => expect(first.saveTemplate).toHaveBeenCalledTimes(2));
-    expect(first.saveTemplate.mock.calls[1]?.[1]).toMatch(/^# \$data: \{"days":\[\{"day":"Wed","late":9\}\]\}\nsurface/);
+    expect(first.saveTemplate.mock.calls[1]?.[1]).toMatch(
+      /^# \$data: \{"days":\[\{"day":"Wed","late":9\}\]\}\nsurface/,
+    );
     cleanup();
     open({ dsl: 'surface "s" title="Steps" wait=false { text "Hi" }', data: {} });
     expect(screen.queryByRole("switch")).toBeNull();

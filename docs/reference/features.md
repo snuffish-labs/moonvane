@@ -87,7 +87,7 @@ claims.
 | Beside its earlier version | See a surface as it was, as it is, or what changed between the two. | Previous, Current and Diff in the surface's toolbar. | | A surface Claude has changed. |
 | Pin a surface as a pane | A pinned surface stays in sight while others come and go on the stage. | Pin in the stage's header. | | |
 | Show or hide the stage | Give the conversation the whole width, bring the stage back, or go to the next surface. | Hide stage and Show stage; “surface” in ⌘K. | | |
-| Save as template | Keeps a surface with the project, where Claude finds it in new sessions. | Save as template, in the surface's toolbar. | | |
+| Save as template | Keeps a surface under a name, with when to use it, for this project or for every one of yours. | Save as template, under the surface. ↵ saves from its sheet. | | |
 | Copy a surface or its reply | Copies a surface's source, or the reply it would send, to paste somewhere else. | Copy DSL in the surface's toolbar; “copy surface reply” in ⌘K. | | |
 | Maximize the stage or the plan | What stands beside the conversation takes all of the session's room until you restore it. | Maximize in its header. | ⇧⌘S · Space W F | |
 

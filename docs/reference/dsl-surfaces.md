@@ -370,12 +370,18 @@ In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes th
   `packages/dsl/src/print.ts`): as it is now, with its patches, not as Claude first wrote it. Its `$data` comes first as
   a `# $data:` comment, without what its live feeds filled in. `replaces` is left out, since it names a surface of that
   session.
-- **Save as template.** Beside Copy DSL, it saves the same source to the project kit of the session's folder
-  (`saveTemplate`), in a new file named after the surface's title; a taken name gets a number. New sessions there list
-  it. The folder's first template changes what its project settings load, so the trust card asks about it once more.
-  Main can also save it under a name, with what it is for, on either shelf (`saveTemplate(cwd, dsl, as)`): the file
-  is then named after the name and begins with the `# template:` and `# when:` lines. The button doesn't ask for them
-  yet (plan LB4).
+- **Save as template.** Beside Copy DSL, it opens a sheet (`src/renderer/surface/SaveTemplateButton.tsx`) that asks
+  for the template's name, when to use it and its shelf, and saves the same source there
+  (`saveTemplate(cwd, dsl, as)`): the file is named after the name and begins with the `# template:` and `# when:`
+  lines; a taken file name gets a number. The name starts as the surface's title. With *Leave out its data* on, as it
+  is from the start, the source is saved without its `# $data:` line, so the template has the layout and its bindings,
+  and no case's content. New sessions list the template. A folder's first template changes what its project settings
+  load, so the trust card asks about it once more.
+- **Updating a template.** When the shelf lists a template of the same name, the sheet asks whether to update it or
+  keep both. An update moves the old file to the system's trash (`templates.remove`) and then saves the new one, so the
+  old content can be put back; a template Claude wasn't told of stays that way (`templates.tell`). If the save fails
+  after that, the sheet says that the old one is in the trash. A project's shelf lists its templates only in a folder
+  whose trust MoonVane remembers, so elsewhere the sheet offers no update and the new file gets a number.
 - **Open in a new session.** The stage starts a session in the same folder and sends it the surface's source, with a
   request to show it with `surface_open` (`src/renderer/surface/reopen-message.ts`), so Claude can revise it there.
   History does the same in the past session's folder, or sends it to the session the window showed last.

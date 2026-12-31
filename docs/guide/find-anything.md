@@ -97,8 +97,8 @@ the folder where your repository keeps its decisions. It has no number: give it 
 
 Under a decision or a surface, **Open in a new session** has Claude show it again in a new session, to go on
 refining it. The button beside it does that in the session you were last in. **Copy DSL** copies the surface's source,
-to paste anywhere else. **Save as template** keeps the surface in the folder's `.moonvane/surfaces/`, where Claude finds
-it in new sessions.
+to paste anywhere else. **Save as template** asks for a name, when to use it and where to keep it: with the project, in
+its `.moonvane/surfaces/`, or with your own templates, which every project has. Claude finds it in new sessions.
 
 Right-click a surface's tab for **Pin** or **Unpin** and **Copy DSL**.
 
