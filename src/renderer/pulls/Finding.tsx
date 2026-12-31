@@ -1,17 +1,9 @@
 // How one finding of a review skill reads (plan RV2, boards RV-list and RV-report): how serious it is, what is wrong,
 // and what happens, the proof and the fix.
 
-import type { Finding, Severity } from "@moonvane/core/protocol";
+import type { Finding } from "@moonvane/core/protocol";
 import { CommentMarkdown } from "../chat/Markdown.js";
-import { SEVERITY_WORDS } from "./findings.js";
-
-const TONES: Record<Severity, string | undefined> = { blocking: "error", "should-fix": "warning", minor: undefined };
-
-export const SeverityTag = ({ of }: { of: Severity }) => (
-  <span className="kd-pulls-tag" data-tone={TONES[of]}>
-    {SEVERITY_WORDS[of]}
-  </span>
-);
+import { SeverityTag } from "../parts/SeverityTag.js";
 
 /** Whether the review showed that it happens. */
 export const sureOf = (f: Finding) => (f.verified ? "Verified" : "Plausible");

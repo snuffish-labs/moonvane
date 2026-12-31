@@ -33,9 +33,9 @@ export const edit = (path: string, added: number, removed = 0) => {
   const lines = (n: number, word: string) => Array.from({ length: n }, (_, i) => `${word} ${i}`).join("\n");
   return call("Edit", { file_path: path, old_string: lines(removed, "old"), new_string: lines(added, "new") });
 };
-const run = (command: string, output = "", failed = false) => call("Bash", { command }, failed, output);
+export const run = (command: string, output = "", failed = false) => call("Bash", { command }, failed, output);
 
-const asked = (id: string, text: string, startedAt: number, minutes: number | null): UIMessage => ({
+export const asked = (id: string, text: string, startedAt: number, minutes: number | null): UIMessage => ({
   id,
   role: "user",
   parts: [said(text)],
@@ -467,7 +467,7 @@ function explorer(parts: Part[], now: number, running: boolean) {
   };
 }
 
-function hello(messages: UIMessage[], busy = false) {
+export function hello(messages: UIMessage[], busy = false) {
   return {
     type: "hello",
     context: { cwd: "/Users/me/work/shop-web", forkOf: null, sessionId: null },

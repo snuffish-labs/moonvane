@@ -1,4 +1,4 @@
-// The review skill you started last in each repository, which stands first in the Reviews panel (decision 2680). Kept in
+// The review skill you started last in each repository, which stands first where you start one (decision 2680). Kept in
 // the profile's `pull-skills.json`. No Electron import, so tests run it.
 
 import { existsSync, readFileSync } from "node:fs";
@@ -14,7 +14,7 @@ const isKept = (v: unknown): v is Record<string, LastSkill> =>
 
 export class LastSkills {
   #file: string;
-  /** By the repository's key, `organization/repository id`. */
+  /** By the repository's folder, as `repositoryIn` gives it. */
   #kept: ReadonlyMap<string, LastSkill> = new Map();
 
   constructor(file: string) {

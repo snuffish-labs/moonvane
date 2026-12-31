@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { expect, it, vi } from "vitest";
 import { LastSkills } from "../../../src/main/pulls/last-skills.js";
-import { SkillReviews } from "../../../src/main/pulls/review-skills.js";
+import { hasSkill, SkillReviews } from "../../../src/main/pulls/review-skills.js";
 
 const PULL = {
   ...{ organization: "contoso", project: "Shop", repository: "web-shop", repositoryId: "r-1", id: 7, head: "abc" },
@@ -106,6 +106,40 @@ it("starts a skill in that folder on the pull request's number, with what you wr
   expect(start).toHaveBeenCalledExactlyOnceWith(folder, { name: "team-review", pull }, "/team-review 7 --strict");
   await expect(reviews.start(PULL, "other", "")).rejects.toThrow("no review skill named other");
   await expect(open({ pulls: [] }).reviews.start(PULL, "team-review", "")).rejects.toThrow("isn't in your list");
+});
+
+it("finds a session's skills also above its folder, up to the top of its checkout", () => {
+  const outer = emptyFolder();
+  const folder = join(outer, "web-shop");
+  git(outer, "init", "-q", folder);
+  addSkill(folder, "team-review", "description: The team's rules");
+  addSkill(folder, "docs-review", "description: The repository's");
+  const inner = join(folder, "packages", "app");
+  addSkill(inner, "docs-review", "description: The package's");
+  addSkill(outer, "above-review", "description: Not this repository's");
+  const { reviews, home } = open();
+  expect(reviews.in(inner).map((s) => [s.name, s.description])).toEqual([
+    ["docs-review", "The package's"],
+    ["team-review", "The team's rules"],
+  ]);
+  expect(hasSkill(home, inner, "team-review")).toBe(true);
+});
+
+it("starts a skill on what a session changed in its folder, and puts it first there from then on", async () => {
+  const folder = clone(ORIGIN);
+  for (const name of ["a-review", "b-review"]) addSkill(folder, name, "description: One");
+  const { reviews, start } = open({ workedIn: [folder] });
+  expect(reviews.in(folder).map((s) => s.name)).toEqual(["a-review", "b-review"]);
+  const trees = { from: "4f2a90", to: "70e6d2" };
+  expect(reviews.startOn(folder, "70e6d2b8", "b-review", trees)).toBe("4");
+  expect(start).toHaveBeenCalledExactlyOnceWith(
+    folder,
+    { name: "b-review", of: "70e6d2b8" },
+    expect.stringMatching(/^\/b-review Review what changed in this folder.*`git diff 4f2a90 70e6d2`/),
+  );
+  expect(reviews.in(folder).map((s) => s.name)).toEqual(["b-review", "a-review"]);
+  expect((await reviews.of(PULL)).skills.map((s) => s.name)).toEqual(["b-review", "a-review"]);
+  expect(() => reviews.startOn(folder, "70e6d2b8", "gone", trees)).toThrow("no review skill named gone");
 });
 
 it("starts nothing in a folder with a teammate's pull request checked out, whose skills could be theirs", async () => {

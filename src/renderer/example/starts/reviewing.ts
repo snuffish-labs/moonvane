@@ -1,6 +1,7 @@
 // What the demonstrations of the group Reviewing Claude's changes start from.
 
 import type { FileDiff } from "@moonvane/core";
+import type { OwnReview } from "../../../shared/findings.js";
 import type { SentComment } from "../../../shared/sent-comments.js";
 import { allocator } from "../diff-data.js";
 import { orchard } from "../file-tree-data.js";
@@ -13,6 +14,36 @@ const takesCopies = () =>
 const lines = (files: FileDiff[]) => files.reduce((n, f) => n + f.added, 0);
 
 const APPEARANCE = { path: "src/settings/Appearance.tsx", removed: false };
+const finding = { proof: "Followed from the change.", fix: "See the comment.", verified: true, ticked: true };
+/** What a review skill found in the change that added the switch. */
+const reviewed = (): OwnReview => ({
+  ...{ by: "team-review", at: Date.now() - 120_000 },
+  findings: [
+    {
+      ...{
+        ...finding,
+        path: APPEARANCE.path,
+        line: 17,
+        severity: "should-fix",
+        title: "Named unlike the other choices",
+      },
+      ...{
+        happens: "The others say theme, and this one says mode.",
+        text: "Call it Dark theme, like the other choices.",
+      },
+    },
+    {
+      ...{
+        ...finding,
+        path: APPEARANCE.path,
+        line: 18,
+        severity: "minor",
+        title: "The computer's setting doesn't count",
+      },
+      ...{ happens: "It starts light on a dark computer.", text: "Follow the computer's setting too.", ticked: false },
+    },
+  ],
+});
 /** Two comments on the switch, and what Claude answered to each. */
 const ANSWERED: SentComment[] = [
   {
@@ -90,6 +121,11 @@ export const starts: Record<string, () => Start> = {
       },
     };
   },
+  "a skill's findings in the chat": () => ({
+    data: switchAdded({ reviews: [reviewed()] }),
+    answers: repository({ review: [rename] }).answers,
+    happens: { "Claude changes the label": () => takesReview("It is called Dark theme now.") },
+  }),
   "answers to your review": () => {
     const { answers } = repository({ review: [rename] });
     const data = switchAdded({ comments: ANSWERED });

@@ -242,6 +242,10 @@ sending to the page, which listens with `on`.
 | `review:diff` | ask | `review.diff(sessionId, scope)` | A session's changes in one scope. Since they parted is `{ parted }`, the commit from the row's Would conflict line. |
 | `review:changed` | ask | `review.changed(sessionId)` | The files a session has changed since it started, without their diffs, for a mockup's Review changes. |
 | `review:done` | ask | `review.reviewed(sessionId, sent)` | Moves Since my review to now, and has the session keep the comments you asked for changes with (`sent`, none once you approve) for Claude's answers. |
+| `review:skills` | ask | `review.skills(sessionId)` | The review skills in the session's folder and in `~/.claude`, the one you started last in its repository first; none for a session that changes no file. |
+| `review:start-skill` | ask | `review.startSkill(sessionId, name)` | Starts a review skill on what the session changed, as another session in its folder, and answers with that one's id. Rejects when the skill or the session is gone, or when the folder's start wasn't kept. |
+| `review:tick` | ask | `review.tick(sessionId, by, n, ticked)` | Ticks or unticks the `n`th finding, from 0, of what the skill `by` found in the session's changes. |
+| `review:over` | ask | `review.over(sessionId, by)` | You sent or discarded what the skill `by` found in the session's changes. |
 | `review:settle` | ask | `review.settle(sessionId, n)` | You are done with the comment that has number `n`. |
 | `review:newer` | ask | `review.newer(sessionId)` | How many files have changed since Review last read the session's folder. |
 | `review:blobs` | ask | `review.blobs(sessionId, paths)` | The git blob id of each file as Review last read the folder, null for one that isn't there, for the files Claude left as they were. |
