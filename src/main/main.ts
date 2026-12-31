@@ -771,8 +771,10 @@ const server = new ServerSessions({
   },
   message(id, msg) {
     needsYou.onHostMessage(id, msg);
+    if (msg.type !== "always") return;
     const place = server.placeOf(id);
-    if (msg.type === "always" && place !== null) void always.add(place, msg.kinds);
+    if (place !== null) void always.add(place, msg.kinds);
+    else log.warn(`what ${id} always allows isn't kept: the server hasn't said where it works`);
   },
   ready(id) {
     sendAlwaysThere(id);

@@ -74,7 +74,7 @@ export class ServerSessions {
   private readonly says = new Map<string, Pick<SessionInfo, "asked" | "background">>();
   /** Those that run, and whose repository the server hasn't said yet. */
   private readonly unplaced = new Set<string>();
-  /** The server has said which sessions it has. */
+  /** The server has said which sessions it has, since the line was there. */
   private known = false;
   private address: string | null = null;
   private name = "";
@@ -171,7 +171,7 @@ export class ServerSessions {
 
   /** Where session `id` works, for what is kept by place; null while the server hasn't said. */
   placeOf(id: string): string | null {
-    const row = this.rowOf(id);
+    const row = this.known && this.rowOf(id);
     return row ? `${this.name}:${row.place.id}` : null;
   }
 
@@ -182,10 +182,10 @@ export class ServerSessions {
     return row && `${this.keys}${row.id} ${row.folder}`;
   }
 
-  /** Whether `key` is of a session that may still be there. */
+  /** Whether `key` is of a session that may still be there, or on another server, which goes on without this one. */
   mayHave(key: string): boolean {
-    if (this.address === null || !key.startsWith(this.keys)) return false;
-    return !this.known || this.rows.some((row) => key === this.keyOf(this.idOf(row.id)));
+    if (!key.startsWith("server ")) return false;
+    return !this.known || !key.startsWith(this.keys) || this.rows.some((row) => key === this.keyOf(this.idOf(row.id)));
   }
 
   private get keys(): string {
@@ -245,6 +245,8 @@ export class ServerSessions {
   private follow(host: HostProcess, standing: readonly Standing[]): void {
     this.host = host;
     this.cameAt = Date.now();
+    // It may have given a session of before its cut the id of another by now, in another repository.
+    this.known = false;
     clearTimeout(this.cut);
     this.cut = undefined;
     const back = this.lost !== null;
@@ -309,7 +311,7 @@ export class ServerSessions {
   private heard(id: string, msg: HostMsg): void {
     this.events.message(id, msg);
     if (msg.type === "ready") {
-      if (this.rowOf(id)) this.events.ready(id);
+      if (this.placeOf(id) !== null) this.events.ready(id);
       else this.unplaced.add(id);
     }
     if (msg.type !== "asked" && msg.type !== "background") return;

@@ -1,6 +1,6 @@
 // The sessions on a server as MoonVane has them, against the server's real host. Only SSH is a stand-in: a child whose
 // ends are joined to the host's socket the way the server's own `line` word does it.
-import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { type ChildProcessWithoutNullStreams, execFileSync, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import type { HostMsg } from "@moonvane/core/protocol";
@@ -59,6 +59,14 @@ function follow(command: string, cutMs = 5_000) {
   return { sessions, heard, gone, ready, line };
 }
 
+/** Puts a repository among those the server keeps in `folder`. */
+function repository(folder: string, name: string) {
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: folder });
+  git("init", "-q", `repos/${name}`);
+  const sam = ["-c", "user.name=Sam", "-c", "user.email=sam@example.com"];
+  git("-C", `repos/${name}`, ...sam, "commit", "-qm", "One", "--allow-empty");
+}
+
 const soon = (check: () => void) => vi.waitFor(check, { timeout: 4_000 });
 const APPROVAL = { id: "a", kind: "approval" as const, tool: "Bash", detail: "npm test", rule: null };
 
@@ -84,22 +92,7 @@ it("hears of a session that the server's command starts, and of its end", async 
   const at = server();
   const { sessions, heard, gone, ready } = follow(at.command);
   await soon(() => expect(sessions.state?.lost).toBeNull());
-  // It has a home for repositories that a test gives it.
-  const { execFileSync } = await import("node:child_process");
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: at.folder });
-  git("init", "-q", "repos/acme/api");
-  git(
-    "-C",
-    "repos/acme/api",
-    "-c",
-    "user.name=Sam",
-    "-c",
-    "user.email=sam@example.com",
-    "commit",
-    "-qm",
-    "One",
-    "--allow-empty",
-  );
+  repository(at.folder, "acme/api");
   await at.says("start", "acme/api", "Add order export");
   await soon(() => expect(sessions.list()[0]).toMatchObject({ id: "server-s1", server: { repository: "acme/api" } }));
   await soon(() => expect(heard).toContainEqual(["server-s1", { type: "ready" }]));
@@ -108,6 +101,23 @@ it("hears of a session that the server's command starts, and of its end", async 
   expect(sessions.stop("server-s1")).toBe(true);
   await soon(() => expect(gone).toEqual([["server-s1", false]]));
   await soon(() => expect(sessions.list()).toEqual([]));
+});
+
+it("says where a session works only once the server has, since its id may be another's after a cut", async () => {
+  const at = server();
+  for (const name of ["acme/api", "acme/web"]) repository(at.folder, name);
+  await at.says("start", "acme/api", "Add order export");
+  const { sessions, ready, line } = follow(at.command);
+  await soon(() => expect(ready).toHaveLength(1));
+  line.refuse("no route");
+  line.cut();
+  at.runs[0]?.stops();
+  await soon(() => expect(at.kept.all()).toEqual([]));
+  await at.says("start", "acme/web", "Fix the cart");
+  line.refuse(null);
+  await soon(() => expect(ready).toHaveLength(2));
+  expect(sessions.list()).toMatchObject([{ id: "server-s1", server: { repository: "acme/web" } }]);
+  expect(ready[1]?.[1]).not.toBe(ready[0]?.[1]);
 });
 
 it("says no to what only a session on this computer can have", async () => {
@@ -211,9 +221,12 @@ it("knows a session by its server and folder over a quit, and forgets it only on
   expect(sessions.keyOf("1")).toBeUndefined();
   const other = "server sam@north.example.com 2 /gone";
   expect([key, other, "a link"].map((k) => sessions.mayHave(k))).toEqual([true, false, false]);
+  // Another server, which has said what it has.
+  sessions.turn("sam@south.example.com");
+  await soon(() => expect(sessions.keyOf("server-1")).toContain("south"));
+  expect(sessions.mayHave(key)).toBe(true);
   // Turned to anew, as after a restart, and it can't be reached.
   line.refuse("no route");
-  sessions.turn("sam@south.example.com");
   sessions.turn("sam@north.example.com");
   expect([key, other, "a link"].map((k) => sessions.mayHave(k))).toEqual([true, true, false]);
 });
