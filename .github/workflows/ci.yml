@@ -32,8 +32,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           build=true
-          if tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha) &&
-            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-$tree" --jq \
+          if tree=$(timeout 30 gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha) &&
+            run=$(timeout 30 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-$tree" --jq \
               '[.artifacts[].workflow_run | select(.head_repository_id == .repository_id) | .id][0] // empty'); then
             if [ -n "$run" ]; then
               build=false
@@ -332,7 +332,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)
+          tree=$(timeout 30 gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)
           echo "$tree" > tested.txt
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
       - name: Mark these files as tested
