@@ -102,6 +102,8 @@ type ParsedArgs = {
   startedByCoordinator: boolean;
   /** MoonVane started it on a schedule, with nobody there. */
   scheduled: boolean;
+  /** What Claude Code's history calls the session as it begins; null for Claude Code's own words. */
+  title: string | null;
   codeDrawings: boolean;
   /** This computer has what sees and uses other apps. */
   otherApps: boolean;
@@ -135,6 +137,7 @@ const TEXT_FLAGS = {
   "--trust-for": "trustFor",
   "--trusted-before": "trustedBefore",
   "--review-skill": "reviewSkill",
+  "--title": "title",
 } as const;
 const isTextFlag = (flag: string): flag is keyof typeof TEXT_FLAGS => Object.hasOwn(TEXT_FLAGS, flag);
 
@@ -175,6 +178,7 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     trustFor: null,
     trustedBefore: null,
     reviewSkill: null,
+    title: null,
     disallowedTools: [],
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -611,7 +615,10 @@ async function countOn(hub: SessionHub, id: string | null, countFrom: (totals: U
 }
 
 /** The conversation Claude Code starts on, and with which settings. */
-type AgentStart = Pick<AgentConfig, "forkOf" | "resume" | "permissionMode" | "model" | "effort" | "subagents">;
+type AgentStart = Pick<
+  AgentConfig,
+  "forkOf" | "resume" | "title" | "permissionMode" | "model" | "effort" | "subagents"
+>;
 
 /**
  * Copies `stored` up to `cut` into a session of its own, saved at once, so a restart before the next message goes on
@@ -1341,6 +1348,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   await launch({
     forkOf: args.fork,
+    title: args.title,
     resume: args.resume ? { id: args.resume, fork: false } : null,
     permissionMode: args.permissionMode,
     model: args.model,

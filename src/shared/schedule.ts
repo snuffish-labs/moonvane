@@ -29,7 +29,12 @@ export type Schedule = ScheduleAsk & {
   error?: string;
   /** The last time that passed since its last run began, while that wasn't over: it isn't made up for. */
   skipped?: Skipped;
+  /** How many of its runs went to History as a next one started; absent for none. */
+  earlier?: number;
 };
+
+/** What a schedule and each run of it are called: the first line of the message. */
+export const calledAfter = (message: string): string => message.trim().split("\n", 1)[0]?.trim() ?? "";
 
 /** `waited`: the run before it waited for the user, and didn't work. */
 export type Skipped = { at: number; waited: boolean };

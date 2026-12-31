@@ -132,6 +132,8 @@ export interface SessionEntry {
   item?: WorkItemKey;
   /** A review session (RS2): its row starts with the pull request's icon, and it isn't renamed or handed off. */
   pull?: boolean;
+  /** It started on a schedule: its row starts with a clock. */
+  scheduled?: boolean;
   /** Where its pull request is, as the breadcrumb names it. */
   host?: string;
   /** The session of your own pull request, whose state can need a second line. */
@@ -1253,8 +1255,12 @@ function DevOpsEntry({ view, work, mac, go }: { view: View; work: number; mac: b
 
 type Sidebar = ReturnType<typeof useSidebar>;
 
-const SidebarEdge = ({ divider }: Sidebar) =>
-  divider && <Divider {...divider} className="kd-sidebar-divider" what="sidebar" dir="row" step={16} />;
+/** The sidebar's edge, or (`inView`) that of the list in its place, which is part of the view. */
+const SidebarEdge = ({ divider, view, inView }: Pick<Sidebar, "divider"> & { view: View; inView: boolean }) =>
+  divider &&
+  !!inItsPlace(view) === inView && (
+    <Divider {...divider} className="kd-sidebar-divider" what="sidebar" dir="row" step={16} />
+  );
 
 /**
  * MoonVane's window (plan step 2b, layout concept Queue; board App flows queue and session): the title bar with
@@ -1586,10 +1592,11 @@ export function Window(props: WindowProps) {
           />
         </div>
       </nav>
-      <SidebarEdge {...sidebar} />
+      <SidebarEdge divider={sidebar.divider} view={view} inView={false} />
       {/* tabIndex -1: focus rests on the view itself while it has nothing better, so its keys reach it. */}
       <main ref={main} className="kd-window-main" tabIndex={-1}>
         {children}
+        <SidebarEdge divider={sidebar.divider} view={view} inView />
       </main>
       {hints && <HintLayer hints={hints} typed={typed} />}
       {leaderPanel && (

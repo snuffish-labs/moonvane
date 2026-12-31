@@ -1185,6 +1185,14 @@ describe("a session row's right-click menu", () => {
     check({ rows: oneRowEach([{ ...entry("a", "kladler"), pull: true }]) }, true);
   });
 
+  it("marks the row of a session that started on a schedule with a clock", () => {
+    menuWin({
+      rows: oneRowEach([{ ...entry("a", "Read new crash reports"), scheduled: true }, entry("b", "kladler")]),
+    });
+    expect(rowNamed("Scheduled, ?Read new crash reports").querySelector("svg.kd-session-plan")).not.toBeNull();
+    expect(rowNamed("kladler").querySelector("svg.kd-session-plan")).toBeNull();
+  });
+
   it("outlines the row it is open on and leaves it unselected", () => {
     menuWin();
     open("dotfiles");
@@ -2981,6 +2989,18 @@ describe("the sidebar's width", () => {
   it("takes its usual width when what was kept isn't a number", () => {
     localStorage.setItem("moonvane.size.sidebar", "wide");
     win(true, []);
+    expect(width()).toBe("240px");
+  });
+
+  it.each(["settings", "tour"] as const)("sizes the list of %s with its edge too, which has no rail", (at) => {
+    localStorage.setItem("moonvane.sidebar.rail", "true");
+    win(true, [entry("a", "kladler")], ...USUAL, { route: moved(onSession("a"), { view: at }) });
+    for (let i = 0; i < 20; i++) fireEvent.keyDown(divider(), { key: "ArrowLeft" });
+    expect(width()).toBe("200px");
+    fireEvent.keyDown(divider(), { key: "ArrowRight" });
+    expect(width()).toBe("216px");
+    expect(localStorage.getItem("moonvane.sidebar.rail")).toBe("true");
+    fireEvent.doubleClick(divider());
     expect(width()).toBe("240px");
   });
 

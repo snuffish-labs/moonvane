@@ -2,7 +2,7 @@
 // is next. It loads once there is one.
 
 import type { MouseEvent } from "react";
-import type { Schedule, Schedules } from "../../shared/schedule.js";
+import { calledAfter, type Schedule, type Schedules } from "../../shared/schedule.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { PathLine, RailWord } from "../../ui/components/SessionRow.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
@@ -49,7 +49,7 @@ export function Scheduled(props: {
         <p className="kd-scheduled-says">These go when MoonVane quits. It can't keep them safe on this computer.</p>
       )}
       {list.map((s) => {
-        const name = s.message.split("\n", 1)[0] ?? "";
+        const name = calledAfter(s.message);
         const waits = s.next !== null && s.next <= props.now && limitOpens !== undefined;
         const ring = s.error !== undefined ? "error" : waits ? "waiting" : "idle";
         return (
@@ -72,6 +72,11 @@ export function Scheduled(props: {
                 </span>
                 {s.error !== undefined && <span className="kd-session-since">{`Didn't start: ${s.error}`}</span>}
                 {s.skipped && <span className="kd-session-since">{saysSkipped(s.skipped, props.now)}</span>}
+                {s.earlier !== undefined && (
+                  <span className="kd-session-since">
+                    {`${s.earlier} earlier ${s.earlier === 1 ? "run" : "runs"} in History`}
+                  </span>
+                )}
                 <PathLine path={shortPath(s.folder)} folder={s.folder} workLeft={undefined} />
               </span>
             </button>

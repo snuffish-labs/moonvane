@@ -24,7 +24,11 @@ scheduled.
 A schedule runs while MoonVane is open, and doesn't wake the computer. One that was missed runs once when you open
 MoonVane again.
 
-Each run is a session of its own in the sidebar. When the last run still works or waits for you at the next time, that
+Each run is a session of its own in the sidebar, with a clock before its name, which is the first line of the message.
+When the next run starts, the one before it goes to History (⌘Y), and its worktree goes if nothing
+is left in it. The row under **Scheduled** says how many are there: **6 earlier runs in History**.
+
+When the last run still works or waits for you at the next time, that
 time is skipped and isn't made up for: the row says **Skipped today 08:00: the run before it still waited for you**. Go on
 with that session, or archive it.
 

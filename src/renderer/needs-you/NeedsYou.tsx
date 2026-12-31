@@ -1,7 +1,17 @@
 import type { Discussion, ExplainedBuild, FailedStep, NewComment } from "@moonvane/azure-devops/protocol";
 import type { ProposalCard } from "@moonvane/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   aboutOf,
   type Counted,
@@ -25,6 +35,7 @@ import { Card } from "../../ui/components/Card.js";
 import { ActionsSlot, CardActions } from "../../ui/components/CardActions.js";
 import { isLong } from "../../ui/components/Change.js";
 import { Choices } from "../../ui/components/Choices.js";
+import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
@@ -38,6 +49,7 @@ import { useActiveInView } from "../in-view.js";
 import { modKey, typing } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
 import { useWindow } from "../list/room.js";
+import { usePanelSize, useWidth } from "../panel-size.js";
 import { fixable, logUrl } from "../parts/FailedBuild.js";
 import { Nowhere } from "../places/Nowhere.js";
 import { narrowTo } from "../places/narrowed.js";
@@ -210,6 +222,40 @@ function OpenBody(props: {
         answer(item, { compact: false });
       }}
     />
+  );
+}
+
+/** The list's width and that of what the open entry is about, in pixels, and what the entry keeps (DESIGN.md › Divider). */
+const LIST = { min: 300, max: 640 };
+const ABOUT = { min: 320, max: 960 };
+const ENTRY = { least: 340, leastWide: 600, usual: 1160 };
+
+const within = ({ min, max }: { min: number; max: number }, room: number) => Math.max(min, Math.min(max, room));
+
+/** The list, the open entry and what it is about. The sizes live here, so a drag draws none of them again. */
+function Parts({ children }: { children: ReactNode }) {
+  const parts = useRef<HTMLDivElement>(null);
+  const wide = useWindow("(min-width: 2000px)");
+  const room = useWindow(ABOUT_ROOM);
+  // No limit until it is drawn.
+  const width = useWidth(parts) || Number.POSITIVE_INFINITY;
+  const listMax = within(LIST, width - (room ? ENTRY.leastWide + ABOUT.min : ENTRY.least));
+  const list = usePanelSize("needs-list", { usual: wide ? 520 : 376, min: LIST.min, max: listMax });
+  const about = usePanelSize("needs-about", {
+    // All that the entry leaves.
+    usual: Math.max(480, width - list.value - ENTRY.usual),
+    min: ABOUT.min,
+    max: within(ABOUT, width - list.value - ENTRY.leastWide),
+  });
+  const style = { "--needs-list": `${list.value}px`, "--needs-about": `${about.value}px` } as CSSProperties;
+  return (
+    <div ref={parts} className="kd-needs-parts" style={style}>
+      {children}
+      <Divider {...list} className="kd-needs-divider" what="needs you list" dir="row" step={16} />
+      {room && (
+        <Divider {...about} className="kd-needs-about-divider" what="about panel" dir="row" side="after" step={16} />
+      )}
+    </div>
   );
 }
 
@@ -575,7 +621,7 @@ export function NeedsYou(props: NeedsYouProps) {
   const nowhere = only !== null && elsewhere > 0 && nothing && decided.length === 0;
   return (
     <section ref={section} className="kd-needs" aria-labelledby="kd-needs-title">
-      <div className="kd-needs-parts">
+      <Parts>
         <div className="kd-needs-list">
           <h1 id="kd-needs-title" className="kd-needs-title">
             Needs you
@@ -721,7 +767,7 @@ export function NeedsYou(props: NeedsYouProps) {
           )}
         </div>
         <Beside item={current} back={back} about={about} />
-      </div>
+      </Parts>
       {shown.length + decided.length > 0 && (
         <KeysFooter
           hints={hintsFor(current, {
