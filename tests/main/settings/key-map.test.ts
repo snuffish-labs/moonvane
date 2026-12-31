@@ -126,6 +126,20 @@ describe("the key map", () => {
     expect(keysIn(withKey(older, "window.palette", null, true), true).keys).toEqual(DEFAULT_KEYS);
   });
 
+  it("keeps a key the file gave away before the Library had it, and moves the Library's shortcut", () => {
+    const older = { "window.history": "Mod+Shift+Y", "window.palette": "F2" };
+    expect(keysIn(older, true)).toEqual({
+      keys: { ...DEFAULT_KEYS, ...older, "window.library": "Mod+Alt+Shift+Y", "library.rename": "Mod+Alt+R" },
+      wrong: new Map(),
+    });
+    // With the key it would move to taken as well, it gets the first F key that is free.
+    const both = { ...older, "window.home": "Mod+Alt+R" };
+    expect(keysIn(both, true).keys["library.rename"]).toBe("F3");
+    expect(() => withKey({}, "window.palette", "F2", true)).toThrow(
+      "F2 is taken: “Rename the picked template, in the Library” in",
+    );
+  });
+
   it("has History on ⌘H, and Ctrl+H elsewhere, which the Mac's menu no longer keeps for Hide", () => {
     expect(DEFAULT_KEYS["window.history"]).toBe("Mod+H");
     for (const mac of [true, false]) expect(keysIn({}, mac)).toEqual({ keys: DEFAULT_KEYS, wrong: new Map() });

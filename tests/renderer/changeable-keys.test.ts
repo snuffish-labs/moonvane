@@ -14,7 +14,7 @@ const FIXED: Record<string, readonly string[]> = {
   "src/renderer/session-menu/RunPhase.tsx": ["N", "O"],
   "src/renderer/home/WhereItems.tsx": ["N", "O", "P"],
   "src/renderer/history/HistoryView.tsx": ["/", "L"],
-  "src/renderer/library/LibraryView.tsx": ["H"],
+  "src/renderer/library/LibraryView.tsx": ["H", "L"],
   "src/renderer/pulls/PullsView.tsx": ["L"],
   "src/renderer/pulls/PostSheet.tsx": ["S"],
   "src/renderer/pulls/YourPull.tsx": ["N"],

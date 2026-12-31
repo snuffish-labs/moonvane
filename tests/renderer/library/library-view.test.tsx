@@ -193,6 +193,39 @@ describe("the Library", () => {
     expect(document.activeElement).toBe(row("How an order ships"));
   });
 
+  it("stays on its row at the top and the bottom of the pictures, where no card is above or below", async () => {
+    localStorage.setItem("moonvane.library.view", "pictures");
+    await open();
+    // Three cards in a row, then two: a page in a test lays nothing out, so say where each card is.
+    const cards = [...document.querySelectorAll<HTMLElement>(".kd-library-card-name")];
+    cards.forEach((card, i) => {
+      card.getBoundingClientRect = () => new DOMRect((i % 3) * 220, Math.floor(i / 3) * 240, 210, 20);
+    });
+    act(() => row("How an order ships").focus());
+    key("K");
+    expect(document.activeElement).toBe(row("How an order ships"));
+    key("J");
+    expect(document.activeElement).toBe(row("Open questions"));
+    key("J");
+    expect(document.activeElement).toBe(row("Open questions"));
+    key("ArrowUp");
+    expect(document.activeElement).toBe(row("How an order ships"));
+  });
+
+  it("goes from the list into the panel with L, and back to the picked template with H", async () => {
+    await open();
+    act(() => row("Slowest pages").focus());
+    key("L");
+    expect(document.activeElement).toBe(within(panel()).getByRole("button", { name: "Duplicate" }));
+    expect(within(panel()).getByRole("heading", { name: "Slowest pages" })).toBeTruthy();
+    key("H");
+    expect(document.activeElement).toBe(row("Slowest pages"));
+    key("ArrowRight");
+    key("ArrowLeft");
+    expect(document.activeElement).toBe(row("Slowest pages"));
+    expect(document.querySelector(".kd-library-foot")?.textContent).toContain("to the panel, back");
+  });
+
   it("renames the picked template with F2, in a sheet", async () => {
     await open();
     act(() => row("Slowest pages").focus());
@@ -219,6 +252,31 @@ describe("the Library", () => {
     expect(screen.getByRole("heading", { name: "shop-web, 2" })).toBeTruthy();
     // The focus goes on to a template that is still there.
     await waitFor(() => expect(document.activeElement?.textContent).toBe("Late orders by week"));
+  });
+
+  it("deletes one template when its key is held down or pressed twice, and keeps the view while V is held", async () => {
+    const templates = await open();
+    const remove = vi.spyOn(templates, "remove");
+    act(() => row("How an order ships").focus());
+    const held = { key: "Backspace", code: "Backspace", ctrlKey: true };
+    act(() => {
+      fireEvent.keyDown(row("How an order ships"), held);
+      // Before the first is done.
+      fireEvent.keyDown(row("How an order ships"), held);
+    });
+    await screen.findByRole("status");
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Late orders by week"));
+    act(() => {
+      for (let n = 0; n < 3; n++) fireEvent.keyDown(document.activeElement ?? document.body, { ...held, repeat: true });
+    });
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(titles()).toHaveLength(4);
+    key("V");
+    act(() => {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "v", code: "KeyV", repeat: true });
+    });
+    expect(document.querySelectorAll(".kd-library-card")).toHaveLength(4);
   });
 
   it("copies a template and moves one to the other shelf, from the panel", async () => {

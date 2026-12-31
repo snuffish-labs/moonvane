@@ -176,7 +176,7 @@ const everywhere: Row[] = [
   fixed(
     "together",
     "H / L",
-    "Go to the picture before or after, in the Library; ← and → too",
+    "Go to the picture before or after, or from the list into the template's panel and back, in the Library; ← and → too",
     ["library"],
     [...["H", "L", "ArrowLeft", "ArrowRight"]],
   ),

@@ -121,7 +121,8 @@ a small picture of what each draws. / goes to the search, which reads the names 
 
 The panel at the right shows the picked template whole. **Duplicate** copies it, **Move to** puts it on the other
 shelf, and **Delete** (⌘⌫) moves its file to the trash, where you can get it back. F2 renames it. The switch says
-whether Claude is told of it in new sessions. A right-click on a template has the same.
+whether Claude is told of it in new sessions. A right-click on a template has the same. From the list, L goes into
+the panel and H back.
 
 A project's templates show once you trusted its project settings for good. A drawing with code in a template doesn't
 run while you look through the Library.

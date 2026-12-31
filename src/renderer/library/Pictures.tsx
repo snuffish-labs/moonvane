@@ -11,13 +11,14 @@ import type { Source } from "./TemplatePanel.js";
 function inRow(cards: readonly HTMLElement[], from: number, by: -1 | 1): HTMLElement | undefined {
   const at = cards[from]?.getBoundingClientRect();
   if (!at) return undefined;
+  if (at.width === 0 && at.height === 0) return cards[from + by];
   const past = cards
     .map((card) => ({ card, box: card.getBoundingClientRect() }))
     .filter(({ box }) => (box.top - at.top) * by > 1);
   const nearest = Math.min(...past.map(({ box }) => Math.abs(box.top - at.top)));
   const row = past.filter(({ box }) => Math.abs(box.top - at.top) - nearest < 1);
   row.sort((a, b) => Math.abs(a.box.left - at.left) - Math.abs(b.box.left - at.left));
-  return row[0]?.card ?? cards[from + by];
+  return row[0]?.card;
 }
 
 const SIDE: Record<string, -1 | 1> = { h: -1, ArrowLeft: -1, l: 1, ArrowRight: 1 };

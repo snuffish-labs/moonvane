@@ -100,7 +100,7 @@ more than one press.
 | / | Go to the search field, in the Library | `library.find` |
 | F2 | Rename the picked template, in the Library | `library.rename` |
 | ⌘⌫ | Move the picked template to the trash, in the Library | `library.delete` |
-| H / L | Go to the picture before or after, in the Library; ← and → too | |
+| H / L | Go to the picture before or after, or from the list into the template's panel and back, in the Library; ← and → too | |
 | ⌘1–9 | Show workspace 1 to 9 | |
 | ⇧⌘J | Show the session below, in the sidebar | `window.sessionBelow` |
 | ⇧⌘K | Show the session above, in the sidebar | `window.sessionAbove` |

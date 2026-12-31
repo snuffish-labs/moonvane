@@ -264,6 +264,7 @@ function Head(props: {
 }
 
 const PANEL = ".kd-library-panel";
+const TEMPLATES = ".kd-library-main";
 
 /** Whether a key is the Library's: pressed in it, or on what the window holds it in while nothing in it has the focus. */
 function isOurs(e: globalThis.KeyboardEvent, view: HTMLElement): boolean {
@@ -284,8 +285,22 @@ interface ViewActs {
   step: (e: globalThis.KeyboardEvent) => void;
 }
 
+/** L or → goes from the list into the panel, whose buttons ⇥ then steps through, and H or ← back. */
+function crossing(e: globalThis.KeyboardEvent, view: HTMLElement): (() => void) | null {
+  const from = (inside: string) => e.target instanceof Element && e.target.closest(inside) !== null;
+  const into = (e.key === "l" || e.key === "ArrowRight") && from(TEMPLATES);
+  const back = (e.key === "h" || e.key === "ArrowLeft") && from(PANEL);
+  if (!into && !back) return null;
+  const to = view.querySelector<HTMLElement>(
+    into ? `${PANEL} button:not(:disabled)` : `${TEMPLATES} [data-view-focus]`,
+  );
+  return to && (() => to.focus());
+}
+
 /** What a key does in the Library, if anything. */
-function actOn(e: globalThis.KeyboardEvent, acts: ViewActs): (() => void) | null {
+function actOn(e: globalThis.KeyboardEvent, view: HTMLElement, acts: ViewActs): (() => void) | null {
+  // Held down, these would go on to the template after, and from list to pictures and back.
+  if (e.repeat && (isKey(e, "library.delete") || isKey(e, "library.view"))) return null;
   if (isKey(e, "library.find")) return acts.find;
   if (isKey(e, "library.view")) return acts.view;
   if (isKey(e, "library.rename")) return acts.rename;
@@ -294,7 +309,7 @@ function actOn(e: globalThis.KeyboardEvent, acts: ViewActs): (() => void) | null
   if (e.key === "Escape") return acts.clear;
   // In the panel ⇥ goes through its buttons as it does anywhere.
   if (e.key === "Tab") return e.target instanceof Element && e.target.closest(PANEL) ? null : () => acts.step(e);
-  return null;
+  return crossing(e, view);
 }
 
 /** The Library's own keys, on the window: with no template to focus, the focus is outside the view. */
@@ -304,7 +319,7 @@ function useViewKeys(view: RefObject<HTMLElement | null>, acts: ViewActs) {
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const at = view.current;
-      const act = at && isOurs(e, at) ? actOn(e, latest.current) : null;
+      const act = at && isOurs(e, at) ? actOn(e, at, latest.current) : null;
       if (!act) return;
       // ⇥ says for itself whether there was a shelf to step to.
       if (e.key !== "Tab") e.preventDefault();
@@ -322,17 +337,16 @@ const TEMPLATES_MIN = 400;
 /** The keys that act where you are, for the view's foot. */
 function hintsOf(row: Row | undefined, mode: Mode, shelves: boolean, chips: Chips): KeyHint[] {
   const find: KeyHint = [[chips("library.find")], "find"];
-  const view: KeyHint = [[chips("library.view")], mode === "list" ? "pictures" : "list"];
   const step: KeyHint[] = shelves ? [[["⇥"], "switch shelf"]] : [];
-  if (!row) return [find, view, ...step];
-  return [
-    mode === "list" ? [["J", "K"], "next, previous"] : [["H", "J", "K", "L"], "move"],
-    [[chips("library.rename")], "rename"],
-    [[chips("library.delete")], "delete"],
-    find,
-    view,
-    ...step,
-  ];
+  if (!row) return [find, ...step];
+  const move: KeyHint[] =
+    mode === "list"
+      ? [
+          [["J", "K"], "next, previous"],
+          [["L", "H"], "to the panel, back"],
+        ]
+      : [[["H", "J", "K", "L"], "move"]];
+  return [...move, [[chips("library.rename")], "rename"], find, ...step];
 }
 
 type Asks = { picked?: string; says?: string };
@@ -352,7 +366,11 @@ function useTemplateActs(given: {
   const { templates, shelves, read, chips, onPicked, onDone } = given;
   const [said, setSaid] = useState<Report | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const busy = useRef(false);
   const run = (what: string, make: () => Promise<Asks>) => {
+    // One change at a time: a key pressed twice would ask again for a template that is on its way out.
+    if (busy.current) return;
+    busy.current = true;
     setSaid(null);
     make()
       .then(async ({ picked, says }) => {
@@ -361,7 +379,10 @@ function useTemplateActs(given: {
         if (says !== undefined) setSaid({ text: says, failed: false });
         onDone();
       })
-      .catch((err: unknown) => setSaid({ text: `Couldn't ${what}: ${errorText(err)}`, failed: true }));
+      .catch((err: unknown) => setSaid({ text: `Couldn't ${what}: ${errorText(err)}`, failed: true }))
+      .finally(() => {
+        busy.current = false;
+      });
   };
   const keyIn = (to: ShelfRef, file: string) => templateKey({ ...to, file });
   const actsOf = (row: Row): TemplateActs => ({
@@ -466,7 +487,7 @@ function useMoves(view: RefObject<HTMLElement | null>) {
   const field = useRef<HTMLInputElement>(null);
   useFindField(field);
   const toList = () => {
-    const picked = view.current?.querySelector<HTMLElement>(".kd-library-main [data-view-focus]");
+    const picked = view.current?.querySelector<HTMLElement>(`${TEMPLATES} [data-view-focus]`);
     picked?.focus();
     return !!picked;
   };
