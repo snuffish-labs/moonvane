@@ -373,6 +373,9 @@ In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes th
 - **Save as template.** Beside Copy DSL, it saves the same source to the project kit of the session's folder
   (`saveTemplate`), in a new file named after the surface's title; a taken name gets a number. New sessions there list
   it. The folder's first template changes what its project settings load, so the trust card asks about it once more.
+  Main can also save it under a name, with what it is for, on either shelf (`saveTemplate(cwd, dsl, as)`): the file
+  is then named after the name and begins with the `# template:` and `# when:` lines. The button doesn't ask for them
+  yet (plan LB4).
 - **Open in a new session.** The stage starts a session in the same folder and sends it the surface's source, with a
   request to show it with `surface_open` (`src/renderer/surface/reopen-message.ts`), so Claude can revise it there.
   History does the same in the past session's folder, or sends it to the session the window showed last.
@@ -408,7 +411,8 @@ In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes th
   on, as any surface does.
 - **Templates kept from Claude.** `untoldTemplates` in [settings](settings.md) lists the templates, on either shelf,
   that a prompt leaves out. The choice is yours, so it isn't in the file, which a project shares through git. Main hands
-  a new session the ones on its two shelves (`--untold-template`).
+  a new session the ones on its two shelves (`--untold-template`). The window sets it with `templates.tell`, and a
+  rename, a move or a delete of a template through MoonVane keeps the list in step.
 - **Pins.** In Comment mode, a click anywhere on a `frame` drops a numbered pin and opens its note. ↵ or Done closes the
   note; Delete pin takes the pin away, and so does leaving its note empty. From the keyboard, ↵ on the frame drops a pin
   in its middle, and the arrow keys move the focused pin by 1%. The reply sends each as `pin @frame "note" x=40 y=12.5`:

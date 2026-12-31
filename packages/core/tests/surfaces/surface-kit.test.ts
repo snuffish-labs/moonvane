@@ -1,9 +1,19 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { folderSettings } from "../../src/claude-code/folder-settings.js";
-import { readOwnTemplate, readSurfaceKit, saveTemplate } from "../../src/surfaces/kit.js";
+import {
+  describeTemplate,
+  duplicateTemplate,
+  listKit,
+  listOwn,
+  moveTemplate,
+  readSurfaceKit,
+  readTemplate,
+  renameTemplate,
+  saveTemplate,
+} from "../../src/surfaces/kit.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -27,7 +37,8 @@ function library(files: Record<string, string>): string {
 }
 
 /** What a session reads in a trusted folder whose user has no templates of their own. */
-const projectKit = (cwd: string) => readSurfaceKit(cwd, null, []);
+const TOLD = { untold: [], used: [], most: 20, offer: false };
+const projectKit = (cwd: string) => readSurfaceKit(cwd, null, TOLD);
 const NO_OWN = { ownProblems: [], listsOwn: false };
 
 describe("readSurfaceKit", () => {
@@ -172,7 +183,7 @@ describe("the user's own templates", () => {
   it("are listed in a folder without a kit, and in one the user doesn't trust, by the name Claude asks for them by", () => {
     const own = library({ "late-orders.kdl": late, "ships.kdl": ships, "notes.md": "Not a surface" });
     for (const cwd of [project({}), null]) {
-      const kit = readSurfaceKit(cwd, own, []);
+      const kit = readSurfaceKit(cwd, own, TOLD);
       expect(kit).toMatchObject({ problems: [], ownProblems: [], listsOwn: true });
       expect(kit.prompt).toMatch(/^### The user's own templates\n\n.*`surface_template`/);
       expect(kit.prompt?.split("\n").filter((line) => line.startsWith("- "))).toEqual([
@@ -187,7 +198,7 @@ describe("the user's own templates", () => {
     const files: Record<string, string> = {};
     for (let i = 10; i < 28; i++) files[`p${i}.kdl`] = `surface "p${i}" title="Project ${i}" { text "Hi" }`;
     const own = library({ "a.kdl": ships, "b.kdl": late, "c.kdl": ships, "d.kdl": ships });
-    const { prompt = "" } = readSurfaceKit(project(files), own, []);
+    const { prompt = "" } = readSurfaceKit(project(files), own, TOLD);
     const lines = prompt?.split("\n").filter((line) => line.startsWith("- ")) ?? [];
     expect(lines).toHaveLength(21);
     expect(lines.slice(0, 18).every((line) => line.startsWith("- `.moonvane/surfaces/p"))).toBe(true);
@@ -197,14 +208,14 @@ describe("the user's own templates", () => {
       "- and 2 more, which this list has no room for",
     ]);
     files["p28.kdl"] = files["p29.kdl"] = 'surface "p" title="Project" { text "Hi" }';
-    expect(readSurfaceKit(project(files), own, [])).toMatchObject({ listsOwn: false });
+    expect(readSurfaceKit(project(files), own, TOLD)).toMatchObject({ listsOwn: false });
   });
 
   it("leave out a broken one with why, and one that needs a macro this project doesn't define", () => {
     const own = library({ "broken.kdl": 'surface "x" title="X" {\n  nonsense "y"\n}', "ships.kdl": ships });
     const stat = 'surface "s" title="Stats" { stat value=1 }';
     writeFileSync(join(own, "stats.kdl"), stat);
-    const without = readSurfaceKit(null, own, []);
+    const without = readSurfaceKit(null, own, TOLD);
     expect(without.ownProblems).toEqual([
       "broken.kdl: 2:3 Unknown primitive 'nonsense'",
       expect.stringMatching(/^stats\.kdl: 1:\d+ Unknown primitive 'stat'/),
@@ -215,7 +226,7 @@ describe("the user's own templates", () => {
     const withMacro = readSurfaceKit(
       project({ "macros.kdl": 'define "stat" params=["value"] { text $param.value }' }),
       own,
-      [],
+      TOLD,
     );
     expect(withMacro.prompt).toContain('- `stats.kdl`: "Stats"');
   });
@@ -224,12 +235,14 @@ describe("the user's own templates", () => {
     const cwd = project({ "gate.kdl": 'surface "gate" title="Release gate" { text "Go?" }', "old.kdl": ships });
     const own = library({ "late-orders.kdl": late, "ships.kdl": ships });
     const untold = [join(cwd, ".moonvane/surfaces/old.kdl"), join(own, "ships.kdl"), join(own, "gate.kdl")];
-    const { prompt } = readSurfaceKit(cwd, own, untold);
+    const { prompt } = readSurfaceKit(cwd, own, { ...TOLD, untold });
     expect(prompt?.split("\n").filter((line) => line.startsWith("- "))).toEqual([
       '- `.moonvane/surfaces/gate.kdl`: "Release gate"',
       '- `late-orders.kdl`: "Late orders by week", for "To see which weeks ran late."',
     ]);
-    expect(readSurfaceKit(null, own, [join(own, "late-orders.kdl"), join(own, "ships.kdl")])).toEqual({
+    expect(
+      readSurfaceKit(null, own, { ...TOLD, untold: [join(own, "late-orders.kdl"), join(own, "ships.kdl")] }),
+    ).toEqual({
       macros: new Map(),
       prompt: null,
       problems: [],
@@ -240,10 +253,10 @@ describe("the user's own templates", () => {
   it("says when their folder can't be read, and nothing when there is none yet", () => {
     const own = library({});
     symlinkSync("loop", join(own, "loop"));
-    expect(readSurfaceKit(null, join(own, "loop"), []).ownProblems).toEqual([
+    expect(readSurfaceKit(null, join(own, "loop"), TOLD).ownProblems).toEqual([
       expect.stringMatching(/^Your own templates: ELOOP/),
     ]);
-    expect(readSurfaceKit(null, join(own, "none"), [])).toMatchObject({ prompt: null, ownProblems: [] });
+    expect(readSurfaceKit(null, join(own, "none"), TOLD)).toMatchObject({ prompt: null, ownProblems: [] });
   });
 
   it("hand Claude one template's source by its file name, and nothing else of the folder or outside it", () => {
@@ -251,37 +264,183 @@ describe("the user's own templates", () => {
     const outside = join(library({ "outside.kdl": ships }), "outside.kdl");
     mkdirSync(join(own, "deep.kdl"));
     symlinkSync(outside, join(own, "link.kdl"));
-    expect(readOwnTemplate(own, "late-orders.kdl")).toBe(late);
+    expect(readTemplate(own, "late-orders.kdl")).toBe(late);
     for (const file of ["notes.md", "deep.kdl", relative(own, outside), "link.kdl", "none.kdl", outside])
-      expect(() => readOwnTemplate(own, file)).toThrow(`The user has no template \`${file}\``);
+      expect(() => readTemplate(own, file)).toThrow(`There is no template \`${file}\``);
+  });
+});
+
+describe("the window's list of a shelf", () => {
+  const late =
+    '# template: Late orders by week\n# when: To see which weeks ran late.\nsurface "late" title="Late" { text "Hi" }';
+
+  it("has every template of a kit with its name, use and age, and the kit's macros and tokens", () => {
+    const cwd = project({
+      "late-orders.kdl": late,
+      "ships.kdl": 'surface "ships" title="How an order ships" { stat value=1 }',
+      "macros.kdl": 'define "stat" params=["value"] { text $param.value }',
+      "tokens.kdl": 'tokens {\n  --brand "#0a7"\n}',
+      "notes.md": "Not a surface",
+    });
+    const kit = listKit(cwd);
+    expect(kit).toEqual({
+      templates: [
+        {
+          file: "late-orders.kdl",
+          name: "Late orders by week",
+          when: "To see which weeks ran late.",
+          changed: expect.any(Number),
+          problem: null,
+        },
+        { file: "ships.kdl", name: "How an order ships", when: null, changed: expect.any(Number), problem: null },
+      ],
+      macros: [{ name: "stat", params: ["value"] }],
+      tokens: [{ name: "--brand", value: "#0a7" }],
+      problems: [],
+    });
+    expect(Math.abs((kit.templates[0]?.changed ?? 0) - Date.now())).toBeLessThan(60_000);
+  });
+
+  it("lists a file with an error by what is wrong and where, under the name it gives itself", () => {
+    const cwd = project({
+      "broken.kdl": '# template: Returns by reason\nsurface "x" title="X" {\n  nonsense "y"\n}',
+      "empty.kdl": "",
+      "macros.kdl": 'define "bad" { html "x" }',
+    });
+    mkdirSync(join(cwd, ".moonvane/surfaces/folder.kdl"));
+    symlinkSync("gone.kdl", join(cwd, ".moonvane/surfaces/link.kdl"));
+    const { templates, problems, macros } = listKit(cwd);
+    expect(templates.map(({ file, name, problem }) => [file, name, problem])).toEqual([
+      ["broken.kdl", "Returns by reason", { message: "Unknown primitive 'nonsense'", line: 3, col: 3 }],
+      ["empty.kdl", "empty.kdl", expect.objectContaining({ line: 1, col: 1 })],
+    ]);
+    expect(problems).toEqual([
+      expect.stringMatching(/^\.moonvane\/surfaces\/macros\.kdl: 1:\d+ Unknown primitive 'html'/),
+    ]);
+    expect(macros).toEqual([]);
+  });
+
+  it("has your own templates, checked without any project's macros, and says when the folder can't be read", () => {
+    const own = library({ "late-orders.kdl": late, "stats.kdl": 'surface "s" title="Stats" { stat value=1 }' });
+    expect(listOwn(own)).toEqual({
+      templates: [
+        expect.objectContaining({ file: "late-orders.kdl", name: "Late orders by week", problem: null }),
+        expect.objectContaining({ file: "stats.kdl", name: "Stats", problem: expect.objectContaining({ line: 1 }) }),
+      ],
+      problem: null,
+    });
+    expect(listOwn(join(own, "none"))).toEqual({ templates: [], problem: null });
+    symlinkSync("loop", join(own, "loop"));
+    expect(listOwn(join(own, "loop"))).toEqual({ templates: [], problem: expect.stringMatching(/ELOOP/) });
   });
 });
 
 describe("saveTemplate", () => {
   const surface = (title: string) => `surface "s" title=${JSON.stringify(title)} { text "Hi" }`;
+  const kit = (cwd: string) => join(cwd, ".moonvane/surfaces");
 
   it("saves a surface as a template the next session's prompt lists", () => {
     const cwd = mkdtempSync(join(tmpdir(), "kd-kit-"));
     dirs.push(cwd);
-    const path = saveTemplate(cwd, surface("Välj en cache: Redis?"));
-    expect(path).toBe(".moonvane/surfaces/valj-en-cache-redis.kdl");
-    expect(readFileSync(join(cwd, path), "utf8")).toBe(surface("Välj en cache: Redis?"));
-    expect(projectKit(cwd).prompt).toContain(`\`${path}\`: "Välj en cache: Redis?"`);
+    const file = saveTemplate(kit(cwd), surface("Välj en cache: Redis?"), null);
+    expect(file).toBe("valj-en-cache-redis.kdl");
+    expect(readFileSync(join(kit(cwd), file), "utf8")).toBe(surface("Välj en cache: Redis?"));
+    expect(projectKit(cwd).prompt).toContain('`.moonvane/surfaces/valj-en-cache-redis.kdl`: "Välj en cache: Redis?"');
   });
 
-  it("never writes over a file or takes the tokens' name", () => {
+  it("never writes over a file or takes the tokens' name, on either shelf", () => {
     const cwd = project({ "cache.kdl": "mine" });
-    expect(saveTemplate(cwd, surface("Cache"))).toBe(".moonvane/surfaces/cache-2.kdl");
-    expect(saveTemplate(cwd, surface("Cache"))).toBe(".moonvane/surfaces/cache-3.kdl");
-    expect(saveTemplate(cwd, surface("Tokens"))).toBe(".moonvane/surfaces/tokens-2.kdl");
-    expect(saveTemplate(cwd, surface("Macros"))).toBe(".moonvane/surfaces/macros-2.kdl");
-    expect(saveTemplate(cwd, surface("../../日本"))).toBe(".moonvane/surfaces/surface.kdl");
-    expect(readFileSync(join(cwd, ".moonvane/surfaces/cache.kdl"), "utf8")).toBe("mine");
+    expect(saveTemplate(kit(cwd), surface("Cache"), null)).toBe("cache-2.kdl");
+    expect(saveTemplate(kit(cwd), surface("Cache"), null)).toBe("cache-3.kdl");
+    expect(saveTemplate(kit(cwd), surface("Tokens"), null)).toBe("tokens-2.kdl");
+    expect(saveTemplate(library({}), surface("Macros"), null)).toBe("macros-2.kdl");
+    expect(saveTemplate(kit(cwd), surface("../../日本"), null)).toBe("surface.kdl");
+    expect(readFileSync(join(kit(cwd), "cache.kdl"), "utf8")).toBe("mine");
   });
 
   it("refuses source with an error", () => {
     const cwd = project({});
-    expect(() => saveTemplate(cwd, 'surface "s" { bogus "x" }')).toThrow(/1:\d+ Unknown primitive/);
-    expect(() => saveTemplate(cwd, "")).toThrow();
+    expect(() => saveTemplate(kit(cwd), 'surface "s" { bogus "x" }', null)).toThrow(/1:\d+ Unknown primitive/);
+    expect(() => saveTemplate(kit(cwd), "", null)).toThrow();
+  });
+
+  it("names the file after the name it is given, and begins it with that name and what it is for", () => {
+    const own = join(library({}), "not-there-yet");
+    const dsl = `# $data: {"late":4}\n${surface("Late orders last week")}`;
+    const as = { name: "  Late orders\nby week ", when: "To see which weeks ran late." };
+    expect(saveTemplate(own, dsl, as)).toBe("late-orders-by-week.kdl");
+    expect(readFileSync(join(own, "late-orders-by-week.kdl"), "utf8")).toBe(
+      `# template: Late orders by week\n# when: To see which weeks ran late.\n${dsl}`,
+    );
+    expect(saveTemplate(own, dsl, { name: "Late orders by week", when: " " })).toBe("late-orders-by-week-2.kdl");
+    expect(readFileSync(join(own, "late-orders-by-week-2.kdl"), "utf8")).toBe(
+      `# template: Late orders by week\n${dsl}`,
+    );
+    expect(() => saveTemplate(own, dsl, { name: " \n", when: null })).toThrow("A template needs a name");
+  });
+});
+
+describe("changing a template", () => {
+  const body = '// Kept by the shop team.\n# $data: {"late":4}\nsurface "late" title="Late" { text "Hi" }';
+  const late = `# template: Late orders by week\n# when: To see which weeks ran late.\n${body}`;
+  const text = (dir: string, file: string) => readFileSync(join(dir, file), "utf8");
+  const files = (dir: string) => listOwn(dir).templates.map((t) => t.file);
+
+  it("renames it in its first line and in its file's name, and keeps the rest", () => {
+    const own = library({ "late-orders.kdl": late, "returns.kdl": "taken", "untitled.kdl": body });
+    expect(renameTemplate(own, "late-orders.kdl", "Returns")).toBe("returns-2.kdl");
+    expect(text(own, "returns-2.kdl")).toBe(`# template: Returns\n# when: To see which weeks ran late.\n${body}`);
+    expect(text(own, "returns.kdl")).toBe("taken");
+    expect(files(own)).toEqual(["returns-2.kdl", "returns.kdl", "untitled.kdl"]);
+    // A name that gives the file it has, or the one its number stands in for, changes the line alone.
+    expect(renameTemplate(own, "returns-2.kdl", "RETURNS!")).toBe("returns-2.kdl");
+    expect(text(own, "returns-2.kdl")).toMatch(/^# template: RETURNS!\n# when/);
+    expect(renameTemplate(own, "untitled.kdl", "Late orders")).toBe("late-orders.kdl");
+    expect(text(own, "late-orders.kdl")).toBe(`# template: Late orders\n${body}`);
+    expect(() => renameTemplate(own, "late-orders.kdl", "  ")).toThrow("A template needs a name");
+    expect(readdirSync(own).sort()).toEqual(["late-orders.kdl", "returns-2.kdl", "returns.kdl"]);
+  });
+
+  it("says what it is for, says something else, and takes it back", () => {
+    const own = library({ "late-orders.kdl": late, "untitled.kdl": body });
+    describeTemplate(own, "late-orders.kdl", "When a week\nran late.");
+    expect(text(own, "late-orders.kdl")).toBe(
+      `# template: Late orders by week\n# when: When a week ran late.\n${body}`,
+    );
+    describeTemplate(own, "late-orders.kdl", null);
+    expect(text(own, "late-orders.kdl")).toBe(`# template: Late orders by week\n${body}`);
+    describeTemplate(own, "untitled.kdl", "For the Monday meeting.");
+    expect(text(own, "untitled.kdl")).toBe(`# when: For the Monday meeting.\n${body}`);
+  });
+
+  it("copies it under another name, and leaves the first as it was", () => {
+    const own = library({ "late-orders.kdl": late });
+    expect(duplicateTemplate(own, "late-orders.kdl", "Late orders by week")).toBe("late-orders-by-week.kdl");
+    expect(duplicateTemplate(own, "late-orders.kdl", "Late orders")).toBe("late-orders-2.kdl");
+    expect(text(own, "late-orders-2.kdl")).toBe(late.replace("Late orders by week", "Late orders"));
+    expect(text(own, "late-orders.kdl")).toBe(late);
+  });
+
+  it("moves it to the other shelf under a free name, and never onto a file or the kit's own", () => {
+    const own = library({ "late-orders.kdl": late, "tokens.kdl": body });
+    const cwd = project({ "late-orders.kdl": "theirs" });
+    const kit = join(cwd, ".moonvane/surfaces");
+    expect(moveTemplate(own, "late-orders.kdl", kit)).toBe("late-orders-2.kdl");
+    expect(moveTemplate(own, "tokens.kdl", kit)).toBe("tokens-2.kdl");
+    expect([text(kit, "late-orders.kdl"), text(kit, "late-orders-2.kdl")]).toEqual(["theirs", late]);
+    expect(readdirSync(own)).toEqual([]);
+    expect(moveTemplate(kit, "late-orders-2.kdl", join(own, "new"))).toBe("late-orders-2.kdl");
+  });
+
+  it("refuses a file that is gone meanwhile, or that is no template of the shelf, and changes nothing", () => {
+    const own = library({ "late-orders.kdl": late, "notes.md": "Not a surface" });
+    const gone = "There is no template `gone.kdl`";
+    expect(() => renameTemplate(own, "gone.kdl", "Returns")).toThrow(gone);
+    expect(() => describeTemplate(own, "gone.kdl", "Never")).toThrow(gone);
+    expect(() => duplicateTemplate(own, "gone.kdl", "Returns")).toThrow(gone);
+    expect(() => moveTemplate(own, "gone.kdl", own)).toThrow(gone);
+    expect(() => moveTemplate(own, "notes.md", own)).toThrow("There is no template `notes.md`");
+    expect(() => renameTemplate(own, "../late-orders.kdl", "Returns")).toThrow("There is no template");
+    expect(readdirSync(own).sort()).toEqual(["late-orders.kdl", "notes.md"]);
   });
 });

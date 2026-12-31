@@ -76,7 +76,7 @@ import {
   readShownSurfaces,
   readStage,
 } from "../surfaces/history-store.js";
-import { readSurfaceKit } from "../surfaces/kit.js";
+import { readSurfaceKit, type Told } from "../surfaces/kit.js";
 import { answersServer } from "./answers-tool.js";
 import { APP_PROMPT, appServer } from "./app-tools.js";
 import { runShell } from "./bash.js";
@@ -119,6 +119,12 @@ type ParsedArgs = {
   ownTemplates: string | null;
   /** The paths of the templates the user keeps from Claude, as this session's two shelves have them. */
   untoldTemplates: string[];
+  /** The paths of the templates the user used, the last used first: they get the prompt's room when it is short. */
+  usedTemplates: string[];
+  /** The most templates the prompt lists, for both shelves together; 0 lists none. */
+  templatesMost: number;
+  /** The prompt says a surface drawn three times can be saved as a template. */
+  offerSaveTemplate: boolean;
 };
 
 function takeFlagValue(
@@ -152,9 +158,15 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
     out[TEXT_FLAGS[flag]] = value;
   } else if (flag === "--disallow-tool" && value) {
     out.disallowedTools.push(value);
-  } else if (flag === "--untold-template" && value) {
-    out.untoldTemplates.push(value);
+  } else {
+    applyTemplateFlag(flag, value, out);
   }
+}
+
+function applyTemplateFlag(flag: string, value: string, out: ParsedArgs): void {
+  if (flag === "--untold-template" && value) out.untoldTemplates.push(value);
+  else if (flag === "--used-template" && value) out.usedTemplates.push(value);
+  else if (flag === "--templates-most" && /^\d+$/.test(value)) out.templatesMost = Number(value);
 }
 
 /**
@@ -168,6 +180,8 @@ const VALUE_FLAGS = new Set([
   "--effort",
   "--disallow-tool",
   "--untold-template",
+  "--used-template",
+  "--templates-most",
   ...Object.keys(TEXT_FLAGS),
 ]);
 
@@ -191,6 +205,10 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     disallowedTools: [],
     ownTemplates: null,
     untoldTemplates: [],
+    usedTemplates: [],
+    // What Settings has at first, for a host main gave no number.
+    templatesMost: 20,
+    offerSaveTemplate: hasFlag(argv, "--offer-save-template"),
   };
   for (let i = 0; i < argv.length; i += 1) {
     const raw = argv[i] ?? "";
@@ -436,9 +454,9 @@ function useKit(
   hub: SessionHub,
   cwd: string | null,
   own: string | null,
-  untold: readonly string[],
+  told: Told,
 ): { extraPrompt?: string; ownTemplates?: string } {
-  const kit = readSurfaceKit(cwd, own, untold);
+  const kit = readSurfaceKit(cwd, own, told);
   for (const problem of kit.problems) hub.notice(`Claude won't see a surface file of this folder. ${problem}`);
   for (const problem of kit.ownProblems) hub.notice(`Claude won't see a template of your own. ${problem}`);
   hub.surfaces.broker.useMacros(kit.macros);
@@ -1314,9 +1332,15 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   allowSkill(hub, args.reviewSkill, cwd, trusted);
 
   // A coordinator and a read-only session show no surfaces.
-  const own = readOnly || args.coordinator ? null : args.ownTemplates;
+  const shows = !(readOnly || args.coordinator);
+  const lists = {
+    untold: args.untoldTemplates,
+    used: args.usedTemplates,
+    most: args.templatesMost,
+    offer: shows && args.offerSaveTemplate,
+  };
   const surfaceOptions = {
-    ...useKit(hub, trusted ? cwd : null, own, args.untoldTemplates),
+    ...useKit(hub, trusted ? cwd : null, shows ? args.ownTemplates : null, lists),
     askerFor: (toolUseId: string | undefined) => hub.askerFor(toolUseId),
   };
   // One for each agent: an MCP server serves one connection.

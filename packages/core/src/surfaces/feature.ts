@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { Feature } from "../feature.js";
 import type { PendingAsker } from "../session/pending-work.js";
 import type { SurfaceBroker, SurfaceOpenResult, SurfacePatchResult } from "./broker.js";
-import { readOwnTemplate } from "./kit.js";
+import { readTemplate } from "./kit.js";
 import { CODE_DRAWING_PROMPT, SURFACE_PROMPT } from "./prompt.js";
 
 export const SURFACE_SERVER_NAME = "kladler_ui";
@@ -174,7 +174,7 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
             { file: z.string().describe("The template's file name, as the prompt lists it") },
             async (args) => {
               try {
-                const source = readOwnTemplate(ownTemplates, args.file);
+                const source = readTemplate(ownTemplates, args.file);
                 return textResult(broker.refusesCodeIn(source) ? `${TEMPLATE_CODE_OFF}\n\n${source}` : source);
               } catch (err) {
                 return textResult(err instanceof Error ? err.message : String(err), true);
