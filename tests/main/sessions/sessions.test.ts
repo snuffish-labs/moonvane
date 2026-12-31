@@ -2113,7 +2113,7 @@ describe("starting from a handoff", () => {
       },
       ...{ model: "opus", worktree: false, when: { days: [1], time: "08:00" }, next: null },
     };
-    const { ready } = sessions.startScheduled("/work/a", schedule, ["/work/b"]);
+    const { ready } = sessions.startScheduled("/work/a", schedule, ["/work/b"], null);
     expect(sessions.scheduleGoes("weekdays", noCard)).toBe("waits");
     last().ready();
     await ready;
@@ -2160,13 +2160,31 @@ describe("starting from a handoff", () => {
     expect(server.sessions.scheduleGoes("weekdays", noCard)).toBe(null);
   });
 
+  it("starts one with what you said of its folder's settings on its schedule, also after a relaunch", async () => {
+    const schedule = {
+      ...{ id: "daily", message: "Read them", folder: "/work/a", folders: [], mode: "auto" as const, model: null },
+      ...{ worktree: false, when: { days: [1], time: "08:00" }, next: null },
+    };
+    for (const [trusted, start] of [
+      ["f1", { trustedBefore: "f1" }],
+      [false, { userSettings: true }],
+    ] as const) {
+      const { sessions, starts } = setup();
+      void sessions.startScheduled("/work/a", schedule, [], trusted);
+      expect(starts).toMatchObject([start]);
+      const next = setup();
+      next.sessions.bringBack(sessions.open());
+      expect(next.starts).toMatchObject([start]);
+    }
+  });
+
   it("holds a schedule for a run that couldn't start, which does start at the next launch", async () => {
     const { sessions, last } = setup();
     const schedule = {
       ...{ id: "daily", message: "Read them", folder: "/work/a", folders: [], mode: "default" as const, model: null },
       ...{ worktree: false, when: { days: [1], time: "08:00" }, next: null },
     };
-    const { id, ready } = sessions.startScheduled("/work/a", schedule, []);
+    const { id, ready } = sessions.startScheduled("/work/a", schedule, [], null);
     last().emit("exit", 1);
     await expect(ready).rejects.toThrow("exited (1)");
     expect(sessions.scheduleGoes("daily", noCard)).toBe("waits");

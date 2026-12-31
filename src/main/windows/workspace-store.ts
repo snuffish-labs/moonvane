@@ -493,7 +493,8 @@ function pushUntoldIn(pushUntold: unknown, file: string): Pick<OpenSession, "pus
 /** The settings you trusted in a session; none for most, and in files from before that was kept. */
 function trustedIn(trusted: unknown, file: string): Pick<OpenSession, "trusted"> {
   if (trusted === undefined) return {};
-  if (typeof trusted !== "string") throw new Error(`${file}: a session's trusted is not a fingerprint`);
+  if (typeof trusted !== "string" && trusted !== false)
+    throw new Error(`${file}: a session's trusted is not a fingerprint`);
   return { trusted };
 }
 

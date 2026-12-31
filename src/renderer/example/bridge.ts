@@ -76,7 +76,7 @@ import type { Timeline, UsedBy } from "../../shared/performance.js";
 import type { ReviewSkills } from "../../shared/review-skills.js";
 import type { FilesSince } from "../../shared/rewind-files.js";
 import type { Rules } from "../../shared/rules.js";
-import type { Schedule } from "../../shared/schedule.js";
+import type { Schedule, TrustAsk } from "../../shared/schedule.js";
 import type { Settings } from "../../shared/settings.js";
 import type { Terminal } from "../../shared/terminal.js";
 import type { TourMarks } from "../../shared/tour-marks.js";
@@ -106,6 +106,8 @@ export type BridgeData = {
   newerBuild?: NewerBuild;
   /** The sessions that start on a schedule; none when left out. */
   schedules?: Schedule[];
+  /** What Schedule asks first about the folder's settings; it takes no schedule when left out. */
+  trustAsk?: TrustAsk;
   /** When the usage limit that holds those back opens; it isn't full when left out. */
   limitOpens?: number;
   /** The limits coordinators' sessions are held to; as at the first launch when left out. */
@@ -590,7 +592,7 @@ export function installBridge(data: BridgeData): void {
         fn({ list: data.schedules ?? [], ...(data.limitOpens !== undefined && { limitOpens: data.limitOpens }) });
         return () => undefined;
       },
-      add: refused,
+      add: async () => data.trustAsk ?? refused(),
       remove: refused,
       run: refused,
     },

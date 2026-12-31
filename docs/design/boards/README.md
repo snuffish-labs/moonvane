@@ -203,6 +203,9 @@ from the build on 2026-12-29 after Snuffish picked *A · Pick when, on New sessi
 [three](https://claude.ai/artifact/LRKAAaQkqsTCWVN6G2ihwD) for [#2376](https://github.com/snuffish-labs/moonvane/issues/2376).
 Its clock before Send wins over the row without one on every older board of home.
 
+`Schedule-trust` is New session after Schedule in a folder with settings nobody trusted, taken from the build on 2026-12-31
+after Snuffish picked *A · Ask when you press Schedule* for [#2519](https://github.com/snuffish-labs/moonvane/issues/2519).
+
 `New-session-starting` is New session while Claude Code starts for what you write, and `New-session-ready` the same once it is
 ready. Both are drawn over the build in Mocha and Latte on 2026-12-31, after direction *A · When you begin to write* that
 Snuffish picked for [#2672](https://github.com/snuffish-labs/moonvane/issues/2672).

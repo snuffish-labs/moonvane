@@ -80,6 +80,7 @@ function schedules(bridge: MoonVaneBridge): void {
   bridge.schedules.add = async (ask) => {
     const next = nextOf(ask.when, Date.now());
     tell({ list: [{ ...ask, id: "scheduled", mode: ask.mode ?? "default", next }] });
+    return null;
   };
 }
 

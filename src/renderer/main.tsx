@@ -891,8 +891,9 @@ function HomeView(
           home.draft.clear();
         }}
         onSchedule={async (ask) => {
-          await bridge().schedules.add(ask);
-          home.draft.clear();
+          const asks = await bridge().schedules.add(ask);
+          if (!asks) home.draft.clear();
+          return asks;
         }}
         onOpenCloud={async (cwd, task) => {
           const id = await bridge().cloud.start(cwd, task);

@@ -67,6 +67,27 @@ describe("when a schedule is next", () => {
 });
 
 describe("sessions on a schedule", () => {
+  it("don't get back a trust that you forgot while a run was starting", async () => {
+    const forget = vi.fn(async () => {});
+    const { scheduler, first } = await opened({ start: async () => forget().then(() => 1) });
+    forget.mockImplementation(() => scheduler.forgetTrust("/work/shop"));
+    await scheduler.add({ ...ask(WEEKDAYS), trusted: "print" });
+    vi.setSystemTime(at(MONDAY, 8));
+    await scheduler.look();
+    expect(first()).toMatchObject({ earlier: 1 });
+    expect(first()?.trusted).toBeUndefined();
+  });
+
+  it("ask for trust again once you forget their folder, unless you said not to load its settings", async () => {
+    const { scheduler } = await opened();
+    await scheduler.add({ ...ask(WEEKDAYS), trusted: "print" });
+    await scheduler.add({ ...ask(WEEKDAYS), trusted: false });
+    await scheduler.add({ ...ask(WEEKDAYS), folder: "/work/api", trusted: "other" });
+    await scheduler.forgetTrust("/work/shop");
+    const again = (await opened()).scheduler;
+    expect(again.all().list.map((one) => one.trusted)).toEqual([undefined, false, "other"]);
+  });
+
   it("start when their time comes, and again the next time", async () => {
     const { scheduler, ran, first } = await opened();
     await scheduler.add(ask(WEEKDAYS));

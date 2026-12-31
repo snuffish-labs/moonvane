@@ -1,7 +1,6 @@
 // MoonVane's native session host: every session in one process of its own (`serveSessionHost`), or one session alone
 // when this file is what runs.
 
-import { realpathSync } from "node:fs";
 import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -20,7 +19,14 @@ import { storedSubagents } from "../agent/stored-subagents.js";
 import type { CardBroker } from "../cards/cards.js";
 import { askBeforeOpening, askBeforeSending, seeCalls } from "../cards/sends.js";
 import { buildSdkEnv, claudePath, loadToken } from "../claude-code/env.js";
-import { folderSettings, trustFingerprint, worktreeFingerprint } from "../claude-code/folder-settings.js";
+import {
+  folderSettings,
+  repositoryIn,
+  trustedAlready,
+  trustFingerprint,
+  type Whose,
+  worktreeFingerprint,
+} from "../claude-code/folder-settings.js";
 import { skillRules } from "../claude-code/skills.js";
 import { sessionCwd } from "../conversation/cwd.js";
 import {
@@ -84,7 +90,7 @@ import { CHECKLIST_PROMPT, CHECKLIST_SERVER, checklistServer } from "./checklist
 import { keepChecklist, readChecklist } from "./checklist-store.js";
 import { coordinatorFeature, STARTED_PROMPT, startedTools } from "./coordinator.js";
 import { FINDINGS_PROMPT, findingsServer } from "./findings-tool.js";
-import { connectHostPort, isRemembered, rememberedTrustOf } from "./host-port.js";
+import { connectHostPort, rememberedTrustOf } from "./host-port.js";
 import { SessionHub } from "./hub.js";
 import { modelWindows } from "./model-windows.js";
 import { OTHER_APPS_PROMPT, otherAppsServer } from "./other-app-tools.js";
@@ -102,6 +108,8 @@ type ParsedArgs = {
   startedByCoordinator: boolean;
   /** MoonVane started it on a schedule, with nobody there. */
   scheduled: boolean;
+  /** The user said of its schedule that its runs load the user's own settings alone: it asks for no trust. */
+  userSettings: boolean;
   /** What Claude Code's history calls the session as it begins; null for Claude Code's own words. */
   title: string | null;
   codeDrawings: boolean;
@@ -178,6 +186,7 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     trustFor: null,
     trustedBefore: null,
     reviewSkill: null,
+    userSettings: hasFlag(argv, "--user-settings"),
     title: null,
     disallowedTools: [],
   };
@@ -415,45 +424,6 @@ function buildCombinedFeature(
     },
     hooks,
   };
-}
-
-/** Whose a folder is and what you trusted there in this session before, as main says. */
-type Whose = Pick<ParsedArgs, "worktreeOf" | "trustFor" | "trustedBefore">;
-/** The name `trustFor` ends in. */
-const repositoryIn = (trustFor: string) => trustFor.slice(trustFor.lastIndexOf("/") + 1);
-
-/** Whether `repository` was remembered on a worktree's card with the settings that `cwd`, it or a worktree of it, loads. */
-function inWorktrees(remembered: ReadonlyMap<string, string>, cwd: string, repository: string): boolean {
-  const kept = remembered.get(worktreesOf(repository));
-  return kept !== undefined && kept === worktreeFingerprint(cwd, repository);
-}
-
-/** Why the folder's settings, which `fp` stands for, need no asking: what the chat says then. Null when they do. */
-function trustedAlready(
-  cwd: string,
-  { worktreeOf, trustFor, trustedBefore }: Whose,
-  remembered: ReadonlyMap<string, string>,
-  planTrusted: ReadonlyMap<string, string>,
-  fp: string,
-): string | null {
-  if (remembered.get(cwd) === fp) return "Trusted this folder's project settings, as you asked to remember.";
-  const root = realpathSync(cwd);
-  if (inWorktrees(remembered, root, root))
-    return "Trusted this folder's project settings: they are the ones you asked to remember for it and its worktrees.";
-  if (trustFor !== null && remembered.get(trustFor)?.split(" ").includes(fp))
-    return `Trusted this pull request's project settings: they are the ones you asked to remember for ${repositoryIn(trustFor)}.`;
-  // Main says whose worktree it made; whether its settings are the ones trusted there is read from the files here.
-  if (
-    worktreeOf !== null &&
-    (inWorktrees(remembered, cwd, worktreeOf) ||
-      isRemembered(remembered, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
-  )
-    return `Trusted this worktree's project settings: they are the ones you asked to remember for ${worktreeOf}.`;
-  if (planTrusted.get(cwd) === fp) return "Trusted this folder's project settings for this plan.";
-  if (worktreeOf !== null && isRemembered(planTrusted, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
-    return `Trusted this worktree's project settings for this plan (${worktreeOf}).`;
-  if (trustedBefore === fp) return "Trusted this folder's project settings, as you did before in this session.";
-  return null;
 }
 
 /** Lets the review skill `name` do what it allows itself. Without trust Claude Code loads none of the folder's skills. */
@@ -1275,6 +1245,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const trusted =
     !readOnly &&
     !args.coordinator &&
+    !args.userSettings &&
     (await askFolderTrust(hub, cwd, whose, remembered, planTrusted, (said) => {
       if (autoTrusting) return;
       if (said.remember) remembered.set(said.cwd, said.fingerprint);

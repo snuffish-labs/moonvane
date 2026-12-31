@@ -187,6 +187,22 @@ const BOARDS: Board[] = [
     data: { ...newSession, schedules: [crashReports] },
   },
   {
+    board: "Schedule-trust",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await p.getByRole("textbox").fill("Update the dependencies, run the tests and tell me what broke");
+      await p.getByRole("button", { name: /^When it starts/ }).click();
+      await p.getByRole("button", { name: /^Weekdays/ }).click();
+      await p.getByRole("button", { name: /^Schedule/ }).click();
+      await p.getByRole("button", { name: /^Trust and schedule/ }).waitFor();
+    },
+    data: {
+      ...newSession,
+      schedules: [crashReports],
+      trustAsk: { hooks: 1, mcpServers: 1, files: 2, unreadable: 0, fingerprint: "f1" },
+    },
+  },
+  {
     board: "Scheduled-run",
     keys: ["Meta+n"],
     open: async (p) => {

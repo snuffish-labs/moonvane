@@ -1051,7 +1051,13 @@ main would start it afresh otherwise.
 What you schedule is in `schedules.json`, encrypted, and `Scheduler` (`src/main/schedule/schedules.ts`) starts it
 ([decision 2434](decisions/2434-a-scheduled-run-asks-before-it-sends.md)). The page sends the message, the folders, the mode, the model and the time
 with `schedules:add`. `checkSchedule` in `main-sessions.ts` checks the folders as for any start, and names the mode that
-counts now. Once the sessions are back after a launch, main looks every 20 s which ones are due. A time that passed while
+counts now. `trustAskOf` (`src/main/schedule/trust.ts`) then reads the folder's settings by core's rules (`trustedAlready`): with
+something to ask it answers what they would load and keeps nothing, and the page asks (`TrustFirst.tsx`) and sends it
+again with `trusted`, the fingerprint you said yes to or `false`. A run passes a yes as `--trusted-before`. In a new
+worktree it does while there is nothing left to ask about the folder, remembered ones included, and the worktree loads
+nothing more than the folder (`trustedIn`, `loadsNothingMore`). It passes a `false` as `--user-settings`, with which the host loads your user settings and
+doesn't ask. Forget ends a yes (`Scheduler.forgetTrust`)
+([decision KKKK](decisions/KKKK-schedule-asks-for-trust-first.md)). Once the sessions are back after a launch, main looks every 20 s which ones are due. A time that passed while
 MoonVane was closed or the computer slept is due as well, and `nextOf` then counts from now, so it runs once.
 
 `startScheduled` makes a new worktree when you asked for one and calls `Sessions.startScheduled`. That is a session like any

@@ -1,7 +1,6 @@
 // Host-port bridge: connects Electron's utilityProcess parentPort (or pool MessagePort)
 // to SessionHub, projecting cards, blocking DSL surfaces, turns, sessions, and spend to main.
 
-import { existsSync, realpathSync } from "node:fs";
 import { allTokens, type UsageTotals } from "../conversation/stored-usage.js";
 import {
   type AlwaysMsg,
@@ -215,9 +214,4 @@ export function rememberedTrustOf(env: string | undefined): Map<string, string> 
     throw new Error("MOONVANE_TRUSTED holds a fingerprint that isn't text");
   }
   return new Map(entries as [string, string][]);
-}
-
-/** Whether the user trusted `folder` (a real path) with the settings `fingerprint` stands for, also through a link to it. */
-export function isRemembered(remembered: ReadonlyMap<string, string>, folder: string, fingerprint: string): boolean {
-  return [...remembered].some(([dir, fp]) => fp === fingerprint && existsSync(dir) && realpathSync(dir) === folder);
 }
