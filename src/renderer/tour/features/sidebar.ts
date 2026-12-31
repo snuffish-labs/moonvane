@@ -67,6 +67,39 @@ export const SIDEBAR: FeatureGroup = {
       },
     },
     {
+      id: "sessions-it-started",
+      name: "What a session started",
+      does: "The review a skill makes of a session's changes, and the session you hand off to, stand under it in one line each, a step in for each level. Folded, one that needs you still shows.",
+      wayIn: "The rows under a session's in the sidebar, and the arrow on it that folds them.",
+      keys: "← · → on the rows",
+      place: "session",
+      demonstration: {
+        from: "what a session started",
+        steps: [
+          {
+            says: "The review of a session stands under it, and so does the session it handed off to, with a review of its own.",
+            does: [],
+            shows: "Gift cards",
+          },
+          {
+            says: "A click opens one, as on any row.",
+            does: [{ click: "Gift cards", in: "Sessions" }],
+            shows: "Plan how gift cards work",
+          },
+          {
+            says: "The arrow folds them under its row, where one that needs you still shows.",
+            does: [{ click: "Fold its sessions", in: "Sessions" }],
+            shows: "Show its sessions",
+          },
+          {
+            says: "Another click shows them all.",
+            does: [{ click: "Show its sessions", in: "Sessions" }],
+            shows: "Fold its sessions",
+          },
+        ],
+      },
+    },
+    {
       id: "panes",
       name: "Panes side by side",
       does: "Several sessions in sight at once, beside and over each other, each pane with tabs of its own.",

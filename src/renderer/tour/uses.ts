@@ -312,6 +312,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Move up · Move down", '.kd-ctx:not([aria-label="This row"])'),
   ],
   "pin-a-workspace": [...click("Pin workspace · Unpin workspace")],
+  "sessions-it-started": [inside(".kd-workspace-thin")],
   "fold-its-sessions": [
     ...click("Fold its sessions · Show its sessions"),
     ...press("← · →", { at: ".kd-workspace-led" }),
@@ -341,7 +342,7 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "its-phases": [inside(".kd-brief-phase"), inside(".kd-coordinator-overview .kd-surf-row:has(.kd-plan-rings)")],
   "its-pictures": [...press("{briefs.picture}", { in: ".kd-lines-picture" }), inside(".kd-lines-picture")],
-  "its-sessions": [inside(".kd-workspace-led")],
+  "its-sessions": [inside(".kd-workspace-led[data-coordinator]")],
   "its-overview": [inside(".kd-coordinator-overview")],
   wakes: [inside(".kd-wake")],
   "take-back": [...press("{coordinator.takeBack}", { in: COORDINATOR }), ...click("Take back")],

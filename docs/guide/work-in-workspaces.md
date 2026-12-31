@@ -19,8 +19,10 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
   and → on it, folds them away and shows them again. Folded, the row still counts how they do and says when one needs
   you, and MoonVane remembers it the next time you start it.
   [Work with a coordinator](work-with-a-coordinator.md) says how to start one.
-- A review skill's session stands under the session it reviews in the same way, and so does the one you
-  [handed off to](hand-off-to-a-new-session.md). Archive the session over them, and they have rows of their own.
+- A review skill's session stands under the session it reviews, and so does the one you
+  [handed off to](hand-off-to-a-new-session.md). Each has one line, a step in from the one it came from. The arrow, ← and →
+  fold them in the same way, and one that needs you still shows. Archive the session over them, and they have rows of
+  their own.
 - ⌘1–9 opens the session a row focuses.
 - ⇧⌘J shows the session below and ⇧⌘K the one above. They stop at every session in the order you
   see: a coordinator, then each one under it unless you folded them, and those in a group or split one by one. They work from any view and

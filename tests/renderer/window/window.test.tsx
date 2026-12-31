@@ -3384,6 +3384,133 @@ describe("the sidebar's workspaces", () => {
     });
   });
 
+  describe("a tree of sessions", () => {
+    const all: SessionEntry[] = [
+      { ...entry("a", "Account header"), link: "a1" },
+      { ...entry("r1", "team-review Account header"), short: "team-review", startedBy: "a", age: "2h" },
+      { ...entry("b", "Account header (2)"), startedBy: "a", age: "1h" },
+      entry("x", "Login"),
+      {
+        ...entry("r2", "team-review Account header (2)"),
+        short: "team-review",
+        startedBy: "b",
+        ring: "waiting" as const,
+      },
+      { ...entry("r3", "code-review Account header"), short: "code-review", startedBy: "a", ring: "working" as const },
+    ].map((s) => ({ ...s, ...(s.ring !== "idle" && { status: s.ring === "waiting" ? "Approval" : "Working" }) }));
+    const ids = all.map((s) => s.id);
+    /** The sessions as main keeps them: those under a in its pane, x beside it once `beside`. */
+    function kept(beside: boolean): Workspace[] {
+      const newId = counter();
+      const rows = ["r1", "b", "r2", "r3"].reduce((w, id) => join(w, id, "a", newId), sync([], ids, newId));
+      const pane = panes((rows[0] as Workspace).root)[0]?.id as string;
+      return beside ? move(rows, "x", { pane, zone: "right" }, newId) : rows;
+    }
+    const show = (session: string, beside = false, as = (s: SessionEntry) => s) =>
+      win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        rows: workspaceRows(kept(beside), all.map(as)),
+        route: onSession(session),
+      });
+    /** Each row of the tree: how deep it is, its name, and how its one line ends. */
+    const tree = () =>
+      [...screen.getByRole("region", { name: /and its sessions$/ }).querySelectorAll<HTMLElement>("[data-depth]")].map(
+        (row) =>
+          [row.dataset.depth, row.querySelector(".kd-session-name")?.firstChild?.textContent].join(" ") +
+          (row.querySelector(".kd-session-end")
+            ? ` | ${row.querySelector(".kd-session-end")?.lastChild?.textContent}`
+            : ""),
+      );
+    const DEEP = ["1 team-review | 2h", "1 Account header (2) | 1h", "2 team-review | Approval", "1 code-review | now"];
+    const focused = () => document.activeElement?.querySelector(".kd-session-name")?.firstChild?.textContent;
+    const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
+
+    it("has each session in one line right under the one that started it, a review by its skill alone", () => {
+      const onPick = show("r2");
+      expect(tree()).toEqual(["0 Account header", ...DEEP]);
+      const row = list().getByRole("button", { name: /^team-review.*Approval.*under Account header \(2\)$/ });
+      expect(row.getAttribute("aria-current")).toBe("true");
+      fireEvent.click(list().getByRole("button", { name: /^code-review.*Working/ }));
+      expect(onPick).toHaveBeenLastCalledWith("r3");
+    });
+
+    it("still lists one that needs you once it is folded, and ⇧⌘J stops there", () => {
+      localStorage.setItem("moonvane.coordinatorsFolded", "a1");
+      const onPick = show("a");
+      expect(tree()).toEqual(["0 Account header", "1 team-review | Approval"]);
+      fireEvent.keyDown(document.body, { key: "J", metaKey: true, shiftKey: true });
+      expect(onPick).toHaveBeenLastCalledWith("r2");
+      cleanup();
+      show("r3");
+      expect(list().getAllByRole("button", { current: true })).toEqual([
+        list().getByRole("button", { name: /^Account header/ }),
+      ]);
+    });
+
+    it("is walked with ← to the session over a row and → to the first under it", () => {
+      show("a");
+      list()
+        .getByRole("button", { name: /^team-review.*Approval/ })
+        .focus();
+      press("ArrowLeft");
+      expect(focused()).toBe("Account header (2)");
+      press("ArrowRight");
+      expect(focused()).toBe("team-review");
+      press("ArrowRight");
+      expect(focused()).toBe("team-review");
+      press("h");
+      press("h");
+      expect(focused()).toBe("Account header");
+      press("h");
+      expect(tree()).toHaveLength(2);
+    });
+
+    it("lists the sessions of a split too, with those under each, and counts only its own in the row", () => {
+      show("x", true);
+      const deeper = DEEP.map((line) => `${Number(line[0]) + 1}${line.slice(1)}`);
+      expect(tree()).toEqual(["0 Login", "1 Account header | now", ...deeper, "1 Login | now"]);
+      expect(document.querySelector(".kd-workspace-main .kd-session-name")?.textContent).toBe("Login +1 2 panes");
+      expect(document.querySelector(".kd-workspace-fly")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Fold its sessions" }));
+      expect(tree()).toEqual(["0 Login", "1 team-review | Approval"]);
+      // Its own have no row of theirs then either, also one that asks in its chat.
+      cleanup();
+      show("x", true, (s) => (s.id === "a" ? { ...s, asks: true } : s));
+      expect(tree()).toEqual(["0 Login", "1 Account header | now", "1 team-review | Approval"]);
+    });
+
+    it("has a coordinator's own sessions say all of theirs, and what one of them started in one line", () => {
+      const led = all.map((s) => (s.id === "a" ? { ...s, coordinator: true } : s));
+      win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        rows: workspaceRows(kept(false), led),
+        route: onSession("a"),
+      });
+      expect(tree()).toEqual([
+        ...["0 Account header", "1 team-review Account header", "1 Account header (2)", "2 team-review | Approval"],
+        "1 code-review Account header",
+      ]);
+      // The coordinator's row counts those it started, and this isn't one.
+      fireEvent.click(screen.getByRole("button", { name: "Fold its sessions" }));
+      expect(tree()).toEqual(["0 Account header", "2 team-review | Approval"]);
+    });
+
+    it("says on a row what a full one would: a check that failed, a conflict, and the review's whole name once alone", () => {
+      const clash = { id: "x", name: "Login", file: "a.ts", path: "src/a.ts", more: 0, parted: "abc" };
+      const orphan = { ...entry("r1", "team-review Account header"), short: "team-review" };
+      const said = all.map((s) => {
+        if (s.id === "b") return { ...s, ring: "done" as const, status: "Done", checked: { tests: "failed" as const } };
+        if (s.id === "r3") return { ...s, clashes: [clash] };
+        return s.id === "x" ? { ...orphan, id: "x" } : s;
+      });
+      win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        rows: workspaceRows(kept(true), said),
+        route: onSession("a"),
+      });
+      expect(tree()).toContain("2 Account header (2) | tests failed");
+      expect(tree().at(-1)).toBe("1 team-review Account header | now");
+      expect(list().getByRole("button", { name: "Would conflict with Login · a.ts" })).toBeDefined();
+    });
+  });
+
   describe("the keys to the session above and below", () => {
     const coordinator = { ...entry("k", "Coordinator · shop-web"), coordinator: true };
     const its = [entry("s1", "Date filter"), entry("s2", "Report export")].map((s) => ({ ...s, startedBy: "k" }));

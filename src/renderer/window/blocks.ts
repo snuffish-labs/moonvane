@@ -3,7 +3,7 @@
 
 import { fullName } from "../../shared/place.js";
 import type { WorkLeft } from "../../ui/components/SessionRow.js";
-import { isLed } from "./sessions.js";
+import { topsOf } from "./sessions.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
 
 export interface Heading {
@@ -39,9 +39,7 @@ const at = ({ rows }: Block) => rows[0]?.sessions[0]?.at;
 function branchOf(block: Block): string | null {
   const [row] = block.rows;
   if (!row) return null;
-  const on = (isLed(row) ? row.sessions.slice(0, 1) : row.sessions).map(({ at }) =>
-    at?.branch === undefined ? null : `${at.folder}#${at.branch}`,
-  );
+  const on = topsOf(row.sessions).map(({ at }) => (at?.branch === undefined ? null : `${at.folder}#${at.branch}`));
   return on.every((b) => b === on[0]) ? (on[0] ?? null) : null;
 }
 
@@ -108,21 +106,22 @@ export const withIdle = (blocks: readonly Block[], away: readonly Block[]): read
     : [...blocks, { id: IDLE, rows: rowsOf(away), parts: away, heading: { kind: "idle", name: "" } }];
 
 /**
- * The blocks with only the rows that have a session `shows` says, and only the headings that then head some. A row that
- * lists its sessions under its first keeps only those of them, and the ones they stand under; the others hold theirs in
- * one row, and keep all.
+ * The row with only the sessions `shows` says of those listed under one, and each that one of them stands under. A group
+ * or split counts all of its own in its row, so it keeps them.
  */
+function kept(row: WorkspaceEntry, shows: (session: SessionEntry) => boolean): WorkspaceEntry {
+  const has = (s: SessionEntry): boolean =>
+    shows(s) || row.sessions.some((under) => under.startedBy === s.id && has(under));
+  const [lead, other] = topsOf(row.sessions);
+  return other ? row : { ...row, sessions: row.sessions.filter((s) => s === lead || has(s)) };
+}
+
+/** The blocks with only the rows that have a session `shows` says, and only the headings that then head some. */
 export const some = (blocks: readonly Block[], shows: (session: SessionEntry) => boolean): Block[] =>
   blocks.flatMap((b) => {
     if (!b.parts) {
       if (!b.rows.some((r) => r.sessions.some(shows))) return [];
-      const rows = b.rows.map((r) => {
-        if (!isLed(r)) return r;
-        const keeps = (s: SessionEntry): boolean =>
-          shows(s) || r.sessions.some((under) => under.startedBy === s.id && keeps(under));
-        return { ...r, sessions: r.sessions.filter((s, i) => i === 0 || keeps(s)) };
-      });
-      return [{ ...b, rows }];
+      return [{ ...b, rows: b.rows.map((r) => kept(r, shows)) }];
     }
     const parts = some(b.parts, shows);
     return parts.length > 0 ? [{ ...b, parts, rows: rowsOf(parts) }] : [];

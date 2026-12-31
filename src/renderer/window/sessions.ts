@@ -310,7 +310,8 @@ export function reviewRow(row: SessionEntry, pull: ReviewPull, open: Reviewing |
 /**
  * The sidebar's WORKSPACES from main's workspaces and the session rows (decision 0026). A session with no row of its
  * own (a plan's earlier phase) leaves its pane; a pane left with none goes from the map, and a row with none goes.
- * A session leads the row of those that stand under it, before them in the order they started, and is what the row opens.
+ * Each session has those that stand under it right after it, in the order they started. One that leads all the others is
+ * what the row opens.
  */
 export function workspaceRows(workspaces: readonly Workspace[], entries: readonly SessionEntry[]): WorkspaceEntry[] {
   const byId = new Map(entries.map((e) => [e.id, e]));
@@ -322,8 +323,10 @@ export function workspaceRows(workspaces: readonly Workspace[], entries: readonl
       return active ? [{ id: pane.id, x, y, w: width, h, tabs, active }] : [];
     });
     const tabs = panes.flatMap((p) => p.tabs);
-    const lead = overAll(tabs);
-    const sessions = lead ? [lead, ...entries.filter((e) => e !== lead && tabs.includes(e))] : tabs;
+    const tops = topsOf(tabs);
+    const lead = tops.length === 1 ? tops[0] : undefined;
+    const under = entries.filter((e) => tabs.includes(e) && !tops.includes(e));
+    const sessions = treeOf([...tops, ...under]).map((branch) => branch.session);
     const focus = lead ?? byId.get(w.focus) ?? sessions[0];
     // A pane that went from the map would leave a divider with nothing on one side, so none then.
     const splits = panes.length === all.length ? dividers(w.root) : [];
@@ -451,15 +454,44 @@ function topIn(sessions: readonly SessionEntry[], session: SessionEntry): Sessio
   return by ? topIn(sessions, by) : session;
 }
 
-/** The session that all the others here stand under; undefined when there is no such one, or no others. */
-function overAll(sessions: readonly SessionEntry[]): SessionEntry | undefined {
-  const [first, second] = sessions;
-  const top = first && second && topIn(sessions, first);
-  return sessions.every((s) => topIn(sessions, s) === top) ? top : undefined;
+/** Those of `sessions` that stand under no other of them. */
+export const topsOf = (sessions: readonly SessionEntry[]): SessionEntry[] =>
+  sessions.filter((s) => topIn(sessions, s) === s);
+
+/** A session in a row's tree, and how many of the row's sessions are over it. */
+type Branch = { session: SessionEntry; depth: number };
+
+/** The sessions with those that stand under each right after it. */
+export function treeOf(sessions: readonly SessionEntry[]): Branch[] {
+  const from = (session: SessionEntry, depth: number): Branch[] => [
+    { session, depth },
+    ...sessions.filter((s) => s.startedBy === session.id).flatMap((s) => from(s, depth + 1)),
+  ];
+  return topsOf(sessions).flatMap((s) => from(s, 0));
 }
 
-/** Whether a row lists its sessions under the one they all stand under, instead of sliding them out. */
-export const isLed = (row: WorkspaceEntry): boolean => overAll(row.sessions) !== undefined;
+/** Whether a row lists its sessions under it as a tree, instead of sliding them out: once one stands under another. */
+export const isTree = (row: WorkspaceEntry): boolean => topsOf(row.sessions).length < row.sessions.length;
+
+/** Whether all the sessions of a row stand under its first. */
+const isLed = (row: WorkspaceEntry): boolean => isTree(row) && topsOf(row.sessions).length === 1;
+
+/** A session, and those of the earlier phases when it runs a plan. */
+export const phasesOf = (session: SessionEntry): SessionEntry[] => [session, ...(session.earlierPhases ?? [])];
+
+/** Whether a session waits for your answer, on a card or in its chat. */
+export const needsYou = (session: SessionEntry): boolean =>
+  phasesOf(session).some((s) => s.ring === "waiting" || s.asks);
+
+/**
+ * Whether a folded row still lists `session` under it: one that needs you, unless the row is its own, or that of the
+ * coordinator that started it, which says so itself.
+ */
+export function outOfFold({ sessions, focus }: WorkspaceEntry, session: SessionEntry): boolean {
+  const [lead, other] = topsOf(sessions);
+  if (session === lead && !other) return false;
+  return needsYou(session) && !(focus.coordinator && session.startedBy === focus.id);
+}
 
 /** The session rows, each saying which one it stands under; a plan's stands for its earlier phases too. */
 export function underParents(
@@ -472,6 +504,12 @@ export function underParents(
     const startedBy = parents.get(row.id);
     return startedBy === undefined ? row : { ...row, startedBy };
   });
+}
+
+/** What a review skill's session is called under the one it reads: the skill alone, unless you renamed it. */
+export function shortOf(info: SessionInfo): Pick<SessionEntry, "short"> {
+  const { skill } = info;
+  return skill?.of !== undefined && nameOf(info).startsWith(`${skill.name} `) ? { short: skill.name } : {};
 }
 
 /** Why a session goes to no other workspace than `row`, where the one it stands under is; null for one that can. */

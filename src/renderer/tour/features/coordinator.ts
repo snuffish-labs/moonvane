@@ -194,7 +194,7 @@ export const COORDINATOR: FeatureGroup = {
       wayIn: "The arrow on the coordinator's row in the sidebar.",
       keys: "← · →",
       needs: "A coordinator with sessions.",
-      shortcuts: ["Everywhere: Fold a coordinator's sessions under its row in the sidebar, or show them"],
+      shortcuts: ["Everywhere: Fold the sessions under a row in the sidebar, or show them"],
       place: "home",
       demonstration: {
         from: "three at work",
