@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "MoonVane",
+    "slug": "moonvane",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "platforms": ["ios"],
+    "ios": {
+      "bundleIdentifier": "com.snuffish.moonvane.iphone",
+      "supportsTablet": false
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "MoonVane scans the code that Settings › Phone shows on your computer.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
+    ]
+  }
+}
