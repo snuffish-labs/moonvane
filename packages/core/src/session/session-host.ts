@@ -1,5 +1,5 @@
-// MoonVane's native session host process (utilityProcess entrypoint).
-// Supports `--pool` for multiplexed sessions over transferred MessagePorts, or standalone single-session mode.
+// MoonVane's native session host: every session in one process of its own (`serveSessionHost`), or one session alone
+// when this file is what runs.
 
 import { realpathSync } from "node:fs";
 import { basename } from "node:path";
@@ -61,7 +61,8 @@ import {
   runInSessionContext,
   type SessionContext,
 } from "../runtime/lifecycle.js";
-import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../runtime/pool.js";
+import { type HostPort, type SessionRunOpts, trackTabPorts } from "../runtime/pool.js";
+import { runSessionServer } from "../runtime/session-server.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
 import {
   appendShownBefore,
@@ -1319,7 +1320,12 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   return donePromise;
 }
 
-/** Standalone single-session entrypoint when forked without `--pool`. */
+/** Makes this process MoonVane's session host: it runs every session that MoonVane asks for over `socket`. */
+export function serveSessionHost(socket: string, pageOrigin: string): void {
+  runSessionServer({ socket, pageOrigin, runSession });
+}
+
+/** Standalone single-session entrypoint. */
 function runStandalone(): void {
   const proc = process as NodeJS.Process & { parentPort?: HostPort };
   const parentPort = proc.parentPort;
@@ -1360,7 +1366,4 @@ const isEntrypoint =
   typeof process.argv[1] === "string" &&
   /(?:^|[/\\])session-host\.[cm]?[jt]s$/.test(process.argv[1]);
 
-if (isEntrypoint) {
-  if (process.argv.includes("--pool")) runPool({ runSession });
-  else runStandalone();
-}
+if (isEntrypoint) runStandalone();

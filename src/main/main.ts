@@ -101,7 +101,6 @@ import {
   KnownFolders,
   moveKladlerProfile,
   NO_NETWORK,
-  PAGE_ORIGIN,
   PAGE_URL,
   pinnedUserDataDir,
   readOnlyHost,
@@ -192,6 +191,8 @@ import { askSpendFile, countingAsks } from "./sessions/ask-spend.js";
 import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
 import { FolderEditors } from "./sessions/editors.js";
 import { Forecasts } from "./sessions/forecast.js";
+import { hostArgs } from "./sessions/host-command.js";
+import { sessionChannel, startSessionHost } from "./sessions/host-process.js";
 import { LandsOnFile } from "./sessions/lands-on.js";
 import { LeftRunning } from "./sessions/left-running.js";
 import { Looked } from "./sessions/looked.js";
@@ -822,16 +823,15 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       if (!existsSync(host)) {
         throw new Error(`Session host is not built: ${host} is missing. Run npm run core:build.`);
       }
-      return utilityProcess.fork(host, ["--pool"], {
-        stdio: "pipe",
-        serviceName: "moonvane session",
-        env: {
-          ...process.env,
-          MOONVANE_PAGE_ORIGIN: PAGE_ORIGIN,
-        },
-      });
+      const child = startSessionHost(linuxExecPath, (socket) =>
+        hostArgs(socket, app.isPackaged ? null : app.getAppPath()),
+      );
+      // It ends by itself once MoonVane is gone, unless it is stuck.
+      if (child.pid !== undefined) leftRunning.started(child.pid);
+      hostPid = child.pid;
+      return child;
     },
-    makeChannel: () => new MessageChannelMain(),
+    makeChannel: sessionChannel,
     othersWait: windowDrawn,
     onPoolLog: (stream, chunk) => {
       const text = chunk.toString();
@@ -1674,6 +1674,8 @@ function loadCoordinators(): void {
   );
 }
 let sessionPool: SessionPool | null = null;
+/** The session host's process, for what MoonVane uses. */
+let hostPid: number | undefined;
 
 /** The servers and pages of the sessions' apps (plan LD3). The pages need Electron to be ready. */
 const appServers = new AppServers((session) => win?.webContents.send(APP_CHANGED, session));
@@ -1744,6 +1746,7 @@ const usage = new Performance(process.pid, processTable(join(root, "dist", "nati
     });
   return {
     electron: app.getAppMetrics(),
+    host: hostPid,
     pages: pagesOf({
       ...{ main: win, panel, isDrawing },
       apps: linked(
@@ -1862,7 +1865,7 @@ const quitSequence = new QuitSequence({
     const hosts = [readOnlyHosts.dispose(), worktrees.stop(), appServers.stopAll(), terminals.stop()];
     return Promise.allSettled([...stops, ...hosts]).then(() => undefined);
   },
-  disposePool: () => sessionPool?.dispose(),
+  disposePool: () => sessionPool?.dispose() ?? Promise.resolve(),
   flushStores: () =>
     Promise.allSettled([
       workspaceStore.flushed(),

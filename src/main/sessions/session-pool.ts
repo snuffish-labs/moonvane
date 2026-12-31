@@ -1,5 +1,5 @@
-// Runs multiple sessions inside one shared Electron utilityProcess (decisions 0030, 0031). Each session keeps its
-// own MessageChannelMain data port and stdout/stderr streams; stopping a hung session only SIGKILLs the pool when no
+// Runs multiple sessions inside one session host (decisions 0030, 0031, 2706). Each session keeps its
+// own data port and stdout/stderr streams; stopping a hung session only SIGKILLs the pool when no
 // sibling session runs inside it.
 
 import { execFile } from "node:child_process";
@@ -153,14 +153,19 @@ export class SessionPool {
     return handle;
   }
 
-  dispose(): void {
+  /** Lets go of the host, which then ends. One that still has a session after its stop may be stuck: it is killed. */
+  async dispose(): Promise<void> {
     const proc = this.pool;
     this.pool = null;
     if (!proc) return;
+    let left = false;
     for (const handle of this.active.values()) {
-      if (handle.pool === proc) handle.clearStopTimer();
+      if (handle.pool !== proc) continue;
+      handle.clearStopTimer();
+      left ||= !handle.waits;
     }
     proc.kill();
+    if (left && proc.pid !== undefined) await (this.opts.killTree ?? killProcessTree)(proc.pid, () => false);
   }
 
   private stopSession(handle: SessionHandle): boolean {

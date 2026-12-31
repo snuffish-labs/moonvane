@@ -2753,6 +2753,32 @@ buttons. The tracking issue is [#2698](https://github.com/snuffish-labs/moonvane
 
 - ✓ **BF2.** Two arrows in the title bar ([#2700](https://github.com/snuffish-labs/moonvane/issues/2700)).
 
+## NB · Sessions go on while you restart into a new build
+
+You quit MoonVane mostly to start a newer build, and that cuts every session off. Instead the sessions go on, and the new
+build takes them over. Snuffish asked for it on 2026-12-31, picked the handover the same day, and said to build it. The
+tracking issue is [#2690](https://github.com/snuffish-labs/moonvane/issues/2690). NB7 starts with a pick from three
+directions.
+
+- **NB1.** Try it: a session host that a replaced app leaves running, on Linux and on a Mac
+  ([#2691](https://github.com/snuffish-labs/moonvane/issues/2691)).
+
+- **NB2.** The session host is a process of its own behind a private socket
+  ([#2692](https://github.com/snuffish-labs/moonvane/issues/2692)).
+
+- **NB3.** A new build attaches to the host the old one left
+  ([#2693](https://github.com/snuffish-labs/moonvane/issues/2693)).
+
+- **NB4.** Each session moves to the new build when it has nothing left to do
+  ([#2694](https://github.com/snuffish-labs/moonvane/issues/2694)).
+
+- **NB5.** What asks MoonVane waits while it restarts ([#2695](https://github.com/snuffish-labs/moonvane/issues/2695)).
+
+- **NB6.** An ordinary quit, a crash and a stuck host leave nothing running
+  ([#2696](https://github.com/snuffish-labs/moonvane/issues/2696)).
+
+- **NB7.** How it looks ([#2697](https://github.com/snuffish-labs/moonvane/issues/2697)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

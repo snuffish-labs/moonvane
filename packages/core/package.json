@@ -85,6 +85,10 @@
       "@moonvane/source": "./src/plans/plan-draft.ts",
       "default": "./dist/plans/plan-draft.js"
     },
+    "./host-line": {
+      "@moonvane/source": "./src/runtime/host-line.ts",
+      "default": "./dist/runtime/host-line.js"
+    },
     "./pool": {
       "@moonvane/source": "./src/runtime/pool.ts",
       "default": "./dist/runtime/pool.js"
@@ -104,6 +108,10 @@
     "./rules": {
       "@moonvane/source": "./src/claude-code/rules.ts",
       "default": "./dist/claude-code/rules.js"
+    },
+    "./session-host": {
+      "@moonvane/source": "./src/session/session-host.ts",
+      "default": "./dist/session/session-host.js"
     },
     "./session-runtime": {
       "@moonvane/source": "./src/session/session-runtime.ts",

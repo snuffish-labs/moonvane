@@ -7,6 +7,7 @@ import {
   currentSessionContext,
   installStopHandlers,
   type SessionContext,
+  type StopProcess,
   writeStderr,
 } from "../../src/runtime/lifecycle.js";
 import { lockFork } from "../../src/runtime/lock.js";
@@ -17,8 +18,6 @@ import {
   invokeInContext,
   POOL_STOP_MS,
   type PoolParentPort,
-  type PoolProcess,
-  runPool,
   type SessionRunOpts,
   type TabPort,
   trackTabPorts,
@@ -99,33 +98,14 @@ function makeTabPort() {
   };
 }
 
-function makeFakeProcess(env: Record<string, string | undefined>, parentPort?: PoolParentPort) {
+function makeFakeProcess() {
   const handlers: Record<string, (...a: unknown[]) => void> = {};
-  const stderrLines: string[] = [];
-  const exits: (number | string | null | undefined)[] = [];
-  const proc: PoolProcess = {
-    once(ev: string, fn: (...a: unknown[]) => void) {
-      handlers[ev] = fn;
-      return proc as unknown as NodeJS.Process;
-    },
-    on(ev: string, fn: (...a: unknown[]) => void) {
-      handlers[ev] = fn;
-      return proc as unknown as NodeJS.Process;
-    },
-    exitCode: undefined,
-    parentPort,
-    env,
-    stderr: {
-      write: (text: string) => {
-        stderrLines.push(text);
-        return true;
-      },
-    },
-    exit: (code) => {
-      exits.push(code);
-    },
+  const listen = (ev: string, fn: (...a: unknown[]) => void) => {
+    handlers[ev] = fn;
+    return proc as unknown as NodeJS.Process;
   };
-  return { proc, handlers, stderrLines, exits };
+  const proc: StopProcess = { once: listen, on: listen, exitCode: undefined };
+  return { proc, handlers };
 }
 
 const tempDirs: string[] = [];
@@ -367,7 +347,7 @@ describe("@moonvane/core/pool attachPoolPort", () => {
   });
 
   it("isolates per-session ALS errors and routes stdout/stderr per session while siblings keep running", async () => {
-    const { proc, handlers } = makeFakeProcess({});
+    const { proc, handlers } = makeFakeProcess();
     const parent = makeParentPort();
     const p1 = makeHostPort();
     const p2 = makeHostPort();
@@ -455,65 +435,5 @@ describe("@moonvane/core/pool attachPoolPort", () => {
     await vi.advanceTimersByTimeAsync(POOL_STOP_MS);
     expect(hungPort.closed).toBe(true);
     expect(hungCodes).toEqual([1]);
-  });
-});
-
-describe("@moonvane/core/pool runPool", () => {
-  it("exits 1 when parentPort or required env auth variables are missing", () => {
-    const missingEnv = makeFakeProcess({}, makeParentPort().port);
-    runPool({ runSession: async () => {}, proc: missingEnv.proc });
-    expect(missingEnv.stderrLines).toEqual(["moonvane: the session pool runs only inside MoonVane.\n"]);
-    expect(missingEnv.exits).toEqual([1]);
-
-    const missingPort = makeFakeProcess({ MOONVANE_PAGE_ORIGIN: "app://kladler", MOONVANE_LIVE_KEY: "secret" });
-    runPool({ runSession: async () => {}, proc: missingPort.proc });
-    expect(missingPort.stderrLines).toEqual(["moonvane: the session pool runs only inside MoonVane.\n"]);
-    expect(missingPort.exits).toEqual([1]);
-  });
-
-  it("exits 1 when preflight reports a startup error", () => {
-    const parent = makeParentPort();
-    const fake = makeFakeProcess({ MOONVANE_PAGE_ORIGIN: "app://kladler", MOONVANE_LIVE_KEY: "secret" }, parent.port);
-    runPool({
-      runSession: async () => {},
-      preflight: () => "missing dist/runtime",
-      proc: fake.proc,
-    });
-    expect(fake.stderrLines).toEqual(["missing dist/runtime\n"]);
-    expect(fake.exits).toEqual([1]);
-    expect(fake.proc.env.MOONVANE_LIVE_KEY).toBe("secret");
-  });
-
-  it("strips secret env vars, attaches parentPort, and wires stop handlers for clean and crash drain", () => {
-    const parent = makeParentPort();
-    const sessionPort = makeHostPort();
-    const fake = makeFakeProcess(
-      {
-        MOONVANE_PAGE_ORIGIN: "app://kladler",
-        MOONVANE_LIVE_KEY: "secret-key",
-        MOONVANE_TRUSTED: '{"/repo":"fp"}',
-      },
-      parent.port,
-    );
-    const seen: { pageOrigin: string; liveKey: string }[] = [];
-
-    runPool({
-      runSession: async (opts) => {
-        seen.push({ pageOrigin: opts.pageOrigin, liveKey: opts.liveKey });
-        opts.onStopReady?.(() => opts.onExit(0));
-      },
-      preflight: () => null,
-      proc: fake.proc,
-    });
-
-    expect(fake.proc.env.MOONVANE_LIVE_KEY).toBeUndefined();
-    expect(fake.proc.env.MOONVANE_TRUSTED).toBeUndefined();
-
-    parent.send({ type: "spawn", id: "s1", cwd: "/repo", args: [], trusted: "" }, [sessionPort.port]);
-    expect(seen).toEqual([{ pageOrigin: "app://kladler", liveKey: "secret-key" }]);
-
-    fake.handlers.SIGTERM!();
-    expect(parent.sent).toEqual([{ type: "exit", id: "s1", code: 0 }]);
-    expect(fake.exits).toEqual([0]);
   });
 });

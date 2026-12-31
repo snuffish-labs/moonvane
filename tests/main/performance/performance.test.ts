@@ -71,10 +71,9 @@ it("puts a command that ended before it was read on the session that ran it, for
   started.push(host);
   // Node takes nearly 0.1 s to start, which would count as the host's own work below.
   await once(host.stdout, "data");
-  const electron = { ...{ pid: host.pid ?? 0, type: "Utility", name: "moonvane session" }, serviceName: NODE };
   const performance = new Performance(process.pid, processTable(MAC_PROCESSES), () => ({
     ...nothing,
-    electron: [electron],
+    host: host.pid,
   }));
   const readers = [performance.reader(), performance.reader()];
   for (const read of readers) await read();
@@ -96,13 +95,13 @@ it("puts a command that ended before it was read on the session that ran it, for
 it("names each of MoonVane's own processes by what it is for", async () => {
   const its = await claude(WAITS);
   children.push(its.child);
-  const performance = (electron: Known["electron"]) =>
-    new Performance(process.pid, processTable(MAC_PROCESSES), () => ({ ...nothing, electron })).reader()();
-  const partOf = async (name: string, serviceName = NODE, type = "Utility") =>
-    (await performance([{ pid: its.pid, type, name, serviceName }])).parts.find(({ processes }) =>
-      processes.some(({ pid }) => pid === its.pid),
-    )?.part;
-  expect(await partOf("moonvane session")).toBe("sessions");
+  const performance = (known: Partial<Known>) =>
+    new Performance(process.pid, processTable(MAC_PROCESSES), () => ({ ...nothing, ...known })).reader()();
+  const partIn = async (known: Partial<Known>) =>
+    (await performance(known)).parts.find(({ processes }) => processes.some(({ pid }) => pid === its.pid))?.part;
+  const partOf = (name: string, serviceName = NODE, type = "Utility") =>
+    partIn({ electron: [{ pid: its.pid, type, name, serviceName }] });
+  expect(await partIn({ host: its.pid })).toBe("sessions");
   expect(await partOf("GitHub sync")).toBe("sync");
   expect(await partOf("Claude's handoff")).toBe("reads");
   expect(await partOf("Network Service", "network.mojom.NetworkService")).toBe("other");

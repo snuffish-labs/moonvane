@@ -335,19 +335,30 @@ describe("SessionPool", () => {
     expect(procs).toHaveLength(2);
   });
 
-  it("kills the shared pool process and clears escalation timers on dispose", async () => {
+  it("lets go of the host on dispose, and kills it with all it runs only while a session is left in it", async () => {
     vi.useFakeTimers();
-    const proc = new FakePoolProcess();
-    const killTree = vi.fn();
+    const [quiet, stuck] = [new FakePoolProcess(), new FakePoolProcess()];
+    const killTree = vi.fn(async () => ({ killed: true, also: [] }));
     const onHung = vi.fn();
-    const pool = new SessionPool({ fork: () => proc, makeChannel: makePair, killTree, onHung });
-    const s1 = pool.spawn("1", "/a", [], "{}");
-    s1.kill();
-    pool.dispose();
-    expect(proc.killed).toBe(true);
+    const poolOf = (proc: FakePoolProcess) =>
+      new SessionPool({ fork: () => proc, makeChannel: makePair, killTree, onHung });
 
-    await vi.advanceTimersByTimeAsync(KILL_MS + 100);
+    const done = poolOf(quiet);
+    done.spawn("1", "/a", [], "{}");
+    quiet.emit("message", { type: "exit", id: "1", code: 0 });
+    await done.dispose();
+    expect(quiet.killed).toBe(true);
     expect(killTree).not.toHaveBeenCalled();
+
+    const left = poolOf(stuck);
+    left.spawn("1", "/a", [], "{}").kill();
+    await left.dispose();
+    expect(stuck.killed).toBe(true);
+    expect(killTree).toHaveBeenCalledExactlyOnceWith(stuck.pid, expect.any(Function));
+
+    // Its own stop doesn't go on to end it once more.
+    await vi.advanceTimersByTimeAsync(KILL_MS + 100);
+    expect(killTree).toHaveBeenCalledOnce();
     expect(onHung).not.toHaveBeenCalled();
   });
 
