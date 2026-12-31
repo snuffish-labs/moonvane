@@ -285,9 +285,17 @@ export function useLogPlace({ follows, inView, holds, messages, cards, working, 
     if (inView) land();
     const presses = ["pointerdown", "keydown"] as const;
     for (const press of presses) window.addEventListener(press, settled, { capture: true, passive: true });
+    // Texts whose height was a guess are measured as you begin to scroll (far-replies.ts), which moves the log's end
+    // down. Beside where the end was, a scroll up from there looks like growth, and you would be taken back.
+    const chat = log.current;
+    const onWheel = ({ deltaY }: WheelEvent) => {
+      if (chat && settling.current && deltaY < 0) endedAt.current = chat.scrollHeight - chat.clientHeight;
+    };
+    chat?.addEventListener("wheel", onWheel, { passive: true });
     return () => {
       resized.disconnect();
       settled();
+      chat?.removeEventListener("wheel", onWheel);
       for (const press of presses) window.removeEventListener(press, settled, { capture: true });
     };
   }, [follows, inView, toEnd, settled, goOn]);
