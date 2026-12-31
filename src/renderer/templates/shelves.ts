@@ -36,15 +36,16 @@ export function useShelves(templates: Pick<TemplatesBridge, "list" | "onChange">
   return { shelves, error };
 }
 
-/** The templates a session in `cwd` can start from: its project's, then your own. One with an error is left out. */
-export function shelvesFor(shelves: Shelves | null, cwd: string): { project: Shelved[]; own: Shelved[] } {
+/**
+ * The templates a session in `cwd` can start from: its project's, then your own. One with an error is left out. With no
+ * folder yet, as on New session, they are your own.
+ */
+export function shelvesFor(shelves: Shelves | null, cwd: string | null): { project: Shelved[]; own: Shelved[] } {
   const fine = (t: Template) => t.problem === null;
-  const kit = shelves?.projects.find((p) => p.folder === cwd)?.templates ?? [];
+  const kit = shelves?.projects.find((p) => p.folder === cwd);
+  const at = (folder: string, file: string): TemplateRef => ({ shelf: "project", folder, file });
   return {
-    project: kit.filter(fine).map((template) => ({
-      template,
-      at: { shelf: "project", folder: cwd, file: template.file },
-    })),
+    project: kit ? kit.templates.filter(fine).map((template) => ({ template, at: at(kit.folder, template.file) })) : [],
     own: (shelves?.own ?? []).filter(fine).map((template) => ({ template, at: { shelf: "own", file: template.file } })),
   };
 }

@@ -148,6 +148,8 @@ interface ComposerProps {
   hint?: string | undefined;
   /** Under the tools and Send: what home says of where the session goes. */
   note?: ReactNode;
+  /** Over the text: what the message starts from, as home's template. It can go alone, and makes a `!` line a message. */
+  from?: ReactNode;
   /** Something waits on the user over the box: it goes to one line, without its hints. */
   oneLine: boolean;
   /** Why an image or a request didn't go through, over the box. */
@@ -316,7 +318,7 @@ function AttachButton(props: ComposerProps & { disabled: boolean; iconOnly?: boo
 }
 
 const canSend = (props: ComposerProps) =>
-  !props.disabled && !props.held && (props.value.trim() !== "" || carries(props));
+  !props.disabled && !props.held && (props.value.trim() !== "" || carries(props) || Boolean(props.from));
 
 /** Under the text: the notes, then the pasted images, then the files, each with × to remove it. */
 function Attachments(props: ComposerProps) {
@@ -512,7 +514,7 @@ export function Composer(props: ComposerProps) {
   };
   // A line with an image or a note goes to Claude as a message, `!` or not.
   const bare = !carries(props);
-  const shell = bare && /^\s*!/.test(value);
+  const shell = bare && !props.from && /^\s*!/.test(value);
   const sendable = canSend(props);
   const { triggers, named, problems } = useLists(props, menu, caret, shell);
 
@@ -639,6 +641,7 @@ export function Composer(props: ComposerProps) {
             if (!open) setHighlighted(null);
           }}
         >
+          {props.from}
           <div className="kd-composer-row">
             <TriggerMenuInput
               ref={box}

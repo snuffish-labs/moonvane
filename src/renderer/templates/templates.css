@@ -129,3 +129,56 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* New session's templates (board LB-home): a starter's tile with the template's picture. */
+.kd-home-templates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.kd-template-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+}
+.kd-template-tile:hover {
+  background: var(--surface-high);
+}
+.kd-template-tile[data-picked] {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-template-tile:has(:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-template-tile-pick {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-template-tile-pick:focus-visible {
+  outline: none;
+}
+/* The whole tile picks it, its picture too. */
+.kd-template-tile-pick::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+.kd-template-tile-pick > strong {
+  color: var(--fg);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
