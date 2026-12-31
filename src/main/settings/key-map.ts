@@ -28,10 +28,12 @@ const VIM: readonly string[] = ["leader", "hints", "command"] satisfies Shortcut
 const WHILE_TYPING: readonly ShortcutId[] = ["handoff.save", "plan.save", "review.suggest", "write.markdown"];
 
 /**
- * Shortcuts that came after a file could have their key, and the key each has instead while another one in the file has
- * it, or else the first of the F keys that is free: a key you chose goes on working.
+ * Shortcuts that came, or whose own key changed, after a file could have their key, and the key each has instead while
+ * another one in the file has it, or else the first of the F keys that is free: a key you chose goes on working.
+ * History's is the key it had before ⌘H.
  */
 const CAME_LATER = {
+  "window.history": "Mod+Y",
   "window.sessionBelow": "Mod+Alt+Shift+J",
   "window.sessionAbove": "Mod+Alt+Shift+K",
   "window.pipelines": "Mod+Alt+Shift+I",
@@ -54,8 +56,8 @@ const MENU: Record<string, string> = {
   "Mod+W": "Close window",
   "Mod+M": "Minimize",
 };
+// Hide MoonVane is in the menu without a key: ⌘H shows History.
 const MAC_MENU: Record<string, string> = {
-  "Mod+H": "Hide MoonVane",
   "Mod+Alt+H": "Hide others",
   "Mod+Alt+I": "Developer tools",
   "Mod+Ctrl+F": "Full screen",

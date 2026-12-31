@@ -1117,6 +1117,7 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   revealLogs: () => shell.showItemInFolder(log.path),
   copyDiagnostics: () => void copyDiagnostics(),
   openFeedback: () => void openFeedback(),
+  hideApp: () => app.hide(),
   zoom: (zoom) => {
     settingsStore.set("zoom", zoom).catch(showFailure("MoonVane couldn't save the zoom", "saving the zoom"));
   },

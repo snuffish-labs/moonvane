@@ -204,6 +204,8 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
   revealLogs: () => void;
   copyDiagnostics: () => void;
   openFeedback: () => void;
+  /** Hides the app's windows, as macOS's own Hide does. */
+  hideApp: () => void;
   /** Steps the zoom of every window and saves it. */
   zoom: (zoom: Zoom) => void;
   /** A side button of the mouse was pressed over the main window. */
@@ -429,6 +431,8 @@ export function appMenuTemplate(options: {
   revealLogs: () => void;
   copyDiagnostics: () => void;
   openFeedback: () => void;
+  /** Hides the app's windows, as macOS's own Hide does. */
+  hideApp: () => void;
   zoom: (zoom: Zoom) => void;
   keys: KeyMap;
 }): MenuItemSpec[] {
@@ -453,7 +457,8 @@ export function appMenuTemplate(options: {
               { type: "separator" as const },
               { role: "services" as const },
               { type: "separator" as const },
-              { role: "hide" as const },
+              // Not the `hide` role, which brings ⌘H with it: that key shows History.
+              { label: `Hide ${options.appName}`, click: () => options.hideApp() },
               { role: "hideOthers" as const },
               { role: "unhide" as const },
               { type: "separator" as const },
@@ -976,6 +981,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
           revealLogs: this.deps.revealLogs,
           copyDiagnostics: this.deps.copyDiagnostics,
           openFeedback: this.deps.openFeedback,
+          hideApp: this.deps.hideApp,
           zoom: this.deps.zoom,
           keys: this.deps.keys(),
         }),

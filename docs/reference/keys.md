@@ -86,7 +86,7 @@ more than one press.
 | ⇧⌘D | Show your work | `window.devops` |
 | ⌘J | Go to the next card that waits | `window.nextCard` |
 | ⌥⌘J | Go to the next card that waits, from any app | `window.nextCardAnywhere` |
-| ⌘Y | Show History | `window.history` |
+| ⌘H | Show History | `window.history` |
 | ⇧F | Show one repository or project in the lists, or all of them | `window.place` |
 | ⇧I | Show how the pipelines do, under the title bar | `window.pipelines` |
 | ⌘↵ | Continue a past session or handoff, in History | |

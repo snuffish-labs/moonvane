@@ -181,7 +181,7 @@ const SETUP_CHECKS = "setup:checks";
 const LAUNCH_OPEN_AT = "launch:open-at";
 const CLAUDE_MODE = "claude:default-mode";
 const CLAUDE_MODEL = "claude:default-model";
-/** History (⌘Y): Claude Code's past sessions, a search of their transcripts, and Reopen. */
+/** History (⌘H): Claude Code's past sessions, a search of their transcripts, and Reopen. */
 const HISTORY_LIST = "history:list";
 const HISTORY_SCREENS = "history:screens";
 const HISTORY_DECISIONS = "history:decisions";

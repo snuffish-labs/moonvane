@@ -36,7 +36,7 @@ const isLocal = (address: string): boolean => {
 };
 
 /** Keys with ⌘ or Ctrl that go on as they are: the page edits text with some, and the system's menu has the others. */
-const NOT_THE_WINDOWS = new Set(["a", "c", "v", "x", "y", "z", "h", "m", "q", "w"]);
+const NOT_THE_WINDOWS = new Set(["a", "c", "v", "x", "y", "z", "m", "q", "w"]);
 
 /** An Electron accelerator with its parts in one order, to compare two. */
 const inOrder = (key: string) => key.toLowerCase().split("+").sort().join("+");

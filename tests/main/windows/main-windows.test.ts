@@ -394,6 +394,7 @@ function createHarness(
   const revealLogs = vi.fn();
   const copyDiagnostics = vi.fn();
   const openFeedback = vi.fn();
+  const hideApp = vi.fn();
   const zoom = vi.fn();
   const sideButton = vi.fn();
   const onMainWindowFocused = vi.fn();
@@ -427,6 +428,7 @@ function createHarness(
     revealLogs,
     copyDiagnostics,
     openFeedback,
+    hideApp,
     zoom,
     registerAppProtocol(handler) {
       appProtocolHandler = handler;
@@ -514,6 +516,7 @@ function createHarness(
     revealLogs,
     copyDiagnostics,
     openFeedback,
+    hideApp,
     zoom,
     onMainWindowFocused,
     answerFromOutside,
@@ -781,6 +784,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       revealLogs: vi.fn(),
       copyDiagnostics: vi.fn(),
       openFeedback: vi.fn(),
+      hideApp: vi.fn(),
       zoom: vi.fn(),
       sideButton: vi.fn(),
       registerAppProtocol: vi.fn(),
@@ -1352,6 +1356,11 @@ describe("openSettings, fromSettings, and setMenu", () => {
 
     const settingsItem = clickMenuLabel(submenuOf(macMenu[0]), "Settings…");
     expect(settingsItem).toMatchObject({ accelerator: "CommandOrControl+," });
+    // Hide is the app's own item and not the `hide` role, whose ⌘H would come before History's in the window.
+    expect(clickMenuLabel(submenuOf(macMenu[0]), "Hide MoonVane")).not.toHaveProperty("accelerator");
+    expect(mac.hideApp).toHaveBeenCalledTimes(1);
+    const appRoles = submenuOf(macMenu[0]).flatMap((i) => ("role" in i ? i.role : []));
+    expect(appRoles).toEqual(["about", "services", "hideOthers", "unhide", "quit"]);
     expect(mac.createdWindows[0]?.sent).toEqual([{ channel: "settings:open", args: [] }]);
 
     const helpItems = submenuOf(macMenu.find((m) => "role" in m && m.role === "help"));
@@ -1437,6 +1446,7 @@ describe("openSettings, fromSettings, and setMenu", () => {
       revealLogs: vi.fn(),
       copyDiagnostics: vi.fn(),
       openFeedback: vi.fn(),
+      hideApp: vi.fn(),
       zoom: vi.fn(),
       keys: DEFAULT_KEYS,
     });
