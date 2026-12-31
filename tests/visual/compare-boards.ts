@@ -139,13 +139,13 @@ export function writesBesideBoards(all: Board[]) {
           reducedMotion: "reduce",
           userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
           // Their boards tell the time in 24 hours.
-          ...(/^(C[OL]-|New-session-when|Schedule)/.test(board) ? { locale: "en-GB" } : {}),
+          ...(/^((C[OL]|SV)-|New-session-when|Schedule)/.test(board) ? { locale: "en-GB" } : {}),
         });
         const errors: string[] = [];
         page.on("pageerror", (e) => errors.push(e.message));
-        // The CO and CL boards were drawn with a wider sidebar than the usual one, and some of them a while after the
+        // The CO, CL and SV boards were drawn with a wider sidebar than the usual one, and some of them a while after the
         // window opened.
-        if (/^C[OL]-/.test(board)) {
+        if (/^(C[OL]|SV)-/.test(board)) {
           await page.clock.install({ time: OPENED_AT[board] ?? clockAt(8, 41) });
           await page.addInitScript(() => {
             localStorage.setItem("moonvane.size.sidebar", "256");

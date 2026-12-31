@@ -176,6 +176,14 @@ export function useStopped(
   };
 }
 
+/** The chat of a session on your own server while that can't be reached: what it asks can't be answered from here. */
+const unreachable = (chat: ChatColumnProps): ChatColumnProps => ({
+  ...chat,
+  cards: [],
+  rewind: undefined,
+  remove: undefined,
+});
+
 /** How a session stands that was told a message of its coordinator's no longer stands: it does nothing more on it. */
 const waitsForWord = (): TurnWords => ({ ring: "idle", title: "Waiting", detail: "for a word from you" });
 
@@ -187,6 +195,7 @@ export function SessionChat({
   ...chat
 }: ChatColumnProps & { views: StoppableViews; id: string; onArchive: () => void }) {
   const info = useSyncExternalStore(views.subscribe, () => views.getSnapshot().find((s) => s.info.id === id)?.info);
+  const stopped = useStopped(views, id, chat, { onArchive });
   const asking = info && asksYou(info) ? info : null;
   const waited = useWaited(asking?.asked.at);
   const asked = (): TurnWords => ({
@@ -198,7 +207,7 @@ export function SessionChat({
   const takenBack = newest && saidBy(newest)?.takenBack !== undefined;
   return (
     <ChatColumn
-      {...useStopped(views, id, chat, { onArchive })}
+      {...(info?.server?.lostAt === undefined ? stopped : unreachable(chat))}
       {...(asking && {
         placeholder: `Reply to ${shortName(nameOf(asking))}`,
         askedYou: { ...asking.asked, name: shortName(nameOf(asking)), answers: asking.asked.answers ?? [] },

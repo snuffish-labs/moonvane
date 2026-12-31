@@ -70,6 +70,7 @@ import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
 import type { SkillReviews } from "../pulls/review-skills.js";
+import type { ServerSessions } from "../server/server-sessions.js";
 import { readProjectModelSettings } from "../settings/claude-settings.js";
 import { serveTemplateDrafts } from "../templates/serve-template-drafts.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
@@ -441,6 +442,8 @@ export interface MainSessionsDeps<
   fromPanel: (e: HandleEvent) => boolean;
   makeChannel: () => { port1: Port; port2: Port };
   sessions: Sessions;
+  /** The sessions on your own server, which the window lists beside those here. */
+  server: Pick<ServerSessions, "list" | "connectTab" | "stop" | "keyOf" | "mayHave">;
   coordinators: Pick<
     Coordinators,
     "addFolder" | "of" | "start" | "atWork" | "takeBack" | "rules" | "addRule" | "removeRule"
@@ -638,6 +641,7 @@ export function serveSessions<
     fromPanel,
     makeChannel,
     sessions,
+    server,
     coordinators,
     limits,
     words,
@@ -777,7 +781,7 @@ export function serveSessions<
       return;
     }
     const { port1, port2 } = makeChannel();
-    if (!sessions.connectTab(target, port1)) {
+    if (!sessions.connectTab(target, port1) && !server.connectTab(target, port1)) {
       port1.close();
       port2.close();
       log.warn(`refused a port to session ${target} for ${e.senderFrame?.url ?? "a frame that is gone"}`);
@@ -789,7 +793,7 @@ export function serveSessions<
 
   ipcMain.handle(SESSIONS_LIST, (e) => {
     if (!fromPage(e) && !fromPanel(e)) throw new Error(`${SESSIONS_LIST} is only for MoonVane's page`);
-    return sessions.list();
+    return [...sessions.list(), ...server.list()];
   });
 
   /** The folders a session works in beside `own`: like the one it starts in, each is one you picked, dropped or worked in. */
@@ -911,7 +915,7 @@ export function serveSessions<
     if (!session) throw new Error(`No session ${id} names an image`);
     return namedImage(session.cwd, path, homedir);
   });
-  const linkOf = (id: string) => sessions.list().find((s) => s.id === id)?.link;
+  const linkOf = (id: string) => sessions.list().find((s) => s.id === id)?.link ?? server.keyOf(id);
   handle(SESSION_UNSENT, (arg) => {
     const link = linkOf(idOf(arg));
     return link === undefined ? [] : waitingMessages.of(link);
@@ -922,7 +926,8 @@ export function serveSessions<
     const link = linkOf(idOf(id));
     // Archiving ends the turn, so the window can still tell of one that is no longer listed.
     if (link === undefined) return;
-    waitingMessages.keep(link, unsent, new Set(sessions.list().flatMap((s) => s.link ?? [])));
+    const links = new Set(sessions.list().flatMap((s) => s.link ?? []));
+    waitingMessages.keep(link, unsent, (one) => links.has(one) || server.mayHave(one));
   });
   handle(QUIT_GET, () => quitAsk.quitting);
   handle(QUIT_ANSWER, (arg) => {
@@ -1230,6 +1235,7 @@ export function serveSessions<
   const archive = async (sessionId: string, goesOn: boolean) => {
     // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
     await flushNeedsYou(sessionId);
+    if (server.stop(sessionId)) return null;
     const cwd = sessions.list().find((s) => s.id === sessionId)?.cwd;
     const hasRun = sessions.claudeSession(sessionId) !== null;
     await sessions.archive(sessionId);

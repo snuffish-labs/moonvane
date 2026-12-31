@@ -66,8 +66,9 @@ export function hasDrafts({ id, link, pull, own }: SessionInfo): boolean {
 const isQuiet = (s: SessionEntry) =>
   (s.ring === "idle" || s.ring === "done") && !(s.queued || s.starting || s.failed || s.keeps || hasUnsent(s));
 
-/** Whether it is no session to clear, however long ago you were in it. A coordinator stays as long as it has sessions. */
-const stays = (s: SessionEntry) => s.cloud || (s.coordinator && s.leads) || needsYou(s) || !phasesOf(s).every(isQuiet);
+/** Whether it is no session to clear, however long ago you were in it. A coordinator stays as long as it has sessions, and one on your server since History can't reopen it. */
+const stays = (s: SessionEntry) =>
+  s.cloud || s.server !== undefined || (s.coordinator && s.leads) || needsYou(s) || !phasesOf(s).every(isQuiet);
 
 /** Whether the session `id`, which was listed, has got something to do or to lose since. */
 export const isBusyAgain = (rows: readonly WorkspaceEntry[], id: string): boolean =>

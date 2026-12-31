@@ -111,7 +111,7 @@ export function answerSettings(
   bridge.onHandoffAt = handoffAt.on;
   bridge.toggleTheme = async () => save({ theme: isDark() ? "latte" : "mocha" });
   /** One of MoonVane's own settings. */
-  const setOwn = (key: SettingKey, value: string | null) => {
+  const setOwn = (key: SettingKey | "serverAddress", value: string | null) => {
     save({ [key]: keptAs(key, value) });
     if (key === "phone") phoneIs(value === "on" ? { tailscale: "running", address: works } : phoneOff);
   };
@@ -244,7 +244,7 @@ const without = (all: Record<string, string>, key: string) =>
  * What a row picks as text, as the settings have it. Main's `changeOf` does this with checks, and would take them all
  * into what the window loads first.
  */
-function keptAs(key: SettingKey, value: string | null) {
+function keptAs(key: SettingKey | "serverAddress", value: string | null) {
   const was = key in DEFAULT_SETTINGS ? DEFAULT_SETTINGS[key as keyof Settings] : undefined;
   if (typeof was === "boolean") return value === "on";
   if (typeof was !== "number") return value;

@@ -46,6 +46,8 @@ interface SessionRowProps {
   scheduled?: boolean;
   /** Your own pull request's session: what it says shows whole too. */
   own?: boolean;
+  /** It is on your own server: since when that can't be reached shows whole too. */
+  server?: boolean;
   /** Its workspace is pinned: its name starts with a pin. */
   pinned?: boolean;
   selected: boolean;
@@ -232,18 +234,19 @@ interface StatusLineProps {
   /** A pull request's session: what it says shows whole, and a review's has no age. */
   pull?: boolean | undefined;
   own?: boolean | undefined;
+  server?: boolean | undefined;
   checked?: Checked | undefined;
   /** What isn't committed or pushed, on a row with no path line to end with it. */
   workLeft?: WorkLeft | undefined;
 }
 
 /** A row's second line: status and age, or how a done session's work was checked, after a tick or a cross. */
-export function StatusLine({ status, age, steps, pull, own, checked, workLeft }: StatusLineProps) {
+export function StatusLine({ status, age, steps, pull, own, server, checked, workLeft }: StatusLineProps) {
   if (!checked) {
     // Before any other words, such as a plan's phase or a coordinator's sessions, the count would read as theirs.
     const far = status === "Working" ? steps : undefined;
     return (
-      <span className="kd-session-status" data-wrap={pull || own || undefined}>
+      <span className="kd-session-status" data-wrap={pull || own || server || undefined}>
         <span>{[far, status, pull ? undefined : age].filter((w) => w !== undefined).join(" · ")}</span>
         <WorkLeftMarks workLeft={workLeft} />
       </span>
@@ -304,6 +307,7 @@ export function SessionRow(props: SessionRowProps) {
         <StatusLine
           {...{ status, age, pull, own, checked }}
           steps={props.steps}
+          server={props.server}
           workLeft={path === "" ? workLeft : undefined}
         />
         <SinceLine since={since} />

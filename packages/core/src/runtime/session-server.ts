@@ -19,6 +19,8 @@ const COMES_MS = 30_000;
 const AWAY_MS = 10 * 60_000;
 /** How much a host that stays keeps of what is said while nobody hears it: days of it would fill its memory. */
 const KEPT_MOST = 2_000;
+/** How long one that hangs has to hear that another came. */
+const TAKEN_MS = 1_000;
 const PAUSED = "The server is paused, so nothing new starts. `moonvane --remote-control resume` goes on.";
 /** How much may be on its way to a MoonVane that doesn't read it: one that hangs, as on a Mac that sleeps. */
 const UNREAD_MOST = 64 * 1024 * 1024;
@@ -127,6 +129,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
   /** A MoonVane is there that doesn't hear yet. */
   let greeted = false;
   let letsGo = (): void => undefined;
+  let isTaken = (): void => undefined;
   let unread = () => 0;
   const say = (said: HostLine) => {
     if (line) {
@@ -315,7 +318,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
   };
   const server = createServer((app: Socket) => {
     // The one before may hang, as on a Mac that sleeps, and nothing says so for a long time.
-    if (stays) letsGo();
+    if (stays) isTaken();
     // Two can connect before the first is taken.
     else if (taken) {
       app.destroy();
@@ -334,6 +337,15 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     };
     letsGo = () => {
       app.destroy();
+      goes();
+    };
+    isTaken = () => {
+      if (went) return;
+      // It reads this last, and nothing more is heard from it.
+      app.pause();
+      tell({ to: "host", word: { type: "taken" } });
+      app.end();
+      setTimeout(() => app.destroy(), TAKEN_MS).unref();
       goes();
     };
     const tell = hostLines(app, (said) => {

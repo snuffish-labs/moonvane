@@ -59,6 +59,7 @@ function column(
       askPhase: (question: string) => Promise<string>;
       onItsOwn: boolean;
       onKeep: () => void;
+      there: string;
       archiving: ReactNode;
       watchPhases: (fn: (done: PhaseDone | null) => void) => () => void;
       watchWaits: WatchWaits;
@@ -787,6 +788,15 @@ describe("attached files", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(send).toHaveBeenCalledWith(withFiles("next", ["/work/build.log"]));
+    expect(chips()).toEqual([]);
+  });
+
+  it("attaches no file from here for Claude on your server, and says what to do instead", async () => {
+    column({ cards: [], there: "north" });
+    pick(file("build.log"));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Claude works on north and can't read build.log, which is here. Paste its text instead.",
+    );
     expect(chips()).toEqual([]);
   });
 

@@ -48,6 +48,7 @@ describe("what Clear sessions lists", () => {
       entry("old", { activeAt: NOW - 4 * DAY }),
       entry("stopped", { status: "Stopped", stopped: true, activeAt: NOW - 2 * DAY }),
       entry("recent"),
+      entry("there", { server: "north", activeAt: NOW - 4 * DAY }),
     ].map((s) => alone(s));
     expect(listed(rows)).toEqual([
       "done: finished, Done · 1h",

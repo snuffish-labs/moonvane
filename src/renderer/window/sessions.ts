@@ -205,13 +205,19 @@ export function atOf(info: SessionInfo, inbox: Inbox, all: readonly SessionInfo[
   return { repository, ...there };
 }
 
+/** Where a session on your own server works: which server, and its repository there. */
+export const onServer = ({ name, repository }: NonNullable<SessionInfo["server"]>, cwd: string) =>
+  `${name} · ${repository ?? shortPath(cwd)}`;
+
 /** Where a session works on its row: its work item, then its folder, or the repository or folder and its branch. */
 export function placeOf({
   cwd,
   item,
   worktreeOf,
   branch,
-}: Pick<SessionInfo, "cwd" | "item" | "worktreeOf" | "branch">) {
+  server,
+}: Pick<SessionInfo, "cwd" | "item" | "worktreeOf" | "branch" | "server">) {
+  if (server) return onServer(server, cwd);
   const named = worktreeOf !== undefined || branch !== undefined;
   const at = named ? repositoryAt(worktreeOf?.checkout ?? cwd, branch?.name) : shortPath(cwd);
   return item ? `#${item.id}, ${at}` : at;
@@ -258,10 +264,12 @@ export function rowStatus(
     | "startedBy"
     | "coordinator"
     | "background"
+    | "server"
   >,
   state: SessionState,
   { cut, drafted, agents }: Beside = { cut: null, drafted: false, agents: 0 },
 ): SessionStatus {
+  if (info.server?.lostAt !== undefined) return { ring: "idle", status: `Can't reach ${info.server.name}` };
   if (info.push) return { ring: "waiting", status: `Needs you · ${pushWords(info.push)}` };
   const ended = endedWords(info);
   const over = ended !== null && { ring: "idle" as const, status: ended };

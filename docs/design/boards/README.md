@@ -713,3 +713,7 @@ Mocha: a server's terminal has the colours of the program you open it in. Snuffi
 menu* and *F · One screen and a command line*. `SV-setup` and `SV-connect` are the first time. `SV-home`, `SV-settings` and
 `SV-command` are 100 columns wide. `SV-narrow` and `SV-narrow-session` are 48, as over SSH from a phone: the menu is then the
 whole screen, and what you choose opens over it.
+
+`SV-window` and `SV-away` are the window with two sessions on a server named north, which can't be reached on the second. They
+are drawn over the build in Mocha and Latte on 2026-12-31, after direction *A · Beside your own*, which Snuffish picked that
+day for [#2862](https://github.com/snuffish-labs/moonvane/issues/2862).

@@ -164,6 +164,23 @@ describe("SessionViews", () => {
     expect(made.get("1")?.open).toBe(2);
   });
 
+  it("hangs up while your own server can't be reached, sends nothing then, and dials again once it can", () => {
+    busy.add("1");
+    const views = new SessionViews();
+    const there = { ...info("1", "running"), server: { name: "north" } };
+    views.sync([there]);
+    views.sync([{ ...there, server: { name: "north", lostAt: 5 } }]);
+    expect(made.get("1")).toEqual({ open: 1, close: 2 });
+    expect(views.getSnapshot()[0]).toMatchObject({ ring: "idle", status: "Can't reach north" });
+    // It may be over by the time it can be reached, so nothing here waits for its turn.
+    expect(views.isBusy("1")).toBe(false);
+    expect(() => views.sendChat("1", "Go on")).toThrow("Can't reach north");
+    expect(sent).toEqual([]);
+    views.sync([there]);
+    expect(made.get("1")?.open).toBe(2);
+    busy.clear();
+  });
+
   it("says that a session works while only a subagent does, since that one started", () => {
     online.add("a");
     helped.add("a");

@@ -20,7 +20,8 @@ export interface EmptyActions {
   cwd: string;
   /** What the folder is called when its own name says nothing: the repository of a pull request's clone. */
   named?: string | undefined;
-  read: () => Promise<SessionFolder>;
+  /** Left out for a folder on another computer. */
+  read?: () => Promise<SessionFolder>;
   /** Opens Review where the uncommitted files show. */
   onReview: () => void;
   /** Goes on with a past session, as History's Reopen does, and shows it; rejects with why it couldn't. */
@@ -40,6 +41,7 @@ export function useSessionFolder(read: EmptyActions["read"], ready: boolean, vis
   }>({ read, state: null, error: null });
   const newest = useRef(0);
   const refresh = useCallback(() => {
+    if (!read) return;
     newest.current += 1;
     const mine = newest.current;
     read().then(

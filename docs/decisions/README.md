@@ -295,6 +295,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2893. The server's view is plain Node, and answers approvals](2893-the-servers-view-is-plain-node.md) | Accepted | 2026-12-31 |
 | [2899. The iPhone app keeps every computer's page loaded](2899-the-iphone-app-keeps-every-computers-page-loaded.md) | Accepted | 2026-12-31 |
 | [2856. The iPhone app shows the phone page in a web view](2856-the-iphone-app-shows-the-phone-page.md) | Accepted | 2026-12-31 |
+| [2905. A server's sessions are a list of their own, beside those here](2905-a-servers-sessions-are-a-list-of-their-own.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 
