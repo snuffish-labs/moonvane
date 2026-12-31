@@ -44,37 +44,30 @@ jobs:
           fi
           echo "Build and test: $build"
           echo "build=$build" >> "$GITHUB_OUTPUT"
-      # A fetch from GitHub sometimes stalls until its job runs out of time, and git's own low-speed limit doesn't end it.
-      # A checkout takes at most about 30 seconds, so one still going after a minute is stopped and done again.
-      - &checkout-all
-        id: checkout
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@v7
-        timeout-minutes: 1
-        continue-on-error: true
-        with:
-          fetch-depth: 0
-      - &checkout-all-again
-        name: Check out again after a stall
-        if: steps.checkout.outcome == 'failure'
-        uses: actions/checkout@v7
-        timeout-minutes: 2
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
-        if: github.event_name == 'pull_request'
-        with:
-          node-version-file: .nvmrc
+      # The names of the changed files and the script that reads them come from GitHub's API, which is quicker than a
+      # checkout. It names 300 files at most: then, and when anything here fails, everything runs.
       - id: scope
+        name: Look at which files changed
         if: github.event_name == 'pull_request'
         env:
+          GH_TOKEN: ${{ github.token }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          git diff --name-only "$BASE...$HEAD" | tee /dev/stderr > changed.txt
-          build=$(node --experimental-strip-types --no-warnings scripts/ci-scope.ts < changed.txt)
+          cd "$(mktemp -d)"
+          build=true
+          if timeout 30 gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --jq '.files[].filename' | tee changed.txt &&
+            timeout 30 gh api "repos/$GITHUB_REPOSITORY/contents/scripts/ci-scope.ts?ref=$GITHUB_SHA" \
+              -H "Accept: application/vnd.github.raw" > ci-scope.ts &&
+            answer=$(node --experimental-strip-types --no-warnings ci-scope.ts < changed.txt); then
+            if [ "$answer" = false ] && [ "$(wc -l < changed.txt)" -lt 300 ]; then build=false; fi
+          else
+            echo "::warning::GitHub didn't say which files changed, so everything runs."
+          fi
           echo "Build and test: $build"
           echo "build=$build" >> "$GITHUB_OUTPUT"
+        # An explicit bash adds pipefail, so a failed call isn't taken for no files.
+        shell: bash
 
   # Docs are checked on every pull request, prose-only ones included, since those skip the jobs below. The packages' suites
   # run here too, since both together take less than any other job.
@@ -94,7 +87,8 @@ jobs:
         name: Stop if the merge queue started over
         if: github.event_name == 'merge_group'
         run: git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF" || [ $? != 2 ]
-      # As in `scope`, with only the newest commit.
+      # Only the newest commit. A fetch from GitHub sometimes stalls until its job runs out of time, and git's own low-speed
+      # limit doesn't end it, so one still going after a minute is stopped and done again.
       - &checkout
         id: checkout
         uses: actions/checkout@v7
@@ -165,16 +159,12 @@ jobs:
         # An explicit bash adds pipefail, so the script's exit code fails the step through tee.
         shell: bash
         run: node --experimental-strip-types --no-warnings scripts/bundle-budget.ts | tee -a "$GITHUB_STEP_SUMMARY"
-      # The job skips Electron's binary for speed; the smoke test is the one step that launches the real app.
+      # The job skips Electron's binary for speed; the smoke test is the one step that launches the real app. This one alone,
+      # since it measures the app. The others are in the job below.
       - name: Launch the built app (smoke test)
         run: |
           node node_modules/electron/install.js
-          # Alone: these measure the app, or how much of the machine a drawing takes.
-          xvfb-run -a npm run test:smoke -- tests/smoke/app.smoke break-out drawing-limits
-          # The longest of the others, and the rest. A display each, so no window takes another one's focus.
-          scripts/at-once.sh \
-            "xvfb-run -n 101 npm run test:smoke -- example" \
-            "xvfb-run -n 102 npm run test:smoke -- --exclude '**/smoke/{app,break-out,drawing-limits,example}.smoke.test.ts'"
+          xvfb-run -a npm run test:smoke -- tests/smoke/app.smoke
       # The smoke test's startup times against perf-budgets.json (decision 0021), times in the job summary.
       - name: Startup budget
         shell: bash
@@ -211,9 +201,36 @@ jobs:
           path: dist/perf
           if-no-files-found: ignore
 
-  # MoonVane's own tests, more than half of what the job above did, in four parts. Each keeps what it covered.
+  # The rest of the smoke tests, each of which launches the built app.
+  smoke:
+    name: Smoke tests
+    needs: scope
+    if: needs.scope.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - *still-queued
+      - *checkout
+      - *checkout-again
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: scripts/at-once.sh "npm run build" "node node_modules/electron/install.js"
+      # Alone: these measure how much of the machine a drawing takes.
+      - run: xvfb-run -a npm run test:smoke -- break-out drawing-limits
+      # The longest of the others, and the rest. A display each, so no window takes another one's focus.
+      - run: |
+          scripts/at-once.sh \
+            "xvfb-run -n 101 npm run test:smoke -- example" \
+            "xvfb-run -n 102 npm run test:smoke -- --exclude '**/smoke/{app,break-out,drawing-limits,example}.smoke.test.ts'"
+
+  # MoonVane's own tests, more than half of what the job above did, in five parts. Each keeps what it covered.
   unit:
-    name: Unit tests ${{ matrix.shard }}/4
+    name: Unit tests ${{ matrix.shard }}/5
     needs: scope
     if: needs.scope.outputs.build == 'true'
     runs-on: ubuntu-latest
@@ -222,7 +239,7 @@ jobs:
       # As for the visual checks: one run shows every test that broke.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
@@ -236,7 +253,7 @@ jobs:
       - run: npm ci
       # Some tests read the workspace packages' builds.
       - run: npm run build
-      - run: npm test -- --coverage --reporter=default --reporter=blob --shard=${{ matrix.shard }}/4
+      - run: npm test -- --coverage --reporter=default --reporter=blob --shard=${{ matrix.shard }}/5
       - uses: actions/upload-artifact@v7
         with:
           name: unit-${{ matrix.shard }}
@@ -244,7 +261,7 @@ jobs:
           include-hidden-files: true
           retention-days: 1
 
-  # What the four parts covered together, against the floors in vitest.config.ts (decision 0036).
+  # What the five parts covered together, against the floors in vitest.config.ts (decision 0036).
   coverage:
     name: Coverage
     needs: unit
@@ -270,10 +287,10 @@ jobs:
       - run: npm test -- --merge-reports --coverage
 
   # Screenshots of the component gallery, each Settings section and the main window's views in Mocha and Latte, and axe
-  # over them: serious or critical issues fail. They take about 20 minutes on one machine, so eight share the files
-  # (tests/visual/deal.ts).
+  # over them: serious or critical issues fail. They take about 20 minutes on one machine, so twelve share the files
+  # (vitest.by-time.ts).
   visual:
-    name: Visual ${{ matrix.shard }}/8
+    name: Visual ${{ matrix.shard }}/12
     needs: scope
     if: needs.scope.outputs.build == 'true'
     runs-on: ubuntu-latest
@@ -282,7 +299,7 @@ jobs:
       # A failure in one leaves the others running, so one run shows every view that broke.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
@@ -296,7 +313,7 @@ jobs:
       # The two windows come from `npm run build`'s dist/renderer. The side-by-sides read the boards.
       - run: scripts/at-once.sh "npm ci && npm run build && npm run gallery" scripts/fetch-pictures.sh
       - name: Visual and accessibility checks
-        run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual -- --shard=${{ matrix.shard }}/8
+        run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual -- --shard=${{ matrix.shard }}/12
       # Whoever reviews the pull request looks at them. Nobody reviews a merge queue run, so it keeps only a failed one's.
       - name: Upload the screenshots
         if: ${{ failure() || (always() && github.event_name == 'pull_request') }}
@@ -306,7 +323,7 @@ jobs:
           path: dist/screenshots
           if-no-files-found: ignore
 
-  # The eight jobs' pictures in one `screenshots` artifact, for whoever reviews the pull request. Not a check.
+  # The twelve jobs' pictures in one `screenshots` artifact, for whoever reviews the pull request. Not a check.
   screenshots:
     name: Gather the screenshots
     needs: visual
@@ -323,7 +340,7 @@ jobs:
   # The one status branch protection requires. It always reports, so a skipped job can't leave a pull request waiting,
   # and it fails when any job failed or was cancelled, or was skipped although the change needed it.
   check:
-    needs: [scope, docs, kladler, unit, coverage, visual]
+    needs: [scope, docs, kladler, smoke, unit, coverage, visual]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -366,8 +383,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - *checkout-all
-      - *checkout-all-again
+      # The whole history, to compare with the pull request's base. Done again after a stall, as in the jobs above.
+      - id: checkout
+        uses: actions/checkout@v7
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+      - name: Check out again after a stall
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v7
+        timeout-minutes: 2
+        with:
+          fetch-depth: 0
       - name: Keep PRs reviewable
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
