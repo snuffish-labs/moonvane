@@ -248,6 +248,19 @@ describe("WorkspaceStore", () => {
             ...{ repository: "web-shop", source: "retry", me: "me" },
           },
         },
+        reviews: [
+          {
+            ...{ by: "team-review", at: 1_766_000_000_000 },
+            findings: [
+              {
+                ...{ path: "a.ts", line: 3, severity: "blocking" as const, verified: true, title: "Charged twice" },
+                ...{ happens: "It charges again.", proof: "Ran it.", fix: "Wait.", text: "Could this wait?" },
+                ...{ ticked: true, before: ["charge();"] },
+              },
+            ],
+          },
+          { by: "security-review", at: 1_766_000_000_000, findings: [], over: true as const },
+        ],
         comments: [
           {
             ...{ path: "a.ts", line: 3, removed: false, text: "Rename it.", n: 1, settled: true as const },
@@ -377,6 +390,7 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"pushUntold":true}]', /pushUntold is not a commit/],
       ['[{"cwd":"/a","resume":null,"mode":null,"schedule":true}]', /schedule is not one/],
       ['[{"cwd":"/a","resume":null,"mode":null,"skill":{"name":"team-review"}}]', /review skill is not one/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"reviews":[{"by":"team-review"}]}]', /changes isn't whole/],
       ['[{"cwd":"/a","resume":null,"mode":null,"comments":[{"path":"a.ts","n":1}]}]', /review are not ones/],
       ['[{"cwd":"/a","resume":null,"mode":null,"trusted":true}]', /trusted is not a fingerprint/],
       ['[{"cwd":"/a","resume":null,"mode":null,"begunAt":"now"}]', /begunAt is not a time/],

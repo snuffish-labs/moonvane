@@ -55,6 +55,20 @@ describe("Reviews", { timeout: 20_000 }, () => {
     expect(paths(await reviews.diff("1", "session"))).toEqual(["claude.txt"]);
   });
 
+  it("gives a session's changes as two trees, with new files and without what you had yourself", async () => {
+    const cwd = repo();
+    writeFileSync(join(cwd, "before.txt"), "the user's own work\n");
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "a.txt"), "Claude's work\n");
+    writeFileSync(join(cwd, "new.txt"), "Claude's own file\n");
+    const { from, to } = await reviews.trees("1");
+    expect(git(cwd, "diff", "--name-only", from, to)).toBe("a.txt\nnew.txt\n");
+    await reviews.track("2", mkdtempSync(join(tmpdir(), "no-repo-")));
+    await expect(reviews.trees("2")).rejects.toThrow();
+    await expect(reviews.trees("3")).rejects.toThrow("No session 3");
+  });
+
   it("shows This turn from where the latest turn started", async () => {
     const cwd = repo();
     const reviews = new Reviews();

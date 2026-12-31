@@ -171,6 +171,20 @@ answers on it. It says **unchanged since your review** and doesn't count as a ch
 
 What you haven't settled stays for your next review. **Approve** settles everything.
 
+## Have a review skill read them
+
+A review skill of your team's or your own, such as `/team-review`, can read what Claude changed before you do. It needs a
+folder in git, and the skill in the repository's `.claude/skills` or in `~/.claude/skills`.
+
+1. When Claude is done, press the skill's name under its answer in the chat. It starts in a session of its own in the
+   same folder. The line there says how long it has read, and **Open its chat** goes to it.
+2. What it found shows in the chat, with a tick for each finding. What blocks and what should be fixed is ticked. Press a
+   finding's file and line to read the code in Review.
+3. Tick what Claude should fix and press **Have Claude fix**, or ↵ from a tick. Claude gets them as a review and
+   [answers each](#read-claudes-answers). What you leave without a tick goes away.
+
+With nothing ticked the button is **Leave them all**. Right-click the findings to tick all, tick none or discard them.
+
 ## Read one change at a time
 
 Press ⇧Z (or Space then Z) for zen mode. It takes you through the changes in the scope you picked, one at a time, with

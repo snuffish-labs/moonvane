@@ -24,6 +24,7 @@ import { chatOf, type Go, type Land, reviewOf } from "../window/route.js";
 import { Starting, StartingLine } from "../window/Starting.js";
 import { nameOf } from "../window/sessions.js";
 import { ArchiveAsk } from "./ArchiveAsk.js";
+import { OwnReviews } from "./OwnReviews.js";
 import { infoOf, SessionChat } from "./SessionChat.js";
 import { SessionView } from "./SessionView.js";
 import type { SessionViews } from "./session-views.js";
@@ -222,6 +223,19 @@ export const WindowSession = memo(function WindowSession(props: {
         const chat: ChatColumnProps = {
           ...slot,
           ...links.chat,
+          inlineSurfaces: (
+            <>
+              {slot.inlineSurfaces}
+              <OwnReviews
+                info={info}
+                messages={slot.messages}
+                busy={slot.busy}
+                live={slot.live}
+                send={slot.sendBeside}
+                onLine={links.chat.onAsked}
+              />
+            </>
+          ),
           onStop: handleStop,
           stoppedFiles,
           onKeepFiles: () => finishStop("keep"),

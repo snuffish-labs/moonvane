@@ -4,6 +4,7 @@ import type { FileDiff } from "@moonvane/core";
 import type { Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
+import { accountHello, accountReview } from "../../src/renderer/example/account-data.js";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import { file, line } from "../../src/renderer/example/diff-lines.js";
 import { phaseHello } from "../../src/renderer/example/plans-data.js";
@@ -92,6 +93,13 @@ const toolbar = [
   "  );",
   "}",
 ];
+
+/** The RV-session boards: that session's chat, with the review skills of its folder (plan RV6). */
+const inChat = {
+  ...{ past, waiting: [], inbox: { state: "signed-out" as const }, diffs, said: { "3": [accountHello(now)] } },
+  reviewSkills: { ...reviewSkills, skills: reviewSkills.skills.filter((s) => s.name !== "dependency-review") },
+};
+const reviewed = sessions.map((s) => (s.title === "Account header" ? { ...s, reviews: [accountReview(now)] } : s));
 
 /** The RV-answers board: what Claude answered to each comment of your review of it (plans RV4 and RV5). */
 const answered: SessionInfo[] = sessions.map((s) =>
@@ -536,6 +544,18 @@ const BOARDS: Board[] = [
       ...{ past, sessions: answered, waiting: [], inbox: { state: "signed-out" }, diffs },
       unchanged: { "src/layout/Toolbar.tsx": toolbar },
     },
+  },
+  {
+    board: "RV-session-start",
+    keys: ["Meta+3"],
+    open: (p) => p.getByText("Not reviewed yet.").waitFor(),
+    data: { ...inChat, sessions },
+  },
+  {
+    board: "RV-session-found",
+    keys: ["Meta+3"],
+    open: (p) => p.getByText("team-review found 4 things").waitFor(),
+    data: { ...inChat, sessions: reviewed },
   },
   {
     board: "V-edit",

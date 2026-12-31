@@ -135,7 +135,7 @@ import type { PerformanceBridge } from "./performance.js";
 import type { PhoneState } from "./phone.js";
 import type { Place } from "./place.js";
 import type { QuitBridge } from "./quitting.js";
-import type { ReviewSkills } from "./review-skills.js";
+import type { ReviewSkill, ReviewSkills } from "./review-skills.js";
 import type { FilesSince } from "./rewind-files.js";
 import type { Rules } from "./rules.js";
 import type { ScheduleAsk, Schedules } from "./schedule.js";
@@ -201,6 +201,14 @@ export type ReviewBridge = {
   reviewed(sessionId: string, sent: SentComment[]): Promise<void>;
   /** The user is done with comment `n` of theirs. */
   settle(sessionId: string, n: number): Promise<void>;
+  /** The review skills a session on the same folder has, the one used last there first (RV6); none for one that changes nothing. */
+  skills(sessionId: string): Promise<ReviewSkill[]>;
+  /** Starts a review skill on the session's changes, as a session beside it, and answers with that one's id. */
+  startSkill(sessionId: string, name: string): Promise<string>;
+  /** Ticks or unticks the `n`th finding of skill `by`, from 0: whether Claude is to fix it. */
+  tick(sessionId: string, by: string, n: number, ticked: boolean): Promise<void>;
+  /** The user sent or discarded what skill `by` found. */
+  over(sessionId: string, by: string): Promise<void>;
   /** The blob id of each file as `diff` last read the folder, by its path from the repository's root; null for one not there. */
   blobs(sessionId: string, paths: string[]): Promise<(string | null)[]>;
   /** A file's lines by its blob id (`FileDiff.blob`), for "show more lines". */

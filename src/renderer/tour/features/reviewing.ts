@@ -541,6 +541,29 @@ export const REVIEWING: FeatureGroup = {
       },
     },
     {
+      id: "a-skill-on-the-sessions-changes",
+      name: "Have a review skill read what Claude changed",
+      does: "Start a review skill on a session's own changes. It reads them in a session of its own, and what it finds shows in the chat with a tick for each. Claude fixes the ones you leave ticked.",
+      wayIn: "The review skills under Claude's last answer, once it has changed files.",
+      keys: "↵ from a finding's tick has Claude fix the ticked ones",
+      place: "session",
+      demonstration: {
+        from: "a skill's findings in the chat",
+        steps: [
+          {
+            says: "team-review has read the changes. What should be fixed is ticked, and the rest is for you to pick.",
+            does: [],
+            shows: "Have Claude fix 1",
+          },
+          {
+            says: "Claude gets the ticked ones as a review, makes the change and answers each.",
+            does: [{ click: "Have Claude fix 1" }, { happens: "Claude changes the label" }],
+            shows: "It is called Dark theme now.",
+          },
+        ],
+      },
+    },
+    {
       id: "claudes-answers-to-your-review",
       name: "Claude's answer to each comment",
       does: "Says for each comment whether Claude fixed it, didn't or disagrees, or answers it. You settle it or reply.",

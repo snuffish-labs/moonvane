@@ -126,6 +126,8 @@ function createHarness(
     restart: vi.fn(async () => {}),
     saysFirst: vi.fn(() => false),
     commentsSent: vi.fn(),
+    tickFinding: vi.fn(),
+    reviewOver: vi.fn(),
     settleComment: vi.fn(),
     rename: vi.fn(),
     markDone: vi.fn(),
@@ -225,6 +227,7 @@ function createHarness(
   };
   const knownFolders = new KnownFolders(() => [{ cwd: repoA }]);
   const reviews = {
+    trees: vi.fn(async () => ({ from: "tree1", to: "tree2" })),
     diff: vi.fn(async () => []),
     changed: vi.fn(async () => []),
     newer: vi.fn(async () => 0),
@@ -241,6 +244,7 @@ function createHarness(
       async (_id: string, path: string, line: number | null) => `antigravity://file/top/${path}:${line}`,
     ),
   };
+  const skillReviews = { in: vi.fn(() => []), startOn: vi.fn(() => "4") };
   const looked = { look: vi.fn() };
   const forecasts = { landOn: vi.fn(async () => undefined), targetsOf: vi.fn(async () => ["main"]) };
   const quitAsk = { quitting: { phase: "asks" as const, sessions: [{ id: "1" }] }, answer: vi.fn() };
@@ -367,6 +371,7 @@ function createHarness(
       cwd.endsWith("-pr-7") ? { key: { organization: "shop", repositoryId: "r1", id: 7 }, ...inbox } : null,
     reopenReview,
     reviews: overrides.reviews ?? reviews,
+    skillReviews,
     looked,
     forecasts,
     waitingMessages,
@@ -441,6 +446,7 @@ function createHarness(
     cloudPulls,
     knownFolders,
     reviews,
+    skillReviews,
     looked,
     forecasts,
     waitingMessages,
@@ -1393,12 +1399,32 @@ describe("what the page asks of main", () => {
     ["review:done", ["1", []], (h) => h.reviews.reviewed, ["1"]],
     ["review:done", ["1", [SENT]], (h) => h.sessions.commentsSent, ["1", [SENT]]],
     ["review:settle", ["1", 2], (h) => h.sessions.settleComment, ["1", 2]],
+    ["review:tick", ["1", "team-review", 2, true], (h) => h.sessions.tickFinding, ["1", "team-review", 2, true]],
+    ["review:over", ["1", "team-review"], (h) => h.sessions.reviewOver, ["1", "team-review"]],
     ["history:preview", [PAST], (h) => h.historyPreview, [PAST]],
     ["history:archive", [{ id: PAST, archived: true }], (h) => h.settings.archivePastSession, [PAST, true]],
   ])("%s reaches what does it", async (channel, args, does, told) => {
     const h = createHarness();
     await h.invoke(channel, ...args);
     expect(does(h)).toHaveBeenCalledExactlyOnceWith(...told);
+  });
+
+  it("gives the review skills of a session's folder, none where Claude changes no file, and starts one on them", async () => {
+    const h = createHarness();
+    const [its] = h.sessions.list();
+    if (!its) throw new Error("The harness has a session");
+    h.sessions.list.mockReturnValue([{ ...its, readOnly: true }]);
+    expect(await h.invoke("review:skills", "1")).toEqual([]);
+    expect(h.skillReviews.in).not.toHaveBeenCalled();
+    h.sessions.list.mockReturnValue([{ ...its, link: "70e6d2b8" }]);
+    await h.invoke("review:skills", "1");
+    expect(h.skillReviews.in).toHaveBeenCalledExactlyOnceWith(its.cwd);
+    expect(await h.invoke("review:start-skill", "1", "team-review")).toBe("4");
+    expect(h.skillReviews.startOn).toHaveBeenCalledExactlyOnceWith(its.cwd, "70e6d2b8", "team-review", {
+      ...{ from: "tree1", to: "tree2" },
+    });
+    await expect(h.invoke("review:start-skill", "9", "team-review")).rejects.toThrow("isn't open any more");
+    await expect(h.invoke("review:start-skill", "1", 2)).rejects.toThrow("a review skill it can't read");
   });
 
   it("reads what was said in a session from Claude Code's own store, and nothing of one without a conversation", async () => {
@@ -1448,6 +1474,8 @@ describe("what the page asks of main", () => {
     expect(() => h.invoke("review:done", null, [])).toThrow("MoonVane got a review it can't read.");
     expect(() => h.invoke("review:done", "1", [{ ...SENT, n: "1" }])).toThrow("MoonVane got a review it can't read.");
     expect(() => h.invoke("review:settle", "1", "2")).toThrow("MoonVane got a comment it can't read.");
+    expect(() => h.invoke("review:tick", "1", "team-review", "2", true)).toThrow("a finding it can't read");
+    expect(() => h.invoke("review:over", "1", null)).toThrow("a review it can't read");
     expect(() => h.invoke("history:preview", { id: PAST })).toThrow("A past session's id must be a string");
     expect(h.sessions.stop).not.toHaveBeenCalled();
     expect(h.reviews.reviewed).not.toHaveBeenCalled();

@@ -8,6 +8,7 @@ import { SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { allTokens, storedUsage } from "@moonvane/core/stored-usage";
 import type { PassedOn } from "../../shared/cards.js";
+import { ownReviewsOf } from "../../shared/findings.js";
 import { sentCommentsOf } from "../../shared/sent-comments.js";
 import {
   activate,
@@ -345,6 +346,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     schedule,
     skill,
     comments,
+    reviews,
     startedBy = null,
     startedIn = null,
     brief = null,
@@ -401,6 +403,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     ...scheduleIn(schedule, file),
     ...skillIn(skill, file),
     ...commentsIn(comments, file),
+    ...reviewsIn(reviews, file),
     startedBy: placeOf(startedBy, file),
     startedIn: textOf(startedIn, "startedIn is not a folder", file),
     // Files written before a coordinator could start sessions have no brief.
@@ -449,10 +452,15 @@ function scheduleIn(schedule: unknown, file: string): Pick<OpenSession, "schedul
 /** The review skill a session was started with; not there for most. */
 function skillIn(skill: unknown, file: string): Pick<OpenSession, "skill"> {
   if (skill === undefined) return {};
-  const { name, pull = null } = typeof skill === "object" && skill !== null ? (skill as Record<string, unknown>) : {};
+  const {
+    name,
+    pull = null,
+    of,
+  } = typeof skill === "object" && skill !== null ? (skill as Record<string, unknown>) : {};
   const its = pullOf(pull, file);
-  if (typeof name !== "string" || its === null) throw new Error(`${file}: a session's review skill is not one`);
-  return { skill: { name, pull: its } };
+  if (typeof name === "string" && its) return { skill: { name, pull: its } };
+  if (typeof name === "string" && typeof of === "string") return { skill: { name, of } };
+  throw new Error(`${file}: a session's review skill is not one`);
 }
 
 /** What you asked for changes with in a session's Review; not there for most. */
@@ -461,6 +469,14 @@ function commentsIn(comments: unknown, file: string): Pick<OpenSession, "comment
   const whole = sentCommentsOf(comments);
   if (!whole) throw new Error(`${file}: the comments of a session's review are not ones`);
   return { comments: whole };
+}
+
+/** What review skills found in a session's changes; not there for most. */
+function reviewsIn(reviews: unknown, file: string): Pick<OpenSession, "reviews"> {
+  if (reviews === undefined) return {};
+  const whole = ownReviewsOf(reviews);
+  if (!whole) throw new Error(`${file}: what a review found in a session's changes isn't whole`);
+  return { reviews: whole };
 }
 
 /** The commit a session has yet to hear that its branch was pushed up to; not there for most. */

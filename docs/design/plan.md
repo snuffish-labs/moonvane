@@ -2721,7 +2721,17 @@ directions; all three were made the same day.
   ([#2662](https://github.com/snuffish-labs/moonvane/issues/2662)).
 
 - **RV6.** A review skill reviews a session's own changes
-  ([#2664](https://github.com/snuffish-labs/moonvane/issues/2664)). Waits for a pick among six directions.
+  ([#2664](https://github.com/snuffish-labs/moonvane/issues/2664)). *The chat first, and as deep as you want*, picked
+  2026-12-31. In three parts:
+
+  - ✓ **RV6a.** Start a skill from the chat, and tick there what Claude fixes
+    ([#2686](https://github.com/snuffish-labs/moonvane/issues/2686)).
+
+  - **RV6b.** The same findings and ticks in the session's Review
+    ([#2687](https://github.com/snuffish-labs/moonvane/issues/2687)).
+
+  - **RV6c.** One finding at a time
+    ([#2688](https://github.com/snuffish-labs/moonvane/issues/2688)).
 
 - ✓ **RV7.** The review skill you used last in a repository stands first in the Reviews panel
   ([#2675](https://github.com/snuffish-labs/moonvane/issues/2675)).

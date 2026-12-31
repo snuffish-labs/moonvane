@@ -2,6 +2,7 @@
 
 import type { TurnInfo } from "@moonvane/core/protocol";
 import { useContext, useEffect, useState } from "react";
+import type { SkillRun } from "../../main/sessions/sessions.js";
 import type { ReviewSkills } from "../../shared/review-skills.js";
 import { awaited } from "../../shared/still-runs.js";
 import { groupTurns } from "../chat/turn.js";
@@ -26,13 +27,16 @@ function stateOf(started: Started, turn: TurnInfo | undefined): RunState {
 }
 
 /** The runs on one pull request, the last started of each skill. */
-export function useRuns(pull: PullKey): { runs: readonly Run[]; calls: SkillCalls | null } {
+export const useRuns = (pull: PullKey) => useRunsOn((skill) => skill.pull !== undefined && samePull(skill.pull, pull));
+
+/** The runs whose skill reviews what `isOn` says, the last started of each skill. */
+export function useRunsOn(isOn: (skill: SkillRun) => boolean): { runs: readonly Run[]; calls: SkillCalls | null } {
   const all = useContext(SkillRuns);
   if (!all) return { runs: [], calls: null };
   const runs = new Map<string, Run>();
   for (const s of all.sessions) {
     const { id, skill, error } = s.info;
-    if (!skill || !samePull(skill.pull, pull)) continue;
+    if (!skill || !isOn(skill)) continue;
     const claude = all.client(id);
     const turn = lastTurn(claude);
     const state = stateOf(s, turn);

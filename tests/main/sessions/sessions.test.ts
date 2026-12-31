@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { handoffMarkdown } from "@moonvane/core";
-import { type HostMsg, type MainMsg, type PoolMainMsg, worktreesOf } from "@moonvane/core/protocol";
+import { type HostMsg, type MainMsg, type PoolMainMsg, type Severity, worktreesOf } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type HandoffLink, startFromHandoff } from "../../../src/main/plans/handoffs.js";
 import { KILL_MS, type PoolPort, type PoolProcess, SessionPool } from "../../../src/main/sessions/session-pool.js";
@@ -2175,6 +2175,66 @@ describe("starting from a handoff", () => {
     next.sessions.bringBack(sessions.open());
     const skill = { name: "team-review", pull };
     expect(next.sessions.list()).toMatchObject([{ cwd: "/work/a", title: "team-review !7", skill }]);
+  });
+
+  it("keeps what a review skill found in a session's changes on that session, with what matters ticked", async () => {
+    const { sessions, last } = setup();
+    const cwd = mkdtempSync(join(tmpdir(), "reviewed-"));
+    writeFileSync(join(cwd, "pay.ts"), "wait();\ncharge();\n");
+    const started = sessions.start(cwd, null);
+    last().ready();
+    const id = await started;
+    const link = sessions.list()[0]?.link ?? "";
+    const run = sessions.startSkill(cwd, { name: "team-review", of: link }, "/team-review");
+    last().ready();
+    await run.ready;
+    expect(sessions.list()[1]).toMatchObject({ title: `team-review ${basename(cwd)}` });
+
+    const found = (severity: Severity, path: string, line: number) => ({
+      ...{ path, line, severity, verified: true, title: "Charged twice", happens: "It charges again." },
+      ...{ proof: "Ran it.", fix: "Wait.", text: "Could this wait?" },
+    });
+    const findings = [
+      found("blocking", "pay.ts", 2),
+      found("should-fix", "../out.ts", 1),
+      found("minor", "gone.ts", 1),
+    ];
+    // It goes by the name you started it by, whatever it calls itself.
+    const call = { tool: "hand_in_findings" as const, by: "review", findings };
+    expect(await sessions.handInOwn(run.id, call)).toEqual({
+      text: "3 findings show in the chat of the session that made the changes. The user picks what Claude fixes.",
+    });
+    const reviews = () => sessions.list()[0]?.reviews;
+    const kept = [
+      { ...findings[0], ticked: true, before: ["charge();"] },
+      { ...findings[1], ticked: true },
+      { ...findings[2], ticked: false },
+    ];
+    expect(reviews()).toEqual([{ by: "team-review", at: expect.any(Number), findings: kept }]);
+    expect(sessions.list()[1]?.reviews).toBeUndefined();
+
+    sessions.tickFinding(id, "team-review", 2, true);
+    expect(reviews()?.[0]?.findings.map((f) => f.ticked)).toEqual([true, true, true]);
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    expect(next.sessions.list()[0]?.reviews).toEqual(reviews());
+    expect(next.sessions.list()[1]?.skill).toEqual({ name: "team-review", of: link });
+
+    // One the session does itself stands beside it, and what a skill finds later takes the place of what it found before.
+    await sessions.handInOwn(id, { ...call, findings: [] });
+    sessions.reviewOver(id, "team-review");
+    expect(reviews()).toMatchObject([
+      { by: "team-review", findings: [], over: true },
+      { by: "review", findings: [] },
+    ]);
+    await sessions.handInOwn(run.id, { ...call, findings: findings.slice(0, 1) });
+    expect(reviews()?.map((r) => [r.by, r.findings.length, r.over])).toEqual([
+      ["review", 0, undefined],
+      ["team-review", 1, undefined],
+    ]);
+
+    await sessions.archive(id);
+    expect(await sessions.handInOwn(run.id, call)).toEqual({ error: expect.stringContaining("is archived") });
   });
 
   it("keeps the comments you asked for changes with, with Claude's answers, until you settle or answer them", async () => {

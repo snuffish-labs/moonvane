@@ -227,6 +227,15 @@ export class Reviews {
     }
   }
 
+  /** The git trees of the session's folder as the session found it and as it is now; rejects with why it kept no start. */
+  async trees(id: string): Promise<{ from: string; to: string }> {
+    const session = this.sessions.get(id);
+    const start = await session?.start;
+    if (!session || !start) throw new Error(`No session ${id} to review`);
+    if ("error" in start) throw start.error;
+    return { from: start.tree, to: (await pointNow(session.cwd)).tree };
+  }
+
   /** Keeps the folder as it is when a turn starts, for This turn. Resolves once it is kept, and never rejects. */
   async turnStarted(id: string): Promise<void> {
     const session = this.sessions.get(id);

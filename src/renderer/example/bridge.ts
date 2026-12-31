@@ -55,7 +55,7 @@ import type { AppPage, AppPlace, AppServer } from "../../shared/app-pane.js";
 import type { Entry, PastAsk, Sending, Waiting } from "../../shared/cards.js";
 import type { PullText } from "../../shared/cloud-pull-text.js";
 import type { AtWork, DecidedBy } from "../../shared/decided.js";
-import type { ReviewReports } from "../../shared/findings.js";
+import type { OwnReview, ReviewReports } from "../../shared/findings.js";
 import type {
   AppBridge,
   BothRuns,
@@ -479,6 +479,14 @@ export function installBridge(data: BridgeData): void {
     pushWorkspaces(data.workspaces ?? ownRows());
     return info.id;
   };
+  /** What a skill found in a session's changes, as main keeps it. */
+  const changeReview = (session: string, by: string, change: (review: OwnReview) => OwnReview) => {
+    const at = sessions.findIndex((s) => s.id === session);
+    const its = sessions[at];
+    if (!its) return;
+    sessions[at] = { ...its, reviews: (its.reviews ?? []).map((r) => (r.by === by ? change(r) : r)) };
+    pushSessions([...sessions]);
+  };
   let openFeedback: ((shot: string, folder: string, repo: string) => void) | null = null;
   const bridge: MoonVaneBridge = {
     connect: (id) => {
@@ -750,6 +758,14 @@ export function installBridge(data: BridgeData): void {
       newer: async () => data.newer ?? 0,
       reviewed: async () => undefined,
       settle: async () => undefined,
+      skills: async () => data.reviewSkills?.skills ?? [],
+      startSkill: refused,
+      tick: async (session, by, n, ticked) =>
+        changeReview(session, by, (r) => ({
+          ...r,
+          findings: r.findings.map((f, i) => (i === n ? { ...f, ticked } : f)),
+        })),
+      over: async (session, by) => changeReview(session, by, (r) => ({ ...r, findings: [], over: true })),
       blobs: async (_session, paths) => paths.map((path) => (data.unchanged?.[path] ? path : null)),
       lines: async (_session, blob) => data.unchanged?.[blob] ?? linesOf(diffs, blob),
       image: async (_session, blob) => data.images?.[blob] ?? refused(),
