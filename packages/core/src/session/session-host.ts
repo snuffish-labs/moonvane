@@ -462,7 +462,8 @@ function useKit(
   hub.surfaces.broker.useMacros(kit.macros);
   return {
     ...(kit.prompt ? { extraPrompt: kit.prompt } : {}),
-    ...(own !== null && kit.listsOwn ? { ownTemplates: own } : {}),
+    // Also when the prompt lists none: the user can still use one, such as one saved after the session started.
+    ...(own !== null ? { ownTemplates: own } : {}),
   };
 }
 

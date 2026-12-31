@@ -142,6 +142,20 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(fir
     await stop();
   }, 20_000);
 
+  it("hands out a template of the user's own that its prompt doesn't list, which the user can still use", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kladler-host-"));
+    dirs.push(dir);
+    mkdirSync(join(dir, "project"));
+    const own = join(dir, "library");
+    mkdirSync(own);
+    writeFileSync(join(own, "late.kdl"), 'surface "late" title="Late orders by week" { text "Wednesday" }');
+    const argv = ["--own-templates", own, "--untold-template", join(own, "late.kdl")];
+    const { heard, stop } = sessionIn(dir, false, calls("surface_template", { file: "late.kdl" }), argv);
+    await vi.waitFor(() => expect(heard()).toContain('text \\"Wednesday\\"'), { timeout: 10_000 });
+    expect(heard()).not.toContain("The user's own templates");
+    await stop();
+  }, 20_000);
+
   it("asks for trust first in a folder that has nothing else to trust", async () => {
     const { posted, heard, stop } = sessionWithKit(false);
     await vi.waitFor(() => expect(JSON.stringify(posted)).toContain('"files":[".moonvane/surfaces"]'));
