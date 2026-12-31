@@ -51,6 +51,7 @@
 .kd-templates-head > h2 {
   flex: 1;
   margin: 0;
+  font: 700 var(--text-xl) / var(--leading-xl) var(--font-ui);
 }
 .kd-templates-filter {
   box-sizing: border-box;

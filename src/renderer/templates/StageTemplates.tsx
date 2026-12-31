@@ -127,7 +127,7 @@ export function StageTemplates(props: {
   return (
     <div className="kd-templates" role="tabpanel" aria-label="Templates">
       <div className="kd-templates-head">
-        <h2 className="kd-surf-title">Templates</h2>
+        <h2>Templates</h2>
         <input
           className="kd-templates-filter"
           type="search"

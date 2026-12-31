@@ -4,6 +4,7 @@ import { type Board, builtWindow, writesBesideBoards } from "./compare-boards.js
 // The example's stage data comes with what a start tells its window, and a test file has none.
 vi.stubGlobal("window", {});
 const { flow, late, onStage } = await import("../../src/renderer/example/stage-data.js");
+const { shopTemplates } = await import("../../src/renderer/example/templates-data.js");
 
 /** Surface templates beside their boards (plan LB), part of `npm run compare`. */
 builtWindow(4534);
@@ -35,6 +36,27 @@ const BOARDS: Board[] = [
       await p
         .getByRole("textbox", { name: "When to use it" })
         .fill("Shipped and late orders a day as bars, and the day that stands out.");
+    },
+  },
+  {
+    board: "LB-stage",
+    keys: [],
+    data: { ...answered, templates: shopTemplates() },
+    open: async (p) => {
+      await onTheStage(p);
+      await p.getByRole("tab", { name: "Templates" }).click();
+      await p.locator(".kd-template-picture-page .kd-chart, .kd-template-picture-page svg").first().waitFor();
+    },
+  },
+  {
+    board: "LB-home",
+    keys: [],
+    data: { ...answered, templates: shopTemplates() },
+    open: async (p) => {
+      await p.getByRole("button", { name: /^New session/ }).click();
+      await p.getByRole("button", { name: /^Late orders by week/ }).click();
+      await p.getByRole("textbox", { name: "Message Claude" }).fill("For week 52");
+      await p.locator(".kd-template-picture-page svg").first().waitFor();
     },
   },
 ];
