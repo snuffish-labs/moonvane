@@ -2860,11 +2860,11 @@ shows them as a list or as pictures, picked on 2026-12-31. The tracking issue is
 - ✓ **LB3.** List, rename, move and delete templates from the window
   ([#2776](https://github.com/snuffish-labs/moonvane/issues/2776)).
 
-- **LB4.** Saving asks for a name and a shelf ([#2777](https://github.com/snuffish-labs/moonvane/issues/2777)).
+- ✓ **LB4.** Saving asks for a name and a shelf ([#2777](https://github.com/snuffish-labs/moonvane/issues/2777)).
 
 - **LB5.** A place to find, see and manage templates ([#2778](https://github.com/snuffish-labs/moonvane/issues/2778)).
 
-- **LB6.** Use a template in a new session or the one you are in
+- ✓ **LB6.** Use a template in a new session or the one you are in
   ([#2779](https://github.com/snuffish-labs/moonvane/issues/2779)).
 
 - **LB7.** Change a template in the app ([#2780](https://github.com/snuffish-labs/moonvane/issues/2780)).
@@ -3033,7 +3033,9 @@ Snuffish on 2026-12-16. Each item is one PR.
 
     - ✓ In Needs you.
 
-    - In the other views.
+    - ✓ In History, Performance and Work.
+
+    - In the pull requests, Review and a session.
 
 ## Ideas
 

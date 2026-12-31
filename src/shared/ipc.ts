@@ -426,6 +426,8 @@ export type SettingsSnapshot = Settings & {
   /** The key map from `keys.json` (Settings › Vim), and where the file is, with the home folder as `~`. */
   keyMap: KeyMap;
   keysFile: string;
+  /** The folder your own surface templates are kept in, with the home folder as `~` (Settings › Surfaces). */
+  libraryFolder: string;
   /** What the user pressed Always for on approval cards, by the repository it counts in (Settings › Permissions). */
   always: Record<string, Kind[]>;
 };
@@ -519,6 +521,8 @@ export type SettingsBridge = {
   clearRepoCheckout(key: string): Promise<void>;
   /** Opens `keys.json` in the system's editor for it, writing the keys as they are first if there is no file yet. */
   openKeyMap(): Promise<void>;
+  /** Shows the folder your own surface templates are kept in, in the system's file manager; makes it when there is none yet. */
+  openLibraryFolder(): Promise<void>;
   /** Gives a shortcut another key in `keys.json`, or with null its own back. Rejects with why when it can't have it. */
   bindKey(id: ShortcutId, key: string | null): Promise<void>;
   /** While on, every key comes to the page, also the menu's and the one that works from any app. */

@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import type { Place } from "../../../shared/place.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { useKeys } from "../../bound-keys.js";
+import { HelpMark } from "../../help/HelpMark.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../../list/ListGroup.js";
 import { Nowhere } from "../../places/Nowhere.js";
 import { hostOf, inPlace, onGitHub } from "../host.js";
@@ -131,7 +132,10 @@ export function Pipelines(
   return (
     <div className="kd-work-page kd-work-mine">
       <div className="kd-work-sum">
-        <h2>{lead}</h2>
+        <h2>
+          {lead}
+          <HelpMark part="devops.pipelines" />
+        </h2>
         <p>{rest}</p>
       </div>
       <GroupedList columns={COLUMNS} roomy={!room}>

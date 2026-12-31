@@ -17,6 +17,8 @@ const START: Help = { at: null, more: false };
 let help: Help | null = null;
 /** What had the focus before, which gets it back. */
 let before: Element | null = null;
+/** The mark that opened by itself. */
+let opened: string | null = null;
 const listeners = new Set<() => void>();
 
 function set(next: Help | null): void {
@@ -44,12 +46,17 @@ export function toggleHelp(): void {
   if (help) endHelp();
   else {
     before = document.activeElement;
+    opened = null;
     set(START);
   }
 }
 
 /** The marks in sight, in the order they stand. */
-const marks = () => [...document.querySelectorAll<HTMLElement>(".kd-help-mark")].filter((m) => !isAside(m));
+const marks = () =>
+  [...document.querySelectorAll<HTMLElement>(".kd-help-mark")].filter(
+    // One in a rail that is folded away can't take the focus.
+    (m) => !isAside(m) && (m.checkVisibility?.() ?? true),
+  );
 
 /** Opens a mark's box, and gives the mark the focus so that what is around it scrolls into sight. */
 export function openMark(id: string | undefined): void {
@@ -77,16 +84,28 @@ export function stepMarks(by: 1 | -1): void {
   openMark(all.at((at === -1 && by === -1 ? -1 : at + by) % all.length)?.id);
 }
 
-/** The first mark drawn opens as help starts. */
+/**
+ * The first mark in the view opens as help starts. They come one by one in any order, so it gives way to one that stands
+ * before it, until you do something.
+ */
 export function markDrawn(id: string): void {
-  if (help === START) openMark(id);
+  const untouched = help?.at === opened && !help?.more && document.activeElement?.id === opened;
+  if (help !== START && !untouched) return;
+  opened = marks()[0]?.id ?? id;
+  if (opened !== help?.at) openMark(opened);
 }
 
-/** The first mark takes the place of the open one when its part goes, unless you write something meanwhile. */
-export function markGone(id: string): void {
+/**
+ * When the open mark goes, the mark of the same part takes its place, as when another row is picked, or else the first
+ * one. It takes the focus only if that went with the mark, and nothing opens while you write.
+ */
+export function markGone(id: string, part: string): void {
   if (help?.at !== id) return;
+  const rest = marks().filter((m) => m.id !== id);
+  const next = (rest.find((m) => m.dataset.part === part) ?? rest[0])?.id;
   if (typing(document.activeElement)) set({ at: null, more: false });
-  else openMark(marks().find((m) => m.id !== id)?.id);
+  else if (document.activeElement === document.body) openMark(next);
+  else set({ at: next ?? null, more: false });
 }
 
 export function toggleMore(): void {

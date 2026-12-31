@@ -84,11 +84,27 @@ places from the keyboard. [Use the keyboard](use-the-keyboard.md) shows each.
    pick it: its worktrees are included.
 4. Pick a row with a click or J and K. The preview shows how the session started and how it ended. L goes into the
    preview, where ⇥ steps through its buttons, and H goes back.
-5. Double-click the row or press **Reopen** (↵) to go on in the same conversation, or **Continue in a new session** (⌘↵) to start a new one
-   from a copy of it. The old conversation stays as it was. **Back to CLI** copies the command that resumes the
-   session in a terminal instead.
 
 Drag the edge between the list and the preview to give either more room. A double-click puts it back.
+
+## Go on from a past session
+
+Double-click the row or press **Reopen** (↵) to go on in the same conversation, or **Continue in a new session** (⌘↵)
+to start a new one from a copy of it. The old conversation stays as it was. **Back to CLI** copies the command that
+resumes the session in a terminal instead.
+
+Right-click a session's row, or focus it and press ⇧F10, for **Reopen** (↵), **Continue in a new session** (⌘↵),
+**Back to CLI** and **Archive** (**Restore** under **Archived**). The menu acts on the row you clicked, even when the
+preview shows another, and a right-click does not move the preview. The review of a teammate's pull request only reopens
+or archives: a pull request has one review, and Claude can't write in it. Under **Plans**, a plan and a handoff have what
+the preview's buttons do.
+
+**Worktrees kept** lists the sessions whose worktree is still there with nobody in it, and the preview says why.
+
+**Archive** hides a session from History, and **Archived** lists it again with **Restore**. Its Claude Code
+conversation stays on disk either way.
+
+## Use a decision or surface again
 
 A decision is a question you answered on a surface. **Decisions** lists what you picked for each, in every repository.
 Search finds one by its topic, an option, the reason, the cost or the note you wrote, and the preview shows the surface
@@ -106,14 +122,3 @@ On New session, the three templates you used last stand under the message box: p
 about, and send.
 
 Right-click a surface's tab for **Pin** or **Unpin** and **Copy DSL**.
-
-Right-click a session's row, or focus it and press ⇧F10, for **Reopen** (↵), **Continue in a new session** (⌘↵),
-**Back to CLI** and **Archive** (**Restore** under **Archived**). The menu acts on the row you clicked, even when the
-preview shows another, and a right-click does not move the preview. The review of a teammate's pull request only reopens
-or archives: a pull request has one review, and Claude can't write in it. Under **Plans**, a plan and a handoff have what
-the preview's buttons do.
-
-**Worktrees kept** lists the sessions whose worktree is still there with nobody in it, and the preview says why.
-
-**Archive** hides a session from History, and **Archived** lists it again with **Restore**. Its Claude Code
-conversation stays on disk either way.

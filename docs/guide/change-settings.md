@@ -7,7 +7,7 @@ change saves as you make it. Each setting, with its values and default, is in th
 ## Open Settings
 
 Press ⌘, or pick **Settings** in **More** (•••), the menu at the foot of the sidebar. The sections take the sidebar's place: General, Appearance,
-Code and diffs, Sessions, Needs you & alerts, Permissions, Phone, Accounts, Servers and plugins, Projects, Keyboard, Vim and Advanced. They all stand on one page: scroll through them, or click one in the list to go to it. The
+Code and diffs, Sessions, Surfaces, Needs you & alerts, Permissions, Phone, Accounts, Servers and plugins, Projects, Keyboard, Vim and Advanced. They all stand on one page: scroll through them, or click one in the list to go to it. The
 list marks the one you are in and shows its groups under it, which you can click too. Type in the search field to find a row in any section; the letters only need to come in
 order. The list then keeps only where something is found, with how many rows there are, and a click goes there. When you clear it, you are back where you were.
 
@@ -71,6 +71,23 @@ move into it with Tab, and Esc gives it back. It never makes a sound. To comment
 anywhere on the drawing. MoonVane stops one that takes too much memory, keeps the processor busy, slows the window or
 tries to open another address, and **Start again** runs it anew. When its script has a mistake, a line under it says so, and **Ask
 Claude to fix it** sends that to Claude.
+
+## Choose what Claude knows of your templates
+
+A template is a surface you saved to start from again. Under **Surfaces**:
+
+1. **Library** says how many templates, macros and tokens you have, and whose the templates are. A project whose
+   folder you haven't trusted for good isn't read, and is named as not counted. **Open the folder** shows where your
+   own templates are kept.
+2. **Templates in a new session** picks which ones Claude hears of as a session starts: **All**, **Those switched on**
+   or **None**. Claude gets each one's name and when to use it.
+3. **At most** is how many of them a session's prompt lists: 10, 20 or 40. Each costs a line in every session. When you
+   have more, the ones you used last come first.
+4. **Offer to save** lets Claude say, once in a session, that a surface it has drawn a third time could be a template.
+5. **Templates under the message box** shows the three templates you used last under New session's message box, in
+   place of the starters.
+
+A change counts from the next session you start.
 
 ## Choose how cards reach you
 
