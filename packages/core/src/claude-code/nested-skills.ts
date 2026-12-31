@@ -142,7 +142,7 @@ function goThrough(cwd: string, from: Below[], links: Below[]): { dirs: string[]
     }
   };
   add(from);
-  let behind = links;
+  let behind = [...links];
   for (let i = 0; ; i++) {
     if (i === below.length) {
       add(behind);
@@ -157,7 +157,7 @@ function goThrough(cwd: string, from: Below[], links: Below[]): { dirs: string[]
     const found = foldersIn(cwd, folder);
     failed ??= found.failed;
     add(found.folders);
-    behind = [...behind, ...found.links];
+    behind.push(...found.links);
   }
   const dirs = below.slice(0, MOST_FOLDERS).map(({ dir }) => `${dir}/.claude/skills`);
   return { dirs: dirs.filter((dir) => realFolder(join(cwd, dir)) !== null), failed };
