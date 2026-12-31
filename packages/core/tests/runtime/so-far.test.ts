@@ -89,6 +89,9 @@ it("asks the next MoonVane again what nothing came of, and breaks off what may b
   });
   // The one after that is asked again too, and hears nothing of the calls that were broken off.
   expect(soFar.leaves()).toEqual({ again: [phase, propose], broken: [] });
+  // You pressed Start, and MoonVane crashed before all of its sessions ran.
+  soFar.told({ type: "started", id: "card", start: ["Add the export"] });
+  expect(soFar.leaves()).toEqual({ again: [phase], broken: [{ type: "coordinated", ask: 1, error }] });
 });
 
 it("breaks off no call for the app that the user stopped", () => {

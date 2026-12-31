@@ -28,8 +28,10 @@ const isLeft = (v: unknown): v is Left =>
   Array.isArray(v.sessions) &&
   v.sessions.every(isSession);
 
+type Found = NonNullable<Awaited<ReturnType<typeof goOnWith>>>;
+
 /** Comes to a host once it listens. Null when it has ended, or speaks otherwise. */
-async function comeTo({ socket, pid, start }: Left): ReturnType<typeof goOnWith> {
+async function comeTo({ socket, pid, start }: Left): Promise<Found | null> {
   for (const since = Date.now(); ; await new Promise((resolve) => setTimeout(resolve, LOOK_MS))) {
     const found = await goOnWith({ socket, pid });
     if (found || processStart(pid) !== start || Date.now() - since > LISTENS_MS) return found;
@@ -38,8 +40,11 @@ async function comeTo({ socket, pid, start }: Left): ReturnType<typeof goOnWith>
 
 export class LeftHosts {
   private now: LeftWith[] = [];
-  /** `settles`: a session that crashes MoonVane must not do so at each start, so nobody finds the hosts yet. */
-  private state: "keeps" | "settles" | "closed" = "keeps";
+  /**
+   * `unread`: the file is still that of the last MoonVane. `settles`: a session that crashes MoonVane must not do so at
+   * each start, so nobody finds the hosts yet.
+   */
+  private state: "unread" | "keeps" | "settles" | "closed" = "unread";
   private readonly starts = new Map<number, string | null>();
   private saving: Promise<void> = Promise.resolve();
 
@@ -62,9 +67,11 @@ export class LeftHosts {
     await this.saving;
   }
 
-  /** MoonVane quits, and stops its sessions: nobody is to come to them. */
+  /** MoonVane quits, and stops its sessions: nobody is to come to them. Those it hasn't come to yet are the next one's. */
   forget(): void {
+    const { state } = this;
     this.state = "closed";
+    if (state === "unread") return;
     this.saving = this.saving.then(() => rm(this.file, { force: true })).catch(this.onError);
   }
 
@@ -74,33 +81,37 @@ export class LeftHosts {
   }
 
   /**
-   * Comes to each host of the last MoonVane. A stuck one is ended with all it runs, and said with `onStuck`; its
-   * sessions come back as those of one that ended by itself: cut off.
+   * Comes to each host of the last MoonVane, and has `adopt` take it over at once: when MoonVane quits before all have
+   * answered, that has to end it. A stuck one is ended with all it runs, and said with `onStuck`; its sessions come back
+   * as those of one that ended by itself: cut off.
    */
-  async come(onStuck: (host: LeftHost, err: unknown) => void) {
-    const data = await readJsonFile(this.file);
-    if (data === undefined) return [];
+  async come(adopt: (found: Found, runs: LeftSession[]) => void, onStuck: (host: LeftHost, err: unknown) => void) {
+    const data = await readJsonFile(this.file).finally(() => {
+      if (this.state === "unread") this.state = "keeps";
+    });
+    if (this.state === "closed" || data === undefined) return;
     // Before anything can fail: the next launch must not come to them again.
-    await rm(this.file);
+    await rm(this.file, { force: true });
     if (!Array.isArray(data) || !data.every(isLeft)) throw new Error(`${this.file} is not a list of session hosts`);
+    let found = false;
     const come = data.map(async (left) => {
       const { socket, pid, start, sessions: runs } = left;
       try {
-        const found = await comeTo(left);
-        return found ? [{ ...found, runs }] : [];
+        const one = await comeTo(left);
+        if (!one) return;
+        found = true;
+        adopt(one, runs);
       } catch (err) {
         onStuck({ socket, pid }, err);
         if (processStart(pid) === start) await killProcessTree(pid, () => processStart(pid) !== start);
-        return [];
       }
     });
-    const found = (await Promise.all(come)).flat();
-    if (found.length > 0) this.settles();
-    return found;
+    await Promise.all(come);
+    if (found) this.settles();
   }
 
   private settles(): void {
-    this.state = "settles";
+    if (this.state === "keeps") this.state = "settles";
     setTimeout(() => {
       if (this.state !== "settles") return;
       this.state = "keeps";

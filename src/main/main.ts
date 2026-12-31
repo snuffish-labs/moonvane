@@ -2478,10 +2478,10 @@ async function comeToHosts(): Promise<void> {
   try {
     const stuck = ({ pid }: LeftHost, err: unknown) =>
       log.error(`the session host that the last MoonVane left (pid ${pid}) doesn't answer, so it is ended`, err);
-    for (const { host, sessions: running, runs } of await leftHosts.come(stuck)) {
+    await leftHosts.come(({ host, sessions: running }, runs) => {
       log.info(`goes on with ${running.length} sessions in the host the last MoonVane left (pid ${host.pid})`);
       sessionPool?.adopt(host, running, runs);
-    }
+    }, stuck);
   } catch (err) {
     showFailure("MoonVane can't go on with the sessions of its last run", "reading left-hosts.json")(err);
   }

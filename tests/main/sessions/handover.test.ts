@@ -86,6 +86,10 @@ function hostIn(folder: string) {
   return { start, runs, runIn, ends, loses: () => crashes(host) };
 }
 
+const failed = (err: unknown) => {
+  throw err;
+};
+
 /** The sessions of one MoonVane, which starts them in `host`. */
 function moonvane(host: { start: () => HostProcess }) {
   const pool = new SessionPool({ fork: host.start, makeChannel: sessionChannel });
@@ -140,8 +144,12 @@ function moonvane(host: { start: () => HostProcess }) {
   };
   /** Starts after a crash, with the hosts that `kept` finds. */
   const opensAgain = async (saved: OpenSession[], kept: LeftHosts) => {
-    const found = await kept.come(() => undefined);
-    for (const { host, sessions, runs } of found) pool.adopt(host, sessions, runs);
+    const found: HostProcess[] = [];
+    const adopt: Parameters<LeftHosts["come"]>[0] = ({ host, sessions }, runs) => {
+      found.push(host);
+      pool.adopt(host, sessions, runs);
+    };
+    await kept.come(adopt, failed);
     kept.keep(pool.standing(() => null));
     await comeBack(saved, "crash");
     kept.keep(pool.standing((id) => all.linkOf(id)));
@@ -415,17 +423,14 @@ it("comes to the hosts it reads of once, passes one that ended, and ends one tha
     gone,
   ]);
   expect(JSON.parse(readFileSync(file, "utf8"))).toHaveLength(2);
-  const onStuck = vi.fn();
-  expect(await new LeftHosts(file, () => undefined).come(onStuck)).toEqual([]);
+  const [adopts, onStuck] = [vi.fn(), vi.fn()];
+  await new LeftHosts(file, () => undefined).come(adopts, onStuck);
+  expect(adopts).not.toHaveBeenCalled();
   expect(onStuck.mock.calls).toEqual([[{ socket, pid: stuck.pid }, expect.any(Error)]]);
   await vi.waitFor(() => expect(alive(stuck.pid)).toBe(false));
   expect(alive(gone.pid)).toBe(true);
   expect(existsSync(file)).toBe(false);
 }, 10_000);
-
-const failed = (err: unknown) => {
-  throw err;
-};
 
 it("goes on after a crash with what a session does, but not when MoonVane crashes again at once", async () => {
   const a = folderOf();
@@ -436,6 +441,7 @@ it("goes on after a crash with what a session does, but not when MoonVane crashe
   for (const type of ["turn", "work"] as const) host.runIn(a).say({ type });
   await vi.waitFor(() => expect(first.all.working(id)).toBe(true));
   const kept = new LeftHosts(file, failed);
+  await kept.come(failed, failed);
   kept.keep(first.pool.standing((one) => first.all.linkOf(one)));
   await kept.flushed();
   const saved = first.all.open();
@@ -453,22 +459,31 @@ it("goes on after a crash with what a session does, but not when MoonVane crashe
   expect(existsSync(file)).toBe(false);
   // It ran for a while, so the next one may come too.
   await vi.waitFor(() => expect(existsSync(file)).toBe(true), 5_000);
-  crashes(found?.host);
+  crashes(found);
 
   const third = moonvane(hostIn(folderOf()));
   expect(await third.opensAgain(saved, new LeftHosts(file, failed))).toHaveLength(1);
   expect(third.all.working(id)).toBe(true);
   expect(host.ends).toEqual([]);
   // The one after a crash right now finds none.
-  expect(await new LeftHosts(file, failed).come(failed)).toEqual([]);
+  const adopts = vi.fn();
+  await new LeftHosts(file, failed).come(adopts, failed);
+  expect(adopts).not.toHaveBeenCalled();
 });
 
 it("says nothing of its hosts to the next MoonVane once it quits", async () => {
   const file = join(folderOf(), "left-hosts.json");
   const kept = new LeftHosts(file, failed);
+  await kept.come(failed, failed);
   const hosts = [{ socket: "/host/s", pid: someProcess().pid, sessions: [] }];
   kept.keep(hosts);
   await kept.flushed();
+  expect(existsSync(file)).toBe(true);
+  // One that quits before it has read of them leaves them for the next.
+  const early = new LeftHosts(file, failed);
+  early.forget();
+  await early.come(failed, failed);
+  await early.flushed();
   expect(existsSync(file)).toBe(true);
   kept.forget();
   kept.keep(hosts);

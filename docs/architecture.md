@@ -721,7 +721,7 @@ stops none of them. `SessionPool.leave` tells each host, and main writes where t
 
 - What Claude asks MoonVane meanwhile waits, such as `phase_done`, and the time main has to answer starts when the new
   one is there (`MainClock`). What the old one was asked and hadn't answered is asked again when nothing can have come of it
-  yet: `phase_done`, and a coordinator's proposal, which keeps its card. Any other call fails, and says that some of
+  yet: `phase_done`, and a coordinator's proposal that you haven't started, which keeps its card. Any other call fails, and says that some of
   it may be done.
 
 - A host that doesn't answer within 3 seconds is stuck: the launch ends it and all under it, and its sessions come back as
@@ -733,7 +733,8 @@ stops none of them. `SessionPool.leave` tells each host, and main writes where t
 minutes, and the next launch goes on with them ([decision 2786](decisions/2786-sessions-go-on-after-a-crash.md)).
 
 - Main can't write where the hosts are as it crashes, so `LeftHosts.keep` has `left-hosts.json` right each time a session
-  starts or ends. An ordinary quit deletes the file (`forget`).
+  starts or ends. An ordinary quit deletes the file (`forget`), but
+  not before it was read: the sessions of the last run are then the next launch's.
 
 - Once a launch has gone on with sessions, it writes the file again only after a minute. When it crashes before that, the
   next launch finds no host and stops them, so a session that makes MoonVane crash does so twice at most.
