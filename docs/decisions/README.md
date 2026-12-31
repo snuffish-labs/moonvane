@@ -240,6 +240,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2619. `main` is checked in the merge queue, not again after the merge](2619-main-is-checked-in-the-merge-queue.md) | Accepted | 2026-12-30 |
 | [2626. CI's jobs take about the same time, and the unit tests run in two](2626-ci-jobs-of-about-the-same-length.md) | Accepted | 2026-12-30 |
 | [2658. A launch ends what a crash left running](2658-a-launch-ends-what-a-crash-left.md) | Accepted | 2026-12-30 |
+| [2711. Claude Code starts as you write](2711-claude-code-starts-as-you-write.md) | Accepted | 2026-12-31 |
 | [2706. The session host is a process of its own](2706-the-session-host-is-a-process-of-its-own.md) | Accepted | 2026-12-31 |
 | [2703. Back and forward follow what the window shows](2703-back-and-forward.md) | Accepted | 2026-12-31 |
 | [2715. A review and its skill's session stand under their pull request's branch](2715-reviews-stand-with-their-pull-request.md) | Accepted | 2026-12-31 |

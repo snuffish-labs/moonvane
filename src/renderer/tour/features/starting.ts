@@ -7,7 +7,7 @@ export const STARTING: FeatureGroup = {
     {
       id: "new-session",
       name: "New session",
-      does: "One screen starts every session: write what it should do, and pick the folder, the mode, the model and where it runs.",
+      does: "One screen starts every session: write what it should do, and pick the folder, the mode, the model and where it runs. Claude Code starts as you write, so it is ready when you send.",
       wayIn: "The + beside WORKSPACES in the sidebar, or “new” in {window.palette}.",
       keys: "{window.newSession} · {window.home} · {leader} {space.newSession}",
       shortcuts: [

@@ -75,6 +75,19 @@ const BOARDS: Board[] = [
     open: (p) => p.getByRole("button", { name: /^Continue / }).waitFor(),
     data: newSession,
   },
+  ...(["starting", "ready"] as const).map((early) => ({
+    board: `New-session-${early}`,
+    keys: ["Meta+n"],
+    open: async (p: Page) => {
+      await p.getByRole("button", { name: /^Continue / }).waitFor();
+      await p.getByRole("button", { name: /^When it starts/ }).waitFor();
+      await p.getByRole("textbox", { name: "Message Claude" }).fill("Round the order total once, ");
+      // The board was drawn 2 seconds into the start.
+      const shows = early === "ready" ? "Claude Code is ready in shop-web" : "· 2s";
+      await p.locator(".kd-home-early", { hasText: shows }).waitFor();
+    },
+    data: { ...newSession, early },
+  })),
   {
     board: "New-session-mode",
     keys: ["Meta+n"],

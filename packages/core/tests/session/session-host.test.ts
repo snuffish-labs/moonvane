@@ -730,6 +730,27 @@ describe("the models a session can switch to", () => {
   }, 20_000);
 });
 
+describe("a session whose Claude Code started before it was sent", () => {
+  it("tells main when it takes messages, and gets a mode and model picked meanwhile, also while it starts", async () => {
+    const s = sessionOn(OBEDIENT_CLI);
+    s.fromMain({ type: "starts-with", mode: "plan", model: "opus" });
+    await vi.waitFor(() => expect(s.posted).toContainEqual({ type: "up", ok: true }), { timeout: 10_000 });
+    const settings = () => s.shown.map((t) => JSON.parse(t)).findLast((m) => m.type === "session-settings")?.settings;
+    // Its list of models is empty: as with a start, Claude Code says whether it knows the model.
+    await vi.waitFor(() => expect(settings()).toMatchObject({ mode: "plan", model: "opus" }), { timeout: 10_000 });
+    expect(s.posted).toContainEqual({ type: "mode", mode: "plan" });
+    s.fromMain({ type: "starts-with", mode: "acceptEdits" });
+    await vi.waitFor(() => expect(settings()).toMatchObject({ mode: "acceptEdits", model: "opus" }));
+    await s.stop();
+  }, 20_000);
+
+  it("tells main when it can't start", async () => {
+    const s = sessionOn(null);
+    await vi.waitFor(() => expect(s.posted).toContainEqual({ type: "up", ok: false }), { timeout: 10_000 });
+    await s.stop();
+  }, 20_000);
+});
+
 describe("trusting a folder", () => {
   /** Answers the folder's trust card, and gives what main then heard of it. */
   async function answered(answer: object) {

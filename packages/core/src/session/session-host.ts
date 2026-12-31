@@ -1074,7 +1074,9 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
       hub.attachAgent(running.agent);
       await started;
       if (!running.agent.isClosed) l.onStarted();
+      l.host.postMessage({ type: "up", ok: !running.agent.isClosed });
     } catch (err) {
+      l.host.postMessage({ type: "up", ok: false });
       hub.setAuth("failed", err instanceof Error ? err.message : String(err));
       hub.notice(`Claude Code did not start: ${err instanceof Error ? err.message : String(err)}`);
     }

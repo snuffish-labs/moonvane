@@ -9,6 +9,7 @@ import type { FolderFiles } from "../../main/sessions/folder-files.js";
 import type { CoordinatorHere, SessionFolder } from "../../main/sessions/session-folder.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import type { ShortcutId } from "../../shared/default-keys.js";
+import type { EarlyAsk } from "../../shared/early-start.js";
 import type { ScheduleAsk, When } from "../../shared/schedule.js";
 import { isAside } from "../../ui/sheet-open.js";
 import { isKey } from "../bound-keys.js";
@@ -26,6 +27,7 @@ import { lazyView } from "../lazy-view.js";
 import { saysWhen } from "../schedule/words.js";
 import { bashCommand } from "../session/session-client.js";
 import { MODELS, MODES } from "./choices.js";
+import { EarlyLine, type EarlyStarter, useEarlyStart } from "./early-start.js";
 import { FolderMenu, type Others } from "./FolderMenu.js";
 import { PickMenu } from "./PickMenu.js";
 import { type Place, type Where, WhereMenu } from "./WhereMenu.js";
@@ -158,6 +160,8 @@ export type HomeProps = {
    * has or a new one, in place of a session of its own (decision 0071); with `worktree` its session gets a new one.
    */
   onStart: (at: StartIn, first: FirstMessage, where: Where) => Promise<void>;
+  /** Starts Claude Code before you send (`moonvane.earlyStart`). */
+  earlyStart: EarlyStarter;
   /** Has the session start on a schedule (`moonvane.schedules.add()`); a rejection is shown as `onStart`'s is. */
   onSchedule: (ask: ScheduleAsk) => Promise<void>;
   /** The sessions in a turn or waiting for the user, which a new one could get in the way of. */
@@ -191,6 +195,22 @@ const picksOf = ({ mode, model }: HomeProps["draft"], its: Picked | undefined): 
   mode: mode === undefined ? (its?.mode ?? null) : mode,
   model: model === undefined ? (its?.model ?? null) : model,
 });
+
+/**
+ * The session that Claude Code starts early for, without the servers you turned off for a work item; null while none can
+ * start before you send. Until the folder is read its project can still ask for a new worktree, which is no folder yet.
+ */
+function earlyAskOf(
+  draft: HomeProps["draft"],
+  cwd: string | null,
+  folder: SessionFolder | null,
+  { where }: ReturnType<typeof placeIn>,
+  when: When | null,
+  picks: Picked,
+): EarlyAsk | null {
+  if (cwd === null || folder === null || where !== "folder" || draft.where === "cloud" || when !== null) return null;
+  return { cwd, ...picks, blockedServers: (draft.from?.blockAdoTools && draft.from.adoTools) || [] };
+}
 
 /** Home's rows for the mode: the user's own first, then Claude Code's. */
 const MODE_ROWS = [
@@ -391,6 +411,11 @@ export function Home(props: HomeProps) {
   const its = place.where === "coordinate" ? state?.coordinator : undefined;
   const wait = waitOf(draft, place, state !== null);
   const picks = picksOf(draft, its);
+  const early = useEarlyStart(
+    props.earlyStart,
+    earlyAskOf(draft, folder, state, place, wait.when, picks),
+    draft.message.trim() !== "",
+  );
   const pickWhere = (to: Place) => {
     draft.setWhere(to);
     setError(null);
@@ -419,7 +444,7 @@ export function Home(props: HomeProps) {
     setStarting(true);
     setError(null);
     try {
-      await how({ cwd: folder, folders: [...works.others], ...picksOf(draft, undefined) });
+      await early.sent(() => how({ cwd: folder, folders: [...works.others], ...picksOf(draft, undefined) }));
     } catch (err) {
       setError(errorText(err));
       draft.focus();
@@ -523,7 +548,10 @@ export function Home(props: HomeProps) {
         <Composer
           oneLine={false}
           value={draft.message}
-          onChange={draft.setMessage}
+          onChange={(message) => {
+            draft.setMessage(message);
+            early.wrote();
+          }}
           onSend={send}
           onEscape={() => false}
           // What is written while a session starts would go with the message it takes.
@@ -547,18 +575,21 @@ export function Home(props: HomeProps) {
           send={wait.send}
           note={
             folder !== null && (
-              <Said
-                cloud={draft.where === "cloud"}
-                folder={folder}
-                state={state}
-                place={place}
-                its={its}
-                picks={picks}
-                defaultModel={props.defaultModel}
-                busy={props.busy}
-                mac={mac}
-                onWorktree={() => pickWhere("worktree")}
-              />
+              <>
+                <Said
+                  cloud={draft.where === "cloud"}
+                  folder={folder}
+                  state={state}
+                  place={place}
+                  its={its}
+                  picks={picks}
+                  defaultModel={props.defaultModel}
+                  busy={props.busy}
+                  mac={mac}
+                  onWorktree={() => pickWhere("worktree")}
+                />
+                <EarlyLine now={early.now} />
+              </>
             )
           }
           tools={

@@ -4,9 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import type { OpenPlan } from "../../../src/main/plans/plans.js";
 import type { CoordinatorHere, SessionFolder, WorktreeOffer } from "../../../src/main/sessions/session-folder.js";
+import type { EarlyStarter } from "../../../src/renderer/home/early-start.js";
 import { FolderDrop } from "../../../src/renderer/home/FolderDrop.js";
 import { Home, type HomeProps, useHomeDraft } from "../../../src/renderer/home/Home.js";
 import { SetupChecks } from "../../../src/renderer/home/SetupChecks.js";
+import type { EarlyStart } from "../../../src/shared/early-start.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 
 afterEach(cleanup);
@@ -23,6 +25,8 @@ const folderWith = (title: string): SessionFolder => ({
   last: { sessionId: `past-${title}`, title, at: NOW, result: null, end: "done" },
 });
 
+const NO_EARLY_START: EarlyStarter = { set: () => undefined, onChange: () => () => undefined };
+
 function Held({ onClear, ...props }: Omit<HomeProps, "draft"> & { onClear?: (clear: () => void) => void }) {
   const draft = useHomeDraft();
   onClear?.(draft.clear);
@@ -36,6 +40,7 @@ async function home(changes: Partial<Parameters<typeof Held>[0]> = {}) {
     readFolder: vi.fn(async (cwd: string) => folderWith(`Last in ${cwd}`)),
     readFiles: vi.fn(async (folder: string) => [{ folder, paths: ["src/total.ts"] }]),
     busy: [],
+    earlyStart: NO_EARLY_START,
     onStart: vi.fn(async () => undefined),
     onSchedule: vi.fn(async () => undefined),
     onOpenCloud: vi.fn(async () => undefined),
@@ -97,6 +102,99 @@ async function clock() {
   fireEvent.click(await screen.findByRole("button", { name: /^When it starts/ }));
   return screen.findByRole("dialog", { name: "When it starts" });
 }
+
+describe("Claude Code that starts as you write", () => {
+  /** Home, with what main says of the start. */
+  async function writing(changes: Parameters<typeof home>[0] = {}) {
+    let says: (now: EarlyStart | null) => void = () => undefined;
+    const set = vi.fn<EarlyStarter["set"]>();
+    const onChange: EarlyStarter["onChange"] = (fn) => {
+      says = fn;
+      return () => undefined;
+    };
+    const view = await home({ earlyStart: { set, onChange }, ...changes });
+    return { ...view, set, says: (now: EarlyStart | null) => act(async () => says(now)) };
+  }
+  const ask = (changes: object = {}) => ({ cwd: KLADLER, mode: null, model: null, blockedServers: [], ...changes });
+  const line = () => document.querySelector(".kd-home-early")?.textContent;
+
+  it("starts once at your first key, and says so until it is ready", async () => {
+    const { set, says } = await writing();
+    expect(set).not.toHaveBeenCalled();
+    write("R");
+    write("Round the total");
+    expect(set.mock.calls).toEqual([[ask()]]);
+    expect(line()).toBeUndefined();
+    await says({ cwd: KLADLER, since: Date.now() - 2000, ready: false });
+    expect(line()).toBe("Starting Claude Code in kladler · 2s");
+    await says({ cwd: KLADLER, since: Date.now() - 2000, ready: true });
+    expect(line()).toBe("✓Claude Code is ready in kladler");
+  });
+
+  it("ends when the box is empty, and starts again at the next key", async () => {
+    const { set } = await writing();
+    write("Round");
+    write(" ");
+    expect(set.mock.lastCall).toEqual([null]);
+    write("Again");
+    expect(set.mock.calls).toEqual([[ask()], [null], [ask()]]);
+  });
+
+  it("has the mode and model you pick, and ends for a coordinator and a set time", async () => {
+    const { set } = await writing();
+    write("Round");
+    pickMode("4");
+    pickModel("2");
+    const picked = ask({ mode: "plan", model: "opus" });
+    expect(set.mock.lastCall).toEqual([picked]);
+    fireEvent.click(within(await where()).getByRole("menuitem", { name: /^Coordinate/ }));
+    expect(set.mock.lastCall).toEqual([null]);
+    fireEvent.click(within(await where()).getByRole("menuitem", { name: /^This folder/ }));
+    expect(set.mock.lastCall).toEqual([picked]);
+    fireEvent.click(within(await clock()).getByRole("button", { name: /^Every day/ }));
+    expect(set.mock.lastCall).toEqual([null]);
+  });
+
+  it("waits for the folder to be read, whose project may start in a new worktree", async () => {
+    let read: (folder: SessionFolder) => void = () => undefined;
+    const { set } = await writing({ readFolder: () => new Promise<SessionFolder>((resolve) => (read = resolve)) });
+    write("Round");
+    const none = { names: [], more: 0 };
+    await act(async () =>
+      read({ ...folderWith("Old"), worktree: { always: true, beside: [], brings: none, misses: none } }),
+    );
+    expect(set).not.toHaveBeenCalled();
+    fireEvent.click(within(await where()).getByRole("menuitem", { name: /^This folder/ }));
+    expect(set.mock.calls).toEqual([[ask()]]);
+  });
+
+  it("starts nothing beside a session that was sent before the folder was read", async () => {
+    let read: (folder: SessionFolder) => void = () => undefined;
+    const { set } = await writing({
+      readFolder: () => new Promise<SessionFolder>((resolve) => (read = resolve)),
+      onStart: () => new Promise(() => undefined),
+    });
+    write("Round");
+    await act(async () => void fireEvent.click(button(/^Send/)));
+    await act(async () => read(folderWith("Old")));
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("ends when you leave New session, but not while the message that uses it is sent", async () => {
+    const left = await writing();
+    write("Round");
+    cleanup();
+    expect(left.set.mock.calls).toEqual([[ask()], [null]]);
+    let started = () => {};
+    const sent = await writing({ onStart: () => new Promise((resolve) => (started = () => resolve(undefined))) });
+    write("Round");
+    await act(async () => void fireEvent.click(button(/^Send/)));
+    cleanup();
+    expect(sent.set.mock.calls).toEqual([[ask()]]);
+    await act(async () => started());
+    expect(sent.set.mock.lastCall).toEqual([null]);
+  });
+});
 
 describe("a session on a schedule", () => {
   it("is scheduled for weekdays at the time you write, with what the session starts with", async () => {
@@ -1057,6 +1155,7 @@ describe("home", () => {
             readFolder={readFolder}
             readFiles={async () => []}
             busy={[]}
+            earlyStart={NO_EARLY_START}
             onStart={onStart}
             onSchedule={async () => undefined}
             onOpenCloud={onOpenCloud}
@@ -1116,6 +1215,7 @@ describe("home", () => {
               readFolder={vi.fn(async (cwd) => folderWith(cwd))}
               readFiles={async () => []}
               busy={[]}
+              earlyStart={NO_EARLY_START}
               onStart={vi.fn(async () => undefined)}
               onSchedule={async () => undefined}
               onOpenCloud={vi.fn(async () => undefined)}

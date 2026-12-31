@@ -4,7 +4,7 @@
 
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir, release, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -31,6 +31,7 @@ import type { Builds, InboxPull, NamedRepo, NewComment } from "@moonvane/azure-d
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { claudeSources } from "@moonvane/core/default-model";
 import { buildSdkEnv, checkClaudeAccount, claudePath, countConnectors, ownLogin } from "@moonvane/core/env";
+import { startFingerprint } from "@moonvane/core/folder-settings";
 import { historyMessages, lastCalls, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
 import {
@@ -189,6 +190,7 @@ import { LOOK_EVERY_MS, Scheduler } from "./schedule/schedules.js";
 import { serveSchedules } from "./schedule/serve-schedules.js";
 import { askSpendFile, countingAsks } from "./sessions/ask-spend.js";
 import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
+import { EarlyStarts } from "./sessions/early-start.js";
 import { FolderEditors } from "./sessions/editors.js";
 import { Forecasts } from "./sessions/forecast.js";
 import { hostArgs } from "./sessions/host-command.js";
@@ -203,8 +205,8 @@ import { folderOnGitHub } from "./sessions/repository.js";
 import { hasStart, Reviews } from "./sessions/review.js";
 import { ReviewPoints } from "./sessions/review-points.js";
 import { SessionNames } from "./sessions/session-names.js";
-import { KILL_MS, type LeftHost, SessionPool } from "./sessions/session-pool.js";
-import { type ReviewPull, Sessions } from "./sessions/sessions.js";
+import { KILL_MS, type LeftHost, SessionPool, type SpawnedWith } from "./sessions/session-pool.js";
+import { type ReviewPull, type SessionStart, Sessions } from "./sessions/sessions.js";
 import { spendFile } from "./sessions/spend.js";
 import { WaitingMessages } from "./sessions/waiting-messages.js";
 import { folderReads, WorkLeft, workLeftIn } from "./sessions/work-left.js";
@@ -273,6 +275,7 @@ for (const { from, to } of profileMoves) log.info(`Moved ${from} to ${to}`);
 
 /** Non-modal runtime error banners pushed to the main window (src/shared/ipc.ts's ErrorsBridge; written in src/preload/preload.cts too). */
 const ERRORS_CHANGED = "errors:changed";
+const EARLY_CHANGED = "session:early-changed";
 const QUIT_CHANGED = "quit:changed";
 const SETUP_CHECKS_CHANGED = "setup:checks-changed";
 /** The sessions on a schedule, after each change (src/main/schedule/serve-schedules.ts answers the asks). */
@@ -822,7 +825,7 @@ function handlePhaseDone(all: Sessions, id: string, ask: number | undefined): vo
     });
 }
 
-function sessionsFor(host: string, extra: string[]): Sessions {
+function sessionsFor(host: string, extra: string[]) {
   sessionPool ??= new SessionPool({
     fork: () => {
       if (!existsSync(host)) {
@@ -863,29 +866,36 @@ function sessionsFor(host: string, extra: string[]): Sessions {
     },
   });
   const pool = sessionPool;
+  const spawnedWith = (cwd: string, start: SessionStart, id: string): SpawnedWith => {
+    const planTrusted = plans.trustedFoldersForSpawn(id, start.handoffFile);
+    return [
+      cwd,
+      [
+        ...sessionArgs(extra, start, worktreeRepository(worktreesDir(), cwd), worktreeOf(worktreesDir(), cwd) !== null),
+        ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
+        ...(process.platform === "linux" || existsSync(APP_CONTROL) ? ["--other-apps"] : []),
+      ],
+      JSON.stringify(settingsStore.current.trustedFolders),
+      signIn(),
+      ...(Object.keys(planTrusted).length > 0 ? ([JSON.stringify(planTrusted)] as const) : ([] as const)),
+    ];
+  };
+  const early = new EarlyStarts({
+    fork: (cwd, start, id) => pool.spawn(id, ...spawnedWith(cwd, start, id)),
+    keyOf: (cwd, start, id) =>
+      JSON.stringify([
+        spawnedWith(cwd, { ...start, mode: null, model: null }, id),
+        // It read the settings and instructions as they were, and a folder made anew isn't the one it runs in.
+        existsSync(cwd) && startFingerprint(cwd),
+        statSync(cwd, { throwIfNoEntry: false })?.ino,
+      ]),
+    started: (pid) => leftRunning.started(pid),
+    changed: (now) => win?.webContents.send(EARLY_CHANGED, now),
+  });
+  earlyStarts = early;
   const all: Sessions = new Sessions(
-    (cwd, start, id) => {
-      const goesOn = pool.goOn(all.linkOf(id), id);
-      if (goesOn) return goesOn;
-      const planTrusted = plans.trustedFoldersForSpawn(id, start.handoffFile);
-      return pool.spawn(
-        id,
-        cwd,
-        [
-          ...sessionArgs(
-            extra,
-            start,
-            worktreeRepository(worktreesDir(), cwd),
-            worktreeOf(worktreesDir(), cwd) !== null,
-          ),
-          ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
-          ...(process.platform === "linux" || existsSync(APP_CONTROL) ? ["--other-apps"] : []),
-        ],
-        JSON.stringify(settingsStore.current.trustedFolders),
-        signIn(),
-        Object.keys(planTrusted).length > 0 ? JSON.stringify(planTrusted) : undefined,
-      );
-    },
+    (cwd, start, id) =>
+      pool.goOn(all.linkOf(id), id) ?? early.take(cwd, start, id) ?? pool.spawn(id, ...spawnedWith(cwd, start, id)),
     {
       forked(id, child) {
         // Any lingering cards from a replaced run leave before the new host posts its list.
@@ -1015,7 +1025,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
     },
     hosts,
   );
-  return all;
+  return { all, early };
 }
 
 let panel: BrowserWindow | null = null;
@@ -1163,7 +1173,9 @@ const createWindow = (url: string): BrowserWindow => {
     if (!isMainFrame || isSameDocument) return;
     appPages?.hideAll();
     terminals.leaveAll();
+    void earlyStarts?.end();
   });
+  w.on("closed", () => void earlyStarts?.end());
   return w;
 };
 const showWindow = (): void => windows.showWindow();
@@ -1686,6 +1698,7 @@ function loadCoordinators(): void {
   );
 }
 let sessionPool: SessionPool | null = null;
+let earlyStarts: EarlyStarts | null = null;
 
 /** The servers and pages of the sessions' apps (plan LD3). The pages need Electron to be ready. */
 const appServers = new AppServers((session) => win?.webContents.send(APP_CHANGED, session));
@@ -1914,8 +1927,16 @@ const quitSequence = new QuitSequence({
     const stops = leaving
       ? [leaveSessions().catch((err: unknown) => log.error("leaving the sessions to the next build", err))]
       : (active?.list() ?? []).map((s) => Promise.resolve().then(() => active?.stop(s.id)));
+    // Asked before its host is left, which then ends it by itself: nothing of that is heard here any more.
+    const unused = earlyStarts?.end();
     // Quitting before a host has ended would cut off its stop, and leave Claude Code running.
-    const hosts = [readOnlyHosts.dispose(), worktrees.stop(), appServers.stopAll(), terminals.stop()];
+    const hosts = [
+      ...(leaving ? [] : [unused]),
+      readOnlyHosts.dispose(),
+      worktrees.stop(),
+      appServers.stopAll(),
+      terminals.stop(),
+    ];
     return Promise.allSettled([...stops, ...hosts]).then(() => undefined);
   },
   disposePool: () => (leaving ? undefined : sessionPool?.dispose()) ?? Promise.resolve(),
@@ -2652,7 +2673,7 @@ app.whenReady().then(async () => {
       );
     void devOps.start();
     void Promise.all([gitHub.load(), issueWrites.load()]).then(() => gitHub.follow());
-    const all = sessionsFor(host, vcPassThrough(argv));
+    const { all, early } = sessionsFor(host, vcPassThrough(argv));
     sessions = all;
     const pendingOpenFiles = openFiles.ready();
     const launchDir = projectDir(argv) ?? pendingOpenFiles.shift() ?? null;
@@ -2738,6 +2759,7 @@ app.whenReady().then(async () => {
       },
       knownFolders,
       isTeammates: hosts.isTeammates,
+      earlyStarts: early,
       reviewedIn: hosts.reviewedIn,
       reopenReview: (key, resume) => {
         // An open one still keeps its drafts once the pull request has left the inbox, where there is none to start.

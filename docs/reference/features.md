@@ -14,7 +14,7 @@ claims.
 
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
-| New session | One screen starts every session: write what it should do, and pick the folder, the mode, the model and where it runs. | The + beside WORKSPACES in the sidebar, or “new” in ⌘K. | ⌘N · ⇧⌘N · Space S | |
+| New session | One screen starts every session: write what it should do, and pick the folder, the mode, the model and where it runs. Claude Code starts as you write, so it is ready when you send. | The + beside WORKSPACES in the sidebar, or “new” in ⌘K. | ⌘N · ⇧⌘N · Space S | |
 | Pick a recent folder | The folder in the message box opens a list of the folders Claude Code worked in. The first four have a number. | The folder in the message box on New session. | ⌘O, then 1–4 | |
 | Work in more folders | Tick other folders, and Claude reads and changes files there too. It takes only their files, never their settings. | The boxes in the folder's menu on New session. In a session that runs already, Works in, in the session menu. | ⌘O, then Space on a folder | |
 | Start on a schedule | A session starts by itself, once or on the days you pick, while MoonVane is open. What it may not do by itself waits in Needs you. | The clock beside Send on New session. What is scheduled stands under your workspaces. | | |

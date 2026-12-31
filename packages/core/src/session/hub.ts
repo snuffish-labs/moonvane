@@ -39,6 +39,7 @@ import {
   type SlashCommandInfo,
   STOP_APP_TOOL,
   STOPPED_WAITING,
+  type StartsWithMsg,
   type SubagentInfo,
   type TurnEnd,
   type UnsayMsg,
@@ -424,6 +425,19 @@ export class SessionHub {
     void this.settings.loadModels(agent).catch(() => undefined);
     for (const run of this.held.splice(0)) run();
     this.sayNext();
+  }
+
+  /** Sets the mode and model picked after Claude Code had started: before anything the user sends. */
+  startsWith(picked: Pick<StartsWithMsg, "mode" | "model">): void {
+    if (!this.agent) {
+      this.held.push(() => this.startsWith(picked));
+      return;
+    }
+    this.settings.startsWith(picked).catch((err: unknown) => {
+      this.notice(
+        `Claude Code didn't take what you picked on New session: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
   }
 
   setAuth(auth: AuthState, error?: string): void {
