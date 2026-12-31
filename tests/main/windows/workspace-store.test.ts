@@ -885,6 +885,8 @@ describe("WorkspaceStore", () => {
     const res = await restoring;
     expect(await res.failures).toEqual([]);
     expect(fresh.list()[0]?.handoff).toEqual(standaloneLink);
+    // Bringing them back saves the file again, which else can land on top of the one below.
+    await reloaded.flushed();
 
     writeFileSync(
       file,
