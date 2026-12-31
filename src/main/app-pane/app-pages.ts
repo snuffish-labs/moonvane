@@ -54,6 +54,8 @@ export function windowKey(
   // With ⌥, a Mac types another letter than the one on the key.
   const key = (input.alt && /^(?:Key|Digit)(.)$/.exec(input.code)?.[1]) || input.key;
   if (input.type !== "keyDown" || !main || key.length !== 1 || NOT_THE_WINDOWS.has(key.toLowerCase())) return null;
+  // ⌥⌘H is the Mac menu's Hide others: a role, whose key `menuKeys` isn't relied on to name.
+  if (platform === "darwin" && input.alt && !input.shift && key.toLowerCase() === "h") return null;
   const modifiers: KeyboardInputEvent["modifiers"] = [platform === "darwin" ? "meta" : "control"];
   if (input.shift) modifiers.push("shift");
   if (input.alt) modifiers.push("alt");

@@ -24,7 +24,7 @@ History on the Mac too. Set aside: the Mac keeps ⌘Y and only Linux changes; Ct
   ⌘Y, the key it had, or on the first free F key if the file gave that away too: the rule the key map has for a
   shortcut that came after a file was written.
 - **The session's app pane hands ⌘H on to the window,** as it does other keys of the window. It kept the key back for
-  the menu before.
+  the menu before, and still keeps ⌥⌘H back for Hide others.
 
 ## Consequences
 
