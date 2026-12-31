@@ -23,8 +23,14 @@ describe("windowKey", () => {
   const input = (key: string, held: Partial<Input> = {}) =>
     ({ type: "keyDown", key, control: false, meta: false, shift: false, alt: false, ...held }) as Input;
 
+  // As Electron gives them: a role's key in its own words and order, the others as MoonVane wrote them.
+  const MENU: Partial<Record<NodeJS.Platform, string[]>> = {
+    darwin: ["Command+Alt+H", "Alt+Command+I", "Control+Command+F", "CommandOrControl+Shift+F", "CommandOrControl+,"],
+    linux: ["Ctrl+Shift+I", "F11", "CommandOrControl+Shift+F", "CommandOrControl+,"],
+  };
+
   const press = (key: string, held: Partial<Input>, platform: NodeJS.Platform = "darwin") =>
-    windowKey(input(key, held), platform, ["CommandOrControl+Shift+F", "CommandOrControl+,"]);
+    windowKey(input(key, held), platform, MENU[platform] ?? []);
 
   it("gives the window a key with the platform's main modifier", () => {
     expect(press("L", { meta: true, shift: true })).toEqual({
@@ -56,11 +62,37 @@ describe("windowKey", () => {
     expect(press("q", { meta: true })).toBeNull();
     expect(press("F", { meta: true, shift: true })).toBeNull();
     expect(press(",", { meta: true })).toBeNull();
-    // Hide others stays the Mac menu's, now that ⌘H alone is the window's; elsewhere no menu has it.
+    expect(press(",", { control: true }, "linux")).toBeNull();
+  });
+
+  it("leaves the menu a role's key, however Electron writes it", () => {
+    // Hide others, the developer tools and full screen on a Mac.
     expect(press("˙", { meta: true, alt: true, code: "KeyH" })).toBeNull();
+    expect(press("ˆ", { meta: true, alt: true, code: "KeyI" })).toBeNull();
+    expect(press("f", { meta: true, control: true })).toBeNull();
+    expect(press("I", { control: true, shift: true }, "linux")).toBeNull();
+    for (const platform of ["darwin", "linux"] as const) {
+      const main = platform === "darwin" ? { meta: true } : { control: true };
+      expect(windowKey(input("R", { ...main, shift: true }), platform, ["Shift+CmdOrCtrl+R"])).toBeNull();
+      expect(windowKey(input("r", main), platform, ["cmdorctrl+r"])).toBeNull();
+    }
+  });
+
+  it("gives the window a key the menu has with other keys held", () => {
+    // ⌘F is the window's Find, though the menu has ⌃⌘F; ⌥⌘H is no menu's key off the Mac.
+    expect(press("f", { meta: true })).toMatchObject({ keyCode: "f", modifiers: ["meta"] });
+    expect(press("i", { meta: true })).toMatchObject({ keyCode: "i", modifiers: ["meta"] });
     expect(press("h", { control: true, alt: true, code: "KeyH" }, "linux")).toMatchObject({
       keyCode: "H",
       modifiers: ["control", "alt"],
+    });
+  });
+
+  it("hands on every key held, so the window gets no other key than the one pressed", () => {
+    expect(press("k", { meta: true, control: true })).toMatchObject({ keyCode: "k", modifiers: ["meta", "control"] });
+    expect(press("k", { control: true, meta: true }, "linux")).toMatchObject({
+      keyCode: "k",
+      modifiers: ["meta", "control"],
     });
   });
 });
