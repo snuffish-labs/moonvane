@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -408,6 +408,31 @@ describe("a skill in a subfolder", () => {
     expect(shown(cwd).files).toContain(`up/docs/${TIDY}`);
   });
 
+  it("is found behind a link that took the place of a committed file, folder or submodule", () => {
+    const lib = folder({ [TIDY]: skill(HOOK), ".git/HEAD": "" });
+    const cwd = repository({ file: "x", "dir/a.ts": "" });
+    const inner = repository({ "a.ts": "" });
+    git(cwd, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", inner, "sub");
+    for (const name of ["file", "dir", "sub"]) {
+      rmSync(join(cwd, name), { recursive: true });
+      symlinkSync(lib, join(cwd, name));
+      expect(shown(cwd).files).toContain(`${name}/${TIDY}`);
+      rmSync(join(cwd, name));
+    }
+  });
+
+  it("is on the card once when a link leads to a folder above, whose skills are on it already", () => {
+    const cwd = repository({ [TIDY]: skill(HOOK), "web/a.ts": "" });
+    symlinkSync("..", join(cwd, "web/up"));
+    expect(shown(join(cwd, "web")).hooks).toEqual(["echo tidy >> log"]);
+  });
+
+  it("is found beside a link that leads to itself", () => {
+    const cwd = repository({ [`ok/${TIDY}`]: skill(HOOK), "w/a.ts": "" });
+    symlinkSync(".claude", join(cwd, "w/.claude"));
+    expect(shown(cwd).files).toEqual(["ok/.claude/skills", `ok/${TIDY}`]);
+  });
+
   it("isn't looked for behind a link to the whole home folder, and the card says so", () => {
     const home = folder({ [`projects/${TIDY}`]: skill(HOOK) });
     const cwd = repository({ "a.ts": "" });
@@ -481,8 +506,8 @@ describe("a skill in a subfolder of a folder that isn't in a git repository", ()
     symlinkSync(cwd, join(cwd, "web/back"));
     symlinkSync("nowhere", join(cwd, "web/broken"));
     symlinkSync("itself", join(cwd, "itself"));
-    // Nearest first.
-    expect(skillFiles(cwd)).toEqual([`.hidden/${TIDY}`, `linked/lib/${TIDY}`, `web/out/${TIDY}`, `a/b/c/${TIDY}`]);
+    // Nearest first, and what is behind a link last.
+    expect(skillFiles(cwd)).toEqual([`.hidden/${TIDY}`, `web/out/${TIDY}`, `a/b/c/${TIDY}`, `linked/lib/${TIDY}`]);
   });
 
   it("isn't looked for in the whole home folder, and the card says so", () => {
@@ -497,10 +522,12 @@ describe("a skill in a subfolder of a folder that isn't in a git repository", ()
   });
 
   it("says so when there are too many folders to go through, with what it found nearest", () => {
-    const cwd = folder({ [`app/${TIDY}`]: hooked });
-    for (let i = 0; i < 10_000; i++) mkdirSync(join(cwd, `d${i}`));
+    const above = folder({ [`s/a/b/${TIDY}`]: hooked });
+    for (let i = 0; i < 10_000; i++) mkdirSync(join(above, `d${i}`));
+    const cwd = join(above, "s");
+    symlinkSync("..", join(cwd, "up"));
     const { files, unreadable } = folderSettings(cwd);
-    expect(files).toContain(`app/${TIDY}`);
+    expect(files).toContain(`a/b/${TIDY}`);
     expect(unreadable).toEqual(["Skills in subfolders: only the nearest 10000 folders were searched"]);
   });
 });

@@ -27,9 +27,6 @@ const IN_SKILLS = /^(.+)\/\.claude(\/skills(\/.*)?)?$/is;
 /** What `git ls-files -s` says of another repository in this one: a submodule. */
 const SUBMODULE = /^160000 [^\t]*\t/;
 
-/** What `git ls-files -s` says of a link. */
-const LINK = /^120000 [^\t]*\t/;
-
 const isLink = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
 
 /**
@@ -44,16 +41,14 @@ function listedByGit(cwd: string): { dirs: string[]; links: string[] } {
     const above = IN_SKILLS.exec(file)?.[1];
     return above === undefined ? [] : [`${above}/.claude/skills`];
   });
-  const ownLinks = [
-    ...tracked.filter((line) => LINK.test(line)).map((line) => line.replace(LINK, "")),
-    ...untracked.filter((file) => !file.endsWith("/") && isLink(join(cwd, file))),
-  ];
+  // Looked at on the disk: git goes on calling a committed file a file when a link has taken its place.
+  const ownLinks = files.filter((file) => !file.endsWith("/") && isLink(join(cwd, file)));
   // One without `.git` is a submodule that was never fetched, where git would answer for this repository.
   const repositories = [
     ...tracked.filter((line) => SUBMODULE.test(line)).map((line) => line.replace(SUBMODULE, "")),
     // Git names another repository's folder, and not what is in it.
     ...untracked.filter((file) => file.endsWith("/")).map((file) => file.slice(0, -1)),
-  ].filter((dir) => existsSync(join(cwd, dir, ".git")));
+  ].filter((dir) => !isLink(join(cwd, dir)) && existsSync(join(cwd, dir, ".git")));
   const theirs = repositories.map((dir) => {
     const { dirs, links } = listedByGit(join(cwd, dir));
     const from = (path: string) => `${dir}/${path}`;
@@ -74,8 +69,8 @@ function listedByGit(cwd: string): { dirs: string[]; links: string[] } {
  */
 export function skillFoldersBelow(cwd: string): { dirs: string[]; failed: string | null } {
   const { dirs, links } = listedByGit(cwd);
-  const behind = goThrough(cwd, linkedFolders(cwd, links.sort()));
-  const listed = dirs.filter((dir) => isFolder(join(cwd, dir)));
+  const behind = goThrough(cwd, [], linkedFolders(cwd, links.sort()));
+  const listed = dirs.filter((dir) => realFolder(join(cwd, dir)) !== null);
   return { dirs: [...new Set([...listed, ...behind.dirs])].sort(), failed: behind.failed };
 }
 
@@ -109,27 +104,29 @@ function linkedFolders(cwd: string, links: string[]): Below[] {
   });
 }
 
-/** The folders right in `cwd`'s folder `at`, and why they can't be told. */
-function foldersIn(cwd: string, at: Below): { folders: Below[]; failed: string | null } {
+/** The folders right in `cwd`'s folder `at`, those behind links out of `cwd` there, and why they can't be told. */
+function foldersIn(cwd: string, at: Below): { folders: Below[]; links: Below[]; failed: string | null } {
   const folder = join(cwd, at.dir);
   const pathOf = (name: string) => (at.dir === "" ? name : `${at.dir}/${name}`);
   try {
     const entries = readdirSync(folder, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
-    const folders = entries.flatMap((entry): Below[] => {
-      if (entry.isSymbolicLink()) return linkedFolders(cwd, [pathOf(entry.name)]);
-      const goes = entry.isDirectory() && !PASSED_OVER.has(entry.name);
-      return goes ? [{ dir: pathOf(entry.name), real: join(at.real, entry.name) }] : [];
-    });
-    return { folders, failed: null };
+    const folders = entries
+      .filter((entry) => entry.isDirectory() && !PASSED_OVER.has(entry.name))
+      .map(({ name }) => ({ dir: pathOf(name), real: join(at.real, name) }));
+    const links = entries.filter((entry) => entry.isSymbolicLink()).map(({ name }) => pathOf(name));
+    return { folders, links: linkedFolders(cwd, links), failed: null };
   } catch (err) {
     // One that went away meanwhile holds nothing.
     const gone = !existsSync(folder);
-    return { folders: [], failed: gone ? null : err instanceof Error ? err.message : String(err) };
+    return { folders: [], links: [], failed: gone ? null : err instanceof Error ? err.message : String(err) };
   }
 }
 
-/** Every `.claude/skills` in the folders `from` and below them, nearest first, and why some couldn't be looked for. */
-function goThrough(cwd: string, from: Below[]): { dirs: string[]; failed: string | null } {
+/**
+ * Every `.claude/skills` in the folders `from` and below them, and why some couldn't be looked for. Nearest first, and
+ * what is behind links last, so that a big folder there doesn't take the place of the session's own.
+ */
+function goThrough(cwd: string, from: Below[], links: Below[]): { dirs: string[]; failed: string | null } {
   const home = existsSync(homedir()) ? realpathSync(homedir()) : null;
   // Each folder once, or a link back up would never end. Where the session starts is searched already.
   const seen = new Set([realpathSync(cwd)]);
@@ -145,7 +142,14 @@ function goThrough(cwd: string, from: Below[]): { dirs: string[]; failed: string
     }
   };
   add(from);
-  for (const [i, folder] of below.entries()) {
+  let behind = links;
+  for (let i = 0; ; i++) {
+    if (i === below.length) {
+      add(behind);
+      behind = [];
+    }
+    const folder = below[i];
+    if (folder === undefined) break;
     if (i === MOST_FOLDERS) {
       failed = `only the nearest ${MOST_FOLDERS} folders were searched`;
       break;
@@ -153,6 +157,7 @@ function goThrough(cwd: string, from: Below[]): { dirs: string[]; failed: string
     const found = foldersIn(cwd, folder);
     failed ??= found.failed;
     add(found.folders);
+    behind = [...behind, ...found.links];
   }
   const dirs = below.slice(0, MOST_FOLDERS).map(({ dir }) => `${dir}/.claude/skills`);
   return { dirs: dirs.filter((dir) => realFolder(join(cwd, dir)) !== null), failed };
@@ -167,7 +172,7 @@ export function skillFoldersWithoutGit(cwd: string): { dirs: string[]; failed: s
   const real = realpathSync(cwd);
   const home = existsSync(homedir()) ? realpathSync(homedir()) : null;
   if (home !== null && isIn(real, home)) return { dirs: [], failed: "the whole home folder isn't searched" };
-  const { folders, failed } = foldersIn(cwd, { dir: "", real });
-  const { dirs, failed: failedBelow } = goThrough(cwd, folders);
+  const { folders, links, failed } = foldersIn(cwd, { dir: "", real });
+  const { dirs, failed: failedBelow } = goThrough(cwd, folders, links);
   return { dirs, failed: failed ?? failedBelow };
 }

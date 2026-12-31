@@ -19,7 +19,8 @@ ignores.
 - **MoonVane goes through the folders behind each link that git lists**, committed or not, when the link leads out of the
   folder the session starts in. A folder inside is already found where it is.
 - **With the limits of [2599](2599-trust-looks-through-a-folder-outside-git.md):** at most 10,000 folders for all links
-  together, not `node_modules`, and not the whole home folder. The card says when it left something out.
+  together, not `node_modules`, and not the whole home folder. The card says when it left something out. Outside git the
+  folders behind links come last, so a big one can't push the session's own off the card.
 - **A link to a folder above is followed too**, but not back into the session's folder. This and the home folder behind a
   link go for a folder outside git as well.
 
