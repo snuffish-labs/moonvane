@@ -203,8 +203,9 @@ export function pictureProblems(root: string, pictures: readonly string[]): stri
 }
 
 if (import.meta.main) {
+  // -z: without it git writes a name with a letter outside ASCII in quotes, as escapes, which is no path to read.
   const tracked = (pattern: string) =>
-    execFileSync("git", ["ls-files", pattern], { encoding: "utf8" }).split("\n").filter(Boolean);
+    execFileSync("git", ["ls-files", "-z", pattern], { encoding: "utf8" }).split("\0").filter(Boolean);
   // Test fixtures are other projects' docs, and Markdown under a package's src is prompts that ship.
   const files = tracked("*.md").filter((file) => !/(^|\/)(tests\/fixtures|src|docs\/plans)\//.test(file));
   const pictures = tracked("*.png");
