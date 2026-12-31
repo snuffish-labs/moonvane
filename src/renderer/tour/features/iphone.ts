@@ -39,6 +39,15 @@ export const IPHONE: FeatureGroup = {
       },
     },
     {
+      id: "iphone-app",
+      name: "An iPhone app",
+      does: "MoonVane as an app of its own on the iPhone, around the same page. It says what to check when it can't reach your computer.",
+      wayIn: "Built and installed with Xcode on a Mac.",
+      needs: "A Mac, and Tailscale on the phone.",
+      place: "settings:phone",
+      noDemonstration: "The app is on the iPhone, outside MoonVane's window, so the Tour can't play it here.",
+    },
+    {
       id: "the-list-on-the-phone",
       name: "What needs you, on the phone",
       does: "The cards that wait on top and your sessions after them, as they are now.",

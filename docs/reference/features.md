@@ -331,6 +331,7 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | Pair a phone | Scan a code, and your iPhone reaches MoonVane on this computer over your own private network. | Settings › Phone › Answer from your phone, then Pair a phone. | | Tailscale on both. |
+| An iPhone app | MoonVane as an app of its own on the iPhone, around the same page. It says what to check when it can't reach your computer. | Built and installed with Xcode on a Mac. | | A Mac, and Tailscale on the phone. |
 | What needs you, on the phone | The cards that wait on top and your sessions after them, as they are now. | MoonVane on the phone's Home Screen. | | A paired phone. |
 | Answer a card, with Undo | Allow, deny or answer from the phone. The answer waits as long as on the computer, so you can take it back. | A row that needs you, on the phone. | | A paired phone. |
 | Read and write to a session | Read its latest turn and send it a message, which waits for the turn to end. | A session's row, on the phone. | | A paired phone. |
