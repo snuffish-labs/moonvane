@@ -52,13 +52,14 @@ afterAll(async () => {
 /** Opens Settings from the application menu, in the window it already has. */
 async function openSettings(): Promise<Page> {
   const page = await app.firstWindow();
-  const windows = app.windows().length;
   await app.evaluate(({ Menu }) => {
     const items = Menu.getApplicationMenu()?.items.flatMap((item) => item.submenu?.items ?? []) ?? [];
     items.find((i) => i.label === "Settings…")?.click();
   });
   await page.getByRole("navigation", { name: "Settings sections" }).waitFor();
-  expect(app.windows()).toHaveLength(windows);
+  // The answer panel is made hidden once the main window is drawn, so it may come only now.
+  const besidesPanel = () => app.windows().filter((w) => w.url() !== "app://kladler/panel.html").length;
+  await expect.poll(besidesPanel).toBe(1);
   return page;
 }
 
