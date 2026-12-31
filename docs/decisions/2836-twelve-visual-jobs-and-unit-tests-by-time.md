@@ -30,5 +30,7 @@ than `app.test.tsx`, which takes a minute and a half alone.
 
 ## Consequences
 
+- The first run took 213 seconds. How much of that lasts shows in the median of many runs, which goes in
+  [#2618](https://github.com/snuffish-labs/moonvane/issues/2618).
 - A run has 21 jobs that check something, where it had 15, for some four machine-minutes more. If runs start to wait for
   machines again, fewer jobs is the first thing to try.
