@@ -20,6 +20,8 @@ import { stepsInWords } from "./app-steps.js";
 import { changeOf } from "./card-change.js";
 import { type Asked, byPattern, isItself, kindsOf, widerOf } from "./kinds.js";
 import { openingOf, otherAppLine, usesOf } from "./other-app.js";
+import { ruleKinds } from "./patterns.js";
+import { callSends } from "./sends.js";
 
 /** Characters in one answer or note on a card (vc's `CAPS.value` is the same number). */
 export const MAX_ANSWER = 2000;
@@ -99,6 +101,8 @@ export class CardBroker {
   private allowed = new Map<string, { input: string; always: boolean }>();
   /** The kinds of call the user pressed Always for, by key. */
   private always = new Map<string, Kind>();
+  /** What the review skill this session was started with allows itself. */
+  private skill: readonly Kind[] = [];
   /** How long and where an Always holds. */
   private holds: Pick<ApprovalCard, "untilQuit" | "inFolder"> = {};
   private seen = new Map<string, Seen>();
@@ -231,15 +235,33 @@ export class CardBroker {
     if (opts.matchedAskRule) return {};
     // Unknown rules count as one: the card then only offers no Always.
     if (unsaid && (rules === null || rules.some((rule) => rulesOn(rule, tool)))) return {};
+    // Claude Code asks about a longer command line without a word when a part of it reaches outside the folder.
+    const byPath = opts.suppressAlwaysAllowRule !== true && opts.defaultToNo !== true;
+    const path = opts.blockedPath ?? (unsaid ? null : undefined);
     const asked: Asked = {
       ...{ tool, input, cwd: seen?.cwd ?? this.cwd, folder: this.cwd, suggestions: opts.suggestions },
       odd: opts.blockedPath !== undefined || opts.suppressAlwaysAllowRule === true,
       // Without suggestions it can come from a hook of the user's, which asks about more than an earlier Always knew.
       alone: (!plans && opts.suggestions === undefined) || opts.defaultToNo === true,
+      ...(byPath && path !== undefined && { path }),
     };
     const about = this.alwaysOn(asked);
     // Whoever plans hasn't asked for a change yet.
-    return { ...about, covered: about.covered && !plans };
+    return { ...about, covered: (about.covered || this.bySkill(asked)) && !plans };
+  }
+
+  /** Whether the review skill allows itself what a call runs. What sends something still asks. */
+  private bySkill(asked: Asked): boolean {
+    if (this.skill.length === 0 || callSends(asked.tool, asked.input)) return false;
+    return byPattern([...this.always.values(), ...this.skill], asked);
+  }
+
+  /**
+   * The rules in the `allowed-tools` of the review skill this session was started with. Claude Code itself drops them
+   * after the first turn, and a review goes on for as many turns as its subagents report back in.
+   */
+  allowSkill(rules: readonly string[]): void {
+    this.skill = rules.flatMap(ruleKinds);
   }
 
   /** Keeps where a call runs until Claude Code asks for it. */

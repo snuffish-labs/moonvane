@@ -2,6 +2,8 @@
 // whether it overwrites or deletes one. Always on such a card covers the same kind of push, not every push.
 
 import { spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import type { Kind } from "../protocol.js";
 import { UNKNOWN } from "./shell-commands.js";
 
@@ -18,6 +20,17 @@ function git(cwd: string, ...args: string[]): string | null {
 
 /** The branch checked out in `cwd`; null for none, as in a folder that isn't a repository. */
 export const branchIn = (cwd: string): string | null => git(cwd, "symbolic-ref", "--short", "-q", "HEAD") || null;
+
+/** The folder where git keeps the repository of `cwd`, one for all its worktrees; null outside one, or when git doesn't say. */
+export function repositoryIn(cwd: string): string | null {
+  try {
+    const folder = git(cwd, "rev-parse", "--git-common-dir");
+    return folder === null ? null : realpathSync(resolve(cwd, folder));
+  } catch (err) {
+    if (err instanceof NoAnswer) return null;
+    throw err;
+  }
+}
 
 /** Settings that make a push send more than its words say. */
 const SENDS_MORE = /^(remote\..*\.(push|mirror)|push\.(default matching|recursesubmodules (?!no|check)))/i;

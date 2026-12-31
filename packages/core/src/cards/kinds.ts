@@ -8,7 +8,7 @@ import type { PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
 import { type Kind, START_APP_TOOL } from "../protocol.js";
 import { otherAppKind } from "./other-app.js";
 import { patternOf, patternsCover, patternsFor } from "./patterns.js";
-import { branchIn, NoAnswer, pushKinds, remotesIn } from "./push-kinds.js";
+import { branchIn, NoAnswer, pushKinds, remotesIn, repositoryIn } from "./push-kinds.js";
 import { callSends, sends, toolNamesHost } from "./sends.js";
 import { commandsIn, hasVariable, type ShellCommand, UNKNOWN } from "./shell-commands.js";
 
@@ -25,6 +25,11 @@ export type Asked = {
   odd?: boolean;
   /** Remember it as itself alone: something other than the kind of call it is made Claude Code ask. */
   alone?: boolean;
+  /**
+   * It is odd or alone only for a path outside the folder: the one Claude Code names, or null where it names none, as for
+   * a longer command line.
+   */
+  path?: string | null;
 };
 
 const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
@@ -299,23 +304,52 @@ const isHarmless =
   (command: ShellCommand): boolean =>
     noFiles(command) && (staysIn(command, cwd) || isFilter(command) || besides(command)?.length === 0);
 
-/** The command line a call runs, unless something other than what it says made Claude Code ask. */
-const plainLine = ({ tool, input, odd, alone }: Asked): string | null =>
-  tool === "Bash" && !odd && !alone && input.dangerouslyDisableSandbox !== true && typeof input.command === "string"
-    ? input.command
-    : null;
+/** The folder a `git -C` works in when it is `cwd`'s repository there too, as in another worktree of it; null otherwise. */
+function sameRepository({ words }: ShellCommand, cwd: string): string | null {
+  const [program, option, given = UNKNOWN] = words;
+  if (program !== "git" || option !== "-C" || given.includes(UNKNOWN)) return null;
+  const folder = resolve(cwd, given);
+  const repository = repositoryIn(cwd);
+  return repository !== null && repositoryIn(folder) === repository ? folder : null;
+}
+
+/** A word that can lead out of the folder a command runs in, or have git read files outside a repository. */
+const LEADS_OUT = /^(-\w*)?([~/]|\.\.(\/|$))|[=:][~/]|[/=:]\.\.(\/|$)|^--no-i/;
+const staysInside = ({ words, grows }: ShellCommand): boolean => {
+  // What `git grep` looks for can start with a slash. It reads a file outside the repository only when told to.
+  const leadsOut = words[0] === "git" && words[1] === "grep" ? /^-\w*f|^--(fi|no-i)/ : LEADS_OUT;
+  return !grows && !words.some((word) => word.includes(UNKNOWN) || leadsOut.test(word));
+};
+
+/**
+ * The commands a call runs, unless something other than what they say made Claude Code ask. `git -C <folder>` is read as
+ * `git` where that is another worktree of the same repository, and its folder is then no reason either.
+ */
+function plainCommands({ tool, input, cwd, odd, alone, path }: Asked): ShellCommand[] | null {
+  if (tool !== "Bash" || input.dangerouslyDisableSandbox === true || typeof input.command !== "string") return null;
+  if ((odd || alone) && path === undefined) return null;
+  const folders: string[] = [];
+  const commands = commandsIn(input.command)?.map((command) => {
+    const folder = sameRepository(command, cwd);
+    if (folder === null) return command;
+    folders.push(folder);
+    return { ...command, words: ["git", ...command.words.slice(3)] };
+  });
+  if (!commands) return null;
+  if (!odd && !alone) return commands;
+  const isIn = (folder: string) => !path || !/^\.\.(\/|$)/.test(relative(realOf(folder), realOf(path)));
+  const harmless = isHarmless(cwd);
+  return folders.some(isIn) && commands.every((one) => harmless(one) || staysInside(one)) ? commands : null;
+}
 
 /** The patterns that Always could cover on the card of `asked`, the narrowest first. */
-export function widerOf(asked: Asked): Kind[] {
-  const line = plainLine(asked);
-  return line === null ? [] : patternsFor(line, isHarmless(asked.cwd));
-}
+export const widerOf = (asked: Asked): Kind[] => patternsFor(plainCommands(asked) ?? [], isHarmless(asked.cwd));
 
 /** Whether patterns among the `allowed` kinds cover all that `asked` runs. */
 export function byPattern(allowed: Iterable<Kind>, asked: Asked): boolean {
-  const line = plainLine(asked);
   const patterns = [...allowed].flatMap((kind) => patternOf(kind) ?? []);
-  return line !== null && patternsCover(patterns, line, isHarmless(asked.cwd));
+  const commands = patterns.length > 0 ? plainCommands(asked) : null;
+  return commands !== null && patternsCover(patterns, commands, isHarmless(asked.cwd));
 }
 
 /** The kinds of a command line that sends; null when one of its commands can't be told. */

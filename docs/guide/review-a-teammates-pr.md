@@ -339,6 +339,11 @@ list, such as `/team-review --strict`. That box is there once you have pressed *
 The list has the skills in `.claude/skills` in your folder, and yours in `~/.claude/skills`, whose name says that they
 review, or whose description starts with it. A skill that the pull request itself adds or changes isn't used until you have it in your folder,
 and none starts while your folder has that pull request checked out: switch it to another branch first.
+
+A review can take many turns, and Claude asks before each command that it isn't allowed. To be asked less, say in the
+skill which commands it may run, such as `allowed-tools: Bash(git:*), Bash(npm run check:*)` between the `---` lines of
+its `SKILL.md`. That then holds for the whole review. A command that sends something, such as `git push`, asks as before.
+
 When MoonVane knows no folder of the repository, open a session in it once, or pick it in **Settings › Accounts**. You
 can also start the skill yourself in a session there: what it finds shows in the review too.
 
