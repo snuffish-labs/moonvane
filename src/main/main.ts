@@ -2493,6 +2493,8 @@ async function comeToHosts(): Promise<void> {
  */
 async function bringSessionsBack(all: Sessions, launchDir: string | null): Promise<void> {
   await comeToHosts();
+  // You quit before that: the hosts it hasn't come to are the next launch's, so nothing of the last run is ended.
+  if (quitting) return;
   // Before a session comes back, or two Claude Codes would work in it.
   await leftRunning
     .end(sessionPool?.pids)
