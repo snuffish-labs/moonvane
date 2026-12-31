@@ -1,24 +1,27 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Linking, StyleSheet } from "react-native";
 import { WebView } from "react-native-webview";
 import { pageAt, type Scanned, staysInside } from "./address";
 import { ANSWER_MS } from "./keep-asking";
 import { useRoles } from "./parts";
 
+/** WebKit's progress before anything has come. */
+const NOTHING_YET = 0.1;
+
+type Props = { at: Scanned; onOpened: () => void; onLost: () => void; onStranger: () => void };
+
 /** MoonVane's own page for a phone (src/renderer/phone), which pairs, follows and answers by itself. */
-export function Page({ at, onLost }: { at: Scanned; onLost: () => void }) {
+export function Page({ at, onOpened, onLost, onStranger }: Props) {
   const view = useRef<WebView<object>>(null);
   const late = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // iOS itself waits a minute for a computer that sleeps, on an empty page.
-  useEffect(() => {
-    late.current = setTimeout(onLost, ANSWER_MS);
-    return () => clearTimeout(late.current);
-  }, [onLost]);
+  // The code goes from `at` once the page has it, which must not load the page again.
+  const [uri] = useState(() => pageAt(at));
+  useEffect(() => () => clearTimeout(late.current), []);
   return (
     <WebView<object>
       ref={view}
       style={[styles.page, { backgroundColor: useRoles().surface }]}
-      source={{ uri: pageAt(at) }}
+      source={{ uri }}
       // The page asks for this name to know that it isn't in Safari.
       applicationNameForUserAgent="MoonVaneApp"
       originWhitelist={["https://*"]}
@@ -32,7 +35,19 @@ export function Page({ at, onLost }: { at: Scanned; onLost: () => void }) {
       bounces={false}
       // iOS ends the page's process when it needs the memory, which leaves a blank view.
       onContentProcessDidTerminate={() => view.current?.reload()}
-      onLoad={() => clearTimeout(late.current)}
+      // iOS itself waits a minute for a computer that sleeps, on an empty page.
+      onLoadStart={() => {
+        clearTimeout(late.current);
+        late.current = setTimeout(onLost, ANSWER_MS);
+      }}
+      onLoadProgress={({ nativeEvent }) => {
+        if (nativeEvent.progress > NOTHING_YET) clearTimeout(late.current);
+      }}
+      onLoad={({ nativeEvent }) => {
+        clearTimeout(late.current);
+        if (nativeEvent.title === "MoonVane") onOpened();
+        else onStranger();
+      }}
       onError={onLost}
       // Tailscale answers for the computer when MoonVane doesn't.
       onHttpError={onLost}

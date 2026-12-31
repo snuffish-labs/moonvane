@@ -1,6 +1,8 @@
 import { Camera, CameraView } from "expo-camera";
 import { useEffect, useRef } from "react";
 import { Alert, Image, Linking, useColorScheme } from "react-native";
+import markLatte from "../assets/mark-latte.png";
+import markMocha from "../assets/mark-mocha.png";
 import { readAddress, type Scanned } from "./address";
 import { Button, Screen, Steps, Title } from "./parts";
 
@@ -70,11 +72,7 @@ export function Connect({ onFound }: { onFound: (at: Scanned) => void }) {
         </>
       }
     >
-      <Image
-        accessible={false}
-        source={light ? require("../assets/mark-latte.png") : require("../assets/mark-mocha.png")}
-        style={{ width: 56, height: 56 }}
-      />
+      <Image accessible={false} source={light ? markLatte : markMocha} style={{ width: 56, height: 56 }} />
       <Title text="Connect to MoonVane" />
       <Steps steps={STEPS} />
     </Screen>
