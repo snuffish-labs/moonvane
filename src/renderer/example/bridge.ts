@@ -79,6 +79,7 @@ import type { FilesSince } from "../../shared/rewind-files.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Schedule, Schedules, TrustAsk } from "../../shared/schedule.js";
 import type { Settings } from "../../shared/settings.js";
+import type { Shelves } from "../../shared/templates.js";
 import type { Terminal } from "../../shared/terminal.js";
 import type { TourMarks } from "../../shared/tour-marks.js";
 import type { Group, Workspace } from "../../shared/workspaces.js";
@@ -118,6 +119,8 @@ export type BridgeData = {
   /** All that waits on you, as main sends it; `withEntries` puts the rest of the data that waits in it. */
   waiting: Entry[];
   inbox: Inbox;
+  /** The templates on the two shelves, and each one's source by its file's name; none are kept without. */
+  templates?: { shelves: Shelves; sources: Record<string, string> };
   /** How far Claude Code gets with its start once you write on New session; it starts none when left out. */
   early?: "starting" | "ready";
   /** The commands that that Claude Code offers. */
@@ -555,15 +558,16 @@ export function installBridge(data: BridgeData): void {
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
     templates: {
-      list: async () => ({ own: [], ownProblem: null, projects: [] }),
-      read: refused,
+      list: async () => data.templates?.shelves ?? { own: [], ownProblem: null, projects: [] },
+      read: async ({ file }) => data.templates?.sources[file] ?? refused(),
       rename: refused,
       describe: refused,
       duplicate: refused,
       move: refused,
       remove: refused,
       tell: refused,
-      used: refused,
+      // The example keeps no file, so a use leaves no trace.
+      used: async () => undefined,
       onChange: () => () => undefined,
     },
     templateDrafts: {

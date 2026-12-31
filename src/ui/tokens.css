@@ -256,6 +256,9 @@
   --session-menu: 320px; /* the session menu */
   --mcp-menu: 416px; /* the MCP servers menu */
   --template-sheet: 400px; /* Save as template's sheet */
+  --template-filter: 140px; /* the filter over the stage's templates */
+  --template-picture: 118px; /* a template's picture on a card */
+  --template-tile: 84px; /* and on a tile under New session's message box */
   --help: 336px; /* what help says of a part */
   --menu: 248px; /* the right-click menu */
   --thumb-w: 160px; /* a pasted image in the chat */
