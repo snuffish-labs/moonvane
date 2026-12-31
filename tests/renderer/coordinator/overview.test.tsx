@@ -165,7 +165,7 @@ describe("CoordinatorOverview", () => {
     const window = { used: 80, resetsAt: NOW + 51 * 60_000 };
     const limits = { sessions: 1, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window };
     show([lane("1", { title: "Waits", ...queued }), lane("2", { title: "Waits too", ...queued })], {}, 0, 0, limits);
-    const at = new Date(window.resetsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const at = new Date(window.resetsAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
     expect(line("Waits")).toBe(`Starts when the 5-hour window resets at ${at} · not started`);
     expect(line("Waits too")).toBe(
       `Starts once one of the others is done and the 5-hour window has reset at ${at} · not started`,
@@ -183,7 +183,7 @@ describe("CoordinatorOverview", () => {
     expect(line("Waits too")).toBe("Starts once one of the others is done and the day is over · not started");
     cleanup();
     show(its, {}, 0, 0, { ...limits, window });
-    const at = new Date(window.resetsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const at = new Date(window.resetsAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
     expect(line("Waits too")).toBe(
       `Starts once one of the others is done, the day is over and the 5-hour window has reset at ${at} · not started`,
     );

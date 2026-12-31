@@ -15,6 +15,7 @@ import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import type { ClaudeAccountBridge, DevOpsBridge, GitHubBridge, SettingsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { timeOfDay } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { GitHubAccount } from "./GitHubAccount.js";
 import { TeamList, TeamRow } from "./TeamPicker.js";
@@ -754,7 +755,6 @@ function TokenNeeds({ state, typed }: { state: DevOpsState | null; typed: string
 
 /** How the last sync of pull requests went. */
 function SyncRow({ sync }: { sync: DevOpsSyncNote | null }) {
-  const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return (
     <div className="kd-settings-row">
       <div className="kd-settings-text">
@@ -764,7 +764,7 @@ function SyncRow({ sync }: { sync: DevOpsSyncNote | null }) {
         {sync && "at" in sync && (
           <span className="kd-settings-note">
             {sync.pulls === 1 ? "1 open pull request" : `${sync.pulls} open pull requests`} where you review or are the
-            author. Synced at {time(sync.at)}.
+            author. Synced at {timeOfDay(new Date(sync.at))}.
           </span>
         )}
         {sync &&

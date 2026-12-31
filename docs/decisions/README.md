@@ -126,7 +126,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1852. Top-level lists have underlined tabs, as a review has](1852-top-level-lists-have-underlined-tabs.md) | Accepted | 2026-12-26 |
 | [1873. View code stays in the renderer, behind boundaries a test checks](1873-views-stay-behind-boundaries.md) | Accepted | 2026-12-26 |
 | [2507. A scheduled run asks before it opens another app, also one you always allow](2507-a-scheduled-run-asks-before-each-app.md) | Accepted | 2026-12-30 |
-| [2434. A scheduled run asks before it sends, and only you can schedule one](2434-a-scheduled-run-asks-before-it-sends.md) | Accepted; amended by 2772, 2790 and 2808 | 2026-12-29 |
+| [2434. A scheduled run asks before it sends, and only you can schedule one](2434-a-scheduled-run-asks-before-it-sends.md) | Accepted; amended by 2772, 2790, 2808 and 2872 | 2026-12-29 |
 | [1997. Any shortcut that is one key for one thing can be changed, by its id, in keys.json](1997-any-shortcut-can-change.md) | Accepted | 2026-12-26 |
 | [1975. Nothing in a drawing with code is copied](1975-nothing-in-a-drawing-is-copied.md) | Accepted | 2026-12-26 |
 | [2008. A question asked in a session's Review is a turn in its chat](2008-a-question-in-review-is-a-turn-in-the-sessions-chat.md) | Accepted | 2026-12-26 |
@@ -164,6 +164,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2791. Every pane in a view can be resized, also Settings' sections](2791-every-pane-in-a-view-is-resizable.md) | Accepted | 2026-12-31 |
 | [2790. A schedule's runs are named after it, and only the latest stays in the list](2790-a-schedules-runs-are-named-after-it.md) | Accepted | 2026-12-31 |
 | [2808. Schedule asks for trust first](2808-schedule-asks-for-trust-first.md) | Accepted | 2026-12-31 |
+| [2872. Run now is a one-time schedule's run, and times are in 24 hours](2872-run-now-is-a-one-time-schedules-run-and-times-are-in-24-hours.md) | Accepted | 2026-12-31 |
 | [2176. The renderer's total JS only reports](2176-total-js-only-reports.md) | Accepted | 2026-12-28 |
 | [2160. Claude keeps the checklist and its choices with tools of MoonVane's own](2160-claude-keeps-the-checklist-with-moonvanes-tools.md) | Accepted | 2026-12-28 |
 | [2165. A drawn file far from the view is left out of the browser's work](2165-far-files-are-left-out.md) | Accepted | 2026-12-28 |

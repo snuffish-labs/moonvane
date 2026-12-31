@@ -64,5 +64,6 @@ A run in a new worktree has the settings as you committed them. Commit your chan
 
 ## Run it now, or remove it
 
-Click its row for **Run now** and **Remove**. To change a schedule, remove it and make another. A row that says **Didn't
+Click its row for **Run now** and **Remove**. A schedule for a single time ends with Run now: that was its run. While the
+last run still works or waits for you, Run now is off, and the menu says why. To change a schedule, remove it and make another. A row that says **Didn't
 start** also says why.
