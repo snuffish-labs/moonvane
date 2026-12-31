@@ -2758,7 +2758,6 @@ Snuffish asked on 2026-12-31 for a way back and forward through the views, as in
 buttons. The tracking issue is [#2698](https://github.com/snuffish-labs/moonvane/issues/2698).
 
 - ✓ **BF1.** The side buttons, the keys, ⌘K and the command line ([#2699](https://github.com/snuffish-labs/moonvane/issues/2699)).
-  Built; a try on a Mac with a real mouse is left.
 
 - ✓ **BF2.** Two arrows in the title bar ([#2700](https://github.com/snuffish-labs/moonvane/issues/2700)).
 
