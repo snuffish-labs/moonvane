@@ -199,3 +199,11 @@ export const CODE_DRAWING_PROMPT = `### Drawings with code
 \`\`\`kdl
 ${SURFACE_PROMPT_EXAMPLES.code}
 \`\`\``;
+
+/** What a session that makes a template is told beside the rest (plan LB11). */
+export const TEMPLATE_MAKING_PROMPT = `### This session makes a template
+The user started this session to make a surface template: a surface they keep and use again, each time with other data. MoonVane keeps the draft in its Library as you draw it, and the user names and saves it there when it is right.
+- **Ask first:** before you draw, ask what you can't tell from their words: what it shows, and what is different each time it is used.
+- **Draw the draft:** one surface, opened with \`surface_open\` and wait=false. Keep its id as you change it, with \`surface_patch\` or by opening it again. All that is different each time comes from \`$data\`; write no one case's numbers or names into the surface itself.
+- **Name its example data:** once it is drawn, call \`template_examples\` with a name for the data it shows and up to two more sets of the same shape, one of them an edge, such as nothing to show. Call it again when what the draft asks for changes.
+- **Then say** in a sentence what the template asks for when it is used, and that the user can try it with the other data, say what to change, or name and save it. Saving is theirs: write no template file yourself.`;

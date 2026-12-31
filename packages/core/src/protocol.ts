@@ -251,6 +251,10 @@ export type HostMsg =
   | { type: "work-done" }
   /** A coordinator's session called report. It marks nothing: the coordinator hears of it in its next wake. */
   | ({ type: "report" } & Report)
+  /** A session that makes a template drew its draft: the surface's source as it is now, for main to keep in the template draft. */
+  | { type: "template-draft"; dsl: string }
+  /** The same session named the data its draft can be tried with, the first the data the draft shows. */
+  | { type: "template-examples"; examples: TemplateExample[] }
   /** What Claude asks at the end of the chat, whenever that changes; null once it no longer waits for an answer. */
   | { type: "asked"; asked: ChatQuestion | null }
   /** The blocking DSL surfaces waiting for the user's reply, the whole set (on connect), then one at a time. */
@@ -458,6 +462,9 @@ export type ChatQuestion = { question: string; at: number; answers?: string[]; s
 
 /** The feeds main reads: the Azure DevOps account and its synced pull requests live there. */
 export type MainFeed = "azdo.prChecks";
+
+/** A set of example data a template's draft can be tried with, under the name the user picks it by. */
+export type TemplateExample = { name: string; data: Record<string, unknown> };
 
 /** A blocking DSL surface waiting for the user's reply, projected into Needs you. */
 export type WaitingSurface = {
@@ -1085,6 +1092,17 @@ function doingOf(call: unknown): HostMsg | null {
   return { type: "doing", call: { name, ...(isText(description) && { description }) } };
 }
 
+function templateExamplesOf(examples: unknown): HostMsg | null {
+  if (!Array.isArray(examples)) return null;
+  const sets = examples.map((set: unknown): TemplateExample | null => {
+    if (typeof set !== "object" || set === null) return null;
+    const { name, data } = set as Record<string, unknown>;
+    if (!isText(name) || typeof data !== "object" || data === null || Array.isArray(data)) return null;
+    return { name, data: data as Record<string, unknown> };
+  });
+  return sets.every((set) => set !== null) ? { type: "template-examples", examples: sets } : null;
+}
+
 type SimpleHostType = "ready" | "turn" | "idle" | "interrupted" | "work" | "work-done" | "app-stop";
 const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
   "ready",
@@ -1168,6 +1186,8 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["coordinate", coordinateOf],
   ["app", appCallOf],
   ["report", reportMsgOf],
+  ["template-draft", (m) => (isText(m.dsl) ? { type: "template-draft", dsl: m.dsl } : null)],
+  ["template-examples", (m) => templateExamplesOf(m.examples)],
 ]);
 
 /** A message from the session host, checked where it enters; null for anything else. */

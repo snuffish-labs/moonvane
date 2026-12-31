@@ -2,13 +2,14 @@
 
 import { join } from "node:path";
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
-import type { Diagnostic, JsonObject } from "@moonvane/dsl";
+import { type Diagnostic, type JsonObject, printSurface } from "@moonvane/dsl";
 import { z } from "zod";
 import type { Feature } from "../feature.js";
+import type { TemplateExample } from "../protocol.js";
 import type { PendingAsker } from "../session/pending-work.js";
 import type { SurfaceBroker, SurfaceOpenResult, SurfacePatchResult } from "./broker.js";
 import { readTemplate } from "./kit.js";
-import { CODE_DRAWING_PROMPT, SURFACE_PROMPT } from "./prompt.js";
+import { CODE_DRAWING_PROMPT, SURFACE_PROMPT, TEMPLATE_MAKING_PROMPT } from "./prompt.js";
 
 export const SURFACE_SERVER_NAME = "kladler_ui";
 
@@ -18,6 +19,7 @@ export const SURFACE_MCP_TOOLS: ReadonlySet<string> = new Set([
   `mcp__${SURFACE_SERVER_NAME}__surface_patch`,
   `mcp__${SURFACE_SERVER_NAME}__surface_close`,
   `mcp__${SURFACE_SERVER_NAME}__surface_template`,
+  `mcp__${SURFACE_SERVER_NAME}__template_examples`,
 ]);
 
 const REPAIR_HINTS: Readonly<Record<string, string>> = {
@@ -100,6 +102,11 @@ export type SurfaceFeatureOptions = {
    * one of `untold`, the paths of the templates the user keeps from Claude.
    */
   ownTemplates?: { dir: string; untold: readonly string[] };
+  /**
+   * What hears of the draft in a session that makes a template: `drew` gets the source of a surface Claude itself
+   * shows without waiting for a reply, each time it opens or is patched, and `examples` the data to try it with.
+   */
+  making?: { drew: (dsl: string) => void; examples: (sets: TemplateExample[]) => void };
 };
 
 /** The id of the tool call an MCP tool's handler was called for. */
@@ -113,6 +120,14 @@ export function extractToolUseId(extra: unknown): string | undefined {
 
 /** Creates the `@moonvane/core` `Feature` that equips a Claude Code session with DSL surfaces over AG-UI. */
 export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeatureOptions = {}): Feature {
+  const { making } = opts;
+  /** A subagent's surface, and one that waits for a reply, is a part of the talk and not the template's draft. */
+  const drew = (id: string, asker: PendingAsker | undefined) => {
+    if (!making || asker?.kind === "subagent" || broker.waitingSurfaces().some((s) => s.id === id)) return;
+    const draft = broker.snapshot().find((s) => s.id === id);
+    if (draft) making.drew(printSurface(draft.surface, draft.data));
+  };
+
   const openTool = tool(
     "surface_open",
     "Open or update a native MoonVane DSL surface beside the chat. Use it by default, with wait=false, when your answer to the user can be shown: a list of things with fields, a comparison, a flow, numbers, status or a mockup. A subagent reports to the agent that started it, so it opens one only when told to. Set wait=true to pause until the user replies, or omit wait to let confidence gating decide.",
@@ -132,6 +147,7 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
         ...(args.replaces ? { replaces: args.replaces } : {}),
         ...(asker ? { asker } : {}),
       });
+      if (res.ok && res.status === "shown") drew(res.id, asker);
       return formatOpenResult(res);
     },
   );
@@ -142,7 +158,12 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
     {
       dsl: z.string().describe('A `patch "<id>" { data /k = v; set @node.prop val; ... }` block'),
     },
-    async (args, extra) => formatPatchResult(broker.patch(args.dsl, opts.askerFor?.(extractToolUseId(extra)))),
+    async (args, extra) => {
+      const asker = opts.askerFor?.(extractToolUseId(extra));
+      const res = broker.patch(args.dsl, asker);
+      if (res.ok) drew(res.id, asker);
+      return formatPatchResult(res);
+    },
   );
 
   const closeTool = tool(
@@ -190,15 +211,51 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
           ),
         ];
 
+  const examplesTool =
+    making === undefined
+      ? []
+      : [
+          tool(
+            "template_examples",
+            "Name the example data the user can try the template's draft with before they save it.",
+            {
+              draft: z.string().describe("The id of the draft's surface"),
+              shown: z.string().describe('A short name for the data the draft shows now, such as "Last week"'),
+              others: z
+                .array(z.object({ name: z.string(), data: z.record(z.string(), z.unknown()) }))
+                .max(2)
+                .describe("Up to two more sets, each a short name and a whole $data object of the same shape"),
+            },
+            async (args) => {
+              const draft = broker.snapshot().find((s) => s.id === args.draft);
+              if (!draft) return textResult(`No open surface "${args.draft}". Draw the draft first.`, true);
+              const sets = [{ name: args.shown, data: draft.data }, ...args.others].map((set) => ({
+                name: set.name.trim(),
+                data: set.data,
+              }));
+              const names = sets.map((set) => set.name);
+              if (names.includes("") || new Set(names).size < names.length)
+                return textResult("Each set needs a name of its own, so the user can tell them apart.", true);
+              making.examples(sets);
+              return textResult(`The user can try "${args.draft}" with: ${names.join(", ")}.`);
+            },
+          ),
+        ];
+
   const server = createSdkMcpServer({
     name: SURFACE_SERVER_NAME,
     version: "0.1.0",
-    tools: [openTool, patchTool, closeTool, ...templateTool],
+    tools: [openTool, patchTool, closeTool, ...templateTool, ...examplesTool],
     // Behind tool search, Claude would have to look the tools up first, and answers in Markdown instead.
     alwaysLoad: true,
   });
 
-  const prompt = [SURFACE_PROMPT, broker.codeAllowed ? CODE_DRAWING_PROMPT : "", opts.extraPrompt ?? ""]
+  const prompt = [
+    SURFACE_PROMPT,
+    broker.codeAllowed ? CODE_DRAWING_PROMPT : "",
+    opts.extraPrompt ?? "",
+    making ? TEMPLATE_MAKING_PROMPT : "",
+  ]
     .filter(Boolean)
     .join("\n\n");
   return {

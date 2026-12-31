@@ -169,6 +169,25 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(fir
     await none.stop();
   }, 30_000);
 
+  it("has a session that makes a template told so, and hands main each draft it draws", async () => {
+    const dsl = 'surface "late" title="Late orders by week" wait=false { text "Five were late" }';
+    const dir = mkdtempSync(join(tmpdir(), "kladler-host-"));
+    dirs.push(dir);
+    mkdirSync(join(dir, "project"));
+    const makes = sessionIn(dir, false, opens(dsl), ["--makes-template"]);
+    const draft = { type: "template-draft", dsl: expect.stringContaining('title="Late orders by week"') };
+    await vi.waitFor(() => expect(makes.posted).toContainEqual(draft), { timeout: 10_000 });
+    expect(makes.heard()).toContain("This session makes a template");
+    await makes.stop();
+
+    rmSync(join(dir, "project", "heard"));
+    const other = sessionIn(dir, false, opens(dsl), []);
+    await vi.waitFor(() => expect(other.heard()).toContain('Surface \\"late\\" opened'), { timeout: 10_000 });
+    expect(other.heard()).not.toContain("This session makes a template");
+    expect(JSON.stringify(other.posted)).not.toContain("template-draft");
+    await other.stop();
+  }, 30_000);
+
   it("asks for trust first in a folder that has nothing else to trust", async () => {
     const { posted, heard, stop } = sessionWithKit(false);
     await vi.waitFor(() => expect(JSON.stringify(posted)).toContain('"files":[".moonvane/surfaces"]'));

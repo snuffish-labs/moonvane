@@ -61,6 +61,7 @@ import {
   SAID_FLAG,
   type SignIn,
   type SubagentInfo,
+  type TemplateExample,
   worktreesOf,
 } from "../protocol.js";
 import { followClaudeCode } from "../runtime/claude-process.js";
@@ -137,6 +138,8 @@ type ParsedArgs = {
   templatesMost: number;
   /** The prompt says a surface drawn three times can be saved as a template. */
   offerSaveTemplate: boolean;
+  /** The user started it to make a template: main keeps what it draws as the template's draft. */
+  makesTemplate: boolean;
 };
 
 function takeFlagValue(
@@ -224,6 +227,7 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     // What Settings has at first, for a host main gave no number.
     templatesMost: 20,
     offerSaveTemplate: hasFlag(argv, "--offer-save-template"),
+    makesTemplate: hasFlag(argv, "--makes-template"),
   };
   for (let i = 0; i < argv.length; i += 1) {
     const raw = argv[i] ?? "";
@@ -1322,6 +1326,13 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const surfaceOptions = {
     ...useKit(hub, trusted ? cwd : null, shows ? args.ownTemplates : null, lists),
     askerFor: (toolUseId: string | undefined) => hub.askerFor(toolUseId),
+    ...(shows &&
+      args.makesTemplate && {
+        making: {
+          drew: (dsl: string) => opts.host.postMessage({ type: "template-draft", dsl }),
+          examples: (examples: TemplateExample[]) => opts.host.postMessage({ type: "template-examples", examples }),
+        },
+      }),
   };
   // One for each agent: an MCP server serves one connection.
   const featureFor = (): Feature =>
