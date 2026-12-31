@@ -441,3 +441,17 @@ it("shows where a run failed on its page, also when it takes the place of one wh
   await settle();
   expect(bridge.log).toHaveBeenLastCalledWith(other, "test", "test-2");
 });
+
+it("says a build's number once where its title is the pipeline's name", async () => {
+  const nameless = (runs: BothRuns["azure"]): BothRuns["azure"] =>
+    runs.state === "synced"
+      ? { ...runs, items: runs.items.slice(0, 1).map((r) => ({ ...r, title: r.pipeline, number: "20261220.5" })) }
+      : runs;
+  await show(
+    bridgeOf({ runs: async () => ({ azure: nameless(azure), gitHub: { ...gitHub, items: [] } as typeof gitHub }) }),
+  );
+  const [run] = itemsOf(azure);
+  const said = screen.getAllByRole("listitem").find((li) => li.textContent?.includes("20261220.5"))?.textContent;
+  expect(said?.split(run?.pipeline ?? "")).toHaveLength(2);
+  expect(panel().textContent).toContain("20261220.5");
+});

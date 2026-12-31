@@ -12,7 +12,7 @@ import { isKey, useKeys } from "../../bound-keys.js";
 import { hostOf, onGitHub } from "../host.js";
 import { copyLink } from "../row-menu.js";
 import { ageSince, agoSince } from "../when.js";
-import { branchOf, type RunGroups, standsIn } from "./groups.js";
+import { apartBy, branchOf, type RunGroups, standsIn } from "./groups.js";
 import { RunRing, STATE_WORDS } from "./RunRing.js";
 import "./runs-list.css";
 
@@ -33,7 +33,7 @@ function Row(props: {
   const { jobs } = run;
   const far = run.state === "running" ? jobs && `${jobs.done} of ${jobs.of} jobs done` : null;
   const who = run.scheduled ? "on a schedule" : run.by;
-  const rest = [`${run.pipeline} on ${branchOf(run)}`, run.state === "failed" ? who : far].filter(Boolean);
+  const rest = [`${apartBy(run)} on ${branchOf(run)}`, run.state === "failed" ? who : far].filter(Boolean);
   return (
     <ContextMenu
       render={<li />}

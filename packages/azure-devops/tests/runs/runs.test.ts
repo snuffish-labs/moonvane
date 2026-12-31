@@ -126,6 +126,23 @@ it("reaches the other pipelines and the pull requests when one pipeline fills th
   ]);
 });
 
+it("says a tag by its name, and a repository by its own where the build gives only its id", async () => {
+  const { get } = azure({
+    "/git/repositories": () => ({ value: [{ id: "r1", name: "shop-api", defaultBranch: "refs/heads/main" }] }),
+    "/build/builds": builds(() => [
+      build(5, { sourceBranch: "refs/tags/v2.1", repository: { id: "r1", type: "TfsGit" } }),
+    ]),
+  });
+  const { runs } = await reading(get);
+  expect(runs).toMatchObject([{ branch: "v2.1", repository: "shop-api", onDefault: false }]);
+});
+
+it("calls a build after its pipeline when Azure DevOps has no message with it", async () => {
+  const { get } = azure({ "/build/builds": builds(() => [build(5, { triggerInfo: {} })]) });
+  const { runs } = await reading(get);
+  expect(runs).toMatchObject([{ title: "api-ci", pipeline: "api-ci", number: "20261220.5" }]);
+});
+
 it("follows a build from queued to running to failed", async () => {
   let now: object = { status: "notStarted", result: undefined, startTime: undefined, finishTime: undefined };
   const { asked, get } = azure({ "/build/builds": builds(() => [build(7, now)]) });

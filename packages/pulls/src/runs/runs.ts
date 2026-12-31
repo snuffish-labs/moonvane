@@ -15,7 +15,7 @@ export type PipelineRun = RunKey & {
   pipeline: string;
   /** What people call the run by: its number on GitHub, its name in Azure Pipelines. */
   number: string;
-  /** What it ran for: the commit's or the pull request's title, or its number when the host gives neither. */
+  /** What it ran for: the commit's or the pull request's title, or its pipeline when the host gives neither. */
   title: string;
   /** Null for a pull request's build whose source the host doesn't say. */
   branch: string | null;

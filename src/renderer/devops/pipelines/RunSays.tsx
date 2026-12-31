@@ -39,9 +39,13 @@ export type RunProps = {
 /** How long a pick rests before its jobs are read. */
 const SETTLE_MS = 250;
 
-/** `web-ci · #12 · failed`. */
+/** `web-ci · #12 · failed`; the number and the state where the title is the pipeline's name. */
 const numbered = (run: PipelineRun) =>
-  [run.pipeline, /^\d+$/.test(run.number) ? `#${run.number}` : run.number, STATE_WORDS[run.state]].join(" · ");
+  [
+    ...(run.title === run.pipeline ? [] : [run.pipeline]),
+    /^\d+$/.test(run.number) ? `#${run.number}` : run.number,
+    STATE_WORDS[run.state],
+  ].join(" · ");
 
 /** The run as a failed build on a branch of yours, which is what a session is prepared from. */
 function buildOf(run: PipelineRun, cause: CauseState | null): ExplainedBuild {

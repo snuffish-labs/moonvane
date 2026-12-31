@@ -27,6 +27,8 @@ Open Work (⇧⌘D) and press ⇥ until **Pipelines** shows, or click it.
 - **Failed last** and **Passed last** have how each pipeline went last on each branch, so a failure leaves once a later run
   passes. A main branch that fails comes first.
 
+A build that Azure DevOps has no commit message for is called after its pipeline, with its number under it.
+
 To see one repository or project alone, press ⇧F and pick it.
 
 While you look and a run goes on, the list is read every 15 seconds, and otherwise every minute.
