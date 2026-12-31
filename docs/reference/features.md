@@ -91,7 +91,6 @@ claims.
 | Show or hide the stage | Give the conversation the whole width, bring the stage back, or go to the next surface. | Hide stage and Show stage; “surface” in ⌘K. | | |
 | Save as template | Keeps a surface under a name, with when to use it, for this project or for every one of yours. | Save as template, under the surface. ↵ saves from its sheet. | | |
 | Use a template here | Asks Claude for a surface that starts from a template, the project's or your own, with what this session is about. | The Templates tab on the stage. ↵ uses the marked one, and right-click uses one in a new session. | | |
-| What Claude is told of your templates | Which templates a new session's prompt lists and how many, and whether Claude offers to save a surface it draws again. | Settings › Surfaces. | | |
 | Copy a surface or its reply | Copies a surface's source, or the reply it would send, to paste somewhere else. | Copy DSL in the surface's toolbar; “copy surface reply” in ⌘K. | | |
 | Maximize the stage or the plan | What stands beside the conversation takes all of the session's room until you restore it. | Maximize in its header. | ⇧⌘S · Space W F | |
 
@@ -351,6 +350,7 @@ claims.
 | What opens at launch | New session, the last session or Needs you. MoonVane can also open when you log in. | Settings › General. | | |
 | What a session starts with | The model, the effort and the permission mode, shared with Claude Code in your terminal. | Settings › Sessions. | | |
 | What counts in Needs you | Whether surfaces, mentions, comments and failed builds join the queue, and how it sorts. | Settings › Needs you & alerts. | | |
+| What Claude is told of your templates | Which templates a new session's prompt lists and how many, and whether Claude offers to save a surface it draws again. | Settings › Surfaces. | | |
 | Alerts and quiet hours | Hear when a session finishes too, and set the hours when only the badge changes. | Settings › Needs you & alerts. | | |
 | Permission rules | What Claude may run without asking, always asks for or never does, and the folders you trust. Remove any of them here. | Settings › Permissions. | | |
 | Allow a group of commands | A command's first words and a * let every command that starts so run without asking, in one repository. | The field under Always allowed, in Settings › Permissions. | | |
