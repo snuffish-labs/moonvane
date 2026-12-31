@@ -59,12 +59,19 @@ export function useSessionDrag(move: (session: string, to: Target) => void): Ses
     setDrag(null);
   }, []);
   const dragging = drag !== null;
+  const from = useRef<Element | null>(null);
   // A dragged tab or row can leave mid-drag (its session ends), and its own dragend then never comes: the page's does.
   useEffect(() => {
     if (!dragging) return;
     window.addEventListener("dragend", end);
     window.addEventListener("drop", end);
+    // Nor does the page's when the row is drawn anew under another heading. The pointer only moves once a drag is over.
+    const lost = () => {
+      if (from.current?.isConnected === false) end();
+    };
+    window.addEventListener("mousemove", lost);
     return () => {
+      window.removeEventListener("mousemove", lost);
       window.removeEventListener("dragend", end);
       window.removeEventListener("drop", end);
     };
@@ -83,6 +90,7 @@ export function useSessionDrag(move: (session: string, to: Target) => void): Ses
           if (id === null) e.dataTransfer.setData("application/x-moonvane-workspace", "");
           else e.dataTransfer.setData("text/plain", id);
           e.dataTransfer.effectAllowed = "move";
+          from.current = e.currentTarget;
           // The drop targets show once the drag has begun: drawn inside dragstart over the source, Chromium drops it.
           starting.current = setTimeout(() => setDrag({ session: id, row: row ?? null, over: null }), 0);
         },

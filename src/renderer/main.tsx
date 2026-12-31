@@ -188,6 +188,7 @@ import {
 import { useCloses } from "./window/closes.js";
 import { coordinatorRows, hasFailed } from "./window/coordinator-rows.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
+import { useGroups } from "./window/groups.js";
 import { stageAvailable, stageShows, uncoverChat, useEscRestores } from "./window/maximize.js";
 import { type News, type Say, useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
@@ -2852,6 +2853,7 @@ function App({ views }: { views: SessionViews }) {
     [goToSession, setNotice, pane.restore],
   );
   const drag = useSessionDrag(moveTo);
+  const groups = useGroups(setNotice);
   const order = useRowOrder(
     rows,
     drag,
@@ -2866,6 +2868,7 @@ function App({ views }: { views: SessionViews }) {
           },
         ),
     rowOf(route),
+    groups,
   );
   useLooked(shown?.info, pages.onPage, setNotice);
   useEndedReviews(sessions, setNotice);
@@ -2992,6 +2995,8 @@ function App({ views }: { views: SessionViews }) {
     bringHome: (id) => void bringHome(id, null),
     landOn,
     pickTarget: (id, branch) => setLanding({ id, branch }),
+    putIn: (id, group) => void groups.put(id, group),
+    newGroup: groups.make,
     pin: (id, on) => {
       order.onPin(true);
       void bridge()
@@ -3175,6 +3180,7 @@ function App({ views }: { views: SessionViews }) {
       mac={mac}
       rows={order.rows}
       order={order}
+      groups={groups}
       moved={movedSince(rows, now)}
       waiting={counted(queue.waiting).length}
       pulls={pullsCount(inbox)}

@@ -8,7 +8,7 @@ import type { MainMsg } from "@moonvane/core/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type OpenSession, type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
 import { WorkspaceStore } from "../../../src/main/windows/workspace-store.js";
-import { type Layout, panes, type Workspace } from "../../../src/shared/workspaces.js";
+import { type Group, type Layout, panes, type Workspace } from "../../../src/shared/workspaces.js";
 
 vi.mock("node:fs/promises", { spy: true });
 
@@ -87,6 +87,7 @@ const paneOf = (rows: readonly Workspace[], session: string) =>
 function harness(file = join(tempDir(), "open-sessions.json")) {
   const forked: { cwd: string; proc: FakeProcess }[] = [];
   const changes: Workspace[][] = [];
+  const groups: Group[][] = [];
   const saveErrors: unknown[] = [];
   const errors: { what: string; err: unknown }[] = [];
   let changedCalls = 0;
@@ -94,6 +95,7 @@ function harness(file = join(tempDir(), "open-sessions.json")) {
   const store = new WorkspaceStore({
     file,
     onChange: (next) => changes.push(next),
+    onGroups: (next) => groups.push(next),
     onSaveError: (err) => saveErrors.push(err),
     onError: (what, err) => {
       errors.push({ what, err });
@@ -125,7 +127,7 @@ function harness(file = join(tempDir(), "open-sessions.json")) {
     },
   );
 
-  return { file, store, sessions, forked, changes, saveErrors, errors, changedCalls: () => changedCalls };
+  return { file, store, sessions, forked, changes, groups, saveErrors, errors, changedCalls: () => changedCalls };
 }
 
 beforeEach(() => {
@@ -294,7 +296,7 @@ describe("WorkspaceStore", () => {
     expect(renameSpy).toHaveBeenCalledTimes(1);
     expect(existsSync(`${file}.moonvane.tmp`)).toBe(false);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
-      ...{ sessions: savedSessions, workspaces: savedWorkspaces, quitAt: null, countedOnce: true },
+      ...{ sessions: savedSessions, groups: [], workspaces: savedWorkspaces, quitAt: null, countedOnce: true },
     });
 
     for (const f of forked) f.proc.ready();
@@ -316,6 +318,7 @@ describe("WorkspaceStore", () => {
       sessions: [{ ...A, activeAt: null, link: expect.any(String) }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
       quitAt: null,
+      groups: [],
       countedOnce: true,
     });
     forked[0]?.proc.ready();
@@ -436,6 +439,7 @@ describe("WorkspaceStore", () => {
       [{ root: { tabs: [0], active: 0 }, focus: 0 }, /workspaces is not a list/],
       [[{ root: { tabs: [0], active: 0 }, focus: 1 }], /focuses a session it doesn't hold/],
       [[{ root: { tabs: [2], active: 2 }, focus: 2 }], /isn't in the list/],
+      [[{ root: { tabs: [0], active: 0 }, focus: 0, group: "g1" }], /in a group that isn't there/],
       [
         [{ root: { dir: "row", ratio: 0.5, a: { tabs: [0], active: 0 }, b: { tabs: [0], active: 0 } }, focus: 0 }],
         /two places/,
@@ -584,6 +588,7 @@ describe("WorkspaceStore", () => {
       sessions: [{ ...A, cwd: project, activeAt: expect.any(Number), link: expect.any(String) }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
       quitAt: null,
+      groups: [],
       countedOnce: true,
     });
   });
@@ -622,6 +627,39 @@ describe("WorkspaceStore", () => {
     const countBeforeError = changes.length;
     expect(() => store.move("99", "own")).toThrow("No session 99 in a workspace");
     expect(changes).toHaveLength(countBeforeError);
+  });
+
+  it("keeps your groups, their order and what is in them across launches, and the workspaces of one you remove", async () => {
+    const { file, store, sessions, forked, groups } = harness();
+    const started = ["/work/a", "/work/b", "/work/c"].map((cwd) => sessions.start(cwd, null));
+    for (const f of forked) f.proc.ready();
+    await Promise.all(started);
+    const release = store.makeGroup("New group", "2");
+    const later = store.makeGroup("Later", "3");
+    store.renameGroup(release, "Release 4.2");
+    store.orderGroups([later, release]);
+    store.putInGroup("1", release);
+    store.putInGroup("3", null);
+    const own = [
+      { id: later, name: "Later" },
+      { id: release, name: "Release 4.2" },
+    ];
+    expect(groups.at(-1)).toEqual(own);
+    expect(() => store.putInGroup("1", "gone")).toThrow("No group gone");
+    await store.flushed();
+
+    const next = harness(file);
+    await next.store.restore(next.sessions, { dir: null, baseDir: "/" });
+    expect(next.groups).toEqual([own]);
+    expect(next.store.groups()).toEqual(own);
+    expect(next.store.list().map((r) => r.group)).toEqual([release, release, undefined]);
+    next.store.removeGroup(release);
+    expect(next.store.groups().map((g) => g.name)).toEqual(["Later"]);
+    expect(next.store.list().map((r) => [r.focus, r.group])).toEqual([
+      ["1", undefined],
+      ["2", undefined],
+      ["3", undefined],
+    ]);
   });
 
   it("keeps a coordinator's row for it and the sessions it starts, wherever one is moved", async () => {
@@ -757,6 +795,7 @@ describe("WorkspaceStore", () => {
         { root: { dir: "row", ratio: 0.5, a: { tabs: [0], active: 0 }, b: { tabs: [1], active: 1 } }, focus: 1 },
       ],
       quitAt: null,
+      groups: [],
       countedOnce: true,
     });
 

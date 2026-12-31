@@ -69,6 +69,7 @@ import { SourceReviewContext } from "../../renderer/surface/source-review-contex
 import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
 import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
 import { useSessionDrag } from "../../renderer/window/drag.js";
+import type { Groups } from "../../renderer/window/groups.js";
 import { Panes } from "../../renderer/window/Panes.js";
 import { chatOf, rowOf, sessionOf, shownOf, useRoute } from "../../renderer/window/route.js";
 import { type RowActions, RowMenu } from "../../renderer/window/row-menu.js";
@@ -711,13 +712,26 @@ const noActions: RowActions = {
   landOn: () => undefined,
   pickTarget: () => undefined,
   pin: () => undefined,
+  putIn: () => undefined,
+  newGroup: () => undefined,
+};
+
+const noGroups: Groups = {
+  list: [],
+  naming: null,
+  make: () => undefined,
+  onNaming: () => undefined,
+  rename: () => undefined,
+  remove: () => undefined,
+  order: async () => true,
+  put: async () => true,
 };
 
 function WindowSample() {
   const drag = useSessionDrag(() => undefined);
   const { route: at, go } = useRoute();
   const route = shownOf(at, windowSessions, "a", []);
-  const { rows, ...order } = useRowOrder(windowRows(), drag, async () => true, rowOf(route));
+  const { rows, ...order } = useRowOrder(windowRows(), drag, async () => true, rowOf(route), noGroups);
   const session = sessionOf(route);
   const stage = stageOf(rows, session);
   const show = (id: string) => go(chatOf(id));
@@ -729,6 +743,7 @@ function WindowSample() {
         mac
         rows={rows}
         order={order}
+        groups={noGroups}
         waiting={2}
         pulls={pullsCount(inboxSample)}
         work={0}

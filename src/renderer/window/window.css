@@ -639,6 +639,40 @@ body,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.kd-headed-group {
+  flex: none;
+  fill: none;
+  stroke: var(--fg-2);
+  stroke-width: var(--stroke-2);
+}
+/* A group's name while you write it. */
+.kd-headed-head[data-naming] {
+  cursor: default;
+}
+.kd-headed-field {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--space-1);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+}
+.kd-headed-field:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
+/* A group with nothing in it yet: a dashed place to drop a workspace. */
+.kd-headed-none {
+  margin: var(--space-2) var(--space-3);
+  padding: var(--space-2);
+  border: var(--rule) dashed var(--line-control);
+  border-radius: var(--radius-2);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-ui);
+  text-align: center;
+}
 .kd-headed-end {
   display: flex;
   flex: none;
@@ -1823,6 +1857,7 @@ body,
   }
   .kd-headed-head[aria-expanded="true"] > .kd-headed-end,
   .kd-headed-chevron,
+  .kd-headed-none,
   .kd-headed-number,
   .kd-headed-end > .kd-session-left {
     display: none;

@@ -145,7 +145,7 @@ import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner
 import type { Switch } from "./switches.js";
 import type { Terminal, TerminalSize } from "./terminal.js";
 import type { TourMarks } from "./tour-marks.js";
-import type { Target, Workspace } from "./workspaces.js";
+import type { Group, Target, Workspace } from "./workspaces.js";
 
 /** How a drawing with code came to its end without the user or Claude ending it. */
 export type DrawingEnd = "memory" | "busy" | "slow" | "frame" | "crashed" | { left: string };
@@ -830,6 +830,21 @@ export type WorkspacesBridge = {
   even(row: string): Promise<void>;
 };
 
+/** Your groups in the sidebar: headings you make over workspaces you put under them. */
+export type GroupsBridge = {
+  /** Calls `fn` with the groups now, in their order, then after each change, until the returned function is called. */
+  on(fn: (groups: Group[]) => void, onError: (err: Error) => void): () => void;
+  /** Makes a group with a session's workspace in it, and answers with its id. */
+  make(name: string, session: string): Promise<string>;
+  rename(id: string, name: string): Promise<void>;
+  /** Takes a group away. The workspaces in it stay, in none. */
+  remove(id: string): Promise<void>;
+  /** Puts the groups in the order of `ids`. */
+  order(ids: string[]): Promise<void>;
+  /** Puts a session's workspace in a group, or in none. */
+  put(session: string, id: string | null): Promise<void>;
+};
+
 /** Non-modal runtime error banners pushed from main, buffered until the window mounts. */
 export type ErrorsBridge = {
   /** Calls `fn` with the active runtime errors now, then after each change, until unsubscribed. */
@@ -1001,6 +1016,7 @@ export type MoonVaneBridge = {
   schedules: SchedulesBridge;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */
   workspaces: WorkspacesBridge;
+  groups: GroupsBridge;
   /** The system's folder picker; the chosen folder, or null when the user cancels (plan step 5). */
   pickFolder(): Promise<string | null>;
   /** Folders Claude Code worked in that are still there, newest first, at most eight. */

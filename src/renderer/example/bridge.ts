@@ -80,7 +80,7 @@ import type { Schedule } from "../../shared/schedule.js";
 import type { Settings } from "../../shared/settings.js";
 import type { Terminal } from "../../shared/terminal.js";
 import type { TourMarks } from "../../shared/tour-marks.js";
-import type { Workspace } from "../../shared/workspaces.js";
+import type { Group, Workspace } from "../../shared/workspaces.js";
 import type { ExampleApp } from "./app-data.js";
 import type { ExampleShell } from "./shell-data.js";
 
@@ -271,6 +271,7 @@ export type BridgeData = {
   earlier?: PastAsk[];
   /** The sidebar's workspaces; without, each session has a row of its own. */
   workspaces?: Workspace[];
+  groups?: readonly Group[];
   /** The workspaces main sends after a move; without, they stay as they are. */
   moved?: Workspace[];
   /** Settings, as main tells them to the page; it never says without them. */
@@ -687,6 +688,17 @@ export function installBridge(data: BridgeData): void {
       },
       resize: refused,
       even: refused,
+    },
+    groups: {
+      on: (fn) => {
+        fn([...(data.groups ?? [])]);
+        return () => undefined;
+      },
+      make: refused,
+      rename: refused,
+      remove: refused,
+      order: refused,
+      put: refused,
     },
     pickFolder: async () => null,
     recentFolders: async () =>

@@ -6,6 +6,7 @@ import {
   even,
   fromSaved,
   gather,
+  groupsOf,
   join,
   type Layout,
   move,
@@ -13,11 +14,12 @@ import {
   order,
   panes,
   pin,
+  putIn,
   resize,
   savedWorkspacesOf,
   sessionsOf,
-  sharePin,
   sync,
+  takeOver,
   targetOf,
   toSaved,
   type Workspace,
@@ -212,10 +214,10 @@ describe("workspaces", () => {
     expect(pins(pin(two, "c", true, alone))).toEqual([2, undefined, 1]);
     expect(pins(pin(two, "c", false, alone))).toEqual([2, undefined, undefined]);
     expect(() => pin(rows, "z", true, alone)).toThrow(/No session z/);
-    const saved = savedWorkspacesOf(JSON.parse(JSON.stringify(toSaved(two, ["a", "b", "c"]))), 3, "open.json");
+    const saved = savedWorkspacesOf(JSON.parse(JSON.stringify(toSaved(two, ["a", "b", "c"]))), 3, [], "open.json");
     expect(pins(fromSaved(saved, ["7", "8", "9"], counter()))).toEqual([2, undefined, 1]);
     const wrong = [{ root: { tabs: [0], active: 0 }, focus: 0, pinned: "first" }];
-    expect(() => savedWorkspacesOf(wrong, 1, "open.json")).toThrow(/pinned is not a place/);
+    expect(() => savedWorkspacesOf(wrong, 1, [], "open.json")).toThrow(/pinned is not a place/);
   });
 
   it("puts the rows in the order asked for, also for the next launch", () => {
@@ -225,13 +227,13 @@ describe("workspaces", () => {
     // One left out keeps its place, and one that has gone counts for nothing.
     expect(draw(order(rows, [d, "w99", c, a, d]))).toEqual(["[d*] @d", "[b*] @b", "[c*] @c", "[a*] @a"]);
     const saved = JSON.parse(JSON.stringify(toSaved(order(rows, [d, c, b, a]), ["a", "b", "c", "d"])));
-    const back = fromSaved(savedWorkspacesOf(saved, 4, "open.json"), ["a", "b", "c", "d"], newId);
+    const back = fromSaved(savedWorkspacesOf(saved, 4, [], "open.json"), ["a", "b", "c", "d"], newId);
     expect(back.map((r) => r.focus)).toEqual(["d", "c", "b", "a"]);
   });
 
   it("gives the pins the order asked for too, and keeps one that a plan's phases share", () => {
     const { rows } = start("a", "b", "c", "d");
-    const pinned = sharePin(pin(pin(rows, "a", true, alone), "b", true, alone), ["a"], "d");
+    const pinned = takeOver(pin(pin(rows, "a", true, alone), "b", true, alone), ["a"], "d");
     const [, b, c, d] = pinned.map((r) => r.id) as [string, string, string, string];
     // The sidebar shows the plan's newest phase, d, and not a.
     const next = order(pinned, [b, d, c]);
@@ -246,7 +248,7 @@ describe("workspaces", () => {
   it("shares a pin with a plan's next phase, and takes it off both", () => {
     const { rows, newId } = start("a", "b", "c");
     const pins = (all: readonly Workspace[]) => all.map((r) => r.pinned);
-    const two = sharePin(pin(rows, "a", true, alone), ["a"], "c");
+    const two = takeOver(pin(rows, "a", true, alone), ["a"], "c");
     expect(pins(two)).toEqual([1, undefined, 1]);
     const phases = (s: string) => (s === "c" ? ["a"] : []);
     expect(pins(pin(two, "c", false, phases))).toEqual([undefined, undefined, undefined]);
@@ -256,9 +258,30 @@ describe("workspaces", () => {
     expect(pins(pin(each, "c", false, phases))).toEqual([undefined, undefined, undefined]);
     // A row that holds another session too stays in the sidebar, with its pin.
     const group = move(pin(rows, "a", true, alone), "b", { pane: paneOf(rows, "a"), zone: "centre" }, newId);
-    expect(pins(sharePin(group, ["a"], "c"))).toEqual([1, undefined]);
+    expect(pins(takeOver(group, ["a"], "c"))).toEqual([1, undefined]);
     // The latest phase's row stands for the plan, so an older one's pin, which nobody sees, isn't given on.
-    expect(pins(sharePin(pin(rows, "a", true, alone), ["a", "b"], "c"))).toEqual([1, undefined, undefined]);
+    expect(pins(takeOver(pin(rows, "a", true, alone), ["a", "b"], "c"))).toEqual([1, undefined, undefined]);
+  });
+
+  it("puts a workspace in a group whole, with a plan's earlier phases, and a session that leaves it stays in the group", () => {
+    const { rows, newId } = start("a", "b", "c", "d");
+    const groups = (all: readonly Workspace[]) => all.map((r) => `${r.focus}:${r.group ?? "-"}`).join(" ");
+    const phases = (s: string) => (s === "c" ? ["a"] : []);
+    expect(groups(putIn(rows, "c", "g1", phases))).toBe("a:g1 b:- c:g1 d:-");
+    expect(groups(putIn(putIn(rows, "c", "g1", phases), "c", null, phases))).toBe("a:- b:- c:- d:-");
+    expect(groups(takeOver(putIn(rows, "a", "g1", alone), ["a"], "c"))).toBe("a:g1 b:- c:g1 d:-");
+    const both = move(putIn(rows, "a", "g1", alone), "b", { pane: paneOf(rows, "a"), zone: "right" }, newId);
+    expect(groups(both)).toBe("b:g1 c:- d:-");
+    expect(groups(move(both, "b", "own", newId))).toBe("a:g1 c:- d:- b:g1");
+    expect(() => putIn(rows, "z", "g1", alone)).toThrow(/No session z/);
+  });
+
+  it("reads your groups as the file has them, and says what is wrong with one that isn't", () => {
+    const release = { id: "g1", name: "Release 4.2" };
+    expect(groupsOf([release], "open.json")).toEqual([release]);
+    expect(() => groupsOf({}, "open.json")).toThrow(/groups is not a list/);
+    expect(() => groupsOf([{ id: "g1" }], "open.json")).toThrow(/no id or no name/);
+    expect(() => groupsOf([release, release], "open.json")).toThrow(/two groups share an id/);
   });
 
   it("checks where the window asks to move a session", () => {

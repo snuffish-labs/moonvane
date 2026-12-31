@@ -17,6 +17,8 @@ import { type RingState, StatusRing } from "./StatusRing.js";
 /** An item that runs something. */
 export interface MenuAction {
   label: string;
+  /** What tells it from another with the same label, for items a person named. */
+  id?: string;
   /** Its key as plain text, such as "⌘R"; the menu doesn't listen for it. */
   keys?: string;
   destructive?: boolean;
@@ -63,10 +65,12 @@ function osMenu(e: MouseEvent<HTMLElement>): boolean {
 
 type Area = Omit<ComponentProps<typeof MenuContextTrigger>, "children"> & { children: ReactNode };
 
+const idOf = ({ id, label }: MenuAction) => id ?? label;
+
 function Action({ item }: { item: MenuAction }) {
   if (item.checked !== undefined)
     return (
-      <MenuRadioItem className="kd-ctx-item" value={item.label} label={item.label} closeOnSelect>
+      <MenuRadioItem className="kd-ctx-item" value={idOf(item)} label={item.label} closeOnSelect>
         <span className="kd-ctx-label">{item.label}</span>
         {item.checked && <span aria-hidden="true">✓</span>}
       </MenuRadioItem>
@@ -74,7 +78,7 @@ function Action({ item }: { item: MenuAction }) {
   return (
     <MenuItem
       className="kd-ctx-item"
-      value={item.label}
+      value={idOf(item)}
       disabled={item.disabled ?? false}
       destructive={item.destructive ?? false}
       onSelect={item.onSelect}
@@ -88,17 +92,18 @@ function Action({ item }: { item: MenuAction }) {
 /** A submenu's groups. Picking what is checked already does nothing. */
 function Groups({ groups }: Pick<MenuSubmenu, "groups">) {
   const items = groups.flat();
+  const picked = items.find((item) => item.checked);
   return (
     <MenuRadioGroup<string>
-      value={items.find((item) => item.checked)?.label ?? ""}
-      onValueChange={(label) => items.find((item) => item.label === label)?.onSelect()}
+      value={picked ? idOf(picked) : ""}
+      onValueChange={(id) => items.find((item) => idOf(item) === id)?.onSelect()}
     >
       {groups.map((group, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: a menu's groups are fixed in order.
         <Fragment key={i}>
           {i > 0 && <MenuSeparator className="kd-ctx-rule" />}
           {group.map((item) => (
-            <Action key={item.label} item={item} />
+            <Action key={idOf(item)} item={item} />
           ))}
         </Fragment>
       ))}

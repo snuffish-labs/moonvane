@@ -40,6 +40,7 @@ async function restored(file: object) {
   const store = new WorkspaceStore({
     file: path,
     onChange: () => undefined,
+    onGroups: () => undefined,
     onSaveError: (err) => {
       throw err;
     },

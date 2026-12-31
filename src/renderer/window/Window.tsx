@@ -40,6 +40,7 @@ import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js
 import type { SessionDrag } from "./drag.js";
 import { focusMessageBox, focusPane, keepFocus, moveBy, normalKey, useKeyMode, useViewFocus } from "./focus.js";
 import { isShown, listed, useFolded } from "./folded.js";
+import type { Groups } from "./groups.js";
 import { HintLayer, useHints } from "./hints.js";
 import { useLeader } from "./leader.js";
 import { MoreMenu } from "./MoreMenu.js";
@@ -184,6 +185,8 @@ export interface WorkspaceEntry {
   focus: SessionEntry;
   /** Its place among the pinned ones, lowest first; absent while it isn't pinned. */
   pinned?: number;
+  /** The id of the group of yours it is in. */
+  group?: string;
   /** The row of the cloud session it goes on from, which it stands right under, and what it is called there. */
   under?: { row: string; name: string };
 }
@@ -195,6 +198,8 @@ interface WindowProps {
   rows: readonly WorkspaceEntry[];
   /** How the rows are grouped and sorted, which of them show, and what holds them still. */
   order: Omit<RowOrder, "rows" | "onPin">;
+  /** Your groups over the rows, and the one you are naming. */
+  groups: Groups;
   /** "4 moved since 09:53", beside the list's heading; absent while no row counts changes. */
   moved?: string | null;
   /** How many cards wait in Needs you. */
@@ -1268,6 +1273,7 @@ export function Window(props: WindowProps) {
     mac,
     rows,
     order,
+    groups,
     waiting,
     pulls,
     work,
@@ -1548,7 +1554,7 @@ export function Window(props: WindowProps) {
         <div className="kd-sidebar-list" {...order.hold}>
           {rows.length === 0 && <NoSessions onDropFolder={props.onDropFolder} />}
           <WorkspaceList
-            {...{ order, mac, drag }}
+            {...{ order, groups, mac, drag }}
             shown={rowOf(route)}
             rail={sidebar.rail}
             vimKeys={vim.vimKeys}
@@ -1564,6 +1570,7 @@ export function Window(props: WindowProps) {
                 actions={rowActions}
                 onSelect={onPick}
                 drag={drag}
+                groups={groups.list}
                 lands={order.lands}
                 nudge={order.nudge(row.id)}
                 onPlace={(session, key) => onPanes(placeKey(key, session, rows, paneSession))}

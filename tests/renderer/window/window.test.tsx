@@ -63,6 +63,7 @@ import {
   type Target,
   type Workspace,
 } from "../../../src/shared/workspaces.js";
+import { groupsWith } from "../../helpers/groups.js";
 import { onSession, routeTo } from "../../helpers/routes.js";
 import { rowActions } from "../../helpers/row-actions.js";
 import "../../helpers/setup-ui-sdk.js";
@@ -94,14 +95,18 @@ function Stage(p: {
   );
 }
 
+const NO_GROUPS = groupsWith();
+
 /** The window with the real drag of sessions, as main.tsx gives it: a drop asks `onMove` to move the session. */
 function Window({
   onMove,
   ...props
-}: Omit<Parameters<typeof Bare>[0], "drag" | "order"> &
-  Partial<Pick<Parameters<typeof Bare>[0], "order">> & { onMove?: (s: string, to: Target) => void }) {
+}: Omit<Parameters<typeof Bare>[0], "drag" | "order" | "groups"> &
+  Partial<Pick<Parameters<typeof Bare>[0], "order" | "groups">> & { onMove?: (s: string, to: Target) => void }) {
   const drag = useSessionDrag(onMove ?? vi.fn());
-  return <Bare order={useRowOrder(props.rows, drag, async () => true, rowOf(props.route))} {...props} drag={drag} />;
+  const groups = props.groups ?? NO_GROUPS;
+  const order = useRowOrder(props.rows, drag, async () => true, rowOf(props.route), groups);
+  return <Bare order={order} {...props} groups={groups} drag={drag} />;
 }
 
 const idle: SessionState = {
@@ -477,7 +482,7 @@ describe("the window", () => {
 
   it("holds the rows still while hints label them", () => {
     const onHints = vi.fn();
-    const { result } = renderHook(() => useRowOrder([], { on: false, row: null }, async () => true, null));
+    const { result } = renderHook(() => useRowOrder([], { on: false, row: null }, async () => true, null, NO_GROUPS));
     const held = { ...result.current, onHints };
     const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
     rect.mockReturnValue(new DOMRect(10, 10, 40, 20));

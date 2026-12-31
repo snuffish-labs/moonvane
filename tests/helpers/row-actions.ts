@@ -17,5 +17,7 @@ export const rowActions = (over: Partial<RowActions> = {}): RowActions => ({
   landOn: vi.fn(),
   pickTarget: vi.fn(),
   pin: vi.fn(),
+  putIn: vi.fn(),
+  newGroup: vi.fn(),
   ...over,
 });

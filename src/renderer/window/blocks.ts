@@ -1,17 +1,20 @@
 // What the sidebar's list is made of: workspaces, and when it is grouped a heading per repository over its own, with one
-// more where workspaces share a branch (decision 2470).
+// more where workspaces share a branch (decision 2470). Your groups stand over those (decision DECISION).
 
 import { fullName } from "../../shared/place.js";
+import type { Group } from "../../shared/workspaces.js";
 import type { WorkLeft } from "../../ui/components/SessionRow.js";
 import { isLed } from "./sessions.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
 
 export interface Heading {
-  kind: "project" | "branch" | "idle";
+  kind: "group" | "project" | "branch" | "idle";
   /** None for the idle ones, whose line counts them. */
   name: string;
   /** What the branch's folder holds that isn't committed or pushed, once for all who work there. */
   workLeft?: WorkLeft | undefined;
+  /** A group with no workspace in it, not even one that stands over all headings now. */
+  empty?: boolean;
 }
 
 /** What stands in the list as one and moves as one: a workspace with the one under it, or a heading with all it heads. */
@@ -98,6 +101,24 @@ export function byProject(blocks: readonly Block[], lifted: (block: Block) => bo
   return [...blocks.filter(over), ...grouped];
 }
 
+/** The group a workspace is in; undefined for none of `groups`. */
+export const groupIn = (block: Block, groups: readonly Group[]): string | undefined =>
+  groups.find(({ id }) => block.rows.some((r) => r.group === id))?.id;
+
+/**
+ * Each of your `groups` over those of `blocks` that are in it, or are by themselves over all headings as `lifted` says;
+ * and the rest of the blocks.
+ */
+export function inGroups(blocks: readonly Block[], groups: readonly Group[], lifted: (block: Block) => boolean) {
+  const under = (b: Block) => (lifted(b) ? undefined : groupIn(b, groups));
+  const grouped = groups.map(({ id, name }): Block => {
+    const parts = blocks.filter((b) => under(b) === id);
+    const empty = !blocks.some((b) => groupIn(b, groups) === id);
+    return { id, rows: rowsOf(parts), parts, heading: { kind: "group", name, empty } };
+  });
+  return { grouped, rest: blocks.filter((b) => under(b) === undefined) };
+}
+
 /** The id of the block with the workspaces that are folded away while idle. */
 export const IDLE = "idle";
 
@@ -109,9 +130,10 @@ export const withIdle = (blocks: readonly Block[], away: readonly Block[]): read
 
 /**
  * The blocks with only the rows that have a session `shows` says, and only the headings that then head some. A row that
- * lists its sessions under its first keeps only those of them; the others hold theirs in one row, and keep all.
+ * lists its sessions under its first keeps only those of them; the others hold theirs in one row, and keep all. A group
+ * with nothing under it goes too, unless `bare`.
  */
-export const some = (blocks: readonly Block[], shows: (session: SessionEntry) => boolean): Block[] =>
+export const some = (blocks: readonly Block[], shows: (session: SessionEntry) => boolean, bare: boolean): Block[] =>
   blocks.flatMap((b) => {
     if (!b.parts) {
       if (!b.rows.some((r) => r.sessions.some(shows))) return [];
@@ -120,8 +142,8 @@ export const some = (blocks: readonly Block[], shows: (session: SessionEntry) =>
       );
       return [{ ...b, rows }];
     }
-    const parts = some(b.parts, shows);
-    return parts.length > 0 ? [{ ...b, parts, rows: rowsOf(parts) }] : [];
+    const parts = some(b.parts, shows, bare);
+    return parts.length > 0 || (bare && b.parts.length === 0) ? [{ ...b, parts, rows: rowsOf(parts) }] : [];
   });
 
 /** The workspaces that no folded heading hides, which the keys go by. */

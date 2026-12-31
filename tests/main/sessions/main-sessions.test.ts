@@ -204,6 +204,12 @@ function createHarness(
     even: vi.fn(),
     order: vi.fn(),
     pin: vi.fn(),
+    groups: vi.fn(() => []),
+    makeGroup: vi.fn(),
+    renameGroup: vi.fn(),
+    removeGroup: vi.fn(),
+    orderGroups: vi.fn(),
+    putInGroup: vi.fn(),
   };
   let cloudIds = 0;
   const pickFolder = vi.fn(
@@ -1364,6 +1370,9 @@ describe("serveSessions IPC handlers", () => {
     expect(() => h.invoke("workspace:even", 42)).toThrow(/Even sizes takes a workspace/);
 
     expect(() => h.invoke("workspace:pin", { session: "1" })).toThrow(/A pin is on or off/);
+    expect(() => h.invoke("group:make", { name: "  ", session: "1" })).toThrow(/A group needs a name/);
+    expect(() => h.invoke("group:put", { session: "1" })).toThrow(/A group's id must be a string/);
+    expect(() => h.invoke("group:order", "g1")).toThrow(/An order is a list of groups/);
     expect(() => h.invoke("workspace:order", ["w1", 2])).toThrow(/An order is a list of workspaces/);
 
     h.invoke("window:control", "close");
@@ -1441,6 +1450,12 @@ describe("what the page asks of main", () => {
     ["workspace:move", [{ session: "1", to: "own" }], (h) => h.workspaceStore.move, ["1", "own"]],
     ["workspace:pin", [{ session: "1", on: true }], (h) => h.workspaceStore.pin, ["1", true, expect.any(Function)]],
     ["workspace:order", [["w2", "w1"]], (h) => h.workspaceStore.order, [["w2", "w1"]]],
+    ["group:make", [{ name: " Release 4.2 ", session: "1" }], (h) => h.workspaceStore.makeGroup, ["Release 4.2", "1"]],
+    ["group:rename", [{ id: "g1", name: "Later" }], (h) => h.workspaceStore.renameGroup, ["g1", "Later"]],
+    ["group:remove", ["g1"], (h) => h.workspaceStore.removeGroup, ["g1"]],
+    ["group:order", [["g2", "g1"]], (h) => h.workspaceStore.orderGroups, [["g2", "g1"]]],
+    ["group:put", [{ session: "1", id: "g1" }], (h) => h.workspaceStore.putInGroup, ["1", "g1"]],
+    ["group:put", [{ session: "1", id: null }], (h) => h.workspaceStore.putInGroup, ["1", null]],
     ["workspace:resize", [{ split: "s1", ratio: 0.4 }], (h) => h.workspaceStore.resize, ["s1", 0.4]],
     ["workspace:even", ["w1"], (h) => h.workspaceStore.even, ["w1"]],
     ["review:done", ["1", []], (h) => h.reviews.reviewed, ["1"]],
