@@ -1,0 +1,138 @@
+diff --git a/tests/smoke/app.smoke.test.ts b/tests/smoke/app.smoke.test.ts
+index c882e9f6..9bbe21b5 100644
+--- a/tests/smoke/app.smoke.test.ts
++++ b/tests/smoke/app.smoke.test.ts
+@@ -6,7 +6,7 @@ import { type AddressInfo, createServer } from "node:net";
+ import { join, resolve } from "node:path";
+ import { type ElectronApplication, _electron as electron, type Page } from "playwright-core";
+ import { afterAll, beforeAll, describe, expect, it } from "vitest";
+-import { isMac, sessionHosts, smokeHome, surfaceOpener } from "./smoke-app.js";
++import { isMac, ownBytes, sessionHosts, smokeHome, surfaceOpener } from "./smoke-app.js";
+ 
+ /**
+  * Starts the built app (`npm run build`) the way a person does, under a throwaway HOME with a
+@@ -336,8 +336,8 @@ sandbox label="Another" "<p>Beside it</p>"`,
+       { id: "1", state: "running" },
+       { id: "2", state: "running" },
+     ]);
+-    // Measure two-session shared pool RSS while both sessions are live.
+-    multiSessionBytes = hosts[0]?.bytes ?? 0;
++    // Measure the two-session shared pool's memory while both sessions are live.
++    multiSessionBytes = hosts.map(ownBytes)[0] ?? 0;
+     expect(multiSessionBytes).toBeGreaterThan(0);
+     process.stdout.write(`Two-session pool memory: ${Math.round(multiSessionBytes / 1_000_000)} MB\n`);
+     // Workspaces split/move: move session 2 beside session 1 in a row split, resize, even, then move back to its own row.
+@@ -1120,22 +1120,16 @@ describe("the built app, launched again", () => {
+   }, 90_000);
+ 
+   it("measures the memory of main, the window and each session once the sessions are back and idle", async () => {
+-    // A working set is in KiB, resident on Linux.
+-    const kib = await app.evaluate(({ app, BrowserWindow }) => {
+-      const metrics = app.getAppMetrics();
+-      const of = (pid: number | undefined) => metrics.find((m) => m.pid === pid)?.memory.workingSetSize ?? 0;
++    const pids = await app.evaluate(({ BrowserWindow }) => {
+       const window = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === "app://kladler/");
+-      return {
+-        main: of(process.pid),
+-        renderer: of(window?.webContents.getOSProcessId()),
+-      };
++      return { main: process.pid, renderer: window?.webContents.getOSProcessId() ?? 0 };
+     });
+     const hosts = sessionHosts(app.process().pid);
+     expect(hosts).toHaveLength(1);
+     const memory = {
+-      mainBytes: kib.main * 1024,
+-      rendererBytes: kib.renderer * 1024,
+-      perSessionBytes: hosts[0]?.bytes ?? 0,
++      mainBytes: ownBytes(pids.main),
++      rendererBytes: ownBytes(pids.renderer),
++      perSessionBytes: hosts.map(ownBytes)[0] ?? 0,
+       multiSessionBytes,
+     };
+     expect(Object.values(memory).every((bytes) => bytes > 0)).toBe(true);
+diff --git a/tests/smoke/crash.smoke.test.ts b/tests/smoke/crash.smoke.test.ts
+index bcac24c5..0dbea43f 100644
+--- a/tests/smoke/crash.smoke.test.ts
++++ b/tests/smoke/crash.smoke.test.ts
+@@ -58,7 +58,7 @@ async function launchWithCommand() {
+ function hostOf(app: ElectronApplication): number {
+   const [host] = sessionHosts(app.process().pid);
+   if (!host) throw new Error("MoonVane has no session host.");
+-  return host.pid;
++  return host;
+ }
+ 
+ const launch = () =>
+diff --git a/tests/smoke/handover.smoke.test.ts b/tests/smoke/handover.smoke.test.ts
+index a9d2771c..cff06264 100644
+--- a/tests/smoke/handover.smoke.test.ts
++++ b/tests/smoke/handover.smoke.test.ts
+@@ -103,7 +103,7 @@ it("goes on with a turn in a new build, and moves the session there once that is
+   // It can close the window before Playwright has the click's end.
+   void goesOn.click().catch(() => undefined);
+   await gone;
+-  expect([alive(host.pid), alive(first.pid)]).toEqual([true, true]);
++  expect([alive(host), alive(first.pid)]).toEqual([true, true]);
+ 
+   const next = await launch();
+   await next.page.getByText("I count the files.").waitFor();
+@@ -113,7 +113,7 @@ it("goes on with a turn in a new build, and moves the session there once that is
+   writeFileSync(go, "");
+   await next.page.getByText("All of it is counted.").first().waitFor();
+   await expect.poll(startsSoFar, { timeout: 20_000 }).toEqual([first, { pid: expect.any(Number), resumed: true }]);
+-  await expect.poll(() => alive(host.pid) || alive(first.pid), { timeout: 15_000 }).toBe(false);
++  await expect.poll(() => alive(host) || alive(first.pid), { timeout: 15_000 }).toBe(false);
+   const heard = readFileSync(told, "utf8").trim().split("\n");
+   expect(heard.map((line) => line.startsWith(`${first.pid} `))).toEqual([true, true]);
+   expect(heard[1]).toContain("Then the folders.");
+@@ -127,5 +127,5 @@ it("goes on with a turn in a new build, and moves the session there once that is
+   const quits = once(next.app.process(), "exit");
+   await next.app.evaluate((electron) => electron.app.quit());
+   await quits;
+-  await expect.poll(() => alive(own.pid) || alive(moved.pid), { timeout: 15_000 }).toBe(false);
++  await expect.poll(() => alive(own) || alive(moved.pid), { timeout: 15_000 }).toBe(false);
+ }, 150_000);
+diff --git a/tests/smoke/smoke-app.ts b/tests/smoke/smoke-app.ts
+index 3b383f9c..73c95834 100644
+--- a/tests/smoke/smoke-app.ts
++++ b/tests/smoke/smoke-app.ts
+@@ -1,5 +1,5 @@
+ import { execFileSync } from "node:child_process";
+-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
++import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { parseAndValidateSurface } from "@moonvane/dsl";
+@@ -44,16 +44,26 @@ export function smokeHome(): { home: string; env: Record<string, string>; profil
+   return { home, env, profileDir };
+ }
+ 
+-/** The session hosts of the MoonVane with process `pid`, each with the memory it holds. */
+-export function sessionHosts(pid: number | undefined): { pid: number; bytes: number }[] {
+-  const table = execFileSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,rss=,args="], { encoding: "utf8" });
++/** The processes of the session hosts of the MoonVane with process `pid`. */
++export function sessionHosts(pid: number | undefined): number[] {
++  const table = execFileSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,args="], { encoding: "utf8" });
+   return table.split("\n").flatMap((row) => {
+-    const [own, parent, kib, ...args] = row.trim().split(/\s+/);
+-    if (Number(parent) !== pid || !args.some((arg) => arg.startsWith("--session-host="))) return [];
+-    return [{ pid: Number(own), bytes: Number(kib) * 1024 }];
++    const [own, parent, ...args] = row.trim().split(/\s+/);
++    return Number(parent) === pid && args.some((arg) => arg.startsWith("--session-host=")) ? [Number(own)] : [];
+   });
+ }
+ 
++/**
++ * The memory that process `pid` alone holds. On Linux that leaves out the pages of Electron's program file and the
++ * system's libraries, over 100 MB that all of the app's processes share. macOS's `ps` can't tell those apart.
++ */
++export function ownBytes(pid: number): number {
++  const lines = isMac
++    ? [execFileSync("ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8" })]
++    : readFileSync(`/proc/${pid}/status`, "utf8").match(/^Rss(Anon|Shmem):.*$/gm);
++  return (lines ?? []).reduce((sum, line) => sum + Number(/\d+/.exec(line)?.[0]) * 1024, 0);
++}
++
+ type SurfaceOpener = (id: string, body: string, data?: Record<string, unknown>) => Promise<FrameLocator>;
+ 
+ /** Reloads the page and keeps its session's port, so a test can say what the session would when Claude opens a surface. */
