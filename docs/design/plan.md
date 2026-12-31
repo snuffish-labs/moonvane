@@ -2908,7 +2908,8 @@ The tracking issue is [#2852](https://github.com/snuffish-labs/moonvane/issues/2
 - **IA3.** The guide page: installing it from the Mac, and again every week
   ([#2855](https://github.com/snuffish-labs/moonvane/issues/2855)).
 
-- **IA4.** Switch to another computer in the app, after a design pick
+- **IA4.** Switch to another computer in the app, after a pick from
+  [three directions](https://claude.ai/artifact/QTrwJWCwL7u2vjPuyDiWW3)
   ([#2870](https://github.com/snuffish-labs/moonvane/issues/2870)).
 
 ## RE · Releases on GitHub
