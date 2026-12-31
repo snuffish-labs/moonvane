@@ -2019,11 +2019,12 @@ body,
   overflow-y: auto;
   background: var(--scrim);
 }
-/* The plan strip sits outside the session view, so its own scrim continues the one under the starting state. */
-.kd-plan-strip[inert] {
+/* The plan strip sits outside the session view, so its own scrim continues the one under the starting state. Not by
+   [inert]: a dialog makes the page behind it inert too, under a scrim of its own. */
+.kd-plan-strip[data-covered] {
   position: relative;
 }
-.kd-plan-strip[inert]::after {
+.kd-plan-strip[data-covered]::after {
   content: "";
   position: absolute;
   /* Down over the strip's rule too, so no bright line divides the two scrims. */
@@ -2031,7 +2032,7 @@ body,
   background: var(--scrim);
 }
 /* So does the Plan pane beside the view. */
-.kd-plan-pane[inert]::after {
+.kd-plan-pane[data-covered]::after {
   content: "";
   position: absolute;
   /* Left over the pane's rule too, as the strip's covers its own. */

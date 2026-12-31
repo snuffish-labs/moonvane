@@ -127,7 +127,13 @@ export function WorksIn(props: {
   }, [covered, tab, onTab]);
   return (
     <>
-      <section ref={strip} aria-label="Works in" className="kd-plan-strip kd-works-in" inert={covered}>
+      <section
+        ref={strip}
+        aria-label="Works in"
+        className="kd-plan-strip kd-works-in"
+        inert={covered}
+        data-covered={covered || undefined}
+      >
         <span className="kd-works-in-caps">Works in</span>
         <div className="kd-works-in-folders">
           {folders.map(({ folder, worktrees }) => (

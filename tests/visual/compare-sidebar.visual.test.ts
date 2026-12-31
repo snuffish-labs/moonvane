@@ -521,6 +521,9 @@ describe.each(["mocha", "latte"] as const)("Clear sessions beside its boards, in
     await compare(page, "SU-clear-menu", 560, '[role="menu"]');
     await item.click();
     await page.getByRole("checkbox", { name: /^Finished/ }).waitFor();
+    // The strip's own scrim is for a session that starts: over the dialog's it would be darker than the rest.
+    const strip = page.locator(".kd-plan-strip");
+    expect(await strip.evaluate((el) => getComputedStyle(el, "::after").content)).toBe("none");
     await compare(page, "SU-clear", 1280, ".kd-clear");
     await page.keyboard.press("Enter");
     await expect.poll(() => archived(page)).toEqual(["5", "2", "3"]);

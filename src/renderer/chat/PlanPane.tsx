@@ -79,6 +79,7 @@ export function PlanPane(props: {
       tabIndex={-1}
       data-maximized={maximized || undefined}
       inert={props.covered}
+      data-covered={props.covered || undefined}
       style={{ "--plan-width": `${width.value}px` } as CSSProperties}
     >
       {!maximized && <Divider {...width} className="kd-plan-divider" what="plan" dir="row" side="after" step={16} />}
