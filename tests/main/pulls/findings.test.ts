@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import type { FirstReadState, InboxPull, SuggestedComment } from "@moonvane/azure-devops/protocol";
 import type { Finding, FindingsCall } from "@moonvane/core/protocol";
 import { expect, it, vi } from "vitest";
 import { type ListedPulls, PullFindings } from "../../../src/main/pulls/findings.js";
-import type { ReviewReports } from "../../../src/shared/findings.js";
+import type { FoundTwice, ReviewReports } from "../../../src/shared/findings.js";
 
 const AZURE = {
   ...{ organization: "contoso", project: "Shop", repository: "web-shop", repositoryId: "r-1", id: 7, head: "abc" },
@@ -42,15 +42,15 @@ function open(
   const folder = clone(...[remotes].flat());
   const skillOf = (session: string) => (session === "started" ? { name: "team-review", pull: AZURE } : null);
   const hasSkill = (_: string, name: string) => ["team-review", "security-review"].includes(name);
+  const foundTwice =
+    vi.fn<(findings: readonly Finding[], comments: readonly SuggestedComment[]) => Promise<FoundTwice[]>>();
+  const log = { error: vi.fn() };
   const findings = new PullFindings({
-    file,
+    ...{ file, skillOf, hasSkill, onChange, foundTwice, log },
     folderOf: () => folder,
-    skillOf,
-    hasSkill,
     listed: () => listed,
-    onChange,
   });
-  return { file, listed, onChange, findings };
+  return { file, listed, onChange, findings, foundTwice, log };
 }
 
 it("keeps what a review found on the pull request of its repository, also after a restart", async () => {
@@ -151,4 +151,83 @@ it("sets a broken file aside and says so, and keeps the next report", async () =
   expect(existsSync(`${file}.corrupt`)).toBe(true);
   expect(await findings.handIn("s1", call())).toHaveProperty("text");
   expect(Object.keys(JSON.parse(readFileSync(file, "utf8")))).toEqual(["contoso/r-1/7"]);
+});
+
+const COMMENT: SuggestedComment = { path: "src/pay.ts", line: 9, text: "Does it charge again?" };
+const NAMED: SuggestedComment = { path: "src/card.ts", line: 2, text: "Name it." };
+const readWith = (comments: SuggestedComment[], rest?: "in line"): InboxPull => {
+  const read = { summary: "", order: [], comments, signals: null, chapters: null, walk: null };
+  const firstRead: FirstReadState = { state: "read", read, ...(rest && { rest: [rest] }) };
+  return { ...AZURE, firstRead };
+};
+const SAME = [{ finding: 0, comment: COMMENT }];
+const twiceOf = async (findings: PullFindings) => (await findings.all())["contoso/r-1/7"]?.[0]?.twice?.same;
+
+it("has a report held against the first read of the same push once, whichever came first", async () => {
+  const { file, listed, onChange, findings, foundTwice } = open();
+  foundTwice.mockResolvedValue(SAME);
+  await findings.handIn("s1", call());
+  await findings.compare();
+  // No first read, one of another push, and one that still reads a chapter it missed.
+  listed.azure = at([{ ...readWith([COMMENT]), head: "newer" }]);
+  await findings.compare();
+  listed.azure = at([readWith([COMMENT], "in line")]);
+  await findings.compare();
+  expect(foundTwice).not.toHaveBeenCalled();
+  listed.azure = at([readWith([COMMENT, NAMED])]);
+  await findings.compare();
+  await findings.compare();
+  expect(foundTwice).toHaveBeenCalledExactlyOnceWith([FINDING], [COMMENT, NAMED]);
+  expect(onChange.mock.lastCall?.[0]["contoso/r-1/7"]?.[0]?.twice?.same).toEqual(SAME);
+  // A restart keeps it, and a first read that has more to say is asked about anew.
+  const again = open(ORIGIN, file);
+  expect(await twiceOf(again.findings)).toEqual(SAME);
+  again.listed.azure = at([readWith([COMMENT, NAMED])]);
+  await again.findings.compare();
+  expect(again.foundTwice).not.toHaveBeenCalled();
+  again.listed.azure = at([readWith([COMMENT])]);
+  again.foundTwice.mockResolvedValue([]);
+  await again.findings.compare();
+  expect(await twiceOf(again.findings)).toEqual([]);
+  // The skill's next report is another one.
+  foundTwice.mockClear();
+  await findings.handIn("s1", call({ findings: [FINDING, FINDING] }));
+  await vi.waitFor(() => expect(foundTwice).toHaveBeenCalledOnce());
+});
+
+it("logs a comparison that failed and leaves the report as it was, without trying again", async () => {
+  const { listed, findings, foundTwice, log } = open();
+  foundTwice.mockRejectedValue(new Error("No answer"));
+  await findings.handIn("s1", call());
+  listed.azure = at([readWith([COMMENT])]);
+  await findings.compare();
+  await findings.compare();
+  expect(foundTwice).toHaveBeenCalledOnce();
+  expect(log.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("team-review"), new Error("No answer"));
+  expect(await twiceOf(findings)).toBeUndefined();
+});
+
+it("keeps no answer on a report that another took the place of meanwhile, and asks about the new one", async () => {
+  const { listed, findings, foundTwice } = open();
+  await findings.handIn("s1", call());
+  listed.azure = at([readWith([COMMENT])]);
+  foundTwice.mockImplementationOnce(async () => {
+    await findings.handIn("s1", call({ findings: [{ ...FINDING, title: "New" }] }));
+    return SAME;
+  });
+  foundTwice.mockResolvedValueOnce([]);
+  await findings.compare();
+  expect(foundTwice).toHaveBeenCalledTimes(2);
+  expect((await findings.all())["contoso/r-1/7"]).toMatchObject([
+    { findings: [{ title: "New" }], twice: { same: [] } },
+  ]);
+});
+
+it("leaves it to the window's read to say that the file is broken", async () => {
+  const file = join(mkdtempSync(join(tmpdir(), "findings-")), "pull-findings.json");
+  writeFileSync(file, "[]");
+  const { findings, log } = open(ORIGIN, file);
+  await findings.compare();
+  expect(log.error).not.toHaveBeenCalled();
+  await expect(findings.all()).rejects.toThrow("set aside");
 });

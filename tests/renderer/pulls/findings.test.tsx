@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { InboxPull, PullIteration } from "@moonvane/azure-devops/protocol";
+import type { FirstRead, InboxPull, PullIteration, SuggestedComment } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { Finding } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -42,9 +42,24 @@ const report = (findings: Finding[], more: Partial<ReviewReport> = {}): ReviewRe
   ...more,
 });
 
+/** Claude's first read with these comments; null without any. */
+const readOf = (comments: SuggestedComment[]): InboxPull["firstRead"] => {
+  const none = { signals: null, chapters: null, walk: null } satisfies Partial<FirstRead>;
+  return comments.length > 0 ? { state: "read", read: { summary: "Retries.", order: [], comments, ...none } } : null;
+};
+const AGAIN: SuggestedComment = { path: "src/pay.ts", line: 3, text: "Does this charge a second time?" };
+const NAME: SuggestedComment = { path: "src/card.ts", line: 4, text: "Name it after the bank's word." };
+/** A report whose first finding is the same problem as AGAIN. */
+const bothFound = (findings: Finding[]) =>
+  report(findings, { twice: { of: "read", same: [{ finding: 0, comment: AGAIN }] } });
+
 let nextId = 7300;
 type Props = Parameters<typeof PullReview>[0];
-async function open(reports: ReviewReport[], given: Partial<Pick<Props, "diff" | "iterations">> = {}) {
+async function open(
+  reports: ReviewReport[],
+  given: Partial<Pick<Props, "diff" | "iterations">> = {},
+  read: SuggestedComment[] = [],
+) {
   const pull: InboxPull = {
     ...{ organization: "contoso", project: "Shop", repository: "web-shop", projectId: "p", repositoryId: "r" },
     ...{ id: nextId++, title: "Retry payments", author: { id: "anna", name: "Anna Lind" }, draft: false },
@@ -53,7 +68,7 @@ async function open(reports: ReviewReport[], given: Partial<Pick<Props, "diff" |
     comments: { open: 0, yours: { answered: 0, all: 0 } },
     about: { description: "", workItems: [], titlesError: null },
     checks: { build: "passed", policies: { passed: 0, required: 0 }, list: [] },
-    ...{ me: "me", askedAs: "me", group: "waiting", toWorkThrough: null, firstRead: null },
+    ...{ me: "me", askedAs: "me", group: "waiting", toWorkThrough: null, firstRead: readOf(read) },
   };
   const review = (now: ReviewReport[]) => (
     <Reports value={{ [keyOf(pull)]: now }}>
@@ -325,9 +340,101 @@ it("keeps what you handled when the review runs again", async () => {
 });
 
 it("takes one comment on one line from two reviews as one finding", () => {
-  const found = foundIn([
-    report([TWICE]),
-    report([{ ...TWICE, title: "Paid twice" }, SLOW], { by: "security-review" }),
-  ]);
+  const again = report([{ ...TWICE, title: "Paid twice" }, SLOW], { by: "security-review" });
+  const found = foundIn([report([TWICE]), again], { head: "abc", firstRead: null });
   expect(found.map((c) => c.finding.title)).toEqual(["Charged twice", "Slow"]);
+});
+
+it("has one card for a problem the first read found too, which says so and shows its words", async () => {
+  await open([bothFound([TWICE, SLOW])], {}, [AGAIN, NAME]);
+  const cards = () => [...document.querySelectorAll("[data-suggestion]")].map((c) => c.getAttribute("aria-label"));
+  expect(cards()).toEqual([
+    "Finding on line 4: Charged twice",
+    "Finding on line 4: Slow",
+    "Claude's suggestion on line 4",
+  ]);
+  const list = openList();
+  const ends = list.getAllByRole("listitem").map((li) => li.querySelector(".kd-listed-end")?.textContent);
+  expect(ends).toEqual(["By both · Verified", "Plausible"]);
+  fireEvent.click(list.getByRole("button", { name: /^Charged twice/ }));
+  const card = within(screen.getByRole("region", { name: "Finding on line 4: Charged twice" }));
+  expect(card.getByText(/first read found this too/)).toBeTruthy();
+  expect(card.queryByText(AGAIN.text)).toBeNull();
+  fireEvent.click(card.getByRole("button", { name: "Show its words" }));
+  expect(await card.findByText(AGAIN.text)).toBeTruthy();
+  fireEvent.click(card.getByRole("button", { name: "Hide its words" }));
+  expect(card.queryByText(AGAIN.text)).toBeNull();
+  openTab();
+  const tab = within(screen.getByRole("region", { name: "Findings tab" }));
+  fireEvent.click(tab.getByRole("button", { name: "Show its words" }));
+  expect(await tab.findByText(AGAIN.text)).toBeTruthy();
+});
+
+it("handles both with one answer, and leaves both again when its draft goes", async () => {
+  const { handIn } = await open([bothFound([TWICE, SLOW])], {}, [AGAIN]);
+  const suggestion = () => screen.queryByRole("region", { name: "Claude's suggestion on line 3" });
+  pressKey("n");
+  pressKey("a");
+  const added = (await draft("Charged twice")).closest("article") as HTMLElement;
+  // Without the report the first read's comment would stand alone, and it is handled too.
+  handIn([]);
+  expect(suggestion()).toBeNull();
+  handIn([bothFound([TWICE, SLOW])]);
+  fireEvent.click(within(added).getByRole("button", { name: /^Discard/ }));
+  expect(screen.getByRole("region", { name: "Finding on line 4: Charged twice" })).toBeTruthy();
+  handIn([]);
+  expect(suggestion()).toBeTruthy();
+  handIn([bothFound([TWICE, SLOW])]);
+  fireEvent.click(openList().getByRole("button", { name: /^Charged twice/ }));
+  pressKey("x");
+  handIn([]);
+  expect(suggestion()).toBeNull();
+});
+
+it("leaves a finding to answer also when you added the first read's comment before", async () => {
+  const { handIn } = await open([], {}, [AGAIN]);
+  pressKey("n");
+  pressKey("a");
+  await screen.findByText(AGAIN.text);
+  handIn([bothFound([TWICE])]);
+  expect(openList().getByText("0 of 1 handled")).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Finding on line 4: Charged twice" })).toBeTruthy();
+});
+
+it("keeps the card of the first read's comment while you change it, until you go on", async () => {
+  const { handIn } = await open([], {}, [AGAIN]);
+  pressKey("n");
+  pressKey("e");
+  writeIn(screen.getByRole("textbox", { name: /^Edit the suggestion/ }), "Mine");
+  handIn([bothFound([TWICE])]);
+  const box = screen.getByRole("textbox", { name: /^Edit the suggestion/ });
+  expect(box.textContent || (box as HTMLTextAreaElement).value).toBe("Mine");
+  fireEvent.keyDown(box, { key: "Escape" });
+  pressKey("n");
+  expect(currentCard()).toBe("Finding on line 4: Charged twice");
+  expect(screen.queryByRole("region", { name: "Claude's suggestion on line 3" })).toBeNull();
+});
+
+it("has one card also when the finding has the words of another of the first read's comments", async () => {
+  const same: SuggestedComment = { path: TWICE.path, line: TWICE.line, text: TWICE.text };
+  await open([bothFound([TWICE])], {}, [same, AGAIN]);
+  expect(document.querySelectorAll("[data-suggestion]")).toHaveLength(1);
+});
+
+it("keeps what the first read found too when another skill wrote the same comment", () => {
+  const again = report([TWICE], { by: "security-review" });
+  const read = { head: "abc", firstRead: readOf([AGAIN]) };
+  expect(foundIn([again, bothFound([TWICE])], read).map((c) => [c.finding.title, c.twin])).toEqual([
+    ["Charged twice", AGAIN],
+  ]);
+});
+
+it("keeps both cards after a push, when the first read is of other lines", async () => {
+  await open(
+    [bothFound([TWICE])].map((r) => ({ ...r, commit: "older" })),
+    {},
+    [AGAIN],
+  );
+  expect(screen.getByRole("region", { name: "Claude's suggestion on line 3" })).toBeTruthy();
+  expect(screen.queryByText(/first read found this too/)).toBeNull();
 });

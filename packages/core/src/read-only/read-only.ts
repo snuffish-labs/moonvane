@@ -21,6 +21,7 @@ export type AskKind =
   | "pull-request-text"
   | "first-read"
   | "push-read"
+  | "same-problem"
   | "next-steps"
   | "failed-build"
   | "reply-draft"

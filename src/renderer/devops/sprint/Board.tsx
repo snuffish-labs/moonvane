@@ -5,7 +5,16 @@
 // Each column folds to a strip and opens again (plan BD3, board sprint-board-folded).
 
 import type { Sprint, SprintItem, SprintWork } from "@moonvane/azure-devops/protocol";
-import { Fragment, type KeyboardEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  Fragment,
+  type KeyboardEvent,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { SprintBridge } from "../../../shared/ipc.js";
 import type { BoardGroup } from "../../../shared/settings.js";
 import { Button } from "../../../ui/components/Button.js";
@@ -18,6 +27,7 @@ import { ItemPanel } from "../ItemPanel.js";
 import { type Sending, useMoves } from "../moves.js";
 import { pressedIn } from "../ours.js";
 import type { Place } from "../place.js";
+import { useRowMenu } from "../row-menu.js";
 import { StateRing } from "../StateRing.js";
 import { boardOf, type Card, type Column } from "./board-columns.js";
 import { type Lighted, useDrag } from "./drag.js";
@@ -47,6 +57,8 @@ type Shown = {
   drag: ReturnType<typeof useDrag>;
   /** Whether a task can be dragged now. */
   canDrag: (task: SprintWork) => boolean;
+  /** A task's right-click menu. */
+  menuOf: (task: SprintWork) => ComponentProps<typeof TaskCard>["menu"];
   notMoved: NotMoved | null;
   onFill: (one: NotMoved) => void;
 };
@@ -98,6 +110,7 @@ function ColumnTile(props: Column & Shown & { landing: Column["groups"] | null }
       <TaskCard
         key={task.id}
         drag={props.canDrag(task) ? drag.source(task) : undefined}
+        menu={props.menuOf(task)}
         away={task.id === drag.dragged?.task.id}
         organization={organization}
         task={task}
@@ -485,8 +498,32 @@ export function Board(props: {
   const picked = place.picked !== null && ids.includes(place.picked) ? place.picked : ids[0];
   const pickedTask = tasks.find((t) => String(t.id) === picked);
   const beside = room && place.besideShown ? pickedTask : undefined;
+  /** The move of a task that Azure DevOps wants more filled in for. */
+  const unfilled = (task: SprintWork | undefined) =>
+    notMoved && notMoved.asks.length > 0 && notMoved.task.id === task?.id ? notMoved : null;
+  const rowMenu = useRowMenu(sending.onLate);
+  const menuOf = (task: SprintWork) => {
+    const key = { organization, id: task.id };
+    const pick = () => onPick(task.id);
+    return rowMenu({
+      item: { ...key, url: task.url },
+      at: task.state,
+      onOpen: () => {
+        pick();
+        onOpen(task);
+      },
+      onMove: () => {
+        const anchor = document.querySelector(".kd-sprint-task[data-open]");
+        pick();
+        const asks = unfilled(task);
+        if (asks) drops.fill(asks);
+        else moveNow(key, anchor);
+      },
+    });
+  };
   const onMove = () => {
-    if (notMoved && notMoved.asks.length > 0 && notMoved.task.id === pickedTask?.id) return drops.fill(notMoved);
+    const asks = unfilled(pickedTask);
+    if (asks) return drops.fill(asks);
     // The panel has a button for it, which its menu opens from.
     const button = board.current?.parentElement?.querySelector<HTMLElement>(".kd-item-panel .kd-board-move > button");
     if (button) button.click();
@@ -524,7 +561,7 @@ export function Board(props: {
       bareShown={place.bareShown.includes(c.name)}
       onBare={onBare}
       onFold={folds.onFold}
-      {...{ drag, notMoved }}
+      {...{ drag, notMoved, menuOf }}
       // One on its way waits for the answer.
       canDrag={(task) => task.column !== null && sprint.next !== undefined && placed[task.id]?.sent !== false}
       onFill={drops.fill}

@@ -20,6 +20,7 @@ import { FindingRows, type Handling } from "./FindingsList.js";
 import type { FoundComment } from "./findings.js";
 import { suggestionKey } from "./handled-suggestions.js";
 import { LinesAt } from "./LinesAt.js";
+import { Twin } from "./Suggestions.js";
 
 /** J and K move, ↵ opens the finding in Files, and A, E and X do what they do on its card. */
 export function FindingsTab(props: {
@@ -139,7 +140,7 @@ function OneFinding(props: {
   onFiles: () => void;
 }) {
   const { pull, of, place, files, shown, acts, answer, onFiles } = props;
-  const { finding, path, line } = of;
+  const { finding, path, line, twin } = of;
   const folders = path.split("/");
   const name = folders.pop();
   const isOld = of.head !== pull.head;
@@ -159,6 +160,7 @@ function OneFinding(props: {
       </p>
       <h2 className="kd-finding-title">{finding.title}</h2>
       <Facts finding={finding} look={(words) => <CommentMarkdown source={words} />} />
+      {twin && <Twin of={twin} />}
       <article className="kd-finding-file">
         <header className="kd-finding-file-head">
           <span className="kd-finding-path">

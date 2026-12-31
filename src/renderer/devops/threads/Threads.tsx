@@ -4,6 +4,7 @@
 import type { Discussion, ItemComment } from "@moonvane/azure-devops/protocol";
 import { ChevronRight } from "lucide-react";
 import {
+  type ComponentProps,
   type CSSProperties,
   type ReactNode,
   type RefObject,
@@ -18,6 +19,7 @@ import type { ItemsBridge } from "../../../shared/ipc.js";
 import { type Place, placeOfItem } from "../../../shared/place.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Divider } from "../../../ui/components/Divider.js";
+import { ContextMenu } from "../../../ui/components/Menu.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
 import { actOf, useKeys } from "../../bound-keys.js";
 import { Folded } from "../../find/unfold.js";
@@ -35,6 +37,7 @@ import { linksTo, RichText } from "../item/RichText.js";
 import { type OpenItem, ReadFailed, ReadOnly, SETTLE_MS, useItem } from "../item/WorkItemPage.js";
 import { isOurs, pressedIn } from "../ours.js";
 import { threadKey } from "../place.js";
+import { useRowMenu } from "../row-menu.js";
 import { ageSince, agoSince } from "../when.js";
 import { Earlier, foldedCount } from "./Earlier.js";
 import { dayOf, groupThreads, itemOf, standing, threadLead, waitsForYou } from "./words.js";
@@ -61,11 +64,12 @@ function Row(props: {
   rests: boolean;
   onPick: () => void;
   onOpen: () => void;
+  menu: Pick<ComponentProps<typeof ContextMenu>, "top" | "groups">;
 }) {
-  const { thread, named, now, picked, focused, rests, onPick, onOpen } = props;
+  const { thread, named, now, picked, focused, rests, onPick, onOpen, menu } = props;
   const { comment, comments } = thread;
   return (
-    <li className="kd-thread-row" data-picked={picked || undefined}>
+    <ContextMenu render={<li />} className="kd-thread-row" data-picked={picked || undefined} {...menu}>
       <Person person={thread.with} />
       <div>
         <div className="kd-thread-top">
@@ -91,7 +95,7 @@ function Row(props: {
           {comment.text}
         </p>
       </div>
-    </li>
+    </ContextMenu>
   );
 }
 
@@ -397,6 +401,8 @@ export function Threads(
     readAt: string;
     now: number;
     items: ItemsBridge;
+    /** Says what a row's menu couldn't do. */
+    onError: (message: string) => void;
     /** Your draft to an item, by `threadKey`. */
     draftingTo: (key: string) => Drafting;
     onSettings: () => void;
@@ -435,6 +441,24 @@ export function Threads(
   };
   useThreadKeys(root, said, at, you.length, at >= 0 || shown?.mention === "aside" ? setAside : null);
   const onLink = typeof linked === "string" && shown !== undefined && holdsLink(shown.comments, linked);
+  const rowMenu = useRowMenu(props.onError);
+  const chips = useKeys();
+  const menuOf = (d: Discussion) => {
+    const waits = waitsForYou(d);
+    const aside = {
+      label: waits ? "Not now" : "Put back",
+      keys: chips("devops.notNow"),
+      // Another than the picked one leaves the pick where it is.
+      onSelect: () => (d === shown ? setAside() : onSetAside(d, waits)),
+    };
+    return rowMenu({
+      item: d,
+      at: d.type,
+      onOpen: () => onOpen(itemOf(d)),
+      own: waits || d.mention === "aside" ? [aside] : [],
+      startKeyed: false,
+    });
+  };
   const rowOf = (d: Discussion) => (
     <Row
       key={threadKey(d)}
@@ -446,6 +470,7 @@ export function Threads(
       rests={d === (gone ? rows[0] : shown)}
       onPick={() => onPick(threadKey(d))}
       onOpen={() => onOpen(itemOf(d))}
+      menu={menuOf(d)}
     />
   );
   if (place && rows.length === 0 && !gone)

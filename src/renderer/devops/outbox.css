@@ -23,6 +23,15 @@
 .kd-outbox-list > li[aria-current] {
   background: var(--surface-high);
 }
+/* Its right-click menu is open. */
+.kd-outbox-list > li[data-open] {
+  border-radius: var(--radius-1);
+  outline: var(--focus-width) solid var(--pick);
+}
+/* One alone has no padding to keep the outline off its words. Its open menu stands beside it in the list. */
+.kd-outbox-list > li[data-open]:only-of-type {
+  outline-offset: var(--space-1);
+}
 .kd-outbox-list strong {
   font-weight: 600;
 }

@@ -2,9 +2,10 @@
 // whether it is still yours to do, and to let go of it.
 
 import { UNREACHABLE, type Unsent, type WorkItemRow } from "@moonvane/azure-devops/protocol";
-import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { type ComponentProps, type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import type { MenuAction } from "../../ui/components/Menu.js";
 import { isKey, useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { type Column, ListRow } from "../list/ListGroup.js";
@@ -100,6 +101,8 @@ export function OldRow(props: {
   asked: Asked | null;
   /** The key that starts a session. */
   onStart: (e: KeyboardEvent) => void;
+  /** Its right-click menu, with what the open row offers. */
+  menuWith: (own: readonly MenuAction[]) => NonNullable<ComponentProps<typeof ListRow>["menu"]>;
 }) {
   const {
     item,
@@ -117,8 +120,27 @@ export function OldRow(props: {
     onLetGo,
     asked,
     onStart,
+    menuWith,
   } = props;
   const chips = useKeys();
+  const ways = [
+    { way: "backlog", label: onGitHub(item) ? "Take me off…" : "Move to the backlog…", key: "B" },
+    { way: "finished", label: onGitHub(item) ? "Close as not planned…" : "Close it…", key: "X" },
+  ] as const;
+  const keepKey = chips("devops.keep");
+  // Their keys act only on an open row.
+  const menu = menuWith([
+    ...ways.map(({ way, label, key }) => ({
+      label,
+      ...(open && { keys: key }),
+      onSelect: () => {
+        // The open row says when it can't go there.
+        if (!open) onToggle(true);
+        onLetGo(way);
+      },
+    })),
+    { label: "Keep it", ...(open && { keys: keepKey }), onSelect: onKeep },
+  ]);
   const onKey = (e: KeyboardEvent) => {
     const toggle = asksFor(e);
     const way = wayOf(e);
@@ -150,18 +172,18 @@ export function OldRow(props: {
       onKeyDown={onKey}
       columns={columns}
       cells={[ageSince(item.changed, now)]}
+      menu={menu}
       body={
         open ? (
           <div className="kd-work-old">
             <p>Is this still yours to do? Nothing has happened since {dayOf(item.changed, now)}.</p>
             <div className="kd-work-ways">
-              <Button variant="secondary" kbd="B" onClick={() => onLetGo("backlog")}>
-                {onGitHub(item) ? "Take me off…" : "Move to the backlog…"}
-              </Button>
-              <Button variant="secondary" kbd="X" onClick={() => onLetGo("finished")}>
-                {onGitHub(item) ? "Close as not planned…" : "Close it…"}
-              </Button>
-              <Button variant="quiet" kbd={chips("devops.keep")} onClick={onKeep}>
+              {ways.map(({ way, label, key }) => (
+                <Button key={way} variant="secondary" kbd={key} onClick={() => onLetGo(way)}>
+                  {label}
+                </Button>
+              ))}
+              <Button variant="quiet" kbd={keepKey} onClick={onKeep}>
                 Keep it
               </Button>
             </div>

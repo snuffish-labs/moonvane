@@ -225,6 +225,11 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-width));
 }
+/* Its right-click menu is open. */
+.kd-sprint-task[data-open] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(-1 * var(--focus-width));
+}
 .kd-sprint-task > .kd-list-title:focus::after {
   outline: none;
 }

@@ -44,6 +44,7 @@ import { keyText } from "../../../src/shared/key-map.js";
 import { placeOfItem } from "../../../src/shared/place.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
+import { rightClick } from "../../helpers/right-click.js";
 import { windowAt } from "../../helpers/setup-ui-sdk.js";
 import { NOTHING_RAN, NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
@@ -1359,6 +1360,80 @@ it("opens a right-click context menu on My work rows with Open, Start with Claud
   fireEvent.contextMenu(row);
   fireEvent.click(await screen.findByRole("menuitem", { name: /Move/ }));
   expect(await screen.findByRole("menuitem", { name: /Active/ })).toBeTruthy();
+});
+
+it("fixes a failed build and opens its log from its row's menu, which has the item's own too", async () => {
+  const opened = vi.spyOn(window, "open").mockReturnValue(null);
+  const { onFix } = showFailed([failed()]);
+  const menu = await rightClick(screen.getByRole("button", { name: "Item 2" }), /#2/);
+  // S fixes the build here, so Start with Claude doesn't claim it.
+  expect(menu.rows).toEqual([
+    "Open↵",
+    "Start with Claude",
+    "MoveM",
+    "Fix in a sessionS",
+    expect.stringMatching(/^Open the log/),
+    "Copy link",
+  ]);
+  menu.pick(/^Fix in a session/);
+  expect(onFix).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ id: 5 }),
+    expect.anything(),
+    expect.anything(),
+  );
+  (await rightClick(screen.getByRole("button", { name: "Item 2" }), /#2/)).pick(/^Open the log/);
+  expect(opened.mock.calls[0]?.[0]).toBe(`${failed().url}&view=logs`);
+});
+
+it("copies the link of a failed build that is for none of your items", async () => {
+  const writeText = vi.fn(async () => undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  showFailed([failed({ organization: "other" })], [], read([]));
+  const menu = await rightClick(screen.getByRole("button", { name: "feature/mask-logs" }), /feature\/mask-logs/);
+  expect(menu.rows).toEqual(["Fix in a sessionS", expect.stringMatching(/^Open the log/), "Copy link"]);
+  menu.pick(/^Copy link/);
+  expect(writeText).toHaveBeenCalledWith(failed().url);
+});
+
+it("lets go of an old item from its row's menu, also while the row is closed", async () => {
+  const { items, row } = await openedOld();
+  expect((await rightClick(row(), /#4/)).rows).toContain("Move to the backlog…B");
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  fireEvent.keyDown(row(), { key: "h" });
+  const menu = await rightClick(row(), /#4/);
+  // B, X and K are the open row's.
+  expect(menu.rows.slice(3, 6)).toEqual(["Move to the backlog…", "Close it…", "Keep it"]);
+  menu.pick(/^Move to the backlog/);
+  expect(await screen.findByRole("dialog", { name: "Move Payments #4 to Backlog" })).toBeTruthy();
+  expect(items.move).not.toHaveBeenCalled();
+});
+
+it("says in the row why an old item can't go where its menu sent it", async () => {
+  const { row } = await openedOld({ readOnly: "any" });
+  fireEvent.keyDown(row(), { key: "h" });
+  (await rightClick(row(), /#4/)).pick(/^Close it/);
+  expect((await screen.findByRole("alert")).textContent).toContain("This sign-in may not change work items here.");
+});
+
+it("says Not now from the menu of a row that waits for you, and not from another's", async () => {
+  const onSetAside = vi.fn();
+  render(
+    <View
+      {...OTHERS}
+      work={read([item(1, 1), item(2, 2)])}
+      now={NOW}
+      items={{ ...ITEMS, read: never }}
+      discussions={discussed([asks(1)])}
+      onSetAside={onSetAside}
+      onReadNow={vi.fn()}
+      onSignIn={vi.fn()}
+    />,
+  );
+  expect((await rightClick(screen.getByRole("button", { name: "Item 2" }), /#2/)).rows).not.toContain("Not nowX");
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  (await rightClick(screen.getByRole("button", { name: "Item 1" }), /#1/)).pick(/^Not now/);
+  expect(onSetAside).toHaveBeenCalledExactlyOnceWith(asks(1), true);
 });
 
 it("formats non-Error failures from onLooks and onKept with errorText", () => {

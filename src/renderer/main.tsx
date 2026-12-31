@@ -3212,7 +3212,7 @@ function App({ views }: { views: SessionViews }) {
       messages={messages}
       pipelines={
         <ErrorBoundary view="The pipelines' button">
-          <RunsInBar {...{ now, mac, place: onlyIn, ...runsButton }} />
+          <RunsInBar {...{ now, mac, place: onlyIn, onError: setNotice, ...runsButton }} />
         </ErrorBoundary>
       }
       banner={

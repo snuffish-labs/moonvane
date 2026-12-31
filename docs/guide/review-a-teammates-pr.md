@@ -357,6 +357,9 @@ Right-click a finding in either list for the same.
 ![Findings in the file list's place: six findings by how serious they are, each with its file and line, beside the code, where the first one is open under its line with what happens, the proof, the fix, and Add to my review, Edit and Discard](images/pr-findings.png#gh-dark-mode-only)
 ![Findings in the file list's place: six findings by how serious they are, each with its file and line, beside the code, where the first one is open under its line with what happens, the proof, the fix, and Add to my review, Edit and Discard](images/pr-findings-latte.png#gh-light-mode-only)
 
+When Claude's first read found the same problem, there is one card for it, and its row says **By both**. **Show its words**
+on the card opens what the first read wrote. Adding or discarding the finding handles both.
+
 A finding on a line the pull request doesn't change, or from before the latest push, waits above the files. When the same
 skill reviews the pull request again, its new report takes the place of the last one, and what you handled stays
 handled. A review of your own pull request, from **Start review** on it, shows findings in the same way.

@@ -36,8 +36,9 @@ export function RunsButton(props: {
   onOpen: (open: boolean) => void;
   /** Shows a run in the Pipelines tab, by `runKey`; null shows the tab. */
   onShow: (run: string | null) => void;
+  onError: (message: string) => void;
 }) {
-  const { runs, place, now, mac, open, onOpen, onShow } = props;
+  const { runs, place, now, mac, open, onOpen, onShow, onError } = props;
   const chips = useKeys(mac);
   const items = runs.state === "synced" ? inPlace(runs.items, place) : [];
   // The view it went to has the focus then, not the button.
@@ -74,7 +75,7 @@ export function RunsButton(props: {
         finalFocus={went ? "none" : "trigger"}
       >
         <Suspense fallback={null}>
-          <RunsList {...{ groups, place, now, mac, partly }} onShow={show} onClose={() => onOpen(false)} />
+          <RunsList {...{ groups, place, now, mac, partly, onError }} onShow={show} onClose={() => onOpen(false)} />
         </Suspense>
       </PopoverContent>
     </Popover>

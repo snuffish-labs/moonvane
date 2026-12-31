@@ -7,7 +7,10 @@ import { useEffect, useRef } from "react";
 import type { Place } from "../../../shared/place.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
+import { ContextMenu } from "../../../ui/components/Menu.js";
 import { isKey, useKeys } from "../../bound-keys.js";
+import { hostOf, onGitHub } from "../host.js";
+import { copyLink } from "../row-menu.js";
 import { ageSince, agoSince } from "../when.js";
 import { apartBy, branchOf, type RunGroups, standsIn } from "./groups.js";
 import { RunRing, STATE_WORDS } from "./RunRing.js";
@@ -19,14 +22,33 @@ function when(run: PipelineRun, now: number): string {
   return run.started ? ageSince(run.started, now) : STATE_WORDS[run.state];
 }
 
-function Row(props: { run: PipelineRun; now: number; onFocus: () => void; onShow: () => void }) {
-  const { run, now, onFocus, onShow } = props;
+function Row(props: {
+  run: PipelineRun;
+  now: number;
+  onFocus: () => void;
+  onShow: () => void;
+  onError: (message: string) => void;
+}) {
+  const { run, now, onFocus, onShow, onError } = props;
   const { jobs } = run;
   const far = run.state === "running" ? jobs && `${jobs.done} of ${jobs.of} jobs done` : null;
   const who = run.scheduled ? "on a schedule" : run.by;
   const rest = [`${apartBy(run)} on ${branchOf(run)}`, run.state === "failed" ? who : far].filter(Boolean);
   return (
-    <li>
+    <ContextMenu
+      render={<li />}
+      top={{ kind: "title", title: run.pipeline, at: branchOf(run) }}
+      groups={[
+        [
+          { label: "Open", keys: "↵", onSelect: onShow },
+          {
+            label: `Open ${onGitHub(run) ? "on" : "in"} ${hostOf(run)}`,
+            onSelect: () => window.open(run.url, "_blank", "noopener"),
+          },
+        ],
+        [copyLink(run.url, onError)],
+      ]}
+    >
       <button type="button" className="kd-runs-row" data-run={runKey(run)} onFocus={onFocus} onClick={onShow}>
         <span className="kd-runs-mark">
           <RunRing state={run.state} jobs={jobs} />
@@ -47,7 +69,7 @@ function Row(props: { run: PipelineRun; now: number; onFocus: () => void; onShow
         <span className="kd-runs-note">{when(run, now)}</span>
         <Kbd keys="↵" />
       </button>
-    </li>
+    </ContextMenu>
   );
 }
 
@@ -60,8 +82,10 @@ export function RunsList(props: {
   partly: boolean;
   onShow: (run: string | null) => void;
   onClose: () => void;
+  /** Says what a run's menu couldn't do. */
+  onError: (message: string) => void;
 }) {
-  const { groups, place, now, mac, partly, onShow, onClose } = props;
+  const { groups, place, now, mac, partly, onShow, onClose, onError } = props;
   const chips = useKeys(mac);
   const { going, failed, passed } = groups;
   const says = standsIn(groups, partly);
@@ -112,7 +136,7 @@ export function RunsList(props: {
                   {runs.map((run) => (
                     <Row
                       key={runKey(run)}
-                      {...{ run, now }}
+                      {...{ run, now, onError }}
                       onFocus={() => {
                         at.current = runKey(run);
                       }}

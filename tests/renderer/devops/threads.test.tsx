@@ -24,6 +24,7 @@ import { onGitHub } from "../../../src/shared/place.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { findWord } from "../../helpers/find.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
+import { rightClick } from "../../helpers/right-click.js";
 import "../../helpers/setup-ui-sdk.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import { keyText } from "../../../src/shared/key-map.js";
@@ -911,5 +912,37 @@ describe.each(NEW_KEYS)("a shortcut changed to %s", (key) => {
     expect(screen.queryByText("Said 1")).toBeNull();
     await act(async () => pressNew());
     expect(screen.getByText("Said 1")).toBeTruthy();
+  });
+});
+
+describe("a row's menu", () => {
+  it("opens its item and copies its link, and says Not now only where it waits for you", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    show(read(ALL));
+    const other = await rightClick(row("Item 3"), /#3/);
+    // S does nothing on this tab, so the menu names no key for it.
+    expect(other.rows).toEqual(["Open↵", "Start with Claude", "Copy link"]);
+    other.pick(/^Copy link/);
+    expect(writeText).toHaveBeenCalledWith(ALL[2]?.url);
+    expect((await rightClick(row("Item 1"), /#1/)).rows).toContain("Not nowX");
+  });
+
+  it("sets another row than the picked one aside and leaves the pick, and puts it back", async () => {
+    render(<Kept />);
+    fireEvent.click(screen.getByRole("tab", { name: "Threads · 2" }));
+    (await rightClick(row("Item 4"), /#4/)).pick(/^Not now/);
+    expect(screen.getByRole("tab", { name: "Threads · 1" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Item 1" })).toBeTruthy();
+    fireEvent.click(row("2 quietNobody waits for anybody"));
+    (await rightClick(row("Item 4"), /#4/)).pick(/^Put back/);
+    expect(screen.getByRole("tab", { name: "Threads · 2" })).toBeTruthy();
+  });
+
+  it("goes to the next that waits when the picked one is set aside", async () => {
+    render(<Kept />);
+    fireEvent.click(screen.getByRole("tab", { name: "Threads · 2" }));
+    (await rightClick(row("Item 1"), /#1/)).pick(/^Not now/);
+    expect(screen.getByRole("region", { name: "Item 4" })).toBeTruthy();
   });
 });

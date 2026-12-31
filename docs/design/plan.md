@@ -2752,6 +2752,9 @@ directions; all three were made the same day.
 
   - ✓ **RV9b.** Answer what a skill still asks in its chat in the Reviews panel.
 
+- ✓ **RV10.** One card for a problem that Claude's first read and a review skill both found
+  ([#2684](https://github.com/snuffish-labs/moonvane/issues/2684)).
+
 ## BF · Back and forward
 
 Snuffish asked on 2026-12-31 for a way back and forward through the views, as in a web browser, with the mouse's side
@@ -2786,6 +2789,21 @@ directions.
   ([#2696](https://github.com/snuffish-labs/moonvane/issues/2696)).
 
 - ✓ **NB7.** How it looks ([#2697](https://github.com/snuffish-labs/moonvane/issues/2697)).
+
+## RM · Right-click menus the app still misses
+
+A sweep on 2026-12-31 for everything a person can point at that has no right-click menu, or whose menu leaves out what
+its row offers. The menus follow [decision 0029](../decisions/0029-right-click-menus.md) and only offer what the app
+already does. The tracking issue is [#2737](https://github.com/snuffish-labs/moonvane/issues/2737), which also says what
+stays without a menu.
+
+- ✓ **RM1.** Work: All items, the sprint's board, Threads, the short list of pipelines and what waits to go out, and in
+  My work what its open rows offer ([#2738](https://github.com/snuffish-labs/moonvane/issues/2738)).
+
+- **RM2.** Pull requests and Review ([#2739](https://github.com/snuffish-labs/moonvane/issues/2739)).
+
+- **RM3.** The chat, the stage, History and the coordinator
+  ([#2740](https://github.com/snuffish-labs/moonvane/issues/2740)).
 
 ## Docs
 

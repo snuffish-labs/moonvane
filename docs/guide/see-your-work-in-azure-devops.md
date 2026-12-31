@@ -43,8 +43,10 @@ on it and M moves it, after you approve the move on its sheet. In a window at le
 shows the whole item beside the list instead.
 
 While the item shows beside the list, one click on a row lets you read it there, and a double-click opens it. In a smaller
-window one click opens it. On a row under **With Claude**, opening the row opens its session. Right-click a row in
-**My work** or **Sprint** for **Open**, **Start with Claude** (or **Go to the session**), **Move**, and **Copy link**.
+window one click opens it. On a row under **With Claude**, opening the row opens its session. Right-click a row or
+a card in **My work**, **Sprint**, **Threads** or **All items** for **Open**, **Start with Claude** (or **Go to the
+session**), **Move** (not in **Threads**) and **Copy link**. The menu also has what only that row offers, such as **Not
+now**, **Fix in a session** or **Keep it**.
 
 Drag the edge between a list and what stands beside it to give either more room, here and in **Threads**, and the edge of an
 item's details the same way. A double-click puts it back.
