@@ -131,6 +131,10 @@ function launch(reading = { on: true }, read: { text: string | null } = { text: 
         postMessage: (data, ports) => host.emit("message", { data, ports }),
         on: (e: string, fn: (value: never) => void) => main.on(e, fn as never),
         kill: () => true,
+        takes: () => undefined,
+        holds: () => ({ texts: () => [], letGo: () => undefined }),
+        hears: () => undefined,
+        leave: async () => ({ socket: "/host/s", pid: 1 }),
       };
       return child;
     },

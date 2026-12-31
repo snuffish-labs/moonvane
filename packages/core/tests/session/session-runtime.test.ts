@@ -375,12 +375,14 @@ describe("SettingsController", () => {
     };
     let agent: SessionAgent | null = makeAgent({ control });
     let usageModel: string | null = opts.usageModel ?? null;
+    const kept: (string | null)[] = [];
     const ctl = new SettingsController(
       {
         agent: () => agent,
         broadcast: (m) => void broadcasts.push(m),
         usageModel: () => usageModel,
         keepMode: () => undefined,
+        keepEffort: (effort) => kept.push(effort),
       },
       opts.initial,
     );
@@ -388,6 +390,7 @@ describe("SettingsController", () => {
       ctl,
       control,
       client,
+      kept,
       broadcasts,
       errors,
       getAgent: () => agent,
@@ -431,6 +434,7 @@ describe("SettingsController", () => {
     await h.ctl.change(h.client, { type: "set-model", model: null });
     await h.ctl.change(h.client, { type: "set-effort", effort: null });
     expect(h.ctl.current()).toMatchObject({ model: null, effort: null, mode: "acceptEdits" });
+    expect(h.kept).toEqual(["medium", "max", null]);
     expect(h.errors).toEqual([]);
   });
 

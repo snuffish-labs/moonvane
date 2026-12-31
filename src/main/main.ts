@@ -194,14 +194,16 @@ import { Forecasts } from "./sessions/forecast.js";
 import { hostArgs } from "./sessions/host-command.js";
 import { sessionChannel, startSessionHost } from "./sessions/host-process.js";
 import { LandsOnFile } from "./sessions/lands-on.js";
+import { comeToLeft, sayLeft } from "./sessions/left-hosts.js";
 import { LeftRunning } from "./sessions/left-running.js";
 import { Looked } from "./sessions/looked.js";
 import { serveSessions } from "./sessions/main-sessions.js";
+import { Moves } from "./sessions/moves.js";
 import { folderOnGitHub } from "./sessions/repository.js";
 import { hasStart, Reviews } from "./sessions/review.js";
 import { ReviewPoints } from "./sessions/review-points.js";
 import { SessionNames } from "./sessions/session-names.js";
-import { KILL_MS, SessionPool } from "./sessions/session-pool.js";
+import { KILL_MS, type LeftHost, SessionPool } from "./sessions/session-pool.js";
 import { type ReviewPull, Sessions } from "./sessions/sessions.js";
 import { spendFile } from "./sessions/spend.js";
 import { WaitingMessages } from "./sessions/waiting-messages.js";
@@ -694,7 +696,10 @@ function tellAlerts(id: string, msg: HostMsg): void {
     phoneLink.listChanged();
   }
   keepAwake.look();
-  quitAsk.look(msg.type === "background" && msg.tasks.length === 0 ? READS_MS : undefined);
+  // Claude reads what a task came to in a turn of its own.
+  const settleMs = msg.type === "background" && msg.tasks.length === 0 ? READS_MS : undefined;
+  quitAsk.look(settleMs);
+  moves.look(id, settleMs);
 }
 
 /**
@@ -769,7 +774,7 @@ function forwardPlanHostMsg(all: Sessions, id: string, msg: HostMsg): void {
       plans.onHostReady(id);
       return;
     case "turn":
-      plans.turnStarted(id);
+      plans.turnStarted(id, all.repeating);
       return;
     case "failed":
       plans.turnFailed(id, msg.error);
@@ -828,7 +833,6 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       );
       // It ends by itself once MoonVane is gone, unless it is stuck.
       if (child.pid !== undefined) leftRunning.started(child.pid);
-      hostPid = child.pid;
       return child;
     },
     makeChannel: sessionChannel,
@@ -861,6 +865,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
   const pool = sessionPool;
   const all: Sessions = new Sessions(
     (cwd, start, id) => {
+      const goesOn = pool.goOn(all.linkOf(id), id);
+      if (goesOn) return goesOn;
       const planTrusted = plans.trustedFoldersForSpawn(id, start.handoffFile);
       return pool.spawn(
         id,
@@ -896,7 +902,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       message(id, msg) {
         needsYou.onHostMessage(id, msg);
         fromHost(all, id, msg);
-        if (msg.type === "coordinate") void coordinators.answer(id, msg.ask, msg.call).then(countDecided);
+        if (msg.type === "coordinate")
+          void coordinators.answer(id, msg.ask, msg.call, needsYou.proposalIn(id)).then(countDecided);
         if (msg.type === "app") {
           const { ask, call } = msg;
           void appAnswer(id, call).then((said) => all.send(id, { type: "app-answered", ask, ...said }));
@@ -923,12 +930,12 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       badMessage(id, data) {
         log.warn(`ignored a message from the session in ${id}: ${JSON.stringify(data).slice(0, 200)}`);
       },
-      exited(id, unexpected) {
+      exited(id, unexpected, moves) {
         otherApps.rest(id);
         plans.sessionExited(id, unexpected);
         needsYou.onSessionEnded(id);
         coordinators.drop(id);
-        wakes.exited(id);
+        wakes.exited(id, moves);
         onDoing(id, null);
         readRows();
       },
@@ -972,6 +979,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
         alerts.onSessionsChanged(list);
         quitAsk.look();
+        moves.look();
         entries.onSessions(list);
         coordinators.follow(list);
         looked.track(list);
@@ -1214,13 +1222,15 @@ const alerts = new Alerts({
 
 const entries = new Entries(
   (change) => {
-    alerts.onEntriesChanged(change);
+    // The MoonVane before this one alerted you to those.
+    alerts.onEntriesChanged(sessions?.repeating ? { ...change, news: [] } : change);
     const queue = [change.entries, needsYou.sending, settingsStore.current.queueOrder];
     win?.webContents.send(NEEDS_YOU_QUEUE, ...queue);
     panel?.webContents.send(NEEDS_YOU_QUEUE, ...queue);
     phoneLink.listChanged();
     keepAwake.look();
     quitAsk.look();
+    moves.look();
   },
   (id) => sessionMeta(id).sessionName,
   () => {
@@ -1318,6 +1328,8 @@ const reviewPoints = new ReviewPoints(
   showFailure("Review may start over after a restart", "writing review-points.json"),
 );
 
+const leftHostsFile = join(app.getPath("userData"), "left-hosts.json");
+
 const leftRunning = new LeftRunning(
   join(app.getPath("userData"), "session-processes.json"),
   showFailure("A crash may leave Claude Code running for a while", "writing session-processes.json"),
@@ -1341,7 +1353,7 @@ function trackReviews(list: ReturnType<Sessions["list"]>): void {
 function followReviews(all: Sessions, id: string, msg: HostMsg): void {
   // One whose first turn begins before the window is drawn is followed from here.
   if (msg.type === "turn" || msg.type === "begins") trackReviews(all.list().filter((s) => s.id === id));
-  reviews.heard(id, msg);
+  reviews.heard(id, msg, all.repeating);
 }
 
 /** The folders of the open sessions, and those you worked in before: one of them has the repository of a worktree that is gone. */
@@ -1674,8 +1686,6 @@ function loadCoordinators(): void {
   );
 }
 let sessionPool: SessionPool | null = null;
-/** The session host's process, for what MoonVane uses. */
-let hostPid: number | undefined;
 
 /** The servers and pages of the sessions' apps (plan LD3). The pages need Electron to be ready. */
 const appServers = new AppServers((session) => win?.webContents.send(APP_CHANGED, session));
@@ -1746,7 +1756,7 @@ const usage = new Performance(process.pid, processTable(join(root, "dist", "nati
     });
   return {
     electron: app.getAppMetrics(),
-    host: hostPid,
+    hosts: sessionPool?.pids ?? [],
     pages: pagesOf({
       ...{ main: win, panel, isDrawing },
       apps: linked(
@@ -1817,6 +1827,45 @@ const startingWithMessage = () =>
     .filter(({ link, state }) => state === "starting" && waitingMessages.of(link ?? "").length > 0)
     .map(({ id }) => id);
 
+/** MoonVane quits for a new build, and leaves its sessions to that. */
+let leaving = false;
+/** Something runs in the session, waits for you, or is on its way there: your answer or what the window has yet to send. */
+const movesLater = (id: string) =>
+  alerts.goesOn(id) ||
+  needsYou.waitsIn(id) ||
+  needsYou.answered.some(({ item }) => item.sessionId === id) ||
+  waitingMessages.of(sessions?.linkOf(id) ?? "").some(({ goes }) => goes);
+
+const moves = new Moves({
+  left: () => (sessions?.list() ?? []).filter((s) => s.oldBuild && s.state === "running").map(({ id }) => id),
+  busy: movesLater,
+  move: async (id) => {
+    log.info(`session ${id} moves to this build`);
+    await sessions?.move(id, () => movesLater(id));
+  },
+  onError: (id, err) => {
+    // Its row says why. Until now its coordinator was told of no stop.
+    log.error(`moving session ${id} to this build`, err);
+    wakes.exited(id);
+  },
+});
+
+const leaveSessions = async () => {
+  const all = sessions;
+  // A proposal that is being started has its card back by then, and the next MoonVane shows it.
+  await worktrees.stop();
+  await new Promise((resolve) => setImmediate(resolve));
+  if (!all || !sessionPool) return;
+  const left = sessionPool.leave(
+    (id) => all.linkOf(id),
+    (pid, err) => log.error(`the session host (pid ${pid}) doesn't let go, so its sessions end`, err),
+  );
+  // Not before: until the hosts are told, a session still gets what the window sends it.
+  waitingMessages.freezeForQuit();
+  await sayLeft(leftHostsFile, await left);
+  await waitingMessages.flushed();
+};
+
 const quitAsk = new QuitAsk({
   busy: () =>
     [...new Set([...alerts.atWork, ...startingWithMessage()])].map((id) => {
@@ -1833,6 +1882,7 @@ const quitAsk = new QuitAsk({
     if (win && !win.isDestroyed()) win.webContents.send(QUIT_CHANGED, quitting);
   },
   goes: () => needsYou.takeBackAllowed(),
+  leaves: () => (leaving = true),
   quit: () => app.quit(),
 });
 
@@ -1849,9 +1899,10 @@ const quitSequence = new QuitSequence({
       .then(() => undefined),
   beginShutdown: () => {
     quitting = true;
+    moves.stop();
     looked.quit();
     workspaceStore.freezeForQuit();
-    waitingMessages.freezeForQuit();
+    if (!leaving) waitingMessages.freezeForQuit();
     reviewPoints.freezeForQuit();
     settingsStore.dispose();
     alerts.clearAll();
@@ -1860,12 +1911,14 @@ const quitSequence = new QuitSequence({
   },
   drainSessions: () => {
     const active = sessions;
-    const stops = (active?.list() ?? []).map((s) => Promise.resolve().then(() => active?.stop(s.id)));
+    const stops = leaving
+      ? [leaveSessions().catch((err: unknown) => log.error("leaving the sessions to the next build", err))]
+      : (active?.list() ?? []).map((s) => Promise.resolve().then(() => active?.stop(s.id)));
     // Quitting before a host has ended would cut off its stop, and leave Claude Code running.
     const hosts = [readOnlyHosts.dispose(), worktrees.stop(), appServers.stopAll(), terminals.stop()];
     return Promise.allSettled([...stops, ...hosts]).then(() => undefined);
   },
-  disposePool: () => sessionPool?.dispose() ?? Promise.resolve(),
+  disposePool: () => (leaving ? undefined : sessionPool?.dispose()) ?? Promise.resolve(),
   flushStores: () =>
     Promise.allSettled([
       workspaceStore.flushed(),
@@ -2058,7 +2111,7 @@ function tellPhones(id: string, msg: HostMsg): void {
   const link = sessions?.linkOf(id);
   if (link === undefined) return;
   phoneFollows.heard(link, msg);
-  phoneMessages.heard(link, msg);
+  phoneMessages.heard(link, msg, sessions?.repeating);
 }
 const byLink = (link: string) => sessions?.list().find((s) => s.link === link);
 function sendTo(link: string, msg: FollowMsg | WriteMsg): void {
@@ -2363,14 +2416,29 @@ function cannotStart(err: unknown): void {
   app.quit();
 }
 
+/** Goes on with the session hosts that the last MoonVane left as it quit for this build. */
+async function comeToHosts(): Promise<void> {
+  try {
+    const stuck = ({ pid }: LeftHost, err: unknown) =>
+      log.error(`the session host that the last MoonVane left (pid ${pid}) doesn't answer, so it is ended`, err);
+    for (const { host, sessions: running, runs } of await comeToLeft(leftHostsFile, stuck)) {
+      log.info(`goes on with ${running.length} sessions in the host the last MoonVane left (pid ${host.pid})`);
+      sessionPool?.adopt(host, running, runs);
+    }
+  } catch (err) {
+    showFailure("MoonVane can't go on with the sessions it left", "reading left-hosts.json")(err);
+  }
+}
+
 /**
  * Brings back the sessions of the last run, and starts one in `launchDir`. Resolves once each has started or failed.
  * With none back (including a clean install) the window opens on Home, so a session can be started from there.
  */
 async function bringSessionsBack(all: Sessions, launchDir: string | null): Promise<void> {
+  await comeToHosts();
   // Before a session comes back, or two Claude Codes would work in it.
   await leftRunning
-    .end()
+    .end(sessionPool?.pids)
     .then((pids) => {
       if (pids.length > 0) log.info(`ended what the last run left running (pid ${pids.join(", ")})`);
     })
@@ -2382,6 +2450,7 @@ async function bringSessionsBack(all: Sessions, launchDir: string | null): Promi
     baseDir: process.env.INIT_CWD ?? process.cwd(),
   });
   listed();
+  sessionPool?.hearAdopted();
   const list = await failures;
   // Quitting stops the sessions still starting: that is no failure to show.
   const open = all.list();
@@ -2688,7 +2757,13 @@ app.whenReady().then(async () => {
       skillReviews,
       looked,
       forecasts,
-      waitingMessages,
+      waitingMessages: {
+        of: (link) => waitingMessages.of(link),
+        keep(...kept) {
+          waitingMessages.keep(...kept);
+          moves.look();
+        },
+      },
       quitAsk,
       plans,
       savedPlans,

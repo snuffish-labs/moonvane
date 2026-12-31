@@ -22,8 +22,8 @@ export interface Page {
 
 export interface Known {
   electron: readonly ElectronProcess[];
-  /** The session host, a process that Electron doesn't tell of. */
-  host?: number | undefined;
+  /** The session hosts, processes that Electron doesn't tell of. */
+  hosts?: readonly number[];
   /** The pages that are open, each in a process of its own. */
   pages: readonly Page[];
   /** The shells and servers of the sessions, each with its session's link. */
@@ -104,10 +104,10 @@ export class Performance {
 
   /** Whose the processes are that MoonVane knows of, and a name where the program's own says little. */
   private named(): Map<number, { owner: Owner; name?: string }> {
-    const { electron, host, pages, started } = this.known();
+    const { electron, hosts = [], pages, started } = this.known();
     return new Map<number, { owner: Owner; name?: string }>([
       ...electron.map((its) => [its.pid, ofElectron(its)] as const),
-      ...(host === undefined ? [] : [[host, { owner: { part: "sessions" }, name: "Session host" }] as const]),
+      ...hosts.map((pid) => [pid, { owner: { part: "sessions" }, name: "Session host" }] as const),
       ...pages.map(({ pid, owner, name }) => [pid, { owner, name }] as const),
       ...started.map(({ pid, session }) => [pid, { owner: { session } }] as const),
       ...[...this.startedBy].map(

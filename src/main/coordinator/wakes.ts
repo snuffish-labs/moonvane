@@ -657,6 +657,8 @@ export class Wakes {
       quitAt === null
         ? "MoonVane opened. It had ended without a quit, as after a crash or a restart of the machine, so it isn't known since when it was closed."
         : `MoonVane opened. The person had quit it at ${timeOf(quitAt, at)}, so it was closed for ${lasted(at - quitAt)}.`;
+    /** For a coordinator with sessions that a restart into a new build left at work. */
+    const wentOn = `MoonVane was started again, in a new version.${quitAt === null ? "" : ` The person had quit it at ${timeOf(quitAt, at)}.`} The sessions that ran went on meanwhile.`;
     const list = this.#sessions()?.list() ?? [];
     await Promise.all(
       list.map(async ({ id, coordinator }) => {
@@ -668,7 +670,7 @@ export class Wakes {
         const headline = quitAt === null ? "MoonVane opened. It had ended without a quit" : "MoonVane opened";
         // It is why the rest is told now, and this doesn't wait for more to come.
         held.facts.unshift(
-          { at, headline, text, opened: closed },
+          { at, headline, text: this.#its(id).some((one) => one.oldBuild) ? wentOn : text, opened: closed },
           ...[...lost, ...found].flatMap((fact) => fact ?? []),
         );
         held.due = true;
@@ -774,11 +776,12 @@ export class Wakes {
     this.#note(session, by, "got its pull request", text, { aside: true });
   }
 
-  /** A session's process ended. */
-  exited(id: string): void {
+  /** A session's process ended, and with `moves` starts again right away in this build: that is no news. */
+  exited(id: string, moves = false): void {
     this.#onWake.delete(id);
     const session = this.#session(id);
-    if (session?.coordinator) this.#coordinatorStopped(id, session.error);
+    if (moves) this.#takeBack(id);
+    else if (session?.coordinator) this.#coordinatorStopped(id, session.error);
     else if (session?.startedBy !== undefined) void this.#sessionStopped(session, session.startedBy);
   }
 

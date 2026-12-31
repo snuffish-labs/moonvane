@@ -59,6 +59,8 @@ export type SettingsHub = {
   usageModel: () => string | null;
   /** The mode a restart goes on in; null is the user's own default. */
   keepMode: (mode: string | null) => void;
+  /** The effort that a session goes on with when MoonVane moves it to a new build. */
+  keepEffort: (effort: EffortLevel | null) => void;
 };
 
 /** The model, effort and permission-mode switcher. Values carry over to the next session. */
@@ -232,6 +234,7 @@ export class SettingsController {
     }
     await control.setEffort(effort as EffortLevel | null);
     this.settings = { ...this.settings, effort: effort as EffortLevel | null };
+    this.hub.keepEffort(this.settings.effort);
   }
 
   /**

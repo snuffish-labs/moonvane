@@ -26,6 +26,8 @@ afterEach(() => {
 });
 
 const says = (text: string): UnsentMessage => ({ text, images: [] });
+/** One you sent, which waits for the turn to end. */
+const goes = (text: string): UnsentMessage => ({ ...says(text), goes: true });
 
 /** The window of a launch with these sessions listed. */
 async function launch(infos: Partial<SessionInfo>[] = [{ id: "a" }]) {
@@ -99,7 +101,7 @@ const type = (value: string) => fireEvent.change(box(), { target: { value } });
 
 it("brings the messages that waited back as one draft after a quit, not as sent, until you send or delete it", async () => {
   waits((await launch()).client("a"), "Then the tests", "And the docs");
-  expect(kept.a).toEqual([says("Then the tests"), says("And the docs")]);
+  expect(kept.a).toEqual([goes("Then the tests"), goes("And the docs")]);
 
   const next = (await launch()).client("a");
   render(<Box client={next} />);
@@ -121,6 +123,28 @@ it("brings a question about code back under its lines, for you to send, and only
   expect(box().value).toBe("Then the tests");
   expect(next.getSnapshot().queue).toMatchObject([{ text: question, held: true }]);
   expect(kept.a).toEqual([says("Then the tests"), says(question)]);
+});
+
+it("has what you sent wait on in a session that ran on through a restart, but sends no draft by itself", async () => {
+  kept.a = [says("Only a draft"), goes("Then the tests")];
+  const next = (await launch([{ id: "a", oldBuild: true }])).client("a");
+  render(<Box client={next} />);
+  expect(box().value).toBe("Only a draft");
+  expect(next.getSnapshot().queue.map(({ text, held }) => [text, held])).toEqual([["Then the tests", undefined]]);
+  act(() => {
+    next.handleInbound(chunk("RUN_STARTED"));
+    next.handleInbound({ type: "auth", auth: "subscription" });
+  });
+  expect(next.getSnapshot().queue).toHaveLength(1);
+  act(() => next.handleInbound(chunk("RUN_FINISHED")));
+  expect(next.getSnapshot().queue).toEqual([]);
+  expect(kept.a).toEqual([says("Only a draft")]);
+
+  // Once quit without a restart, what you sent is a draft too, also at the restart after that.
+  kept.a = [goes("Then the docs")];
+  cleanup();
+  render(<Box client={(await launch()).client("a")} />);
+  expect(kept.a).toEqual([says("Then the docs")]);
 });
 
 it("keeps the draft as you change it, once you pause", async () => {

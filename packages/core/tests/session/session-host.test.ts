@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { otherAppKind } from "../../src/cards/other-app.js";
 import { trustFingerprint } from "../../src/claude-code/folder-settings.js";
 import { type ApprovalCard, type HostMsg, OPEN_OTHER_APP_TOOL } from "../../src/protocol.js";
+import type { Clock } from "../../src/runtime/lifecycle.js";
 import type { HostPort } from "../../src/runtime/pool.js";
 import { SESSION_CAPS } from "../../src/session/caps.js";
 import { MOONVANE_AUTO_ALLOWED_TOOLS } from "../../src/session/hub.js";
@@ -306,6 +307,7 @@ function sessionOn(
   files: Record<string, string> = {},
   argv: string[] = [],
   onPost?: (msg: HostMsg, reply: (data: object) => void) => void,
+  mainClock?: Clock,
 ) {
   const dir = mkdtempSync(join(tmpdir(), "kladler-host-"));
   dirs.push(dir);
@@ -339,6 +341,7 @@ function sessionOn(
     stdout: () => undefined,
     stderr: () => undefined,
     installProcessHandlers: false,
+    mainClock,
     signal: stopped.signal,
     onExit: () => undefined,
   });
@@ -480,6 +483,22 @@ describe("Claude's phase_done tool", () => {
     const s = sessionOn(OBEDIENT_CLI);
     expect(JSON.stringify(await s.turn("phase_done"))).toContain("Phase completion noted by MoonVane.");
     expect(s.posted).toContainEqual({ type: "phase-done" });
+    await s.stop();
+  }, 20_000);
+
+  it("gives main its time to answer by the clock that stands still while no MoonVane is there", async () => {
+    const waits: number[] = [];
+    const clock: Clock = {
+      now: Date.now,
+      setTimeout: (_fn, ms) => waits.push(ms),
+      clearTimeout: () => undefined,
+    };
+    const answers = (msg: HostMsg, reply: (data: object) => void) =>
+      msg.type === "phase-done" && reply({ type: "phase-done-reply", ask: msg.ask, ok: true });
+    const s = sessionOn(OBEDIENT_CLI, {}, [], answers, clock);
+    s.fromMain({ type: "plan" });
+    await s.turn("phase_done");
+    expect(waits).toEqual([15_000]);
     await s.stop();
   }, 20_000);
 

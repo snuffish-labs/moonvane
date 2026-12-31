@@ -20,6 +20,8 @@ export type QuitAskDeps = {
   changed(quitting: Quitting | null): void;
   /** Quitting goes ahead: takes back the answers that would start work in a session that is about to stop. */
   goes(): void;
+  /** Quitting goes ahead, and the sessions go on for the next MoonVane. */
+  leaves(): void;
   quit(): void;
 };
 
@@ -51,8 +53,8 @@ export class QuitAsk {
   /** Your answer, also later while it waits. */
   answer(to: QuitAnswer): void {
     if (this.phase !== "asks" && this.phase !== "waits") return;
-    if (to === "now") {
-      this.go();
+    if (to === "now" || to === "leave") {
+      this.go(to === "leave");
       this.deps.quit();
     } else this.become(to === "later" ? "waits" : "no");
   }
@@ -81,11 +83,12 @@ export class QuitAsk {
     this.settle();
   }
 
-  private go(): void {
+  private go(leaves = false): void {
     this.phase = "goes";
     this.settle();
     this.deps.changed(null);
-    this.deps.goes();
+    if (leaves) this.deps.leaves();
+    else this.deps.goes();
   }
 
   private settle(): void {
