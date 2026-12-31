@@ -1,12 +1,17 @@
 // The sessions a host on a server runs, in a file: with a restart of the server it goes on with them.
 
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import { type HostMsg, type PoolMainMsg, poolMainMsgOf } from "../protocol.js";
+import { closeSync, fsyncSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { sessionCwd } from "../conversation/cwd.js";
+import { type HostMsg, type PoolMainMsg, poolMainMsgOf, trustedMsgOf } from "../protocol.js";
 
 export type Spawn = Extract<PoolMainMsg, { type: "spawn" }>;
 
 /** What picks where a session starts from. One that is started again resumes instead, on the model it has by then. */
 const STARTS = ["--resume", "--fork", "--title", "--model"];
+
+/** What was said of the folder the session was started in, which holds for no other. */
+const OF_FOLDER = ["--worktree-of", "--trust-for", "--trusted-before"];
 
 /** `args` without `flags`, each of which has a value: in the same word or the next. */
 function without(args: readonly string[], flags: readonly string[]): string[] {
@@ -40,11 +45,29 @@ export function argsAfter(args: string[], cwd: string, msg: HostMsg): string[] {
   return trustAfter(args, cwd, msg);
 }
 
+/** A copy of a past session runs where that one ran, which isn't always the folder it was started with. */
+function whereItRuns(spawn: Spawn, folderOf: (id: string) => string): Spawn {
+  const at = spawn.args.indexOf("--fork");
+  const from = at < 0 ? undefined : spawn.args[at + 1];
+  if (from === undefined) return spawn;
+  let cwd: string;
+  try {
+    cwd = folderOf(from);
+  } catch {
+    // The session looks for the same, so it says so itself and ends.
+    return spawn;
+  }
+  return cwd === spawn.cwd ? spawn : { ...spawn, cwd, args: without(spawn.args, OF_FOLDER) };
+}
+
 export class KeptSessions {
   private readonly sessions: Map<string, Spawn>;
 
   /** Throws on a file that can't be read: to start with none would lose the sessions in it. */
-  constructor(private readonly file: string) {
+  constructor(
+    private readonly file: string,
+    private readonly folderOf: (id: string) => string = sessionCwd,
+  ) {
     this.sessions = new Map(readKept(file).map((spawn) => [spawn.id, spawn]));
   }
 
@@ -53,7 +76,20 @@ export class KeptSessions {
   }
 
   started({ signIn: _, ...spawn }: Spawn): void {
-    this.sessions.set(spawn.id, spawn);
+    this.sessions.set(spawn.id, whereItRuns(spawn, this.folderOf));
+    this.save();
+  }
+
+  /** MoonVane told the session `data`: the trust that holds now, without what you took back. */
+  told(id: string, data: unknown): void {
+    const spawn = this.sessions.get(id);
+    const trust = trustedMsgOf(data);
+    if (!spawn || !trust) return;
+    const { planTrusted: _, ...rest } = spawn;
+    const trusted = JSON.stringify(trust.folders);
+    const planTrusted = trust.planFolders && { planTrusted: JSON.stringify(trust.planFolders) };
+    if (trusted === spawn.trusted && planTrusted?.planTrusted === spawn.planTrusted) return;
+    this.sessions.set(id, { ...rest, trusted, ...planTrusted });
     this.save();
   }
 
@@ -74,8 +110,12 @@ export class KeptSessions {
   private save(): void {
     const tmp = `${this.file}.tmp`;
     try {
-      writeFileSync(tmp, `${JSON.stringify(this.all(), null, 2)}\n`, { mode: 0o600 });
+      writeFileSync(tmp, `${JSON.stringify(this.all(), null, 2)}\n`, { mode: 0o600, flush: true });
       renameSync(tmp, this.file);
+      // Else the disk may have the new name later than what it stands for.
+      const folder = openSync(dirname(this.file), "r");
+      fsyncSync(folder);
+      closeSync(folder);
     } catch (err) {
       // The sessions themselves run on, so this ends none of them.
       const why = err instanceof Error ? err.message : String(err);

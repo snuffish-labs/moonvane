@@ -54,3 +54,29 @@ it("doesn't start with none when the file can't be read", () => {
     expect(() => new KeptSessions(file)).toThrow();
   }
 });
+
+it("starts a copy of a past session again where that one ran", () => {
+  const file = fileOf();
+  const args = ["--fork", id, "--worktree-of", "/repo", "--read-only"];
+  const kept = new KeptSessions(file, () => "/elsewhere");
+  kept.started({ type: "spawn", id: "1", cwd: "/repo", args, trusted: "{}" });
+  kept.heard("1", { type: "trust", cwd: "/elsewhere", fingerprint: "f", remember: false });
+  expect(kept.all()).toMatchObject([
+    { cwd: "/elsewhere", args: ["--fork", id, "--read-only", "--trusted-before", "f"] },
+  ]);
+});
+
+it("forgets the trust you took back", () => {
+  const file = fileOf();
+  const kept = new KeptSessions(file);
+  kept.started({
+    type: "spawn",
+    id: "1",
+    cwd: "/repo",
+    args: [],
+    trusted: '{"/repo":"f"}',
+    planTrusted: '{"/repo":"f"}',
+  });
+  kept.told("1", { type: "trusted", folders: {} });
+  expect(new KeptSessions(file).all()).toEqual([{ type: "spawn", id: "1", cwd: "/repo", args: [], trusted: "{}" }]);
+});

@@ -2,8 +2,9 @@
 // One that leaves for a new build, or crashes, says no such thing: the host then keeps its sessions, and what they say,
 // for the next that comes. On a server it stays: with nobody there, with no session, and after a restart (decision 2871).
 
-import { accessSync, chmodSync, constants, fstatSync, readFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, fstatSync, readFileSync, statSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
+import { dirname } from "node:path";
 import { type HostMsg, type PoolHostMsg, poolMainMsgOf, type SignIn } from "../protocol.js";
 import { type HostLine, type HostWord, hostLines, SPEAKS, type Standing } from "./host-line.js";
 import type { KeptSessions } from "./kept-sessions.js";
@@ -18,6 +19,8 @@ const COMES_MS = 30_000;
 const AWAY_MS = 10 * 60_000;
 /** How much a host that stays keeps of what is said while nobody hears it: days of it would fill its memory. */
 const KEPT_MOST = 2_000;
+/** How much may be on its way to a MoonVane that doesn't read it: one that hangs, as on a Mac that sleeps. */
+const UNREAD_MOST = 64 * 1024 * 1024;
 
 type TabEvents = { message?: (e: { data: unknown }) => void; close?: () => void };
 type Served = { hear: Parameters<HostPort["on"]>[1]; tabs: Map<number, TabEvents>; soFar: SoFar };
@@ -36,11 +39,12 @@ export type SessionServerOpts = {
   /** On a server: it stays when MoonVane goes, and goes on with `sessions`, all signed in as the server is. */
   stays?: { sessions: KeptSessions; signIn: SignIn };
   keptMost?: number;
+  unreadMost?: number;
 };
 
 /**
- * Throws when this user can open the socket that is open as `fd`: a session could then answer its own cards there. Only
- * on Linux, where a server runs: Node doesn't say where such a socket is.
+ * Throws when this user can open the socket that is open as `fd`, or can see to it that they can: a session could then
+ * answer its own cards there. Only on Linux, where a server runs: Node doesn't say where such a socket is.
  */
 function refusesOwn(fd: number): void {
   const inode = String(fstatSync(fd).ino);
@@ -52,21 +56,33 @@ function refusesOwn(fd: number): void {
   // One with an @ is no file, so everybody on the server can open it.
   if (!path?.startsWith("/"))
     throw new Error("The server's socket isn't a file, so nothing keeps its sessions from it.");
+  if (reaches(() => accessSync(path, constants.W_OK)) || ownsOneOf(path))
+    throw new Error(
+      `This user can open ${path}, so a session could answer its own cards there. Give it to another user.`,
+    );
+}
+
+/** Whether `look` gets there: false when this user may not. */
+function reaches(look: () => void): boolean {
   try {
-    accessSync(path, constants.W_OK);
+    look();
+    return true;
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "EACCES") return;
+    if ((err as NodeJS.ErrnoException).code === "EACCES") return false;
     throw err;
   }
-  throw new Error(
-    `This user can open ${path}, so a session could answer its own cards there. Give it to another user.`,
-  );
+}
+
+/** Whether `path` or a folder it is in belongs to this user, who can then change who opens it. */
+function ownsOneOf(path: string): boolean {
+  const own = reaches(() => statSync(path)) && statSync(path).uid === process.getuid?.();
+  return own || (dirname(path) !== path && ownsOneOf(dirname(path)));
 }
 
 /** Serves sessions to one MoonVane at a time, and to another only once that one is gone. Returns what stops them all. */
 export function serveSessions(opts: SessionServerOpts): (reason: string) => void {
   const { socket, pageOrigin, runSession, onEnd, comesMs = COMES_MS, awayMs = AWAY_MS } = opts;
-  const { stays, keptMost = KEPT_MOST } = opts;
+  const { stays, keptMost = KEPT_MOST, unreadMost = UNREAD_MOST } = opts;
   if (typeof socket !== "string") refusesOwn(socket.fd);
   const sessions = new Map<string, Served>();
   const mainClock = new MainClock();
@@ -75,25 +91,36 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
   const kept: HostLine[] = [];
   /** The sessions as the last MoonVane left them: what they said since is in `kept`. */
   let left: Standing[] = [];
+  /** A MoonVane is there that doesn't hear yet. */
+  let greeted = false;
+  let letsGo = (): void => undefined;
+  let unread = () => 0;
   const say = (said: HostLine) => {
     if (line) {
       line(said);
+      if (stays && unread() > unreadMost) letsGo();
       return;
     }
     kept.push(said);
-    if (stays && kept.length > keptMost) keepsWhatHolds();
+    // One that was greeted starts from what it was told then, so all since is still for it.
+    if (stays && !greeted && kept.length > keptMost) keepsWhatHolds();
   };
   /** The server's own log has it all, so nothing of it is kept for MoonVane. */
   const logs = (msg: Extract<PoolHostMsg, { type: "log" }>) => {
     process.stderr.write(`[session ${msg.id}] ${msg.text}`);
     line?.({ to: "pool", msg });
   };
+  let ends = false;
   let hearPool: Parameters<PoolParentPort["on"]>[1] = () => undefined;
 
   const drain = attachPoolPort(
     {
       postMessage: (msg) => {
-        if (msg.type === "exit") sessions.delete(msg.id);
+        if (msg.type === "exit") {
+          sessions.delete(msg.id);
+          // One that stops with the server comes back with it.
+          if (!ends) stays?.sessions.ended(msg.id);
+        }
         if (!stays || msg.type === "exit") say({ to: "pool", msg });
         else logs(msg);
       },
@@ -102,7 +129,6 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     { pageOrigin, liveKey: "", runSession, mainClock, onDrainExit: (code = 0) => onEnd(code) },
   );
 
-  let ends = false;
   const end = (reason: string): void => {
     ends = true;
     drain(reason);
@@ -113,10 +139,9 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
       served.soFar.heard(msg);
       stays?.sessions.heard(id, msg);
       // Nobody can do it for Claude, which would wait for the answer until somebody comes.
-      if (stays && !line && msg.type === "app") {
-        for (const data of served.soFar.leaves().broken) served.hear({ data });
-        return;
-      }
+      const { broken } = stays && !line ? served.soFar.leaves() : { broken: [] };
+      for (const data of broken) served.hear({ data });
+      if (broken.length > 0) return;
       say({ to: "session", id, msg });
     },
     on: (_event, fn) => (served.hear = fn),
@@ -138,8 +163,6 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
   const hearsPool = (data: unknown): void => {
     const msg = poolMainMsgOf(data);
     if (msg?.type !== "spawn") {
-      // Only you end one for good: one that crashes, or stops with the server, comes back when that starts again.
-      if (msg) stays?.sessions.ended(msg.id);
       hearPool({ data });
       return;
     }
@@ -171,8 +194,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     for (const served of sessions.values()) for (const tab of [...served.tabs.keys()]) closeTab(served, tab);
     say({ to: "host", word: { type: "left" } });
     line = null;
-    // Sessions that work on for days with nobody there get no answer in time, rather than wait for one.
-    if (!stays) mainClock.leaves();
+    mainClock.leaves();
     keepsWhatHolds();
     waitsForNext();
   };
@@ -191,6 +213,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     if (word.type === "end" && !stays) end("MoonVane is done with it");
     if (word.type !== "here") return;
     line = app;
+    greeted = false;
     left = [];
     mainClock.comes();
     for (const said of kept.splice(0)) app(said);
@@ -206,6 +229,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     if (!served) return;
     if (said.to === "session") {
       served.soFar.told(said.msg);
+      stays?.sessions.told(said.id, said.msg);
       served.hear({ data: said.msg });
     } else if (said.to === "tab") served.tabs.get(said.tab)?.message?.({ data: said.text });
     else if (said.to === "tab-opens") {
@@ -229,7 +253,6 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     waits(awayMs, "no MoonVane came back");
     listen();
   };
-  let letsGo = (): void => undefined;
   const server = createServer((app: Socket) => {
     // The one before may hang, as on a Mac that sleeps, and nothing says so for a long time.
     if (stays) letsGo();
@@ -244,8 +267,10 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     if (!stays) server.close();
     let went = false;
     const goes = () => {
-      if (!went && !ends) breaks();
+      if (went) return;
       went = true;
+      greeted = false;
+      if (!ends) breaks();
     };
     letsGo = () => {
       app.destroy();
@@ -258,6 +283,8 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     });
     app.on("error", (err) => process.stderr.write(`moonvane: the line to MoonVane broke: ${err.message}\n`));
     app.on("close", goes);
+    greeted = true;
+    unread = () => app.writableLength;
     tell({ to: "host", word: { type: "hello", speaks: SPEAKS, sessions: left } });
   });
   server.on("error", (err) => {

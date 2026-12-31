@@ -19,18 +19,20 @@ So it listens all the time, and something else has to keep its sessions out.
 
 - **It stays until the server stops it.** No time runs out, it stays with no session too, and the word `end` from a
   MoonVane only closes that line. How long Claude may work is for limits (SV11).
-- **The next MoonVane takes over at once** from one that is still connected, which then hears no more.
+- **The next MoonVane takes over at once** from one that is still connected, which then hears no more. One that hangs is let
+  go of once 64 MB wait for it.
 - **systemd opens the socket, for another user.** The service's user, and so each session's command, can't open it. You
   sign in to the server as the user who can. The host looks at the socket as it starts, and refuses to run on one that its
   own user can open, so it doesn't run as root either.
 - **It writes down its sessions,** with what they are started again with. After a restart they come back with their
-  conversation, idle: Claude doesn't go on by itself with a turn that was cut off, since part of it may be done. You end a
-  session by stopping it. One that crashed comes back too.
+  conversation, idle: Claude doesn't go on by itself with a turn that was cut off, since part of it may be done. One that
+  ended before the restart, by you or in a crash, doesn't come back by itself.
 - **Claude Code's own login on the server pays,** whatever sign-in a MoonVane sends along
   ([2408](2408-a-session-can-use-claude-codes-own-login.md)).
 - **It keeps what holds, not all that was said.** Past 2,000 messages with nobody there, the next one starts from how the
   sessions are then. What the sessions log goes to the server's own log.
-- **What only MoonVane can do fails at once** when none is there, and Claude is told, rather than wait for days.
+- **What only MoonVane can do fails at once** when none is there, and Claude is told, rather than wait for days. Only the
+  check that ends a plan's phase waits for one, since a phase must not pass unchecked.
 
 Not chosen:
 

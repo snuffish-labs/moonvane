@@ -270,7 +270,10 @@ it("lets go of a MoonVane that says what it can't read", async () => {
 });
 
 /** A host on a server: `restart` stops it as the server does, and starts it again. */
-function serveStaying(runSession: (opts: SessionRunOpts) => Promise<void> = repeats, keptMost?: number) {
+function serveStaying(
+  runSession: (opts: SessionRunOpts) => Promise<void> = repeats,
+  limits: { keptMost?: number; unreadMost?: number } = {},
+) {
   const folder = mkdtempSync(join(tmpdir(), "moonvane-host-"));
   folders.push(folder);
   const runs: SessionRunOpts[] = [];
@@ -287,7 +290,7 @@ function serveStaying(runSession: (opts: SessionRunOpts) => Promise<void> = repe
       comesMs: 10,
       awayMs: 10,
       stays: { sessions: new KeptSessions(join(folder, "sessions.json")), signIn: { noProfiles: "/none" } },
-      ...(keptMost !== undefined && { keptMost }),
+      ...limits,
     });
   let end = start("s");
   hosts.push((why) => end(why));
@@ -359,7 +362,7 @@ it("goes on with its sessions when the server starts again, as they were by then
 });
 
 it("keeps on a server what holds, and not all that was said in days with nobody there", async () => {
-  const { socket, runs } = serveStaying(repeats, 5);
+  const { socket, runs } = serveStaying(repeats, { keptMost: 5 });
   const first = await come(socket);
   await first.starts("1");
   first.line.destroy();
@@ -371,6 +374,53 @@ it("keeps on a server what holds, and not all that was said in days with nobody 
   expect(next.heard.length).toBeLessThan(8);
   const [hello, ...since] = next.heard;
   expect(JSON.stringify([hello, ...since])).toContain('"count":100');
+});
+
+it("keeps on a server all that is said to one that was greeted and doesn't hear yet", async () => {
+  const { socket, runs } = serveStaying(repeats, { keptMost: 5 });
+  await (await come(socket)).starts("1");
+  const next = await come(socket, false);
+  await next.hears({ to: "host", word: expect.objectContaining({ type: "hello", sessions: [expect.anything()] }) });
+  for (let count = 1; count <= 10; count += 1) runs[0]?.host.postMessage({ type: "queued", count });
+  next.say({ to: "host", word: { type: "here" } });
+  for (let count = 1; count <= 10; count += 1)
+    await next.hears({ to: "session", id: "1", msg: { type: "queued", count } });
+});
+
+it("lets go on a server of one that hangs once too much waits for it", async () => {
+  const { socket, runs } = serveStaying(repeats, { unreadMost: 1_000_000 });
+  const hangs = await come(socket);
+  await hangs.starts("1");
+  hangs.line.pause();
+  const text = "x".repeat(500_000);
+  for (let i = 0; i < 10; i += 1) runs[0]?.host.postMessage({ type: "sent", text });
+  hangs.line.resume();
+  await once(hangs.line, "close");
+});
+
+it("doesn't bring back a session that crashed before the server started again", async () => {
+  const { socket, runs, restart } = serveStaying();
+  const { starts, hears } = await come(socket);
+  await starts("1");
+  runs[0]?.onExit(1);
+  await hears({ to: "pool", msg: { type: "exit", id: "1", code: 1 } });
+  const next = await come(await restart());
+  await next.hears({ to: "host", word: { type: "hello", speaks: SPEAKS, sessions: [] } });
+});
+
+it("waits on a server for a MoonVane that checks a plan's phase", async () => {
+  const ask: HostMsg = { type: "phase-done", ask: 1 };
+  const expired = vi.fn();
+  const { socket, runs } = serveStaying();
+  const first = await come(socket);
+  await first.starts("1");
+  first.line.destroy();
+  await waits(20);
+  runs[0]?.host.postMessage(ask);
+  runs[0]?.mainClock?.setTimeout(expired, 10);
+  await waits(40);
+  expect(expired).not.toHaveBeenCalled();
+  await (await come(socket)).hears({ to: "session", id: "1", msg: ask });
 });
 
 it("answers a call that needs MoonVane at once when none is there on a server", async () => {
