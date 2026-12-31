@@ -139,7 +139,7 @@ import type { QuitBridge } from "./quitting.js";
 import type { ReviewSkill, ReviewSkills } from "./review-skills.js";
 import type { FilesSince } from "./rewind-files.js";
 import type { Rules } from "./rules.js";
-import type { ScheduleAsk, Schedules } from "./schedule.js";
+import type { ScheduleAsk, Schedules, TrustAsk } from "./schedule.js";
 import type { SentComment } from "./sent-comments.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
@@ -781,8 +781,12 @@ interface NewerBuildBridge {
 interface SchedulesBridge {
   /** Calls `fn` with them, then after each change and each run, until the returned function is called. */
   on(fn: (schedules: Schedules) => void, onError: (err: Error) => void): () => void;
-  /** Rejects for a time that has passed, a folder main didn't hand out, and one that holds a teammate's pull request. */
-  add(ask: ScheduleAsk): Promise<void>;
+  /**
+   * Resolves with null once it is scheduled, else with what to ask first about the folder's own settings: nothing is
+   * scheduled then, and the answer goes with the next ask as `trusted`.
+   * Rejects for a time that has passed, a folder main didn't hand out, and one that holds a teammate's pull request.
+   */
+  add(ask: ScheduleAsk): Promise<TrustAsk | null>;
   remove(id: string): Promise<void>;
   /** Starts it now; rejects while its last run is at work or waits for the user. */
   run(id: string): Promise<void>;

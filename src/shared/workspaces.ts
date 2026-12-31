@@ -2,6 +2,8 @@
 // of splits whose leaves are panes, each pane a stack of session tabs. Main owns them, the window sends what to move
 // where, and the open-sessions file keeps them across launches. No Electron import, so tests run the real thing.
 
+import { topOf } from "./parents.js";
+
 /** Where a session dropped on a pane goes: beside it on one side, or in it as a tab. */
 export type Zone = "left" | "right" | "top" | "bottom" | "centre";
 
@@ -230,7 +232,9 @@ export function join(rows: readonly Workspace[], session: string, beside: string
   return activate(activate(joined, at.pane.active), at.row.focus);
 }
 
-type Led = { id: string; startedBy?: string; coordinator?: unknown };
+/** The session each one stands under, as `parentsOf` has them. */
+type Parents = ReadonlyMap<string, string>;
+type Led = { id: string; coordinator?: unknown };
 
 /** The layout with ids of its own, for a second row made from the same one. */
 function renewed(layout: Layout, newId: NewId): Layout {
@@ -239,14 +243,14 @@ function renewed(layout: Layout, newId: NewId): Layout {
 }
 
 /**
- * The rows with each that a coordinator shares with sessions it didn't start as two: its own, and right under it one of
- * the others. Both keep their part of the layout and stay pinned, since either may have been there first. The second has
+ * The rows with each that a coordinator shares with sessions that don't stand under it as two: its own, and right under
+ * it one of the others. Both keep their part of the layout and stay pinned, since either may have been there first. The second has
  * the next pin, as rows that share one can't be ordered apart.
  */
-function apart(rows: readonly Workspace[], sessions: readonly Led[], newId: NewId): Workspace[] {
+function apart(rows: readonly Workspace[], sessions: readonly Led[], parents: Parents, newId: NewId): Workspace[] {
   let next = [...rows];
   for (const { id } of sessions.filter((s) => s.coordinator !== undefined)) {
-    const its = new Set([id, ...sessions.filter((s) => s.startedBy === id).map((s) => s.id)]);
+    const its = new Set(sessions.flatMap((s) => (topOf(s.id, parents) === id ? [s.id] : [])));
     const only = (row: Workspace, keep: (session: string) => boolean) =>
       sessionsOf(row.root).reduce<Workspace | null>((r, s) => (r && !keep(s) ? rowWithout(r, s) : r), row);
     const mixed = next.find((row) => {
@@ -269,16 +273,39 @@ function apart(rows: readonly Workspace[], sessions: readonly Led[], newId: NewI
 }
 
 /**
- * The rows with each coordinator's holding it and the sessions it started, and no other. One it started that stands
- * elsewhere joins the coordinator's pane as a tab, which leaves what that row shows.
+ * The rows with each session in that of the one it stands under, by their `parents`. One that stands elsewhere joins
+ * that one's pane as a tab, which leaves what the row shows. A coordinator's row holds no session but those under it.
  */
-export function gather(rows: readonly Workspace[], sessions: readonly Led[], newId: NewId): Workspace[] {
-  let next = apart(rows, sessions, newId);
-  for (const { id, startedBy } of sessions) {
-    if (startedBy !== undefined && find(next, id)?.row !== find(next, startedBy)?.row)
-      next = join(next, id, startedBy, newId);
+export function gather(
+  rows: readonly Workspace[],
+  sessions: readonly Led[],
+  parents: Parents,
+  newId: NewId,
+): Workspace[] {
+  let next = apart(rows, sessions, parents, newId);
+  for (const { id } of sessions) {
+    const top = topOf(id, parents);
+    if (find(next, id)?.row !== find(next, top)?.row) next = join(next, id, top, newId);
   }
   return next;
+}
+
+/**
+ * The rows with each of `sessions` that is a tab in the pane of `top`, the session it stood under until now, in a row of
+ * its own: nobody picked those tabs to stand together. The first keeps the row where none of `others` is in it.
+ */
+export function release(
+  rows: readonly Workspace[],
+  sessions: readonly string[],
+  top: string,
+  others: readonly string[],
+  newId: NewId,
+): Workspace[] {
+  const at = find(rows, top);
+  if (!at) return [...rows];
+  const tabs = at.pane.tabs.filter((t) => sessions.includes(t));
+  const isLeft = sessionsOf(at.row.root).some((s) => others.includes(s));
+  return tabs.slice(isLeft ? 0 : 1).reduce((next, s) => move(next, s, "own", newId), [...rows]);
 }
 
 /** Shows `session` in its pane and makes it the one its row focuses. */

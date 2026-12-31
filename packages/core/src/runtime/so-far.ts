@@ -1,4 +1,4 @@
-// What a session told MoonVane that still holds: a new build that comes to a running session starts from this.
+// What a session told MoonVane that still holds: the next MoonVane that comes to a running session starts from this.
 
 import type { Card, HostMsg, MainMsg, WaitingSurface } from "../protocol.js";
 
@@ -6,10 +6,11 @@ import type { Card, HostMsg, MainMsg, WaitingSurface } from "../protocol.js";
 const LASTS = ["session", "mode", "effort", "background", "doing", "asked", "queued"] as const;
 
 /** What Claude reads when MoonVane left in the middle of a call: the new one knows nothing of it. */
-const LEFT =
-  "MoonVane restarted into a new version while it did this. Some of it may be done, so look before you try again.";
+const LEFT = "MoonVane closed while it did this. Some of it may be done, so look before you try again.";
 
 const isLast = (msg: HostMsg): boolean => (LASTS as readonly string[]).includes(msg.type);
+
+const isProposal = (msg: HostMsg): boolean => msg.type === "coordinate" && msg.call.tool === "start_sessions";
 
 export class SoFar {
   private readonly last = new Map<HostMsg["type"], HostMsg>();
@@ -24,6 +25,8 @@ export class SoFar {
   private ready = false;
   /** What it asked MoonVane that has no answer yet, by the kind of the answer and the ask. */
   private readonly asks = new Map<string, HostMsg>();
+  /** Those that you pressed Start for: their worktrees are there, and asked again they would be in the way. */
+  private readonly begun = new Set<HostMsg>();
 
   heard(msg: HostMsg): void {
     if (isLast(msg)) this.last.set(msg.type, msg);
@@ -63,6 +66,7 @@ export class SoFar {
   told(data: unknown): void {
     const { type, ask } = (data ?? {}) as { type?: unknown; ask?: unknown };
     this.asks.delete(`${type} ${ask}`);
+    if (type === "started") for (const msg of this.asks.values()) if (isProposal(msg)) this.begun.add(msg);
   }
 
   /**
@@ -74,7 +78,7 @@ export class SoFar {
     const broken: MainMsg[] = [];
     for (const msg of this.asks.values()) {
       if (msg.type === "app") broken.push({ type: "app-answered", ask: msg.ask, error: LEFT });
-      else if (msg.type === "coordinate" && msg.call.tool !== "start_sessions")
+      else if (msg.type === "coordinate" && (!isProposal(msg) || this.begun.has(msg)))
         broken.push({ type: "coordinated", ask: msg.ask, error: LEFT });
       else again.push(msg);
     }

@@ -71,6 +71,12 @@ unfinished. Search each for what your change touches (`grep -n`), and read that 
     [decision 0029](docs/decisions/0029-right-click-menus.md) says; it is part of the step, but only for what the step
     touches. If not, say why in the PR. A menu that follows 0029 and its boards, with actions the app already has,
     needs no new design pick.
+15. **Check for a Tab key.** When a change adds or alters a row of tabs, filters or other choices of which one shows,
+    check whether ⇥ and ⇧⇥ should step through it, as they do in History, Work and the pull requests. If so, build it in
+    the same PR with `stepTabs` and a ⇥ chip at the row's end, as
+    [decision 2814](docs/decisions/2814-check-for-a-tab-key.md) says; it is part of the step, but only for what the step
+    touches. What ⇥ reached before must stay within reach of the keyboard. If not, say why in the PR. A row that
+    follows 2814 needs no new design pick.
 
 ## Which page a change updates
 

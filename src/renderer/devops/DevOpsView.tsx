@@ -65,7 +65,7 @@ import {
   type WorkGroup,
 } from "./groups.js";
 import { type BothWork, inPlace, onGitHub, readInPlace } from "./host.js";
-import { type Beside, BesideContext, ItemPanel, useBeside } from "./ItemPanel.js";
+import { type Beside, BesideContext, BesideList, ItemPanel, useBeside, WorkMain } from "./ItemPanel.js";
 import type { Drafting } from "./item/Reply.js";
 import { type OpenItem, WorkItemBeside, WorkItemPage } from "./item/WorkItemPage.js";
 import { useMoves } from "./moves.js";
@@ -521,9 +521,11 @@ function MyList(
       )}
       {/* Its room stays, so the rows don't move under the pointer as the pick goes to an item and back. */}
       {room && !wide && !shown && (
-        <div className="kd-item-panel">
-          <p className="kd-item-note">This build is for none of your items.</p>
-        </div>
+        <BesideList>
+          <div className="kd-item-panel">
+            <p className="kd-item-note">This build is for none of your items.</p>
+          </div>
+        </BesideList>
       )}
     </div>
   );
@@ -1270,7 +1272,7 @@ export function DevOpsView(
       </Claude>
     );
   const main = (
-    <div className="kd-work-main" role="tabpanel" aria-label={TAB_NAMES[shown]}>
+    <WorkMain name={TAB_NAMES[shown]}>
       {shown === "all" && (
         <AllItems
           search={reads.all.search}
@@ -1338,7 +1340,7 @@ export function DevOpsView(
             {...actions}
           />
         ))}
-    </div>
+    </WorkMain>
   );
   return (
     <section ref={view} className="kd-work" aria-label="Work" tabIndex={-1} data-focus-back>

@@ -81,6 +81,7 @@ import { waitsOnGitHub } from "../shared/github-waits.js";
 import type { LandingHost } from "../shared/landing.js";
 import { costs } from "../shared/limits.js";
 import { placeOfPull } from "../shared/place.js";
+import type { ScheduleAsk } from "../shared/schedule.js";
 import { givenName, nameOf } from "../shared/session-name.js";
 import { codeLookOf } from "../shared/settings.js";
 import { onScreenWith } from "../shared/workspaces.js";
@@ -189,6 +190,7 @@ import { hasSkill, SkillReviews } from "./pulls/review-skills.js";
 import { foundTwice } from "./pulls/same-problem.js";
 import { LOOK_EVERY_MS, Scheduler } from "./schedule/schedules.js";
 import { serveSchedules } from "./schedule/serve-schedules.js";
+import { trustAskOf, trustedIn } from "./schedule/trust.js";
 import { askSpendFile, countingAsks } from "./sessions/ask-spend.js";
 import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
 import { EarlyStarts } from "./sessions/early-start.js";
@@ -197,7 +199,7 @@ import { Forecasts } from "./sessions/forecast.js";
 import { hostArgs } from "./sessions/host-command.js";
 import { sessionChannel, startSessionHost } from "./sessions/host-process.js";
 import { LandsOnFile } from "./sessions/lands-on.js";
-import { comeToLeft, sayLeft } from "./sessions/left-hosts.js";
+import { LeftHosts } from "./sessions/left-hosts.js";
 import { LeftRunning } from "./sessions/left-running.js";
 import { Looked } from "./sessions/looked.js";
 import { serveSessions } from "./sessions/main-sessions.js";
@@ -573,6 +575,7 @@ const workspaceStore = new WorkspaceStore({
     );
   },
   onError: (what, err) => log.error(what, err),
+  phasesBefore: (session) => plans.phasesBefore(session),
 });
 /** What sessions spent each day, for the usage popover. */
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));
@@ -913,6 +916,7 @@ function sessionsFor(host: string, extra: string[]) {
         // Any lingering cards from a replaced run leave before the new host posts its list.
         needsYou.onSessionEnded(id);
         sessionNames.started(id);
+        keepHosts(all);
         const sessionLog = sessionLogOf(id);
         log.info(`session ${id} started (pid ${child.pid}), logging to ${sessionLog.path}`);
         sessionLog.info(`started (pid ${child.pid})`);
@@ -954,6 +958,7 @@ function sessionsFor(host: string, extra: string[]) {
       },
       exited(id, unexpected, moves) {
         otherApps.rest(id);
+        keepHosts(all);
         plans.sessionExited(id, unexpected);
         needsYou.onSessionEnded(id);
         coordinators.drop(id);
@@ -1017,7 +1022,10 @@ function sessionsFor(host: string, extra: string[]) {
         workspaceStore.syncSessions(all);
         const claudeSessions = list.map((s) => ({ id: s.id, claude: all.claudeSession(s.id) }));
         // How one was checked depends on the plan it runs, which at a launch is found first.
-        void plans.sync(claudeSessions).finally(() => doneChecks.look());
+        void plans.sync(claudeSessions).finally(() => {
+          workspaceStore.plansFound();
+          doneChecks.look();
+        });
         void refreshDockMenu();
         // Last: when it finds something new, the list is sent again.
         countDecided();
@@ -1352,7 +1360,16 @@ const reviewPoints = new ReviewPoints(
   showFailure("Review may start over after a restart", "writing review-points.json"),
 );
 
-const leftHostsFile = join(app.getPath("userData"), "left-hosts.json");
+const leftHosts = new LeftHosts(
+  join(app.getPath("userData"), "left-hosts.json"),
+  showFailure("A crash or a new build would stop your sessions", "writing left-hosts.json"),
+);
+
+/** Says where the session hosts are as sessions start and end, for the MoonVane that starts after a crash. */
+function keepHosts(all: Sessions): void {
+  const open = new Set(all.list().map(({ id }) => id));
+  leftHosts.keep(sessionPool?.standing((id) => (open.has(id) ? all.linkOf(id) : null)) ?? []);
+}
 
 const leftRunning = new LeftRunning(
   join(app.getPath("userData"), "session-processes.json"),
@@ -1870,7 +1887,7 @@ const movesLater = (id: string) =>
   waitingMessages.of(sessions?.linkOf(id) ?? "").some(({ goes }) => goes);
 
 const moves = new Moves({
-  left: () => (sessions?.list() ?? []).filter((s) => s.oldBuild && s.state === "running").map(({ id }) => id),
+  left: () => (sessions?.list() ?? []).filter((s) => s.wentOn && s.state === "running").map(({ id }) => id),
   busy: movesLater,
   move: async (id) => {
     log.info(`session ${id} moves to this build`);
@@ -1897,7 +1914,7 @@ const leaveSessions = async () => {
   );
   // Not before: until the hosts are told, a session still gets what the window sends it.
   waitingMessages.freezeForQuit();
-  await sayLeft(leftHostsFile, await left);
+  await leftHosts.leave(await left);
   await waitingMessages.flushed();
 };
 
@@ -1938,7 +1955,10 @@ const quitSequence = new QuitSequence({
     sessions?.stayPut();
     looked.quit();
     workspaceStore.freezeForQuit();
-    if (!leaving) waitingMessages.freezeForQuit();
+    if (!leaving) {
+      waitingMessages.freezeForQuit();
+      leftHosts.forget();
+    }
     reviewPoints.freezeForQuit();
     settingsStore.dispose();
     alerts.clearAll();
@@ -1967,6 +1987,7 @@ const quitSequence = new QuitSequence({
     Promise.allSettled([
       workspaceStore.flushed(),
       waitingMessages.flushed(),
+      leftHosts.flushed(),
       reviewPoints.flushed(),
       settingsStore.flushed(),
       always.flushed(),
@@ -2000,6 +2021,10 @@ app.on("browser-window-focus", () => {
 });
 app.on("activate", () => showWindow());
 app.on("will-quit", (e) => quitSequence.onWillQuit(e));
+// Also when a stop took too long, or something calls `app.exit`.
+app.on("quit", () => {
+  if (!leaving) sessionPool?.endAll();
+});
 app.on("window-all-closed", () => app.quit());
 
 function currentVersions(): Versions {
@@ -2129,6 +2154,7 @@ const settingsStore = new MainSettings({
   onForgotFolder: (place) => {
     sessions?.forgetTrust(place);
     plans.forgetTrust(place);
+    void scheduler?.forgetTrust(place);
   },
   claudeModels: () => claudeModels.get(),
   env: process.env,
@@ -2469,17 +2495,17 @@ function cannotStart(err: unknown): void {
   app.quit();
 }
 
-/** Goes on with the session hosts that the last MoonVane left as it quit for this build. */
+/** Goes on with the session hosts of the last MoonVane, which quit for this build or crashed. */
 async function comeToHosts(): Promise<void> {
   try {
     const stuck = ({ pid }: LeftHost, err: unknown) =>
       log.error(`the session host that the last MoonVane left (pid ${pid}) doesn't answer, so it is ended`, err);
-    for (const { host, sessions: running, runs } of await comeToLeft(leftHostsFile, stuck)) {
+    await leftHosts.come(({ host, sessions: running }, runs) => {
       log.info(`goes on with ${running.length} sessions in the host the last MoonVane left (pid ${host.pid})`);
       sessionPool?.adopt(host, running, runs);
-    }
+    }, stuck);
   } catch (err) {
-    showFailure("MoonVane can't go on with the sessions it left", "reading left-hosts.json")(err);
+    showFailure("MoonVane can't go on with the sessions of its last run", "reading left-hosts.json")(err);
   }
 }
 
@@ -2489,6 +2515,8 @@ async function comeToHosts(): Promise<void> {
  */
 async function bringSessionsBack(all: Sessions, launchDir: string | null): Promise<void> {
   await comeToHosts();
+  // You quit before that: the hosts it hasn't come to are the next launch's, so nothing of the last run is ended.
+  if (quitting) return;
   // Before a session comes back, or two Claude Codes would work in it.
   await leftRunning
     .end(sessionPool?.pids)
@@ -2774,7 +2802,14 @@ app.whenReady().then(async () => {
       last: lastSkills,
       notKept: showFailure("MoonVane can't keep which review skill you used last", "writing pull-skills.json"),
     });
+    const scheduleAsks = (ask: ScheduleAsk) =>
+      trustAskOf(ask, worktreeRepository(worktreesDir(), ask.folder), settingsStore.current.trustedFolders);
     const sessionsApi = serveSessions({
+      scheduleTrust: (at, { id, folder }) => {
+        // As it is now: you may have forgotten its folder while the run got its worktree.
+        const its = scheduler?.all().list.find((one) => one.id === id);
+        return its ? trustedIn(at, { ...its, folder }, scheduleAsks({ ...its, folder })) : null;
+      },
       ipcMain: ipc,
       handle,
       fromPage: isPage,
@@ -2876,15 +2911,29 @@ app.whenReady().then(async () => {
       crypt: safeStorage,
       canKeep: () => safeStorage.isAsyncEncryptionAvailable(),
       isSafe: (encrypted) => byKeychain(encrypted, process.platform),
-      start: async (schedule) => void showStart(await sessionsApi.startScheduled(schedule), "in a scheduled session"),
-      goes: (id) => all.scheduleGoes(id),
+      start: async (schedule) => {
+        const run = showStart(await sessionsApi.startScheduled(schedule), "in a scheduled session");
+        return sessionsApi.putAwayRuns(schedule.id, run, {
+          hasCard: (session) => needsYou.waitsIn(session),
+          onFailed: (session, err) =>
+            showFailure(
+              "An earlier run of a scheduled session couldn't go to History",
+              `archiving session ${session}`,
+            )(err),
+        });
+      },
+      goes: (id) => all.scheduleGoes(id, (session) => needsYou.waitsIn(session)),
+      fullUntil: () => limits.fullUntil(),
       onChange: () => {
         if (win && !win.isDestroyed()) win.webContents.send(SCHEDULES_CHANGED, schedules.all());
       },
       onError: (what, detail, err) => reportError(what, withErrorId(detail, log.error(what, err))),
     });
     scheduler = schedules;
-    const { loaded } = serveSchedules({ handle, scheduler: schedules, check: sessionsApi.checkSchedule });
+    const { loaded } = serveSchedules({
+      ...{ handle, scheduler: schedules, check: sessionsApi.checkSchedule },
+      trust: scheduleAsks,
+    });
     // Once the sessions are back: one of them can be a run that still waits for the user.
     void Promise.all([back, loaded]).then(() => {
       const look = () => {
@@ -2982,7 +3031,7 @@ app.whenReady().then(async () => {
       folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),
       hand: (folders) => knownFolders.hand(folders),
       changed: () => win?.webContents.send(TEMPLATES_CHANGED),
-      failed: (err) => log.error("following a shelf of templates", err),
+      failed: showFailure("MoonVane can't follow a folder of templates", "following a shelf of templates"),
     });
     handle(SETUP_WELCOME, () => firstRun.welcome());
     handle(SETUP_DONE, () => firstRun.done());

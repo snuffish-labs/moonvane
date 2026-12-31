@@ -1,6 +1,6 @@
 // What the window says of when a scheduled session runs (plan LD9).
 
-import { nextOf, type When } from "../../shared/schedule.js";
+import { nextOf, type Skipped, type When } from "../../shared/schedule.js";
 
 export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 export const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
@@ -17,7 +17,7 @@ export function kindOf(when: When | null): Kind {
 
 export const timeOf = (at: Date) => at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-/** A coming moment's day, as you'd say it: "today", "tomorrow", "Thursday" within a week, else "12 January". */
+/** A moment's day, as you'd say it: "today", "tomorrow", "Thursday" within a week, else "12 January". */
 function dayOf(at: Date, now: number): string {
   const today = new Date(now);
   const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -25,6 +25,7 @@ function dayOf(at: Date, now: number): string {
   const days = Math.round((midnight(at) - midnight(today)) / 86_400_000);
   if (days === 0) return "today";
   if (days === 1) return "tomorrow";
+  if (days === -1) return "yesterday";
   // The same weekday a week on, and a day that has passed, need the date.
   return at.toLocaleDateString("en-GB", days > 1 && days < 7 ? { weekday: "long" } : { day: "numeric", month: "long" });
 }
@@ -48,4 +49,16 @@ export function saysWhen(when: When, now: number): string {
 export function saysNext(next: number, now: number): string {
   const day = dayOf(new Date(next), now);
   return `${day.charAt(0).toUpperCase()}${day.slice(1)} ${timeOf(new Date(next))}`;
+}
+
+/** "14:10", or "Thursday 14:10" when that isn't today: when the usage limit opens. */
+export function saysOpens(at: number, now: number): string {
+  const day = dayOf(new Date(at), now);
+  return `${day === "today" ? "" : `${day} `}${timeOf(new Date(at))}`;
+}
+
+/** "Skipped today 08:00: the run before it still waited for you": why a time that passed had no run. */
+export function saysSkipped({ at, waited }: Skipped, now: number): string {
+  const day = dayOf(new Date(at), now);
+  return `Skipped ${day} ${timeOf(new Date(at))}: the run before it still ${waited ? "waited for you" : "worked"}`;
 }

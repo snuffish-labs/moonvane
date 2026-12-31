@@ -113,7 +113,7 @@ describe.each(["mocha", "latte"] as const)("the Tour in %s", (mode) => {
       const there = page.locator('.kd-tour-room[aria-busy="false"]');
       await there.waitFor();
       await page.keyboard.press("ArrowRight");
-      await page.frameLocator(".kd-tour-room > iframe").locator(".kd-played-keys > kbd").first().waitFor();
+      await page.frameLocator(".kd-tour-slot > iframe").locator(".kd-played-keys > kbd").first().waitFor();
       await line.getByRole("button", { name: "Pause the demonstration" }).click();
       const goOn = line.getByRole("button", { name: "Go on" });
       await goOn.waitFor();

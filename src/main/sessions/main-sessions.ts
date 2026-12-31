@@ -489,7 +489,6 @@ export interface MainSessionsDeps<
     | "run"
     | "view"
     | "phaseChecks"
-    | "phasesBefore"
     | "stop"
     | "continuePaused"
     | "leavePaused"
@@ -504,6 +503,8 @@ export interface MainSessionsDeps<
   >;
   savedPlans: Pick<SavedPlans, "save" | "ending">;
   drafts: Pick<PlanDrafts, "draft" | "change" | "cancel">;
+  /** What a run of the schedule in folder `at` goes by for its settings: the fingerprint you trust, false for yours only. */
+  scheduleTrust: (at: string, schedule: Schedule) => string | false | null;
   flushNeedsYou: (sessionId: string) => Promise<void>;
   /** Opens the system's folder picker, headed `title`. */
   pickFolder: (title: string) => Promise<string | null>;
@@ -571,6 +572,11 @@ export function serveSessions<
   workedInSince: (since: Date) => Promise<{ title: string; folder: string }[]>;
   checkSchedule: (ask: ScheduleAsk) => Promise<ScheduleAsk & { mode: PermissionMode }>;
   startScheduled: (schedule: Schedule) => Promise<{ id: string; ready: Promise<void> }>;
+  putAwayRuns: (
+    schedule: string,
+    latest: string,
+    deps: { hasCard: (session: string) => boolean; onFailed: (session: string, err: unknown) => void },
+  ) => Promise<number>;
 } {
   const {
     ipcMain,
@@ -605,6 +611,7 @@ export function serveSessions<
     plans,
     savedPlans,
     drafts,
+    scheduleTrust,
     flushNeedsYou,
     pickFolder,
     controlWindow,
@@ -773,11 +780,15 @@ export function serveSessions<
     // One in a folder where none may start says so once it is sent.
     if (!ask || isTeammates(ask.cwd) || worktrees.isGone(ask.cwd)) return void earlyStarts.end();
     const { mode, model, blockedServers } = ask;
-    earlyStarts.begin(knownFolders.check(ask.cwd, home), {
-      ...{ resume: null, from: null, mode, model },
-      ...{ readOnly: false, coordinator: false, startedByCoordinator: false },
-      ...(blockedServers.length > 0 && { disallowedTools: disallowAdoTools(blockedServers) }),
-    });
+    earlyStarts.begin(
+      knownFolders.check(ask.cwd, home),
+      {
+        ...{ resume: null, from: null, mode, model },
+        ...{ readOnly: false, coordinator: false, startedByCoordinator: false },
+        ...(blockedServers.length > 0 && { disallowedTools: disallowAdoTools(blockedServers) }),
+      },
+      ask.cwd,
+    );
   });
   const itemStartFolder = (
     organization: string,
@@ -1156,17 +1167,19 @@ export function serveSessions<
     if (!pushed) throw new Error("This cloud session has pushed nothing yet");
     return cloudSessions.caughtUp(id, pushed.sha, false);
   });
-  // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
-  handle(SESSION_ARCHIVE, async (id, goesOn) => {
-    const sessionId = idOf(id);
+  const archive = async (sessionId: string, goesOn: boolean) => {
+    // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
     await flushNeedsYou(sessionId);
     const cwd = sessions.list().find((s) => s.id === sessionId)?.cwd;
     const hasRun = sessions.claudeSession(sessionId) !== null;
     await sessions.archive(sessionId);
-    if (cwd === undefined || goesOn === true) return null;
+    if (cwd === undefined || goesOn) return null;
     const end = await worktrees.remove(cwd, openFolders);
     // One that waited in the queue, or never started, may not have had a worktree to miss.
     return end !== null && "gone" in end && !hasRun ? null : end;
+  };
+  handle(SESSION_ARCHIVE, async (id, goesOn) => {
+    return archive(idOf(id), goesOn === true);
   });
 
   // --- Workspaces ---
@@ -1179,7 +1192,7 @@ export function serveSessions<
   handle(WORKSPACE_PIN, (arg) => {
     const { session, on } = recordOf(arg);
     if (typeof on !== "boolean") throw new Error("A pin is on or off");
-    workspaceStore.pin(idOf(session), on, (s) => plans.phasesBefore(s));
+    workspaceStore.pin(idOf(session), on);
   });
   handle(WORKSPACE_ORDER, (rows) => {
     if (!Array.isArray(rows) || !rows.every((row) => typeof row === "string"))
@@ -1484,7 +1497,24 @@ export function serveSessions<
       const folder = knownFolders.check(schedule.folder, home);
       const others = besides(schedule.folders, folder);
       const at = schedule.worktree ? await worktrees.makeFor(folder, schedule.message, promised) : folder;
-      return sessions.startScheduled(at, schedule, others);
+      return sessions.startScheduled(at, schedule, others, scheduleTrust(at, { ...schedule, folder }));
+    },
+    /** Has the runs of `schedule` before `latest` go to History, and says how many did. */
+    putAwayRuns: async (schedule, latest, { hasCard, onFailed }) => {
+      const before = sessions.list().filter((s) => s.schedule === schedule && s.id !== latest);
+      let gone = 0;
+      for (const { id } of before) {
+        try {
+          // You may have archived it, or gone on with it, while the latest got its worktree or another was put away.
+          const isOver = sessions.list().some((s) => s.id === id) && sessions.runGoes(id, hasCard) === null;
+          if (!isOver) continue;
+          await archive(id, false);
+          gone++;
+        } catch (err) {
+          onFailed(id, err);
+        }
+      }
+      return gone;
     },
     invalidateModelLabel: () => {
       modelLabel = null;

@@ -24,6 +24,7 @@ import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { useFindField } from "../find/find-key.js";
 import { typing } from "../keys.js";
 import { Linked } from "../linked.js";
+import { useBesideSize } from "../list/beside.js";
 import { shareOfParent, usePanelSize } from "../panel-size.js";
 import { Nowhere } from "../places/Nowhere.js";
 import type { CameFrom } from "../window/came-from.js";
@@ -353,6 +354,16 @@ function SidePanel(props: {
   );
 }
 
+type Size = ReturnType<typeof usePanelSize>;
+
+/** The divider beside the picked one: in the widest windows it sizes the list, by its share, or else the panel. */
+const SideEdge = ({ wide, list, panel }: { wide: boolean; list: Size; panel: Size }) =>
+  wide ? (
+    <Divider {...list} className="kd-pull-divider" what="pull request list" dir="row" step={5} unit={shareOfParent} />
+  ) : (
+    <Divider {...panel} className="kd-pull-divider" what="pull request panel" dir="row" side="after" step={16} />
+  );
+
 /** The inbox itself: its head, the list with what stands over it, the picked one beside it where there is room, and its keys. */
 function InboxList(props: {
   inbox: BothInbox;
@@ -449,6 +460,7 @@ function InboxList(props: {
     linkedTo: isPicked(e.pull) ? linkedTo : null,
   });
   const width = usePanelSize("pull-list", LIST);
+  const beside = useBesideSize("pull-panel", lines.region, room.roomy ? 480 : 400);
   const entry = listed.find((e) => isPicked(e.pull));
   const step = entry ? nextStep(entry) : null;
   const keys = footOf(inbox, lines, step, chips);
@@ -461,7 +473,7 @@ function InboxList(props: {
       className="kd-pulls"
       aria-label="Pull requests"
       tabIndex={-1}
-      style={{ "--pull-list": `${width.value}%` } as CSSProperties}
+      style={{ "--pull-list": `${width.value}%`, "--beside": `${beside.value}px` } as CSSProperties}
       onKeyDown={(e) => {
         if (escBack && e.key === "Escape" && !e.repeat && !e.defaultPrevented && !typing(e.target)) {
           e.preventDefault();
@@ -515,16 +527,7 @@ function InboxList(props: {
       </div>
       {hasPanel && (
         <>
-          {room.wide && (
-            <Divider
-              {...width}
-              className="kd-pull-divider"
-              what="pull request list"
-              dir="row"
-              step={5}
-              unit={shareOfParent}
-            />
-          )}
+          <SideEdge wide={room.wide} list={width} panel={beside} />
           <SidePanel lines={lines} now={now} acts={acts} reads={props.reads} onTogether={onTogether} />
         </>
       )}

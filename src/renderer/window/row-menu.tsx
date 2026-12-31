@@ -32,7 +32,7 @@ export interface RowActions {
   pin: (id: string, on: boolean) => void;
 }
 
-/** Whether a coordinator's sessions are folded under its row, whether one of them is shown then, and what folds them. */
+/** Whether the sessions under a row are folded, whether one of them is shown then, and what folds them. */
 export interface Fold {
   folded: boolean;
   holds: boolean;
@@ -48,7 +48,7 @@ interface MenuContext {
   pinned?: boolean;
   /** Moves the session's workspace; absent where a drag of the row wouldn't. */
   nudge?: Nudge | undefined;
-  /** On a coordinator's row that has sessions under it. */
+  /** On a row that has sessions under it. */
   fold?: Fold | undefined;
   actions: RowActions;
   /** v, s or t on the session's row: beside, below or as a tab of the shown session's pane. */
@@ -78,7 +78,7 @@ function landsOnMenu({ id, landsOn }: SessionEntry, actions: RowActions): MenuSu
   ];
 }
 
-/** Folds a coordinator's sessions or shows them: in its menu, and on its row's arrow. */
+/** Folds the sessions under a row or shows them: in its menu, and on its row's arrow. */
 export const foldAction = ({ folded, onFold }: Fold): MenuAction => ({
   label: folded ? "Show its sessions" : "Fold its sessions",
   keys: folded ? "→" : "←",

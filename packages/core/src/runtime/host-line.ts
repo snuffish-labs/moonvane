@@ -22,7 +22,9 @@ export type HostWord =
   /** MoonVane is about to quit for a new build: the host is to wait for that, with its sessions. */
   | { type: "leave" }
   /** The host waits. What its sessions say from here on is for the next one. */
-  | { type: "left" };
+  | { type: "left" }
+  /** The host is to stop its sessions and end. A line that breaks without it is a MoonVane that crashed. */
+  | { type: "end" };
 
 export type HostLine =
   | { to: "host"; word: HostWord }
@@ -33,6 +35,8 @@ export type HostLine =
   /** What the window and the session write to each other. */
   | { to: "tab"; id: string; tab: number; text: string }
   | { to: "tab-opens" | "tab-closes"; id: string; tab: number };
+
+export const END: HostLine = { to: "host", word: { type: "end" } };
 
 const recordOf = (value: unknown) =>
   (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
@@ -46,7 +50,7 @@ function standingOf(value: unknown): Standing | null {
 
 function hostWordOf(value: unknown): HostWord | null {
   const { type, speaks, sessions } = recordOf(value);
-  if (type === "here" || type === "leave" || type === "left") return { type };
+  if (type === "here" || type === "leave" || type === "left" || type === "end") return { type };
   if (type !== "hello" || typeof speaks !== "number" || !Array.isArray(sessions)) return null;
   return { type, speaks, sessions: sessions.flatMap((one) => standingOf(one) ?? []) };
 }
@@ -65,9 +69,15 @@ function hostLineOf(text: string): HostLine {
   throw new Error(`Not a message between MoonVane and its session host: ${text.slice(0, 200)}`);
 }
 
-/** Hears the lines that come in on `stream`, and says one. A line that can't be read ends the stream with an error. */
+/**
+ * Hears the lines that come in on `stream`, and says one. A line that can't be read ends the stream with an error, and
+ * the sessions with it: both ends hear `end`.
+ */
 export function hostLines(stream: Duplex, hear: (line: HostLine) => void): (line: HostLine) => void {
   let started: Buffer[] = [];
+  const say = (line: HostLine) => {
+    if (stream.writable) stream.write(`${JSON.stringify(line)}\n`);
+  };
   // Not `readline`: it also ends a line at U+2028 and U+2029, which JSON leaves as they are.
   stream.on("data", (chunk: Buffer) => {
     let from = 0;
@@ -79,6 +89,8 @@ export function hostLines(stream: Duplex, hear: (line: HostLine) => void): (line
       try {
         line = hostLineOf(text);
       } catch (err) {
+        say(END);
+        hear(END);
         stream.destroy(err as Error);
         return;
       }
@@ -93,7 +105,5 @@ export function hostLines(stream: Duplex, hear: (line: HostLine) => void): (line
     }
     if (from < chunk.length) started.push(chunk.subarray(from));
   });
-  return (line) => {
-    if (stream.writable) stream.write(`${JSON.stringify(line)}\n`);
-  };
+  return say;
 }

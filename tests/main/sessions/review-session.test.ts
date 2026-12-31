@@ -132,6 +132,7 @@ function launch(reading = { on: true }, read: { text: string | null } = { text: 
         on: (e: string, fn: (value: never) => void) => main.on(e, fn as never),
         kill: () => true,
         takes: () => undefined,
+        socket: "/host/s",
         holds: () => ({ texts: () => [], letGo: () => undefined }),
         hears: () => undefined,
         leave: async () => ({ socket: "/host/s", pid: 1 }),
@@ -150,6 +151,7 @@ function launch(reading = { on: true }, read: { text: string | null } = { text: 
     onChange: () => undefined,
     onError: () => "e1",
     onSaveError: (err) => expect(err).toBeNull(),
+    phasesBefore: () => [],
   });
   const sessions: Sessions = new Sessions(
     (cwd, start, id) => pool.spawn(id, cwd, sessionArgs([], start, null), "{}", { token: "test-token" }),

@@ -109,7 +109,7 @@ more than one press.
 | I | Improve MoonVane with Claude, in Performance | `performance.improve` |
 | ⇧⌘F | Send feedback | `window.feedback` |
 | ? | Show keyboard shortcuts | `window.shortcuts` |
-| ⇥ / ⇧⇥ | Step through the tabs or filters: the palette, the shortcuts sheet, History, Performance, Work, the pull requests and a pull request's review | |
+| ⇥ / ⇧⇥ | Step through the tabs or filters: the palette, the shortcuts sheet, Needs you, History, Performance, Work, the pull requests and a pull request's review | |
 | ⇧F10 / Menu | Open the right-click menu for the focused row | |
 | Esc | Leave the text field | |
 | ⌘/ | Show the text you write as markdown, or as it will look | `write.markdown` |
@@ -118,7 +118,7 @@ more than one press.
 | / | Add a table, a list, code or another block, while you write | |
 | J / K | Move through the list: the sidebar, History, Performance, pull requests, Work, a turn's steps | |
 | gg / G | Go to the list's first or last row | |
-| L / H | Step into a workspace's sessions in the sidebar or History's preview, or back out | |
+| L / H | Step into a workspace's sessions in the sidebar, History's preview or Needs you's open card, or back out | |
 | ← / → | Fold a coordinator's sessions under its row in the sidebar, or show them | |
 | V / S / T | Place the sidebar's session beside, below or as a tab of the shown one | |
 | ⌥↑ / ⌥↓ | Move the workspace up or down, on its row in the sidebar | |

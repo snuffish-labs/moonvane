@@ -11,21 +11,35 @@ import { planReading, usedOf } from "../../shared/plan-window.js";
 import { dayOf } from "../sessions/spend.js";
 
 const WINDOW = "five_hour";
+/** The windows that stop every session once they are full. The others are for one model. */
+const FOR_ALL = [WINDOW, "seven_day"];
 /** How often the clock is looked at while a reset or midnight changes something: a timer that long stands still in sleep. */
 const LOOK_MS = 60_000;
 
 type Kept = {
   reading: RateLimit | null;
+  /** The windows in `FOR_ALL` that the plan refused, until each resets or a session may work again. */
+  full: RateLimit[];
   raisedAt: number | null;
   /** What each coordinator spent with its sessions on `day`, in dollars at API prices, by its link. */
   spent: { day: string; by: Record<string, number> };
 };
 
-const NOTHING: Kept = { reading: null, raisedAt: null, spent: { day: "", by: {} } };
+const NOTHING: Kept = { reading: null, full: [], raisedAt: null, spent: { day: "", by: {} } };
 
 function isSpent(value: unknown): value is Kept["spent"] {
   if (!isObject(value) || typeof value.day !== "string" || !isObject(value.by)) return false;
   return Object.values(value.by).every((usd) => typeof usd === "number" && Number.isFinite(usd));
+}
+
+/**
+ * The full windows after `news`, the reading that came last. Claude let that session work, with the plan or with extra
+ * usage: then none is full any more, as after an upgrade, which leaves the resets as they were.
+ */
+function fullAfter(was: RateLimit[], news: RateLimit | undefined): RateLimit[] {
+  if (!news) return was;
+  if (news.status !== "rejected" || news.overage) return was.length > 0 ? [] : was;
+  return FOR_ALL.includes(news.window) ? [...was.filter((r) => r.window !== news.window), news] : was;
 }
 
 type LimitsDeps = {
@@ -55,15 +69,17 @@ export class CoordinatorLimits {
     this.#told = this.now();
     if (!existsSync(this.#deps.file)) return;
     const data: unknown = JSON.parse(readFileSync(this.#deps.file, "utf8"));
-    // One written before the dollars were counted has none.
-    const { reading, raisedAt, spent = NOTHING.spent } = isObject(data) ? data : {};
+    // One written before the dollars were counted has none, nor the full windows.
+    const { reading, full = [], raisedAt, spent = NOTHING.spent } = isObject(data) ? data : {};
     if (
       (reading !== null && !isRateLimit(reading)) ||
+      !Array.isArray(full) ||
+      !full.every(isRateLimit) ||
       (raisedAt !== null && typeof raisedAt !== "number") ||
       !isSpent(spent)
     )
       throw new Error(`${this.#deps.file} holds no reading, raise and dollars`);
-    this.#kept = { reading, raisedAt, spent };
+    this.#kept = { reading, full, raisedAt, spent };
     // What was so at the last launch is no news.
     this.#told = this.now();
     this.#watch(this.#told);
@@ -88,10 +104,20 @@ export class CoordinatorLimits {
   heard(rateLimits: readonly RateLimit[], startedAt: number): void {
     // It goes on with the account from before you signed in to another.
     if (startedAt < this.#forgotAt) return;
-    const { reading } = this.#kept;
-    const latest = planReading([{ rateLimits: [...(reading ? [reading] : []), ...rateLimits] }], WINDOW, Date.now());
-    if (latest === null || latest === reading) return;
-    this.#keep({ ...this.#kept, reading: latest });
+    const { reading: before, full: was } = this.#kept;
+    const now = Date.now();
+    const reading = planReading([{ rateLimits: [...(before ? [before] : []), ...rateLimits] }], WINDOW, now) ?? before;
+    const full = fullAfter(was, rateLimits.at(-1));
+    if (reading === before && full === was) return;
+    this.#keep({ ...this.#kept, reading, full });
+  }
+
+  /** When the plan lets sessions work again, in ms since the epoch; null while it does. */
+  fullUntil(): number | null {
+    // One that doesn't say when it resets would hold them back for good.
+    const ends = this.#kept.full.flatMap((r) => (r.resetsAt === null ? [] : r.resetsAt * 1000));
+    const last = Math.max(0, ...ends);
+    return last > Date.now() ? last : null;
   }
 
   /** A turn of the coordinator with this `link`, or of a session of its, cost `usd`. */
@@ -104,7 +130,7 @@ export class CoordinatorLimits {
   /** You signed in to Claude with another account, whose windows are its own. */
   forget(): void {
     this.#forgotAt = Date.now();
-    this.#keep({ ...this.#kept, reading: null });
+    this.#keep({ ...this.#kept, reading: null, full: [] });
   }
 
   /** You let new sessions start up to `RAISED_SHARE` until midnight. Throws when that lets none start. */

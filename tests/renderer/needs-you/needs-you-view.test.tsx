@@ -562,6 +562,85 @@ describe("Needs you", () => {
     expect(asks()).toEqual([answered]);
   });
 
+  it("steps the chips with ⇥ and ⇧⇥ from the open card and the chips, going round (EL3)", () => {
+    view([trust, approval, question]);
+    const picked = () => screen.getAllByRole("radio").find((r) => r.getAttribute("aria-checked") === "true");
+    const tab = (init = {}) => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Tab", ...init });
+    document.querySelector<HTMLElement>(".kd-needs-open")?.focus();
+    // `fireEvent` says false when the browser doesn't get to move the focus.
+    expect(tab()).toBe(false);
+    expect(picked()?.parentElement?.textContent).toBe("Questions 1");
+    tab();
+    expect(picked()?.parentElement?.textContent).toBe("Approvals 2");
+    tab({ shiftKey: true });
+    tab({ shiftKey: true });
+    tab({ shiftKey: true });
+    expect(picked()?.parentElement?.textContent).toBe("Cloud 0");
+    // On a chip the focus goes along.
+    act(() => picked()?.focus());
+    tab();
+    expect(document.activeElement).toBe(picked());
+    expect(picked()?.parentElement?.textContent).toBe("All 3");
+    expect(tab({ ctrlKey: true })).toBe(true);
+  });
+
+  it("goes into the open card with L, where ⇥ goes through its controls, and back to its row with H (EL3)", () => {
+    const { onOpen } = view([trust, approval]);
+    const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
+    document.querySelector<HTMLElement>(".kd-needs-open")?.focus();
+    press("l");
+    const first = document.activeElement;
+    expect(first?.closest(".kd-needs-read")).toBeTruthy();
+    expect(first?.matches("button, input, a, [tabindex='0']:not(.kd-needs-open)")).toBe(true);
+    expect(press("Tab")).toBe(true);
+    expect(screen.getByRole("radio", { name: "All 2" }).getAttribute("aria-checked")).toBe("true");
+    press("h");
+    expect(document.activeElement?.id).toBe(`kd-needs-${trust.card.id}`);
+    // The rows of what waits are the way on to Earlier, so ⇥ goes over them.
+    expect(press("Tab")).toBe(true);
+    press("j");
+    expect(onOpen).toHaveBeenCalledWith(approval.card.id);
+    expect(document.activeElement?.id).toBe(`kd-needs-${approval.card.id}`);
+  });
+
+  it("keeps the focus on the open card when ⇥ goes past a chip with nothing under it (EL3)", () => {
+    view([approval]);
+    const open = () => document.querySelector<HTMLElement>(".kd-needs-open");
+    open()?.focus();
+    fireEvent.keyDown(open() as HTMLElement, { key: "Tab" });
+    expect(open()).toBeNull();
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    expect(open()).toBeTruthy();
+    expect(document.activeElement).toBe(open());
+  });
+
+  it("reaches the list with H and the empty state's button with L when no card is open (EL3)", () => {
+    const left = {
+      id: "e",
+      kind: "question",
+      asked: "Which layout?",
+      outcome: "answered",
+      said: "Rail right",
+    } as const;
+    const ask = {
+      ...left,
+      sessionName: "kladler",
+      cwd: "/w",
+      claudeSession: "c1",
+      since: NOW - 120_000,
+      at: NOW - 60_000,
+    };
+    const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn() };
+    render(<NeedsYou queue={[]} sending={[]} said="" open={null} sessionName={name} earlier={[ask]} {...props} />);
+    const chip = screen.getByRole("radio", { name: "All 0" });
+    act(() => chip.focus());
+    fireEvent.keyDown(chip, { key: "h" });
+    expect(document.activeElement?.textContent).toContain("Which layout?");
+    act(() => chip.focus());
+    fireEvent.keyDown(chip, { key: "l" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "New session⌘N" }));
+  });
+
   it("shows an approval's command in Earlier, on one line with the whole of it on hover (SS12)", () => {
     const ask: PastAsk = {
       ...{ id: "a", kind: "approval", asked: "Approve Bash?", command: "npm run seed \\\n  --env test", said: "Allow" },

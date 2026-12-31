@@ -222,13 +222,7 @@ describe("the user's own templates", () => {
         .map((line) => /^- `(?:\.moonvane\/surfaces\/)?([\w.]+)`/.exec(line)?.[1] ?? line);
     // With room for all, when each was used changes nothing.
     expect(files(6)).toEqual(["p1.kdl", "p2.kdl", "p3.kdl", "a.kdl", "b.kdl", "c.kdl"]);
-    expect(files(4)).toEqual([
-      "p3.kdl",
-      "p1.kdl",
-      "p2.kdl",
-      "c.kdl",
-      "- and 2 more, which this list has no room for",
-    ]);
+    expect(files(4)).toEqual(["p3.kdl", "p1.kdl", "p2.kdl", "c.kdl", "- and 2 more, which this list has no room for"]);
     expect(files(1)).toEqual(["c.kdl", "- and 2 more, which this list has no room for"]);
   });
 

@@ -64,6 +64,7 @@ async function launch() {
   words.load();
   const store = new WorkspaceStore({
     ...{ file: join(root, "open-sessions.json"), onChange: () => undefined, onError: () => "e1", onSaveError: failed },
+    phasesBefore: () => [],
   });
   const count = () => sessions.countDecided((coordinator, at) => words.decidedSince(coordinator, at));
   const sessions: Sessions = new Sessions(

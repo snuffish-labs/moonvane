@@ -859,6 +859,14 @@ describe("trusting a folder", () => {
   }, 20_000);
 });
 
+it("asks for no trust in a scheduled run you gave your user settings only, and loads none of the folder's", async () => {
+  const s = sessionOn(OBEDIENT_CLI, { ".claude/settings.json": "{}" }, ["--scheduled", "--user-settings"]);
+  expect(await s.turn("manual")).toEqual({});
+  expect(s.posted.filter((m) => m.type === "card")).toEqual([]);
+  expect(s.shown.map((m) => JSON.parse(m) as object)).toContainEqual({ type: "project-settings", loaded: false });
+  await s.stop();
+}, 20_000);
+
 describe("a session whose Claude Code can't start", () => {
   it("says why in the chat, marks its sign-in failed and stops, rather than wait for an answer", async () => {
     const s = sessionOn(null);
