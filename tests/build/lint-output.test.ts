@@ -20,8 +20,8 @@ function repo(config: string, files: Record<string, string>): string {
   return folder;
 }
 
-/** Runs the part of the `lint` or `lint:docs` script that starts with `tool`, as npm would. */
-function run(tool: string, script: "lint" | "lint:docs", cwd: string) {
+/** Runs the part of the `lint:code` or `lint:docs` script that starts with `tool`, as npm would. */
+function run(tool: string, script: "lint:code" | "lint:docs", cwd: string) {
   const { scripts } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const command = String(scripts[script])
     .split(" && ")
@@ -41,7 +41,7 @@ describe("npm run lint", () => {
       "src/warns.ts": 'export const greeting = (name: string) => "Hello " + name;\n',
       "src/fails.ts": "export const same = (value: any) => value;\n",
     });
-    const { status, output } = run("biome", "lint", folder);
+    const { status, output } = run("biome", "lint:code", folder);
     expect(status).toBe(1);
     expect(output).toContain("noExplicitAny");
     expect(output).not.toContain("useTemplate");
