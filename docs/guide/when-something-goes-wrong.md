@@ -99,8 +99,11 @@ message back in the message box.
 short or may still be running, and never in a conversation you resumed later. Without that line, look at the Review tab
 before you carry on.
 
-After a crash, a command that Claude ran can go on until you open MoonVane again. MoonVane then ends it, as quitting
-would have, so nothing works in the folder that the chat calls stopped.
+If MoonVane crashes, or you force quit it, your sessions go on without it for up to 10 minutes. Open it again within that time
+and they are where they were, with their questions. After 10 minutes they stop, and the chat says that the turn was cut
+off. To stop Claude at once, quit MoonVane instead (⌘Q).
+
+If MoonVane crashes again within a minute of that, the next start stops them, in case one of them is the cause.
 
 When Claude Code goes on by itself after an error, the band goes and a line in the conversation says what the error was.
 

@@ -1,5 +1,6 @@
-// The session host's end of its socket: runs the pool for the one MoonVane that comes to it, and ends when that goes. One
-// that leaves for a new build says so first: the host then keeps its sessions, and what they say, for the next that comes.
+// The session host's end of its socket: runs the pool for the one MoonVane that comes to it, and ends when that says so.
+// One that leaves for a new build, or crashes, says no such thing: the host then keeps its sessions, and what they say,
+// for the next that comes.
 
 import { chmodSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
@@ -12,7 +13,7 @@ import { SoFar } from "./so-far.js";
 
 /** MoonVane connects as soon as the socket is there, so one that hasn't by now is gone. */
 const COMES_MS = 30_000;
-/** How long the sessions wait for the new build: it may have to be built first. */
+/** How long the sessions wait for the next MoonVane: a new build may have to be built first. */
 const AWAY_MS = 10 * 60_000;
 
 type TabEvents = { message?: (e: { data: unknown }) => void; close?: () => void };
@@ -28,7 +29,7 @@ export type SessionServerOpts = {
   awayMs?: number;
 };
 
-/** Serves sessions to one MoonVane at a time, and to another only once that one left for it. Returns what stops them all. */
+/** Serves sessions to one MoonVane at a time, and to another only once that one is gone. Returns what stops them all. */
 export function serveSessions(opts: SessionServerOpts): (reason: string) => void {
   const { socket, pageOrigin, runSession, onEnd, comesMs = COMES_MS, awayMs = AWAY_MS } = opts;
   const sessions = new Map<string, Served>();
@@ -54,6 +55,12 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     },
     { pageOrigin, liveKey: "", runSession, mainClock, onDrainExit: (code = 0) => onEnd(code) },
   );
+
+  let ends = false;
+  const end = (reason: string): void => {
+    ends = true;
+    drain(reason);
+  };
 
   const portOf = (id: string, served: Served): HostPort => ({
     postMessage: (msg: HostMsg) => {
@@ -93,12 +100,11 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     closed?.();
   };
 
-  /** MoonVane leaves: from here on all that is said is for the next one. */
+  /** MoonVane leaves, or is gone: from here on all that is said is for the next one. */
   const leaves = (): void => {
     for (const served of sessions.values()) for (const tab of [...served.tabs.keys()]) closeTab(served, tab);
     say({ to: "host", word: { type: "left" } });
     line = null;
-    taken = false;
     mainClock.leaves();
     left = [...sessions].map(([id, { soFar }]) => ({ id, said: soFar.said() }));
     for (const [id, { soFar, hear }] of sessions) {
@@ -106,12 +112,20 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
       for (const msg of again) say({ to: "session", id, msg });
       for (const data of broken) hear({ data });
     }
-    waits(awayMs, "no MoonVane came back");
-    listen();
+    waitsForNext();
+  };
+
+  /** MoonVane is gone, and didn't say that it would be. */
+  const breaks = (): void => {
+    if (sessions.size === 0) end("MoonVane is gone");
+    else if (line) leaves();
+    // It never heard what is kept for it, so that is still as it was.
+    else waitsForNext();
   };
 
   const hearsWord = (word: HostWord, app: (line: HostLine) => void): void => {
     if (word.type === "leave") leaves();
+    if (word.type === "end") end("MoonVane is done with it");
     if (word.type !== "here") return;
     line = app;
     left = [];
@@ -143,8 +157,13 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
       // One that came now would go on with sessions that are about to stop.
       taken = true;
       server.close();
-      drain(why);
+      end(why);
     }, ms);
+  };
+  const waitsForNext = () => {
+    taken = false;
+    waits(awayMs, "no MoonVane came back");
+    listen();
   };
   const server = createServer((app: Socket) => {
     // Two can connect before the first is taken.
@@ -164,7 +183,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     });
     app.on("error", (err) => process.stderr.write(`moonvane: the line to MoonVane broke: ${err.message}\n`));
     app.on("close", () => {
-      if (!went) drain("MoonVane is gone");
+      if (!went && !ends) breaks();
     });
     tell({ to: "host", word: { type: "hello", speaks: SPEAKS, sessions: left } });
   });
@@ -175,7 +194,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
   const listen = () => server.listen(socket, () => chmodSync(socket, 0o600));
   waits(comesMs, "MoonVane didn't come");
   listen();
-  return drain;
+  return end;
 }
 
 /** `serveSessions` as this whole process. */

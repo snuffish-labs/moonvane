@@ -1,3 +1,4 @@
+import type { CutBy } from "@moonvane/core/protocol";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { Quitting } from "../../shared/quitting.js";
 import type { BridgeData } from "./bridge.js";
@@ -54,9 +55,9 @@ export function quitWhileBusy(now: number): BridgeData {
   };
 }
 
-/** The same sessions in the new build, where the first still finishes its turn in the one you left. */
-export function backInNewBuild(now: number): BridgeData {
-  return { ...quitWhileBusy(now), sessions: sessions(now, (i) => (i === 0 ? { oldBuild: true } : {})) };
+/** The same sessions once MoonVane is open again, where the first still finishes the turn it went on with. */
+export function backWhileBusy(now: number, wentOn: CutBy): BridgeData {
+  return { ...quitWhileBusy(now), sessions: sessions(now, (i) => (i === 0 ? { wentOn } : {})) };
 }
 
 /** The same sessions after Quit now, once MoonVane is open again. */

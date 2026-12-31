@@ -8,7 +8,7 @@ import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { type HostLine, type HostWord, hostLines, SPEAKS, type Standing } from "@moonvane/core/host-line";
+import { END, type HostLine, type HostWord, hostLines, SPEAKS, type Standing } from "@moonvane/core/host-line";
 import type { PoolMainMsg } from "@moonvane/core/protocol";
 import type { LeftHost, PoolPort, PoolProcess } from "./session-pool.js";
 import type { Held } from "./sessions.js";
@@ -107,6 +107,7 @@ export class HostProcess extends EventEmitter implements PoolProcess {
   kill(): boolean {
     if (this.killed || this.code !== null) return false;
     this.killed = true;
+    this.tell(END);
     this.line?.end();
     return true;
   }
@@ -152,6 +153,7 @@ export class HostProcess extends EventEmitter implements PoolProcess {
     this.joins(line);
     const said = await Promise.race([hello, once(line, "close").then(() => null)]);
     if (said?.speaks === SPEAKS) return said.sessions;
+    this.tell(END);
     line.end();
     return null;
   }

@@ -203,7 +203,7 @@ export type ChatColumnProps = ChatSlotProps &
     ChatLogProps,
     | "rest"
     | "stillRuns"
-    | "oldBuild"
+    | "wentOn"
     | "did"
     | "lookAt"
     | "land"
@@ -450,7 +450,7 @@ export function ChatColumn(props: ChatColumnProps) {
                   checklist={props.checklist}
                   rest={props.rest}
                   stillRuns={props.stillRuns}
-                  oldBuild={props.oldBuild}
+                  wentOn={props.wentOn}
                   did={props.did}
                   lookAt={props.lookAt}
                   land={props.land}

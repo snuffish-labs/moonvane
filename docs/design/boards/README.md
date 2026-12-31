@@ -301,7 +301,8 @@ rebase on the rows and the line over the message box; `RN-commands` is Needs you
 
 The `QA-*` boards are drawn over the build on 2026-12-26 at 1440×900 in both themes, after direction *2 · ⌘Q asks first, and can wait*
 that Snuffish picked for [#1940](https://github.com/snuffish-labs/moonvane/issues/1940): the question, MoonVane waiting for the
-sessions, and the window after Quit now.
+sessions, and the window after Quit now. `QA-crash` is the running app with direction *A · Under Working, with other
+words*, which Snuffish picked on 2026-12-31 ([#2771](https://github.com/snuffish-labs/moonvane/issues/2771)).
 
 The `SR-*` boards are the sidebar's rail with 3, 10 and 25 made-up sessions, the left 400px of a window 800px tall, at
 twice the pixels ([#1431](https://github.com/snuffish-labs/moonvane/issues/1431)). They were drawn over the build on

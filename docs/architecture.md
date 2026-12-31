@@ -210,8 +210,9 @@ pool process and its descendants only when no sibling session is active in that 
 detaches the hung handle and warns in the log so sibling sessions stay alive
 ([decision 0031](decisions/0031-session-host-seam-and-pool-termination.md)). On `stop` a session interrupts Claude
 Code's turn, but only while one runs, then ends the CLI: a CLI still starting never answers an interrupt.
-Quitting stops every session, waits up to 3 s for them to exit, then lets go of the host, which ends. A crash of
-MoonVane closes the socket, and the host stops its sessions and ends in the same way.
+Quitting stops every session, waits up to 3 s for them to exit, then tells the host to `end`. When
+the socket closes without that word, MoonVane crashed, and the host keeps its sessions for the next one (*After a crash*,
+below).
 The logs note each step. Quitting denies the cards still open and cancels blocking surfaces. On macOS,
 closing the window hides it and takes MoonVane out of the Dock; the sessions keep running and the Spark in the menu bar
 opens it again ([decision 0070](decisions/0070-closing-leaves-the-menu-bar.md)). Elsewhere, closing quits. Every way to
@@ -704,17 +705,17 @@ through its `spawn`, which refuses one that isn't read-only in a folder `AzureDe
 
 **Restarting into a new build.** When you quit so that the sessions go on (`leave`, the fourth answer to `QuitAsk`), main
 stops none of them. `SessionPool.leave` tells each host, and main writes where the hosts listen to `left-hosts.json`
-(`left-hosts.ts`).
+(`LeftHosts`, `left-hosts.ts`).
 
 - The host closes the window's tabs, listens again and keeps what its sessions say. It waits 10 minutes for the next
   MoonVane, then stops them and ends. One that doesn't let go within 1.5 seconds is left out of the file, so its sessions
   come back as cut off. `SoFar` (`packages/core/src/runtime/so-far.ts`) knows what of all they said still
   holds: the open cards and surfaces, the turn, what runs beside it.
 
-- The next launch reads the file before it brings sessions back (`comeToLeft`). Each host answers with a `hello`: its
+- The next launch reads the file before it brings sessions back (`LeftHosts.come`). Each host answers with a `hello`: its
   sessions, and `SPEAKS`, the version of what the two say to each other. `Sessions` starts from what still holds, as if it
   had heard it all along (`repeating`, so nothing counts or alerts twice). Then the host sends what it kept. When `SPEAKS`
-  differs, the new build lets go of the host, which stops its sessions: they come back as cut off. So raise `SPEAKS`
+  differs, the new build tells the host to `end`, which stops its sessions: they come back as cut off. So raise `SPEAKS`
   when an older host couldn't read a message, or the window what an older session says.
 
 - New sessions start in the new build's own host. `Moves` (`moves.ts`) moves the others one at a time, each once it has
@@ -724,13 +725,13 @@ stops none of them. `SessionPool.leave` tells each host, and main writes where t
   again. A server that Claude left running ends with the move, and Claude is told which. A coordinator hears of no stop. An
   answer in the outbox and a message that waits hold a move up too. The old host ends with its last session.
 
-- `SessionInfo.oldBuild` is on a session until it has moved, and its chat says so under Working. A message that waited for
+- `SessionInfo.wentOn` is on a session until it has moved, with how MoonVane closed (`quit` or `crash`), and its chat says so under Working. A message that waited for
   the end of its turn waits on, and doesn't become a draft (`goes` in `waiting-messages.json`). A quit for a new build
   waits up to 8 seconds for a session that is on its way.
 
 - What Claude asks MoonVane meanwhile waits, such as `phase_done`, and the time main has to answer starts when the new
   one is there (`MainClock`). What the old one was asked and hadn't answered is asked again when nothing can have come of it
-  yet: `phase_done`, and a coordinator's proposal, which keeps its card. Any other call fails, and says that some of
+  yet: `phase_done`, and a coordinator's proposal that you haven't started, which keeps its card. Any other call fails, and says that some of
   it may be done.
 
 - A host that doesn't answer within 3 seconds is stuck: the launch ends it and all under it, and its sessions come back as
@@ -738,11 +739,22 @@ stops none of them. `SessionPool.leave` tells each host, and main writes where t
 
 - A coordinator with such sessions is told in its wake at the launch that they went on, not that MoonVane was closed.
 
-**After a crash.** The session host stops its sessions when MoonVane goes. If the host dies too, or is stuck, Claude Code
-finishes the command it is in before it sees that nobody listens. So main keeps the host and every process a session
-says it `started` in `session-processes.json` (`LeftRunning`), and the next launch ends those that still
-run, with what runs under them, before a session comes back
-([decision 2658](decisions/2658-a-launch-ends-what-a-crash-left.md)).
+**After a crash.** A force quit is one too. The host then does as after a quit for a new build: it keeps its sessions for 10
+minutes, and the next launch goes on with them ([decision 2786](decisions/2786-sessions-go-on-after-a-crash.md)).
+
+- Main can't write where the hosts are as it crashes, so `LeftHosts.keep` has `left-hosts.json` right each time a session
+  starts or ends. An ordinary quit deletes the file (`forget`), but
+  not before it was read: the sessions of the last run are then the next launch's.
+
+- Once a launch has gone on with sessions, it writes the file again only after a minute. When it crashes before that, the
+  next launch finds no host and stops them, so a session that makes MoonVane crash does so twice at most.
+
+- Every exit of MoonVane's own says `end`, also `app.exit` and a quit whose stop took too long (Electron's `quit` event).
+
+- If the host dies too, or is stuck, Claude Code finishes the command it is in before it sees that nobody listens. So main
+  keeps the host and every process a session says it `started` in `session-processes.json` (`LeftRunning`). The next launch
+  ends those that still run and that it doesn't go on with, with what runs under them, before a session comes back
+  ([decision 2658](decisions/2658-a-launch-ends-what-a-crash-left.md)).
 
 **After a quit.** At a launch each coordinator with a session that isn't done gets one wake, once every session has started or
 failed (`Wakes.opened`, [decision 0089](decisions/0089-a-cut-session-goes-on-only-under-your-rule.md)).
