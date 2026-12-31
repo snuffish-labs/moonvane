@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState, Linking, Text } from "react-native";
+import { nameOf } from "./address";
 import { type Asking, keepAsking } from "./keep-asking";
 import { TYPE } from "./look";
 import { Button, Screen, Steps, Title, useRoles } from "./parts";
@@ -45,7 +46,7 @@ export function Lost({ host, onReached, onOther }: { host: string; onReached: ()
         </>
       }
     >
-      <Title text={`Can't reach ${host.split(".")[0]}`} />
+      <Title text={`Can't reach ${nameOf(host)}`} />
       <Text style={[TYPE.line, { color: roles["fg-2"] }]}>Check these in order. It tries again by itself.</Text>
       <Steps
         steps={[

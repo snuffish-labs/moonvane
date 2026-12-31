@@ -98,10 +98,22 @@ it("pairs by itself in the iPhone app, once, under a name of its own", async () 
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0) MoonVaneApp");
   location.hash = "#7QK4-M2XD";
   render(<PhonePage />);
-  await screen.findByText("studio-mac · heard from just now");
+  // The computer's name stands in the app's own row.
+  await screen.findByText("Heard from just now");
   expect(sent).toEqual([{ code: "7QK4-M2XD", name: "iPhone app" }]);
   // Loaded again, it must not try a code that is used up.
   expect(location.hash).toBe("");
+});
+
+it("tells the iPhone app how many cards wait, without the one you just answered", async () => {
+  const told: string[] = [];
+  vi.stubGlobal("ReactNativeWebView", { postMessage: (said: string) => told.push(said) });
+  paired = true;
+  render(<PhonePage />);
+  await waitFor(() => expect(told).toEqual(["0", "1"]));
+  const answered = LIST.waiting.map((row) => ({ ...row, until: Date.now() + 8000 }));
+  act(() => streams.at(-1)?.say({ ...LIST, waiting: answered }));
+  expect(told).toEqual(["0", "1", "0"]);
 });
 
 it("doesn't ask to be put on the Home Screen in the iPhone app, and says why a scanned code didn't work", async () => {

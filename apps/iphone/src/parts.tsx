@@ -5,11 +5,11 @@ import { LATTE, MOCHA, SPACE, TYPE } from "./look";
 
 export const useRoles = () => (useColorScheme() === "light" ? LATTE : MOCHA);
 
-/** A page of the app's own: what it says, over its buttons at the bottom. */
+/** A page of the app's own, under the row of computers: what it says, over its buttons at the bottom. */
 export function Screen({ children, buttons }: { children: ReactNode; buttons: ReactNode }) {
   const roles = useRoles();
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: roles.surface }]}>
+    <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.screen, { backgroundColor: roles.surface }]}>
       <ScrollView alwaysBounceVertical={false} contentContainerStyle={styles.body}>
         {children}
       </ScrollView>

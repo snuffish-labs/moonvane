@@ -414,7 +414,10 @@ The `IA-*` boards are the iPhone app's own screens, drawn on the phone's page as
 has under a finger, after direction *A · In steps* that Snuffish picked from
 [three](https://claude.ai/artifact/RuBPnkaVvFNg8DvpbuiMt9) on 2026-12-31
 ([#2854](https://github.com/snuffish-labs/moonvane/issues/2854)). `IA-connect` is the first screen, and `IA-lost` the one for
-a computer that doesn't answer.
+a computer that doesn't answer. `IA-computers` is the phone's list under the row of computers, after direction *B · A row of
+computers* that Snuffish picked from [three](https://claude.ai/artifact/QTrwJWCwL7u2vjPuyDiWW3) on the same day
+([#2870](https://github.com/snuffish-labs/moonvane/issues/2870)); `IA-computers-lost` and `IA-computers-connect` are the first
+two screens under that row.
 
 The `F-Failed` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
 ([#1563](https://github.com/snuffish-labs/moonvane/issues/1563)), after direction *B · Centred, like an empty view* that

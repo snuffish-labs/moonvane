@@ -8,10 +8,16 @@ import { useRoles } from "./parts";
 /** WebKit's progress before anything has come. */
 const NOTHING_YET = 0.1;
 
-type Props = { at: Scanned; onOpened: () => void; onLost: () => void; onStranger: () => void };
+type Props = {
+  at: Scanned;
+  onOpened: () => void;
+  onWaiting: (count: number) => void;
+  onLost: () => void;
+  onStranger: () => void;
+};
 
 /** MoonVane's own page for a phone (src/renderer/phone), which pairs, follows and answers by itself. */
-export function Page({ at, onOpened, onLost, onStranger }: Props) {
+export function Page({ at, onOpened, onWaiting, onLost, onStranger }: Props) {
   const view = useRef<WebView<object>>(null);
   const late = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The code goes from `at` once the page has it, which must not load the page again.
@@ -30,7 +36,11 @@ export function Page({ at, onOpened, onLost, onStranger }: Props) {
         if (/^https?:/.test(url)) Linking.openURL(url).catch((err: unknown) => console.error(err));
         return false;
       }}
-      // The page keeps clear of the notch and the home bar itself.
+      // The page says how many cards wait, each time that changes (src/renderer/phone/in-app.ts).
+      onMessage={({ nativeEvent }) => {
+        if (/^\d{1,4}$/.test(nativeEvent.data)) onWaiting(Number(nativeEvent.data));
+      }}
+      // The page keeps clear of the home bar itself.
       contentInsetAdjustmentBehavior="never"
       bounces={false}
       // iOS ends the page's process when it needs the memory, which leaves a blank view.

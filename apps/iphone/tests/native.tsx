@@ -4,19 +4,39 @@ import { vi } from "vitest";
 
 type Kids = { children?: ReactNode };
 const box = ({ children }: Kids) => <div>{children}</div>;
-export const View = box;
+type ViewProps = Kids & { accessibilityElementsHidden?: boolean };
+export const View = ({ children, accessibilityElementsHidden }: ViewProps) => (
+  <div aria-hidden={accessibilityElementsHidden}>{children}</div>
+);
 export const ScrollView = box;
 export const SafeAreaView = box;
 export const SafeAreaProvider = box;
 export const Image = () => null;
 export const Text = ({ children }: Kids) => <span>{children}</span>;
-type PressableProps = Kids & { onPress: () => void; disabled?: boolean };
-export const Pressable = ({ children, onPress, disabled }: PressableProps) => (
-  <button type="button" disabled={disabled} onClick={onPress}>
-    {children}
+type PressableProps = Kids & {
+  accessibilityRole: string;
+  accessibilityLabel?: string;
+  accessibilityState?: { selected: boolean };
+  onPress: () => void;
+  onLongPress?: () => void;
+  disabled?: boolean;
+};
+/** A long press is the right-click here. */
+export const Pressable = (props: PressableProps) => (
+  // biome-ignore lint/a11y/useAriaPropsSupportedByRole: its role comes with the props, and only a tab is selected.
+  <button
+    type="button"
+    role={props.accessibilityRole}
+    aria-label={props.accessibilityLabel}
+    aria-selected={props.accessibilityState?.selected}
+    disabled={props.disabled}
+    onClick={props.onPress}
+    onContextMenu={props.onLongPress}
+  >
+    {props.children}
   </button>
 );
-export const StyleSheet = { create: (styles: unknown) => styles };
+export const StyleSheet = { create: (styles: unknown) => styles, absoluteFill: {} };
 export const useColorScheme = () => "dark";
 
 type Pressed = { text: string; onPress?: (typed?: string) => void };
@@ -46,12 +66,13 @@ type WebViewProps = {
   onLoadStart: () => void;
   onLoadProgress: (event: { nativeEvent: { progress: number } }) => void;
   onLoad: (event: { nativeEvent: { title: string } }) => void;
+  onMessage: (event: { nativeEvent: { data: string } }) => void;
   onError: () => void;
 };
-/** The web view on the screen, whose events the test sends itself. */
-export const web: { shown: WebViewProps | null } = { shown: null };
+/** Each computer's web view, by its address without a code; the test sends its events itself. */
+export const web = new Map<string, WebViewProps>();
 export const WebView = (props: WebViewProps) => {
-  web.shown = props;
+  web.set(new URL(props.source.uri).hostname, props);
   return <main>{props.source.uri}</main>;
 };
 
