@@ -125,6 +125,8 @@ When a surface
 lists open questions, press **Answer** on each, write, and press ↵, or press **Do that** where Claude recommends an answer you agree with; **Send** gives Claude all the answers at once. The status
 bar at the bottom says what the session is doing. Click it, or press Space then E, to see what it said before.
 Right-click a code block in Claude's reply for **Copy**, **Wrap** and **Open**, the same as the buttons on its header.
+Right-click the reply itself for **Copy**, and **Preview** on the last one. A message that waits in the queue has
+**Send now** and **Delete**.
 Point at one of your own messages, or right-click it, for **Rewind to here** and **Copy**; the copy says "Copied"
 under the message, or why it failed. A rewind takes that message and all after it out of the chat, and puts its text
 back in the message box. The surfaces on the stage go back to how they were before that message, and the whole

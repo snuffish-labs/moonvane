@@ -4,6 +4,7 @@ import { SurfaceBroker } from "@moonvane/core";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { rightClick } from "../../helpers/right-click.js";
 import { renderInApp } from "../../helpers/surface-host.js";
 import "../../helpers/setup-ui-sdk.js";
 import { ChatColumn } from "../../../src/renderer/chat/ChatColumn.js";
@@ -49,6 +50,37 @@ function makeItem(dsl: string, data: Record<string, unknown> = {}, openedAt = 10
     openedAt,
   };
 }
+
+describe("a surface tab's right-click menu", () => {
+  const tab = (name: string) => screen.getByRole("tab", { name });
+
+  it("pins, unpins and copies the surface it opened on, and shows none", async () => {
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const store = new SurfaceStore();
+    for (const id of ["a", "b", "c", "d"]) {
+      const value = makeItem(`surface "${id}" title="Surface ${id}" slot=stage wait=false { text "Hi" }`);
+      store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value, timestamp: 1 });
+    }
+    act(() => store.select("a"));
+    renderInApp(<SurfaceStage store={store} onReply={vi.fn()} onAction={vi.fn()} />);
+    let menu = await rightClick(tab("Surface b"), /^Surface b$/);
+    expect(menu.rows).toEqual(["Pin", "Copy DSL"]);
+    menu.pick(/^Copy DSL/);
+    expect(writeText.mock.calls[0]?.[0]).toContain('surface "b"');
+    expect((await screen.findByRole("status")).textContent).toBe("Copied the DSL");
+    expect(tab("Surface a").getAttribute("aria-selected")).toBe("true");
+    for (const name of ["Surface b", "Surface c"]) (await rightClick(tab(name), new RegExp(name))).pick(/^Pin/);
+    expect([...store.getSnapshot().pinnedIds]).toEqual(["b", "c"]);
+    // In the dock now.
+    const dock = screen.getByRole("tablist", { name: "Pinned surfaces" });
+    menu = await rightClick(within(dock).getByRole("tab", { name: "Surface b" }), /^Surface b$/);
+    expect(menu.rows).toEqual(["Unpin", "Copy DSL"]);
+    menu.pick(/^Unpin/);
+    expect([...store.getSnapshot().pinnedIds]).toEqual(["c"]);
+  });
+});
 
 describe("extractPartialDslArg, extractPartialDataArg, and extractStreamingHeader", () => {
   it("incrementally decodes partial JSON dsl strings with escapes", () => {

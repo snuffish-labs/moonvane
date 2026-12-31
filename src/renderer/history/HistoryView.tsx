@@ -52,7 +52,7 @@ import { decisionRecord } from "./decision-record.js";
 import { decisionText } from "./decision-text.js";
 import { HistoryList, rowTime } from "./HistoryList.js";
 import { type HistoryAt, placeOf, rowKey, type Scope } from "./place.js";
-import { type HandoffActions, HandoffPreview, PlanPreview, type PlanRow, planRows } from "./plans.js";
+import { type HandoffActions, HandoffPreview, PlanPreview, type PlanRow, planMenu, planRows } from "./plans.js";
 
 /** Typing pauses this long before the transcript search runs: it reads every transcript file. */
 const SEARCH_DELAY_MS = 250;
@@ -368,8 +368,15 @@ function PreviewPane(props: {
 }
 
 /** What stands beside the list: the picked plan, handoff, or session. */
-function Beside(props: ComponentProps<typeof PreviewPane> & { handoff: HandoffActions }) {
-  const { handoff, ...rest } = props;
+function Beside(
+  props: ComponentProps<typeof PreviewPane> & {
+    handoff: HandoffActions;
+    /** Whether the box to ask the phase of the handoff shown is open. */
+    asking: boolean;
+    onAsking: (on: boolean) => void;
+  },
+) {
+  const { handoff, asking, onAsking, ...rest } = props;
   const { row, act } = rest;
   if (row.plan && !row.plan.phase)
     return (
@@ -381,7 +388,16 @@ function Beside(props: ComponentProps<typeof PreviewPane> & { handoff: HandoffAc
       />
     );
   if (row.plan?.handoff && row.plan.phase)
-    return <HandoffPreview key={rowKey(row)} plan={row.plan.plan} phase={row.plan.phase} act={handoff} />;
+    return (
+      <HandoffPreview
+        key={rowKey(row)}
+        plan={row.plan.plan}
+        phase={row.plan.phase}
+        act={handoff}
+        asking={asking}
+        onAsking={onAsking}
+      />
+    );
   return <PreviewPane {...rest} />;
 }
 
@@ -959,7 +975,15 @@ export function HistoryView({
     return () => clearTimeout(timer);
   }, [copied]);
   // The row the preview shows: the one last clicked or focused, else the first.
-  const pick = (row: HistoryRow) => rowKey(row) !== picked && onAt((was) => ({ ...was, picked: rowKey(row) }));
+  /** The handoff's row whose phase you are asking. */
+  const [asking, setAsking] = useState<string | null>(null);
+  const pick = (row: HistoryRow) => {
+    const key = rowKey(row);
+    if (key === picked) return;
+    // Its box takes the focus, so it doesn't wait for you to come by the row again.
+    setAsking((was) => (was === key ? was : null));
+    onAt((was) => ({ ...was, picked: key }));
+  };
   const search = (query: string) => onAt((was) => ({ ...was, query }));
   useEffect(() => {
     // Read again once the inbox has synced: it names the reviews.
@@ -1031,7 +1055,7 @@ export function HistoryView({
     if (file) void startAgain(file);
     else if (canContinue(row)) void open(row.session.sessionId, "continueFrom");
   };
-  const menuOf = (row: HistoryRow) =>
+  const sessionMenu = (row: HistoryRow) =>
     rowMenu({
       mac,
       busy: reopening !== null,
@@ -1048,6 +1072,16 @@ export function HistoryView({
     reopen: (id, message) => void open(id, "reopen", message),
     ask: handoff.ask,
     startAgain: (file) => void startAgain(file),
+  };
+  const menuOf = (row: HistoryRow) => {
+    const { plan, session } = row;
+    if (!plan || (plan.phase && !plan.handoff)) return sessionMenu(row);
+    // The box is in the preview, so its row is picked.
+    const ask = () => {
+      pick(row);
+      setAsking(rowKey(row));
+    };
+    return planMenu(plan, session.sessionId, handoffActions, ask);
   };
 
   return (
@@ -1116,6 +1150,8 @@ export function HistoryView({
           now={now}
           kept={kept?.[shown.session.sessionId]}
           handoff={handoffActions}
+          asking={asking === rowKey(shown)}
+          onAsking={(on) => setAsking(on ? rowKey(shown) : null)}
           surfaces={{ last, openInNew: async (cwd, message) => onReopened(await start(cwd), message) }}
           act={{
             mac,

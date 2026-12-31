@@ -2,6 +2,8 @@ import type { Report, TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { Fragment, memo, useContext, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { ContextMenu } from "../../ui/components/Menu.js";
+import { useNote } from "../review/menus.js";
 import { Answered } from "./Answered.js";
 import { useFar } from "./far-replies.js";
 import { CodePreview, ReplyMarkdown } from "./Markdown.js";
@@ -34,26 +36,37 @@ function Reply({
   const previews = useContext(SessionLinksContext) === null;
   const reply = useRef<HTMLDivElement>(null);
   useFar(reply, text);
+  const { note, copy } = useNote();
+  const preview = () => {
+    setEverOpened(true);
+    setOpen(true);
+  };
+  const offers = final && previews;
   return (
-    <div ref={reply} className="kd-reply">
+    <ContextMenu
+      ref={reply}
+      className="kd-reply"
+      top={{ kind: "none", label: "Claude's reply" }}
+      groups={[
+        [
+          { label: "Copy", onSelect: () => void copy(text, "Claude's reply") },
+          ...(offers ? [{ label: "Preview", onSelect: preview }] : []),
+        ],
+      ]}
+    >
       <div className="kd-msg kd-read">
         <ReplyMarkdown source={text} titled={titled} />
       </div>
-      {final && previews && (
+      {offers && (
         <div className="kd-reply-actions">
-          <Button
-            variant="quiet"
-            onClick={() => {
-              setEverOpened(true);
-              setOpen(true);
-            }}
-          >
+          <Button variant="quiet" onClick={preview}>
             Preview
           </Button>
         </div>
       )}
       {everOpened && <CodePreview text={text} lang="md" open={open} onClose={() => setOpen(false)} />}
-    </div>
+      {note}
+    </ContextMenu>
   );
 }
 

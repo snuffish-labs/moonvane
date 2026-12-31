@@ -6,6 +6,7 @@ import { clockTime } from "../../../src/renderer/clock.js";
 import type { NoteDrafts } from "../../../src/renderer/coordinator/coordinator-tab.js";
 import { NotesPage } from "../../../src/renderer/coordinator/Notes.js";
 import type { FolderNotes, Note, RepositoryNotes } from "../../../src/shared/notes.js";
+import { rightClick } from "../../helpers/right-click.js";
 import "../../helpers/setup-ui-sdk.js";
 import { keyText } from "../../../src/shared/key-map.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
@@ -79,6 +80,21 @@ const field = (name: string) =>
   screen.queryByRole<HTMLInputElement>(name === "Subject" ? "combobox" : "textbox", { name });
 const type = (name: string, text: string) => fireEvent.change(field(name) as HTMLElement, { target: { value: text } });
 const key = (name: string, at: Element | Window = window) => fireEvent.keyDown(at, { key: name });
+
+describe("a note's right-click menu", () => {
+  const row = (text: string) => screen.getByText(text).closest(".kd-surf-row") as Element;
+
+  it("rewords and removes the note it opened on", async () => {
+    const page = show(some);
+    let menu = await rightClick(row("Typed by hand."), /^Typed by hand\.$/);
+    expect(menu.rows).toEqual(["Edit", "Remove"]);
+    await act(async () => menu.pick(/^Remove/));
+    expect(page.remove).toHaveBeenCalledWith("co", WEB, "id of Typed by hand.");
+    menu = await rightClick(row("It takes 4 minutes."), /^It takes/);
+    menu.pick(/^Edit/);
+    expect(field("Note")?.value).toBe("It takes 4 minutes.");
+  });
+});
 
 describe("the notes on two repositories", () => {
   const API = "/work/shop-api";

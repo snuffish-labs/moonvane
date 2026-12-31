@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { type ComponentProps, createContext, useContext } from "react";
 import { systemText } from "../../shared/key-map.js";
 import { ContextMenu, type MenuAction, type MenuSubmenu } from "../../ui/components/Menu.js";
 import type { Clash } from "../../ui/components/SessionRow.js";
@@ -201,4 +201,23 @@ export function RowMenu({
       {...area}
     />
   );
+}
+
+/** The window's sessions and what their menus do, for a place far from the sidebar that lists sessions too. */
+export const SessionMenus = createContext<
+  ({ sessions: readonly SessionEntry[] } & Pick<MenuContext, "mac" | "vimKeys" | "actions" | "onPlace">) | null
+>(null);
+
+/** A row that stands for the session `id`, with the menu its row in the sidebar has. */
+export function MenuOfSession({
+  id,
+  ...area
+}: { id: string } & Omit<ComponentProps<typeof ContextMenu>, "top" | "groups">) {
+  const menus = useContext(SessionMenus);
+  if (!menus) throw new Error("MenuOfSession is drawn outside SessionMenus");
+  const { sessions, ...does } = menus;
+  const session = sessions.find((s) => s.id === id);
+  // Its row comes a moment after the session does.
+  if (!session) return <div {...(area as ComponentProps<"div">)} />;
+  return <RowMenu session={session} {...does} {...area} />;
 }

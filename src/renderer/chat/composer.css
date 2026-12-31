@@ -68,6 +68,11 @@
   border: var(--rule) dashed var(--line-control);
   border-radius: var(--radius-2);
 }
+/* Its right-click menu is open. */
+.kd-queued > li[data-open] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(-1 * var(--focus-width));
+}
 .kd-queued-text {
   display: flex;
   flex: 1;

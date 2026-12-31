@@ -12,6 +12,7 @@ import type { SessionSnapshot, SessionViews } from "../session/session-views.js"
 import { usePlans } from "../session/use-plans.js";
 import { menuLabel } from "../session-menu/SessionMenu.js";
 import { ProgressBar, RowWords } from "../surface/primitives.js";
+import { MenuOfSession } from "../window/row-menu.js";
 import { counted, nameOf } from "../window/sessions.js";
 import { Card } from "./Card.js";
 import { emptyWords, groupsOf, inPlan, lineOf, ringOf, sinceWords, startedBy, tokensWords } from "./overview-words.js";
@@ -61,7 +62,7 @@ export function CoordinatorOverview({ views, id, tools, onOpen }: CoordinatorOve
                 const ring = ringOf(s);
                 const plan = plans.get(s.info.id);
                 return (
-                  <div key={s.info.id} className="kd-surf-row" data-clicks>
+                  <MenuOfSession key={s.info.id} id={s.info.id} className="kd-surf-row" data-clicks="">
                     <button type="button" className="kd-surf-row-main" onClick={() => onOpen(s.info.id)}>
                       <RowWords
                         icon={ring === "working" ? <Spark size={16} /> : <StatusRing state={ring} size={16} />}
@@ -70,7 +71,7 @@ export function CoordinatorOverview({ views, id, tools, onOpen }: CoordinatorOve
                         under={plan && <PlanRings plan={plan} now={ring} />}
                       />
                     </button>
-                  </div>
+                  </MenuOfSession>
                 );
               })}
             </Card>

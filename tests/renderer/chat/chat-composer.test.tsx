@@ -3,6 +3,7 @@ import type { SlashCommandInfo } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { rightClick } from "../../helpers/right-click.js";
 import "../../helpers/setup-ui-sdk.js";
 import { Composer, matchCommands } from "../../../src/renderer/chat/Composer.js";
 import { insideOpenFence } from "../../../src/renderer/chat/fences.js";
@@ -389,6 +390,22 @@ describe("pasted images", () => {
     const big = { mimeType: "image/png", data: "x".repeat(4_600_000) };
     expect(attachmentProblem([big])).toBeNull();
     expect(attachmentProblem([big, big])).toBe("These images are too large together. Remove one.");
+  });
+
+  it("sends or deletes a queued message from its right-click menu", async () => {
+    const queued = [
+      { id: "q1", text: "First" },
+      { id: "q2", text: "Second" },
+    ];
+    render(<Box queued={queued} />);
+    const second = screen.getByText("Second").closest("li") as Element;
+    let menu = await rightClick(second, /^Your queued message$/);
+    expect(menu.rows).toEqual(["Send now", "Delete"]);
+    menu.pick(/^Send now/);
+    expect(sentNow).toHaveBeenCalledExactlyOnceWith("q2");
+    menu = await rightClick(second, /^Your queued message$/);
+    menu.pick(/^Delete/);
+    expect(deleted).toHaveBeenCalledExactlyOnceWith("q2");
   });
 
   it("says when the phase handoff waits for a queued message", () => {

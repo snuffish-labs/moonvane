@@ -210,7 +210,7 @@ import {
   type To,
   useRoute,
 } from "./window/route.js";
-import type { RowActions } from "./window/row-menu.js";
+import { type RowActions, SessionMenus } from "./window/row-menu.js";
 import { useRowOrder } from "./window/row-order.js";
 import {
   atOf,
@@ -3003,6 +3003,13 @@ function App({ views }: { views: SessionViews }) {
     },
   };
   const rowActions = withCloudRows(sessionActions, (id) => removeRow(id, false));
+  /** What a session's right-click menu does outside the sidebar, as its row there. */
+  const rowMenus = {
+    mac,
+    vimKeys: vim.vimKeys,
+    actions: rowActions,
+    onPlace: (id: string, key: "v" | "s" | "t") => onPanes(placeKey(key, id, rows, session)),
+  };
   const showChat = (id: string) => go(chatOf(id));
   const answerInChat = (id: string) => go(chatOf(id, "message"));
   const asks: SessionActs = {
@@ -3686,43 +3693,40 @@ function App({ views }: { views: SessionViews }) {
             }}
             hidden={planSide.maximized}
             notice={setNotice}
-            menu={{
-              mac,
-              vimKeys: vim.vimKeys,
-              actions: rowActions,
-              onPlace: (id, key) => onPanes(placeKey(key, id, rows, session)),
-            }}
+            menu={rowMenus}
           >
-            <SessionBoxes
-              views={views}
-              sessions={sessions}
-              plans={plans}
-              shown={session}
-              covered={covered}
-              stage={stage}
-              acts={acts}
-              land={route.session.land}
-              onMessage={answerInChat}
-              review={(info, pull) => (
-                <ReviewOf
-                  {...calls}
-                  views={views}
-                  info={info}
-                  pull={pull}
-                  shown={info.id === session}
-                  asked={info.id === session ? partIn(route.session) : null}
-                  inbox={inbox}
-                  now={now}
-                  onReviewing={onReviewing}
-                  onBack={backToPulls}
-                  onDiscard={discardReview}
-                  leftCalls={{ post: postLeft, threads: leftThreads, say: setNotice }}
-                  onStart={(pull) => void startReview(pull, sessions, goToSession, setNotice)}
-                  onReadNext={(pull) => void readNext(pull, setNotice)}
-                  wrap={vim.listWrap}
-                />
-              )}
-            />
+            <SessionMenus.Provider value={{ sessions: allSessions(entries), ...rowMenus }}>
+              <SessionBoxes
+                views={views}
+                sessions={sessions}
+                plans={plans}
+                shown={session}
+                covered={covered}
+                stage={stage}
+                acts={acts}
+                land={route.session.land}
+                onMessage={answerInChat}
+                review={(info, pull) => (
+                  <ReviewOf
+                    {...calls}
+                    views={views}
+                    info={info}
+                    pull={pull}
+                    shown={info.id === session}
+                    asked={info.id === session ? partIn(route.session) : null}
+                    inbox={inbox}
+                    now={now}
+                    onReviewing={onReviewing}
+                    onBack={backToPulls}
+                    onDiscard={discardReview}
+                    leftCalls={{ post: postLeft, threads: leftThreads, say: setNotice }}
+                    onStart={(pull) => void startReview(pull, sessions, goToSession, setNotice)}
+                    onReadNext={(pull) => void readNext(pull, setNotice)}
+                    wrap={vim.listWrap}
+                  />
+                )}
+              />
+            </SessionMenus.Provider>
           </StageArea>
           <PlanSide
             plan={plan}

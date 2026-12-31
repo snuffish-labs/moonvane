@@ -24,6 +24,7 @@ import {
 import { systemText } from "../../shared/key-map.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { ContextMenu } from "../../ui/components/Menu.js";
 import { useKeys } from "../bound-keys.js";
 import { ranked } from "../fuzzy.js";
 import { isMac } from "../keys.js";
@@ -424,7 +425,15 @@ function Queued(props: {
   return (
     <ul ref={ref} className="kd-queued" aria-label="Queued messages">
       {props.messages.map((q) => (
-        <li key={q.id}>
+        <ContextMenu
+          key={q.id}
+          render={<li />}
+          top={{ kind: "none", label: "Your queued message" }}
+          groups={[
+            ...(onSendNow ? [[{ label: "Send now", onSelect: () => onSendNow(q.id) }]] : []),
+            [{ label: "Delete", destructive: true, onSelect: () => props.onDelete(q.id) }],
+          ]}
+        >
           <span className="kd-queued-text">
             <span className="kd-queued-label" data-holding={(holding && !q.held) || undefined}>
               {queuedLabel(q.held, props.waits, props.holdingPhase)}
@@ -440,7 +449,7 @@ function Queued(props: {
               Send now
             </Button>
           )}
-        </li>
+        </ContextMenu>
       ))}
     </ul>
   );

@@ -1,7 +1,7 @@
 // SurfaceStage & InlineSurfaceList: renders a session's open DSL surfaces (committed or streaming).
 
 import type { SurfaceSnapshotItem } from "@moonvane/core";
-import type { JsonObject, JsonValue, SurfaceReply } from "@moonvane/dsl";
+import { type JsonObject, type JsonValue, printSurface, type SurfaceReply } from "@moonvane/dsl";
 import { type LucideIcon, Maximize2, Minimize2, PanelRightClose, Pin } from "lucide-react";
 import {
   type ComponentProps,
@@ -16,11 +16,13 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
+import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { StatusPill } from "../../ui/components/StatusPill.js";
 import { useKeys } from "../bound-keys.js";
 import { Folded } from "../find/unfold.js";
 import { usePanelSize } from "../panel-size.js";
 import { onTabKeyDown } from "../parts/tab-keys.js";
+import { useNote } from "../review/menus.js";
 import { CopyDslButton } from "../surface/CopyDslButton.js";
 import { OpenSurfaceButton } from "../surface/OpenSurfaceButton.js";
 import type { HostActionVerb } from "../surface/primitives.js";
@@ -102,6 +104,35 @@ function ViewTab({ view, onSelect }: { view: StageView; onSelect: (id: string) =
   );
 }
 
+/** A surface's tab, on the stage or in the dock, with its right-click menu. */
+function SurfaceTab(props: {
+  surface: SurfaceSnapshotItem;
+  shown: boolean;
+  onSelect: (id: string) => void;
+  groups: MenuAction[][];
+  children?: ReactNode;
+}) {
+  const { surface, shown, onSelect, groups, children } = props;
+  const name = surface.summary.title || surface.id;
+  return (
+    <ContextMenu
+      render={<button type="button" />}
+      top={{ kind: "none", label: name }}
+      groups={groups}
+      role="tab"
+      aria-selected={shown}
+      tabIndex={shown ? 0 : -1}
+      className="kd-stage-tab"
+      onClick={() => onSelect(surface.id)}
+    >
+      <span className="kd-stage-tab-name" title={name}>
+        {name}
+      </span>
+      {children}
+    </ContextMenu>
+  );
+}
+
 /** Which tab is picked: a view's, or the surface `active` names, the first one when that is gone. */
 function pickedTab(
   views: readonly StageView[],
@@ -119,9 +150,11 @@ function StageSwitcher({
   activeId,
   onSelect,
   views,
+  menuOf,
   children,
 }: {
   surfaces: readonly SurfaceSnapshotItem[];
+  menuOf: (surface: SurfaceSnapshotItem) => MenuAction[][];
   streaming: StreamingSurfacePreview | null;
   activeId: string | null;
   onSelect: (id: string) => void;
@@ -151,20 +184,9 @@ function StageSwitcher({
         <ViewTab key={v.id} view={v} onSelect={select} />
       ))}
       {surfaces.map((s) => (
-        <button
-          key={s.id}
-          type="button"
-          role="tab"
-          aria-selected={s.id === selectedId}
-          tabIndex={s.id === selectedId ? 0 : -1}
-          className="kd-stage-tab"
-          onClick={() => select(s.id)}
-        >
-          <span className="kd-stage-tab-name" title={s.summary.title || s.id}>
-            {s.summary.title || s.id}
-          </span>
+        <SurfaceTab key={s.id} surface={s} shown={s.id === selectedId} onSelect={select} groups={menuOf(s)}>
           {s.summary.confidence && <span className="kd-surf-badge">{s.summary.confidence}</span>}
-        </button>
+        </SurfaceTab>
       ))}
       {showStreamingTab && (
         <button
@@ -358,6 +380,7 @@ function PinnedSurfaceDock({
   onToggleCollapse,
   onSelect,
   onUnpin,
+  menuOf,
   onReply,
   onAction,
   onHostAction,
@@ -373,6 +396,7 @@ function PinnedSurfaceDock({
   onToggleCollapse: () => void;
   onSelect: (id: string) => void;
   onUnpin: (id: string) => void;
+  menuOf: (surface: SurfaceSnapshotItem) => MenuAction[][];
   onReply: SurfaceCallbacks["onReply"];
   onAction: SurfaceCallbacks["onAction"];
   onHostAction: (verb: HostActionVerb, args: JsonValue[]) => void;
@@ -418,19 +442,13 @@ function PinnedSurfaceDock({
                 }
               >
                 {pinned.map((s) => (
-                  <button
+                  <SurfaceTab
                     key={s.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={s.id === activePinned.id}
-                    tabIndex={s.id === activePinned.id ? 0 : -1}
-                    className="kd-stage-tab"
-                    onClick={() => onSelect(s.id)}
-                  >
-                    <span className="kd-stage-tab-name" title={s.summary.title || s.id}>
-                      {s.summary.title || s.id}
-                    </span>
-                  </button>
+                    surface={s}
+                    shown={s.id === activePinned.id}
+                    onSelect={onSelect}
+                    groups={menuOf(s)}
+                  />
                 ))}
               </div>
             )}
@@ -622,6 +640,16 @@ export function SurfaceStage({
   const showing = hasPrimary ? active : activePinned;
   const tabs = tabsOf(snap, hasPrimary);
   const held = useHeldSurfaces(tabs.surfaces, showing?.id ?? null);
+  const { note, copy } = useNote();
+  /** A tab's right-click menu: what the surface's own buttons do. */
+  const menuOf = (s: SurfaceSnapshotItem): MenuAction[][] => [
+    [
+      snap.pinnedIds.has(s.id)
+        ? { label: "Unpin", onSelect: () => store.unpin(s.id) }
+        : { label: "Pin", onSelect: () => store.pin(s.id) },
+      { label: "Copy DSL", onSelect: () => void copy(printSurface(s.surface, s.data), "the DSL") },
+    ],
+  ];
   useHandoffScrollPreserve(
     stageRef,
     primaryRef,
@@ -647,6 +675,7 @@ export function SurfaceStage({
         activeId={tabs.active}
         onSelect={(id) => tabs.select(store, id)}
         views={views}
+        menuOf={menuOf}
       >
         {viewShown && (
           <>
@@ -656,6 +685,7 @@ export function SurfaceStage({
         )}
       </StageSwitcher>
       {viewShown?.draw(viewHead)}
+      {note && <div className="kd-stage-note">{note}</div>}
 
       {actionError && (
         <p className="kd-stage-alert" role="alert">
@@ -719,6 +749,7 @@ export function SurfaceStage({
           onToggleCollapse={() => setDockCollapsed((v) => !v)}
           onSelect={(id) => store.selectPinned(id)}
           onUnpin={(id) => store.unpin(id)}
+          menuOf={menuOf}
           onReply={onReply}
           onAction={onAction}
           onHostAction={onHostAction}
