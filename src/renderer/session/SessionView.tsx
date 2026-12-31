@@ -38,10 +38,15 @@ import { type PanelRange, shareOfParent, useHeight, usePanelSize, useWidth } fro
 import { questionOf } from "../review/question.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
-import { dispatchSurfaceCommand, onSessionCommand, type SurfaceCommand } from "../surface/surface-commands.js";
+import {
+  dispatchSurfaceCommand,
+  onSessionCommand,
+  onSurfaceCommand,
+  type SurfaceCommand,
+} from "../surface/surface-commands.js";
 import { uncoverChat, useCoversChat } from "../window/maximize.js";
 import { useAgentsPane } from "./agents-pane.js";
-import { useAppTab } from "./app-tab.js";
+import { useAppTab, useGivesWay } from "./app-tab.js";
 import { BTW, useAside } from "./aside.js";
 import { holdsCode, useLeavesFocus } from "./held-surfaces.js";
 import { useOtherApp, useOtherAppTab } from "./other-app-tab.js";
@@ -184,6 +189,8 @@ function otherOnStage(
   return { id: "the other app", name: shown.app.name, front: front && !covered, onShow: show, onOther: behind, draw };
 }
 
+const TO_A_SURFACE: readonly SurfaceCommand["kind"][] = ["next-surface", "show-surface", "pin", "unpin"];
+
 /**
  * The stage's views with the Templates tab after them (plan LB6), which is left out where no template can be used. One
  * view stands before the surfaces at a time, and another that came forward by itself goes first.
@@ -196,22 +203,39 @@ function useTemplatesTab(
     live: boolean;
     send: (text: string, images: [], answered: boolean) => void;
     startNew: ((message: string) => Promise<void>) | undefined;
+    session: string;
+    /** The surfaces that wait for the user, and where the stage is: one that starts to wait comes before the tab. */
+    waiting: readonly string[];
+    stage: RefObject<HTMLElement | null>;
   },
 ): StageView[] {
-  const [front, setFront] = useState(false);
+  const [shown, setShown] = useState(false);
+  const covered = beside.some((view) => view.front);
+  const front = shown && !covered;
+  const behind = useCallback(() => setShown(false), []);
+  useGivesWay(front, its.waiting, its.stage, behind);
+  // Another view that came forward stays there when it steps back: the surfaces come next, not the templates.
+  useEffect(() => {
+    if (covered) setShown(false);
+  }, [covered]);
+  // A key or a link that goes to a surface shows that surface.
+  useEffect(
+    () => onSurfaceCommand(its.session, ({ kind }) => TO_A_SURFACE.includes(kind) && setShown(false)),
+    [its.session],
+  );
   const { templates, cwd, startNew } = its;
   if (!templates || cwd === undefined) return beside;
   const send = its.live ? (message: string) => its.send(message, [], false) : undefined;
   const draw = () => (
     <Suspense>
-      <StageTemplates {...{ templates, cwd, send, startNew }} onUsed={() => setFront(false)} />
+      <StageTemplates {...{ templates, cwd, send, startNew }} onUsed={behind} />
     </Suspense>
   );
   const tab: StageView = {
-    ...{ id: "the templates", name: "Templates", front: front && !beside.some((view) => view.front), draw },
+    ...{ id: "the templates", name: "Templates", front, draw },
     last: { icon: <Bookmark className="kd-surf-icon" aria-hidden="true" /> },
-    onShow: () => setFront(true),
-    onOther: () => setFront(false),
+    onShow: () => setShown(true),
+    onOther: behind,
   };
   return [...beside, tab];
 }
@@ -553,6 +577,7 @@ export function SessionView({
   ].filter((view) => view !== null);
   const stageViews = useTemplatesTab(besideSurfaces, {
     ...{ templates, cwd, live, send: sendChat, startNew: onReopenSurface },
+    ...{ session: sessionId, waiting: surfaceSnap.waiting, stage: stagePaneRef },
   });
 
   return (

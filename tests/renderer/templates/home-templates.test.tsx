@@ -132,6 +132,17 @@ describe("New session's templates", () => {
     });
   });
 
+  it("starts the session also when the use can't be kept, and says that on its own", async () => {
+    const { onStart, templates } = await home();
+    templates.used.mockRejectedValue(new Error("The profile folder can't be written"));
+    fireEvent.click(await tile(/^Refund reasons/));
+    await send();
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The session started, but “Refund reasons” couldn't be marked as used: The profile folder can't be written",
+    );
+  });
+
   it("starts without it once its chip is removed, or its tile is picked again", async () => {
     const { onStart, templates } = await home();
     fireEvent.click(await tile(/^Refund reasons/));

@@ -11,6 +11,7 @@ import { ChatColumn } from "../../../src/renderer/chat/ChatColumn.js";
 import { SessionView } from "../../../src/renderer/session/SessionView.js";
 import { SessionClient, type SessionSocket } from "../../../src/renderer/session/session-client.js";
 import { SURFACE_EVENTS } from "../../../src/renderer/session/surface-store.js";
+import { dispatchSurfaceCommand } from "../../../src/renderer/surface/surface-commands.js";
 import { StageTemplates } from "../../../src/renderer/templates/StageTemplates.js";
 import type { Shelves, Template, TemplateRef } from "../../../src/shared/templates.js";
 
@@ -175,13 +176,18 @@ describe("a session's stage", () => {
     client.handleInbound({
       ...{ type: "hello", threadId: "t1", auth: "subscription", busy: false, stopped: false, cards: [], messages: [] },
     });
-    const { surface } = parseAndValidateSurface('surface "ships" title="How an order ships" wait=false { text "Hi" }');
-    if (!surface) throw new Error("The test's surface has an error");
-    const value = {
-      ...{ id: "ships", rev: 1, surface, summary: extractSurfaceSummary(surface), data: {} },
-      ...{ asker: { kind: "main" as const }, openedAt: 1 },
+    const open = (source: string, at: number) => {
+      const { surface } = parseAndValidateSurface(source);
+      if (!surface) throw new Error("The test's surface has an error");
+      const value = {
+        ...{ id: surface.id, rev: 1, surface, summary: extractSurfaceSummary(surface), data: {} },
+        ...{ asker: { kind: "main" as const }, openedAt: at },
+      };
+      client.handleInbound({
+        ...{ type: "chunk", chunk: { type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value, timestamp: at } },
+      });
     };
-    client.handleInbound({ type: "chunk", chunk: { type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value, timestamp: 1 } });
+    open('surface "ships" title="How an order ships" wait=false { text "Hi" }', 1);
     const templates = bridge();
     render(
       <SessionView
@@ -226,6 +232,16 @@ describe("a session's stage", () => {
     expect(document.querySelector(".kd-find")?.textContent).not.toContain("searched");
     fireEvent.keyDown(field, { key: "Escape" });
     fireEvent.click(screen.getByRole("tab", { name: "Templates" }));
+    expect(tabs()[1]).toEqual(["Templates", "true"]);
+    // A key or a link that goes to a surface shows it, not the templates over it.
+    act(() => dispatchSurfaceCommand({ kind: "show-surface", id: "ships" }, "s1"));
+    expect(tabs()[0]).toEqual(["How an order ships", "true"]);
+    fireEvent.click(screen.getByRole("tab", { name: "Templates" }));
+    // So does a surface that starts to wait for an answer, while the user is in the window.
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    act(() => open('surface "carrier" title="Which carrier" wait=true { text "Pick one" }', 2));
+    await waitFor(() => expect(tabs()[1]).toEqual(["Which carrier", "true"]));
+    fireEvent.click(screen.getByRole("tab", { name: "Templates" }));
     fireEvent.keyDown(await card("Late orders by week"), { key: "Enter" });
     await waitFor(() => expect(templates.used).toHaveBeenCalledTimes(1));
     const said = sent
@@ -233,6 +249,6 @@ describe("a session's stage", () => {
       .find((m) => m.text?.includes("template"));
     expect(said?.text).toContain("Start a surface from my template “Late orders by week”.");
     // The stage is back on its surfaces, where what Claude opens from the template comes.
-    await waitFor(() => expect(tabs()[0]).toEqual(["How an order ships", "true"]));
+    await waitFor(() => expect(tabs().map(([, front]) => front)).toEqual(["false", "true", "false"]));
   });
 });

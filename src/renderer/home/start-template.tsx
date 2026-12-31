@@ -3,6 +3,7 @@
 
 import type { ReactNode } from "react";
 import type { TemplatesBridge } from "../../shared/ipc.js";
+import { errorText } from "../error-text.js";
 import { type PickedTemplate, templateMessage } from "../parts/use-template.js";
 import { HomeTemplates } from "../templates/HomeTemplates.js";
 import { TemplateChip } from "../templates/TemplateChip.js";
@@ -53,11 +54,16 @@ export function useStartTemplate(templates: StartTemplates | undefined, draft: D
       const cwd = at.where === "folder" ? at.cwd : null;
       return first(await templateMessage(templates.read, template, cwd, draft.message.trim()));
     },
-    /** Counts the picked template as used now, once its message is on its way. */
+    /**
+     * Counts the picked template as used now, once its message is on its way. The session has started by then, so a
+     * use that can't be kept is said on its own and fails nothing.
+     */
     used: async () => {
       if (!templates || !template) return;
-      const { name: _, ...at } = template;
-      await templates.used(at);
+      const { name, ...at } = template;
+      await templates.used(at).catch((err: unknown) => {
+        draft.setError(`The session started, but “${name}” couldn't be marked as used: ${errorText(err)}`);
+      });
     },
   };
 }

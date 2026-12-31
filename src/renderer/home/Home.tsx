@@ -552,10 +552,10 @@ export function Home(props: HomeProps) {
     const { text } = await start.first({ cwd, where: worktree ? "worktree" : "folder" }, first);
     const ask = { ...at, folder: cwd, message: text, worktree, when };
     const asks = await props.onSchedule({ ...ask, ...(trusted !== undefined && { trusted }) });
-    if (!asks) await start.used();
     trust.ask(asks && { folder: cwd, asks });
     // The window has emptied the form by now, its folder too, and the next one would land in the folder shown last.
     if (!asks) draft.setFolder(cwd);
+    if (!asks) await start.used();
     return asks !== null;
   };
   /** Starts the session, from the picked template if there is one, which then counts as used. */
