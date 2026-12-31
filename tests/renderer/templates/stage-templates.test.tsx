@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { withHighlights } from "../../helpers/highlights.js";
 import { rightClick } from "../../helpers/right-click.js";
 import { renderInApp } from "../../helpers/surface-host.js";
 import "../../helpers/setup-ui-sdk.js";
@@ -216,6 +217,14 @@ describe("a session's stage", () => {
       ["How an order ships", "true"],
       ["Templates", "false"],
     ]);
+    // Find reads the surface. The templates are no part of the session, so their tab leaves nothing out.
+    withHighlights();
+    act(() => void fireEvent.keyDown(document.body, { key: "f", ctrlKey: true }));
+    const field = await screen.findByRole("textbox", { name: "Find" });
+    await act(async () => fireEvent.change(field, { target: { value: "Hi" } }));
+    await waitFor(() => expect(document.querySelector(".kd-find-count")?.textContent).toMatch(/^1 of /));
+    expect(document.querySelector(".kd-find")?.textContent).not.toContain("searched");
+    fireEvent.keyDown(field, { key: "Escape" });
     fireEvent.click(screen.getByRole("tab", { name: "Templates" }));
     fireEvent.keyDown(await card("Late orders by week"), { key: "Enter" });
     await waitFor(() => expect(templates.used).toHaveBeenCalledTimes(1));

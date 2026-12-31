@@ -8,12 +8,12 @@ import { Button } from "../../ui/components/Button.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { errorText } from "../error-text.js";
 import { sendTemplate } from "../parts/use-template.js";
+import { folderName } from "../window/sessions.js";
 import { type Shelved, shelvesFor, useShelves } from "./shelves.js";
 import { TemplatePicture } from "./TemplatePicture.js";
 import "./templates.css";
 
 const plain = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
-const folderName = (cwd: string) => cwd.split("/").filter(Boolean).at(-1) ?? cwd;
 const keyOf = ({ at }: Shelved) => `${at.shelf}/${at.file}`;
 
 function Card(props: {

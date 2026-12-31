@@ -99,6 +99,8 @@ function ViewTab({ view, onSelect }: { view: StageView; onSelect: (id: string) =
       aria-selected={view.front}
       tabIndex={view.front ? 0 : -1}
       className="kd-stage-tab"
+      // What stands after the surfaces is no part of what the session shows, so find leaves nothing out by it.
+      data-find={view.last ? "apart" : undefined}
       onClick={() => onSelect(view.id)}
     >
       {view.last?.icon}
