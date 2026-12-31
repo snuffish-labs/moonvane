@@ -76,8 +76,10 @@ jobs:
           echo "Build and test: $build"
           echo "build=$build" >> "$GITHUB_OUTPUT"
 
-  # Docs are checked on every pull request, prose-only ones included, since those skip the jobs below.
+  # Docs are checked on every pull request, prose-only ones included, since those skip the jobs below. The packages' suites
+  # run here too, since both together take less than any other job.
   docs:
+    name: Docs and packages
     needs: scope
     if: ${{ github.event_name == 'pull_request' || needs.scope.outputs.build == 'true' }}
     runs-on: ubuntu-latest
@@ -91,18 +93,39 @@ jobs:
         uses: actions/checkout@v7
         timeout-minutes: 1
         continue-on-error: true
+        with: &without-pictures
+          # 170 of the repository's 200 MB are pictures that most jobs never read. A job that does, fetches them beside
+          # `npm ci` (scripts/fetch-pictures.sh).
+          sparse-checkout: |
+            /*
+            !/docs/design/boards/
+            !/docs/guide/images/
+            !/assets/readme/
+          sparse-checkout-cone-mode: false
       - &checkout-again
         name: Check out again after a stall
         if: steps.checkout.outcome == 'failure'
         uses: actions/checkout@v7
         timeout-minutes: 2
+        with: *without-pictures
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      # The links are checked, those to a picture too.
+      - run: scripts/at-once.sh "npm ci" scripts/fetch-pictures.sh
       - name: Markdown lint, links and npm scripts named in the docs
         run: npm run lint:docs
+      - run: npm run build
+        if: needs.scope.outputs.build == 'true'
+      # Each package's suite runs with coverage and fails under its floors in its vitest config (decision 0036). Two rows
+      # at once: one suite alone leaves half of the machine idle.
+      - name: The packages' typecheck and tests
+        if: needs.scope.outputs.build == 'true'
+        run: |
+          scripts/at-once.sh \
+            'for p in core github dsl; do npm run typecheck -w @moonvane/$p && npm test -w @moonvane/$p -- --coverage || exit; done' \
+            'for p in azure-devops pulls; do npm run typecheck -w @moonvane/$p && npm test -w @moonvane/$p -- --coverage || exit; done'
 
   kladler:
     name: MoonVane
@@ -132,21 +155,13 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
+      - run: scripts/at-once.sh "npm run typecheck" "npm run lint:code"
       - run: npm run build
       # The renderer's first paint and largest chunk against perf-budgets.json (decision 0021), sizes in the job summary.
       - name: Bundle budget
         # An explicit bash adds pipefail, so the script's exit code fails the step through tee.
         shell: bash
         run: node --experimental-strip-types --no-warnings scripts/bundle-budget.ts | tee -a "$GITHUB_STEP_SUMMARY"
-      # Each package's suite runs with coverage and fails under its floors in its vitest config (decision 0036). Two rows
-      # at once: one suite alone leaves half of the machine idle.
-      - name: The packages' typecheck and tests
-        run: |
-          scripts/at-once.sh \
-            'for p in core github dsl; do npm run typecheck -w @moonvane/$p && npm test -w @moonvane/$p -- --coverage || exit; done' \
-            'for p in azure-devops pulls; do npm run typecheck -w @moonvane/$p && npm test -w @moonvane/$p -- --coverage || exit; done'
       # The job skips Electron's binary for speed; the smoke test is the one step that launches the real app.
       - name: Launch the built app (smoke test)
         run: |
@@ -193,9 +208,9 @@ jobs:
           path: dist/perf
           if-no-files-found: ignore
 
-  # MoonVane's own tests, more than half of what the job above did, in three parts. Each keeps what it covered.
+  # MoonVane's own tests, more than half of what the job above did, in four parts. Each keeps what it covered.
   unit:
-    name: Unit tests ${{ matrix.shard }}/3
+    name: Unit tests ${{ matrix.shard }}/4
     needs: scope
     if: needs.scope.outputs.build == 'true'
     runs-on: ubuntu-latest
@@ -204,7 +219,7 @@ jobs:
       # As for the visual checks: one run shows every test that broke.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
@@ -218,7 +233,7 @@ jobs:
       - run: npm ci
       # Some tests read the workspace packages' builds.
       - run: npm run build
-      - run: npm test -- --coverage --reporter=default --reporter=blob --shard=${{ matrix.shard }}/3
+      - run: npm test -- --coverage --reporter=default --reporter=blob --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v7
         with:
           name: unit-${{ matrix.shard }}
@@ -226,7 +241,7 @@ jobs:
           include-hidden-files: true
           retention-days: 1
 
-  # What the three parts covered together, against the floors in vitest.config.ts (decision 0036).
+  # What the four parts covered together, against the floors in vitest.config.ts (decision 0036).
   coverage:
     name: Coverage
     needs: unit
@@ -252,10 +267,10 @@ jobs:
       - run: npm test -- --merge-reports --coverage
 
   # Screenshots of the component gallery, each Settings section and the main window's views in Mocha and Latte, and axe
-  # over them: serious or critical issues fail. They take about 20 minutes on one machine, so seven share the files
+  # over them: serious or critical issues fail. They take about 20 minutes on one machine, so eight share the files
   # (tests/visual/deal.ts).
   visual:
-    name: Visual ${{ matrix.shard }}/7
+    name: Visual ${{ matrix.shard }}/8
     needs: scope
     if: needs.scope.outputs.build == 'true'
     runs-on: ubuntu-latest
@@ -264,7 +279,7 @@ jobs:
       # A failure in one leaves the others running, so one run shows every view that broke.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
@@ -275,12 +290,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
-      # The two windows come from `npm run build`'s dist/renderer.
-      - run: npm run build
-      - run: npm run gallery
+      # The two windows come from `npm run build`'s dist/renderer. The side-by-sides read the boards.
+      - run: scripts/at-once.sh "npm ci && npm run build && npm run gallery" scripts/fetch-pictures.sh
       - name: Visual and accessibility checks
-        run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual -- --shard=${{ matrix.shard }}/7
+        run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual -- --shard=${{ matrix.shard }}/8
       # Whoever reviews the pull request looks at them. Nobody reviews a merge queue run, so it keeps only a failed one's.
       - name: Upload the screenshots
         if: ${{ failure() || (always() && github.event_name == 'pull_request') }}
@@ -290,7 +303,7 @@ jobs:
           path: dist/screenshots
           if-no-files-found: ignore
 
-  # The seven jobs' pictures in one `screenshots` artifact, for whoever reviews the pull request. Not a check.
+  # The eight jobs' pictures in one `screenshots` artifact, for whoever reviews the pull request. Not a check.
   screenshots:
     name: Gather the screenshots
     needs: visual
