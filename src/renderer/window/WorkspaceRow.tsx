@@ -3,6 +3,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import {
   ClashLines,
+  ClockIcon,
   PathLine,
   PinIcon,
   PullIcon,
@@ -224,6 +225,7 @@ function PlainRow({ session, kbd, listed, called, pinned, moves, nudge, place, f
         workLeft={session.workLeft}
         plan={session.earlierPhases !== undefined}
         pull={session.pull === true}
+        scheduled={session.scheduled === true}
         own={session.own === true}
         // The pin is the workspace's, so its first row says it for all of them.
         pinned={pinned && (!listed || called !== undefined)}
@@ -328,6 +330,7 @@ function Words({ row, tag }: { row: WorkspaceEntry; tag: string }) {
       <span className="kd-session-name">
         {row.pinned !== undefined && <PinIcon />}
         {row.focus.pull && <PullIcon />}
+        {row.focus.scheduled && <ClockIcon />}
         {row.focus.name} +{more} <span className="kd-workspace-tag">{tag}</span>
       </span>
       <span className="kd-session-status">
@@ -493,6 +496,7 @@ export function WorkspaceRow({
             <span className="kd-workspace-words">
               <span className="kd-session-name">
                 {s.pull && <PullIcon />}
+                {s.scheduled && <ClockIcon />}
                 {s.name}
               </span>
               <StatusLine
