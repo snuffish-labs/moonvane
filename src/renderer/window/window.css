@@ -130,14 +130,26 @@ body,
   background: var(--traffic-idle);
 }
 /* As wide as the sidebar under it, so the breadcrumb starts over the selected view. */
-.kd-titlebar-name {
+.kd-titlebar-start {
+  display: flex;
   flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
   width: calc(var(--sidebar-width) - var(--titlebar-inset) - var(--space-3));
+  min-width: max-content;
+}
+.kd-titlebar-name {
   font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
+}
+/* Out into the gap by the room round the arrow, so the arrow itself ends where the sidebar's rows do. */
+.kd-titlebar-ways {
+  display: flex;
+  margin-right: calc(-1 * var(--space-2));
 }
 /* In zen mode (board ZM-change) it keeps what is open, how far you are and the way out. */
 .kd-window[data-zen="true"]
-  :is(.kd-titlebar-name, .kd-titlebar-search, .kd-titlebar-theme, .kd-crumb-path, .kd-crumb-tabs) {
+  :is(.kd-titlebar-start, .kd-titlebar-search, .kd-titlebar-theme, .kd-crumb-path, .kd-crumb-tabs) {
   display: none;
 }
 .kd-window[data-zen="true"] .kd-crumb-title {
@@ -301,6 +313,7 @@ body,
   white-space: nowrap;
 }
 .kd-titlebar-search svg,
+.kd-titlebar-ways svg,
 .kd-titlebar-theme svg {
   flex: none;
   fill: none;
@@ -335,6 +348,7 @@ body,
   font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
   cursor: pointer;
 }
+.kd-titlebar-ways > button,
 .kd-titlebar-theme {
   display: grid;
   flex: none;
@@ -348,8 +362,13 @@ body,
   cursor: pointer;
 }
 .kd-titlebar-search:hover,
+.kd-titlebar-ways > button:hover:enabled,
 .kd-titlebar-theme:hover {
   background: var(--surface-high);
+}
+.kd-titlebar-ways > button:disabled {
+  color: var(--fg-disabled);
+  cursor: default;
 }
 .kd-titlebar-search:hover {
   color: var(--fg-2);
@@ -392,9 +411,15 @@ body,
     display: none;
   }
 }
-/* Then the app's own name goes, since the session's says more. */
-@media (max-width: 719px) {
+/* The app's own name goes where the sidebar is a rail, for the arrows after it: the session's says more. */
+@media (max-width: 959px) {
   .kd-titlebar-name {
+    display: none;
+  }
+}
+/* Then the arrows too: the keys and the mouse's side buttons do the same. */
+@media (max-width: 719px) {
+  .kd-titlebar-start {
     display: none;
   }
 }
@@ -1631,7 +1656,7 @@ body,
 
 /* The sidebar as a rail of status rings (docs/design/README.md, "Sidebar"): chosen at any width, always below 960px. */
 .kd-window[data-rail="true"] {
-  .kd-titlebar-name {
+  .kd-titlebar-start {
     width: auto;
   }
   .kd-sidebar-title,

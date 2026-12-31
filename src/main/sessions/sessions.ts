@@ -6,6 +6,7 @@ import { type Again, heardOf, isFinished, notAgain } from "./done-again.js";
 
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
+import { basename } from "node:path";
 import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import type { PlanDraft } from "@moonvane/core/plan";
 import {
@@ -15,6 +16,7 @@ import {
   type HostMsg,
   hostMsgOf,
   type MainMsg,
+  type OwnFindingsCall,
   type PermissionMode,
   type RunningTask,
   type SaidBy,
@@ -22,6 +24,7 @@ import {
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
 import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { ChatAsk, PassedOn } from "../../shared/cards.js";
+import type { OwnReview } from "../../shared/findings.js";
 import { foldersOf } from "../../shared/folders.js";
 import { isCommitted, type WayOut } from "../../shared/landing.js";
 import { startedAt } from "../../shared/limits.js";
@@ -34,6 +37,7 @@ import type { Checked } from "../../shared/test-runs.js";
 import { readPicture } from "../coordinator/pictures.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 import { disallowAdoTools } from "./ado-tools.js";
+import { ownFindings } from "./own-findings.js";
 import { checkoutOf, onDisk, repositoryIn, whereIs } from "./repository.js";
 
 /**
@@ -50,8 +54,12 @@ export type ReviewPull = Pick<Pull, "organization" | "repositoryId" | "id" | "ti
  */
 export type SessionItem = WorkItemKey & { project: string; title: string; fixesBuild?: true; blockAdoTools?: string[] };
 
-/** The review skill a session was started with, by the name `/` starts it by, and the pull request it reviews (plan RV3). */
-export type SkillRun = { name: string; pull: ReviewPull };
+/**
+ * The review skill a session was started with, by the name `/` starts it by, and what it reviews: a pull request (plan RV3),
+ * or what the session with the link `of` changed (plan RV6).
+ */
+export type SkillRun =
+  { name: string; pull: ReviewPull; of?: undefined } | { name: string; of: string; pull?: undefined };
 
 /** What the sessions a coordinator starts run with: the Mode and Model picked for it last; null is the user's own. */
 export type StartsWith = { mode: PermissionMode | null; model: string | null };
@@ -97,8 +105,10 @@ export type OpenSession = {
   folders: string[];
   /** The schedule that started it (plan LD9); absent for any other session. */
   schedule?: string;
-  /** The review skill you started in it on a pull request (plan RV3); absent for any other session. */
+  /** The review skill you started in it; absent for any other session. */
   skill?: SkillRun;
+  /** What review skills found in its own changes (plan RV6); absent for none. */
+  reviews?: OwnReview[];
   /** What you asked for changes with in Review, with Claude's answers (plan RV4); absent for none. */
   comments?: SentComment[];
   /** The coordinator that started it, by its place in the saved list; null for any other session. */
@@ -321,8 +331,10 @@ export type SessionInfo = {
   folders?: string[];
   /** The schedule that started it, kept across restarts and launches, also once that is gone; absent for any other session. */
   schedule?: string;
-  /** The review skill you started in it on a pull request, kept across restarts and launches; absent for any other session. */
+  /** The review skill you started in it, kept across restarts and launches; absent for any other session. */
   skill?: SkillRun;
+  /** What review skills found in its own changes, one for each skill, kept likewise; absent for none. */
+  reviews?: OwnReview[];
   /** What you asked for changes with in Review, with Claude's answers, kept likewise until you have settled them; absent for none. */
   comments?: SentComment[];
   /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
@@ -759,6 +771,7 @@ function notReady(id: string, stopped: boolean, stderr: string, code: number): E
 const bySchedule = (schedule: string | undefined) => schedule !== undefined && { schedule };
 const bySkill = (skill: SkillRun | undefined) => skill && { skill };
 const withComments = (comments: SentComment[] | undefined) => comments && { comments };
+const withReviews = (reviews: OwnReview[] | undefined) => reviews && { reviews };
 const scheduledOf = (schedule: string | undefined) => schedule !== undefined && { scheduled: true as const };
 const trustOf = ({ info: { own }, trusted }: Entry): Pick<SessionStart, "trustFor" | "trustedBefore"> => ({
   ...(own && { trustFor: pullTrustKey(own) }),
@@ -883,14 +896,26 @@ export class Sessions {
   }
 
   /**
-   * Starts a review skill on a pull request, as an ordinary session in `cwd`, your folder of the repository (plan RV3).
-   * Listed at once as `startScheduled` does; throws where none may start.
+   * Starts a review skill as an ordinary session in `cwd`: on a pull request, in your folder of its repository (plan RV3),
+   * or on what another session changed there (plan RV6). Listed at once as `startScheduled` does; throws where none may start.
    */
   startSkill(cwd: string, skill: SkillRun, message: string): { id: string; ready: Promise<void> } {
     this.refuse(cwd, false);
-    const start = { ...FRESH, cwd, title: `${skill.name} ${numberOfKey(skill.pull)}`, firstMessage: message, skill };
+    const start = { ...FRESH, cwd, title: `${skill.name} ${this.reviewedBy(skill)}`, firstMessage: message, skill };
     const entry = this.register({ ...start, activeAt: Date.now() }, null);
     return { id: entry.info.id, ready: this.spawn(entry) };
+  }
+
+  /** What a skill's session is named for beside the skill: the pull request's number, or the name of the session it reviews. */
+  private reviewedBy({ pull, of }: SkillRun): string {
+    if (pull) return numberOfKey(pull);
+    const { title, task, cwd } = this.entryOf(of)?.info ?? {};
+    return title ?? task ?? (cwd === undefined ? "" : basename(cwd));
+  }
+
+  /** The session that `link` is of; undefined once it was archived. */
+  private entryOf(link: string): Entry | undefined {
+    return [...this.entries.values()].find((e) => e.info.link === link);
   }
 
   /** Whether a run of the schedule isn't over: it works, waits for you on a card, or goes on once you let it. */
@@ -1178,6 +1203,7 @@ export class Sessions {
       schedule,
       skill,
       comments,
+      reviews,
       startedIn,
       workLink,
       brief,
@@ -1219,6 +1245,7 @@ export class Sessions {
         ...bySchedule(schedule),
         ...bySkill(skill),
         ...withComments(comments),
+        ...withReviews(reviews),
         ...(startedBy !== null ? { startedBy } : {}),
         ...(begunAt !== null ? { begunAt } : {}),
         ...(turns > 0 ? { turns } : {}),
@@ -1402,6 +1429,7 @@ export class Sessions {
       ...bySchedule(e.info.schedule),
       ...bySkill(e.info.skill),
       ...withComments(e.info.comments),
+      ...withReviews(e.info.reviews),
       startedBy: placeOf(e.info.startedBy),
       startedIn: e.info.startedIn ?? null,
       ...toldFirst(e),
@@ -1542,6 +1570,45 @@ export class Sessions {
     const { comments } = entry.info;
     if (!comments) return;
     entry.info = { ...entry.info, comments: comments.map((c) => (c.n === n ? { ...c, settled: true } : c)) };
+    this.changed();
+  }
+
+  /**
+   * Keeps what a review skill in session `id` found in the changes of the session it was started on, or in its own. In place
+   * of what the same skill found before, with what blocks and what should be fixed ticked. Answers what Claude is told.
+   */
+  async handInOwn(id: string, { by: named, findings }: OwnFindingsCall): Promise<{ text: string } | { error: string }> {
+    const { skill } = this.entry(id).info;
+    const by = skill?.of === undefined ? named : skill.name;
+    const reviewed = () => (skill?.of === undefined ? this.entry(id) : this.entryOf(skill.of));
+    const cwd = reviewed()?.info.cwd;
+    const found = cwd === undefined ? [] : await ownFindings(checkoutOf(cwd), findings);
+    // It can go while its files are read.
+    const entry = reviewed();
+    if (!entry)
+      return { error: "The session whose changes you reviewed is archived. Give the user your findings in the chat." };
+    const others = (entry.info.reviews ?? []).filter((r) => r.by !== by);
+    entry.info = { ...entry.info, reviews: [...others, { by, at: Date.now(), findings: found }] };
+    this.changed();
+    const many = `${findings.length} ${findings.length === 1 ? "finding shows" : "findings show"}`;
+    return { text: `${many} in the chat of the session that made the changes. The user picks what Claude fixes.` };
+  }
+
+  /** Ticks or unticks the `n`th finding of skill `by` in session `id`'s changes, from 0. */
+  tickFinding(id: string, by: string, n: number, ticked: boolean): void {
+    this.changeReview(id, by, (r) => ({ ...r, findings: r.findings.map((f, i) => (i === n ? { ...f, ticked } : f)) }));
+  }
+
+  /** You sent or discarded what skill `by` found in session `id`'s changes. */
+  reviewOver(id: string, by: string): void {
+    this.changeReview(id, by, (r) => ({ ...r, findings: [], over: true }));
+  }
+
+  private changeReview(id: string, by: string, change: (review: OwnReview) => OwnReview): void {
+    const entry = this.entry(id);
+    const { reviews } = entry.info;
+    if (!reviews) return;
+    entry.info = { ...entry.info, reviews: reviews.map((r) => (r.by === by ? change(r) : r)) };
     this.changed();
   }
 

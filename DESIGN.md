@@ -207,6 +207,13 @@ The set `/ds-make` builds first. All sizes come from the scales above.
 - A button with a shortcut shows it as a key chip (`<Kbd>`, mono `--text-xs`, 1px edge in the text colour, `--radius-1`) as its last child. Hidden under a coarse pointer.
 - The label stays on one line, since the height is fixed: a choice whose title can run long is an option row (*Question card*), not a button. A row of buttons that doesn't fit wraps to a new line rather than squeezing them.
 
+### Back and Forward
+
+- Two icon buttons in the title bar, between *MoonVane* and the breadcrumb (board `BF-arrows`, `src/renderer/window/Ways.tsx`): a chevron at `--icon` in `--fg-2`, `--control-md` square, no edge, side by side, and `--surface-high` under the pointer. The second ends where the sidebar's rows do.
+- One with nowhere to go is `--fg-disabled` and off. Both always stand there, so neither moves as you go.
+- Their keys are in the tooltip, not in a key chip: the bar has no room for ⌃⌘← and ⌃⌘→ over the sidebar.
+- Below 960px *MoonVane* makes room for them, so they stand right before the breadcrumb. Below 720px they go too, for the session's name, and in zen mode they are away.
+
 ### Split button
 
 - One action that can be done in a few ways, with one you mostly want (boards `GH-merge`, `PL-merge` and `F-Author-reply`, `src/ui/components/SplitButton.tsx`): a primary [button](#button) that says the way it does it, and `--rule` after it a second one with only a 14px chevron, inline padding `--space-2`. The corners between them are square.
@@ -930,6 +937,7 @@ The shared shortcut bar at the foot of keyboard-driven views (`src/ui/components
   - Findings as rows, in the file list's place and down the side of the Findings tab: under a tag and a count for each seriousness, what is wrong in `--text-sm`, then its file and line in mono `--text-xs` with Verified or Plausible at the right, or Added or Discarded once you handled it, and then in `--fg-2`. The current one has `--surface-high` and a 2px `--accent` edge at the left.
   - Claude's answers to your review (board `RV-answers`): the same rows, under Disagrees and Not fixed (`--warning`), No answer yet (plain) and Fixed (`--success`), with Settled or Reply drafted at the right. The open one is a card on `--surface` with a 1px `--line-control` edge and `--radius-2`, `--space-3` within, starting where the line's code does: the tag, You in bold and the line in mono `--text-xs` at the right; your comment; the Spark and Claude's answer, all in `--text-sm`, and after its last words where to look in mono `--text-xs` `--accent`; then Done or Leave it (secondary, X) and Reply (quiet).
   - The Reviews panel (boards `RV-reviews` and `RV-running`): `--surface-raised` with a `--line` hairline at its left, `--space-3` within. A row is a name in `--text-sm` 600 over what it says in `--fg-2`, two lines of that at most, with its one button at the right, and a hairline between rows. A run's chat is in `--text-sm`: your command at the right in mono on `--surface-high`, `--radius-2`; what Claude read and ran in mono `--text-xs` `--fg-2`; the Spark and what it does now last. Its button in the header is on `--surface-high` while it is open.
+  - A review skill in a session's chat (boards `RV-session-start` and `RV-session-found`): under Claude's last answer, a 1px `--line-control` edge and `--radius-2`, `--space-3` within, in `--text-sm`. As a line: what stands in 600, what a skill does in `--fg-2`, and a secondary button for each skill at the right. As a card: the Spark and "team-review found 4 things" in 600 with its age in `--text-xs` `--fg-2` at the right; a row for each finding with a hairline between, its tick in `--primary`, the seriousness as a tag, what is wrong, and its file and line in mono `--text-xs` at the right; then the primary button.
   - Gutter mark: a 12px still Spark at the left edge of the line it is about, in a `--space-4` column every row of a teammate's pull request keeps free, so it never moves the line and the + has its own place beside it.
 
 ### Chat text

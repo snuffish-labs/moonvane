@@ -63,6 +63,7 @@ import type { RowOrder } from "./row-order.js";
 import { canLeave, stageOf, waitsAloud, whyNotIn } from "./sessions.js";
 import { useSidebar } from "./sidebar.js";
 import { OnlySome, ViewMenu } from "./ViewMenu.js";
+import { Ways } from "./Ways.js";
 import { WorkspaceList } from "./WorkspaceList.js";
 import { WorkspaceRow } from "./WorkspaceRow.js";
 
@@ -81,9 +82,10 @@ export interface SessionEntry {
   path: string;
   /**
    * The repository its folder is in, or that folder outside git, and the branch there unless it is the default one,
-   * which the list groups by; absent until they are known.
+   * which the list groups by; absent until they are known. `elsewhere`: it works in a folder that is on another branch, so
+   * what isn't committed there isn't this one's.
    */
-  at?: { repository: Place; folder: string; branch?: string } | undefined;
+  at?: { repository: Place; folder: string; branch?: string; elsewhere?: true } | undefined;
   /** What its row says in place of `path` under a heading, which says the rest; "" when that is all of it. */
   where?: string;
   /** Its whole folder, on hover, where `path` names a repository and branch in its place. */
@@ -229,6 +231,8 @@ interface WindowProps {
   onNext: () => void;
   /** Goes back or forward through where the window was; false at the end. */
   onWay: (way: Way) => boolean;
+  /** Whether there is a step to take, each way. */
+  ways: Record<Way, boolean>;
   /** Calls `fn` for the mouse's side buttons. Returns its unsubscribe. */
   onSideButton: (fn: (way: Way) => void) => () => void;
   /** ⌘N and ⇧⌘N: home, where a session starts. */
@@ -332,13 +336,13 @@ function useWays(
   gone.current = onGone;
   const go = useCallback(
     (way: Way) => {
-      const isGone = onWay(way);
+      const isGone = !sheetOpen() && onWay(way);
       if (isGone) gone.current();
       return isGone;
     },
     [onWay],
   );
-  useEffect(() => onSideButton((way) => void (sheetOpen() || go(way))), [onSideButton, go]);
+  useEffect(() => onSideButton((way) => void go(way)), [onSideButton, go]);
   useEffect(() => {
     // Before what has the focus: a row of tabs goes to the next one on any arrow, and a text's cursor moves.
     const onKey = (e: KeyboardEvent) => {
@@ -1473,7 +1477,10 @@ export function Window(props: WindowProps) {
     >
       <header className="kd-titlebar" data-inset={mac || undefined}>
         <TrafficLights mac={mac} onControl={props.onWindowControl} />
-        <span className="kd-titlebar-name">MoonVane</span>
+        <div className="kd-titlebar-start">
+          <span className="kd-titlebar-name">MoonVane</span>
+          <Ways ways={props.ways} onWay={onWay} mac={mac} />
+        </div>
         <Breadcrumb
           {...{ mac, view, shown, waiting, over, onOver }}
           pull={props.pullsCrumb}

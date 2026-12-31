@@ -2001,6 +2001,14 @@ you started last in each repository, in `pull-skills.json`, so it stands first. 
 window finds the run among its sessions (`src/renderer/pulls/runs.ts`, given them by `skill-runs.ts`) and the panel (`ReviewsPanel.tsx`) draws it from the
 session's own connection. The panel stands beside whichever tab shows, in the context rail's place in Files.
 
+**A review skill on a session's changes.** The same skills can review what a session changed itself (`review:start-skill`).
+`SkillReviews.startOn` starts one as another session in the same folder, whose command names two git trees: the folder as
+the session found it and as it is now (`Reviews.trees`). The run knows which session it reviews by that one's link
+(`SessionInfo.skill.of`), and its `hand_in_findings` names no pull request. `Sessions.handInOwn` then keeps the findings on
+the session they are about (`SessionInfo.reviews`, [decision 2709](decisions/2709-a-reviews-findings-stay-with-the-session.md)),
+each with the line it is on as it reads now (`own-findings.ts`), and `OwnReviews.tsx` draws them at the end of its chat.
+What you have Claude fix goes the way of a review's comments, so Claude answers each with `answer_comments`.
+
 **Changes that wait.** Without network, what you approve for a work item isn't refused but kept in `devops-outbox.json`
 (`outbox.ts`), and goes out in that order after the next read of your work that Azure DevOps answers. Online changes
 are written to `devops-outbox.json` as going before they leave and removed once Azure DevOps answers, so quitting before
