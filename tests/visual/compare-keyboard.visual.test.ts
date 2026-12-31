@@ -1,10 +1,11 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import axe from "axe-core";
-import { type Browser, chromium, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { brokenLabels } from "./labels.js";
+import { launch } from "./pages.js";
 import { settingsStubFor, showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
 
@@ -24,7 +25,7 @@ beforeAll(async () => {
   const local = server.resolvedUrls?.local[0];
   if (!local) throw new Error("vite preview printed no local URL");
   url = local;
-  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  browser = await launch();
   mkdirSync(resolve(out, "build"), { recursive: true });
 }, 60_000);
 

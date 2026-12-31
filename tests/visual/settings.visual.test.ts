@@ -1,11 +1,12 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import axe from "axe-core";
-import { type Browser, chromium } from "playwright-core";
+import type { Browser } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SECTIONS } from "../../src/renderer/settings/sections.js";
 import { brokenLabels } from "./labels.js";
+import { launch } from "./pages.js";
 import { settingsStub, showSettings } from "./settings-bridge.js";
 
 /**
@@ -26,7 +27,7 @@ beforeAll(async () => {
   const local = server.resolvedUrls?.local[0];
   if (!local) throw new Error("vite preview printed no local URL");
   url = local;
-  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  browser = await launch();
   mkdirSync(shots, { recursive: true });
 }, 60_000);
 
