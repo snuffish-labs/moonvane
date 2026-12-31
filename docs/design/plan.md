@@ -2788,6 +2788,21 @@ directions.
 
 - ✓ **NB7.** How it looks ([#2697](https://github.com/snuffish-labs/moonvane/issues/2697)).
 
+## RM · Right-click menus the app still misses
+
+A sweep on 2026-12-31 for everything a person can point at that has no right-click menu, or whose menu leaves out what
+its row offers. The menus follow [decision 0029](../decisions/0029-right-click-menus.md) and only offer what the app
+already does. The tracking issue is [#2737](https://github.com/snuffish-labs/moonvane/issues/2737), which also says what
+stays without a menu.
+
+- ✓ **RM1.** Work: All items, the sprint's board, Threads, the short list of pipelines and what waits to go out, and in
+  My work what its open rows offer ([#2738](https://github.com/snuffish-labs/moonvane/issues/2738)).
+
+- **RM2.** Pull requests and Review ([#2739](https://github.com/snuffish-labs/moonvane/issues/2739)).
+
+- **RM3.** The chat, the stage, History and the coordinator
+  ([#2740](https://github.com/snuffish-labs/moonvane/issues/2740)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

@@ -1,7 +1,7 @@
 // Work's All items (plan DO9, boards all-items, all-items-found, all-items-no-match): every open item of the project of
 // the team you follow and issue of the GitHub repositories you track, newest first, and a field that finds any of them, done ones too.
 
-import type { FoundItem, WorkSearch } from "@moonvane/azure-devops/protocol";
+import type { FoundItem, WorkItemKey, WorkSearch } from "@moonvane/azure-devops/protocol";
 import { Search as Loupe } from "lucide-react";
 import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Place } from "../../../shared/place.js";
@@ -24,6 +24,7 @@ import { ItemPanel, useBeside } from "../ItemPanel.js";
 import type { OpenItem } from "../item/WorkItemPage.js";
 import type { AllAt } from "../place.js";
 import { Reading } from "../Reading.js";
+import { useRowMenu } from "../row-menu.js";
 import { Standing } from "../Standing.js";
 import type { ReadAt } from "../sprint/SprintTab.js";
 import { saidBy } from "../WorkBand.js";
@@ -141,28 +142,42 @@ function More({ more, onMore }: { more: Extract<Search, { state: "found" }>["mor
   );
 }
 
-function List(props: {
-  asked: WorkSearch;
-  work: Found;
-  /** Whether each row says which project or repository it is in. */
-  named: boolean;
-  more: Extract<Search, { state: "found" }>["more"];
-  now: number;
-  picked: string | null;
-  onPick: (key: string) => void;
-  onMore: () => void;
+type RowActs = {
   onOpen: (...items: OpenItem[]) => void;
-  /** When the items were read, so the picked one is as new as its row. */
-  readAt: string;
-}) {
-  const { asked, work, named, more, now, picked, onPick, onMore, onOpen, readAt } = props;
+  /** Opens the picker of where an item goes, on its row. */
+  onMove: (key: WorkItemKey, anchor: Element | null) => void;
+  /** Says what a row's menu couldn't do. */
+  onError: (message: string) => void;
+};
+
+function List(
+  props: RowActs & {
+    asked: WorkSearch;
+    work: Found;
+    /** Whether each row says which project or repository it is in. */
+    named: boolean;
+    more: Extract<Search, { state: "found" }>["more"];
+    now: number;
+    picked: string | null;
+    onPick: (key: string) => void;
+    onMore: () => void;
+    /** When the items were read, so the picked one is as new as its row. */
+    readAt: string;
+  },
+) {
+  const { asked, work, named, more, now, picked, onPick, onMore, onOpen, onMove, readAt } = props;
   const startKey = useStartKey();
+  const rowMenu = useRowMenu(props.onError);
   const room = useBeside();
   const list = useRef<HTMLDivElement>(null);
   // Only with the panel beside it, which says what the list then leaves out.
   const few = useFew(list) && room;
   const columns = few ? COLUMNS.few : COLUMNS.all;
   const shown = work.items.find((i) => keyOf(i) === picked) ?? work.items[0];
+  const openIt = (i: FoundItem) => {
+    onPick(keyOf(i));
+    onOpen({ organization: i.organization, id: i.id, title: i.title });
+  };
   return (
     <>
       <div ref={list} className="kd-search-list">
@@ -180,10 +195,7 @@ function List(props: {
                 marked={asked.words && <Marked title={i.title} words={asked.words} />}
                 number={`#${i.id}`}
                 under={{ place: named ? i.project : null, note: <Standing item={i}>{i.state}</Standing> }}
-                onOpen={() => {
-                  onPick(keyOf(i));
-                  onOpen({ organization: i.organization, id: i.id, title: i.title });
-                }}
+                onOpen={() => openIt(i)}
                 onPick={room ? () => onPick(keyOf(i)) : undefined}
                 picked={i === shown}
                 onFocus={() => onPick(keyOf(i))}
@@ -194,6 +206,16 @@ function List(props: {
                   <Who key="who" assigned={i.assigned} />,
                   ageSince(i.changed, now),
                 ]}
+                menu={rowMenu({
+                  item: i,
+                  at: i.state,
+                  onOpen: () => openIt(i),
+                  onMove: () => {
+                    const anchor = document.querySelector(".kd-list-row[data-open]");
+                    onPick(keyOf(i));
+                    onMove({ organization: i.organization, id: i.id }, anchor);
+                  },
+                })}
               />
             ))}
           </ListGroup>
@@ -307,18 +329,19 @@ function NothingFound(props: {
   );
 }
 
-export function AllItems(props: {
-  search: Search;
-  /** The one place it looks in, null for all of them. */
-  place: Place | null;
-  at: AllAt;
-  now: number;
-  onAt: (change: Partial<AllAt>) => void;
-  onMore: () => void;
-  onReadNow: () => void;
-  onSettings: () => void;
-  onOpen: (...items: OpenItem[]) => void;
-}) {
+export function AllItems(
+  props: RowActs & {
+    search: Search;
+    /** The one place it looks in, null for all of them. */
+    place: Place | null;
+    at: AllAt;
+    now: number;
+    onAt: (change: Partial<AllAt>) => void;
+    onMore: () => void;
+    onReadNow: () => void;
+    onSettings: () => void;
+  },
+) {
   const { search, place, at, now, onAt, onMore, onReadNow, onSettings, onOpen } = props;
   const chips = useKeys(mac);
   const { words } = at;
@@ -424,6 +447,8 @@ export function AllItems(props: {
               onPick={(picked) => onAt({ picked })}
               onMore={onMore}
               onOpen={onOpen}
+              onMove={props.onMove}
+              onError={props.onError}
               readAt={search.at}
             />
           ) : (

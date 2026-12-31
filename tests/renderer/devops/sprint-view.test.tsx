@@ -33,6 +33,7 @@ import type { Settings, SprintLook } from "../../../src/shared/settings.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { findWord } from "../../helpers/find.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
+import { rightClick } from "../../helpers/right-click.js";
 import { windowAt, windowOf } from "../../helpers/setup-ui-sdk.js";
 import { NOTHING_RAN, NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
@@ -991,6 +992,17 @@ describe("a card dragged on the board", () => {
     expect(within(sheet).getByRole("textbox", { name: "Comment" }).getAttribute("placeholder")).toMatch(/^Needed/);
   });
 
+  it("fills in what a refused move wants from the card's menu", async () => {
+    const { drop: send, items } = await show11();
+    const asks = [{ field: "System.History", name: "History", values: [] }];
+    send.mockResolvedValueOnce({ state: "refused", error: "TF401320", mayNot: null, asks });
+    items.read.mockResolvedValue(details(11, { state: "Doing" }));
+    await drag("Task 11");
+    await drop(column("Test"));
+    (await rightClick(card("Task 11"), /#11/)).pick(/^Move/);
+    expect(await screen.findByRole("dialog", { name: "Move Payments #11 to Testing" })).toBeTruthy();
+  });
+
   it("goes without the sheet to another column of its own state, from one the team doesn't have", async () => {
     const shown = dragSprint({ column: "New", state: "New" });
     const { drop: send } = await show11(
@@ -1630,6 +1642,27 @@ it("opens a right-click context menu on Sprint rows with Open, Start with Claude
   fireEvent.contextMenu(row);
   fireEvent.click(await screen.findByRole("menuitem", { name: /Move/ }));
   expect(await screen.findByRole("menuitem", { name: /Active/ })).toBeTruthy();
+});
+
+it("opens, starts, moves and copies the link of a card on the board from its menu", async () => {
+  const writeText = vi.fn(async () => undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  const { items, onStart } = await show(readOf(boardSprint()));
+  items.read.mockResolvedValue(details(41));
+  items.states.mockResolvedValue([{ name: "Active", category: "inProgress" }]);
+  await press("b");
+  // The whole card is the area, not only its title.
+  const card = () => screen.getByRole("button", { name: "Task 41" }).closest("li") as HTMLElement;
+  const menu = await rightClick(card(), /#41/);
+  expect(menu.rows).toEqual(["Open↵", "Start with ClaudeS", "MoveM", "Copy link"]);
+  menu.pick(/^Copy link/);
+  expect(writeText).toHaveBeenCalledOnce();
+  (await rightClick(card(), /#41/)).pick(/^Start with Claude/);
+  expect(onStart).toHaveBeenCalledWith({ organization: "shop", id: 41 });
+  (await rightClick(card(), /#41/)).pick(/^Move/);
+  expect(await screen.findByRole("menuitem", { name: /Active/ })).toBeTruthy();
+  expect(items.read).toHaveBeenCalledWith({ organization: "shop", id: 41 });
+  expect(card().dataset.picked).toBe("true");
 });
 
 it("places items without tasks in the column mapped to their state when column names differ from states", async () => {

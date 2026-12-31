@@ -35,6 +35,7 @@ import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
+import type { MenuAction } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
 import { type Chips, isKey, useKeys } from "../bound-keys.js";
@@ -75,7 +76,7 @@ import { Pipelines } from "./pipelines/Pipelines.js";
 import type { PipelinesRead, Runs } from "./pipelines/usePipelines.js";
 import { type DevOpsAt, type DevOpsTab, TAB_NAMES, threadKey } from "./place.js";
 import { Reading } from "./Reading.js";
-import { useRowMenu } from "./row-menu.js";
+import { copyLink, useRowMenu } from "./row-menu.js";
 import { Standing } from "./Standing.js";
 import { StandUpSheet } from "./StandUpSheet.js";
 import { AllItems, allWords, readOf } from "./search/AllItems.js";
@@ -308,6 +309,7 @@ function MyList(
   const { sessions, onSession } = useClaude();
   const startKey = useStartKey();
   const rowMenu = useRowMenu(onLate);
+  const chips = useKeys();
   const wide = useWide();
   const room = useBeside();
   const width = usePanelSize("devops-work", LIST);
@@ -353,6 +355,27 @@ function MyList(
       else if (key === unfolded) onUnfold(null);
     },
   });
+  const openItem = (i: WorkItemRow) => {
+    onPick(keyOf(i));
+    onOpen(openOf(i));
+  };
+  /** What the menu of a row about an item has whatever group it is in. */
+  const itemMenu = (i: WorkItemRow) => ({
+    item: i,
+    at: i.state,
+    onOpen: () => openItem(i),
+    onMove: () => {
+      const anchor = document.querySelector(".kd-list-row[data-open]");
+      onPick(keyOf(i));
+      onMove({ organization: i.organization, id: i.id }, anchor);
+    },
+  });
+  /** Not now to the comment that waits for you on a row. */
+  const notNowTo = (waits: Discussion | undefined): MenuAction[] => {
+    const { onSetAside } = props;
+    if (!waits || !onSetAside) return [];
+    return [{ label: "Not now", keys: chips("devops.notNow"), onSelect: () => onSetAside(waits, true) }];
+  };
   const failedRow = (key: string, { item, builds }: Failed) => (
     <FailedRow
       key={key}
@@ -372,12 +395,16 @@ function MyList(
         if (step) onFix(build, step, item);
       }}
       onStart={(e) => item && startKey(item)(e)}
+      menuWith={(own) =>
+        item
+          ? rowMenu({ ...itemMenu(item), own, startKeyed: !fixable(builds[0]) })
+          : {
+              top: { kind: "title", title: builds[0].branch, at: "build failed" },
+              groups: [own, [copyLink(builds[0].url, onLate)]],
+            }
+      }
     />
   );
-  const openItem = (i: WorkItemRow) => {
-    onPick(keyOf(i));
-    onOpen(openOf(i));
-  };
   const oldRow = (i: WorkItemRow) => (
     <OldRow
       key={keyOf(i)}
@@ -395,6 +422,7 @@ function MyList(
       onLetGo={(way) => letGo(keyOf(i), i, way)}
       asked={asked?.key === keyOf(i) ? asked : null}
       onStart={startKey(i)}
+      menuWith={(own) => rowMenu({ ...itemMenu(i), own })}
     />
   );
   const list = (
@@ -428,7 +456,8 @@ function MyList(
             {(g.title === OLD ? [] : g.items).map((i) => {
               const session = sessionFor(i, sessions);
               const waits = g.title === NEEDS && waiting.find((d) => keyOf(d) === keyOf(i));
-              const key = { organization: i.organization, id: i.id };
+              const own = notNowTo(waits || undefined);
+              const [notNow] = own;
               return (
                 <ListRow
                   key={keyOf(i)}
@@ -460,9 +489,9 @@ function MyList(
                   picked={keyOf(i) === shownKey}
                   onFocus={() => onPick(keyOf(i))}
                   onKeyDown={(e) => {
-                    if (waits && props.onSetAside && isKey(e.nativeEvent, "devops.notNow") && !e.repeat) {
+                    if (notNow && isKey(e.nativeEvent, "devops.notNow") && !e.repeat) {
                       e.preventDefault();
-                      props.onSetAside(waits, true);
+                      notNow.onSelect();
                       return;
                     }
                     startKey(i)(e);
@@ -470,13 +499,8 @@ function MyList(
                   columns={COLUMNS}
                   cells={[ageSince(i.changed, now)]}
                   menu={rowMenu({
-                    item: i,
-                    onOpen: () => openItem(i),
-                    onMove: () => {
-                      const anchor = document.querySelector(".kd-list-row[data-open]");
-                      onPick(keyOf(i));
-                      onMove(key, anchor);
-                    },
+                    ...itemMenu(i),
+                    own,
                   })}
                 />
               );
@@ -851,6 +875,7 @@ function ReadPage(
             onPick={onPickThread}
             onOpen={rows.onOpen}
             onSetAside={onSetAside}
+            onError={rows.onLate}
             draftingTo={draftingTo}
             onSettings={() => onSignIn()}
             linked={rows.linked}
@@ -1257,6 +1282,8 @@ export function DevOpsView(
           onReadNow={readNow}
           onSettings={() => onSignIn()}
           onOpen={(...next) => onOpen(next)}
+          onMove={moves.moveNow}
+          onError={onError}
         />
       )}
       {shown === "sprint" && (

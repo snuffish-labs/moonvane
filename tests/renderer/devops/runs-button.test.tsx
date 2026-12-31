@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
-import type { PipelineRun } from "@moonvane/pulls/protocol";
-import { runKey } from "@moonvane/pulls/protocol";
+import { type PipelineRun, runKey } from "@moonvane/pulls/protocol";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -14,6 +13,7 @@ import { keyText } from "../../../src/shared/key-map.js";
 import { type Place, placeOfItem } from "../../../src/shared/place.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
+import { rightClick } from "../../helpers/right-click.js";
 import "../../helpers/setup-ui-sdk.js";
 
 beforeAll(keepFocus);
@@ -29,7 +29,7 @@ function Bar({ onShow, ...props }: { runs: Runs; place: Place | null; onShow: (r
   const [open, setOpen] = useState(false);
   return (
     <>
-      <RunsInBar {...props} now={NOW} mac open={open} onOpen={setOpen} onShow={onShow} />
+      <RunsInBar {...props} now={NOW} mac open={open} onOpen={setOpen} onShow={onShow} onError={vi.fn()} />
       <input aria-label="Message" />
     </>
   );
@@ -189,4 +189,18 @@ describe("the short list", () => {
     await show({ ...all, failures: [{ organization: "GitHub", error: "It answered 500", partial: false }] } as Runs);
     expect((await open()).getByText(/^Some runs couldn't be read/)).toBeTruthy();
   });
+});
+
+it("opens a run and copies its link from its row's menu", async () => {
+  const writeText = vi.fn(async () => undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  const onShow = await show();
+  const run = items.find((r) => r.state === "failed") as PipelineRun;
+  const row = (await open()).getByRole("button", { name: new RegExp(run.title) });
+  const menu = await rightClick(row, new RegExp(run.pipeline));
+  expect(menu.rows).toEqual(["Open↵", expect.stringMatching(/^Open (on GitHub|in Azure DevOps)$/), "Copy link"]);
+  menu.pick(/^Copy link/);
+  expect(writeText).toHaveBeenCalledWith(run.url);
+  (await rightClick(row, new RegExp(run.pipeline))).pick(/^Open↵?$/);
+  expect(onShow).toHaveBeenCalledExactlyOnceWith(runKey(run));
 });

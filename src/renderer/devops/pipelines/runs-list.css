@@ -90,6 +90,11 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-width) * -1);
 }
+/* Its right-click menu is open. */
+.kd-runs-lists li[data-open] > .kd-runs-row {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-width) * -1);
+}
 .kd-runs-row b {
   font-weight: 600;
 }

@@ -58,6 +58,11 @@
 .kd-thread-row:has(> div .kd-thread-title:focus-visible) {
   outline-color: var(--focus);
 }
+/* Its right-click menu is open. */
+.kd-thread-row[data-open] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-width) * -1);
+}
 .kd-thread-row > div {
   flex: 1;
   min-width: 0;

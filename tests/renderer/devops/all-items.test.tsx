@@ -6,6 +6,7 @@ import { type ComponentProps, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { narrowTo } from "../../../src/renderer/places/narrowed.js";
 import { inAzure, onGitHub, type Place } from "../../../src/shared/place.js";
+import { rightClick } from "../../helpers/right-click.js";
 import "../../helpers/setup-ui-sdk.js";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { DEVOPS_START, type DevOpsAt } from "../../../src/renderer/devops/place.js";
@@ -67,7 +68,14 @@ const SYNCED: Work = {
 };
 
 /** The tab as Work holds it. */
-function Tab(props: { bridge: SearchBridge; work: Work; onSettings: () => void; onOpen: (item: object) => void }) {
+function Tab(props: {
+  bridge: SearchBridge;
+  work: Work;
+  onSettings: () => void;
+  onOpen: (item: object) => void;
+  onMove: () => void;
+  onError: () => void;
+}) {
   const [at, setAt] = useState(DEVOPS_START.all);
   const { search, readMore, readNow } = useSearch({
     ...props,
@@ -91,6 +99,8 @@ function Tab(props: { bridge: SearchBridge; work: Work; onSettings: () => void; 
             onReadNow={readNow}
             onSettings={props.onSettings}
             onOpen={props.onOpen}
+            onMove={props.onMove}
+            onError={props.onError}
           />
         </Claude>
       </section>
@@ -102,11 +112,15 @@ function show(find: SearchBridge["find"], more: SearchBridge["more"] = vi.fn()) 
   const bridge = { find, issues: async () => null, more };
   const onSettings = vi.fn();
   const onOpen = vi.fn();
-  const tab = (work: Work) => <Tab bridge={bridge} work={work} onSettings={onSettings} onOpen={onOpen} />;
+  const onMove = vi.fn();
+  const onError = vi.fn();
+  const tab = (work: Work) => <Tab {...{ bridge, work, onSettings, onOpen, onMove, onError }} />;
   const { rerender } = render(tab(SYNCED));
   return {
     work: (next: Work) => rerender(tab(next)),
     onSettings,
+    onMove,
+    onError,
     onOpen,
     field: screen.queryByRole("textbox", { name: "Find by words or number" }) as HTMLElement,
   };
@@ -477,7 +491,15 @@ describe("narrowed to one place", () => {
     const { find, issues, result } = await look(inAzure("shop", "Checkout"));
     expect([find.mock.calls, issues.mock.calls]).toEqual([[], []]);
     act(() => narrowTo(inAzure("shop", "Checkout")));
-    const nothing = { onAt: vi.fn(), onMore: vi.fn(), onReadNow: vi.fn(), onSettings: vi.fn(), onOpen: vi.fn() };
+    const nothing = {
+      onAt: vi.fn(),
+      onMore: vi.fn(),
+      onReadNow: vi.fn(),
+      onSettings: vi.fn(),
+      onOpen: vi.fn(),
+      onMove: vi.fn(),
+      onError: vi.fn(),
+    };
     render(
       <AllItems search={result.current.search} place={inAzure("shop", "Checkout")} at={asked} now={NOW} {...nothing} />,
     );
@@ -485,4 +507,20 @@ describe("narrowed to one place", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show everywhere" }));
     expect(localStorage.length).toBe(0);
   });
+});
+
+it("opens, moves and copies the link of an item from its row's menu", async () => {
+  const writeText = vi.fn(async () => Promise.reject(new Error("denied")));
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  const { onOpen, onMove, onError } = show(async () => found([item(1), item(2)]));
+  const row = await screen.findByRole("button", { name: "Item 2" });
+  const menu = await rightClick(row, /#2/);
+  expect(menu.rows).toEqual(["Open↵", "Start with ClaudeS", "MoveM", "Copy link"]);
+  menu.pick(/^Copy link/);
+  await vi.waitFor(() => expect(onError).toHaveBeenCalledWith("Couldn't copy the link: denied"));
+  (await rightClick(row, /#2/)).pick(/^Move/);
+  expect(onMove).toHaveBeenCalledWith({ organization: "shop", id: 2 }, row.closest(".kd-list-row"));
+  expect(row.getAttribute("aria-current")).toBe("true");
+  (await rightClick(row, /#2/)).pick(/^Open/);
+  expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }));
 });

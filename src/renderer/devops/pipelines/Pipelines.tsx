@@ -6,11 +6,11 @@ import { useEffect, useRef } from "react";
 import type { Place } from "../../../shared/place.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { useKeys } from "../../bound-keys.js";
-import { errorText } from "../../error-text.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../../list/ListGroup.js";
 import { Nowhere } from "../../places/Nowhere.js";
 import { hostOf, inPlace, onGitHub } from "../host.js";
 import type { RunsAt } from "../place.js";
+import { copyLink } from "../row-menu.js";
 import { ageSince } from "../when.js";
 import { branchOf, groupRuns, lasted, runsHeadline } from "./groups.js";
 import { RunRing } from "./RunRing.js";
@@ -117,15 +117,7 @@ export function Pipelines(
                 onSelect: () => window.open(r.url, "_blank", "noopener"),
               },
             ],
-            [
-              {
-                label: "Copy link",
-                onSelect: () =>
-                  void Promise.resolve()
-                    .then(() => navigator.clipboard.writeText(r.url))
-                    .catch((err: unknown) => onError(`Couldn't copy the link: ${errorText(err)}`)),
-              },
-            ],
+            [copyLink(r.url, onError)],
           ],
         }}
       />
