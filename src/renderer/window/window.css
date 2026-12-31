@@ -437,7 +437,6 @@ body,
 /* Over the sidebar's edge, half of it on each side. */
 .kd-sidebar-divider {
   grid-area: side;
-  display: var(--sidebar-shown, flex);
   justify-self: end;
   margin-right: calc(-1 * var(--space-1));
 }

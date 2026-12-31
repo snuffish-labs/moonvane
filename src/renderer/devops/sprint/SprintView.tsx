@@ -23,7 +23,7 @@ import { isKey, useKeys } from "../../bound-keys.js";
 import { Folded } from "../../find/unfold.js";
 import { type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../../list/ListGroup.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
-import { ItemPanel, useBeside } from "../ItemPanel.js";
+import { BesideList, ItemPanel, useBeside } from "../ItemPanel.js";
 import { type Found, TasksSheet } from "../item/Tasks.js";
 import { type Sending, useMoves } from "../moves.js";
 import type { Place } from "../place.js";
@@ -318,9 +318,11 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
       )}
       {/* Its room stays, so the rows don't move under the pointer as the pick goes to an item and back. */}
       {room && !beside && (
-        <div className="kd-item-panel">
-          <p className="kd-item-note">What is done shows when you open this line.</p>
-        </div>
+        <BesideList>
+          <div className="kd-item-panel">
+            <p className="kd-item-note">What is done shows when you open this line.</p>
+          </div>
+        </BesideList>
       )}
       {moves.sheet}
       {splitting && (

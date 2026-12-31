@@ -5,13 +5,18 @@ import type { Browser, Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { foundWork, myWork, sprint51 } from "../../src/renderer/example/devops-data.js";
+import { ITEMS } from "../../src/renderer/example/item-data.js";
+import { FAILED_JOBS, FAILED_LOG, pipelineRuns } from "../../src/renderer/example/pipelines-data.js";
 import { pullList } from "../../src/renderer/example/pull-list-data.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
+import { pickMore } from "./more.js";
+import { needsYou } from "./needs-you-data.js";
 import { launch } from "./pages.js";
 import { windowReady } from "./window-ready.js";
 
 /**
- * The dividers of History, the pull request list and Work in the built window: each dragged past both its ends, and
+ * The dividers of the views with a list and what is picked in it, in the built window: each dragged past both its ends, and
  * gone where its panels stack or stand alone. Screenshots of both ends go to dist/screenshots.
  */
 const root = resolve(import.meta.dirname, "..", "..");
@@ -87,6 +92,24 @@ const data: BridgeData = {
   diffs: [],
 };
 
+const example: BridgeData = {
+  ...data,
+  work: myWork(now),
+  items: ITEMS,
+  sprint: sprint51(now),
+  found: foundWork(now),
+  pipelines: { runs: pipelineRuns(now), jobs: { 3127: FAILED_JOBS }, log: FAILED_LOG },
+};
+const tab = (name: string) => async (p: Page) => {
+  await p.keyboard.press("Meta+Shift+d");
+  await p.getByRole("tab", { name: new RegExp(`^${name}`) }).click();
+};
+/** The picked item beside its list has one width in every tab, and leaves the list 600px. */
+const ITEM_PANEL = {
+  ...{ what: "item panel", panel: ".kd-item-panel", size: [1440, 900], ends: [600, 320], alone: [1200, 900] },
+  data: example,
+} as const;
+
 /** The view beside the sidebar is 240px less than the window. */
 it.each([
   {
@@ -142,6 +165,72 @@ it.each([
     ends: [800, 1300],
     alone: [1440, 900],
   },
+  {
+    name: "pull-panel",
+    what: "pull request panel",
+    open: (p: Page) => p.keyboard.press("Meta+Shift+p"),
+    panel: ".kd-pull-panel",
+    size: [1440, 900],
+    ends: [600, 320],
+    alone: [1200, 900],
+  },
+  { name: "devops-my-work-panel", ...ITEM_PANEL, open: (p: Page) => p.keyboard.press("Meta+Shift+d") },
+  { name: "devops-sprint-panel", ...ITEM_PANEL, open: tab("Sprint") },
+  {
+    name: "devops-board-panel",
+    ...ITEM_PANEL,
+    open: async (p: Page) => {
+      await tab("Sprint")(p);
+      await p.getByText("Board", { exact: true }).click();
+      await p.locator(".kd-board-tasks button").first().click();
+    },
+  },
+  { name: "devops-all-items-panel", ...ITEM_PANEL, open: tab("All items") },
+  { name: "devops-pipelines-panel", ...ITEM_PANEL, open: tab("Pipelines") },
+  {
+    name: "devops-run",
+    what: "jobs",
+    open: async (p: Page) => {
+      await tab("Pipelines")(p);
+      await p.getByRole("button", { name: "Show VAT on every line" }).press("Enter");
+    },
+    panel: ".kd-run-list",
+    size: [1920, 1080],
+    // As wide as the jobs themselves get.
+    ends: [320, 696],
+    alone: [1440, 900],
+    data: example,
+  },
+  {
+    name: "needs-you",
+    what: "needs you list",
+    open: (p: Page) => p.keyboard.press("Meta+0"),
+    panel: ".kd-needs-list",
+    size: [1440, 900],
+    ends: [300, 640],
+    alone: [760, 900],
+    data: needsYou,
+  },
+  {
+    name: "needs-you-about",
+    what: "about panel",
+    open: (p: Page) => p.keyboard.press("Meta+0"),
+    panel: ".kd-needs-about",
+    size: [2560, 1200],
+    ends: [960, 320],
+    alone: [2000, 1200],
+    data: needsYou,
+  },
+  {
+    // As Settings, whose list stands in the sidebar's place too.
+    name: "tour",
+    what: "sidebar",
+    open: (p: Page) => pickMore(p, "Tour"),
+    panel: ".kd-tour-nav",
+    size: [1440, 900],
+    ends: [241, 400],
+    alone: [900, 900],
+  },
 ] as const)("drags the $what between its ends, and has no divider where it doesn't share the view", async (view) => {
   const [width, height] = view.size;
   const page = await browser.newPage({
@@ -152,7 +241,7 @@ it.each([
   });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.addInitScript(installBridge, withEntries(data));
+  await page.addInitScript(installBridge, withEntries("data" in view ? view.data : data));
   await page.goto(url);
   await windowReady(page);
   await view.open(page);

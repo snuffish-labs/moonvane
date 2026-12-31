@@ -13,7 +13,24 @@
   grid-template-columns: var(--needs-list) minmax(0, 1fr);
   min-height: 0;
 }
+/* Over the edge of what each sizes, half of it on each side. */
+.kd-needs-divider {
+  grid-area: 1 / 1;
+  justify-self: end;
+  margin-right: calc(-1 * var(--space-1));
+}
+.kd-needs-about-divider {
+  display: none;
+  grid-area: 1 / 3;
+  justify-self: start;
+  margin-left: calc(-1 * var(--space-1));
+}
+/* An entry that there is nothing to say of has an empty column, with no edge. */
+.kd-needs-about ~ .kd-needs-about-divider {
+  display: flex;
+}
 .kd-needs-list {
+  grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -94,6 +111,7 @@
   color: var(--fg-2);
 }
 .kd-needs-read {
+  grid-area: 1 / 2;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -401,9 +419,6 @@
 }
 
 @media (min-width: 2000px) {
-  .kd-needs-parts {
-    grid-template-columns: var(--needs-list-wide) minmax(0, 1fr);
-  }
   .kd-needs-entry {
     max-width: var(--needs-entry-wide);
   }
@@ -414,7 +429,7 @@
 /* Room for what the open entry is about too (ABOUT_ROOM). The entry keeps its place when there is nothing to say of it. */
 @media (min-width: 2400px) {
   .kd-needs-parts {
-    grid-template-columns: var(--needs-list-wide) minmax(0, var(--needs-read-wide)) minmax(var(--needs-about), 1fr);
+    grid-template-columns: var(--needs-list) minmax(0, 1fr) var(--needs-about);
   }
 }
 /* No room for both side by side: the list stands over the open entry. A container query can't read a token. */
@@ -422,6 +437,12 @@
   .kd-needs-parts {
     grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
     grid-template-columns: minmax(0, 1fr);
+  }
+  .kd-needs-divider {
+    display: none;
+  }
+  .kd-needs-read {
+    grid-area: 2 / 1;
   }
   .kd-needs-list {
     border-right: 0;
