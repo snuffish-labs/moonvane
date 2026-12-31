@@ -2811,6 +2811,39 @@ stays without a menu.
   handoffs, and the sessions and notes on a coordinator's pages
   ([#2740](https://github.com/snuffish-labs/moonvane/issues/2740)).
 
+## LB · A library for surface templates
+
+Save as template writes a file that the app never shows again. LB gives the templates a name and a use, a shelf of your
+own beside the project's, and a place in the app to find, see, use and change them. That place is a Library view that
+shows them as a list or as pictures, picked on 2026-12-31. The tracking issue is
+[#2773](https://github.com/snuffish-labs/moonvane/issues/2773), which has the groups the steps land in.
+
+- ✓ **LB1.** A template has a name and says when to use it ([#2774](https://github.com/snuffish-labs/moonvane/issues/2774)).
+
+- **LB2.** Your own templates, in every project ([#2775](https://github.com/snuffish-labs/moonvane/issues/2775)).
+
+- **LB3.** List, rename, move and delete templates from the window
+  ([#2776](https://github.com/snuffish-labs/moonvane/issues/2776)).
+
+- **LB4.** Saving asks for a name and a shelf ([#2777](https://github.com/snuffish-labs/moonvane/issues/2777)).
+
+- **LB5.** A place to find, see and manage templates ([#2778](https://github.com/snuffish-labs/moonvane/issues/2778)).
+
+- **LB6.** Use a template in a new session or the one you are in
+  ([#2779](https://github.com/snuffish-labs/moonvane/issues/2779)).
+
+- **LB7.** Change a template in the app ([#2780](https://github.com/snuffish-labs/moonvane/issues/2780)).
+
+- **LB8.** See the project's macros and tokens ([#2781](https://github.com/snuffish-labs/moonvane/issues/2781)).
+
+- **LB9.** The guide page and the Tour ([#2782](https://github.com/snuffish-labs/moonvane/issues/2782)).
+
+- **LB10.** Try whether Claude picks a fitting template, on a real account
+  ([#2783](https://github.com/snuffish-labs/moonvane/issues/2783)).
+
+- **LB11.** Make a template with help, from start to end
+  ([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
