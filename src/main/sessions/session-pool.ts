@@ -7,7 +7,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import type { Standing } from "@moonvane/core/host-line";
 import { type HostMsg, type MainMsg, type PoolMainMsg, poolHostMsgOf, type SignIn } from "@moonvane/core/protocol";
-import type { SessionProcess } from "./sessions.js";
+import type { Held, SessionProcess } from "./sessions.js";
 
 /** How long a session has to exit after `stop` before the pool escalates (SIGKILL when sole, else detach). */
 export const KILL_MS = 5_000;
@@ -29,6 +29,8 @@ export type PoolProcess = {
   kill(): boolean;
   /** Main goes on with a session that runs in it already, over `port`. */
   takes(id: string, port: unknown): void;
+  /** Keeps what the window writes to session `id` from now on. */
+  holds(id: string): Held;
   hears(): void;
   /** Lets go of it for the next MoonVane, which finds it there. */
   leave(): Promise<LeftHost>;
@@ -69,7 +71,7 @@ class SessionHandle extends EventEmitter implements SessionProcess {
     readonly pool: PoolProcess,
     private port: PoolPort,
     private onKill: (handle: SessionHandle) => boolean,
-    readonly standing: readonly HostMsg[] = [],
+    readonly before?: { said: readonly HostMsg[]; hold: () => Held },
   ) {
     super();
     this.port.on("message", (e) => {
@@ -188,7 +190,10 @@ export class SessionPool {
     this.left.delete(link);
     const { proc, standing } = found;
     const { port1, port2 } = this.opts.makeChannel();
-    const handle = new SessionHandle(standing.id, sessionId, proc, port1, (h) => this.stopSession(h), standing.said);
+    const handle = new SessionHandle(standing.id, sessionId, proc, port1, (h) => this.stopSession(h), {
+      said: standing.said,
+      hold: () => proc.holds(standing.id),
+    });
     this.active.set(standing.id, handle);
     proc.takes(standing.id, port2);
     return handle;

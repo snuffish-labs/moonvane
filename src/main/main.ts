@@ -198,6 +198,7 @@ import { comeToLeft, sayLeft } from "./sessions/left-hosts.js";
 import { LeftRunning } from "./sessions/left-running.js";
 import { Looked } from "./sessions/looked.js";
 import { serveSessions } from "./sessions/main-sessions.js";
+import { Moves } from "./sessions/moves.js";
 import { folderOnGitHub } from "./sessions/repository.js";
 import { hasStart, Reviews } from "./sessions/review.js";
 import { ReviewPoints } from "./sessions/review-points.js";
@@ -695,7 +696,10 @@ function tellAlerts(id: string, msg: HostMsg): void {
     phoneLink.listChanged();
   }
   keepAwake.look();
-  quitAsk.look(msg.type === "background" && msg.tasks.length === 0 ? READS_MS : undefined);
+  // Claude reads what a task came to in a turn of its own.
+  const settleMs = msg.type === "background" && msg.tasks.length === 0 ? READS_MS : undefined;
+  quitAsk.look(settleMs);
+  moves.look(id, settleMs);
 }
 
 /**
@@ -974,6 +978,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
         alerts.onSessionsChanged(list);
         quitAsk.look();
+        moves.look();
+        moves.look();
         entries.onSessions(list);
         coordinators.follow(list);
         looked.track(list);
@@ -1821,6 +1827,18 @@ const startingWithMessage = () =>
 
 /** MoonVane quits for a new build, and leaves its sessions to that. */
 let leaving = false;
+const movesLater = (id: string) => alerts.goesOn(id) || needsYou.waitsIn(id);
+
+const moves = new Moves({
+  left: () => (sessions?.list() ?? []).filter((s) => s.oldBuild && s.state === "running").map(({ id }) => id),
+  busy: movesLater,
+  move: async (id) => {
+    log.info(`session ${id} moves to this build`);
+    await sessions?.move(id, () => movesLater(id));
+  },
+  onError: (id, err) => log.error(`moving session ${id} to this build`, err),
+});
+
 const leaveSessions = async () => {
   const all = sessions;
   if (all && sessionPool) await sayLeft(leftHostsFile, await sessionPool.leave((id) => all.linkOf(id)));
@@ -1859,6 +1877,7 @@ const quitSequence = new QuitSequence({
       .then(() => undefined),
   beginShutdown: () => {
     quitting = true;
+    moves.stop();
     looked.quit();
     workspaceStore.freezeForQuit();
     waitingMessages.freezeForQuit();

@@ -11,6 +11,7 @@ import { PassThrough } from "node:stream";
 import { type HostLine, type HostWord, hostLines, SPEAKS, type Standing } from "@moonvane/core/host-line";
 import type { PoolMainMsg } from "@moonvane/core/protocol";
 import type { LeftHost, PoolPort, PoolProcess } from "./session-pool.js";
+import type { Held } from "./sessions.js";
 
 /** How often to look for the host's socket while it starts. */
 const LOOK_MS = 15;
@@ -61,7 +62,8 @@ export function sessionChannel(): { port1: LocalPort; port2: LocalPort } {
   return { port1, port2 };
 }
 
-type Shown = { port: LocalPort; tabs: Map<number, TabPort> };
+/** `held`: what the window wrote since the session is on its way to another host, and from which tab. */
+type Shown = { port: LocalPort; tabs: Map<number, TabPort>; held: { tab: number; text: string }[] | null };
 
 export class HostProcess extends EventEmitter implements PoolProcess {
   readonly stdout: NodeJS.ReadableStream | null = null;
@@ -112,6 +114,19 @@ export class HostProcess extends EventEmitter implements PoolProcess {
     if (port instanceof LocalPort) this.opens(id, port);
   }
 
+  holds(id: string): Held {
+    const held: NonNullable<Shown["held"]> = [];
+    const shown = this.sessions.get(id);
+    if (shown) shown.held = held;
+    return {
+      texts: () => held.map(({ text }) => text),
+      letGo: () => {
+        if (shown) shown.held = null;
+        for (const { tab, text } of held.splice(0)) this.tell({ to: "tab", id, tab, text });
+      },
+    };
+  }
+
   /** Main hears from now on: what the sessions said since the MoonVane before this one left comes first. */
   hears(): void {
     this.tell({ to: "host", word: { type: "here" } });
@@ -150,7 +165,7 @@ export class HostProcess extends EventEmitter implements PoolProcess {
   }
 
   private opens(id: string, port: LocalPort): void {
-    const shown: Shown = { port, tabs: new Map() };
+    const shown: Shown = { port, tabs: new Map(), held: null };
     this.sessions.set(id, shown);
     port.on("message", ({ data, ports: [tab] }: Event) => {
       if (tab) this.opensTab(id, shown, tab as TabPort);
@@ -159,11 +174,16 @@ export class HostProcess extends EventEmitter implements PoolProcess {
     port.start();
   }
 
-  private opensTab(id: string, { tabs }: Shown, port: TabPort): void {
+  private opensTab(id: string, shown: Shown, port: TabPort): void {
+    const { tabs } = shown;
     const tab = ++this.tabs;
     tabs.set(tab, port);
     this.tell({ to: "tab-opens", id, tab });
-    port.on("message", ({ data }) => this.tell({ to: "tab", id, tab, text: String(data) }));
+    port.on("message", ({ data }) => {
+      const text = String(data);
+      if (shown.held) shown.held.push({ tab, text });
+      else this.tell({ to: "tab", id, tab, text });
+    });
     port.on("close", () => {
       if (tabs.delete(tab)) this.tell({ to: "tab-closes", id, tab });
     });

@@ -51,7 +51,10 @@ function hostIn(folder: string) {
     runs.set(cwd, [...(runs.get(cwd) ?? []), run]);
     host.on("message", ({ data, ports }) => {
       run.told.push(data);
-      ports?.[0]?.on("message", (e) => ports[0]?.postMessage(`heard ${e.data}`));
+      ports?.[0]?.on("message", (e) => {
+        run.told.push(e.data);
+        ports[0]?.postMessage(`heard ${e.data}`);
+      });
     });
     onStopReady?.(() => onExit(0));
     host.postMessage({ type: "cards", cards: [] });
@@ -106,6 +109,16 @@ function moonvane(host: { start: () => HostProcess }) {
   return { pool, all, heard, quits, opens };
 }
 
+/** The window's end of a tab. */
+class Tab extends EventEmitter {
+  got: string[] = [];
+  postMessage(text: string) {
+    this.got.push(text);
+  }
+  start() {}
+  close() {}
+}
+
 const CARD = { id: "c1", kind: "approval" as const, tool: "Bash", detail: "npm test", rule: null };
 
 it("goes on with what a session does, as if MoonVane had been there", async () => {
@@ -144,14 +157,7 @@ it("goes on with what a session does, as if MoonVane had been there", async () =
   // Both ways, and the window's tabs too.
   const told: MainMsg = { type: "stop-turn" };
   after.all.send(id, told);
-  const tab = Object.assign(new EventEmitter(), {
-    got: [] as string[],
-    postMessage(text: string) {
-      this.got.push(text);
-    },
-    start() {},
-    close() {},
-  });
+  const tab = new Tab();
   after.all.connectTab(id, tab);
   tab.emit("message", { data: "hi" });
   await vi.waitFor(() => expect(tab.got).toEqual(["heard hi"]));
@@ -176,6 +182,46 @@ it("starts new sessions in a host of its own, and ends the one it came to once t
   expect([...own.runs.keys()]).toEqual([b, a]);
   await vi.waitFor(() => expect(old.ends).toEqual([0]));
   expect(own.ends).toEqual([]);
+});
+
+it("moves a session to the new build, with what you wrote meanwhile and word of the server that stopped", async () => {
+  const a = folderOf();
+  const old = hostIn(folderOf());
+  const before = moonvane(old);
+  const id = await before.all.start(a, null);
+  const server = { id: "t1", kind: "shell", description: "npm run dev", startedAt: 1, server: true as const };
+  old.runIn(a).say({ type: "session", id: "claude-a" });
+  old.runIn(a).say({ type: "background", tasks: [server] });
+  await vi.waitFor(() => expect(before.all.list()[0]?.background).toEqual([server]));
+  const { saved, left } = await before.quits();
+  const own = hostIn(folderOf());
+  const after = moonvane(own);
+  await after.opens(saved, left);
+  expect(after.all.list()[0]?.oldBuild).toBe(true);
+  const tab = new Tab();
+  after.all.connectTab(id, tab);
+  tab.emit("message", { data: "one" });
+  await vi.waitFor(() => expect(tab.got).toEqual(["heard one"]));
+
+  // It turned out to be at work: what you wrote reaches it where it is.
+  const stays = after.all.move(id, () => true);
+  tab.emit("message", { data: "two" });
+  await stays;
+  await vi.waitFor(() => expect(old.runIn(a).told).toContain("two"));
+  expect(own.runs.size).toBe(0);
+
+  const moves = after.all.move(id, () => false);
+  tab.emit("message", { data: "three" });
+  await moves;
+  await vi.waitFor(() => expect(own.runIn(a).told).toContain("three"));
+  expect(own.runIn(a).told).toContainEqual(
+    expect.objectContaining({ type: "context", text: expect.stringContaining('"npm run dev"') }),
+  );
+  expect(old.runIn(a).told).not.toContain("three");
+  expect(own.runIn(a).told.filter((told) => told === "three")).toHaveLength(1);
+  expect(after.all.list()).toMatchObject([{ id, state: "running" }]);
+  expect(after.all.list()[0]?.oldBuild).toBeUndefined();
+  await vi.waitFor(() => expect(old.ends).toEqual([0]));
 });
 
 it("stops a session that doesn't come back, such as one whose folder is gone", async () => {

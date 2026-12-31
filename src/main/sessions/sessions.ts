@@ -293,6 +293,8 @@ export type SessionInfo = {
    * for them stands, though all else is done. Not kept across launches.
    */
   unheard?: readonly string[];
+  /** It still runs in the build you left, until it has nothing left to do there. */
+  oldBuild?: true;
   /** Its work is finished, and only files that aren't committed keep it from being done. */
   finished?: true;
   /** It can only read (decision 0050), on every start; absent for any other session. */
@@ -403,13 +405,23 @@ export type SessionStart = {
   handoffFile?: string;
 };
 
+/** What the window wrote to a session that is on its way to this build. */
+export type Held = {
+  texts(): string[];
+  /** The session stays where it is, and gets them there. */
+  letGo(): void;
+};
+
 /** The part of a session host process `Sessions` uses (a `SessionPool` handle or a test fake). */
 export type SessionProcess = {
   readonly pid?: number | undefined;
   readonly stdout: NodeJS.ReadableStream | null;
   readonly stderr: NodeJS.ReadableStream | null;
-  /** What still holds of what it said to an earlier MoonVane, when it runs since then; absent for one that starts. */
-  readonly standing?: readonly HostMsg[];
+  /**
+   * When it runs since an earlier MoonVane: what it said to that and still holds, and `hold`, which keeps what the window
+   * writes to it from here on. Absent for one that starts.
+   */
+  readonly before?: { said: readonly HostMsg[]; hold: () => Held } | undefined;
   postMessage(msg: MainMsg, transfer?: unknown[]): void;
   on(event: "message", fn: (data: unknown) => void): unknown;
   on(event: "exit", fn: (code: number) => void): unknown;
@@ -650,6 +662,13 @@ const FOLDER_MADE =
 const leftClean = ({ clean, quietSince, busy, turning, info }: Entry) =>
   clean !== null && clean.at >= quietSince && !busy && !turning && !worksBeside(info);
 
+/** How long what the window wrote may take to a session's host, and what that began to be heard of. */
+const ON_ITS_WAY_MS = 500;
+
+/** What Claude is told when its session moved to a newer MoonVane, which ended the `servers` it had started. */
+const movedText = (servers: readonly RunningTask[]) =>
+  `MoonVane was updated and this session moved to the new version, which stopped what you had left running: ${servers.map((s) => `"${s.description}"`).join(", ")}. Start it again if the work still needs it.`;
+
 /** What Claude is told when another branch comes to the folder it works in. */
 function switchedText({ from, to, by }: Switched): string {
   const who = by === null ? "" : ` by "${by}", another session that works in the same folder`;
@@ -783,6 +802,33 @@ const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(e
 
 /** Characters of a process's stderr kept to explain why it stopped. */
 const ERROR_TAIL = 2000;
+
+/** A tab that writes `texts`, and is gone again. */
+class PastTab {
+  private hears: (e: { data: unknown }) => void = () => undefined;
+  private closes: () => void = () => undefined;
+
+  constructor(private readonly texts: readonly string[]) {}
+
+  on(event: "message" | "close", fn: (e: { data: unknown }) => void): void {
+    if (event === "message") this.hears = fn;
+    else this.closes = () => fn({ data: undefined });
+  }
+
+  start(): void {
+    for (const data of this.texts) this.hears({ data });
+    this.closes();
+  }
+
+  // Nobody reads what the session answers: the window's own tab has it too.
+  postMessage(): undefined {
+    return undefined;
+  }
+
+  close(): undefined {
+    return undefined;
+  }
+}
 
 /** How long a session's process has to say it is ready before it is stopped and its start fails. */
 export const READY_MS = 60_000;
@@ -2085,6 +2131,32 @@ export class Sessions {
   }
 
   /**
+   * Moves a session from the build you left to this one, where its conversation goes on, unless it turns out `busy`
+   * after all. What the window writes to it meanwhile it gets once it is here.
+   */
+  async move(id: string, busy: () => boolean): Promise<void> {
+    const entry = this.entry(id);
+    const { child } = entry;
+    const held = child?.before?.hold();
+    if (!held) throw new Error(`Session ${id} already runs in this build`);
+    // What was on its way to the host when the window's words began to be held may have begun a turn.
+    await new Promise((resolve) => setTimeout(resolve, ON_ITS_WAY_MS));
+    if (entry.child !== child || entry.stopping || busy()) return held.letGo();
+    const servers = entry.info.background ?? [];
+    // The window holds back what you send to one that starts.
+    entry.info = { ...entry.info, state: "starting" };
+    this.changed();
+    await this.stop(id);
+    if (this.entries.get(id) !== entry) return;
+    // Started again by you meanwhile.
+    await (entry.child ? entry.ready : this.spawn(entry));
+    if (servers.length > 0)
+      this.send(id, { type: "context", id: "moved", text: movedText(servers), by: byMoonVane("update") });
+    const texts = held.texts();
+    if (texts.length > 0) this.connectTab(id, new PastTab(texts));
+  }
+
+  /**
    * Resolves once a session runs: as it does, once its start is done, or started again when it stopped (`stoppedAt`) or
    * is stopping.
    * Rejects as `start` does, and when it was archived.
@@ -2189,7 +2261,7 @@ export class Sessions {
 
   private fresh(entry: Entry): Promise<void> {
     const { exitCode: _code, error: _error, stoppedAt, gone: _gone, folderGone, ...before } = entry.info;
-    const { readingPush: _reading, asked: _asked, worktreeOf: _of, ...info } = before;
+    const { readingPush: _reading, asked: _asked, worktreeOf: _of, oldBuild: _old, ...info } = before;
     const { id, cwd } = info;
     entry.stopping = false;
     entry.telling = null;
@@ -2296,14 +2368,16 @@ export class Sessions {
         else if (!entry.stopping) this.events.died({ ...entry.info });
       });
       this.counts = 0;
-      child.standing?.forEach(hears);
+      child.before?.said.forEach(hears);
       this.counts = 1;
     });
   }
 
   /** Whether a session runs since an earlier MoonVane: it has all that a start tells it, and nothing of it was cut off. */
-  private goesOnIn(entry: Entry, { standing = [] }: SessionProcess): boolean {
-    if (standing.length === 0) return false;
+  private goesOnIn(entry: Entry, { before }: SessionProcess): boolean {
+    if (!before) return false;
+    entry.info = { ...entry.info, oldBuild: true };
+    if (before.said.length === 0) return false;
     entry.told = true;
     entry.info = notCut(entry.info);
     return true;
