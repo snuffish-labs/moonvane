@@ -17,7 +17,6 @@ const TOGETHER = 5;
 /** A project where nothing was asked for in the last day is read this often, and the others at each read. */
 const QUIET_EVERY = 5 * 60_000;
 const DAY = 86_400_000;
-const HEADS = "refs/heads/";
 
 const at = encodeURIComponent;
 const reason = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -67,12 +66,16 @@ function stateOf({ status, state = status, result }: Json): RunState {
   return result === "canceled" || result === "abandoned" ? "cancelled" : "skipped";
 }
 
-/** The branch each repository's others start from, by the repository's id. */
-type Defaults = Map<string, string>;
+/** A project's repositories by their ids: the name of each, and the branch its others start from. */
+type Repositories = Map<string, { name: string | null; main: string | null }>;
 
-function runOf(b: Json, organization: string, project: string, defaults: Defaults): PipelineRun {
+/** A branch or a tag as people write it. */
+const refName = (ref: string) => ref.replace(/^refs\/(heads|tags)\//, "");
+
+function runOf(b: Json, organization: string, project: string, repositories: Repositories): PipelineRun {
   const { id, name } = inside(b.repository);
   const repositoryId = text(id, "a build's repository");
+  const its = repositories.get(repositoryId);
   const { id: pipelineId, name: pipeline } = inside(b.definition);
   if (typeof b.id !== "number" || typeof pipelineId !== "number")
     throw new Error("Azure DevOps sent a build without a number");
@@ -83,14 +86,14 @@ function runOf(b: Json, organization: string, project: string, defaults: Default
   const pull = /^refs\/pull\/(\d+)\//.exec(ref)?.[1];
   const source = pull === undefined ? ref : wordOf(about["pr.sourceBranch"]);
   return {
-    ...{ organization, project, repositoryId, repository: wordOf(name) ?? repositoryId },
+    ...{ organization, project, repositoryId, repository: wordOf(name) ?? its?.name ?? repositoryId },
     ...{ id: b.id, pipelineId, number },
     pipeline: text(pipeline, "a pipeline"),
     title: wordOf(about["ci.message"]) || wordOf(about["pr.title"]) || number,
-    branch: source && source.replace(HEADS, ""),
+    branch: source && refName(source),
     // Only the pull request tells one fork from another.
     fork: about["pr.isFork"] === "True" ? `!${pull}` : null,
-    onDefault: defaults.get(repositoryId) === ref,
+    onDefault: its?.main === ref,
     pull: pull === undefined ? null : Number(pull),
     by: wordOf(inside(b.requestedFor).displayName) ?? "Azure Pipelines",
     scheduled: b.reason === "schedule",
@@ -158,11 +161,11 @@ async function projectRuns(organization: string, project: string, { auth, get, k
     listed(`${url}/build/builds?$top=${LAST}&queryOrder=queueTimeDescending${more}&${API}`, auth, get);
   const last = await builds("");
   if (last.length === 0) return [];
-  const defaults: Defaults = new Map();
-  for (const { id, defaultBranch } of await listed(`${url}/git/repositories?${API}`, auth, get))
-    if (typeof id === "string" && typeof defaultBranch === "string") defaults.set(id, defaultBranch);
+  const repositories: Repositories = new Map();
+  for (const { id, name, defaultBranch } of await listed(`${url}/git/repositories?${API}`, auth, get))
+    if (typeof id === "string") repositories.set(id, { name: wordOf(name), main: wordOf(defaultBranch) });
   // A busy project's last builds may not reach the ones on its main branch, nor a busy pipeline's the others' there.
-  const branches = [...new Set(defaults.values())];
+  const branches = [...new Set([...repositories.values()].flatMap(({ main }) => main ?? []))];
   const onMain = await Promise.all(
     branches.map((branch) => builds(`&branchName=${at(branch)}&maxBuildsPerDefinition=${LAST_OF_EACH}`)),
   );
@@ -175,7 +178,7 @@ async function projectRuns(organization: string, project: string, { auth, get, k
   return mergeRuns(
     [...last, ...onMain.flat(), ...beside.flat()].flatMap((b) => {
       try {
-        const run = runOf(b, organization, project, defaults);
+        const run = runOf(b, organization, project, repositories);
         // Settings names a repository on GitHub by GitHub's id for it, which a build of it here doesn't say.
         const own = inside(b.repository).type === "TfsGit";
         known.seen.set(runKey(run), { repositoryId: own ? run.repositoryId : null, finished: run.finished });
