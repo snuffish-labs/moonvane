@@ -1280,12 +1280,12 @@ body,
   background: none;
   pointer-events: none;
 }
-.kd-window[data-foot="one"] .kd-review > .kd-keys-bar {
+.kd-window[data-foot="one"] .kd-review .kd-keys-bar {
   box-sizing: border-box;
   height: var(--control-md);
   justify-content: flex-end;
 }
-.kd-window[data-foot="one"] .kd-review > .kd-keys-bar > .kd-keys-bar-hints {
+.kd-window[data-foot="one"] .kd-review .kd-keys-bar > .kd-keys-bar-hints {
   flex: 0 1 auto;
   margin-left: calc(var(--space-16) * 2);
 }

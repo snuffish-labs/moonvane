@@ -1594,9 +1594,9 @@ export class Sessions {
     return { text: `${many} in the chat of the session that made the changes. The user picks what Claude fixes.` };
   }
 
-  /** Ticks or unticks the `n`th finding of skill `by` in session `id`'s changes, from 0. */
-  tickFinding(id: string, by: string, n: number, ticked: boolean): void {
-    this.changeReview(id, by, (r) => ({ ...r, findings: r.findings.map((f, i) => (i === n ? { ...f, ticked } : f)) }));
+  /** Ticks or unticks the `n`th finding of skill `by` in session `id`'s changes, from 0, and keeps its words as you changed them. */
+  tickFinding(id: string, by: string, n: number, to: { ticked: boolean; text?: string }): void {
+    this.changeReview(id, by, (r) => ({ ...r, findings: r.findings.map((f, i) => (i === n ? { ...f, ...to } : f)) }));
   }
 
   /** You sent or discarded what skill `by` found in session `id`'s changes. */

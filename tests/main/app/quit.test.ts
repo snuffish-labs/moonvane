@@ -92,7 +92,9 @@ describe("QuitSequence", () => {
       drainSessions: async () => {
         order.push("drainSessions");
       },
-      disposePool: () => order.push("disposePool"),
+      disposePool: async () => {
+        order.push("disposePool");
+      },
       flushStores: async () => {
         order.push("flushStores");
       },

@@ -1421,7 +1421,12 @@ describe("what the page asks of main", () => {
     ["review:done", ["1", []], (h) => h.reviews.reviewed, ["1"]],
     ["review:done", ["1", [SENT]], (h) => h.sessions.commentsSent, ["1", [SENT]]],
     ["review:settle", ["1", 2], (h) => h.sessions.settleComment, ["1", 2]],
-    ["review:tick", ["1", "team-review", 2, true], (h) => h.sessions.tickFinding, ["1", "team-review", 2, true]],
+    [
+      "review:tick",
+      ["1", "team-review", 2, true, "Name it."],
+      (h) => h.sessions.tickFinding,
+      ["1", "team-review", 2, { ticked: true, text: "Name it." }],
+    ],
     ["review:over", ["1", "team-review"], (h) => h.sessions.reviewOver, ["1", "team-review"]],
     ["history:preview", [PAST], (h) => h.historyPreview, [PAST]],
     ["history:archive", [{ id: PAST, archived: true }], (h) => h.settings.archivePastSession, [PAST, true]],
@@ -1497,6 +1502,7 @@ describe("what the page asks of main", () => {
     expect(() => h.invoke("review:done", "1", [{ ...SENT, n: "1" }])).toThrow("MoonVane got a review it can't read.");
     expect(() => h.invoke("review:settle", "1", "2")).toThrow("MoonVane got a comment it can't read.");
     expect(() => h.invoke("review:tick", "1", "team-review", "2", true)).toThrow("a finding it can't read");
+    expect(() => h.invoke("review:tick", "1", "team-review", 2, true, 3)).toThrow("a finding it can't read");
     expect(() => h.invoke("review:over", "1", null)).toThrow("a review it can't read");
     expect(() => h.invoke("history:preview", { id: PAST })).toThrow("A past session's id must be a string");
     expect(h.sessions.stop).not.toHaveBeenCalled();

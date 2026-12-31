@@ -36,7 +36,7 @@ function show(given: Given = {}) {
     reviewed: vi.fn(async () => undefined),
   };
   vi.stubGlobal("moonvane", { review });
-  const [send, onLine, open] = [vi.fn(), vi.fn(), vi.fn()];
+  const [send, onLine, onReview, onOne, open] = [vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn()];
   const calls = { skills: vi.fn(), start: vi.fn(), again: vi.fn(), open };
   const chat = (more: Given) => {
     const { run, reviews, busy = false, live = true, said = messages } = { ...given, ...more };
@@ -55,13 +55,13 @@ function show(given: Given = {}) {
       <SkillRuns value={{ sessions, client: () => running().claude, calls }}>
         <OwnReviews
           info={{ id: "1", link: LINK, ...(reviews && { reviews }) }}
-          {...{ messages: said, busy, live, send, onLine }}
+          {...{ messages: said, busy, live, send, onLine, onReview, onOne }}
         />
       </SkillRuns>
     );
   };
   const { rerender, container } = render(chat({}));
-  return { review, send, onLine, open, container, shows: (more: Given) => rerender(chat(more)) };
+  return { review, send, onLine, onReview, onOne, open, container, shows: (more: Given) => rerender(chat(more)) };
 }
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
@@ -203,9 +203,14 @@ it("ticks all, ticks none and discards them from the card's menu", async () => {
   expect(review.over).toHaveBeenCalledExactlyOnceWith("1", "team-review");
 });
 
-it("goes to a finding's line in Review", () => {
-  const { onLine } = show({ reviews: [found()] });
+it("goes to the findings in Review, all or one at a time, or to one's line", () => {
+  const { onLine, onReview, onOne } = show({ reviews: [found()] });
+  fireEvent.click(button(/^Open in Review/));
+  expect(onReview).toHaveBeenCalledOnce();
+  fireEvent.click(button(/^One at a time/));
+  fireEvent.keyDown(boxes()[0] ?? document.body, { key: "Z", shiftKey: true });
+  expect(onOne).toHaveBeenCalledTimes(2);
   fireEvent.click(button("AccountPage.tsx:45"));
   const asked = { path: "src/settings/AccountPage.tsx", line: 45, removed: false };
-  expect(onLine).toHaveBeenCalledExactlyOnceWith({ asked, code: null });
+  expect(onLine).toHaveBeenCalledExactlyOnceWith({ asked, code: "        actions={<SaveCancel sticky />}" });
 });

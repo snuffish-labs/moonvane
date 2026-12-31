@@ -775,10 +775,10 @@ export function installBridge(data: BridgeData): void {
       settle: async () => undefined,
       skills: async () => data.reviewSkills?.skills ?? [],
       startSkill: refused,
-      tick: async (session, by, n, ticked) =>
+      tick: async (session, by, n, ticked, text) =>
         changeReview(session, by, (r) => ({
           ...r,
-          findings: r.findings.map((f, i) => (i === n ? { ...f, ticked } : f)),
+          findings: r.findings.map((f, i) => (i === n ? { ...f, ticked, text: text ?? f.text } : f)),
         })),
       over: async (session, by) => changeReview(session, by, (r) => ({ ...r, findings: [], over: true })),
       blobs: async (_session, paths) => paths.map((path) => (data.unchanged?.[path] ? path : null)),

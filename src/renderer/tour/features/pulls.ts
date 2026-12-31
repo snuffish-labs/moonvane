@@ -777,7 +777,7 @@ export const PULLS: FeatureGroup = {
       keys: "{pull.zen} · {leader} {space.zen} · J K",
       needs: EITHER,
       shortcuts: [
-        "Review: Zen mode: read one change at a time, with nothing around it, or go back to all of them",
+        "Review: Zen mode: read one change at a time, or a review skill's findings, with nothing around it, or go back to all of them",
         "Space: Zen mode",
       ],
       place: "pulls",

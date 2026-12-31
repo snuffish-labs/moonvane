@@ -6,7 +6,7 @@
   "private": true,
   "type": "module",
   "description": "MoonVane: a desktop workspace for Claude Code with native AG-UI + DSL surfaces and notifications.",
-  "main": "dist/main/main.js",
+  "main": "dist/main/start.js",
   "bin": {
     "moonvane": "bin/moonvane.mjs"
   },

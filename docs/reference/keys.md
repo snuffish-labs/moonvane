@@ -257,16 +257,18 @@ Shared diff, file-tree and navigation shortcuts across the Review tab, Cloud rev
 | ⌘P | Filter the files too, in a session's Review, Cloud review and your own pull request | `review.filterToo` |
 | ⌘B | Hide or show the file tree | `review.tree` |
 | C | Comment on the code selected in the diff, on the cursor's line, or on Overview's step | `review.comment` |
-| E | Change the code selected in the diff yourself, or the lines the cursor is in | `review.edit` |
+| E | Change the code selected in the diff yourself, or the lines the cursor is in, or what Claude is told of the finding that is open | `review.edit` |
 | ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select | |
 | ⇥ / ⇧⇥ | Take the cursor to Split's new side, or back to its old one | |
 | ⌘G | Suggest a change to the new lines, in a comment box | `review.suggest` |
 | W | Wrap the file's diff lines, or unwrap them | `review.wrap` |
-| N | Go to Claude's next answer to your comments, in a session's Review | `review.nextAnswer` |
-| X | Settle the comment whose answer is open, and go to the next answer, in a session's Review | `review.settle` |
+| N | Go to Claude's next answer to your comments, or a review skill's next finding, in a session's Review | `review.nextAnswer` |
+| X | Settle the comment whose answer is open, or leave the finding that is open, and go to the next, in a session's Review | `review.settle` |
+| A | Have Claude fix the finding that is open, and go to the next, in a session's Review | `review.fix` |
 | R | Show the newest, once files have changed under a session's Review | `review.newest` |
 | ⌘L | Ask Claude about the code selected in the diff, or the cursor's line, in a session's Review, or in zen mode about the change, and ask more in its box; outside the code, or in an empty question, go to the chat's message box | `session.message` |
 | C | Turn Claude's answer to a question about lines into your comment on them | `pull.commentAnswer` |
+| ↵ | Have Claude fix the finding that shows alone, and go to the next, in a session's Review | |
 | Esc | Leave zen mode, in a session's Review | |
 | ⌘↵ | Approve the changes, in a session's Review | |
 | ⇧⌘↵ | Request changes, in a session's Review | |
@@ -299,7 +301,7 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | gd | Peek at the definition of a name in the diff; again, of the next name on the line | |
 | ↵ / ⇧↵ | In a peek, go to the definition, or list the name's uses in the pull request | |
 | zc / zo | Fold or open the change the focus is in | |
-| ⇧Z | Zen mode: read one change at a time, with nothing around it, or go back to all of them | `pull.zen` |
+| ⇧Z | Zen mode: read one change at a time, or a review skill's findings, with nothing around it, or go back to all of them | `pull.zen` |
 | [ / ] | Step through the filters, in Threads | |
 | ↵ | Open the step or the file in Files, in Overview | |
 | J / K | Move through the threads, the findings, the pushes in Iterations, the steps or files in Overview, or the changes in zen mode | |

@@ -171,6 +171,11 @@ it.each(["mocha", "latte"] as const)("reads a session's changes one at a time, i
     await page.locator(".kd-review-diffs").evaluate((el) => el.scrollHeight - el.clientHeight),
     "one change fits the window whole",
   ).toBe(0);
+  // The review's keys share the window's last row with the mode chip, and stand beside it.
+  const [chip, keys] = await Promise.all(
+    [".kd-mode", ".kd-keys-bar-hints"].map((part) => page.locator(part).boundingBox()),
+  );
+  expect(keys?.x).toBeGreaterThan((chip?.x ?? 0) + (chip?.width ?? 0));
   await beside(page, "ZS-change", mode);
   await page.keyboard.press("j");
   await page

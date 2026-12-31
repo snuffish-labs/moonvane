@@ -209,8 +209,9 @@ export type ReviewBridge = {
   skills(sessionId: string): Promise<ReviewSkill[]>;
   /** Starts a review skill on the session's changes, as a session beside it, and answers with that one's id. */
   startSkill(sessionId: string, name: string): Promise<string>;
-  /** Ticks or unticks the `n`th finding of skill `by`, from 0: whether Claude is to fix it. */
-  tick(sessionId: string, by: string, n: number, ticked: boolean): Promise<void>;
+  /** Ticks or unticks the `n`th finding of skill `by`, from 0: whether Claude is to fix it. `text` is what it
+   * is told then, where you changed that. */
+  tick(sessionId: string, by: string, n: number, ticked: boolean, text?: string): Promise<void>;
   /** The user sent or discarded what skill `by` found. */
   over(sessionId: string, by: string): Promise<void>;
   /** The blob id of each file as `diff` last read the folder, by its path from the repository's root; null for one not there. */

@@ -254,7 +254,7 @@ export function useShell(
     } else diffs.move(key.to, key.step, false);
     return true;
   };
-  return { filter, narrow, small, hidden, open, setOpen, onKey };
+  return { filter, narrow, cramped: room !== "wide", small, hidden, open, setOpen, onKey };
 }
 
 /** How many files of a review you viewed, of all there are to read: generated ones don't count (decision 0037). */

@@ -25,6 +25,7 @@ import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { cursorRow, isSelecting, letGo, useCursor } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
+import { aloneOf } from "./alone.js";
 import { useAnswers } from "./answers.js";
 import { type AskBoxProps, type AskKey, standsIn, useAskLines } from "./ask-lines.js";
 import { useSplit } from "./code-look.js";
@@ -43,7 +44,9 @@ import type { Editing } from "./edit-lines.js";
 import { FileList } from "./FileList.js";
 import { type AskedAt, useFindAsked } from "./find-asked.js";
 import { isGenerated } from "./generated.js";
+import { useLists } from "./lists.js";
 import { Newer, useNewer } from "./Newer.js";
+import { NO_REVIEWS, type OwnReviews, placedAs, useFound, useOwnFindings } from "./own-findings.js";
 import { useLeaveParted, useParted } from "./parted.js";
 import { backToWriting, commentOnSelection, linesToAsk, selectedLines } from "./range.js";
 import { SessionZenBelow, sessionZenHints } from "./SessionZen.js";
@@ -56,7 +59,6 @@ import { useEditing } from "./use-editing.js";
 import { isChanged, isViewed, type Viewed } from "./viewed.js";
 import { WhoseNote } from "./WhoseNote.js";
 import { whoseOf } from "./whose.js";
-import { ZenMap } from "./ZenStage.js";
 import { useZen } from "./zen.js";
 
 /** The scopes, and what each says of a file that didn't change in it. */
@@ -116,6 +118,30 @@ const canRevert = (f: ShownFile) => !f.unchanged && whoseOf(f) !== "others";
 /** A file folds once you have viewed it; the one an answer is on shows, also when you viewed it before. */
 const isFolded = (viewed: Viewed, f: ShownFile) => !f.unchanged && isViewed(viewed, f);
 
+/** Which verdicts would say nothing: none of the changes are the session's, and there is no comment. */
+const emptyVerdicts = (loaded: Loaded, comments: number) => ({
+  approve: loaded.state === "ready" && loaded.files.every((f) => whoseOf(f) === "others") && comments === 0,
+  changes: comments === 0,
+});
+
+const holdsAny = (loaded: Loaded, notes: number) => loaded.state === "ready" && loaded.files.length + notes > 0;
+
+type NotesAt = { notesAt?: (spot: Spot) => ReactNode };
+/** What a file shows of the answers and of the findings, both under their lines. */
+const notesOf = <A extends NotesAt, F extends NotesAt>(answers: A, findings: F | null) =>
+  findings
+    ? {
+        ...answers,
+        ...findings,
+        notesAt: (spot: Spot) => (
+          <>
+            {answers.notesAt?.(spot)}
+            {findings.notesAt?.(spot)}
+          </>
+        ),
+      }
+    : answers;
+
 /** What to finish before the lines may move under it. */
 const firstOf = (writing: Spot | null, editing: Editing | null) =>
   writing ? "Add or drop your comment first." : editing ? "Save or cancel your change first." : undefined;
@@ -129,9 +155,17 @@ function cameTo(loaded: Loaded, of: string, round: number, files: FileDiff[]): F
 /**
  * What Review was asked to show: This turn, what changed since you looked, what isn't committed, or one file among all
  * the session changed, or among all its side changed since it parted from what it would conflict with (`clash`, that
- * line's id on its row), or the lines a question was about.
+ * line's id on its row), or the lines a question was about, or what a review skill found, as a list or one at a time.
  */
-export type ReviewAsk = "turn" | "looked" | "uncommitted" | "branch" | { path: string; clash?: string } | AskedAt;
+export type ReviewAsk =
+  | "turn"
+  | "looked"
+  | "uncommitted"
+  | "branch"
+  | "findings"
+  | "one-at-a-time"
+  | { path: string; clash?: string }
+  | AskedAt;
 
 const isOtherLine = (what: ReviewAsk, key: string) =>
   typeof what === "object" && "clash" in what && key !== `parted ${what.clash}`;
@@ -157,6 +191,8 @@ type ReviewProps = {
   reviewed: (sessionId: string, sent: SentComment[]) => Promise<void>;
   /** Those comments, as the session keeps them, and the bridge's `moonvane.review.settle` and `moonvane.review.blobs`. */
   kept?: SentKept;
+  /** What review skills found in the session's changes. */
+  own?: OwnReviews;
   /** Sends a message to the session, as the message box does. */
   send: (text: string) => void;
   /** The bridge's `moonvane.review.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
@@ -186,9 +222,30 @@ type ReviewProps = {
   onChat: () => void;
   /** Draws the box ⌘L opens under lines in the code, to ask the session about them; none where it can't be asked. */
   askBox?: (box: AskBoxProps & Shown) => ReactNode;
+  /** The Reviews panel of the changes; none where no review can start. */
+  reviews?: (at: PanelAt) => PanelParts;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
   mac?: boolean;
 };
+
+/** What the Reviews panel knows of the review it stands in. */
+export type PanelAt = {
+  zen: { on: boolean; leave: () => void };
+  /** It lies over the changes, for want of room beside them. */
+  isCramped: boolean;
+  /** The files that show, by path. */
+  files: ReadonlySet<string>;
+  seeFindings: () => void;
+  goTo: (path: string, line: number | null) => void;
+  refocus: () => void;
+};
+/** Its button in the header, its key, and the review with the panel beside it. */
+export type PanelParts = {
+  button: ReactNode;
+  onKey: (e: KeyboardEvent) => boolean;
+  beside: (review: ReactNode) => ReactNode;
+};
+const noReviews = (): PanelParts => ({ button: null, onKey: () => false, beside: (review) => review });
 
 const NONE: Viewed = new Map();
 const NOTHING_KEPT: SentKept = {
@@ -255,7 +312,7 @@ const Errors = ({ of }: { of: (string | null)[] }) =>
 
 /**
  * The message box's key, while the review shows and no sheet is over it: in the code it asks about it, in zen mode about
- * the change, anywhere else it goes to the chat.
+ * the change, anywhere else it goes to the chat, the Reviews panel's while a run shows in it.
  */
 function useAskKey(props: {
   shown: boolean;
@@ -278,7 +335,10 @@ function useAskKey(props: {
       e.preventDefault();
       const { root, change, onAsk, onChat } = latest.current;
       const lines = onAsk ? (selectedLines(root.current) ?? change() ?? linesToAsk(root.current)) : null;
-      if (lines) onAsk?.(lines);
+      if (lines) return onAsk?.(lines);
+      // The run you follow in the Reviews panel has a box of its own.
+      const box = root.current?.querySelector<HTMLElement>(".kd-reviews .kd-ask-input");
+      if (box) box.focus();
       else onChat();
     };
     window.addEventListener("keydown", onKey);
@@ -297,12 +357,15 @@ function Head(props: {
   drafts: number;
   nothingToSend: Record<Verdict, boolean>;
   onFinish: (verdict: Verdict) => void;
+  /** Opens the Reviews panel. */
+  reviews: ReactNode;
   mac: boolean;
 }) {
   const { scope, parted, onScope, split, onSplit, drafts, nothingToSend, onFinish, mac } = props;
   return (
     <header className="kd-review-bar">
-      <h2 className="kd-review-title">Review</h2>
+      {/* The bar over it says it too, and the Reviews button takes its room. */}
+      <h2 className={props.reviews ? "kd-sr-only" : "kd-review-title"}>Review</h2>
       <fieldset className="kd-review-scopes">
         <legend className="kd-sr-only">Scope</legend>
         {SCOPES.filter((s) => s.scope !== "parted" || parted).map((s) => (
@@ -319,6 +382,7 @@ function Head(props: {
       </fieldset>
       <LayoutPick split={split} onSplit={onSplit} />
       <span className="kd-review-verdict">
+        {props.reviews}
         <Button
           variant="secondary"
           kbd={modKey(mac, "↵", true)}
@@ -395,8 +459,9 @@ export function ReviewView(props: ReviewProps) {
     link,
     diff,
     newer,
-    reviewed,
+    reviewed: onReviewed,
     kept = NOTHING_KEPT,
+    own = NO_REVIEWS,
     send,
     lines,
     revert,
@@ -412,6 +477,7 @@ export function ReviewView(props: ReviewProps) {
     onZen,
     onChat,
     askBox,
+    reviews = noReviews,
     mac = isMac(),
   } = props;
   const chips = useKeys(mac);
@@ -490,12 +556,11 @@ export function ReviewView(props: ReviewProps) {
 
   // In the file list's order, so V and [ ] go down it: folders before files, and the generated ones last.
   const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
-  const nothingToSend = {
-    approve: loaded.state === "ready" && files.every((f) => whoseOf(f) === "others") && drafts.length === 0,
-    changes: drafts.length === 0,
-  };
-
-  const told = useTold({ sessionId, kept, lines, files: loaded.state === "ready" ? files : null });
+  const reviewed = useFound(own.reviews);
+  const told = useTold({
+    ...{ sessionId, kept, lines, files: loaded.state === "ready" ? files : null },
+    found: useMemo(() => reviewed.map(placedAs), [reviewed]),
+  });
   const found = useMemo(() => [...files, ...told.left], [files, told.left]);
   const asking = useAskLines({
     files: found,
@@ -538,8 +603,9 @@ export function ReviewView(props: ReviewProps) {
   const finish = (verdict: Verdict) => {
     if (nothingToSend[verdict] || holdsEdit()) return;
     // Zen mode hides a comment you are still writing at another change: it goes back there, rather than drop it.
-    if (zen.on && backToWriting(pane.current)) return;
-    const comments = numbered(drafts, kept.sent);
+    // And it goes back to a finding whose words you are changing: sending puts the findings away.
+    if ((alone.on || findings.isEditing) && backToWriting(pane.current)) return;
+    const comments = numbered(toSend, kept.sent);
     try {
       const message = reviewMessage(verdict, label, comments);
       if (message.length > MESSAGE_CHARS)
@@ -553,14 +619,17 @@ export function ReviewView(props: ReviewProps) {
     setDrafts([]);
     setWriting(null);
     setSendError(null);
-    zen.leave();
+    alone.leave();
     answers.close();
     // What was just reviewed is settled: the next look is at what came after it.
     setScope("review");
-    reviewed(sessionId, verdict === "changes" ? comments : []).then(
+    onReviewed(sessionId, verdict === "changes" ? comments : []).then(
       () => setRound((n) => n + 1),
       (err: unknown) => setSendError(`The review was sent, but Since my review didn't move: ${errorText(err)}`),
     );
+    findings
+      .close()
+      .catch((err: unknown) => setSendError(`The review was sent, but the findings are still here: ${errorText(err)}`));
   };
 
   const root = useRef<HTMLElement>(null);
@@ -568,12 +637,20 @@ export function ReviewView(props: ReviewProps) {
     root,
     diffs,
     (at) => {
-      const file = zen.fileForV(() => diffs.fileForV(at));
+      const file = alone.fileForV(() => diffs.fileForV(at));
       if (file) toggle(file);
     },
     mac,
-    () => zen.leave(),
+    () => {
+      alone.leave();
+      // The findings have no filter: it is the files'.
+      if (lists.listed === "findings") lists.switchTo("files");
+    },
   );
+  const lists = useLists({
+    ...{ sent: told.sent, found: reviewed.length, shown, root },
+    files: loaded.state === "ready" ? files : null,
+  });
   const zen = useZen({
     key: link,
     root,
@@ -598,15 +675,14 @@ export function ReviewView(props: ReviewProps) {
       if (file && isViewed(viewed, file)) flushSync(() => diffs.reveal(file));
       diffs.go(to);
     },
+    // While the findings show it is theirs.
+    instead: () => alone.instead(lists.listed === "findings"),
   });
   const toggle = (f: FileDiff) => {
     if (isViewed(viewed, f)) zen.keep(f);
     mark([f], !isViewed(viewed, f));
   };
-  useEffect(() => onZen?.({ where: zen.where, scope: label }), [onZen, zen.where, label]);
-  useEffect(() => () => onZen?.(null), [onZen]);
-  const showInZen = useRef(zen.show);
-  showInZen.current = zen.show;
+  const showInZen = useRef<(place: Place) => void>(zen.show);
   const { on: inZen } = zen;
   const { go: goInDiffs } = diffs;
   /** Goes to a place in the diffs, by the change that holds it in zen mode. */
@@ -684,7 +760,13 @@ export function ReviewView(props: ReviewProps) {
     // Another line's commit is another diff, without the comment being written here: you go back to that instead.
     if (holdsEdit() || (isOtherLine(what, parted.key) && backToWriting(pane.current))) return;
     asked.clear();
-    if (what === "turn") return setScope("turn");
+    one.end();
+    if (what === "turn") setScope("turn");
+    else if (what === "findings") seeFindings();
+    else if (what === "one-at-a-time") alone.startOne("chat");
+    else showAnew(what);
+  };
+  const showAnew = (what: Exclude<ReviewAsk, "turn" | "findings" | "one-at-a-time">) => {
     setRound((n) => n + 1);
     keepDiffs.current = true;
     orSession.current = what === "branch" ? "empty" : null;
@@ -735,19 +817,46 @@ export function ReviewView(props: ReviewProps) {
       refocus();
     },
   };
+  const findings = useOwnFindings({
+    ...{ sessionId, own, told, files: diffs.files, root, go, refocus, onChat, mac },
+    ...{ found: reviewed, isListed: lists.listed === "findings", order: lists.order, zen: zen.on },
+    closeList: () => shell.setOpen(false),
+  });
+  const { one } = findings;
+  const alone = aloneOf(zen, one);
+  showInZen.current = alone.show;
+  const { where } = alone;
+  useEffect(() => onZen?.({ where, scope: label }), [onZen, where, label]);
+  useEffect(() => () => onZen?.(null), [onZen]);
+  const seeFindings = () => {
+    one.end();
+    lists.switchTo("findings");
+    findings.open();
+  };
+  const toSend = [...drafts, ...findings.toSend];
+  const nothingToSend = emptyVerdicts(loaded, toSend.length);
   const answers = useAnswers({
-    ...{ told, left, sessionId, drafts, shown, root, go, refocus, writing, acts: draftActs, mac },
+    ...{ told, left, sessionId, drafts, root, go, refocus, writing, acts: draftActs, mac },
+    ...{ isListed: lists.listed === "answers", order: lists.order },
     settle: kept.settle,
     files: loaded.state === "ready" ? files : null,
-    zen: zen.on,
+    zen: alone.on,
     filter: shell.filter,
     open: (path, line) => open(sessionId, path, line),
     closeList: () => shell.setOpen(false),
   });
+  const paths = useMemo(() => new Set(files.map((f) => f.path)), [files]);
+  const panel = reviews({
+    zen: alone,
+    ...{ isCramped: shell.cramped, files: paths, seeFindings, goTo: answers.goTo, refocus },
+  });
   // Held down after ⌘↵ kept a comment, it would send the review too.
   const finishWithKey = (e: KeyboardEvent, verdict: Verdict) => e.repeat || finish(verdict);
   const onZenKey = zen.keys((e) => {
-    if (commentOnSelection(e, pane.current, write, mac) || editing.onKey(e, startEdit) || answers.onKey(e)) return;
+    // Before the lines' own keys: ↵ and E answer the finding that is open, on its line.
+    if (panel.onKey(e) || one.onKey(e)) return;
+    if (commentOnSelection(e, pane.current, write, mac) || findings.onKey(e)) return;
+    if (editing.onKey(e, startEdit) || answers.onKey(e)) return;
     const verdict = verdictOf(e);
     if (!verdict) return void shell.onKey(e);
     e.preventDefault();
@@ -779,65 +888,46 @@ export function ReviewView(props: ReviewProps) {
       throw err;
     });
   };
+  // Claude can have answered, or a review found something, without a change to show.
+  const hasBody = holdsAny(loaded, told.sent.length + reviewed.length);
+  const fileList = () => (
+    <FileList
+      order={lists.order}
+      files={files}
+      here={diffs.inView.file?.path}
+      isViewed={(f) => isViewed(viewed, f)}
+      isChanged={(f) => isChanged(viewed, f)}
+      onToggleViewed={toggle}
+      onMarkAll={mark}
+      comments={commentsByFile(drafts)}
+      onPick={(f) => go({ path: f.path, line: null })}
+      onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
+      filter={shell.filter}
+    />
+  );
   const unread = <Unread loaded={loaded} scope={scope} onWhole={() => setScope("session")} />;
   const openFile = useCallback((path: string, line: number | null) => open(sessionId, path, line), [open, sessionId]);
 
-  return (
-    <section
-      className="kd-review"
-      aria-label="Review changes"
-      ref={root}
-      data-narrow={shell.narrow || undefined}
-      data-zen={zen.panel}
-      onKeyDown={onKeyDown}
-    >
-      {zen.outside(
-        <Head
-          {...{ scope, split, nothingToSend, mac }}
-          parted={parted.isOffered}
-          onScope={(to) => {
-            if (holdsEdit()) return;
-            asked.clear();
-            if (to === "parted") parted.press();
-            setScope(to);
-          }}
-          onSplit={setSplit}
-          drafts={drafts.length}
-          onFinish={finish}
-        />,
-      )}
-      <Errors of={[sendError, revertError, answers.error, draftError, viewedError]} />
+  const main = (
+    <>
+      <Errors of={[sendError, revertError, answers.error, findings.error, draftError, viewedError]} />
       {/* In zen mode what bears on the verdict waits for the end, where it is given. */}
-      {(!zen.on || zen.atEnd) && (
+      {(!alone.on || alone.atEnd) && (
         <Notes
           approval={approvalWaiting}
           workLeft={files.length > 0 && scope !== "uncommitted" ? workLeft : undefined}
         />
       )}
       {asked.note}
-      {!answers.hasBody && unread}
-      {answers.hasBody && (
+      {!hasBody && unread}
+      {hasBody && (
         <>
-          <ZenMap {...zen} chapters={null} byFile />
+          {alone.map}
           <ShellBody
             shell={shell}
-            alone={zen.on}
+            alone={alone.on}
             of={diffs}
-            list={answers.list((order) => (
-              <FileList
-                order={order}
-                files={files}
-                here={diffs.inView.file?.path}
-                isViewed={(f) => isViewed(viewed, f)}
-                isChanged={(f) => isChanged(viewed, f)}
-                onToggleViewed={toggle}
-                onMarkAll={mark}
-                comments={commentsByFile(drafts)}
-                onPick={(f) => go({ path: f.path, line: null })}
-                onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
-                filter={shell.filter}
-              />
-            ))}
+            list={{ files: fileList, answers: answers.list, findings: findings.list }[lists.listed]()}
           >
             <div className="kd-review-main">
               <Newer since={since} first={first} onShow={showNewest} refocus={asking.refocus} />
@@ -852,41 +942,78 @@ export function ReviewView(props: ReviewProps) {
                 }}
                 writing={answers.writing}
                 editing={editing.at}
-                over={(f) => (!zen.on || f === zen.file) && <WhoseNote file={f} />}
-                onReveal={zen.show}
-                above={answers.above(unread)}
-                below={
+                over={(f) => alone.shows(f) && <WhoseNote file={f} />}
+                onReveal={alone.show}
+                above={
+                  <>
+                    {findings.above}
+                    {answers.above(unread)}
+                  </>
+                }
+                below={alone.below(
                   <SessionZenBelow
-                    {...{ zen, files, viewed, drafts, nothingToSend, first, mac }}
+                    {...{ zen, files, viewed, nothingToSend, first, mac }}
+                    drafts={toSend}
                     writing={writing !== null}
                     revert={revertInZen}
                     onFinish={finish}
-                  />
-                }
+                  />,
+                )}
                 notes={drafts.map((d) => ({ ...d, kind: "draft" }))}
                 file={(f) => ({
                   ...asking.onFile(f.path),
-                  folded: !zen.on && isFolded(viewed, f),
-                  ...answers.onFile(f),
+                  folded: !alone.on && isFolded(viewed, f),
+                  ...notesOf(answers.onFile(f), findings.onFile(f)),
                   // Zen mode has its own under the change.
-                  ...(canRevert(f) && !zen.on && { revert: revertHunk }),
+                  ...(canRevert(f) && !alone.on && { revert: revertHunk }),
                   edits: editing.of(f),
                   onOpen: openFile,
                   split,
                   mac,
-                  ...zen.draws(f),
+                  ...alone.draws(f),
                 })}
               />
             </div>
           </ShellBody>
           <KeysFooter
             hints={
-              sessionZenHints(chips, mac, zen, selecting, asking.ask !== undefined, drafts.length) ??
-              hintsFor(chips, mac, asking.ask?.key, selecting, inLines, answers)
+              sessionZenHints(chips, mac, alone, selecting, asking.ask !== undefined, toSend.length) ??
+              hintsFor(chips, mac, asking.ask?.key, selecting, inLines, {
+                filters: answers.filters,
+                hints: [...findings.hints, ...answers.hints],
+              })
             }
           />
         </>
       )}
+    </>
+  );
+  return (
+    <section
+      className="kd-review"
+      aria-label="Review changes"
+      ref={root}
+      data-narrow={shell.narrow || undefined}
+      data-zen={alone.panel}
+      onKeyDown={onKeyDown}
+    >
+      {alone.outside(
+        <Head
+          {...{ scope, split, nothingToSend, mac }}
+          parted={parted.isOffered}
+          onScope={(to) => {
+            if (holdsEdit()) return;
+            asked.clear();
+            if (to === "parted") parted.press();
+            setScope(to);
+          }}
+          onSplit={setSplit}
+          drafts={toSend.length}
+          onFinish={finish}
+          reviews={panel.button}
+        />,
+      )}
+      {panel.beside(main)}
     </section>
   );
 }

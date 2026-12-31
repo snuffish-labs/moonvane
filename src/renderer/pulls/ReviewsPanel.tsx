@@ -1,9 +1,8 @@
-// The Reviews panel of a pull request (plan RV3, boards RV-reviews and RV-running): the review skills you can start on
-// it, and the one you follow, with its chat. A run is an ordinary session in your own folder of the repository.
+// The Reviews panel of a pull request (plan RV3, boards RV-reviews and RV-running) and of a session's own changes (RV6b):
+// the review skills you can start on it, and the one you follow, with its chat. A run is an ordinary session.
 
 import type { FirstReadState, InboxPull } from "@moonvane/azure-devops/protocol";
 import { type ComponentProps, Fragment, type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
-import type { ReviewReport } from "../../shared/findings.js";
 import type { ReviewSkill } from "../../shared/review-skills.js";
 import { startedFirst, tasksWords } from "../../shared/still-runs.js";
 import { Button } from "../../ui/components/Button.js";
@@ -24,15 +23,13 @@ import { shortPath } from "../window/sessions.js";
 import { numberOf } from "./host.js";
 import { AskBox } from "./ReviewChat.js";
 import type { Run } from "./skill-runs.js";
-import type { useReviewsPanel } from "./use-reviews-panel.js";
-
-type Panel = ReturnType<typeof useReviewsPanel>;
+import { counted, type Found, type SkillsPanel as Panel, type useReviewsPanel } from "./use-reviews-panel.js";
+import "./pulls.css";
 
 const minutes = (ms: number) => Math.max(0, Math.floor(ms / 60_000));
 /** "under a minute", "4 min". */
 const lasting = (ms: number) => (minutes(ms) === 0 ? "under a minute" : `${minutes(ms)} min`);
 const ago = (ms: number) => (minutes(ms) === 0 ? "just now" : `${ageOf(ms)} ago`);
-const counted = (n: number, what: string) => `${n || "No"} ${what}${n === 1 ? "" : "s"}`;
 
 /** In the header on every tab: opens the panel, and says how long a run has worked, or that one waits for you. */
 export function ReviewsButton({ panel, now }: { panel: Panel; now: number }) {
@@ -69,39 +66,44 @@ const ACTS: Record<Act, string> = {
 };
 
 /** What a skill's row says, and the one thing to do with it. */
-function stateOf(props: Omit<RowProps, "panel" | "isFirst"> & { run: Run | null; report: ReviewReport | undefined }) {
-  const { skill, run, report, pull, now } = props;
+function stateOf(props: Omit<RowProps, "panel"> & { run: Run | null; found: Found | undefined }) {
+  const { skill, run, found, from, now } = props;
   const again: Act = run ? "again" : "start";
   if (run?.state === "waits") return { says: "Waits for your answer", act: "answer" as const };
   if (run?.state === "works") return { says: `At work · ${lasting(now - run.since)}`, act: "follow" as const };
-  const isNewest = report?.commit === pull.head;
   // One you stopped after it handed its findings in still found them.
-  if (run?.state === "stopped" && !(run.isRunning && isNewest))
+  if (run?.state === "stopped" && !(run.isRunning && found?.isNewest))
     return { says: run.error ? `Stopped: ${run.error}` : "Stopped", act: again };
-  if (!report)
+  if (!found)
     return run
       ? { says: `Answered in its chat · ${ago(now - run.since)}`, act: "follow" as const }
-      : { says: aboutOf(skill, pull, now), act: again };
-  const says = `${counted(report.findings.length, "finding")} · ${ago(now - Date.parse(report.at))}`;
-  if (!isNewest) return { says: `${says}, before the latest push`, act: again };
-  if (report.findings.length > 0) return { says, act: "see" as const };
+      : { says: aboutOf(skill, from, now), act: again };
+  const { says } = found;
+  if (!found.isNewest) return { says, act: again };
+  if (found.count > 0) return { says, act: "see" as const };
   return { says, act: run ? ("follow" as const) : again };
 }
 
-type RowProps = { skill: ReviewSkill; panel: Panel; pull: InboxPull; now: number };
+type RowProps = {
+  skill: ReviewSkill;
+  panel: Panel;
+  /** The repository whose skills aren't yours. */
+  from: string;
+  now: number;
+};
 
-function SkillRow({ skill, panel, pull, now }: RowProps) {
+function SkillRow({ skill, panel, from, now }: RowProps) {
   const run = panel.runs.find((r) => r.skill === skill.name) ?? null;
-  const report = panel.reports.find((r) => r.by === skill.name);
-  const { says, act } = stateOf({ skill, run, report, pull, now });
+  const found = panel.found.find((f) => f.by === skill.name);
+  const { says, act } = stateOf({ skill, run, found, from, now });
   const isFirst = skill.name === panel.first;
   // Nothing goes on in a run that is over, so its chat is there to read.
   const wordsOf = (a: Act) => (a === "follow" && run?.state !== "works" ? "Open the chat" : ACTS[a]);
   const does: Record<Act, () => void> = {
-    start: () => panel.start(skill.name, ""),
+    start: () => void panel.start(skill.name, ""),
     answer: () => run && panel.openSession(run),
     follow: () => panel.follow(skill.name),
-    again: () => run && panel.again(run),
+    again: () => run && void panel.again(run),
     see: panel.seeFindings,
   };
   const has: Record<Act, boolean> = {
@@ -109,7 +111,7 @@ function SkillRow({ skill, panel, pull, now }: RowProps) {
     answer: false,
     follow: run !== null,
     again: run !== null && (run.state === "over" || run.state === "stopped"),
-    see: report !== undefined && report.findings.length > 0,
+    see: found !== undefined && found.count > 0,
   };
   const menu: MenuAction[] = (["start", "follow", "again", "see"] as const)
     .filter((a) => has[a])
@@ -126,7 +128,7 @@ function SkillRow({ skill, panel, pull, now }: RowProps) {
           variant={isFirst ? "primary" : "secondary"}
           {...(isFirst && { kbd: "↵" })}
           aria-label={`${wordsOf(act)}, ${skill.name}`}
-          disabled={act === "start" && panel.isStarting}
+          disabled={(act === "start" || act === "again") && panel.isStarting}
           onClick={does[act]}
         >
           {wordsOf(act)}
@@ -137,8 +139,8 @@ function SkillRow({ skill, panel, pull, now }: RowProps) {
 }
 
 /** What it does in its own words, and where it is from, or when you used it for the one you used last. */
-function aboutOf({ description, yours, usedAt }: ReviewSkill, pull: InboxPull, now: number): string {
-  const from = yours ? "yours" : `from ${pull.repository}`;
+function aboutOf({ description, yours, usedAt }: ReviewSkill, repository: string, now: number): string {
+  const from = yours ? "yours" : `from ${repository}`;
   return [description, usedAt === undefined ? from : `used ${clock(usedAt, now).day || "today"}`]
     .filter(Boolean)
     .join(" · ");
@@ -201,30 +203,41 @@ function noneOf(panel: Panel, pull: InboxPull): string | null {
   return `Neither ${pull.repository} nor your own skills have one that reviews. One in .claude/skills with "review" in its name shows here.`;
 }
 
-function SkillsList({ panel, pull, now, ask }: { panel: Panel; pull: InboxPull; now: number; ask: ReactNode }) {
+/** What the panel says of what is reviewed. */
+type On = {
+  /** What it is called to a screen reader. */
+  label: string;
+  /** The repository whose skills aren't yours. */
+  from: string;
+  /** What stands over the skills, such as Claude's first read. */
+  over?: ReactNode;
+  /** Why there is no skill to start; null while there is one, or they are still being read. */
+  none: string | null;
+  /** Where a run is, under the skills. */
+  note: string | null;
+};
+
+function SkillsList({ panel, on, now, foot }: { panel: Panel; on: On; now: number; foot: ReactNode }) {
   const { read } = panel;
-  const { skills, folder } = read && "skills" in read ? read.skills : { skills: [], folder: null };
+  const { skills } = panel;
   // What runs shows also when its skill isn't listed any more, or the list can't be read.
   const unlisted = panel.runs
     .filter((r) => !skills.some((s) => s.name === r.skill))
     .map((r): ReviewSkill => ({ name: r.skill, description: "", yours: false }));
-  const none = noneOf(panel, pull);
   return (
     <>
       <h3 className="kd-pulls-caps">Reviews</h3>
       <ul className="kd-reviews-list">
-        {pull.firstRead && <FirstReadRow read={pull.firstRead} onSee={panel.seeSuggestions} />}
+        {on.over}
         {[...skills, ...unlisted].map((skill) => (
-          <SkillRow key={skill.name} {...{ skill, panel, pull, now }} />
+          <SkillRow key={skill.name} {...{ skill, panel, from: on.from, now }} />
         ))}
       </ul>
-      {none && <p className="kd-pulls-note">{none}</p>}
-      {folder && skills.length > 0 && (
-        <p className="kd-pulls-note">Runs as a session of its own in {shortPath(folder)}. MoonVane posts none of it.</p>
-      )}
+      {on.none && <p className="kd-pulls-note">{on.none}</p>}
+      {on.note && skills.length > 0 && <p className="kd-pulls-note">{on.note}</p>}
       {read && "error" in read && <Problem>{read.error}</Problem>}
       {panel.error && <Problem>{panel.error}</Problem>}
-      <div className="kd-reviews-foot">{ask}</div>
+      {foot && <div className="kd-reviews-foot">{foot}</div>}
     </>
   );
 }
@@ -334,45 +347,46 @@ function RunView({ panel, run, chat }: { panel: Panel; run: Run; chat: ReactNode
   );
 }
 
-/** The tab that shows, with the panel beside it while it is open, or over it where there is no room. */
-export function ReviewsBeside(props: {
+type Asked = ComponentProps<typeof AskBox>;
+
+/** `children`, with the panel beside it while it is open, or over it where there is no room. */
+export function SkillsBeside(props: {
   panel: Panel;
-  pull: InboxPull;
+  on: On;
   now: number;
   onClosed: () => void;
-  /** Ask Claude, whose box the panel holds while it is open. */
-  ask: Omit<ComponentProps<typeof AskBox>, "skill" | "Turn" | "placeholder" | "onCommand">;
+  /** Goes to a line that the chat of a run names. */
+  onGo: Asked["onGo"];
+  changed: Asked["changed"];
+  /** What goes to the box of the run you follow. */
+  shortcut?: Asked["shortcut"];
+  /** Under the skills. */
+  foot?: ReactNode;
   children: ReactNode;
 }) {
-  const { panel, pull, now, onClosed, ask, children } = props;
+  const { panel, on, now, onClosed, onGo, changed, shortcut, foot, children } = props;
   const { followed: run, question } = panel;
-  // What a link in the chat leads to would open under the panel where that lies over it.
-  const onGo: typeof ask.onGo = (...to) => {
-    ask.onGo(...to);
-    panel.makeWay();
-  };
-  const chat = run ? (
+  const chat = run && (
     <AskBox
-      {...{ ...ask, question, onGo }}
+      {...{ question, changed, shortcut }}
       key={run.id}
       claude={run.claude}
       stopped={!run.isRunning}
       skill={run.skill}
       after={run.goesOn.length > 0 && <GoesOn tasks={run.goesOn} now={now} />}
       Turn={RunTurn}
-    />
-  ) : (
-    <AskBox
-      {...{ ...ask, onGo }}
-      placeholder={`Ask about ${numberOf(pull)}, or / for a skill and its flags`}
-      onCommand={panel.command}
+      // What a link in the chat leads to would open under the panel where that lies over it.
+      onGo={(...to) => {
+        onGo(...to);
+        panel.makeWay();
+      }}
     />
   );
   return (
     <WithSidePanel
       panel={REVIEWS}
       className="kd-reviews-beside"
-      aside={panel.isShown && <ReviewsPanel {...{ panel, pull, now, chat, onClosed }} />}
+      aside={panel.isShown && <ReviewsPanel {...{ panel, on, now, onClosed }} chat={chat || foot} />}
     >
       <div className="kd-reviews-main" inert={panel.isOver}>
         {children}
@@ -381,16 +395,54 @@ export function ReviewsBeside(props: {
   );
 }
 
-function ReviewsPanel(props: {
-  panel: Panel;
+/** The tab that shows of a pull request, with its panel. */
+export function ReviewsBeside(props: {
+  panel: ReturnType<typeof useReviewsPanel>;
   pull: InboxPull;
   now: number;
-  /** Ask Claude's box, or the chat of the run you follow. */
+  onClosed: () => void;
+  /** Ask Claude, whose box the panel holds while it is open. */
+  ask: Omit<Asked, "skill" | "Turn" | "placeholder" | "onCommand">;
+  children: ReactNode;
+}) {
+  const { panel, pull, ask, ...rest } = props;
+  const folder = panel.read && "skills" in panel.read ? panel.read.skills.folder : null;
+  const onGo: typeof ask.onGo = (...to) => {
+    ask.onGo(...to);
+    panel.makeWay();
+  };
+  return (
+    <SkillsBeside
+      {...rest}
+      {...{ panel, onGo: ask.onGo, changed: ask.changed }}
+      on={{
+        label: `Reviews of ${numberOf(pull)}`,
+        from: pull.repository,
+        over: pull.firstRead && <FirstReadRow read={pull.firstRead} onSee={panel.seeSuggestions} />,
+        none: noneOf(panel, pull),
+        note: folder && `Runs as a session of its own in ${shortPath(folder)}. MoonVane posts none of it.`,
+      }}
+      foot={
+        <AskBox
+          {...{ ...ask, onGo }}
+          placeholder={`Ask about ${numberOf(pull)}, or / for a skill and its flags`}
+          onCommand={panel.command}
+        />
+      }
+    />
+  );
+}
+
+function ReviewsPanel(props: {
+  panel: Panel;
+  on: On;
+  now: number;
+  /** What stands under the skills, or the chat of the run you follow. */
   chat: ReactNode;
   /** Gives the review the focus as the panel closes, whose own goes with it. */
   onClosed: () => void;
 }) {
-  const { panel, pull, now, chat, onClosed } = props;
+  const { panel, on, now, chat, onClosed } = props;
   const self = useRef<HTMLElement>(null);
   const isLost = () => document.activeElement === document.body;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it opens and closes.
@@ -410,24 +462,18 @@ function ReviewsPanel(props: {
     if (e.key === "Tab") return e.stopPropagation();
     if (e.shiftKey || (e.target as Element).closest(FIELDS)) return;
     const first = panel.followed === null && e.target === self.current ? panel.first : undefined;
-    const act = { Escape: panel.toggle, Enter: first && (() => panel.start(first, "")) }[e.key];
+    const act = { Escape: panel.toggle, Enter: first && (() => void panel.start(first, "")) }[e.key];
     if (!act || e.repeat) return;
     e.preventDefault();
     e.stopPropagation();
     act();
   };
   return (
-    <aside
-      ref={self}
-      className="kd-reviews"
-      aria-label={`Reviews of ${numberOf(pull)}`}
-      tabIndex={-1}
-      onKeyDown={onKeyDown}
-    >
+    <aside ref={self} className="kd-reviews" aria-label={on.label} tabIndex={-1} onKeyDown={onKeyDown}>
       {panel.followed ? (
         <RunView panel={panel} run={panel.followed} chat={chat} />
       ) : (
-        <SkillsList {...{ panel, pull, now }} ask={chat} />
+        <SkillsList {...{ panel, on, now }} foot={chat} />
       )}
     </aside>
   );
