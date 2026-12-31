@@ -14,9 +14,12 @@ export type Layout = Pane | Split;
 
 /**
  * One sidebar row: its layout, the session focus goes back to when the row is picked and, while it is pinned, its
- * place among the pinned ones, lowest first.
+ * place among the pinned ones, lowest first. `group` is the id of the group you put it in.
  */
-export type Workspace = { id: string; root: Layout; focus: string; pinned?: number };
+export type Workspace = { id: string; root: Layout; focus: string; pinned?: number; group?: string };
+
+/** A heading you made over workspaces you put under it. Its id stays the same across launches. */
+export type Group = { id: string; name: string };
 
 /** A side of a pane, or of a whole layout. */
 export type Side = Exclude<Zone, "centre">;
@@ -198,17 +201,18 @@ function stays(rows: readonly Workspace[], session: string, to: Target): boolean
 
 /**
  * Moves a session: out of where it is, then onto a pane's side or middle, along a whole side of a row, or into a row of
- * its own. The session it lands as is focused in its row. A target that is gone is an error.
+ * its own, in the group it was in. The session it lands as is focused in its row. A target that is gone is an error.
  */
 export function move(rows: readonly Workspace[], session: string, to: Target, newId: NewId): Workspace[] {
-  if (!find(rows, session)) throw new Error(`No session ${session} in a workspace`);
+  const from = find(rows, session)?.row;
+  if (!from) throw new Error(`No session ${session} in a workspace`);
   if (stays(rows, session, to)) return [...rows];
   if (to !== "own" && "pane" in to && !rows.some((r) => panes(r.root).some((p) => p.id === to.pane))) {
     throw new Error(`No pane ${to.pane}`);
   }
   if (to !== "own" && "row" in to && !rows.some((r) => r.id === to.row)) throw new Error(`No workspace ${to.row}`);
   const left = rows.flatMap((r) => rowWithout(r, session) ?? []);
-  if (to === "own") return [...left, single(session, newId)];
+  if (to === "own") return [...left, { ...single(session, newId), ...groupAs(from.group) }];
   return left.map((row) => {
     if ("side" in to)
       return row.id === to.row ? { ...row, root: toSide(row.root, session, to.side, newId), focus: session } : row;
@@ -320,39 +324,58 @@ export function activate(rows: readonly Workspace[], session: string): Workspace
 }
 
 /**
- * Pins the row of `session`, after those pinned before it, or takes its pin off. A plan's earlier phases, which
- * `phasesBefore` lists for its newest, share it where they have a row to themselves, hidden behind the plan's. The rows
- * keep their order.
+ * The rows with `change` made to the row of `session`. A plan's earlier phases, which `phasesBefore` lists for its newest,
+ * share it where they have a row to themselves, hidden behind the plan's. The rows keep their order.
  */
+function change(
+  rows: readonly Workspace[],
+  session: string,
+  phasesBefore: (session: string) => readonly string[],
+  to: (row: Workspace) => Workspace,
+): Workspace[] {
+  const at = find(rows, session)?.row;
+  if (!at) throw new Error(`No session ${session} in a workspace`);
+  const phases = sessionsOf(at.root).flatMap(phasesBefore);
+  return rows.map((row) => (row === at || sessionsOf(row.root).every((s) => phases.includes(s)) ? to(row) : row));
+}
+
+/** Pins the row of `session`, after those pinned before it, or takes its pin off. */
 export function pin(
   rows: readonly Workspace[],
   session: string,
   on: boolean,
   phasesBefore: (session: string) => readonly string[],
 ): Workspace[] {
-  const at = find(rows, session)?.row;
-  if (!at) throw new Error(`No session ${session} in a workspace`);
-  const phases = sessionsOf(at.root).flatMap(phasesBefore);
-  const place = at.pinned ?? Math.max(0, ...rows.map((r) => r.pinned ?? 0)) + 1;
-  return rows.map((row) => {
-    if (row !== at && !sessionsOf(row.root).every((s) => phases.includes(s))) return row;
-    const { pinned: _, ...rest } = row;
-    return on ? { ...rest, pinned: place } : rest;
-  });
+  const place = find(rows, session)?.row.pinned ?? Math.max(0, ...rows.map((r) => r.pinned ?? 0)) + 1;
+  return change(rows, session, phasesBefore, ({ pinned: _, ...row }) => (on ? { ...row, pinned: place } : row));
 }
 
+/** Puts the row of `session` in the group with the id `group`, or takes it out of the one it is in. */
+export function putIn(
+  rows: readonly Workspace[],
+  session: string,
+  group: string | null,
+  phasesBefore: (session: string) => readonly string[],
+): Workspace[] {
+  return change(rows, session, phasesBefore, (row) => ({ ...ungrouped(row), ...groupAs(group ?? undefined) }));
+}
+
+/** A row in no group. */
+export const ungrouped = ({ group: _, ...row }: Workspace): Workspace => row;
+
 /**
- * Gives the row of `session`, a phase of a plan, the pin of the phase `before` it (the latest last), whose row stood for
- * the plan until now, when that row holds only the plan's phases. It leaves the sidebar but keeps the pin, for when it
- * is back because this phase was stopped.
+ * Gives the row of `session`, a phase of a plan, the pin and the group of the phase `before` it (the latest last), whose
+ * row stood for the plan until now, when that row holds only the plan's phases. It leaves the sidebar but keeps both, for
+ * when it is back because this phase was stopped.
  */
-export function sharePin(rows: readonly Workspace[], before: readonly string[], session: string): Workspace[] {
+export function takeOver(rows: readonly Workspace[], before: readonly string[], session: string): Workspace[] {
   const from = rows.find((r) => {
     const held = sessionsOf(r.root);
     return held.includes(before.at(-1) ?? "") && held.every((s) => before.includes(s));
   });
   const to = find(rows, session)?.row;
-  return rows.map((r) => (r === to && r.pinned === undefined ? { ...r, ...pinnedAs(from?.pinned) } : r));
+  if (!from) return [...rows];
+  return rows.map((r) => (r === to ? { ...pinnedAs(from.pinned), ...groupAs(from.group), ...r } : r));
 }
 
 /**
@@ -398,10 +421,12 @@ export function even(rows: readonly Workspace[], id: string): Workspace[] {
 /** A layout as the open-sessions file keeps it: sessions by their place in the file's list, ids left out. */
 export type SavedLayout =
   { tabs: number[]; active: number } | { dir: "row" | "col"; ratio: number; a: SavedLayout; b: SavedLayout };
-export type SavedWorkspace = { root: SavedLayout; focus: number; pinned?: number };
+export type SavedWorkspace = { root: SavedLayout; focus: number; pinned?: number; group?: string };
 
 /** A row's `pinned` field: none while it isn't. */
 const pinnedAs = (pinned: number | undefined) => (pinned === undefined ? {} : { pinned });
+/** A row's `group` field: none while it is in none. */
+const groupAs = (group: string | undefined) => (group === undefined ? {} : { group });
 
 /** The rows to save, naming each session by its place in `order`, the file's list; one not in it is left out. */
 export function toSaved(rows: readonly Workspace[], order: readonly string[]): SavedWorkspace[] {
@@ -412,7 +437,7 @@ export function toSaved(rows: readonly Workspace[], order: readonly string[]): S
       : { dir: layout.dir, ratio: layout.ratio, a: save(layout.a), b: save(layout.b) };
   return sync(rows, order, counter()).flatMap((row) => {
     const focus = index.get(row.focus);
-    return focus === undefined ? [] : [{ root: save(row.root), focus, ...pinnedAs(row.pinned) }];
+    return focus === undefined ? [] : [{ root: save(row.root), focus, ...pinnedAs(row.pinned), ...groupAs(row.group) }];
   });
 }
 
@@ -431,11 +456,29 @@ export function fromSaved(saved: readonly SavedWorkspace[], ids: readonly string
     root: load(w.root),
     focus: ids[w.focus] as string,
     ...pinnedAs(w.pinned),
+    ...groupAs(w.group),
   }));
 }
 
-/** Checks the file's rows against its `count` sessions: each named once, by a place the list has. */
-export function savedWorkspacesOf(value: unknown, count: number, file: string): SavedWorkspace[] {
+/** Checks the file's groups. Files written before there were groups have none. */
+export function groupsOf(value: unknown, file: string): Group[] {
+  if (!Array.isArray(value)) throw new Error(`${file}: groups is not a list`);
+  const groups = value.map((item: unknown) => {
+    const { id, name } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
+    if (typeof id !== "string" || typeof name !== "string") throw new Error(`${file}: a group has no id or no name`);
+    return { id, name };
+  });
+  if (new Set(groups.map((g) => g.id)).size < groups.length) throw new Error(`${file}: two groups share an id`);
+  return groups;
+}
+
+/** Checks the file's rows against its `count` sessions, each named once by a place the list has, and its `groups`. */
+export function savedWorkspacesOf(
+  value: unknown,
+  count: number,
+  groups: readonly Group[],
+  file: string,
+): SavedWorkspace[] {
   if (!Array.isArray(value)) throw new Error(`${file}: workspaces is not a list`);
   const seen = new Set<number>();
   const at = (n: unknown): number => {
@@ -469,10 +512,12 @@ export function savedWorkspacesOf(value: unknown, count: number, file: string): 
     const focus = at(o.focus);
     if (!sessionsOfSaved(root).includes(focus))
       throw new Error(`${file}: a workspace focuses a session it doesn't hold`);
-    const { pinned } = o;
+    const { pinned, group } = o;
     if (pinned !== undefined && typeof pinned !== "number")
       throw new Error(`${file}: a workspace's pinned is not a place`);
-    return { root, focus, ...pinnedAs(pinned) };
+    const its = groups.find((g) => g.id === group)?.id;
+    if (its !== group) throw new Error(`${file}: a workspace is in a group that isn't there`);
+    return { root, focus, ...pinnedAs(pinned), ...groupAs(its) };
   });
 }
 

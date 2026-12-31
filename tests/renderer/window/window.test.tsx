@@ -63,6 +63,7 @@ import {
   type Target,
   type Workspace,
 } from "../../../src/shared/workspaces.js";
+import { groupsWith } from "../../helpers/groups.js";
 import { onSession, routeTo } from "../../helpers/routes.js";
 import { rowActions } from "../../helpers/row-actions.js";
 import "../../helpers/setup-ui-sdk.js";
@@ -94,14 +95,18 @@ function Stage(p: {
   );
 }
 
+const NO_GROUPS = groupsWith();
+
 /** The window with the real drag of sessions, as main.tsx gives it: a drop asks `onMove` to move the session. */
 function Window({
   onMove,
   ...props
-}: Omit<Parameters<typeof Bare>[0], "drag" | "order"> &
-  Partial<Pick<Parameters<typeof Bare>[0], "order">> & { onMove?: (s: string, to: Target) => void }) {
+}: Omit<Parameters<typeof Bare>[0], "drag" | "order" | "groups"> &
+  Partial<Pick<Parameters<typeof Bare>[0], "order" | "groups">> & { onMove?: (s: string, to: Target) => void }) {
   const drag = useSessionDrag(onMove ?? vi.fn());
-  return <Bare order={useRowOrder(props.rows, drag, async () => true, rowOf(props.route))} {...props} drag={drag} />;
+  const groups = props.groups ?? NO_GROUPS;
+  const order = useRowOrder(props.rows, drag, async () => true, rowOf(props.route), groups);
+  return <Bare order={order} {...props} groups={groups} drag={drag} />;
 }
 
 const idle: SessionState = {
@@ -477,7 +482,7 @@ describe("the window", () => {
 
   it("holds the rows still while hints label them", () => {
     const onHints = vi.fn();
-    const { result } = renderHook(() => useRowOrder([], { on: false, row: null }, async () => true, null));
+    const { result } = renderHook(() => useRowOrder([], { on: false, row: null }, async () => true, null, NO_GROUPS));
     const held = { ...result.current, onHints };
     const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
     rect.mockReturnValue(new DOMRect(10, 10, 40, 20));
@@ -1062,6 +1067,7 @@ describe("a session row's right-click menu", () => {
       "Run as phases…",
       "Back to CLI⇧⌘E",
       "Place in this workspace›",
+      "Move to group›",
       "Pin workspace",
       "Move up⌥↑",
       "Move down⌥↓",
@@ -3433,6 +3439,16 @@ describe("the sidebar's workspaces", () => {
       expect(onPick).toHaveBeenLastCalledWith("r3");
     });
 
+    it("moves its workspace to a group from the menu of any row in it", () => {
+      show("a");
+      for (const name of [/^Account header/, /^code-review.*Working/]) {
+        const [row] = list().getAllByRole("button", { name });
+        fireEvent.contextMenu(row as HTMLElement, { button: 2 });
+        expect(screen.getByRole("menuitem", { name: "Move to group" })).toBeTruthy();
+        fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+      }
+    });
+
     it("still lists one that needs you once it is folded, and ⇧⌘J stops there", () => {
       localStorage.setItem("moonvane.coordinatorsFolded", "a1");
       const onPick = show("a");
@@ -4402,7 +4418,15 @@ describe("a review session's row", () => {
     fireEvent.contextMenu(screen.getByRole("button", { name: /!1482 Retry/ }), { button: 2, clientX: 30, clientY: 40 });
     const items = screen.getAllByRole("menuitem").map((m) => m.textContent?.replace(/[⌘⌫D›]+$/, ""));
     expect(items).toEqual([
-      ...["Mark done", "Place in this workspace", "Pin workspace", "Move up⌥↑", "Move down⌥↓", "Archive"],
+      ...[
+        "Mark done",
+        "Place in this workspace",
+        "Move to group",
+        "Pin workspace",
+        "Move up⌥↑",
+        "Move down⌥↓",
+        "Archive",
+      ],
     ]);
   });
 });

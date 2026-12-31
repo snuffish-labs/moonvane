@@ -317,6 +317,35 @@ export const SIDEBAR: FeatureGroup = {
       },
     },
     {
+      id: "groups-of-your-own",
+      name: "Groups of your own",
+      does: "Headings you make and name, over the workspaces you put under them, of any repository. They stay across launches.",
+      wayIn: "Move to group, in a row's right-click menu. Then drag rows onto the group.",
+      keys: "← → · ⌥↑ · ⌥↓ on a heading",
+      place: "session",
+      demonstration: {
+        from: "three sessions",
+        steps: [
+          { says: "Three workspaces under no heading.", does: [], shows: "Cart totals" },
+          {
+            says: "A row's right-click menu can put it in a group.",
+            does: [{ menu: "Cart totals" }, { click: "Move to group" }],
+            shows: "New group…",
+          },
+          {
+            says: "A new group has the workspace in it from the start, and you write its name where it stands.",
+            does: [{ click: "New group…" }, { write: "Before release" }, { press: "Enter" }],
+            shows: "Before release",
+          },
+          {
+            says: "Right-click its heading to rename, move or remove it. Removing it closes nothing.",
+            does: [{ menu: "Before release" }],
+            shows: "Remove group",
+          },
+        ],
+      },
+    },
+    {
       id: "show-some-workspaces",
       name: "Show only some workspaces",
       does: "Lists only the sessions that work, that have unsent changes or that need you. What needs you is always listed.",

@@ -66,6 +66,13 @@ sending to the page, which listens with `on`.
 | `workspace:order` | ask | `workspaces.order(rows)` | Puts the workspaces in the order you dragged them to, and the pinned ones' pins too. |
 | `workspace:resize` | ask | `workspaces.resize(split, ratio)` | Sets a divider, kept between 15% and 85%. |
 | `workspace:even` | ask | `workspaces.even(row)` | Gives every split in a workspace an even share. |
+| `groups:list` | ask | `groups.on(fn)` | Your groups in the sidebar, in your order, once, as `fn` subscribes ([decision 2811](../decisions/2811-your-groups-stand-over-the-projects.md)). |
+| `groups:changed` | push | `groups.on(fn)` | The groups again after each change, before the workspaces that name them. |
+| `group:make` | ask | `groups.make(name, session)` | Makes a group after the others with a session's workspace in it, and answers with its id. |
+| `group:rename` | ask | `groups.rename(id, name)` | Names a group. Main refuses a blank name. |
+| `group:remove` | ask | `groups.remove(id)` | Takes a group away. The workspaces in it stay, in none. |
+| `group:order` | ask | `groups.order(ids)` | Puts the groups in the order you moved them to. |
+| `group:put` | ask | `groups.put(session, id)` | Puts a session's workspace in a group, or in none (null). |
 | `session:connect` | tell | `connect(id)` | Asks for a message port to a session's process. |
 | `session:port` | push | none | The port `session:connect` asked for, or none when main refused. The preload posts it to the page. |
 | `folders:pick` | ask | `pickFolder()` | The system's folder picker. |

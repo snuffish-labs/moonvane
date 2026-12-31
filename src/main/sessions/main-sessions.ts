@@ -148,6 +148,13 @@ const WORKSPACE_PIN = "workspace:pin";
 const WORKSPACE_ORDER = "workspace:order";
 const WORKSPACE_RESIZE = "workspace:resize";
 const WORKSPACE_EVEN = "workspace:even";
+/** Your groups in the sidebar. */
+const GROUPS_LIST = "groups:list";
+const GROUP_MAKE = "group:make";
+const GROUP_RENAME = "group:rename";
+const GROUP_REMOVE = "group:remove";
+const GROUP_ORDER = "group:order";
+const GROUP_PUT = "group:put";
 /** Folders for starting a session (step 5): the system picker, dropped folders and recent folders. */
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
@@ -245,6 +252,17 @@ const recordOf = (arg: unknown): Record<string, unknown> =>
 export function idOf(arg: unknown): string {
   if (typeof arg !== "string") throw new Error("A session id must be a string");
   return arg;
+}
+
+function groupOf(arg: unknown): string {
+  if (typeof arg !== "string") throw new Error("A group's id must be a string");
+  return arg;
+}
+
+function groupNameOf(arg: unknown): string {
+  const name = typeof arg === "string" ? arg.trim() : "";
+  if (name === "") throw new Error("A group needs a name");
+  return name;
 }
 
 export function parseRenameArg(arg: unknown): { id: string; title: string } {
@@ -428,7 +446,22 @@ export interface MainSessionsDeps<
   >;
   /** The folders you work or worked in, for the repository of a worktree that is gone. */
   workedIn: () => Promise<string[]>;
-  workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "order" | "pin" | "resize" | "even">;
+  workspaceStore: Pick<
+    WorkspaceStore,
+    | "list"
+    | "move"
+    | "activate"
+    | "order"
+    | "pin"
+    | "resize"
+    | "even"
+    | "groups"
+    | "makeGroup"
+    | "renameGroup"
+    | "removeGroup"
+    | "orderGroups"
+    | "putInGroup"
+  >;
   cloudSessions: Pick<
     CloudSessions,
     "list" | "get" | "add" | "remove" | "broughtHome" | "openedPull" | "moved" | "caughtUp"
@@ -1194,6 +1227,24 @@ export function serveSessions<
   handle(WORKSPACE_EVEN, (row) => {
     if (typeof row !== "string") throw new Error("Even sizes takes a workspace");
     workspaceStore.even(row);
+  });
+  handle(GROUPS_LIST, () => workspaceStore.groups());
+  handle(GROUP_MAKE, (arg) => {
+    const { name, session } = recordOf(arg);
+    return workspaceStore.makeGroup(groupNameOf(name), idOf(session));
+  });
+  handle(GROUP_RENAME, (arg) => {
+    const { id, name } = recordOf(arg);
+    workspaceStore.renameGroup(groupOf(id), groupNameOf(name));
+  });
+  handle(GROUP_REMOVE, (id) => workspaceStore.removeGroup(groupOf(id)));
+  handle(GROUP_ORDER, (ids) => {
+    if (!Array.isArray(ids)) throw new Error("An order is a list of groups");
+    workspaceStore.orderGroups(ids.map(groupOf));
+  });
+  handle(GROUP_PUT, (arg) => {
+    const { session, id } = recordOf(arg);
+    workspaceStore.putInGroup(idOf(session), id === null ? null : groupOf(id));
   });
 
   // --- Folders, setup checks, launch, settings/theme shortcuts, Claude defaults ---

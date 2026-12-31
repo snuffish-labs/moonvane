@@ -341,7 +341,8 @@ export function workspaceRows(workspaces: readonly Workspace[], entries: readonl
     }));
     if (!focus) return [];
     const pin = w.pinned !== undefined && { pinned: w.pinned };
-    return [{ id: w.id, sessions, panes, dividers: lines, focus, ...pin }];
+    const group = w.group !== undefined && { group: w.group };
+    return [{ id: w.id, sessions, panes, dividers: lines, focus, ...pin, ...group }];
   });
 }
 

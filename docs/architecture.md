@@ -903,7 +903,14 @@ in the same file's list, written in the same rename; a launch maps each place to
 one. Pinned rows come first and those that need you next; a pin is a number on the workspace, its place among the pinned
 (`workspace:pin`), saved with the layout. `workspace:order` puts the rows in
 another order, and the pinned ones' pins with them. A plan's next phase shares the pin of the phases
-before it, whose rows are hidden. `Sessions` notes on each session when a turn in it last started or ended (`activeAt`), and `open-sessions.json`
+before it, whose rows are hidden.
+
+**Groups.** `WorkspaceStore` also has your groups, an id and a name each, in your order
+([decision 2811](decisions/2811-your-groups-stand-over-the-projects.md)). A workspace has the id of the one it is in, which it
+shares with a plan's phases as it does a pin. Main sends the groups before the workspaces (`groups:changed`), so a row never names
+one the window doesn't know. `src/renderer/window/groups.ts` asks for what you do with them, and `blocks.ts` puts them over the rest.
+
+**Activity.** `Sessions` notes on each session when a turn in it last started or ended (`activeAt`), and `open-sessions.json`
 keeps that across launches.
 
 **Names.** A session's row is named after its task: main reads its Claude Code title, summary or first prompt
