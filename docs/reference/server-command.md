@@ -1,10 +1,10 @@
 # Server command
 
 The words of `moonvane --remote-control`, which runs and manages MoonVane's sessions on a server of your own
-([decision 2869](../decisions/2869-sessions-on-your-own-server.md)). `src/server/remote-control.ts` lists them
+([decision 2869](../decisions/2869-sessions-on-your-own-server.md)). `src/server/remote-words.ts` lists them
 (`REMOTE_WORDS`), and `tests/docs/server-command-reference.test.ts` fails when the words here and that list differ.
 
-MoonVane can't connect to a server yet (SV6), so until then you see its sessions only with these words.
+MoonVane can't connect to a server yet (SV6), so until then you see its sessions only with this command.
 
 The command comes in `moonvane-server-<version>-linux-x64.tar.gz`, a file of each release
 ([decision 2886](../decisions/2886-a-server-gets-one-file-with-its-own-node.md)). It needs Linux on x64 with systemd, glibc
@@ -28,7 +28,35 @@ and git. `setup` runs from the unpacked folder, and puts `moonvane` on the path.
 | `remove [--yes]` | Take MoonVane off this server. What the sessions made stays |
 | `serve` | Run the sessions. systemd starts this, with two sockets |
 
-A word that fails says why on stderr and exits with 1. With no word, the command lists them.
+A word that fails says why on stderr and exits with 1. With no word, the command opens [the view](#the-view). It lists the
+words instead in a script, and on a server that isn't set up.
+
+## The view
+
+A menu says how each part of the server is, and what you choose in it shows beside it. It looks again every 2 seconds, and
+at the accounts every minute. In a terminal with fewer than 80 columns, such as on a phone, the menu is the whole screen
+and an item opens over it.
+
+| Key | Does |
+| --- | --- |
+| j k, ↑ ↓ | Choose in the menu, or in what you opened |
+| ↵, l, → | Open what is chosen, or do what the chosen row says |
+| esc, h, ← | Go back |
+| 1 to 9 | Answer what the session waits for |
+| v | Read all that the session says and asks, when it doesn't fit |
+| p | Pause all, or go on |
+| n | Write a start of a session |
+| s | Write a stop of the chosen session |
+| : | Write any of the words. ⇥ completes one, and ↑ ↓ choose another |
+| q, ⌃C | Leave. The sessions go on |
+
+- **Sessions** has those that wait for you first. Under them is what Claude said last in the chosen one, what it asks, and
+  which work is only on the server. You answer questions, approvals and the trust in a folder's settings there. What it can't
+  show, such as a surface where you pick more than one, you answer in MoonVane.
+- **A key you press within half a second after a question comes up doesn't answer it,** since you pressed it for what stood
+  there before.
+- `start`, `stop`, `pause` and `resume` say under the view what came of them. The other words take the terminal while they
+  run, since they ask for a password or print more. `update` and `remove --yes` end the view.
 
 ## What each does
 

@@ -1,0 +1,18 @@
+// The words of `moonvane --remote-control`, which the shell and its full-screen view share.
+
+/** Each word, as you type it, and what it does. docs/reference/server-command.md lists the same. */
+export const REMOTE_WORDS: readonly (readonly [typed: string, does: string])[] = [
+  ["status", "How the server and its sessions are doing"],
+  ["start <repository> <task>", "Start a session on a branch of its own"],
+  ["stop <session>", "Stop one after its turn, by its number or name"],
+  ["pause", "Stop Claude where it works, and start nothing new"],
+  ["resume", "Go on after a pause"],
+  ["check", "How each part of the server is, and how to mend it"],
+  ["logs", "The last 200 lines the service logged"],
+  ["setup", "Put MoonVane on this server, or do so again"],
+  ["update", "Get the newest release"],
+  ["sign-in <account>", "Sign the server in to claude, github or azure"],
+  ["commits-as <name> <email>", "Who the sessions' commits are made by"],
+  ["remove [--yes]", "Take MoonVane off this server. What the sessions made stays"],
+  ["serve", "Run the sessions. systemd starts this, with two sockets"],
+];

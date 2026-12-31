@@ -61,8 +61,8 @@ it("finds what is only on the server on disk, in each folder and on branches tha
   commit(repo, "four");
   git(repo, "checkout", "-q", "main");
   expect(await leftIn(join(folder, "repos"))).toEqual([
-    `${tree}: 1 commit not pushed, 1 file not committed`,
-    `${repo}, branch aside: 2 commits not pushed`,
+    `${tree}: 1 commit isn't pushed, 1 file isn't committed`,
+    `${repo}, branch aside: 2 commits aren't pushed`,
   ]);
 
   // Deleted by hand, and one that git can't read.
@@ -71,8 +71,8 @@ it("finds what is only on the server on disk, in each folder and on branches tha
   execFileSync("git", ["init", "-q", broken]);
   writeFileSync(join(broken, ".git", "HEAD"), "");
   expect(await leftIn(join(folder, "repos"))).toEqual([
-    `${repo}, branch aside: 2 commits not pushed`,
-    `${repo}, branch export: 1 commit not pushed`,
+    `${repo}, branch aside: 2 commits aren't pushed`,
+    `${repo}, branch export: 1 commit isn't pushed`,
     `${broken}: can't read its git`,
   ]);
 });

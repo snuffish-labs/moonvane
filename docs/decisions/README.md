@@ -291,6 +291,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2883. A server's command has a socket of its own, and a pause stops Claude at once](2883-a-servers-command-has-a-socket-of-its-own.md) | Accepted | 2026-12-31 |
 | [2886. A server gets one file with its own Node](2886-a-server-gets-one-file-with-its-own-node.md) | Accepted | 2026-12-31 |
 | [2889. The setup makes a user of its own, and a Node that its sessions can't look into](2889-the-setup-makes-a-user-and-a-node-nobody-can-look-into.md) | Accepted | 2026-12-31 |
+| [2893. The server's view is plain Node, and answers approvals](2893-the-servers-view-is-plain-node.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 

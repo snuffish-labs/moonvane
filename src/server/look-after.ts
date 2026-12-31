@@ -15,8 +15,11 @@ const ROOM_GB = 5;
 /** How long the service gets to start on a slow server. */
 const STARTS_MS = 15_000;
 
-/** One line of `check`. A part that is wrong stops sessions from working; one that is left out may be meant so. */
-type Part = { name: string; state: "right" | "wrong" | "out"; says: string };
+/**
+ * One line of `check`. A part that is wrong stops sessions from working; one that is left out may be meant so. `word`: what
+ * mends it, or does it again.
+ */
+export type Part = { name: string; state: "right" | "wrong" | "out"; says: string; word?: string };
 
 /** What a server needs before anything is put on it. */
 function serverPart(): Part {
@@ -40,28 +43,30 @@ type SignIn = keyof typeof SIGN_INS;
 
 function accountPart(which: SignIn, account: Account): Part {
   const { name, tool } = SIGN_INS[which];
+  const word = `sign-in ${which}`;
   if (account.state === "in")
-    return { name, state: "right", says: account.as ? `Signed in as ${account.as}` : "Signed in" };
+    return { name, state: "right", says: account.as ? `Signed in as ${account.as}` : "Signed in", word };
   // Without the others a server works on repositories that need no sign-in, or that are elsewhere.
   const state = which === "claude" ? "wrong" : "out";
   if (account.state === "failed") return { name, state, says: `Can't tell. ${account.why}` };
   if (account.state === "missing") return { name, state, says: `${tool} isn't installed` };
-  return { name, state, says: `Not signed in. \`${THIS} sign-in ${which}\` does it` };
+  return { name, state, says: "Not signed in", word };
 }
 
 function commitsPart(account: Account): Part {
   const name = "Commits";
-  if (account.state === "in") return { name, state: "right", says: `Made as ${account.as}` };
+  const word = "commits-as <name> <email>";
+  if (account.state === "in") return { name, state: "right", says: `Made as ${account.as}`, word };
   if (account.state === "failed") return { name, state: "wrong", says: `Can't tell. ${account.why}` };
-  const says = `git doesn't know who makes them. \`${THIS} commits-as <name> <email>\` says it`;
-  return { name, state: "wrong", says };
+  return { name, state: "wrong", says: "git doesn't know who makes them", word };
 }
 
-const MARK = { right: "✓", wrong: "✗", out: "–" };
+export const MARK = { right: "✓", wrong: "✗", out: "–" };
 
 export function partsText(parts: readonly Part[]): string {
   const wide = Math.max(...parts.map(({ name }) => name.length));
-  return parts.map(({ name, state, says }) => `${MARK[state]} ${name.padEnd(wide)}  ${says}`).join("\n");
+  const mends = ({ state, word }: Part) => (state === "right" || !word ? "" : `. \`${THIS} ${word}\` does it`);
+  return parts.map((one) => `${MARK[one.state]} ${one.name.padEnd(wide)}  ${one.says}${mends(one)}`).join("\n");
 }
 
 export const accountParts = ({ claude, github, azure, commits }: ServerAccounts): Part[] => [
@@ -72,7 +77,7 @@ export const accountParts = ({ claude, github, azure, commits }: ServerAccounts)
 ];
 
 /** Every part of the server, and whether all that sessions need is right. */
-async function partsOf(socket: string): Promise<Part[]> {
+export async function partsOf(socket: string): Promise<Part[]> {
   const server = serverPart();
   const running = await askServer({ word: "accounts" }, socket).catch((err: Error) => err);
   if (running instanceof Error || !running.accounts) {

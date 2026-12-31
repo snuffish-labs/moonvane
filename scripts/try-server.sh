@@ -36,6 +36,11 @@ as_service git -C repos/acme/api commit -q --allow-empty -m "One"
 says "Session s1 starts on it" "${command[@]}" start api Say hi
 says "Say hi" "${command[@]}" status
 
+# The view, in a terminal that `script` makes. It would run on if q didn't end it.
+view() { (sleep 4; printf q) | timeout 20 script -qec "stty cols 100 rows 24; moonvane --remote-control && echo It left" /dev/null; }
+says "Say hi" view
+says "It left" view
+
 # A crash, and a start of the server: the session is there again.
 sudo kill -9 "$pid"
 for _ in $(seq 40); do sleep 0.5; moonvane --remote-control status > /dev/null 2>&1 && break; done

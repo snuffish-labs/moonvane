@@ -9,7 +9,7 @@ import type { ServerAnswer, ServerAsk, ServerSession, ServerStatus } from "@moon
 /** Where systemd opens the command's socket. */
 export const COMMAND_SOCKET = "/run/moonvane/command";
 
-const MARK = { "needs-you": "●", working: "◆", done: "✓", idle: "○", ended: "✕" } as const;
+export const SESSION_MARK = { "needs-you": "●", working: "◆", done: "✓", idle: "○", ended: "✕" } as const;
 const SAYS = { "needs-you": "needs you", working: "working", done: "done", idle: "idle", ended: "stopped by an error" };
 
 export const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
@@ -23,13 +23,16 @@ export function lasted(ms: number): string {
   return count(Math.floor(minutes / (60 * 24)), "day");
 }
 
+export const notPushed = (commits: number) =>
+  `${count(commits, "commit")} ${commits === 1 ? "isn't" : "aren't"} pushed`;
+
 /** What is only on this server in a session's folder; null when nothing is. */
 export function onlyHereWords({ onlyHere }: Pick<ServerSession, "onlyHere">): string | null {
   if (!onlyHere) return "can't read its git";
   const { commits, files, noRemote } = onlyHere;
   const parts = [
-    ...(commits > 0 ? [`${count(commits, "commit")} not pushed`] : []),
-    ...(files > 0 ? [`${count(files, "file")} not committed`] : []),
+    ...(commits > 0 ? [notPushed(commits)] : []),
+    ...(files > 0 ? [`${count(files, "file")} ${files === 1 ? "isn't" : "aren't"} committed`] : []),
     ...(noRemote ? ["no remote to push to"] : []),
   ];
   return parts.length > 0 ? parts.join(", ") : null;
@@ -47,7 +50,7 @@ function table(rows: string[][]): string[] {
 
 export function statusText({ since, paused, sessions }: ServerStatus, now: number, server = hostname()): string {
   const rows = sessions.map((session) => [
-    `${MARK[session.state]} ${session.id}`,
+    `${SESSION_MARK[session.state]} ${session.id}`,
     session.name,
     `${SAYS[session.state]}${session.stops ? ", stops after its turn" : ""}`,
     lasted(now - session.since),
