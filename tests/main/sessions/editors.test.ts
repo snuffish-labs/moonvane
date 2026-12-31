@@ -85,6 +85,24 @@ describe("FolderEditors (SS7)", () => {
     expect((await of.since("cart", 50))?.("a.ts").self).toBe(true);
   });
 
+  it("doesn't count a file Claude read as edited when one line holds that call beside a command", async () => {
+    const at = folder();
+    const file = join(at.projects, "shop", `${REFUND}.jsonl`);
+    const read = { type: "tool_use", id: "read", name: "Read", input: { file_path: join(at.cwd, "a.ts") } };
+    const ran = { type: "tool_use", id: "ran", name: "Bash", input: { command: "git status" } };
+    at.edit(CART, join(at.cwd, "a.ts"), 100);
+    for (const block of [read, ran]) {
+      const result = { type: "tool_result", tool_use_id: block.id, is_error: false };
+      const timestamp = new Date(200).toISOString();
+      appendFileSync(file, `${JSON.stringify({ timestamp, message: { content: [block] } })}\n`);
+      appendFileSync(file, `${JSON.stringify({ timestamp, message: { content: [result] } })}\n`);
+    }
+    appendFileSync(file, `${JSON.stringify({ type: "api-request-blob", message: { content: [read, ran] } })}\n`);
+    const { of } = editors(at, [session("cart", at.cwd), session("refund", at.cwd)]);
+    expect((await of.since("cart", null))?.("a.ts")).toEqual({ self: true, others: [] });
+    expect((await of.since("refund", null))?.("a.ts")).toEqual({ self: false, others: ["Cart total"] });
+  });
+
   it("counts only edits since the scope began, and reads what was written after the last time", async () => {
     const at = folder();
     at.edit(CART, join(at.cwd, "a.ts"), 100);

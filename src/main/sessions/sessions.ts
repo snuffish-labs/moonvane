@@ -59,10 +59,11 @@ export type SessionItem = WorkItemKey & { project: string; title: string; fixesB
 
 /**
  * The review skill a session was started with, by the name `/` starts it by, and what it reviews: a pull request (plan RV3),
- * or what the session with the link `of` changed (plan RV6).
+ * or what the session with the link `of` changed (plan RV6), as its folder was `at` that time, in ms since the epoch.
  */
 export type SkillRun =
-  { name: string; pull: ReviewPull; of?: undefined } | { name: string; of: string; pull?: undefined };
+  | { name: string; pull: ReviewPull; of?: undefined; at?: undefined }
+  | { name: string; of: string; at?: number; pull?: undefined };
 
 /** What the sessions a coordinator starts run with: the Mode and Model picked for it last; null is the user's own. */
 export type StartsWith = { mode: PermissionMode | null; model: string | null };
@@ -521,7 +522,10 @@ type Entry = {
   turning: boolean;
   /** How many of them ended. */
   ended: number;
-  /** From when the review it does reads: its first turn's start, whatever turns it took since. Null when it does none. */
+  /**
+   * From when the review it does reads (`readsFrom`), else its first turn's start, whatever turns it took since. Null
+   * when it does none.
+   */
   reviewsFrom: number | null;
   /** It handed in a review, so its next turn may be another one, or only an answer. */
   handedIn: boolean;
@@ -742,8 +746,12 @@ const helped = ({ again, info }: Pick<Entry, "again" | "info">) =>
 /** `OpenSession`'s `cutBeside` of a session, should MoonVane end now. */
 const besideNow = (e: Entry) => !e.busy && (cutNow(e) === true || e.info.cutBeside === true);
 
-/** When the turn that was cut off began; null for none. */
-const cutOffAt = ({ cut, activeAt }: OpenSession) => (cut ? activeAt : null);
+/**
+ * From when a review that isn't done reads: when its folder was kept for it, which its first turn can come long after, or
+ * when the turn that was cut off began. Null when none waits.
+ */
+const readsFrom = ({ skill, turns, cut, activeAt }: OpenSession) =>
+  (turns === 0 ? skill?.at : undefined) ?? (cut ? activeAt : null);
 
 const notCut = ({ cut: _, cutBeside: __, ...info }: Entry["info"]): Entry["info"] => info;
 
@@ -1354,7 +1362,7 @@ export class Sessions {
       endAsked: null,
       turning: false,
       ended: 0,
-      reviewsFrom: cutOffAt(start),
+      reviewsFrom: readsFrom(start),
       handedIn: false,
       busy: false,
       checkout,

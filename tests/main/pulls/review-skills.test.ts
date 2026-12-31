@@ -130,11 +130,11 @@ it("starts a skill on what a session changed in its folder, and puts it first th
   for (const name of ["a-review", "b-review"]) addSkill(folder, name, "description: One");
   const { reviews, start } = open({ workedIn: [folder] });
   expect(reviews.in(folder).map((s) => s.name)).toEqual(["a-review", "b-review"]);
-  const trees = { from: "4f2a90", to: "70e6d2" };
+  const trees = { from: "4f2a90", to: "70e6d2", at: 1_000 };
   expect(reviews.startOn(folder, "70e6d2b8", "b-review", trees)).toBe("4");
   expect(start).toHaveBeenCalledExactlyOnceWith(
     folder,
-    { name: "b-review", of: "70e6d2b8" },
+    { name: "b-review", of: "70e6d2b8", at: 1_000 },
     expect.stringMatching(/^\/b-review Review what changed in this folder.*`git diff 4f2a90 70e6d2`/),
   );
   expect(reviews.in(folder).map((s) => s.name)).toEqual(["b-review", "a-review"]);

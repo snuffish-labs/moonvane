@@ -127,14 +127,19 @@ export class SkillReviews {
   }
 
   /**
-   * Starts `name` on what the session with the link `of` changed in `folder`, from one git tree to another, as another
-   * session there, and answers with its id.
+   * Starts `name` on what the session with the link `of` changed in `folder`, from one git tree to another, kept `at`
+   * that time, as another session there, and answers with its id.
    */
-  startOn(folder: string, of: string, name: string, { from, to }: { from: string; to: string }): string {
+  startOn(
+    folder: string,
+    of: string,
+    name: string,
+    { from, to, at }: { from: string; to: string; at: number },
+  ): string {
     if (!this.in(folder).some((s) => s.name === name))
       throw new Error(`There is no review skill named ${name} here any more.`);
     const what = `Review what changed in this folder, not a pull request: \`git diff ${from} ${to}\` shows all of it, also what isn't committed or added to git yet.`;
-    return this.#started(folder, { name, of }, `/${name} ${what}`);
+    return this.#started(folder, { name, of, at }, `/${name} ${what}`);
   }
 
   /** Starts `name` on a pull request, with what you wrote after it, and answers with its session's id. */
