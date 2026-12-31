@@ -522,7 +522,14 @@ export function ChatLog(props: ChatLogProps) {
 
   return (
     <GrowsContext.Provider value={place.grows}>
-      <div ref={place.log} className="kd-chat" tabIndex={-1} aria-live="polite" onScroll={place.onScroll}>
+      <div
+        ref={place.log}
+        className="kd-chat"
+        tabIndex={-1}
+        aria-live="polite"
+        onScroll={place.onScroll}
+        onScrollEnd={place.onScrollEnd}
+      >
         {turns.map((t, i) => {
           return (
             <Fragment key={keyOf(t)}>

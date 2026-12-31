@@ -1,6 +1,6 @@
 // The images Claude names in its text, large in the chat (board CT-image).
 
-import { type ReactNode, useRef, useState } from "react";
+import { createContext, type ReactNode, useContext, useRef, useState } from "react";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { FullImage } from "../parts/ImageView.js";
 import { useNote } from "../review/menus.js";
@@ -79,12 +79,16 @@ export function NamedImage({ path = "" }: { path?: string }) {
   );
 }
 
+/** Whether what is drawn stands in a link, which takes the click. */
+export const InLinkContext = createContext(false);
+
 /**
  * Where a text shows an image inside a line: what it is called there. One on this computer stands under its block
  * (`withImages`), and one on the web isn't loaded, as that tells its server you read this.
  */
 export function ImageInLine({ src = "", alt = "" }: { src?: string; alt?: string }) {
-  if (src === "" || pathOf(src) !== null) return alt || nameOf(src);
+  const inLink = useContext(InLinkContext);
+  if (inLink || src === "" || pathOf(src) !== null) return alt || nameOf(src);
   return (
     <a href={src} target="_blank" rel="noreferrer noopener">
       {alt || src}

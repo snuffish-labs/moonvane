@@ -5,12 +5,20 @@ import type { BlockNode, InlineNode, MarkdownDocument } from "@tanstack/markdown
 
 /** Any image file the chat shows, by its path's end. */
 const IMAGE = /\.(?:png|jpe?g|gif|webp)$/i;
-/** A path that says all of where it is. One with a space before a slash or a dash is a command. */
-const WHOLE = /^~?\/(?!.*\s[-/~])[^\n]+$/;
+/** A path that says all of where it is. A pattern such as *.png is none. */
+const WHOLE = /^~?\/[^\n*?{}]+$/;
+/** What stands before the first space of a name with spaces, as in "Screenshot 2026-12-30.png". A command begins small. */
+const NAME = /\/\p{Lu}[^\s/]*$/u;
+/** The same from the session's folder. */
+const FROM_FOLDER = /^[^\s/:*?{}]+\/[^\s*?{}]+$/;
 /** The same within a sentence, where a space ends it, and neither an address nor a longer path holds it. */
-const IN_TEXT = /(?<![^\s(["'“‘])~?\/[^\s"'”’<>|]*?\.(?:png|jpe?g|gif|webp)(?![\w/-]|\.\w)/gi;
+const IN_TEXT = /(?<![^\s(["'“‘])~?\/[^\s"'”’<>|*?{}]*?\.(?:png|jpe?g|gif|webp)(?![\w/-]|\.\w)/gi;
 
-const isWhole = (path: string) => IMAGE.test(path) && WHOLE.test(path);
+function isWhole(path: string): boolean {
+  if (!IMAGE.test(path) || !WHOLE.test(path)) return false;
+  const [first = "", ...more] = path.split(/\s/);
+  return more.length === 0 || (NAME.test(first) && !/\s[-/~]/.test(path));
+}
 
 /** An image's address as a path: Claude may write a space in one as %20. Null for one that isn't on this computer. */
 export function pathOf(address: string): string | null {
@@ -45,7 +53,7 @@ function inInline(node: InlineNode): string[] {
 function inCode(value: string, lang: string | undefined): string[] {
   if (lang && !/^(?:text|txt|plaintext)$/i.test(lang)) return [];
   const lines = value.split("\n").flatMap((line) => line.trim() || []);
-  return lines.every((line) => isWhole(line) || (IMAGE.test(line) && /^[^\s/]+\/\S+$/.test(line))) ? lines : [];
+  return lines.every((line) => isWhole(line) || (IMAGE.test(line) && FROM_FOLDER.test(line))) ? lines : [];
 }
 
 /** The paths of the images a block names, in the order they stand. */

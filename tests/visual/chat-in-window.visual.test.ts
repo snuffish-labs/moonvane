@@ -1139,6 +1139,8 @@ describe.each([
 
 describe("the images Claude names", () => {
   const WIDE = "/tmp/shop/wide.png";
+  /** As tall as the wide one's row or taller, and read after it. */
+  const TALL = "/tmp/shop/tall.png";
   const filler = (n: number) => Array.from({ length: n }, (_, i) => `Line ${i} of the answer.`).join("\n\n");
 
   /** A session whose answer is `text`, each of its images read a while after the chat asks for it. */
@@ -1151,6 +1153,8 @@ describe("the images Claude names", () => {
     });
     const page = await context.newPage();
     const says = imagesHello(now);
+    const phone = namedImages(now)["/tmp/shop/phone.png"];
+    if (!phone) throw new Error("The example has no phone.png");
     const messages = says.messages.map((m, i) =>
       i === says.messages.length - 1 ? { ...m, parts: [{ type: "text" as const, content: text }] } : m,
     );
@@ -1161,14 +1165,16 @@ describe("the images Claude names", () => {
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [{ ...says, messages }] },
-      named: namedImages(now),
+      named: { ...namedImages(now), [TALL]: { ...phone, file: TALL } },
     } satisfies BridgeData);
     await page.goto(url);
     await windowReady(page);
-    await page.evaluate(() => {
+    await page.evaluate((tall) => {
       const read = window.moonvane.imageOf;
-      window.moonvane.imageOf = (id, path) => new Promise((done) => setTimeout(() => done(read(id, path)), 300));
-    });
+      const after = (path: string) => (path === tall ? 450 : 300);
+      window.moonvane.imageOf = (id, path) =>
+        new Promise((done) => setTimeout(() => done(read(id, path)), after(path)));
+    }, TALL);
     await page.keyboard.press("Meta+1");
     const log = page.locator(".kd-chat:visible");
     await log.getByText("That is all.").waitFor();
@@ -1177,19 +1183,32 @@ describe("the images Claude names", () => {
 
   it("leave the chat at its end, and what you read in its place, as they are read", async () => {
     const { page, log } = await answer(
-      `The first is ${WIDE}.\n\n${filler(60)}\n\nThe last is /tmp/shop/phone.png.\n\nThat is all.`,
+      `The first are ${WIDE} and /tmp/shop/tall.png.\n\n${filler(60)}\n\nThe last is /tmp/shop/phone.png.\n\nThat is all.`,
     );
     const left = () => log.evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
     await page.getByRole("button", { name: "View phone.png" }).waitFor();
     await expect.poll(left).toBe(0);
-    // The first is far above, so nothing has asked for it.
+    // The first are far above, so nothing has asked for them.
     expect(await page.getByRole("button", { name: "View wide.png" }).count()).toBe(0);
 
     const line = log.getByText("Line 9 of the answer.");
     await line.evaluate((el) => el.scrollIntoView({ block: "start" }));
     const at = await line.evaluate((el) => Math.round(el.getBoundingClientRect().top));
-    await page.getByRole("button", { name: "View wide.png" }).waitFor({ state: "attached" });
+    for (const name of ["View wide.png", "View tall.png"])
+      await page.getByRole("button", { name }).waitFor({ state: "attached" });
     expect(await line.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(at);
+    await page.context().close();
+  });
+
+  it("let a scroll go all the way first", async () => {
+    const { page, log } = await answer(`The first is ${WIDE}.\n\n${filler(60)}\n\nThat is all.`);
+    const line = log.getByText("Line 9 of the answer.");
+    const at = () => line.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    await line.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    const from = await at();
+    await log.evaluate((el) => el.scrollBy({ top: 600, behavior: "smooth" }));
+    await page.getByRole("button", { name: "View wide.png" }).waitFor({ state: "attached" });
+    expect(await at()).toBe(from - 600);
     await page.context().close();
   });
 

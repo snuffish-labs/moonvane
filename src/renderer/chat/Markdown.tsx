@@ -33,7 +33,7 @@ import { WrittenLink, WrittenNumber } from "../written.js";
 import { fileRefsExtension } from "./file-links.js";
 import { ImagesContext } from "./image-reading.js";
 import { COMMENT, COMMENT_WITH_PICTURES, FILE, parseFile, REPLY } from "./markdown-profiles.js";
-import { ImageInLine, ImageRow, NamedImage } from "./NamedImages.js";
+import { ImageInLine, ImageRow, InLinkContext, NamedImage } from "./NamedImages.js";
 import { withImages } from "./named-images.js";
 import { SessionLink, SessionMore, SessionRow, SessionRows } from "./SessionLink.js";
 import { SessionLinksContext, withSessionLinks } from "./session-links.js";
@@ -67,7 +67,11 @@ export function LinkErrors({ children }: { children: ReactNode }) {
 
 /** Links open outside the app, never in place of it. */
 function ExternalLink(props: AnchorHTMLAttributes<HTMLAnchorElement>) {
-  return <a {...props} target="_blank" rel="noreferrer noopener" />;
+  return (
+    <InLinkContext.Provider value={true}>
+      <a {...props} target="_blank" rel="noreferrer noopener" />
+    </InLinkContext.Provider>
+  );
 }
 
 /** A diff as Claude writes one in a fence: its added and removed lines tinted, their sign kept. */

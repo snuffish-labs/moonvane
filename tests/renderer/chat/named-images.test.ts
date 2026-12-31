@@ -44,6 +44,12 @@ describe("the images a text names", () => {
     ["a shell block with only a path", "```bash\n/tmp/sum.png\n```"],
     ["a log with a path among its lines", "```\nWrote 2 files\n/tmp/sum.png\n```"],
     ["a command in inline code", "Run `convert /tmp/a.png /tmp/b.png` or `/usr/bin/open /tmp/a.png`."],
+    [
+      "a command by its path, with a file of the folder",
+      "```\n/usr/bin/pngcrush shot.png\n```\n\nor `/review shot.png`",
+    ],
+    ["an address on the web in a code block", "```\nhttps://example.com/a.png\n```"],
+    ["a pattern", "```\nassets/*.png\n```\n\nand `/tmp/*.png`, /tmp/shot-{a,b}.png"],
     ["a file of the project in passing", "I moved `assets/logo.png` and logo.png."],
     ["an address on the web", "![Sum](https://example.com/tmp/sum.png) and https://example.com/tmp/sum.png"],
     ["an address without its scheme", "![Sum](//example.com/sum.png)"],

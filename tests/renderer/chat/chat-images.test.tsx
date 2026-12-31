@@ -131,5 +131,9 @@ it("links to an image on the web by its name, and loads nothing", () => {
   chat("See ![The sum](https://example.com/sum.png) there.", read);
   expect(screen.getByRole("link", { name: "The sum" }).getAttribute("href")).toBe("https://example.com/sum.png");
   expect(document.querySelector("img")).toBeNull();
+  cleanup();
+  chat("[![Build](https://example.com/badge.svg)](https://ci.example.com/7)", read);
+  expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["https://ci.example.com/7"]);
+  expect(screen.getByRole("link", { name: "Build" })).toBeTruthy();
   expect(read).not.toHaveBeenCalled();
 });
