@@ -1,7 +1,7 @@
 // MoonVane's native session host: every session in one process of its own (`serveSessionHost`), or one session alone
 // when this file is what runs.
 
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   createSdkMcpServer,
@@ -18,7 +18,7 @@ import { Agent, type AgentConfig } from "../agent/agent.js";
 import { storedSubagents } from "../agent/stored-subagents.js";
 import type { CardBroker } from "../cards/cards.js";
 import { askBeforeOpening, askBeforeSending, seeCalls } from "../cards/sends.js";
-import { buildSdkEnv, claudePath, loadToken } from "../claude-code/env.js";
+import { buildSdkEnv, claudePath, loadToken, ownLogin } from "../claude-code/env.js";
 import {
   folderSettings,
   repositoryIn,
@@ -64,6 +64,7 @@ import {
   worktreesOf,
 } from "../protocol.js";
 import { followClaudeCode } from "../runtime/claude-process.js";
+import { KeptSessions } from "../runtime/kept-sessions.js";
 import {
   type Clock,
   currentSessionContext,
@@ -1392,6 +1393,19 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 /** Makes this process MoonVane's session host: it runs every session that MoonVane asks for over `socket`. */
 export function serveSessionHost(socket: string, pageOrigin: string): void {
   runSessionServer({ socket, pageOrigin, runSession });
+}
+
+/**
+ * Makes this process the session host of a server, which stays: what it needs is in `folder`, and MoonVane comes to the
+ * socket that is open as `fd`.
+ */
+export function serveOnServer(fd: number, folder: string, pageOrigin: string): void {
+  runSessionServer({
+    socket: { fd },
+    pageOrigin,
+    runSession,
+    stays: { sessions: new KeptSessions(join(folder, "sessions.json")), signIn: ownLogin(join(folder, "no-login")) },
+  });
 }
 
 /** Standalone single-session entrypoint. */
