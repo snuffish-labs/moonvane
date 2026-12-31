@@ -1,7 +1,7 @@
 // The pane keys (plan M8 WS5, board *Workspace · A*): Space w and a key acts on the shown session's workspace, and v,
 // s and t in the sidebar place a session beside the shown one. Each key becomes what to ask main for, or why not.
 import type { Side, Target } from "../../shared/workspaces.js";
-import { canLeave, STAYS_LED, whyNotIn } from "./sessions.js";
+import { canLeave, whyNotIn, whyStays } from "./sessions.js";
 import type { PaneEntry, SessionEntry, WorkspaceEntry } from "./Window.js";
 
 /** What Maximize fills (TL14): the workspace with the shown session's pane, or the session with what is by its chat. */
@@ -90,8 +90,7 @@ function layoutKey(keys: string, row: WorkspaceEntry, pane: PaneEntry, shown: st
   }
   if (keys === "x") {
     if (canLeave(row, shown)) return { move: shown, to: "own" };
-    const led = row.sessions.some((s) => s.id === shown && s.startedBy !== undefined);
-    return { say: led ? STAYS_LED : "It has a row of its own already" };
+    return { say: whyStays(row, shown) ?? "It has a row of its own already" };
   }
   if (keys === "=") return { even: row.id };
   return null;

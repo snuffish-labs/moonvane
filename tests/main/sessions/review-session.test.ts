@@ -150,6 +150,7 @@ function launch(reading = { on: true }, read: { text: string | null } = { text: 
     onChange: () => undefined,
     onError: () => "e1",
     onSaveError: (err) => expect(err).toBeNull(),
+    phasesBefore: () => [],
   });
   const sessions: Sessions = new Sessions(
     (cwd, start, id) => pool.spawn(id, cwd, sessionArgs([], start, null), "{}", { token: "test-token" }),

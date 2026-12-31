@@ -44,6 +44,7 @@ async function restored(file: object) {
       throw err;
     },
     onError: (what) => `${logged.push(what)}`,
+    phasesBefore: () => [],
   });
   let back: OpenSession[] = [];
   const sessions = {

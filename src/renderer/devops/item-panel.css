@@ -3,14 +3,6 @@
 .kd-work-main {
   container: kd-work-main / size;
 }
-.kd-work {
-  --beside: var(--item-panel);
-}
-@media (min-width: 2200px) {
-  .kd-work {
-    --beside: var(--item-panel-wide);
-  }
-}
 .kd-work-page:has(> .kd-item-panel) {
   max-width: none;
   padding-right: calc(var(--beside) + var(--space-4));
@@ -37,6 +29,17 @@
   background: var(--surface-raised);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
+}
+/* Over the panel's edge, half of it on each side. It takes no room either, by the panel's own margins. */
+.kd-item-panel-divider {
+  position: sticky;
+  top: 0;
+  order: -1;
+  align-self: flex-end;
+  flex: none;
+  height: 100cqh;
+  margin: calc(-1 * var(--page-top)) calc(-1 * (var(--space-4) + var(--space-1)))
+    calc(var(--page-top) - var(--page-gap) - 100cqh) 0;
 }
 .kd-item-panel:focus {
   outline: none;

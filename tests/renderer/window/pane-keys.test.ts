@@ -121,6 +121,19 @@ describe("the pane keys", () => {
     expect(paneKeys("x", own, "a")).toEqual({ say: "It has a row of its own already" });
   });
 
+  it("keeps a session and those under it in one row, which others join too when it is no coordinator", () => {
+    const { all: made, pane } = rows();
+    const under = (s: SessionEntry) => ({ ...s, ...(s.id === "b" && { startedBy: "a" }) });
+    const all = made.map((r) => ({
+      ...{ ...r, sessions: r.sessions.map(under) },
+      panes: r.panes.map((p) => ({ ...p, tabs: p.tabs.map(under) })),
+    }));
+    const stays = { say: "It stays with the session that started it" };
+    expect(paneKeys("x", all, "b")).toEqual(stays);
+    expect(placeKey("v", "b", all, "e")).toEqual(stays);
+    expect(placeKey("t", "e", all, "a")).toEqual({ move: "e", to: { pane: pane("a"), zone: "centre" } });
+  });
+
   it("handles Space w and place keys when the shown session is an earlier phase of a plan", () => {
     const { all, split, pane } = rows();
     const withEarlier = all.map((r) =>

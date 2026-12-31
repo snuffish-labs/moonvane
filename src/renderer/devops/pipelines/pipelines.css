@@ -124,6 +124,9 @@ button.kd-run-part:focus-visible {
 .kd-run-page .kd-run-jobs {
   max-width: var(--composer);
 }
+.kd-run-divider {
+  display: none;
+}
 /* Wide, the log stands beside the jobs, and each scrolls by itself. */
 @container kd-run-page (min-width: 1400px) {
   .kd-run-page .kd-run-read {
@@ -135,11 +138,17 @@ button.kd-run-part:focus-visible {
   .kd-run-page .kd-run-list {
     box-sizing: border-box;
     flex: none;
-    width: var(--item-panel-wide);
+    width: var(--run-jobs);
     /* Room for the lines' own inset, which would be cut where the jobs scroll. */
     margin-left: calc(-1 * var(--space-2));
     padding: 0 var(--space-2);
     overflow-y: auto;
+  }
+  /* In the middle of the gap, which stays as wide as it is without it. */
+  .kd-run-page .kd-run-divider {
+    display: flex;
+    flex: none;
+    margin-inline: calc(-1 * (var(--space-6) + var(--space-2)) / 2);
   }
   .kd-run-page .kd-run-said {
     flex: 1;

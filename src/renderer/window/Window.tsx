@@ -122,9 +122,9 @@ export interface SessionEntry {
   readOnly?: boolean;
   /** A coordinator (decision 0071): it changes no file, so it has no Review tab and is neither handed off nor run as phases. */
   coordinator?: boolean;
-  /** What a coordinator is known by across launches, as its `id` isn't: what its fold is kept under. */
+  /** What it is known by across launches, as its `id` isn't: what its fold is kept under. */
   link?: string;
-  /** The coordinator that started it, whose row it stays in. */
+  /** The session it stands under and whose row it stays in: the coordinator that started it, or the one it was started from. */
   startedBy?: string;
   /** It waits to start (plan CO10): with no folder yet it has no Review tab, and can't be marked done or run as phases. */
   queued?: boolean;
@@ -402,7 +402,7 @@ type KeyProps = OnShown &
     wrap: boolean;
     /** The rows that no folded heading hides, which the keys go by. */
     listed: readonly WorkspaceEntry[];
-    /** Whether a row is a coordinator's whose sessions are folded. */
+    /** Whether the sessions a row lists under its first are folded. */
     folded: (row: WorkspaceEntry) => boolean;
     /** Keeps the rows still, since you step through them. */
     onStep: () => void;
@@ -459,8 +459,8 @@ function sessionAct(id: SessionKey, p: KeyProps): (() => void) | undefined {
 }
 
 /**
- * Shows the session below the shown one (1) or above it (-1), of all that the sidebar lists: a coordinator's unless they
- * are folded, a group's and a split's one by one. From a view that shows none, the first or the last.
+ * Shows the session below the shown one (1) or above it (-1), of all that the sidebar lists: those under another unless
+ * they are folded, a group's and a split's one by one. From a view that shows none, the first or the last.
  */
 function stepSession(by: -1 | 1, p: KeyProps): void {
   // The one shown counts where it is folded away too, so the next is the one after it.
@@ -1255,8 +1255,12 @@ function DevOpsEntry({ view, work, mac, go }: { view: View; work: number; mac: b
 
 type Sidebar = ReturnType<typeof useSidebar>;
 
-const SidebarEdge = ({ divider }: Sidebar) =>
-  divider && <Divider {...divider} className="kd-sidebar-divider" what="sidebar" dir="row" step={16} />;
+/** The sidebar's edge, or (`inView`) that of the list in its place, which is part of the view. */
+const SidebarEdge = ({ divider, view, inView }: Pick<Sidebar, "divider"> & { view: View; inView: boolean }) =>
+  divider &&
+  !!inItsPlace(view) === inView && (
+    <Divider {...divider} className="kd-sidebar-divider" what="sidebar" dir="row" step={16} />
+  );
 
 /**
  * MoonVane's window (plan step 2b, layout concept Queue; board App flows queue and session): the title bar with
@@ -1588,10 +1592,11 @@ export function Window(props: WindowProps) {
           />
         </div>
       </nav>
-      <SidebarEdge {...sidebar} />
+      <SidebarEdge divider={sidebar.divider} view={view} inView={false} />
       {/* tabIndex -1: focus rests on the view itself while it has nothing better, so its keys reach it. */}
       <main ref={main} className="kd-window-main" tabIndex={-1}>
         {children}
+        <SidebarEdge divider={sidebar.divider} view={view} inView />
       </main>
       {hints && <HintLayer hints={hints} typed={typed} />}
       {leaderPanel && (

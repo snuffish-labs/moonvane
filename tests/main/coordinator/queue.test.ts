@@ -85,6 +85,7 @@ async function launch(broken = new Set<string>()) {
   words.load();
   const store = new WorkspaceStore({
     ...{ file: join(root, "open-sessions.json"), onChange: () => undefined, onError: () => "e1", onSaveError: failed },
+    phasesBefore: () => [],
   });
   const sessions: Sessions = new Sessions(
     (cwd, _start, id) => {

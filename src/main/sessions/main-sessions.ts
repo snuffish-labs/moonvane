@@ -478,7 +478,6 @@ export interface MainSessionsDeps<
     | "run"
     | "view"
     | "phaseChecks"
-    | "phasesBefore"
     | "stop"
     | "continuePaused"
     | "leavePaused"
@@ -1178,7 +1177,7 @@ export function serveSessions<
   handle(WORKSPACE_PIN, (arg) => {
     const { session, on } = recordOf(arg);
     if (typeof on !== "boolean") throw new Error("A pin is on or off");
-    workspaceStore.pin(idOf(session), on, (s) => plans.phasesBefore(s));
+    workspaceStore.pin(idOf(session), on);
   });
   handle(WORKSPACE_ORDER, (rows) => {
     if (!Array.isArray(rows) || !rows.every((row) => typeof row === "string"))

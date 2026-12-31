@@ -7,7 +7,6 @@ import { type Block, type Heading, listed, said } from "./blocks.js";
 import type { SessionDrag } from "./drag.js";
 import { isShown } from "./folded.js";
 import type { Nudge, RowOrder } from "./row-order.js";
-import { isLed } from "./sessions.js";
 import type { WorkspaceEntry } from "./Window.js";
 import { leadOf, nudges } from "./WorkspaceRow.js";
 
@@ -19,7 +18,7 @@ const RINGS: readonly [RingState, string][] = [
 ];
 
 /** What says most of a workspace: its own coordinator, or the most urgent of its sessions. */
-const ringOf = (row: WorkspaceEntry) => (isLed(row) ? row.focus : leadOf(row.sessions))?.ring ?? "idle";
+const ringOf = (row: WorkspaceEntry) => (row.focus.coordinator ? row.focus : leadOf(row.sessions))?.ring ?? "idle";
 
 /** How many workspaces of each kind a folded heading hides, a ring each. */
 function Rings({ rows }: { rows: readonly WorkspaceEntry[] }) {
