@@ -2217,7 +2217,9 @@ describe("starting from a handoff", () => {
       { ...findings[1], ticked: true },
       { ...findings[2], ticked: false },
     ];
-    expect(reviews()).toEqual([{ by: "team-review", at: expect.any(Number), findings: kept }]);
+    expect(reviews()).toEqual([
+      { by: "team-review", at: expect.any(Number), from: expect.any(Number), findings: kept },
+    ]);
     expect(sessions.list()[1]?.reviews).toBeUndefined();
 
     sessions.tickFinding(id, "team-review", 2, { ticked: true, text: "Name the page in the changelog." });
@@ -2244,6 +2246,62 @@ describe("starting from a handoff", () => {
 
     await sessions.archive(id);
     expect(await sessions.handInOwn(run.id, call)).toEqual({ error: expect.stringContaining("is archived") });
+  });
+
+  it("counts a review from when it began, and files another skill's in the same session under its own name", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { sessions, last } = setup();
+      const cwd = mkdtempSync(join(tmpdir(), "reviewed-"));
+      for (const name of ["team-review", "layout-review"]) {
+        mkdirSync(join(cwd, ".claude", "skills", name), { recursive: true });
+        writeFileSync(join(cwd, ".claude", "skills", name, "SKILL.md"), `---\ndescription: Reviews\n---\n`);
+      }
+      const started = sessions.start(cwd, null);
+      last().ready();
+      const id = await started;
+      const run = sessions.startSkill(cwd, { name: "team-review", of: sessions.list()[0]?.link ?? "" }, "/team-review");
+      last().ready();
+      await run.ready;
+      const turn = (type: "turn" | "idle", at: number) => {
+        vi.setSystemTime(at);
+        last().emit("message", { type });
+        if (type === "turn") last().emit("message", { type: "work" });
+      };
+      const handIn = async (session: string, by: string, at: number) => {
+        vi.setSystemTime(at);
+        await sessions.handInOwn(session, { tool: "hand_in_findings", by, findings: [] });
+        return sessions.list()[0]?.reviews?.map(({ by, at, from }) => ({ by, at, from }));
+      };
+
+      // It goes on by itself in another turn when its helpers are done.
+      turn("turn", 1_000);
+      turn("idle", 2_000);
+      turn("turn", 3_000);
+      const first = { by: "team-review", at: 4_000, from: 1_000 };
+      expect(await handIn(run.id, "review", 4_000)).toEqual([first]);
+      // The next can come in the same turn, or in a later one after you asked something.
+      const other = { by: "layout-review", at: 4_500, from: 4_000 };
+      expect(await handIn(run.id, "layout-review", 4_500)).toEqual([first, other]);
+      turn("idle", 5_000);
+      turn("turn", 5_500);
+      turn("idle", 5_600);
+      turn("turn", 6_000);
+      const again = { by: "team-review", at: 7_000, from: 6_000 };
+      expect(await handIn(run.id, "team-review", 7_000)).toEqual([other, again]);
+      // The session itself doesn't change files while it reads them.
+      expect(await handIn(id, "review", 8_000)).toEqual([other, again, { by: "review", at: 8_000, from: 8_000 }]);
+
+      // One that a quit cut off goes on with what it read before.
+      const next = setup();
+      next.sessions.bringBack(sessions.open());
+      vi.setSystemTime(9_000);
+      const call = { tool: "hand_in_findings" as const, by: "team-review", findings: [] };
+      await next.sessions.handInOwn(next.sessions.list()[1]?.id ?? "", call);
+      expect(next.sessions.list()[0]?.reviews?.at(-1)).toMatchObject({ at: 9_000, from: 6_000 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the comments you asked for changes with, with Claude's answers, until you settle or answer them", async () => {

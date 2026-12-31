@@ -37,7 +37,7 @@ const finding = (title: string, line: number, before: string, more: Partial<OwnF
 const MINOR = finding("Name says little", 3, "last", { severity: "minor", ticked: false, verified: false });
 const BLOCKS = finding("New breaks old", 2, "new", { severity: "blocking" });
 const OFF = finding("Pay can fail", 7, "charge(order);", { path: "src/pay.ts" });
-const by = (skill: string, ...findings: OwnFinding[]): OwnReview => ({ by: skill, at: 1, findings });
+const by = (skill: string, ...findings: OwnFinding[]): OwnReview => ({ by: skill, at: 1, from: 1, findings });
 
 const READS = {
   diff: async () => [FILE],

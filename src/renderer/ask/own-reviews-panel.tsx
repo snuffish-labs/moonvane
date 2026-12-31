@@ -1,7 +1,7 @@
 // The Reviews panel in a session's Review (plan RV6b): the review skills of its folder on what the session changed, and the
 // run you follow. A run is another session in the same folder, as one started from the chat is.
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { OwnReview } from "../../shared/findings.js";
 import type { ReviewSkills } from "../../shared/review-skills.js";
 import { bridge } from "../bridge.js";
@@ -13,13 +13,13 @@ import { useRunsOn } from "../pulls/runs.js";
 import { type Found, foundWords, useSkillsPanel } from "../pulls/use-reviews-panel.js";
 import type { PanelAt, PanelParts } from "../review/ReviewView.js";
 import type { SessionClient } from "../session/session-client.js";
-import { type Work, workOf } from "../session/work.js";
+import { hasRead, type Work, workOf } from "../session/work.js";
 
 type Reviewed = { sessionId: string; link: string; reviews: readonly OwnReview[] | undefined; claude: SessionClient };
 
 /** What a skill found, against what Claude changed since. */
 function foundBy(r: OwnReview, work: Work, now: number): Found {
-  const isNewest = r.at > work.at;
+  const isNewest = hasRead(r, work);
   const says = r.over ? "You have gone through what it found" : foundWords(r.findings.length, now - r.at);
   return {
     ...{ by: r.by, count: r.over ? 0 : r.findings.length, isNewest },
@@ -50,9 +50,11 @@ export function useOwnReviewsPanel(of: Reviewed): ((at: PanelAt) => PanelParts) 
   const { sessionId, link, reviews = [], claude } = of;
   const open = useState(false);
   const { runs, calls } = useRunsOn((skill) => skill.of === link);
-  const now = useNow(true);
+  // Without a review it says nothing of the time.
+  const now = useNow(open[0] || runs.length > 0 || reviews.length > 0);
   const read = useOwnSkills(sessionId, open[0]);
-  const work = workOf(claude.getSnapshot().messages);
+  const { messages } = claude.getSnapshot();
+  const work = useMemo(() => workOf(messages), [messages]);
   // Main has it read what changed until now, so another review is another run.
   const start = (name: string) => bridge().review.startSkill(sessionId, name);
   const panelAt = useSkillsPanel({

@@ -22,7 +22,7 @@ import type { Run } from "../pulls/skill-runs.js";
 import { numbered, reviewMessage, type SentComment } from "../review/comments.js";
 import type { AskedAt } from "../review/find-asked.js";
 import { counted } from "../window/sessions.js";
-import { type Work, workOf } from "./work.js";
+import { hasRead, type Work, workOf } from "./work.js";
 import "./own-reviews.css";
 
 type Props = {
@@ -52,7 +52,8 @@ export function OwnReviews(props: Props) {
   const { runs, calls } = useRunsOn((skill) => skill.of !== undefined && skill.of === link);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
-  const now = useNow(true);
+  // Every open chat has this, and most have no review whose age it says.
+  const now = useNow(runs.length > 0 || reviews.some((r) => !r.over));
   const work = useMemo(() => (busy ? null : workOf(messages)), [busy, messages]);
   const skills = useSkills(id, work !== null && work.files > 0, setError);
   const attempt = (does: () => Promise<unknown>, what: string) => {
@@ -174,7 +175,7 @@ function standOf(of: { work: Work; reviews: readonly OwnReview[]; runs: readonly
     if (run.state === "stopped") return { head: `${run.skill} stopped.`, more: run.error ?? "", run };
     return { head: `${run.skill} is done.`, more: "It handed no findings in, so its answer is in its chat.", run };
   }
-  if (last && last.at > work.at)
+  if (last && hasRead(last, work))
     return last.over
       ? null
       : { head: `${last.by} found nothing to fix.`, more: agoOf(now - last.at), ...(run && { run }) };

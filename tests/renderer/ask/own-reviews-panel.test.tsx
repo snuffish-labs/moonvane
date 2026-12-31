@@ -160,7 +160,7 @@ it("shows what a skill found, and goes to it", async () => {
 });
 
 it("offers another review once Claude has changed something since", async () => {
-  const { review } = await show({ reviews: [found({ at: NOW - 60 * MIN })] });
+  const { review } = await show({ reviews: [found({ from: NOW - 60 * MIN })] });
   pressKey("Shift+R");
   expect((await row("team-review")).textContent).toContain("before Claude's last change");
   fireEvent.click(within(await row("team-review")).getByRole("button", { name: /^Start/ }));
@@ -171,7 +171,7 @@ it("says so while Claude still makes the change, too", async () => {
   const [asked, answer] = accountHello(NOW).messages;
   if (!asked || !answer) throw new Error("no turn");
   const metadata = { turn: { startedAt: NOW - 5 * MIN } };
-  await show({ reviews: [found({ at: NOW - 60 * MIN })], said: [asked, { ...answer, metadata }] });
+  await show({ reviews: [found({ from: NOW - 60 * MIN })], said: [asked, { ...answer, metadata }] });
   pressKey("Shift+R");
   expect((await row("team-review")).textContent).toContain("before Claude's last change");
 });
@@ -179,7 +179,7 @@ it("says so while Claude still makes the change, too", async () => {
 it("starts one review on two presses", async () => {
   const { review } = await show({
     run: { ring: "idle", since: NOW - 90 * MIN },
-    reviews: [found({ at: NOW - 60 * MIN })],
+    reviews: [found({ from: NOW - 60 * MIN })],
   });
   let started = (_id: string) => undefined as void;
   review.startSkill.mockImplementation(

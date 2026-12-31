@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { HAND_IN_FINDINGS_TOOL } from "@moonvane/core/protocol";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { accountHello, accountReview } from "../../../src/renderer/example/account-data.js";
@@ -102,6 +103,20 @@ it("shows nothing where no file was changed, or you have no review skill", async
   expect(container.textContent).toBe("");
 });
 
+it("keeps no clock running where there is no review, since every open chat has this line", () => {
+  vi.useFakeTimers();
+  try {
+    const { shows } = show({ skills: [] });
+    expect(vi.getTimerCount()).toBe(0);
+    shows({ reviews: [found({ over: true })] });
+    expect(vi.getTimerCount()).toBe(0);
+    shows({ reviews: [found()] });
+    expect(vi.getTimerCount()).toBe(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("says why a skill didn't start", async () => {
   const { review } = show();
   review.startSkill.mockRejectedValueOnce(new Error("The folder is gone"));
@@ -145,9 +160,40 @@ it("says how a run ended that handed nothing in", async () => {
 });
 
 it("offers the skills again once Claude changed something after the last review", async () => {
-  const at = Date.now() - 60 * MIN;
-  show({ reviews: [found({ findings: [], over: true, at })] });
+  // It can change something while the review reads, too.
+  const from = Date.now() - 60 * MIN;
+  const { shows } = show({ reviews: [found({ findings: [], over: true, from })] });
   expect(await screen.findByText("Changed since team-review read it.")).toBeTruthy();
+  shows({ reviews: [found({ findings: [], from })] });
+  expect(screen.getByText("Changed since team-review read it.")).toBeTruthy();
+});
+
+it("counts a review Claude did in the turn that made the change, unless it changed something after it", async () => {
+  const [asked, answer] = messages;
+  if (!asked || !answer) throw new Error("no turn");
+  const call = (id: string, name: string, input: object, state: "complete" | "error" = "complete") => [
+    { type: "tool-call" as const, ...{ id, name, state: "input-complete" as const, arguments: JSON.stringify(input) } },
+    { type: "tool-result" as const, ...{ toolCallId: id, state, content: "ok" } },
+  ];
+  const said = (...more: ReturnType<typeof call>) => [asked, { ...answer, parts: [...answer.parts, ...more] }];
+  const handedIn = call("h1", HAND_IN_FINDINGS_TOOL, { by: "code-review", findings: [] });
+  // It handed in before the turn ended.
+  const at = Date.now() - 10 * MIN;
+  const reviews = [found({ by: "code-review", findings: [], at, from: at })];
+  const { shows } = show({ reviews, said: said(...handedIn) });
+  expect(await screen.findByText("code-review found nothing to fix.")).toBeTruthy();
+  shows({ reviews, said: said(...handedIn, ...call("e9", "Edit", { file_path: "/work/shop/a.ts" })) });
+  expect(screen.getByText("Changed since code-review read it.")).toBeTruthy();
+  // Nor has one that began elsewhere before the change read it, or one that wasn't taken.
+  shows({ reviews: [found({ findings: [], from: at })], said: said(...handedIn) });
+  expect(screen.getByText("Changed since team-review read it.")).toBeTruthy();
+  const refused = call("h3", HAND_IN_FINDINGS_TOOL, { by: "code-review", findings: [] }, "error");
+  shows({ reviews, said: said(...refused) });
+  expect(screen.getByText("Changed since code-review read it.")).toBeTruthy();
+  // What it handed in on a pull request is no review of these changes.
+  const onPull = call("h2", HAND_IN_FINDINGS_TOOL, { by: "code-review", pull: 7, commit: "4f2a90c", findings: [] });
+  shows({ reviews, said: said(...onPull) });
+  expect(screen.getByText("Changed since code-review read it.")).toBeTruthy();
 });
 
 it("sends the ticked findings to Claude as a review it answers one by one", async () => {

@@ -250,7 +250,7 @@ describe("WorkspaceStore", () => {
         },
         reviews: [
           {
-            ...{ by: "team-review", at: 1_766_000_000_000 },
+            ...{ by: "team-review", at: 1_766_000_000_000, from: 1_765_999_000_000 },
             findings: [
               {
                 ...{ path: "a.ts", line: 3, severity: "blocking" as const, verified: true, title: "Charged twice" },
@@ -259,7 +259,7 @@ describe("WorkspaceStore", () => {
               },
             ],
           },
-          { by: "security-review", at: 1_766_000_000_000, findings: [], over: true as const },
+          { by: "security-review", at: 1_766_000_000_000, from: 1_766_000_000_000, findings: [], over: true as const },
         ],
         comments: [
           {
