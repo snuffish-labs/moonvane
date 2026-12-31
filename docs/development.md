@@ -160,7 +160,7 @@ each with a display of its own (`scripts/at-once.sh`), so a new file needs no li
 - **Memory.** With the sessions back and idle, the memory that main, the window's renderer and the shared session host
   each hold alone (`RssAnon` and `RssShmem` in `/proc/<pid>/status`): `Memory:` in the log, and
   `dist/perf/memory.json`. The pages of Electron's program file and the system's libraries don't count, since the processes
-  share them ([decision QQQQ](decisions/QQQQ-memory-counts-what-a-process-holds-alone.md)). On a Mac it is all resident
+  share them ([decision 2794](decisions/2794-memory-counts-what-a-process-holds-alone.md)). On a Mac it is all resident
   memory, so compare its numbers only with a Mac's.
 
 `tests/smoke/git-reads.smoke.test.ts` counts the `git` processes the main process starts when a session starts and when

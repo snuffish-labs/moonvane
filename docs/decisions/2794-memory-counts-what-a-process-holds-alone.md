@@ -1,4 +1,4 @@
-# QQQQ. The memory budgets count what a process holds alone
+# 2794. The memory budgets count what a process holds alone
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
