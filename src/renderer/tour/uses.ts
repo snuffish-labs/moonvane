@@ -163,6 +163,7 @@ export const USES: Record<string, readonly Use[]> = {
   terminal: [...press("{session.shell} · {leader} {space.shell}", { in: SESSION }), inside(".kd-terminals")],
   "mcp-servers": [...press("{session.mcp}", { in: SESSION }), ...click("MCP"), inside(".kd-mcp")],
   "a-turn-that-broke": [...press("{session.restart}", { in: ".kd-turn-state" }), ...click("Start again", CHAT)],
+  "images-claude-names": [inside(".kd-image")],
   "code-blocks": [...press("{code.wrap} · ↵", { at: ".kd-code-block" }), inside(".kd-code-head")],
   surfaces: [inside(".kd-stage-strip, .kd-inline-surfaces")],
   "pick-an-option": [
@@ -178,7 +179,7 @@ export const USES: Record<string, readonly Use[]> = {
   "earlier-version": [inside(".kd-surf-rev-switch")],
   "pin-a-surface": [...click("Pin · Unpin", STAGE)],
   "show-or-hide-the-stage": [...click("Hide stage · Show stage")],
-  "save-as-template": [...click("Save as template")],
+  "save-as-template": [...press("↵", { at: ".kd-save-template" }), ...click("Save · Update", ".kd-save-template")],
   "copy-the-reply": [...click("Copy DSL")],
   "maximize-the-stage": [
     ...press("{session.maximize}", { in: SESSION }),

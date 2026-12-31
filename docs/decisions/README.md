@@ -21,7 +21,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0012. Claude's first read of a teammate's PR runs in Klådler's own clone](0012-pr-clones.md) | Accepted | 2026-12-16 |
 | [0013. The canvas wins on look; every UI PR shows mockup and build side by side](0013-build-what-the-board-shows.md) | Accepted | 2026-12-16 |
 | [0014. Feedback goes to a local folder and a GitHub issue](0014-feedback-goes-to-a-folder-and-an-issue.md) | Accepted | 2026-12-16 |
-| [0015. Docs follow Diátaxis, live in the repository, and are checked in CI](0015-docs-structure-and-checks.md) | Accepted | 2026-12-16 |
+| [0015. Docs follow Diátaxis, live in the repository, and are checked in CI](0015-docs-structure-and-checks.md) | Accepted; "no docs site" superseded by 2837 | 2026-12-16 |
 | [0016. Vim-style keys: a normal mode, a Space leader, hints and a command line](0016-vim-style-keys.md) | Accepted | 2026-12-16 |
 | [0017. Handoffs start a fresh session, written by a read-only fork and kept git-ignored in the repo](0017-handoffs-between-phases.md) | Accepted | 2026-12-16 |
 | [0018. Search boxes match fuzzily, by runs and word starts](0018-fuzzy-search.md) | Accepted | 2026-12-16 |
@@ -214,7 +214,9 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2427. The terminal is xterm.js under the conversation, and most keys are its program's](2427-the-terminal-is-xterm-js-under-the-conversation.md) | Accepted | 2026-12-29 |
 | [2342. A turn's steps open in a dialog, which reads a long output when it is asked for](2342-a-turns-steps-open-in-a-dialog.md) | Accepted | 2026-12-29 |
 | [2340. Every interface change checks for a right-click option](2340-check-for-a-right-click-option.md) | Accepted | 2026-12-29 |
-| [2403. MoonVane asks GitHub for newer builds, and downloads none](2403-moonvane-asks-github-for-newer-builds.md) | Accepted | 2026-12-29 |
+| [2851. MoonVane is released by hand and every Wednesday](2851-releases-by-hand-and-every-wednesday.md) | Accepted | 2026-12-31 |
+| [2403. MoonVane asks GitHub for newer builds, and downloads none](2403-moonvane-asks-github-for-newer-builds.md) | Accepted; superseded in part by [2850](2850-the-newer-build-notice-follows-releases.md) | 2026-12-29 |
+| [2850. The Newer build notice follows releases, and the AppImage brings its own FUSE](2850-the-newer-build-notice-follows-releases.md) | Accepted | 2026-12-31 |
 | [2420. A session keeps the trust you gave in it over a restart](2420-a-session-keeps-its-trust.md) | Accepted | 2026-12-29 |
 | [2409. The menu bar icon is an orange tile while something waits](2409-an-orange-tile-while-something-waits.md) | Accepted | 2026-12-29 |
 | [2408. A session can use Claude Code's own login, when you choose it](2408-a-session-can-use-claude-codes-own-login.md) | Accepted | 2026-12-29 |
@@ -275,6 +277,9 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2814. Every interface change checks for a Tab key](2814-check-for-a-tab-key.md) | Accepted | 2026-12-31 |
 | [2824. ⌘H shows History, and the Mac's Hide gives its key up](2824-history-has-the-macs-hide-key.md) | Accepted | 2026-12-31 |
 | [2839. Claude looks at failed CI runs and at Dependabot's updates once a day](2839-claude-looks-after-ci-and-updates-daily.md) | Accepted | 2026-12-31 |
+| [2837. A docs site, built from the same Markdown](2837-a-docs-site-from-the-same-markdown.md) | Accepted | 2026-12-31 |
+| [2846. Main reads an image Claude names, and hands it to the chat](2846-main-reads-an-image-claude-names.md) | Accepted | 2026-12-31 |
+| [2869. Sessions on your own server run in the session host, reached over SSH](2869-sessions-on-your-own-server.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 
