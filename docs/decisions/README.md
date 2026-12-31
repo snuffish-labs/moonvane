@@ -266,6 +266,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2747. Trust looks behind links out of a repository](2747-trust-looks-behind-links-out-of-a-repository.md) | Accepted | 2026-12-31 |
 | [2801. No change to a template writes over a file](2801-no-change-to-a-template-writes-over-a-file.md) | Accepted | 2026-12-31 |
 | [2816. A template's last use is kept in the profile, and gives it the prompt's room](2816-a-templates-last-use-is-kept-in-the-profile.md) | Accepted | 2026-12-31 |
+| [2874. A template is used with a message, which carries its source where that fits](2874-a-template-is-used-with-a-message.md) | Accepted | 2026-12-31 |
 | [2795. The window lists a project's kit only where trust is remembered](2795-the-window-lists-a-kit-only-where-trust-is-remembered.md) | Accepted | 2026-12-31 |
 | [2793. Your own templates are in the profile, and Claude gets one from MoonVane](2793-your-own-templates-are-in-the-profile.md) | Accepted | 2026-12-31 |
 | [2784. A template says its name and its use in comment lines](2784-a-template-says-its-name-in-comment-lines.md) | Accepted | 2026-12-31 |

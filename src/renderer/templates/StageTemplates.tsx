@@ -1,0 +1,181 @@
+// The stage's Templates tab (plan LB6, board LB-stage): the templates this session can start from, as cards with a
+// picture, and a filter. Using one says it in this session.
+
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import { type KeyboardEvent, useState } from "react";
+import type { TemplatesBridge } from "../../shared/ipc.js";
+import { Button } from "../../ui/components/Button.js";
+import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
+import { errorText } from "../error-text.js";
+import { sendTemplate } from "../parts/use-template.js";
+import { folderName } from "../window/sessions.js";
+import { type Shelved, shelvesFor, useShelves } from "./shelves.js";
+import { TemplatePicture } from "./TemplatePicture.js";
+import "./templates.css";
+
+const plain = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
+const keyOf = ({ at }: Shelved) => `${at.shelf}/${at.file}`;
+
+function Card(props: {
+  shelved: Shelved;
+  read: TemplatesBridge["read"];
+  pointed: boolean;
+  actions: MenuAction[];
+  onPoint: () => void;
+}) {
+  const { shelved, read, pointed, actions, onPoint } = props;
+  const { name, when, changed } = shelved.template;
+  const [here, ...more] = actions;
+  return (
+    <ContextMenu
+      top={{ kind: "none", label: name }}
+      groups={[actions]}
+      className="kd-template-card"
+      role="group"
+      aria-label={name}
+      tabIndex={pointed ? 0 : -1}
+      data-pointed={pointed || undefined}
+      data-card={keyOf(shelved)}
+      onFocus={onPoint}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" || e.target !== e.currentTarget || here?.disabled) return;
+        e.preventDefault();
+        here?.onSelect();
+      }}
+    >
+      <TemplatePicture read={read} at={shelved.at} changed={changed} size="card" />
+      <strong>{name}</strong>
+      {when && <span className="kd-template-when">{when}</span>}
+      {pointed && here && (
+        <span className="kd-template-card-actions">
+          <Button variant="primary" kbd="↵" disabled={here.disabled} onClick={here.onSelect}>
+            {here.label}
+          </Button>
+          <Menu>
+            <MenuTrigger className="kd-button" data-variant="quiet" aria-label={`More for ${name}`}>
+              More
+            </MenuTrigger>
+            <MenuContent className="kd-ctx" aria-label={`More for ${name}`} align="start" sideOffset={4}>
+              {more.map((action) => (
+                <MenuItem
+                  key={action.label}
+                  className="kd-ctx-item"
+                  value={action.label}
+                  disabled={action.disabled ?? false}
+                  onSelect={action.onSelect}
+                >
+                  <span className="kd-ctx-label">{action.label}</span>
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
+        </span>
+      )}
+    </ContextMenu>
+  );
+}
+
+export function StageTemplates(props: {
+  templates: Pick<TemplatesBridge, "list" | "read" | "used" | "onChange">;
+  /** The session's folder, whose project's templates are listed with your own. */
+  cwd: string;
+  /** Says a message in this session; left out while it takes none. */
+  send: ((message: string) => void) | undefined;
+  /** Starts a session in the same folder with this first message. */
+  startNew: ((message: string) => Promise<void>) | undefined;
+  /** One was used here, so what Claude opens from it is what to look at. */
+  onUsed: () => void;
+}) {
+  const { templates, cwd, send, startNew, onUsed } = props;
+  const { shelves, error } = useShelves(templates);
+  const [filter, setFilter] = useState("");
+  const [pointed, setPointed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const { project, own } = shelvesFor(shelves, cwd);
+  const matches = ({ template }: Shelved) => plain(`${template.name} ${template.when ?? ""}`).includes(plain(filter));
+  const groups = [
+    { title: folderName(cwd), cards: project.filter(matches) },
+    { title: "Yours, in every project", cards: own.filter(matches) },
+  ].filter((group) => group.cards.length > 0);
+  const cards = groups.flatMap((group) => group.cards);
+  const at = cards.find((card) => keyOf(card) === pointed) ?? cards[0];
+  const unread = shelves?.projects.find((p) => p.folder === cwd)?.trusted === false;
+
+  const use = (shelved: Shelved, to: (message: string) => void | Promise<void>, here: boolean) => {
+    setFailed(null);
+    const picked = { ...shelved.at, name: shelved.template.name };
+    sendTemplate(templates, picked, { cwd, wrote: "", send: to }).then(
+      () => here && onUsed(),
+      (err: unknown) => setFailed(`Couldn't use ${picked.name}: ${errorText(err)}`),
+    );
+  };
+  const actionsOf = (shelved: Shelved): MenuAction[] => [
+    { label: "Use here", keys: "↵", disabled: !send, onSelect: () => send && use(shelved, send, true) },
+    ...(startNew ? [{ label: "Use in a new session", onSelect: () => use(shelved, startNew, false) }] : []),
+  ];
+  /** The arrows move through the cards, in the order they are read. */
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    const from = e.target;
+    if (step === undefined || !(from instanceof HTMLElement) || !from.matches(".kd-template-card")) return;
+    const next = cards[cards.findIndex((card) => keyOf(card) === from.dataset.card) + step];
+    if (!next) return;
+    e.preventDefault();
+    e.currentTarget.querySelector<HTMLElement>(`[data-card="${CSS.escape(keyOf(next))}"]`)?.focus();
+  };
+
+  return (
+    <div className="kd-templates" role="tabpanel" aria-label="Templates">
+      <div className="kd-templates-head">
+        <h2>Templates</h2>
+        <input
+          className="kd-templates-filter"
+          type="search"
+          placeholder="Filter"
+          aria-label="Filter templates"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      </div>
+      {(error ?? failed) && (
+        <p className="kd-templates-note kd-sheet-error" role="alert">
+          {error ?? failed}
+        </p>
+      )}
+      {!send && <p className="kd-templates-note">This session takes no message now, so nothing can be used here.</p>}
+      {unread && (
+        <p className="kd-templates-note">
+          The templates of {folderName(cwd)} aren't read: MoonVane reads a project's only once you trust its project
+          settings for good.
+        </p>
+      )}
+      {shelves && cards.length === 0 && (
+        <p className="kd-templates-note">
+          {filter.trim() === ""
+            ? "No templates yet. Save as template, under a surface, keeps one."
+            : `No template matches “${filter.trim()}”.`}
+        </p>
+      )}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the arrows move between its cards, which take the focus. */}
+      <div className="kd-templates-shelves" onKeyDown={onKeyDown}>
+        {groups.map((group) => (
+          <section key={group.title} aria-label={group.title}>
+            <h3 className="kd-templates-caps">{group.title}</h3>
+            <div className="kd-templates-grid">
+              {group.cards.map((card) => (
+                <Card
+                  key={keyOf(card)}
+                  shelved={card}
+                  read={templates.read}
+                  pointed={card === at}
+                  actions={actionsOf(card)}
+                  onPoint={() => setPointed(keyOf(card))}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}

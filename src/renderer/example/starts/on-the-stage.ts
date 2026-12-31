@@ -21,6 +21,7 @@ import {
   takesReply,
 } from "../stage-data.js";
 import type { Start } from "../start.js";
+import { shopTemplates } from "../templates-data.js";
 
 const SHOWN = "Most ship the same day. Wednesday was the slow one.";
 const SHIPS = "How does an order ship, and which ones were late last week?";
@@ -102,6 +103,10 @@ export const starts: Record<string, () => Start> = {
     data: onStage("How orders ship", SHIPS, SHOWN, flow()),
     happens: { "Claude shows a chart": () => shows(late()) },
   }),
+  "templates to use": () => {
+    const two = twoAnswers();
+    return { ...two, data: { ...two.data, templates: shopTemplates() } };
+  },
   "an answer to keep": () => ({
     ...twoAnswers(),
     answers: (bridge: MoonVaneBridge) => {

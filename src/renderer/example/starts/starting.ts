@@ -10,6 +10,7 @@ import { type Chunk, calls, came, playedSession, writes } from "../played-sessio
 import { blank, home, shopWeb, trust } from "../session-data.js";
 import { projects } from "../settings-data.js";
 import { list, type Start, say } from "../start.js";
+import { shopTemplates } from "../templates-data.js";
 
 const now = Date.now();
 const MIN = 60_000;
@@ -97,6 +98,7 @@ export const starts: Record<string, () => Start> = {
       schedules(bridge);
     },
   }),
+  "home, with templates": () => ({ data: { ...home, templates: shopTemplates() } }),
   home: () => ({
     data: home,
     answers: otherFolders,
