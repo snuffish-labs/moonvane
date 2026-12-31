@@ -3,9 +3,11 @@
 import { homedir } from "node:os";
 import { claudePath } from "@moonvane/core/env";
 import { PAGE_ORIGIN } from "../main/app/shell.js";
+import { whereIs } from "../main/sessions/repository.js";
 import { workLeftIn } from "../main/sessions/work-left.js";
 import { accountsHere } from "./accounts.js";
 import { install, uninstall } from "./install.js";
+import { bridge, LINE_SOCKET } from "./line.js";
 import { canServe, check, commitsAs, logs, remove, setUp, signIn, update } from "./look-after.js";
 import { REMOTE_WORDS } from "./remote-words.js";
 import { leftIn, placeFor, placesIn, repositoriesIn } from "./repositories.js";
@@ -38,6 +40,7 @@ async function serve(): Promise<void> {
     ...service,
     pageOrigin: PAGE_ORIGIN,
     onlyHere: workLeftIn,
+    placeOf: (folder) => whereIs(folder).repository,
     accounts: () => accountsHere(claudePath()),
     repositories: () => repositoriesIn(places.folder),
     placeFor: (repository, task) => placeFor(repository, task, places),
@@ -63,6 +66,8 @@ const LOOKS_AFTER: Record<
   "sign-in": [[1], ([which = ""]) => signIn(which, COMMAND_SOCKET)],
   "commits-as": [[2], ([name = "", email = ""]) => commitsAs(name, email)],
   remove: [[0, 1], ([sure]) => remove(sure, COMMAND_SOCKET)],
+  // What MoonVane runs here over SSH.
+  line: [[0], () => bridge(LINE_SOCKET, process.stdin, process.stdout)],
   // The two that `setup` and `remove` run as root.
   install: [[1], ([owner = ""]) => install(owner)],
   uninstall: [[0], uninstall],

@@ -20,7 +20,16 @@ const status = (...states: SessionState[]) => ({
   paused: false,
   sessions: states.map(
     (state, i): ServerSession => ({
-      ...{ id: `s${i + 1}`, name: "Add order export", folder: "/f", repository: null, state, why: null, since: 0 },
+      ...{
+        id: `s${i + 1}`,
+        name: "Add order export",
+        folder: "/f",
+        repository: null,
+        place: { id: "/r", name: "r" },
+        state,
+        why: null,
+        since: 0,
+      },
       ...{ stops: false, onlyHere: null },
     }),
   ),

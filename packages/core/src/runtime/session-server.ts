@@ -6,7 +6,7 @@ import { accessSync, chmodSync, constants, existsSync, fstatSync, readFileSync, 
 import { createServer, type Socket } from "node:net";
 import { dirname } from "node:path";
 import { type HostMsg, type MainMsg, type PoolHostMsg, poolMainMsgOf, type SignIn } from "../protocol.js";
-import { type HostLine, type HostWord, hostLines, SPEAKS, type Standing } from "./host-line.js";
+import { type HostLine, type HostWord, hostLines, type ServerNews, SPEAKS, type Standing } from "./host-line.js";
 import type { Kept, KeptSessions } from "./kept-sessions.js";
 import { installStopHandlers } from "./lifecycle.js";
 import { MainClock } from "./main-clock.js";
@@ -33,6 +33,16 @@ export type HostSessions = {
   stop: (id: string) => void;
   /** Starts one under an id of its own, which it gives back. */
   start: (session: Omit<Kept, "type" | "id">) => string;
+  /** Says how they are to the MoonVane that is there, if one is. */
+  news: (news: ServerNews) => void;
+};
+
+/** What the server's own command makes of its sessions. */
+export type HostControl = {
+  /** Session `id` said `msg` or, without one, ended. */
+  heard: (id: string, msg?: HostMsg) => void;
+  /** A MoonVane hears from now on. */
+  comes: () => void;
 };
 
 export type SessionServerOpts = {
@@ -50,8 +60,7 @@ export type SessionServerOpts = {
   stays?: {
     sessions: KeptSessions;
     signIn: SignIn;
-    /** Gets the sessions once, and gives what hears of each that said `msg` or, without one, ended. */
-    control?: (sessions: HostSessions) => (id: string, msg?: HostMsg) => void;
+    control?: (sessions: HostSessions) => HostControl;
   };
   keptMost?: number;
   unreadMost?: number;
@@ -144,7 +153,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
           sessions.delete(msg.id);
           // One that stops with the server comes back with it.
           if (!ends) stays?.sessions.ended(msg.id);
-          heard(msg.id);
+          control?.heard(msg.id);
         }
         if (!stays || msg.type === "exit") say({ to: "pool", msg });
         else logs(msg);
@@ -159,20 +168,20 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     drain(reason);
   };
 
-  const heard =
-    stays?.control?.({
-      all: () => [...sessions].map(([id, { soFar }]) => ({ id, said: soFar.said() })),
-      tell: (id, msg) => hear({ to: "session", id, msg }),
-      stop: (id) => hearsPool({ type: "stop", id }),
-      start: (session) => {
-        // Never one of MoonVane's, which are plain numbers that it counts itself.
-        const own = [...sessions.keys()].filter((one) => one.startsWith("s")).map((one) => Number(one.slice(1)));
-        const id = `s${Math.max(0, ...own) + 1}`;
-        starts({ ...session, type: "spawn", id });
-        if (!line) left.push({ id, said: [] });
-        return id;
-      },
-    }) ?? (() => undefined);
+  const control = stays?.control?.({
+    all: () => [...sessions].map(([id, { soFar }]) => ({ id, said: soFar.said() })),
+    tell: (id, msg) => hear({ to: "session", id, msg }),
+    stop: (id) => hearsPool({ type: "stop", id }),
+    start: (session) => {
+      // Never one of MoonVane's, which are plain numbers that it counts itself.
+      const own = [...sessions.keys()].filter((one) => one.startsWith("s")).map((one) => Number(one.slice(1)));
+      const id = `s${Math.max(0, ...own) + 1}`;
+      starts({ ...session, type: "spawn", id });
+      if (!line) left.push({ id, said: [] });
+      return id;
+    },
+    news: (news) => line?.({ to: "host", word: { type: "server", ...news } }),
+  });
 
   const portOf = (id: string, served: Served): HostPort => ({
     postMessage: (msg: HostMsg) => {
@@ -182,7 +191,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
       const { broken } = stays && !line ? served.soFar.leaves() : { broken: [] };
       for (const data of broken) served.hear({ data });
       if (broken.length === 0) say({ to: "session", id, msg });
-      heard(id, msg);
+      control?.heard(id, msg);
     },
     on: (_event, fn) => (served.hear = fn),
   });
@@ -267,6 +276,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     left = [];
     mainClock.comes();
     for (const said of kept.splice(0)) app(said);
+    control?.comes();
   };
 
   const hear = (said: Exclude<HostLine, { to: "host" }>): void => {

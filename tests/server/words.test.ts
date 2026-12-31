@@ -194,6 +194,7 @@ it("names a session only by what is one session's", () => {
     stops: false,
     folder: "/r",
     repository: null,
+    place: { id: "/r", name: "r" },
     onlyHere: null,
   } as const;
   const sessions = [

@@ -2,13 +2,14 @@
 // The words that need this socket are for whoever may open it, which the server's sessions may not (decision 2871).
 
 import { createServer, type Socket } from "node:net";
+import { hostname } from "node:os";
 import { createInterface } from "node:readline";
 import { MAX_ANSWER } from "../cards/cards.js";
 import { isObject } from "../json-file.js";
 import type { HostMsg, LatestTurn, RateLimit } from "../protocol.js";
 import type { Kept, KeptSessions } from "./kept-sessions.js";
 import { answerTo, type Given, givenOf, tooLong, type Waits, waitsOf } from "./server-look.js";
-import type { HostSessions } from "./session-server.js";
+import type { HostControl, HostSessions } from "./session-server.js";
 
 export type { Given, Waits } from "./server-look.js";
 
@@ -31,6 +32,8 @@ export type ServerSession = {
   folder: string;
   /** The repository that `start` gave it a worktree of. */
   repository: string | null;
+  /** Where that repository, or the folder's own, is pushed; the folder's repository itself when that is nowhere known. */
+  place: { id: string; name: string };
   state: SessionState;
   /** Why it ended, when that was by an error. */
   why: string | null;
@@ -68,6 +71,8 @@ const NEW_SESSION = "New session";
 const HOLDS_MS = 2_000;
 /** How old a session's name and git may be in the view, which looks every other second. */
 const SOON_MS = 10_000;
+/** What changes within this time is told to MoonVane at once. */
+const TELLS_MS = 100;
 /** What a session that was working hears when you resume. */
 const GO_ON = "I paused you, and you can go on now. Look first at what the step you were in has done.";
 
@@ -109,13 +114,14 @@ export type ControlOpts = {
   onlyHere: (folder: string) => Promise<OnlyHere>;
   /** Makes a session's own folder, a worktree of `repository`. */
   placeFor: (repository: string, task: string) => Promise<{ cwd: string; repository: string }>;
+  placeOf: (folder: string) => ServerSession["place"];
   accounts: () => Promise<ServerAccounts>;
   repositories: () => string[];
   /** What Claude Code calls a conversation; null while it has no name. */
   titleOf: (conversation: string, folder: string) => Promise<string | null>;
 };
 
-export class ServerControl {
+export class ServerControl implements HostControl {
   private readonly started = Date.now();
   private readonly states = new Map<string, { state: SessionState; since: number }>();
   /** Those that were told in this run what they are to do. */
@@ -130,6 +136,11 @@ export class ServerControl {
   private readonly open = new Map<string, { latest: LatestTurn | null; closes?: ReturnType<typeof setTimeout> }>();
   private readonly read = new Map<string, { at: number; slow: ReturnType<ServerControl["slowOf"]> }>();
 
+  private tells: ReturnType<typeof setTimeout> | undefined;
+  private lastNews = "";
+  /** The news before: what git says can take a while, and an older one must not come last. */
+  private telling: Promise<void> = Promise.resolve();
+
   constructor(
     private readonly sessions: HostSessions,
     private readonly opts: ControlOpts,
@@ -137,8 +148,31 @@ export class ServerControl {
     if (opts.kept.paused) this.pause();
   }
 
-  /** Session `id` said `msg`, or ended. */
+  comes(): void {
+    this.lastNews = "";
+    this.tellSoon();
+  }
+
+  /** Tells the MoonVane that is there how all is, if that is news. */
+  private tellSoon(): void {
+    this.tells ??= setTimeout(() => {
+      this.tells = undefined;
+      this.telling = this.telling
+        .then(async () => {
+          const { paused, sessions } = await this.status(SOON_MS);
+          const news = { name: hostname(), paused, sessions };
+          const text = JSON.stringify(news);
+          if (text !== this.lastNews) this.sessions.news(news);
+          this.lastNews = text;
+        })
+        .catch((err: Error) => {
+          process.stderr.write(`moonvane: can't tell MoonVane how the sessions are: ${err.message}\n`);
+        });
+    }, TELLS_MS).unref();
+  }
+
   heard(id: string, msg?: HostMsg): void {
+    this.tellSoon();
     if (msg?.type === "rate-limits") this.limits = msg.rateLimits;
     const open = this.open.get(id);
     if (msg?.type === "latest" && open) open.latest = msg.turn;
@@ -187,6 +221,7 @@ export class ServerControl {
     if (ask.word === "accounts") return { accounts: await this.opts.accounts(), status: await this.status() };
     if (ask.word === "pause") this.pause();
     if (ask.word === "resume") this.resume();
+    this.tellSoon();
     return { status: await this.status() };
   }
 
@@ -285,7 +320,10 @@ export class ServerControl {
   }
 
   /** What a row has that isn't known here: the name Claude Code gave, and what git says. */
-  private async slowOf({ cwd, args }: Kept): Promise<[title: string | null, onlyHere: OnlyHere | null]> {
+  private async slowOf({
+    cwd,
+    args,
+  }: Kept): Promise<[title: string | null, onlyHere: OnlyHere | null, place: ServerSession["place"]]> {
     const conversation = flagIn(args, "--resume");
     return Promise.all([
       conversation === null ? null : this.opts.titleOf(conversation, cwd),
@@ -293,6 +331,7 @@ export class ServerControl {
         process.stderr.write(`moonvane: can't read what is only in ${cwd}: ${err.message}\n`);
         return null;
       }),
+      this.opts.placeOf(cwd),
     ]);
   }
 
@@ -301,7 +340,7 @@ export class ServerControl {
     const before = this.read.get(id);
     const slow = before && Date.now() - before.at < soon ? before.slow : this.slowOf(kept);
     if (slow !== before?.slow) this.read.set(id, { at: Date.now(), slow });
-    const [title, onlyHere] = await slow;
+    const [title, onlyHere, place] = await slow;
     const { state, since } = this.states.get(id) ?? { state: "idle" as const, since: this.started };
     const name = title ?? flagIn(args, "--title") ?? NEW_SESSION;
     const said = this.sessions.all().find((one) => one.id === id)?.said ?? [];
@@ -310,6 +349,7 @@ export class ServerControl {
       id,
       name,
       folder: cwd,
+      place,
       repository: flagIn(args, "--worktree-of")?.split("/").slice(-2).join("/") ?? null,
       state,
       why,

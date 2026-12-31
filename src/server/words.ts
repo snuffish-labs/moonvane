@@ -1,7 +1,7 @@
 // The words of `moonvane --remote-control`, in plain text for a shell or a script.
 
 import { once } from "node:events";
-import { connect } from "node:net";
+import { connect, type Socket } from "node:net";
 import { hostname } from "node:os";
 import { text } from "node:stream/consumers";
 import type { ServerAnswer, ServerAsk, ServerSession, ServerStatus } from "@moonvane/core/server-control";
@@ -81,21 +81,27 @@ export class NotRunning extends Error {}
 /** The host says at once that it heard, so without that it is starting, or it keeps ending. */
 const HEARS_MS = 10_000;
 
-/** Asks the server's host. */
-export async function askServer(
-  ask: ServerAsk,
-  socket: string,
-  hearsMs = HEARS_MS,
-): Promise<Exclude<ServerAnswer, { error: string }>> {
+/** Comes to the socket that systemd has open there. */
+export async function comeTo(socket: string): Promise<Socket> {
   const line = connect(socket);
   try {
     await once(line, "connect");
+    return line;
   } catch (err) {
     const { code } = err as NodeJS.ErrnoException;
     if (code === "ENOENT" || code === "ECONNREFUSED") throw new NotRunning("MoonVane doesn't run on this server.");
     if (code === "EACCES") throw new Error("Only the user who set MoonVane up here can do that.");
     throw err;
   }
+}
+
+/** Asks the server's host. */
+export async function askServer(
+  ask: ServerAsk,
+  socket: string,
+  hearsMs = HEARS_MS,
+): Promise<Exclude<ServerAnswer, { error: string }>> {
+  const line = await comeTo(socket);
   line.write(`${JSON.stringify(ask)}\n`);
   try {
     await once(line, "readable", { signal: AbortSignal.timeout(hearsMs) });
