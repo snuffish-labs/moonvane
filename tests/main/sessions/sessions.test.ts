@@ -2577,6 +2577,20 @@ describe("starting from a handoff", () => {
       expect(sessions.list()[0]).not.toHaveProperty("branch");
     });
 
+    it("takes it back too when the one that switched it is gone by then, or no session has work there", async () => {
+      for (const note of ["noteBranch", "noteWorkBranch"] as const) {
+        const { sessions, refund, told } = await two();
+        sessions.noteBranch("/work/shop", refunds, { by: refund });
+        sessions[note]("/work/shop", refunds);
+        expect(sessions.list()[0]).toHaveProperty("switched");
+        sessions[note]("/work/shop", main);
+        expect(sessions.list()[0]).not.toHaveProperty("switched");
+        expect(told(0).at(-1)).toBe("Your working folder is on main again.");
+        sessions[note]("/work/shop", main);
+        expect(told(0)).toHaveLength(2);
+      }
+    });
+
     it("drops what it said once the session switches the branch itself", async () => {
       const { sessions, cart, refund, told } = await two();
       sessions.noteBranch("/work/shop", refunds, { by: refund });
