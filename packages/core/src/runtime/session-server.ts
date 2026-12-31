@@ -1,6 +1,6 @@
 // The session host's end of its socket: runs the pool for the one MoonVane that comes to it, and ends when that says so.
 // One that leaves for a new build, or crashes, says no such thing: the host then keeps its sessions, and what they say,
-// for the next that comes. On a server it stays: with nobody there, with no session, and after a restart (decision NUM).
+// for the next that comes. On a server it stays: with nobody there, with no session, and after a restart (decision 2871).
 
 import { accessSync, chmodSync, constants, fstatSync, readFileSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
