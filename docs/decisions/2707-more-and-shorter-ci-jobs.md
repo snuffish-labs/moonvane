@@ -1,4 +1,4 @@
-# 2707. The visual tests run in six jobs, and *MoonVane* does two things at once
+# 2707. More and shorter CI jobs: six visual, three unit, and *MoonVane* does two things at once
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
@@ -17,7 +17,8 @@ machine stood idle.
   times slower than reading the one surface.
 - ***MoonVane* runs the packages' suites in two rows at once, and the app launch tests too,** but for the three
   files that measure the app or what a drawing takes. Each row of launches has a display of its own, since windows on one display take each other's focus.
-- **The visual tests run in six jobs.** Each new job costs about 45 seconds to install and build, less than what
+- **The visual tests run in six jobs, and MoonVane's unit tests in three.** With five and two, the unit tests were the
+  longest once the others were shorter. Each new job costs about 45 seconds to install and build, together about what
   *MoonVane* no longer takes. With more jobs, a slow machine holds up less of the run.
 
 Tried and left out:
