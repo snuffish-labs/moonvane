@@ -17,6 +17,7 @@ import type { SessionPull } from "../../src/main/pulls/session-pull.js";
 import type { WorksIn } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { libraryShelves } from "../../src/renderer/example/library-data.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/drafts.js";
 import { questionText } from "../../src/renderer/review/question.js";
@@ -3875,6 +3876,16 @@ it("opens Settings at Accounts when pressing Open Settings in signed-out Work", 
   await act(async () => void fireEvent.click(btn));
   await waitFor(() =>
     expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Settings/Accounts"),
+  );
+});
+
+it("opens Settings at Surfaces, where the rules are, from the Library's Rules in Settings", async () => {
+  await open({ sessions: two, templates: libraryShelves(Date.now()) });
+  await press("y", { ctrlKey: true, shiftKey: true });
+  const rules = await screen.findByRole("button", { name: /^Rules in Settings/ });
+  await act(async () => void fireEvent.click(rules));
+  await waitFor(() =>
+    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Settings/Surfaces"),
   );
 });
 

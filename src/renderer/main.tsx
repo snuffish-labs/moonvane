@@ -3490,7 +3490,7 @@ function App({ views }: { views: SessionViews }) {
           now={now}
           at={route.library}
           onAt={change.library}
-          onSettings={() => go({ view: "settings" })}
+          onSettings={() => openSettings("Surfaces")}
         />
         <PerformancePage
           shown={behind.view === "performance"}
