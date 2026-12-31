@@ -164,6 +164,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2791. Every pane in a view can be resized, also Settings' sections](2791-every-pane-in-a-view-is-resizable.md) | Accepted | 2026-12-31 |
 | [2790. A schedule's runs are named after it, and only the latest stays in the list](2790-a-schedules-runs-are-named-after-it.md) | Accepted | 2026-12-31 |
 | [2808. Schedule asks for trust first](2808-schedule-asks-for-trust-first.md) | Accepted | 2026-12-31 |
+| [2872. Run now is a one-time schedule's run, and times are in 24 hours](2872-run-now-is-a-one-time-schedules-run-and-times-are-in-24-hours.md) | Accepted | 2026-12-31 |
 | [2176. The renderer's total JS only reports](2176-total-js-only-reports.md) | Accepted | 2026-12-28 |
 | [2160. Claude keeps the checklist and its choices with tools of MoonVane's own](2160-claude-keeps-the-checklist-with-moonvanes-tools.md) | Accepted | 2026-12-28 |
 | [2165. A drawn file far from the view is left out of the browser's work](2165-far-files-are-left-out.md) | Accepted | 2026-12-28 |
@@ -281,7 +282,6 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2837. A docs site, built from the same Markdown](2837-a-docs-site-from-the-same-markdown.md) | Accepted | 2026-12-31 |
 | [2846. Main reads an image Claude names, and hands it to the chat](2846-main-reads-an-image-claude-names.md) | Accepted | 2026-12-31 |
 | [2869. Sessions on your own server run in the session host, reached over SSH](2869-sessions-on-your-own-server.md) | Accepted | 2026-12-31 |
-| [2872. Run now is a one-time schedule's run, and times are in 24 hours](2872-run-now-is-a-one-time-schedules-run-and-times-are-in-24-hours.md) | Accepted | 2026-12-31 |
 | [2871. A server's sessions go on with nobody there, behind a socket they can't open](2871-a-servers-sessions-go-on-with-nobody-there.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
