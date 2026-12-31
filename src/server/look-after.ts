@@ -48,16 +48,17 @@ function accountPart(which: SignIn, account: Account): Part {
     return { name, state: "right", says: account.as ? `Signed in as ${account.as}` : "Signed in", word };
   // Without the others a server works on repositories that need no sign-in, or that are elsewhere.
   const state = which === "claude" ? "wrong" : "out";
-  if (account.state === "failed") return { name, state, says: `Can't tell. ${account.why}`, word };
+  if (account.state === "failed") return { name, state, says: `Can't tell. ${account.why}` };
   if (account.state === "missing") return { name, state, says: `${tool} isn't installed` };
   return { name, state, says: "Not signed in", word };
 }
 
 function commitsPart(account: Account): Part {
-  const part = { name: "Commits", word: "commits-as <name> <email>" };
-  if (account.state === "in") return { ...part, state: "right", says: `Made as ${account.as}` };
-  const says = account.state === "failed" ? `Can't tell. ${account.why}` : "git doesn't know who makes them";
-  return { ...part, state: "wrong", says };
+  const name = "Commits";
+  const word = "commits-as <name> <email>";
+  if (account.state === "in") return { name, state: "right", says: `Made as ${account.as}`, word };
+  if (account.state === "failed") return { name, state: "wrong", says: `Can't tell. ${account.why}` };
+  return { name, state: "wrong", says: "git doesn't know who makes them", word };
 }
 
 export const MARK = { right: "✓", wrong: "✗", out: "–" };

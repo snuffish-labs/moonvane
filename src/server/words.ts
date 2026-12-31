@@ -23,14 +23,16 @@ export function lasted(ms: number): string {
   return count(Math.floor(minutes / (60 * 24)), "day");
 }
 
+export const notPushed = (commits: number) =>
+  `${count(commits, "commit")} ${commits === 1 ? "isn't" : "aren't"} pushed`;
+
 /** What is only on this server in a session's folder; null when nothing is. */
 export function onlyHereWords({ onlyHere }: Pick<ServerSession, "onlyHere">): string | null {
   if (!onlyHere) return "can't read its git";
   const { commits, files, noRemote } = onlyHere;
-  const not = (n: number) => (n === 1 ? "isn't" : "aren't");
   const parts = [
-    ...(commits > 0 ? [`${count(commits, "commit")} ${not(commits)} pushed`] : []),
-    ...(files > 0 ? [`${count(files, "file")} ${not(files)} committed`] : []),
+    ...(commits > 0 ? [notPushed(commits)] : []),
+    ...(files > 0 ? [`${count(files, "file")} ${files === 1 ? "isn't" : "aren't"} committed`] : []),
     ...(noRemote ? ["no remote to push to"] : []),
   ];
   return parts.length > 0 ? parts.join(", ") : null;

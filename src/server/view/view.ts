@@ -14,8 +14,9 @@ import { SERVICE_HOME } from "../install.js";
 import { partsOf } from "../look-after.js";
 import { fromGitHub, newestPackage, versionHere } from "../update.js";
 import { askServer, wordText } from "../words.js";
+import { questionNow } from "./choices.js";
 import { type Act, type Key, press } from "./keys.js";
-import { type Data, openSession, START, type State, sessionsOf } from "./model.js";
+import { type Data, openedOf, openSession, START, type State, settled } from "./model.js";
 import { screen } from "./screen.js";
 import { painted } from "./text.js";
 
@@ -23,7 +24,7 @@ const LOOKS_MS = 2000;
 /** The tools take seconds to say who is signed in. */
 const PARTS_MS = 60_000;
 const VERSIONS_MS = 60 * 60_000;
-/** A key pressed this soon after a question came up was meant for what stood there before. */
+/** A key pressed this soon after a question came up was meant for what stood there before, so it answers nothing. */
 const READS_MS = 500;
 
 /** Another screen than the shell's, with no cursor and no wrapping. What is pasted comes with marks around it. */
@@ -79,7 +80,8 @@ export async function view(
   let away = false;
   /** Goes up with each thing you do, since a look from before it is out of date. */
   let did = 0;
-  let cardSince = { id: "", at: 0 };
+  /** The question that shows, and since when. */
+  let asks = { what: "", since: 0 };
   let pasting = false;
   let nextLook = new AbortController();
   const looksNow = () => nextLook.abort();
@@ -94,19 +96,12 @@ export async function view(
     const next = painted(screen(model()), output.getColorDepth());
     if (next !== shown) output.write(next);
     shown = next;
+    const what = `${openedOf({ data, state })?.waits?.id} ${questionNow({ data, state })?.question.question}`;
+    if (what !== asks.what) asks = { what, since: Date.now() };
   };
   const learns = (more: Partial<Data>) => {
     data = { ...data, ...more };
     draw();
-  };
-
-  /** Keeps a session chosen while others come and go. From the menu, one that waits for you comes first. */
-  const chooses = () => {
-    const sessions = sessionsOf(data);
-    const chosen = sessions.find(({ id }) => id === state.session);
-    const waits = sessions.find((one) => one.state === "needs-you");
-    const stays = chosen && (state.inside || state.words || chosen.state === "needs-you" || !waits);
-    if (!stays) state = { ...state, session: (waits ?? sessions[0])?.id ?? null };
   };
 
   async function look(): Promise<void> {
@@ -117,13 +112,15 @@ export async function view(
       const { status, look } = await askServer({ word: "look", session }, socket);
       if (before !== did || !look) return;
       const { limits, repositories, latest, waits } = look;
-      if (waits && waits.id !== cardSince.id) cardSince = { id: waits.id, at: Date.now() };
       const open = session === null ? null : { id: session, latest, waits };
       data = { ...data, ...computer(), status, look: { limits, repositories }, open, down: null };
+      state = settled({ data, state });
     } catch (err) {
+      // What is chosen and typed stays, for when it answers again.
       data = { ...data, ...computer(), status: null, open: null, down: (err as Error).message };
+      draw();
+      return;
     }
-    chooses();
     draw();
     // What this other one waits with isn't known yet.
     if (state.session !== session) looksNow();
@@ -224,8 +221,8 @@ export async function view(
     });
   }
 
-  const tooSoon = (act: Act | undefined) =>
-    act?.does === "answer" && act.asked === cardSince.id && Date.now() - cardSince.at < READS_MS;
+  const answers = (next: State, act: Act | undefined) =>
+    act?.does === "answer" || next.given !== state.given || (next.words !== null && state.words === null);
 
   /** What a key says while text is pasted. Null when it isn't for the view. */
   const heard = (key: Key): Key | null => {
@@ -243,7 +240,7 @@ export async function view(
     const key = away ? null : heard(said);
     if (!key) return;
     const { state: next, act } = press(model(), key);
-    if (tooSoon(act)) return;
+    if (answers(next, act) && Date.now() - asks.since < READS_MS) return;
     const before = state;
     state = next;
     draw();
@@ -253,11 +250,18 @@ export async function view(
   };
 
   const resized = () => {
+    // A word's output stands there, and the view draws all of itself after it.
+    if (away) return;
     shown = "";
     output.write("\x1b[2J");
     draw();
   };
   const leaves = () => over.abort();
+  // In the view it is a key. Else it is for the word that has the terminal, and this hears it too.
+  const interrupted = () => {
+    if (!away) leaves();
+  };
+  process.on("SIGINT", interrupted);
   // Else the shell would be left with no cursor, on the other screen.
   for (const signal of ["SIGHUP", "SIGTERM"] as const) process.on(signal, leaves);
   emitKeypressEvents(input);
@@ -280,6 +284,7 @@ export async function view(
     input.off("end", leaves);
     output.off("resize", resized);
     for (const signal of ["SIGHUP", "SIGTERM"] as const) process.off(signal, leaves);
+    process.off("SIGINT", interrupted);
     if (!away) closes();
   }
 }

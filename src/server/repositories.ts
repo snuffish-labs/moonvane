@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { Worktrees } from "../main/coordinator/worktrees.js";
 import { workLeftIn } from "../main/sessions/work-left.js";
-import { count, onlyHereWords } from "./words.js";
+import { notPushed, onlyHereWords } from "./words.js";
 
 /** A fetch over a slow line can take a while, and one that hangs must not hold up the command for good. */
 const FETCH_MS = 120_000;
@@ -63,7 +63,7 @@ async function leftInOne(repo: string): Promise<string[]> {
   for (const [, branch = "", tree = ""] of branches.matchAll(/^(\S+) ?(.*)$/gm)) {
     if (trees.includes(tree)) continue;
     const commits = Number(await gitIn(repo, "rev-list", "--count", `refs/heads/${branch}`, "--not", "--remotes"));
-    if (commits > 0) lines.push(`${repo}, branch ${branch}: ${count(commits, "commit")} not pushed`);
+    if (commits > 0) lines.push(`${repo}, branch ${branch}: ${notPushed(commits)}`);
   }
   return lines;
 }

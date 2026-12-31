@@ -39,8 +39,8 @@ export type State = {
   row: number;
   /** The command line, with the chosen suggestion. */
   command: (Typed & { pick: number }) | null;
-  /** The answer in your own words: to a question, or why you deny. */
-  words: (Typed & { deny: boolean }) | null;
+  /** The answer in your own words to what `session` asked: to a question, or why you deny. */
+  words: (Typed & { deny: boolean; session: string; asked: string }) | null;
   /** The answers so far to the card `asked`, which can have several questions, and what is marked for the next. */
   given: { asked: string; answers: Record<string, string>; marked: readonly string[] } | null;
   /** The chosen session read whole, from this line on. */
@@ -75,12 +75,30 @@ export function openSession({ data, state }: Pick<Model, "data" | "state">): Ser
 export const openedOf = (model: Pick<Model, "data" | "state">): Data["open"] =>
   model.data.open?.id === openSession(model)?.id ? model.data.open : null;
 
+/**
+ * The state once `data` is newer. It keeps a session chosen while others come and go. From the menu, one that waits for
+ * you comes first.
+ */
+export function settled({ data, state }: Pick<Model, "data" | "state">): State {
+  const { words } = state;
+  const sessions = sessionsOf(data);
+  const chosen = sessions.find(({ id }) => id === state.session);
+  if (words && (!chosen || (data.open?.id === words.session && data.open.waits?.id !== words.asked))) {
+    const text = `It no longer waits for that, so this wasn't sent: ${words.before}${words.after}`;
+    return settled({ data, state: { ...state, words: null, note: { text, failed: true } } });
+  }
+  const waits = sessions.find((one) => one.state === "needs-you");
+  if (chosen && (state.inside || words || chosen.state === "needs-you" || !waits)) return state;
+  return { ...state, reading: null, session: (waits ?? sessions[0])?.id ?? null };
+}
+
 /** An item's rows that can be chosen, each with what ↵ does there: a word to run, or one to go on writing. */
 export type Row = { name: string; says: string; mark?: Part["state"]; word?: string };
 
 export function rowsOf(item: Item, { status, look, parts, versions }: Data): Row[] {
   const ofPart = ({ name, says, state, word }: Part): Row => ({ name, says, mark: state, ...(word && { word }) });
-  if (item === "Accounts") return (parts ?? []).filter(({ word }) => word).map(ofPart);
+  const notAccounts = ["This server", "MoonVane"];
+  if (item === "Accounts") return (parts ?? []).filter(({ name }) => !notAccounts.includes(name)).map(ofPart);
   if (item === "Check") return (parts ?? []).map(ofPart);
   if (item === "Repositories")
     return (look?.repositories ?? []).map((name) => ({ name, says: "", word: `start ${name} <task>` }));

@@ -63,6 +63,21 @@ it("follows the sessions, and answers one", async () => {
   await shows("jk choose");
 });
 
+it("takes one key for one question", async () => {
+  const { command, starts } = server();
+  const run = await starts("1", "Fix the cart");
+  // Each question of a card is a new one to read, so a key pressed twice answers one.
+  const options = [{ label: "Yes", description: "" }];
+  const questions = ["One?", "Two?"].map((question) => ({ question, header: "", multiSelect: false, options }));
+  run.say({ type: "card", card: { id: "q", kind: "question", questions } });
+  const { input, shows } = opened(command);
+  await shows("Asks: One?");
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  input.write("11");
+  await shows("Asks: Two?");
+  expect(run.told).not.toContainEqual(expect.objectContaining({ id: "q" }));
+});
+
 it("does a word, and says what came of it", async () => {
   const { command, starts } = server();
   await starts("1", "Fix the cart");
@@ -88,6 +103,11 @@ it("gives the terminal to a word that needs it, and takes it back", async () => 
   input.write(":check\r");
   await vi.waitFor(() => expect(all()).toContain("Press any key to go back."));
   expect(given).toEqual([["check"]]);
+  // Neither takes away what the word printed.
+  const before = all();
+  output.emit("resize");
+  process.emit("SIGINT");
+  expect(all()).toBe(before);
   expect(all().split("\x1b[?1049l").at(-1)).toMatch(/^The words of `check`\.Something is wrong\.\n/);
   input.write("x");
   await vi.waitFor(() => expect(all().split("\x1b[?1049h")).toHaveLength(3));

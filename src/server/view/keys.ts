@@ -3,7 +3,18 @@
 import type { Given } from "@moonvane/core/server-control";
 import { type Choice, choicesOf, questionNow } from "./choices.js";
 import { ready, startOf, suggestions, wordsIn } from "./command.js";
-import { ITEMS, type Model, openedOf, openSession, rowsOf, type State, sessionsOf, type Typed } from "./model.js";
+import {
+  ITEMS,
+  type Model,
+  NARROW,
+  openedOf,
+  openSession,
+  rowsOf,
+  type State,
+  sessionsOf,
+  type Typed,
+} from "./model.js";
+import { screen } from "./screen.js";
 import { plain } from "./text.js";
 
 /** As Node's `readline` tells a key. */
@@ -44,7 +55,8 @@ const EDITS: Record<string, (typed: Typed) => Typed> = {
 function edited(typed: Typed, { name = "", sequence = "", ctrl, meta }: Key): Typed | null {
   const edit = `${ctrl ? "^" : ""}${name}`;
   if (Object.hasOwn(EDITS, edit)) return EDITS[edit]?.(typed) ?? null;
-  const written = ctrl || meta ? "" : plain(sequence);
+  // One that starts with an escape is a key without a letter, such as an arrow.
+  const written = ctrl || meta || sequence.startsWith("\x1b") ? "" : plain(sequence);
   return written === "" ? null : { ...typed, before: typed.before + written };
 }
 
@@ -103,8 +115,10 @@ function inWords(model: Model, words: NonNullable<State["words"]>, key: Key): Pr
   if (key.name === "escape") return { state: done };
   if (!isEnter(key)) {
     const next = edited(words, key);
-    return { state: next ? { ...state, words: { ...next, deny: words.deny } } : state };
+    return { state: next ? { ...state, words: { ...words, ...next } } : state };
   }
+  // Not heard of, as while the server doesn't answer: what you wrote stays.
+  if (openedOf(model)?.waits?.id !== words.asked) return { state };
   const text = (words.before + words.after).trim();
   if (words.deny) return giving(model, done, { deny: text });
   if (text === "") return { state };
@@ -115,18 +129,30 @@ function choosing(model: Model, choice: Choice): Pressed {
   const { state } = model;
   if (choice.does === "give") return giving(model, state, choice.given);
   if (choice.does === "next") return answering(model, state, choice.answer);
-  if (choice.does === "write") return { state: { ...state, words: { ...typing(""), deny: choice.deny } } };
+  const open = openedOf(model);
+  if (choice.does === "write" && open?.waits) {
+    const words = { ...typing(""), deny: choice.deny, session: open.id, asked: open.waits.id };
+    return { state: { ...state, words } };
+  }
   const now = questionNow(model);
-  if (!now) return { state };
+  if (choice.does !== "mark" || !now) return { state };
   const { waits, answers, marked } = now;
   const without = marked.filter((label) => label !== choice.label);
   const next = without.length < marked.length ? without : [...marked, choice.label];
   return { state: { ...state, given: { asked: waits.id, answers, marked: next } } };
 }
 
+/** The line that a session read whole starts at after a move by `by`: no further than where its end shows. */
+function scrolled(model: Model, from: number, by: number): number {
+  const at = (reading: number) => JSON.stringify(screen({ ...model, state: { ...model.state, reading } }));
+  let to = Math.max(0, from + by);
+  while (to > from && at(to) === at(to - 1)) to--;
+  return to;
+}
+
 function moving(model: Model, by: number): State {
   const { state, data } = model;
-  if (state.reading !== null) return { ...state, reading: Math.max(0, state.reading + by) };
+  if (state.reading !== null) return { ...state, reading: scrolled(model, state.reading, by) };
   if (!state.inside)
     return { ...state, item: ITEMS[moved(ITEMS.indexOf(state.item), by, ITEMS.length)] ?? state.item, row: 0 };
   if (state.item !== "Sessions") return { ...state, row: moved(state.row, by, rowsOf(state.item, data).length) };
@@ -158,7 +184,9 @@ function lettered(model: Model, sequence: string): Pressed {
   if (sequence === "n") return { state: commanding(state, "start ") };
   if (sequence === "p" && data.status)
     return { state, act: { does: "run", words: [data.status.paused ? "resume" : "pause"] } };
-  const open = state.item === "Sessions" ? openSession(model) : null;
+  // In a narrow terminal the menu doesn't show what the chosen one asks, or which it is.
+  const shows = state.item === "Sessions" && (state.inside || model.columns >= NARROW);
+  const open = shows ? openSession(model) : null;
   if (!open) return { state };
   // Into the command line, since a second stop ends a session at once and a key may repeat.
   if (sequence === "s") return { state: commanding(state, `stop ${open.id}`) };

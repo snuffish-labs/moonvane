@@ -131,6 +131,21 @@ it("shows why a session ended, and why the server doesn't answer", () => {
   expect(down).not.toContain("nothing wrong");
 });
 
+it("shows what broke a turn, and a question in the chat once", () => {
+  const latest = {
+    words: [
+      { from: "claude" as const, text: "I moved the export." },
+      { from: "claude" as const, text: "Merge it now?" },
+    ],
+    failed: "The API didn't answer.",
+  };
+  const waits = { kind: "chat" as const, id: "chat-1", question: "Merge it now?", answers: ["Yes"] };
+  const text = shown({}, { open: { id: "1", latest, waits } });
+  expect(text).toContain("I moved the export.");
+  expect(text).toContain("The API didn't answer.");
+  expect(text.split("Merge it now?")).toHaveLength(2);
+});
+
 it("keeps the chosen session in sight among many", () => {
   const sessions = Array.from({ length: 30 }, (_, i) => sessionOf({ id: `${i}`, name: `Task ${i}`, state: "idle" }));
   const text = shown({ inside: true, session: "20" }, { status: { since: 0, paused: false, sessions }, open: null });
@@ -142,6 +157,8 @@ it("shows the rows of the other items", () => {
   const { parts } = DATA;
   const out = parts?.map((part) => (part.name === "Claude" ? { ...part, state: "wrong" as const } : part)) ?? null;
   expect(shown({ item: "Accounts" }, { parts: out })).toMatch(/Accounts +signed out/);
+  expect(shown({ item: "Accounts" }, { parts: out })).toContain("az isn't installed");
+  expect(shown({ item: "Accounts" }, { parts: out })).not.toContain("systemd");
   expect(shown({ item: "Check" }, { parts: out })).toMatch(/Check +1 to mend/);
   expect(shown({ item: "Repositories" })).toContain("acme/api");
   expect(shown({ item: "Update" })).toContain("Get 0.10.0");
@@ -173,6 +190,9 @@ it("takes out what Claude wrote that a terminal would obey", () => {
   const out = painted(screen(modelOf({}, { open: { id: "1", latest, waits: null } })), 24);
   expect(out).toContain("a[2Jbc31m");
   expect(plain("a\tb")).toBe("a  b");
+  // Those that turn text around or hide in it would show a command as another one.
+  expect(plain("rm \u202Etxt\u200Bx")).toBe("rm \\u{202E}txt\\u{200B}x");
+  expect(plain("👩‍💻")).toBe("👩‍💻");
   // biome-ignore lint/suspicious/noControlCharactersInRegex: only colours and the first move may be left.
   expect(out.replace(/\x1b\[[\d;]*m/g, "").replace("\x1b[H", "")).not.toMatch(/[\x00-\x09\x0b\x0c\x0e-\x1f\x7f-\x9f]/);
 });

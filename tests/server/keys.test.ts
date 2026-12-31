@@ -1,7 +1,7 @@
 // What each key does in the full-screen view.
 import { expect, it } from "vitest";
 import { type Key, press } from "../../src/server/view/keys.js";
-import type { Data, Model, State } from "../../src/server/view/model.js";
+import { type Data, type Model, type State, settled } from "../../src/server/view/model.js";
 import { DATA, modelOf } from "./view-example.js";
 
 const NAMED: Record<string, Key> = {
@@ -16,8 +16,8 @@ const NAMED: Record<string, Key> = {
 };
 
 /** Presses `keys` one after another, a string as its letters. Gives the last act and what is chosen then. */
-function pressed(keys: string[], state: Partial<State> = {}, data: Partial<Data> = {}) {
-  let model: Model = modelOf(state, data);
+function pressed(keys: string[], state: Partial<State> = {}, data: Partial<Data> = {}, columns = 100) {
+  let model: Model = modelOf(state, data, columns);
   let act: ReturnType<typeof press>["act"];
   for (const key of keys.flatMap((one) =>
     NAMED[one] ? [NAMED[one]] : [...one].map((sequence) => ({ sequence, name: sequence })),
@@ -65,6 +65,46 @@ it("allows and denies, and says why", () => {
   expect(pressed(["v", "1"], {}, { open }).act).toBeUndefined();
 });
 
+it("answers only what shows: not from the menu of a narrow terminal", () => {
+  expect(pressed(["1"], {}, {}, 48).act).toBeUndefined();
+  expect(pressed(["↵", "1"], {}, {}, 48).act).toMatchObject({ does: "answer" });
+});
+
+it("keeps what you write for the card you opened it for", () => {
+  const { state } = pressed(["3", "Not x"], { session: "1" });
+  const waits = { kind: "approval" as const, id: "newer", tool: "Bash", lines: [] };
+  const data = { ...DATA, open: { id: "1", latest: null, waits } };
+  expect(press({ ...modelOf(), data, state }, { name: "return" })).toEqual({ state });
+  expect(settled({ data, state })).toMatchObject({
+    words: null,
+    note: { text: expect.stringMatching(/sent: Not x$/) },
+  });
+  expect(settled({ data: DATA, state })).toEqual(state);
+  // While the chosen session's card isn't heard of yet, nothing says that it is gone.
+  expect(settled({ data: { ...DATA, open: null }, state })).toEqual(state);
+});
+
+it("chooses one that waits for you from the menu, and leaves you where you are inside", () => {
+  expect(settled(modelOf({ session: "2" })).session).toBe("1");
+  expect(settled(modelOf({ session: "2", inside: true })).session).toBe("2");
+  expect(settled(modelOf({ session: "gone", inside: true })).session).toBe("1");
+});
+
+it("writes only letters, and scrolls no further than the end", () => {
+  const typed = pressed(["3", "ab"]).state;
+  for (const key of [
+    { name: "up", sequence: "\x1b[A" },
+    { name: "f5", sequence: "\x1b[15~" },
+  ])
+    expect(press({ ...modelOf(), state: typed }, key).state.words).toMatchObject({ before: "ab", after: "" });
+  const lines = Array.from({ length: 20 }, (_, i) => `step ${i}`);
+  const open = { id: "1", latest: null, waits: { kind: "approval" as const, id: "a", tool: "Bash", lines } };
+  const down = pressed(["v", "j".repeat(40)], {}, { open }).state.reading ?? 0;
+  expect(down).toBeGreaterThan(0);
+  expect(down).toBeLessThan(20);
+  expect(pressed(["v", "j".repeat(40), "k"], {}, { open }).state.reading).toBe(down - 1);
+});
+
 it("answers a card's questions together, after the last", () => {
   const options = ["A", "B"].map((label) => ({ label, description: "" }));
   const questions = [
@@ -108,7 +148,9 @@ it("pauses and goes on, stops and starts, and leaves", () => {
 
 it("does what a row says, or starts to write it", () => {
   expect(pressed(["↵", "↵"], { item: "Accounts" }).act).toEqual(run("sign-in", "claude"));
-  expect(pressed(["↵", "j", "j", "↵"], { item: "Accounts" }).state.command).toMatchObject({ before: "commits-as " });
+  expect(pressed(["↵", "j", "j", "j", "↵"], { item: "Accounts" }).state.command).toMatchObject({
+    before: "commits-as ",
+  });
   expect(pressed(["↵", "↵"], { item: "Repositories" }).state.command).toMatchObject({ before: "start acme/api " });
   expect(pressed(["↵", "j", "↵"], { item: "Stop or remove" }).act).toEqual(run("remove"));
   // Nothing mends a server that is right.

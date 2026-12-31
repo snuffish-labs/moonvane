@@ -28,9 +28,17 @@ const letters = (text: string) => [...graphemes.segment(text)].map(({ segment })
 const WIDE =
   /\p{Emoji_Presentation}|\uFE0F|[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6]|[\u{20000}-\u{3FFFD}]/u;
 
-/** `text` as a terminal may have it. What Claude wrote could else move the cursor, or worse. */
-// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this takes out.
-export const plain = (text: string): string => text.replace(/\t/g, "  ").replace(/[\u0000-\u001F\u007F-\u009F]/g, "");
+// A joiner within an emoji is part of it. The rest show nothing themselves, and can turn around or hide what stands by.
+const UNSEEN = /(?<!\p{Extended_Pictographic}|\uFE0F|[\u{1F3FB}-\u{1F3FF}])\u200D|(?!\u200D)[\p{Cf}\p{Zl}\p{Zp}]/gu;
+const named = (sign: string) => `\\u{${sign.codePointAt(0)?.toString(16).toUpperCase()}}`;
+
+/** `text` as a terminal may have it. What Claude wrote could else move the cursor, or show a command as another one. */
+export const plain = (text: string): string =>
+  text
+    .replace(/\t/g, "  ")
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this takes out.
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, "")
+    .replace(UNSEEN, named);
 
 export const widthOf = (text: string): number =>
   letters(text).reduce((sum, letter) => sum + (WIDE.test(letter) ? 2 : 1), 0);

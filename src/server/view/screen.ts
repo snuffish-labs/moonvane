@@ -153,12 +153,20 @@ function typedLine({ before, after }: Typed): Span[] {
   return [span(before), { text: under, on: "cursor" }, span(rest.join(""))];
 }
 
+/** What Claude said last in the chosen session, and what broke its turn or ended it. */
+function saidLast(model: Model, session: ServerSession, width: number): Line[] {
+  const { latest = null, waits = null } = openedOf(model) ?? {};
+  // A question in the chat is the last that Claude said, and stands under it already.
+  const asked = waits?.kind === "chat" ? waits.question.trim() : null;
+  const words = latest?.words.findLast(({ from, text }) => from === "claude" && text.trim() !== asked)?.text.trim();
+  const wrong = session.why ?? latest?.failed;
+  return [...(words ? texts(words, width) : []), ...(wrong ? texts(wrong, width, "error") : [])];
+}
+
 /** The chosen session, in at most `height` lines: what it asks stands whole before what Claude said last. */
 function details(model: Model, session: ServerSession, width: number, height: number): Line[] {
   const { head, body, answers } = asks(model, width);
-  const claude = openedOf(model)?.latest?.words.findLast(({ from }) => from === "claude")?.text ?? "";
-  const failed = session.why === null ? [] : texts(session.why, width, "error");
-  const said = [...(claude ? texts(claude.trim(), width) : []), ...failed];
+  const said = saidLast(model, session, width);
   const asked = [...head, ...body];
   const gap = (after: readonly Line[]) => (after.length > 0 && asked.length > 0 ? [NOTHING] : []);
   const { reading } = model.state;
