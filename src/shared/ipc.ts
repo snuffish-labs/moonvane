@@ -286,6 +286,9 @@ export type PastSession = StoredSession & {
 /** What was said in a session, and the checklist Claude kept in it. `problem` is why part of that can't be shown. */
 export type PastConversation = { messages: UIMessage[]; checklist: Noted[]; problem: string | null };
 
+/** An image Claude names in a session: where it is, what is in it as a data URL, and when it was last changed (ms). */
+export type NamedImage = { file: string; src: string; changedAt: number };
+
 /** A screen or DSL surface shown in a past session: its name/title, timestamp (ms), and optional replay snapshot. */
 export type PastScreen = {
   sessionId: string;
@@ -961,6 +964,11 @@ export type MoonVaneBridge = {
    * is long. Null where Claude Code has no result of it.
    */
   outputOf(id: string, call: string): Promise<string | null>;
+  /**
+   * The image at `path`, which Claude names in session `id`: anywhere on this computer for an absolute path, else in the
+   * session's folder. Rejects with why it can't be shown.
+   */
+  imageOf(id: string, path: string): Promise<NamedImage>;
   /** The messages that session `id` hadn't been sent when MoonVane last closed, or the window's page did. */
   unsentOf(id: string): Promise<UnsentMessage[]>;
   /** Keeps the messages that session `id` hasn't been sent, all of them, so that a quit or a crash can't lose them. */

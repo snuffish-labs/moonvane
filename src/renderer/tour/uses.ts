@@ -163,6 +163,7 @@ export const USES: Record<string, readonly Use[]> = {
   terminal: [...press("{session.shell} · {leader} {space.shell}", { in: SESSION }), inside(".kd-terminals")],
   "mcp-servers": [...press("{session.mcp}", { in: SESSION }), ...click("MCP"), inside(".kd-mcp")],
   "a-turn-that-broke": [...press("{session.restart}", { in: ".kd-turn-state" }), ...click("Start again", CHAT)],
+  "images-claude-names": [inside(".kd-image")],
   "code-blocks": [...press("{code.wrap} · ↵", { at: ".kd-code-block" }), inside(".kd-code-head")],
   surfaces: [inside(".kd-stage-strip, .kd-inline-surfaces")],
   "pick-an-option": [

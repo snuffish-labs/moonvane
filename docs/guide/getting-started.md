@@ -98,6 +98,10 @@ wrote on the way, and the picked one at the right with all of it: an edit's line
 came back with. J and K go to the next and the previous step and N to the next one that failed. The tabs on top show only
 what the turn changed, ran, asked or read, and Esc closes it.
 
+When Claude's answer names a screenshot or another image on your computer, the image shows in the answer. Click it to see it at
+full size. A right-click has **Open**, **Copy image** and **Copy path**. MoonVane keeps no copy, so an image that Claude saved
+in a temporary folder is gone from the chat once your computer cleans that folder.
+
 When the work takes several steps, Claude keeps a **Checklist** on top of the turn: what is done, what it is doing now and
 what is left. You don't have to ask for it. Beside it, **Choices Claude made** says what Claude settled for you and what
 it chose that over; write to it if you want the other. Both are still there when you resume the session. While Claude

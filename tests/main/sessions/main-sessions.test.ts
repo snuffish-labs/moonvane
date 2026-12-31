@@ -1551,6 +1551,19 @@ describe("what the page asks of main", () => {
     expect(callOutput).toHaveBeenCalledTimes(1);
   });
 
+  it("reads an image Claude names in the session that names it, and no other", async () => {
+    const h = createHarness();
+    const folder = mkdtempSync(join(tmpdir(), "moonvane-images-"));
+    writeFileSync(join(folder, "shot.png"), Buffer.from("\x89PNG\r\n\x1a\n and the rest", "latin1"));
+    h.sessions.list.mockReturnValue([{ id: "1", cwd: folder }]);
+    expect(await h.invoke("session:image", { id: "1", path: "shot.png" })).toMatchObject({
+      file: join(folder, "shot.png"),
+    });
+    await expect(h.invoke("session:image", { id: "2", path: "shot.png" })).rejects.toThrow("No session 2");
+    for (const bad of [null, "1", { id: "1" }, { id: "1", path: 7 }, { path: "shot.png" }])
+      await expect(async () => h.invoke("session:image", bad)).rejects.toThrow();
+  });
+
   it("refuses an id that isn't one before anything is asked", () => {
     const h = createHarness();
     expect(() => h.invoke("session:stop", 1)).toThrow("A session id must be a string");
