@@ -701,7 +701,9 @@ stops none of them. `SessionPool.leave` tells each host, and main writes where t
   again. A server that Claude left running ends with the move, and Claude is told which. A coordinator hears of no stop. An
   answer in the outbox and a message that waits hold a move up too. The old host ends with its last session.
 
-- `SessionInfo.oldBuild` is on a session until it has moved, and its chat says so under Working. A message that waited for the end of its turn waits on, and
+- `SessionInfo.oldBuild` is on a session until it has moved, and its chat says so under Working. The strip over the window
+  counts those with something to do, and its Stop and move now (`sessions:move-now`) has `Moves` take them all: each turn
+  is stopped as Stop does, and what else ran in the session goes with it. A message that waited for the end of its turn waits on, and
   doesn't become a draft (`goes` in `waiting-messages.json`).
 
 - What Claude asks MoonVane meanwhile waits, such as `phase_done`, and the time main has to answer starts when the new

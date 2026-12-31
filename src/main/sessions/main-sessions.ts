@@ -72,6 +72,7 @@ import { adoMcpServers } from "./ado-tools.js";
 import { folderFiles } from "./folder-files.js";
 import type { Forecasts } from "./forecast.js";
 import type { Looked } from "./looked.js";
+import type { Moves } from "./moves.js";
 import {
   checkoutOf,
   folderOnGitHub,
@@ -101,6 +102,7 @@ const SESSION_OUTPUT = "session:output";
 /** What ⌘Q asks while sessions are busy. */
 const QUIT_GET = "quit:get";
 const QUIT_ANSWER = "quit:answer";
+const SESSIONS_MOVE_NOW = "sessions:move-now";
 const SESSION_UNSENT = "session:unsent";
 const SESSION_KEEP_UNSENT = "session:keep-unsent";
 const SESSION_MAKE_FOLDER = "session:make-folder";
@@ -454,6 +456,7 @@ export interface MainSessionsDeps<
   forecasts: Pick<Forecasts, "landOn" | "targetsOf">;
   waitingMessages: Pick<WaitingMessages, "of" | "keep">;
   quitAsk: Pick<QuitAsk, "quitting" | "answer">;
+  moves: Pick<Moves, "now">;
   plans: Pick<
     Plans,
     | "open"
@@ -571,6 +574,7 @@ export function serveSessions<
     forecasts,
     waitingMessages,
     quitAsk,
+    moves,
     plans,
     savedPlans,
     drafts,
@@ -812,6 +816,7 @@ export function serveSessions<
     if (to === undefined) throw new Error("Quitting is answered with stay, now or later");
     quitAsk.answer(to);
   });
+  handle(SESSIONS_MOVE_NOW, () => moves.now());
   handle(SESSION_MAKE_FOLDER, async (arg) => {
     const id = idOf(arg);
     const session = sessions.list().find((s) => s.id === id);

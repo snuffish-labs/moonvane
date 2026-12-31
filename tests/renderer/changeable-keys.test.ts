@@ -9,6 +9,7 @@ const ids = Object.keys(DEFAULT_KEYS) as ShortcutId[];
 
 /** The fixed keys of a sheet, a menu or a list that are also a shortcut's key somewhere else, by file. */
 const FIXED: Record<string, readonly string[]> = {
+  "src/renderer/window/QuitView.tsx": ["D"],
   "src/renderer/window/Window.tsx": ["W", "V", "S", "T"],
   "src/renderer/session-menu/RunPhase.tsx": ["N", "O"],
   "src/renderer/home/WhereItems.tsx": ["N", "O", "P"],

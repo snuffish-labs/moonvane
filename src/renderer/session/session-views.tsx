@@ -258,9 +258,9 @@ export class SessionViews {
     });
   }
 
-  /** What session `id` is sent once it runs. */
+  /** What session `id` is sent once it runs, also when that is in the build you left. */
   firstsOf(id: string): UnsentMessage[] {
-    return this.firsts.filter((f) => f.id === id).map(({ text, images = [] }) => ({ text, images }));
+    return this.firsts.filter((f) => f.id === id).map(({ text, images = [] }) => ({ text, images, goes: true }));
   }
 
   /** Sends `text` to session `id` as `sendChat` does, or as its first message once it runs when it is starting. */

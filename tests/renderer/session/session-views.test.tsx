@@ -316,7 +316,7 @@ describe("SessionViews", () => {
       views.sendFirst("3", "! npm test"),
     ];
     expect(sent).toEqual([]);
-    expect(views.firstsOf("1")).toEqual([{ text: "Fix the login", images: [] }]);
+    expect(views.firstsOf("1")).toEqual([{ text: "Fix the login", images: [], goes: true }]);
     const heard = vi.fn();
     views.subscribe(heard);
     unsettled.delete("1");

@@ -50,12 +50,25 @@ it("says what a session does, what your Allow comes to, and that waiting message
   expect(goesOnWords({ allowed: { starts: 3 } }, snap({ busy: true }))).toBe(
     "You just let it start 3 sessions. They start now, or the card is back when you are.",
   );
+  const tests = { id: "t", kind: "shell", description: "npm test", startedAt: 1 } as const;
+  const server = { ...tests, id: "s", description: "npm run dev", server: true } as const;
+  expect(goesOnWords({ background: [server] }, snap({ started: true }))).toBe(
+    "A server it started still runs. It stops once you are back.",
+  );
+  expect(goesOnWords({ background: [server, tests] }, snap({ started: true }))).toBe(
+    "Something it started still runs. It goes on.",
+  );
   expect(goesOnWords({ asks: true }, snap({ busy: true }))).toBe(
     "Waits for your answer. The question is still there when you are back.",
   );
   expect(goesOnWords({}, snap({ busy: false, subagents: [{ status: "running" }] }))).toBe(
     "A subagent works on. It goes on.",
   );
+});
+
+it("promises nothing for a question that waits for your Send", () => {
+  const { queue, ...rest } = snap({ busy: true }, 1);
+  expect(goesOnWords({}, { ...rest, queue: queue.map((q) => ({ ...q, held: true })) })).toBe("Starting. It goes on.");
 });
 
 it.each([

@@ -3,7 +3,9 @@
 
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, useRef, useSyncExternalStore } from "react";
+import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { QuitAnswer, QuitSession, Quitting } from "../../shared/quitting.js";
+import { awaited } from "../../shared/still-runs.js";
 import { Button } from "../../ui/components/Button.js";
 import { bridge } from "../bridge.js";
 import { agentsAtWork } from "../chat/agents.js";
@@ -16,15 +18,22 @@ import type { SessionSnapshot, SessionViews } from "../session/session-views.js"
 import { counted, nameOf } from "./sessions.js";
 import "./quit-view.css";
 
+type Busy = QuitSession & { name: string; background?: SessionInfo["background"] | undefined };
+
 /** What a session is doing, and how it goes on when MoonVane quits and leaves it running. */
-export function goesOnWords({ allowed, asks }: Omit<QuitSession, "id">, snap: SessionClientSnapshot): string {
-  const { state, messages, queue } = snap;
+export function goesOnWords(session: Omit<Busy, "id" | "name">, snap: SessionClientSnapshot): string {
+  const { allowed, asks, background } = session;
+  const { state, messages } = snap;
+  // The others wait for your Send, there too.
+  const queue = snap.queue.filter((q) => !q.held);
   const agents = agentsAtWork(state.subagents);
   const does = () => {
     if (state.busy) return `${phaseOf(messages, toolResults(messages), 0)}. It goes on.`;
     if (agents > 0)
       return agents === 1 ? "A subagent works on. It goes on." : `${agents} subagents work on. They go on.`;
     if (isStarting(state)) return "Starting. It goes on.";
+    // Moving to the next build ends it, and nothing else holds that up.
+    if (awaited(background).length === 0) return "A server it started still runs. It stops once you are back.";
     return "Something it started still runs. It goes on.";
   };
   const words = () => {
@@ -57,7 +66,7 @@ export function QuitView({ quitting, views, sessions, notice }: QuitViewProps) {
   // One that was archived meanwhile is gone from the list before main counts again.
   const busy = quitting.sessions.flatMap((s) => {
     const info = sessions.find((l) => l.info.id === s.id)?.info;
-    return info ? [{ ...s, name: nameOf(info) }] : [];
+    return info ? [{ ...s, name: nameOf(info), background: info.background }] : [];
   });
   const count = Math.max(busy.length, 1);
   if (quitting.phase === "waits") {
@@ -88,7 +97,7 @@ function answerOn({ key, metaKey, ctrlKey, altKey }: KeyboardEvent): QuitAnswer 
 }
 
 function Asks(props: {
-  busy: readonly (QuitSession & { name: string })[];
+  busy: readonly Busy[];
   count: number;
   views: Pick<SessionViews, "client">;
   answer: (to: QuitAnswer) => void;
@@ -147,6 +156,6 @@ function Asks(props: {
   );
 }
 
-function GoesOn({ session, client }: { session: QuitSession; client: ReturnType<SessionViews["client"]> }) {
+function GoesOn({ session, client }: { session: Busy; client: ReturnType<SessionViews["client"]> }) {
   return <span>{goesOnWords(session, useSyncExternalStore(client.subscribe, client.getSnapshot))}</span>;
 }

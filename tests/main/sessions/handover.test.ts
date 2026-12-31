@@ -246,6 +246,37 @@ it("moves a session to the new build, with what you wrote meanwhile and word of 
   await vi.waitFor(() => expect(old.ends).toEqual([0]));
 });
 
+it("stops a turn to move its session at once, and has what you wrote meanwhile go in after that", async () => {
+  const a = folderOf();
+  const old = hostIn(folderOf());
+  const before = moonvane(old);
+  const id = await before.all.start(a, null);
+  const tests = { id: "t1", kind: "shell", description: "npm test", startedAt: 1 } as const;
+  old.runIn(a).say({ type: "turn" });
+  old.runIn(a).say({ type: "background", tasks: [tests] });
+  await vi.waitFor(() => expect(before.all.list()[0]?.background).toEqual([tests]));
+  const { saved, left } = await before.quits();
+  const own = hostIn(folderOf());
+  const after = moonvane(own);
+  await after.opens(saved, left);
+  await vi.waitFor(() => expect(after.all.working(id)).toBe(true));
+  const tab = new Tab();
+  after.all.connectTab(id, tab);
+
+  const moves = after.all.moveNow(id);
+  await vi.waitFor(() => expect(old.runIn(a).told).toContainEqual({ type: "stop-turn" }));
+  tab.emit("message", { data: "next" });
+  expect(own.runs.size).toBe(0);
+  old.runIn(a).say({ type: "idle" });
+  await moves;
+  await vi.waitFor(() => expect(own.runIn(a).told).toContain("next"));
+  expect(old.runIn(a).told).not.toContain("next");
+  expect(own.runIn(a).told).toContainEqual(
+    expect.objectContaining({ type: "context", text: expect.stringContaining('"npm test"') }),
+  );
+  await vi.waitFor(() => expect(old.ends).toEqual([0]));
+});
+
 it("keeps the effort of a session that moves, and what you wrote meanwhile for when it can start", async () => {
   const a = folderOf();
   const old = hostIn(folderOf());
