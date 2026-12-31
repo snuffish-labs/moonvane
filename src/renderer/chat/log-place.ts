@@ -2,6 +2,7 @@
 // comes; or wherever you have scrolled it.
 
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { uncoverChat } from "../window/maximize.js";
 import { measureAnew } from "./far-replies.js";
 import { mayMove } from "./motion.js";
@@ -155,6 +156,22 @@ export function useLogPlace({ follows, inView, holds, messages, cards, working, 
     onScroll();
   }, [leave, onScroll]);
 
+  /**
+   * Has `draw` change how tall `what` in the log is, as an image does once it is read: at the log's end you stay there,
+   * and what you read under it stays in place.
+   */
+  const grows = useCallback(
+    (what: Element, draw: () => void) => {
+      const { bottom, height } = what.getBoundingClientRect();
+      flushSync(draw);
+      if (!log.current?.contains(what)) return;
+      if (pinned.current && !now.current.holds) toEnd();
+      else if (bottom <= log.current.getBoundingClientRect().top)
+        log.current.scrollTop += what.getBoundingClientRect().height - height;
+    },
+    [toEnd],
+  );
+
   /** Goes to the newest turn's start, in a glide you can stop by scrolling, or at once where nothing may move. */
   const jump = useCallback(() => {
     if (!newest.current || !log.current) return;
@@ -265,5 +282,5 @@ export function useLogPlace({ follows, inView, holds, messages, cards, working, 
     setMissed(news !== null && !follows && isBelow(newest.current, log.current));
   }, [news]);
 
-  return { log, end, newest, pinned: pinned as RefObject<boolean>, missed, onScroll, look, jump, goTo };
+  return { log, end, newest, pinned: pinned as RefObject<boolean>, missed, onScroll, look, grows, jump, goTo };
 }

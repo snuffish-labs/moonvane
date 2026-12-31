@@ -61,6 +61,7 @@ import type {
   AppBridge,
   BothRuns,
   MoonVaneBridge,
+  NamedImage,
   PastSession,
   SessionDiff,
   SettingsSnapshot,
@@ -197,6 +198,8 @@ export type BridgeData = {
   around?: AskAround;
   /** What a session's host says as the window connects to it (its hello, usage and the rest), by session id. */
   said?: Record<string, unknown[]>;
+  /** The images on the computer that Claude names, by the path it gives; any other isn't there. */
+  named?: Record<string, NamedImage>;
   /** Where a coordinator works; without, outside git. */
   worksIn?: Pick<WorksIn, "branch" | "remote">[];
   /** What coordinators decided without you, by their links; none without it. */
@@ -588,6 +591,11 @@ export function installBridge(data: BridgeData): void {
       };
     },
     outputOf: async () => null,
+    imageOf: async (_id, path) => {
+      const image = data.named?.[path];
+      if (!image) throw new Error(`${path.slice(path.lastIndexOf("/") + 1)} isn't there`);
+      return image;
+    },
     unsentOf: async (id) => data.waited?.[id] ?? [],
     keepUnsent: async () => undefined,
     makeFolder: refused,

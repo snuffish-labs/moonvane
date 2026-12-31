@@ -10,12 +10,15 @@ import { numberRefsExtension } from "./number-refs.js";
 
 /**
  * Claude's text, while it streams and after: each update parses the whole text again, and the streaming extension
- * only drops a half-written trailing block. A leading `---` is a thematic break, not frontmatter.
+ * only drops a half-written trailing block. A leading `---` is a thematic break, not frontmatter. An image's file:
+ * address is kept, as main reads the image from its path (`named-images.ts`); a link's is dropped as any other's.
  */
 export const REPLY: Readonly<ParseOptions> = Object.freeze({
   extensions: [streamingMarkdownExtension()],
   frontmatter: false,
   headingIds: false,
+  urlTransform: (url: string, kind: "link" | "image", safe: string) =>
+    kind === "image" && /^file:\/\//i.test(url) ? url : safe,
 });
 
 /** A Markdown file shown in the code preview: a leading `---` block is its frontmatter, kept raw. */
