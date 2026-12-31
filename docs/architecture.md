@@ -173,6 +173,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Templates.** `packages/core/src/surfaces/kit.ts`, `packages/core/src/surfaces/feature.ts` (`surface_template`), `src/main/templates/templates.ts`, `src/main/templates/serve-templates.ts` (`serveTemplates`), `src/main/templates/template-uses.ts` (`TemplateUses`), `src/shared/templates.ts`, `src/renderer/library/`. The surface templates of a project's kit and your own, in the profile's `library`: what a session's prompt lists of them, which of them you keep from Claude (`untoldTemplates`), how many it lists and which first (`templatesTold`, `templatesToldMost`, and when you last used each, in the profile's `template-uses.json`), how Claude gets the source of one of your own, the list of both shelves for the window, and the Library, the view that shows and changes them. [The window](#the-window)
 
+- **Template drafts.** `src/main/templates/template-drafts.ts`, `src/main/templates/serve-template-drafts.ts` (`serveTemplateDrafts`), `TemplateDraft` in `src/shared/templates.ts`. Templates you are still making, one JSON file each in the profile's `template-drafts`: started from a sentence, written as the surface is drawn, listed for the window, deleted to the trash, and named and saved as a template by the path `surface:save-template` has.
+
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
 ## Sessions
@@ -1292,6 +1294,18 @@ The Library (`src/renderer/library/`) is the view over these calls. It draws a t
 renderer, from the example data the file starts with (`# $data:`, which `printedData` of `@moonvane/dsl` reads). A
 `sandbox` in a template is code, and never runs there: the Library's surface host says that it is only looked through
 (`browsing`), and `SandboxNode` then shows the drawing as one that isn't allowed to run, with the setting on or off.
+
+**Template drafts.** A template that is still being made is a template draft: a JSON file in the profile's
+`template-drafts`, named by an id main gives it, with what you first asked for and the source of the surface drawn so
+far ([decision 2880](decisions/2880-a-template-draft-is-a-file-in-the-profile.md)). The folder is no shelf.
+`listShelves` and the session host read `library` and a project's kit and nothing else, so no session is told of a
+draft and nothing starts from one. The window starts, lists, reads, writes and deletes drafts through main
+(`template-drafts:*`, `serveTemplateDrafts`), which takes only a draft's id, never a path, and reads nothing through a
+link. A draft's source is text to main: listing parses it for its title and its first error, and nothing in it runs, a
+`sandbox` included. `template-drafts:save` hands the source to the same function that answers `surface:save-template`,
+with a name and a shelf, and removes the draft's file only after the template is written. Main sends
+`template-drafts:changed` after each of these; it doesn't watch the folder. No view uses these yet: the Library's
+Drafts shelf does (plan LB11).
 
 **Context meter.** Claude Code says how full a session's context is, and after its first answer how large the model's
 window is. Before that answer it can name a larger one, so `AgentStatus` keeps to the window from before a rewind, and
@@ -2609,7 +2623,8 @@ size to their budgets. The full list is in [Development › What CI checks](deve
 
 `electron-builder.yml` builds an ad-hoc signed macOS app (zip) and a Linux AppImage
 ([decision 0003](decisions/0003-tech-stack.md)); the Package workflow builds both from `main` and checks that the
-packaged app starts the packaged session host. MoonVane's code goes in `app.asar`, with its production dependencies in
+packaged app starts the packaged session host. A server gets a `tar.gz` without Electron, with a Node of its own
+(`scripts/server-package.mjs`, [decision 2886](decisions/2886-a-server-gets-one-file-with-its-own-node.md)). MoonVane's code goes in `app.asar`, with its production dependencies in
 `app.asar/node_modules`. Those include the workspace packages main imports (`@moonvane/dsl`, `@moonvane/core`,
 `@moonvane/pulls` and `@moonvane/azure-devops`), which is why they are in the root `dependencies`, not `devDependencies`; the Package workflow
 checks that the packaged main loads all four. `@moonvane/core` and its production dependencies go beside `app.asar` in

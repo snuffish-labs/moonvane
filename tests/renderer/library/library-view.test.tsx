@@ -435,7 +435,7 @@ describe("the Library", () => {
     async (on) => {
       const code = `# template: Stock, live\nsurface "stock" title="Stock" slot=stage {\nsandbox label="The storeroom" """\n<script>parent.postMessage({ ran: true }, "*")</script>\n"""\n}`;
       const templates = bridgeWith(
-        withProject({ templates: [one("stock.kdl", "Stock, live")] }, { [`${FOLDER} stock.kdl`]: code }),
+        withProject({ templates: [one("stock.kdl", "Stock, live")] }, { "stock.kdl": code }),
       );
       await open(templates, on);
       const figure = await within(panel()).findByRole("figure", { name: "The storeroom" });

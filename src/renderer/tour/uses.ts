@@ -95,6 +95,7 @@ export const USES: Record<string, readonly Use[]> = {
   "continue-the-last-session": [...click("Continue…", HOME)],
   "review-before-you-start": [...click("Review…", HOME)],
   starters: [inside(".kd-starters")],
+  "start-from-a-template": [inside(".kd-home-templates")],
   "drop-a-folder": [drop(".kd-folder-drop[data-folder-over], .kd-sidebar-empty")],
   "trust-a-folder": [...click("Trust and load"), ...press("⌘↵", { in: ".kd-trust-list" })],
   "setup-checks": [inside(".kd-setup")],
@@ -181,6 +182,7 @@ export const USES: Record<string, readonly Use[]> = {
   "show-or-hide-the-stage": [...click("Hide stage · Show stage")],
   "save-as-template": [...press("↵", { at: ".kd-save-template" }), ...click("Save · Update", ".kd-save-template")],
   library: [...press("{window.library}"), ...click("Library", SIDEBAR)],
+  "use-a-template": [...press("↵", { at: ".kd-templates" }), ...click("Use here · Use in a new session")],
   "copy-the-reply": [...click("Copy DSL")],
   "maximize-the-stage": [
     ...press("{session.maximize}", { in: SESSION }),

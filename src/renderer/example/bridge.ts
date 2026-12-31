@@ -92,11 +92,6 @@ import type { ExampleShell } from "./shell-data.js";
  * every session's changes in the Review tab.
  */
 export type BridgeData = {
-  /**
-   * The Library's shelves, and each template's source by its shelf (a project's folder, or `own`), a space and its
-   * file; without, both shelves are empty.
-   */
-  templates?: { shelves: Shelves; sources: Record<string, string> };
   /** Another app on the computer that Claude uses in the first session; without, it uses none. */
   otherApp?: OtherAppShown;
   /** The running app beside every session; without, no folder names a server. */
@@ -125,6 +120,8 @@ export type BridgeData = {
   /** All that waits on you, as main sends it; `withEntries` puts the rest of the data that waits in it. */
   waiting: Entry[];
   inbox: Inbox;
+  /** The templates on the two shelves, and each one's source by its file's name; none are kept without. */
+  templates?: { shelves: Shelves; sources: Record<string, string> };
   /** How far Claude Code gets with its start once you write on New session; it starts none when left out. */
   early?: "starting" | "ready";
   /** The commands that that Claude Code offers. */
@@ -533,9 +530,15 @@ export function installBridge(data: BridgeData): void {
   /** The Library's shelves, kept here as main keeps them in files: a change answers, and the window lists again. */
   function templatesBridge(given: BridgeData["templates"]): TemplatesBridge {
     let shelves: Shelves = given?.shelves ?? { own: [], ownProblem: null, projects: [] };
-    const sources: Record<string, string> = { ...given?.sources };
     const heard = new Set<() => void>();
+    // By its shelf too from here on: a copy moved to the other shelf may meet a file of its name there.
     const keyOf = (at: ShelfRef, file: string) => `${at.shelf === "own" ? "own" : at.folder} ${file}`;
+    const sources: Record<string, string> = {};
+    const keep = (at: ShelfRef, list: readonly Template[]) => {
+      for (const { file } of list) sources[keyOf(at, file)] = given?.sources[file] ?? "";
+    };
+    keep({ shelf: "own" }, shelves.own);
+    for (const p of shelves.projects) keep({ shelf: "project", folder: p.folder }, p.templates);
     const listOf = (at: ShelfRef): Template[] => {
       const list = at.shelf === "own" ? shelves.own : shelves.projects.find((p) => p.folder === at.folder)?.templates;
       if (!list) throw new Error("MoonVane didn't hand out that folder");
@@ -654,6 +657,15 @@ export function installBridge(data: BridgeData): void {
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
     templates: templatesBridge(data.templates),
+    templateDrafts: {
+      list: async () => [],
+      start: refused,
+      read: refused,
+      write: refused,
+      remove: refused,
+      save: refused,
+      onChange: () => () => undefined,
+    },
     app: appBridge(data.app),
     otherApp: {
       shown: (session, fn) => {

@@ -49,3 +49,26 @@ export type Shelves = {
   /** The shelf of each project you worked in, newest first. */
   projects: ProjectShelf[];
 };
+
+/**
+ * A template draft (plan LB11): a template that is still being made. It is kept in the profile from the first
+ * sentence, with no name and no shelf, and is no template until it is named and saved: no session is told of it and
+ * nothing starts from it.
+ */
+export type TemplateDraft = {
+  /** What main names it by. */
+  id: string;
+  /** What you first said you wanted, in your words. */
+  asked: string;
+  /** The title of the surface drawn so far; null with nothing drawn, or with a drawing that can't be read. */
+  title: string | null;
+  /** Whether anything is drawn yet. */
+  drawn: boolean;
+  /** When it last changed, in ms. */
+  changed: number;
+  /**
+   * Why what is drawn can't be shown or saved as it is, with where in its source when the DSL says, or why the draft's
+   * file can't be read; null for one that is fine, and for one with nothing drawn.
+   */
+  problem: Template["problem"];
+};

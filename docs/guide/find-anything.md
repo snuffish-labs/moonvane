@@ -100,6 +100,11 @@ refining it. The button beside it does that in the session you were last in. **C
 to paste anywhere else. **Save as template** asks for a name, when to use it and where to keep it: with the project, in
 its `.moonvane/surfaces/`, or with your own templates, which every project has. Claude finds it in new sessions.
 
+To use a template yourself, open the **Templates** tab on the stage: it shows the project's templates and your own,
+each as it looks. **Use here** (↵) asks Claude for that surface in this session, with what the session is about.
+On New session, the three templates you used last stand under the message box: pick one, write what this case is
+about, and send.
+
 Right-click a surface's tab for **Pin** or **Unpin** and **Copy DSL**.
 
 Right-click a session's row, or focus it and press ⇧F10, for **Reopen** (↵), **Continue in a new session** (⌘↵),

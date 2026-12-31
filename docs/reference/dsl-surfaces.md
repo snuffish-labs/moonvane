@@ -382,6 +382,18 @@ In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes th
   old content can be put back; a template Claude wasn't told of stays that way (`templates.tell`). If the save fails
   after that, the sheet says that the old one is in the trash. A project's shelf lists its templates only in a folder
   whose trust MoonVane remembers, so elsewhere the sheet offers no update and the new file gets a number.
+- **Using a template.** The stage's Templates tab, and New session's three under the message box, send a session a
+  message that asks for a surface from a template (`templateMessage` in `src/renderer/parts/use-template.ts`), with
+  what you wrote after it. It tells Claude to open the surface with `surface_open` under an `id` of its own, with this
+  case's content, and that a `# $data:` line is example data. A project's template, for a session that works in that
+  folder, is named by its file, which Claude reads there. Any other goes in the message as source, so it also reaches a
+  session that started before the template was saved, and one whose prompt doesn't list it. One of your own that is
+  too large for a chat message (20,000 characters) is named for `surface_template` instead, which a session has when
+  its prompt lists templates of yours; Claude says so when it has none. A project's that large, for a session that
+  doesn't work in its folder, isn't sent, and the window says to move it to your own. Once the message is sent the
+  template counts as used now (`templates.used`). A template with a `sandbox` is opened as any surface is: only
+  while drawings with code are on. Its picture in a card or a tile never draws a `sandbox`
+  (`src/renderer/templates/TemplatePicture.tsx`).
 - **Open in a new session.** The stage starts a session in the same folder and sends it the surface's source, with a
   request to show it with `surface_open` (`src/renderer/surface/reopen-message.ts`), so Claude can revise it there.
   History does the same in the past session's folder, or sends it to the session the window showed last.

@@ -397,6 +397,33 @@ export const ON_THE_STAGE: FeatureGroup = {
       },
     },
     {
+      id: "use-a-template",
+      name: "Use a template here",
+      does: "Asks Claude for a surface that starts from a template, the project's or your own, with what this session is about.",
+      wayIn: "The Templates tab on the stage. ↵ uses the marked one, and right-click uses one in a new session.",
+      place: "session",
+      demonstration: {
+        from: "templates to use",
+        steps: [
+          {
+            says: "Beside the surfaces, the stage has a tab for the templates you kept.",
+            does: [{ press: "⌘1" }],
+            shows: "Templates",
+          },
+          {
+            says: "It shows the project's and your own, each as it looks. Filter narrows them by name and by use.",
+            does: [{ click: "Templates", in: "Open surfaces" }],
+            shows: "Yours, in every project",
+          },
+          {
+            says: "Use here asks Claude for that surface, with this session's content in place of the example's.",
+            does: [{ click: "Use here" }],
+            shows: "Start a surface from my template",
+          },
+        ],
+      },
+    },
+    {
       id: "copy-the-reply",
       name: "Copy a surface or its reply",
       does: "Copies a surface's source, or the reply it would send, to paste somewhere else.",

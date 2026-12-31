@@ -2918,10 +2918,11 @@ SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one pull request.
 - ✓ **SV2.** A session host that stays on a server, also with nobody connected and after a reboot
   ([#2858](https://github.com/snuffish-labs/moonvane/issues/2858)).
 
-- **SV3.** `moonvane --remote-control` and its words, such as `status` and `check`, and a Linux package without a window
+- ✓ **SV3.** `moonvane --remote-control` and its words, such as `status` and `start`, and a Linux package without a window
   ([#2859](https://github.com/snuffish-labs/moonvane/issues/2859)).
 
-- **SV4.** The questions that set the server up, and connect your computer and iPhone
+- **SV4.** The questions that set the server up, and connect your computer and iPhone, and the words that look after what
+  they set up: `check`, `logs`, `update` and `remove`
   ([#2860](https://github.com/snuffish-labs/moonvane/issues/2860)).
 
 - **SV5.** The full-screen view: a live menu, details beside it and a command line

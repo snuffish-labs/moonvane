@@ -867,6 +867,8 @@ function HomeView(
     };
   }, [onError]);
   const defaultModel = useDefaultModel(onError);
+  const [offersTemplates, setOffersTemplates] = useState(DEFAULT_SETTINGS.templatesOnNewSession);
+  useEffect(() => bridge().settings.onChange((s) => setOffersTemplates(s.templatesOnNewSession)), []);
   const listedPlans = useRef(new Map<string, OpenPlan>());
   const [confirmPlan, setConfirmPlan] = useState<{ from: PlanFrom; plan: OpenPlan } | null>(null);
   const busy = useSyncExternalStore(views.subscribe, views.getSnapshot)
@@ -885,6 +887,7 @@ function HomeView(
         readFiles={bridge().filesAt}
         busy={busy}
         earlyStart={earlyStart}
+        templates={offersTemplates ? bridge().templates : undefined}
         onStart={async (at, { text, images }, where) => {
           const from = home.draft.from;
           const item =
