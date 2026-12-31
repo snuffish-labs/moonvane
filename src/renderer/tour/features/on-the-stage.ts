@@ -371,7 +371,7 @@ export const ON_THE_STAGE: FeatureGroup = {
         "Everywhere: Go to the search field, in the Library",
         "Everywhere: Rename the picked template, in the Library",
         "Everywhere: Move the picked template to the trash, in the Library",
-        "Everywhere: Go to the picture before or after, in the Library; ← and → too",
+        "Everywhere: Go to the picture before or after, or from the list into the template's panel and back, in the Library; ← and → too",
       ],
       ...{ commands: ["library"], line: ["library"], views: ["library"] },
       place: "library",
