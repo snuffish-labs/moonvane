@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { hasLanded, landingBranchOf, pointNow } from "../../src/review/diff.js";
+import { hasLanded, landingBranchOf, pointNow, snapshot } from "../../src/review/diff.js";
 import { refsOf } from "../../src/review/refs.js";
 
 let root: string;
@@ -97,6 +97,34 @@ describe("landingBranchOf", () => {
     // The branch it names is gone, as after a prune.
     git("update-ref", "-d", "refs/remotes/origin/release/2");
     expect(await lands()).toEqual({ branch: "master", commit: first });
+  });
+});
+
+describe("snapshot", () => {
+  it("is taken once for those who ask at the same moment, and anew after a change", async () => {
+    git("init", "-q", "-b", "main");
+    writeFileSync(join(root, "a.txt"), "one");
+    // Where the index is gets asked once per folder.
+    await snapshot(root);
+    const starts = countStarts();
+    writeFileSync(join(root, "a.txt"), "two");
+    const [one, other] = await Promise.all([snapshot(root), snapshot(root)]);
+    expect(other).toBe(one);
+    // The files are added to a copy of the index, and that is written as a tree.
+    expect(starts()).toBe(2);
+    expect(git("show", `${one}:a.txt`)).toBe("two");
+    writeFileSync(join(root, "a.txt"), "three");
+    expect(git("show", `${await snapshot(root)}:a.txt`)).toBe("three");
+  });
+
+  it("has a change made while another one was being taken", async () => {
+    git("init", "-q", "-b", "main");
+    writeFileSync(join(root, "a.txt"), "one");
+    const early = snapshot(root);
+    await new Promise((resolve) => setImmediate(() => setImmediate(resolve)));
+    writeFileSync(join(root, "a.txt"), "two");
+    expect(git("show", `${await snapshot(root)}:a.txt`)).toBe("two");
+    await early;
   });
 });
 

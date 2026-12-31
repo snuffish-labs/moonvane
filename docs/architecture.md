@@ -824,11 +824,12 @@ clones, a pull request's branch or target as it was fetched. A folder with no re
 and a folder git can't read is logged once and shown as `?`.
 
 The commits left are counted again only once a branch, `HEAD` or the repository's settings changed since the last read
-(`folderReads`). So a folder where nothing moved costs two git starts, three with files not committed.
+(`folderReads`). So a folder where nothing moved costs two git starts, three with files not committed. A session's start
+is about 20 in all and a turn's about 9, which `tests/smoke/git-reads.smoke.test.ts` holds.
 
 **One git for one question.** Starting a process blocks the main process for a few milliseconds, and your messages and
 Claude's words pass through it. So what is asked of a folder at the same moment is one git process, shared by all who
-ask (`sharedRead`, `packages/core/src/review/shared-read.ts`): `gitStatus`, and `refsOf`
+ask (`sharedRead`, `packages/core/src/review/shared-read.ts`): `gitStatus`, `snapshot`, and `refsOf`
 (`packages/core/src/review/refs.ts`), which reads where every branch is and what is checked out. The branch the work lands on,
 whether a branch is pushed and the commit of `HEAD` are worked out from those refs, and not asked for one by one. An
 answer is never older than the question: a read under way isn't joined, since the folder can have changed after it began.
@@ -880,7 +881,7 @@ session, whose chat opens the newest turn that holds a decision it counts, once 
 list.
 
 **Would conflict.** Each time a session ends a turn, when one joins or leaves a repository, and when a branch has moved since
-the last time (`Forecasts.look`, each time `WorkLeft` has read the folders), `Forecasts` (`src/main/sessions/forecast.ts`) keeps every checkout
+the last time (`Forecasts.look`, each time `WorkLeft` reads the folders), `Forecasts` (`src/main/sessions/forecast.ts`) keeps every checkout
 of its repository that has a writable session as a tree and asks git, pair by pair, whether they would merge
 (`mergeConflicts` in `packages/core/src/review/diff.ts`: `git merge-tree --write-tree` on two commits made of the trees, on
 the merge base of the checkouts' `HEAD`s). `Sessions.noteWouldConflict` puts the other session, the files and that merge

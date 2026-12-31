@@ -3,9 +3,10 @@
 // git at each turn's end and once a branch has moved, on the folders as they are, committed or not. No Electron import, so tests run it on real
 // repositories.
 
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import {
   conflictsSince,
-  git,
   landingBranchOf,
   landsOn,
   mergeConflicts,
@@ -16,7 +17,7 @@ import {
 } from "@moonvane/core/diff";
 import { isGenerated } from "@moonvane/core/generated";
 import { branchNames, type LandsOnFile, likelyTargets } from "./lands-on.js";
-import { checkoutOf, onDisk, repositoryOf } from "./repository.js";
+import { checkoutOf, configOf, onDisk, repositoryOf } from "./repository.js";
 import { hasStart } from "./review.js";
 import { inGit } from "./session-folder.js";
 import type { LandsOn, SessionInfo, WouldConflict } from "./sessions.js";
@@ -54,11 +55,29 @@ async function clash(a: Folder, b: Folder | { commit: string }): Promise<{ files
  * merge, a fetch or a switch changes `text`.
  */
 async function branchesIn(repository: string): Promise<{ refs: Refs; text: string }> {
-  const [refs, worktrees] = await Promise.all([
-    refsOf(repository),
-    git(repository, ["worktree", "list", "--porcelain"]),
-  ]);
-  return { refs, text: refs.text + worktrees };
+  const heads = headsIn(repository);
+  const refs = await refsOf(repository);
+  return { refs, text: refs.text + heads };
+}
+
+/** What each worktree of the repository has checked out, from git's own files, since this is asked every few seconds. */
+function headsIn(repository: string): string {
+  const worktrees = join(dirname(configOf(repository)), "worktrees");
+  // Where refs are kept in tables, HEAD always says the same, and the list of tables is what changes.
+  const files = (unlessGone(() => readdirSync(worktrees)) ?? []).flatMap((name) =>
+    ["HEAD", "reftable/tables.list"].map((file) => join(worktrees, name, file)),
+  );
+  return files.map((file) => `${file} ${unlessGone(() => readFileSync(file, "utf8")) ?? ""}`).join("\n");
+}
+
+/** What `read` gives; undefined where there is nothing, as when a worktree is removed meanwhile. */
+function unlessGone<T>(read: () => T): T | undefined {
+  try {
+    return read();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw err;
+  }
 }
 
 /** Where a checkout's branch lands, and the refs that says it by. */

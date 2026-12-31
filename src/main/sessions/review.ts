@@ -49,7 +49,7 @@ const isWhole = (scope: AskedScope) => scope === "uncommitted" || typeof scope =
 async function isChanged(cwd: string, was: Point, now: Point): Promise<boolean> {
   if (was.tree === now.tree) return false;
   // Where git can't move it over main, it shows as changed, as This turn's own diff then says why.
-  return (await overMain(cwd, was).catch(() => was.tree)) !== now.tree;
+  return (await overMain(cwd, was, now).catch(() => was.tree)) !== now.tree;
 }
 
 // Held as a result, not a rejected promise: a folder outside git is ordinary, and fails only when asked for a diff.
@@ -316,7 +316,8 @@ export class Reviews {
     const from = session.looked ?? session.start;
     const point = await from;
     if ("error" in point) throw point.error;
-    const files = await withGenerated(session.cwd, await workSince(session.cwd, point));
+    const now = await pointNow(session.cwd);
+    const files = await withGenerated(session.cwd, await workSince(session.cwd, point, now));
     const edited = await this.withEditors(id, files, { since: point.at * 1000 });
     const read = edited.filter((f) => !isGenerated(f) && !isOthers(f));
     const count = { added: read.reduce((n, f) => n + f.added, 0), removed: read.reduce((n, f) => n + f.removed, 0) };
