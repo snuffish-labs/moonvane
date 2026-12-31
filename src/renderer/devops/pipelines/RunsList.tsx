@@ -9,7 +9,7 @@ import { Button } from "../../../ui/components/Button.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { isKey, useKeys } from "../../bound-keys.js";
 import { ageSince, agoSince } from "../when.js";
-import { branchOf, type RunGroups, standsIn } from "./groups.js";
+import { apartBy, branchOf, type RunGroups, standsIn } from "./groups.js";
 import { RunRing, STATE_WORDS } from "./RunRing.js";
 import "./runs-list.css";
 
@@ -24,7 +24,7 @@ function Row(props: { run: PipelineRun; now: number; onFocus: () => void; onShow
   const { jobs } = run;
   const far = run.state === "running" ? jobs && `${jobs.done} of ${jobs.of} jobs done` : null;
   const who = run.scheduled ? "on a schedule" : run.by;
-  const rest = [`${run.pipeline} on ${branchOf(run)}`, run.state === "failed" ? who : far].filter(Boolean);
+  const rest = [`${apartBy(run)} on ${branchOf(run)}`, run.state === "failed" ? who : far].filter(Boolean);
   return (
     <li>
       <button type="button" className="kd-runs-row" data-run={runKey(run)} onFocus={onFocus} onClick={onShow}>

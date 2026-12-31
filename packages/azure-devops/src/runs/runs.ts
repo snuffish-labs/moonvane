@@ -76,20 +76,20 @@ function runOf(b: Json, organization: string, project: string, repositories: Rep
   const { id, name } = inside(b.repository);
   const repositoryId = text(id, "a build's repository");
   const its = repositories.get(repositoryId);
-  const { id: pipelineId, name: pipeline } = inside(b.definition);
+  const { id: pipelineId, name: called } = inside(b.definition);
   if (typeof b.id !== "number" || typeof pipelineId !== "number")
     throw new Error("Azure DevOps sent a build without a number");
   const state = stateOf(b);
   const ref = text(b.sourceBranch, "a build's branch");
-  const number = text(b.buildNumber, "a build's name");
+  const pipeline = text(called, "a pipeline");
   const about = inside(b.triggerInfo);
   const pull = /^refs\/pull\/(\d+)\//.exec(ref)?.[1];
   const source = pull === undefined ? ref : wordOf(about["pr.sourceBranch"]);
   return {
     ...{ organization, project, repositoryId, repository: wordOf(name) ?? its?.name ?? repositoryId },
-    ...{ id: b.id, pipelineId, number },
-    pipeline: text(pipeline, "a pipeline"),
-    title: wordOf(about["ci.message"]) || wordOf(about["pr.title"]) || number,
+    ...{ id: b.id, pipelineId, pipeline },
+    number: text(b.buildNumber, "a build's name"),
+    title: wordOf(about["ci.message"]) || wordOf(about["pr.title"]) || pipeline,
     branch: source && refName(source),
     // Only the pull request tells one fork from another.
     fork: about["pr.isFork"] === "True" ? `!${pull}` : null,

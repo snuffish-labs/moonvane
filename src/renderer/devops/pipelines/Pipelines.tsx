@@ -12,7 +12,7 @@ import { Nowhere } from "../../places/Nowhere.js";
 import { hostOf, inPlace, onGitHub } from "../host.js";
 import type { RunsAt } from "../place.js";
 import { ageSince } from "../when.js";
-import { branchOf, groupRuns, lasted, runsHeadline } from "./groups.js";
+import { apartBy, branchOf, groupRuns, lasted, runsHeadline } from "./groups.js";
 import { RunRing } from "./RunRing.js";
 import { RunPage, RunPanel, type RunProps } from "./RunSays.js";
 import "../item-panel.css";
@@ -95,7 +95,7 @@ export function Pipelines(
         key={key}
         icon={<RunRing state={r.state} jobs={r.jobs} />}
         title={r.title}
-        number={r.pipeline}
+        number={apartBy(r)}
         under={{ place: place && onGitHub(r) ? null : r.repository, note: <Note run={r} /> }}
         picked={key === shownKey}
         onFocus={pick}

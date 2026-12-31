@@ -74,6 +74,9 @@ export function branchOf(run: PipelineRun): string {
   return queueOf(run) === null ? (run.branch ?? "") : "merge queue";
 }
 
+/** What tells a run apart under its title: its pipeline, or its number where the title is the pipeline's name. */
+export const apartBy = (run: PipelineRun): string => (run.title === run.pipeline ? run.number : run.pipeline);
+
 /** The status bar's words, and the breadcrumb's, while the tab shows. */
 export function runsWords(read: Kept<PipelineRun>): TabWords {
   if (read.state !== "synced") return { crumb: "Pipelines", status: "Nothing read yet" };
