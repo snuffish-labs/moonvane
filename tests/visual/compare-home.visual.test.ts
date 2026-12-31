@@ -110,6 +110,14 @@ const waitsForYou: BridgeData = {
   ...ran,
   sessions: ran.sessions.map(({ done: _, doneByClaude: __, ...session }) => session),
   waiting: [{ sessionId: "4", since: now - 60_000, card: install }],
+  said: {
+    "4": [
+      {
+        ...{ type: "hello", auth: "subscription", messages: [], cards: [install], openScreens: [], busy: true },
+        ...{ handover: null, stopped: false },
+      },
+    ],
+  },
   goes: { crashes: "waits" },
 };
 

@@ -126,7 +126,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1852. Top-level lists have underlined tabs, as a review has](1852-top-level-lists-have-underlined-tabs.md) | Accepted | 2026-12-26 |
 | [1873. View code stays in the renderer, behind boundaries a test checks](1873-views-stay-behind-boundaries.md) | Accepted | 2026-12-26 |
 | [2507. A scheduled run asks before it opens another app, also one you always allow](2507-a-scheduled-run-asks-before-each-app.md) | Accepted | 2026-12-30 |
-| [2434. A scheduled run asks before it sends, and only you can schedule one](2434-a-scheduled-run-asks-before-it-sends.md) | Accepted; amended by 2772, 2790 and 2808 | 2026-12-29 |
+| [2434. A scheduled run asks before it sends, and only you can schedule one](2434-a-scheduled-run-asks-before-it-sends.md) | Accepted; amended by 2772, 2790, 2808 and 2872 | 2026-12-29 |
 | [1997. Any shortcut that is one key for one thing can be changed, by its id, in keys.json](1997-any-shortcut-can-change.md) | Accepted | 2026-12-26 |
 | [1975. Nothing in a drawing with code is copied](1975-nothing-in-a-drawing-is-copied.md) | Accepted | 2026-12-26 |
 | [2008. A question asked in a session's Review is a turn in its chat](2008-a-question-in-review-is-a-turn-in-the-sessions-chat.md) | Accepted | 2026-12-26 |
@@ -279,6 +279,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2837. A docs site, built from the same Markdown](2837-a-docs-site-from-the-same-markdown.md) | Accepted | 2026-12-31 |
 | [2846. Main reads an image Claude names, and hands it to the chat](2846-main-reads-an-image-claude-names.md) | Accepted | 2026-12-31 |
 | [2869. Sessions on your own server run in the session host, reached over SSH](2869-sessions-on-your-own-server.md) | Accepted | 2026-12-31 |
+| [2872. Run now is a one-time schedule's run, and times are in 24 hours](2872-run-now-is-a-one-time-schedules-run-and-times-are-in-24-hours.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 
