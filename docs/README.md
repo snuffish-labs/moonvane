@@ -1,7 +1,8 @@
 # MoonVane docs
 
 Start here. Every page below is one kind of doc, so you know what it can answer before you open it. How to write a
-page is in the [style guide](style.md); the words we use are in the [glossary](glossary.md).
+page is in the [style guide](style.md); the words we use are in the [glossary](glossary.md). The guide and the reference
+are also a website: <https://snuffish-labs.github.io/moonvane/>.
 
 ## By kind
 

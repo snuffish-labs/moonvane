@@ -455,6 +455,10 @@ tokens and fonts, the guide's pictures and a search. To look at it, serve that f
 `tests/docs/docs-site.test.ts` checks the links between its pages. The Markdown stays the source, and a link to a page the
 site leaves out goes to GitHub ([decision 2837](decisions/2837-a-docs-site-from-the-same-markdown.md)).
 
+The Docs site workflow (`.github/workflows/pages.yml`) builds it again for every push to `main` and publishes it at
+<https://snuffish-labs.github.io/moonvane/>. It needs *GitHub Actions* as the source under *Settings › Pages*. To publish
+again without a merge, run it by hand on `main` from the Actions tab.
+
 ### The Package workflow
 
 The Package workflow (`.github/workflows/package.yml`) builds the macOS app and the Linux AppImage for every push to
