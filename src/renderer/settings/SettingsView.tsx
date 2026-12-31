@@ -98,7 +98,7 @@ const ICONS: Record<string, ReactNode> = {
   ),
   code: <path d="M5 4 1.5 8 5 12M11 4l3.5 4L11 12M9 3 7 13" />,
   sessions: <path d="M8 2c.5 3.5 1.5 4.5 5 6-3.5 1.5-4.5 2.5-5 6-.5-3.5-1.5-4.5-5-6 3.5-1.5 4.5-2.5 5-6z" />,
-  surfaces: <path d="M4.5 2h7v12L8 11.5 4.5 14z" />,
+  surfaces: <path d="M3.5 2h9v12L8 11.5 3.5 14zM8 4.5v4M6 6.5h4" />,
   "needs-you": <circle cx="8" cy="8" r="5.5" />,
   permissions: <path d="M8 1.8l5 2v4c0 3-2.2 5.2-5 6.4C5.2 13 3 10.8 3 7.8v-4z" />,
   phone: (

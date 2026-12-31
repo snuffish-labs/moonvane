@@ -4,6 +4,7 @@ import type { Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import { installBridge } from "../../src/renderer/example/bridge.js";
 import { railData } from "../../src/renderer/example/rail-data.js";
+import type { Shelves, Template } from "../../src/shared/templates.js";
 import { boards, browser, builtWindow, out, url } from "./compare-boards.js";
 import { brokenLabels } from "./labels.js";
 import { settingsStub, settingsStubOnLogin, showSettings } from "./settings-bridge.js";
@@ -40,7 +41,27 @@ const SETTINGS_BOARDS = [
   { board: "SE-login", section: "Accounts", mode: "latte" },
   { board: "SE-servers", section: "Servers and plugins", mode: "mocha" },
   { board: "SE-servers", section: "Servers and plugins", mode: "latte" },
+  { board: "LB-settings", section: "Surfaces", mode: "mocha" },
+  { board: "LB-settings", section: "Surfaces", mode: "latte" },
 ] as const;
+
+const template = (name: string): Template => ({
+  ...{ file: `${name}.kdl`, name, when: null, told: true, changed: 0, used: null, problem: null },
+});
+/** The shelves LB-settings counts: shop-web's three templates, two macros and twelve tokens, and two of your own. */
+const SHELVES: Shelves = {
+  own: ["two-options", "open-questions"].map(template),
+  ownProblem: null,
+  projects: [
+    {
+      ...{ folder: "/Users/you/Projects/shop-web", trusted: true, problems: [] },
+      templates: ["late-orders", "order-ships", "slowest-pages"].map(template),
+      macros: ["kpi", "note"].map((name) => ({ name, params: [] })),
+      tokens: Array.from({ length: 12 }, (_, i) => ({ name: `tone-${i + 1}`, value: "mauve" })),
+    },
+  ],
+};
+const shelvesStub = `window.moonvane.templates.list = async () => (${JSON.stringify(SHELVES)})`;
 
 /** Where the boards of the scrolled page stand: how far into which group, and the row under the pointer. */
 const SCROLLED: Record<string, { name: string; passed: number; hovered: string }> = {
@@ -70,7 +91,8 @@ describe("the Settings boards beside the build", () => {
       });
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      await showSettings(page, url, section, [board === "SE-login" ? settingsStubOnLogin : settingsStub]);
+      await showSettings(page, url, section, [board === "SE-login" ? settingsStubOnLogin : settingsStub, shelvesStub]);
+      if (board === "LB-settings") await page.getByText("5 templates, 2 macros and 12 tokens").waitFor();
       if (board === "SE-login") await page.getByText("5 connectors").waitFor();
       if (board === "SE-servers") {
         const line = "claude mcp add --transport http linear https://mcp.linear.app/mcp";

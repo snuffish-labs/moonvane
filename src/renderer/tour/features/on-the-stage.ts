@@ -360,6 +360,38 @@ export const ON_THE_STAGE: FeatureGroup = {
       },
     },
     {
+      id: "what-claude-is-told-of-templates",
+      name: "What Claude is told of your templates",
+      does: "Which templates a new session's prompt lists and how many, and whether Claude offers to save a surface it draws again.",
+      wayIn: "Settings › Surfaces.",
+      settings: ["templatesTold", "templatesToldMost", "offerToSaveTemplate"],
+      place: "settings:surfaces",
+      demonstration: {
+        from: "your settings",
+        steps: [
+          {
+            says: "Surfaces says what the Library holds, and where your own templates are kept.",
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Surfaces", in: "Settings sections" },
+            ],
+            shows: "Your own templates are kept in",
+          },
+          {
+            says: "All tells Claude of every template, also of those you switched off one by one.",
+            does: [{ click: "All", in: "Templates in a new session" }],
+            shows: { picked: "All", in: "Templates in a new session" },
+          },
+          {
+            says: "At most is how many a session's prompt lists. Past it, the ones used last come first.",
+            does: [{ click: "40", in: "At most" }],
+            shows: { picked: "40", in: "At most" },
+          },
+        ],
+      },
+    },
+    {
       id: "copy-the-reply",
       name: "Copy a surface or its reply",
       does: "Copies a surface's source, or the reply it would send, to paste somewhere else.",

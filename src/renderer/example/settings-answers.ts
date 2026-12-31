@@ -158,8 +158,9 @@ export function answerSettings(
     },
     readAgain: async (key) => save({ neverRead: without(now.neverRead, key) }),
     follow: async (team) => save({ team }),
-    // Both end outside the window: in the file manager and on the clipboard.
+    // These end outside the window: in the file manager and on the clipboard.
     revealLogs: async () => undefined,
+    openLibraryFolder: async () => undefined,
     copyDiagnostics: async () => undefined,
     projects: async () => folders,
     setProject: async (path, key, value) => {
