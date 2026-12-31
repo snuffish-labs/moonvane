@@ -24,8 +24,8 @@ export function useNote() {
   );
   return {
     note,
-    copy: (text: string, what: string) =>
-      navigator.clipboard.writeText(text).then(
+    copy: (copied: string | ClipboardItem, what: string) =>
+      (typeof copied === "string" ? navigator.clipboard.writeText(copied) : navigator.clipboard.write([copied])).then(
         () => setSaid({ text: `Copied ${what}`, failed: false }),
         (err: unknown) => setSaid({ text: `Couldn't copy ${what}: ${errorText(err)}`, failed: true }),
       ),

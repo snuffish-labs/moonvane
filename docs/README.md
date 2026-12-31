@@ -1,7 +1,8 @@
 # MoonVane docs
 
 Start here. Every page below is one kind of doc, so you know what it can answer before you open it. How to write a
-page is in the [style guide](style.md); the words we use are in the [glossary](glossary.md).
+page is in the [style guide](style.md); the words we use are in the [glossary](glossary.md). The guide and the reference
+are also a website: <https://snuffish-labs.github.io/moonvane/>.
 
 ## By kind
 
@@ -31,3 +32,6 @@ page is in the [style guide](style.md); the words we use are in the [glossary](g
 Pick its kind first, then put it where the table above says and add it to this page in the same PR. A page that
 mixes kinds, such as a how-to that stops to explain the design, is split: the explanation goes to its own page and
 the how-to links to it.
+
+A page in `guide/` or `reference/` also stands on [the docs site](development.md#the-docs-site): add it to a group in
+`scripts/docs-site/pages.ts`.

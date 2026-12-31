@@ -644,7 +644,7 @@ function useNewerBuild(now: number, onError: (message: string) => void): ReactNo
   if (!build) return null;
   const notThis = () =>
     void bridge()
-      .newerBuild.notThis(build.commit)
+      .newerBuild.notThis(build.tag)
       .catch((err: unknown) => onError(`Couldn't turn that build down: ${errorText(err)}`));
   return (
     <Suspense fallback={null}>
@@ -3880,8 +3880,8 @@ async function draw(at: HTMLElement): Promise<void> {
     keep: (id, messages) => bridge().keepUnsent(id, messages),
     onFailure: (what, err) => void bridge().viewFailed(what, errorText(err)),
   });
-  const { saveTemplate, onDrawingEnded, settings } = bridge();
-  const surfaceHost = { saveTemplate, onDrawingEnded: withPastEnds(onDrawingEnded), settings };
+  const { saveTemplate, onDrawingEnded, settings, templates } = bridge();
+  const surfaceHost = { saveTemplate, onDrawingEnded: withPastEnds(onDrawingEnded), settings, templates };
   createRoot(at).render(
     <StrictMode>
       {/* Every pull request's diff reads its pictures from the blobs kept for pull requests; a session's review sets its own. */}

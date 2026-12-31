@@ -226,13 +226,13 @@ describe.each(["mocha", "latte"] as const)("a newer build beside its boards, in 
   it.each(["NB-about", "NB-rail"] as const)("looks as %s", async (board) => {
     const at = new Date();
     const newerBuild = {
-      commit: "new",
+      tag: "v0.1.4",
       builtAt: new Date(at.getFullYear(), at.getMonth(), at.getDate(), 11, 20).getTime(),
       // Three days before, so its words are a weekday's.
       yoursAt: new Date(at.getFullYear(), at.getMonth(), at.getDate() - 3, 9).getTime(),
       changes: 12,
       newest: ["Show the running app beside the chat", "Move a workspace up or down", "Say what fills the context"],
-      url: "https://github.com/snuffish-labs/moonvane/actions",
+      url: "https://github.com/snuffish-labs/moonvane/releases",
     };
     const page = await open(mode, board === "NB-rail", { ...sidebarData(), newerBuild });
     await page.getByRole("button", { name: /^Newer build/ }).click();

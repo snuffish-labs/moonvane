@@ -335,8 +335,8 @@ export const ON_THE_STAGE: FeatureGroup = {
     {
       id: "save-as-template",
       name: "Save as template",
-      does: "Keeps a surface with the project, where Claude finds it in new sessions.",
-      wayIn: "Save as template, in the surface's toolbar.",
+      does: "Keeps a surface under a name, with when to use it, for this project or for every one of yours.",
+      wayIn: "Save as template, under the surface. ↵ saves from its sheet.",
       place: "session",
       demonstration: {
         from: "an answer to keep",
@@ -347,8 +347,13 @@ export const ON_THE_STAGE: FeatureGroup = {
             shows: "Save as template",
           },
           {
-            says: "Save as template puts it in the project, and says where. In this example no file is written.",
+            says: "Save as template asks what to call it, when Claude should use it, and where to keep it.",
             does: [{ click: "Save as template" }],
+            shows: "Keep it in",
+          },
+          {
+            says: "↵ saves it, and it says where. In this example no file is written.",
+            does: [{ press: "↵" }],
             shows: "Saved as .moonvane/surfaces/late-orders-last-week.kdl",
           },
         ],

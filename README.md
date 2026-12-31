@@ -40,22 +40,34 @@ you: many sessions in view at once, one place to answer them all, and a diff to 
 
 ## Get started
 
-You need macOS or Linux, Node 22 (the version in `.nvmrc`), git, on Linux also Python 3 and a C++ compiler, and [Claude Code](https://docs.anthropic.com/en/docs/claude-code)
-with a Claude subscription. There is no Windows build.
+You need macOS on Apple silicon or Linux on x64, git, and [Claude Code](https://docs.anthropic.com/en/docs/claude-code) with a
+Claude subscription. There is no Windows build.
 
-1. Clone this repository.
-2. Install and start MoonVane from the repository root:
-
-   ```sh
-   npm ci
-   npm start
-   ```
-
+1. Download MoonVane from the [newest release](https://github.com/snuffish-labs/moonvane/releases/latest): the `mac.zip` for a
+   Mac, the `.AppImage` for Linux. There is a new one most Wednesdays.
+2. Open it. Your system stops a downloaded app the first time:
+   [The first start](docs/guide/get-a-newer-build.md#the-first-start) says what to press.
 3. Follow the welcome, which signs you in to Claude, and to GitHub and Azure DevOps if you use them.
 4. Type a task on home, press **Choose folder…** (⌘O), and press **Send** (↵).
 
 [Getting started](docs/guide/getting-started.md) walks through a whole session in about ten minutes: a question
 answered, a file changed and the change reviewed.
+
+You can also drop a folder onto the window (at any time, even with sessions open), onto the macOS Dock icon, or pick a
+recent folder from the Dock menu's **New session in** submenu.
+
+MoonVane says at the foot of the sidebar when there is a newer release:
+[Get a newer build](docs/guide/get-a-newer-build.md).
+
+## Run it from its code
+
+To work on MoonVane, or to have what was merged since the last release, start it from a clone. You need Node 22 (the version
+in `.nvmrc`), and on Linux also Python 3 and a C++ compiler.
+
+```sh
+npm ci
+npm start
+```
 
 `npm start` builds MoonVane and its workspace packages before it opens the window, so it never runs an old build. To
 open on a project, pass its folder; arguments after a second `--` go to each session host:
@@ -73,28 +85,21 @@ moonvane .
 moonvane ~/Projects/my-app -- --continue
 ```
 
-You can also drop a folder onto the window (at any time, even with sessions open), onto the macOS Dock icon, or pick a
-recent folder from the Dock menu's **New session in** submenu.
-
-## Install a build
-
-Every push to `main` builds an ad-hoc signed macOS app and a Linux AppImage. Download them from the artifacts of the
-latest **Package** workflow run. They are kept for 14 days, and GitHub wants you signed in to download them. A build says at the
-foot of the sidebar when there is a newer one. To build one yourself, on the system it is for:
+To build the app itself, on the system it is for:
 
 ```sh
-npm ci
 npm run package -- --mac   # or --linux; builds, runs npm run core:deps and writes to release/
 ```
 
-On macOS, open an ad-hoc signed app the first time with right-click and Open. A build reads the same token file as
-`npm start`.
+Every push to `main` builds both too. They are in the artifacts of its **Package** run for 14 days, for someone signed in to
+GitHub. A build reads the same token file as `npm start`.
 
 ## Documentation
 
 | To | Read |
 | --- | --- |
 | Learn MoonVane from scratch | [Getting started](docs/guide/getting-started.md) |
+| Read the guide with a search and pictures | [The docs site](https://snuffish-labs.github.io/moonvane/) |
 | See what MoonVane can do | [Take the Tour](docs/guide/take-the-tour.md): press F1 in the app |
 | Do one task, such as review a pull request or run a plan | [The how-to guides](docs/README.md#by-kind) |
 | Look up a key, a setting or a file MoonVane keeps | [Keyboard shortcuts](docs/reference/keys.md), [settings](docs/reference/settings.md), [profile folder](docs/reference/profile.md) |

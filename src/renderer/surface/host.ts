@@ -4,6 +4,7 @@ import type { DrawingEnd, MoonVaneBridge } from "../../shared/ipc.js";
 /** What a surface asks of the app that draws it. */
 export type SurfaceHost = Pick<MoonVaneBridge, "saveTemplate" | "onDrawingEnded"> & {
   settings: Pick<MoonVaneBridge["settings"], "onChange" | "set">;
+  templates: Pick<MoonVaneBridge["templates"], "list" | "remove" | "tell">;
   /** Where surfaces are only looked through, as in the Library: a drawing with code is code, and never runs there. */
   browsing?: true;
 };

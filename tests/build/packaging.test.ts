@@ -43,6 +43,8 @@ describe("packaging configuration and release gate", () => {
     expect(builder).toMatch(/^appId:\s+com\.snuffish\.moonvane$/m);
     expect(builder).not.toContain("CFBundleDisplayName");
     expect(builder).toMatch(/^\s+runAsNode:\s+false$/m);
+    // The default AppImage runtime needs FUSE 2, which Ubuntu no longer brings.
+    expect(builder).toMatch(/^toolsets:\n {2}appimage: "1\.0\.3"$/m);
     expect(builder).toContain("- dist/**");
     expect(builder).toContain('- "!dist/**/*.map"');
     expect(builder).toContain("from: core-deps/node_modules");
@@ -108,8 +110,11 @@ describe("packaging configuration and release gate", () => {
     expect(workflow).toContain('node "$ISOLATED_RES/azure-devops/dist/sync.js"');
     expect(workflow).toContain('node "$ISOLATED_RES/core/node_modules/@moonvane/core/dist/read-only-host.js"');
     // Boots the packaged GUI from the isolated copy with a fresh profile and keeps macOS crash report collection.
-    expect(workflow).toContain('"$ISOLATED_EXE" --user-data-dir="$profile" --dir "$project"');
-    expect(workflow).toContain("xvfb-run -a");
+    expect(workflow).toContain('run=("$ISOLATED_EXE")');
+    expect(workflow).toContain('--user-data-dir="$profile" --dir "$project" > "$profile/out"');
+    // On Linux the file you download, with the sandbox as it comes: not the unpacked app.
+    expect(workflow).toContain("run=(xvfb-run -a release/*.AppImage)");
+    expect(workflow).not.toContain("--no-sandbox");
     expect(workflow).toContain("DiagnosticReports");
     // Widened PR trigger paths cover workspace sources, session/plan modules, and icons.
     for (const trigger of [
@@ -171,6 +176,14 @@ describe("packaging configuration and release gate", () => {
     } finally {
       rmSync(bin, { recursive: true, force: true });
     }
+  });
+
+  it("lets only the job that publishes a release write to the repository, and runs none of our code there", () => {
+    const [before = "", publish = ""] = read(".github", "workflows", "release.yml").split("\n  publish:\n");
+    expect(before).not.toContain(": write");
+    expect(publish).toContain("contents: write");
+    expect(publish).not.toMatch(/checkout|npm|node /);
+    expect(publish).toContain("if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'");
   });
 
   it("loads azure-devops/dist/sync.js from an isolated temp directory when the packages it imports are staged as configured", () => {

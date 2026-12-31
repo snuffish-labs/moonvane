@@ -22,6 +22,7 @@ import {
   yoursHello,
 } from "../../src/renderer/example/cart.js";
 import { contextOf } from "../../src/renderer/example/context-data.js";
+import { imageHello, imagesHello, namedImages } from "../../src/renderer/example/images-data.js";
 import { longHello } from "../../src/renderer/example/long-turn.js";
 import {
   emailPlan,
@@ -673,6 +674,29 @@ const BOARDS: Board[] = [
       said: { "1": [longHello(now)] },
     },
   },
+  ...(
+    [
+      ["CT-image", imageHello],
+      ["CT-images", imagesHello],
+    ] as const
+  ).map(([board, says]) => ({
+    board,
+    keys: ["Meta+1"],
+    open: async (p: Page) => {
+      await p.locator(".kd-image img:visible").first().waitFor();
+      await p.getByText(/^It shows only the calculator|^Under 600 px/).waitFor();
+      await p.waitForTimeout(300);
+    },
+    data: {
+      past,
+      waiting: [],
+      inbox: { state: "signed-out" as const },
+      diffs: [],
+      sessions: quiet.map((s) => ({ ...s, title: "Screenshots" })),
+      said: { "1": [says(now)] },
+      named: namedImages(now),
+    },
+  })),
   {
     board: "CT-question",
     keys: ["Meta+1"],
