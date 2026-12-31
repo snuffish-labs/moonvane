@@ -68,25 +68,43 @@ function leaveOutFirst(log: Element): Set<HTMLElement> {
   return new Set(guessed);
 }
 
+function measure(some: readonly HTMLElement[], log: Element, watch: Watch): void {
+  layOut(some, log).forEach((tall, i) => {
+    const reply = some[i];
+    if (!reply) return;
+    leaveOut(reply, tall);
+    watch.guessed.delete(reply);
+  });
+}
+
 /** Measures the guessed texts while the browser has nothing to do, a few at a time, the lowest first. */
-function measureGuessed(log: Element, watch: Watch, scrolled = log.scrollTop): void {
+function measureGuessed(log: Element, watch: Watch): void {
   if (watch.idle !== null || watch.guessed.size === 0) return;
   watch.idle = requestIdleCallback(() => {
     watch.idle = null;
     // Hidden, they have no height; they get a size as they show, which asks again.
     if (log.clientHeight === 0) return;
-    // Moving the log now would stop a glide.
-    if (log.scrollTop === scrolled) {
-      const some = [...watch.guessed].slice(-10);
-      layOut(some, log).forEach((tall, i) => {
-        const reply = some[i];
-        if (!reply) return;
-        leaveOut(reply, tall);
-        watch.guessed.delete(reply);
-      });
-    }
+    measure([...watch.guessed].slice(-10), log, watch);
     measureGuessed(log, watch);
   });
+}
+
+const SCROLL_KEYS = ["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "];
+
+/**
+ * Measures the texts still guessed at your first press, turn of the wheel or scroll key in the chat. Measured later,
+ * each would move the log to keep what you read in place, and so stop the scroll or the glide you began.
+ */
+function measureBeforeScroll(log: Element, watch: Watch): void {
+  const chat = log.closest(".kd-column") ?? log;
+  const starts = ["pointerdown", "wheel", "keydown"] as const;
+  const onStart = (e: Event) => {
+    const isScroll = e instanceof KeyboardEvent ? SCROLL_KEYS.includes(e.key) : chat.contains(e.target as Node);
+    if (watch.guessed.size > 0 && (!isScroll || log.clientHeight === 0)) return;
+    if (watch.guessed.size > 0) measure([...watch.guessed], log, watch);
+    for (const start of starts) window.removeEventListener(start, onStart, { capture: true });
+  };
+  for (const start of starts) window.addEventListener(start, onStart, { capture: true, passive: true });
 }
 
 function watchOf(log: Element): Watch {
@@ -123,6 +141,7 @@ function watchOf(log: Element): Watch {
   });
   const watch: Watch = { seen, sized, width: 0, guessed, idle: null };
   watches.set(log, watch);
+  if (guessed.size > 0) measureBeforeScroll(log, watch);
   return watch;
 }
 

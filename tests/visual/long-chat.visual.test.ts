@@ -88,6 +88,20 @@ describe("a long conversation", () => {
     await page.close();
   });
 
+  it("measures them all before a scroll you begin meanwhile, which then goes as far as it would", async () => {
+    const page = await openWindow("mocha", "mac", data);
+    await page.evaluate("window.requestIdleCallback = () => 1");
+    await page.keyboard.press("Meta+1");
+    await page.getByText("Answer 79.").waitFor();
+    expect(await offBy(page)).toBeGreaterThan(1);
+    await log(page).hover();
+    await page.mouse.wheel(0, -300);
+    const left = () => log(page).evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+    await expect.poll(left).toBe(300);
+    expect(await offBy(page)).toBeLessThanOrEqual(1);
+    await page.close();
+  });
+
   it("closes a turn with only what showed of it, from where that stood", async () => {
     const page = await openLong();
     await page.emulateMedia({ reducedMotion: "no-preference" });

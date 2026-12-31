@@ -132,8 +132,8 @@ function cutOver(turn: HTMLElement, top: number): () => void {
   const all = [...claude.children] as HTMLElement[];
   const places = all.map((el) => el.getBoundingClientRect());
   const shown = places.findIndex((at) => at.bottom > top);
-  // One stays over the first that shows, whose own place may go by what it stands under.
-  const stays = shown - 1;
+  // One stays over the first that shows, whose own place may go by what it stands under. An empty text has no box.
+  const stays = places.findLastIndex((at, i) => i < shown && at.height > 0);
   const start =
     claude.getBoundingClientRect().top + claude.clientTop + Number.parseFloat(getComputedStyle(claude).paddingTop);
   const down = (places[stays]?.top ?? 0) - start;
