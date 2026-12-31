@@ -7,6 +7,7 @@ import {
   Activity,
   type ComponentProps,
   type ReactNode,
+  type RefObject,
   StrictMode,
   Suspense,
   useCallback,
@@ -115,7 +116,7 @@ import { allSessions, type TabWords, workCount, workWords } from "./devops/group
 import { bothBuilds, bothDiscussions, bothWork, hostOf, readInPlace } from "./devops/host.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import { RunsInBar } from "./devops/pipelines/RunsInBar.js";
-import { usePipelines } from "./devops/pipelines/usePipelines.js";
+import { type Runs, usePipelines } from "./devops/pipelines/usePipelines.js";
 import type { ItemDraft } from "./devops/start/item-draft.js";
 import { messageWith } from "./devops/start/message.js";
 import { ErrorBoundary } from "./ErrorBoundary.js";
@@ -235,7 +236,7 @@ import {
   withClashes,
   workspaceRows,
 } from "./window/sessions.js";
-import { areBeside, isStillThere, useTrail, wentTo } from "./window/trail.js";
+import { areBeside, isStillThere, type Mover, sessionIn, useTrail, wentTo } from "./window/trail.js";
 import { type SessionEntry, Window, type WorkspaceEntry } from "./window/Window.js";
 
 // Views and sheets the window doesn't show at first paint load on first use, so its main chunk stays small (PB5).
@@ -1052,6 +1053,8 @@ function useWhere(there: {
   cloud: readonly CloudRow[];
   inbox: Inbox;
   work: Work;
+  /** What the pipelines ran, which is read only once where the window is is known. */
+  runs: RefObject<Runs | null>;
   onError: (message: string) => void;
 }) {
   const { sessions, entries: rows, workspaces, cloud, onError } = there;
@@ -1082,10 +1085,10 @@ function useWhere(there: {
   );
   const shown = shownOf(route, infos, rows[0]?.id, cloud);
   const behind = shownOf(behindOf(route), infos, rows[0]?.id, cloud);
-  const launched = useRef(false);
+  const mover = useRef<Mover>(null);
   const launch: Go = useCallback(
     (to) => {
-      launched.current = true;
+      mover.current = "app";
       move(to);
     },
     [move],
@@ -1099,15 +1102,17 @@ function useWhere(there: {
     onError,
   });
   const step = useTrail({
-    ...{ route, shown, behind, launched },
+    ...{ route, shown, behind, mover },
     areBeside: (a, b) => areBeside(workspaces, a, b),
-    isThere: (at) => isStillThere(at, { sessions: infos, cloud, inbox: there.inbox, work: there.work }),
+    isThere: (at) =>
+      isStillThere(at, { sessions: infos, cloud, inbox: there.inbox, work: there.work, runs: there.runs.current }),
     goTo: (stop) => {
       setRoute((from) => wentTo(from, stop));
-      if (stop.view === "session" && stop.id !== null && stop.id !== now.current.session) activate(stop.id);
+      const id = sessionIn(stop);
+      if (id !== null && id !== now.current.session) activate(id);
     },
   });
-  return { route: shown, behind, go, step, change, covers, landed };
+  return { route: shown, behind, go, step, mover, change, covers, landed };
 }
 
 /**
@@ -2538,8 +2543,9 @@ function App({ views }: { views: SessionViews }) {
   );
   const rows = [...cloudRows(cloud, now), ...here];
   const azureWork = useWork(setNotice);
-  const { route, behind, go, step, change, covers, landed } = useWhere({
-    ...{ sessions, entries, cloud, inbox, onError: setNotice },
+  const runsNow = useRef<Runs | null>(null);
+  const { route, behind, go, step, mover, change, covers, landed } = useWhere({
+    ...{ sessions, entries, cloud, inbox, runs: runsNow, onError: setNotice },
     workspaces: local.rows,
     work: azureWork,
   });
@@ -2584,12 +2590,13 @@ function App({ views }: { views: SessionViews }) {
   );
   const organizations = useOrganizations(azure, setNotice);
   const work = useMemo(() => bothWork(azureWork, gitHub), [azureWork, gitHub]);
-  useCloses(azureWork, inbox, change);
+  useCloses(azureWork, inbox, change, mover);
   const [tabWords, setTabWords] = useState<TabWords | null>(null);
   const azureDiscussions = useDiscussions(setNotice);
   const discussions = useMemo(() => bothDiscussions(azureDiscussions, gitHub), [azureDiscussions, gitHub]);
   const onlyIn = useNarrowedPlace();
   const { pipelines, runsButton } = useTitleBarRuns(route, go, `${azureWork.state === "signed-out"} ${gitHub.state}`);
+  runsNow.current = pipelines.runs;
   const workSays = workWords(readInPlace(work, onlyIn), route.devops.open, tabWords);
   const showOver = (over: SessionAt["over"]) => session !== null && go({ view: "session", id: session, over });
   // The pull request open in Pull requests' review, for the breadcrumb and the status bar.
@@ -3083,6 +3090,8 @@ function App({ views }: { views: SessionViews }) {
       whenSynced.wait(pull, at);
       return openHere();
     }
+    // The list shows only until what you opened does, so it is no place to go back to.
+    mover.current = "passing";
     void showPullSession(pull, at).then((inSession) => inSession || openHere());
   };
   /** The same by its key: at one thread as its author, or, without one, as ↵ on its row does. */

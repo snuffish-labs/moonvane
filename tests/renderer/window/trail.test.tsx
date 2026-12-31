@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import type { Inbox, InboxPull, Work } from "@moonvane/azure-devops/protocol";
+import { runKey } from "@moonvane/pulls/protocol";
 import { act, renderHook } from "@testing-library/react";
 import { useRef } from "react";
 import { describe, expect, it } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
+import type { Runs } from "../../../src/renderer/devops/pipelines/usePipelines.js";
 import { useCloses } from "../../../src/renderer/window/closes.js";
 import {
   behindOf,
@@ -14,7 +16,15 @@ import {
   shownOf,
   useRoute,
 } from "../../../src/renderer/window/route.js";
-import { areBeside, isStillThere, useTrail, wentTo } from "../../../src/renderer/window/trail.js";
+import {
+  areBeside,
+  isStillThere,
+  type Mover,
+  sessionIn,
+  stopOf,
+  useTrail,
+  wentTo,
+} from "../../../src/renderer/window/trail.js";
 import type { WorkspaceEntry } from "../../../src/renderer/window/Window.js";
 import type { Way } from "../../../src/shared/ipc.js";
 
@@ -26,12 +36,15 @@ const item = { organization: "shop", id: 9012, title: "Retry card payments" };
 const other = { organization: "shop", id: 9013, title: "Refund twice" };
 const opened = (id: number, asReviewer = true) => ({ key: `shop/r1/${id}`, asReviewer, thread: null });
 
+const pane = (id: string) => ({ id: `p-${id}`, active: { id } }) as WorkspaceEntry["panes"][number];
+
 type There = {
   sessions: SessionInfo[];
   cloud: { id: string }[];
   inbox: Inbox;
   work: Work;
   rows: WorkspaceEntry[];
+  runs: Runs | null;
 };
 const THERE: There = {
   sessions: [session("a"), session("b"), session("c")],
@@ -39,6 +52,7 @@ const THERE: There = {
   inbox: inboxOf(7, 8),
   work: WORK,
   rows: [],
+  runs: null,
 };
 
 function sessionWords(route: Route): string {
@@ -65,18 +79,18 @@ function start(first: Partial<There> = {}) {
   const { result, rerender } = renderHook(
     (there: There) => {
       const { route, setRoute, go, change, covers } = useRoute();
-      useCloses(there.work, there.inbox, change);
-      const launched = useRef(false);
+      const mover = useRef<Mover>(null);
+      useCloses(there.work, there.inbox, change, mover);
       const top = there.sessions[0]?.id;
       const shown = shownOf(route, there.sessions, top, there.cloud);
       const behind = shownOf(behindOf(route), there.sessions, top, there.cloud);
       const step = useTrail({
-        ...{ route, shown, behind, launched },
+        ...{ route, shown, behind, mover },
         areBeside: (a, b) => areBeside(there.rows, a, b),
         isThere: (at) => isStillThere(at, there),
         goTo: (stop) => setRoute((from) => wentTo(from, stop)),
       });
-      return { shown, go, change, covers, step, launched };
+      return { shown, go, change, covers, step, mover };
     },
     { initialProps: { ...THERE, ...first } },
   );
@@ -140,7 +154,8 @@ describe("back and forward", () => {
   });
 
   it("counts a tab, an item over another, a run and a coordinator's page, each once", () => {
-    const window = start({ sessions: [session("a", { coordinator: true } as never)] });
+    const rows = [{ id: "w", panes: [pane("a")] } as unknown as WorkspaceEntry];
+    const window = start({ rows, sessions: [session("a", { coordinator: true } as never)] });
     window.go({ view: "session", id: "a", page: { tab: "Landing" } }, { view: "devops", tab: "sprint" });
     window.go({ view: "devops", tab: "sprint" });
     window.act(({ change }) => change.devops((was) => ({ ...was, open: [item] })));
@@ -229,11 +244,62 @@ describe("what is gone", () => {
   });
 });
 
+describe("a pipeline run", () => {
+  const run = { organization: "shop", project: "web", id: 9 };
+  const at = { picked: runKey(run), open: true };
+  const inRuns = { view: "devops", tab: "pipelines", open: [] } as const;
+
+  it("stays under the work item opened over it", () => {
+    const window = start();
+    window.go({ ...inRuns, pipelines: at }, { ...inRuns, open: [item], pipelines: at }, { view: "pulls" });
+    expect(window.step("back")).toBe("item 9012");
+    window.act(({ change }) => change.devops((was) => ({ ...was, open: [] })));
+    expect(window.now()).toBe(`run ${runKey(run)}`);
+  });
+
+  it("is skipped once it is no longer among the last ones", () => {
+    const window = start();
+    window.go({ ...inRuns, pipelines: at }, { view: "history" }, { view: "home" });
+    window.have({ runs: { state: "synced", items: [run] } as unknown as Runs });
+    expect(window.all("back")).toEqual(["history", `run ${runKey(run)}`, "a"]);
+    window.all("forward");
+    window.have({ runs: { state: "synced", items: [] } as unknown as Runs });
+    expect(window.all("back")).toEqual(["history", "a"]);
+  });
+});
+
 describe("where the window went by itself", () => {
+  it("keeps what is forward when a sync closes the pull request you went back to", () => {
+    const window = start();
+    window.go({ view: "pulls", open: opened(7) }, { view: "history" });
+    expect(window.step("back")).toBe("pull shop/r1/7");
+    window.have({ inbox: inboxOf(8) });
+    expect(window.now()).toBe("pulls");
+    expect(window.all("forward")).toEqual(["history"]);
+  });
+
+  it("doesn't count the list that shows until a pull request's session does, unless you were on it", () => {
+    const window = start();
+    const openIts = () => {
+      window.act(({ go, mover }) => {
+        go({ view: "pulls", open: null });
+        mover.current = "passing";
+      });
+      expect(window.now()).toBe("pulls");
+      window.go({ view: "session", id: "b" });
+    };
+    window.go({ view: "home" });
+    openIts();
+    expect(window.all("back")).toEqual(["home", "a"]);
+    window.go({ view: "pulls" });
+    openIts();
+    expect(window.all("back")).toEqual(["pulls", "a"]);
+  });
+
   it("doesn't count what the launch opens", () => {
     const window = start();
-    window.act(({ go, launched }) => {
-      launched.current = true;
+    window.act(({ go, mover }) => {
+      mover.current = "app";
       go({ view: "session", id: "b" });
     });
     expect(window.now()).toBe("b");
@@ -258,6 +324,14 @@ describe("where the window went by itself", () => {
 });
 
 describe("Settings and the Tour", () => {
+  it("have the session under them, for the window to put it in front of its workspace again", () => {
+    const window = start();
+    window.go({ view: "session", id: "b" }, { view: "settings" });
+    expect(sessionIn(stopOf(window.route()))).toBe("b");
+    window.go({ view: "pulls" });
+    expect(sessionIn(stopOf(window.route()))).toBeNull();
+  });
+
   it("comes back to Settings over the same view, so Esc goes where it did", () => {
     const window = start();
     window.go({ view: "session", id: "b", over: "review" }, { view: "settings" });
@@ -270,7 +344,6 @@ describe("Settings and the Tour", () => {
 });
 
 describe("panes side by side", () => {
-  const pane = (id: string) => ({ id: `p-${id}`, active: { id } }) as WorkspaceEntry["panes"][number];
   const rows = [{ id: "w", panes: [pane("a"), pane("b")] } as unknown as WorkspaceEntry];
 
   it("doesn't count going from one to the other, since both show", () => {

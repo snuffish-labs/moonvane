@@ -2,11 +2,13 @@
 // counts by itself, and it keeps only where you were, never what you wrote there: going back must not undo that.
 
 import type { Inbox, Work } from "@moonvane/azure-devops/protocol";
+import { runKey } from "@moonvane/pulls/protocol";
 import { type RefObject, useCallback, useLayoutEffect, useRef } from "react";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { Way } from "../../shared/ipc.js";
 import type { CoordinatorTab } from "../coordinator/place.js";
 import { onGitHub } from "../devops/host.js";
+import type { Runs } from "../devops/pipelines/usePipelines.js";
 import { type DevOpsAt, type DevOpsTab, threadKey } from "../devops/place.js";
 import { keyOf } from "../pulls/next.js";
 import type { PullsAt } from "../pulls/place.js";
@@ -37,6 +39,9 @@ type Stop =
 /** Where you are, what was before it and what you went back from, each nearest last. */
 export type Trail = { back: readonly Stop[]; now: Stop; forward: readonly Stop[] };
 
+/** What moved the window when you didn't: the app itself, or a view it leaves again by itself for what you opened. */
+export type Mover = "app" | "passing" | null;
+
 /** As many as a browser keeps for a tab. */
 const MOST = 50;
 
@@ -56,7 +61,7 @@ export function stopOf(route: Route, behind: Route = behindOf(route)): Stop {
     }
     case "devops": {
       const { tab, open, pipelines, from } = devops;
-      const run = tab === "pipelines" && open.length === 0 && pipelines.open ? pipelines.picked : null;
+      const run = tab === "pipelines" && pipelines.open ? pipelines.picked : null;
       return { view, tab, open, run, from };
     }
     case "settings":
@@ -102,11 +107,9 @@ function wayTo(stop: Exclude<Stop, { behind: Stop }>, from: Route): To | null {
     }
     case "devops": {
       const { view, tab, open, run, from: link } = stop;
-      const { pipelines } = from.devops;
-      return {
-        ...{ view, tab, open, from: link },
-        pipelines: run === null ? { ...pipelines, open: false } : { picked: run, open: true },
-      };
+      const was = from.devops.pipelines;
+      const its = run === null ? { ...was, open: false } : { picked: run, open: true };
+      return { view, tab, open, from: link, pipelines: tab === "pipelines" ? its : was };
     }
     default:
       return stop;
@@ -122,6 +125,10 @@ export function wentTo(from: Route, stop: Stop): Route {
   const to = wayTo(stop, behind);
   return to ? moved(behind, to) : behind;
 }
+
+/** The session a stop puts in the window, also under Settings and the Tour. */
+export const sessionIn = (stop: Stop): string | null =>
+  "behind" in stop ? sessionIn(stop.behind) : stop.view === "session" ? stop.id : null;
 
 /** The trail once the window shows `stop`. `byApp`: you didn't go there, the window took you, so it stands for where you were. */
 export function shows(trail: Trail | null, stop: Stop, byApp: boolean): Trail {
@@ -140,17 +147,28 @@ export function stepped(trail: Trail, way: Way, isThere: (stop: Stop) => boolean
   return { ...trail, now: stop, [way]: trail[way].slice(0, at), [other]: [...trail[other], now] };
 }
 
+/** The session whose chat a stop shows, with nothing over it. */
+const chatOf = (stop: Stop | undefined) => (stop?.view === "session" && stop.over === null ? stop.id : null);
+
+const isPullList = (stop: Stop) => stop.view === "pulls" && !stop.open;
+
 /** Before you have gone anywhere, the window shows the first session, whichever that is. */
 const isStart = ({ view, session }: Route) => view === "session" && session.id === null;
 
 /** Whether two sessions show side by side in one workspace. */
 export const areBeside = (rows: readonly WorkspaceEntry[], a: string | null, b: string | null): boolean =>
-  rows.some(({ panes }) => [a, b].every((id) => panes.some(({ active }) => active.id === id)));
+  a !== b && rows.some(({ panes }) => [a, b].every((id) => panes.some(({ active }) => active.id === id)));
 
 /** Whether what a route shows is still there: its session, its cloud session, or what is open in its view. */
 export function isStillThere(
   route: Route,
-  at: { sessions: readonly SessionInfo[]; cloud: readonly { id: string }[]; inbox: Inbox; work: Work },
+  at: {
+    sessions: readonly SessionInfo[];
+    cloud: readonly { id: string }[];
+    inbox: Inbox;
+    work: Work;
+    runs: Runs | null;
+  },
 ): boolean {
   const { open } = route.pulls;
   // One that Claude works on since is read in its session.
@@ -159,20 +177,26 @@ export function isStillThere(
       hasOpen(at.inbox, open.key) &&
       !at.sessions.some(({ pull, own }) => [pull, own].some((p) => p && keyOf(p) === open.key))
     );
-  if (route.view === "devops") return !closesItems(at.work) || route.devops.open.every(onGitHub);
+  if (route.view === "devops") {
+    const { tab, open: items, pipelines } = route.devops;
+    if (items.length > 0) return !closesItems(at.work) || items.every(onGitHub);
+    const { runs } = at;
+    const isRun = tab === "pipelines" && pipelines.open;
+    return !isRun || runs?.state !== "synced" || runs.items.some((r) => runKey(r) === pipelines.picked);
+  }
   const shown = shownOf(route, at.sessions, undefined, at.cloud);
   return rowOf(shown) === rowOf(route) && overOf(shown) === overOf(route);
 }
 
 /**
- * Keeps the trail of what shows, and steps along it. Says whether there was a step to take. `route` is where you went, and `shown` where the window is: another
- * session once that one is gone. `launched`: the last move was the launch's.
+ * Keeps the trail of what shows, and steps along it. Says whether there was a step to take. `route` is where you went,
+ * and `shown` where the window is: another session once that one is gone. `mover`: what made the last move.
  */
 export function useTrail(p: {
   route: Route;
   shown: Route;
   behind: Route;
-  launched: RefObject<boolean>;
+  mover: RefObject<Mover>;
   /** Whether two sessions show side by side, so going between them goes nowhere. */
   areBeside: (a: string | null, b: string | null) => boolean;
   /** Whether a place still is what it was once the window goes there. */
@@ -182,28 +206,31 @@ export function useTrail(p: {
   const trail = useRef<Trail | null>(null);
   /** The last route that the window showed as you asked. */
   const landed = useRef<Route | null>(null);
-  const { route, shown, behind, launched } = p;
+  /** Where the window only passes, on its way to what you opened. */
+  const passing = useRef<Stop | null>(null);
+  const { route, shown, behind, mover } = p;
   const latest = useRef(p);
   useLayoutEffect(() => {
     latest.current = p;
   });
   useLayoutEffect(() => {
     const isAt = shown.view === route.view && rowOf(shown) === rowOf(route);
-    const isKept = landed.current === route || isStart(route) || launched.current;
+    const isKept = landed.current === route || isStart(route) || mover.current === "app";
     // A session you just started isn't in the list yet, so the window shows another until it is.
     if (!isAt && !isKept) return;
     const stop = stopOf(shown, behind);
     const was = trail.current?.now;
-    const isBeside =
-      was?.view === "session" &&
-      stop.view === "session" &&
-      was.over === null &&
-      stop.over === null &&
-      latest.current.areBeside(was.id, stop.id);
-    trail.current = shows(trail.current, stop, isKept || isBeside);
-    launched.current = false;
+    const chat = chatOf(was);
+    const isBeside = chat !== null && latest.current.areBeside(chat, chatOf(stop));
+    const isNew = !was || !same(was, stop);
+    const isPassed = passing.current !== null && passing.current === was;
+    trail.current = shows(trail.current, stop, isKept || isBeside || isPassed);
+    // Only the list you weren't on: what you opened may show at once, without it.
+    const isPassing = isNew ? mover.current === "passing" && isPullList(stop) : isPassed;
+    passing.current = isPassing ? stop : null;
+    mover.current = null;
     if (isAt) landed.current = route;
-  }, [route, shown, behind, launched]);
+  }, [route, shown, behind, mover]);
   return useCallback((way) => {
     const { route, isThere, goTo } = latest.current;
     const next = trail.current && stepped(trail.current, way, (stop) => isThere(wentTo(route, stop)));

@@ -1033,7 +1033,7 @@ Back and Forward are `src/renderer/window/trail.ts`. It watches what the window 
 keeps a short list of *stops*: a view and what is open in it, never what you wrote there, so going back takes nothing
 away. A place that is gone is passed over, and what the app opens by itself is no step. Main hears the mouse's side
 buttons (`before-mouse-event`), stops Chromium from going back in the page by itself, and sends `window:side-button`
-([decision NNNN](decisions/NNNN-back-and-forward.md)).
+([decision 2703](decisions/2703-back-and-forward.md)).
 
 A link between a pull request and a work item (`src/renderer/linked.tsx`) goes there with `go` too, and leaves the way
 back in the place it goes to (`from`, made by `came-from.ts`). It holds the place it was followed from with that one's own
