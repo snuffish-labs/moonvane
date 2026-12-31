@@ -651,7 +651,7 @@ describe("Push in this order", () => {
     const at = (n: number) => ({ pushed: { at: NINE + n } });
     const next = "Next: open their pull requests where the repository is, as MoonVane can't there.";
     const { tell } = show(landingWith({ a: at(1), b: at(2), c: at(3) }), three());
-    const time = new Date(NINE).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const time = new Date(NINE).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
     expect(words()).toBe(`Pushed 3 branches at ${time}, in this order. ${next}`);
     expect(badges()).toEqual([["pushed ok"], ["pushed ok"], ["pushed ok"]]);
     expect(pushButton().disabled).toBe(true);
@@ -695,7 +695,7 @@ describe("Push in this order", () => {
     const left = "Pushes the 1 branch left and opens 2 draft pull requests in Azure DevOps, in this order.";
     expect(words()).toBe(left);
     tell(landingWith({ a: at(1), b: at(2), c: at(3) }, AZURE));
-    const time = new Date(NINE).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const time = new Date(NINE).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
     const done = `Opened 3 draft pull requests in Azure DevOps at ${time}, in this order. Next: check and publish them.`;
     expect(words()).toBe(done);
     fireEvent.click(button(/^!2/));

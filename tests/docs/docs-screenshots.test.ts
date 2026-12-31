@@ -66,6 +66,7 @@ const PICTURES = [
   ["history", "compare/build/V-History"],
   ["history-plans", "compare/build/I-History"],
   ["leader", "compare/build/K-leader"],
+  ["help", "compare/build/HL-on"],
   ["hints", "compare/build/K-hints"],
   ["command-line", "compare/build/K-command"],
   ["shortcuts", "compare/build/V-Keys"],

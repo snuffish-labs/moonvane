@@ -130,7 +130,7 @@ describe("a coordinator's proposal", () => {
 
   it("says until when they wait while the 5-hour window lets no new session start", () => {
     const waitsUntil = new Date().setHours(15, 0, 0, 0);
-    const at = new Date(waitsUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const at = new Date(waitsUntil).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
     chat(proposal({ waitsUntil }));
     expect(
       screen.getByText(

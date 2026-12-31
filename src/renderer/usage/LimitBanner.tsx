@@ -2,12 +2,13 @@
 // until it resets, and what still works is said, so a paused session doesn't read as a broken app.
 
 import type { UsageInfo } from "@moonvane/core/protocol";
+import { timeOfDay } from "../clock.js";
 import { limitReached, resetsIn } from "./usage.js";
 
-/** "14:30", or "Fri 14:30" when it isn't today, in the user's own clock. */
+/** "14:30", or "Fri 14:30" when it isn't today. */
 function clock(resetsAt: number, now: number): string {
   const at = new Date(resetsAt * 1000);
-  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const time = timeOfDay(at);
   if (at.toDateString() === new Date(now).toDateString()) return time;
   return `${at.toLocaleDateString([], { weekday: "short" })} ${time}`;
 }

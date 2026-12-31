@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkBand } from "../../../src/renderer/devops/WorkBand.js";
 
-const time = (at: Date) => at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const time = (at: Date) => at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const read = new Date(2026, 0, 20, 9, 12);
 const next = new Date(2026, 0, 20, 9, 17);
 const now = new Date(2026, 0, 20, 9, 13).getTime();

@@ -1032,7 +1032,27 @@ button.kd-session-clash:focus-visible {
   margin-left: auto;
   white-space: nowrap;
 }
-.kd-keys-bar span {
+.kd-keys-bar-help {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.kd-keys-bar-help:hover {
+  color: var(--fg);
+}
+.kd-keys-bar-help[aria-pressed="true"],
+.kd-keys-bar-help[aria-pressed="true"] > .kd-kbd {
+  color: var(--accent);
+}
+.kd-keys-bar-help:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-keys-bar :is(span, .kd-keys-bar-help) {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -1324,6 +1344,22 @@ button.kd-session-clash:focus-visible {
 .kd-ctx-item[data-disabled],
 .kd-ctx-item[data-disabled] .kd-ctx-keys {
   color: var(--fg-disabled);
+}
+/* Off, with why under its label: only the label is dimmed, since the reason is there to be read. */
+.kd-ctx-item:has(> .kd-ctx-why) {
+  flex-wrap: wrap;
+  row-gap: 0;
+  height: auto;
+  padding-block: var(--space-1);
+  opacity: 1;
+}
+.kd-ctx-item:has(> .kd-ctx-why) > .kd-ctx-label {
+  color: var(--fg-disabled);
+}
+.kd-ctx-why {
+  flex-basis: 100%;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-ui);
 }
 .kd-ctx-item[data-destructive] {
   color: var(--error);

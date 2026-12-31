@@ -8,7 +8,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { toHast } from "mdast-util-to-hast";
 import { gfm } from "micromark-extension-gfm";
-import { slug } from "../check-docs.ts";
+import { slug } from "../../src/shared/doc-slug.ts";
 
 const SOURCE = "https://github.com/snuffish-labs/moonvane/blob/main";
 

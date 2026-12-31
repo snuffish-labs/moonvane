@@ -207,7 +207,12 @@ menu*, then *A · The row starts there, its box adds it* from [three](https://cl
 `New-session-when` is New session with the clock's menu open on Weekdays and a session on a schedule in the sidebar, taken
 from the build on 2026-12-29 after Snuffish picked *A · Pick when, on New session* from
 [three](https://claude.ai/artifact/LRKAAaQkqsTCWVN6G2ihwD) for [#2376](https://github.com/snuffish-labs/moonvane/issues/2376).
-Its clock before Send wins over the row without one on every older board of home.
+Its clock before Send wins over the row without one on every older board of home. Taken again on 2026-12-31 with a time field in
+24 hours ([#2523](https://github.com/snuffish-labs/moonvane/issues/2523)). Every time the app writes is in 24 hours, also where
+an older board says AM or PM.
+
+`Scheduled-not-over` is a schedule's menu while its last run waits for you, taken from the build on 2026-12-31 after Snuffish
+picked *A · In the menu, before you press* for [#2523](https://github.com/snuffish-labs/moonvane/issues/2523).
 
 `Schedule-trust` is New session after Schedule in a folder with settings nobody trusted, taken from the build on 2026-12-31
 after Snuffish picked *A · Ask when you press Schedule* for [#2519](https://github.com/snuffish-labs/moonvane/issues/2519).
@@ -687,6 +692,11 @@ day for [#2804](https://github.com/snuffish-labs/moonvane/issues/2804).
 The `DS-*` boards are the docs site: its front page and a guide page, at 1440×900 and on a phone (390×844). They are taken
 from the build in Mocha and Latte on 2026-12-31, after direction *F · Like the app*, which Snuffish picked that day for
 [#2831](https://github.com/snuffish-labs/moonvane/issues/2831).
+
+The `HL-*` boards are help on Needs you: at rest, with a ? on every part, and with a box grown to its whole section. They
+are drawn over the build in Mocha and Latte on 2026-12-31, after direction *E · Help when you ask*, which Snuffish picked
+that day for [#2833](https://github.com/snuffish-labs/moonvane/issues/2833). Every board of Needs you from before lacks
+"⇧F1 help" at the foot, and `HL-rest` wins over them there. `HL-more` leaves out the section's last paragraph.
 
 The `SV-*` boards are `moonvane --remote-control` in a server's terminal, drawn on 2026-12-31
 ([#2857](https://github.com/snuffish-labs/moonvane/issues/2857)) as real terminal output in the app's own terminal colours. Only

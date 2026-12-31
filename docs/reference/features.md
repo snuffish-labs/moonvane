@@ -98,6 +98,7 @@ claims.
 | --- | --- | --- | --- | --- |
 | The queue | Every question, approval and screen from every session waits in one list, least sure first. | Needs you in the sidebar. | ⌘0 · Space N | |
 | Filter what waits | Show only questions, approvals, surfaces, plans, or what comes from Work or the cloud. | The chips over the list. | ⇥ · / | |
+| Help on each part | Puts a ? on every part of the view. Each says what the part does, and opens its section of the guide. | “help” at the foot of Needs you. | ⇧F1 · ⇥ next part · ↵ read more · G opens the guide | |
 | Answer a card with keys | Go through the cards, pick an answer and send it without the mouse. | The keys stand under the list. | J K · 1–9 · ⇧R · ⌘↵ · S skips | |
 | What an entry is about | What led a session to its question, the item a mention is on, or the lines a comment is on, beside the open entry. | At the right of the open entry in Needs you, in a window at least 2400 px wide. | | |
 | Undo an answer | An answer from Needs you is sent at your next press, or after 8 seconds. U as that press takes it back. | Undo on the answered card. Settings › Needs you & alerts sets how long it waits when you press nothing. | U | |
@@ -317,7 +318,7 @@ claims.
 | The Space panel | Press it and wait: a panel lists the keys that can follow, for every view and the shown session. | The key outside a text field. | Space | Vim keys on. They are at first. |
 | Hints | Puts a letter on everything you can click. Type it to click. | The key outside a text field. | F | Vim keys on. They are at first. |
 | Command line | Run a command by a part of its name, or go to a session with “session” and its name. | The key outside a text field. | : · Space : | Vim keys on. They are at first. |
-| Mode chip | Says whether your keys type or act: INSERT, NORMAL, VISUAL, SPACE, HINTS or COMMAND. | The left end of the status bar. | | Vim keys on. They are at first. |
+| Mode chip | Says whether your keys type or act: INSERT, NORMAL, VISUAL, SPACE, HINTS, HELP or COMMAND. | The left end of the status bar. | | Vim keys on. They are at first. |
 | List keys | Go through any list without the mouse: the sidebar, History, Performance, pull requests and Work. | The keys in a list. | J K · gg G · ↵ | Vim keys on. They are at first. |
 | What the status bar said | Lists the messages that went by, the newest first. | Click the words in the status bar. | Space E | |
 | Change the Vim keys | Bind the leader, the hints and the command line to other keys, add a way out of text fields, or turn them all off. | Settings › Vim. | | |

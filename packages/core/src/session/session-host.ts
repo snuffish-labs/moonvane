@@ -74,7 +74,8 @@ import {
   type SessionContext,
 } from "../runtime/lifecycle.js";
 import { type HostPort, type SessionRunOpts, trackTabPorts } from "../runtime/pool.js";
-import { runSessionServer } from "../runtime/session-server.js";
+import { type ControlOpts, ServerControl, serveControl } from "../runtime/server-control.js";
+import { refusesOwn, runSessionServer } from "../runtime/session-server.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
 import {
   appendShownBefore,
@@ -1395,16 +1396,39 @@ export function serveSessionHost(socket: string, pageOrigin: string): void {
   runSessionServer({ socket, pageOrigin, runSession });
 }
 
-/**
- * Makes this process the session host of a server, which stays: what it needs is in `folder`, and MoonVane comes to the
- * socket that is open as `fd`.
- */
-export function serveOnServer(fd: number, folder: string, pageOrigin: string): void {
+export type OnServer = {
+  /** The sockets that are open already: MoonVane comes to one, and the server's own command asks at the other. */
+  line: number;
+  command: number;
+  /** Where the host keeps what it needs. */
+  folder: string;
+  pageOrigin: string;
+} & Pick<ControlOpts, "onlyHere" | "placeFor">;
+
+/** Makes this process the session host of a server, which stays. */
+export function serveOnServer({ line, command, folder, pageOrigin, onlyHere, placeFor }: OnServer): void {
+  refusesOwn(command);
+  const sessions = new KeptSessions(join(folder, "sessions.json"));
   runSessionServer({
-    socket: { fd },
+    socket: { fd: line },
     pageOrigin,
     runSession,
-    stays: { sessions: new KeptSessions(join(folder, "sessions.json")), signIn: ownLogin(join(folder, "no-login")) },
+    stays: {
+      sessions,
+      signIn: ownLogin(join(folder, "no-login")),
+      control: (running) => {
+        const control = new ServerControl(running, { kept: sessions, onlyHere, placeFor, titleOf: sessionTitle });
+        serveControl(
+          { fd: command },
+          (ask) => control.answer(ask),
+          (err) => {
+            process.stderr.write(`moonvane: the server's command can't reach it: ${err.message}\n`);
+            process.exit(1);
+          },
+        );
+        return (id) => control.heard(id);
+      },
+    },
   });
 }
 
