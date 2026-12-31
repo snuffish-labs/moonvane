@@ -3,9 +3,12 @@
 import { closeSync, fsyncSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { sessionCwd } from "../conversation/cwd.js";
+import { isObject } from "../json-file.js";
 import { type HostMsg, type PoolMainMsg, poolMainMsgOf, trustedMsgOf } from "../protocol.js";
 
 export type Spawn = Extract<PoolMainMsg, { type: "spawn" }>;
+/** `first`: what it is to do, until Claude Code has a conversation that holds it. `stops`: it ends once its turn does. */
+export type Kept = Spawn & { first?: string; stops?: true };
 
 /** What picks where a session starts from. One that is started again resumes instead, on the model it has by then. */
 const STARTS = ["--resume", "--fork", "--title", "--model"];
@@ -46,7 +49,7 @@ export function argsAfter(args: string[], cwd: string, msg: HostMsg): string[] {
 }
 
 /** A copy of a past session runs where that one ran, which isn't always the folder it was started with. */
-function whereItRuns(spawn: Spawn, folderOf: (id: string) => string): Spawn {
+function whereItRuns(spawn: Kept, folderOf: (id: string) => string): Kept {
   const at = spawn.args.indexOf("--fork");
   const from = at < 0 ? undefined : spawn.args[at + 1];
   if (from === undefined) return spawn;
@@ -61,21 +64,26 @@ function whereItRuns(spawn: Spawn, folderOf: (id: string) => string): Spawn {
 }
 
 export class KeptSessions {
-  private readonly sessions: Map<string, Spawn>;
+  private readonly sessions: Map<string, Kept>;
+  /** While all are paused: those that Claude was stopped in, and that go on after. */
+  paused: readonly string[] | null;
 
   /** Throws on a file that can't be read: to start with none would lose the sessions in it. */
   constructor(
     private readonly file: string,
     private readonly folderOf: (id: string) => string = sessionCwd,
   ) {
-    this.sessions = new Map(readKept(file).map((spawn) => [spawn.id, spawn]));
+    const { sessions, paused } = readKept(file);
+    // The restart ended the turn that these were to stop after.
+    this.sessions = new Map(sessions.filter(({ stops }) => !stops).map((spawn) => [spawn.id, spawn]));
+    this.paused = paused;
   }
 
-  all(): Spawn[] {
+  all(): Kept[] {
     return [...this.sessions.values()];
   }
 
-  started({ signIn: _, ...spawn }: Spawn): void {
+  started({ signIn: _, ...spawn }: Kept): void {
     this.sessions.set(spawn.id, whereItRuns(spawn, this.folderOf));
     this.save();
   }
@@ -98,7 +106,22 @@ export class KeptSessions {
     if (!spawn) return;
     const args = argsAfter(spawn.args, spawn.cwd, msg);
     if (args.join("\0") === spawn.args.join("\0")) return;
-    this.sessions.set(id, { ...spawn, args });
+    const { first, ...rest } = spawn;
+    const held = msg.type === "session" && msg.id !== null;
+    this.sessions.set(id, { ...rest, args, ...(first !== undefined && !held && { first }) });
+    this.save();
+  }
+
+  /** Session `id` is to end once its turn does, and doesn't come back with the server. */
+  stopsAfter(id: string): void {
+    const spawn = this.sessions.get(id);
+    if (!spawn) return;
+    this.sessions.set(id, { ...spawn, stops: true });
+    this.save();
+  }
+
+  pause(stopped: readonly string[] | null): void {
+    this.paused = stopped;
     this.save();
   }
 
@@ -109,8 +132,9 @@ export class KeptSessions {
   /** At once, so that the power can go right after. Its folder names and words are for this user alone. */
   private save(): void {
     const tmp = `${this.file}.tmp`;
+    const kept = { sessions: this.all(), paused: this.paused };
     try {
-      writeFileSync(tmp, `${JSON.stringify(this.all(), null, 2)}\n`, { mode: 0o600, flush: true });
+      writeFileSync(tmp, `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600, flush: true });
       renameSync(tmp, this.file);
       // Else the disk may have the new name later than what it stands for.
       const folder = openSync(dirname(this.file), "r");
@@ -124,19 +148,24 @@ export class KeptSessions {
   }
 }
 
-function readKept(file: string): Spawn[] {
+function readKept(file: string): { sessions: Kept[]; paused: string[] | null } {
   let text: string;
   try {
     text = readFileSync(file, "utf8");
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { sessions: [], paused: null };
     throw err;
   }
   const kept: unknown = JSON.parse(text);
-  if (!Array.isArray(kept)) throw new Error(`${file} is not a list of sessions`);
-  return kept.map((one) => {
+  const { sessions, paused } = isObject(kept) ? kept : {};
+  const stopped = Array.isArray(paused) && paused.every((id) => typeof id === "string") ? paused : null;
+  if (!Array.isArray(sessions) || (stopped === null && paused !== null))
+    throw new Error(`${file} doesn't have the server's sessions`);
+  const spawns = sessions.map((one) => {
     const spawn = poolMainMsgOf(one);
     if (spawn?.type !== "spawn") throw new Error(`${file} has a session that can't be read`);
-    return spawn;
+    const { first, stops } = one as { first?: unknown; stops?: unknown };
+    return { ...spawn, ...(typeof first === "string" && { first }), ...(stops === true && { stops: true as const }) };
   });
+  return { sessions: spawns, paused: stopped };
 }

@@ -278,8 +278,10 @@ function serveStaying(
   folders.push(folder);
   const runs: SessionRunOpts[] = [];
   const ends: number[] = [];
-  const start = (to: string) =>
-    serveSessions({
+  let kept: KeptSessions | undefined;
+  const start = (to: string) => {
+    kept = new KeptSessions(join(folder, "sessions.json"));
+    return serveSessions({
       socket: join(folder, to),
       pageOrigin: "app://kladler",
       runSession: (opts) => {
@@ -289,9 +291,10 @@ function serveStaying(
       onEnd: (code) => void ends.push(code),
       comesMs: 10,
       awayMs: 10,
-      stays: { sessions: new KeptSessions(join(folder, "sessions.json")), signIn: { noProfiles: "/none" } },
+      stays: { sessions: kept, signIn: { noProfiles: "/none" } },
       ...limits,
     });
+  };
   let end = start("s");
   hosts.push((why) => end(why));
   const restart = async () => {
@@ -301,7 +304,7 @@ function serveStaying(
     end = start("again");
     return join(folder, "again");
   };
-  return { socket: join(folder, "s"), ends, runs, restart };
+  return { socket: join(folder, "s"), ends, runs, restart, kept: kept as KeptSessions };
 }
 
 const waits = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -454,3 +457,13 @@ it.runIf(process.platform === "linux")(
     theirs.close();
   },
 );
+
+it("starts nothing new on a server that is paused, and says why", async () => {
+  const { socket, runs, kept } = serveStaying();
+  kept.pause([]);
+  const { say, hears } = await come(socket);
+  say({ to: "pool", msg: { type: "spawn", id: "1", cwd: "/repo", args: [], trusted: "{}" } });
+  await hears({ to: "pool", msg: { type: "exit", id: "1", code: 1 } });
+  await hears({ to: "pool", msg: expect.objectContaining({ text: expect.stringContaining("paused") }) });
+  expect(runs).toEqual([]);
+});

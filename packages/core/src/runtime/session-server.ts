@@ -5,9 +5,9 @@
 import { accessSync, chmodSync, constants, fstatSync, readFileSync, statSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
 import { dirname } from "node:path";
-import { type HostMsg, type PoolHostMsg, poolMainMsgOf, type SignIn } from "../protocol.js";
+import { type HostMsg, type MainMsg, type PoolHostMsg, poolMainMsgOf, type SignIn } from "../protocol.js";
 import { type HostLine, type HostWord, hostLines, SPEAKS, type Standing } from "./host-line.js";
-import type { KeptSessions } from "./kept-sessions.js";
+import type { Kept, KeptSessions } from "./kept-sessions.js";
 import { installStopHandlers } from "./lifecycle.js";
 import { MainClock } from "./main-clock.js";
 import { attachPoolPort, type HostPort, type PoolParentPort, type SessionRunOpts, type TabPort } from "./pool.js";
@@ -19,11 +19,21 @@ const COMES_MS = 30_000;
 const AWAY_MS = 10 * 60_000;
 /** How much a host that stays keeps of what is said while nobody hears it: days of it would fill its memory. */
 const KEPT_MOST = 2_000;
+const PAUSED = "The server is paused, so nothing new starts. `moonvane --remote-control resume` goes on.";
 /** How much may be on its way to a MoonVane that doesn't read it: one that hangs, as on a Mac that sleeps. */
 const UNREAD_MOST = 64 * 1024 * 1024;
 
 type TabEvents = { message?: (e: { data: unknown }) => void; close?: () => void };
 type Served = { hear: Parameters<HostPort["on"]>[1]; tabs: Map<number, TabEvents>; soFar: SoFar };
+
+/** The sessions as the server's own command reaches them, beside MoonVane. */
+export type HostSessions = {
+  all: () => { id: string; said: HostMsg[] }[];
+  tell: (id: string, msg: MainMsg) => void;
+  stop: (id: string) => void;
+  /** Starts one under an id of its own, which it gives back. */
+  start: (session: Omit<Kept, "type" | "id">) => string;
+};
 
 export type SessionServerOpts = {
   /**
@@ -37,7 +47,12 @@ export type SessionServerOpts = {
   comesMs?: number;
   awayMs?: number;
   /** On a server: it stays when MoonVane goes, and goes on with `sessions`, all signed in as the server is. */
-  stays?: { sessions: KeptSessions; signIn: SignIn };
+  stays?: {
+    sessions: KeptSessions;
+    signIn: SignIn;
+    /** Gets the sessions once, and gives what hears of each that said something or ended. */
+    control?: (sessions: HostSessions) => (id: string) => void;
+  };
   keptMost?: number;
   unreadMost?: number;
 };
@@ -46,7 +61,7 @@ export type SessionServerOpts = {
  * Throws when this user can open the socket that is open as `fd`, or can see to it that they can: a session could then
  * answer its own cards there. Only on Linux, where a server runs: Node doesn't say where such a socket is.
  */
-function refusesOwn(fd: number): void {
+export function refusesOwn(fd: number): void {
   const inode = String(fstatSync(fd).ino);
   const row = readFileSync("/proc/net/unix", "utf8")
     .split("\n")
@@ -120,6 +135,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
           sessions.delete(msg.id);
           // One that stops with the server comes back with it.
           if (!ends) stays?.sessions.ended(msg.id);
+          heard(msg.id);
         }
         if (!stays || msg.type === "exit") say({ to: "pool", msg });
         else logs(msg);
@@ -134,6 +150,21 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     drain(reason);
   };
 
+  const heard =
+    stays?.control?.({
+      all: () => [...sessions].map(([id, { soFar }]) => ({ id, said: soFar.said() })),
+      tell: (id, msg) => hear({ to: "session", id, msg }),
+      stop: (id) => hearsPool({ type: "stop", id }),
+      start: (session) => {
+        // Never one of MoonVane's, which are plain numbers that it counts itself.
+        const own = [...sessions.keys()].filter((one) => one.startsWith("s")).map((one) => Number(one.slice(1)));
+        const id = `s${Math.max(0, ...own) + 1}`;
+        starts({ ...session, type: "spawn", id });
+        if (!line) left.push({ id, said: [] });
+        return id;
+      },
+    }) ?? (() => undefined);
+
   const portOf = (id: string, served: Served): HostPort => ({
     postMessage: (msg: HostMsg) => {
       served.soFar.heard(msg);
@@ -141,8 +172,8 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
       // Nobody can do it for Claude, which would wait for the answer until somebody comes.
       const { broken } = stays && !line ? served.soFar.leaves() : { broken: [] };
       for (const data of broken) served.hear({ data });
-      if (broken.length > 0) return;
-      say({ to: "session", id, msg });
+      if (broken.length === 0) say({ to: "session", id, msg });
+      heard(id);
     },
     on: (_event, fn) => (served.hear = fn),
   });
@@ -166,10 +197,20 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
       hearPool({ data });
       return;
     }
+    if (stays?.sessions.paused) {
+      logs({ type: "log", id: msg.id, stream: "stderr", text: `${PAUSED}\n` });
+      say({ to: "pool", msg: { type: "exit", id: msg.id, code: 1 } });
+      return;
+    }
+    starts(msg);
+  };
+
+  const starts = (msg: Kept): void => {
     const served: Served = { hear: () => undefined, tabs: new Map(), soFar: new SoFar() };
     sessions.set(msg.id, served);
     stays?.sessions.started(msg);
-    hearPool({ data: stays ? { ...msg, signIn: stays.signIn } : msg, ports: [portOf(msg.id, served)] });
+    const { first: _, stops: __, ...spawn } = msg;
+    hearPool({ data: stays ? { ...spawn, signIn: stays.signIn } : spawn, ports: [portOf(msg.id, served)] });
   };
 
   const closeTab = (served: Served, tab: number): void => {
@@ -295,7 +336,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
   const goesOn = ({ sessions: before }: NonNullable<typeof stays>) => {
     const again = before.all();
     left = again.map(({ id }) => ({ id, said: [] }));
-    for (const spawn of again) hearsPool(spawn);
+    for (const spawn of again) starts(spawn);
   };
   const listen = () =>
     server.listen(socket, () => {

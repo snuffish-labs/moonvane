@@ -113,6 +113,10 @@
       "@moonvane/source": "./src/claude-code/rules.ts",
       "default": "./dist/claude-code/rules.js"
     },
+    "./server-control": {
+      "@moonvane/source": "./src/runtime/server-control.ts",
+      "default": "./dist/runtime/server-control.js"
+    },
     "./session-host": {
       "@moonvane/source": "./src/session/session-host.ts",
       "default": "./dist/session/session-host.js"
