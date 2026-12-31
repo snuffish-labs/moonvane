@@ -149,6 +149,7 @@ function launch(reading = { on: true }, read: { text: string | null } = { text: 
   const store = new WorkspaceStore({
     file,
     onChange: () => undefined,
+    onGroups: () => undefined,
     onError: () => "e1",
     onSaveError: (err) => expect(err).toBeNull(),
     phasesBefore: () => [],

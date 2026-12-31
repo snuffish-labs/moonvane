@@ -84,7 +84,13 @@ async function launch(broken = new Set<string>()) {
   const words = new Words(join(root, "coordinators.json"), failed, () => undefined);
   words.load();
   const store = new WorkspaceStore({
-    ...{ file: join(root, "open-sessions.json"), onChange: () => undefined, onError: () => "e1", onSaveError: failed },
+    ...{
+      file: join(root, "open-sessions.json"),
+      onChange: () => undefined,
+      onGroups: () => undefined,
+      onError: () => "e1",
+      onSaveError: failed,
+    },
     phasesBefore: () => [],
   });
   const sessions: Sessions = new Sessions(

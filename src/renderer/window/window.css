@@ -646,6 +646,42 @@ body,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.kd-headed-group {
+  flex: none;
+  fill: none;
+  stroke: var(--fg-2);
+  stroke-width: var(--stroke-2);
+}
+/* A group's name while you write it, where it stood after the chevron. */
+.kd-headed-head[data-naming] {
+  box-sizing: border-box;
+  padding-left: calc(var(--space-3) + var(--ring-md) + var(--space-2));
+  cursor: default;
+}
+.kd-headed-field {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--space-1);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+}
+.kd-headed-field:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
+/* A group with nothing in it yet: a dashed place to drop a workspace. */
+.kd-headed-none {
+  margin: var(--space-2) var(--space-3);
+  padding: var(--space-2);
+  border: var(--rule) dashed var(--line-control);
+  border-radius: var(--radius-2);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-ui);
+  text-align: center;
+}
 .kd-headed-end {
   display: flex;
   flex: none;
@@ -1867,8 +1903,15 @@ body,
     padding: var(--space-1) var(--space-half);
     font: 600 var(--text-xs) / var(--leading-xs) var(--font-ui);
   }
+  .kd-headed[data-kind="group"] > .kd-headed-line > .kd-headed-head {
+    gap: 0;
+  }
+  .kd-headed-field {
+    width: 100%;
+  }
   .kd-headed-head[aria-expanded="true"] > .kd-headed-end,
   .kd-headed-chevron,
+  .kd-headed-none,
   .kd-headed-number,
   .kd-headed-end > .kd-session-left {
     display: none;

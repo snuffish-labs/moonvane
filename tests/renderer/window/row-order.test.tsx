@@ -5,14 +5,17 @@ import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { csvHome } from "../../../src/renderer/example/cloud-csv-data.js";
 import { narrowTo } from "../../../src/renderer/places/narrowed.js";
 import { type Block, byProject, said } from "../../../src/renderer/window/blocks.js";
+import type { Groups } from "../../../src/renderer/window/groups.js";
 import { STILL_MS, useRowOrder } from "../../../src/renderer/window/row-order.js";
 import { atOf, oneRowEach, underCloud, workspaceRows } from "../../../src/renderer/window/sessions.js";
 import { ViewMenu } from "../../../src/renderer/window/ViewMenu.js";
 import type { SessionEntry, WorkspaceEntry } from "../../../src/renderer/window/Window.js";
 import type { Place } from "../../../src/shared/place.js";
 import { counter, join, move, sync } from "../../../src/shared/workspaces.js";
+import { groupsWith } from "../../helpers/groups.js";
 import "../../helpers/setup-ui-sdk.js";
 
+const NO_GROUPS = groupsWith();
 const NOW = Date.now();
 /** A session where something last happened `later` ms from now, so one with more is the more recent. */
 const entry = (id: string, later: number): SessionEntry => ({
@@ -46,9 +49,17 @@ interface ListProps {
   place?: (ids: string[]) => Promise<boolean>;
   /** The session that is open. */
   open?: string | null;
+  groups?: Groups;
 }
-function List({ rows, dragged = false, row = null, place = async () => true, open = null }: ListProps) {
-  const order = useRowOrder(rows, { on: dragged || row !== null, row }, place, open);
+function List({
+  rows,
+  dragged = false,
+  row = null,
+  place = async () => true,
+  open = null,
+  groups = NO_GROUPS,
+}: ListProps) {
+  const order = useRowOrder(rows, { on: dragged || row !== null, row }, place, open, groups);
   return (
     <>
       <ViewMenu {...order} clear={{ count: () => 0, open: () => undefined }} />
@@ -93,7 +104,7 @@ function List({ rows, dragged = false, row = null, place = async () => true, ope
 const listedIn = (blocks: readonly Block[]) =>
   blocks.flatMap((b) => b.rows.flatMap((r) => r.sessions.map((s) => s.id))).join(" ");
 function Led({ rows, open = null }: { rows: readonly WorkspaceEntry[]; open?: string | null }) {
-  const order = useRowOrder(rows, { on: false, row: null }, async () => true, open);
+  const order = useRowOrder(rows, { on: false, row: null }, async () => true, open, NO_GROUPS);
   return (
     <>
       <ViewMenu {...order} clear={{ count: () => 0, open: () => undefined }} />
@@ -566,7 +577,7 @@ describe("the workspaces' order", () => {
 
 /** A list that notes the order of every render, so a test sees one that is drawn only for a moment. */
 function Watched({ row, drawn }: { row: string | null; drawn: string[] }) {
-  const order = useRowOrder(before, { on: row !== null, row }, async () => true, null);
+  const order = useRowOrder(before, { on: row !== null, row }, async () => true, null, NO_GROUPS);
   drawn.push(order.rows.map((r) => r.focus.id).join(" "));
   return (
     <div data-testid="list" {...order.hold}>

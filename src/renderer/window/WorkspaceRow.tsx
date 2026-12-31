@@ -1,4 +1,5 @@
 import { type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import type { Group } from "../../shared/workspaces.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import {
@@ -19,7 +20,7 @@ import { isKey, useKeys } from "../bound-keys.js";
 import type { SessionDrag } from "./drag.js";
 import { fold, isShown, useFolded } from "./folded.js";
 import type { Words as RailWords } from "./rail-words.js";
-import { type Fold, foldAction, type RowActions, RowMenu } from "./row-menu.js";
+import { type Fold, foldAction, type RowActions, type RowGroups, RowMenu } from "./row-menu.js";
 import type { Nudge } from "./row-order.js";
 import { outOfFold, topsOf, treeOf } from "./sessions.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
@@ -63,6 +64,8 @@ interface WorkspaceRowProps {
   drag: SessionDrag;
   /** Whether the dragged row is over the list, where it is the gap it would land in. */
   lands: boolean;
+  /** Your groups, which its menu moves it to. */
+  groups: readonly Group[];
   /** Moves the workspace a place up or down; undefined for one that a drag can't move either. */
   nudge: Nudge | undefined;
   /** v, s or t on the row: its session (null on the row of a group or split, whose members pick one) goes beside, below or as a tab. */
@@ -184,7 +187,7 @@ function placeOf(row: WorkspaceEntry, drag: SessionDrag, lands: boolean): Place 
   return { "data-row": row.id, "data-dragged": drag.row === row.id ? dragged : undefined };
 }
 
-interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd" | "lands" | "nudge"> {
+interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd" | "lands" | "nudge" | "groups"> {
   session: SessionEntry;
   kbd: string | undefined;
   /** It stands under the row of the one that started it, or the cloud session's it goes on from. */
@@ -199,6 +202,7 @@ interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd" | "lands" 
   called?: string | undefined;
   /** Whether its workspace is pinned. */
   pinned: boolean;
+  groups: RowGroups;
   /** The workspace that a drag of this row moves; absent on one listed under another. */
   moves?: string;
   nudge?: Nudge | undefined;
@@ -215,6 +219,7 @@ function PlainRow({
   listed,
   called,
   pinned,
+  groups,
   moves,
   nudge,
   place,
@@ -237,7 +242,7 @@ function PlainRow({
         className="kd-workspace kd-workspace-thin"
         style={{ "--steps": thin } as CSSProperties}
         data-depth={depth}
-        {...{ session, mac, vimKeys, pinned, actions, onPlace }}
+        {...{ session, mac, vimKeys, pinned, groups, actions, onPlace }}
         {...drag.source(session.id)}
       >
         <ThinRow
@@ -268,6 +273,7 @@ function PlainRow({
       mac={mac}
       vimKeys={vimKeys}
       pinned={pinned}
+      groups={groups}
       nudge={nudge}
       actions={actions}
       onPlace={onPlace}
@@ -477,6 +483,7 @@ export function WorkspaceRow({
   onSelect,
   drag,
   lands,
+  groups: list,
   nudge,
   onPlace,
 }: WorkspaceRowProps) {
@@ -486,7 +493,8 @@ export function WorkspaceRow({
   const pinned = row.pinned !== undefined;
   const only = row.sessions.length === 1 ? row.sessions[0] : undefined;
   const place = placeOf(row, drag, lands);
-  const plain = { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace, pinned };
+  const groups: RowGroups = { list, its: list.find((g) => g.id === row.group)?.id };
+  const plain = { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace, pinned, groups };
   if (only?.cloud) return <CloudRow session={only} {...{ selected, words, vimKeys, mac, actions, onSelect, kbd }} />;
   if (only && row.under) return <PlainRow session={only} {...plain} kbd={kbd} listed called={row.under.name} />;
   if (only) return <PlainRow session={only} {...plain} kbd={kbd} moves={row.id} nudge={nudge} place={place} />;
@@ -538,6 +546,7 @@ export function WorkspaceRow({
       mac={mac}
       vimKeys={vimKeys}
       pinned={pinned}
+      groups={groups}
       nudge={nudge}
       fold={its}
       actions={actions}
@@ -587,6 +596,7 @@ export function WorkspaceRow({
           mac={mac}
           vimKeys={vimKeys}
           pinned={pinned}
+          groups={groups}
           actions={actions}
           onPlace={onPlace}
           // The member itself is the area, so the slide-out's list holds only its members.

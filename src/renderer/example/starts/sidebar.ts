@@ -89,17 +89,17 @@ function moved(rows: Workspace[], session: string, to: Target, id: string): Work
 }
 
 /** The sidebar's workspaces kept as main keeps them, from the first rows of `data`. */
-function keepsRows({ workspaces = [] }: BridgeData) {
-  let rows = workspaces;
+function keepsRows(data: BridgeData) {
   let made = 0;
-  const now = (next: Workspace[]) => {
-    rows = next;
-    arrange(rows);
+  // The bridge puts rows in groups itself, so both go by the same ones.
+  const now = (change: (rows: Workspace[]) => Workspace[]) => {
+    data.workspaces = change(data.workspaces ?? []);
+    arrange(data.workspaces);
   };
   return ({ workspaces: asked }: MoonVaneBridge) => {
-    asked.move = async (session, to) => now(moved(rows, session, to, `new-${++made}`));
+    asked.move = async (session, to) => now((rows) => moved(rows, session, to, `new-${++made}`));
     asked.activate = async (session) =>
-      now(
+      now((rows) =>
         rows.flatMap((row) =>
           paneWith(row, holding(session))
             ? redone(row, (pane) => (holding(session)(pane) ? { ...pane, active: session } : pane), session)
@@ -108,11 +108,13 @@ function keepsRows({ workspaces = [] }: BridgeData) {
       );
     asked.order = async (ids) => {
       const next = ids.values();
-      const row = (id: string | undefined) => rows.find((r) => r.id === id);
-      now(rows.map((was) => (ids.includes(was.id) ? (row(next.next().value) ?? was) : was)));
+      now((rows) => {
+        const row = (id: string | undefined) => rows.find((r) => r.id === id);
+        return rows.map((was) => (ids.includes(was.id) ? (row(next.next().value) ?? was) : was));
+      });
     };
     asked.pin = async (session, on) =>
-      now(
+      now((rows) =>
         rows.map((row) => {
           if (!paneWith(row, holding(session))) return row;
           const { pinned: _, ...rest } = row;

@@ -40,6 +40,7 @@ do.
 | Fix session | The session that works on your own pull request, on its branch in a worktree of MoonVane's clone; a reviewer's thread to fix is a message to it ([decision 0054](decisions/0054-your-own-pull-request-is-one-session.md)). It commits; only Push sends its commits to Azure DevOps ([decision 0023](decisions/0023-fixes-on-your-own-pr.md)). |
 | Fixed key | A shortcut's key that can't be another, since it means one thing in every app or goes with others, such as ↵, or J and K. Settings › Keyboard shows it without a box. |
 | Generated file | A changed file nobody reads line by line, such as a migration or a lock file. A review folds it under a row at the end and leaves it out of "n of m viewed" ([decision 0037](decisions/0037-generated-files.md)). |
+| Group | A heading you make in the sidebar over workspaces you put under it, of any repository ([decision 2811](decisions/2811-your-groups-stand-over-the-projects.md)). A project's heading is no group: MoonVane makes that. |
 | Handoff | What one phase leaves the next: goal, what's done, decisions and why, what didn't work, next steps, files to read first and open questions, plus what MoonVane checked itself. You can edit it; the next phase starts from it ([decision 0017](decisions/0017-handoffs-between-phases.md)). |
 | Hint | A short label `f` puts on everything you can click; typing it clicks that thing ([decision 0016](decisions/0016-vim-style-keys.md)). |
 | History | The view of past sessions (⌘Y), to search, reopen or continue them. |

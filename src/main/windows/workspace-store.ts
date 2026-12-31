@@ -2,6 +2,7 @@
 // workspaces, atomic writes to open-sessions.json, and batched launch restore. No Electron import, so tests run
 // against real temp folders.
 
+import { randomUUID } from "node:crypto";
 import { sessionItemOf } from "@moonvane/azure-devops";
 import type { ReviewPush } from "@moonvane/azure-devops/protocol";
 import { SESSION_ID } from "@moonvane/core/history";
@@ -16,18 +17,22 @@ import {
   counter,
   even,
   fromSaved,
+  type Group,
   gather,
+  groupsOf,
   move,
   order,
   pin,
+  putIn,
   release,
   resize,
   type SavedWorkspace,
   savedWorkspacesOf,
-  sharePin,
   sync,
   type Target,
+  takeOver,
   toSaved,
+  ungrouped,
   type Workspace,
 } from "../../shared/workspaces.js";
 import { modelOf, modeOf, projectFolder } from "../app/shell.js";
@@ -37,12 +42,13 @@ import type { OpenSession, ReviewPull, Sessions, StartsWith } from "../sessions/
 import type { LaunchFailure } from "./launch-failures.js";
 
 /**
- * The file: the sessions, and the sidebar's workspaces naming them by their place in that list (decision 0026).
+ * The file: the sessions, your groups, and the sidebar's workspaces naming them by their place in that list (decision 0026).
  * `quitAt` is when MoonVane quit; null while it runs, so also after a crash. `countedOnce` isn't in files from when each
  * restart of a session counted all its tokens again.
  */
 type OpenSessions = {
   sessions: OpenSession[];
+  groups: Group[];
   workspaces: SavedWorkspace[];
   quitAt: number | null;
   countedOnce: boolean;
@@ -54,6 +60,8 @@ type ReadOpenSessions = OpenSessions & { layoutError: Error | null };
 export type WorkspaceStoreDeps = {
   file: string;
   onChange: (workspaces: Workspace[]) => void;
+  /** Called with your groups, in their order, before `onChange` puts workspaces in one that is new. */
+  onGroups: (groups: Group[]) => void;
   onSaveError: (err: unknown) => void;
   /** Logs what a launch couldn't do, and answers with its id in the log. */
   onError: (what: string, err: unknown) => string;
@@ -78,6 +86,7 @@ export type RestoreResult = {
  */
 export class WorkspaceStore {
   private workspaces: Workspace[] = [];
+  private own: Group[] = [];
   private newId = counter();
   private sessions: Sessions | null = null;
   private saving: Promise<void> = Promise.resolve();
@@ -93,6 +102,10 @@ export class WorkspaceStore {
 
   list(): Workspace[] {
     return this.workspaces;
+  }
+
+  groups(): Group[] {
+    return this.own;
   }
 
   /** Resolves once every queued save so far has settled. */
@@ -123,9 +136,56 @@ export class WorkspaceStore {
     this.mutate(order(this.workspaces, rows));
   }
 
-  /** Has `session`, a phase of a plan, stand for the phases `before` it: with their pin, and what they started under it. */
-  sharePin(before: readonly string[], session: string): void {
-    this.mutate(sharePin(this.gathered(this.workspaces), before, session));
+  /** Makes a group called `name`, after the others, with the workspace of `session` in it. Answers with its id. */
+  makeGroup(name: string, session: string): string {
+    const id = randomUUID();
+    const rows = putIn(this.workspaces, session, id, this.deps.phasesBefore);
+    this.regroup([...this.own, { id, name }], rows);
+    return id;
+  }
+
+  renameGroup(id: string, name: string): void {
+    this.group(id);
+    this.regroup(this.own.map((g) => (g.id === id ? { id, name } : g)));
+  }
+
+  /** Takes the group away. The workspaces in it stay, in none. */
+  removeGroup(id: string): void {
+    this.group(id);
+    const rows = this.workspaces.map((row) => (row.group === id ? ungrouped(row) : row));
+    this.regroup(
+      this.own.filter((g) => g.id !== id),
+      rows,
+    );
+  }
+
+  /** Puts the groups in the order of `ids`; one they leave out, as another window just made it, comes last. */
+  orderGroups(ids: readonly string[]): void {
+    const place = ({ id }: Group) => (ids.includes(id) ? ids.indexOf(id) : ids.length);
+    this.regroup(this.own.toSorted((a, b) => place(a) - place(b)));
+  }
+
+  /** Puts the workspace of `session` in the group `id`, or in none. */
+  putInGroup(session: string, id: string | null): void {
+    if (id !== null) this.group(id);
+    this.mutate(putIn(this.workspaces, session, id, this.deps.phasesBefore));
+  }
+
+  private group(id: string): Group {
+    const group = this.own.find((g) => g.id === id);
+    if (!group) throw new Error(`No group ${id}`);
+    return group;
+  }
+
+  private regroup(groups: Group[], rows = this.workspaces): void {
+    this.own = groups;
+    this.deps.onGroups(groups);
+    this.mutate(rows);
+  }
+
+  /** Has `session`, a phase of a plan, stand for the phases `before` it: with their pin and group, and what they started under it. */
+  takeOver(before: readonly string[], session: string): void {
+    this.mutate(takeOver(this.gathered(this.workspaces), before, session));
   }
 
   /** A launch has found which of its sessions run a plan: from here each stands in the row of the one that started it. */
@@ -199,13 +259,15 @@ export class WorkspaceStore {
     };
     const saved = await readOpenSessions(this.deps.file).catch((err: unknown) => {
       fail("Reading the open sessions", err);
-      return { sessions: [], workspaces: [], quitAt: null, countedOnce: true, layoutError: null };
+      return { sessions: [], groups: [], workspaces: [], quitAt: null, countedOnce: true, layoutError: null };
     });
     const { quitAt } = saved;
     if (saved.layoutError) fail("Reading the workspaces", saved.layoutError);
     if (!saved.countedOnce) saved.sessions = await Promise.all(saved.sessions.map((s) => this.countedOnce(s)));
     // MoonVane quit while the file was read: nothing would stop a session that starts now.
     if (this.frozen) return { failures: Promise.resolve([]), quitAt };
+    this.own = saved.groups;
+    this.deps.onGroups(this.own);
     this.restoring = true;
     this.waitsForPlans = true;
     let started: { id: string; cwd: string; ready: Promise<string> }[];
@@ -276,7 +338,13 @@ export class WorkspaceStore {
 
   private save(sessions: Sessions, quitAt: number | null = null): void {
     const workspaces = toSaved(this.workspaces, sessions.openIds());
-    const open: OpenSessions = { sessions: sessions.open(), workspaces, quitAt, countedOnce: true };
+    const open: OpenSessions = {
+      sessions: sessions.open(),
+      groups: this.own,
+      workspaces,
+      quitAt,
+      countedOnce: true,
+    };
     this.saving = this.saving
       .then(() => writeOpenSessions(this.deps.file, open))
       .catch((err: unknown) => {
@@ -294,10 +362,12 @@ export class WorkspaceStore {
  */
 async function readOpenSessions(file: string): Promise<ReadOpenSessions> {
   const data = await readJsonFile(file);
-  if (data === undefined) return { sessions: [], workspaces: [], quitAt: null, countedOnce: true, layoutError: null };
+  if (data === undefined)
+    return { sessions: [], groups: [], workspaces: [], quitAt: null, countedOnce: true, layoutError: null };
   // Files written before workspaces (plan M8) are the list alone; each session comes back in a row of its own.
   const {
     sessions,
+    groups = [],
     workspaces = [],
     quitAt = null,
     countedOnce = false,
@@ -314,12 +384,15 @@ async function readOpenSessions(file: string): Promise<ReadOpenSessions> {
     throw new Error(`${file}: a queued session has no coordinator or no brief`);
   if (quitAt !== null && typeof quitAt !== "number") throw new Error(`${file}: quitAt is not a time`);
   if (typeof countedOnce !== "boolean") throw new Error(`${file}: countedOnce is not true or false`);
+  let own: Group[] = [];
   try {
-    const saved = savedWorkspacesOf(workspaces, list.length, file);
-    return { sessions: list, workspaces: saved, quitAt, countedOnce, layoutError: null };
+    own = groupsOf(groups, file);
+    const saved = savedWorkspacesOf(workspaces, list.length, own, file);
+    return { sessions: list, groups: own, workspaces: saved, quitAt, countedOnce, layoutError: null };
   } catch (err) {
     const layoutError = err instanceof Error ? err : new Error(String(err));
-    return { sessions: list, workspaces: [], quitAt, countedOnce, layoutError };
+    // The groups that could be read stay, though the workspaces that were in them can't.
+    return { sessions: list, groups: own, workspaces: [], quitAt, countedOnce, layoutError };
   }
 }
 

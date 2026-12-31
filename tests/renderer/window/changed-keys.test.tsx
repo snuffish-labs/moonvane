@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // The window's shortcuts, each changed to another key (decision 1997): the new key acts and the old one no more.
+
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { OPEN_SUBAGENTS } from "../../../src/renderer/chat/open-subagents.js";
@@ -12,6 +13,7 @@ import { type SessionEntry, Window } from "../../../src/renderer/window/Window.j
 import { DEFAULT_KEYS, type ShortcutId } from "../../../src/shared/default-keys.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
+import { groupsWith } from "../../helpers/groups.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { onSession } from "../../helpers/routes.js";
 import { rowActions } from "../../helpers/row-actions.js";
@@ -29,6 +31,8 @@ const session: SessionEntry = {
   since: { added: 4, removed: 2, turns: 1, at: 0 },
 };
 
+const NO_GROUPS = groupsWith();
+
 function Shown() {
   const rows = oneRowEach([row("above"), session, row("below")]);
   const [drag, order] = [
@@ -38,11 +42,24 @@ function Shown() {
       { on: false, row: null },
       vi.fn(async () => true),
       null,
+      NO_GROUPS,
     ),
   ];
   return (
     <Window
-      {...{ mac: true, rows, order, drag, zen: false, waiting: 0, pulls: 0, work: 0, workStatus: "", tourCrumb: "" }}
+      {...{
+        mac: true,
+        rows,
+        order,
+        groups: NO_GROUPS,
+        drag,
+        zen: false,
+        waiting: 0,
+        pulls: 0,
+        work: 0,
+        workStatus: "",
+        tourCrumb: "",
+      }}
       {...{
         pullsCrumb: null,
         workCrumb: null,

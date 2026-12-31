@@ -80,7 +80,7 @@ import type { Schedule, TrustAsk } from "../../shared/schedule.js";
 import type { Settings } from "../../shared/settings.js";
 import type { Terminal } from "../../shared/terminal.js";
 import type { TourMarks } from "../../shared/tour-marks.js";
-import type { Workspace } from "../../shared/workspaces.js";
+import type { Group, Workspace } from "../../shared/workspaces.js";
 import type { ExampleApp } from "./app-data.js";
 import type { ExampleShell } from "./shell-data.js";
 
@@ -273,6 +273,7 @@ export type BridgeData = {
   earlier?: PastAsk[];
   /** The sidebar's workspaces; without, each session has a row of its own. */
   workspaces?: Workspace[];
+  groups?: readonly Group[];
   /** The workspaces main sends after a move; without, they stay as they are. */
   moved?: Workspace[];
   /** Settings, as main tells them to the page; it never says without them. */
@@ -452,6 +453,24 @@ export function installBridge(data: BridgeData): void {
   };
   // Where main's next workspaces go, for a move with `moved` to send.
   let pushWorkspaces: (rows: Workspace[]) => void = () => undefined;
+  let madeGroups = 0;
+  let groups = [...(data.groups ?? [])];
+  let pushGroups: (groups: Group[]) => void = () => undefined;
+  const nowGroups = (next: Group[]) => {
+    groups = next;
+    pushGroups(next);
+  };
+  /** Has the rows that `are` get the group, or none. */
+  const putIn = (are: (row: Workspace) => boolean, group: string | null) => {
+    const its = (data.workspaces ?? ownRows()).map((row) => {
+      if (!are(row)) return row;
+      const { group: _, ...rest } = row;
+      return group === null ? rest : { ...rest, group };
+    });
+    data.workspaces = its;
+    pushWorkspaces(its);
+  };
+  const holding = (session: string) => (row: Workspace) => JSON.stringify(row.root).includes(`"${session}"`);
   let pushSessions: (list: SessionInfo[]) => void = () => undefined;
   let pushEarly: (now: EarlyStart | null) => void = () => undefined;
   let pushLooks: (looks: Settings["sprintLooks"]) => void = () => undefined;
@@ -689,6 +708,32 @@ export function installBridge(data: BridgeData): void {
       },
       resize: refused,
       even: refused,
+    },
+    // What main does with your groups, which the rows follow.
+    groups: {
+      on: (fn) => {
+        pushGroups = fn;
+        fn(groups);
+        return () => undefined;
+      },
+      make: async (name, session) => {
+        const id = `made-${++madeGroups}`;
+        nowGroups([...groups, { id, name }]);
+        putIn(holding(session), id);
+        return id;
+      },
+      rename: async (id, name) => {
+        nowGroups(groups.map((g) => (g.id === id ? { id, name } : g)));
+      },
+      remove: async (id) => {
+        nowGroups(groups.filter((g) => g.id !== id));
+        putIn((row) => row.group === id, null);
+      },
+      order: async (ids) => nowGroups(ids.flatMap((id) => groups.find((g) => g.id === id) ?? [])),
+      put: async (session, id) => {
+        (window as unknown as { moves: unknown[] }).moves.push(["group", session, id]);
+        putIn(holding(session), id);
+      },
     },
     pickFolder: async () => null,
     recentFolders: async () =>

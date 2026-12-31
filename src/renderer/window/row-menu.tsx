@@ -1,5 +1,6 @@
 import { type ComponentProps, createContext, useContext } from "react";
 import { systemText } from "../../shared/key-map.js";
+import type { Group } from "../../shared/workspaces.js";
 import { ContextMenu, type MenuAction, type MenuSubmenu } from "../../ui/components/Menu.js";
 import type { Clash } from "../../ui/components/SessionRow.js";
 import { type Chips, useKeys } from "../bound-keys.js";
@@ -32,6 +33,16 @@ export interface RowActions {
   pickTarget: (id: string, branch: string) => void;
   /** Pins the session's workspace, or takes its pin off. */
   pin: (id: string, on: boolean) => void;
+  /** Puts the session's workspace in the group `group` of yours, or in none. */
+  putIn: (id: string, group: string | null) => void;
+  /** Makes a group with the session's workspace in it. */
+  newGroup: (id: string) => void;
+}
+
+/** Your groups, and the one a row's workspace is in. */
+export interface RowGroups {
+  list: readonly Group[];
+  its: string | undefined;
 }
 
 /** Whether the sessions under a row are folded, whether one of them is shown then, and what folds them. */
@@ -48,6 +59,8 @@ interface MenuContext {
   vimKeys: boolean;
   /** Whether the session's workspace is pinned; absent outside the sidebar, whose rows a pin orders. */
   pinned?: boolean;
+  /** Absent outside the sidebar, as `pinned` is. */
+  groups?: RowGroups;
   /** Moves the session's workspace; absent where a drag of the row wouldn't. */
   nudge?: Nudge | undefined;
   /** On a row that has sessions under it. */
@@ -78,6 +91,16 @@ function landsOnMenu({ id, landsOn }: SessionEntry, actions: RowActions): MenuSu
       ],
     },
   ];
+}
+
+/** Move to group (board `GP-menu`): each of yours, a new one, and out of the one it is in. */
+function groupMenu(id: string, { list, its }: RowGroups, actions: RowActions): MenuSubmenu {
+  const yours = list.map(({ id: group, name }): MenuAction => {
+    return { id: group, label: name, checked: group === its, onSelect: () => actions.putIn(id, group) };
+  });
+  const out: MenuAction = { label: "Take out of its group", onSelect: () => actions.putIn(id, null) };
+  const others = [{ label: "New group…", onSelect: () => actions.newGroup(id) }, ...(its === undefined ? [] : [out])];
+  return { label: "Move to group", groups: yours.length > 0 ? [yours, others] : [others] };
 }
 
 /** Folds the sessions under a row or shows them: in its menu, and on its row's arrow. */
@@ -116,7 +139,7 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
     disabled: s.queued === true,
     onSelect: () => actions.markDone(s.id),
   };
-  const { pinned } = c;
+  const { pinned, groups } = c;
   const pin: MenuAction[] =
     pinned === undefined
       ? []
@@ -136,6 +159,7 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
         label: "Place in this workspace",
         groups: [[place("Beside", "v"), place("Below", "s"), place("As a tab", "t")]],
       },
+      ...(groups ? [groupMenu(s.id, groups, actions)] : []),
       ...(fold ? [foldAction(fold)] : []),
       ...(s.leads ? [{ label: "Clear sessions…", onSelect: () => actions.clear(s.id) }] : []),
       ...pin,
@@ -178,6 +202,7 @@ export function RowMenu({
   mac,
   vimKeys,
   pinned,
+  groups,
   nudge,
   fold,
   actions,
@@ -200,6 +225,7 @@ export function RowMenu({
         actions,
         onPlace,
         ...(pinned === undefined ? {} : { pinned }),
+        ...(groups && { groups }),
       })}
       {...area}
     />

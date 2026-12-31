@@ -356,6 +356,7 @@ const NEWER_BUILD_NOT_THIS = "newer-build:not-this";
 /** How often GitHub is asked. It answers 60 questions an hour without a sign-in, and a look has at most three. */
 const NEWER_BUILD_EVERY_MS = 3_600_000;
 const WORKSPACES_CHANGED = "workspaces:changed";
+const GROUPS_CHANGED = "groups:changed";
 const CLOUD_CHANGED = "cloud:changed";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const HANDOFF_AT_CHANGED = "handoff:at-changed";
@@ -563,6 +564,7 @@ const cloudWatch = new CloudWatch({
 const workspaceStore = new WorkspaceStore({
   file: join(app.getPath("userData"), "open-sessions.json"),
   onChange: (next) => win?.webContents.send(WORKSPACES_CHANGED, next),
+  onGroups: (next) => win?.webContents.send(GROUPS_CHANGED, next),
   onSaveError: (err) => {
     const id = log.error("saving the open sessions", err);
     reportError(
@@ -605,7 +607,7 @@ const plans = new Plans({
     alerts.refreshTray();
   },
   onPhaseLinked: (id, before) => {
-    workspaceStore.sharePin(before, id);
+    workspaceStore.takeOver(before, id);
     wakes.phaseStarted(id);
   },
   onPlanTrusted: (id) => {
