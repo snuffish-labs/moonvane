@@ -190,8 +190,8 @@ one is over its budget. Why budgets fail the build and trends don't is in
 - **Startup budget.** `scripts/startup-budget.ts` runs after the smoke test and checks the two times in
   `dist/perf/startup.json`. Their budgets are about 1.5 × the slowest of at least 10 CI runs.
 - **Memory budget.** `scripts/memory-budget.ts` runs after the smoke test and checks main, the window's renderer and
-  the largest session in `dist/perf/memory.json`. The first budgets are about 1.5 × the first CI run, until at least
-  10 CI runs on `main` give the numbers decision 0021 asks for.
+  the largest session in `dist/perf/memory.json`. Their budgets are about 1.5 × the largest
+  of at least 10 CI runs.
 - **Bundle budget.** `scripts/bundle-budget.ts` runs after `npm run build` and checks the renderer's JS at first paint and
   its largest chunk in `dist/renderer/assets`. The total has no budget: the script prints it and writes it to
   `dist/perf/bundle.json` for the trend ([decision 2176](decisions/2176-total-js-only-reports.md)). A PR that has to
