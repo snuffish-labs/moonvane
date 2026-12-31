@@ -508,6 +508,11 @@
 .kd-images:has(> :nth-child(2)) > .kd-image > .kd-thumb > img {
   max-height: calc(min(var(--chat-images), 50dvh) - 2 * var(--rule));
 }
+/* What can't be shown has a line of its own. */
+.kd-images > .kd-image:has(> .kd-image-failed) {
+  flex-basis: 100%;
+  max-width: 100%;
+}
 .kd-image-name {
   color: var(--fg-2);
   font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
