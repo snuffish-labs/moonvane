@@ -71,6 +71,7 @@ import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
 import type { SkillReviews } from "../pulls/review-skills.js";
 import { readProjectModelSettings } from "../settings/claude-settings.js";
+import { serveTemplateDrafts } from "../templates/serve-template-drafts.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers, disallowAdoTools } from "./ado-tools.js";
 import type { EarlyStarts } from "./early-start.js";
@@ -495,8 +496,15 @@ export interface MainSessionsDeps<
     open: (session: CloudSession, text: PullText) => ReturnType<typeof openAzurePull>;
   };
   knownFolders: Pick<KnownFolders, "check" | "hand">;
-  /** The folder of your own surface templates, and what tells the window that a shelf has another file. */
-  templates: { library: string; changed: () => void };
+  /**
+   * The folder of your own surface templates, and what tells the window that a shelf has another file; and your
+   * template drafts, which are named and saved the way a surface is.
+   */
+  templates: {
+    library: string;
+    changed: () => void;
+    drafts: Pick<Parameters<typeof serveTemplateDrafts>[0], "dir" | "trash" | "changed">;
+  };
   /** Whether a folder holds a teammate's pull request, which isn't one to start a session in. */
   isTeammates: (cwd: string) => boolean;
   earlyStarts: Pick<EarlyStarts, "begin" | "end">;
@@ -1409,15 +1417,19 @@ export function serveSessions<
     const repository = typeof cwd === "string" ? await worktrees.removedOf(cwd) : null;
     return { dir: join(repository ?? knownFolders.check(cwd, home), KIT_DIR), as: KIT_DIR };
   };
-  handle(SURFACE_SAVE_TEMPLATE, async (cwd, dsl, as) => {
-    if (typeof dsl !== "string") throw new Error("A surface's source must be a string");
-    const named = as === undefined ? null : saveAsOf(as);
+  const saveAsTemplate = async (cwd: unknown, dsl: string, named: SaveAs | null) => {
     const to = await savesTo(cwd, named?.shelf ?? "project");
     const file = saveTemplate(to.dir, dsl, named);
     // A shelf's first file makes its folder, which nothing follows yet.
     templates.changed();
     return `${to.as}/${file}`;
+  };
+  handle(SURFACE_SAVE_TEMPLATE, async (cwd, dsl, as) => {
+    if (typeof dsl !== "string") throw new Error("A surface's source must be a string");
+    return saveAsTemplate(cwd, dsl, as === undefined ? null : saveAsOf(as));
   });
+  // Name and save always gives a name and a shelf: a draft is never saved by its surface's title alone.
+  serveTemplateDrafts({ handle, ...templates.drafts, save: (cwd, dsl, as) => saveAsTemplate(cwd, dsl, saveAsOf(as)) });
 
   // --- Review ---
   handle(REVIEW_DIFF, (sessionId, scope) => {

@@ -370,6 +370,7 @@ const PERFORMANCE_SLOW = "performance:slow";
 const WINDOW_DRAWN = "window:drawn";
 const PERFORMANCE_HOUR_CHANGED = "performance:hour-changed";
 const TEMPLATES_CHANGED = "templates:changed";
+const TEMPLATE_DRAFTS_CHANGED = "template-drafts:changed";
 const SPINNER_CHANGED = "look:spinner-changed";
 const CODE_LOOK_CHANGED = "look:code-changed";
 const VIM_CHANGED = "keys:vim-changed";
@@ -2851,7 +2852,16 @@ app.whenReady().then(async () => {
         open: (its, text) => openAzurePull(devOps, its, text),
       },
       knownFolders,
-      templates: { library: libraryDir(), changed: () => win?.webContents.send(TEMPLATES_CHANGED) },
+      templates: {
+        library: libraryDir(),
+        changed: () => win?.webContents.send(TEMPLATES_CHANGED),
+        drafts: {
+          // In the profile and in no project's folder, so a template that isn't done is never committed by accident.
+          dir: join(app.getPath("userData"), "template-drafts"),
+          trash: (path) => shell.trashItem(path),
+          changed: () => win?.webContents.send(TEMPLATE_DRAFTS_CHANGED),
+        },
+      },
       isTeammates: hosts.isTeammates,
       earlyStarts: early,
       reviewedIn: hosts.reviewedIn,

@@ -526,6 +526,19 @@ const bridge: MoonVaneBridge = {
       return () => ipcRenderer.off("templates:changed", listener);
     },
   },
+  templateDrafts: {
+    list: () => ipcRenderer.invoke("template-drafts:list"),
+    start: (asked) => ipcRenderer.invoke("template-drafts:start", asked),
+    read: (id) => ipcRenderer.invoke("template-drafts:read", id),
+    write: (id, dsl) => ipcRenderer.invoke("template-drafts:write", id, dsl),
+    remove: (id) => ipcRenderer.invoke("template-drafts:delete", id),
+    save: (id, cwd, as) => ipcRenderer.invoke("template-drafts:save", id, cwd, as),
+    onChange(fn) {
+      const listener = () => fn();
+      ipcRenderer.on("template-drafts:changed", listener);
+      return () => ipcRenderer.off("template-drafts:changed", listener);
+    },
+  },
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
     changed: (sessionId) => ipcRenderer.invoke("review:changed", sessionId),

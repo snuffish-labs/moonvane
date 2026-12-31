@@ -173,6 +173,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Templates.** `packages/core/src/surfaces/kit.ts`, `packages/core/src/surfaces/feature.ts` (`surface_template`), `src/main/templates/templates.ts`, `src/main/templates/serve-templates.ts` (`serveTemplates`), `src/main/templates/template-uses.ts` (`TemplateUses`), `src/shared/templates.ts`. The surface templates of a project's kit and your own, in the profile's `library`: what a session's prompt lists of them, which of them you keep from Claude (`untoldTemplates`), how many it lists and which first (`templatesTold`, `templatesToldMost`, and when you last used each, in the profile's `template-uses.json`), how Claude gets the source of one of your own, and the list of both shelves for the window. [The window](#the-window)
 
+- **Template drafts.** `src/main/templates/template-drafts.ts`, `src/main/templates/serve-template-drafts.ts` (`serveTemplateDrafts`), `TemplateDraft` in `src/shared/templates.ts`. Templates you are still making, one JSON file each in the profile's `template-drafts`: started from a sentence, written as the surface is drawn, listed for the window, deleted to the trash, and named and saved as a template by the path `surface:save-template` has.
+
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
 ## Sessions
@@ -1289,6 +1291,18 @@ name gets a number, a rename or a move writes the new file before the old one go
 system's trash, which only main can do ([decision 2801](decisions/2801-no-change-to-a-template-writes-over-a-file.md)).
 `surface:save-template` takes a name, what the template is for and a shelf, and without them still saves as before.
 No view uses these yet: the Library does (plan LB5).
+
+**Template drafts.** A template that is still being made is a template draft: a JSON file in the profile's
+`template-drafts`, named by an id main gives it, with what you first asked for and the source of the surface drawn so
+far ([decision 2880](decisions/2880-a-template-draft-is-a-file-in-the-profile.md)). The folder is no shelf.
+`listShelves` and the session host read `library` and a project's kit and nothing else, so no session is told of a
+draft and nothing starts from one. The window starts, lists, reads, writes and deletes drafts through main
+(`template-drafts:*`, `serveTemplateDrafts`), which takes only a draft's id, never a path, and reads nothing through a
+link. A draft's source is text to main: listing parses it for its title and its first error, and nothing in it runs, a
+`sandbox` included. `template-drafts:save` hands the source to the same function that answers `surface:save-template`,
+with a name and a shelf, and removes the draft's file only after the template is written. Main sends
+`template-drafts:changed` after each of these; it doesn't watch the folder. No view uses these yet: the Library's
+Drafts shelf does (plan LB11).
 
 **Context meter.** Claude Code says how full a session's context is, and after its first answer how large the model's
 window is. Before that answer it can name a larger one, so `AgentStatus` keeps to the window from before a rewind, and
