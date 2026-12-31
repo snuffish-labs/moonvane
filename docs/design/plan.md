@@ -2908,6 +2908,9 @@ The tracking issue is [#2852](https://github.com/snuffish-labs/moonvane/issues/2
 - **IA3.** The guide page: installing it from the Mac, and again every week
   ([#2855](https://github.com/snuffish-labs/moonvane/issues/2855)).
 
+- **IA4.** Switch to another computer in the app, after a design pick
+  ([#2870](https://github.com/snuffish-labs/moonvane/issues/2870)).
+
 ## RE · Releases on GitHub
 
 MoonVane as a download with a number, so it needn't run from `npm start`. Asked for by Snuffish on 2026-12-31, with one every
