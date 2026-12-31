@@ -51,7 +51,7 @@ function List({ rows, dragged = false, row = null, place = async () => true, ope
   const order = useRowOrder(rows, { on: dragged || row !== null, row }, place, open);
   return (
     <>
-      <ViewMenu {...order} />
+      <ViewMenu {...order} clear={{ count: () => 0, open: () => undefined }} />
       <button type="button" onClick={() => order.onHints(true)}>
         hints
       </button>
@@ -96,7 +96,7 @@ function Led({ rows, open = null }: { rows: readonly WorkspaceEntry[]; open?: st
   const order = useRowOrder(rows, { on: false, row: null }, async () => true, open);
   return (
     <>
-      <ViewMenu {...order} />
+      <ViewMenu {...order} clear={{ count: () => 0, open: () => undefined }} />
       <div data-testid="list" {...order.hold} />
       <output>{listedIn(order.blocks)}</output>
       <p data-testid="whole">{order.rows.flatMap((r) => r.sessions.map((s) => s.id)).join(" ")}</p>

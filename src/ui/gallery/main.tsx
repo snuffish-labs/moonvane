@@ -706,6 +706,7 @@ const noActions: RowActions = {
   runPlan: () => undefined,
   backToCli: () => undefined,
   archive: () => undefined,
+  clear: () => undefined,
   openCloud: () => undefined,
   bringHome: () => undefined,
   landOn: () => undefined,
@@ -729,6 +730,7 @@ function WindowSample() {
         mac
         rows={rows}
         order={order}
+        clear={{ count: () => 0, open: () => undefined }}
         waiting={2}
         pulls={pullsCount(inboxSample)}
         work={0}

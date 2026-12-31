@@ -46,6 +46,10 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - Sessions where nothing happened for a day fold away under one line at the bottom, such as **4 idle for over a day**.
   Click it to see them. Those you pinned, those with unsent changes and the one you have open stay in the list. To keep
   them all there, turn off **Fold away idle for a day** in the same menu.
+- **Clear sessions…**, last in the same menu, lists the sessions you can archive all at once. Finished ones and those you
+  never used are ticked, and idle ones are for you to tick. Press ↵ to archive them. A session that works, needs you, is
+  pinned or has unsent changes is never in the list. To clear only what one session started, right-click it and pick
+  **Clear sessions…** there. History (⌘Y) can reopen them.
 - Drag a row up or down to put it where you want it, or a project's heading to move all under it. The other rows make room, and Esc puts it back. A row moves among
   the pinned ones, among those that need you or among the rest, and when they are grouped, within its project. In **Recent activity**, a drop switches to **Your order**,
   starting from the order you see.

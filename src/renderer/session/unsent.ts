@@ -127,6 +127,7 @@ export function useUnsent(
   // "putting" until the box has what is put in it: an effect that runs before that must not see an emptied box.
   const holds = useRef<"no" | "putting" | "yes">("no");
   const isEmpty = draft === "" && attachments.length === 0;
+  useEffect(() => client.holdsDraft(!isEmpty), [client, isEmpty]);
   useEffect(() => {
     if (holds.current === "no" || (holds.current === "putting" && isEmpty)) return;
     holds.current = isEmpty ? "no" : "yes";

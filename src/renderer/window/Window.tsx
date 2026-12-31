@@ -62,7 +62,7 @@ import type { RowActions } from "./row-menu.js";
 import type { RowOrder } from "./row-order.js";
 import { canLeave, stageOf, waitsAloud, whyNotIn } from "./sessions.js";
 import { useSidebar } from "./sidebar.js";
-import { OnlySome, ViewMenu } from "./ViewMenu.js";
+import { type Clear, OnlySome, ViewMenu } from "./ViewMenu.js";
 import { Ways } from "./Ways.js";
 import { WorkspaceList } from "./WorkspaceList.js";
 import { WorkspaceRow } from "./WorkspaceRow.js";
@@ -128,6 +128,14 @@ export interface SessionEntry {
   link?: string;
   /** The session it stands under and whose row it stays in: the coordinator that started it, or the one it was started from. */
   startedBy?: string;
+  /** Others stand under it. */
+  leads?: boolean;
+  /** A review of another session's changes whose findings you sent or discarded, or that found none. */
+  dealtWith?: boolean;
+  /** No message was sent in it. */
+  unused?: boolean;
+  /** Archiving it would lose or stop something: what you wrote, a review's findings, a server, work on its way out. */
+  keeps?: boolean;
   /** It waits to start (plan CO10): with no folder yet it has no Review tab, and can't be marked done or run as phases. */
   queued?: boolean;
   /** The work item it was started from. */
@@ -197,6 +205,8 @@ interface WindowProps {
   rows: readonly WorkspaceEntry[];
   /** How the rows are grouped and sorted, which of them show, and what holds them still. */
   order: Omit<RowOrder, "rows" | "onPin">;
+  /** Clear sessions, and how many it has ticked when it opens, counted only when asked. */
+  clear: Clear;
   /** "4 moved since 09:53", beside the list's heading; absent while no row counts changes. */
   moved?: string | null;
   /** How many cards wait in Needs you. */
@@ -1222,13 +1232,15 @@ function NewSessionEntry(props: { shown: boolean; rail: boolean; mac: boolean; o
 }
 
 /** The list's heading, its view and New session, with how many sessions moved since you looked under them. */
-function ListHead(props: { moved: string | null | undefined; order: WindowProps["order"]; children: ReactNode }) {
-  const { moved, order, children } = props;
+function ListHead(
+  props: { moved: string | null | undefined; children: ReactNode } & Pick<WindowProps, "order" | "clear">,
+) {
+  const { moved, order, clear, children } = props;
   return (
     <div className="kd-sidebar-head">
       <div className="kd-sidebar-title">
         <h2 className="kd-sidebar-caps">Workspaces</h2>
-        <ViewMenu {...order} />
+        <ViewMenu {...order} clear={clear} />
       </div>
       {children}
       {moved && <p className="kd-sidebar-caps kd-sidebar-moved">{moved}</p>}
@@ -1547,7 +1559,7 @@ export function Window(props: WindowProps) {
           <EntryWords name="Pull requests" {...(pulls > 0 && { count: pulls })} keys={chips("window.pulls")} />
         </button>
         <DevOpsEntry {...{ view, work, mac, go }} />
-        <ListHead moved={props.moved} order={order}>
+        <ListHead moved={props.moved} order={order} clear={props.clear}>
           <NewSessionEntry shown={view === "home"} rail={sidebar.rail} mac={mac} onNew={onNew} />
         </ListHead>
         <OnlySome {...order} />

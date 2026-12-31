@@ -1719,7 +1719,10 @@ let sessionPool: SessionPool | null = null;
 let earlyStarts: EarlyStarts | null = null;
 
 /** The servers and pages of the sessions' apps (plan LD3). The pages need Electron to be ready. */
-const appServers = new AppServers((session) => win?.webContents.send(APP_CHANGED, session));
+const appServers = new AppServers((session) => {
+  win?.webContents.send(APP_CHANGED, session);
+  noteRunsBeside(session);
+});
 let appPages: AppPages | null = null;
 let scheduler: Scheduler | null = null;
 /** The folder of a session that can have an app; null for any other. */
@@ -1772,9 +1775,19 @@ const TERMINAL_HOST = join(import.meta.dirname, "terminal", "terminal-host.js");
 const terminals: Terminals = new Terminals({
   fork: () => utilityProcess.fork(TERMINAL_HOST, [], { serviceName: "MoonVane terminals" }),
   shell: process.env.SHELL || "/bin/sh",
-  onChange: (session) => win?.webContents.send(TERMINALS_CHANGED, session, terminals.list(session)),
+  onChange: (session) => {
+    win?.webContents.send(TERMINALS_CHANGED, session, terminals.list(session));
+    noteRunsBeside(session);
+  },
   onWrote: (id, text) => win?.webContents.send(TERMINAL_WROTE, id, text),
 });
+
+/** Notes on a session whether something of yours runs there that would end with it. */
+function noteRunsBeside(session: string): void {
+  const runs =
+    terminals.list(session).some((t) => t.doing !== null) || appServers.processes().some((p) => p.session === session);
+  sessions?.noteRunsBeside(session, runs);
+}
 
 /** What MoonVane and its sessions use of the computer, and the record of it (plan PM). */
 const usage = new Performance(process.pid, processTable(join(root, "dist", "native", "mac-processes")), () => {

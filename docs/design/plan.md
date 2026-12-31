@@ -2887,7 +2887,7 @@ in for each level, was picked on 2026-12-31. The tracking issue is
 - ✓ **SU2.** A thin tree that stays readable several levels deep
   ([#2799](https://github.com/snuffish-labs/moonvane/issues/2799)).
 
-- **SU3.** Clear the sessions you're done with ([#2805](https://github.com/snuffish-labs/moonvane/issues/2805)).
+- ✓ **SU3.** Clear the sessions you're done with ([#2805](https://github.com/snuffish-labs/moonvane/issues/2805)).
 
 ## Docs
 

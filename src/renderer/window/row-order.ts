@@ -22,7 +22,7 @@ const SHOW = "moonvane.workspacesShow";
 /** "false" while the idle ones stay in the list. */
 const FOLD_IDLE = "moonvane.workspacesFoldIdle";
 /** How long a workspace has been idle when it is folded away. */
-const IDLE_MS = 24 * 60 * 60 * 1000;
+export const IDLE_MS = 24 * 60 * 60 * 1000;
 /** How long the rows keep still after the pointer last moved over them, or a key last stepped through them. */
 export const STILL_MS = 3000;
 
@@ -60,12 +60,16 @@ const activeAt = (row: WorkspaceEntry) => Math.max(...allIn(row).map((s) => s.ac
 
 const waits = (row: WorkspaceEntry) => row.sessions.some(needsYou);
 
-/** Which sessions each choice of Show is for. Work that couldn't be read may be unsent. */
+/** Whether it has changes that didn't go out. Work that couldn't be read may be unsent. */
+export const hasUnsent = ({ workLeft: left, unsent }: SessionEntry): boolean =>
+  unsent === true || left === null || (left !== undefined && left.files + left.commits > 0);
+
+/** Which sessions each choice of Show is for. */
 const SHOWS: Record<Show, (session: SessionEntry) => boolean> = {
   all: () => true,
   waiting: needsYou,
   working: (s) => s.ring === "working",
-  unsent: ({ workLeft: left, unsent }) => unsent || left === null || (left && left.files + left.commits > 0) === true,
+  unsent: hasUnsent,
 };
 
 /**
@@ -76,7 +80,7 @@ function isIdle(row: WorkspaceEntry, now: number): boolean {
   const at = activeAt(row);
   const quiet = row.sessions.every((s) => (s.ring === "idle" || s.ring === "done") && !s.queued && !s.failed);
   return (
-    quiet && at > 0 && now - at > IDLE_MS && row.pinned === undefined && !waits(row) && !row.sessions.some(SHOWS.unsent)
+    quiet && at > 0 && now - at > IDLE_MS && row.pinned === undefined && !waits(row) && !row.sessions.some(hasUnsent)
   );
 }
 

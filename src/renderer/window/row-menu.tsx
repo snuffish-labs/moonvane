@@ -20,6 +20,8 @@ export interface RowActions {
   runPlan: (id: string) => void;
   backToCli: (id: string) => void;
   archive: (id: string) => void;
+  /** Clear sessions, for those that stand under the session. */
+  clear: (id: string) => void;
   /** Opens claude.ai for a cloud session. */
   openCloud: (id: string) => void;
   /** Brings a cloud session home to a local session. */
@@ -135,6 +137,7 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
         groups: [[place("Beside", "v"), place("Below", "s"), place("As a tab", "t")]],
       },
       ...(fold ? [foldAction(fold)] : []),
+      ...(s.leads ? [{ label: "Clear sessions…", onSelect: () => actions.clear(s.id) }] : []),
       ...pin,
       ...moves,
     ],
