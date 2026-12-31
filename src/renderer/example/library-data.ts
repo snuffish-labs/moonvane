@@ -55,8 +55,6 @@ export function libraryShelves(now: number): NonNullable<BridgeData["templates"]
     ownProblem: null,
     projects: [{ folder: FOLDER, trusted: true, templates: on("project"), macros: [], tokens: [], problems: [] }],
   };
-  const sources = Object.fromEntries(
-    ALL.map((t) => [t.file, fileOf(t.name, t.when, t.shown())]),
-  );
+  const sources = Object.fromEntries(ALL.map((t) => [t.file, fileOf(t.name, t.when, t.shown())]));
   return { shelves, sources };
 }
