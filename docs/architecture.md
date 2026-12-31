@@ -64,8 +64,8 @@ a window, and ends by itself when MoonVane goes ([decision 2706](decisions/2706-
 ## Pieces
 
 Each item is one concern, the files that own it, and the section below that explains it.
-`src/` is split by process: `main/` (a folder per domain), `preload/`, `renderer/` with its components in `ui/`, and
-`shared/` for what more than one of them runs ([decision 0056](decisions/0056-src-by-process.md)). In `packages/`, all but
+`src/` is split by process: `main/` (a folder per domain), `server/`, `preload/`, `renderer/` with its components in `ui/`,
+and `shared/` for what more than one of them runs ([decision 0056](decisions/0056-src-by-process.md)). In `packages/`, all but
 `dsl` have a folder per domain in `src/` too, and the same folders in `tests/`
 ([decision 2250](decisions/2250-the-packages-have-a-folder-per-domain.md)). A package's entry points, its main class and
 what several domains share stay at the top.
@@ -163,6 +163,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Surface DSL.** `packages/dsl` (`@moonvane/dsl`). Indentation-based DSL lexer, parser, typed AST, schema validator, patch engine and reply serializer. [Core and features](#core-and-features)
 
+- **Server.** `src/server/remote-control.ts`, `bin/moonvane.mjs`. `moonvane --remote-control`: the session host on a server of your own, without Electron. [Sessions](#sessions)
+
 - **Core.** `packages/core` (`@moonvane/core`). The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge, read-only host (one query) and read-only sessions (`readOnlyOptionsFor` in `agent/agent.ts`, `session/read-only-mark.ts`). [Core and features](#core-and-features)
 
 - **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. It also starts one that was added since the session began. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
@@ -191,6 +193,14 @@ said that it leaves for a new build (*Restarting into a new build*, below). Both
 the socket, so main passes on what a tab and its session say. The sign-in goes this way too, never in an argument or a
 file. What the host writes to its stdout and stderr goes to MoonVane's log
 ([decision 2706](decisions/2706-the-session-host-is-a-process-of-its-own.md)).
+
+**On a server.** `moonvane --remote-control serve` (`src/server/remote-control.ts`) is the same host in plain Node, as a
+systemd service (`serveOnServer` in `packages/core/src/session/session-host.ts`). It stays with nobody connected, and the
+next MoonVane takes over from one that hangs. systemd opens its socket for a user other than the service's, so a
+session's commands can't reach it, and the host refuses to run on a socket they can. It keeps its sessions in
+`sessions.json` in the service's state folder (`packages/core/src/runtime/kept-sessions.ts`), and starts them again with
+the server. MoonVane can't connect to one yet
+([decision 2871](decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)).
 
 A session is ready once its host posts `ready` on its session port. A session that exits first
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying
@@ -1107,7 +1117,8 @@ isn't over: Claude works in it or waits on a card, something it started still ru
 cut either off, or Claude hasn't got its message. A time that comes until then is skipped, and the schedule keeps which as
 `skipped`, for its row ([decision 2772](decisions/2772-a-scheduled-time-waits-for-the-limit-or-is-skipped.md)). While the plan's 5-hour or 7-day limit is
 full (`CoordinatorLimits.fullUntil`), nothing starts and what is due stays due, so it runs once when the limit opens;
-`limitOpens` tells the page when. None starts while *Quit when it is done*
+`limitOpens` tells the page when. `goes` tells it which schedules have a run that isn't over (`followRuns`, called when the
+sessions or their cards change), so that Run now is off in their menus. None starts while *Quit when it is done*
 waits: it is due at the next launch.
 
 A run whose folder is gone, or whose worktree can't be made, has no session. A banner says why, the schedule keeps it as `error`, and one

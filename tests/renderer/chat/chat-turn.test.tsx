@@ -486,7 +486,7 @@ describe("groupTurns", () => {
 describe("turnEnding", () => {
   const at = (day: number, h: number, m: number) => new Date(2026, 11, day, h, m).getTime();
   const now = at(21, 12, 0);
-  const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const time = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
   it("says how the turn ended, after how long and when", () => {
     const startedAt = at(21, 10, 5);

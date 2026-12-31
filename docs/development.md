@@ -94,7 +94,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Types | `tsc` with `strict` and the extra checks in `tsconfig.json`, such as `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` | Any type error |
 | Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
-| Docs | `npm run lint:docs`, in the docs job ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out |
+| Docs | `npm run lint:docs`, in the docs job ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out, a PNG that can't be read |
 | Docs site | `npm run docs:site`, in the docs job ([The docs site](#the-docs-site)) | A guide or reference page that the site doesn't list, or can't show |
 | Tests | Vitest | Any failing test in MoonVane, `packages/dsl`, `packages/core`, `packages/pulls`, `packages/azure-devops` or `packages/github`, such as a key or a setting that [no feature claims](#the-list-of-features) |
 | Coverage | Vitest with `--coverage` ([Coverage](#coverage)) | A suite whose lines, statements, functions or branches fall under the floors in its vitest config |
@@ -142,11 +142,17 @@ by chance ([decision 2839](decisions/2839-claude-looks-after-ci-and-updates-dail
 
 Most of the repository's size is pictures: the design boards, the guide's and the readme's. CI's checkout leaves them out, so
 it takes about 3 seconds instead of 15. A test that reads one fails with a missing file, unless its job runs
-`scripts/fetch-pictures.sh`, as the docs job and the visual jobs do beside `npm ci`.
+`scripts/fetch-pictures.sh`, as the docs job and the visual jobs do beside their first commands.
+
+The jobs don't install the packages, but take the `node_modules` that `main` keeps for the same `package-lock.json` and
+`.nvmrc` ([decision 2877](decisions/2877-ci-keeps-the-installed-packages.md)). The *Keep the packages* workflow
+(`packages.yml`) makes it after a merge, unless it is there. A pull request that changes the lockfile finds none, so its
+jobs run `npm ci` and take some 15 seconds longer. The docs job always installs, which is where a lockfile that doesn't
+fit its `package.json` fails. A new job uses `*kept-packages`, `*node` and `*install`.
 
 A checkout of the repository that stalls is stopped after a minute and done once more (the *Check out again after a stall*
 step in `ci.yml`), so its job doesn't stand still until its time is up. A new job that checks out uses the same two steps:
-`*checkout` and `*checkout-again`, or `*checkout-all` and `*checkout-all-again` when it needs the whole history.
+`*checkout` and `*checkout-again`, or those of the `pr-size` job when it needs the whole history.
 
 ### App launch
 
@@ -446,6 +452,8 @@ and `scripts/check-docs.ts`. It runs in the docs job on every pull request, pros
 - An `npm run` script no `package.json` defines.
 - A page under `docs/` its folder's `README.md` doesn't link.
 - An em-dash, or a filler word the style guide rules out.
+- A PNG file that can't be read: one that doesn't start as a PNG does, stops before its end, or has a chunk that
+  doesn't match its checksum. It reads every PNG in the repository, the boards too.
 
 When the check is wrong about a line, see [When the docs check is wrong](#when-the-docs-check-is-wrong).
 

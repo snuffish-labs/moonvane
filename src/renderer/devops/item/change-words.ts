@@ -1,4 +1,5 @@
 import type { FieldChange, ItemChange, LinkChange } from "@moonvane/azure-devops/protocol";
+import { timeOfDay } from "../../clock.js";
 import { linesOf } from "./RichText.js";
 
 /** One thing a change did, after who did it; `before` and `after` are the lines it replaced and put there. */
@@ -85,7 +86,7 @@ export function didOf({ created, commented, fields, links, by }: ItemChange): Di
 /** "Today 09:41", "Fri 16:20" within a week, and then the date. */
 export function stampOf(iso: string, now: number): string {
   const at = new Date(iso);
-  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const time = timeOfDay(at);
   const today = new Date(now);
   if (at.toDateString() === today.toDateString()) return `Today ${time}`;
   if (now - at.getTime() < 6 * 24 * 3_600_000) return `${at.toLocaleDateString([], { weekday: "short" })} ${time}`;
