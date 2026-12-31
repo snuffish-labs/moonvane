@@ -253,6 +253,8 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2707. More and shorter CI jobs: six visual, three unit, and *MoonVane* does two things at once](2707-more-and-shorter-ci-jobs.md) | Accepted | 2026-12-31 |
 | [2747. Trust looks behind links out of a repository](2747-trust-looks-behind-links-out-of-a-repository.md) | Accepted | 2026-12-31 |
 | [2784. A template says its name and its use in comment lines](2784-a-template-says-its-name-in-comment-lines.md) | Accepted | 2026-12-31 |
+| [2761. The visual tests run in seven CI jobs](2761-seven-visual-jobs.md) | Accepted | 2026-12-31 |
+| [2767. The merge queue doesn't test the same files twice](2767-the-queue-reuses-a-run-with-the-same-files.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 

@@ -108,7 +108,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load the session host, the Azure DevOps sync or the read-only host, misses an icon, packs the workspace packages' sources, or quits within 20 s of a start with a fresh profile |
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
-CI runs these as parallel jobs: the docs check, the visual checks (six jobs that share the files), MoonVane's own unit
+CI runs these as parallel jobs: the docs check, the visual checks (seven jobs that share the files), MoonVane's own unit
 tests (three jobs, whose coverage a fourth puts together, [decision 2626](decisions/2626-ci-jobs-of-about-the-same-length.md)) and its other
 checks (including `@moonvane/dsl`, `@moonvane/core`, `@moonvane/pulls` and `@moonvane/azure-devops`). One job, `check`, gathers their results, and it is the status branch protection requires. A
 pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
@@ -122,6 +122,12 @@ never cancelled, so every merge is checked.
 `check` passes. The merge pushes that very commit to `main`, so nothing runs again there
 ([decision 2619](decisions/2619-main-is-checked-in-the-merge-queue.md)). A pull request doesn't need to be up to date with `main` to join the queue. One that conflicts with
 `main` still has to merge `main` in and resolve it first; one that fails in the queue leaves it, and has to be queued again once fixed.
+
+When nothing else has merged since a pull request's own run began, the queue holds the very files that run passed with. So
+`check` leaves a mark named by those files (an artifact, `tested-<tree>`), and a queue run whose files have one skips
+the jobs and is green in under a minute
+([decision 2767](decisions/2767-the-queue-reuses-a-run-with-the-same-files.md)). Such a run measures no performance, so the
+trend leaves it out.
 
 When something ahead of a pull request leaves the queue, GitHub tests it again in a new run and drops the old one, whose
 jobs would still wait for machines and run. Each job that tests first looks whether its run's branch is still there, and
@@ -197,7 +203,7 @@ one is over its budget. Why budgets fail the build and trends don't is in
   raise a size budget sets it about 5 % over the new size, not just above it, so the next PR doesn't hit it. Shiki and its grammars, in `dist/renderer/assets/highlight`, load only
   when code is first coloured, so they have a budget of their own.
 - **Performance trend.** In the merge queue only, `scripts/perf-trend.ts` downloads the `perf` artifacts of the queue's
-  last 10 green runs (the MoonVane job reads Actions for this). It writes each startup and memory number and the total JS, its median
+  last 20 green runs (the MoonVane job reads Actions for this). It writes each startup and memory number and the total JS, its median
   over those runs and this run's change in per cent to the job summary. The step can't fail the job.
 
 **One run to compare with.** `npm run perf` starts the built app in a throwaway home, with a stand-in for Claude Code, and
@@ -217,7 +223,9 @@ depend on the computer. In Claude Code's cloud, put `xvfb-run -a` before it.
 
 **The things you do most, timed.** `npm run tasks` starts the built app the same way, with a stand-in for Claude Code that
 answers at once, so every wait it measures is MoonVane's own. It starts sessions, answers an approval and a question,
-opens Review and each view, and writes in a conversation of 150 turns, each with the real keys, five times over. One
+opens Review and each view, and writes in a conversation of 150 turns, each with the real keys, five times over. Its
+first session starts once Claude Code for the launch folder has answered, since nobody writes in the launch's last
+tenths of a second. One
 more launch each time has a stand-in that takes 5 seconds to start, to time when you can write then, and the answer to a
 message you wrote for 5 seconds. Another starts ten sessions, quits and launches again, to time the launch with them
 coming back, the first show of a long session that came back, History with 300 old conversations, and Review on a change
@@ -304,7 +312,7 @@ and Mocha from one page (`writeBoth` in `compare-boards.ts`), since the app foll
 axe and a screenshot read all that is on the page, and the gallery holds every surface twice. So a test of one surface
 first takes the rest out with `keepOnly` (`tests/visual/gallery-parts.ts`).
 
-CI spreads the files over six jobs, *Visual 1/6* to *6/6*, with Vitest's `--shard`
+CI spreads the files over seven jobs, *Visual 1/7* to *7/7*, with Vitest's `--shard`
 ([decision 1539](decisions/1539-vitest-runs-every-suite.md)). `tests/visual/deal.ts` deals out whole files by how long each
 took in CI, which `tests/visual/seconds.json` lists, and each job starts with its longest file. A file that isn't in the
 list counts as an average one, so a new file needs no line. When one job runs much longer than the others, put today's
@@ -315,10 +323,10 @@ are.
 To run one job's files:
 
 ```sh
-npm run test:visual -- --shard=2/6
+npm run test:visual -- --shard=2/7
 ```
 
-The screenshots go to `dist/screenshots`. CI gathers the six jobs' in one `screenshots` artifact with each PR.
+The screenshots go to `dist/screenshots`. CI gathers the seven jobs' in one `screenshots` artifact with each PR.
 A merge queue run draws no side-by-sides and keeps the screenshots only of a job that failed, since nobody reviews it.
 
 #### Compare a view with its board

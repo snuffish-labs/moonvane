@@ -38,6 +38,8 @@ Not chosen:
   the next launch have something to end ([decision 2658](2658-a-launch-ends-what-a-crash-left.md)).
 - macOS can take the host for MoonVane when you open the packaged app, and brings that forward in place of opening it. So
   the host opens MoonVane itself when it is brought forward. The Package workflow tries it on a Mac.
+- The host's resident memory reads about 13 MB higher than the utility process's. About 10 MB of that is Electron's own
+  program file, which it shares with MoonVane.
 - `app.getAppMetrics()` doesn't know the host. The performance page finds it by its pid.
 - Settings that Electron reads from the command line, such as a proxy, aren't passed on: the host uses none of Chromium's
   network.

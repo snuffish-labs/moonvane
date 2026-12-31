@@ -2704,9 +2704,9 @@ saves 50 ms on something done many times a day, or 300 ms on something done a fe
 
 - ✓ **FM19.** History shows its rows at once ([#2689](https://github.com/snuffish-labs/moonvane/issues/2689)).
 
-- **FM20.** A message sent the moment it is written shows as soon as before, on a Mac ([#2750](https://github.com/snuffish-labs/moonvane/issues/2750)). The round's last timing run found it: 155 to 264 ms.
+- ✓ **FM20.** The first session's row times a session's start, not the end of the launch ([#2750](https://github.com/snuffish-labs/moonvane/issues/2750)). It read 109 ms slower on a Mac because the run sent it the moment the window took text; three seconds later a message shows sooner than before the round.
 
-- **FM21.** Claude Code is ready as soon after launch as before, on a Mac ([#2751](https://github.com/snuffish-labs/moonvane/issues/2751)). The same run found it: about 0.3 s later.
+- **FM21, not built.** Claude Code for the launch folder starts about 0.35 s later after a launch on a Mac, since the window opens first and the session host is a process of its own. It reaches only a message sent within about a second of the launch ([#2751](https://github.com/snuffish-labs/moonvane/issues/2751)).
 
 ## RV · Your team's own review skills and rules
 
@@ -2925,6 +2925,21 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 
 - **A shorter prompt for surfaces**, after FM8 and FM11: MoonVane adds 6 to 11 % to a request, read from the cache
   after a session's first, and the surfaces eval is at its floor, so not yet.
+
+- **Draw your message at Enter**, after FM: it shows once the main process has answered, 100 to 260 ms on a Mac. Drawn
+  in the window at once it is a frame.
+
+- **Start the session host as the launch begins**, after FM21: it starts with the first session, after the window, so
+  Claude Code for the launch folder is asked for about 0.2 s later than when the host was a utility process.
+
+- **`npm start` skips the build when nothing changed**, after FM: the build before the window takes far longer than the
+  launch. Not timed.
+
+- **One Claude Code kept ready for each folder**, FM18's third direction, not picked: the last 0.6 s for a message
+  written in under two seconds, for an idle process per folder.
+
+- **Time the tasks in a large repository**, after FM: every number is from a folder of five files, and git's reads grow
+  with the repository.
 
 - **End what a session left running**, after PM: a process that uses much, from the view that shows it.
 

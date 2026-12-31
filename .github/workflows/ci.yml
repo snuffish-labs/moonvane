@@ -16,19 +16,39 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # A pull request that only changes prose skips the builds and tests below. A merge queue run always runs them, so it
-  # skips this job instead of waiting for a machine to say so.
+  # Whether the jobs below build and test. Not when a pull request only changes prose, and not when the merge queue holds
+  # the very files that a pull request's run already passed with (`check` leaves a mark for those).
   scope:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      build: ${{ steps.scope.outputs.build }}
+      build: ${{ steps.scope.outputs.build || steps.tested.outputs.build }}
     steps:
+      # Only a run of this repository's own branches counts, never a fork's. When GitHub doesn't answer, everything runs.
+      - id: tested
+        name: Look for a run that passed with the same files
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          build=true
+          if tree=$(timeout 30 gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha) &&
+            run=$(timeout 30 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-$tree" --jq \
+              '[.artifacts[].workflow_run | select(.head_repository_id == .repository_id) | .id][0] // empty'); then
+            if [ -n "$run" ]; then
+              build=false
+              echo "These files passed in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "::warning::GitHub didn't say whether these files were tested, so everything runs."
+          fi
+          echo "Build and test: $build"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
       # A fetch from GitHub sometimes stalls until its job runs out of time, and git's own low-speed limit doesn't end it.
       # A checkout takes at most about 30 seconds, so one still going after a minute is stopped and done again.
       - &checkout-all
         id: checkout
+        if: github.event_name == 'pull_request'
         uses: actions/checkout@v7
         timeout-minutes: 1
         continue-on-error: true
@@ -42,9 +62,11 @@ jobs:
         with:
           fetch-depth: 0
       - uses: actions/setup-node@v7
+        if: github.event_name == 'pull_request'
         with:
           node-version-file: .nvmrc
       - id: scope
+        if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
@@ -56,6 +78,8 @@ jobs:
 
   # Docs are checked on every pull request, prose-only ones included, since those skip the jobs below.
   docs:
+    needs: scope
+    if: ${{ github.event_name == 'pull_request' || needs.scope.outputs.build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -83,7 +107,7 @@ jobs:
   kladler:
     name: MoonVane
     needs: scope
-    if: ${{ !cancelled() && (github.event_name == 'merge_group' || needs.scope.outputs.build == 'true') }}
+    if: needs.scope.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Reading Actions lets the performance trend download the merge queue's earlier perf artifacts.
@@ -141,7 +165,7 @@ jobs:
       - name: Memory budget
         shell: bash
         run: node --experimental-strip-types --no-warnings scripts/memory-budget.ts | tee -a "$GITHUB_STEP_SUMMARY"
-      # In the merge queue, this run's startup and memory beside their median over the queue's last 10 green runs, from the
+      # In the merge queue, this run's startup and memory beside their median over the queue's last 20 green runs, from the
       # perf artifacts those runs kept. A trend only reports (decision 0021), so this step never fails the job.
       - name: Performance trend
         if: github.event_name == 'merge_group'
@@ -150,7 +174,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=10" --jq '.workflow_runs[].id')
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=20" --jq '.workflow_runs[].id')
           for run in $runs; do
             gh run download "$run" -R "$GITHUB_REPOSITORY" -n perf -D "dist/perf-history/$run" || echo "Run $run kept no perf artifact"
           done
@@ -173,7 +197,7 @@ jobs:
   unit:
     name: Unit tests ${{ matrix.shard }}/3
     needs: scope
-    if: ${{ !cancelled() && (github.event_name == 'merge_group' || needs.scope.outputs.build == 'true') }}
+    if: needs.scope.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -228,19 +252,19 @@ jobs:
       - run: npm test -- --merge-reports --coverage
 
   # Screenshots of the component gallery, each Settings section and the main window's views in Mocha and Latte, and axe
-  # over them: serious or critical issues fail. They take about 20 minutes on one machine, so six share the files
+  # over them: serious or critical issues fail. They take about 20 minutes on one machine, so seven share the files
   # (tests/visual/deal.ts).
   visual:
-    name: Visual ${{ matrix.shard }}/6
+    name: Visual ${{ matrix.shard }}/7
     needs: scope
-    if: ${{ !cancelled() && (github.event_name == 'merge_group' || needs.scope.outputs.build == 'true') }}
+    if: needs.scope.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       # A failure in one leaves the others running, so one run shows every view that broke.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
@@ -256,7 +280,7 @@ jobs:
       - run: npm run build
       - run: npm run gallery
       - name: Visual and accessibility checks
-        run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual -- --shard=${{ matrix.shard }}/6
+        run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual -- --shard=${{ matrix.shard }}/7
       # Whoever reviews the pull request looks at them. Nobody reviews a merge queue run, so it keeps only a failed one's.
       - name: Upload the screenshots
         if: ${{ failure() || (always() && github.event_name == 'pull_request') }}
@@ -266,7 +290,7 @@ jobs:
           path: dist/screenshots
           if-no-files-found: ignore
 
-  # The six jobs' pictures in one `screenshots` artifact, for whoever reviews the pull request. Not a check.
+  # The seven jobs' pictures in one `screenshots` artifact, for whoever reviews the pull request. Not a check.
   screenshots:
     name: Gather the screenshots
     needs: visual
@@ -281,8 +305,7 @@ jobs:
           delete-merged: true
 
   # The one status branch protection requires. It always reports, so a skipped job can't leave a pull request waiting,
-  # and it fails when any job failed or was cancelled, or was skipped although the change needed it. A merge queue run
-  # skips only `scope`.
+  # and it fails when any job failed or was cancelled, or was skipped although the change needed it.
   check:
     needs: [scope, docs, kladler, unit, coverage, visual]
     if: always()
@@ -290,17 +313,37 @@ jobs:
     timeout-minutes: 5
     steps:
       - env:
-          BUILD: ${{ github.event_name == 'merge_group' || needs.scope.outputs.build }}
+          BUILD: ${{ needs.scope.outputs.build }}
           RESULTS: ${{ toJSON(needs) }}
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          bad=$(echo "$RESULTS" | jq -r --arg build "$BUILD" --arg event "$GITHUB_EVENT_NAME" \
-            '[to_entries[] | select(.key != "scope" or $event != "merge_group") | .value.result
-              | select(. != "success" and (. != "skipped" or $build == "true"))] | length')
+          bad=$(echo "$RESULTS" | jq -r --arg build "$BUILD" \
+            '[.[].result | select(. != "success" and (. != "skipped" or $build != "false"))] | length')
           if [ "$bad" != 0 ]; then
             echo "::error::A CI job failed, was cancelled, or was skipped though the change needs it."
             exit 1
           fi
+      # The mark `scope` looks for in the merge queue, named by the tree: the same tree is the same files. Without it the
+      # queue tests everything again, so a failure here doesn't fail the pull request.
+      - id: tree
+        name: Name the files by their tree
+        if: github.event_name == 'pull_request' && needs.scope.outputs.build == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(timeout 30 gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)
+          echo "$tree" > tested.txt
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+      - name: Mark these files as tested
+        if: steps.tree.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: tested-${{ steps.tree.outputs.tree }}
+          path: tested.txt
+          overwrite: true
+          retention-days: 3
 
   pr-size:
     if: github.event_name == 'pull_request'
