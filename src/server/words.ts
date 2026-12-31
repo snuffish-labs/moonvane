@@ -94,13 +94,16 @@ export async function askServer(ask: ServerAsk, socket: string): Promise<Exclude
 
 async function stop(named: string, socket: string): Promise<string> {
   const { status: before } = await askServer({ word: "status" }, socket);
-  const { id, name } = sessionNamed(named, before.sessions);
+  const session = sessionNamed(named, before.sessions);
+  const { id, name } = session;
   const { status } = await askServer({ word: "stop", session: id }, socket);
-  const after = status.sessions.find((session) => session.id === id);
-  const left = after && onlyHereWords(after);
+  const after = status.sessions.find((one) => one.id === id);
+  // One that stopped at once is gone from the list.
+  const last = after ?? session;
+  const left = onlyHereWords(last);
   return [
-    after?.stops ? `"${name}" stops once its turn is over.` : `"${name}" is stopped.`,
-    ...(left ? [`Only on this server: ${left}. It stays in ${after.folder}.`] : []),
+    after?.stops ? `"${name}" stops once its turn is over. Stop it again to end it now.` : `"${name}" is stopped.`,
+    ...(left ? [`Only on this server: ${left}. It stays in ${last.folder}.`] : []),
   ].join("\n");
 }
 

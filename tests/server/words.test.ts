@@ -10,9 +10,8 @@ import { KeptSessions } from "../../packages/core/src/runtime/kept-sessions.js";
 import type { SessionRunOpts } from "../../packages/core/src/runtime/pool.js";
 import { ServerControl, serveControl } from "../../packages/core/src/runtime/server-control.js";
 import { serveSessions } from "../../packages/core/src/runtime/session-server.js";
-import { Worktrees } from "../../src/main/coordinator/worktrees.js";
 import { workLeftIn } from "../../src/main/sessions/work-left.js";
-import { placeFor } from "../../src/server/repositories.js";
+import { placeFor, placesIn } from "../../src/server/repositories.js";
 import { askServer, lasted, sessionNamed, statusText, wordText } from "../../src/server/words.js";
 
 const ends: (() => void)[] = [];
@@ -22,14 +21,16 @@ afterEach(() => {
 
 type Run = { opts: SessionRunOpts; told: unknown[]; say: (msg: HostMsg) => void };
 
-/** A server with a repository on it. `starts` starts a session there as MoonVane does. */
-function server() {
+/** A server with a repository on it. `starts` starts a session there as MoonVane does. `before`: how it was left. */
+function server(before?: object) {
   const folder = mkdtempSync(join(tmpdir(), "moonvane-server-"));
   const repo = join(folder, "repo");
   execFileSync("git", ["init", "-q", repo]);
+  if (before) writeFileSync(join(folder, "sessions.json"), JSON.stringify(before));
   const [line, command] = [join(folder, "line"), join(folder, "command")];
   const kept = new KeptSessions(join(folder, "sessions.json"));
-  const worktrees = new Worktrees(join(folder, "state", "worktrees"));
+  // As for a service whose home is its state folder.
+  const places = placesIn(folder, folder);
   const runs: Run[] = [];
   const end = serveSessions({
     socket: line,
@@ -49,7 +50,7 @@ function server() {
         const control = new ServerControl(sessions, {
           kept,
           onlyHere: workLeftIn,
-          placeFor: (repository, task) => placeFor(repository, task, { folder: join(folder, "repos"), worktrees }),
+          placeFor: (repository, task) => placeFor(repository, task, places),
           titleOf: async () => null,
         });
         ends.push(
@@ -106,10 +107,13 @@ it("stops a session once its turn is over, and one that doesn't work at once", a
   await starts("2", "Add export");
   works.say({ type: "turn" });
   expect(await says("stop", "fix the cart")).toBe(
-    `"Fix the cart" stops once its turn is over.\nOnly on this server: no remote to push to. It stays in ${repo}.`,
+    `"Fix the cart" stops once its turn is over. Stop it again to end it now.\nOnly on this server: no remote to push to. It stays in ${repo}.`,
   );
   expect(await says("status")).toContain("working, stops after its turn");
-  expect(await says("stop", "2")).toContain('"Add export" is stopped.');
+  // It is gone at once, and what it leaves is said all the same.
+  expect(await says("stop", "2")).toBe(
+    `"Add export" is stopped.\nOnly on this server: no remote to push to. It stays in ${repo}.`,
+  );
   works.say({ type: "idle" });
   await vi.waitFor(async () => expect(await says("status")).toContain("No sessions."));
   await expect(says("stop", "1")).rejects.toThrow('No session is called "1".');
@@ -122,7 +126,7 @@ it("pauses the sessions that work, and has only those go on", async () => {
   waits.say({ type: "turn" });
   waits.say({ type: "card", card: { id: "c", kind: "question", questions: [] } } as unknown as HostMsg);
   await says("pause");
-  await vi.waitFor(() => expect(works.told).toEqual([{ type: "stop-turn" }]));
+  await vi.waitFor(() => expect(works.told).toEqual([{ type: "stop-turn", beside: true }]));
   works.say({ type: "idle" });
   // Twice, as by somebody who isn't sure that it worked.
   await says("pause");
@@ -189,14 +193,14 @@ it("starts a session on a branch of its own from origin's newest commit, and giv
   const { folder, runs, kept, says } = server();
   cloneIn(folder, "acme/api");
   expect(await says("start", "api", "Add", "order export")).toMatch(
-    /^Session 1 starts on it, in .*add-order-export\.$/,
+    /^Session s1 starts on it, in .*add-order-export\.$/,
   );
   const [run] = runs;
   if (!run) throw new Error("Nothing started.");
   expect(git(run.opts.cwd, "log", "-1", "--format=%s")).toBe("Two");
   expect(git(run.opts.cwd, "branch", "--show-current")).toContain("add-order-export");
   await vi.waitFor(() => expect(run.told).toEqual([{ type: "write", id: "first", text: "Add order export" }]));
-  expect(await says("status")).toContain("○ 1  Add order export");
+  expect(await says("status")).toContain("○ s1  Add order export");
   // Until Claude has it, a restart gives it again.
   expect(kept.all()[0]?.first).toBe("Add order export");
   run.say({ type: "session", id: "11111111-2222-3333-4444-555555555555" });
@@ -217,4 +221,64 @@ it("starts nothing where it can't, and says why", async () => {
   await says("pause");
   await expect(says("start", "acme/api", "x")).rejects.toThrow("The server is paused");
   expect(runs).toEqual([]);
+});
+
+it("gives the next session its task, also under the number of one that ended", async () => {
+  const { folder, runs, says } = server();
+  cloneIn(folder, "acme/api");
+  await says("start", "api", "Fix A");
+  await says("stop", "s1");
+  // At the same time: git would refuse to work twice in one clone.
+  await Promise.all([says("start", "api", "Fix B"), says("start", "api", "Fix C")]);
+  await vi.waitFor(() =>
+    expect(runs.map(({ told }) => told)).toEqual(
+      ["Fix A", "Fix B", "Fix C"].map((text) => [expect.objectContaining({ text })]),
+    ),
+  );
+});
+
+const left = (more: object) => ({ type: "spawn", id: "s1", cwd: tmpdir(), args: [], trusted: "{}", ...more });
+
+it("holds a pause through a restart, for a task that Claude hasn't heard and for one that works again", async () => {
+  const { runs, says } = server({ sessions: [left({ first: "Do X" }), left({ id: "s2" })], paused: ["s2"] });
+  await vi.waitFor(() => expect(runs.length).toBe(2));
+  const [waits, works] = runs as [Run, Run];
+  // Such as on a message that waited for its turn.
+  works.say({ type: "turn" });
+  await vi.waitFor(() => expect(works.told).toEqual([{ type: "stop-turn", beside: true }]), 5_000);
+  works.say({ type: "idle" });
+  expect(waits.told).toEqual([]);
+  await says("resume");
+  await vi.waitFor(() => expect(waits.told).toEqual([{ type: "write", id: "first", text: "Do X" }]));
+  expect(works.told).toContainEqual(expect.objectContaining({ text: expect.stringContaining("I paused you") }));
+});
+
+it("doesn't bring back a session that was to stop after the turn that a restart ended", async () => {
+  const { runs, says } = server({ sessions: [left({ stops: true })], paused: null });
+  expect(await says("status")).toContain("No sessions.");
+  expect(runs).toEqual([]);
+});
+
+it("stops a session that only a server runs beside, and at the second word one that goes on beside its turns", async () => {
+  const { starts, says } = server();
+  const task = { id: "t", kind: "shell", description: "npm run dev", startedAt: 0 };
+  (await starts("1", "A")).say({ type: "background", tasks: [{ ...task, server: true }] });
+  (await starts("2", "B")).say({ type: "background", tasks: [task] });
+  expect(await says("stop", "1")).toContain('"A" is stopped.');
+  expect(await says("stop", "2")).toContain('"B" stops once its turn is over.');
+  expect(await says("stop", "2")).toContain('"B" is stopped.');
+});
+
+it("goes on when a command is gone before its answer", async () => {
+  const { command, says } = server();
+  const crashed = vi.fn();
+  process.once("uncaughtException", crashed);
+  for (let i = 0; i < 20; i += 1) {
+    const line = connect(command);
+    line.write('{"word":"status"}\n', () => line.destroy());
+    await new Promise((done) => line.once("close", done));
+  }
+  expect(await says("status")).toContain("No sessions.");
+  process.off("uncaughtException", crashed);
+  expect(crashed).not.toHaveBeenCalled();
 });

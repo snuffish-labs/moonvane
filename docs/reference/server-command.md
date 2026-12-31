@@ -28,11 +28,13 @@ A word that fails says why on stderr and exits with 1. With no word, the command
   it. It pulls the clone first, and starts nothing when that fails. The session gets a
   [worktree](../glossary.md) in the service's state folder, on a branch named after the task. The task is the rest of the
   line, in quotes or not.
-- **`stop`** lets Claude finish the turn it is in. A session that isn't working, or that waits for you, stops at once. Its
-  folder stays, and the word says what is only there.
-- **`pause`** stops Claude in the middle of a turn, in each session that works. A session that waits for you keeps its
-  question. No session starts until `resume`, also after a restart.
-- **`resume`** tells the sessions that `pause` stopped to go on.
+- **`stop`** lets Claude finish the turn it is in. What Claude left running beside it counts as working too,
+  but a dev server doesn't. A session that isn't working, or that waits for you, stops at once, and so does one that you
+  stop twice. Its folder stays, and the word says what is only there.
+- **`pause`** stops Claude in the middle of a turn, in each session that works, and its subagents and commands in the
+  background, but no dev server. A session that waits for you keeps its question. Until `resume` no session starts, and
+  one that begins to work is stopped within 2 seconds, also after a restart.
+- **`resume`** tells the sessions that were stopped to go on.
 
 ## Who can use it
 

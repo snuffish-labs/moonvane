@@ -1,11 +1,9 @@
 // `moonvane --remote-control`: MoonVane's sessions on a server, in plain Node. No Electron import here.
 
 import { homedir } from "node:os";
-import { join } from "node:path";
 import { PAGE_ORIGIN } from "../main/app/shell.js";
-import { Worktrees } from "../main/coordinator/worktrees.js";
 import { workLeftIn } from "../main/sessions/work-left.js";
-import { placeFor } from "./repositories.js";
+import { placeFor, placesIn } from "./repositories.js";
 import { COMMAND_SOCKET, wordText } from "./words.js";
 
 /** Each word, as you type it, and what it does. docs/reference/server-command.md lists the same. */
@@ -40,7 +38,7 @@ async function serve(): Promise<void> {
   // They are for this process, and its sessions' commands would get them too.
   for (const name of ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"]) delete process.env[name];
   const { serveOnServer } = await import("@moonvane/core/session-host");
-  const places = { folder: join(homedir(), "repos"), worktrees: new Worktrees(join(service.folder, "worktrees")) };
+  const places = placesIn(homedir(), service.folder);
   serveOnServer({
     ...service,
     pageOrigin: PAGE_ORIGIN,

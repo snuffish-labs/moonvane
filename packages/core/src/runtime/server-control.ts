@@ -36,6 +36,8 @@ export type ServerStatus = { since: number; paused: boolean; sessions: ServerSes
 export type ServerAnswer = { status: ServerStatus; started?: string } | { error: string };
 
 const NEW_SESSION = "New session";
+/** How often a paused server looks for a session that works again, such as on what waited for its turn. */
+const HOLDS_MS = 2_000;
 /** What a session that was working hears when you resume. */
 const GO_ON = "I paused you, and you can go on now. Look first at what the step you were in has done.";
 
@@ -55,7 +57,9 @@ export function stateOf(said: readonly HostMsg[]): SessionState {
     (msg.type === "surfaces" && msg.surfaces.length > 0) ||
     (msg.type === "asked" && msg.asked !== null);
   if (has(waits)) return "needs-you";
-  if (has((msg) => msg.type === "turn" || (msg.type === "background" && msg.tasks.length > 0))) return "working";
+  // A dev server runs until it is stopped, and Claude waits for none.
+  const beside = (msg: HostMsg) => msg.type === "background" && msg.tasks.some(({ server }) => !server);
+  if (has((msg) => msg.type === "turn" || beside(msg))) return "working";
   return has(({ type }) => type === "work-done") ? "done" : "idle";
 }
 
@@ -77,34 +81,49 @@ export type ControlOpts = {
 export class ServerControl {
   private readonly started = Date.now();
   private readonly states = new Map<string, { state: SessionState; since: number }>();
-  /** Those that stop once their turn is over. */
-  private readonly stops = new Set<string>();
   /** Those that were told in this run what they are to do. */
   private readonly told = new Set<string>();
+  /** The start before: each waits for it, so git never runs twice at once in a clone. */
+  private lastStart: Promise<unknown> = Promise.resolve();
+  private holds: ReturnType<typeof setInterval> | undefined;
 
   constructor(
     private readonly sessions: HostSessions,
     private readonly opts: ControlOpts,
-  ) {}
+  ) {
+    if (opts.kept.paused) this.pause();
+  }
 
-  /** Session `id` said something. */
+  /** Session `id` said something, or ended. */
   heard(id: string): void {
     const session = this.sessions.all().find((one) => one.id === id);
-    if (!session) return;
+    if (!session) {
+      this.states.delete(id);
+      this.told.delete(id);
+      return;
+    }
     this.tellFirst(id, session.said);
     const state = stateOf(session.said);
     if (this.states.get(id)?.state !== state) this.states.set(id, { state, since: Date.now() });
-    if (state !== "working" && this.stops.delete(id)) this.sessions.stop(id);
+    if (state !== "working" && this.keptAs(id)?.stops) this.sessions.stop(id);
+  }
+
+  private keptAs(id: string): Kept | undefined {
+    return this.opts.kept.all().find((one) => one.id === id);
   }
 
   async answer(ask: ServerAsk): Promise<ServerAnswer> {
     if (ask.word === "stop") {
       if (!this.sessions.all().some(({ id }) => id === ask.session)) return { error: "That session isn't running." };
-      this.stops.add(ask.session);
+      // Said twice, it doesn't wait: what runs beside its turns may never end.
+      if (this.keptAs(ask.session)?.stops) this.sessions.stop(ask.session);
+      this.opts.kept.stopsAfter(ask.session);
       this.heard(ask.session);
     }
     if (ask.word === "start") {
-      const started = await this.start(ask.repository, ask.task);
+      const start = this.lastStart.then(() => this.start(ask.repository, ask.task));
+      this.lastStart = start.catch(() => undefined);
+      const started = await start;
       return { status: await this.status(), started };
     }
     if (ask.word === "pause") this.pause();
@@ -128,25 +147,39 @@ export class ServerControl {
 
   /** Has a session begin on its task as soon as it can hear, also after a restart that came before Claude had it. */
   private tellFirst(id: string, said: readonly HostMsg[]): void {
-    const first = this.opts.kept.all().find((one) => one.id === id)?.first;
-    if (first === undefined || this.told.has(id) || !said.some(({ type }) => type === "ready")) return;
+    const first = this.keptAs(id)?.first;
+    if (first === undefined || this.opts.kept.paused || this.told.has(id) || !said.some(({ type }) => type === "ready"))
+      return;
     this.told.add(id);
     this.sessions.tell(id, { type: "write", id: "first", text: first });
   }
 
   /** Claude stops in each session that works. Paused twice, those of the first time still go on later. */
   private pause(): void {
+    this.stopWorking();
+    clearInterval(this.holds);
+    this.holds = setInterval(() => this.stopWorking(), HOLDS_MS).unref();
+  }
+
+  private stopWorking(): void {
     // One that waits for you does nothing until you answer, and a stop would take its question away.
     const working = this.sessions.all().filter(({ said }) => stateOf(said) === "working");
     const ids = working.map(({ id }) => id);
-    this.opts.kept.pause([...new Set([...(this.opts.kept.paused ?? []), ...ids])]);
-    for (const id of ids) this.sessions.tell(id, { type: "stop-turn" });
+    const { paused } = this.opts.kept;
+    const stopped = new Set([...(paused ?? []), ...ids]);
+    if (stopped.size !== paused?.length) this.opts.kept.pause([...stopped]);
+    for (const id of ids) this.sessions.tell(id, { type: "stop-turn", beside: true });
   }
 
   private resume(): void {
-    for (const id of this.opts.kept.paused ?? [])
-      this.sessions.tell(id, { type: "write", id: `resume-${Date.now()}`, text: GO_ON });
+    clearInterval(this.holds);
+    const stopped = this.opts.kept.paused ?? [];
     this.opts.kept.pause(null);
+    for (const { id, said } of this.sessions.all()) {
+      const knowsTask = this.keptAs(id)?.first === undefined || this.told.has(id);
+      if (!knowsTask) this.tellFirst(id, said);
+      else if (stopped.includes(id)) this.sessions.tell(id, { type: "write", id: `resume-${Date.now()}`, text: GO_ON });
+    }
   }
 
   private async status(): Promise<ServerStatus> {
@@ -170,7 +203,7 @@ export class ServerControl {
     ]);
     const { state, since } = this.states.get(id) ?? { state: "idle" as const, since: this.started };
     const name = title ?? flagIn(args, "--title") ?? NEW_SESSION;
-    return { id, name, folder: cwd, state, since, stops: this.stops.has(id), onlyHere };
+    return { id, name, folder: cwd, state, since, stops: this.keptAs(id)?.stops === true, onlyHere };
   }
 }
 
@@ -194,7 +227,9 @@ export function serveControl(
   };
   const server = createServer((line) => {
     line.on("error", (err) => process.stderr.write(`moonvane: a command's line broke: ${err.message}\n`));
-    createInterface({ input: line }).once("line", (text) => void reply(line, text));
+    const lines = createInterface({ input: line }).once("line", (text) => void reply(line, text));
+    // It says the line's errors again, which already said them.
+    lines.on("error", () => undefined);
   });
   server.on("error", onError);
   server.listen(socket);

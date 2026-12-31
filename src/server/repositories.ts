@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import type { Worktrees } from "../main/coordinator/worktrees.js";
+import { Worktrees } from "../main/coordinator/worktrees.js";
 
 /** A fetch over a slow line can take a while, and one that hangs must not hold up the command for good. */
 const FETCH_MS = 120_000;
@@ -44,11 +44,19 @@ async function bringUpToDate(repo: string): Promise<void> {
   await git("pull", "--ff-only", "--quiet");
 }
 
+export type Places = { folder: string; worktrees: Worktrees };
+
+/** Where the repositories are in the service's `home`, and where its sessions' worktrees go in its `state` folder. */
+export function placesIn(home: string, state: string): Places {
+  // Two folders down: `Worktrees` takes no clone from the folder over its own, and `home` is often `state`.
+  return { folder: join(home, "repos"), worktrees: new Worktrees(join(state, "sessions", "worktrees")) };
+}
+
 /** Makes the worktree that a session with `task` in `repository` starts in, from the newest commit. */
 export async function placeFor(
   repository: string,
   task: string,
-  { folder, worktrees }: { folder: string; worktrees: Worktrees },
+  { folder, worktrees }: Places,
 ): Promise<{ cwd: string; repository: string }> {
   const repo = join(folder, repositoryNamed(repository, folder));
   await bringUpToDate(repo);

@@ -31,7 +31,7 @@ export type HostSessions = {
   all: () => { id: string; said: HostMsg[] }[];
   tell: (id: string, msg: MainMsg) => void;
   stop: (id: string) => void;
-  /** Starts one under a number of its own, which it gives back. */
+  /** Starts one under an id of its own, which it gives back. */
   start: (session: Omit<Kept, "type" | "id">) => string;
 };
 
@@ -50,7 +50,7 @@ export type SessionServerOpts = {
   stays?: {
     sessions: KeptSessions;
     signIn: SignIn;
-    /** Gets the sessions once, and gives what hears of each that said something. */
+    /** Gets the sessions once, and gives what hears of each that said something or ended. */
     control?: (sessions: HostSessions) => (id: string) => void;
   };
   keptMost?: number;
@@ -135,6 +135,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
           sessions.delete(msg.id);
           // One that stops with the server comes back with it.
           if (!ends) stays?.sessions.ended(msg.id);
+          heard(msg.id);
         }
         if (!stays || msg.type === "exit") say({ to: "pool", msg });
         else logs(msg);
@@ -155,7 +156,9 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
       tell: (id, msg) => hear({ to: "session", id, msg }),
       stop: (id) => hearsPool({ type: "stop", id }),
       start: (session) => {
-        const id = String(Math.max(0, ...[...sessions.keys()].map(Number)) + 1);
+        // Never one of MoonVane's, which are plain numbers that it counts itself.
+        const own = [...sessions.keys()].filter((one) => one.startsWith("s")).map((one) => Number(one.slice(1)));
+        const id = `s${Math.max(0, ...own) + 1}`;
         starts({ ...session, type: "spawn", id });
         if (!line) left.push({ id, said: [] });
         return id;
@@ -206,7 +209,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     const served: Served = { hear: () => undefined, tabs: new Map(), soFar: new SoFar() };
     sessions.set(msg.id, served);
     stays?.sessions.started(msg);
-    const { first: _, ...spawn } = msg;
+    const { first: _, stops: __, ...spawn } = msg;
     hearPool({ data: stays ? { ...spawn, signIn: stays.signIn } : spawn, ports: [portOf(msg.id, served)] });
   };
 

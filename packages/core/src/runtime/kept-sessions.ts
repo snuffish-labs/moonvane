@@ -7,8 +7,8 @@ import { isObject } from "../json-file.js";
 import { type HostMsg, type PoolMainMsg, poolMainMsgOf, trustedMsgOf } from "../protocol.js";
 
 export type Spawn = Extract<PoolMainMsg, { type: "spawn" }>;
-/** `first`: what it is to do, until Claude Code has a conversation that holds it. */
-export type Kept = Spawn & { first?: string };
+/** `first`: what it is to do, until Claude Code has a conversation that holds it. `stops`: it ends once its turn does. */
+export type Kept = Spawn & { first?: string; stops?: true };
 
 /** What picks where a session starts from. One that is started again resumes instead, on the model it has by then. */
 const STARTS = ["--resume", "--fork", "--title", "--model"];
@@ -74,7 +74,8 @@ export class KeptSessions {
     private readonly folderOf: (id: string) => string = sessionCwd,
   ) {
     const { sessions, paused } = readKept(file);
-    this.sessions = new Map(sessions.map((spawn) => [spawn.id, spawn]));
+    // The restart ended the turn that these were to stop after.
+    this.sessions = new Map(sessions.filter(({ stops }) => !stops).map((spawn) => [spawn.id, spawn]));
     this.paused = paused;
   }
 
@@ -108,6 +109,14 @@ export class KeptSessions {
     const { first, ...rest } = spawn;
     const held = msg.type === "session" && msg.id !== null;
     this.sessions.set(id, { ...rest, args, ...(first !== undefined && !held && { first }) });
+    this.save();
+  }
+
+  /** Session `id` is to end once its turn does, and doesn't come back with the server. */
+  stopsAfter(id: string): void {
+    const spawn = this.sessions.get(id);
+    if (!spawn) return;
+    this.sessions.set(id, { ...spawn, stops: true });
     this.save();
   }
 
@@ -155,8 +164,8 @@ function readKept(file: string): { sessions: Kept[]; paused: string[] | null } {
   const spawns = sessions.map((one) => {
     const spawn = poolMainMsgOf(one);
     if (spawn?.type !== "spawn") throw new Error(`${file} has a session that can't be read`);
-    const { first } = one as { first?: unknown };
-    return typeof first === "string" ? { ...spawn, first } : spawn;
+    const { first, stops } = one as { first?: unknown; stops?: unknown };
+    return { ...spawn, ...(typeof first === "string" && { first }), ...(stops === true && { stops: true as const }) };
   });
   return { sessions: spawns, paused: stopped };
 }
