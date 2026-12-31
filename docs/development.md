@@ -477,7 +477,7 @@ again without a merge, run it by hand on `main` from the Actions tab.
 
 ### The Package workflow
 
-The Package workflow (`.github/workflows/package.yml`) builds the macOS app and the Linux AppImage for every push to
+The Package workflow (`.github/workflows/package.yml`) builds the macOS app, the Linux AppImage and the package for a server for every push to
 `main`, and for a pull request that touches the packaging. A newer push to a pull request cancels its older run; runs
 on `main` are never cancelled, so a broken package shows within one merge. Package isn't a required check.
 
@@ -501,7 +501,13 @@ then verifies the packaged modules with `node` against the isolated copy:
 - On macOS, MoonVane App Control (`scripts/app-control.mjs` builds it) finds and opens Calculator for a stand-in that
   is signed as MoonVane, and refuses the same ask from anything else (`scripts/try-app-control.mjs`).
 
-Last, it starts the packaged app itself with an empty profile (`--user-data-dir`) and an empty folder (`--dir`): on macOS
+On Linux it also makes the package for a server without a window (`scripts/server-package.mjs`,
+[decision NNNN](decisions/NNNN-a-server-gets-one-file-with-its-own-node.md)): the command `moonvane --remote-control` as one
+bundled file, core with Claude Code, and the Node that built it. `npm run package:server` makes the same one on your own
+computer. The workflow unpacks it outside the checkout and runs it with no Node on the path: the command has to print its
+words, and core's session host has to load.
+
+It also starts the packaged app itself with an empty profile (`--user-data-dir`) and an empty folder (`--dir`): on macOS
 the isolated copy, on Linux the AppImage as you download it, under xvfb. The app must still run 20 s later and write `main.log`. When it has quit, the step
 prints its output, `main.log` and, on macOS, the newest crash report, whose stack says where it died
 ([issue 566](https://github.com/snuffish-labs/moonvane/issues/566)).
@@ -514,7 +520,8 @@ in it failed. It does the same for a Release run.
 
 ## Release MoonVane
 
-A release has the macOS app and the Linux AppImage, with a version, for anyone to download. The Release workflow
+A release has the macOS app, the Linux AppImage and the package for a server on Linux x64, with a version, for anyone to
+download. The Release workflow
 (`.github/workflows/release.yml`) makes one every Wednesday at about 09:00 in Stockholm, once there is a first one
 ([decision 2851](decisions/2851-releases-by-hand-and-every-wednesday.md)).
 
@@ -531,7 +538,7 @@ The run has three jobs:
   With nothing new since the last release it says so, and the run ends there, green.
 - **package** is the Package workflow, called with that version. It builds the newest commit of `main` with the version in
   it and checks the app as every other build. The app has to say its version when it starts.
-- **publish** makes the release with both files. It is the only job that may write to the repository, runs none of our
+- **publish** makes the release with all three files. It is the only job that may write to the repository, runs none of our
   code, and runs only on `main`. A run that is started again stops here when there was another release meanwhile.
 
 A pull request that changes the workflow or its script runs the first two jobs and publishes nothing. When a run is red,
