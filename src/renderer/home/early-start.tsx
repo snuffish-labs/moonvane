@@ -34,8 +34,10 @@ export function useEarlyStart({ set, onChange }: EarlyStarter, ask: EarlyAsk | n
   if (wanted !== (had && JSON.stringify(had))) setHad(wants);
   if (begun && !written && !wants) setBegun(false);
   const empty = begun && !written;
+  const emptied = useRef(false);
   useEffect(() => {
     if (!empty) return;
+    emptied.current = true;
     const t = setTimeout(() => setBegun(false), EMPTY_MS);
     return () => clearTimeout(t);
   }, [empty]);
@@ -43,10 +45,14 @@ export function useEarlyStart({ set, onChange }: EarlyStarter, ask: EarlyAsk | n
   const sending = useRef(false);
   useEffect(() => {
     // Sent before the folder was read: the session starts by itself, and a second start would only slow it.
-    if (sending.current || asked.current === wanted) return;
+    if (sending.current) return;
+    // The first key after an empty box asks again: the one that ran may have ended, or the folder's settings changed.
+    const again = written && emptied.current;
+    if (asked.current === wanted && !again) return;
+    emptied.current = false;
     asked.current = wanted;
     set(wanted === null ? null : (JSON.parse(wanted) as EarlyAsk));
-  }, [wanted, set]);
+  }, [wanted, written, set]);
   const end = useCallback(() => {
     if (sending.current || asked.current === null) return;
     asked.current = null;

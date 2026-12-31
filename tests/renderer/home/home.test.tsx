@@ -145,14 +145,24 @@ describe("Claude Code that starts as you write", () => {
       act(() => vi.advanceTimersByTime(59_000));
       write("");
       act(() => vi.advanceTimersByTime(59_000));
-      expect(set.mock.calls).toEqual([[ask()]]);
+      expect(set).not.toHaveBeenCalledWith(null);
       act(() => vi.advanceTimersByTime(1000));
-      expect(set.mock.calls).toEqual([[ask()], [null]]);
+      expect(set.mock.lastCall).toEqual([null]);
       write("Once more");
-      expect(set.mock.calls).toEqual([[ask()], [null], [ask()]]);
+      expect(set.mock.lastCall).toEqual([ask()]);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("asks again at the first key after an empty box, since the one that ran may have ended", async () => {
+    const { set } = await writing();
+    write("Round");
+    write("");
+    expect(set.mock.calls).toEqual([[ask()]]);
+    write("A");
+    write("Again");
+    expect(set.mock.calls).toEqual([[ask()], [ask()]]);
   });
 
   it("starts nothing while the box is empty: a model waits for the next key, and another folder ends it", async () => {
@@ -166,7 +176,7 @@ describe("Claude Code that starts as you write", () => {
     write("");
     const row = rowOf(await folders(), /^dotfiles/);
     await act(async () => void fireEvent.click(row));
-    expect(set.mock.calls.slice(2)).toEqual([[null]]);
+    expect(set.mock.lastCall).toEqual([null]);
     write("There");
     expect(set.mock.lastCall).toEqual([ask({ cwd: DOTFILES, model: "opus" })]);
   });
