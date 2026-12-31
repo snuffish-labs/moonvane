@@ -31,6 +31,8 @@ import { inCode, isSelecting, letGo, reveal, useCursor } from "../code/code-fiel
 import { articleOf } from "../code/file-at.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
+import { HelpKeys } from "../help/HelpKeys.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { fieldIn, useWritingBox } from "../markdown/Box.js";
 import { Avatar } from "../parts/Avatar.js";
@@ -1441,6 +1443,7 @@ export function PullReview({
               pushRead={(r) => pushRead({ organization, repositoryId, id }, r)}
               onOpen={openPushes}
               wrap={wrap}
+              help="review.pushes"
             />
           )}
           {tab === "overview" && (
@@ -1660,6 +1663,7 @@ export function PullReview({
       {goTo.palette({ files, chapters, current, lines })}
       <PostFoot
         active={active}
+        inZen={zen.on}
         pull={pull}
         drafts={drafts}
         sendable={sendable}
@@ -2199,6 +2203,7 @@ function ReviewTabs(props: {
         ))}
       </div>
       <Kbd keys="⇥" />
+      <HelpMark part="review.tabs" />
     </div>
   );
 }
@@ -2364,6 +2369,7 @@ type Posting = { vote: Vote | null };
 /** The review's foot: the keys it answers to, and Finish review while open. */
 function PostFoot({
   active,
+  inZen,
   keys,
   settles,
   onSettled,
@@ -2394,6 +2400,8 @@ function PostFoot({
   unsure: string | null;
   /** Your verdict went out before what is left did. */
   voted: boolean;
+  /** Zen mode hides the parts that help speaks of. */
+  inZen: boolean;
   isOutside: (draft: PullDraft) => boolean;
   post: (comments: PostComment[], settles: PostSettle[], vote: Vote, seen: string | null) => Promise<PostOutcome>;
   setDrafts: (next: PullDraft[]) => void;
@@ -2412,10 +2420,11 @@ function PostFoot({
     setPosting(null);
     refocus();
   };
+  const Foot = inZen ? KeysFooter : HelpKeys;
   return (
     <>
       {/* Board V-PR: the keys this view answers to, at its foot. */}
-      <KeysFooter hints={keys.map(([k, what]): KeyHint => [k.split(" "), what])} />
+      <Foot hints={keys.map(([k, what]): KeyHint => [k.split(" "), what])} />
       {active && posting && (
         <PostSheet
           pull={pull}

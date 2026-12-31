@@ -739,7 +739,7 @@ describe("what changed since you looked at a session", () => {
       // The head counts the rows with a line, and stands whole under the heading in the sidebar's 240px.
       const head = page.locator(".kd-sidebar-head");
       const time = await page.evaluate(
-        (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        (at) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
         left + 12_000,
       );
       expect(await head.locator("p").textContent()).toBe(`4 moved since ${time}`);

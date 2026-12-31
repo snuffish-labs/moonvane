@@ -1,7 +1,7 @@
 // MoonVane's native session host: every session in one process of its own (`serveSessionHost`), or one session alone
 // when this file is what runs.
 
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   createSdkMcpServer,
@@ -18,7 +18,7 @@ import { Agent, type AgentConfig } from "../agent/agent.js";
 import { storedSubagents } from "../agent/stored-subagents.js";
 import type { CardBroker } from "../cards/cards.js";
 import { askBeforeOpening, askBeforeSending, seeCalls } from "../cards/sends.js";
-import { buildSdkEnv, claudePath, loadToken } from "../claude-code/env.js";
+import { buildSdkEnv, claudePath, loadToken, ownLogin } from "../claude-code/env.js";
 import {
   folderSettings,
   repositoryIn,
@@ -64,6 +64,7 @@ import {
   worktreesOf,
 } from "../protocol.js";
 import { followClaudeCode } from "../runtime/claude-process.js";
+import { KeptSessions } from "../runtime/kept-sessions.js";
 import {
   type Clock,
   currentSessionContext,
@@ -73,7 +74,8 @@ import {
   type SessionContext,
 } from "../runtime/lifecycle.js";
 import { type HostPort, type SessionRunOpts, trackTabPorts } from "../runtime/pool.js";
-import { runSessionServer } from "../runtime/session-server.js";
+import { type ControlOpts, ServerControl, serveControl } from "../runtime/server-control.js";
+import { refusesOwn, refusesPried, runSessionServer } from "../runtime/session-server.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
 import {
   appendShownBefore,
@@ -1392,6 +1394,43 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 /** Makes this process MoonVane's session host: it runs every session that MoonVane asks for over `socket`. */
 export function serveSessionHost(socket: string, pageOrigin: string): void {
   runSessionServer({ socket, pageOrigin, runSession });
+}
+
+export type OnServer = {
+  /** The sockets that are open already: MoonVane comes to one, and the server's own command asks at the other. */
+  line: number;
+  command: number;
+  /** Where the host keeps what it needs. */
+  folder: string;
+  pageOrigin: string;
+} & Pick<ControlOpts, "onlyHere" | "placeFor" | "accounts" | "repositories">;
+
+/** Makes this process the session host of a server, which stays. */
+export function serveOnServer({ line, command, folder, pageOrigin, ...asked }: OnServer): void {
+  refusesPried();
+  refusesOwn(command);
+  const sessions = new KeptSessions(join(folder, "sessions.json"));
+  runSessionServer({
+    socket: { fd: line },
+    pageOrigin,
+    runSession,
+    stays: {
+      sessions,
+      signIn: ownLogin(join(folder, "no-login")),
+      control: (running) => {
+        const control = new ServerControl(running, { kept: sessions, ...asked, titleOf: sessionTitle });
+        serveControl(
+          { fd: command },
+          (ask) => control.answer(ask),
+          (err) => {
+            process.stderr.write(`moonvane: the server's command can't reach it: ${err.message}\n`);
+            process.exit(1);
+          },
+        );
+        return (id, msg) => control.heard(id, msg);
+      },
+    },
+  });
 }
 
 /** Standalone single-session entrypoint. */

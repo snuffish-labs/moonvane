@@ -1,7 +1,10 @@
+/** `17:06`: in 24 hours whatever the computer is set to, as every time in MoonVane. */
+export const timeOfDay = (at: Date): string => at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
 /** The time of day, and `yesterday` or the date when it wasn't today. */
 export function clock(at: number, now: number): { time: string; day: string } {
   const then = new Date(at);
-  const time = then.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const time = timeOfDay(then);
   const today = new Date(now);
   if (then.toDateString() === today.toDateString()) return { time, day: "" };
   today.setDate(today.getDate() - 1);

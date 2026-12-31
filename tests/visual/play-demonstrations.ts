@@ -69,9 +69,9 @@ const around: Plugin = {
 /**
  * Plays every demonstration of a group to its last step, in the example as the Tour frames it. Each step fails when what
  * it says must show doesn't, so a key that was rebound or a button that was renamed fails here, by the feature. Every
- * group calls it from a file of its own, which CI spreads over its shards.
+ * group calls it from a file of its own, which CI spreads over its shards; a long group has a file for each computer.
  */
-export function playsAll(group: FeatureGroup): void {
+export function playsAll(group: FeatureGroup, only?: keyof typeof COMPUTERS): void {
   let server: Awaited<ReturnType<typeof preview>>;
   let browser: Browser;
   let url: string;
@@ -101,7 +101,7 @@ export function playsAll(group: FeatureGroup): void {
   );
   // The keys are written and pressed in another way off a Mac.
   const played = Object.entries(COMPUTERS).flatMap(([on, computer]) =>
-    demonstrated.map((one) => ({ ...one, on, computer })),
+    only === undefined || on === only ? demonstrated.map((one) => ({ ...one, on, computer })) : [],
   );
   // Two at a time, each in a page of its own: these files start last in their CI job, which then waits for them.
   it.concurrent.for(played)("$id, on $on", async ({ id, feature, steps, on, computer }, { expect }) => {

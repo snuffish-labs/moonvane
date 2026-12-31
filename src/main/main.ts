@@ -370,6 +370,7 @@ const PERFORMANCE_SLOW = "performance:slow";
 const WINDOW_DRAWN = "window:drawn";
 const PERFORMANCE_HOUR_CHANGED = "performance:hour-changed";
 const TEMPLATES_CHANGED = "templates:changed";
+const TEMPLATE_DRAFTS_CHANGED = "template-drafts:changed";
 const SPINNER_CHANGED = "look:spinner-changed";
 const CODE_LOOK_CHANGED = "look:code-changed";
 const VIM_CHANGED = "keys:vim-changed";
@@ -1007,6 +1008,7 @@ function sessionsFor(host: string, extra: string[]) {
         sessionNames.prune(activeIds);
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
         alerts.onSessionsChanged(list);
+        scheduler?.followRuns();
         quitAsk.look();
         moves.look();
         entries.onSessions(list);
@@ -1277,7 +1279,10 @@ const entries = new Entries(
 
 const needsYou = new NeedsYou(
   {
-    changed: (...cards) => entries.onCards(...cards),
+    changed: (...cards) => {
+      entries.onCards(...cards);
+      scheduler?.followRuns();
+    },
     earlierChanged: (asks) => win?.webContents.send(NEEDS_YOU_EARLIER, asks),
   },
   (sessionId, msg) =>
@@ -2103,6 +2108,7 @@ function applyLauncher(): Promise<void> {
 const settingsStore = new MainSettings({
   settingsFile: join(app.getPath("userData"), "settings.json"),
   keysFile: join(app.getPath("userData"), "keys.json"),
+  libraryFolder: libraryDir(),
   home: app.getPath("home"),
   appData: app.getPath("appData"),
   platform: process.platform,
@@ -2847,7 +2853,16 @@ app.whenReady().then(async () => {
         open: (its, text) => openAzurePull(devOps, its, text),
       },
       knownFolders,
-      templates: { library: libraryDir(), changed: () => win?.webContents.send(TEMPLATES_CHANGED) },
+      templates: {
+        library: libraryDir(),
+        changed: () => win?.webContents.send(TEMPLATES_CHANGED),
+        drafts: {
+          // In the profile and in no project's folder, so a template that isn't done is never committed by accident.
+          dir: join(app.getPath("userData"), "template-drafts"),
+          trash: (path) => shell.trashItem(path),
+          changed: () => win?.webContents.send(TEMPLATE_DRAFTS_CHANGED),
+        },
+      },
       isTeammates: hosts.isTeammates,
       earlyStarts: early,
       reviewedIn: hosts.reviewedIn,

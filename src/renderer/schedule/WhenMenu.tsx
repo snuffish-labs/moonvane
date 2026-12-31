@@ -37,27 +37,49 @@ function whenOf(kind: Exclude<Kind, "now">, was: When | null, now: number): When
   return kind === "once" ? { at: first } : { days: [new Date(first).getDay()], time };
 }
 
-/** A date or a time. Half written it says nothing, so what it held stands, and comes back when you leave it like that. */
-function Field(props: {
-  type: "date" | "time";
-  label: string;
-  value: string;
-  min?: string;
-  onChange: (to: string) => void;
-}) {
-  const { type, label, value, min, onChange } = props;
+/** A date. Half written it says nothing, so what it held stands, and comes back when you leave it like that. */
+function DateField(props: { value: string; min: string; onChange: (to: string) => void }) {
+  const { value, min, onChange } = props;
   return (
     <input
       className="kd-when-field"
-      type={type}
-      aria-label={label}
+      type="date"
+      aria-label="Date"
       min={min}
       // Without a last year it takes one of six digits.
-      max={type === "date" ? "9999-12-31" : undefined}
+      max="9999-12-31"
       defaultValue={value}
       onChange={(e) => e.target.value && onChange(e.target.value)}
       onBlur={(e) => {
         if (e.target.value === "") e.target.value = value;
+      }}
+    />
+  );
+}
+
+/** "9:30", "0930", "9.30" or "9" as "09:30" and "09:00"; null for what is no time of the day. */
+function timeWritten(text: string): string | null {
+  const [, hours, minutes = "00"] = /^([01]?\d|2[0-3])(?:[:.]?([0-5]\d))?$/.exec(text.trim()) ?? [];
+  return hours === undefined ? null : `${hours.padStart(2, "0")}:${minutes}`;
+}
+
+/** A time in 24 hours: Chromium's own field has AM and PM where the computer does. While what you wrote is no time, the one before it stands. */
+function TimeField({ value, onChange }: { value: string; onChange: (to: string) => void }) {
+  const before = useRef(value);
+  return (
+    <input
+      className="kd-when-field"
+      type="text"
+      aria-label="Time"
+      maxLength={5}
+      defaultValue={value}
+      onFocus={(e) => {
+        before.current = value;
+        e.target.select();
+      }}
+      onChange={(e) => onChange(timeWritten(e.target.value) ?? before.current)}
+      onBlur={(e) => {
+        e.target.value = value;
       }}
     />
   );
@@ -77,13 +99,7 @@ function Fields({ when, now, onPick }: { when: When; now: number; onPick: (to: W
       {once && (
         <>
           <span>On</span>
-          <Field
-            type="date"
-            label="Date"
-            value={once.date}
-            min={fieldsOf(new Date(now)).date}
-            onChange={(date) => at(date, time)}
-          />
+          <DateField value={once.date} min={fieldsOf(new Date(now)).date} onChange={(date) => at(date, time)} />
         </>
       )}
       {!("at" in when) && kindOf(when) === "weekly" && (
@@ -107,9 +123,7 @@ function Fields({ when, now, onPick }: { when: When; now: number; onPick: (to: W
         </>
       )}
       <span>{once || kindOf(when) === "weekly" ? "at" : "At"}</span>
-      <Field
-        type="time"
-        label="Time"
+      <TimeField
         value={time}
         onChange={(to) => ("at" in when ? at(fieldsOf(new Date(when.at)).date, to) : onPick({ ...when, time: to }))}
       />

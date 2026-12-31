@@ -60,6 +60,34 @@ export const NEEDS_YOU: FeatureGroup = {
       },
     },
     {
+      id: "help-on-each-part",
+      name: "Help on each part",
+      does: "Puts a ? on every part of the view. Each says what the part does, and opens its section of the guide.",
+      wayIn: "“help” at the foot of a view.",
+      keys: "{window.help} · ⇥ next part · ↵ read more · G opens the guide",
+      shortcuts: ["Needs you: Show help on each part of the view"],
+      place: "needs-you",
+      demonstration: {
+        steps: [
+          {
+            says: "{window.help} puts a ? on every part of Needs you. The first one is open.",
+            does: [{ press: "{window.needsYou}" }, { press: "{window.help}" }],
+            shows: "What waits here",
+          },
+          {
+            says: "⇥ goes to the next part, here the filters.",
+            does: [{ press: "Tab" }],
+            shows: "Show one kind",
+          },
+          {
+            says: "↵ opens the whole section of the guide. Esc turns help off.",
+            does: [{ press: "↵" }],
+            shows: "Go to the filter chips",
+          },
+        ],
+      },
+    },
+    {
       id: "answer-with-keys",
       name: "Answer a card with keys",
       does: "Go through the cards, pick an answer and send it without the mouse.",

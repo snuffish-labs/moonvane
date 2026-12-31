@@ -134,6 +134,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const store = new MainSettings({
     settingsFile: join(userData, "settings.json"),
     keysFile: join(userData, "keys.json"),
+    libraryFolder: join(userData, "library"),
     home,
     appData,
     platform: "darwin",
@@ -468,9 +469,9 @@ describe("MainSettings", () => {
   it("starts with the keys that can be used, says what is wrong with the others once, and leaves them in the file", async () => {
     const h = harness();
     const keysPath = join(h.userData, "keys.json");
-    writeFileSync(keysPath, JSON.stringify({ "window.history": "F2", "window.palette": "Mod+J" }));
+    writeFileSync(keysPath, JSON.stringify({ "window.history": "F4", "window.palette": "Mod+J" }));
     await h.store.loadKeyMap("launch");
-    expect(h.store.vimKeys().keys).toEqual({ ...DEFAULT_KEYS, "window.history": "F2" });
+    expect(h.store.vimKeys().keys).toEqual({ ...DEFAULT_KEYS, "window.history": "F4" });
     expect(h.errors[0]?.detail).toContain("A shortcut it can't use is on its own key.");
     expect(h.errors[0]?.detail).toContain(
       '"window.palette" can\'t be ⌘J: “Go to the next card that waits” in Everywhere',
@@ -478,7 +479,7 @@ describe("MainSettings", () => {
 
     await h.store.set("bindKey", { id: "leader", key: "," });
     expect(JSON.parse(readFileSync(keysPath, "utf8"))).toEqual({
-      ...{ "window.history": "F2", "window.palette": "Mod+J", leader: "," },
+      ...{ "window.history": "F4", "window.palette": "Mod+J", leader: "," },
     });
     await h.store.loadKeyMap("save");
     expect(h.errors).toHaveLength(1);
@@ -513,7 +514,7 @@ describe("MainSettings", () => {
     writeFileSync(keysPath, '{ "leader": ",", ');
     await h.store.loadKeyMap("launch");
     expect(h.shown()).toEqual([expect.stringContaining("Every shortcut is on its own key.")]);
-    writeFileSync(keysPath, JSON.stringify({ "window.palete": "F2", "window.palette": "Mod+J" }));
+    writeFileSync(keysPath, JSON.stringify({ "window.palete": "F4", "window.palette": "Mod+J" }));
     await h.store.loadKeyMap("save");
     expect(h.shown()).toEqual([
       expect.stringMatching(
@@ -536,7 +537,7 @@ describe("MainSettings", () => {
     expect(h.onKeysChanged).toHaveBeenCalled();
 
     h.setJumpAvailable(false);
-    writeFileSync(keysPath, JSON.stringify({ "window.nextCardAnywhere": "Mod+Alt+U", "window.palette": "F2" }));
+    writeFileSync(keysPath, JSON.stringify({ "window.nextCardAnywhere": "Mod+Alt+U", "window.palette": "F4" }));
     await h.store.loadKeyMap("save");
     expect([...h.held]).toEqual(["Mod+Alt+K"]);
     expect(h.store.vimKeys().keys).toMatchObject({ "window.nextCardAnywhere": "Mod+Alt+K", "window.palette": "Mod+K" });
@@ -560,12 +561,12 @@ describe("MainSettings", () => {
   it("gives any shortcut another key from Settings, and its own one back", async () => {
     const h = harness();
     const keysPath = join(h.userData, "keys.json");
-    await h.store.set("bindKey", { id: "session.rename", key: "F2" });
-    expect(h.vims.at(-1)?.keys["session.rename"]).toBe("F2");
-    expect(h.snapshots.at(-1)?.keyMap["session.rename"]).toBe("F2");
-    expect(JSON.parse(readFileSync(keysPath, "utf8"))).toEqual({ "session.rename": "F2" });
+    await h.store.set("bindKey", { id: "session.rename", key: "F4" });
+    expect(h.vims.at(-1)?.keys["session.rename"]).toBe("F4");
+    expect(h.snapshots.at(-1)?.keyMap["session.rename"]).toBe("F4");
+    expect(JSON.parse(readFileSync(keysPath, "utf8"))).toEqual({ "session.rename": "F4" });
 
-    await expect(h.store.set("bindKey", { id: "session.done", key: "F2" })).rejects.toThrow("F2 is taken");
+    await expect(h.store.set("bindKey", { id: "session.done", key: "F4" })).rejects.toThrow("F4 is taken");
     await expect(h.store.set("bindKey", "session.done")).rejects.toThrow("bindKey needs a shortcut's id and a key");
     await h.store.set("bindKey", { id: "session.rename", key: null });
     expect(h.vims.at(-1)?.keys).toEqual(DEFAULT_KEYS);
@@ -616,6 +617,20 @@ describe("MainSettings", () => {
 
     h.openPath.mockResolvedValueOnce("no editor");
     await expect(h.store.openKeyMap()).rejects.toThrow(/Couldn't open/);
+  });
+
+  it("names the folder of your own templates, and makes it before the system shows it", async () => {
+    const h = harness();
+    const folder = join(h.userData, "library");
+    expect((await h.store.snapshot()).libraryFolder).toBe("~/.config/moonvane/library");
+    expect(existsSync(folder)).toBe(false);
+
+    await h.store.openLibraryFolder();
+    expect(existsSync(folder)).toBe(true);
+    expect(h.openPath).toHaveBeenCalledWith(folder);
+
+    h.openPath.mockResolvedValueOnce("no file manager");
+    await expect(h.store.openLibraryFolder()).rejects.toThrow(`Couldn't open ${folder}: no file manager`);
   });
 
   it("applies zoom, chained look CSS, and reduced motion on window load and setting changes", async () => {

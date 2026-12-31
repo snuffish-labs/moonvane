@@ -24,6 +24,7 @@ import type { ItemsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { isKey } from "../bound-keys.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { useBesideSize } from "../list/beside.js";
 import { Chevron } from "../list/ListGroup.js";
 import { useRestFocus } from "../list/rest-focus.js";
@@ -31,7 +32,7 @@ import { useWindow } from "../list/room.js";
 import { ReadPicture } from "../parts/Picture.js";
 import { WrittenOn } from "../written.js";
 import { keyOf, sprintOf } from "./groups.js";
-import { childrenOf, hostOf, isFixedForYou } from "./host.js";
+import { childrenOf, hostOf, isFixedForYou, onGitHub } from "./host.js";
 import { Person } from "./item/people.js";
 import { type Drafting, Reply } from "./item/Reply.js";
 import { listOf, RichText } from "./item/RichText.js";
@@ -325,7 +326,10 @@ export function ItemPanel(props: {
             onMouseDown={onMouseDown}
           >
             <Head {...{ item, mark, place, read, onOpen, onClose }} />
-            <h2>{read?.title ?? item.title}</h2>
+            <h2>
+              {read?.title ?? item.title}
+              <HelpMark part={onGitHub(item) ? "devops.issue" : "devops.item"} />
+            </h2>
             <p className="kd-item-panel-who">
               {who ?? (read && <Who item={read} />)}
               {read && (

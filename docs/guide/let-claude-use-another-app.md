@@ -4,7 +4,7 @@ Claude can open an app on your computer, look at its window, click and type in i
 to have Claude check something in one you already have. For a web app you are building, use [the app beside the
 session](watch-your-app-beside-a-session.md) instead.
 
-On a Mac you need macOS 14 or later, and MoonVane [installed as an app](../../README.md#install-a-build). On Linux you need a
+On a Mac you need macOS 14 or later, and MoonVane [installed as an app](getting-started.md#1-download-and-start-moonvane). On Linux you need a
 desktop that [gives MoonVane the key that stops Claude](#allow-it-on-linux), such as GNOME 48 or later.
 
 ![A session with Calculator's window beside its chat, a ring around the % key, and a foot that says "Claude clicks %"; Stop, with the keys ⌃⌥⎋, is above it](images/other-app.png#gh-dark-mode-only)

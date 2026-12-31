@@ -12,6 +12,7 @@ import { EmptyState } from "../../ui/components/EmptyState.js";
 import { actOf } from "../bound-keys.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
 import { ageOf } from "../clock.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { FIELDS } from "../keys.js";
 import { SeverityTag } from "../parts/SeverityTag.js";
 import { Facts, sureOf } from "../review/Finding.js";
@@ -158,7 +159,10 @@ function OneFinding(props: {
         {sureOf(finding)}
         <span className="kd-listed-end">{place}</span>
       </p>
-      <h2 className="kd-finding-title">{finding.title}</h2>
+      <h2 className="kd-finding-title">
+        {finding.title}
+        <HelpMark part="review.findings" />
+      </h2>
       <Facts finding={finding} look={(words) => <CommentMarkdown source={words} />} />
       {twin && <Twin of={twin} />}
       <article className="kd-finding-file">

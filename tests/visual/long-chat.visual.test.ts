@@ -30,7 +30,18 @@ const data: BridgeData = {
   said: { "1": [{ ...cartHello(now, false), messages, subagents: [] }] },
 };
 
-const log = (page: Page) => page.locator(".kd-chat").first();
+/** The same with a short session before it, which the window opens at first: the long one isn't drawn until you go to it. */
+const second: BridgeData = {
+  ...data,
+  sessions: [
+    { id: "0", title: "Receipts", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
+    ...data.sessions,
+  ],
+  said: { ...data.said, "0": [cartHello(now, false)] },
+};
+
+/** The log in sight: a session you left keeps its own, hidden. */
+const log = (page: Page) => page.locator(".kd-chat:visible").first();
 const far = (page: Page) => page.locator(".kd-reply[data-far]").count();
 /** The first of Claude's texts under the log's top, and how far down it stands. */
 const read = (page: Page) =>
@@ -62,10 +73,11 @@ async function openLong(): Promise<Page> {
 
 describe("a long conversation", () => {
   it("lays out only the texts at its end to show the first time, and stays there as the others are measured", async () => {
-    const page = await openWindow("mocha", "mac", data);
-    // Nothing is measured until the test says so.
+    const page = await openWindow("mocha", "mac", second);
+    // Nothing is measured until the test says so. The page must hear it before it draws the texts, so they aren't in the
+    // session it opens at first.
     await page.evaluate("window.requestIdleCallback = (then) => { window.idle = then; return 1; }");
-    await page.keyboard.press("Meta+1");
+    await page.keyboard.press("Meta+2");
     await page.getByText("Answer 79.").waitFor();
     // Those left out as it was drawn: what goes far later has its height already.
     expect(await far(page)).toBeGreaterThan(40);
@@ -91,9 +103,9 @@ describe("a long conversation", () => {
   });
 
   it("measures them all before a scroll you begin meanwhile, which then goes as far as it would", async () => {
-    const page = await openWindow("mocha", "mac", data);
+    const page = await openWindow("mocha", "mac", second);
     await page.evaluate("window.requestIdleCallback = () => 1");
-    await page.keyboard.press("Meta+1");
+    await page.keyboard.press("Meta+2");
     await page.getByText("Answer 79.").waitFor();
     expect(await offBy(page)).toBeGreaterThan(1);
     await log(page).hover();

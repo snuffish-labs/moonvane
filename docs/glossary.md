@@ -42,11 +42,13 @@ do.
 | Generated file | A changed file nobody reads line by line, such as a migration or a lock file. A review folds it under a row at the end and leaves it out of "n of m viewed" ([decision 0037](decisions/0037-generated-files.md)). |
 | Group | A heading you make in the sidebar over workspaces you put under it, of any repository ([decision 2811](decisions/2811-your-groups-stand-over-the-projects.md)). A project's heading is no group: MoonVane makes that. |
 | Handoff | What one phase leaves the next: goal, what's done, decisions and why, what didn't work, next steps, files to read first and open questions, plus what MoonVane checked itself. You can edit it; the next phase starts from it ([decision 0017](decisions/0017-handoffs-between-phases.md)). |
+| Help | A ? on every part of a view after ⇧F1. Each says what the part does and links to its section of the guide ([decision 2876](decisions/2876-help-when-you-ask.md)). |
 | Hint | A short label `f` puts on everything you can click; typing it clicks that thing ([decision 0016](decisions/0016-vim-style-keys.md)). |
 | History | The view of past sessions (⌘H), to search, reopen or continue them. |
 | Iteration | One push to a pull request, as Azure DevOps counts them. The Iterations tab compares two. |
 | MoonVane | The desktop app. It runs every session and owns the chat, the cards and the window ([decision 0002](decisions/0002-kladler-orchestrates.md)). |
 | Landing | A coordinator's tab with its sessions in the order to push them in, and why each stands there. Git works the order out, and you can change it and leave sessions out ([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)). Its button pushes them and opens their draft pull requests on GitHub or in Azure DevOps ([decision 2266](decisions/2266-landing-opens-pull-requests-on-github-too.md)). |
+| Library | The view of every surface template on its shelf, as a list or as pictures, where you rename, copy, move or delete one and say whether Claude is told of it. |
 | Lane | A row's CPU or memory over time in Performance, on the same time as the rows over and under it. |
 | Leader | Space in normal mode: it opens a panel of the keys that can follow it. |
 | Looked at | A session is looked at while the focused window shows it. Its row counts what changed since you last did ([decision 0066](decisions/0066-looked-at-a-session.md)). |
@@ -99,6 +101,7 @@ do.
 | Slow moment | 250 ms or more in which MoonVane, or only its window, stood still, so that nothing you did had an answer. |
 | Signed-in person | Who MoonVane reads Azure DevOps as: the kept sign-in's account, which `az login` can change without a new sign-in. What was read for one is never shown to, or sent as, another. |
 | Shelf | Where surface templates are kept. The project's shelf is the folder's [surface kit](reference/dsl-surfaces.md); your own is `library` in the [profile folder](reference/profile.md), and every session is told of it. |
+| Template draft | A surface template you are still making: what you asked for and the surface drawn so far, kept in the [profile folder](reference/profile.md) from the first sentence, with no name and no shelf. The Library's Drafts shelf lists them. It is no template until you name and save it, and it isn't the Draft that only you post. |
 | Spark (Crescent Vane) | MoonVane's icon (a crescent moon cradling a directional vane dart) and the shape of its spinners ([decision 0039](decisions/0039-crescent-vane-and-moonlit-orbit.md)). Moonlit orbit is the working spinner by default; Settings can pick another. |
 | Section | The `card` or `part` of a shared surface that one subagent owns and may patch ([DSL surfaces](reference/dsl-surfaces.md#shared-surfaces)). |
 | Stage | The pane beside a session's chat where MoonVane renders DSL surfaces (`SurfaceStage`). |

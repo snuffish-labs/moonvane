@@ -1,0 +1,8 @@
+/* Over the message's text, at its own width. */
+.kd-template-chip {
+  align-self: flex-start;
+}
+.kd-template-chip > svg {
+  flex: none;
+  color: var(--fg-2);
+}

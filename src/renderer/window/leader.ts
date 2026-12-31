@@ -3,6 +3,7 @@
 // is in LeaderPanel.tsx.
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { isKey } from "../bound-keys.js";
+import { setLeaderWaits } from "../leader-waits.js";
 import { sheetOver } from "./focus.js";
 
 /**
@@ -69,6 +70,7 @@ export function useLeader(
   }, [state, pause]);
   useEffect(() => {
     const active = state !== "closed";
+    setLeaderWaits(active);
     const start: LeaderState = pause > 0 ? "waiting" : "open";
     // A key after Space: it acts and closes the panel, unless it leads on to another key.
     const follow = (key: string, e: KeyboardEvent) => {
@@ -91,6 +93,7 @@ export function useLeader(
     // Back from another app, the first key would otherwise go to a panel left open behind it.
     window.addEventListener("blur", close);
     return () => {
+      setLeaderWaits(false);
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("blur", close);

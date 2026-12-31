@@ -4,6 +4,7 @@
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import type { NewerBuild } from "../../shared/newer-build.js";
 import { Button } from "../../ui/components/Button.js";
+import { timeOfDay } from "../clock.js";
 import "./newer-build.css";
 
 /** A moment's day, as you'd say it: "today", "yesterday", "Sunday" within a week, else "12 December". */
@@ -16,15 +17,13 @@ function dayOf(at: Date, now: Date): string {
   return at.toLocaleDateString("en-GB", days < 7 ? { weekday: "long" } : { day: "numeric", month: "long" });
 }
 
-const timeOf = (at: Date) => at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
 /** "Built today at 11:20. Yours is from Sunday." */
 export function whenBuilt(build: NewerBuild, now: number): string {
   const [built, yours] = [new Date(build.builtAt), new Date(build.yoursAt)];
   const day = dayOf(built, new Date(now));
   const mine = dayOf(yours, new Date(now));
   const on = day === "today" || day === "yesterday" ? "" : "on ";
-  return `Built ${on}${day} at ${timeOf(built)}. Yours is from ${mine}${mine === day ? ` at ${timeOf(yours)}` : ""}.`;
+  return `Built ${on}${day} at ${timeOfDay(built)}. Yours is from ${mine}${mine === day ? ` at ${timeOfDay(yours)}` : ""}.`;
 }
 
 const counted = (n: number, more = "") => `${n} ${more}${n === 1 ? "change" : "changes"}`;

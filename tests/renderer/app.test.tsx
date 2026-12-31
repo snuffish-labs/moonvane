@@ -17,6 +17,7 @@ import type { SessionPull } from "../../src/main/pulls/session-pull.js";
 import type { WorksIn } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { libraryShelves } from "../../src/renderer/example/library-data.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/drafts.js";
 import { questionText } from "../../src/renderer/review/question.js";
@@ -1571,6 +1572,7 @@ describe("the Tour", () => {
     const settings: SettingsSnapshot = {
       ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, always: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
       ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
+      libraryFolder: "",
     };
     const onChange = (fn: (now: SettingsSnapshot) => void) => {
       fn(settings);
@@ -3385,7 +3387,7 @@ describe("a cloud session", () => {
     await act(async () => void fireEvent.click(linter));
     expect(await screen.findByRole("heading", { name: "ESLint 10 is in." })).toBeTruthy();
     expect(screen.getByText("Merged")).toBeTruthy();
-    expect(screen.getByText(/^pull request 479, at 09:58( AM)?$/)).toBeTruthy();
+    expect(screen.getByText(/^pull request 479, at 09:58$/)).toBeTruthy();
     expect(screen.queryByText(/whether it is working now/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Bring home" })).toBeNull();
     expect(
@@ -3576,12 +3578,11 @@ describe("a cloud session", () => {
     const at = new Date().setHours(9, 40);
     await act(async () => main.push([{ ...done, home: { cwd: worktree, at } }]));
     const cloudRow = within(sidebar()).getAllByRole("button", { name: /^CSV export for reports/ })[0] as HTMLElement;
-    // The clock is the machine's own: 09:40, or 09:40 AM.
-    expect(cloudRow.textContent).toMatch(/Brought home · 09:40( AM)?cloud · shop-web @ csv-export$/);
+    expect(cloudRow.textContent).toMatch(/Brought home · 09:40cloud · shop-web @ csv-export$/);
     await act(async () => void fireEvent.click(cloudRow));
     expect(
       await screen.findByText(
-        /^Review .* main\. Brought home at 09:40( AM)?: a worktree on that branch, with a session in it\.$/,
+        /^Review .* main\. Brought home at 09:40: a worktree on that branch, with a session in it\.$/,
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Bring home" })).toBeNull();
@@ -3712,6 +3713,7 @@ describe("a cloud session", () => {
     const settings: SettingsSnapshot = {
       ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, always: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
       ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
+      libraryFolder: "",
     };
     const onChange = (fn: (now: SettingsSnapshot) => void) => {
       fn(settings);
@@ -3874,6 +3876,16 @@ it("opens Settings at Accounts when pressing Open Settings in signed-out Work", 
   await act(async () => void fireEvent.click(btn));
   await waitFor(() =>
     expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Settings/Accounts"),
+  );
+});
+
+it("opens Settings at Surfaces, where the rules are, from the Library's Rules in Settings", async () => {
+  await open({ sessions: two, templates: libraryShelves(Date.now()) });
+  await press("y", { ctrlKey: true, shiftKey: true });
+  const rules = await screen.findByRole("button", { name: /^Rules in Settings/ });
+  await act(async () => void fireEvent.click(rules));
+  await waitFor(() =>
+    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Settings/Surfaces"),
   );
 });
 

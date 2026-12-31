@@ -59,6 +59,8 @@ const THREADS = ".kd-work .kd-thread-row";
 const RUNS = ".kd-run";
 const SEARCH = ".kd-search";
 const HISTORY = ".kd-history";
+/** The views with help on each part. */
+const HELPS = `${NEEDS}, ${WORK}, ${HISTORY}, .kd-performance, ${PULLS}, .kd-review`;
 const PANES = ".kd-workspace-panes";
 const PALETTE = ".kd-palette";
 
@@ -95,6 +97,7 @@ export const USES: Record<string, readonly Use[]> = {
   "continue-the-last-session": [...click("Continue…", HOME)],
   "review-before-you-start": [...click("Review…", HOME)],
   starters: [inside(".kd-starters")],
+  "start-from-a-template": [inside(".kd-home-templates")],
   "drop-a-folder": [drop(".kd-folder-drop[data-folder-over], .kd-sidebar-empty")],
   "trust-a-folder": [...click("Trust and load"), ...press("⌘↵", { in: ".kd-trust-list" })],
   "setup-checks": [inside(".kd-setup")],
@@ -180,6 +183,8 @@ export const USES: Record<string, readonly Use[]> = {
   "pin-a-surface": [...click("Pin · Unpin", STAGE)],
   "show-or-hide-the-stage": [...click("Hide stage · Show stage")],
   "save-as-template": [...press("↵", { at: ".kd-save-template" }), ...click("Save · Update", ".kd-save-template")],
+  library: [...press("{window.library}"), ...click("Library", SIDEBAR)],
+  "use-a-template": [...press("↵", { at: ".kd-templates" }), ...click("Use here · Use in a new session")],
   "copy-the-reply": [...click("Copy DSL")],
   "maximize-the-stage": [
     ...press("{session.maximize}", { in: SESSION }),
@@ -192,6 +197,7 @@ export const USES: Record<string, readonly Use[]> = {
     inside(".kd-titlebar-waiting"),
   ],
   "filter-what-waits": [...press("⇥ · {queue.filters}", { in: NEEDS }), inside(".kd-needs-chips")],
+  "help-on-each-part": [...press("{window.help}", { in: HELPS }), ...click("help", HELPS)],
   "answer-with-keys": [...press("J · K · 1–9 · {question.recommended} · ⌘↵ · {queue.skip}", { in: NEEDS })],
   "what-an-entry-is-about": [inside(".kd-needs-about")],
   "undo-an-answer": [

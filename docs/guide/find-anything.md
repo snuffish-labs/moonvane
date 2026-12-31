@@ -84,23 +84,14 @@ places from the keyboard. [Use the keyboard](use-the-keyboard.md) shows each.
    pick it: its worktrees are included.
 4. Pick a row with a click or J and K. The preview shows how the session started and how it ended. L goes into the
    preview, where ⇥ steps through its buttons, and H goes back.
-5. Double-click the row or press **Reopen** (↵) to go on in the same conversation, or **Continue in a new session** (⌘↵) to start a new one
-   from a copy of it. The old conversation stays as it was. **Back to CLI** copies the command that resumes the
-   session in a terminal instead.
 
 Drag the edge between the list and the preview to give either more room. A double-click puts it back.
 
-A decision is a question you answered on a surface. **Decisions** lists what you picked for each, in every repository.
-Search finds one by its topic, an option, the reason, the cost or the note you wrote, and the preview shows the surface
-as it was. **Copy as decision record** copies it as Markdown, with the context, the options and the consequences, for
-the folder where your repository keeps its decisions. It has no number: give it the next one there.
+## Go on from a past session
 
-Under a decision or a surface, **Open in a new session** has Claude show it again in a new session, to go on
-refining it. The button beside it does that in the session you were last in. **Copy DSL** copies the surface's source,
-to paste anywhere else. **Save as template** asks for a name, when to use it and where to keep it: with the project, in
-its `.moonvane/surfaces/`, or with your own templates, which every project has. Claude finds it in new sessions.
-
-Right-click a surface's tab for **Pin** or **Unpin** and **Copy DSL**.
+Double-click the row or press **Reopen** (↵) to go on in the same conversation, or **Continue in a new session** (⌘↵)
+to start a new one from a copy of it. The old conversation stays as it was. **Back to CLI** copies the command that
+resumes the session in a terminal instead.
 
 Right-click a session's row, or focus it and press ⇧F10, for **Reopen** (↵), **Continue in a new session** (⌘↵),
 **Back to CLI** and **Archive** (**Restore** under **Archived**). The menu acts on the row you clicked, even when the
@@ -112,3 +103,36 @@ the preview's buttons do.
 
 **Archive** hides a session from History, and **Archived** lists it again with **Restore**. Its Claude Code
 conversation stays on disk either way.
+
+## Use a decision or surface again
+
+A decision is a question you answered on a surface. **Decisions** lists what you picked for each, in every repository.
+Search finds one by its topic, an option, the reason, the cost or the note you wrote, and the preview shows the surface
+as it was. **Copy as decision record** copies it as Markdown, with the context, the options and the consequences, for
+the folder where your repository keeps its decisions. It has no number: give it the next one there.
+
+Under a decision or a surface, **Open in a new session** has Claude show it again in a new session, to go on
+refining it. The button beside it does that in the session you were last in. **Copy DSL** copies the surface's source,
+to paste anywhere else. **Save as template** asks for a name, when to use it and where to keep it: with the project, in
+its `.moonvane/surfaces/`, or with your own templates, which every project has. Claude finds it in new sessions.
+
+To use a template yourself, open the **Templates** tab on the stage: it shows the project's templates and your own,
+each as it looks. **Use here** (↵) asks Claude for that surface in this session, with what the session is about.
+On New session, the three templates you used last stand under the message box: pick one, write what this case is
+about, and send.
+
+Right-click a surface's tab for **Pin** or **Unpin** and **Copy DSL**.
+
+## Find a template
+
+**Library** in the sidebar (⇧⌘Y) lists every surface template you kept: those of each project, and your own. Pick a
+shelf in the row at the top, or step through them with ⇥. **List** has a line for each template, and **Pictures** (V)
+a small picture of what each draws. / goes to the search, which reads the names and what each template is for.
+
+The panel at the right shows the picked template whole. **Duplicate** copies it, **Move to** puts it on the other
+shelf, and **Delete** (⌘⌫) moves its file to the trash, where you can get it back. F2 renames it. The switch says
+whether Claude is told of it in new sessions. A right-click on a template has the same. From the list, L goes into
+the panel and H back.
+
+A project's templates show once you trusted its project settings for good. A drawing with code in a template doesn't
+run while you look through the Library.

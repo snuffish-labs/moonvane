@@ -1,6 +1,13 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import seconds from "./tests/seconds.json" with { type: "json" };
+import { byTime } from "./vitest.by-time.ts";
 import { coverage } from "./vitest.coverage.ts";
+import { ownGit } from "./vitest.git.ts";
+
+/** How long a file took in CI, a package's too. Only the long ones are listed: the others take about half a second each. */
+export const secondsOf = (file: string): number =>
+  (seconds as Record<string, number>)[file.slice(file.lastIndexOf("/tests/") + 7).replace(/\.test\.tsx?$/, "")] ?? 0.5;
 
 export default defineConfig({
   // vc's source (in the needs-you tests) runs @moonvane/core from its source too, so it needs no build first.
@@ -30,6 +37,8 @@ export default defineConfig({
     // built gallery and a Chromium (`npm run test:visual`).
     exclude: ["tests/smoke/**", "tests/visual/**"],
     environment: "node",
+    env: ownGit,
+    sequence: { sequencer: byTime(secondsOf) },
     setupFiles: ["tests/helpers/default-keys.ts"],
     coverage: coverage({ lines: 91, statements: 90, functions: 87, branches: 87 }),
   },

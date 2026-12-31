@@ -25,6 +25,7 @@ import type { ItemDraft } from "../devops/start/item-draft.js";
 import { messageWith } from "../devops/start/message.js";
 import { errorText } from "../error-text.js";
 import { lazyView } from "../lazy-view.js";
+import type { PickedTemplate } from "../parts/use-template.js";
 import { saysWhen } from "../schedule/words.js";
 import { bashCommand } from "../session/session-client.js";
 import { folderName } from "../window/sessions.js";
@@ -32,6 +33,7 @@ import { MODELS, MODES } from "./choices.js";
 import { EarlyLine, type EarlyStarter, useEarlyStart } from "./early-start.js";
 import { FolderMenu, type Others } from "./FolderMenu.js";
 import { PickMenu } from "./PickMenu.js";
+import { type StartTemplates, useStartTemplate } from "./start-template.js";
 import { type Place, type Where, WhereMenu } from "./WhereMenu.js";
 import type { Busy } from "./WorktreeNote.js";
 
@@ -79,6 +81,8 @@ export function useHomeDraft() {
   const [starting, setStarting] = useState(false);
   /** The work item or failed build the session is for, with what Claude gets to read of it (plan DO10). */
   const [from, setFrom] = useState<ItemDraft | null>(null);
+  /** The template its surface starts from (plan LB6), shown as a chip on the message box. */
+  const [template, setTemplate] = useState<PickedTemplate | null>(null);
   const images = useAttachments(setError);
   const files = useFiles({ draft: message, setDraft: setMessage }, pathOnDisk);
   const [focusSignal, setFocusSignal] = useState(0);
@@ -95,6 +99,7 @@ export function useHomeDraft() {
     setWhere(null);
     setWhen(null);
     setFrom(null);
+    setTemplate(null);
     restore([]);
     takeFiles();
   }, [restore, takeFiles]);
@@ -109,6 +114,7 @@ export function useHomeDraft() {
     setWhen(null);
     setMessage("");
     setFrom(null);
+    setTemplate(null);
   };
   /** Fills it in for a work item, over what the user had written. */
   const startFrom = (next: ItemDraft) => {
@@ -136,6 +142,8 @@ export function useHomeDraft() {
       from,
       status: from && `from ${from.name}`,
       setFrom,
+      template,
+      setTemplate,
       forget,
       startFrom,
     },
@@ -166,6 +174,11 @@ export type HomeProps = {
    * has or a new one, in place of a session of its own (decision 0071); with `worktree` its session gets a new one.
    */
   onStart: (at: StartIn, first: FirstMessage, where: Where) => Promise<void>;
+  /**
+   * The templates a session can start from (`moonvane.templates`), offered under the message box in the starters' place;
+   * left out while Settings › Surfaces has New session offer none.
+   */
+  templates?: StartTemplates | undefined;
   /** Starts Claude Code before you send (`moonvane.earlyStart`). */
   earlyStart: EarlyStarter;
   /** Has the session start on a schedule (`moonvane.schedules.add()`), or resolves with what to ask first; a rejection is shown as `onStart`'s is. */
@@ -503,8 +516,10 @@ export function Home(props: HomeProps) {
       },
       (err: unknown) => setError(errorText(err)),
     );
-  // A `!` with no command after it runs nothing, as in a session; with an image or file it is a message.
-  const command = images.attachments.length === 0 && files.files.length === 0 ? bashCommand(draft.message) : null;
+  const start = useStartTemplate(props.templates, draft, folder);
+  // A `!` with no command after it runs nothing, as in a session; with an image, file or template it is a message.
+  const command =
+    images.attachments.length === 0 && files.files.length === 0 && !start.template ? bashCommand(draft.message) : null;
   const nothing = command === "";
   const run = async (how: (at: StartIn) => Promise<void>) => {
     if (folder === null || draft.starting) return;
@@ -522,9 +537,9 @@ export function Home(props: HomeProps) {
   const { parts, host } = draft.from ?? { parts: [], host: "Azure DevOps" as const };
   const pictures = () => images.attachments.map(({ mimeType, data }) => ({ mimeType, data }));
   const filePaths = () => files.files.map((f) => f.path);
-  const first = (): FirstMessage => ({
+  const first = (wrote = draft.message.trim()): FirstMessage => ({
     // A `!` line runs in the user's shell, so what others wrote never goes with one.
-    text: withFiles(messageWith(draft.message.trim(), command === null ? parts : [], host), filePaths()),
+    text: withFiles(messageWith(wrote, command === null ? parts : [], host), filePaths()),
     images: pictures(),
   });
   /** Keeps it for its time, in place of starting it. True when the folder's settings were asked about first. */
@@ -533,12 +548,28 @@ export function Home(props: HomeProps) {
     if (refusal) throw new Error(refusal);
     // Sent before the folder was read: its project may always start in a new worktree.
     const { where } = state ? place : placeIn(draft.where, await readNow());
-    const ask = { ...at, folder: cwd, message: first().text, worktree: where === "worktree", when };
+    const worktree = where === "worktree";
+    const { text } = await start.first({ cwd, where: worktree ? "worktree" : "folder" }, first);
+    const ask = { ...at, folder: cwd, message: text, worktree, when };
     const asks = await props.onSchedule({ ...ask, ...(trusted !== undefined && { trusted }) });
     trust.ask(asks && { folder: cwd, asks });
     // The window has emptied the form by now, its folder too, and the next one would land in the folder shown last.
     if (!asks) draft.setFolder(cwd);
+    if (!asks) await start.used();
     return asks !== null;
+  };
+  /** Starts the session, from the picked template if there is one, which then counts as used. */
+  const startAt = async (at: StartIn, where: Where) => {
+    // Only a template is read first: without one the session starts at once, before Send can be pressed again.
+    await props.onStart(at, start.template ? await start.first({ cwd: at.cwd, where }, first) : first(), where);
+    await start.used();
+  };
+  /** Opens claude.ai with the task. A template stays on this computer: nothing of it goes there. */
+  const toCloud = async (cwd: string) => {
+    const refusal =
+      start.refusal("A cloud session") ?? cloudRefusal(command, images.attachments.length, files.files.length);
+    if (refusal) throw new Error(refusal);
+    await props.onOpenCloud(cwd, first().text);
   };
   const scheduleAt = (when: When, trusted?: string | false) => {
     let asks = false;
@@ -560,17 +591,17 @@ export function Home(props: HomeProps) {
       const { where, cloud } = unread ? placeIn(draft.where, await readNow()) : place;
       // Read first where it wasn't, or a mode nobody picked would take the place of its coordinator's own.
       if (where === "coordinate")
-        return props.onStart({ ...at, ...picksOf(draft, (state ?? (await readNow())).coordinator) }, first(), where);
-      if (!cloud) return props.onStart(at, first(), where);
-      const refusal = cloudRefusal(command, images.attachments.length, files.files.length);
-      if (refusal) throw new Error(refusal);
-      await props.onOpenCloud(at.cwd, first().text);
+        return startAt({ ...at, ...picksOf(draft, (state ?? (await readNow())).coordinator) }, where);
+      if (!cloud) return startAt(at, where);
+      await toCloud(at.cwd);
     });
   };
   /** Whether no time is picked, which a plan can't wait for; says so when one is. */
   const startsNow = () => {
     if (wait.when) setError("A plan starts now. Pick Now in the clock's menu to run it.");
-    return !wait.when;
+    const refusal = start.refusal("A plan");
+    if (!wait.when && refusal) setError(refusal);
+    return !wait.when && !refusal;
   };
   const newPlan = (cwd: string) =>
     props.onNewPlan(
@@ -646,6 +677,7 @@ export function Home(props: HomeProps) {
           onReplaceAttachment={(id, file) => void images.replace(id, file)}
           files={files}
           readFiles={listFiles}
+          from={start.chip}
           focusSignal={draft.focusSignal}
           mac={mac}
           send={wait.send}
@@ -738,6 +770,7 @@ export function Home(props: HomeProps) {
                 draft.setMessage(text);
                 draft.focus();
               }}
+              inPlace={start.tiles}
               onReview={() => void run(props.onReview)}
               onContinue={props.onContinue}
             />

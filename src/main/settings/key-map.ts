@@ -37,6 +37,11 @@ const CAME_LATER = {
   "window.sessionBelow": "Mod+Alt+Shift+J",
   "window.sessionAbove": "Mod+Alt+Shift+K",
   "window.pipelines": "Mod+Alt+Shift+I",
+  "window.library": "Mod+Alt+Shift+Y",
+  "library.view": "Shift+V",
+  "library.find": "Mod+Alt+F",
+  "library.rename": "Mod+Alt+R",
+  "library.delete": "Mod+Shift+Backspace",
 } as const satisfies Partial<KeyMap>;
 const F_KEYS = [2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `F${n}`);
 

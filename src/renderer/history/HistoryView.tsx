@@ -25,7 +25,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
+import type { KeyHint } from "../../ui/components/KeysFooter.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { copyText, type Report, ReportButton } from "../../ui/components/ReportButton.js";
 import { isAside, layerOpen } from "../../ui/sheet-open.js";
@@ -35,6 +35,8 @@ import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { useFindField } from "../find/find-key.js";
 import { fuzzyMatches } from "../fuzzy.js";
+import { HelpKeys } from "../help/HelpKeys.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { modKey, typing } from "../keys.js";
 import { usePanelSize, useWidth } from "../panel-size.js";
 import { CopyDslButton } from "../surface/CopyDslButton.js";
@@ -258,7 +260,10 @@ function SurfaceHistoryReplay({ row, sessions }: { row: HistoryRow; sessions: Su
       )}
       {(source.surface || source.dsl) && (
         <>
-          <h3 className="kd-history-preview-head">Surface snapshot</h3>
+          <h3 className="kd-history-preview-head">
+            Surface snapshot
+            <HelpMark part="history.surface" />
+          </h3>
           <SurfaceRenderer
             {...(source.surface ? { surface: source.surface } : {})}
             {...(!source.surface && source.dsl ? { dsl: source.dsl } : {})}
@@ -297,7 +302,10 @@ function PreviewPane(props: {
   const { session, snippet } = row;
   return (
     <aside className="kd-history-preview" aria-label="Preview">
-      <h2 className="kd-history-preview-title">{session.title}</h2>
+      <h2 className="kd-history-preview-title">
+        {session.title}
+        <HelpMark part="history.session" />
+      </h2>
       <p className="kd-history-preview-meta">
         {placeOf(session)}
         {!session.review && session.gitBranch && ` · ${session.gitBranch}`} ·{" "}
@@ -445,6 +453,7 @@ function ScopePicker(props: {
         ))}
       </RadioGroup>
       <Kbd keys="⇥" />
+      <HelpMark part="history.filters" />
     </div>
   );
 }
@@ -791,7 +800,10 @@ function Head(props: {
   };
   return (
     <header className="kd-history-head">
-      <h1 className="kd-history-title">History</h1>
+      <h1 className="kd-history-title">
+        History
+        <HelpMark part="history" />
+      </h1>
       {children}
       <label className="kd-history-find">
         <input
@@ -826,7 +838,9 @@ function crossing(e: globalThis.KeyboardEvent, view: HTMLElement): (() => void) 
   const into = (e.key === "l" || e.key === "ArrowRight") && from(".kd-history-list");
   const back = (e.key === "h" || e.key === "ArrowLeft") && from(PREVIEW);
   if (!into && !back) return null;
-  const to = view.querySelector<HTMLElement>(into ? `${PREVIEW} button:not(:disabled)` : "[data-view-focus]");
+  const to = view.querySelector<HTMLElement>(
+    into ? `${PREVIEW} button:not(:disabled, .kd-help-mark)` : "[data-view-focus]",
+  );
   return to && (() => to.focus());
 }
 
@@ -1163,7 +1177,7 @@ export function HistoryView({
           }}
         />
       )}
-      <KeysFooter className="kd-history-foot" hints={hintsOf(shown, offered.length > 1, mac)} />
+      <HelpKeys className="kd-history-foot" hints={hintsOf(shown, offered.length > 1, mac)} />
     </section>
   );
 }

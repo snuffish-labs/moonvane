@@ -1,6 +1,7 @@
 import { type DecidedEntry, wordsOf } from "../../shared/cards.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { clockTime } from "../clock.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { RowLines } from "./RowLines.js";
 
 /**
@@ -18,7 +19,10 @@ export function Quiet(props: {
   if (rows.length === 0) return null;
   return (
     <section className="kd-needs-group" aria-label="Quiet, not counted">
-      <h2 className="kd-needs-group-title">Quiet · not counted</h2>
+      <h2 className="kd-needs-group-title">
+        Quiet · not counted
+        <HelpMark part="needs-you.quiet" />
+      </h2>
       {rows.map((entry) => {
         const { sessionId, at } = entry.decided;
         const words = wordsOf(entry);

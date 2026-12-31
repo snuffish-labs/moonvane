@@ -18,6 +18,7 @@ however your layout types them, Option included (Swerty on a Mac types its punct
 | VISUAL | Code is selected in a review | Single keys act, and C and ↵ comment on the selection. Esc lets it go. |
 | SPACE | After the leader key | The next key does what the panel says; after W (and W M) the panel shows the pane keys and waits for one more. The panel shows after a pause (400 ms by default). Esc, any other key, a click outside or another app closes it. |
 | HINTS | After F | A label typed clicks what it labels. Backspace takes a letter back; Esc or any other key closes them. |
+| HELP | After ⇧F1, in a view that has it | ⇥ and ⇧⇥ go from part to part, and through the links of an open section first, ↵ opens the part's whole section and folds it again, G opens it on the docs site, and Esc ends it. The view's other keys still act. |
 | COMMAND | After : | The command line lists the commands that match, best first, with the palette's matching ([decision 0018](../decisions/0018-fuzzy-search.md)). Tab completes, ↑ and ↓ pick, ↵ runs, Esc closes. |
 
 **Where the window's keys stop.** While a sheet is open, Space is theirs. Space toggles a focused checkbox, ↵ presses
@@ -95,6 +96,12 @@ more than one press.
 | ⇧F | Show one repository or project in the lists, or all of them | `window.place` |
 | ⇧I | Show how the pipelines do, under the title bar | `window.pipelines` |
 | ⌘↵ | Continue a past session or handoff, in History | |
+| ⇧⌘Y | Show the Library, where your surface templates are | `window.library` |
+| V | Show the templates as a list or as pictures, in the Library | `library.view` |
+| / | Go to the search field, in the Library | `library.find` |
+| F2 | Rename the picked template, in the Library | `library.rename` |
+| ⌘⌫ | Move the picked template to the trash, in the Library | `library.delete` |
+| H / L | Go to the picture before or after, or from the list into the template's panel and back, in the Library; ← and → too | |
 | ⌘1–9 | Show workspace 1 to 9 | |
 | ⇧⌘J | Show the session below, in the sidebar | `window.sessionBelow` |
 | ⇧⌘K | Show the session above, in the sidebar | `window.sessionAbove` |
@@ -114,14 +121,14 @@ more than one press.
 | I | Improve MoonVane with Claude, in Performance | `performance.improve` |
 | ⇧⌘F | Send feedback | `window.feedback` |
 | ? | Show keyboard shortcuts | `window.shortcuts` |
-| ⇥ / ⇧⇥ | Step through the tabs or filters: the palette, the shortcuts sheet, Needs you, History, Performance, Work, the pull requests and a pull request's review | |
+| ⇥ / ⇧⇥ | Step through the tabs or filters: the palette, the shortcuts sheet, Needs you, History, the Library, Performance, Work, the pull requests and a pull request's review | |
 | ⇧F10 / Menu | Open the right-click menu for the focused row | |
 | Esc | Leave the text field | |
 | ⌘/ | Show the text you write as markdown, or as it will look | `write.markdown` |
 | ⌘B / ⌘I / ⌘E | Make the selected words bold, italic or code, while you write | |
 | ⌘K | Link the selected words, while you write | |
 | / | Add a table, a list, code or another block, while you write | |
-| J / K | Move through the list: the sidebar, History, Performance, pull requests, Work, a turn's steps | |
+| J / K | Move through the list: the sidebar, History, the Library, Performance, pull requests, Work, a turn's steps | |
 | gg / G | Go to the list's first or last row | |
 | L / H | Step into a workspace's sessions in the sidebar, History's preview or Needs you's open card, or back out | |
 | ← / → | Fold the sessions under a row in the sidebar, or show them | |
@@ -151,6 +158,7 @@ more than one press.
 | U | Undo the last answer while it waits to send | `queue.undo` |
 | X | Not now, to a mention | `queue.notNow` |
 | / | Go to the filters | `queue.filters` |
+| ⇧F1 | Show help on each part of the view | `window.help` |
 
 ## PRs
 

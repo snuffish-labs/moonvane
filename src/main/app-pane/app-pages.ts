@@ -38,8 +38,31 @@ const isLocal = (address: string): boolean => {
 /** Keys with ⌘ or Ctrl that go on as they are: the page edits text with some, and the system's menu has the others. */
 const NOT_THE_WINDOWS = new Set(["a", "c", "v", "x", "y", "z", "m", "q", "w"]);
 
-/** An Electron accelerator with its parts in one order, to compare two. */
-const inOrder = (key: string) => key.toLowerCase().split("+").sort().join("+");
+/** What Electron calls a modifier in a menu's key, as the key that is held. `CommandOrControl` goes by the platform. */
+const HELD: Record<string, string> = {
+  command: "meta",
+  cmd: "meta",
+  super: "meta",
+  meta: "meta",
+  control: "control",
+  ctrl: "control",
+  alt: "alt",
+  option: "alt",
+};
+
+/**
+ * A menu's key as the keys held for it here, in one order, to compare with a press. Electron writes a role's key
+ * its own way (`Alt+Command+I`, `Shift+CmdOrCtrl+R`), so the names can't be compared as they stand.
+ */
+function heldFor(menuKey: string, platform: NodeJS.Platform): string {
+  const main = platform === "darwin" ? "meta" : "control";
+  return menuKey
+    .toLowerCase()
+    .split("+")
+    .map((part) => (part === "commandorcontrol" || part === "cmdorctrl" ? main : (HELD[part] ?? part)))
+    .sort()
+    .join("+");
+}
 
 /**
  * The key press to give MoonVane's window in place of the page, or null for one that isn't the window's. The
@@ -54,15 +77,10 @@ export function windowKey(
   // With ⌥, a Mac types another letter than the one on the key.
   const key = (input.alt && /^(?:Key|Digit)(.)$/.exec(input.code)?.[1]) || input.key;
   if (input.type !== "keyDown" || !main || key.length !== 1 || NOT_THE_WINDOWS.has(key.toLowerCase())) return null;
-  // ⌥⌘H is the Mac menu's Hide others: a role, whose key `menuKeys` isn't relied on to name.
-  if (platform === "darwin" && input.alt && !input.shift && key.toLowerCase() === "h") return null;
-  const modifiers: KeyboardInputEvent["modifiers"] = [platform === "darwin" ? "meta" : "control"];
-  if (input.shift) modifiers.push("shift");
-  if (input.alt) modifiers.push("alt");
-  const asked = inOrder(
-    ["CommandOrControl", ...(input.alt ? ["Alt"] : []), ...(input.shift ? ["Shift"] : []), key].join("+"),
-  );
-  if (menuKeys.some((its) => inOrder(its) === asked)) return null;
+  // Every modifier held goes along: ⌃⌘F without its ⌃ would be another key, the window's Find.
+  const modifiers = (["meta", "control", "shift", "alt"] as const).filter((held) => input[held]);
+  const asked = [...modifiers, key.toLowerCase()].sort().join("+");
+  if (menuKeys.some((its) => heldFor(its, platform) === asked)) return null;
   return { type: "keyDown", keyCode: key, modifiers };
 }
 

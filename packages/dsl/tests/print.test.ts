@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { applySurfacePatch, type DslNode, parseAndValidateSurface, parsePatch, printSurface } from "../src/index.js";
+import {
+  applySurfacePatch,
+  type DslNode,
+  parseAndValidateSurface,
+  parsePatch,
+  printedData,
+  printSurface,
+} from "../src/index.js";
 
 function surfaceOf(src: string): DslNode {
   const { surface, diagnostics } = parseAndValidateSurface(src);
@@ -85,5 +92,27 @@ const a = "x";
     expect(printSurface(surface, { git: { status, note: "mine" }, n: 1 })).toMatch(
       /^# \$data: \{"git":\{"note":"mine"\},"n":1\}\n/,
     );
+  });
+});
+
+describe("printedData", () => {
+  it("reads back the data a printed surface showed, also under a template's own comment lines", () => {
+    const surface = surfaceOf(`surface "s" { text $data.note }`);
+    const printed = printSurface(surface, { note: "late", days: [1, 2] });
+    expect(printedData(printed)).toEqual({ note: "late", days: [1, 2] });
+    expect(printedData(`# template: Late orders\n# when: A week of orders\n${printed}`)).toEqual({
+      note: "late",
+      days: [1, 2],
+    });
+  });
+
+  it("has no data for a source without the line, or with one after the surface begins", () => {
+    expect(printedData('surface "s" { text "a" }')).toEqual({});
+    expect(printedData('surface "s" {\n# $data: {"a":1}\n text "a" }')).toEqual({});
+  });
+
+  it("says so when the line holds no JSON object", () => {
+    expect(() => printedData('# $data: {"a":\nsurface "s" {}')).toThrow();
+    expect(() => printedData('# $data: [1]\nsurface "s" {}')).toThrow("holds no JSON object");
   });
 });

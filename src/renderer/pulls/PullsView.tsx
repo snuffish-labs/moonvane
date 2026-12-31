@@ -18,10 +18,12 @@ import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
+import type { KeyHint } from "../../ui/components/KeysFooter.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { useFindField } from "../find/find-key.js";
+import { HelpKeys } from "../help/HelpKeys.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { typing } from "../keys.js";
 import { Linked } from "../linked.js";
 import { useBesideSize } from "../list/beside.js";
@@ -211,7 +213,10 @@ function Head(props: { inbox: BothInbox; now: number; lines: PullLines; from: Ca
           {from.name}
         </Button>
       )}
-      <h1 className="kd-pulls-title">Pull requests</h1>
+      <h1 className="kd-pulls-title">
+        Pull requests
+        <HelpMark part="pulls" />
+      </h1>
       {all.length > 0 && (
         <div className="kd-pulls-tabs">
           <RadioGroup
@@ -229,6 +234,7 @@ function Head(props: { inbox: BothInbox; now: number; lines: PullLines; from: Ca
             ))}
           </RadioGroup>
           <Kbd keys="⇥" />
+          <HelpMark part="pulls.tabs" />
         </div>
       )}
       <SyncLine inbox={inbox} now={now} />
@@ -262,7 +268,7 @@ function footOf(inbox: Inbox, lines: PullLines, step: NextStep, chips: Chips): r
   return footOn(chips, "review", step !== null && typeof step !== "string" && step.shortcut === "pulls.start");
 }
 
-const Foot = ({ keys: foot }: { keys: readonly KeyHint[] }) => <KeysFooter hints={foot} />;
+const Foot = ({ keys: foot }: { keys: readonly KeyHint[] }) => <HelpKeys hints={foot} />;
 
 /** Whether the latest sync read all there is. */
 const isWhole = (inbox: BothInbox) =>

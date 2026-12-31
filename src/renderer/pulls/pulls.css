@@ -478,6 +478,12 @@
 .kd-reviews-button + .kd-finish {
   margin-left: 0;
 }
+/* Help's ? takes the room that the count of viewed files needs, which would lose its first figure. */
+@container kd-pull-head (max-width: 1299px) {
+  .kd-pull-tabs-bar:has(> .kd-help-mark) ~ .kd-pull-progress {
+    visibility: hidden;
+  }
+}
 /* Less room: the progress goes first, which the tree's foot says too, then the tabs take a row of their own. */
 @container kd-pull-head (max-width: 1139px) {
   .kd-pull-progress {

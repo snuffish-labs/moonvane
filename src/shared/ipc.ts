@@ -144,7 +144,7 @@ import type { ScheduleAsk, Schedules, TrustAsk } from "./schedule.js";
 import type { SentComment } from "./sent-comments.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
-import type { SaveAs, ShelfRef, Shelves, TemplateRef } from "./templates.js";
+import type { SaveAs, ShelfRef, Shelves, TemplateDraft, TemplateRef } from "./templates.js";
 import type { Terminal, TerminalSize } from "./terminal.js";
 import type { TourMarks } from "./tour-marks.js";
 import type { Group, Target, Workspace } from "./workspaces.js";
@@ -306,6 +306,34 @@ export type PastScreen = {
 /** A surface a past session's user answered: what was decided, when (YYYY-MM-DD), and the surface to replay. */
 export type PastDecision = StoredSurfaceDecision;
 
+/**
+ * Your template drafts (plan LB11): templates that are still being made, kept in the profile and on no shelf. A draft
+ * is named by its id. Each call but `list` rejects for an id that names no draft.
+ */
+export type TemplateDraftsBridge = {
+  /** Your drafts, the one changed last first. One whose file can't be read lists with why, so it can be deleted. */
+  list(): Promise<TemplateDraft[]>;
+  /** Starts a draft from what you want the template to show, and resolves with its id. Rejects for no words. */
+  start(asked: string): Promise<string>;
+  /** The source of the surface drawn so far: empty before the first one. */
+  read(id: string): Promise<string>;
+  /**
+   * Keeps `dsl` as what is drawn in the draft, in place of what was. It needn't be a surface that can be shown: the
+   * list then says what is wrong with it.
+   */
+  write(id: string, dsl: string): Promise<void>;
+  /** Moves a draft's file to the system's trash. */
+  remove(id: string): Promise<void>;
+  /**
+   * Names and saves a draft as a template, as `saveTemplate` does with `as`: on your own shelf, or on the project's in
+   * `cwd`, a folder main handed out, which counts only for that shelf. Resolves with the template's path. The draft is
+   * removed once the template is written; a save that is refused leaves the draft as it was.
+   */
+  save(id: string, cwd: string | null, as: SaveAs): Promise<string>;
+  /** Calls `fn` when a draft was started, written, saved or deleted. Returns an unsubscribe. */
+  onChange(fn: () => void): () => void;
+};
+
 /** Your shelves of surface templates (plan LB3): each project's kit and your own. */
 export type TemplatesBridge = {
   /**
@@ -392,6 +420,8 @@ export type SettingsSnapshot = Settings & {
   /** The key map from `keys.json` (Settings › Vim), and where the file is, with the home folder as `~`. */
   keyMap: KeyMap;
   keysFile: string;
+  /** The folder your own surface templates are kept in, with the home folder as `~` (Settings › Surfaces). */
+  libraryFolder: string;
   /** What the user pressed Always for on approval cards, by the repository it counts in (Settings › Permissions). */
   always: Record<string, Kind[]>;
 };
@@ -485,6 +515,8 @@ export type SettingsBridge = {
   clearRepoCheckout(key: string): Promise<void>;
   /** Opens `keys.json` in the system's editor for it, writing the keys as they are first if there is no file yet. */
   openKeyMap(): Promise<void>;
+  /** Shows the folder your own surface templates are kept in, in the system's file manager; makes it when there is none yet. */
+  openLibraryFolder(): Promise<void>;
   /** Gives a shortcut another key in `keys.json`, or with null its own back. Rejects with why when it can't have it. */
   bindKey(id: ShortcutId, key: string | null): Promise<void>;
   /** While on, every key comes to the page, also the menu's and the one that works from any app. */
@@ -1117,6 +1149,7 @@ export type MoonVaneBridge = {
    */
   saveTemplate(cwd: string, dsl: string, as?: SaveAs): Promise<string>;
   templates: TemplatesBridge;
+  templateDrafts: TemplateDraftsBridge;
   /**
    * Calls `fn` when a drawing with code ended by itself, or main ended it for what it used: the host of its address, and
    * why. Returns an unsubscribe.

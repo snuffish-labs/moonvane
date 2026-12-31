@@ -64,8 +64,8 @@ a window, and ends by itself when MoonVane goes ([decision 2706](decisions/2706-
 ## Pieces
 
 Each item is one concern, the files that own it, and the section below that explains it.
-`src/` is split by process: `main/` (a folder per domain), `preload/`, `renderer/` with its components in `ui/`, and
-`shared/` for what more than one of them runs ([decision 0056](decisions/0056-src-by-process.md)). In `packages/`, all but
+`src/` is split by process: `main/` (a folder per domain), `server/`, `preload/`, `renderer/` with its components in `ui/`,
+and `shared/` for what more than one of them runs ([decision 0056](decisions/0056-src-by-process.md)). In `packages/`, all but
 `dsl` have a folder per domain in `src/` too, and the same folders in `tests/`
 ([decision 2250](decisions/2250-the-packages-have-a-folder-per-domain.md)). A package's entry points, its main class and
 what several domains share stay at the top.
@@ -123,6 +123,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Asking about lines.** `src/renderer/ask/` (`AskUnder`, `AskedTurn`), `src/renderer/review/ask-lines.ts` (`useAskLines`), `src/renderer/review/question.ts`. The box under lines of a diff that asks Claude about them. The review keeps which lines and what is being written, and hands them to the box; the box shows the turns of the session's conversation about them, which it knows by the message `questionText` writes and `questionOf` reads back.
 
+- **Help.** `src/renderer/help/` (`HelpKeys`, `HelpMark`, `PARTS`). A view draws its keys footer with `HelpKeys` and puts a `HelpMark` in each part's heading; both load help's texts only once ⇧F1 is pressed. `PARTS` is the one list of which part says what and links to which section. The whole section comes from the guide's own Markdown, built into the app, and `npm run docs:site` fails when a section in the list is gone.
+
 - **Find.** `src/renderer/find/` (`FindBox`, `useFindKey`, `useFindField`, `markFound`). The box ⌘F opens over a pane, the key, and the marks, which are highlights over the text. What is searched is the pane's own: a review's lines come from the diff itself (`src/renderer/review/matches.ts`), since the page draws only the files near the view, and `FindInDiffs` opens the file of a match. Every other pane's text is read from the page (`FindInPage`, `page-text.ts`; `Findable` puts it around a view), where a fold (`Folded`) draws what it holds, hidden, while the box is open.
 
 - **Text editor.** `src/renderer/markdown/` (`MarkdownField` in `Field.tsx`, `useMarkdownSwitch`). The field for a text that is shown as markdown, edited as it looks or as its marks. Its value is always the markdown. `read.ts` parses it (remark's parser) and remembers which part of the source each node of the document came from; `write.ts` copies the parts that are still the same nodes, and writes only the changed ones (`inline.ts` does the same within a paragraph) ([decision 2240](decisions/2240-markdown-is-edited-as-it-looks.md)). `format.ts` has the two kinds of text: markdown, and the lines of a text that Azure DevOps keeps as HTML. The view (`Preview.tsx`) is ProseMirror's and loads when it is first needed; until then a plain field takes what you type. `Resting.tsx` (`useRestingField`) has the field of a comment, a move and a sub-issue, one line until you write in it. `Box.tsx` (`useWritingBox`) has the field of a comment on code, a reply and a suggested comment, with the keys of the box around it. `PullDescription.tsx` is the description in the two sheets that open a pull request, and `src/renderer/handoff/Outline.tsx` the sections of a handoff, which turn together. `signs.ts` lets the lists of `@`, `#` and `!` (`devops/item/Mention.tsx`) read and write the view. The lines themselves are `packages/azure-devops/src/work/lines.ts`, which main also uses to send a comment as HTML.
@@ -163,11 +165,15 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Surface DSL.** `packages/dsl` (`@moonvane/dsl`). Indentation-based DSL lexer, parser, typed AST, schema validator, patch engine and reply serializer. [Core and features](#core-and-features)
 
+- **Server.** `src/server/`, `bin/moonvane.mjs`. `moonvane --remote-control`: the session host on a server of your own, without Electron, and the [words](reference/server-command.md) that manage it. [Sessions](#sessions)
+
 - **Core.** `packages/core` (`@moonvane/core`). The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge, read-only host (one query) and read-only sessions (`readOnlyOptionsFor` in `agent/agent.ts`, `session/read-only-mark.ts`). [Core and features](#core-and-features)
 
 - **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. It also starts one that was added since the session began. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
 
-- **Templates.** `packages/core/src/surfaces/kit.ts`, `packages/core/src/surfaces/feature.ts` (`surface_template`), `src/main/templates/templates.ts`, `src/main/templates/serve-templates.ts` (`serveTemplates`), `src/main/templates/template-uses.ts` (`TemplateUses`), `src/shared/templates.ts`. The surface templates of a project's kit and your own, in the profile's `library`: what a session's prompt lists of them, which of them you keep from Claude (`untoldTemplates`), how many it lists and which first (`templatesTold`, `templatesToldMost`, and when you last used each, in the profile's `template-uses.json`), how Claude gets the source of one of your own, and the list of both shelves for the window. [The window](#the-window)
+- **Templates.** `packages/core/src/surfaces/kit.ts`, `packages/core/src/surfaces/feature.ts` (`surface_template`), `src/main/templates/templates.ts`, `src/main/templates/serve-templates.ts` (`serveTemplates`), `src/main/templates/template-uses.ts` (`TemplateUses`), `src/shared/templates.ts`, `src/renderer/library/`. The surface templates of a project's kit and your own, in the profile's `library`: what a session's prompt lists of them, which of them you keep from Claude (`untoldTemplates`), how many it lists and which first (`templatesTold`, `templatesToldMost`, and when you last used each, in the profile's `template-uses.json`), how Claude gets the source of one of your own, the list of both shelves for the window, and the Library, the view that shows and changes them. [The window](#the-window) Settings › Surfaces (`src/renderer/settings/SurfacesLibrary.tsx`) counts the shelves from `templates:list`, names your own folder from the settings' `libraryFolder`, and shows it in the system's file manager with `settings:open-library` (`MainSettings.openLibraryFolder`), which makes the folder first when there is none.
+
+- **Template drafts.** `src/main/templates/template-drafts.ts`, `src/main/templates/serve-template-drafts.ts` (`serveTemplateDrafts`), `TemplateDraft` in `src/shared/templates.ts`. Templates you are still making, one JSON file each in the profile's `template-drafts`: started from a sentence, written as the surface is drawn, listed for the window, deleted to the trash, and named and saved as a template by the path `surface:save-template` has.
 
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
@@ -191,6 +197,27 @@ said that it leaves for a new build (*Restarting into a new build*, below). Both
 the socket, so main passes on what a tab and its session say. The sign-in goes this way too, never in an argument or a
 file. What the host writes to its stdout and stderr goes to MoonVane's log
 ([decision 2706](decisions/2706-the-session-host-is-a-process-of-its-own.md)).
+
+**On a server.** `moonvane --remote-control serve` (`src/server/remote-control.ts`) is the same host in plain Node, as a
+systemd service (`serveOnServer` in `packages/core/src/session/session-host.ts`). It stays with nobody connected, and the
+next MoonVane takes over from one that hangs. systemd opens its socket for a user other than the service's, so a
+session's commands can't reach it, and the host refuses to run on a socket they can. It keeps its sessions in
+`sessions.json` in the service's state folder (`packages/core/src/runtime/kept-sessions.ts`), and starts them again with
+the server. MoonVane can't connect to one yet
+([decision 2871](decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)). A second socket, guarded the same way,
+takes one ask on each line and gives one answer (`packages/core/src/runtime/server-control.ts`,
+[decision 2883](decisions/2883-a-servers-command-has-a-socket-of-its-own.md)). The command's
+[words](reference/server-command.md) use it (`src/server/words.ts`). A look at one session also gives its last turn and
+what it waits for, and an answer to that names the card it is for, so it never lands on a newer one
+(`packages/core/src/runtime/server-look.ts`). With no word the command is a full-screen view in plain Node
+(`src/server/view/`, [decision 2893](decisions/2893-the-servers-view-is-plain-node.md)): `view.ts` looks every 2 seconds, `terminal.ts`
+owns the terminal, `keys.ts` says what a key changes, and `screen.ts` turns that into lines. Until the
+server can work it goes through the setup instead (`set-up.ts` and `steps.ts`). A pause, and a session's task until Claude has it,
+are in `sessions.json` too, so both hold through a restart. A session that the command starts gets its folder from
+`src/server/repositories.ts`. `src/server/install.ts` makes the service's user, the program, the service and the sockets,
+and `src/server/look-after.ts` has the words for that. The host's Node may be run but not read by the service's user, so
+that Linux keeps a session's command out of the host's memory, and the host refuses to run where nothing does
+([decision 2889](decisions/2889-the-setup-makes-a-user-and-a-node-nobody-can-look-into.md)).
 
 A session is ready once its host posts `ready` on its session port. A session that exits first
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying
@@ -1107,7 +1134,8 @@ isn't over: Claude works in it or waits on a card, something it started still ru
 cut either off, or Claude hasn't got its message. A time that comes until then is skipped, and the schedule keeps which as
 `skipped`, for its row ([decision 2772](decisions/2772-a-scheduled-time-waits-for-the-limit-or-is-skipped.md)). While the plan's 5-hour or 7-day limit is
 full (`CoordinatorLimits.fullUntil`), nothing starts and what is due stays due, so it runs once when the limit opens;
-`limitOpens` tells the page when. None starts while *Quit when it is done*
+`limitOpens` tells the page when. `goes` tells it which schedules have a run that isn't over (`followRuns`, called when the
+sessions or their cards change), so that Run now is off in their menus. None starts while *Quit when it is done*
 waits: it is due at the next launch.
 
 A run whose folder is gone, or whose worktree can't be made, has no session. A banner says why, the schedule keeps it as `error`, and one
@@ -1144,7 +1172,7 @@ that needs the app fails instead of missing the answer.
 
 What several views use has a home of its own in `src/renderer`: `parts/` holds components (`Avatar`, `TypeIcon`,
 `ImageView`, `SendFrame`, a failed build's log), `code/` the code colouring and the field a cursor moves in, `list/` the
-grouped lists, `places/` the one place that shows, `find/` the find box and its marks, and `review/` the diffs. Small helpers without a folder, such as
+grouped lists, `places/` the one place that shows, `find/` the find box and its marks, `help/` the ? on a view's parts, and `review/` the diffs. Small helpers without a folder, such as
 `clock.ts` and `keys.ts`, stand beside `main.tsx`. The views `surface`,
 `devops` and `pulls` never import each other, and what is shared imports no view
 ([decision 1873](decisions/1873-views-stay-behind-boundaries.md)); `tests/build/import-boundary.test.ts` checks both.
@@ -1270,7 +1298,22 @@ and core's `kit.ts` does the work on the files. No change writes over a file: a 
 name gets a number, a rename or a move writes the new file before the old one goes, and a delete moves the file to the
 system's trash, which only main can do ([decision 2801](decisions/2801-no-change-to-a-template-writes-over-a-file.md)).
 `surface:save-template` takes a name, what the template is for and a shelf, and without them still saves as before.
-No view uses these yet: the Library does (plan LB5).
+The Library (`src/renderer/library/`) is the view over these calls. It draws a template with the window's own surface
+renderer, from the example data the file starts with (`# $data:`, which `printedData` of `@moonvane/dsl` reads). A
+`sandbox` in a template is code, and never runs there: the Library's surface host says that it is only looked through
+(`browsing`), and `SandboxNode` then shows the drawing as one that isn't allowed to run, with the setting on or off.
+
+**Template drafts.** A template that is still being made is a template draft: a JSON file in the profile's
+`template-drafts`, named by an id main gives it, with what you first asked for and the source of the surface drawn so
+far ([decision 2880](decisions/2880-a-template-draft-is-a-file-in-the-profile.md)). The folder is no shelf.
+`listShelves` and the session host read `library` and a project's kit and nothing else, so no session is told of a
+draft and nothing starts from one. The window starts, lists, reads, writes and deletes drafts through main
+(`template-drafts:*`, `serveTemplateDrafts`), which takes only a draft's id, never a path, and reads nothing through a
+link. A draft's source is text to main: listing parses it for its title and its first error, and nothing in it runs, a
+`sandbox` included. `template-drafts:save` hands the source to the same function that answers `surface:save-template`,
+with a name and a shelf, and removes the draft's file only after the template is written. Main sends
+`template-drafts:changed` after each of these; it doesn't watch the folder. No view uses these yet: the Library's
+Drafts shelf does (plan LB11).
 
 **Context meter.** Claude Code says how full a session's context is, and after its first answer how large the model's
 window is. Before that answer it can name a larger one, so `AgentStatus` keeps to the window from before a rewind, and
@@ -1947,7 +1990,7 @@ carries it without reading it. A phone gives its address at `/api/push`, and onl
 MoonVane would otherwise call whatever address a phone names. One that Apple calls gone is dropped. The page's service
 worker, `phone-push.js`, shows the notification and opens the page on a tap; it caches nothing.
 
-**In the iPhone app.** `apps/iphone` is an Expo app that shows this same page in a web view, so it is a phone like any
+**In the iPhone app** ([decision 2856](decisions/2856-the-iphone-app-shows-the-phone-page.md)). `apps/iphone` is an Expo app that shows this same page in a web view, so it is a phone like any
 other to `PhoneDoor`. It goes only to an HTTPS address under `ts.net` (`address.ts`), and gives every other link to
 Safari. It adds `MoonVaneApp` to the browser's name, by which the page knows to leave out the Home Screen, to pair by
 itself with the code the app scanned, and to call itself *iPhone app* in Settings. The app keeps the computer's address,
@@ -2598,14 +2641,15 @@ size to their budgets. The full list is in [Development › What CI checks](deve
 
 `electron-builder.yml` builds an ad-hoc signed macOS app (zip) and a Linux AppImage
 ([decision 0003](decisions/0003-tech-stack.md)); the Package workflow builds both from `main` and checks that the
-packaged app starts the packaged session host. MoonVane's code goes in `app.asar`, with its production dependencies in
+packaged app starts the packaged session host. A server gets a `tar.gz` without Electron, with a Node of its own
+(`scripts/server-package.mjs`, [decision 2886](decisions/2886-a-server-gets-one-file-with-its-own-node.md)). MoonVane's code goes in `app.asar`, with its production dependencies in
 `app.asar/node_modules`. Those include the workspace packages main imports (`@moonvane/dsl`, `@moonvane/core`,
 `@moonvane/pulls` and `@moonvane/azure-devops`), which is why they are in the root `dependencies`, not `devDependencies`; the Package workflow
 checks that the packaged main loads all four. `@moonvane/core` and its production dependencies go beside `app.asar` in
 `resources/core/node_modules` (staged from the workspace lockfile by `npm run core:deps`), and the Azure DevOps sync in
 `resources/azure-devops`. Electron's fuses are set at packaging: no `runAsNode`, no `NODE_OPTIONS`, no `--inspect`, the
-app only from an asar with its integrity checked, and cookies encrypted. Nothing is published and there is no
-auto-update yet.
+app only from an asar with its integrity checked, and cookies encrypted. The Release workflow builds the app again with
+its version in it and publishes both files ([Release MoonVane](development.md#release-moonvane)). There is no auto-update.
 
 `npm run package` writes the commit it builds from into the packaged `package.json`, as `commit`. With it `NewerBuilds`
 (`src/main/updates/newer-build.ts`) compares that commit with the newest release's and tells the window what the release has

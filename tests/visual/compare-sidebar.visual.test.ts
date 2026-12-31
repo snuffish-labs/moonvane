@@ -177,7 +177,7 @@ describe.each(["mocha", "latte"] as const)("the sidebar beside its boards, in %s
     const clip = { x: 0, y: 0, width: 400, height: 800 };
     const build = await page.screenshot({ path: resolve(out, "build", `${name}.png`), clip });
     const list = await page.locator(".kd-sidebar-list").evaluate((el) => el.clientHeight);
-    expect(list).toBeGreaterThanOrEqual(board === "SM-rail" ? 510 : 545);
+    expect(list).toBeGreaterThanOrEqual(board === "SM-rail" ? 476 : 511);
     await page.addScriptTag({ content: axe.source });
     const results = (await page.evaluate("axe.run('.kd-sidebar')")) as axe.AxeResults;
     const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");

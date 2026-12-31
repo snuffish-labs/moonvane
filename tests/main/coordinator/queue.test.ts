@@ -335,8 +335,8 @@ it("holds the number whatever the coordinator calls, and no call changes it", as
 it("keeps the queue across a quit, and goes on with it at the next launch", async () => {
   const before = await launch();
   await before.start("a", "b", "c", "d");
-  await before.store.flushed();
   before.store.freezeForQuit();
+  await before.store.flushed();
 
   const c = await launch();
   await c.settles(["a running", "b running", "c running", "d queued"]);
@@ -353,8 +353,8 @@ it("keeps the picture of a queued one across a quit, also when its coordinator s
   await before.call({ tool: "start_sessions", sessions: [{ ...wanted("a"), folder: web, images: [1] }] });
   before.coordinators.startProposal(before.id, before.card()?.id ?? "", ["Do a."]);
   await before.settles(["a queued"]);
-  await before.store.flushed();
   before.store.freezeForQuit();
+  await before.store.flushed();
 
   const c = await launch();
   await c.settles(["a queued"]);
@@ -519,8 +519,8 @@ it("brings the other sessions back when a coordinator that you stopped leaves it
   await before.start("a", "b", "c", "d");
   before.sessions.stop(before.id);
   await vi.waitFor(() => expect(before.named("Coordinator · shop-web").state).toBe("stopped"), SLOW);
-  await before.store.flushed();
   before.store.freezeForQuit();
+  await before.store.flushed();
   const c = await launch();
   expect(c.sessions.list().map((s) => s.title)).toEqual(["a", "b", "c"]);
 });
@@ -614,8 +614,8 @@ it("goes on after a relaunch with the window and the raise as they were, and tel
   await before.start("a");
   before.held.heard(window5(82), Date.now());
   await before.start("b");
-  await before.store.flushed();
   before.store.freezeForQuit();
+  await before.store.flushed();
 
   const c = await launch();
   await c.settles(["a running", "b queued"]);
@@ -829,8 +829,8 @@ it("keeps the day's dollars across a quit, and reads a file from before they wer
   await before.start("a");
   says(before, before.named("a").id, cost(30));
   await before.start("b");
-  await before.store.flushed();
   before.store.freezeForQuit();
+  await before.store.flushed();
   const c = await launch();
   await c.settles(["a running", "b queued"]);
   expect(c.held.now().spentUp).toEqual({ [c.sessions.linkOf(c.id)]: 30 });
@@ -926,8 +926,8 @@ it("doesn't tell the coordinator again after a relaunch that a session's turns a
   const before = await launchAt();
   await before.start("a");
   for (let turn = 1; turn <= 40; turn += 1) says(before, before.named("a").id, ...TURN);
-  await before.store.flushed();
   before.store.freezeForQuit();
+  await before.store.flushed();
   const c = await launch();
   await c.settles(["a running"]);
   says(c, c.named("a").id, ...TURN);
@@ -935,8 +935,8 @@ it("doesn't tell the coordinator again after a relaunch that a session's turns a
   expect(texts(c)).toEqual([expect.not.stringContaining("the person lets you")]);
   expect(await write(c, "a")).toMatchObject({ error: expect.stringContaining("Only they write to it now") });
 
-  await c.store.flushed();
   c.store.freezeForQuit();
+  await c.store.flushed();
   const broken = await launch(new Set(["lanes-a"]));
   broken.limits.dollars = 50;
   broken.held.look();

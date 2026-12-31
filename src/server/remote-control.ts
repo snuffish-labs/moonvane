@@ -1,0 +1,105 @@
+// `moonvane --remote-control`: MoonVane's sessions on a server, in plain Node. No Electron import here.
+
+import { homedir } from "node:os";
+import { claudePath } from "@moonvane/core/env";
+import { PAGE_ORIGIN } from "../main/app/shell.js";
+import { workLeftIn } from "../main/sessions/work-left.js";
+import { accountsHere } from "./accounts.js";
+import { install, uninstall } from "./install.js";
+import { canServe, check, commitsAs, logs, remove, setUp, signIn, update } from "./look-after.js";
+import { REMOTE_WORDS } from "./remote-words.js";
+import { leftIn, placeFor, placesIn, repositoriesIn } from "./repositories.js";
+import { COMMAND_SOCKET, wordText } from "./words.js";
+
+const REMOTE_USAGE = [
+  "Usage: moonvane --remote-control <word>",
+  "",
+  ...REMOTE_WORDS.map(([typed, does]) => `  ${typed.padEnd(28)}${does}`),
+].join("\n");
+
+/** The first socket that systemd opened for a service. */
+const FIRST = 3;
+
+/** Where the service listens and keeps what is its own, as systemd says it. */
+export function serviceOf(env: NodeJS.ProcessEnv, pid: number): { line: number; command: number; folder: string } {
+  if (env.LISTEN_PID !== String(pid) || env.LISTEN_FDS !== "2")
+    throw new Error("systemd starts this, with two sockets that the service's own user can't open.");
+  if (!env.STATE_DIRECTORY) throw new Error("The service needs a StateDirectory.");
+  return { line: FIRST, command: FIRST + 1, folder: env.STATE_DIRECTORY };
+}
+
+async function serve(): Promise<void> {
+  const service = serviceOf(process.env, process.pid);
+  // They are for this process, and its sessions' commands would get them too.
+  for (const name of ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"]) delete process.env[name];
+  const { serveOnServer } = await import("@moonvane/core/session-host");
+  const places = placesIn(homedir(), service.folder);
+  serveOnServer({
+    ...service,
+    pageOrigin: PAGE_ORIGIN,
+    onlyHere: workLeftIn,
+    accounts: () => accountsHere(claudePath()),
+    repositories: () => repositoriesIn(places.folder),
+    placeFor: (repository, task) => placeFor(repository, task, places),
+  });
+}
+
+/** Prints what is only on this server. */
+async function left(): Promise<void> {
+  const lines = await leftIn(placesIn(homedir(), homedir()).folder);
+  const says = lines.length > 0 ? ["Only on this server:", ...lines.map((line) => `  ${line}`)] : [];
+  process.stdout.write(says.map((line) => `${line}\n`).join(""));
+}
+
+/** The words that look after the server, by how many others each takes. */
+const LOOKS_AFTER: Record<
+  string,
+  readonly [takes: readonly number[], does: (given: string[]) => void | Promise<void>]
+> = {
+  check: [[0], () => check(COMMAND_SOCKET)],
+  logs: [[0], logs],
+  setup: [[0], () => setUp(COMMAND_SOCKET)],
+  update: [[0], () => update(COMMAND_SOCKET)],
+  "sign-in": [[1], ([which = ""]) => signIn(which, COMMAND_SOCKET)],
+  "commits-as": [[2], ([name = "", email = ""]) => commitsAs(name, email)],
+  remove: [[0, 1], ([sure]) => remove(sure, COMMAND_SOCKET)],
+  // The two that `setup` and `remove` run as root.
+  install: [[1], ([owner = ""]) => install(owner)],
+  uninstall: [[0], uninstall],
+  // What `remove` runs as the service's user, who alone can read there.
+  left: [[0], left],
+};
+
+/** The setup until the server can work, and then the view. */
+async function inFullScreen(): Promise<void> {
+  const { mayBeUnfinished, setUpHere } = await import("./view/set-up.js");
+  if ((await mayBeUnfinished(COMMAND_SOCKET)) && !(await setUpHere(COMMAND_SOCKET, remoteControl))) return;
+  const { view } = await import("./view/view.js");
+  await view(COMMAND_SOCKET, remoteControl);
+}
+
+export async function remoteControl(words: readonly string[]): Promise<void> {
+  if (words.length === 1 && words[0] === "serve") {
+    await serve();
+    return;
+  }
+  if (words.length === 0) {
+    // A script gets the words, and so does a computer that can't be a server.
+    if (process.stdin.isTTY && process.stdout.isTTY && canServe()) {
+      await inFullScreen();
+      // It may still wait for what a tool says of its sign-in.
+      process.exit();
+    }
+    process.stdout.write(`${REMOTE_USAGE}\n`);
+    return;
+  }
+  const [word = "", ...given] = words;
+  const [takes, does] = (Object.hasOwn(LOOKS_AFTER, word) && LOOKS_AFTER[word]) || [];
+  if (does && takes?.includes(given.length)) {
+    await does(given);
+    return;
+  }
+  const said = await wordText(words, COMMAND_SOCKET);
+  if (said === null) throw new Error(`\`${words.join(" ")}\` isn't something it can do.\n\n${REMOTE_USAGE}`);
+  process.stdout.write(`${said}\n`);
+}

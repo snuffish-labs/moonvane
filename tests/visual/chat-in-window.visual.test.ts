@@ -758,9 +758,13 @@ describe("the moon of an empty session (CT11)", () => {
       folder: cartFolder(now),
     };
     await page.addInitScript(installBridge, data);
+    // From the page's start: how long a move lasts is read once, and the moon rises as soon as the session is drawn.
+    await page.addInitScript(() => {
+      const slow = new CSSStyleSheet();
+      slow.replaceSync(":root { --motion-send: 60000ms; --motion-rise: 50000ms; }");
+      document.adoptedStyleSheets = [slow];
+    });
     await page.goto(url);
-    // Before the moon rises: how long a move lasts is read once.
-    await page.addStyleTag({ content: ":root { --motion-send: 60000ms; --motion-rise: 50000ms; }" });
     await page
       .getByRole("button", { name: /shop-web/ })
       .first()

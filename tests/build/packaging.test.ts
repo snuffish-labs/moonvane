@@ -178,6 +178,14 @@ describe("packaging configuration and release gate", () => {
     }
   });
 
+  it("lets only the job that publishes a release write to the repository, and runs none of our code there", () => {
+    const [before = "", publish = ""] = read(".github", "workflows", "release.yml").split("\n  publish:\n");
+    expect(before).not.toContain(": write");
+    expect(publish).toContain("contents: write");
+    expect(publish).not.toMatch(/checkout|npm|node /);
+    expect(publish).toContain("if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'");
+  });
+
   it("loads azure-devops/dist/sync.js from an isolated temp directory when the packages it imports are staged as configured", () => {
     const syncDist = join(root, "packages", "azure-devops", "dist", "sync.js");
     const coreDist = join(root, "packages", "core", "dist", "json-file.js");

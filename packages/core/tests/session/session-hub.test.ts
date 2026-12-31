@@ -544,6 +544,21 @@ describe("a session as a phone follows it", () => {
     expect(calls.interrupts).toBe(1);
   });
 
+  it("ends what runs beside Claude's turns when a whole server is paused, but no dev server", () => {
+    const { hub, main } = following();
+    const stopTask = vi.fn(async () => undefined);
+    hub.attachAgent({ ...fakeAgent().agent, stopTask });
+    const task = { kind: "agent" as const, description: "Read", status: "running" as const, startedAt: "2026-12-31" };
+    hub.setBackgroundTasks([
+      { ...task, id: "a" },
+      { ...task, id: "b", server: true },
+    ] as Parameters<typeof hub.setBackgroundTasks>[0]);
+    main({ type: "stop-turn" });
+    expect(stopTask).not.toHaveBeenCalled();
+    main({ type: "stop-turn", beside: true });
+    expect(stopTask.mock.calls).toEqual([["a"]]);
+  });
+
   it("tells the question about lines of code that you asked, without the code", () => {
     const { hub, tab, main, latest } = following();
     main({ type: "follow", on: true });

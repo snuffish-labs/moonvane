@@ -2860,11 +2860,11 @@ shows them as a list or as pictures, picked on 2026-12-31. The tracking issue is
 - ✓ **LB3.** List, rename, move and delete templates from the window
   ([#2776](https://github.com/snuffish-labs/moonvane/issues/2776)).
 
-- **LB4.** Saving asks for a name and a shelf ([#2777](https://github.com/snuffish-labs/moonvane/issues/2777)).
+- ✓ **LB4.** Saving asks for a name and a shelf ([#2777](https://github.com/snuffish-labs/moonvane/issues/2777)).
 
 - **LB5.** A place to find, see and manage templates ([#2778](https://github.com/snuffish-labs/moonvane/issues/2778)).
 
-- **LB6.** Use a template in a new session or the one you are in
+- ✓ **LB6.** Use a template in a new session or the one you are in
   ([#2779](https://github.com/snuffish-labs/moonvane/issues/2779)).
 
 - **LB7.** Change a template in the app ([#2780](https://github.com/snuffish-labs/moonvane/issues/2780)).
@@ -2902,7 +2902,7 @@ The tracking issue is [#2852](https://github.com/snuffish-labs/moonvane/issues/2
 - **IA1.** The decision, this plan, and the smallest app tried on a real iPhone
   ([#2853](https://github.com/snuffish-labs/moonvane/issues/2853)).
 
-- **IA2.** Connect, pair and open MoonVane in the app
+- ✓ **IA2.** Connect, pair and open MoonVane in the app
   ([#2854](https://github.com/snuffish-labs/moonvane/issues/2854)).
 
 - **IA3.** The guide page: installing it from the Mac, and again every week
@@ -2919,7 +2919,50 @@ Wednesday. The tracking issue is [#2847](https://github.com/snuffish-labs/moonva
 - ✓ **RE1.** The Newer build notice follows releases, and the AppImage starts on a new Ubuntu
   ([#2848](https://github.com/snuffish-labs/moonvane/issues/2848)).
 
-- **RE2.** Release from the Actions tab and every Wednesday ([#2849](https://github.com/snuffish-labs/moonvane/issues/2849)).
+- ✓ **RE2.** Release from the Actions tab and every Wednesday ([#2849](https://github.com/snuffish-labs/moonvane/issues/2849)).
+
+## SV · MoonVane on your own server
+
+Sessions run on a server of your own and go on with the Mac closed. You see them in MoonVane, on your iPhone, or in the
+server's terminal with `moonvane --remote-control`, which also sets the server up and looks after it. Snuffish asked for it
+on 2026-12-31, and picked how the command looks that day. Why it is built this way is in
+[decision 2869](../decisions/2869-sessions-on-your-own-server.md), and the tracking issue is
+[#2868](https://github.com/snuffish-labs/moonvane/issues/2868). SV1 lands alone, then SV2 and SV3,
+SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one pull request.
+
+- ✓ **SV1.** The decision, this plan and the boards `SV-*`
+  ([#2857](https://github.com/snuffish-labs/moonvane/issues/2857)).
+
+- ✓ **SV2.** A session host that stays on a server, also with nobody connected and after a reboot
+  ([#2858](https://github.com/snuffish-labs/moonvane/issues/2858)).
+
+- ✓ **SV3.** `moonvane --remote-control` and its words, such as `status` and `start`, and a Linux package without a window
+  ([#2859](https://github.com/snuffish-labs/moonvane/issues/2859)).
+
+- ✓ **SV4.** The questions that set the server up, and the words that look after what
+  they set up: `check`, `logs`, `update` and `remove`
+  ([#2860](https://github.com/snuffish-labs/moonvane/issues/2860)).
+
+- ✓ **SV5.** The full-screen view: a live menu, details beside it and a command line
+  ([#2861](https://github.com/snuffish-labs/moonvane/issues/2861)).
+
+- **SV6.** Your server in the window, beside your local sessions. Three drawn directions first
+  ([#2862](https://github.com/snuffish-labs/moonvane/issues/2862)).
+
+- **SV7.** Repositories on the server, a worktree for each session, and which work isn't pushed
+  ([#2863](https://github.com/snuffish-labs/moonvane/issues/2863)).
+
+- **SV8.** Settings › Server
+  ([#2864](https://github.com/snuffish-labs/moonvane/issues/2864)).
+
+- **SV9.** Review and Bring home from the server, by git over SSH
+  ([#2865](https://github.com/snuffish-labs/moonvane/issues/2865)).
+
+- **SV10.** Your iPhone reaches the server with the Mac closed, and hears when the server needs you
+  ([#2866](https://github.com/snuffish-labs/moonvane/issues/2866)).
+
+- **SV11.** Limits, updates and the guide page, after a night on a real server
+  ([#2867](https://github.com/snuffish-labs/moonvane/issues/2867)).
 
 ## Docs
 
@@ -3004,7 +3047,15 @@ Snuffish on 2026-12-16. Each item is one PR.
   - ✓ D10b. Published on GitHub Pages from `main`.
 
   - D10c. Help in the app that links to it: ⇧F1 puts a ? on every part
-    ([#2833](https://github.com/snuffish-labs/moonvane/issues/2833)).
+    ([#2833](https://github.com/snuffish-labs/moonvane/issues/2833)). Boards `HL-*`.
+
+    - ✓ In Needs you.
+
+    - ✓ In History, Performance and Work.
+
+    - ✓ In the pull requests, their reviews, your own, and the Review of a session.
+
+    - In the chat of a session, which has no footer to say ⇧F1: where it stands there is to be picked first.
 
 ## Ideas
 
