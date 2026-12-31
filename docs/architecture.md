@@ -706,7 +706,8 @@ stops none of them. `SessionPool.leave` tells each host, and main writes where t
   is stopped as Stop does, with a `!` command (`all` on `stop-turn`), and what else ran in the session goes with it. Each is
   tried once: when a coordinator's or the phone's message waited in the old host, it begins the next turn there, and the
   session moves once that is over. A message that waited for the end of its turn waits on, and doesn't become a draft (`goes`
-  in `waiting-messages.json`). A quit waits up to 2 seconds for a session that is on its way.
+  in `waiting-messages.json`). A quit for a new build waits up to 8 seconds for a session
+  that is on its way.
 
 - What Claude asks MoonVane meanwhile waits, such as `phase_done`, and the time main has to answer starts when the new
   one is there (`MainClock`). What the old one was asked and hadn't answered is asked again when nothing can have come of it

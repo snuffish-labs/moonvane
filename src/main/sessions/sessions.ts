@@ -685,7 +685,7 @@ const picksOf = ({ mode, model, effort }: Entry) => ({ mode, model, ...(effort &
 
 /** What Claude is told when its session moved to a newer MoonVane, which `stopped` what it had left running. */
 const movedText = (stopped: readonly RunningTask[]) =>
-  `MoonVane was updated and this session moved to the new version, which stopped what you had left running: ${stopped.map((s) => `"${s.description}"`).join(", ")}. Start it again if the work still needs it.`;
+  `MoonVane was updated and this session moved to the new version, which stopped what you had left running: ${stopped.map((s) => `"${s.description}"`).join(", ")}. See how far it came, and start it again if the work still needs it.`;
 
 /** What Claude is told when another branch comes to the folder it works in. */
 function switchedText({ from, to, by }: Switched): string {
@@ -2160,7 +2160,7 @@ export class Sessions {
    * after all. What the window writes to it meanwhile it gets once it is here.
    */
   move(id: string, busy: () => boolean): Promise<void> {
-    return this.moveOver(id, async () => (busy() ? null : this.entry(id).info.background));
+    return this.moveOver(id, async () => (busy() ? null : []));
   }
 
   /**
@@ -2170,24 +2170,26 @@ export class Sessions {
   moveNow(id: string): Promise<void> {
     return this.moveOver(id, async (goesOn) => {
       const entry = this.entry(id);
-      const stopped = entry.info.background;
-      if (!entry.turning) return stopped;
+      if (!entry.turning) return [];
       const { ended } = entry;
+      const { background: before = [] } = entry.info;
       this.send(id, { type: "stop-turn", all: true });
       const until = Date.now() + TURN_ENDS_MS;
       // Not `turning`: the next turn can begin right as this one ends.
       while (entry.ended === ended && Date.now() < until && goesOn()) await sleep(50);
       // A turn that doesn't end is stopped with its session.
-      if (entry.ended === ended) return stopped;
+      if (entry.ended === ended) return [];
+      // What ends from here on ended by itself.
+      const stopped = before.filter((task) => !entry.info.background?.some((t) => t.id === task.id));
       await sleep(ON_ITS_WAY_MS);
       return entry.turning ? null : stopped;
     });
   }
 
-  /** `readies` a session to move, and resolves with what ends as it does, or with null when it stays. */
+  /** Moves a session once `readies` resolves: with what that stopped already, or with null when it stays after all. */
   private async moveOver(
     id: string,
-    readies: (goesOn: () => boolean) => Promise<readonly RunningTask[] | undefined | null>,
+    readies: (goesOn: () => boolean) => Promise<readonly RunningTask[] | null>,
   ): Promise<void> {
     const entry = this.entry(id);
     const { child } = entry;
@@ -2201,6 +2203,7 @@ export class Sessions {
     const stopped = goesOn() ? await readies(goesOn) : null;
     if (stopped === null || !goesOn()) return held.letGo();
     this.holding = null;
+    const { background = [] } = entry.info;
     // The window holds back what you send to one that starts.
     entry.info = { ...entry.info, state: "starting" };
     this.changed();
@@ -2208,7 +2211,7 @@ export class Sessions {
     await this.stop(id);
     this.moving = null;
     if (this.entries.get(id) !== entry) return;
-    entry.onArrival = { stopped: stopped ?? [], texts: held.texts() };
+    entry.onArrival = { stopped: [...stopped, ...background], texts: held.texts() };
     // Started again by you meanwhile.
     await (entry.child ? entry.ready : this.spawn(entry));
   }

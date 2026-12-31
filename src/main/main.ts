@@ -1809,6 +1809,8 @@ const usageSummary = () =>
 
 /** How long quitting waits for sessions and read-only hosts to exit cleanly before killing the shared pool process. */
 const QUIT_DRAIN_MS = 3_000;
+/** The same when MoonVane leaves them to the next build: longer, since one that moves gets there first. */
+const LEAVE_DRAIN_MS = 12_000;
 /** How long quitting waits for queued open-sessions.json and settings writes to land on disk. */
 const STORE_FLUSH_MS = 2_000;
 
@@ -1827,8 +1829,8 @@ const startingWithMessage = () =>
     .filter(({ link, state }) => state === "starting" && waitingMessages.of(link ?? "").length > 0)
     .map(({ id }) => id);
 
-/** How long a quit waits for a session that moves: less than what it gives all of it. */
-const MOVES_MS = 2_000;
+/** How long that waits for a session to start here: the hosts still have to be let go of after it. */
+const MOVES_MS = 8_000;
 /** MoonVane quits for a new build, and leaves its sessions to that. */
 let leaving = false;
 /** Something runs in the session, waits for you, or is on its way there: your answer or what the window has yet to send. */
@@ -1938,7 +1940,9 @@ const quitSequence = new QuitSequence({
   // On the next turn, not in a microtask: Electron ignores a quit until its current quit event handling returns.
   retriggerQuit: () => setImmediate(() => app.quit()),
   unregisterShortcuts: () => globalShortcut.unregisterAll(),
-  drainTimeoutMs: QUIT_DRAIN_MS,
+  get drainTimeoutMs() {
+    return leaving ? LEAVE_DRAIN_MS : QUIT_DRAIN_MS;
+  },
   storeTimeoutMs: STORE_FLUSH_MS,
   logTimeoutMs: LOG_FLUSH_MS,
 });

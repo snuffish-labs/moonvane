@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { hostLines, SPEAKS } from "@moonvane/core/host-line";
 import { alive } from "@moonvane/core/process";
-import type { HostMsg, MainMsg } from "@moonvane/core/protocol";
+import type { HostMsg, MainMsg, RunningTask } from "@moonvane/core/protocol";
 import { afterEach, expect, it, vi } from "vitest";
 import type { SessionRunOpts } from "../../../packages/core/src/runtime/pool.js";
 import { serveSessions } from "../../../packages/core/src/runtime/session-server.js";
@@ -251,10 +251,12 @@ it("stops a turn to move its session at once, and has what you wrote meanwhile g
   const old = hostIn(folderOf());
   const before = moonvane(old);
   const id = await before.all.start(a, null);
-  const tests = { id: "t1", kind: "shell", description: "npm test", startedAt: 1 } as const;
+  const [tests, build, server] = ["npm test", "npm run build", "npm run dev"].map((description) => {
+    return { id: description, kind: "shell", description, startedAt: 1 };
+  }) as [RunningTask, RunningTask, RunningTask];
   old.runIn(a).say({ type: "turn" });
-  old.runIn(a).say({ type: "background", tasks: [tests] });
-  await vi.waitFor(() => expect(before.all.list()[0]?.background).toEqual([tests]));
+  old.runIn(a).say({ type: "background", tasks: [tests, build, server] });
+  await vi.waitFor(() => expect(before.all.list()[0]?.background).toEqual([tests, build, server]));
   const { saved, left } = await before.quits();
   const own = hostIn(folderOf());
   const after = moonvane(own);
@@ -267,12 +269,20 @@ it("stops a turn to move its session at once, and has what you wrote meanwhile g
   await vi.waitFor(() => expect(old.runIn(a).told).toContainEqual({ type: "stop-turn", all: true }));
   tab.emit("message", { data: "next" });
   expect(own.runs.size).toBe(0);
+  // The turn's end takes the tests with it. The build ends by itself after that.
+  old.runIn(a).say({ type: "background", tasks: [build, server] });
   old.runIn(a).say({ type: "idle" });
+  await vi.waitFor(() => expect(after.all.working(id)).toBe(false));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  old.runIn(a).say({ type: "background", tasks: [server] });
   await moves;
   await vi.waitFor(() => expect(own.runIn(a).told).toContain("next"));
   expect(old.runIn(a).told).not.toContain("next");
   expect(own.runIn(a).told).toContainEqual(
-    expect.objectContaining({ type: "context", text: expect.stringContaining('"npm test"') }),
+    expect.objectContaining({
+      type: "context",
+      text: expect.stringContaining('left running: "npm test", "npm run dev".'),
+    }),
   );
   await vi.waitFor(() => expect(old.ends).toEqual([0]));
 });
