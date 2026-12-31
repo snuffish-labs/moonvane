@@ -2623,6 +2623,16 @@ Snuffish asked for a new look on 2026-12-29. The tracking issue is
 
 - ✓ **NY5.** A comment only a program wrote no longer needs you, picked by Snuffish on 2026-12-29 ([#2449](https://github.com/snuffish-labs/moonvane/issues/2449)).
 
+## EL · The Earlier list
+
+A click on a row of Needs you's *Earlier* leaves the view for its session, and all of its rows are drawn at once.
+Snuffish asked on 2026-12-31 to read a row in place, with a double-click to open its session, and for rows that come as
+you scroll. The tracking issue is [#2802](https://github.com/snuffish-labs/moonvane/issues/2802).
+
+- ✓ **EL1.** Its rows are drawn as you scroll ([#2803](https://github.com/snuffish-labs/moonvane/issues/2803)).
+
+- **EL2.** One click shows an earlier ask beside the list, a double-click opens its session ([#2804](https://github.com/snuffish-labs/moonvane/issues/2804)).
+
 ## PM · What MoonVane and its sessions use
 
 You can't see what MoonVane costs the computer: which session keeps a core busy, whether memory grows over a day, or why
