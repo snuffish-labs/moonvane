@@ -9,7 +9,7 @@ import { accountParts, partsText } from "../../src/server/look-after.js";
 let folder: string;
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "moonvane-accounts-"));
-  // Only git from this computer: a real `gh` here could be signed in.
+  // Only git from this computer: a real `gh` or `az` here could be signed in or slow, so each test stands in for both.
   vi.stubEnv("PATH", [folder, "/usr/bin", "/bin"].join(delimiter));
   vi.stubEnv("GIT_CONFIG_GLOBAL", join(folder, "gitconfig"));
 });
@@ -65,5 +65,6 @@ it("keeps the others' answers when one tool breaks, and doesn't take one that wa
 it("doesn't take GitHub for signed out when it can't be reached", async () => {
   tool("claude", `echo '{"loggedIn": true}'`);
   tool("gh", "echo 'error connecting to api.github.com' >&2; exit 1");
+  tool("az", "exit 1");
   expect(await said()).toContain("– GitHub        Can't tell. error connecting to api.github.com");
 });
