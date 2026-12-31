@@ -22,6 +22,7 @@ import {
 import { type HostMsg, hostMsgOf, surfaceActionMsgOf, surfaceReplyMsgOf } from "../../src/protocol.js";
 import type { HubCore, SessionClient } from "../../src/session/hub-core.js";
 import { settle } from "../../src/session/pending-work.js";
+import { handOnDraft } from "../../src/surfaces/feature.js";
 import { TEMPLATE_MAKING_PROMPT } from "../../src/surfaces/prompt.js";
 
 type SurfaceRecord = Parameters<NonNullable<SurfaceBrokerEvents["onRecord"]>>[0];
@@ -856,19 +857,20 @@ describe("surface tools", () => {
     const week = { note: "Wednesday stands out" };
     function hearing(surface: string | null = null) {
       const drew: string[] = [];
+      const shows: unknown[] = [];
       const named: unknown[] = [];
       const making = {
         surface,
         gone: false,
-        drew: (dsl: string) => void drew.push(dsl),
+        drew: (dsl: string, data: unknown) => void (drew.push(dsl), shows.push(data)),
         examples: (sets: unknown) => void named.push(sets),
       };
-      return { drew, named, making };
+      return { drew, shows, named, making };
     }
 
     it("hands on the draft's source each time Claude opens or patches it, with the data it shows", async () => {
       const broker = new SurfaceBroker({ onChunk: () => undefined });
-      const { drew, making } = hearing();
+      const { drew, shows, making } = hearing();
       const call = await connectTools(broker, { making });
       const opened = await call("surface_open", { dsl: LATE, data: week });
       expect(opened.text).toBe('Surface "late" opened (rev 1, non-blocking).');
@@ -879,6 +881,7 @@ describe("surface tools", () => {
       await call("surface_patch", { dsl: 'patch "late" { data /note = "Nothing was late" }' });
       expect(drew).toHaveLength(2);
       expect(drew[1]).toContain('# $data: {"note":"Nothing was late"}');
+      expect(shows).toEqual([week, { note: "Nothing was late" }]);
       // What Claude got wrong is no draft.
       await call("surface_open", { dsl: 'surface "late" { bogus-node }' });
       await call("surface_patch", { dsl: 'patch "other" { data /note = "x" }' });
@@ -966,6 +969,20 @@ describe("surface tools", () => {
       });
       expect(drew).toHaveLength(1);
       expect(named).toEqual([]);
+    });
+
+    it("hands the draft on again as it is, for after a rewind, while its surface is open", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const { drew, shows, making } = hearing();
+      handOnDraft(broker, making);
+      const call = await connectTools(broker, { making });
+      await call("surface_open", { dsl: 'surface "fields" wait=false { text "A note" }' });
+      await call("surface_open", { dsl: LATE.replace('"late"', '"fields"'), data: week });
+      handOnDraft(broker, making);
+      expect(shows).toEqual([{}, week, week]);
+      broker.close("fields");
+      handOnDraft(broker, making);
+      expect(drew).toHaveLength(3);
     });
 
     it("tells Claude what the session is for, and gives any other session neither the words nor the tool", async () => {

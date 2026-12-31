@@ -1464,7 +1464,7 @@ export function serveSessions<
     if (session?.makes === undefined) return;
     const part =
       msg.type === "template-draft"
-        ? { dsl: msg.dsl }
+        ? { dsl: msg.dsl, data: msg.data }
         : msg.type === "template-examples"
           ? { examples: msg.examples }
           : { talk: { cwd: session.cwd, session: msg.id } };

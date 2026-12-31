@@ -1316,7 +1316,9 @@ for any other surface the tool's answer tells Claude that it isn't kept. Main ch
 and writes them into the draft's file in turn with the window's changes (`heardMaking` in
 `src/main/sessions/main-sessions.ts`), with the folder and the Claude Code session of the talk, so the draft's session
 can be had again after it was archived: by `template-drafts:talk`, and by History's Reopen of that Claude Code session
-(`draftOfTalk`). A host that runs since an earlier MoonVane says its last draft and example data again (`SoFar`). When
+(`draftOfTalk`). A host that runs since an earlier MoonVane says its last draft and example data again (`SoFar`), and
+after a rewind the host hands the draft on as its surface is then. Each drawing comes with the data it shows, which
+main keeps as the first set to try the draft with, under the name Claude gave that. When
 the draft is saved or deleted, main takes it from the session and tells the host (`template-draft-gone`), and the
 tools' answers then tell Claude that nothing more is kept. No view starts such a session yet.
 

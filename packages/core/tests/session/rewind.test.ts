@@ -358,6 +358,20 @@ describe("a rewind", () => {
     await s.stop();
   }, 30_000);
 
+  it("takes the draft of a session that makes a template back with the conversation", async () => {
+    const s = session(["--makes-template"]);
+    const drafts = () => s.posted.flatMap((m) => (m.type === "template-draft" ? [m.data] : []));
+    await s.turn('surface "plan" wait=false { text "Plan" }');
+    await s.turn('patch "plan" { data /step = 1 }');
+    await s.turn('patch "plan" { data /step = 2 }');
+    expect(drafts()).toEqual([{}, { step: 1 }, { step: 2 }]);
+
+    s.rewind('patch "plan" { data /step = 2 }');
+    await s.started(2);
+    expect(drafts()).toEqual([{}, { step: 1 }, { step: 2 }, { step: 1 }]);
+    await s.stop();
+  }, 30_000);
+
   it("goes on in the mode Claude Code is in, not the one the session started with", async () => {
     const s = session(["--permission-mode", "plan"]);
     for (const text of ["one", "approve", "three"]) await s.turn(text);

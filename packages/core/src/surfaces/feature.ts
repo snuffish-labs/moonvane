@@ -103,11 +103,20 @@ export type TemplateMaking = {
   surface: string | null;
   /** The draft was saved or deleted, so nothing more is kept in it. */
   gone: boolean;
-  /** Gets the draft's source each time its surface opens or is patched. */
-  drew: (dsl: string) => void;
+  /** Gets the draft's source, and the data it shows, each time its surface opens, is patched or is put back. */
+  drew: (dsl: string, data: JsonObject) => void;
   /** Gets the sets of data to try the draft with. */
   examples: (sets: TemplateExample[]) => void;
 };
+
+/**
+ * Hands on the draft of a session that makes a template as its surface is now: after Claude drew it, and after a
+ * rewind put the surfaces back as they were. Nothing while its surface isn't open, and once the draft is gone.
+ */
+export function handOnDraft(broker: SurfaceBroker, making: TemplateMaking): void {
+  const shown = broker.snapshot().find((s) => s.id === making.surface);
+  if (shown && !making.gone) making.drew(printSurface(shown.surface, shown.data), shown.data);
+}
 
 export type SurfaceFeatureOptions = {
   /** Resolves which asker (main or subagent) invoked a tool call. */
@@ -148,7 +157,7 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
     if (id !== making.surface)
       return ` This is not the template's draft: MoonVane keeps "${making.surface}" as that, and no other surface.`;
     if (making.gone) return ` ${DRAFT_GONE}, and this is not kept in it.`;
-    making.drew(printSurface(shown.surface, shown.data));
+    handOnDraft(broker, making);
     return "";
   };
   const noted = (result: ToolTextResult, note: string): ToolTextResult =>

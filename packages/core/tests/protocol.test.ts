@@ -74,9 +74,10 @@ describe("protocol edge parsers", () => {
     expect(hostMsgOf({ ...report, more: 1 })).toEqual(report);
     expect(hostMsgOf({ ...report, done: " " })).toBeNull();
     expect(hostMsgOf({ ...report, left: undefined })).toBeNull();
-    const drew = { type: "template-draft", dsl: 'surface "late" { text "Hi" }' };
+    const drew = { type: "template-draft", dsl: 'surface "late" { text $data.note }', data: { note: "Hi" } };
     expect(hostMsgOf(drew)).toEqual(drew);
     expect(hostMsgOf({ ...drew, dsl: 1 })).toBeNull();
+    expect(hostMsgOf({ ...drew, data: ["Hi"] })).toBeNull();
     const sets = { type: "template-examples", examples: [{ name: "Last week", data: { late: 5 } }] };
     expect(hostMsgOf(sets)).toEqual(sets);
     for (const bad of [{ name: "Last week" }, { name: 1, data: {} }, { name: "Last week", data: [5] }, null])

@@ -33,10 +33,13 @@ orders".
   shows it, and a draft that waited for a page to copy it would miss what was drawn meanwhile. The message is checked
   where it enters main, the same caps hold as for the window's own write, and it goes through the same one-at-a-time
   queue. The host says its last draft and its last example data again to a MoonVane that comes to a session already
-  running, so what Claude drew while MoonVane was closed is kept too.
+  running, so what Claude drew while MoonVane was closed is kept too. After a rewind it hands the draft on as its
+  surface is then, so the draft goes back with the conversation. A rewind to before the first drawing leaves the draft
+  as it was: the talk never empties a draft.
 - **Claude names the example data, with a tool of MoonVane's own, `template_examples`.** It gives a name for the data
   the draft shows and up to two more sets of the same shape. The first set's data is taken from the draft's open
-  surface, not from Claude's call, so the first is always the one it drew from. The sets are kept in the draft's file,
+  surface, not from Claude's call, and main puts the data the draft shows in its place each time the draft is drawn
+  again, so the first is always the one it is drawn with. The sets are kept in the draft's file,
   three at most, each with a name of 80 characters at most; the tool refuses more, so Claude is never told that
   something was kept which main then refuses. The tool is there only in a session that makes a template, and needs no
   approval: it writes nothing but those sets into the draft of its own session.
@@ -59,10 +62,11 @@ session kind with its own tools in place of the surface tools, which would be a 
 
 - The draft's surface is fixed by its id. A surface Claude opens under another id is never the draft, even when it
   is meant as a new version: Claude is told at once, and the draft stays as it was.
-- The first set's data is as the draft showed it when Claude named the sets. The prompt tells Claude to name them
-  again when what the draft asks for changes; until it does, the sets are from before.
+- The other sets are as Claude named them. The prompt tells Claude to name them again when what the draft asks for
+  changes; until it does, they have the shape from before.
 - A draft whose talk was in a folder that is gone has no session to go on with: `template-drafts:talk` says that the
   folder doesn't exist, as History's Reopen does. It can still be named and saved, or deleted. Beginning a new talk on
   a draft that has one is the view's to add (plan LB11, with Start over).
-- A drawing over 1,000,000 characters isn't kept, and only main's log says so.
+- A drawing main can't keep, over 1,000,000 characters or when the file can't be written, leaves the draft as it
+  was, and only main's log says so until a view shows the draft beside its session.
 - Nothing in the window starts such a session yet: the way in is still to be picked.

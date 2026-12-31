@@ -168,7 +168,7 @@ it("saves a draft as it was when that was asked: what comes while it is saved wa
   const written = s.ask("template-drafts:write", id, LATE.replace("Week 12", "Week 13"));
   const again = s.ask("template-drafts:save", id, null, as);
   // What its session draws meanwhile waits like the window's write.
-  const drawn = s.keep(id, { dsl: LATE.replace("Week 12", "Week 14") });
+  const drawn = s.keep(id, { dsl: LATE.replace("Week 12", "Week 14"), data: {} });
   const refused = Promise.all([
     expect(written).rejects.toThrow("There is no such draft"),
     expect(again).rejects.toThrow("There is no such draft"),
@@ -195,7 +195,9 @@ it("keeps what its session says of a draft, in place of what it had of that, and
   expect(await s.ask("template-drafts:talk", id, "/work/shop-api")).toBe(
     JSON.stringify([id, "Which weeks did orders run late?", null, "/work/shop-api"]),
   );
-  await s.keep(id, { dsl: LATE });
+  // Before Claude named any data, what the draft shows is in its source alone.
+  await s.keep(id, { dsl: LATE, data: { late: 5 } });
+  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: LATE, examples: [] });
   await s.keep(id, { examples: sets });
   await s.keep(id, { talk });
   expect(s.changed).toHaveBeenCalledTimes(4);
@@ -206,10 +208,12 @@ it("keeps what its session says of a draft, in place of what it had of that, and
   expect(await after.ask("template-drafts:talk", id, "/work/shop-api")).toBe(
     JSON.stringify([id, "Which weeks did orders run late?", talk, "/work/shop-api"]),
   );
-  await after.keep(id, { dsl: LATE.replace("Week 12", "Week 13") });
+  // Drawn again with other data, the first set is that data, under its name.
+  const next = LATE.replace("Week 12", "Week 13");
+  await after.keep(id, { dsl: next, data: { late: 7 } });
   expect(await after.ask("template-drafts:read", id)).toEqual({
-    dsl: LATE.replace("Week 12", "Week 13"),
-    examples: sets,
+    dsl: next,
+    examples: [{ name: "Last week", data: { late: 7 } }, sets[1]],
   });
 });
 
@@ -217,11 +221,11 @@ it("names the surface a draft holds to the session that goes on drawing it", asy
   const s = served();
   const id = await s.start("Which weeks did orders run late?");
   expect(draftArgs(s.dir, id)).toEqual([]);
-  await s.keep(id, { dsl: LATE });
+  await s.keep(id, { dsl: LATE, data: {} });
   expect(draftArgs(s.dir, id)).toEqual(["--draft-surface=late"]);
   // Any other session has none, and neither has one whose draft is gone or can't be read as a surface.
   expect(draftArgs(s.dir, undefined)).toEqual([]);
-  await s.keep(id, { dsl: "not a surface" });
+  await s.keep(id, { dsl: "not a surface", data: {} });
   expect(draftArgs(s.dir, id)).toEqual([]);
   await s.ask("template-drafts:delete", id);
   expect(draftArgs(s.dir, id)).toEqual([]);

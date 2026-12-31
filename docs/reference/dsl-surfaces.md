@@ -434,8 +434,8 @@ In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes th
   prompt also holds `TEMPLATE_MAKING_PROMPT`: ask first, draw the draft as one surface with `wait=false`, keep all that
   differs between uses in `$data`, name the example data with `template_examples`, and leave saving to the user. The
   draft is the first surface Claude itself shows without waiting, by its id. Each time that surface opens or is
-  patched, the session host sends main its source, as `printSurface` writes it with its data, and main keeps it as the
-  draft. A surface that waits for a reply, and one a subagent opened, is never the draft. For any other surface
+  patched, and after a rewind put it back, the session host sends main its source, as `printSurface` writes it, with
+  its data, and main keeps it as the draft. A surface that waits for a reply, and one a subagent opened, is never the draft. For any other surface
   `surface_open` and `surface_patch` add to their answer that it is not the draft, and once the draft was saved or
   deleted, that nothing more is kept in it.
 - **Templates kept from Claude.** `untoldTemplates` in [settings](settings.md) lists the templates, on either shelf,

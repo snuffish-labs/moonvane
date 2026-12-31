@@ -2,7 +2,20 @@
 // one, deletes one, names and saves one as a template, and asks for the session that makes one. main-sessions.ts gives
 // it the way a surface is saved and a session started, and hands it what such a session says of its draft.
 
-import { draftPath, dropDraft, listDrafts, readDraft, startDraft, type Talk, writeDraft } from "./template-drafts.js";
+import type { DraftDrawn } from "../../shared/templates.js";
+import {
+  draftPath,
+  drawDraft,
+  dropDraft,
+  listDrafts,
+  readDraft,
+  startDraft,
+  type Talk,
+  writeDraft,
+} from "./template-drafts.js";
+
+/** What a draft's session drew: the surface's source, and the data it shows. */
+type Drew = { dsl: string; data: DraftDrawn["examples"][number]["data"] };
 
 function textOf(value: unknown, what: string): string {
   if (typeof value !== "string") throw new Error(`${what} must be text`);
@@ -29,8 +42,11 @@ export function serveTemplateDrafts(deps: {
   /** The draft `id` was saved or deleted: its session makes none any more. */
   gone: (id: string) => void;
 }): {
-  /** Keeps what a session says of the draft it makes, in turn with the window's changes. */
-  keep: (id: string, part: Parameters<typeof writeDraft>[2]) => Promise<void>;
+  /**
+   * Keeps what a session says of the draft it makes, in turn with the window's changes: what it drew, with the data
+   * that shows, or the data to try it with, or where its talk is.
+   */
+  keep: (id: string, said: Drew | Pick<DraftDrawn, "examples"> | { talk: Talk }) => Promise<void>;
 } {
   const { handle, dir, save, trash, changed, talk, gone } = deps;
   let turn: Promise<unknown> = Promise.resolve();
@@ -93,5 +109,8 @@ export function serveTemplateDrafts(deps: {
       return path;
     }),
   );
-  return { keep: (id, part) => inTurn(() => writeDraft(dir, id, part)) };
+  return {
+    keep: (id, said) =>
+      inTurn(() => ("data" in said ? drawDraft(dir, id, said.dsl, said.data) : writeDraft(dir, id, said))),
+  };
 }

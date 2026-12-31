@@ -251,8 +251,11 @@ export type HostMsg =
   | { type: "work-done" }
   /** A coordinator's session called report. It marks nothing: the coordinator hears of it in its next wake. */
   | ({ type: "report" } & Report)
-  /** A session that makes a template drew its draft: the surface's source as it is now, for main to keep in the template draft. */
-  | { type: "template-draft"; dsl: string }
+  /**
+   * A session that makes a template drew its draft: the surface's source as it is now, and the data it shows, for main
+   * to keep in the template draft.
+   */
+  | { type: "template-draft"; dsl: string; data: Record<string, unknown> }
   /** The same session named the data its draft can be tried with, the first the data the draft shows. */
   | { type: "template-examples"; examples: TemplateExample[] }
   /** What Claude asks at the end of the chat, whenever that changes; null once it no longer waits for an answer. */
@@ -1100,13 +1103,21 @@ function doingOf(call: unknown): HostMsg | null {
   return { type: "doing", call: { name, ...(isText(description) && { description }) } };
 }
 
+/** A surface's `$data`: an object, whatever it holds. */
+const dataOf = (data: unknown): Record<string, unknown> | null =>
+  typeof data === "object" && data !== null && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
+
+function templateDraftOf({ dsl, data }: Record<string, unknown>): HostMsg | null {
+  const shown = dataOf(data);
+  return isText(dsl) && shown ? { type: "template-draft", dsl, data: shown } : null;
+}
+
 function templateExamplesOf(examples: unknown): HostMsg | null {
   if (!Array.isArray(examples)) return null;
   const sets = examples.map((set: unknown): TemplateExample | null => {
-    if (typeof set !== "object" || set === null) return null;
-    const { name, data } = set as Record<string, unknown>;
-    if (!isText(name) || typeof data !== "object" || data === null || Array.isArray(data)) return null;
-    return { name, data: data as Record<string, unknown> };
+    const { name, data } = dataOf(set) ?? {};
+    const shown = dataOf(data);
+    return isText(name) && shown ? { name, data: shown } : null;
   });
   return sets.every((set) => set !== null) ? { type: "template-examples", examples: sets } : null;
 }
@@ -1194,7 +1205,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["coordinate", coordinateOf],
   ["app", appCallOf],
   ["report", reportMsgOf],
-  ["template-draft", (m) => (isText(m.dsl) ? { type: "template-draft", dsl: m.dsl } : null)],
+  ["template-draft", templateDraftOf],
   ["template-examples", (m) => templateExamplesOf(m.examples)],
 ]);
 

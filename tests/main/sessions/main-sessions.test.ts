@@ -1963,8 +1963,8 @@ describe("serveSessions History channels", () => {
       { id: "5", cwd: h.repoA, makes: id },
     ]);
     // A session that makes no draft draws a surface like any other.
-    h.api.heardMaking("1", { type: "template-draft", dsl: 'surface "other" { text "Hi" }' });
-    h.api.heardMaking("5", { type: "template-draft", dsl });
+    h.api.heardMaking("1", { type: "template-draft", dsl: 'surface "other" { text "Hi" }', data: {} });
+    h.api.heardMaking("5", { type: "template-draft", dsl, data: { note: "Wednesday stands out" } });
     h.api.heardMaking("5", { type: "template-examples", examples });
     h.api.heardMaking("5", { type: "session", id: claude });
     await vi.waitFor(() => expect(h.templates.drafts.changed).toHaveBeenCalledTimes(4));

@@ -108,6 +108,15 @@ export function writeDraft(dir: string, id: string, part: Partial<Omit<Kept, "as
 }
 
 /**
+ * Keeps what the session of the draft `id` drew: its source, and the data it shows as the first set to try it with,
+ * under the name Claude gave that, so the first set is always what the draft was drawn with.
+ */
+export function drawDraft(dir: string, id: string, dsl: string, data: DraftDrawn["examples"][number]["data"]): void {
+  const [first, ...others] = readDraft(dir, id).examples;
+  writeDraft(dir, id, { dsl, ...(first && { examples: [{ name: first.name, data }, ...others] }) });
+}
+
+/**
  * The id of the surface the draft `id` holds, which its session goes on drawing. Null with nothing drawn that reads
  * as a surface, and for a draft that is gone or whose file can't be read: the first surface drawn then begins it.
  */
