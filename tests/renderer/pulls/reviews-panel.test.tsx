@@ -160,6 +160,36 @@ it("offers no skill before you used one in the repository, so ↵ starts none", 
   expect(calls.start).not.toHaveBeenCalled();
 });
 
+it("shows what you wrote to it in the middle of its turn, where Claude read it", async () => {
+  const { run, shows } = await open();
+  shows({ ring: "working", status: "Working" });
+  pressKey("Shift+R");
+  fireEvent.click(await inPanel().findByRole("button", { name: "Follow, team-review" }));
+  run.claude.sendChat("/team-review 1");
+  run.starts();
+  run.writes("I read the rules.");
+  run.claude.sendChat("Look at the webhook too");
+  fireEvent.click(await inPanel().findByRole("button", { name: /^Send now/ }));
+  run.writes("The webhook is fine.");
+  await inPanel().findByText("The webhook is fine.");
+  const text = panel().textContent ?? "";
+  const at = ["I read the rules.", "Look at the webhook too", "The webhook is fine."].map((t) => text.indexOf(t));
+  expect(at).toEqual(at.toSorted((a, b) => a - b));
+  expect(at).not.toContain(-1);
+});
+
+it("says what goes on once its turn is over, and since when", async () => {
+  const { run, shows } = await open();
+  const helper = { id: "t1", kind: "agent", description: "", startedAt: NOW - 3 * 60_000 } as const;
+  shows({ ring: "working", status: "1 subagent works" }, { background: [helper, { ...helper, id: "t2" }] });
+  pressKey("Shift+R");
+  fireEvent.click(await inPanel().findByRole("button", { name: "Follow, team-review" }));
+  expect(inPanel().getByText("2 subagents work · 3 min")).toBeTruthy();
+  run.claude.sendChat("/team-review 1");
+  run.starts();
+  await waitFor(() => expect(inPanel().queryByText(/subagents work/)).toBeNull());
+});
+
 it("says in the header how long a review has worked, and that one waits for you", async () => {
   const { shows } = await open();
   const button = () => document.querySelector(".kd-reviews-button")?.textContent;

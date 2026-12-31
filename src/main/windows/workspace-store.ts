@@ -62,7 +62,6 @@ export type RestoreOptions = {
 };
 
 export type RestoreResult = {
-  first: string | null;
   failures: Promise<LaunchFailure[]>;
   /** When MoonVane quit last; null when it ended without a quit. */
   quitAt: number | null;
@@ -148,13 +147,14 @@ export class WorkspaceStore {
   }
 
   /**
-   * Brings back the sessions open when MoonVane last ran, without waiting for them to be ready, and starts one in
-   * `opts.dir` unless one of those works there; with neither, resolves with `first: null` so the window opens on Home.
-   * Resolves with the session the page shows first, or null when there is none, and `failures`, which resolves once
-   * every session has started or failed, with why each one that didn't come back failed.
+   * Brings back the sessions open when MoonVane last ran, and starts one in `opts.dir` unless one of those works there.
+   * Resolves once they are listed, without waiting for them to be ready. `failures` resolves once every session has
+   * started or failed, with why each one that didn't come back failed. Throws before any starts when `opts.dir` isn't a
+   * folder.
    */
   async restore(sessions: Sessions, opts: RestoreOptions): Promise<RestoreResult> {
     this.sessions = sessions;
+    const cwd = opts.dir ? projectFolder(opts.dir, opts.baseDir) : null;
     const failures: LaunchFailure[] = [];
     const fail = (what: string, err: unknown, session: string | null = null) => {
       const why = err instanceof Error ? err.message : String(err);
@@ -167,6 +167,8 @@ export class WorkspaceStore {
     const { quitAt } = saved;
     if (saved.layoutError) fail("Reading the workspaces", saved.layoutError);
     if (!saved.countedOnce) saved.sessions = await Promise.all(saved.sessions.map((s) => this.countedOnce(s)));
+    // MoonVane quit while the file was read: nothing would stop a session that starts now.
+    if (this.frozen) return { failures: Promise.resolve([]), quitAt };
     this.restoring = true;
     let started: { id: string; cwd: string; ready: Promise<string> }[];
     try {
@@ -201,24 +203,14 @@ export class WorkspaceStore {
     }));
     const settled = (...more: Promise<unknown>[]) =>
       Promise.all([...back.map((s) => s.back), ...more]).then(() => failures);
-    if (!opts.dir) return { first: back[0]?.id ?? null, failures: settled(), quitAt };
-    const cwd = projectFolder(opts.dir, opts.baseDir);
+    if (cwd === null) return { failures: settled(), quitAt };
+    const start = () => sessions.start(cwd, null).catch((err: unknown) => fail(`Starting a session in ${cwd}`, err));
     // A coordinator there can't work in the folder, and a queued one doesn't yet, so neither opens the launch.
     const works = (s: OpenSession | undefined) => s && !s.coordinator && s.queued === null;
     const there = back.find((s, i) => s.cwd === cwd && works(saved.sessions[i]));
-    if (there) {
-      // Should it not come back, the launch folder gets a new session all the same.
-      const fresh = there.back.then((ok) =>
-        ok ? null : sessions.start(cwd, null).catch((err: unknown) => fail(`Starting a session in ${cwd}`, err)),
-      );
-      return { first: there.id, failures: settled(fresh), quitAt };
-    }
-    try {
-      return { first: await sessions.start(cwd, null), failures: settled(), quitAt };
-    } catch (err) {
-      fail(`Starting a session in ${cwd}`, err);
-      return { first: back[0]?.id ?? null, failures: settled(), quitAt };
-    }
+    // Should the one there not come back, the launch folder gets a new session all the same.
+    const inDir = there ? there.back.then((ok) => (ok ? undefined : start())) : start();
+    return { failures: settled(inDir), quitAt };
   }
 
   /** A session with no more tokens than Claude Code itself counted in it, where that is known. */
@@ -361,6 +353,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     cut = false,
     cutBeside = false,
     checkout,
+    clean,
     workLink,
     plan,
     pictures,
@@ -418,6 +411,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     cut,
     cutBeside,
     ...checkoutIn(checkout, file),
+    ...cleanIn(clean, file),
     ...workLinkIn(workLink, file),
     ...planIn(plan, file),
     ...picturesIn(pictures, file),
@@ -437,6 +431,13 @@ function checkoutIn(checkout: unknown, file: string): Pick<OpenSession, "checkou
   if (checkout === undefined) return {};
   if (typeof checkout !== "string") throw new Error(`${file}: a session's checkout is not a folder`);
   return { checkout };
+}
+
+/** The branch of a session's folder with nothing uncommitted; not there when something was, and in files from before that was kept. */
+function cleanIn(clean: unknown, file: string): Pick<OpenSession, "clean"> {
+  if (clean === undefined) return {};
+  if (typeof clean !== "string") throw new Error(`${file}: a session's clean is not a branch`);
+  return { clean };
 }
 
 /** The schedule that started a session; not there for most. */

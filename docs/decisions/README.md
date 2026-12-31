@@ -122,7 +122,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1815. A pull request's Overview is laid out as a work item's page](1815-the-overview-is-laid-out-as-a-work-items-page.md) | Accepted | 2026-12-26 |
 | [1804. Take back asks what happens to a turn that is running](1804-take-back-asks-about-a-running-turn.md) | Accepted | 2026-12-26 |
 | [1814. A finished session is done again by itself, and your word opens one you marked done](1814-a-session-is-done-again-and-your-word-opens-one.md) | Accepted | 2026-12-26 |
-| [1817. Landing commits what a session left, and a folder that is gone is made again on your press](1817-landing-commits-and-a-gone-folder-comes-back.md) | Accepted | 2026-12-26 |
+| [1817. Landing commits what a session left, and a folder that is gone is made again on your press](1817-landing-commits-and-a-gone-folder-comes-back.md) | Accepted; at a launch superseded by 2679 for a clean folder | 2026-12-26 |
 | [1852. Top-level lists have underlined tabs, as a review has](1852-top-level-lists-have-underlined-tabs.md) | Accepted | 2026-12-26 |
 | [1873. View code stays in the renderer, behind boundaries a test checks](1873-views-stay-behind-boundaries.md) | Accepted | 2026-12-26 |
 | [2507. A scheduled run asks before it opens another app, also one you always allow](2507-a-scheduled-run-asks-before-each-app.md) | Accepted | 2026-12-30 |
@@ -238,6 +238,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2619. `main` is checked in the merge queue, not again after the merge](2619-main-is-checked-in-the-merge-queue.md) | Accepted | 2026-12-30 |
 | [2626. CI's jobs take about the same time, and the unit tests run in two](2626-ci-jobs-of-about-the-same-length.md) | Accepted | 2026-12-30 |
 | [2658. A launch ends what a crash left running](2658-a-launch-ends-what-a-crash-left.md) | Accepted | 2026-12-30 |
+| [2679. A launch makes a session's folder again by itself when nothing in it was lost](2679-a-launch-makes-a-clean-folder-again.md) | Accepted | 2026-12-31 |
 | [2678. The visual tests keep their pages open for each other](2678-visual-tests-keep-their-pages.md) | Accepted | 2026-12-30 |
 | [2707. More and shorter CI jobs: six visual, three unit, and *MoonVane* does two things at once](2707-more-and-shorter-ci-jobs.md) | Accepted | 2026-12-31 |
 

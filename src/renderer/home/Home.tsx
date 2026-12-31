@@ -370,10 +370,19 @@ export function Home(props: HomeProps) {
   const { images, files, setError, setStarting } = draft;
   // A work item's project says where its code is, so an unknown one asks instead of guessing.
   const folder = draft.folder ?? (draft.from ? null : (props.lastFolder ?? recent[0]?.path ?? null));
-  const read = useCallback(
-    () => (folder === null ? Promise.reject(new Error("No folder is picked")) : readFolder(folder)),
-    [folder, readFolder],
-  );
+  const reading = useRef<{ folder: string; read: Promise<SessionFolder> } | null>(null);
+  const read = useCallback(() => {
+    if (folder === null) return Promise.reject(new Error("No folder is picked"));
+    const mine = { folder, read: readFolder(folder) };
+    const over = () => {
+      if (reading.current === mine) reading.current = null;
+    };
+    reading.current = mine;
+    mine.read.then(over, over);
+    return mine.read;
+  }, [folder, readFolder]);
+  /** What the read under way finds, for a message sent before it was in. */
+  const readNow = () => (reading.current?.folder === folder ? reading.current.read : read());
   const { state, error } = useSessionFolder(read, folder !== null, true);
   const folderButton = useRef<HTMLButtonElement>(null);
   const place = placeIn(draft.where, state);
@@ -431,7 +440,7 @@ export function Home(props: HomeProps) {
     const refusal = waitRefusal(command, images.attachments.length);
     if (refusal) throw new Error(refusal);
     // Sent before the folder was read: its project may always start in a new worktree.
-    const { where } = state ? place : placeIn(draft.where, await read());
+    const { where } = state ? place : placeIn(draft.where, await readNow());
     await props.onSchedule({ ...at, folder: cwd, message: first().text, worktree: where === "worktree", when });
     // The window has emptied the form by now, its folder too, and the next one would land in the folder shown last.
     draft.setFolder(cwd);
@@ -447,10 +456,10 @@ export function Home(props: HomeProps) {
       // Sent before the folder was read: its project may always start in a new worktree, and Run in cloud waits to
       // hear whether the folder can go there.
       const unread = !state && (draft.where === null || draft.where === "cloud");
-      const { where, cloud } = unread ? placeIn(draft.where, await read()) : place;
+      const { where, cloud } = unread ? placeIn(draft.where, await readNow()) : place;
       // Read first where it wasn't, or a mode nobody picked would take the place of its coordinator's own.
       if (where === "coordinate")
-        return props.onStart({ ...at, ...picksOf(draft, (state ?? (await read())).coordinator) }, first(), where);
+        return props.onStart({ ...at, ...picksOf(draft, (state ?? (await readNow())).coordinator) }, first(), where);
       if (!cloud) return props.onStart(at, first(), where);
       const refusal = cloudRefusal(command, images.attachments.length, files.files.length);
       if (refusal) throw new Error(refusal);

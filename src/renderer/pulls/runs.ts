@@ -3,6 +3,7 @@
 import type { TurnInfo } from "@moonvane/core/protocol";
 import { useContext, useEffect, useState } from "react";
 import type { ReviewSkills } from "../../shared/review-skills.js";
+import { awaited } from "../../shared/still-runs.js";
 import { groupTurns } from "../chat/turn.js";
 import { errorText } from "../error-text.js";
 import type { SessionClient } from "../session/session-client.js";
@@ -36,7 +37,8 @@ export function useRuns(pull: PullKey): { runs: readonly Run[]; calls: SkillCall
     const turn = lastTurn(claude);
     const state = stateOf(s, turn);
     const since = (state === "works" ? turn?.startedAt : turn?.endedAt) ?? s.since;
-    runs.set(skill.name, { id, skill: skill.name, state, isRunning: isRunning(s), since, error, claude });
+    const goesOn = isRunning(s) ? awaited(s.info.background) : [];
+    runs.set(skill.name, { id, skill: skill.name, state, isRunning: isRunning(s), since, goesOn, error, claude });
   }
   return { runs: [...runs.values()], calls: all.calls };
 }

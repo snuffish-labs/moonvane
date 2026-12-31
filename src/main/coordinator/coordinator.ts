@@ -1246,7 +1246,9 @@ export class Coordinators {
       name: this.#deps.nameOf(s.id),
       folder: s.cwd,
       startedByYou: s.startedBy === asker,
-      ...(s.state === "queued" || s.folderGone ? { branch: s.branch?.name ?? null } : await branchOf(s.cwd)),
+      ...(s.state === "queued" || s.folderGone || s.folderMaking
+        ? { branch: s.branch?.name ?? null }
+        : await branchOf(s.cwd)),
       state: stateOf(s, working || awaited(s.background).length > 0),
       ...(s.background && { stillRuns: s.background.map((t) => t.description) }),
       ...(s.state === "queued" && s.error !== undefined && { cantStart: `${s.error} Only the person can try again.` }),
@@ -1260,7 +1262,7 @@ export class Coordinators {
       done: s.done === true,
       checked: s.done && s.checked ? checkedWords(s.checked) : null,
       left:
-        s.workLeft === null || s.state === "queued" || s.folderGone
+        s.workLeft === null || s.state === "queued" || s.folderGone || s.folderMaking
           ? null
           : leftWords(s.workLeft ?? { commits: 0, files: 0 }),
       ...pullOf(s.wayOut),
