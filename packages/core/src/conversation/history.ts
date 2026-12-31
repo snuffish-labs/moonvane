@@ -8,6 +8,7 @@ import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { TOKEN_REJECTED } from "../agent/agui.js";
 import { isObject } from "../json-file.js";
 import {
+  type AskAround,
   COMPACT_FLAG,
   type CompactInfo,
   isToKnow,
@@ -42,6 +43,8 @@ const OUTPUT_LIMIT = 2000;
 /** How many messages after the first History's preview shows, and the longest text of each. */
 const PREVIEW_RECENT = 6;
 const PREVIEW_TEXT = 400;
+/** The longest text of a message around an ask in Needs you's Earlier, where it is there to be read. */
+const AROUND_TEXT = 4000;
 
 export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -893,8 +896,8 @@ export async function historyMessages(
   return signed(toUIMessages(await read(id), limit));
 }
 
-/** A message's words for a preview: its text parts only, cut to PREVIEW_TEXT. */
-function previewLine(m: UIMessage): PreviewLine | null {
+/** A message's words for a preview: its text parts only, cut to `longest`. */
+function previewLine(m: UIMessage, longest = PREVIEW_TEXT): PreviewLine | null {
   if (m.role !== "user" && m.role !== "assistant") return null;
   const said = m.parts
     .map((p) => (p.type === "text" ? p.content : ""))
@@ -905,7 +908,7 @@ function previewLine(m: UIMessage): PreviewLine | null {
   const by = m.metadata?.[SAID_FLAG] as SaidBy | undefined;
   return {
     role: m.role,
-    text: text.length > PREVIEW_TEXT ? `${text.slice(0, PREVIEW_TEXT - 1)}…` : text,
+    text: text.length > longest ? `${text.slice(0, longest - 1)}…` : text,
     ...(by ? { by } : {}),
   };
 }
@@ -923,4 +926,39 @@ export async function historyPreview(id: string, read: MessagesFn = wholeConvers
   // A session whose first stored message is Claude's (one a slash command began) has no message it started with.
   const started = lines[0]?.role === "user" ? lines[0] : null;
   return { first: started?.text ?? null, recent: lines.slice(started ? 1 : 0).slice(-PREVIEW_RECENT) };
+}
+
+/** What each message says, oldest first, with Claude's words split where it worked in between. */
+const wordsIn = (part: SessionMessage[]): PreviewLine[] =>
+  signed(toUIMessages(part, Number.POSITIVE_INFINITY))
+    .flatMap((m) => (m.role === "assistant" ? m.parts.map((p) => ({ ...m, parts: [p] })) : m))
+    .flatMap((m) => previewLine(m, AROUND_TEXT) ?? [])
+    .filter((line) => !isToKnow(line.by));
+
+/**
+ * What was said around an ask that waited from `since` to `at` (Needs you's Earlier): your last message before it with
+ * what Claude said last, and Claude's first words after it. Told by the times in the transcript, as it doesn't name the ask.
+ */
+export async function historyAround(
+  id: string,
+  since: number,
+  at: number,
+  read: MessagesFn = wholeConversation,
+): Promise<AskAround> {
+  if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
+  const stored = await read(id);
+  // The SDK reads a conversation that is gone as an empty one.
+  if (stored.length === 0) throw new Error("Claude Code no longer has this conversation");
+  const timed = stored.flatMap((m) => {
+    const written = writtenAt(m);
+    return written === null ? [] : [{ m, written }];
+  });
+  const before = wordsIn(timed.filter((t) => t.written <= since).map((t) => t.m));
+  const asked = before.findLastIndex((line) => line.role === "user");
+  const told = before.slice(asked + 1).at(-1);
+  const next = wordsIn(timed.filter((t) => t.written > at).map((t) => t.m)).find((line) => line.role === "assistant");
+  return {
+    before: [before[asked], told].filter((line) => line !== undefined),
+    after: next ? [next] : [],
+  };
 }

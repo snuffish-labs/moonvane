@@ -164,6 +164,7 @@ export const USES: Record<string, readonly Use[]> = {
   terminal: [...press("{session.shell} · {leader} {space.shell}", { in: SESSION }), inside(".kd-terminals")],
   "mcp-servers": [...press("{session.mcp}", { in: SESSION }), ...click("MCP"), inside(".kd-mcp")],
   "a-turn-that-broke": [...press("{session.restart}", { in: ".kd-turn-state" }), ...click("Start again", CHAT)],
+  "images-claude-names": [inside(".kd-image")],
   "code-blocks": [...press("{code.wrap} · ↵", { at: ".kd-code-block" }), inside(".kd-code-head")],
   surfaces: [inside(".kd-stage-strip, .kd-inline-surfaces")],
   "pick-an-option": [
@@ -308,6 +309,7 @@ export const USES: Record<string, readonly Use[]> = {
   "fold-idle-sessions": [...click("Fold away idle for a day"), inside('.kd-headed[data-kind="idle"]')],
   "show-some-workspaces": [...click("Needs you · Working · Unsent changes", ".kd-view")],
   "group-workspaces": [...click("Nothing · Project"), inside(".kd-headed-line")],
+  "clear-sessions": [...click("Clear sessions…")],
   "groups-of-your-own": [
     ...click("New group… · Take out of its group · Remove group"),
     inside('.kd-headed[data-kind="group"]'),

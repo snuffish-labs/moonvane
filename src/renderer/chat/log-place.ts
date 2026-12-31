@@ -2,6 +2,7 @@
 // comes; or wherever you have scrolled it.
 
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { uncoverChat } from "../window/maximize.js";
 import { measureAnew } from "./far-replies.js";
 import { mayMove } from "./motion.js";
@@ -155,6 +156,41 @@ export function useLogPlace({ follows, inView, holds, messages, cards, working, 
     onScroll();
   }, [leave, onScroll]);
 
+  /** What waits for the log to stand still, while it scrolls; null once it does. */
+  const waits = useRef<(() => void)[] | null>(null);
+  const onScrolled = useCallback(() => {
+    if (log.current?.clientHeight) waits.current ??= [];
+    onScroll();
+  }, [onScroll]);
+  const onScrollEnd = useCallback(() => {
+    const ready = waits.current ?? [];
+    waits.current = null;
+    for (const go of ready) go();
+  }, []);
+
+  /**
+   * Has `draw` change how tall `what` in the log is, as an image does once it is read: at the log's end you stay there,
+   * and what you read under it stays in place. That moves the log, which would stop a scroll or a glide, so it waits
+   * for the end of one.
+   */
+  const grows = useCallback(
+    (what: Element, draw: () => void) => {
+      const go = () => {
+        const chat = log.current;
+        if (!chat?.contains(what)) return;
+        const isAbove = what.getBoundingClientRect().bottom <= chat.getBoundingClientRect().top;
+        const { scrollTop, scrollHeight } = chat;
+        flushSync(draw);
+        if (pinned.current && !now.current.holds) toEnd();
+        // By what the log grew: images side by side share their row's height.
+        else if (isAbove) chat.scrollTop = scrollTop + chat.scrollHeight - scrollHeight;
+      };
+      if (waits.current) waits.current.push(go);
+      else go();
+    },
+    [toEnd],
+  );
+
   /** Goes to the newest turn's start, in a glide you can stop by scrolling, or at once where nothing may move. */
   const jump = useCallback(() => {
     if (!newest.current || !log.current) return;
@@ -265,5 +301,17 @@ export function useLogPlace({ follows, inView, holds, messages, cards, working, 
     setMissed(news !== null && !follows && isBelow(newest.current, log.current));
   }, [news]);
 
-  return { log, end, newest, pinned: pinned as RefObject<boolean>, missed, onScroll, look, jump, goTo };
+  return {
+    log,
+    end,
+    newest,
+    pinned: pinned as RefObject<boolean>,
+    missed,
+    onScroll: onScrolled,
+    onScrollEnd,
+    look,
+    grows,
+    jump,
+    goTo,
+  };
 }

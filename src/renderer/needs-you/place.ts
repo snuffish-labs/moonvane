@@ -23,8 +23,8 @@ export const FILTERS = [
 export type Filter = (typeof FILTERS)[number]["value"];
 
 /**
- * `open`: the open entry's card id; the first is open when it is null or gone. `linked`: the address of the link in it
- * that you came back to.
+ * `open`: the open entry's card id, or an earlier ask's `pastName`; the first entry is open when it is null or gone.
+ * `linked`: the address of the link in it that you came back to.
  */
 export type NeedsYouAt = { open: string | null; filter: Filter; linked?: string | null };
 export const NEEDS_YOU_START: NeedsYouAt = { open: null, filter: "all", linked: null };
@@ -72,6 +72,14 @@ export const groupsOf = (shown: readonly Listed[]) =>
     ({ items }) => items.length > 0,
   );
 
+const PAST = "past-";
+
+/** What `NeedsYouAt.open` calls an earlier ask, which a card of the same id may have left more than once. */
+export const pastName = ({ id, at }: PastAsk) => `${PAST}${id}-${at}`;
+
+/** Whether what is open is an earlier ask, so no entry that waits. */
+export const isPast = (open: string | null) => open?.startsWith(PAST) === true;
+
 /** The entry Needs you shows open: the picked one while it waits, else the first. */
 export const shownCard = (queue: readonly Listed[], open: string | null): Listed | undefined =>
   queue.find((w) => w.card.id === open) ?? queue[0];
@@ -85,7 +93,7 @@ export const opening = (card: Listed["card"], { filter }: NeedsYouAt): NeedsYouA
 /** Needs you with the entry it shows named, so that coming back to it opens that one, whatever came meanwhile. */
 export const named = (queue: readonly Entry[], at: NeedsYouAt): NeedsYouAt => ({
   ...at,
-  open: shownCard(filtered(listed(queue), at.filter), at.open)?.card.id ?? null,
+  open: isPast(at.open) ? at.open : (shownCard(filtered(listed(queue), at.filter), at.open)?.card.id ?? null),
 });
 
 /** The link you came back to in the entry `shown`; it went with its entry when that one is gone. */

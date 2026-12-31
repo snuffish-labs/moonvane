@@ -16,6 +16,7 @@ import {
   createSession,
   isStarting,
   type SessionClient,
+  type SessionClientSnapshot,
   startCovers,
 } from "./session-client.js";
 import type { McpAsk, McpState, SessionSettings, SettingMsg } from "./types.js";
@@ -43,6 +44,8 @@ export interface SessionSnapshot extends SessionStatus {
   /** Several reconnects in a row failed: its process is likely gone. */
   unreachable: boolean;
   since: number;
+  /** Something you wrote in it hasn't gone to Claude: in its message box, or waiting for its turn. */
+  written?: boolean;
   /** How far its checklist is while Claude works on it, "4 of 8". */
   steps?: string | undefined;
   /** For the footer's usage meters. */
@@ -74,11 +77,16 @@ function stepsOf(noted: readonly Noted[]): string | undefined {
   return `${items.filter((i) => i.status === "done").length} of ${items.length}`;
 }
 
+/** Whether something you wrote waits here: in the message box, for its turn, or to come back as a draft. */
+const hasWritten = ({ writes, queue, unsent, taken }: SessionClientSnapshot): boolean =>
+  writes || queue.length > 0 || unsent.length > 0 || taken !== null;
+
 const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.info === b.info &&
   a.ring === b.ring &&
   a.status === b.status &&
   a.steps === b.steps &&
+  a.written === b.written &&
   a.connected === b.connected &&
   a.unreachable === b.unreachable &&
   a.usage === b.usage &&
@@ -452,7 +460,8 @@ export class SessionViews {
   }
 
   private snapOf(view: View, info: SessionInfo): SessionSnapshot {
-    const { state, cut, queue, unsent, taken } = view.session.getSnapshot();
+    const said = view.session.getSnapshot();
+    const { state, cut, queue, unsent, taken } = said;
     const agents = agentsAtWork(state.subagents);
     // A message that goes once Claude Code is ready is work under way, unless it didn't start.
     const goes = isStarting(state) && !startCovers(state, info.state) && queue.some((q) => !q.held);
@@ -479,6 +488,7 @@ export class SessionViews {
       ring,
       status,
       since,
+      written: hasWritten(said),
       steps: stepsOf(state.checklist),
       usage: state.usage,
       approval: approval?.kind === "approval" ? approval.tool : null,

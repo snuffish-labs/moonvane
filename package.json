@@ -21,6 +21,7 @@
     "test:smoke": "vitest run --config vitest.smoke.config.ts",
     "test:visual": "vitest run --config vitest.visual.config.ts",
     "docs:screenshots": "npm run build && npm run compare && vitest run --config vitest.visual.config.ts tests/visual/settings.visual.test.ts && node --experimental-strip-types --no-warnings scripts/docs-screenshots.ts",
+    "docs:site": "node --experimental-strip-types --no-warnings scripts/docs-site.ts",
     "demo": "npm run build && node --experimental-strip-types --no-warnings scripts/demo.ts",
     "compare": "vitest run --config vitest.visual.config.ts tests/visual/compare",
     "perf": "node --experimental-strip-types --no-warnings scripts/performance-run.ts",
@@ -56,6 +57,7 @@
     "@tanstack/markdown": "^1.2.4",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
+    "@types/hast": "^3.0.5",
     "@types/mdast": "^4.0.4",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.4",
@@ -70,13 +72,16 @@
     "axe-core": "4.14.1",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "hast-util-to-html": "^9.0.7",
     "jsdom": "^31.3.0",
     "knip": "6.58.0",
     "lucide-react": "1.96.0",
     "markdownlint-cli2": "0.25.0",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-gfm": "^3.1.0",
+    "mdast-util-to-hast": "^13.2.2",
     "mdast-util-to-markdown": "^2.2.6",
+    "mermaid": "^13.0.0",
     "micromark-extension-gfm": "^3.0.0",
     "playwright-core": "^1.66.1",
     "prosemirror-commands": "^1.7.3",
@@ -105,5 +110,14 @@
     "packages/azure-devops",
     "packages/github",
     "packages/pulls"
-  ]
+  ],
+  "overrides": {
+    "tar": "^8.2.1",
+    "node-gyp": "^13.0.0",
+    "minimatch@^9.0.3 || ^10.2.5": "^11.0.8",
+    "semver@7.7.4": "^7.8.6",
+    "micromark-extension-math": {
+      "katex": "^0.18.2"
+    }
+  }
 }

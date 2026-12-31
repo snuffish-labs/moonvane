@@ -11,6 +11,7 @@ import { buildSdkEnv, loadToken } from "@moonvane/core/env";
 import {
   callOutput,
   folderHistory,
+  historyAround,
   historyMessages,
   historyPreview,
   historySession,
@@ -29,6 +30,7 @@ import type { EarlyAsk } from "../../shared/early-start.js";
 import { foldersOf as itsFolders } from "../../shared/folders.js";
 import type {
   ItemStart,
+  NamedImage,
   PastConversation,
   PastDecision,
   PastScreen,
@@ -75,6 +77,7 @@ import type { EarlyStarts } from "./early-start.js";
 import { folderFiles } from "./folder-files.js";
 import type { Forecasts } from "./forecast.js";
 import type { Looked } from "./looked.js";
+import { namedImage } from "./named-image.js";
 import {
   checkoutOf,
   folderOnGitHub,
@@ -102,6 +105,7 @@ const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
 const SESSION_CONVERSATION = "session:conversation";
 const SESSION_OUTPUT = "session:output";
+const SESSION_IMAGE = "session:image";
 /** What ⌘Q asks while sessions are busy. */
 const QUIT_GET = "quit:get";
 const QUIT_ANSWER = "quit:answer";
@@ -182,7 +186,7 @@ const SETUP_CHECKS = "setup:checks";
 const LAUNCH_OPEN_AT = "launch:open-at";
 const CLAUDE_MODE = "claude:default-mode";
 const CLAUDE_MODEL = "claude:default-model";
-/** History (⌘Y): Claude Code's past sessions, a search of their transcripts, and Reopen. */
+/** History (⌘H): Claude Code's past sessions, a search of their transcripts, and Reopen. */
 const HISTORY_LIST = "history:list";
 const HISTORY_SCREENS = "history:screens";
 const HISTORY_DECISIONS = "history:decisions";
@@ -192,6 +196,7 @@ const HISTORY_CONTINUE = "history:continue";
 const HISTORY_BRING_BACK = "history:bring-back";
 const HISTORY_KEPT = "history:kept";
 const HISTORY_PREVIEW = "history:preview";
+const HISTORY_AROUND = "history:around";
 const HISTORY_ARCHIVED = "history:archived";
 const HISTORY_ARCHIVE = "history:archive";
 const HISTORY_PLANS = "history:plans";
@@ -283,6 +288,12 @@ function parseOutputArg(arg: unknown): { id: string; call: string } {
   const { id, call } = recordOf(arg);
   if (typeof call !== "string") throw new Error("A tool call's id must be a string");
   return { id: idOf(id), call };
+}
+
+function parseImageArg(arg: unknown): { id: string; path: string } {
+  const { id, path } = recordOf(arg);
+  if (typeof path !== "string") throw new Error("An image is named by its path");
+  return { id: idOf(id), path };
 }
 
 export function parseLandsOnArg(arg: unknown): { id: string; branch: string; to: string | null } {
@@ -577,6 +588,7 @@ export interface MainSessionsDeps<
   listHistory?: () => Promise<StoredSession[]>;
   searchHistory?: typeof searchHistory;
   historyPreview?: typeof historyPreview;
+  historyAround?: typeof historyAround;
   historyMessages?: typeof historyMessages;
   callOutput?: typeof callOutput;
   readChecklist?: typeof readChecklist;
@@ -667,6 +679,7 @@ export function serveSessions<
   const readHistory = deps.listHistory ?? listHistory;
   const searchPast = deps.searchHistory ?? searchHistory;
   const previewPast = deps.historyPreview ?? historyPreview;
+  const readAround = deps.historyAround ?? historyAround;
   const readPast = deps.historyMessages ?? historyMessages;
   const readOutput = deps.callOutput ?? callOutput;
   const readNoted = deps.readChecklist ?? readChecklist;
@@ -883,6 +896,12 @@ export function serveSessions<
     const { id, call } = parseOutputArg(arg);
     const stored = sessions.storedSession(id);
     return stored === null ? null : readOutput(stored, call);
+  });
+  handle(SESSION_IMAGE, async (arg): Promise<NamedImage> => {
+    const { id, path } = parseImageArg(arg);
+    const session = sessions.list().find((s) => s.id === id);
+    if (!session) throw new Error(`No session ${id} names an image`);
+    return namedImage(session.cwd, path, homedir);
   });
   const linkOf = (id: string) => sessions.list().find((s) => s.id === id)?.link;
   handle(SESSION_UNSENT, (arg) => {
@@ -1357,6 +1376,11 @@ export function serveSessions<
   handle(HISTORY_PREVIEW, (id) => {
     if (typeof id !== "string") throw new Error("A past session's id must be a string");
     return previewPast(id);
+  });
+  handle(HISTORY_AROUND, (id, since, at) => {
+    if (typeof id !== "string" || !Number.isFinite(since) || !Number.isFinite(at))
+      throw new Error("A past session's id must be a string, with when it asked and when that was answered");
+    return readAround(id, since as number, at as number);
   });
   /** The folder a past session goes on in, with its worktree put back if archiving it removed that. */
   const folderAgain = async (cwd: string) => {

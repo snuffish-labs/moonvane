@@ -23,6 +23,7 @@ sending to the page, which listens with `on`.
 | `session:restart` | ask | `restart(id)` | Restarts it, resuming its Claude Code session. Answers whether it then gets its first message, which never reached it. |
 | `session:conversation` | ask | `conversationOf(id)` | What was said in a session that can't start because its folder is gone, as Claude Code kept it, with its checklist and why that can't be shown, if it can't; empty for one without a conversation. |
 | `session:output` | ask | `outputOf(id, call)` | All that one tool call in a session gave back, from what Claude Code kept: a long result reaches the chat with its middle left out. Null where Claude Code has no result of it. |
+| `session:image` | ask | `imageOf(id, path)` | An image that Claude names in a session, read from this computer, with when it was last changed: a PNG, JPEG, GIF or WebP of at most 20 MB. An absolute path or one from `~/` may be anywhere, any other stays in the session's folder. Rejects with why it can't be shown. |
 | `session:unsent` | ask | `unsentOf(id)` | What you wrote to a session that it hadn't been sent when MoonVane last closed, oldest first. |
 | `session:keep-unsent` | ask | `keepUnsent(id, messages)` | What a session hasn't been sent now, for main to keep: the messages that wait for its turn to end, and what is left of those that came back as a draft. |
 | `session:make-folder` | ask | `makeFolder(id)` | You pressed Make the folder again: puts back the worktree that was removed outside MoonVane, from its branch, and starts the session there. Rejects with why it can't. Only the window may ask it; no coordinator has a tool for it. |
@@ -84,9 +85,9 @@ sending to the page, which listens with `on`.
 | `tour:tried` | ask | `tour.tried(id)` | You used the feature with this id; main adds the day, the first time only. Rejects anything that isn't an id: letters a to z, digits and hyphens, at most 60. |
 | `tour:closed` | ask | `tour.closed(ids)` | You closed the Tour, whose list held these ids, so none of them is new any more. Rejects as `tour:tried` does. |
 | `tour:forget` | ask | `tour.forget()` | Settings › General's Forget: removes the file. |
-| `newer-build:get` | ask | `newerBuild.on(fn, onError)` | The newer build of MoonVane to tell of, once, as `fn` subscribes: its commit, when it was built, when the running one is from, how many changes it has, the newest three titles and its page on GitHub. Null when there is none, when you turned it down, and always in a checkout. |
+| `newer-build:get` | ask | `newerBuild.on(fn, onError)` | The newer build of MoonVane to tell of, once, as `fn` subscribes: its release's tag, when that was published, when the running one is from, how many changes it has, the newest three titles and its page on GitHub. Null when there is none, when you turned it down, and always in a checkout. |
 | `newer-build:changed` | push | `newerBuild.on(fn, onError)` | The same again after each look at GitHub, and once you turned one down. |
-| `newer-build:not-this` | ask | `newerBuild.notThis(commit)` | Not this one: nothing is said until there is a build after it. Rejects a commit that isn't the one it told of. |
+| `newer-build:not-this` | ask | `newerBuild.notThis(tag)` | Not this one: nothing is said until there is a release after it. Rejects a tag that isn't the one it told of. |
 | `schedules:list` | ask | `schedules.on(fn, onError)` | The sessions on a schedule, once, as `fn` subscribes: for each what it starts with, when it runs next, why its last run couldn't start, which time was skipped and how many earlier runs went to History. `limitOpens` while the plan's limit is full and they wait for it. `untilQuit` when this computer can't keep them safely. |
 | `schedules:changed` | push | `schedules.on(fn, onError)` | The same again after each change and each run. |
 | `schedules:add` | ask | `schedules.add(ask)` | Schedules a session. Main checks each folder as `session:start` does, and keeps the mode that counts now ([decision 2434](../decisions/2434-a-scheduled-run-asks-before-it-sends.md)). Where the folder has settings that nobody answered for, it schedules nothing and says what they would load; the page asks and sends it again with the answer as `trusted` ([decision 2808](../decisions/2808-schedule-asks-for-trust-first.md)). Rejects a time that has passed. |
@@ -346,6 +347,7 @@ sending to the page, which listens with `on`.
 | `history:decisions` | ask | `history.decisions()` | The surfaces answered in past sessions, each with what was decided. |
 | `history:search` | ask | `history.search(query, ids)` | Sessions whose transcript holds a query. |
 | `history:preview` | ask | `history.preview(sessionId)` | One past session's preview. |
+| `history:around` | ask | `history.around(sessionId, since, at)` | What was said in a past session before and after something it asked, for Needs you's Earlier. |
 | `history:archived` | ask | `history.archived()` | The past sessions archived in History. |
 | `history:archive` | ask | `history.archive(sessionId, archived)` | Archives or restores one. |
 | `history:reopen` | ask | `history.reopen(sessionId)` | Reopens a past session in place; a review session's goes to its pull request's one session, and fails once the pull request has left the inbox. |

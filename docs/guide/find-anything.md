@@ -76,7 +76,7 @@ places from the keyboard. [Use the keyboard](use-the-keyboard.md) shows each.
 ![History: past sessions newest first with their project, age and surfaces, the filters above them, and the picked session on the right with how it started, its last messages, Reopen, Continue in a new session, Back to CLI and Archive](images/history.png#gh-dark-mode-only)
 ![History: past sessions newest first with their project, age and surfaces, the filters above them, and the picked session on the right with how it started, its last messages, Reopen, Continue in a new session, Back to CLI and Archive](images/history-latte.png#gh-light-mode-only)
 
-1. Press ⌘Y for History.
+1. Press ⌘H for History.
 2. Press / or ⌘F and type to search titles, transcripts, handoffs and surfaces. ↓ or ↵ goes to what it found. Esc empties
    the search, and a second Esc goes back to the list.
 3. Step through the filters with ⇥: **Sessions**, **Plans**, **Surfaces**, **Decisions** and **Archived**. Each

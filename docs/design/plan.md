@@ -2634,7 +2634,8 @@ you scroll. The tracking issue is [#2802](https://github.com/snuffish-labs/moonv
 
 - ✓ **EL1.** Its rows are drawn as you scroll ([#2803](https://github.com/snuffish-labs/moonvane/issues/2803)).
 
-- **EL2.** One click shows an earlier ask beside the list, a double-click opens its session ([#2804](https://github.com/snuffish-labs/moonvane/issues/2804)).
+- ✓ **EL2.** One click shows an earlier ask beside the list, a double-click opens its session ([#2804](https://github.com/snuffish-labs/moonvane/issues/2804)). Snuffish
+  picked *Answer first, conversation under it* on 2026-12-31 (board `NY-earlier`).
 
 - ✓ **EL3.** ⇥ steps through the filters ([#2812](https://github.com/snuffish-labs/moonvane/issues/2812)).
 
@@ -2890,7 +2891,59 @@ in for each level, was picked on 2026-12-31. The tracking issue is
 - ✓ **SU2.** A thin tree that stays readable several levels deep
   ([#2799](https://github.com/snuffish-labs/moonvane/issues/2799)).
 
-- **SU3.** Clear the sessions you're done with ([#2805](https://github.com/snuffish-labs/moonvane/issues/2805)).
+- ✓ **SU3.** Clear the sessions you're done with ([#2805](https://github.com/snuffish-labs/moonvane/issues/2805)).
+
+## RE · Releases on GitHub
+
+MoonVane as a download with a number, so it needn't run from `npm start`. Asked for by Snuffish on 2026-12-31, with one every
+Wednesday. The tracking issue is [#2847](https://github.com/snuffish-labs/moonvane/issues/2847).
+
+- ✓ **RE1.** The Newer build notice follows releases, and the AppImage starts on a new Ubuntu
+  ([#2848](https://github.com/snuffish-labs/moonvane/issues/2848)).
+
+- ✓ **RE2.** Release from the Actions tab and every Wednesday ([#2849](https://github.com/snuffish-labs/moonvane/issues/2849)).
+
+## SV · MoonVane on your own server
+
+Sessions run on a server of your own and go on with the Mac closed. You see them in MoonVane, on your iPhone, or in the
+server's terminal with `moonvane --remote-control`, which also sets the server up and looks after it. Snuffish asked for it
+on 2026-12-31, and picked how the command looks that day. Why it is built this way is in
+[decision 2869](../decisions/2869-sessions-on-your-own-server.md), and the tracking issue is
+[#2868](https://github.com/snuffish-labs/moonvane/issues/2868). SV1 lands alone, then SV2 and SV3,
+SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one pull request.
+
+- ✓ **SV1.** The decision, this plan and the boards `SV-*`
+  ([#2857](https://github.com/snuffish-labs/moonvane/issues/2857)).
+
+- **SV2.** A session host that stays on a server, also with nobody connected and after a reboot
+  ([#2858](https://github.com/snuffish-labs/moonvane/issues/2858)).
+
+- **SV3.** `moonvane --remote-control` and its words, such as `status` and `check`, and a Linux package without a window
+  ([#2859](https://github.com/snuffish-labs/moonvane/issues/2859)).
+
+- **SV4.** The questions that set the server up, and connect your computer and iPhone
+  ([#2860](https://github.com/snuffish-labs/moonvane/issues/2860)).
+
+- **SV5.** The full-screen view: a live menu, details beside it and a command line
+  ([#2861](https://github.com/snuffish-labs/moonvane/issues/2861)).
+
+- **SV6.** Your server in the window, beside your local sessions. Three drawn directions first
+  ([#2862](https://github.com/snuffish-labs/moonvane/issues/2862)).
+
+- **SV7.** Repositories on the server, a worktree for each session, and which work isn't pushed
+  ([#2863](https://github.com/snuffish-labs/moonvane/issues/2863)).
+
+- **SV8.** Settings › Server
+  ([#2864](https://github.com/snuffish-labs/moonvane/issues/2864)).
+
+- **SV9.** Review and Bring home from the server, by git over SSH
+  ([#2865](https://github.com/snuffish-labs/moonvane/issues/2865)).
+
+- **SV10.** Your iPhone reaches the server with the Mac closed, and hears when the server needs you
+  ([#2866](https://github.com/snuffish-labs/moonvane/issues/2866)).
+
+- **SV11.** Limits, updates and the guide page, after a night on a real server
+  ([#2867](https://github.com/snuffish-labs/moonvane/issues/2867)).
 
 ## Docs
 
@@ -2966,6 +3019,16 @@ Snuffish on 2026-12-16. Each item is one PR.
 
   - ✓ D9j. Settings' Appearance and Needs you & alerts in the settings how-to, and vc's guide pictures shot again
     inside Klådler with alt text that says what each shows ([#513](https://github.com/snuffish-labs/moonvane/issues/513)).
+
+- D10. The guide and the reference as a website ([#2831](https://github.com/snuffish-labs/moonvane/issues/2831)), asked for
+  by Snuffish on 2026-12-31. Boards `DS-*`.
+
+  - ✓ D10a. The site, built from the Markdown and checked in CI.
+
+  - ✓ D10b. Published on GitHub Pages from `main`.
+
+  - D10c. Help in the app that links to it: ⇧F1 puts a ? on every part
+    ([#2833](https://github.com/snuffish-labs/moonvane/issues/2833)).
 
 ## Ideas
 

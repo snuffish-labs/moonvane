@@ -48,6 +48,9 @@ shortcut at a time.
   and Enter, Tab, Esc, the arrows, Home, End, Page Up and Page Down. The message names what has the key. On a Mac, also ⌥
   with anything but a letter from A to Z, a digit or an F key, since ⌥ makes another sign of it.
 
+- **⌘H on a Mac.** It shows History, so Hide MoonVane is in the application menu without a key
+  ([decision 2824](../decisions/2824-history-has-the-macs-hide-key.md)). Hide others keeps ⌥⌘H.
+
 - **In a text field.** A key that types a letter or a sign, or that deletes, as ⌘⌫ does, changes the text there, so its
   shortcut works outside one. You press `handoff.save`, `plan.save`, `review.suggest` and
   `write.markdown` while you type, so they can't
@@ -55,6 +58,8 @@ shortcut at a time.
 
 - **When a new shortcut's key was yours already.** If your file gave ⇧⌘J, ⇧⌘K or ⇧I to another shortcut, that one keeps it,
   and `window.sessionBelow`, `window.sessionAbove` or `window.pipelines` is on ⌥⇧⌘J, ⌥⇧⌘K or ⌥⇧⌘I (or a free F key, when you gave those away too) until you give it a key.
+  The same holds for History, whose key was ⌘Y before: if your file gave Ctrl+H to another shortcut, that one keeps it
+  and `window.history` is on ⌘Y.
 
 - **From any app.** `window.nextCardAnywhere` is asked of the system, so it must be an F key, or one of A to Z or a
   digit with ⌘, Ctrl or ⌥. When another app already has the key, a message says so and the last keys that worked stay.
@@ -86,7 +91,7 @@ more than one press.
 | ⇧⌘D | Show your work | `window.devops` |
 | ⌘J | Go to the next card that waits | `window.nextCard` |
 | ⌥⌘J | Go to the next card that waits, from any app | `window.nextCardAnywhere` |
-| ⌘Y | Show History | `window.history` |
+| ⌘H | Show History | `window.history` |
 | ⇧F | Show one repository or project in the lists, or all of them | `window.place` |
 | ⇧I | Show how the pipelines do, under the title bar | `window.pipelines` |
 | ⌘↵ | Continue a past session or handoff, in History | |
@@ -135,7 +140,7 @@ more than one press.
 | --- | --- | --- |
 | ⌘↵ | Answer the open card: allow, trust and load, send, start a coordinator's sessions, or fix a failed build in a session | |
 | ↵ | Deny, from the note | |
-| J / K | Open the next or previous card, or move through the quiet rows when no card is open | |
+| J / K | Open the next or previous card or earlier ask, or move through the quiet rows when none is open | |
 | S | Skip to the next card | `queue.skip` |
 | O | Open the log of the open failed build | `queue.log` |
 | E | Edit the briefs a coordinator proposes, or show all of a long change | `briefs.edit` |

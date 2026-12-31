@@ -245,9 +245,12 @@ const needsYou: Row[] = [
     ["queue"],
   ),
   fixed("go", "↵", "Deny, from the note", ["queue"]),
-  fixed("together", "J / K", "Open the next or previous card, or move through the quiet rows when no card is open", [
-    "queue",
-  ]),
+  fixed(
+    "together",
+    "J / K",
+    "Open the next or previous card or earlier ask, or move through the quiet rows when none is open",
+    ["queue"],
+  ),
   change("queue.skip", "Skip to the next card", ["queue"]),
   change("queue.log", "Open the log of the open failed build", ["queue"]),
   change("briefs.edit", "Edit the briefs a coordinator proposes, or show all of a long change", ["queue"]),

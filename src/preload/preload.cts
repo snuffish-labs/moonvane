@@ -161,7 +161,7 @@ const bridge: MoonVaneBridge = {
   },
   newerBuild: {
     on: (fn, onError) => subscribe("newer-build:changed", "newer-build:get", fn, onError),
-    notThis: (commit) => ipcRenderer.invoke("newer-build:not-this", commit),
+    notThis: (tag) => ipcRenderer.invoke("newer-build:not-this", tag),
   },
   schedules: {
     on: (fn, onError) => subscribe("schedules:changed", "schedules:list", fn, onError),
@@ -201,6 +201,7 @@ const bridge: MoonVaneBridge = {
   restart: (id) => ipcRenderer.invoke("session:restart", id),
   conversationOf: (id) => ipcRenderer.invoke("session:conversation", id),
   outputOf: (id, call) => ipcRenderer.invoke("session:output", { id, call }),
+  imageOf: (id, path) => ipcRenderer.invoke("session:image", { id, path }),
   unsentOf: (id) => ipcRenderer.invoke("session:unsent", id),
   keepUnsent: (id, messages) => ipcRenderer.invoke("session:keep-unsent", { id, messages }),
   makeFolder: (id) => ipcRenderer.invoke("session:make-folder", id),
@@ -346,6 +347,7 @@ const bridge: MoonVaneBridge = {
     decisions: () => ipcRenderer.invoke("history:decisions"),
     search: (query, ids) => ipcRenderer.invoke("history:search", { query, ids }),
     preview: (sessionId) => ipcRenderer.invoke("history:preview", sessionId),
+    around: (sessionId, since, at) => ipcRenderer.invoke("history:around", sessionId, since, at),
     archived: () => ipcRenderer.invoke("history:archived"),
     archive: (sessionId, archived) => ipcRenderer.invoke("history:archive", { id: sessionId, archived }),
     reopen: (sessionId) => ipcRenderer.invoke("history:reopen", sessionId),

@@ -918,7 +918,7 @@ function useListWidth() {
 }
 
 /**
- * History (⌘Y, plan M2): Claude Code's past sessions in every project, searched by title, folder and transcript.
+ * History (⌘H, plan M2): Claude Code's past sessions in every project, searched by title, folder and transcript.
  * Reopen (↵) goes on with one in its folder; Continue in a new session (⌘↵) starts one from a copy of its conversation;
  * a plan's handoff starts again from itself (⌘↵). The window then shows that session.
  */

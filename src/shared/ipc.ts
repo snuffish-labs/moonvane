@@ -74,6 +74,7 @@ import type { PlanChange } from "@moonvane/core/plan-draft";
 import type {
   AnswerMsg,
   AppSize,
+  AskAround,
   EffortLevel,
   ImageInput,
   Kind,
@@ -285,6 +286,9 @@ export type PastSession = StoredSession & {
 /** What was said in a session, and the checklist Claude kept in it. `problem` is why part of that can't be shown. */
 export type PastConversation = { messages: UIMessage[]; checklist: Noted[]; problem: string | null };
 
+/** An image Claude names in a session: where it is, what is in it as a data URL, and when it was last changed (ms). */
+export type NamedImage = { file: string; src: string; changedAt: number };
+
 /** A screen or DSL surface shown in a past session: its name/title, timestamp (ms), and optional replay snapshot. */
 export type PastScreen = {
   sessionId: string;
@@ -302,7 +306,6 @@ export type PastScreen = {
 /** A surface a past session's user answered: what was decided, when (YYYY-MM-DD), and the surface to replay. */
 export type PastDecision = StoredSurfaceDecision;
 
-/** History (⌘Y, plan M2): Claude Code's past sessions in every project. */
 /** Your shelves of surface templates (plan LB3): each project's kit and your own. */
 export type TemplatesBridge = {
   /**
@@ -347,6 +350,7 @@ export type TemplatesBridge = {
   onChange(fn: () => void): () => void;
 };
 
+/** History (⌘H, plan M2): Claude Code's past sessions in every project. */
 export type HistoryBridge = {
   /** Every project's sessions, newest first. */
   list(): Promise<PastSession[]>;
@@ -362,6 +366,8 @@ export type HistoryBridge = {
   archive(sessionId: string, archived: boolean): Promise<string[]>;
   /** A past session's preview: the message it started with and its last few, as plain text. */
   preview(sessionId: string): Promise<SessionPreview>;
+  /** What was said in a past session around an ask that waited from `since` to `at`, in ms since the epoch. */
+  around(sessionId: string, since: number, at: number): Promise<AskAround>;
   /** Goes on with a past session in its folder, in the window's session already resuming it if there is one; resolves
    * with that session's id once it runs. */
   reopen(sessionId: string): Promise<string>;
@@ -773,8 +779,8 @@ interface TourBridge {
 interface NewerBuildBridge {
   /** Calls `fn` with the newer build to tell of, or null, then after each change, until the returned function is called. */
   on(fn: (build: NewerBuild | null) => void, onError: (err: Error) => void): () => void;
-  /** Not this one: nothing is said until there is a build after `commit`'s. */
-  notThis(commit: string): Promise<void>;
+  /** Not this one: nothing is said until there is a release after `tag`'s. */
+  notThis(tag: string): Promise<void>;
 }
 
 /** The sessions that start on a schedule while MoonVane is open (plan LD9). */
@@ -958,6 +964,11 @@ export type MoonVaneBridge = {
    * is long. Null where Claude Code has no result of it.
    */
   outputOf(id: string, call: string): Promise<string | null>;
+  /**
+   * The image at `path`, which Claude names in session `id`: anywhere on this computer for an absolute path, else in the
+   * session's folder. Rejects with why it can't be shown.
+   */
+  imageOf(id: string, path: string): Promise<NamedImage>;
   /** The messages that session `id` hadn't been sent when MoonVane last closed, or the window's page did. */
   unsentOf(id: string): Promise<UnsentMessage[]>;
   /** Keeps the messages that session `id` hasn't been sent, all of them, so that a quit or a crash can't lose them. */

@@ -25,7 +25,7 @@ const at = (h: number, m: number, s: number) => new Date(2026, 11, 16, h, m, s).
 
 const said: StatusMessage[] = [
   { text: "Feedback saved and filed as issue #335.", at: at(20, 3, 5) },
-  { text: "Archived kladler. History (⌘Y) can reopen it.", at: at(19, 58, 0) },
+  { text: "Archived kladler. History (⌘H) can reopen it.", at: at(19, 58, 0) },
 ];
 
 const NO_GROUPS = groupsWith();
@@ -89,6 +89,7 @@ function win(messages: readonly StatusMessage[] = said) {
       onTour={vi.fn()}
       onSetup={vi.fn()}
       tourCrumb=""
+      clear={{ count: () => 0, open: () => undefined }}
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={messages[0]?.text ?? null}
@@ -189,7 +190,7 @@ describe("the status bar's earlier messages", () => {
     fireEvent.click(statusWords());
     expect(rows()).toEqual([
       "20:03:05Feedback saved and filed as issue #335.",
-      "19:58:00Archived kladler. History (⌘Y) can reopen it.",
+      "19:58:00Archived kladler. History (⌘H) can reopen it.",
     ]);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(list()).toBeNull();
@@ -244,6 +245,7 @@ describe("the status bar's earlier messages", () => {
       reopen: vi.fn(),
       openDecision: vi.fn(),
       newSession: vi.fn(),
+      clear: vi.fn(),
       next: vi.fn(),
       step: vi.fn(),
       review: vi.fn(),

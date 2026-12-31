@@ -64,7 +64,12 @@ export function PlanStrip(props: {
   onLanding: () => void;
 }) {
   return (
-    <section aria-label="Plan" className="kd-plan-strip" inert={props.covered}>
+    <section
+      aria-label="Plan"
+      className="kd-plan-strip"
+      inert={props.covered}
+      data-covered={props.covered || undefined}
+    >
       {props.plan && (
         <Where plan={props.plan} pane={props.pane} onPane={props.onPane} pausedCompact={props.pausedCompact === true} />
       )}

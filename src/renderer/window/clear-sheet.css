@@ -1,0 +1,45 @@
+/* Board SU-clear. */
+.kd-clear > .kd-sheet-body {
+  outline: none;
+}
+.kd-clear-group {
+  align-self: stretch;
+}
+.kd-clear-group > label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-md);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-clear-group > .kd-clear-head {
+  margin-bottom: var(--space-1);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-clear-head > .kd-sidebar-caps {
+  flex: 1;
+}
+.kd-clear-group input {
+  flex: none;
+  width: var(--icon);
+  height: var(--icon);
+  margin: 0;
+  accent-color: var(--primary);
+}
+.kd-clear-group input:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-clear-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-clear-said {
+  flex: none;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}

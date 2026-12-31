@@ -70,6 +70,7 @@ claims.
 | A session marks itself done | Once Claude says all is finished, nothing waits and nothing is left to commit or push, its row says Done. | Happens by itself. | | |
 | Open PR | Opens a draft pull request from the branch a session pushed, once you have read its title and description. After that it says how the pull request is doing. | Open PR over the session's conversation. | | A branch on GitHub or in Azure DevOps, and your sign-in there. |
 | A turn that broke | A band says what happened and what you can do. A session that stopped can be started again. | On top of the turn that an error ended. | R starts it again | |
+| Images in an answer | A screenshot or another image on your computer that Claude names shows in its answer. Click it for full size. | Ask Claude for a screenshot. Right-click an image to copy it or its path. | | |
 | Code blocks | Wrap one, open it large or copy it. | The buttons on a code block's head, or right-click it. | W wraps · ↵ opens it | |
 
 ## Answers on the stage
@@ -112,7 +113,7 @@ claims.
 | A coordinator's proposal | Read and change the briefs of the sessions a coordinator wants to start, and start them from here. | Under the Approvals chip in Needs you. | E edits a brief · P goes to the next picture · ⌘↵ starts them | A coordinator. |
 | Decided without you | A quiet row says how often a coordinator wrote to its sessions since you last looked. | Under Quiet · not counted in Needs you. | | A coordinator. |
 | Hand off or compact? | When a plan's session is about to compact by itself, Claude pauses until you pick a handoff or compact. | A card under the Approvals chip in Needs you. | | A plan run as phases. |
-| Earlier: what left the queue | What was asked, how it ended and what you answered, for the last 30 days. A row opens its session. | Below everything that waits in Needs you. | | |
+| Earlier: what left the queue | What was asked, how it ended and what you answered, for the last 30 days. A click shows what was said around it, a double-click opens its session. | Below everything that waits in Needs you. | | |
 
 ## Reviewing Claude's changes
 
@@ -158,6 +159,7 @@ claims.
 | Groups of your own | Headings you make and name, over the workspaces you put under them, of any repository. They stay across launches. | Move to group, in a row's right-click menu. Then drag rows onto the group. | ← → · ⌥↑ · ⌥↓ on a heading | |
 | Show only some workspaces | Lists only the sessions that work, that have unsent changes or that need you. What needs you is always listed. | Show, in the menu of the button at the WORKSPACES heading. | | |
 | Fold away idle sessions | Those where nothing happened for a day stand under one line at the end of the list. Nothing is archived. | The line at the bottom of the sidebar's list, and Fold away idle for a day in the menu at WORKSPACES. | ← → on the line | |
+| Clear sessions | Archive the sessions you are done with, all at once: finished ones, those you never used, and idle ones you tick. One that works, needs you, is pinned or has unsent changes is never listed. | Clear sessions, in the menu of the button at the WORKSPACES heading, and in the right-click menu of a session with others under it, then for only those. | | |
 | Order workspaces by hand | Put the rows in the order you like, by dragging or with keys. The order is kept. | Drag a row up or down the list, or Move up and Move down in its right-click menu. | ⌥↑ · ⌥↓ on a row | |
 | Pin a workspace | A pinned row stays on top, so its number stays the same. | Pin workspace, in its row's right-click menu. | | |
 | Step into a workspace | Its sessions slide out beside the row, so you can open the one you want. | Point at a row that has several sessions. | L in · H out | A workspace with several sessions. |
@@ -306,7 +308,7 @@ claims.
 | Every setting in ⌘K | Type a setting's name, and Settings opens on its row. | A setting's name, in ⌘K. | ⌘K | |
 | Back and forward | Goes through the views you have been on, as in a browser. What you wrote stays, and what is gone is skipped. | The arrows in the title bar, the side buttons of your mouse, or the keys. | ⌃⌘← back · ⌃⌘→ forward | |
 | Find in what you look at | Marks every match in a conversation, a diff or an item, also in what is folded, and counts them. | The key in any view. Lists with a field of their own go to that. | ⌘F · ↵ next · ⇧↵ previous | |
-| History | Search the titles and words of every past session, its handoffs and its surfaces. | History in More, the menu at the foot of the sidebar. | ⌘Y · Space Y | |
+| History | Search the titles and words of every past session, its handoffs and its surfaces. | History in More, the menu at the foot of the sidebar. | ⌘H · Space Y | |
 | Reopen a past session | Go on in the same conversation, or in a new one from a copy of it. Archive hides one from the list. | The buttons beside a session in History. | ↵ · ⌘↵ in a new one | |
 | Worktrees that stayed | Lists the worktrees that archiving left behind, each with why: files not committed, or a program that runs. | Worktrees kept, over the list in History. | | A worktree that stayed. |
 | Decisions | Every surface you answered, found by what you picked, the options, why or your note. | Decisions, over the list in History. | | A surface you have answered. |

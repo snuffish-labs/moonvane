@@ -34,6 +34,7 @@ export { folderSettings, trustFingerprint } from "./claude-code/folder-settings.
 export { findTranscript, PROJECTS_ROOT, sessionCwd, transcriptCwd } from "./conversation/cwd.js";
 export {
   findInTranscript,
+  historyAround,
   historyMessages,
   historyPreview,
   type InfoFn,

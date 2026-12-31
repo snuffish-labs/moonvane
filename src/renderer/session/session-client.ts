@@ -92,6 +92,8 @@ export type SessionClientSnapshot = {
   unsent: readonly UnsentMessage[];
   /** What of them is in the message box, as you have it there now. */
   taken: UnsentMessage | null;
+  /** Something is in the message box. */
+  writes: boolean;
   /** The questions on the side that are open, oldest first. */
   asides: readonly AsideTurn[];
   /** How MoonVane closed in the middle of the newest turn, until another starts; null when it got to its end. */
@@ -424,6 +426,7 @@ export class SessionClient {
     queue: [],
     unsent: [],
     taken: null,
+    writes: false,
     asides: [],
     cut: null,
   };
@@ -694,6 +697,13 @@ export class SessionClient {
   /** What is left in the message box of the draft it took up; null once that is sent or deleted. */
   holdTaken(taken: UnsentMessage | null): void {
     this.snap = { ...this.snap, taken };
+    this.emit();
+  }
+
+  /** Whether there is something in the message box. */
+  holdsDraft(writes: boolean): void {
+    if (writes === this.snap.writes) return;
+    this.snap = { ...this.snap, writes };
     this.emit();
   }
 
