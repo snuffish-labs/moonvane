@@ -35,7 +35,9 @@ function tree(over: SessionEntry, rest: readonly SessionEntry[], pinned?: number
   return workspaceRows([row], underParents(all, from));
 }
 const listed = (rows: readonly WorkspaceEntry[], under: string | null = null, drafted = "") =>
-  clearable(rows, NOW, under, (id) => id === drafted).map(({ session, why, said }) => `${session.id}: ${why}, ${said}`);
+  clearable(rows, NOW, under, (id) => id === drafted).map(
+    ({ session, why, said, ticked }) => `${session.id}: ${why}, ${said}${ticked ? "" : ", not ticked"}`,
+  );
 
 describe("what Clear sessions lists", () => {
   it("has what you are done with, what you never used and what was idle for a day, each with how long ago", () => {
@@ -51,8 +53,8 @@ describe("what Clear sessions lists", () => {
       "done: finished, Done · 1h",
       "review: finished, reviewed · 1h",
       "unused: unused, no message · 3d",
-      "old: idle, 4d",
-      "stopped: idle, 2d",
+      "old: idle, 4d, not ticked",
+      "stopped: idle, 2d, not ticked",
     ]);
   });
 
@@ -166,7 +168,9 @@ describe("what a session's row can't say", () => {
 });
 
 describe("the dialog", () => {
-  const one = (id: string, why: Clearable["why"]): Clearable => ({ session: entry(id), why, said: "2d" });
+  const one = (id: string, why: Clearable["why"]): Clearable => ({
+    ...{ session: entry(id), why, said: "2d", ticked: why !== "idle" },
+  });
   const LIST = [one("a", "finished"), one("b", "finished"), one("c", "unused"), one("d", "idle")];
   function open(list = LIST) {
     const props = { onArchive: vi.fn(), onClose: vi.fn() };

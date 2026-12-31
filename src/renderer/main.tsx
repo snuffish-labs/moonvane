@@ -186,7 +186,7 @@ import {
   viewName,
   warnsOfWaiting,
 } from "./window/actions.js";
-import { clearable, clearFacts, hasDrafts, isBusyAgain, isTicked } from "./window/clear.js";
+import { clearable, clearFacts, hasDrafts, isBusyAgain } from "./window/clear.js";
 import { useCloses } from "./window/closes.js";
 import { coordinatorRows, hasFailed } from "./window/coordinator-rows.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
@@ -3224,7 +3224,7 @@ function App({ views }: { views: SessionViews }) {
       rows={order.rows}
       order={order}
       clear={{
-        count: () => clearable(order.rows, now, null, drafted).filter(isTicked).length,
+        count: () => clearable(order.rows, now, null, drafted).filter((one) => one.ticked).length,
         open: () => setClearing({ under: null }),
       }}
       groups={groups}

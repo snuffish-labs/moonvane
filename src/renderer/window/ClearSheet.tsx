@@ -5,7 +5,7 @@ import { type KeyboardEvent, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { useKeys } from "../bound-keys.js";
-import { type Clearable, isTicked } from "./clear.js";
+import type { Clearable } from "./clear.js";
 import "./clear-sheet.css";
 
 const GROUPS = [
@@ -61,7 +61,7 @@ export function ClearSheet(props: {
   const chips = useKeys();
   // Only what you changed, by session: one that comes to the list while it is open starts as the others did.
   const [changed, setChanged] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const ticked = (one: Clearable) => changed.get(one.session.id) ?? isTicked(one);
+  const ticked = (one: Clearable) => changed.get(one.session.id) ?? one.ticked;
   const onTick = (its: readonly Clearable[], on: boolean) =>
     setChanged(new Map([...changed, ...its.map((one) => [one.session.id, on] as const)]));
   const picked = list.filter(ticked);

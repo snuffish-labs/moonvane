@@ -15,6 +15,8 @@ export interface Clearable {
   why: Why;
   /** What stands at the end of its line: how it ended, and how long ago. */
   said: string;
+  /** It is ticked when the list opens: not one that is only idle, since you may be coming back to it. */
+  ticked: boolean;
 }
 
 /** Whether you sent or discarded what a review found, or it found nothing. */
@@ -109,10 +111,7 @@ export function clearable(
       if (under !== null && !isUnder(session, under, row.sessions)) return [];
       const why = whyOf(session, now);
       if (!why || phasesOf(session).some(({ id }) => drafted(id))) return [];
-      return [{ session, why, said: saidOf(session, why, now) }];
+      return [{ session, why, said: saidOf(session, why, now), ticked: why !== "idle" }];
     });
   });
 }
-
-/** Whether it is ticked when the list opens: not one that is only idle, since you may be coming back to it. */
-export const isTicked = ({ why }: Clearable): boolean => why !== "idle";
