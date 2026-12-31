@@ -1951,11 +1951,11 @@ worker, `phone-push.js`, shows the notification and opens the page on a tap; it 
 other to `PhoneDoor`. It goes only to an HTTPS address under `ts.net` (`address.ts`), and gives every other link to
 Safari. It adds `MoonVaneApp` to the browser's name, by which the page knows to leave out the Home Screen, to pair by
 itself with the code the app scanned, and to call itself *iPhone app* in Settings. The app keeps the computer's address,
-and never the secret, which stays in the page's cookie. It keeps
-it only once that address has shown MoonVane's page, told by its title. When nothing comes within ten seconds, or Tailscale
-answers with an error in its place, the app shows a screen of its own and asks the computer for the page's headers until it
-gives them (`keep-asking.ts`). That asks without the cookie, and learns only that MoonVane is there. It has a lockfile of its own and is no npm workspace, so nothing
-of Expo reaches the desktop app.
+and never the secret, which stays in the page's cookie. It keeps the address only once that address has shown MoonVane's
+page, told by its title. When nothing comes within ten seconds, or Tailscale answers with an error in its place, the app
+shows a screen of its own and asks the computer for the page's headers until it gives them (`keep-asking.ts`). That asks
+without the cookie, and learns only that MoonVane is there. It has a lockfile of its own and is no npm workspace, so
+nothing of Expo reaches the desktop app.
 
 **Staying awake.** With Settings › Phone's second switch on, `KeepAwake` holds Electron's `powerSaveBlocker` for as long as
 a session works, starts or waits for you, background work included, and two minutes more, since a coordinator is woken a

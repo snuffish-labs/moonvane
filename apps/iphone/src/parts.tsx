@@ -26,7 +26,7 @@ export function Title({ text }: { text: string }) {
   );
 }
 
-export type Step = { name: string; line: string; link?: { label: string; onPress: () => void } };
+export type Step = { name: string; line: string; link?: { label: string; spoken: string; onPress: () => void } };
 
 /** What to do, in order. */
 export function Steps({ steps }: { steps: Step[] }) {
@@ -35,18 +35,24 @@ export function Steps({ steps }: { steps: Step[] }) {
     <View style={[styles.rows, { borderColor: roles.line, backgroundColor: roles["surface-raised"] }]}>
       {steps.map(({ name, line, link }, i) => (
         <View key={name} style={[styles.row, i > 0 && { borderTopWidth: 1, borderTopColor: roles.line }]}>
-          <View style={[styles.circle, { borderColor: roles["line-control"] }]}>
+          <View accessibilityElementsHidden style={[styles.circle, { borderColor: roles["line-control"] }]}>
             {/* The circle keeps its size, so its number does too. */}
             <Text allowFontScaling={false} style={[styles.number, { color: roles.fg }]}>
               {i + 1}
             </Text>
           </View>
-          <View style={styles.text}>
+          <View accessible accessibilityLabel={`${i + 1}. ${name}. ${line}`} style={styles.text}>
             <Text style={[TYPE.name, { color: roles.fg }]}>{name}</Text>
             <Text style={[TYPE.line, { color: roles["fg-2"] }]}>{line}</Text>
           </View>
           {link && (
-            <Pressable accessibilityRole="link" onPress={link.onPress} hitSlop={SPACE[2]} style={styles.link}>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={link.spoken}
+              onPress={link.onPress}
+              hitSlop={SPACE[2]}
+              style={styles.link}
+            >
               <Text style={[TYPE.name, { color: roles.accent }]}>{link.label}</Text>
             </Pressable>
           )}

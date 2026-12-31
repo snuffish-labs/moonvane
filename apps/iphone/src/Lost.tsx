@@ -52,7 +52,7 @@ export function Lost({ host, onReached, onOther }: { host: string; onReached: ()
           {
             name: "Tailscale on this phone",
             line: "Turn it on if it's off.",
-            link: { label: "Open", onPress: openTailscale },
+            link: { label: "Open", spoken: "Open Tailscale", onPress: openTailscale },
           },
           { name: "Your computer is awake", line: "A closed lid puts it to sleep." },
           { name: "MoonVane is open on it", line: "Answer from your phone must be on." },
