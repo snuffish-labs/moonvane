@@ -24,6 +24,8 @@ const LOOKS_MS = 2000;
 /** The tools take seconds to say who is signed in. */
 const PARTS_MS = 60_000;
 const VERSIONS_MS = 60 * 60_000;
+/** How long the session may take to put away a card that you answered. */
+const CLOSES_MS = 5000;
 /** A key pressed this soon after a question came up was meant for what stood there before, so it answers nothing. */
 const READS_MS = 500;
 
@@ -82,6 +84,8 @@ export async function view(
   let did = 0;
   /** The question that shows, and since when. */
   let asks = { what: "", since: 0 };
+  /** The card that you answered last, and when: it still waits until the session has heard. */
+  let answered = { id: "", at: 0 };
   let pasting = false;
   let nextLook = new AbortController();
   const looksNow = () => nextLook.abort();
@@ -112,7 +116,8 @@ export async function view(
       const { status, look } = await askServer({ word: "look", session }, socket);
       if (before !== did || !look) return;
       const { limits, repositories, latest, waits } = look;
-      const open = session === null ? null : { id: session, latest, waits };
+      const isAnswered = waits?.id === answered.id && Date.now() - answered.at < CLOSES_MS;
+      const open = session === null ? null : { id: session, latest, waits: isAnswered ? null : waits };
       data = { ...data, ...computer(), status, look: { limits, repositories }, open, down: null };
       state = settled({ data, state });
     } catch (err) {
@@ -206,6 +211,7 @@ export async function view(
       if (data.open) data = { ...data, open: { ...data.open, waits: null } };
       return does(async () => {
         await askServer({ word: "answer", session, asked, given }, socket);
+        answered = { id: asked, at: Date.now() };
         return "Answered.";
       });
     }

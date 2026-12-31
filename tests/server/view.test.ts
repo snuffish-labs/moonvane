@@ -53,9 +53,11 @@ it("follows the sessions, and answers one", async () => {
   expect(run.told).not.toContainEqual(expect.objectContaining({ type: "answer" }));
   input.write("1");
   await vi.waitFor(() => expect(run.told).toContainEqual({ type: "answer", id: "a", answer: { decision: "allow" } }));
-  run.say({ type: "card-closed", id: "a" });
   await shows("Answered.");
-  await vi.waitFor(() => expect(text()).not.toContain("May it use"), { timeout: 4000 });
+  // The session hasn't put its card away yet, and you aren't asked it again.
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(text()).not.toContain("May it use");
+  run.say({ type: "card-closed", id: "a" });
 
   Object.assign(output, { columns: 48, rows: 20 });
   output.emit("resize");
