@@ -31,7 +31,8 @@ flowchart TD
 4. **Write the test first where you can.** A bug fix starts with a test that fails. New behaviour comes with tests of
    what the user or the next module sees.
 5. **Build the smallest thing that does the step.** The rules in `AGENTS.md` say how.
-6. **Check it.** Run `npm run check`. For anything visible, put the build beside its board, as
+6. **Check it.** Run `npm run check`. It typechecks and lints first, all at once, then runs every suite's tests together
+   ([decision 2881](decisions/2881-the-check-runs-its-parts-side-by-side.md)). For anything visible, put the build beside its board, as
    [Compare a view with its board](#compare-a-view-with-its-board) says, and use what you added with the keyboard
    only. Every difference you see is fixed or listed under *Follow-ups*. A view marks its picked row with
    `data-view-focus`, and the window then brings a lost focus back to it: don't write a repair for that in the view.
