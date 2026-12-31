@@ -108,8 +108,8 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load the session host, the Azure DevOps sync or the read-only host, misses an icon, packs the workspace packages' sources, or quits within 20 s of a start with a fresh profile |
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
-CI runs these as parallel jobs: the docs check, the visual checks (five jobs that share the files), MoonVane's own unit
-tests (two jobs, whose coverage a third puts together, [decision 2626](decisions/2626-ci-jobs-of-about-the-same-length.md)) and its other
+CI runs these as parallel jobs: the docs check, the visual checks (six jobs that share the files), MoonVane's own unit
+tests (three jobs, whose coverage a fourth puts together, [decision 2626](decisions/2626-ci-jobs-of-about-the-same-length.md)) and its other
 checks (including `@moonvane/dsl`, `@moonvane/core`, `@moonvane/pulls` and `@moonvane/azure-devops`). One job, `check`, gathers their results, and it is the status branch protection requires. A
 pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
 the root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else,
@@ -139,7 +139,9 @@ session host. Among its checks: the window opens on MoonVane's renderer (`app://
 session view, the page can't reach Node, and a clicked external link reaches the browser while an unasked `window.open`
 doesn't.
 
-It then launches the app again and measures it:
+It then launches the app again and measures it. CI runs this file alone for that, and so the two that end
+a drawing for what it takes of the machine (`break-out` and `drawing-limits`). The other files run in two rows at once,
+each with a display of its own (`scripts/at-once.sh`), so a new file needs no line in `ci.yml` unless it measures too:
 
 - **Startup.** How long the relaunch takes to show the window and to bring its sessions back: `Startup:` in the log,
   and `dist/perf/startup.json`. It launches three times and keeps the fastest of each, since a busy CI machine slows
@@ -149,8 +151,9 @@ It then launches the app again and measures it:
 
 `tests/smoke/git-reads.smoke.test.ts` counts the `git` processes the main process starts when a session starts and when
 a turn ends, with real git and the stand-in of `npm run tasks`. Starting a process blocks the main process for a few
-ms, so a count that grows is a wait that grows, and a count is the same on every computer. The test fails over the
-ceilings it names; lower them when the count falls.
+ms, so a count that grows is a wait that grows, and a count hardly depends on the computer. The test fails over the
+ceilings it names; lower them when the count falls, but leave room for a busy machine, where fewer readers ask at the
+same moment and share an answer.
 
 `tests/smoke/break-out.smoke.test.ts` runs a hostile [drawing with code](reference/dsl-surfaces.md#drawings-with-code) in
 the app (`tests/smoke/hostile-drawing.html`). It tries about 60 ways to reach the network, the page around it, the
@@ -298,7 +301,10 @@ Opening the app is what these tests cost most, so they open it as seldom as they
 ([decision 2678](decisions/2678-visual-tests-keep-their-pages.md)). A board is shot in Latte
 and Mocha from one page (`writeBoth` in `compare-boards.ts`), since the app follows the system's theme while it is open.
 
-CI spreads the files over five jobs, *Visual 1/5* to *5/5*, with Vitest's `--shard`
+axe and a screenshot read all that is on the page, and the gallery holds every surface twice. So a test of one surface
+first takes the rest out with `keepOnly` (`tests/visual/gallery-parts.ts`).
+
+CI spreads the files over six jobs, *Visual 1/6* to *6/6*, with Vitest's `--shard`
 ([decision 1539](decisions/1539-vitest-runs-every-suite.md)). `tests/visual/deal.ts` deals out whole files by how long each
 took in CI, which `tests/visual/seconds.json` lists, and each job starts with its longest file. A file that isn't in the
 list counts as an average one, so a new file needs no line. When one job runs much longer than the others, put today's
@@ -309,10 +315,10 @@ are.
 To run one job's files:
 
 ```sh
-npm run test:visual -- --shard=2/5
+npm run test:visual -- --shard=2/6
 ```
 
-The screenshots go to `dist/screenshots`. CI gathers the five jobs' in one `screenshots` artifact with each PR.
+The screenshots go to `dist/screenshots`. CI gathers the six jobs' in one `screenshots` artifact with each PR.
 A merge queue run draws no side-by-sides and keeps the screenshots only of a job that failed, since nobody reviews it.
 
 #### Compare a view with its board

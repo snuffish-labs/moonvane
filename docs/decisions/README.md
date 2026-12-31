@@ -245,6 +245,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2679. A launch makes a session's folder again by itself when nothing in it was lost](2679-a-launch-makes-a-clean-folder-again.md) | Accepted | 2026-12-31 |
 | [2678. The visual tests keep their pages open for each other](2678-visual-tests-keep-their-pages.md) | Accepted | 2026-12-30 |
 | [2718. Sessions go on while you restart into a new build](2718-sessions-go-on-in-a-new-build.md) | Accepted | 2026-12-31 |
+| [2707. More and shorter CI jobs: six visual, three unit, and *MoonVane* does two things at once](2707-more-and-shorter-ci-jobs.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 

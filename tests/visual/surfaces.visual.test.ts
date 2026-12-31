@@ -4,6 +4,7 @@ import axe from "axe-core";
 import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { keepOnly } from "./gallery-parts.js";
 import { launch } from "./pages.js";
 
 /**
@@ -26,8 +27,9 @@ async function expectNoSeriousAxe(selector: string): Promise<void> {
   expect(issues).toEqual([]);
 }
 
-function surfaceIn(mode: "mocha" | "latte", title: string): { locator: Locator; selector: string } {
+async function surfaceIn(mode: "mocha" | "latte", title: string): Promise<{ locator: Locator; selector: string }> {
   const selector = `[data-theme="${mode}"] section.kd-surf[aria-label="${title}"]`;
+  await keepOnly(page, selector);
   return { locator: page.locator(selector), selector };
 }
 
@@ -50,7 +52,7 @@ afterAll(async () => {
 
 describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   it.each(["mocha", "latte"] as const)("draws links in a table, rows and buttons in %s", async (mode) => {
-    const { locator: surf, selector } = surfaceIn(mode, "Open pull requests");
+    const { locator: surf, selector } = await surfaceIn(mode, "Open pull requests");
     await surf.scrollIntoViewIfNeeded();
     expect(await surf.getByRole("link").count()).toBe(7);
     // A click on a badge in the row is the row's; one on a button in it is the button's.
@@ -72,7 +74,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   it.each(["mocha", "latte"] as const)(
     "draws icons at their size and keeps rows inside their list in %s",
     async (mode) => {
-      const { locator: surf, selector } = surfaceIn(mode, "Folder layout");
+      const { locator: surf, selector } = await surfaceIn(mode, "Folder layout");
       await surf.scrollIntoViewIfNeeded();
       const widths = (icons: Locator) =>
         icons.evaluateAll((all) => all.map((icon) => icon.getBoundingClientRect().width));
@@ -94,7 +96,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   it.each(["mocha", "latte"] as const)(
     "keeps questions readable and in their tile while answered in %s",
     async (mode) => {
-      const { locator: surf, selector } = surfaceIn(mode, "Folder layout");
+      const { locator: surf, selector } = await surfaceIn(mode, "Folder layout");
       await surf.evaluate((el) => {
         el.style.width = "300px";
       });
@@ -134,7 +136,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   );
 
   it("leaves a click on a disclosure in a row that opens a page to the disclosure", async () => {
-    const { locator: surf } = surfaceIn("mocha", "Open pull requests");
+    const { locator: surf } = await surfaceIn("mocha", "Open pull requests");
     const beside = surf.locator(".kd-surf-row[data-clicks] > .kd-surf-row-beside").first();
     await beside.scrollIntoViewIfNeeded();
     const hit = await beside.evaluate((el) => {
@@ -152,7 +154,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   });
 
   it.each(["mocha", "latte"] as const)("fades code that runs on, and wraps it, in %s", async (mode) => {
-    const { locator: surf, selector } = surfaceIn(mode, "Code");
+    const { locator: surf, selector } = await surfaceIn(mode, "Code");
     const block = surf.locator(".kd-surf-code").first();
     const pre = block.locator("pre");
     await surf.evaluate((el) => Object.assign(el.style, { width: "400px" }));
@@ -175,7 +177,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   it.each(["mocha", "latte"] as const)(
     "fits a table's columns, and stacks and still sorts its rows when narrow, in %s",
     async (mode) => {
-      const { locator: surf, selector } = surfaceIn(mode, "Tables");
+      const { locator: surf, selector } = await surfaceIn(mode, "Tables");
       const before = page.viewportSize();
       await page.setViewportSize({ width: 2400, height: 1000 });
       for (const layout of ["columns", "stacked"]) {
@@ -211,7 +213,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   it.each(["mocha", "latte"] as const)(
     "starts a list's row titles in line, with an icon or without, and fits rows in a narrow surface in %s",
     async (mode) => {
-      const { locator: list, selector } = surfaceIn(mode, "Phase 2 progress");
+      const { locator: list, selector } = await surfaceIn(mode, "Phase 2 progress");
       await list.scrollIntoViewIfNeeded();
       const starts = await list
         .locator(".kd-surf-row-title")
@@ -220,7 +222,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       await expectNoSeriousAxe(selector);
       await list.screenshot({ path: resolve(shots, `surface-rows-${mode}.png`) });
       for (const title of ["Phase 2 progress", "Open pull requests", "Folder layout"]) {
-        const { locator: surf } = surfaceIn(mode, title);
+        const { locator: surf } = await surfaceIn(mode, title);
         const spill = await surf.evaluate((el) => {
           el.style.width = "300px";
           const right = Math.max(
@@ -237,7 +239,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   );
 
   it.each(["mocha", "latte"] as const)("fits each diagram label inside its node in %s", async (mode) => {
-    const { locator: surf, selector } = surfaceIn(mode, "Release flow");
+    const { locator: surf, selector } = await surfaceIn(mode, "Release flow");
     await surf.scrollIntoViewIfNeeded();
     const spill = await surf
       .locator(".kd-surf-flow-node")
@@ -250,7 +252,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   });
 
   it.each(["mocha", "latte"] as const)("draws a picked diagram box like a picked option in %s", async (mode) => {
-    const { locator: surf, selector } = surfaceIn(mode, "Pick a box");
+    const { locator: surf, selector } = await surfaceIn(mode, "Pick a box");
     await surf.scrollIntoViewIfNeeded();
     const fill = (name: string) =>
       surf.getByRole("button", { name, exact: true }).evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -280,7 +282,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   });
 
   it.each(["mocha", "latte"] as const)("drops, moves and keeps numbered pins on a mockup in %s", async (mode) => {
-    const { locator: surf, selector } = surfaceIn(mode, "Sidebar Header");
+    const { locator: surf, selector } = await surfaceIn(mode, "Sidebar Header");
     await surf.scrollIntoViewIfNeeded();
     const frame = surf.locator(".kd-surf-frame").last();
     const height = (await frame.boundingBox())?.height;
@@ -324,7 +326,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   });
 
   it.each(["mocha", "latte"] as const)("reads out the chart row under the pointer in %s", async (mode) => {
-    const { locator: surf, selector } = surfaceIn(mode, "Build charts");
+    const { locator: surf, selector } = await surfaceIn(mode, "Build charts");
     const chart = surf.getByRole("figure", { name: "Builds a day" });
     await chart.scrollIntoViewIfNeeded();
     expect(await chart.locator("figcaption").textContent()).toContain("Fripassed 49");
@@ -346,7 +348,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   it.each(["mocha", "latte"] as const)(
     "sorts and filters table, toggles disclosure, and comments on Shiki code line ranges in %s",
     async (mode) => {
-      const { locator: surf, selector } = surfaceIn(mode, "Release health (v1.1)");
+      const { locator: surf, selector } = await surfaceIn(mode, "Release health (v1.1)");
       await surf.scrollIntoViewIfNeeded();
 
       // Sparklines render as accessible SVGs.
@@ -403,7 +405,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   it.each(["mocha", "latte"] as const)(
     "switches Previous / Current / Diff revisions and supports double-click inline editing in %s",
     async (mode) => {
-      const { locator: surf, selector } = surfaceIn(mode, "Usage card revision");
+      const { locator: surf, selector } = await surfaceIn(mode, "Usage card revision");
       await surf.scrollIntoViewIfNeeded();
 
       // Switch to Diff mode and check diff banner + removed-node listing + axe contrast.
@@ -441,6 +443,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
     "expands an answered inline surface pill inside ChatLog with zero axe violations in %s",
     async (mode) => {
       const sessionSelector = `[data-theme="${mode}"] .kd-session-view`;
+      await keepOnly(page, sessionSelector);
       const session = page.locator(sessionSelector);
       await session.scrollIntoViewIfNeeded();
 
@@ -466,6 +469,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   it.each(["mocha", "latte"] as const)(
     "stacks the chat over the stage below the session view's 780px and puts them side by side above it in %s",
     async (mode) => {
+      await keepOnly(page, `[data-theme="${mode}"] .kd-session-view`);
       const session = page.locator(`[data-theme="${mode}"] .kd-session-view`);
       const chat = session.locator(".kd-session-chat");
       const stage = session.locator(".kd-session-stage-pane");
@@ -511,6 +515,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
     });
     const fresh = await withBars.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
     await fresh.goto(page.url());
+    await keepOnly(fresh, '[data-theme="mocha"] .kd-session-view');
     const session = fresh.locator('[data-theme="mocha"] .kd-session-view');
     const at = (height: string, scroller: string, content: string) =>
       session.evaluate(
@@ -558,6 +563,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   it.each(["mocha", "latte"] as const)(
     "keeps the stage's last buttons off its foot, and its header's buttons named in %s",
     async (mode) => {
+      await keepOnly(page, `[data-theme="${mode}"] .kd-session-view`);
       const session = page.locator(`[data-theme="${mode}"] .kd-session-view`);
       const stage = session.locator(".kd-session-stage-pane");
       const dock = session.getByRole("region", { name: "Pinned surface" });
@@ -597,6 +603,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       // Its own page: the pinned surface another test unpinned is back.
       const fresh = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
       await fresh.goto(page.url());
+      await keepOnly(fresh, `[data-theme="${mode}"] .kd-session-view`);
       const session = fresh.locator(`[data-theme="${mode}"] .kd-session-view`);
       const stage = session.locator(".kd-session-stage-pane");
       const dock = session.getByRole("region", { name: "Pinned surface" });
@@ -659,7 +666,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
   );
 
   it.each(["mocha", "latte"] as const)("keeps the token list inside a narrow surface in %s", async (mode) => {
-    const { locator: surf } = surfaceIn(mode, "Sidebar Header");
+    const { locator: surf } = await surfaceIn(mode, "Sidebar Header");
     const tokens = surf.getByRole("button", { name: "Tokens" });
     await surf.evaluate((el: HTMLElement) => el.style.setProperty("width", "276px"));
     await tokens.click();
@@ -682,10 +689,10 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
           const clear = "rgba(0, 0, 0, 0)";
           return { ground: backgroundColor !== clear, edge: borderTopWidth !== "0px" && borderTopColor !== clear };
         });
-      const { locator: layout } = surfaceIn(mode, "Folder layout");
+      const { locator: layout } = await surfaceIn(mode, "Folder layout");
       expect(await looks(layout.locator(".kd-surf-card"))).toEqual({ ground: true, edge: false });
       expect(await looks(layout.locator(".kd-surf-card .kd-surf-list"))).toEqual({ ground: false, edge: false });
-      const { locator: mockup } = surfaceIn(mode, "Usage card revision");
+      const { locator: mockup } = await surfaceIn(mode, "Usage card revision");
       expect(await looks(mockup.locator(".kd-surf-frame .kd-surf-card"))).toEqual({ ground: true, edge: true });
     },
   );
