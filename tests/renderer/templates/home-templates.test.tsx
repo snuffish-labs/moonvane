@@ -50,15 +50,17 @@ async function home(changes: Partial<Omit<HomeProps, "draft">> & { used?: boolea
     used: vi.fn(async (_at: TemplateRef) => undefined),
     onChange: vi.fn((_fn: () => void) => () => undefined),
   };
+  const onStart = vi.fn<HomeProps["onStart"]>(async () => undefined);
+  const onOpenCloud = vi.fn<HomeProps["onOpenCloud"]>(async () => undefined);
   const props = {
     ...{ mac: false, lastFolder: null, recent, defaultModel: "Opus 5.5 · high", covered: false, busy: [] },
     pickFolder: vi.fn(async (): Promise<string | null> => null),
     readFolder: vi.fn(async (): Promise<SessionFolder> => folder),
     readFiles: vi.fn(async () => []),
     earlyStart: { set: () => undefined, onChange: () => () => undefined },
-    onStart: vi.fn<HomeProps["onStart"]>(async () => undefined),
+    onStart,
     onSchedule: vi.fn(async () => undefined),
-    onOpenCloud: vi.fn<HomeProps["onOpenCloud"]>(async () => undefined),
+    onOpenCloud,
     openPlans: vi.fn(async () => []),
     onRunPlan: vi.fn(async () => undefined),
     onNewPlan: vi.fn(),
@@ -70,7 +72,7 @@ async function home(changes: Partial<Omit<HomeProps, "draft">> & { used?: boolea
   };
   render(<Held {...props} />);
   await act(async () => undefined);
-  return { ...props, templates };
+  return { onStart, onOpenCloud, templates };
 }
 
 const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message Claude" });
