@@ -10,6 +10,8 @@ import { isObject } from "@moonvane/core/json-file";
 /** Runs the sessions. It has no admin rights, and isn't who you sign in as (decision 2871). */
 export const SERVICE_USER = "moonvane";
 export const SERVICE_HOME = "/var/lib/moonvane";
+/** Where the sessions find their tools, and so where a sign-in has to look for the same ones. */
+const SERVICE_PATH = `${SERVICE_HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin`;
 export const PROGRAM = "/opt/moonvane";
 const LINK = "/usr/local/bin/moonvane";
 const SOCKET_UNIT = "/etc/systemd/system/moonvane.socket";
@@ -47,7 +49,7 @@ User=${SERVICE_USER}
 WorkingDirectory=${SERVICE_HOME}
 StateDirectory=moonvane
 StateDirectoryMode=0700
-Environment=PATH=${SERVICE_HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PATH=${SERVICE_PATH}
 NoNewPrivileges=yes
 KillMode=mixed
 TimeoutStopSec=30
@@ -176,6 +178,6 @@ export const asService = (...command: string[]) =>
   asRoot(
     "runuser",
     ...(process.stdin.isTTY ? ["--pty"] : []),
-    ...["-u", SERVICE_USER, "--", "env", "-C", SERVICE_HOME, `HOME=${SERVICE_HOME}`],
+    ...["-u", SERVICE_USER, "--", "env", "-C", SERVICE_HOME, `HOME=${SERVICE_HOME}`, `PATH=${SERVICE_PATH}`],
     ...command,
   );

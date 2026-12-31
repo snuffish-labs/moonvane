@@ -64,4 +64,15 @@ it("finds what is only on the server on disk, in each folder and on branches tha
     `${tree}: 1 commit not pushed, 1 file not committed`,
     `${repo}, branch aside: 2 commits not pushed`,
   ]);
+
+  // Deleted by hand, and one that git can't read.
+  rmSync(tree, { recursive: true });
+  const broken = join(folder, "repos", "acme", "broken");
+  execFileSync("git", ["init", "-q", broken]);
+  writeFileSync(join(broken, ".git", "HEAD"), "");
+  expect(await leftIn(join(folder, "repos"))).toEqual([
+    `${repo}, branch aside: 2 commits not pushed`,
+    `${repo}, branch export: 1 commit not pushed`,
+    `${broken}: can't read its git`,
+  ]);
 });

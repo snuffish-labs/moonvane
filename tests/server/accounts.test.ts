@@ -41,7 +41,7 @@ it("says who each account is", async () => {
 it("says how to mend what sessions can't work without, and what is only left out", async () => {
   // As the real one does, with an exit code beside its answer.
   tool("claude", `echo '{"loggedIn": false}'; exit 1`);
-  tool("gh", "echo no >&2; exit 1");
+  tool("gh", "echo 'To get started with GitHub CLI, please run:  gh auth login' >&2; exit 4");
   tool("az", "exit 1");
   expect((await said()).split("\n")).toEqual([
     "✗ Claude        Not signed in. `moonvane --remote-control sign-in claude` does it",
@@ -60,4 +60,10 @@ it("keeps the others' answers when one tool breaks, and doesn't take one that wa
   expect(claude).toMatch(/^✗ Claude {8}Can't tell\. /);
   expect(github).toBe("✓ GitHub        Signed in as sam");
   expect(azure).toBe("– Azure DevOps  Can't tell. It was ended by SIGKILL");
+});
+
+it("doesn't take GitHub for signed out when it can't be reached", async () => {
+  tool("claude", `echo '{"loggedIn": true}'`);
+  tool("gh", "echo 'error connecting to api.github.com' >&2; exit 1");
+  expect(await said()).toContain("– GitHub        Can't tell. error connecting to api.github.com");
 });

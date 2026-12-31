@@ -49,27 +49,32 @@ async function bringUpToDate(repo: string): Promise<void> {
 const gitIn = async (repo: string, ...args: string[]) =>
   (await promisify(execFile)("git", ["-C", repo, ...args])).stdout.trim();
 
-/** A line for each folder of the repositories in `folder`, and each branch in none, that has work only this server has. */
-export async function leftIn(folder: string): Promise<string[]> {
+/** What only this server has in the repository at `repo`: a line for each of its folders, and each branch in none. */
+async function leftInOne(repo: string): Promise<string[]> {
   const lines: string[] = [];
-  for (const name of repositoriesIn(folder)) {
-    const repo = join(folder, name);
-    const trees = (await gitIn(repo, "worktree", "list", "--porcelain")).matchAll(/^worktree (.+)$/gm);
-    for (const [, tree = ""] of trees) {
-      // One whose folder was deleted by hand holds nothing any more.
-      if (!existsSync(tree)) continue;
-      const onlyHere = await workLeftIn(tree).catch(() => null);
-      const words = onlyHereWords({ onlyHere });
-      if (words) lines.push(`${tree}: ${words}`);
-    }
-    const branches = await gitIn(repo, "for-each-ref", "--format=%(refname:short) %(worktreepath)", "refs/heads");
-    // No folder follows the name of a branch that is checked out nowhere.
-    for (const [, branch = ""] of branches.matchAll(/^(\S+) ?$/gm)) {
-      const commits = Number(await gitIn(repo, "rev-list", "--count", `refs/heads/${branch}`, "--not", "--remotes"));
-      if (commits > 0) lines.push(`${repo}, branch ${branch}: ${count(commits, "commit")} not pushed`);
-    }
+  const said = (await gitIn(repo, "worktree", "list", "--porcelain")).matchAll(/^worktree (.+)$/gm);
+  // git still names a folder that was deleted by hand. Its branch is there, with all that was committed.
+  const trees = [...said].map(([, tree = ""]) => tree).filter(existsSync);
+  for (const tree of trees) {
+    const words = onlyHereWords({ onlyHere: await workLeftIn(tree).catch(() => null) });
+    if (words) lines.push(`${tree}: ${words}`);
+  }
+  const branches = await gitIn(repo, "for-each-ref", "--format=%(refname:short) %(worktreepath)", "refs/heads");
+  for (const [, branch = "", tree = ""] of branches.matchAll(/^(\S+) ?(.*)$/gm)) {
+    if (trees.includes(tree)) continue;
+    const commits = Number(await gitIn(repo, "rev-list", "--count", `refs/heads/${branch}`, "--not", "--remotes"));
+    if (commits > 0) lines.push(`${repo}, branch ${branch}: ${count(commits, "commit")} not pushed`);
   }
   return lines;
+}
+
+/** The same for every repository in `folder`. One that git can't read says so, and doesn't hide the others. */
+export async function leftIn(folder: string): Promise<string[]> {
+  const repos = repositoriesIn(folder).map((name) => join(folder, name));
+  const left = await Promise.all(
+    repos.map((repo) => leftInOne(repo).catch(() => [`${repo}: ${onlyHereWords({ onlyHere: null })}`])),
+  );
+  return left.flat();
 }
 
 export type Places = { folder: string; worktrees: Worktrees };
