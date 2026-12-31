@@ -40,7 +40,7 @@ export function excerpt(text: string, query: string, length = 140): string {
 
 function marked(text: string, query: string): Node[] {
   const words = query.split(/\s+/).filter(Boolean);
-  const any = new RegExp(`(${words.map((word) => word.replace(/[^\p{L}\p{N}]/gu, "\\$&")).join("|")})`, "giu");
+  const any = new RegExp(`(${words.map((word) => word.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")).join("|")})`, "giu");
   return text.split(any).map((part, i) => {
     if (i % 2 === 0) return document.createTextNode(part);
     const mark = document.createElement("mark");
@@ -64,7 +64,10 @@ function startSearch(box: HTMLElement, root: string): void {
   const open = (on: boolean) => {
     results.hidden = !on;
     input.setAttribute("aria-expanded", String(on));
-    if (!on) input.removeAttribute("aria-activedescendant");
+    if (on) return;
+    // Nothing stays for Enter to open while the list is away.
+    results.replaceChildren();
+    input.removeAttribute("aria-activedescendant");
   };
   const pick = (to: number) => {
     const rows = results.querySelectorAll("a");
@@ -233,8 +236,9 @@ function start(root: string): void {
     bar?.classList.add("searching");
     field()?.focus();
   });
-  // The page's own row, and the heading the address names, are in view in the long list.
-  list?.querySelector("[aria-current]")?.scrollIntoView({ block: "center" });
+  // Only the list scrolls to the page's own row: scrollIntoView would move the page too.
+  const row = list?.querySelector<HTMLElement>("[aria-current]");
+  if (list && row) list.scrollTop = row.offsetTop - list.clientHeight / 2;
 }
 
 if (typeof document !== "undefined" && document.body.dataset.root !== undefined) start(document.body.dataset.root);

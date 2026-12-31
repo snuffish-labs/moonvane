@@ -102,6 +102,11 @@ export function inParts(blocks: readonly RootContent[]): RootContent[][] {
   return parts.filter((part) => part.length > 0);
 }
 
+function findHtml(node: Nodes): string | undefined {
+  if (node.type === "html") return node.value;
+  return "children" in node ? node.children.map(findHtml).find((value) => value !== undefined) : undefined;
+}
+
 /** Each heading's id, as GitHub gives it, so a link works in both places. */
 function headingIds(blocks: readonly RootContent[], markdown: string): Map<Heading, string> {
   const ids = new Map<Heading, string>();
@@ -140,14 +145,15 @@ function searchText(blocks: readonly RootContent[], ids: ReadonlyMap<Heading, st
 export function renderPage(path: string, markdown: string, pages: ReadonlySet<string>): Page {
   const tree = fromMarkdown(markdown, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
   const [first, ...blocks] = tree.children;
+  const html = findHtml(tree);
+  if (html) throw new Error(`docs/${path}.md has HTML, which the site doesn't show: ${html}`);
   if (first?.type !== "heading" || first.depth !== 1) throw new Error(`docs/${path}.md doesn't start with its title`);
 
   const ids = headingIds(tree.children, markdown);
   const link = (url: string) => siteLink(url, path, pages);
-  const html = (node: RootContent): string => {
+  const render = (node: RootContent): string => {
     const images = pictures(node);
     if (images) return toHtml(figure(images));
-    if (node.type === "html") throw new Error(`docs/${path}.md has HTML, which the site doesn't show: ${node.value}`);
     if (node.type === "code" && isDiagram(node))
       return toHtml(element("pre", { className: ["mermaid"], tabIndex: 0 }, [{ type: "text", value: node.value }]));
     const hast: HastNodes = toHast(node);
@@ -169,7 +175,7 @@ export function renderPage(path: string, markdown: string, pages: ReadonlySet<st
   const body = sections
     .flatMap(inParts)
     .map((part) => {
-      const inside = part.map(html).join("\n");
+      const inside = part.map(render).join("\n");
       if (!part.some(pictures) || part.every(pictures)) return `<section>${inside}</section>`;
       // The picture spans every row beside the text, and only the last, empty one gives way to its height.
       return `<section class="duo" style="--rows:${part.length - 1}">${inside}</section>`;

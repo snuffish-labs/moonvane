@@ -91,6 +91,7 @@ describe("renderPage", () => {
 
   it("refuses HTML, which it would leave out", () => {
     expect(() => render("# Find\n\n<details>\n\nHidden\n\n</details>\n")).toThrow("has HTML");
+    expect(() => render("# Find\n\n- Press <kbd>x</kbd> now.\n")).toThrow("has HTML");
   });
 });
 
@@ -165,6 +166,24 @@ describe("the page's script", () => {
     await vi.waitFor(() => expect(document.querySelectorAll(".results a")).toHaveLength(2));
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
     expect(document.querySelector("[aria-selected='true']")?.getAttribute("href")).toBe("needs.html#back");
+  });
+
+  it("finds a word with a hyphen or a key's sign", async () => {
+    vi.stubGlobal("fetch", async () => Response.json([["Keys", "", "keys.html", "A read-only host. ⌘K (find)."]]));
+    await import("../../scripts/docs-site/client.ts");
+    for (const query of ["read-only", "⌘K", "(find)"]) {
+      type(query);
+      await vi.waitFor(() => expect(document.querySelector(".results mark")?.textContent).toBe(query));
+    }
+  });
+
+  it("opens nothing with Enter once the field is empty", async () => {
+    vi.stubGlobal("fetch", async () => Response.json(ENTRIES));
+    await import("../../scripts/docs-site/client.ts");
+    type("undo");
+    await vi.waitFor(() => expect(document.querySelectorAll(".results a")).toHaveLength(2));
+    type("");
+    expect(document.querySelectorAll(".results a")).toHaveLength(0);
   });
 
   it("says when the list of pages didn't load", async () => {
