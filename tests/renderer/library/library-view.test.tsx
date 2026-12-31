@@ -441,10 +441,37 @@ describe("the Library", () => {
     expect(titles()).toEqual(["stat", "order-row"]);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(localStorage.getItem("moonvane.library.view")).toBeNull();
+    // A name can't stand for an order to read inside, and the panel says what the DSL says of it.
     fireEvent.click(row("order-row"));
-    expect(screen.getByRole("complementary", { name: "Macro" }).textContent).toContain(
-      "It reads inside what it is given, so it can't be drawn without a surface's own data.",
+    const undrawn = screen.getByRole("complementary", { name: "Macro" });
+    expect(undrawn.textContent).toMatch(
+      /It can't be drawn with its params' names as their values, only in a surface that gives it real ones: .*binding/,
     );
+    expect(undrawn.querySelector(".kd-surf")).toBeNull();
+  });
+
+  it("keeps the template you picked while you look at a macro or a token", async () => {
+    await open();
+    act(() => row("Slowest pages").focus());
+    fireEvent.click(shelf(/^Macros/));
+    fireEvent.click(row("order-row"));
+    fireEvent.click(shelf(/^Tokens/));
+    act(() => row("--ink").focus());
+    fireEvent.click(shelf(/^All/));
+    expect(within(panel()).getByRole("heading", { name: "Slowest pages" })).toBeTruthy();
+  });
+
+  it("says that no token matches in a kit without templates, where none are kept at all", async () => {
+    await open(
+      bridgeWith((kept) => {
+        const { shelves, sources } = withProject({ templates: [] })(kept);
+        return { shelves: { ...shelves, own: [] }, sources };
+      }),
+    );
+    fireEvent.click(shelf(/^Tokens/));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzz" } });
+    expect(screen.getByText("No token matches “zzz”.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Clear the search/ })).toBeTruthy();
   });
 
   it("draws a template that uses one of its kit's macros with it, in the panel and in its picture", async () => {

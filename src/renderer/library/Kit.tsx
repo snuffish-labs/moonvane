@@ -60,7 +60,7 @@ export function KitList(props: {
 
 /** The picked macro whole: what it takes, and what it draws when each param gets its own name as its value. */
 export function MacroPanel({ row, folder }: { row: KitRow; folder: string }) {
-  const { params = [], draws = null } = row.macro ?? {};
+  const { params = [], drawn } = row.macro ?? {};
   return (
     <aside className="kd-library-panel" aria-label="Macro">
       <h2 className="kd-library-panel-title">{row.name}</h2>
@@ -71,12 +71,12 @@ export function MacroPanel({ row, folder }: { row: KitRow; folder: string }) {
         {params.length === 0 ? "Nothing." : params.map((p) => <code key={p}>{p}=</code>)}
       </p>
       <h3 className="kd-library-panel-head">What it draws, with example values</h3>
-      {draws === null ? (
+      {drawn && "source" in drawn && <Drawn source={drawn.source} macros={NO_MACROS} />}
+      {drawn && "why" in drawn && (
         <p className="kd-library-note">
-          It reads inside what it is given, so it can't be drawn without a surface's own data.
+          It can't be drawn with its params' names as their values, only in a surface that gives it real ones:{" "}
+          {drawn.why}
         </p>
-      ) : (
-        <Drawn source={draws} macros={NO_MACROS} />
       )}
     </aside>
   );

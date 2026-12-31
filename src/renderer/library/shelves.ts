@@ -14,7 +14,8 @@ export type Row = { at: TemplateRef; key: string; template: Template; macros: Ma
 const macrosOf = (source: string | undefined): MacroSet =>
   source === undefined ? NO_MACROS : parseMacros(source).macros;
 
-const hasError = (diagnostics: readonly { severity: string }[]) => diagnostics.some((d) => d.severity === "error");
+type Said = { severity: string; message: string };
+const firstError = (diagnostics: readonly Said[]) => diagnostics.find((d) => d.severity === "error");
 
 /**
  * A surface's source with its kit's macros turned into primitives, as a session's host does before the window draws
@@ -24,7 +25,7 @@ const hasError = (diagnostics: readonly { severity: string }[]) => diagnostics.s
 export function withMacros(source: string, macros: MacroSet): string {
   if (macros.size === 0) return source;
   const { surface, diagnostics } = parseAndValidateSurface(source, macros);
-  return surface && !hasError(diagnostics) ? printSurface(surface, {}) : source;
+  return surface && !firstError(diagnostics) ? printSurface(surface, {}) : source;
 }
 
 /** A shelf as the Library groups it: a project's kit, or your own. */
@@ -105,24 +106,29 @@ export type KitRow = {
   key: string;
   name: string;
   says: string;
-  macro: { params: string[]; draws: string | null } | null;
+  macro: { params: string[]; drawn: MacroDrawn } | null;
 };
 
 /** The macros or the tokens of one project's kit. */
 export type KitGroup = { folder: string; title: string; rows: KitRow[]; problems: string[] };
 
+/** What a macro draws, as a surface's source, or why it can't be drawn alone. */
+export type MacroDrawn = { source: string } | { why: string };
+
 /**
  * What a macro draws: the source of a surface that holds it alone, turned into primitives, each param with its own
- * name as its value, which says where the value goes. Null when that makes no surface, as for a macro that reads
- * inside a param (`$param.order.total`), which only a binding has.
+ * name as its value, which says where the value goes. That makes no surface for a macro that needs more of a value
+ * than a name: a number, a list, or something to read inside (`$param.order.total`).
  */
-function drawnBy(name: string, params: readonly string[], macros: MacroSet): string | null {
+function drawnBy(name: string, params: readonly string[], macros: MacroSet): MacroDrawn {
   const call = [name, ...params.map((p) => `${p}=${JSON.stringify(p)}`)].join(" ");
   const { surface, diagnostics } = parseAndValidateSurface(
     `surface "macro" title=${JSON.stringify(name)} {\n  ${call}\n}`,
     macros,
   );
-  return surface && !hasError(diagnostics) ? printSurface(surface, {}) : null;
+  const error = firstError(diagnostics);
+  if (surface && !error) return { source: printSurface(surface, {}) };
+  return { why: error?.message ?? "It makes no surface." };
 }
 
 /** A project's macros or tokens with each project that has any, or whose file for them can't be read. */
@@ -136,7 +142,7 @@ export function kitGroups(shelves: Shelves, kind: KitTab): KitGroup[] {
             key: key(name),
             name,
             says: params.join(", "),
-            macro: { params, draws: drawnBy(name, params, macros) },
+            macro: { params, drawn: drawnBy(name, params, macros) },
           }))
         : p.tokens.map(({ name, value }) => ({ key: key(name), name, says: value, macro: null }));
     // What is wrong with the other file is said under the other tab.

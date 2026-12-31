@@ -486,7 +486,7 @@ function tabsOf(groups: readonly Group[], shelves: Shelves | null) {
 }
 
 /** What shows under Macros or Tokens: the rows that match, and the one that is picked; nothing under another tab. */
-function kitUnder(shelves: Shelves | null, shelf: ShelfTab, { query, picked }: LibraryAt) {
+function kitUnder(shelves: Shelves | null, shelf: ShelfTab, query: string, picked: string | null) {
   if (!shelves || !isKit(shelf)) return null;
   const groups = kitShown(kitGroups(shelves, shelf), query);
   const rows = groups.flatMap((g) => g.rows.map((row) => ({ row, folder: g.folder })));
@@ -525,15 +525,16 @@ function ShelfRows(props: {
   query: string;
   now: number;
   sources: ReadonlyMap<string, Source>;
-  onPick: (row: Row | KitRow) => void;
+  onPick: (row: Row) => void;
+  onKitPick: (row: KitRow) => void;
   menuOf: (row: Row) => RowMenu;
   /** What stands in their place when there are none of them. */
   none: (what: "template" | "macro" | "token") => ReactNode;
 }) {
-  const { kit, groups, mode, shown, query, now, sources, onPick, menuOf, none } = props;
+  const { kit, groups, mode, shown, query, now, sources, onPick, onKitPick, menuOf, none } = props;
   if (kit) {
     if (kit.groups.length === 0) return none(kit.kind === "macros" ? "macro" : "token");
-    return <KitList kind={kit.kind} groups={kit.groups} shown={kit.shown?.row} onPick={onPick} />;
+    return <KitList kind={kit.kind} groups={kit.groups} shown={kit.shown?.row} onPick={onKitPick} />;
   }
   if (groups.length === 0) return none("template");
   if (mode === "list") return <TemplateList {...{ groups, shown, query, now, onPick, menuOf }} />;
@@ -580,13 +581,14 @@ function shownAt(
   tabs: readonly { tab: ShelfTab }[],
   at: LibraryAt,
   mode: Mode,
+  kitPicked: string | null,
 ) {
   // All when the chosen shelf has nothing left.
   const shelf = tabs.some((t) => t.tab === at.shelf) ? at.shelf : "all";
   const shownIn = shownGroups(groups, shelf, at.query);
   const rows = shownIn.flatMap((g) => g.rows);
   const shown = rows.find((r) => r.key === at.picked) ?? rows[0];
-  const kit = kitUnder(shelves, shelf, at);
+  const kit = kitUnder(shelves, shelf, at.query, kitPicked);
   const macro = kit?.kind === "macros" ? kit.shown : undefined;
   // A list shows only the picked one's surface; one with a mistake has none to draw.
   const drawn = (mode === "pictures" ? rows : rows.filter((r) => r === shown)).filter((r) => !r.template.problem);
@@ -614,13 +616,16 @@ export function LibraryView(props: {
   const groups = useMemo(() => (shelves ? groupsOf(shelves) : []), [shelves]);
   const tabs = useMemo(() => tabsOf(groups, shelves), [groups, shelves]);
   const { query } = at;
-  const { shelf, shownIn, rows, shown, kit, macro, showAs, drawn, beside } = shownAt(shelves, groups, tabs, at, mode);
+  // The macro or token picked last, apart from the template, which is still picked when you come back to it.
+  const [kitPicked, setKitPicked] = useState<string | null>(null);
+  const where = shownAt(shelves, groups, tabs, at, mode, kitPicked);
+  const { shelf, shownIn, rows, shown, kit, macro, showAs, drawn, beside } = where;
   const sources = useSources(templates, drawn);
 
   const view = useRef<HTMLElement>(null);
   const { panel, field, toList, toPicked } = useMoves(view);
   const onPicked = (picked: string) => onAt((was) => (was.picked === picked ? was : { ...was, picked }));
-  const pick = (row: Row | KitRow) => onPicked(row.key);
+  const pick = (row: Row) => onPicked(row.key);
   const search = (to: string) => onAt((was) => ({ ...was, query: to }));
   const onShelf = (to: ShelfTab) => onAt((was) => ({ ...was, shelf: to }));
   const clear = () => {
@@ -672,12 +677,13 @@ export function LibraryView(props: {
           {...{ kit, mode, shown, query, now, sources, menuOf }}
           groups={shownIn}
           onPick={pick}
+          onKitPick={(row) => setKitPicked(row.key)}
           none={(what) => (
             <NoTemplates
               what={what}
               read={shelves !== null}
               failed={error !== null}
-              none={none}
+              none={none && !kit}
               query={query.trim()}
               onClear={clear}
             />
