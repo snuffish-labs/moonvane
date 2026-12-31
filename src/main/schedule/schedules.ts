@@ -134,7 +134,7 @@ export class Scheduler {
 
   /**
    * Starts each one whose time has come, once however often it was missed. A time that comes while the run before it works
-   * or waits for the user is skipped (decision NNNN), so that a no holds. While the usage limit is full
+   * or waits for the user is skipped (decision 2772), so that a no holds. While the usage limit is full
    * it stays due, and the run before counts once it opens: you may write in that one meanwhile.
    */
   async look(): Promise<void> {

@@ -1057,7 +1057,7 @@ other, with the message as its `firstMessage` and the schedule's id as `schedule
 the host asks before the session sends something, as for a coordinator's. `Sessions.scheduleGoes` says whether a run
 isn't over: Claude works in it or waits on a card, something it started still runs (but for a server), a quit or a crash
 cut either off, or Claude hasn't got its message. A time that comes until then is skipped, and the schedule keeps which as
-`skipped`, for its row ([decision NNNN](decisions/NNNN-a-scheduled-time-waits-for-the-limit-or-is-skipped.md)). While the plan's 5-hour or 7-day limit is
+`skipped`, for its row ([decision 2772](decisions/2772-a-scheduled-time-waits-for-the-limit-or-is-skipped.md)). While the plan's 5-hour or 7-day limit is
 full (`CoordinatorLimits.fullUntil`), nothing starts and what is due stays due, so it runs once when the limit opens;
 `limitOpens` tells the page when. None starts while *Quit when it is done*
 waits: it is due at the next launch.

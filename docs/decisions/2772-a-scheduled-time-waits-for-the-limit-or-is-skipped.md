@@ -1,4 +1,4 @@
-# NNNN. A scheduled time waits for the usage limit, and is skipped while the run before it isn't over
+# 2772. A scheduled time waits for the usage limit, and is skipped while the run before it isn't over
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
