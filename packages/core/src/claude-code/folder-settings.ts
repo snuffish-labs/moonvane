@@ -102,7 +102,7 @@ function projectFiles(cwd: string): { files: string[]; failed: string | null } {
 function skillFoldersIn(cwd: string, inGit: boolean): { dirs: string[]; failed: string | null } {
   if (!inGit) return skillFoldersWithoutGit(cwd);
   try {
-    return { dirs: skillFoldersBelow(cwd), failed: null };
+    return skillFoldersBelow(cwd);
   } catch (err) {
     return { dirs: [], failed: err instanceof Error ? err.message : String(err) };
   }

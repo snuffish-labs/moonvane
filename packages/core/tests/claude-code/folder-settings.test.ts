@@ -365,6 +365,59 @@ describe("a skill in a subfolder", () => {
     ]);
   });
 
+  it("is found behind a link to a folder outside, committed or not, with all that is below it", () => {
+    const outside = folder({
+      [`lib/${TIDY}`]: skill(HOOK),
+      ".git/HEAD": "",
+      ".gitignore": "out\n",
+      [`out/${TIDY}`]: skill(HOOK),
+      [`node_modules/pkg/${TIDY}`]: skill(HOOK),
+    });
+    const cwd = repository({ ".gitignore": "ignored\n", "web/a.ts": "", [`docs/${TIDY}`]: skill(HOOK) });
+    const first = trustFingerprint(cwd);
+    symlinkSync(join(outside, "lib"), join(cwd, "ignored"));
+    symlinkSync("../docs", join(cwd, "web/docs"));
+    symlinkSync("nowhere", join(cwd, "web/broken"));
+    expect(trustFingerprint(cwd)).toBe(first);
+
+    symlinkSync(outside, join(cwd, "web/shared"));
+    symlinkSync(cwd, join(outside, "back"));
+    const files = [`docs/${TIDY}`, `web/shared/lib/${TIDY}`, `web/shared/out/${TIDY}`];
+    const skillFiles = () => shown(cwd).files.filter((file) => file.endsWith(".md"));
+    expect(skillFiles()).toEqual(files);
+    expect(trustFingerprint(cwd)).not.toBe(first);
+    git(cwd, "add", ".");
+    expect(skillFiles()).toEqual(files);
+    // `docs` is outside the folder this one starts in.
+    expect(shown(join(cwd, "web")).files).toContain(`docs/${TIDY}`);
+  });
+
+  it("is found behind a link in a repository inside this one, and behind one to a folder above", () => {
+    const above = folder({ [`lib/${TIDY}`]: skill(HOOK), [`docs/${TIDY}`]: skill(HOOK), "repo/a.ts": "", "repo/inner/a.ts": "" });
+    const cwd = join(above, "repo");
+    git(cwd, "init", "-q");
+    git(join(cwd, "inner"), "init", "-q");
+    symlinkSync("../../lib", join(cwd, "inner/shared"));
+    expect(shown(cwd).files).toEqual(["inner/shared/.claude/skills", `inner/shared/${TIDY}`]);
+    symlinkSync("..", join(cwd, "up"));
+    expect(shown(cwd).files).toContain(`up/docs/${TIDY}`);
+  });
+
+  it("isn't looked for behind a link to the whole home folder, and the card says so", () => {
+    const home = folder({ [`projects/${TIDY}`]: skill(HOOK) });
+    const cwd = repository({ "a.ts": "" });
+    symlinkSync(home, join(cwd, "home"));
+    vi.stubEnv("HOME", home);
+    try {
+      expect(folderSettings(cwd)).toMatchObject({
+        files: [],
+        unreadable: ["Skills in subfolders: the whole home folder isn't searched"],
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("gives a worktree the same answer as its repository", () => {
     const cwd = repository({ ".mcp.json": "{}", [`packages/web/${TIDY}`]: skill(HOOK) });
     git(cwd, "worktree", "add", "-q", join(cwd, "../", `${basename(cwd)}-lane`));
