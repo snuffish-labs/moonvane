@@ -1,26 +1,37 @@
-import { readdirSync } from "node:fs";
+import { globSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { deal, secondsOf } from "../visual/deal.js";
+import { deal } from "../../vitest.by-time.js";
+import { secondsOf } from "../../vitest.config.js";
+import { secondsOf as visualSecondsOf } from "../../vitest.visual.config.js";
 
-const files = readdirSync("tests/visual")
-  .filter((name) => name.endsWith(".visual.test.ts"))
-  .map((name) => `/repo/tests/visual/${name}`);
+const visual = globSync("tests/visual/*.visual.test.ts");
+const unit = globSync("tests/**/*.test.{ts,tsx}").filter((file) => !/^tests\/(visual|smoke)\//.test(file));
 
-describe("deal", () => {
+describe.each([
+  { suite: "visual", files: visual, jobs: 12, secondsOf: visualSecondsOf },
+  { suite: "unit", files: unit, jobs: 5, secondsOf },
+])("deal, for the $suite tests", ({ files: names, jobs: count, secondsOf }) => {
+  const files = names.map((name) => `/repo/${name}`);
+
   it("gives every file to one job, in whatever order they come", () => {
-    const jobs = deal(files, 8);
+    const jobs = deal(files, count, secondsOf);
     expect(jobs.flat().sort()).toEqual([...files].sort());
-    expect(deal([...files].reverse(), 8)).toEqual(jobs);
+    expect(deal([...files].reverse(), count, secondsOf)).toEqual(jobs);
   });
 
   it("gives the jobs about the same time", () => {
-    const seconds = deal(files, 8).map((job) => job.reduce((sum, file) => sum + secondsOf(file), 0));
+    const seconds = deal(files, count, secondsOf).map((job) => job.reduce((sum, file) => sum + secondsOf(file), 0));
     expect(Math.max(...seconds) / Math.min(...seconds)).toBeLessThan(1.1);
   });
 
-  it("counts a file it has no time for as an average one", () => {
-    const [one, two] = deal([...files, "/repo/tests/visual/new.visual.test.ts"], 2);
-    expect([...(one ?? []), ...(two ?? [])]).toContain("/repo/tests/visual/new.visual.test.ts");
-    expect(secondsOf("/repo/tests/visual/new.visual.test.ts")).toBeGreaterThan(1);
+  it("deals out a file it has no time for", () => {
+    const file = "/repo/tests/visual/new.visual.test.ts";
+    expect(deal([...files, file], 2, secondsOf).flat()).toContain(file);
+    expect(secondsOf(file)).toBeGreaterThan(0);
   });
+});
+
+it("knows the times of long files in both suites", () => {
+  expect(secondsOf("/repo/tests/renderer/app.test.tsx")).toBeGreaterThan(20);
+  expect(visualSecondsOf("/repo/tests/visual/compare-chat.visual.test.ts")).toBeGreaterThan(20);
 });

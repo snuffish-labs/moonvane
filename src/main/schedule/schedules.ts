@@ -7,6 +7,7 @@ import { isObject } from "@moonvane/core/json-file";
 import { repositoryOfTrust } from "../../shared/pull-trust.js";
 import {
   nextOf,
+  type RunGoes,
   type Schedule,
   type ScheduleAsk,
   type Schedules,
@@ -27,7 +28,7 @@ export type SchedulerDeps = SealedFile & {
    */
   start: (schedule: Schedule) => Promise<number>;
   /** What the run before does while it isn't over; null once it is. */
-  goes: (id: string) => "works" | "waits" | null;
+  goes: (id: string) => RunGoes | null;
   /** When the plan's usage limit resets, in ms since the epoch; null while it isn't full. */
   fullUntil: () => number | null;
   onChange: () => void;
@@ -102,6 +103,8 @@ export class Scheduler {
   #starting = new Set<string>();
   /** `limitOpens` as the window was told it last. */
   #told: number | null = null;
+  /** `goes` as the window was told it last. */
+  #toldGoes = "{}";
   /** One write at a time, so that the newest list is the one that stays. */
   #saving: Promise<void> = Promise.resolve();
 
@@ -118,6 +121,7 @@ export class Scheduler {
       if (!Array.isArray(kept)) throw new Error("It isn't a list of schedules.");
       this.#list = kept.map(keptOf);
       this.#keeps = true;
+      this.#tell();
     } catch (err) {
       this.deps.onError(
         "MoonVane can't read your scheduled sessions",
@@ -129,11 +133,18 @@ export class Scheduler {
 
   all(): Schedules {
     const limitOpens = this.deps.fullUntil();
+    const goes = this.#goes();
     return {
       list: this.#list,
       ...(!this.#keeps && { untilQuit: true }),
       ...(limitOpens !== null && { limitOpens }),
+      ...(Object.keys(goes).length > 0 && { goes }),
     };
+  }
+
+  /** Tells the window when a run began, ended or came to wait for the user, for Run now in the row's menu. */
+  followRuns(): void {
+    if (JSON.stringify(this.#goes()) !== this.#toldGoes) this.#tell();
   }
 
   async add(ask: ScheduleAsk & { mode: Schedule["mode"] }): Promise<void> {
@@ -164,7 +175,7 @@ export class Scheduler {
   /** Starts it now, whenever it is due. */
   async run(id: string): Promise<void> {
     const schedule = this.#find(id);
-    if (this.#isBusy(id)) throw new Error("Its last run isn't over: go on with that session, or archive it.");
+    if (this.#goesOf(id)) throw new Error("Its last run isn't over: go on with that session, or archive it.");
     await this.#start(schedule);
   }
 
@@ -178,7 +189,7 @@ export class Scheduler {
     const limitOpens = this.deps.fullUntil();
     if (limitOpens !== this.#told) {
       this.#told = limitOpens;
-      this.deps.onChange();
+      this.#tell();
     }
     const due = this.#list.flatMap((one) => (one.next !== null && one.next <= now ? [{ one, at: one.next }] : []));
     await Promise.all(
@@ -196,8 +207,22 @@ export class Scheduler {
     return this.#saving;
   }
 
-  #isBusy(id: string): boolean {
-    return this.#starting.has(id) || this.deps.goes(id) !== null;
+  #goesOf(id: string): RunGoes | null {
+    return this.#starting.has(id) ? "works" : this.deps.goes(id);
+  }
+
+  #goes(): Record<string, RunGoes> {
+    return Object.fromEntries(
+      this.#list.flatMap(({ id }) => {
+        const goes = this.#goesOf(id);
+        return goes ? [[id, goes]] : [];
+      }),
+    );
+  }
+
+  #tell(): void {
+    this.#toldGoes = JSON.stringify(this.#goes());
+    this.deps.onChange();
   }
 
   #skip(schedule: Schedule, skipped: Skipped): Promise<void> {
@@ -213,7 +238,8 @@ export class Scheduler {
   async #start(schedule: Schedule): Promise<void> {
     const { id, when } = schedule;
     this.#starting.add(id);
-    const next = nextOf(when, Date.now());
+    // Run now on one for a single time is its one run, also before that time.
+    const next = "at" in when ? null : nextOf(when, Date.now());
     try {
       // Before it starts: should MoonVane crash meanwhile, a run that is lost is better than one that happens twice.
       await this.#change(id, ({ error: _, skipped: __, ...one }) => ({ ...one, next }));
@@ -221,10 +247,11 @@ export class Scheduler {
       if (next !== null && gone > 0) await this.#change(id, (one) => ({ ...one, earlier: (one.earlier ?? 0) + gone }));
       if (next === null) await this.#set(this.#list.filter((one) => one.id !== id));
     } catch (err) {
-      await this.#change(id, (one) => ({ ...one, error: said(err) }));
+      await this.#change(id, (one) => ({ ...one, next: nextOf(when, Date.now()), error: said(err) }));
       this.deps.onError("A scheduled session couldn't start", said(err), err);
     } finally {
       this.#starting.delete(id);
+      this.followRuns();
     }
   }
 
@@ -235,7 +262,7 @@ export class Scheduler {
 
   #set(list: Schedule[]): Promise<void> {
     this.#list = list;
-    this.deps.onChange();
+    this.#tell();
     if (this.#keeps) this.#saving = this.#saving.then(() => this.#write());
     return this.#saving;
   }

@@ -77,7 +77,7 @@ import type { Timeline, UsedBy } from "../../shared/performance.js";
 import type { ReviewSkills } from "../../shared/review-skills.js";
 import type { FilesSince } from "../../shared/rewind-files.js";
 import type { Rules } from "../../shared/rules.js";
-import type { Schedule, TrustAsk } from "../../shared/schedule.js";
+import type { Schedule, Schedules, TrustAsk } from "../../shared/schedule.js";
 import type { Settings } from "../../shared/settings.js";
 import type { Shelves } from "../../shared/templates.js";
 import type { Terminal } from "../../shared/terminal.js";
@@ -112,6 +112,8 @@ export type BridgeData = {
   trustAsk?: TrustAsk;
   /** When the usage limit that holds those back opens; it isn't full when left out. */
   limitOpens?: number;
+  /** What the last run of each does that isn't over, by the schedule's id; none when left out. */
+  goes?: Schedules["goes"];
   /** The limits coordinators' sessions are held to; as at the first launch when left out. */
   limits?: Limits;
   /** All that waits on you, as main sends it; `withEntries` puts the rest of the data that waits in it. */
@@ -634,7 +636,8 @@ export function installBridge(data: BridgeData): void {
     },
     schedules: {
       on: (fn) => {
-        fn({ list: data.schedules ?? [], ...(data.limitOpens !== undefined && { limitOpens: data.limitOpens }) });
+        const { schedules: list = [], limitOpens, goes } = data;
+        fn({ list, ...(limitOpens !== undefined && { limitOpens }), ...(goes && { goes }) });
         return () => undefined;
       },
       add: async () => data.trustAsk ?? refused(),

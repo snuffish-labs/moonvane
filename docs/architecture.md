@@ -64,8 +64,8 @@ a window, and ends by itself when MoonVane goes ([decision 2706](decisions/2706-
 ## Pieces
 
 Each item is one concern, the files that own it, and the section below that explains it.
-`src/` is split by process: `main/` (a folder per domain), `preload/`, `renderer/` with its components in `ui/`, and
-`shared/` for what more than one of them runs ([decision 0056](decisions/0056-src-by-process.md)). In `packages/`, all but
+`src/` is split by process: `main/` (a folder per domain), `server/`, `preload/`, `renderer/` with its components in `ui/`,
+and `shared/` for what more than one of them runs ([decision 0056](decisions/0056-src-by-process.md)). In `packages/`, all but
 `dsl` have a folder per domain in `src/` too, and the same folders in `tests/`
 ([decision 2250](decisions/2250-the-packages-have-a-folder-per-domain.md)). A package's entry points, its main class and
 what several domains share stay at the top.
@@ -123,6 +123,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Asking about lines.** `src/renderer/ask/` (`AskUnder`, `AskedTurn`), `src/renderer/review/ask-lines.ts` (`useAskLines`), `src/renderer/review/question.ts`. The box under lines of a diff that asks Claude about them. The review keeps which lines and what is being written, and hands them to the box; the box shows the turns of the session's conversation about them, which it knows by the message `questionText` writes and `questionOf` reads back.
 
+- **Help.** `src/renderer/help/` (`HelpKeys`, `HelpMark`, `PARTS`). A view draws its keys footer with `HelpKeys` and puts a `HelpMark` in each part's heading; both load help's texts only once ⇧F1 is pressed. `PARTS` is the one list of which part says what and links to which section. The whole section comes from the guide's own Markdown, built into the app, and `npm run docs:site` fails when a section in the list is gone.
+
 - **Find.** `src/renderer/find/` (`FindBox`, `useFindKey`, `useFindField`, `markFound`). The box ⌘F opens over a pane, the key, and the marks, which are highlights over the text. What is searched is the pane's own: a review's lines come from the diff itself (`src/renderer/review/matches.ts`), since the page draws only the files near the view, and `FindInDiffs` opens the file of a match. Every other pane's text is read from the page (`FindInPage`, `page-text.ts`; `Findable` puts it around a view), where a fold (`Folded`) draws what it holds, hidden, while the box is open.
 
 - **Text editor.** `src/renderer/markdown/` (`MarkdownField` in `Field.tsx`, `useMarkdownSwitch`). The field for a text that is shown as markdown, edited as it looks or as its marks. Its value is always the markdown. `read.ts` parses it (remark's parser) and remembers which part of the source each node of the document came from; `write.ts` copies the parts that are still the same nodes, and writes only the changed ones (`inline.ts` does the same within a paragraph) ([decision 2240](decisions/2240-markdown-is-edited-as-it-looks.md)). `format.ts` has the two kinds of text: markdown, and the lines of a text that Azure DevOps keeps as HTML. The view (`Preview.tsx`) is ProseMirror's and loads when it is first needed; until then a plain field takes what you type. `Resting.tsx` (`useRestingField`) has the field of a comment, a move and a sub-issue, one line until you write in it. `Box.tsx` (`useWritingBox`) has the field of a comment on code, a reply and a suggested comment, with the keys of the box around it. `PullDescription.tsx` is the description in the two sheets that open a pull request, and `src/renderer/handoff/Outline.tsx` the sections of a handoff, which turn together. `signs.ts` lets the lists of `@`, `#` and `!` (`devops/item/Mention.tsx`) read and write the view. The lines themselves are `packages/azure-devops/src/work/lines.ts`, which main also uses to send a comment as HTML.
@@ -163,6 +165,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Surface DSL.** `packages/dsl` (`@moonvane/dsl`). Indentation-based DSL lexer, parser, typed AST, schema validator, patch engine and reply serializer. [Core and features](#core-and-features)
 
+- **Server.** `src/server/remote-control.ts`, `bin/moonvane.mjs`. `moonvane --remote-control`: the session host on a server of your own, without Electron. [Sessions](#sessions)
+
 - **Core.** `packages/core` (`@moonvane/core`). The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge, read-only host (one query) and read-only sessions (`readOnlyOptionsFor` in `agent/agent.ts`, `session/read-only-mark.ts`). [Core and features](#core-and-features)
 
 - **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. It also starts one that was added since the session began. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
@@ -191,6 +195,14 @@ said that it leaves for a new build (*Restarting into a new build*, below). Both
 the socket, so main passes on what a tab and its session say. The sign-in goes this way too, never in an argument or a
 file. What the host writes to its stdout and stderr goes to MoonVane's log
 ([decision 2706](decisions/2706-the-session-host-is-a-process-of-its-own.md)).
+
+**On a server.** `moonvane --remote-control serve` (`src/server/remote-control.ts`) is the same host in plain Node, as a
+systemd service (`serveOnServer` in `packages/core/src/session/session-host.ts`). It stays with nobody connected, and the
+next MoonVane takes over from one that hangs. systemd opens its socket for a user other than the service's, so a
+session's commands can't reach it, and the host refuses to run on a socket they can. It keeps its sessions in
+`sessions.json` in the service's state folder (`packages/core/src/runtime/kept-sessions.ts`), and starts them again with
+the server. MoonVane can't connect to one yet
+([decision 2871](decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)).
 
 A session is ready once its host posts `ready` on its session port. A session that exits first
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying
@@ -1107,7 +1119,8 @@ isn't over: Claude works in it or waits on a card, something it started still ru
 cut either off, or Claude hasn't got its message. A time that comes until then is skipped, and the schedule keeps which as
 `skipped`, for its row ([decision 2772](decisions/2772-a-scheduled-time-waits-for-the-limit-or-is-skipped.md)). While the plan's 5-hour or 7-day limit is
 full (`CoordinatorLimits.fullUntil`), nothing starts and what is due stays due, so it runs once when the limit opens;
-`limitOpens` tells the page when. None starts while *Quit when it is done*
+`limitOpens` tells the page when. `goes` tells it which schedules have a run that isn't over (`followRuns`, called when the
+sessions or their cards change), so that Run now is off in their menus. None starts while *Quit when it is done*
 waits: it is due at the next launch.
 
 A run whose folder is gone, or whose worktree can't be made, has no session. A banner says why, the schedule keeps it as `error`, and one

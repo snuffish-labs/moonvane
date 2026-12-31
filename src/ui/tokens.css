@@ -259,6 +259,7 @@
   --template-filter: 140px; /* the filter over the stage's templates */
   --template-picture: 118px; /* a template's picture on a card */
   --template-tile: 84px; /* and on a tile under New session's message box */
+  --help: 336px; /* what help says of a part */
   --menu: 248px; /* the right-click menu */
   --thumb-w: 160px; /* a pasted image in the chat */
   --thumb-h: 120px;

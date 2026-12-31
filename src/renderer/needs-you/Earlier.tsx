@@ -4,6 +4,7 @@ import { type Outcome, oneLine, type PastAsk } from "../../shared/cards.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { ageOf } from "../clock.js";
 import { Finding } from "../find/unfold.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { clicks } from "../list/clicks.js";
 import { useNear } from "../review/near.js";
 import { pastTitle, UNOPENED } from "./Past.js";
@@ -83,6 +84,7 @@ export function Earlier({ asks, open, onShow, onPick, onReopen, now }: EarlierPr
     <section className="kd-needs-group" aria-label="Earlier">
       <h2 className="kd-needs-group-title">
         Earlier <span>{asks.length}</span>
+        <HelpMark part="needs-you.earlier" />
       </h2>
       <div ref={list} className="kd-needs-group" data-nav-list=".kd-needs-row">
         {asks.slice(0, last).map((a) => {

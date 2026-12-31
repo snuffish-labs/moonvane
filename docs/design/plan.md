@@ -2915,7 +2915,7 @@ SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one pull request.
 - ✓ **SV1.** The decision, this plan and the boards `SV-*`
   ([#2857](https://github.com/snuffish-labs/moonvane/issues/2857)).
 
-- **SV2.** A session host that stays on a server, also with nobody connected and after a reboot
+- ✓ **SV2.** A session host that stays on a server, also with nobody connected and after a reboot
   ([#2858](https://github.com/snuffish-labs/moonvane/issues/2858)).
 
 - **SV3.** `moonvane --remote-control` and its words, such as `status` and `check`, and a Linux package without a window
@@ -3028,7 +3028,11 @@ Snuffish on 2026-12-16. Each item is one PR.
   - ✓ D10b. Published on GitHub Pages from `main`.
 
   - D10c. Help in the app that links to it: ⇧F1 puts a ? on every part
-    ([#2833](https://github.com/snuffish-labs/moonvane/issues/2833)).
+    ([#2833](https://github.com/snuffish-labs/moonvane/issues/2833)). Boards `HL-*`.
+
+    - ✓ In Needs you.
+
+    - In the other views.
 
 ## Ideas
 

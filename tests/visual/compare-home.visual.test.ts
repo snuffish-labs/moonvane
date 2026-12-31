@@ -8,6 +8,7 @@ import {
   quitWhileBusy,
   WAITED,
 } from "../../src/renderer/example/quit-data.js";
+import type { Waiting } from "../../src/shared/cards.js";
 import type { Schedule } from "../../src/shared/schedule.js";
 import { type Board, builtWindow, writesBesideBoards, writesBesideMochaBoards } from "./compare-boards.js";
 import { modelMenu, modeMenu, newSession, now } from "./compare-data.js";
@@ -101,6 +102,23 @@ const ran: BridgeData = {
     },
   ],
   schedules: [{ ...crashReports, earlier: 6 }],
+};
+
+/** The same while that run waits for you, so another can't start. */
+const install: Waiting["card"] = { id: "a", kind: "approval", tool: "Bash", detail: "npm install", rule: null };
+const waitsForYou: BridgeData = {
+  ...ran,
+  sessions: ran.sessions.map(({ done: _, doneByClaude: __, ...session }) => session),
+  waiting: [{ sessionId: "4", since: now - 60_000, card: install }],
+  said: {
+    "4": [
+      {
+        ...{ type: "hello", auth: "subscription", messages: [], cards: [install], openScreens: [], busy: true },
+        ...{ handover: null, stopped: false },
+      },
+    ],
+  },
+  goes: { crashes: "waits" },
 };
 
 const BOARDS: Board[] = [
@@ -217,6 +235,15 @@ const BOARDS: Board[] = [
     keys: ["Meta+n"],
     open: (p) => p.getByRole("button", { name: /Waits for the usage limit/ }).waitFor(),
     data: { ...newSession, schedules: heldBack, limitOpens: new Date().setHours(14, 10, 0, 0) },
+  },
+  {
+    board: "Scheduled-not-over",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await p.getByText("6 earlier runs in History").click();
+      await p.getByRole("menuitem", { name: /^Run now/ }).waitFor();
+    },
+    data: waitsForYou,
   },
 ];
 writesBesideBoards(BOARDS);

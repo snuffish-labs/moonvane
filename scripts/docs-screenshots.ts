@@ -130,6 +130,8 @@ const SHOTS = {
   "history-plans-latte.png": "compare/build/I-History-latte.png",
   "leader.png": "compare/build/K-leader-mocha.png",
   "leader-latte.png": "compare/build/K-leader-latte.png",
+  "help.png": "compare/build/HL-on-mocha.png",
+  "help-latte.png": "compare/build/HL-on-latte.png",
   "hints.png": "compare/build/K-hints-mocha.png",
   "hints-latte.png": "compare/build/K-hints-latte.png",
   "command-line.png": "compare/build/K-command-mocha.png",
