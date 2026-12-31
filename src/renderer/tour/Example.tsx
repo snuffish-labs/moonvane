@@ -2,19 +2,22 @@
 // sessions, files, settings or the network (decision 1750). This side only says what to show, and hears that it is there.
 
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { answerIn, type ExampleLook, exampleFor, lookOf, type Show } from "../../shared/example.js";
+import { answerIn, type ExampleLook, lookOf, type Show } from "../../shared/example.js";
 import type { KeyMap } from "../../shared/key-map.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { bridge } from "../bridge.js";
+import { type ExampleFrame, keepAheadIn, loadAhead, startAhead, takeFrame } from "./frames.js";
 import type { Play, PlayState } from "./play.js";
 
 /** The least room the app is drawn in at full size: its sidebar is still one with words. With less, it is drawn smaller. */
 const LEAST = { width: 960, height: 560 };
 /** Longer than the example waits for itself to start and then for a step, so only one that can't answer gets here. */
 const MOST_WAIT_MS = 40_000;
-/** How long a feature is looked at before its example starts, so a search or J held down doesn't start one for each. */
+/** An example that comes sooner than this after the one before waits this long before it starts, so a search or J held
+ * down doesn't start one for each feature. */
 const SETTLE_MS = 200;
+let lastPicked = Number.NEGATIVE_INFINITY;
 /** How often an example that shows is asked again. One whose process has ended leaves an empty frame and says nothing. */
 const ASK_MS = 5000;
 
@@ -26,6 +29,47 @@ function useLook(): ExampleLook | null {
   const [look, setLook] = useState<ExampleLook | null>(null);
   useEffect(() => bridge().settings.onChange((now) => setLook(lookOf(now))), []);
   return look;
+}
+
+/** How long you point at a feature before its example starts ahead, so a pointer on its way past starts none. */
+const POINT_MS = 40;
+
+/**
+ * Keeps an example ahead, unseen, and starts it on the feature you point at or go to in `list`, so that it is there when
+ * you pick it.
+ */
+export function Ahead({ list, keys }: { list: RefObject<HTMLElement | null>; keys: KeyMap }) {
+  const host = useRef<HTMLDivElement>(null);
+  const look = useLook();
+  // One that is started keeps the keys it started with.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: changed keys take a new one
+  useEffect(() => (host.current && !NESTED ? keepAheadIn(host.current) : undefined), [keys]);
+  useEffect(() => {
+    const rows = list.current;
+    if (!rows || !look) return;
+    let soon: ReturnType<typeof setTimeout> | undefined;
+    const start = (on: EventTarget | null) => {
+      const row = on instanceof Element ? on.closest<HTMLElement>(".kd-tour-feature") : null;
+      const feature = row?.dataset.feature;
+      // The one that is shown plays already.
+      if (feature && !row.ariaCurrent) startAhead({ type: "show", feature, step: 0, pace: "skip", look, keys });
+    };
+    const onPoint = (e: Event) => {
+      clearTimeout(soon);
+      soon = setTimeout(() => start(e.target), POINT_MS);
+    };
+    const onPress = (e: Event) => start(e.target);
+    rows.addEventListener("pointerover", onPoint);
+    rows.addEventListener("focusin", onPoint);
+    rows.addEventListener("pointerdown", onPress);
+    return () => {
+      clearTimeout(soon);
+      rows.removeEventListener("pointerover", onPoint);
+      rows.removeEventListener("focusin", onPoint);
+      rows.removeEventListener("pointerdown", onPress);
+    };
+  }, [list, look, keys]);
+  return <div className="kd-tour-ahead" ref={host} aria-hidden="true" />;
 }
 
 /** How much smaller than full size the example is drawn to fit the room it has. */
@@ -150,14 +194,15 @@ const barOf = (needs: string | undefined): string =>
 function Frame(props: Props & { onFailed: (step: number, why: string) => void }) {
   const { feature, name, keys, play, onFailed } = props;
   const step = play?.step ?? 0;
-  const [place] = useState(() => exampleFor(location));
-  const [settled, setSettled] = useState(false);
+  const [its, setIts] = useState<ExampleFrame | null>(null);
   const [loaded, setLoaded] = useState(false);
   /** The step the example is at, once it has got to one. */
   const [reached, setReached] = useState<number | null>(null);
+  /** It can be seen from the moment a step is played in it, which takes seconds. */
+  const [shown, setShown] = useState(false);
   const there = reached === step;
   const heard = useRef(true);
-  const frame = useRef<HTMLIFrameElement>(null);
+  const slot = useRef<HTMLDivElement>(null);
   const room = useRef<HTMLDivElement>(null);
   const scale = useScale(room);
   const look = useLook();
@@ -165,26 +210,62 @@ function Frame(props: Props & { onFailed: (step: number, why: string) => void })
   const held = pace === "hold";
   const onReached = play?.onReached;
 
-  useEffect(() => {
-    const settle = setTimeout(() => setSettled(true), SETTLE_MS);
+  // Before the page is painted, so a frame that is moved here never shows at another size.
+  useLayoutEffect(() => {
+    if (its) return;
+    const start = () => {
+      if (!slot.current) return;
+      const taken = takeFrame(slot.current, feature);
+      setIts(taken);
+      // One that was started ahead is drawn already.
+      setShown(taken.frame.dataset.shown !== undefined);
+    };
+    const now = performance.now();
+    const isAlone = now - lastPicked >= SETTLE_MS;
+    lastPicked = now;
+    if (isAlone) return start();
+    const settle = setTimeout(start, SETTLE_MS);
     return () => clearTimeout(settle);
-  }, []);
+  }, [its, feature]);
   useEffect(() => {
     const onMessage = (e: MessageEvent<unknown>) => {
-      if (e.source !== frame.current?.contentWindow || e.origin !== place.origin) return;
+      if (!its || e.source !== its.frame.contentWindow || e.origin !== its.origin) return;
       const said = answerIn(e.data);
       heard.current = true;
-      if (said?.type === "there") setReached(said.step);
-      else if (said) onFailed(said.step, said.why);
+      if (!said) return;
+      if (said.type === "failed") return onFailed(said.step, said.why);
+      setShown(true);
+      if (said.type === "there") setReached(said.step);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [place, onFailed]);
+  }, [its, onFailed]);
+  useEffect(() => {
+    if (!its) return;
+    const load = () => setLoaded(true);
+    if (its.loaded) load();
+    its.frame.addEventListener("load", load);
+    return () => its.frame.removeEventListener("load", load);
+  }, [its]);
+  // The next one loads while you look at this one, and never while this one still starts.
+  useEffect(() => {
+    if (shown && its) loadAhead(its.frame);
+  }, [shown, its]);
+  const isYours = !play || play.state === "yours";
+  useLayoutEffect(() => {
+    if (!its) return;
+    const { frame } = its;
+    frame.title = `${name}, on made-up data`;
+    // While it is shown it isn't yours to go into, by Tab either.
+    frame.tabIndex = isYours ? 0 : -1;
+    frame.toggleAttribute("data-shown", shown);
+    Object.assign(frame.style, { width: `${100 / scale}%`, height: `${100 / scale}%`, scale: String(scale) });
+  }, [its, name, isYours, shown, scale]);
   // Also when Settings change while it shows.
   useEffect(() => {
-    if (!loaded || !look) return;
+    if (!its || !loaded || !look) return;
     const show: Show = { type: "show", feature, step, pace, look, keys };
-    const tell = () => frame.current?.contentWindow?.postMessage(show, place.origin);
+    const tell = () => its.frame.contentWindow?.postMessage(show, its.origin);
     tell();
     if (!there) return;
     heard.current = true;
@@ -194,7 +275,7 @@ function Frame(props: Props & { onFailed: (step: number, why: string) => void })
       tell();
     }, ASK_MS);
     return () => clearInterval(again);
-  }, [loaded, look, feature, step, pace, keys, place, there, onFailed]);
+  }, [its, loaded, look, feature, step, pace, keys, there, onFailed]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each step has the whole wait to itself.
   useEffect(() => {
     if (there) return onReached?.();
@@ -206,22 +287,8 @@ function Frame(props: Props & { onFailed: (step: number, why: string) => void })
 
   return (
     <div className="kd-tour-room" ref={room} aria-busy={!there}>
-      {settled && (
-        <iframe
-          ref={frame}
-          title={`${name}, on made-up data`}
-          src={place.src}
-          // It may not take the keyboard by itself: pressing in it or tabbing to it gives it.
-          allow="focus-without-user-activation 'none'"
-          referrerPolicy="no-referrer"
-          data-there={reached !== null || undefined}
-          // While it is shown it isn't yours to go into, by Tab either.
-          tabIndex={play && play.state !== "yours" ? -1 : undefined}
-          style={{ width: `${100 / scale}%`, height: `${100 / scale}%`, scale: String(scale) }}
-          onLoad={() => setLoaded(true)}
-        />
-      )}
-      {play && play.state !== "yours" && <Shown play={play} onTry={() => frame.current?.focus()} />}
+      <div className="kd-tour-slot" ref={slot} />
+      {play && play.state !== "yours" && <Shown play={play} onTry={() => its?.frame.focus()} />}
     </div>
   );
 }

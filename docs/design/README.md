@@ -423,7 +423,9 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
   - *A demonstration* plays in the example when you pick its feature: one step after another with the real keys and
     controls, each with a sentence under the frame, and it stops on the last. A pointer larger than your own goes to each
     control and presses it, keys show as keycaps while they are pressed, and text is typed letter by letter
-    ([decision 1813](../decisions/1813-a-pointer-plays-each-demonstration.md)). The bar says Playing, Paused, Played or
+    ([decision 1813](../decisions/1813-a-pointer-plays-each-demonstration.md)). You see it from the first press on: the
+    example shows as soon as it is drawn, not once its first step is done, and it is drawn already when you point at the
+    feature ([decision 2813](../decisions/2813-tours-start-before-you-pick-them.md)). The bar says Playing, Paused, Played or
     Yours to try. → does the rest of a step at once, or goes a step on when there is none; ← goes a step back and ↵ plays
     it from the start; after any of the first two nothing advances by itself. With Reduce motion on the first step shows
     and → goes on, and the pointer is in each place at once.
