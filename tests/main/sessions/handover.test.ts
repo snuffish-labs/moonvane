@@ -6,7 +6,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { hostLines } from "@moonvane/core/host-line";
+import { hostLines, SPEAKS } from "@moonvane/core/host-line";
 import { alive } from "@moonvane/core/process";
 import type { HostMsg, MainMsg } from "@moonvane/core/protocol";
 import { afterEach, expect, it, vi } from "vitest";
@@ -39,15 +39,15 @@ function someProcess(script = "setInterval(() => {}, 1000)"): ChildProcess & { p
 }
 
 /** A session in the host: what it says, and what it was told. */
-type Run = { say: (msg: HostMsg) => void; told: unknown[] };
+type Run = { say: (msg: HostMsg) => void; told: unknown[]; argv: readonly string[] };
 
 /** A host of its own socket, and how its sessions run there by their folder. */
 function hostIn(folder: string) {
   const socket = join(folder, "s");
   const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough() });
   const runs = new Map<string, Run[]>();
-  const runSession = async ({ cwd, host, onStopReady, onExit }: SessionRunOpts) => {
-    const run: Run = { say: (msg) => host.postMessage(msg), told: [] };
+  const runSession = async ({ cwd, argv, host, onStopReady, onExit }: SessionRunOpts) => {
+    const run: Run = { say: (msg) => host.postMessage(msg), told: [], argv };
     runs.set(cwd, [...(runs.get(cwd) ?? []), run]);
     host.on("message", ({ data, ports }) => {
       run.told.push(data);
@@ -82,8 +82,15 @@ function moonvane(host: { start: () => HostProcess }) {
   const pool = new SessionPool({ fork: host.start, makeChannel: sessionChannel });
   const heard: [string, HostMsg][] = [];
   const repeated: string[] = [];
+  /** The folders in which no session can start. */
+  const broken = new Set<string>();
   const all: Sessions = new Sessions(
-    (cwd, _start, id) => pool.goOn(all.linkOf(id), id) ?? pool.spawn(id, cwd, [], "{}"),
+    (cwd, start, id) => {
+      const goesOn = pool.goOn(all.linkOf(id), id);
+      if (goesOn) return goesOn;
+      if (broken.has(cwd)) throw new Error("It can't start.");
+      return pool.spawn(id, cwd, start.effort ? ["--effort", start.effort] : [], "{}");
+    },
     {
       forked: () => {},
       message: (id, msg) => {
@@ -103,8 +110,12 @@ function moonvane(host: { start: () => HostProcess }) {
   );
   const quits = async () => {
     const saved = all.open();
-    const left = await pool.leave((id) => all.linkOf(id));
-    return { saved, left };
+    const stuck: unknown[] = [];
+    const left = await pool.leave(
+      (id) => all.linkOf(id),
+      (_pid, err) => stuck.push(err),
+    );
+    return { saved, left, stuck };
   };
   const opens = async (saved: OpenSession[], left: (LeftHost & { sessions: { link: string; run: string }[] })[]) => {
     for (const one of left) {
@@ -115,7 +126,7 @@ function moonvane(host: { start: () => HostProcess }) {
     pool.hearAdopted();
     return Promise.all(back.map(({ ready }) => ready));
   };
-  return { pool, all, heard, repeated, quits, opens };
+  return { pool, all, heard, repeated, broken, quits, opens };
 }
 
 /** The window's end of a tab. */
@@ -233,6 +244,49 @@ it("moves a session to the new build, with what you wrote meanwhile and word of 
   expect(after.all.list()).toMatchObject([{ id, state: "running" }]);
   expect(after.all.list()[0]?.oldBuild).toBeUndefined();
   await vi.waitFor(() => expect(old.ends).toEqual([0]));
+});
+
+it("keeps the effort of a session that moves, and what you wrote meanwhile for when it can start", async () => {
+  const a = folderOf();
+  const old = hostIn(folderOf());
+  const before = moonvane(old);
+  const id = await before.all.start(a, null);
+  old.runIn(a).say({ type: "session", id: "claude-a" });
+  old.runIn(a).say({ type: "effort", effort: "high" });
+  await vi.waitFor(() => expect(before.heard).toContainEqual([id, { type: "effort", effort: "high" }]));
+  const { saved, left } = await before.quits();
+  const own = hostIn(folderOf());
+  const after = moonvane(own);
+  await after.opens(saved, left);
+  const tab = new Tab();
+  after.all.connectTab(id, tab);
+  after.broken.add(a);
+  const moves = after.all.move(id, () => false);
+  tab.emit("message", { data: "hi" });
+  await expect(moves).rejects.toThrow("It can't start.");
+  expect(after.all.list()).toMatchObject([{ id, state: "stopped", error: "It can't start." }]);
+  after.broken.clear();
+  await after.all.restart(id);
+  await vi.waitFor(() => expect(own.runIn(a).told).toContain("hi"));
+  expect(own.runIn(a).argv).toEqual(["--effort", "high"]);
+});
+
+it("leaves the other hosts when one is stuck", async () => {
+  const folder = folderOf();
+  const socket = join(folder, "s");
+  const stuck = someProcess(
+    `require("net").createServer((line) => line.write('{"to":"host","word":{"type":"hello","speaks":${SPEAKS},"sessions":[]}}\\n')).listen(${JSON.stringify(socket)}, () => console.log("up"))`,
+  );
+  if (stuck.stdout) await once(stuck.stdout, "data");
+  const own = hostIn(folderOf());
+  const one = moonvane(own);
+  const found = await goOnWith({ socket, pid: stuck.pid });
+  if (!found) throw new Error("It didn't say hello.");
+  one.pool.adopt(found.host, [{ id: "1", said: [] }], []);
+  await one.all.start(folder, null);
+  const { left, stuck: said } = await one.quits();
+  expect(left).toMatchObject([{ sessions: [{ run: "2" }] }]);
+  expect(said).toHaveLength(1);
 });
 
 it("stops a session that doesn't come back, such as one whose folder is gone", async () => {

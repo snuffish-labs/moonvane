@@ -69,6 +69,7 @@ type CoordinatorsDeps = {
   sessions: () => Pick<
     Sessions,
     | "list"
+    | "repeating"
     | "start"
     | "startFor"
     | "queue"
@@ -628,7 +629,8 @@ export class Coordinators {
       .list()
       .find((s) => s.id === id);
     if (!session?.link) return;
-    if (msg.type === "ready") {
+    // One that ran on through a restart of MoonVane says it again, and still has all it was sent.
+    if (msg.type === "ready" && !this.#sessions().repeating) {
       const owed = (d: TookBack) => d.session === session.link && d.back.told === "waits";
       // What waited in an earlier process went with it.
       for (const d of words.tookBack((one) => owed(one) && one.got === null)) words.noteBack(d.id, { told: "never" });
@@ -826,7 +828,7 @@ export class Coordinators {
     id: string,
     asked: Omit<Proposal, "card">,
     wanted: readonly ProposedSession[],
-    shown: string = randomUUID(),
+    shown?: string,
   ): Promise<void> {
     const { folders } = this.#coordinator(id);
     const link = this.#sessions().linkOf(id);
@@ -852,13 +854,16 @@ export class Coordinators {
     });
     const ended = this.#endedOf(id);
     // Before the card: the person can't rename a branch on it, and the coordinator hears of a taken one only from here.
-    this.#checkBranches(sessions);
-    await this.#deps.worktrees.check(sessions);
+    // One that is shown already stays: Start says there what is in the way by now.
+    if (shown === undefined) {
+      this.#checkBranches(sessions);
+      await this.#deps.worktrees.check(sessions);
+    }
     // Its process ended meanwhile, so nobody waits for the card.
     if (this.#endedOf(id) !== ended) return;
     onlyOne();
     const card: ProposalCard = {
-      ...{ id: shown, kind: "proposal", ...this.#coordinator(id).coordinator, sessions },
+      ...{ id: shown ?? randomUUID(), kind: "proposal", ...this.#coordinator(id).coordinator, sessions },
       ...this.#thumbnails(link, sessions),
       ...(sessions.some((s) => s.phases) && { phaseEnd: this.#deps.phaseEnd() }),
       ...this.#waitWords(id, wanted.length),

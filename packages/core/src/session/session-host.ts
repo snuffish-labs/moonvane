@@ -41,6 +41,8 @@ import {
   APP_SERVER,
   COMPACT_FLAG,
   type ContextMsg,
+  EFFORT_LEVELS,
+  type EffortLevel,
   FINDINGS_SERVER,
   type HostMsg,
   type Noted,
@@ -91,6 +93,7 @@ import { nextSession } from "./switch.js";
 type ParsedArgs = {
   permissionMode: PermissionMode | null;
   model: string | null;
+  effort: EffortLevel | null;
   resume: string | null;
   fork: string | null;
   readOnly: boolean;
@@ -134,6 +137,8 @@ const isTextFlag = (flag: string): flag is keyof typeof TEXT_FLAGS => Object.has
 function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
   if (flag === "--permission-mode" && (PERMISSION_MODES as readonly string[]).includes(value)) {
     out.permissionMode = value as PermissionMode;
+  } else if (flag === "--effort" && (EFFORT_LEVELS as readonly string[]).includes(value)) {
+    out.effort = value as EffortLevel;
   } else if (isTextFlag(flag) && value) {
     out[TEXT_FLAGS[flag]] = value;
   } else if (flag === "--disallow-tool" && value) {
@@ -147,12 +152,13 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
  */
 const hasFlag = (argv: readonly string[], flag: string) => argv.some((arg) => arg.split("=")[0] === flag);
 
-const VALUE_FLAGS = new Set(["--permission-mode", "--disallow-tool", ...Object.keys(TEXT_FLAGS)]);
+const VALUE_FLAGS = new Set(["--permission-mode", "--effort", "--disallow-tool", ...Object.keys(TEXT_FLAGS)]);
 
 function parseHostArgs(argv: readonly string[]): ParsedArgs {
   const out: ParsedArgs = {
     permissionMode: null,
     model: null,
+    effort: null,
     resume: null,
     fork: null,
     readOnly: hasFlag(argv, "--read-only"),
@@ -525,6 +531,7 @@ function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): Sessi
   const args = parseHostArgs(opts.argv);
   // Claude Code goes on with a session's own model, which the session menu may have changed, but not with its effort.
   if (args.coordinator && !args.resume && !args.fork) args.model ??= COORDINATOR_MODEL;
+  if (args.coordinator) args.effort ??= COORDINATOR_EFFORT;
   try {
     return {
       args,
@@ -1081,7 +1088,6 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const { args, cwd, remembered, planTrusted, readOnly } = boot;
   // Main said it of the folder it named: a copy of a past session can run in another.
   const whose = cwd === opts.cwd ? args : { worktreeOf: null, trustFor: null, trustedBefore: null };
-  const effort = args.coordinator ? COORDINATOR_EFFORT : null;
 
   let stopping = false;
   let agent: Agent | null = null;
@@ -1108,7 +1114,13 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   };
   const hub = new SessionHub({
     context: { cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) },
-    settings: { mode: args.permissionMode, model: args.model, effort, readOnly, coordinator: args.coordinator },
+    settings: {
+      mode: args.permissionMode,
+      model: args.model,
+      effort: args.effort,
+      readOnly,
+      coordinator: args.coordinator,
+    },
     onHostMsg: (msg) => opts.host.postMessage(msg),
     mainClock: opts.mainClock,
     shell: (command, folder, signal) =>
@@ -1313,7 +1325,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     resume: args.resume ? { id: args.resume, fork: false } : null,
     permissionMode: args.permissionMode,
     model: args.model,
-    effort,
+    effort: args.effort,
     subagents,
   });
 

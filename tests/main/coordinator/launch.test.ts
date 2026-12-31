@@ -71,6 +71,7 @@ afterEach(async () => {
 /** MoonVane as one launch has it, wired as `main.ts` does, with what the last one kept in `root`. Not one process is ready yet. */
 async function launch(goesOn = false) {
   const processes = new Map<string, FakeProcess>();
+  let isBefore = goesOn;
   const failed = vi.fn();
   const words = new Words(join(root, "coordinators.json"), failed, () => undefined);
   words.load();
@@ -82,7 +83,7 @@ async function launch(goesOn = false) {
     (_cwd, _start, id) => {
       const p = new FakeProcess();
       // They ran on in the build before.
-      if (goesOn) p.before = { said: [{ type: "ready" }], hold: () => ({ texts: () => [], letGo: () => undefined }) };
+      if (isBefore) p.before = { said: [{ type: "ready" }], hold: () => ({ texts: () => [], letGo: () => undefined }) };
       processes.set(id, p);
       return p;
     },
@@ -97,9 +98,9 @@ async function launch(goesOn = false) {
         coordinators.heard(id, msg);
         wakes.heard(id, msg);
       },
-      exited: (id) => wakes.exited(id),
       isGone: (cwd) => cwd.endsWith("tree") && !existsSync(cwd),
       makeAgain: async (_id, cwd) => void mkdirSync(cwd),
+      exited: (id, _unexpected, moves) => wakes.exited(id, moves),
     },
     {
       ...{ isTeammates: () => false, mayRead: () => true, reviewContext: () => null },
@@ -194,6 +195,8 @@ async function launch(goesOn = false) {
   return {
     ...{ sessions, coordinators, words, wakes, failed, process, idOf, ready, back, said, call, sendOn },
     ...{ coordinate, start, ends, quit, crash, opened },
+    /** Sessions start in this build from here on. */
+    startsAnew: () => (isBefore = false),
   };
 }
 
@@ -263,6 +266,41 @@ describe("the wake at a launch", () => {
     after.process(WEB).say({ type: "said" }, { type: "idle" });
     await vi.advanceTimersByTimeAsync(WAKE_MS);
     expect(after.said(WEB).slice(1).flatMap(named)).toEqual([EXPORT]);
+  });
+
+  it("tells nobody that a session moves to the new build", async () => {
+    const m = await overnight(await atWork(), true);
+    await m.opened;
+    m.process(WEB).say({ type: "said" }, { type: "idle" });
+    const before = m.said(WEB).length;
+    const move = async (title: string) => {
+      m.startsAnew();
+      const moves = m.sessions.move(m.idOf(title), () => false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      return moves;
+    };
+    for (const title of [FILTER, WEB]) {
+      const moves = move(title);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await m.ready(title);
+      await moves;
+      await vi.advanceTimersByTimeAsync(WAKE_MS);
+      expect(m.said(title).slice(title === WEB ? before : 0)).toEqual([]);
+    }
+  });
+
+  it("tells a session once that you took a message back, also when it runs on through a restart", async () => {
+    const m = await atWork();
+    m.coordinators.addRule(m.by, join(root, "shop-web"), GO_ON);
+    const [{ id: rule = "" } = {}] = m.coordinators.rules(m.by).standing;
+    await m.sendOn(WEB, EXPORT, rule);
+    const [[decided] = []] = Object.values(m.words.decided());
+    m.process(EXPORT).say({ type: "said", id: decided?.id ?? "" });
+    m.coordinators.takeBack(decided?.id ?? "");
+    expect(m.process(EXPORT).posted.filter(({ type }) => type === "unsay")).toHaveLength(1);
+    const after = await overnight(m, true);
+    await after.opened;
+    expect(after.process(EXPORT).posted.filter(({ type }) => type === "unsay")).toEqual([]);
   });
 
   it("says that a question or a proposal of the coordinator's own lost its card, unless it had its answer", async () => {

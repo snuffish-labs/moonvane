@@ -19,6 +19,7 @@ import {
   CHOICE_TOOL,
   type ChatQuestion,
   type Doing,
+  type EffortLevel,
   FIND_OTHER_APP_TOOL,
   HAND_IN_FINDINGS_TOOL,
   type HostMsg,
@@ -332,7 +333,11 @@ export class SessionHub {
         readFeed(name, { cwd: this.opts.context.cwd, main: this.mainFeeds, tasks: this.backgroundTasks }),
       now: () => this.clock.now(),
     });
-    this.settings = new SettingsController({ ...core, keepMode: (mode) => this.keepMode(mode) }, opts.settings);
+    const keeps = {
+      keepMode: (mode: string | null) => this.keepMode(mode),
+      keepEffort: (effort: EffortLevel | null) => opts.onHostMsg?.({ type: "effort", effort }),
+    };
+    this.settings = new SettingsController({ ...core, ...keeps }, opts.settings);
     this.subagents = new SubagentController(core, (id) => this.status.subagent(id), this.cards);
   }
 

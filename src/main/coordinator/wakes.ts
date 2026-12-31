@@ -776,11 +776,12 @@ export class Wakes {
     this.#note(session, by, "got its pull request", text, { aside: true });
   }
 
-  /** A session's process ended. */
-  exited(id: string): void {
+  /** A session's process ended, and with `moves` starts again right away in this build: that is no news. */
+  exited(id: string, moves = false): void {
     this.#onWake.delete(id);
     const session = this.#session(id);
-    if (session?.coordinator) this.#coordinatorStopped(id, session.error);
+    if (moves) this.#takeBack(id);
+    else if (session?.coordinator) this.#coordinatorStopped(id, session.error);
     else if (session?.startedBy !== undefined) void this.#sessionStopped(session, session.startedBy);
   }
 

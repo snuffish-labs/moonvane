@@ -222,7 +222,7 @@ card. The host marks the Claude Code session in `~/.moonvane/read-only/` before 
 Claude Code's tools ([decision 0071](decisions/0071-a-coordinator-is-a-session-without-file-tools.md)). `buildOptions`
 gives it no built-in tool, no settings, no memory, no `canUseTool` and only its own MCP server, `moonvane-coordinator`, with a system
 prompt of its own (core's `coordinator.ts`) in place of Claude Code's. It has no surfaces, `phase_done` or `work_done`,
-asks no folder trust, refuses `set-mode`, and starts on Sonnet at low effort unless `--model` names another model. A
+asks no folder trust, refuses `set-mode`, and starts on Sonnet at low effort unless `--model` or `--effort` names another. A
 resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`, `start_sessions`, `note_word`, `list_words`, `message_session`, `pass_on`, `read_notes`, `write_note`, `ask_user`) posts `coordinate` to main with an `ask` number and waits for the
 `coordinated` message with the same number, for at most 10 s; `start_sessions` waits for a person, so it has no limit, and `ask_user` asks main only once the person has answered its card. An error in it reaches Claude as a tool error, so main decides what each
 call may do.
@@ -684,7 +684,8 @@ stops none of them. `SessionPool.leave` tells each host, and main writes where t
 (`left-hosts.ts`).
 
 - The host closes the window's tabs, listens again and keeps what its sessions say. It waits 10 minutes for the next
-  MoonVane, then stops them and ends. `SoFar` (`packages/core/src/runtime/so-far.ts`) knows what of all they said still
+  MoonVane, then stops them and ends. One that doesn't let go within 1.5 seconds is left out of the file, so its sessions
+  come back as cut off. `SoFar` (`packages/core/src/runtime/so-far.ts`) knows what of all they said still
   holds: the open cards and surfaces, the turn, what runs beside it.
 
 - The next launch reads the file before it brings sessions back (`comeToLeft`). Each host answers with a `hello`: its
@@ -695,8 +696,10 @@ stops none of them. `SessionPool.leave` tells each host, and main writes where t
 
 - New sessions start in the new build's own host. `Moves` (`moves.ts`) moves the others one at a time, each once it has
   had no turn, no command that ends by itself and nothing that waits for you for 2 seconds: `Sessions.move` stops it in the
-  old host and starts it in the new one with `--resume`. What the window wrote to it meanwhile goes in after that. A server
-  that Claude left running ends with the move, and Claude is told which. The old host ends with its last session.
+  old host and starts it in the new one with `--resume`, and with the effort picked in its menu (`--effort`), which Claude
+  Code doesn't keep. What the window wrote to it meanwhile goes in after that, also when that start fails and you start it
+  again. A server that Claude left running ends with the move, and Claude is told which. A coordinator hears of no stop. An
+  answer in the outbox and a message that waits hold a move up too. The old host ends with its last session.
 
 - `SessionInfo.oldBuild` is on a session until it has moved. A message that waited for the end of its turn waits on, and
   doesn't become a draft (`goes` in `waiting-messages.json`).

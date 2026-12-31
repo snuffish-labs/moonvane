@@ -510,6 +510,28 @@ describe("Plans", () => {
       await after.sync([]);
     });
 
+    it("ends a phase with its turn when that ran on through a restart, not as one that MoonVane closed on", async () => {
+      const h = makeHarness({ phaseEnd: "ask" });
+      await h.sessions.start(h.cwd, "acceptEdits", CLAUDE);
+      writeTranscript(h.projects, CLAUDE, h.cwd, 90_000);
+      await runAndSend(h);
+      h.plans.turnStarted("1");
+      writeFileSync(h.plan, TICKED);
+      expect(await h.plans.calledDone("1")).toEqual({ ok: true, ended: true });
+      await h.cleanup();
+      const after = h.makePlans();
+      await after.load();
+      await h.sessions.start(h.cwd, null, CLAUDE);
+      after.turnStarted("2", true);
+      await after.sync([{ id: "2", claude: CLAUDE }]);
+      expect(after.view("2")?.paused).toBeUndefined();
+      expect(h.phaseNexts).toEqual([]);
+      after.turnEnded("2");
+      await h.untilPhaseDones(1);
+      expect(h.phaseNexts).toEqual([{ from: "2", step: "ask" }]);
+      await after.sync([]);
+    });
+
     it("goes on after a restart with the plan it ran last, of several", async () => {
       const h = makeHarness();
       const other = join(h.cwd, "plan.md");

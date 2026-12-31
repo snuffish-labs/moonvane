@@ -582,6 +582,8 @@ export class Plans {
   readonly #interrupted = new Set<string>();
   /** Ended phases waiting for their session's current turn to finish before running checks and writing a handoff. */
   readonly #waitingTurn = new Map<string, WaitingTurn>();
+  /** The sessions that were in a turn that ran on through a restart of MoonVane, until their run is found. */
+  readonly #wentOn = new Set<string>();
   /** Sessions whose phase ended and whose next one MoonVane is starting. */
   readonly #advancing = new Set<string>();
   /** Sessions a handoff started that came back after a launch without a conversation, so the plan doesn't know them. */
@@ -1013,8 +1015,12 @@ export class Plans {
     if (this.#view(id)) this.#deps.sessions()?.send(id, { type: "plan" });
   }
 
-  /** Session `id` started a Claude turn: an ended phase waits for this turn to finish before checking and handing off. */
-  turnStarted(id: string): void {
+  /**
+   * Session `id` started a Claude turn: an ended phase waits for this turn to finish before checking and handing off. With
+   * `repeats` it did before MoonVane restarted, and a phase that ended in it still goes on as it would have.
+   */
+  turnStarted(id: string, repeats = false): void {
+    if (repeats) this.#wentOn.add(id);
     this.#interrupted.delete(id);
     this.#busy.add(id);
     this.#clearNeed(id);
@@ -1114,6 +1120,7 @@ export class Plans {
     this.#busy.delete(id);
     this.#queued.delete(id);
     this.#interrupted.delete(id);
+    this.#wentOn.delete(id);
     const waiting = this.#takeWait(id);
     if (waiting?.holding) this.#pushSession(id);
     if (!unexpected) return;
@@ -1865,25 +1872,36 @@ export class Plans {
       running.phase = ran.phase;
       running.name = nonEmpty(ran.name);
       const paused = this.#pausedFor(running, ran, plan);
-      if (paused) {
-        running.paused = paused;
-        // Mark ended/ticked in memory so later unrelated edits to the plan file don't re-trigger auto progression.
-        const state = this.#phaseState(run.file, running.phase, running.name);
-        state.ended = true;
-        if (plan.phases.find((p) => p.number === paused.phase)?.done) state.ticked = true;
-        const label = paused.name ? `Phase ${paused.phase} (${paused.name})` : `Phase ${paused.phase}`;
-        this.#setNeed(
-          id,
-          "stopped",
-          paused.handoff
-            ? `${label} finished before MoonVane closed, and the next phase didn't start. Open the phase to continue.`
-            : `${label} finished before MoonVane closed. Open the phase to write its handoff and continue.`,
-          { quiet: true },
-        );
-      } else this.#needsYouIfCut(id, running, plan);
+      const wentOn = this.#wentOn.delete(id) && !paused?.handoff;
+      if (wentOn && (ran.ended || locatePhase(running, null, plan.phases)?.done))
+        this.#endPhase(id, running, this.#endedState(running, plan));
+      else if (paused) this.#pause(id, running, paused, plan);
+      else this.#needsYouIfCut(id, running, plan);
     }
     this.#push(run.file);
     return changed;
+  }
+
+  /** Marks a phase ended/ticked in memory, so later unrelated edits to the plan file don't re-trigger auto progression. */
+  #endedState(running: Running, plan: Plan): PhaseState {
+    const state = this.#phaseState(running.run.file, running.phase, running.name);
+    state.ended = true;
+    if (locatePhase(running, null, plan.phases)?.done) state.ticked = true;
+    return state;
+  }
+  /** Puts a phase in Needs you that finished before MoonVane closed, with one after it that hasn't started. */
+  #pause(id: string, running: Running, paused: PausedPlan, plan: Plan): void {
+    running.paused = paused;
+    this.#endedState(running, plan);
+    const label = paused.name ? `Phase ${paused.phase} (${paused.name})` : `Phase ${paused.phase}`;
+    this.#setNeed(
+      id,
+      "stopped",
+      paused.handoff
+        ? `${label} finished before MoonVane closed, and the next phase didn't start. Open the phase to continue.`
+        : `${label} finished before MoonVane closed. Open the phase to write its handoff and continue.`,
+      { quiet: true },
+    );
   }
 
   /** Puts a phase in Needs you that MoonVane closed in the middle of. */

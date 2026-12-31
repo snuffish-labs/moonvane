@@ -306,8 +306,13 @@ describe("a proposal", () => {
   it("goes on with a proposal the last MoonVane left open, on the card that shows it", async () => {
     const c = await coordinator();
     const call = { tool: "start_sessions" as const, sessions: [{ ...FILTER, folder: c.web }] };
+    // Made while no MoonVane ran: the card is there, so it says so once you press Start.
+    git(c.web, "branch", FILTER.branch);
     await c.coordinators.answer(c.id, 3, call, "from-before");
     expect(c.cards()).toMatchObject([{ id: "from-before", sessions: [{ name: FILTER.name }] }]);
+    expect(c.press(FILTER.brief)).toBe(true);
+    await vi.waitFor(() => expect(c.cards().at(-1)?.problem).toContain("There is already a branch"));
+    git(c.web, "branch", "-D", FILTER.branch);
     expect(c.press(FILTER.brief)).toBe(true);
     await c.result();
     expect(c.sessions.list()).toHaveLength(2);

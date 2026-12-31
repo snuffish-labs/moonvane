@@ -137,10 +137,15 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
   };
 
   let nobody: ReturnType<typeof setTimeout>;
-  const waits = (ms: number, why: string) => {
-    nobody = setTimeout(() => drain(why), ms);
-  };
   let taken = false;
+  const waits = (ms: number, why: string) => {
+    nobody = setTimeout(() => {
+      // One that came now would go on with sessions that are about to stop.
+      taken = true;
+      server.close();
+      drain(why);
+    }, ms);
+  };
   const server = createServer((app: Socket) => {
     // Two can connect before the first is taken.
     if (taken) {

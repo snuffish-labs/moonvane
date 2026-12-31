@@ -3,7 +3,7 @@
 import type { Card, HostMsg, MainMsg, WaitingSurface } from "../protocol.js";
 
 /** What holds until the session says the same kind of thing again. */
-const LASTS = ["session", "mode", "background", "doing", "asked", "queued"] as const;
+const LASTS = ["session", "mode", "effort", "background", "doing", "asked", "queued"] as const;
 
 /** What Claude reads when MoonVane left in the middle of a call: the new one knows nothing of it. */
 const LEFT =
@@ -30,7 +30,10 @@ export class SoFar {
     this.hearsWaiting(msg);
     this.hearsAsk(msg);
     if (msg.type === "ready") this.ready = true;
-    if (msg.type === "started" && msg.claude) this.claude = [msg];
+    if (msg.type === "started" && msg.claude) {
+      this.claude = [msg];
+      this.gone = [];
+    }
     if (msg.type === "turn") this.turn = [msg];
     if (msg.type === "work") {
       this.turn = [...this.turn.filter(({ type }) => type !== "work"), msg];

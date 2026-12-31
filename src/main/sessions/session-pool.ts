@@ -210,15 +210,22 @@ export class SessionPool {
     }
   }
 
-  /** Leaves every host to the next MoonVane, and answers which sessions run in each. */
-  leave(linkOf: (id: string) => string): Promise<(LeftHost & { sessions: LeftSession[] })[]> {
-    return Promise.all(
-      [...this.hosts].map(async (proc) => {
-        const left = await proc.leave();
+  /** Leaves every host to the next MoonVane, and answers which sessions run in each. One that doesn't answer is stuck. */
+  async leave(
+    linkOf: (id: string) => string,
+    onStuck: (pid: number | undefined, err: unknown) => void,
+  ): Promise<(LeftHost & { sessions: LeftSession[] })[]> {
+    const left = [...this.hosts].map(async (proc) => {
+      try {
+        const host = await proc.leave();
         const its = [...this.active.values()].filter((h) => h.pool === proc && !h.waits && !h.stopping);
-        return { ...left, sessions: its.map((h) => ({ link: linkOf(h.sessionId), run: h.runId })) };
-      }),
-    );
+        return [{ ...host, sessions: its.map((h) => ({ link: linkOf(h.sessionId), run: h.runId })) }];
+      } catch (err) {
+        onStuck(proc.pid, err);
+        return [];
+      }
+    });
+    return (await Promise.all(left)).flat();
   }
 
   /** The processes of its hosts. */

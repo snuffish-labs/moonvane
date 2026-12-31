@@ -61,6 +61,9 @@ it("knows that Claude Code ended, not that a turn did", () => {
   const failed = (gone: boolean): HostMsg => ({ type: "failed", error: "no", tries: 1, gone });
   expect(saidAfter({ type: "ready" }, failed(false))).toEqual(NOTHING);
   expect(saidAfter({ type: "ready" }, failed(true))).toEqual([...NOTHING, failed(true)]);
+  // As once you rewound it.
+  const started: HostMsg = { type: "started", pid: 7, claude: true };
+  expect(saidAfter({ type: "ready" }, failed(true), started)).toEqual([...NOTHING, started]);
 });
 
 it("asks the next MoonVane again what nothing came of, and breaks off what may be done", () => {

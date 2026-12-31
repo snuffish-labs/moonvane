@@ -200,12 +200,12 @@ describe("a coordinator's host", () => {
     await host.stop();
   }, 20_000);
 
-  it("starts on the model it is told, and says its own settings in the session menu", async () => {
-    const host = coordinator(["--model", "opus"]);
+  it("starts on the model and effort it is told, and says its own settings in the session menu", async () => {
+    const host = coordinator(["--model", "opus", "--effort", "high"]);
     await vi.waitFor(() => expect(host.heard()).not.toEqual([]), { timeout: 10_000 });
     expect(host.heard()[0]?.argv?.join(" ")).toMatch(/--model[= ]opus/);
     const hello = JSON.parse(host.shown[0] ?? "{}") as { settings?: unknown };
-    expect(hello.settings).toMatchObject({ model: "opus", effort: "low", mode: "dontAsk", coordinator: true });
+    expect(hello.settings).toMatchObject({ model: "opus", effort: "high", mode: "dontAsk", coordinator: true });
 
     host.send({ type: "set-mode", mode: "acceptEdits" });
     await vi.waitFor(() => expect(host.shown.join("\n")).toContain("A coordinator has no tool to ask you about"));

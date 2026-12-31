@@ -17,6 +17,8 @@ import type { Held } from "./sessions.js";
 const LOOK_MS = 15;
 /** How long a host that an earlier MoonVane left may take to answer before it counts as stuck. */
 const ANSWERS_MS = 3_000;
+/** How long one may take to let MoonVane go: less than quitting waits, or the others wouldn't be found again. */
+const LETS_GO_MS = 1_500;
 
 /** The window's end of a tab: Electron's `MessagePortMain`. */
 type TabPort = {
@@ -136,7 +138,7 @@ export class HostProcess extends EventEmitter implements PoolProcess {
   async leave(): Promise<LeftHost> {
     const { socket, pid } = this;
     if (pid === undefined) throw new Error("The session host didn't start.");
-    const left = this.word("left");
+    const left = this.word("left", AbortSignal.timeout(LETS_GO_MS));
     this.tell({ to: "host", word: { type: "leave" } });
     await left;
     this.left = true;

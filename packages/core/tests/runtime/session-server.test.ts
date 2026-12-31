@@ -179,6 +179,23 @@ it("stops its sessions when no MoonVane comes back", async () => {
   await vi.waitFor(() => expect(ends).toEqual([0]));
 });
 
+it("lets no MoonVane go on with sessions that stop, as nobody came back in time", async () => {
+  let stopped = () => {};
+  const { socket, ends } = serve(undefined, 50, async ({ host, onStopReady, onExit }) => {
+    onStopReady?.(() => (stopped = () => onExit(0)));
+    host.postMessage({ type: "ready" });
+  });
+  const { say, line, starts } = await come(socket);
+  await starts("1");
+  say({ to: "host", word: { type: "leave" } });
+  line.end();
+  await vi.waitFor(() => expect(existsSync(socket)).toBe(true));
+  await vi.waitFor(() => expect(existsSync(socket)).toBe(false));
+  await expect(once(connect(socket), "connect")).rejects.toThrow("ENOENT");
+  stopped();
+  await vi.waitFor(() => expect(ends).toEqual([0]));
+});
+
 it("ends when MoonVane never comes", async () => {
   const { ends } = serve(20);
   await vi.waitFor(() => expect(ends).toEqual([0]));

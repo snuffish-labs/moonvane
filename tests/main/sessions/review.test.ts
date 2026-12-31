@@ -78,6 +78,9 @@ describe("Reviews", { timeout: 20_000 }, () => {
     writeFileSync(join(cwd, "second-turn.txt"), "2\n");
     expect(paths(await reviews.diff("1", "turn"))).toEqual(["second-turn.txt"]);
     expect(paths(await reviews.diff("1", "session"))).toEqual(["first-turn.txt", "second-turn.txt"]);
+    // A session that ran on through a restart says again that a turn runs.
+    reviews.heard("1", { type: "turn" }, true);
+    expect(paths(await reviews.diff("1", "turn"))).toEqual(["second-turn.txt"]);
   });
 
   it("opens a changed file from the repository's root, also in a session started below it", async () => {

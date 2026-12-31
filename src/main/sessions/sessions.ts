@@ -13,6 +13,7 @@ import {
   type AnswersCall,
   type ChatQuestion,
   type CutBy,
+  type EffortLevel,
   type HostMsg,
   hostMsgOf,
   type MainMsg,
@@ -386,6 +387,8 @@ export type SessionStart = {
   mode: PermissionMode | null;
   /** The model it starts on (a Claude Code alias); null is the user's own. */
   model: string | null;
+  /** The effort picked in its menu before. */
+  effort?: EffortLevel;
   from: string | null;
   /** Read tools only, and none of the folder's settings. */
   readOnly: boolean;
@@ -449,8 +452,11 @@ export type SessionEvents = {
   message?(id: string, msg: HostMsg): void;
   /** A payload from the session's active host that didn't parse as a `HostMsg`. */
   badMessage?(id: string, data: unknown): void;
-  /** The session's active host process exited (stopped, archived, restarted, timed out or died). `unexpected` is true when it died without MoonVane stopping it. */
-  exited?(id: string, unexpected: boolean): void;
+  /**
+   * The session's active host process exited (stopped, archived, restarted, timed out or died). `unexpected` is true when
+   * it died without MoonVane stopping it, `moves` when MoonVane starts it again right away in this build.
+   */
+  exited?(id: string, unexpected: boolean, moves: boolean): void;
   /** The list after every change of any session, also when one learns its Claude Code session (see `open`). */
   changed(list: SessionInfo[]): void;
   /** What the worktree `cwd` is in is of, when MoonVane made it; null for any other folder. */
@@ -493,6 +499,10 @@ type Entry = {
   mode: PermissionMode | null;
   /** The model it starts on, until it has a Claude Code session of its own; null is the user's own. */
   model: string | null;
+  /** The effort picked in its menu; null is the user's own. */
+  effort: EffortLevel | null;
+  /** What it gets once it runs in this build: word of the servers that stopped, and what the window wrote as it moved. */
+  onArrival: { servers: readonly RunningTask[]; texts: string[] } | null;
   /** A review's process was given the first read; it is saved once Claude Code gives the session an id. */
   told: boolean;
   /** The commit of its pull request's branch the conversation knows; null until it knows one. */
@@ -666,6 +676,9 @@ const leftClean = ({ clean, quietSince, busy, turning, info }: Entry) =>
 const ON_ITS_WAY_MS = 500;
 
 /** What Claude is told when its session moved to a newer MoonVane, which ended the `servers` it had started. */
+/** What was picked for it, on its start or in its menu since. */
+const picksOf = ({ mode, model, effort }: Entry) => ({ mode, model, ...(effort && { effort }) });
+
 const movedText = (servers: readonly RunningTask[]) =>
   `MoonVane was updated and this session moved to the new version, which stopped what you had left running: ${servers.map((s) => `"${s.description}"`).join(", ")}. Start it again if the work still needs it.`;
 
@@ -839,6 +852,8 @@ export class Sessions {
   private batching = false;
   /** Whether a session says again what an earlier MoonVane heard: none of it is news. */
   private repeats = false;
+  /** The session whose process stops to start again in this build. */
+  private moving: string | null = null;
 
   constructor(
     /** Forks a session's process in `cwd`; with `resume`, that Claude Code session goes on in place. */
@@ -1311,6 +1326,8 @@ export class Sessions {
       from,
       mode,
       model,
+      effort: null,
+      onArrival: null,
       told: false,
       head,
       telling: null,
@@ -2146,13 +2163,24 @@ export class Sessions {
     // The window holds back what you send to one that starts.
     entry.info = { ...entry.info, state: "starting" };
     this.changed();
+    this.moving = id;
     await this.stop(id);
+    this.moving = null;
     if (this.entries.get(id) !== entry) return;
+    entry.onArrival = { servers, texts: held.texts() };
     // Started again by you meanwhile.
     await (entry.child ? entry.ready : this.spawn(entry));
+  }
+
+  private tellAtStart(entry: Entry): void {
+    this.tellStart(entry);
+    // Kept until it runs: the start that a move ends with can fail, and you then start it again.
+    if (!entry.onArrival) return;
+    const { servers, texts } = entry.onArrival;
+    const { id } = entry.info;
+    entry.onArrival = null;
     if (servers.length > 0)
       this.send(id, { type: "context", id: "moved", text: movedText(servers), by: byMoonVane("update") });
-    const texts = held.texts();
     if (texts.length > 0) this.connectTab(id, new PastTab(texts));
   }
 
@@ -2298,8 +2326,7 @@ export class Sessions {
         cwd,
         {
           resume: entry.resume,
-          mode: entry.mode,
-          model: entry.model,
+          ...picksOf(entry),
           from: entry.resume ? null : entry.from,
           readOnly: entry.info.readOnly === true,
           coordinator: entry.info.coordinator !== undefined,
@@ -2347,7 +2374,7 @@ export class Sessions {
           // Before the first read begins the conversation: until then there is no push to tell of.
           this.tellPushes();
           this.tellFirstReads();
-          if (!goesOn) this.tellStart(entry);
+          if (!goesOn) this.tellAtStart(entry);
           resolve();
         });
       child.on("message", hears);
@@ -2363,7 +2390,7 @@ export class Sessions {
         entry.info = { ...entry.info, ...whyEnded(entry, err, code) };
         this.closeAgain(entry, entry.again.opening?.messages);
         this.changed();
-        this.events.exited?.(id, wasReady && !entry.stopping);
+        this.events.exited?.(id, wasReady && !entry.stopping, this.moving === id);
         if (!wasReady) reject(notReady(id, entry.stopping, err, code));
         else if (!entry.stopping) this.events.died({ ...entry.info });
       });
@@ -2531,6 +2558,7 @@ export class Sessions {
       entry.mode = msg.mode;
       this.changed();
     }
+    if (msg.type === "effort") entry.effort = msg.effort;
     this.onProgress(entry, msg);
     if (msg.type === "ready") {
       onReady();
