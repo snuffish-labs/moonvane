@@ -151,8 +151,9 @@ each with a display of its own (`scripts/at-once.sh`), so a new file needs no li
 
 `tests/smoke/git-reads.smoke.test.ts` counts the `git` processes the main process starts when a session starts and when
 a turn ends, with real git and the stand-in of `npm run tasks`. Starting a process blocks the main process for a few
-ms, so a count that grows is a wait that grows, and a count is the same on every computer. The test fails over the
-ceilings it names; lower them when the count falls.
+ms, so a count that grows is a wait that grows, and a count hardly depends on the computer. The test fails over the
+ceilings it names; lower them when the count falls, but leave room for a busy machine, where fewer readers ask at the
+same moment and share an answer.
 
 `tests/smoke/break-out.smoke.test.ts` runs a hostile [drawing with code](reference/dsl-surfaces.md#drawings-with-code) in
 the app (`tests/smoke/hostile-drawing.html`). It tries about 60 ways to reach the network, the page around it, the

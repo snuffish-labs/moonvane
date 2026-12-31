@@ -8,7 +8,7 @@ import { isMac, smokeHome } from "./smoke-app.js";
 /**
  * How many `git` processes the main process starts for a session, in the built app with real git. Starting a process
  * blocks the main process for a few ms, and your message and Claude's words pass through it, so a count that grows is
- * a wait that grows. A count is the same on every computer, where a time isn't.
+ * a wait that grows. A count hardly depends on the computer, where a time does.
  */
 const root = resolve(import.meta.dirname, "..", "..");
 const { home, env, profileDir } = smokeHome();
@@ -73,7 +73,8 @@ async function write(words: string): Promise<void> {
   await page.locator(".kd-session-view", { hasText: `Answered: ${words}` }).waitFor();
 }
 
-// Today's counts are 20 and 9. A reader that asks git by itself what another just asked adds to them.
+// Today's counts are 20 to 23 and 6 to 12, and were 28 on a busy CI machine: readers share an answer only when they ask
+// at the same moment. A reader that asks git by itself adds to them: before the readers shared, they were 41 and 20.
 it("starts no more git processes for a new session and for a turn's end than it does today", async () => {
   const before = await settled();
   await page.keyboard.press(`${mod}+n`);
@@ -81,6 +82,6 @@ it("starts no more git processes for a new session and for a turn's end than it 
   const afterStart = await settled();
   await write("Second thing");
   const afterTurn = await settled();
-  expect(afterStart - before).toBeLessThanOrEqual(24);
-  expect(afterTurn - afterStart).toBeLessThanOrEqual(12);
+  expect(afterStart - before).toBeLessThanOrEqual(34);
+  expect(afterTurn - afterStart).toBeLessThanOrEqual(17);
 }, 60_000);
