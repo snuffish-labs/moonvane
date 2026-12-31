@@ -1405,7 +1405,7 @@ loads with the first App tab, not with the window.
 **Other apps on the computer.** What guards you while Claude uses one is in `src/main/other-apps/`
 ([decision 2405](decisions/2405-you-allow-each-app-claude-uses.md)). `AppGuard` knows which apps each session may use and which
 none may. It holds the stop key (`stop-key.ts`), from a turn's first use of an app until the session's
-host says `idle`; between turns no app can be used. Electron's `globalShortcut` holds the key on a Mac and on X11; on Wayland `portalKey` asks the desktop's portal for it over D-Bus, and Claude waits for the answer ([decision 2559](decisions/2559-linux-stop-key-through-the-portal.md)). The key, and Stop beside the app (`other-app:stop`), ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
+host says `idle`; between turns no app can be used. Electron's `globalShortcut` holds the key on a Mac and on X11; on Wayland `portalKey` asks the desktop's portal for it over D-Bus, and Claude waits for the answer ([decision 2559](decisions/2559-linux-stop-key-through-the-portal.md)). It asks as `moonvane-stop-key`, not as `moonvane`, so the key and ⌥⌘J don't take each other's place in GNOME (decision NNNN). The key, and Stop beside the app (`other-app:stop`), ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
 passes each call through the guard and keeps what shows of it: the app, its window as a picture or in words, what Claude does and where.
 The window hears of that on `other-app:changed`; `OtherAppPane` draws it, and `useOtherAppTab`
 (`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. On the Mac, MoonVane
@@ -1688,7 +1688,8 @@ from main:
   `package.json`. At launch, before the window opens, `src/main/windows/linux-launcher.ts` writes
   `moonvane.desktop` to `~/.local/share/applications` (`$XDG_DATA_HOME` when set) and copies the icon to
   `~/.local/share/moonvane`, and again when `dockIcon` or Auto's theme changes. The icon has the look, not the states: a
-  desktop reads all its entries again at each write. An entry you wrote yourself stays as it is
+  desktop reads all its entries again at each write. Beside it goes `moonvane-stop-key.desktop`, which no menu shows: by it
+  the desktop names who asks for the stop key. An entry you wrote yourself stays as it is
   ([decision 2431](decisions/2431-moonvane-writes-its-own-desktop-entry.md)), and a launch with
   `--user-data-dir` writes none.
 

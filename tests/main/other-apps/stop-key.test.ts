@@ -9,7 +9,7 @@ const text = (value: string) => ({ type: "s", value });
 const pressable = [["stop-claude", [["trigger_description", text("Press <Control><Alt>period")]]]];
 
 type Dict = [string, { value: unknown }][];
-type Answer = [code: number, shortcuts: unknown[]] | "nothing";
+type Answer = [code: number, shortcuts: unknown[]] | "nothing" | "helper quits";
 
 const on = () => ({ pressed: vi.fn(), lost: vi.fn() });
 
@@ -41,6 +41,11 @@ async function portal({ bind = () => [0, pressable] as Answer, registry = true }
         return said(0, [["session_handle", text(SESSION)]]);
       case `${SHORTCUTS}.BindShortcuts`: {
         const answer = bind();
+        if (answer === "helper quits") {
+          const helper = "org.gnome.Settings.GlobalShortcutsProvider";
+          bus.signal("/org/freedesktop/DBus", "org.freedesktop.DBus.NameOwnerChanged", "sss", helper, ":1.7", "");
+          return said(2, []);
+        }
         if (answer === "nothing") return ["o", `${DESKTOP}/request/1_9/later`];
         return said(answer[0], [["shortcuts", { type: "a(sa{sv})", value: answer[1] }]]);
       }
@@ -59,11 +64,11 @@ const press = (bus: { signal: (...args: [string, string, string, ...unknown[]]) 
   bus.signal(DESKTOP, `${SHORTCUTS}.Activated`, "osta{sv}", session, "stop-claude", 1n, []);
 
 describe("on a Wayland desktop", () => {
-  it("asks for Ctrl+Alt+. as MoonVane, and stops Claude when it is pressed", async () => {
+  it("asks for Ctrl+Alt+. by a name of its own, apart from MoonVane's other key, and stops Claude when it is pressed", async () => {
     const { bus, key, asked } = await portal();
     const its = on();
     await key.hold(its, new AbortController().signal);
-    expect(asked.find(({ method }) => method.endsWith(".Register"))?.args[0]).toBe("moonvane");
+    expect(asked.find(({ method }) => method.endsWith(".Register"))?.args[0]).toBe("moonvane-stop-key");
     const [session, shortcuts] = asked.find(({ method }) => method.endsWith(".BindShortcuts"))?.args ?? [];
     expect(session).toBe(SESSION);
     expect(shortcuts).toEqual([
@@ -84,6 +89,32 @@ describe("on a Wayland desktop", () => {
     const its = on();
     await expect(key.hold(its, new AbortController().signal)).rejects.toThrow(why);
     expect(its.lost).not.toHaveBeenCalled();
+  });
+
+  it("asks again when GNOME's helper quit before it answered", async () => {
+    const answers: Answer[] = ["helper quits", "helper quits", [0, pressable]];
+    const { bus, key, methods } = await portal({ bind: () => answers.shift() ?? "nothing" });
+    const its = on();
+    await key.hold(its, new AbortController().signal);
+    expect(methods().filter((method) => /Close|BindShortcuts/.test(method))).toEqual([
+      ...["BindShortcuts", "Close", "BindShortcuts", "Close", "BindShortcuts"],
+    ]);
+    press(bus);
+    await vi.waitFor(() => expect(its.pressed).toHaveBeenCalledOnce());
+    expect(its.lost).not.toHaveBeenCalled();
+  });
+
+  it("gives up when that helper keeps quitting, and doesn't blame the user", async () => {
+    const { key, methods } = await portal({ bind: () => "helper quits" });
+    const held = key.hold(on(), new AbortController().signal);
+    await expect(held).rejects.toThrow(/quit before it answered.*may have allowed it already/);
+    expect(methods().filter((method) => method === "BindShortcuts")).toHaveLength(5);
+  });
+
+  it("asks only once when the user says no in GNOME, which answers as if it failed", async () => {
+    const { key, methods } = await portal({ bind: () => [2, []] });
+    await expect(key.hold(on(), new AbortController().signal)).rejects.toThrow("allow the shortcut");
+    expect(methods().filter((method) => method === "BindShortcuts")).toHaveLength(1);
   });
 
   it("works with a portal that finds out by itself which app asks", async () => {

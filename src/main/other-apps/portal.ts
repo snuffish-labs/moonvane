@@ -7,14 +7,15 @@ import { Bus, type Call, DBusError, type Signal, type Variant } from "./dbus.js"
 
 const PORTAL = "org.freedesktop.portal.Desktop";
 const DESKTOP = "/org/freedesktop/portal/desktop";
-/** The name of its `.desktop` entry, which `linux-launcher.ts` writes. The desktop asks the user by the name in there. */
-const APP_ID = "moonvane";
 /** What an older portal says of a method it doesn't have. */
 const UNKNOWN = /\.Unknown(Interface|Method|Object)$/;
 
 export type Dict = [string, Variant][];
 export const text = (value: string): Variant => ({ type: "s", value });
 export const inDict = (dict: Dict, key: string): unknown => dict.find(([its]) => its === key)?.[1].value;
+
+const ownerOf = (program: string): string =>
+  `type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='${program}'`;
 
 /** The user said no to what the desktop asked. */
 export class SaidNo extends Error {
@@ -31,30 +32,49 @@ export class PortalSession {
   readonly lost = new AbortController();
   /** Takes what the portal says of this session. */
   heard: ((signal: Signal) => void) | null = null;
+  /** Programs beside the portal that are watched, with what to do when one quits. */
+  private readonly watched = new Map<string, () => void>();
 
   private constructor(
     private readonly bus: Bus,
     /** What is asked for, such as `org.freedesktop.portal.ScreenCast`. */
     private readonly portal: string,
+    /** The name of a `.desktop` entry that `linux-launcher.ts` writes. The desktop asks the user by the name in there. */
+    private readonly appId: string,
   ) {
     bus.heard = (signal) => this.take(signal);
     void bus.gone.then(() => this.lost.abort());
   }
 
-  static async connect(address: string, portal: string): Promise<PortalSession> {
-    return new PortalSession(await Bus.connect(address), portal);
+  static async connect(address: string, portal: string, appId: string): Promise<PortalSession> {
+    return new PortalSession(await Bus.connect(address), portal, appId);
   }
 
   private take(signal: Signal): void {
     const { path, name, types, body } = signal;
     if (name === "org.freedesktop.portal.Request.Response" && types === "ua{sv}") this.answers.get(path)?.(body);
-    if (name === "org.freedesktop.DBus.NameOwnerChanged" && body[0] === PORTAL) this.lost.abort();
+    if (name === "org.freedesktop.DBus.NameOwnerChanged") {
+      const [program, , owner] = body;
+      if (program === PORTAL) this.lost.abort();
+      else if (owner === "") this.watched.get(String(program))?.();
+    }
     if (body[0] === this.session) this.heard?.(signal);
     if (name === "org.freedesktop.portal.Session.Closed" && path === this.session) {
       // There is nothing left to close.
       this.session = null;
       this.lost.abort();
     }
+  }
+
+  private listen(rule: string): Promise<unknown[]> {
+    const dbus = { to: "org.freedesktop.DBus", path: "/org/freedesktop/DBus" };
+    return this.bus.call({ ...dbus, method: "org.freedesktop.DBus.AddMatch", types: "s", args: [rule] });
+  }
+
+  /** Calls `quit` each time the program with this name on the bus quits. */
+  async watch(program: string, quit: () => void): Promise<void> {
+    this.watched.set(program, quit);
+    await this.listen(ownerOf(program));
   }
 
   /** Asks another program on the same bus. */
@@ -83,22 +103,18 @@ export class PortalSession {
 
   /** Starts the session, as MoonVane, and resolves with where it is. */
   async open(until: AbortSignal): Promise<string> {
-    const match = `type='signal',sender='${PORTAL}'`;
-    const owner = `type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='${PORTAL}'`;
-    const dbus = { to: "org.freedesktop.DBus", path: "/org/freedesktop/DBus" };
     await this.bus.call({
-      ...dbus,
+      ...{ to: "org.freedesktop.DBus", path: "/org/freedesktop/DBus" },
       method: "org.freedesktop.DBus.StartServiceByName",
       types: "su",
       args: [PORTAL, 0],
       gives: "u",
     });
-    for (const rule of [match, owner])
-      await this.bus.call({ ...dbus, method: "org.freedesktop.DBus.AddMatch", types: "s", args: [rule] });
+    for (const rule of [`type='signal',sender='${PORTAL}'`, ownerOf(PORTAL)]) await this.listen(rule);
     await this.bus
       .call({
         ...{ to: PORTAL, path: DESKTOP, method: "org.freedesktop.host.portal.Registry.Register" },
-        ...{ types: "sa{sv}", args: [APP_ID, []] },
+        ...{ types: "sa{sv}", args: [this.appId, []] },
       })
       .catch((err: unknown) => {
         // An older portal finds out by itself which app asks.

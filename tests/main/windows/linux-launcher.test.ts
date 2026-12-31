@@ -41,8 +41,18 @@ describe("MoonVane's entry in a Linux desktop", () => {
 
   it("leaves no half-written file behind that it would take for yours", async () => {
     await write("dock-idle.png");
-    expect(readdirSync(join(dataHome, "applications"))).toEqual(["moonvane.desktop"]);
+    expect(readdirSync(join(dataHome, "applications"))).toEqual([...["moonvane-stop-key.desktop", "moonvane.desktop"]]);
     expect(readdirSync(join(dataHome, "moonvane"))).toEqual(["dock-idle.png"]);
+  });
+
+  it("has an entry no menu shows, by which the desktop names who asks for the stop key", async () => {
+    mkdirSync(join(dataHome, "applications"), { recursive: true });
+    writeFileSync(file, "[Desktop Entry]\nName=Mine\n");
+    await write("dock-idle.png");
+    const entry = readFileSync(join(dataHome, "applications", "moonvane-stop-key.desktop"), "utf8");
+    expect(entry).toContain("\nName=MoonVane\n");
+    expect(entry).toContain("\nNoDisplay=true\n");
+    expect(entry).toContain('\nExec="/opt/electron" ');
   });
 
   it("leaves an entry you wrote yourself alone", async () => {
