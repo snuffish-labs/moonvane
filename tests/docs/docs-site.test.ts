@@ -1,0 +1,180 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import type { RootContent } from "mdast";
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { type Entry, excerpt, search } from "../../scripts/docs-site/client.ts";
+import { guidePage, homePage } from "../../scripts/docs-site/layout.ts";
+import { inParts, renderPage, siteLink } from "../../scripts/docs-site/markdown.ts";
+import { GROUPS } from "../../scripts/docs-site/pages.ts";
+import { listProblems } from "../../scripts/docs-site.ts";
+
+const paths = new Set(GROUPS.flatMap((group) => group.pages));
+const page = (path: string) => renderPage(path, readFileSync(`docs/${path}.md`, "utf8"), paths);
+
+describe("the docs site's pages", () => {
+  it("lists every guide and reference page in one group", () => {
+    expect(listProblems(".")).toEqual([]);
+  });
+
+  it("has every heading that a link between two pages names", () => {
+    const pages = new Map([...paths].map((path) => [path, page(path)]));
+    const parsed = new Map(
+      [...pages].map(([path, one]) => [path, new DOMParser().parseFromString(guidePage({ pages }, one), "text/html")]),
+    );
+    const broken = [...parsed].flatMap(([path, dom]) =>
+      [...dom.querySelectorAll("a[href*='#']")]
+        .map((a) => a.getAttribute("href") ?? "")
+        .filter((href) => !href.startsWith("https:"))
+        .filter((href) => {
+          const url = new URL(href, `https://site/${path}.html`);
+          return !parsed.get(url.pathname.slice(1, -".html".length))?.getElementById(decodeURI(url.hash.slice(1)));
+        })
+        .map((href) => `${path}: ${href}`),
+    );
+    expect(broken).toEqual([]);
+  });
+
+  it("starts with the search, and shows three pages of each group before the rest", () => {
+    const pages = new Map([...paths].map((path) => [path, page(path)]));
+    const dom = new DOMParser().parseFromString(homePage({ pages }), "text/html");
+    expect(dom.querySelector(".night h1")?.textContent).toBe("What do you want to do?");
+    const sessions = [...dom.querySelectorAll(".tile")].find((t) => t.querySelector("h2")?.textContent === "Sessions");
+    expect(sessions?.querySelector("summary")?.textContent).toBe("10 more");
+  });
+});
+
+describe("siteLink", () => {
+  it("goes to the site for a page it has, and to GitHub for the rest", () => {
+    const link = (url: string) => siteLink(url, "guide/find-anything", paths);
+    expect(link("change-settings.md#updates")).toBe("change-settings.html#updates");
+    expect(link("../reference/keys.md")).toBe("../reference/keys.html");
+    expect(link("../architecture.md#pieces")).toBe(
+      "https://github.com/snuffish-labs/moonvane/blob/main/docs/architecture.md#pieces",
+    );
+    expect(link("../../README.md")).toBe("https://github.com/snuffish-labs/moonvane/blob/main/README.md");
+    expect(link("https://claude.ai")).toBe("https://claude.ai");
+  });
+});
+
+describe("renderPage", () => {
+  const render = (markdown: string) => {
+    const made = renderPage("guide/find-anything", markdown, paths);
+    return { ...made, dom: new DOMParser().parseFromString(made.html, "text/html") };
+  };
+
+  it("puts a picture beside its own section, in its dark and light version", () => {
+    const { dom } = render(
+      "# Find\n\nFirst.\n\n![A list](images/a.png#gh-dark-mode-only)\n![A list](images/a-latte.png#gh-light-mode-only)\n\n## Later\n\nNo picture.\n",
+    );
+    const [first, later] = dom.querySelectorAll("section");
+    expect(first?.className).toBe("duo");
+    expect(first?.querySelector("a.dark img")?.getAttribute("src")).toBe("images/a.png");
+    expect(first?.querySelector("a.light img")?.getAttribute("src")).toBe("images/a-latte.png");
+    expect(later?.className).toBe("");
+  });
+
+  it("gives headings GitHub's ids, and a second one with the same words its own", () => {
+    const { sections } = render("# Find\n\n## Use `it`, then\n\n## Use `it`, then\n");
+    expect(sections.map(({ id }) => id)).toEqual(["use-it-then", "use-it-then-1"]);
+  });
+
+  it("finds each section's text, without a diagram's source or a picture's description", () => {
+    const { found } = render(
+      "# Find\n\nOne.\n\n```mermaid\nflowchart LR\n```\n\n## Two\n\n- **a** b\n- c\n\n![pic](x.png)\n",
+    );
+    expect(found).toEqual([
+      { id: "", heading: "", text: "One." },
+      { id: "two", heading: "Two", text: "a b c" },
+    ]);
+  });
+
+  it("refuses HTML, which it would leave out", () => {
+    expect(() => render("# Find\n\n<details>\n\nHidden\n\n</details>\n")).toThrow("has HTML");
+  });
+});
+
+describe("inParts", () => {
+  const kinds = (markdown: string) =>
+    inParts(fromMarkdown(markdown).children as RootContent[]).map((part) =>
+      part.map((node) => (node.type === "paragraph" && node.children[0]?.type === "image" ? "picture" : node.type)),
+    );
+
+  it("starts a part at a second picture, with the paragraph before it", () => {
+    expect(kinds("a\n\n![](1.png)\n\nb\n\nc\n\n![](2.png)\n\nd\n")).toEqual([
+      ["paragraph", "picture", "paragraph"],
+      ["paragraph", "picture", "paragraph"],
+    ]);
+  });
+
+  it("gives a diagram a part of its own", () => {
+    expect(kinds("a\n\n![](1.png)\n\nb\n\n```mermaid\nx\n```\n\nc\n")).toEqual([
+      ["paragraph", "picture"],
+      ["paragraph", "code"],
+      ["paragraph"],
+    ]);
+  });
+});
+
+const ENTRIES: Entry[] = [
+  ["Review changes", "", "review.html", "Read what Claude changed."],
+  ["Review changes", "Undo one change", "review.html#undo", "Takes one hunk back."],
+  ["Needs you", "Take it back", "needs.html#back", "Undo takes an answer back."],
+];
+
+describe("search", () => {
+  it("wants every word, and puts headings before text", () => {
+    expect(search(ENTRIES, "undo").map(([, , url]) => url)).toEqual(["review.html#undo", "needs.html#back"]);
+    expect(search(ENTRIES, "undo answer").map(([, , url]) => url)).toEqual(["needs.html#back"]);
+    expect(search(ENTRIES, "  ")).toEqual([]);
+  });
+
+  it("puts a page's start before its sections when its title matches", () => {
+    expect(search(ENTRIES, "review")[0]?.[2]).toBe("review.html");
+  });
+
+  it("shows the words around the match", () => {
+    const text = `${"before ".repeat(20)}needle ${"after ".repeat(40)}`;
+    const shown = excerpt(text, "needle", 60);
+    expect(shown).toMatch(/^… (before )+needle (after ?)+ …$/);
+    expect(excerpt("Short.", "short")).toBe("Short.");
+  });
+});
+
+describe("the page's script", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => undefined }));
+    Element.prototype.scrollIntoView = () => undefined;
+    const pages = new Map([...paths].map((path) => [path, page(path)]));
+    document.body.innerHTML = new DOMParser().parseFromString(homePage({ pages }), "text/html").body.innerHTML;
+    document.body.dataset.root = "";
+  });
+  const type = (text: string) => {
+    const input = document.querySelector<HTMLInputElement>(".search input");
+    if (!input) throw new Error("no search field");
+    input.value = text;
+    input.dispatchEvent(new Event("input"));
+    return input;
+  };
+
+  it("lists what it finds, and ↓ goes to the next", async () => {
+    vi.stubGlobal("fetch", async () => Response.json(ENTRIES));
+    await import("../../scripts/docs-site/client.ts");
+    const input = type("undo");
+    await vi.waitFor(() => expect(document.querySelectorAll(".results a")).toHaveLength(2));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+    expect(document.querySelector("[aria-selected='true']")?.getAttribute("href")).toBe("needs.html#back");
+  });
+
+  it("says when the list of pages didn't load", async () => {
+    vi.stubGlobal("fetch", async () => new Response("", { status: 404 }));
+    await import("../../scripts/docs-site/client.ts");
+    type("undo");
+    await vi.waitFor(() =>
+      expect(document.querySelector(".results")?.textContent).toBe(
+        "The search didn't load. The search list answered 404",
+      ),
+    );
+  });
+});
