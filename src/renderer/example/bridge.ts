@@ -451,6 +451,16 @@ export function installBridge(data: BridgeData): void {
   };
   // Where main's next workspaces go, for a move with `moved` to send.
   let pushWorkspaces: (rows: Workspace[]) => void = () => undefined;
+  let groups = [...(data.groups ?? [])];
+  let pushGroups: (groups: Group[]) => void = () => undefined;
+  const putIn = (session: string, group: string | null) => {
+    const its = (data.workspaces ?? ownRows()).map(({ group: was, ...row }) => {
+      const now = row.focus === session ? group : was;
+      return now ? { ...row, group: now } : row;
+    });
+    data.workspaces = its;
+    pushWorkspaces(its);
+  };
   let pushSessions: (list: SessionInfo[]) => void = () => undefined;
   let pushEarly: (now: EarlyStart | null) => void = () => undefined;
   let pushLooks: (looks: Settings["sprintLooks"]) => void = () => undefined;
@@ -689,16 +699,30 @@ export function installBridge(data: BridgeData): void {
       resize: refused,
       even: refused,
     },
+    // What main does with your groups, which the rows follow.
     groups: {
       on: (fn) => {
-        fn([...(data.groups ?? [])]);
+        pushGroups = fn;
+        fn(groups);
         return () => undefined;
       },
-      make: refused,
-      rename: refused,
+      make: async (name, session) => {
+        const id = `made-${groups.length}`;
+        groups = [...groups, { id, name }];
+        pushGroups(groups);
+        putIn(session, id);
+        return id;
+      },
+      rename: async (id, name) => {
+        groups = groups.map((g) => (g.id === id ? { id, name } : g));
+        pushGroups(groups);
+      },
       remove: refused,
       order: refused,
-      put: refused,
+      put: async (session, id) => {
+        (window as unknown as { moves: unknown[] }).moves.push(["group", session, id]);
+        putIn(session, id);
+      },
     },
     pickFolder: async () => null,
     recentFolders: async () =>

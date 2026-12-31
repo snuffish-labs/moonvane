@@ -1067,6 +1067,7 @@ describe("a session row's right-click menu", () => {
       "Run as phases…",
       "Back to CLI⇧⌘E",
       "Place in this workspace›",
+      "Move to group›",
       "Pin workspace",
       "Move up⌥↑",
       "Move down⌥↓",
@@ -4268,7 +4269,15 @@ describe("a review session's row", () => {
     fireEvent.contextMenu(screen.getByRole("button", { name: /!1482 Retry/ }), { button: 2, clientX: 30, clientY: 40 });
     const items = screen.getAllByRole("menuitem").map((m) => m.textContent?.replace(/[⌘⌫D›]+$/, ""));
     expect(items).toEqual([
-      ...["Mark done", "Place in this workspace", "Pin workspace", "Move up⌥↑", "Move down⌥↓", "Archive"],
+      ...[
+        "Mark done",
+        "Place in this workspace",
+        "Move to group",
+        "Pin workspace",
+        "Move up⌥↑",
+        "Move down⌥↓",
+        "Archive",
+      ],
     ]);
   });
 });

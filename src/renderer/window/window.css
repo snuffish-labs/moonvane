@@ -645,8 +645,10 @@ body,
   stroke: var(--fg-2);
   stroke-width: var(--stroke-2);
 }
-/* A group's name while you write it. */
+/* A group's name while you write it, where it stood after the chevron. */
 .kd-headed-head[data-naming] {
+  box-sizing: border-box;
+  padding-left: calc(var(--space-3) + var(--ring-md) + var(--space-2));
   cursor: default;
 }
 .kd-headed-field {
@@ -1854,6 +1856,12 @@ body,
     min-height: 0;
     padding: var(--space-1) var(--space-half);
     font: 600 var(--text-xs) / var(--leading-xs) var(--font-ui);
+  }
+  .kd-headed[data-kind="group"] > .kd-headed-line > .kd-headed-head {
+    gap: 0;
+  }
+  .kd-headed-field {
+    width: 100%;
   }
   .kd-headed-head[aria-expanded="true"] > .kd-headed-end,
   .kd-headed-chevron,

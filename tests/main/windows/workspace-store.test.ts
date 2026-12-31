@@ -813,6 +813,7 @@ describe("WorkspaceStore", () => {
       sessions: [{ ...any, cwd: "/work/b" }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
       quitAt: null,
+      groups: [],
       countedOnce: true,
     });
   });
