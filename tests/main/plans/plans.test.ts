@@ -500,7 +500,11 @@ describe("Plans", () => {
       const after = h.makePlans();
       await after.load();
       await h.sessions.start(h.cwd, null, CLAUDE);
-      const syncing = after.sync([{ id: "2", claude: CLAUDE }]);
+      const another = "99999999-9999-4999-8999-999999999999";
+      const syncing = after.sync([
+        { id: "1", claude: another },
+        { id: "2", claude: CLAUDE },
+      ]);
       expect(await after.calledDone("2")).toMatchObject({ ok: false, phase: 3, open: ["Release notes"] });
       await syncing;
       await after.sync([]);

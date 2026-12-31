@@ -1222,7 +1222,8 @@ const alerts = new Alerts({
 
 const entries = new Entries(
   (change) => {
-    alerts.onEntriesChanged(change);
+    // The MoonVane before this one alerted you to those.
+    alerts.onEntriesChanged(sessions?.repeating ? { ...change, news: [] } : change);
     const queue = [change.entries, needsYou.sending, settingsStore.current.queueOrder];
     win?.webContents.send(NEEDS_YOU_QUEUE, ...queue);
     panel?.webContents.send(NEEDS_YOU_QUEUE, ...queue);

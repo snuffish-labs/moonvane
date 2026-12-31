@@ -837,8 +837,8 @@ export class Sessions {
   private entries = new Map<string, Entry>();
   private nextId = 1;
   private batching = false;
-  /** What a turn counts for: nothing while a session says again what an earlier MoonVane heard and counted. */
-  private counts: 0 | 1 = 1;
+  /** Whether a session says again what an earlier MoonVane heard: none of it is news. */
+  private repeats = false;
 
   constructor(
     /** Forks a session's process in `cwd`; with `resume`, that Claude Code session goes on in place. */
@@ -2367,10 +2367,15 @@ export class Sessions {
         if (!wasReady) reject(notReady(id, entry.stopping, err, code));
         else if (!entry.stopping) this.events.died({ ...entry.info });
       });
-      this.counts = 0;
+      this.repeats = true;
       child.before?.said.forEach(hears);
-      this.counts = 1;
+      this.repeats = false;
     });
+  }
+
+  /** Whether what a session says now an earlier MoonVane heard before. */
+  get repeating(): boolean {
+    return this.repeats;
   }
 
   /** Whether a session runs since an earlier MoonVane: it has all that a start tells it, and nothing of it was cut off. */
@@ -2429,7 +2434,7 @@ export class Sessions {
     if (turning) entry.settled = false;
     // Claude has what it was told with this turn, so the row and the chat needn't say it any more.
     const { switched: _, ...info } = entry.info;
-    entry.info = { ...(turning ? info : entry.info), ...(this.counts === 1 && { activeAt: Date.now() }) };
+    entry.info = { ...(turning ? info : entry.info), ...(!this.repeats && { activeAt: Date.now() }) };
     this.changed();
   }
 
@@ -2438,11 +2443,8 @@ export class Sessions {
     if (msg.type === "turn" || msg.type === "idle") this.onTurn(entry, msg.type === "turn");
     if (msg.type === "idle") this.onIdle(entry);
     // What it asks at this turn's end is another question, though it may read the same.
-    if (msg.type === "turn") {
-      entry.lastAsked = null;
-      entry.info = { ...entry.info, turns: (entry.info.turns ?? 0) + this.counts };
-      this.changed();
-    }
+    if (msg.type === "turn") entry.lastAsked = null;
+    if (msg.type === "turn" && !this.repeats) this.countTurn(entry);
     if (msg.type === "spent") {
       entry.info = { ...entry.info, tokens: (entry.info.tokens ?? 0) + msg.tokens };
       this.changed();
@@ -2457,6 +2459,11 @@ export class Sessions {
     if (msg.type === "work") this.onWork(entry);
     if (msg.type === "work-done") entry.claimed = true;
     if (msg.type === "asked") this.onAsked(entry, msg.asked);
+  }
+
+  private countTurn(entry: Entry): void {
+    entry.info = { ...entry.info, turns: (entry.info.turns ?? 0) + 1 };
+    this.changed();
   }
 
   private onAgain(entry: Entry, msg: HostMsg): void {

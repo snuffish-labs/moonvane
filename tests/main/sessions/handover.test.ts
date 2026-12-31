@@ -81,9 +81,18 @@ function hostIn(folder: string) {
 function moonvane(host: { start: () => HostProcess }) {
   const pool = new SessionPool({ fork: host.start, makeChannel: sessionChannel });
   const heard: [string, HostMsg][] = [];
+  const repeated: string[] = [];
   const all: Sessions = new Sessions(
     (cwd, _start, id) => pool.goOn(all.linkOf(id), id) ?? pool.spawn(id, cwd, [], "{}"),
-    { forked: () => {}, message: (id, msg) => heard.push([id, msg]), changed: () => {}, died: () => {} },
+    {
+      forked: () => {},
+      message: (id, msg) => {
+        heard.push([id, msg]);
+        if (all.repeating) repeated.push(msg.type);
+      },
+      changed: () => {},
+      died: () => {},
+    },
     {
       isTeammates: () => false,
       mayRead: () => true,
@@ -106,7 +115,7 @@ function moonvane(host: { start: () => HostProcess }) {
     pool.hearAdopted();
     return Promise.all(back.map(({ ready }) => ready));
   };
-  return { pool, all, heard, quits, opens };
+  return { pool, all, heard, repeated, quits, opens };
 }
 
 /** The window's end of a tab. */
@@ -146,6 +155,8 @@ it("goes on with what a session does, as if MoonVane had been there", async () =
   // The card as it was when MoonVane left, then that it closed.
   expect(after.heard).toContainEqual([id, { type: "cards", cards: [CARD] }]);
   expect(its.indexOf("card-closed")).toBeGreaterThan(its.indexOf("cards"));
+  expect(after.repeated).toContain("cards");
+  expect(after.repeated).not.toContain("card-closed");
   const [went, idle] = after.all.list();
   expect(went).toMatchObject({ state: "running", turns: 1, tokens: 500 });
   expect(went?.cut).toBeUndefined();
