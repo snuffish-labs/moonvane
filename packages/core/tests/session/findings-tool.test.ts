@@ -1,12 +1,16 @@
 import { expect, it, vi } from "vitest";
+import { AppCalls } from "../../src/session/app-tools.js";
 import { findingsServer } from "../../src/session/findings-tool.js";
 
 type Answer = { content: [{ text: string }]; isError?: boolean };
 
 /** Calls the tool the way Claude Code does: JSON-RPC to its in-process MCP server. */
 async function handIn(args: Record<string, unknown>) {
-  const ask = vi.fn(async (_call: unknown) => ({ text: "Shown." }));
-  const { instance } = findingsServer({ ask });
+  const calls: AppCalls = new AppCalls((msg) => {
+    if (msg.type === "app") calls.answer({ type: "app-answered", ask: msg.ask, text: "Shown." });
+  });
+  const ask = vi.spyOn(calls, "ask");
+  const { instance } = findingsServer(calls);
   let answered: (answer: Answer) => void = () => undefined;
   const answer = new Promise<Answer>((resolve) => {
     answered = resolve;
