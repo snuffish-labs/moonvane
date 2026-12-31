@@ -1,6 +1,10 @@
 // MoonVane's line to a server: what the `line` word joins to the real host, and what the host says there of itself.
+import { once } from "node:events";
+import { rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { type HostLine, type HostWord, hostLines, type ServerNews } from "../../packages/core/src/runtime/host-line.js";
 import { bridge } from "../../src/server/line.js";
 import { server } from "./host.js";
@@ -25,6 +29,7 @@ function comes(command: string) {
   return { input, news, joined, word, heard };
 }
 
+const CARD = { id: "a", kind: "approval" as const, tool: "Bash", detail: "npm test", rule: null };
 const soon = (check: () => void) => vi.waitFor(check, { timeout: 4_000 });
 const only = (news: ServerNews | undefined) => news?.sessions[0];
 
@@ -36,7 +41,7 @@ it("says how the server and its sessions are once MoonVane comes, and at each ch
   expect(news()[0]).toMatchObject({ paused: false });
   expect(only(news()[0])).toMatchObject({ id: "1", name: "Fix the cart", folder: at.repo, state: "idle" });
   expect(only(news()[0])?.place.name).toBe("repo");
-  run.say({ type: "card", card: { id: "a", kind: "approval", tool: "Bash", detail: "npm test", rule: null } });
+  run.say({ type: "card", card: CARD });
   await soon(() => expect(only(news().at(-1))?.state).toBe("needs-you"));
   await at.says("pause");
   await soon(() => expect(news().at(-1)?.paused).toBe(true));
@@ -55,6 +60,32 @@ it("says it again to the next one, and nothing while nothing changed", async () 
   await soon(() => expect(first.heard).toContainEqual({ to: "host", word: { type: "left" } }));
   const next = comes(at.command);
   await soon(() => expect(only(next.news()[0])?.name).toBe("Fix the cart"));
+});
+
+it("says later what git and Claude Code said meanwhile, when a session does nothing more", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+  onTestFinished(() => void vi.useRealTimers());
+  const at = server();
+  const run = await at.starts("1", "Fix the cart");
+  const { news } = comes(at.command);
+  await soon(() => expect(only(news()[0])?.onlyHere).toMatchObject({ files: 0 }));
+  writeFileSync(join(at.repo, "cart.ts"), "");
+  run.say({ type: "card", card: CARD });
+  await soon(() => expect(only(news().at(-1))).toMatchObject({ state: "needs-you", onlyHere: { files: 0 } }));
+  await vi.advanceTimersByTimeAsync(11_000);
+  await soon(() => expect(only(news().at(-1))?.onlyHere).toMatchObject({ files: 1 }));
+});
+
+it("tells of the other sessions when one's folder can't be read", async () => {
+  const at = server();
+  await at.starts("1", "Fix the cart");
+  rmSync(join(at.repo, ".git"), { recursive: true });
+  // A socket is there and can't be read, also by root, which CI may be.
+  const unreadable = createServer().listen(join(at.repo, ".git"));
+  onTestFinished(() => void unreadable.close());
+  await once(unreadable, "listening");
+  const { news } = comes(at.command);
+  await soon(() => expect(only(news()[0])?.name).toBe("Fix the cart"));
 });
 
 it("ends once either side goes, and says why when MoonVane doesn't run there", async () => {

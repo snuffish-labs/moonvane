@@ -3,6 +3,7 @@
 
 import { createServer, type Socket } from "node:net";
 import { hostname } from "node:os";
+import { basename } from "node:path";
 import { createInterface } from "node:readline";
 import { MAX_ANSWER } from "../cards/cards.js";
 import { isObject } from "../json-file.js";
@@ -137,6 +138,7 @@ export class ServerControl implements HostControl {
   private readonly read = new Map<string, { at: number; slow: ReturnType<ServerControl["slowOf"]> }>();
 
   private tells: ReturnType<typeof setTimeout> | undefined;
+  private tellsLater: ReturnType<typeof setTimeout> | undefined;
   private lastNews = "";
   /** The news before: what git says can take a while, and an older one must not come last. */
   private telling: Promise<void> = Promise.resolve();
@@ -159,7 +161,14 @@ export class ServerControl implements HostControl {
       this.tells = undefined;
       this.telling = this.telling
         .then(async () => {
+          const from = Date.now();
           const { paused, sessions } = await this.status(SOON_MS);
+          // Its name and what git says may be older than what the session just did, which can be its last for hours.
+          if (sessions.some(({ id }) => (this.read.get(id)?.at ?? from) < from))
+            this.tellsLater ??= setTimeout(() => {
+              this.tellsLater = undefined;
+              this.tellSoon();
+            }, SOON_MS).unref();
           const news = { name: hostname(), paused, sessions };
           const text = JSON.stringify(news);
           if (text !== this.lastNews) this.sessions.news(news);
@@ -331,8 +340,18 @@ export class ServerControl implements HostControl {
         process.stderr.write(`moonvane: can't read what is only in ${cwd}: ${err.message}\n`);
         return null;
       }),
-      this.opts.placeOf(cwd),
+      this.placeOf(cwd),
     ]);
+  }
+
+  /** One folder that can't be read must not hide the other sessions. */
+  private placeOf(cwd: string): ServerSession["place"] {
+    try {
+      return this.opts.placeOf(cwd);
+    } catch (err) {
+      process.stderr.write(`moonvane: can't read which repository ${cwd} is: ${(err as Error).message}\n`);
+      return { id: cwd, name: basename(cwd) };
+    }
   }
 
   private async row(kept: Kept, soon: number): Promise<ServerSession> {
