@@ -274,6 +274,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2813. A tour starts before you pick it](2813-tours-start-before-you-pick-them.md) | Accepted | 2026-12-31 |
 | [2814. Every interface change checks for a Tab key](2814-check-for-a-tab-key.md) | Accepted | 2026-12-31 |
 | [2824. ⌘H shows History, and the Mac's Hide gives its key up](2824-history-has-the-macs-hide-key.md) | Accepted | 2026-12-31 |
+| [2839. Claude looks at failed CI runs and at Dependabot's updates once a day](2839-claude-looks-after-ci-and-updates-daily.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 

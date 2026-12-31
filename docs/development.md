@@ -135,6 +135,9 @@ jobs would still wait for machines and run. Each job that tests first looks whet
 stops when it isn't (*Stop if the merge queue started over*). So a red run in the queue with only that step failed says
 nothing about the pull request.
 
+Each morning Claude reads the runs that failed since the day before, and looks for the cause of every test that failed
+by chance ([decision 2839](decisions/2839-claude-looks-after-ci-and-updates-daily.md)).
+
 Most of the repository's size is pictures: the design boards, the guide's and the readme's. CI's checkout leaves them out, so
 it takes about 3 seconds instead of 15. A test that reads one fails with a missing file, unless its job runs
 `scripts/fetch-pictures.sh`, as the docs job and the visual jobs do beside `npm ci`.
@@ -596,7 +599,8 @@ they take longer.
 - Dependabot opens grouped updates once a week for npm and GitHub Actions. Claude looks at them each morning and merges
   what is safe: its release notes hold no breaking change for us, its versions have been out for three days (a security
   fix needn't wait), and `check` is green. Electron and TypeScript majors and the Agent SDK can change behaviour beyond
-  what the tests see, so for those it also runs the built app.
+  what the tests see, so for those it also runs the built app
+  ([decision 2839](decisions/2839-claude-looks-after-ci-and-updates-daily.md)).
 - Dependabot alerts are on. When a tool of ours still asks for a version with a known hole, `overrides` in `package.json`
   gives it the fixed one. Take an entry out when the tool asks for a fixed version itself.
 - Biome and Knip are pinned exactly, so a formatter update never shows up as noise in a feature PR.
