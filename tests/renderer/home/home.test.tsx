@@ -125,9 +125,9 @@ describe("Claude Code that starts as you write", () => {
     write("Round the total");
     expect(set.mock.calls).toEqual([[ask()]]);
     expect(line()).toBeUndefined();
-    await says({ cwd: KLADLER, since: Date.now() - 2000, ready: false });
+    await says({ cwd: KLADLER, since: Date.now() - 2000, ready: false, commands: null });
     expect(line()).toBe("Starting Claude Code in kladler · 2s");
-    await says({ cwd: KLADLER, since: Date.now() - 2000, ready: true });
+    await says({ cwd: KLADLER, since: Date.now() - 2000, ready: true, commands: null });
     expect(line()).toBe("✓Claude Code is ready in kladler");
   });
 
@@ -166,6 +166,55 @@ describe("Claude Code that starts as you write", () => {
     expect(set).not.toHaveBeenCalled();
     fireEvent.click(within(await where()).getByRole("menuitem", { name: /^This folder/ }));
     expect(set.mock.calls).toEqual([[ask()]]);
+  });
+
+  const commands = [{ name: "code-review", description: "Review the diff", argumentHint: "" }];
+  const ready = { cwd: KLADLER, since: 0, ready: true, commands };
+  /** Typed in the box, where the caret then stands. */
+  const type = (text: string) => {
+    act(() => box().focus());
+    fireEvent.input(box(), { target: { value: text, selectionStart: text.length, selectionEnd: text.length } });
+  };
+  const listed = () => screen.queryAllByRole("option").map((row) => row.querySelector(".kd-menu-name")?.textContent);
+
+  it("lists its commands for the / you typed before it had any", async () => {
+    const { says } = await writing();
+    type("/co");
+    await says({ ...ready, ready: false, commands: null });
+    expect(listed()).toEqual([]);
+    await says(ready);
+    await waitFor(() => expect(listed()).toEqual(["/code-review"]));
+  });
+
+  it("lists no commands of another folder", async () => {
+    const { says } = await writing();
+    type("Round");
+    await says({ ...ready, cwd: "/work/another" });
+    type("/");
+    expect(listed()).toEqual([]);
+  });
+
+  it("starts for a / in a session at a set time too, only to list its commands", async () => {
+    const { set, says } = await writing();
+    fireEvent.click(within(await clock()).getByRole("button", { name: /^Every day/ }));
+    type("Round");
+    expect(set).not.toHaveBeenCalled();
+    type("/co");
+    expect(set.mock.calls).toEqual([[ask()]]);
+    await says(ready);
+    await waitFor(() => expect(listed()).toEqual(["/code-review"]));
+    // The session starts at its time, so nothing is ready for it.
+    expect(line()).toBeUndefined();
+  });
+
+  it("lists none for a coordinator", async () => {
+    const { set, says } = await writing();
+    type("Round");
+    await says(ready);
+    fireEvent.click(within(await where()).getByRole("menuitem", { name: /^Coordinate/ }));
+    type("/co");
+    expect(set.mock.lastCall).toEqual([null]);
+    expect(listed()).toEqual([]);
   });
 
   it("starts nothing beside a session that was sent before the folder was read", async () => {

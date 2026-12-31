@@ -1,6 +1,7 @@
 // Claude Code starts for the session on New session at your first key there (decision 2711), and the line under the
 // buttons says so (boards New-session-starting and New-session-ready).
 
+import type { SlashCommandInfo } from "@moonvane/core/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { EarlyAsk, EarlyStart } from "../../shared/early-start.js";
 import { Spark } from "../../ui/components/Spark.js";
@@ -21,7 +22,16 @@ export type EarlyStarter = {
 export function useEarlyStart({ set, onChange }: EarlyStarter, ask: EarlyAsk | null, written: boolean) {
   const [begun, setBegun] = useState(false);
   const [now, setNow] = useState<EarlyStart | null>(null);
-  useEffect(() => onChange(setNow), [onChange]);
+  /** What the last one to list its commands offered: the next one in that folder takes a while to list them again. */
+  const [offered, setOffered] = useState<{ cwd: string; commands: SlashCommandInfo[] } | null>(null);
+  useEffect(
+    () =>
+      onChange((next) => {
+        setNow(next);
+        if (next?.commands) setOffered({ cwd: next.cwd, commands: next.commands });
+      }),
+    [onChange],
+  );
   if (begun && !written) setBegun(false);
   const wanted = begun && ask ? JSON.stringify(ask) : null;
   const asked = useRef<string | null>(null);
@@ -40,6 +50,7 @@ export function useEarlyStart({ set, onChange }: EarlyStarter, ask: EarlyAsk | n
   useEffect(() => end, [end]);
   return {
     now: wanted === null ? null : now,
+    offered,
     wrote: () => setBegun(true),
     sent: async (how: () => Promise<void>) => {
       sending.current = true;
