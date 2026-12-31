@@ -1,4 +1,4 @@
-import { type FocusEvent, type KeyboardEvent, useRef, useState } from "react";
+import { type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import {
@@ -11,6 +11,7 @@ import {
   SessionRow,
   SinceLine,
   StatusLine,
+  ThinRow,
   WorkLeftMarks,
 } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
@@ -20,7 +21,7 @@ import { fold, isShown, useFolded } from "./folded.js";
 import type { Words as RailWords } from "./rail-words.js";
 import { type Fold, foldAction, type RowActions, RowMenu } from "./row-menu.js";
 import type { Nudge } from "./row-order.js";
-import { isLed } from "./sessions.js";
+import { outOfFold, topsOf, treeOf } from "./sessions.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
 
 /** Where a session works, as its row says it: "" under headings that say all of it. */
@@ -143,20 +144,32 @@ function diffs(s: SessionEntry, e: KeyboardEvent, { mac, vimKeys, actions }: Key
   return true;
 }
 
+/** The way that ← and →, or h and l with Vim keys on, go in a tree; null for any other key. */
+function wayOf(e: KeyboardEvent, vimKeys: boolean): "out" | "into" | null {
+  if (!bare(e) || e.shiftKey) return null;
+  if (e.key === "ArrowLeft" || (vimKeys && e.key === "h")) return "out";
+  return e.key === "ArrowRight" || (vimKeys && e.key === "l") ? "into" : null;
+}
+
 /**
- * Whether the key was ← or →, or h or l with Vim keys on, among a session's rows, which are a tree of one level: on its
- * own row ← folds those under it and → shows them or goes to the first, and on one of theirs ← goes back to it.
+ * Whether the key was ← or →, or h or l with Vim keys on, in a tree of sessions. On its top row ← folds it and → shows it
+ * again; elsewhere ← goes to the row over this one, and → to the first under it.
  */
-function folds(own: boolean, { folded, onFold }: Fold, e: KeyboardEvent, vimKeys: boolean): boolean {
-  const out = e.key === "ArrowLeft" || (vimKeys && e.key === "h");
-  const into = e.key === "ArrowRight" || (vimKeys && e.key === "l");
-  if (!bare(e) || e.shiftKey || !(out || (into && own))) return false;
-  e.preventDefault();
-  if (own && out !== folded) onFold(out);
-  else if (!own || into) {
-    const rows = e.currentTarget.closest(".kd-workspace-led")?.querySelectorAll<HTMLElement>(".kd-session");
-    rows?.[own ? 1 : 0]?.focus();
+function walks({ folded, onFold }: Fold, e: KeyboardEvent, vimKeys: boolean): boolean {
+  const way = wayOf(e, vimKeys);
+  if (!way) return false;
+  const out = way === "out";
+  const rows = [...(e.currentTarget.closest(".kd-workspace-led")?.querySelectorAll<HTMLElement>("[data-depth]") ?? [])];
+  const at = rows.findIndex((row) => row.contains(e.currentTarget));
+  const depth = (row: HTMLElement | undefined) => Number(row?.dataset.depth);
+  const here = depth(rows[at]);
+  if (here === 0 && out !== folded) onFold(out);
+  else {
+    const to = out ? rows.slice(0, at).findLast((row) => depth(row) < here) : rows[at + 1];
+    if (!out && !(depth(to) > here)) return false;
+    to?.querySelector<HTMLElement>(".kd-session, .kd-workspace-main")?.focus();
   }
+  e.preventDefault();
   return true;
 }
 
@@ -176,6 +189,12 @@ interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd" | "lands" 
   kbd: string | undefined;
   /** It stands under the row of the one that started it, or the cloud session's it goes on from. */
   listed?: boolean;
+  /** How many rows of its tree are over it, 0 for the top one; absent outside a tree. */
+  depth?: number;
+  /** How many steps in its one line stands (board SU-tree); absent for a row that says all of it. */
+  thin?: number | undefined;
+  /** What the one that started it is called. */
+  under?: string | undefined;
   /** What its row calls it in place of its name. */
   called?: string | undefined;
   /** Whether its workspace is pinned. */
@@ -190,11 +209,57 @@ interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd" | "lands" 
 }
 
 /** A session in a row of its own: alone in its workspace, over those it started, or listed under the one that did. */
-function PlainRow({ session, kbd, listed, called, pinned, moves, nudge, place, fold, ...p }: PlainRowProps) {
+function PlainRow({
+  session,
+  kbd,
+  listed,
+  called,
+  pinned,
+  moves,
+  nudge,
+  place,
+  fold,
+  depth,
+  thin,
+  under,
+  ...p
+}: PlainRowProps) {
   const { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace } = p;
   const own = fold && !listed ? fold : undefined;
   // Folded, the first row stands for all of them.
   const current = isShown(session, selected) || own?.holds === true;
+  const onKeyDown = (e: KeyboardEvent) =>
+    nudges(nudge, e) || (fold && walks(fold, e, vimKeys)) || diffs(session, e, p) || places(session.id, e, p);
+  if (thin !== undefined) {
+    const { ring, status, age, name, short = name, checked, clashes } = session;
+    return (
+      <RowMenu
+        className="kd-workspace kd-workspace-thin"
+        style={{ "--steps": thin } as CSSProperties}
+        data-depth={depth}
+        {...{ session, mac, vimKeys, pinned, actions, onPlace }}
+        {...drag.source(session.id)}
+      >
+        <ThinRow
+          {...{
+            // What a review reads is over it, or its whole name says it.
+            name: under === undefined ? name : short,
+            word: words?.get(session.id)?.word,
+            state: ring,
+            status,
+            age,
+            checked,
+            clashes,
+            under,
+            selected: current,
+            onKeyDown,
+          }}
+          onSelect={() => onSelect(session.id)}
+        />
+        <Under mac={mac} session={session} shown={session.id === selected} vimKeys={vimKeys} actions={actions} />
+      </RowMenu>
+    );
+  }
   return (
     <RowMenu
       className={listed || called !== undefined ? "kd-workspace kd-workspace-listed" : "kd-workspace"}
@@ -206,6 +271,7 @@ function PlainRow({ session, kbd, listed, called, pinned, moves, nudge, place, f
       nudge={nudge}
       actions={actions}
       onPlace={onPlace}
+      data-depth={depth}
       {...place}
       {...(called === undefined && drag.source(session.id, moves))}
     >
@@ -232,12 +298,7 @@ function PlainRow({ session, kbd, listed, called, pinned, moves, nudge, place, f
         selected={current}
         {...(kbd ? { kbd } : {})}
         onSelect={() => onSelect(session.id)}
-        onKeyDown={(e) =>
-          nudges(nudge, e) ||
-          (fold && folds(!listed, fold, e, vimKeys)) ||
-          diffs(session, e, p) ||
-          places(session.id, e, p)
-        }
+        onKeyDown={onKeyDown}
       />
       <Under mac={mac} session={session} shown={session.id === selected} vimKeys={vimKeys} actions={actions} />
       {own && <FoldButton {...own} />}
@@ -264,25 +325,55 @@ function FoldButton(fold: Fold) {
   );
 }
 
-/** A session's row with those under it, unless you folded them. A drag of the first moves them all. */
-function LedRows({ row, kbd, place, nudge, ...plain }: Omit<PlainRowProps, "session"> & { row: WorkspaceEntry }) {
+interface TreeRowsProps
+  extends Omit<PlainRowProps, "session" | "kbd" | "nudge" | "listed" | "depth" | "thin" | "under" | "fold"> {
+  row: WorkspaceEntry;
+  /** The row over them all, which gets how they are folded; it is that of the one that leads them, or of a group or split. */
+  top: (fold: Fold | undefined) => ReactNode;
+}
+
+/**
+ * A workspace's row with its sessions in a tree under it (board SU-tree), unless you folded them. A coordinator's own say
+ * all of theirs (board CO-working); every other has one line, a step in from the one that started it.
+ */
+function TreeRows({ row, top, place, ...plain }: TreeRowsProps) {
   const folded = useFolded()(row);
-  const { link } = row.sessions[0] ?? {};
-  const holds = folded && row.sessions.some((s) => isShown(s, plain.selected));
-  const theirs = link !== undefined ? { folded, holds, onFold: (on: boolean) => fold(link, on) } : undefined;
+  const link = row.sessions[0]?.link;
+  const leads = topsOf(row.sessions).length === 1;
+  const led = row.focus.coordinator === true;
+  // Where one stands that needs you while the others are folded: a step in, which is after a coordinator's own.
+  const out = led ? 2 : 1;
+  const under = treeOf(row.sessions).flatMap(({ session, depth }) => {
+    const at = leads ? depth : depth + 1;
+    return at === 0 || (folded && !outOfFold(row, session)) ? [] : [{ session, depth: folded ? out : at }];
+  });
+  const holds =
+    folded &&
+    row.sessions.some((s) => isShown(s, plain.selected)) &&
+    !under.some(({ session }) => isShown(session, plain.selected));
+  const its = link === undefined ? undefined : { folded, holds, onFold: (on: boolean) => fold(link, on) };
   return (
-    <section className="kd-workspace-led" aria-label={`${row.focus.name} and its sessions`} {...place}>
-      {(folded ? row.sessions.slice(0, 1) : row.sessions).map((s, i) => (
-        <PlainRow
-          key={s.id}
-          session={s}
-          {...plain}
-          kbd={i === 0 ? kbd : undefined}
-          listed={i > 0}
-          fold={theirs}
-          {...(i === 0 && { moves: row.id, nudge, called: row.under?.name })}
-        />
-      ))}
+    <section
+      className="kd-workspace-led"
+      aria-label={`${row.focus.name} and its sessions`}
+      data-coordinator={led || undefined}
+      {...place}
+    >
+      {top(its)}
+      {under.map(({ session, depth }) => {
+        const thin = led ? depth - 1 : depth;
+        return (
+          <PlainRow
+            key={session.id}
+            {...{ session, depth, ...plain }}
+            kbd={undefined}
+            listed
+            fold={its}
+            thin={thin === 0 ? undefined : thin}
+            under={row.sessions.find((s) => s.id === session.startedBy)?.name}
+          />
+        );
+      })}
     </section>
   );
 }
@@ -323,7 +414,7 @@ function CloudRow(
 
 /** A row's two-line words beside its ring or map: the focused session's name, the row's tag, a summary and a path. */
 function Words({ row, tag }: { row: WorkspaceEntry; tag: string }) {
-  const more = row.sessions.length - 1;
+  const more = topsOf(row.sessions).length - 1;
   return (
     <span className="kd-workspace-words">
       <span className="kd-session-name">
@@ -372,8 +463,8 @@ function PaneMap({ row, onSelect }: { row: WorkspaceEntry; onSelect: (id: string
 /**
  * One row of WORKSPACES (board *Workspace · A*): a session alone as a session row; a group (one pane, several tabs)
  * with stacked rings; a split with its pane map. A row with several sessions slides its members out to the right
- * while the pointer or keyboard focus is on it; l or → steps into them, h, ← or Esc back. A session
- * that started the others lists them under it instead, always (board CO-working).
+ * while the pointer or keyboard focus is on it; l or → steps into them, h, ← or Esc back. Once a
+ * session in it stands under another, the row lists them under it instead (boards CO-working and SU-tree).
  */
 export function WorkspaceRow({
   row,
@@ -399,7 +490,21 @@ export function WorkspaceRow({
   if (only?.cloud) return <CloudRow session={only} {...{ selected, words, vimKeys, mac, actions, onSelect, kbd }} />;
   if (only && row.under) return <PlainRow session={only} {...plain} kbd={kbd} listed called={row.under.name} />;
   if (only) return <PlainRow session={only} {...plain} kbd={kbd} moves={row.id} nudge={nudge} place={place} />;
-  if (isLed(row)) return <LedRows row={row} {...plain} kbd={kbd} place={place} nudge={nudge} />;
+  const tops = topsOf(row.sessions);
+  if (tops.length === 1) {
+    const top = (its: Fold | undefined) => (
+      <PlainRow
+        session={row.focus}
+        {...plain}
+        {...{ kbd, nudge }}
+        depth={0}
+        fold={its}
+        moves={row.id}
+        called={row.under?.name}
+      />
+    );
+    return <TreeRows {...{ row, top, place, ...plain }} />;
+  }
   const split = row.panes.length > 1;
   // l steps into the members, which CSS shows while focus is in the row, at the session the row focuses.
   const into = (e: KeyboardEvent) => {
@@ -411,8 +516,8 @@ export function WorkspaceRow({
     )
       return;
     e.preventDefault();
-    const members = self.current?.querySelectorAll<HTMLElement>(".kd-workspace-member");
-    members?.[Math.max(0, row.sessions.indexOf(row.focus))]?.focus();
+    const buttons = self.current?.querySelectorAll<HTMLElement>(".kd-workspace-member");
+    buttons?.[Math.max(0, row.sessions.indexOf(row.focus))]?.focus();
   };
   // Whether focus is still in the row once it leaves one of its buttons, for aria-expanded.
   const left = (e: FocusEvent) =>
@@ -424,113 +529,132 @@ export function WorkspaceRow({
     e.preventDefault();
     self.current?.querySelector<HTMLElement>(".kd-workspace-main")?.focus();
   };
-  return (
-    <div ref={self} className="kd-workspace" {...place}>
-      <RowMenu
-        className="kd-workspace-row"
-        aria-current={current || undefined}
-        session={row.focus}
-        mac={mac}
-        vimKeys={vimKeys}
-        pinned={pinned}
-        nudge={nudge}
-        actions={actions}
-        onPlace={onPlace}
-        {...drag.source(null, row.id)}
+  /** The row itself, over its tree with how `its` sessions are folded, or beside its slide-out without. */
+  const own = (its?: Fold) => (
+    <RowMenu
+      className="kd-workspace-row"
+      aria-current={(its ? its.holds : current) || undefined}
+      session={row.focus}
+      mac={mac}
+      vimKeys={vimKeys}
+      pinned={pinned}
+      nudge={nudge}
+      fold={its}
+      actions={actions}
+      onPlace={onPlace}
+      {...drag.source(null, row.id)}
+    >
+      {split ? (
+        <PaneMap row={row} onSelect={onSelect} />
+      ) : (
+        <span className="kd-workspace-stack" aria-hidden="true">
+          <StatusRing state="idle" size={14} />
+          <StatusRing state={leadOf(row.sessions)?.ring ?? "idle"} size={14} />
+        </span>
+      )}
+      <RailWord word={words?.get(row.focus.id)?.word} />
+      <button
+        type="button"
+        className="kd-workspace-main"
+        aria-expanded={its ? undefined : within}
+        onClick={() => onSelect(row.focus.id)}
+        onKeyDown={its ? (e) => nudges(nudge, e) || places(null, e, plain) || walks(its, e, vimKeys) : into}
+        onFocus={() => setWithin(true)}
+        onBlur={left}
       >
-        {split ? (
-          <PaneMap row={row} onSelect={onSelect} />
-        ) : (
-          <span className="kd-workspace-stack" aria-hidden="true">
-            <StatusRing state="idle" size={14} />
-            <StatusRing state={leadOf(row.sessions)?.ring ?? "idle"} size={14} />
-          </span>
-        )}
-        <RailWord word={words?.get(row.focus.id)?.word} />
-        <button
-          type="button"
-          className="kd-workspace-main"
-          aria-expanded={within}
-          onClick={() => onSelect(row.focus.id)}
-          onKeyDown={into}
+        <Words row={row} tag={split ? `${row.panes.length} panes` : `group · ${tops.length}`} />
+        <span className="kd-workspace-end">
+          {kbd && <Kbd keys={kbd} />}
+          {!split && !its && (
+            <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-workspace-chevron">
+              <path d="M6 4l4 4-4 4" />
+            </svg>
+          )}
+        </span>
+      </button>
+    </RowMenu>
+  );
+  const members = (
+    <div className="kd-workspace-fly" data-nav-list=".kd-workspace-member">
+      <div className="kd-workspace-fly-head">
+        <span className="kd-sidebar-caps">{`${row.focus.name} · ${tops.length}`}</span>
+        <Kbd keys={vimKeys ? "l" : "→"} />
+      </div>
+      {tops.map((s) => (
+        <RowMenu
+          key={s.id}
+          session={s}
+          mac={mac}
+          vimKeys={vimKeys}
+          pinned={pinned}
+          actions={actions}
+          onPlace={onPlace}
+          // The member itself is the area, so the slide-out's list holds only its members.
+          render={<button type="button" />}
+          className="kd-workspace-member"
+          aria-current={s.id === selected || undefined}
+          onClick={() => onSelect(s.id)}
+          onKeyDown={(e) => back(s, e)}
           onFocus={() => setWithin(true)}
           onBlur={left}
+          {...drag.source(s.id)}
         >
-          <Words row={row} tag={split ? `${row.panes.length} panes` : `group · ${row.sessions.length}`} />
-          <span className="kd-workspace-end">
-            {kbd && <Kbd keys={kbd} />}
-            {!split && (
-              <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-workspace-chevron">
-                <path d="M6 4l4 4-4 4" />
-              </svg>
-            )}
-          </span>
-        </button>
-      </RowMenu>
-      <div className="kd-workspace-fly" data-nav-list=".kd-workspace-member">
-        <div className="kd-workspace-fly-head">
-          <span className="kd-sidebar-caps">{`${row.focus.name} · ${row.sessions.length}`}</span>
-          <Kbd keys={vimKeys ? "l" : "→"} />
-        </div>
-        {row.sessions.map((s) => (
-          <RowMenu
-            key={s.id}
-            session={s}
-            mac={mac}
-            vimKeys={vimKeys}
-            pinned={pinned}
-            actions={actions}
-            onPlace={onPlace}
-            // The member itself is the area, so the slide-out's list holds only its members.
-            render={<button type="button" />}
-            className="kd-workspace-member"
-            aria-current={s.id === selected || undefined}
-            onClick={() => onSelect(s.id)}
-            onKeyDown={(e) => back(s, e)}
-            onFocus={() => setWithin(true)}
-            onBlur={left}
-            {...drag.source(s.id)}
-          >
-            <StatusRing state={s.ring} size={14} />
-            <span className="kd-workspace-words">
-              <span className="kd-session-name">
-                {s.pull && <PullIcon />}
-                {s.scheduled && <ClockIcon />}
-                {s.name}
-              </span>
-              <StatusLine
-                status={s.status}
-                age={s.age}
-                steps={s.steps}
-                pull={s.pull}
-                own={s.own}
-                checked={s.checked}
-                workLeft={whereOf(s) === "" ? s.workLeft : undefined}
-              />
-              <SinceLine since={s.since} />
-              <ClashLines clashes={s.clashes} />
-              <PathLine path={whereOf(s)} folder={s.folder} workLeft={s.workLeft} branch={s.branch} />
+          <StatusRing state={s.ring} size={14} />
+          <span className="kd-workspace-words">
+            <span className="kd-session-name">
+              {s.pull && <PullIcon />}
+              {s.scheduled && <ClockIcon />}
+              {s.name}
             </span>
-            {/* The rail's row has no room for the key, which opens the session the row focuses. */}
-            {words && kbd && s.id === row.focus.id && <Kbd keys={kbd} />}
-            <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-workspace-grip">
-              <circle cx="6" cy="4" r="1.2" />
-              <circle cx="10" cy="4" r="1.2" />
-              <circle cx="6" cy="8" r="1.2" />
-              <circle cx="10" cy="8" r="1.2" />
-              <circle cx="6" cy="12" r="1.2" />
-              <circle cx="10" cy="12" r="1.2" />
-            </svg>
-          </RowMenu>
-        ))}
-        <div className="kd-workspace-fly-foot">
-          <span className="kd-workspace-fly-drag">Drag onto a pane to place it</span>
-          <Kbd keys="↵" />
-          <span>open</span>
-          <Kbd keys={vimKeys ? "h" : "←"} />
-          <span>back</span>
-        </div>
+            <StatusLine
+              status={s.status}
+              age={s.age}
+              steps={s.steps}
+              pull={s.pull}
+              own={s.own}
+              checked={s.checked}
+              workLeft={whereOf(s) === "" ? s.workLeft : undefined}
+            />
+            <SinceLine since={s.since} />
+            <ClashLines clashes={s.clashes} />
+            <PathLine path={whereOf(s)} folder={s.folder} workLeft={s.workLeft} branch={s.branch} />
+          </span>
+          {/* The rail's row has no room for the key, which opens the session the row focuses. */}
+          {words && kbd && s.id === row.focus.id && <Kbd keys={kbd} />}
+          <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-workspace-grip">
+            <circle cx="6" cy="4" r="1.2" />
+            <circle cx="10" cy="4" r="1.2" />
+            <circle cx="6" cy="8" r="1.2" />
+            <circle cx="10" cy="8" r="1.2" />
+            <circle cx="6" cy="12" r="1.2" />
+            <circle cx="10" cy="12" r="1.2" />
+          </svg>
+        </RowMenu>
+      ))}
+      <div className="kd-workspace-fly-foot">
+        <span className="kd-workspace-fly-drag">Drag onto a pane to place it</span>
+        <Kbd keys="↵" />
+        <span>open</span>
+        <Kbd keys={vimKeys ? "h" : "←"} />
+        <span>back</span>
       </div>
+    </div>
+  );
+  if (tops.length < row.sessions.length) {
+    const top = (its: Fold | undefined) => (
+      <div ref={self} className="kd-workspace" data-depth={0}>
+        {own(its)}
+        {its && <FoldButton {...its} />}
+        {/* The rail has no words in the row, and says there what its own sessions are. */}
+        {words && members}
+      </div>
+    );
+    return <TreeRows {...{ row, top, place, ...plain }} />;
+  }
+  return (
+    <div ref={self} className="kd-workspace" {...place}>
+      {own()}
+      {members}
     </div>
   );
 }

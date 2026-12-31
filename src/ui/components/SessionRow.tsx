@@ -315,3 +315,44 @@ export function SessionRow(props: SessionRowProps) {
     </button>
   );
 }
+
+/** The states that the ring of a thin row says by itself, so the row ends with how long it has been so. */
+const RING_SAYS = ["Idle", "Working", "Done"];
+/** What a done thin row ends with in place of that, where its work wasn't checked. */
+const UNCHECKED: Partial<Record<Checked["tests"], string>> = { failed: "tests failed", none: "no test run" };
+
+/** One line for a session under the one that started it (board SU-tree): its name, then how long, or what it is at. */
+export function ThinRow(
+  props: Pick<
+    SessionRowProps,
+    "name" | "word" | "state" | "status" | "age" | "checked" | "clashes" | "selected" | "onSelect" | "onKeyDown"
+  > & {
+    /** What the one that started it is called, which only the line down the left shows. */
+    under: string | undefined;
+  },
+) {
+  const { name, status, age, checked, under } = props;
+  const unchecked = checked && UNCHECKED[checked.tests];
+  const end = unchecked ?? (RING_SAYS.includes(status) ? age : undefined);
+  return (
+    <button
+      type="button"
+      className="kd-session"
+      aria-current={props.selected || undefined}
+      onClick={props.onSelect}
+      onKeyDown={props.onKeyDown}
+    >
+      <StatusRing state={props.state} size={14} />
+      <RailWord word={props.word} />
+      <span className="kd-session-words">
+        <span className="kd-session-name">{name}</span>
+        <span className="kd-session-end" data-checked={unchecked && checked.tests}>
+          {end !== undefined && <span className="kd-sr-only">{status} </span>}
+          {end ?? status}
+        </span>
+        <ClashLines clashes={props.clashes} />
+        {under !== undefined && <span className="kd-sr-only">, under {under}</span>}
+      </span>
+    </button>
+  );
+}

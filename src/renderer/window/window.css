@@ -662,11 +662,14 @@ body,
 }
 /* Those on one branch stand in from it, their rings in its words' column. */
 .kd-window:not([data-rail="true"]) .kd-headed[data-kind="branch"] {
-  & :is(.kd-session, .kd-workspace-row) {
+  & :is(.kd-workspace:not(.kd-workspace-thin) > .kd-session, .kd-workspace-row) {
     padding-left: calc(var(--space-3) + var(--ring-md) + var(--space-2));
   }
-  & .kd-workspace-under {
+  & .kd-workspace:not(.kd-workspace-thin) > .kd-workspace-under {
     padding-left: calc(var(--space-3) + 2 * (var(--ring-md) + var(--space-2)));
+  }
+  & .kd-workspace-thin {
+    --under: calc(var(--space-3) + var(--ring-md) + var(--space-2));
   }
 }
 /* SESSIONS while there are none: a dashed place to drop a folder. */
@@ -865,6 +868,42 @@ body,
   .kd-workspace-listed > .kd-workspace-under {
     padding-left: calc(var(--space-3) + 2 * (var(--ring-md) + var(--space-2)));
   }
+  /* One line under the session that started it (board SU-tree), a ring's width in for each step, with a line down each. */
+  .kd-workspace-thin {
+    --under: var(--space-3);
+    position: relative;
+    & > .kd-session {
+      /* A long status gives way to the name. */
+      grid-template-columns: var(--ring-md) minmax(0, 1fr) fit-content(50%);
+      padding-block: var(--space-1);
+      padding-left: calc(var(--under) + var(--steps) * var(--ring-md));
+    }
+    & > .kd-workspace-under {
+      padding-left: calc(var(--under) + (var(--steps) + 1) * var(--ring-md) + var(--space-2));
+    }
+    &:not(:last-child) > :is(.kd-session, .kd-workspace-under) {
+      border-bottom-color: transparent;
+    }
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      left: calc(var(--under) + (var(--ring-md) - var(--rule)) / 2);
+      width: calc(var(--steps) * var(--ring-md));
+      background: repeating-linear-gradient(
+        to right,
+        var(--line-frame) 0 var(--rule),
+        transparent var(--rule) var(--ring-md)
+      );
+      pointer-events: none;
+    }
+  }
+  .kd-workspace-led:is([data-coordinator], :has(> .kd-workspace-listed:first-child)) > .kd-workspace-thin {
+    --under: calc(var(--space-3) + var(--ring-md) + var(--space-2));
+  }
+}
+.kd-workspace-thin .kd-session-name {
+  font-weight: 400;
 }
 /* A cloud session and the one here that goes on from it are one group: no rule between them. */
 .kd-workspace-cloud:has(+ .kd-workspace-listed, + .kd-workspace-led > .kd-workspace-listed:first-child) > .kd-session {

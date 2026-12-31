@@ -71,6 +71,18 @@ const alone = (id: string): Workspace => ({ id: `w${id}`, root: pane(`p${id}`, i
 /** Three sessions, each in a row of its own. */
 export const three = (more?: Partial<SessionInfo>[]) => shopWith(3, ["1", "2", "3"].map(alone), more);
 
+/** Two sessions, the first over those it started: a review, and the one it handed off to with a review of its own. */
+export const started = (): BridgeData => {
+  const its: Partial<SessionInfo>[] = [
+    { link: "refund-emails" },
+    {},
+    { title: "team-review", childOf: "1" },
+    { childOf: "1" },
+    { title: "team-review", childOf: "4" },
+  ];
+  return shopWith(5, [{ id: "w1", root: pane("p1", "1", "3", "4", "5"), focus: "1" }, alone("2")], its);
+};
+
 /** Six sessions in three rows: two as tabs, one alone and three side by side. */
 export const six = (): BridgeData =>
   shopWith(6, [

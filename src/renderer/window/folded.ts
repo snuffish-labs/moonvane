@@ -2,7 +2,7 @@
 // computer, as the sidebar's width is.
 
 import { useCallback, useSyncExternalStore } from "react";
-import { isLed } from "./sessions.js";
+import { isTree, outOfFold } from "./sessions.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
 
 const STORE = "moonvane.coordinatorsFolded";
@@ -27,15 +27,22 @@ export function fold(link: string, on: boolean): void {
 /** Whether the sessions a row lists under its first are folded. */
 export function useFolded(): (row: WorkspaceEntry) => boolean {
   const kept = useSyncExternalStore(subscribe, () => localStorage.getItem(STORE));
-  return useCallback((row) => isLed(row) && linksIn(kept).includes(row.sessions[0]?.link ?? ""), [kept]);
+  return useCallback((row) => isTree(row) && linksIn(kept).includes(row.sessions[0]?.link ?? ""), [kept]);
 }
 
-/** The sessions the sidebar lists, top to bottom: of a folded row's only the one `shown`, which has its place. */
+/**
+ * The sessions the sidebar lists, top to bottom: under a folded row only those that need you, and the one `shown`, which
+ * has its place.
+ */
 export const listed = (
   rows: readonly WorkspaceEntry[],
   folded: (row: WorkspaceEntry) => boolean,
   shown: string | null,
-) => rows.flatMap((row) => (folded(row) ? row.sessions.filter((s, i) => i === 0 || isShown(s, shown)) : row.sessions));
+) =>
+  rows.flatMap((row) => {
+    if (!folded(row)) return row.sessions;
+    return row.sessions.filter((s) => s === row.focus || outOfFold(row, s) || isShown(s, shown));
+  });
 
 /** Whether `session` is the one shown, or a plan whose earlier phase is. */
 export const isShown = (session: SessionEntry, shown: string | null): boolean =>

@@ -7,6 +7,7 @@ import { useNarrowedPlace } from "../places/narrowed.js";
 import { alone, type Block, belongs, byProject, IDLE, listed, some, withIdle } from "./blocks.js";
 import type { SessionDrag } from "./drag.js";
 import { isShown } from "./folded.js";
+import { needsYou, phasesOf } from "./sessions.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
 
 export type Sort = "own" | "recent";
@@ -53,21 +54,16 @@ const keepFold = (id: string, folded: boolean) => {
 const showIn = (text: string | null): Show =>
   text === "waiting" || text === "working" || text === "unsent" ? text : "all";
 
-/** A session with the earlier phases of its plan, which have no row. */
-const phasesOf = (s: SessionEntry) => [s, ...(s.earlierPhases ?? [])];
-
 const allIn = (row: WorkspaceEntry) => row.sessions.flatMap(phasesOf);
 
 const activeAt = (row: WorkspaceEntry) => Math.max(...allIn(row).map((s) => s.activeAt ?? 0));
 
-const asksYou = (session: SessionEntry) => phasesOf(session).some((s) => s.ring === "waiting" || s.asks);
-
-const waits = (row: WorkspaceEntry) => row.sessions.some(asksYou);
+const waits = (row: WorkspaceEntry) => row.sessions.some(needsYou);
 
 /** Which sessions each choice of Show is for. Work that couldn't be read may be unsent. */
 const SHOWS: Record<Show, (session: SessionEntry) => boolean> = {
   all: () => true,
-  waiting: asksYou,
+  waiting: needsYou,
   working: (s) => s.ring === "working",
   unsent: ({ workLeft: left, unsent }) => unsent || left === null || (left && left.files + left.commits > 0) === true,
 };
@@ -90,7 +86,7 @@ function isIdle(row: WorkspaceEntry, now: number): boolean {
  */
 function groupOf(row: WorkspaceEntry): number {
   if (row.pinned !== undefined) return 0;
-  return row.sessions.some((s) => asksYou(s.pull ? { ...s, asks: false } : s)) ? 1 : 2;
+  return row.sessions.some((s) => needsYou(s.pull ? { ...s, asks: false } : s)) ? 1 : 2;
 }
 
 /** The group a workspace stands in, with the one under it: a drag moves it within that one, since the list sorts the groups. */
@@ -353,7 +349,7 @@ export function useRowOrder(
   const were = still ? shown.current.were : new Set<string>();
   const isOpen = (r: WorkspaceEntry) => r.sessions.some((s) => isShown(s, open));
   const shows = (s: SessionEntry) =>
-    SHOWS[show](s) || asksYou(s) || phasesOf(s).some(({ id }) => were.has(id)) || isShown(s, open);
+    SHOWS[show](s) || needsYou(s) || phasesOf(s).some(({ id }) => were.has(id)) || isShown(s, open);
   const now = Date.now();
   const how: How = {
     grouping,

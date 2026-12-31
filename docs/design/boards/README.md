@@ -240,6 +240,10 @@ the build on 2026-12-29, after direction *A · Arrow on the coordinator* that Sn
 [#2459](https://github.com/snuffish-labs/moonvane/issues/2459). Its arrow is on every coordinator's row, which the older
 boards draw without one.
 
+`SU-tree` is the sidebar's left 400px with sessions under the one that started them: several levels deep, folded with one that
+needs you, and in a split. It was drawn over the build on 2026-12-31, after direction *B1 · Thin tree* that Snuffish picked
+from three for [#2799](https://github.com/snuffish-labs/moonvane/issues/2799).
+
 `CO-still-runs` was drawn over the build on 2026-12-28, after direction *A · It works, and says on what* that Snuffish picked
 from three for [#2248](https://github.com/snuffish-labs/moonvane/issues/2248).
 
