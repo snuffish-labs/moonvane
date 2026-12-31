@@ -45,12 +45,15 @@ export function patternOf({ key }: Kind): Pattern | null {
 }
 
 /** Options that have git run a program, write a file or read any other one, cut short or not. */
-const DOES_MORE = /^-\w*O|^--(op|ou|upl|ext|no-i)/;
-/** Whether git only looks, or makes something new. A fetch can also write over a branch, when it says which. */
+const DOES_MORE = /^-\w*O|^--(op|ou|upl|ext|no-i)|^--e(x(ec?)?)?(=|$)/;
+/**
+ * Whether git only looks, or makes something new. A fetch can also write over a branch, when it says which, and
+ * `ls-remote` ask any address, so neither takes a word with a colon.
+ */
 const onlyLooks = ({ words, grows }: ShellCommand): boolean =>
   !grows &&
   !words.some((word) => word.startsWith(UNKNOWN) || DOES_MORE.test(word)) &&
-  !(words[1] === "fetch" && words.some((word) => /^\+|:/.test(word)));
+  !(/^(fetch|ls-remote)$/.test(words[1] ?? "") && words.some((word) => /^\+|:/.test(word)));
 
 const startsWith = (words: string[], more: boolean, { words: given, files }: ShellCommand): boolean =>
   (more ? given.length >= words.length : given.length === words.length) &&
@@ -73,7 +76,19 @@ export function patternsCover(
 
 /** What git does that only looks, or makes something new: all that a skill's rule for the whole of git covers here. */
 const GIT_LOOKS = [
-  ...["blame", "cat-file", "describe", "diff", "diff-tree", "fetch", "for-each-ref", "grep", "log", "ls-files"],
+  ...[
+    "blame",
+    "cat-file",
+    "describe",
+    "diff",
+    "diff-tree",
+    "fetch",
+    "for-each-ref",
+    "grep",
+    "log",
+    "ls-files",
+    "ls-remote",
+  ],
   ...["ls-tree", "merge-base", "range-diff", "rev-list", "rev-parse", "shortlog", "show", "show-ref", "status"],
   ...["worktree add", "worktree list"],
 ].map((does) => kindOf({ words: ["git", ...does.split(" ")], more: true, looks: true }));

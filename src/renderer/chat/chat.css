@@ -721,6 +721,7 @@
 }
 .kd-card-pattern {
   font-family: var(--font-mono);
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 .kd-deny-note {
