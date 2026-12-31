@@ -2999,6 +2999,18 @@ describe("the sidebar's width", () => {
     expect(width()).toBe("240px");
   });
 
+  it.each(["settings", "tour"] as const)("sizes the list of %s with its edge too, which has no rail", (at) => {
+    localStorage.setItem("moonvane.sidebar.rail", "true");
+    win(true, [entry("a", "kladler")], ...USUAL, { route: moved(onSession("a"), { view: at }) });
+    for (let i = 0; i < 20; i++) fireEvent.keyDown(divider(), { key: "ArrowLeft" });
+    expect(width()).toBe("200px");
+    fireEvent.keyDown(divider(), { key: "ArrowRight" });
+    expect(width()).toBe("216px");
+    expect(localStorage.getItem("moonvane.sidebar.rail")).toBe("true");
+    fireEvent.doubleClick(divider());
+    expect(width()).toBe("240px");
+  });
+
   const rail = () => document.querySelector(".kd-window")?.getAttribute("data-rail") === "true";
   const drag = (from: number, ...to: number[]) => {
     divider().setPointerCapture = vi.fn();

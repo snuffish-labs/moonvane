@@ -11,7 +11,7 @@ import { atOf, oneRowEach, underCloud, workspaceRows } from "../../../src/render
 import { ViewMenu } from "../../../src/renderer/window/ViewMenu.js";
 import type { SessionEntry, WorkspaceEntry } from "../../../src/renderer/window/Window.js";
 import type { Place } from "../../../src/shared/place.js";
-import { counter, move, sync } from "../../../src/shared/workspaces.js";
+import { counter, join, move, sync } from "../../../src/shared/workspaces.js";
 import { groupsWith } from "../../helpers/groups.js";
 import "../../helpers/setup-ui-sdk.js";
 
@@ -263,6 +263,14 @@ describe("the workspaces' order", () => {
         expect(told()).toBe("lead idle edits unread");
         rerender(<Led rows={led(works, asks, idle, edits)} />);
         expect(told()).toBe("lead asks edits");
+      });
+
+      it("keeps the session that a listed one was started from", () => {
+        const [row] = led(works, idle, edits);
+        const under = row?.sessions.map((s) => (s.id === "edits" ? { ...s, startedBy: "idle" } : s)) ?? [];
+        render(<Led rows={row ? [{ ...row, sessions: under }] : []} />);
+        pick("Unsent changes");
+        expect(told()).toBe("lead idle edits");
       });
 
       it("keeps one that leaves the choice while you reach for a row", () => {
@@ -789,6 +797,14 @@ describe("the session a cloud session was brought home to", () => {
     const plan = { ...named("3", csv.name), earlierPhases: [named("2", csv.name)] };
     expect(under(oneRowEach([plan]), { "2": cwd, "3": cwd })).toEqual([{ row: csv.id, name: "On this computer" }]);
     expect(under(oneRowEach([named("2", "Dates as ISO")]), at)).toEqual([{ row: csv.id, name: "Dates as ISO" }]);
+  });
+
+  it("stands there with what was started from it under it", () => {
+    const id = counter();
+    const group = join(sync([], ["2", "3"], id), "3", "2", id);
+    const review = { ...named("3", "team-review"), startedBy: "2" };
+    const rows = workspaceRows(group, [named("2", csv.name), review]);
+    expect(under(rows, { "2": cwd, "3": cwd })).toEqual([{ row: csv.id, name: "On this computer" }]);
   });
 
   it("keeps its place where it shares a workspace, and only the first session in the worktree goes there", () => {

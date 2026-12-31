@@ -201,7 +201,7 @@ function PlainRow({ session, kbd, listed, called, pinned, groups, moves, nudge, 
   const current = isShown(session, selected) || own?.holds === true;
   return (
     <RowMenu
-      className={listed ? "kd-workspace kd-workspace-listed" : "kd-workspace"}
+      className={listed || called !== undefined ? "kd-workspace kd-workspace-listed" : "kd-workspace"}
       fold={own}
       session={session}
       mac={mac}
@@ -285,7 +285,7 @@ function LedRows({ row, kbd, place, nudge, ...plain }: Omit<PlainRowProps, "sess
           kbd={i === 0 ? kbd : undefined}
           listed={i > 0}
           fold={theirs}
-          {...(i === 0 && { moves: row.id, nudge })}
+          {...(i === 0 && { moves: row.id, nudge, called: row.under?.name })}
         />
       ))}
     </section>

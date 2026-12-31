@@ -1907,7 +1907,7 @@ describe("starting from a handoff", () => {
     }
   });
 
-  it("says which open session one was started from: what a review reads, or what handed off outside a plan", async () => {
+  it("says which open session one was started from: what a review reads, or what a handoff is from", async () => {
     const { sessions, last } = setup();
     const start = async (handoff: HandoffLink | null) => {
       const started = sessions.start("/work/a", null, null, null, null, handoff);
@@ -1917,8 +1917,8 @@ describe("starting from a handoff", () => {
     const top = await start(null);
     last().emit("message", { type: "session", id: OLD });
     const handoff = { file: "/h.md", phase: null, tokens: 1, from: OLD, at: 1 };
-    const next = await start(handoff);
-    await start({ ...handoff, phase: 1 });
+    const next = await start({ ...handoff, of: sessions.linkOf(top) });
+    await start(handoff);
     sessions.startSkill("/work/a", { name: "team-review", of: sessions.linkOf(next) }, "/team-review");
     const over = (of: Sessions) => of.list().map((s) => s.childOf);
     expect(over(sessions)).toEqual([undefined, top, undefined, next]);

@@ -13,7 +13,8 @@ session starts stands under it, as a coordinator's sessions do, by one mechanism
 ## Decision
 
 - **Two things are started from a session:** a review skill run on its own changes, and a session that goes on from its
-  handoff outside a plan. The phases of a plan stay one row, which stands for what each phase started. A review of a pull
+  handoff outside a plan. The phases of a plan stay one row, which stands for what each phase started and stays where
+  its first phase was. A review of a pull
   request, a scheduled run and a cloud session brought home aren't started from a session.
 - **Only the place is shared.** `parentsOf` says which session each one stands under, by its coordinator or else by what
   it was started from. The workspaces and the sidebar go by that alone. The rules of a coordinator (its limits, its wakes,
@@ -25,6 +26,7 @@ session starts stands under it, as a coordinator's sessions do, by one mechanism
 - **A review of a coordinator's session stands in the coordinator's workspace,** though the coordinator didn't start it.
   It isn't on Landing, takes none of its places and doesn't wake it.
 - **Once the session over it is archived, it has a row of its own.** Nobody chose to put those that are left together.
+  So does what an earlier phase of a plan started, once that phase is archived.
 
 We didn't give these sessions a `startedBy`. Everything that reads it takes it for a coordinator's, so each such place would
 have had to ask which kind it is.

@@ -93,7 +93,9 @@ export class WorkspaceStore {
   private saveFailed = false;
   private frozen = false;
   private restoring = false;
-  /** The session over each that stands under another but a coordinator, so that they part once it is archived. */
+  /** Whether a launch hasn't found yet which sessions run a plan, so which one stands for its earlier phases isn't known. */
+  private waitsForPlans = false;
+  /** The session at the top over each that one other than a coordinator started, so that they part once that is archived. */
   private tops: ReadonlyMap<string, string> = new Map();
 
   constructor(private readonly deps: WorkspaceStoreDeps) {}
@@ -183,7 +185,14 @@ export class WorkspaceStore {
 
   /** Has `session`, a phase of a plan, stand for the phases `before` it: with their pin and group, and what they started under it. */
   takeOver(before: readonly string[], session: string): void {
-    this.mutate(this.gathered(takeOver(this.workspaces, before, session)));
+    this.mutate(takeOver(this.gathered(this.workspaces), before, session));
+  }
+
+  /** A launch has found which of its sessions run a plan: from here each stands in the row of the one that started it. */
+  plansFound(): void {
+    if (!this.waitsForPlans) return;
+    this.waitsForPlans = false;
+    if (this.sessions) this.syncSessions(this.sessions);
   }
 
   resize(split: string, ratio: number): void {
@@ -227,9 +236,10 @@ export class WorkspaceStore {
     list = this.sessions?.list() ?? [],
     parents = parentsOf(list, this.deps.phasesBefore),
   ): Workspace[] {
+    if (this.waitsForPlans) return [...rows];
     const led = new Set(list.flatMap((s) => (s.coordinator ? [s.id] : [])));
-    const tops = [...parents.keys()].map((id) => [id, topOf(id, parents)] as const);
-    this.tops = new Map(tops.filter(([, top]) => !led.has(top)));
+    const started = [...parents].filter(([, by]) => !led.has(by));
+    this.tops = new Map(started.map(([id]) => [id, topOf(id, parents)]));
     return gather(rows, list, parents, this.newId);
   }
 
@@ -259,6 +269,7 @@ export class WorkspaceStore {
     this.own = saved.groups;
     this.deps.onGroups(this.own);
     this.restoring = true;
+    this.waitsForPlans = true;
     let started: { id: string; cwd: string; ready: Promise<string> }[];
     try {
       started = sessions.bringBack(saved.sessions, quitAt === null ? "crash" : "quit");
