@@ -76,7 +76,8 @@ export type TemplateDraft = {
 };
 
 /**
- * What is drawn in a template draft: the source of the surface so far, empty before the first one, and the sets of
- * data Claude named to try it with, three at most, the first the data it was drawn with.
+ * What is drawn in a template draft: the source of the surface so far, empty before the first one, and the data
+ * Claude named to try it with, three sets at most. The first is the data it was drawn with, which its source holds:
+ * `shown` is Claude's name for that, null before it named any. `others` are the sets beside it.
  */
-export type DraftDrawn = { dsl: string; examples: TemplateExample[] };
+export type DraftDrawn = { dsl: string; shown: string | null; others: TemplateExample[] };

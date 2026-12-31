@@ -7,6 +7,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -72,13 +73,13 @@ it("keeps a draft from the first sentence, with no name and no shelf, and has it
       problem: null,
     },
   ]);
-  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: "", examples: [] });
+  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: "", shown: null, others: [] });
   expect(readdirSync(s.dir)).toEqual([`${id}.json`]);
 
   await s.ask("template-drafts:write", id, LATE);
   const after = s.again();
   expect(await after.list()).toMatchObject([{ id, title: "Late orders by week", drawn: true, problem: null }]);
-  expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, examples: [] });
+  expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, shown: null, others: [] });
 });
 
 it("keeps what is drawn as the talk goes, also when it can't be shown yet, and says what is wrong with it", async () => {
@@ -168,7 +169,7 @@ it("saves a draft as it was when that was asked: what comes while it is saved wa
   const written = s.ask("template-drafts:write", id, LATE.replace("Week 12", "Week 13"));
   const again = s.ask("template-drafts:save", id, null, as);
   // What its session draws meanwhile waits like the window's write.
-  const drawn = s.keep(id, { dsl: LATE.replace("Week 12", "Week 14"), data: {} });
+  const drawn = s.keep(id, { dsl: LATE.replace("Week 12", "Week 14") });
   const refused = Promise.all([
     expect(written).rejects.toThrow("There is no such draft"),
     expect(again).rejects.toThrow("There is no such draft"),
@@ -187,45 +188,55 @@ it("saves a draft as it was when that was asked: what comes while it is saved wa
 it("keeps what its session says of a draft, in place of what it had of that, and has it after a restart", async () => {
   const s = served();
   const id = await s.start("Which weeks did orders run late?");
-  const sets = [
-    { name: "Last week", data: { late: 5 } },
-    { name: "A week with no orders", data: { late: 0 } },
-  ];
+  const sets = { shown: "Last week", others: [{ name: "A week with no orders", data: { late: 0 } }] };
   const talk = { cwd: "/work/shop-web", session: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" };
   expect(await s.ask("template-drafts:talk", id, "/work/shop-api")).toBe(
     JSON.stringify([id, "Which weeks did orders run late?", null, "/work/shop-api"]),
   );
-  // Before Claude named any data, what the draft shows is in its source alone.
-  await s.keep(id, { dsl: LATE, data: { late: 5 } });
-  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: LATE, examples: [] });
-  await s.keep(id, { examples: sets });
+  // The data the draft shows is in its source, before and after Claude names it.
+  await s.keep(id, { dsl: LATE });
+  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: LATE, shown: null, others: [] });
+  await s.keep(id, sets);
   await s.keep(id, { talk });
   expect(s.changed).toHaveBeenCalledTimes(4);
 
   const after = s.again();
-  expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, examples: sets });
+  expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, ...sets });
   // It goes on where its talk is, whichever folder the window is in by then.
   expect(await after.ask("template-drafts:talk", id, "/work/shop-api")).toBe(
     JSON.stringify([id, "Which weeks did orders run late?", talk, "/work/shop-api"]),
   );
-  // Drawn again with other data, the first set is that data, under its name.
+  // Drawn again with other data, that is what its first set is, under the same name.
   const next = LATE.replace("Week 12", "Week 13");
-  await after.keep(id, { dsl: next, data: { late: 7 } });
-  expect(await after.ask("template-drafts:read", id)).toEqual({
-    dsl: next,
-    examples: [{ name: "Last week", data: { late: 7 } }, sets[1]],
-  });
+  await after.keep(id, { dsl: next });
+  expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: next, ...sets });
+});
+
+it("leaves a draft's file as it is when its session says again what it holds", async () => {
+  const s = served();
+  const id = await s.start("Which weeks did orders run late?");
+  const talk = { cwd: "/work/shop-web", session: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" };
+  const said = [{ dsl: LATE }, { shown: "Last week", others: [{ name: "No orders", data: { late: 0 } }] }, { talk }];
+  for (const part of said) await s.keep(id, part);
+  const file = join(s.dir, `${id}.json`);
+  const before = new Date("2026-03-02T09:00:00Z");
+  utimesSync(file, before, before);
+  // As after MoonVane came back to a session that ran on: the draft isn't the one changed last for that.
+  for (const part of said) await s.keep(id, part);
+  expect(statSync(file).mtimeMs).toBe(before.getTime());
+  await s.keep(id, { dsl: LATE.replace("Week 12", "Week 13") });
+  expect(statSync(file).mtimeMs).toBeGreaterThan(before.getTime());
 });
 
 it("names the surface a draft holds to the session that goes on drawing it", async () => {
   const s = served();
   const id = await s.start("Which weeks did orders run late?");
   expect(draftArgs(s.dir, id)).toEqual([]);
-  await s.keep(id, { dsl: LATE, data: {} });
+  await s.keep(id, { dsl: LATE });
   expect(draftArgs(s.dir, id)).toEqual(["--draft-surface=late"]);
   // Any other session has none, and neither has one whose draft is gone or can't be read as a surface.
   expect(draftArgs(s.dir, undefined)).toEqual([]);
-  await s.keep(id, { dsl: "not a surface", data: {} });
+  await s.keep(id, { dsl: "not a surface" });
   expect(draftArgs(s.dir, id)).toEqual([]);
   await s.ask("template-drafts:delete", id);
   expect(draftArgs(s.dir, id)).toEqual([]);
@@ -235,13 +246,20 @@ it("refuses data to try a draft with that is more than three sets, or has a set 
   const s = served();
   const id = await s.start("Which weeks did orders run late?");
   const set = (name: string) => ({ name, data: { late: 5 } });
-  await s.keep(id, { examples: [set("Last week")] });
-  await expect(s.keep(id, { examples: ["1", "2", "3", "4"].map(set) })).rejects.toThrow("3 sets of data at most");
-  await expect(s.keep(id, { examples: [set(" ")] })).rejects.toThrow("Each set of data has a name");
-  await expect(s.keep(id, { examples: [{ name: "Big", data: { all: "a".repeat(1_000_001) } }] })).rejects.toThrow(
-    "more than a draft keeps",
+  const first = { shown: "Last week", others: [set("No orders")] };
+  await s.keep(id, first);
+  await expect(s.keep(id, { shown: "Last week", others: ["1", "2", "3"].map(set) })).rejects.toThrow(
+    "2 sets of data at most beside the one it shows",
   );
-  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: "", examples: [set("Last week")] });
+  await expect(s.keep(id, { shown: "Last week", others: [set(" ")] })).rejects.toThrow("Each set of data has a name");
+  await expect(s.keep(id, { shown: "a".repeat(81), others: [] })).rejects.toThrow("Each set of data has a name");
+  const big = (size: number) => ({ shown: "Last week", others: [{ name: "Big", data: { all: "a".repeat(size) } }] });
+  await expect(s.keep(id, big(1_000_001))).rejects.toThrow("more data than a draft keeps");
+  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: "", ...first });
+  // Its source and its other sets each have room of their own: a set that was kept never stops a later drawing.
+  await s.keep(id, big(999_900));
+  await s.ask("template-drafts:write", id, `${LATE}\n# ${"a".repeat(999_000)}`);
+  expect(await s.ask("template-drafts:read", id)).toMatchObject({ shown: "Last week", others: [{ name: "Big" }] });
   // A file someone changed by hand is checked like any other: its talk is in a Claude Code session, by its id.
   const kept = JSON.parse(readFileSync(join(s.dir, `${id}.json`), "utf8"));
   writeFileSync(join(s.dir, `${id}.json`), JSON.stringify({ ...kept, talk: { cwd: "/work", session: "../other" } }));

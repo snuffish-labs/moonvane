@@ -21,7 +21,7 @@ const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  * send.
  */
 const MOST_ASKED = 16_000;
-const { size: MOST_SOURCE, examples: MOST_EXAMPLES, name: MOST_NAME } = TEMPLATE_DRAFT_MOST;
+const { size: MOST_SOURCE, others: MOST_OTHERS, name: MOST_NAME } = TEMPLATE_DRAFT_MOST;
 
 const LINK = "It is a link, and MoonVane reads only a file that is itself in the folder";
 
@@ -29,8 +29,8 @@ const LINK = "It is a link, and MoonVane reads only a file that is itself in the
 export type Talk = { cwd: string; session: string | null };
 
 /**
- * A draft's file: what you asked for, the source of the surface drawn so far, empty before the first one, the data to
- * try it with, and its talk, null for a draft nobody talked about yet.
+ * A draft's file: what you asked for, the source of the surface drawn so far, empty before the first one, the name of
+ * the data it shows and the other sets to try it with, and its talk, null for a draft nobody talked about yet.
  */
 type Kept = { asked: string; talk: Talk | null } & DraftDrawn;
 
@@ -47,8 +47,8 @@ export function draftPath(dir: string, id: string): string {
 
 const NO_DRAFT = "Its file holds no draft";
 
-function examplesOf(sets: unknown): DraftDrawn["examples"] {
-  if (!Array.isArray(sets) || sets.length > MOST_EXAMPLES) throw new Error(NO_DRAFT);
+function othersOf(sets: unknown): DraftDrawn["others"] {
+  if (!Array.isArray(sets) || sets.length > MOST_OTHERS) throw new Error(NO_DRAFT);
   return sets.map((set: unknown) => {
     if (!isObject(set) || typeof set.name !== "string" || !isObject(set.data)) throw new Error(NO_DRAFT);
     return { name: set.name, data: set.data };
@@ -67,9 +67,10 @@ function keptIn(path: string): Kept {
   if (!lstatSync(path).isFile()) throw new Error(LINK);
   const data: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isObject(data) || typeof data.asked !== "string" || typeof data.dsl !== "string") throw new Error(NO_DRAFT);
-  // A draft from before it had a talk has neither.
-  const { asked, dsl, examples = [], talk = null } = data;
-  return { asked, dsl, examples: examplesOf(examples), talk: talkOf(talk) };
+  // A draft from before it had a talk has none of the three.
+  const { asked, dsl, shown = null, others = [], talk = null } = data;
+  if (shown !== null && typeof shown !== "string") throw new Error(NO_DRAFT);
+  return { asked, dsl, shown, others: othersOf(others), talk: talkOf(talk) };
 }
 
 /** In one rename, so a crash leaves the draft as it was. */
@@ -84,7 +85,7 @@ export function startDraft(dir: string, asked: string): string {
   if (asked.length > MOST_ASKED) throw new Error(`That is more than a draft keeps: ${MOST_ASKED} characters`);
   mkdirSync(dir, { recursive: true });
   const id = randomUUID();
-  const fresh: Kept = { asked, dsl: "", examples: [], talk: null };
+  const fresh: Kept = { asked, dsl: "", shown: null, others: [], talk: null };
   writeFileSync(join(dir, `${id}.json`), `${JSON.stringify(fresh, null, 2)}\n`, { flag: "wx" });
   return id;
 }
@@ -94,26 +95,23 @@ export const readDraft = (dir: string, id: string): Kept => keptIn(draftPath(dir
 
 /**
  * Keeps a part of the draft `id` in place of what it had of that: `dsl`, what is drawn, whether or not it is a surface
- * that can be shown yet; `examples`, the data to try it with; `talk`, where its talk with Claude is.
+ * that can be shown yet; `shown` and `others`, the data to try it with; `talk`, where its talk with Claude is.
  */
 export function writeDraft(dir: string, id: string, part: Partial<Omit<Kept, "asked">>): void {
-  const { dsl = "", examples = [] } = part;
-  const size = dsl.length + JSON.stringify(examples).length;
-  if (size > MOST_SOURCE) throw new Error(`That is more than a draft keeps: ${MOST_SOURCE} characters`);
-  if (examples.length > MOST_EXAMPLES) throw new Error(`A draft is tried with ${MOST_EXAMPLES} sets of data at most`);
-  if (examples.some((set) => set.name.trim() === "" || set.name.length > MOST_NAME))
+  const { dsl = "", shown = null, others = [] } = part;
+  if (dsl.length > MOST_SOURCE) throw new Error(`That is more than a draft keeps: ${MOST_SOURCE} characters`);
+  if (JSON.stringify(others).length > MOST_SOURCE)
+    throw new Error(`That is more data than a draft keeps: ${MOST_SOURCE} characters`);
+  if (others.length > MOST_OTHERS)
+    throw new Error(`A draft is tried with ${MOST_OTHERS} sets of data at most beside the one it shows`);
+  const names = [...(shown === null ? [] : [shown]), ...others.map((set) => set.name)];
+  if (names.some((name) => name.trim() === "" || name.length > MOST_NAME))
     throw new Error(`Each set of data has a name, of ${MOST_NAME} characters at most`);
   const path = draftPath(dir, id);
-  keep(path, { ...keptIn(path), ...part });
-}
-
-/**
- * Keeps what the session of the draft `id` drew: its source, and the data it shows as the first set to try it with,
- * under the name Claude gave that, so the first set is always what the draft was drawn with.
- */
-export function drawDraft(dir: string, id: string, dsl: string, data: DraftDrawn["examples"][number]["data"]): void {
-  const [first, ...others] = readDraft(dir, id).examples;
-  writeDraft(dir, id, { dsl, ...(first && { examples: [{ name: first.name, data }, ...others] }) });
+  const before = keptIn(path);
+  const after = { ...before, ...part };
+  // What a session says again, as it does when MoonVane comes back to it, doesn't make the draft the one changed last.
+  if (JSON.stringify(after) !== JSON.stringify(before)) keep(path, after);
 }
 
 /**

@@ -175,7 +175,7 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(fir
     dirs.push(dir);
     mkdirSync(join(dir, "project"));
     const makes = sessionIn(dir, false, opens(dsl), ["--makes-template"]);
-    const draft = { type: "template-draft", dsl: expect.stringContaining('title="Late orders by week"'), data: {} };
+    const draft = { type: "template-draft", dsl: expect.stringContaining('title="Late orders by week"') };
     await vi.waitFor(() => expect(makes.posted).toContainEqual(draft), { timeout: 10_000 });
     expect(makes.heard()).toContain("This session makes a template");
     await makes.stop();

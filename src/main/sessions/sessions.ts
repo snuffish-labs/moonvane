@@ -2238,7 +2238,10 @@ export class Sessions {
     if (!entry) return;
     const { makes: _, ...info } = entry.info;
     entry.info = info;
-    this.send(info.id, { type: "template-draft-gone" });
+    const tell = () => this.send(info.id, { type: "template-draft-gone" });
+    // A host that is still starting was told that it makes one, and hears this once it is ready. One whose start
+    // failed has nothing to hear.
+    if (!tell()) entry.ready.then(tell, () => undefined);
     this.changed();
   }
 

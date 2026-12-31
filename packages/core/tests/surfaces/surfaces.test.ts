@@ -857,20 +857,19 @@ describe("surface tools", () => {
     const week = { note: "Wednesday stands out" };
     function hearing(surface: string | null = null) {
       const drew: string[] = [];
-      const shows: unknown[] = [];
       const named: unknown[] = [];
       const making = {
         surface,
         gone: false,
-        drew: (dsl: string, data: unknown) => void (drew.push(dsl), shows.push(data)),
-        examples: (sets: unknown) => void named.push(sets),
+        drew: (dsl: string) => void drew.push(dsl),
+        examples: (shown: string, others: unknown) => void named.push({ shown, others }),
       };
-      return { drew, shows, named, making };
+      return { drew, named, making };
     }
 
     it("hands on the draft's source each time Claude opens or patches it, with the data it shows", async () => {
       const broker = new SurfaceBroker({ onChunk: () => undefined });
-      const { drew, shows, making } = hearing();
+      const { drew, making } = hearing();
       const call = await connectTools(broker, { making });
       const opened = await call("surface_open", { dsl: LATE, data: week });
       expect(opened.text).toBe('Surface "late" opened (rev 1, non-blocking).');
@@ -881,7 +880,6 @@ describe("surface tools", () => {
       await call("surface_patch", { dsl: 'patch "late" { data /note = "Nothing was late" }' });
       expect(drew).toHaveLength(2);
       expect(drew[1]).toContain('# $data: {"note":"Nothing was late"}');
-      expect(shows).toEqual([week, { note: "Nothing was late" }]);
       // What Claude got wrong is no draft.
       await call("surface_open", { dsl: 'surface "late" { bogus-node }' });
       await call("surface_patch", { dsl: 'patch "other" { data /note = "x" }' });
@@ -929,7 +927,7 @@ describe("surface tools", () => {
       expect(drew[1]).toContain("From the worker");
     });
 
-    it("names the data to try the draft with: what it shows first, then up to two more sets", async () => {
+    it("names the data to try the draft with: what it shows by its name alone, then up to two more sets", async () => {
       const broker = new SurfaceBroker({ onChunk: () => undefined });
       const { named, making } = hearing();
       const call = await connectTools(broker, { making });
@@ -939,6 +937,11 @@ describe("surface tools", () => {
       await call("surface_open", { dsl: LATE, data: week });
       const twice = [{ ...none, name: "Last week" }];
       expect((await call("template_examples", { shown: " Last week", others: twice })).isError).toBe(true);
+      // What the draft shows doesn't count: only the other sets are kept beside its source.
+      await call("surface_patch", { dsl: `patch "late" { data /all = "${"a".repeat(999_990)}" }` });
+      const fits = [{ name: "All of it", data: { note: "a".repeat(999_900) } }];
+      expect((await call("template_examples", { shown: "Last week", others: fits })).isError).toBe(false);
+      named.length = 0;
       const big = [{ name: "All of it", data: { note: "a".repeat(1_000_000) } }];
       expect((await call("template_examples", { shown: "Last week", others: big })).text).toContain(
         "more data than a draft keeps",
@@ -950,7 +953,7 @@ describe("surface tools", () => {
         text: 'The user can try "late" with: Last week, A week with no orders.',
         isError: false,
       });
-      expect(named).toEqual([[{ name: "Last week", data: week }, none]]);
+      expect(named).toEqual([{ shown: "Last week", others: [none] }]);
     });
 
     it("tells Claude once the draft was saved or deleted, and hands nothing on after that", async () => {
@@ -973,13 +976,13 @@ describe("surface tools", () => {
 
     it("hands the draft on again as it is, for after a rewind, while its surface is open", async () => {
       const broker = new SurfaceBroker({ onChunk: () => undefined });
-      const { drew, shows, making } = hearing();
+      const { drew, making } = hearing();
       handOnDraft(broker, making);
       const call = await connectTools(broker, { making });
       await call("surface_open", { dsl: 'surface "fields" wait=false { text "A note" }' });
       await call("surface_open", { dsl: LATE.replace('"late"', '"fields"'), data: week });
       handOnDraft(broker, making);
-      expect(shows).toEqual([{}, week, week]);
+      expect(drew.map((dsl) => dsl.includes("Wednesday stands out"))).toEqual([false, true, true]);
       broker.close("fields");
       handOnDraft(broker, making);
       expect(drew).toHaveLength(3);

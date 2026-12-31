@@ -484,8 +484,8 @@ function templateMaking(
   const making: TemplateMaking = {
     surface: args.draftSurface,
     gone: false,
-    drew: (dsl, data) => post({ type: "template-draft", dsl, data }),
-    examples: (examples) => post({ type: "template-examples", examples }),
+    drew: (dsl) => post({ type: "template-draft", dsl }),
+    examples: (shown, others) => post({ type: "template-examples", shown, others }),
   };
   const gone = () => {
     making.gone = true;

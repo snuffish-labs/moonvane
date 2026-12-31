@@ -1464,9 +1464,9 @@ export function serveSessions<
     if (session?.makes === undefined) return;
     const part =
       msg.type === "template-draft"
-        ? { dsl: msg.dsl, data: msg.data }
+        ? { dsl: msg.dsl }
         : msg.type === "template-examples"
-          ? { examples: msg.examples }
+          ? { shown: msg.shown, others: msg.others }
           : { talk: { cwd: session.cwd, session: msg.id } };
     templateDrafts.keep(session.makes, part).catch((err: unknown) => {
       // Too large, or its file was changed or removed by hand: the draft stays as it was.

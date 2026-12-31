@@ -252,12 +252,15 @@ export type HostMsg =
   /** A coordinator's session called report. It marks nothing: the coordinator hears of it in its next wake. */
   | ({ type: "report" } & Report)
   /**
-   * A session that makes a template drew its draft: the surface's source as it is now, and the data it shows, for main
-   * to keep in the template draft.
+   * A session that makes a template drew its draft: the surface's source as it is now, which holds the data it shows,
+   * for main to keep in the template draft.
    */
-  | { type: "template-draft"; dsl: string; data: Record<string, unknown> }
-  /** The same session named the data its draft can be tried with, the first the data the draft shows. */
-  | { type: "template-examples"; examples: TemplateExample[] }
+  | { type: "template-draft"; dsl: string }
+  /**
+   * The same session named the data its draft can be tried with: `shown` names the data the draft shows, which its
+   * source holds, and `others` are whole sets beside that.
+   */
+  | { type: "template-examples"; shown: string; others: TemplateExample[] }
   /** What Claude asks at the end of the chat, whenever that changes; null once it no longer waits for an answer. */
   | { type: "asked"; asked: ChatQuestion | null }
   /** The blocking DSL surfaces waiting for the user's reply, the whole set (on connect), then one at a time. */
@@ -469,10 +472,12 @@ export type MainFeed = "azdo.prChecks";
 /** A set of example data a template's draft can be tried with, under the name the user picks it by. */
 export type TemplateExample = { name: string; data: Record<string, unknown> };
 /**
- * The most a template draft keeps: sets of data to try it with, characters in a set's name, and characters of its
- * source or of those sets as JSON. The session host refuses more where Claude gives it, and main where it is written.
+ * The most a template draft keeps: sets of data to try it with beside the one it shows, characters in a set's name,
+ * and characters of its source, and of those sets as JSON. Each on its own, so that no set Claude was told is kept
+ * stops a later drawing from being kept. The session host refuses more where Claude gives it, and main where it is
+ * written.
  */
-export const TEMPLATE_DRAFT_MOST = { examples: 3, name: 80, size: 1_000_000 } as const;
+export const TEMPLATE_DRAFT_MOST = { others: 2, name: 80, size: 1_000_000 } as const;
 
 /** A blocking DSL surface waiting for the user's reply, projected into Needs you. */
 export type WaitingSurface = {
@@ -1107,19 +1112,14 @@ function doingOf(call: unknown): HostMsg | null {
 const dataOf = (data: unknown): Record<string, unknown> | null =>
   typeof data === "object" && data !== null && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
 
-function templateDraftOf({ dsl, data }: Record<string, unknown>): HostMsg | null {
-  const shown = dataOf(data);
-  return isText(dsl) && shown ? { type: "template-draft", dsl, data: shown } : null;
-}
-
-function templateExamplesOf(examples: unknown): HostMsg | null {
-  if (!Array.isArray(examples)) return null;
-  const sets = examples.map((set: unknown): TemplateExample | null => {
+function templateExamplesOf({ shown, others }: Record<string, unknown>): HostMsg | null {
+  if (!isText(shown) || !Array.isArray(others)) return null;
+  const sets = others.map((set: unknown): TemplateExample | null => {
     const { name, data } = dataOf(set) ?? {};
-    const shown = dataOf(data);
-    return isText(name) && shown ? { name, data: shown } : null;
+    const its = dataOf(data);
+    return isText(name) && its ? { name, data: its } : null;
   });
-  return sets.every((set) => set !== null) ? { type: "template-examples", examples: sets } : null;
+  return sets.every((set) => set !== null) ? { type: "template-examples", shown, others: sets } : null;
 }
 
 type SimpleHostType = "ready" | "turn" | "idle" | "interrupted" | "work" | "work-done" | "app-stop";
@@ -1205,8 +1205,8 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["coordinate", coordinateOf],
   ["app", appCallOf],
   ["report", reportMsgOf],
-  ["template-draft", templateDraftOf],
-  ["template-examples", (m) => templateExamplesOf(m.examples)],
+  ["template-draft", ({ dsl }) => (isText(dsl) ? { type: "template-draft", dsl } : null)],
+  ["template-examples", templateExamplesOf],
 ]);
 
 /** A message from the session host, checked where it enters; null for anything else. */

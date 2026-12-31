@@ -3,19 +3,7 @@
 // it the way a surface is saved and a session started, and hands it what such a session says of its draft.
 
 import type { DraftDrawn } from "../../shared/templates.js";
-import {
-  draftPath,
-  drawDraft,
-  dropDraft,
-  listDrafts,
-  readDraft,
-  startDraft,
-  type Talk,
-  writeDraft,
-} from "./template-drafts.js";
-
-/** What a draft's session drew: the surface's source, and the data it shows. */
-type Drew = { dsl: string; data: DraftDrawn["examples"][number]["data"] };
+import { draftPath, dropDraft, listDrafts, readDraft, startDraft, type Talk, writeDraft } from "./template-drafts.js";
 
 function textOf(value: unknown, what: string): string {
   if (typeof value !== "string") throw new Error(`${what} must be text`);
@@ -43,10 +31,10 @@ export function serveTemplateDrafts(deps: {
   gone: (id: string) => void;
 }): {
   /**
-   * Keeps what a session says of the draft it makes, in turn with the window's changes: what it drew, with the data
-   * that shows, or the data to try it with, or where its talk is.
+   * Keeps what a session says of the draft it makes, in turn with the window's changes: what it drew, or the data to
+   * try it with, or where its talk is.
    */
-  keep: (id: string, said: Drew | Pick<DraftDrawn, "examples"> | { talk: Talk }) => Promise<void>;
+  keep: (id: string, said: Partial<DraftDrawn> | { talk: Talk }) => Promise<void>;
 } {
   const { handle, dir, save, trash, changed, talk, gone } = deps;
   let turn: Promise<unknown> = Promise.resolve();
@@ -66,8 +54,8 @@ export function serveTemplateDrafts(deps: {
 
   handle("template-drafts:list", () => listDrafts(dir));
   handle("template-drafts:read", (id) => {
-    const { dsl, examples } = readDraft(dir, idOf(id));
-    return { dsl, examples };
+    const { dsl, shown, others } = readDraft(dir, idOf(id));
+    return { dsl, shown, others };
   });
   handle("template-drafts:talk", (id, cwd) => {
     const draft = idOf(id);
@@ -110,7 +98,6 @@ export function serveTemplateDrafts(deps: {
     }),
   );
   return {
-    keep: (id, said) =>
-      inTurn(() => ("data" in said ? drawDraft(dir, id, said.dsl, said.data) : writeDraft(dir, id, said))),
+    keep: (id, said) => inTurn(() => writeDraft(dir, id, said)),
   };
 }

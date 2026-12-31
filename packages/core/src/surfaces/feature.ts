@@ -103,10 +103,10 @@ export type TemplateMaking = {
   surface: string | null;
   /** The draft was saved or deleted, so nothing more is kept in it. */
   gone: boolean;
-  /** Gets the draft's source, and the data it shows, each time its surface opens, is patched or is put back. */
-  drew: (dsl: string, data: JsonObject) => void;
-  /** Gets the sets of data to try the draft with. */
-  examples: (sets: TemplateExample[]) => void;
+  /** Gets the draft's source, with the data it shows, each time its surface opens, is patched or is put back. */
+  drew: (dsl: string) => void;
+  /** Gets the name of the data the draft shows, and the other sets of data to try it with. */
+  examples: (shown: string, others: TemplateExample[]) => void;
 };
 
 /**
@@ -115,7 +115,7 @@ export type TemplateMaking = {
  */
 export function handOnDraft(broker: SurfaceBroker, making: TemplateMaking): void {
   const shown = broker.snapshot().find((s) => s.id === making.surface);
-  if (shown && !making.gone) making.drew(printSurface(shown.surface, shown.data), shown.data);
+  if (shown && !making.gone) making.drew(printSurface(shown.surface, shown.data));
 }
 
 export type SurfaceFeatureOptions = {
@@ -243,7 +243,7 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
           ),
         ];
 
-  const { name: mostName, examples: mostSets, size: mostSize } = TEMPLATE_DRAFT_MOST;
+  const { name: mostName, others: mostOthers, size: mostSize } = TEMPLATE_DRAFT_MOST;
   const setName = z.string().max(mostName);
   const examplesTool =
     making === undefined
@@ -256,23 +256,22 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
               shown: setName.describe('A short name for the data the draft shows now, such as "Last week"'),
               others: z
                 .array(z.object({ name: setName, data: z.record(z.string(), z.unknown()) }))
-                .max(mostSets - 1)
+                .max(mostOthers)
                 .describe("Up to two more sets, each a short name and a whole $data object of the same shape"),
             },
             async (args) => {
               if (making.gone) return textResult(`${DRAFT_GONE}, so there is nothing to try.`, true);
               const draft = broker.snapshot().find((s) => s.id === making.surface);
               if (!draft) return textResult("The draft's surface isn't open. Draw the draft first.", true);
-              const sets = [{ name: args.shown, data: draft.data }, ...args.others].map((set) => ({
-                name: set.name.trim(),
-                data: set.data,
-              }));
-              const names = sets.map((set) => set.name);
+              // The data the draft shows is in its source, so only its name goes with the other sets.
+              const others = args.others.map((set) => ({ name: set.name.trim(), data: set.data }));
+              const shown = args.shown.trim();
+              const names = [shown, ...others.map((set) => set.name)];
               if (names.includes("") || new Set(names).size < names.length)
                 return textResult("Each set needs a name of its own, so the user can tell them apart.", true);
-              if (JSON.stringify(sets).length > mostSize)
+              if (JSON.stringify(others).length > mostSize)
                 return textResult(`That is more data than a draft keeps: ${mostSize} characters.`, true);
-              making.examples(sets);
+              making.examples(shown, others);
               return textResult(`The user can try "${draft.id}" with: ${names.join(", ")}.`);
             },
           ),

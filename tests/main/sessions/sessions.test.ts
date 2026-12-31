@@ -2206,6 +2206,16 @@ describe("starting from a handoff", () => {
     last().ready();
     await again;
     expect(starts[1]).not.toHaveProperty("makes");
+
+    // Gone while its session still starts: the host was told that it makes one, and hears this once it is ready.
+    const early = setup();
+    const starting = early.sessions.startMaking("/work/a", draft, { resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    await new Promise((r) => setImmediate(r));
+    early.sessions.draftGone(draft);
+    expect(early.last().posted).toEqual([]);
+    early.last().ready();
+    await starting;
+    expect(early.last().posted).toEqual([{ msg: { type: "template-draft-gone" } }]);
   });
 
   const noCard = () => false;

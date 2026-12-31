@@ -360,15 +360,16 @@ describe("a rewind", () => {
 
   it("takes the draft of a session that makes a template back with the conversation", async () => {
     const s = session(["--makes-template"]);
-    const drafts = () => s.posted.flatMap((m) => (m.type === "template-draft" ? [m.data] : []));
+    const drafts = () =>
+      s.posted.flatMap((m) => (m.type === "template-draft" ? [m.dsl.match(/"step":(\d)/)?.[1] ?? null] : []));
     await s.turn('surface "plan" wait=false { text "Plan" }');
     await s.turn('patch "plan" { data /step = 1 }');
     await s.turn('patch "plan" { data /step = 2 }');
-    expect(drafts()).toEqual([{}, { step: 1 }, { step: 2 }]);
+    expect(drafts()).toEqual([null, "1", "2"]);
 
     s.rewind('patch "plan" { data /step = 2 }');
     await s.started(2);
-    expect(drafts()).toEqual([{}, { step: 1 }, { step: 2 }, { step: 1 }]);
+    expect(drafts()).toEqual([null, "1", "2", "1"]);
     await s.stop();
   }, 30_000);
 

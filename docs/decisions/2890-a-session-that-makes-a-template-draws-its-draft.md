@@ -24,7 +24,8 @@ orders".
   stage, patches and comments work as they do everywhere.
 - **The draft is one surface: the first that Claude itself shows without waiting.** Each time that surface opens or
   is patched, by Claude or by a subagent it gave a part of it, the session host hands main its source, printed the way
-  Save as template prints it, with its data. A surface that waits for your reply is a part of the talk, and one a
+  Save as template prints it: with the data it shows in a comment at its top, but for its live feeds, which MoonVane
+  reads again wherever a surface is shown. A surface that waits for your reply is a part of the talk, and one a
   subagent opened is its own, so neither is the draft. Any other surface Claude shows, a table of the fields or two
   layouts to compare, is not kept, and the tool's answer tells Claude so: without that, the last thing shown would
   write over the draft. At each later start main names the surface the draft holds (`--draft-surface`), so a session
@@ -33,16 +34,19 @@ orders".
   shows it, and a draft that waited for a page to copy it would miss what was drawn meanwhile. The message is checked
   where it enters main, the same caps hold as for the window's own write, and it goes through the same one-at-a-time
   queue. The host says its last draft and its last example data again to a MoonVane that comes to a session already
-  running, so what Claude drew while MoonVane was closed is kept too. After a rewind it hands the draft on as its
+  running, so what Claude drew while MoonVane was closed is kept too. Said again with nothing new, they leave the
+  file as it is, so a draft isn't the one changed last only because MoonVane came back to its session. After a rewind it hands the draft on as its
   surface is then, so the draft goes back with the conversation. A rewind to before the first drawing leaves the draft
   as it was: the talk never empties a draft.
 - **Claude names the example data, with a tool of MoonVane's own, `template_examples`.** It gives a name for the data
-  the draft shows and up to two more sets of the same shape. The first set's data is taken from the draft's open
-  surface, not from Claude's call, and main puts the data the draft shows in its place each time the draft is drawn
-  again, so the first is always the one it is drawn with. The sets are kept in the draft's file,
-  three at most, each with a name of 80 characters at most; the tool refuses more, so Claude is never told that
-  something was kept which main then refuses. The tool is there only in a session that makes a template, and needs no
-  approval: it writes nothing but those sets into the draft of its own session.
+  the draft shows and up to two more sets of the same shape. The first set is the data the draft is drawn with, and
+  that data is kept once, in the draft's source: the draft's file keeps only Claude's name for it (`shown`) beside the
+  other sets (`others`). So the first set can't differ from what the draft shows, whichever of the host's two
+  messages comes last, and it holds no feed's data. The other sets are two at most, each with a name of 80 characters
+  at most, and have 1,000,000 characters of their own, apart from the source's: a set Claude was told is kept never
+  stops a later drawing from being kept. The tool refuses more, so Claude is never told that something was kept which
+  main then refuses. The tool is there only in a session that makes a template, and needs no approval: it writes
+  nothing but that name and those sets into the draft of its own session.
 - **The draft's file says where its talk is:** the folder, and the Claude Code session, once the talk has one. With
   that, the draft's session can be had again after it was archived: `template-drafts:talk` answers with the open
   session, else starts one that goes on with that Claude Code session in that folder, else starts a new one whose
@@ -50,13 +54,16 @@ orders".
   checks any folder a session starts in. History's Reopen of that Claude Code session starts the draft's session too,
   so there is one session for a draft whichever way you come to it.
 - **A draft that is saved or deleted ends the keeping, not the session.** Main takes the draft from the session, so
-  its next start is an ordinary one, and tells the host (`template-draft-gone`). From then on the tools' answers tell
+  its next start is an ordinary one, and tells the host (`template-draft-gone`), once it is ready when it was still
+  starting. From then on the tools' answers tell
   Claude that what it draws is no longer kept in a draft, so it doesn't say that it is.
 
 What we didn't pick: a tool that Claude calls to save the draft, which it would forget or call with something other
 than what you see; the window writing the draft from the stage, as above; example data made by MoonVane from the
-first set, which gives sets nobody would name and can't make a true edge for a shape it doesn't understand; and a
-session kind with its own tools in place of the surface tools, which would be a second way to draw.
+first set, which gives sets nobody would name and can't make a true edge for a shape it doesn't understand; the
+first set's data kept a second time beside its name, which two messages would have to keep the same and which took a
+feed's data with it; and a session kind with its own tools in place of the surface tools, which would be a second way
+to draw.
 
 ## Consequences
 
@@ -67,6 +74,8 @@ session kind with its own tools in place of the surface tools, which would be a 
 - A draft whose talk was in a folder that is gone has no session to go on with: `template-drafts:talk` says that the
   folder doesn't exist, as History's Reopen does. It can still be named and saved, or deleted. Beginning a new talk on
   a draft that has one is the view's to add (plan LB11, with Start over).
+- What tries a draft with its first set reads that set's data from the source's comment, as the Library reads a
+  template's own data.
 - A drawing main can't keep, over 1,000,000 characters or when the file can't be written, leaves the draft as it
   was, and only main's log says so until a view shows the draft beside its session.
 - Nothing in the window starts such a session yet: the way in is still to be picked.

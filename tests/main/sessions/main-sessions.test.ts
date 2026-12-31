@@ -1953,22 +1953,19 @@ describe("serveSessions History channels", () => {
     expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, { asked });
 
     const dsl = 'surface "late" title="Late orders by week" { text $data.note }';
-    const examples = [
-      { name: "Last week", data: { note: "Wednesday stands out" } },
-      { name: "A week with no orders", data: { note: "" } },
-    ];
+    const sets = { shown: "Last week", others: [{ name: "A week with no orders", data: { note: "" } }] };
     const claude = "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
     h.sessions.list.mockReturnValue([
       { id: "1", cwd: h.repoB },
       { id: "5", cwd: h.repoA, makes: id },
     ]);
     // A session that makes no draft draws a surface like any other.
-    h.api.heardMaking("1", { type: "template-draft", dsl: 'surface "other" { text "Hi" }', data: {} });
-    h.api.heardMaking("5", { type: "template-draft", dsl, data: { note: "Wednesday stands out" } });
-    h.api.heardMaking("5", { type: "template-examples", examples });
+    h.api.heardMaking("1", { type: "template-draft", dsl: 'surface "other" { text "Hi" }' });
+    h.api.heardMaking("5", { type: "template-draft", dsl });
+    h.api.heardMaking("5", { type: "template-examples", ...sets });
     h.api.heardMaking("5", { type: "session", id: claude });
     await vi.waitFor(() => expect(h.templates.drafts.changed).toHaveBeenCalledTimes(4));
-    expect(await h.invoke("template-drafts:read", id)).toEqual({ dsl, examples });
+    expect(await h.invoke("template-drafts:read", id)).toEqual({ dsl, ...sets });
     expect(await h.invoke("template-drafts:list")).toMatchObject([{ id, title: "Late orders by week" }]);
 
     // Open, it is that session. Archived, its talk goes on in its own folder, wherever the window is.
