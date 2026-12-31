@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { alive } from "@moonvane/core/process";
-import { _electron as electron } from "playwright-core";
+import { type ElectronApplication, _electron as electron } from "playwright-core";
 import { afterEach, expect, it } from "vitest";
 import { smokeHome } from "./smoke-app.js";
 
@@ -29,6 +29,12 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 });
 `;
 
+async function crash(app: ElectronApplication): Promise<void> {
+  const ended = once(app.process(), "exit");
+  app.process().kill("SIGKILL");
+  await ended;
+}
+
 let command = 0;
 afterEach(() => {
   if (command > 0 && alive(command)) process.kill(command, "SIGKILL");
@@ -48,12 +54,11 @@ it("ends the command that a crash left running, once MoonVane opens again", asyn
   await expect.poll(() => existsSync(ran), { timeout: 30_000 }).toBe(true);
   command = Number(readFileSync(ran, "utf8"));
   await expect.poll(() => existsSync(join(profileDir, "session-processes.json")), { timeout: 10_000 }).toBe(true);
-  const crashed = once(first.process(), "exit");
-  first.process().kill("SIGKILL");
-  await crashed;
+  await crash(first);
   expect(alive(command)).toBe(true);
 
   const again = await launch();
   await expect.poll(() => alive(command), { timeout: 30_000 }).toBe(false);
-  await again.evaluate(({ app }) => app.exit(0)).catch(() => undefined);
+  // Not with app.exit: while its window still opens, Electron can hang on that and never end.
+  await crash(again);
 }, 150_000);

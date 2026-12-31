@@ -208,7 +208,12 @@ export function lineOf(
     "Pull request open": done,
     Working: () => [task, changed && `${changed} since you looked`, turns],
     Queued: () => [`Starts ${startsWhen(info, all, limits)}`, "not started"],
-    Idle: () => [status === "Idle" ? null : status, task, changed && `${changed} since you looked`, turns],
+    Idle: () => [
+      status === "Idle" ? null : status,
+      info.folderBack ? "Its folder was made again" : task,
+      changed && `${changed} since you looked`,
+      turns,
+    ],
   }[groupOf(session)]();
   return [plan && whereIn(plan), ...parts].filter(Boolean).join(" · ");
 }
