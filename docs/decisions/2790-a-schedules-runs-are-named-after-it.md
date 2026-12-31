@@ -1,4 +1,4 @@
-# MMMM. A schedule's runs are named after it, and only the latest stays in the list
+# 2790. A schedule's runs are named after it, and only the latest stays in the list
 
 - **Status:** Accepted
 - **Date:** 2026-12-31

@@ -1055,7 +1055,7 @@ MoonVane was closed or the computer slept is due as well, and `nextOf` then coun
 `startScheduled` makes a new worktree when you asked for one and calls `Sessions.startScheduled`. That is a session like any
 other, with the message as its `firstMessage`, the message's first line as its name, which its host also gives Claude Code (`--title`) for its history, and the schedule's id as `schedule`.
 Once it is listed, `putAwayRuns` archives the schedule's runs before it, and the schedule counts them as `earlier`
-([decision MMMM](decisions/MMMM-a-schedules-runs-are-named-after-it.md)). Each start of it passes `--scheduled`, with which
+([decision 2790](decisions/2790-a-schedules-runs-are-named-after-it.md)). Each start of it passes `--scheduled`, with which
 the host asks before the session sends something, as for a coordinator's. `Sessions.scheduleGoes` says whether a run
 isn't over: Claude works in it or waits on a card, something it started still runs (but for a server), a quit or a crash
 cut either off, or Claude hasn't got its message. A time that comes until then is skipped, and the schedule keeps which as
