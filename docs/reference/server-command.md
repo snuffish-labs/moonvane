@@ -2,10 +2,13 @@
 
 The words of `moonvane --remote-control`, which runs and manages MoonVane's sessions on a server of your own
 ([decision 2869](../decisions/2869-sessions-on-your-own-server.md)). `src/server/remote-control.ts` lists them
-(`REMOTE_WORDS`), and `tests/docs/server-command-reference.test.ts` fails when this page and that list differ.
+(`REMOTE_WORDS`), and `tests/docs/server-command-reference.test.ts` fails when the words here and that list differ.
 
-Nothing sets a server up yet (SV4), and MoonVane can't connect to one yet (SV6). Until then the words work only where
-the service and its two sockets were made by hand.
+MoonVane can't connect to a server yet (SV6), so until then you see its sessions only with these words.
+
+The command comes in `moonvane-server-<version>-linux-x64.tar.gz`, a file of each release
+([decision 2886](../decisions/2886-a-server-gets-one-file-with-its-own-node.md)). It needs Linux on x64 with systemd, glibc
+and git. `setup` runs from the unpacked folder, and puts `moonvane` on the path.
 
 ## Words
 
@@ -16,6 +19,13 @@ the service and its two sockets were made by hand.
 | `stop <session>` | Stop one after its turn, by its number or name |
 | `pause` | Stop Claude where it works, and start nothing new |
 | `resume` | Go on after a pause |
+| `check` | How each part of the server is, and how to mend it |
+| `logs` | The last 200 lines the service logged |
+| `setup` | Put MoonVane on this server, or do so again |
+| `update` | Get the newest release |
+| `sign-in <account>` | Sign the server in to claude, github or azure |
+| `commits-as <name> <email>` | Who the sessions' commits are made by |
+| `remove [--yes]` | Take MoonVane off this server. What the sessions made stays |
 | `serve` | Run the sessions. systemd starts this, with two sockets |
 
 A word that fails says why on stderr and exits with 1. With no word, the command lists them.
@@ -35,9 +45,34 @@ A word that fails says why on stderr and exits with 1. With no word, the command
   background, but no dev server. A session that waits for you keeps its question. Until `resume` no session starts, and
   one that begins to work is stopped within 2 seconds, also after a restart.
 - **`resume`** tells the sessions that were stopped to go on.
+- **`setup`** makes what is under [*What the setup makes*](#what-the-setup-makes), starts the service and does `check`. It
+  asks for your password, through `sudo`. It does nothing while a session works or waits for your answer, since the
+  service starts again. The server stays that of the user who set it up first, also when root does it again.
+- **`update`** gets the package of the newest [release](https://github.com/snuffish-labs/moonvane/releases/latest), and uses
+  it only when it holds what GitHub says it does. The service starts again for it, so Claude is stopped in the sessions that
+  work and goes on after. While a session waits for your answer it does nothing, since that question would be lost.
+  Nothing updates by itself.
+- **`check`** exits with 1 when something is wrong that sessions can't work without. GitHub and Azure DevOps aren't, since
+  not every server needs them.
+- **`sign-in`** runs `claude auth login`, `gh auth login` or `az login` as the service's user, in your terminal. MoonVane
+  sees neither the password nor the sign-in. git then uses it too, for GitHub and for `https://dev.azure.com`. The server
+  needs `gh` and `az` only for the accounts you use.
+- **`remove`** says how many sessions end, and which work is only on the server, in every repository there and in the
+  worktrees of sessions that ended. With `--yes` it takes away the service, the
+  sockets and the program. The service's user stays, with the repositories, the worktrees and the sign-ins.
+
+## What the setup makes
+
+| What | Where |
+| --- | --- |
+| The user `moonvane`, which runs the sessions and has no admin rights | Its home is `/var/lib/moonvane` |
+| Its repositories | `/var/lib/moonvane/repos/<owner>/<name>` |
+| The sessions' worktrees | `/var/lib/moonvane/sessions/worktrees` |
+| The program | `/opt/moonvane`, with a link at `/usr/local/bin/moonvane` |
+| The service and its sockets | `moonvane.service` and `moonvane.socket` in `/etc/systemd/system` |
 
 ## Who can use it
 
-The words other than `serve` ask the running service over `/run/moonvane/command`. systemd opens that socket for the user
+The words about sessions and `check` ask the running service over `/run/moonvane/command`. systemd opens that socket for the user
 who signs in to the server. The service's own user can't open it, so what Claude runs in a session can't stop, start or
-resume anything ([decision 2871](../decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)).
+resume anything. The others need root, which that user can't get ([decision 2871](../decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)).

@@ -505,7 +505,9 @@ On Linux it also makes the package for a server without a window (`scripts/serve
 [decision 2886](decisions/2886-a-server-gets-one-file-with-its-own-node.md)): the command `moonvane --remote-control` as one
 bundled file, core with Claude Code, and the Node that built it. `npm run package:server` makes the same one on your own
 computer. The workflow unpacks it outside the checkout and runs it with no Node on the path: the command has to print its
-words, and core's session host has to load.
+words, and core's session host has to load. Then `scripts/try-server.sh` sets MoonVane up on the runner, whose systemd and
+`sudo` are real: it starts a session, ends the host, starts the service again, tries as a session's command would to get
+into the host, and removes it all. Don't run that one on your own computer.
 
 It also starts the packaged app itself with an empty profile (`--user-data-dir`) and an empty folder (`--dir`): on macOS
 the isolated copy, on Linux the AppImage as you download it, under xvfb. The app must still run 20 s later and write `main.log`. When it has quit, the step

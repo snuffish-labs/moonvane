@@ -1,0 +1,55 @@
+// Who the server is signed in as. It runs in the host, as the service's user, whose sign-ins the sessions use.
+
+import { type ExecFileException, execFile } from "node:child_process";
+import { isObject } from "@moonvane/core/json-file";
+import type { Account, ServerAccounts } from "@moonvane/core/server-control";
+
+/** A sign-in is looked up over the network, and one that hangs must not hold up the answer for good. */
+const LOOKS_MS = 20_000;
+
+type Ran = { code: number; out: string } | "missing";
+
+/** Why a tool that was ended from outside says nothing: by its time limit, or by the system. */
+function endedBy(err: ExecFileException): Error {
+  if (err.killed) return new Error(`It didn't answer within ${LOOKS_MS / 1000} s`);
+  return err.signal ? new Error(`It was ended by ${err.signal}`) : err;
+}
+
+/** Runs `file` until it ends. Its exit code says whether it is signed in, so that is no error here. */
+const run = (file: string, args: string[]): Promise<Ran> =>
+  new Promise((done, fail) => {
+    execFile(file, args, { timeout: LOOKS_MS }, (err, stdout) => {
+      const out = stdout.trim();
+      if (!err) done({ code: 0, out });
+      else if (err.code === "ENOENT") done("missing");
+      else if (typeof err.code === "number") done({ code: err.code, out });
+      else fail(endedBy(err));
+    });
+  });
+
+const named = (ran: Ran): Account => {
+  if (ran === "missing") return { state: "missing" };
+  return ran.code === 0 ? { state: "in", as: ran.out || null } : { state: "out" };
+};
+
+async function claudeAccount(claude: string): Promise<Account> {
+  const ran = await run(claude, ["auth", "status", "--json"]);
+  if (ran === "missing") return { state: "missing" };
+  const said: unknown = JSON.parse(ran.out);
+  if (!isObject(said) || said.loggedIn !== true) return { state: "out" };
+  return { state: "in", as: typeof said.subscriptionType === "string" ? `the ${said.subscriptionType} plan` : null };
+}
+
+/** One tool that hangs or breaks says so itself, and leaves the others their answers. */
+const looked = (account: Promise<Account>): Promise<Account> =>
+  account.catch((err: Error) => ({ state: "failed", why: err.message }));
+
+export async function accountsHere(claude: string): Promise<ServerAccounts> {
+  const [inClaude, github, azure, commits] = await Promise.all([
+    looked(claudeAccount(claude)),
+    looked(run("gh", ["api", "user", "--jq", ".login"]).then(named)),
+    looked(run("az", ["account", "show", "--query", "user.name", "--output", "tsv"]).then(named)),
+    looked(run("git", ["config", "--global", "user.email"]).then(named)),
+  ]);
+  return { claude: inClaude, github, azure, commits };
+}

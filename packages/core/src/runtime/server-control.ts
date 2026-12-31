@@ -9,7 +9,7 @@ import type { Kept, KeptSessions } from "./kept-sessions.js";
 import type { HostSessions } from "./session-server.js";
 
 export type ServerAsk =
-  | { word: "status" | "pause" | "resume" }
+  | { word: "status" | "pause" | "resume" | "accounts" }
   | { word: "stop"; session: string }
   | { word: "start"; repository: string; task: string };
 
@@ -23,6 +23,8 @@ export type ServerSession = {
   name: string;
   folder: string;
   state: SessionState;
+  /** Why it ended, when that was by an error. */
+  why: string | null;
   /** Since when it is in that state, in ms since the epoch. */
   since: number;
   /** It stops once its turn is over. */
@@ -32,8 +34,15 @@ export type ServerSession = {
 };
 
 export type ServerStatus = { since: number; paused: boolean; sessions: ServerSession[] };
-/** `started`: the session that a start gave. */
-export type ServerAnswer = { status: ServerStatus; started?: string } | { error: string };
+
+/** A sign-in on the server; `missing` where the tool isn't there, and `failed` where it couldn't say. */
+export type Account =
+  { state: "in"; as: string | null } | { state: "out" | "missing" } | { state: "failed"; why: string };
+/** `commits`: who git says made a commit. */
+export type ServerAccounts = Record<"claude" | "github" | "azure" | "commits", Account>;
+
+/** `started`: the session that a start gave. `accounts`: only when asked for, since looking takes seconds. */
+export type ServerAnswer = { status: ServerStatus; started?: string; accounts?: ServerAccounts } | { error: string };
 
 const NEW_SESSION = "New session";
 /** How often a paused server looks for a session that works again, such as on what waited for its turn. */
@@ -43,7 +52,7 @@ const GO_ON = "I paused you, and you can go on now. Look first at what the step 
 
 export function askOf(value: unknown): ServerAsk | null {
   const { word, session, repository, task } = isObject(value) ? value : {};
-  if (word === "status" || word === "pause" || word === "resume") return { word };
+  if (word === "status" || word === "pause" || word === "resume" || word === "accounts") return { word };
   if (word === "start" && typeof repository === "string" && typeof task === "string") return { word, repository, task };
   return word === "stop" && typeof session === "string" ? { word, session } : null;
 }
@@ -74,6 +83,7 @@ export type ControlOpts = {
   onlyHere: (folder: string) => Promise<OnlyHere>;
   /** Makes a session's own folder, a worktree of `repository`. */
   placeFor: (repository: string, task: string) => Promise<{ cwd: string; repository: string }>;
+  accounts: () => Promise<ServerAccounts>;
   /** What Claude Code calls a conversation; null while it has no name. */
   titleOf: (conversation: string, folder: string) => Promise<string | null>;
 };
@@ -135,6 +145,7 @@ export class ServerControl {
       const started = await start;
       return { status: await this.status(), started };
     }
+    if (ask.word === "accounts") return { accounts: await this.opts.accounts(), status: await this.status() };
     if (ask.word === "pause") this.pause();
     if (ask.word === "resume") this.resume();
     return { status: await this.status() };
@@ -212,11 +223,14 @@ export class ServerControl {
     ]);
     const { state, since } = this.states.get(id) ?? { state: "idle" as const, since: this.started };
     const name = title ?? flagIn(args, "--title") ?? NEW_SESSION;
+    const said = this.sessions.all().find((one) => one.id === id)?.said ?? [];
+    const why = said.flatMap((msg) => (msg.type === "failed" ? [msg.error] : []))[0] ?? null;
     return {
       id,
       name,
       folder: cwd,
       state,
+      why,
       since,
       stops: this.keptAs(id)?.stops === true && !this.ending.has(id),
       onlyHere,
@@ -245,6 +259,8 @@ export function serveControl(
   const server = createServer((line) => {
     line.on("error", (err) => process.stderr.write(`moonvane: a command's line broke: ${err.message}\n`));
     const lines = createInterface({ input: line }).once("line", (text) => void reply(line, text));
+    // A space before the answer, which can take a while: systemd takes the line also where no host is there to answer.
+    line.write(" ");
     // It says the line's errors again, which already said them.
     lines.on("error", () => undefined);
   });

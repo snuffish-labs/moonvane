@@ -6,6 +6,8 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { Worktrees } from "../main/coordinator/worktrees.js";
+import { workLeftIn } from "../main/sessions/work-left.js";
+import { count, onlyHereWords } from "./words.js";
 
 /** A fetch over a slow line can take a while, and one that hangs must not hold up the command for good. */
 const FETCH_MS = 120_000;
@@ -42,6 +44,32 @@ async function bringUpToDate(repo: string): Promise<void> {
   };
   if ((await git("remote")) === "") return;
   await git("pull", "--ff-only", "--quiet");
+}
+
+const gitIn = async (repo: string, ...args: string[]) =>
+  (await promisify(execFile)("git", ["-C", repo, ...args])).stdout.trim();
+
+/** A line for each folder of the repositories in `folder`, and each branch in none, that has work only this server has. */
+export async function leftIn(folder: string): Promise<string[]> {
+  const lines: string[] = [];
+  for (const name of repositoriesIn(folder)) {
+    const repo = join(folder, name);
+    const trees = (await gitIn(repo, "worktree", "list", "--porcelain")).matchAll(/^worktree (.+)$/gm);
+    for (const [, tree = ""] of trees) {
+      // One whose folder was deleted by hand holds nothing any more.
+      if (!existsSync(tree)) continue;
+      const onlyHere = await workLeftIn(tree).catch(() => null);
+      const words = onlyHereWords({ onlyHere });
+      if (words) lines.push(`${tree}: ${words}`);
+    }
+    const branches = await gitIn(repo, "for-each-ref", "--format=%(refname:short) %(worktreepath)", "refs/heads");
+    // No folder follows the name of a branch that is checked out nowhere.
+    for (const [, branch = ""] of branches.matchAll(/^(\S+) ?$/gm)) {
+      const commits = Number(await gitIn(repo, "rev-list", "--count", `refs/heads/${branch}`, "--not", "--remotes"));
+      if (commits > 0) lines.push(`${repo}, branch ${branch}: ${count(commits, "commit")} not pushed`);
+    }
+  }
+  return lines;
 }
 
 export type Places = { folder: string; worktrees: Worktrees };

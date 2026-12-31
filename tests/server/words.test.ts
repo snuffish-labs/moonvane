@@ -1,10 +1,12 @@
 // The words against the server's real host and its command socket, which both listen in this process.
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { connect } from "node:net";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostMsg } from "@moonvane/core/protocol";
+import type { ServerAccounts } from "@moonvane/core/server-control";
 import { afterEach, expect, it, vi } from "vitest";
 import { KeptSessions } from "../../packages/core/src/runtime/kept-sessions.js";
 import type { SessionRunOpts } from "../../packages/core/src/runtime/pool.js";
@@ -18,6 +20,13 @@ const ends: (() => void)[] = [];
 afterEach(() => {
   for (const end of ends.splice(0).reverse()) end();
 });
+
+const accounts: ServerAccounts = {
+  claude: { state: "in", as: "the max plan" },
+  github: { state: "out" },
+  azure: { state: "missing" },
+  commits: { state: "out" },
+};
 
 type Run = { opts: SessionRunOpts; told: unknown[]; say: (msg: HostMsg) => void; stops: () => void };
 
@@ -51,6 +60,7 @@ function server(before?: object) {
           kept,
           onlyHere: workLeftIn,
           placeFor: (repository, task) => placeFor(repository, task, places),
+          accounts: async () => accounts,
           titleOf: async () => null,
         });
         ends.push(
@@ -98,6 +108,8 @@ it("says how each session is doing, and what is only on the server", async () =>
     "● 1  Fix the cart  needs you            less than a minute  1 file not committed, no remote to push to",
     "◆ 2  Add export    working              less than a minute  1 file not committed, no remote to push to",
     "✕ 3  Old           stopped by an error  less than a minute  1 file not committed, no remote to push to",
+    "",
+    "3: gone",
   ]);
 });
 
@@ -143,6 +155,17 @@ it("says why it can't reach the server", async () => {
   );
 });
 
+it("doesn't wait for a host that systemd can't start, whose socket still takes the line", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "moonvane-silent-"));
+  const silent = createServer(() => undefined).listen(join(folder, "command"));
+  ends.push(() => {
+    silent.close();
+    rmSync(folder, { recursive: true });
+  });
+  await once(silent, "listening");
+  await expect(askServer({ word: "status" }, join(folder, "command"), 50)).rejects.toThrow("MoonVane doesn't answer");
+});
+
 it("answers a word it doesn't know, as from a newer command", async () => {
   const { command } = server();
   await expect(askServer({ word: "dance" } as never, command)).rejects.toThrow("doesn't know that word");
@@ -151,7 +174,7 @@ it("answers a word it doesn't know, as from a newer command", async () => {
 });
 
 it("names a session only by what is one session's", () => {
-  const one = { state: "idle", since: 0, stops: false, folder: "/r", onlyHere: null } as const;
+  const one = { state: "idle", why: null, since: 0, stops: false, folder: "/r", onlyHere: null } as const;
   const sessions = [
     { ...one, id: "1", name: "Same" },
     { ...one, id: "2", name: "same" },
