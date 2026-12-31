@@ -120,7 +120,7 @@ export function lineMenu<Spot extends { line: number }>(
 
 /**
  * The line a right-click is on, found from its row, so one menu serves a whole file's lines. A right-click on
- * anything but a line (a hunk's head, a comment box) keeps the OS's menu.
+ * anything but a line (a hunk's head, a comment box) keeps the OS's menu, and one on a draft opens the draft's.
  */
 export function useLineTarget() {
   const rows = useRef(new WeakMap<Element, LineTarget>());
@@ -134,7 +134,10 @@ export function useLineTarget() {
     isTarget: (line: Line, side: LineTarget["side"]) => target?.line === line && target.side === side,
     pick: (e: MouseEvent) => {
       // The Menu key in code is on the cursor's line.
-      const row = (e.target as Element).closest(".kd-review-row") ?? (inCode(e.target) ? cursorRow() : null);
+      const on = e.target as Element;
+      // A draft's own menu, inside the lines'.
+      if (on.closest("[data-draft-menu]")) return;
+      const row = on.closest(".kd-review-row") ?? (inCode(e.target) ? cursorRow() : null);
       const hit = row && rows.current.get(row);
       if (hit) setTarget(hit);
       else e.stopPropagation();

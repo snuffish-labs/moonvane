@@ -3,7 +3,9 @@ import { type CSSProperties, memo, type ReactNode, useId, useMemo, useRef } from
 import { CutName } from "../../ui/components/CutName.js";
 import { FileMarks, FileRow, marksInWords, ViewedRing } from "../../ui/components/Diff.js";
 import { FileCounts } from "../../ui/components/FileCounts.js";
+import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { useKeys } from "../bound-keys.js";
 import { Chevron } from "../list/ListGroup.js";
 import { foundInFolder, foundInName } from "./filter.js";
 import { ScrolledPath } from "./ScrolledPath.js";
@@ -23,6 +25,13 @@ function generatedLine(files: FileDiff[]): string {
   const lines = sum(files, (f) => f.added + f.removed);
   const plural = (n: number, one: string) => `${n.toLocaleString("en")} ${n === 1 ? one : `${one}s`}`;
   return `Generated · ${plural(files.length, "file")} · ${plural(lines, "line")}`;
+}
+
+/** What names a row that holds others, such as its menu. */
+function nameOfHolder(row: Holder): string {
+  if (row.kind === "folder") return row.folder.path;
+  if (row.kind === "generated") return generatedLine(row.files);
+  return row.kind === "whose" ? row.title : chapterName(row);
 }
 
 /** What a row that holds others says, and what stands at its end. */
@@ -86,6 +95,8 @@ type Props = {
   why?: ReadonlyMap<string, string> | undefined;
   /** The chapter ⇧C, ]] or [[ goes to, for one draw. */
   asked?: Asked | null;
+  /** Copy path in a folder's menu. */
+  onCopy: (path: string) => void;
   /** What goes around a file's row, such as its right-click menu. */
   around?: ((f: FileDiff, row: ReactNode) => ReactNode) | undefined;
 };
@@ -117,7 +128,8 @@ type RowProps = Omit<Props, "rows" | "here" | "asked"> & {
 const TreeRow = memo(function TreeRow(props: RowProps) {
   const { row, at, id, place, of, marked, stop, branch } = props;
   const { query, filesIn, onTurn, isViewed, isChanged, onToggleViewed, onPick } = props;
-  const { suggested, comments, why, around } = props;
+  const { suggested, comments, why, onCopy, around } = props;
+  const chips = useKeys();
   const titleOf = (f: FileDiff) => {
     const path = f.oldPath ? `${f.oldPath} → ${f.path}` : f.path;
     const because = why?.get(f.path);
@@ -202,6 +214,24 @@ const TreeRow = memo(function TreeRow(props: RowProps) {
       </>
     );
   };
+  /** The right-click menu of a row that holds others: what a press on it, its ring and Copy path do. */
+  const menuOf = (row: Holder): MenuAction[][] => {
+    const ways: MenuAction[] = [];
+    // While it filters every row stays open.
+    if (query === "") ways.push({ label: row.open ? "Fold" : "Unfold", onSelect: () => onTurn(row) });
+    if (row.kind === "folder")
+      ways.push({ label: "Copy path", onSelect: () => onCopy(row.folder.path.replace(/\/$/, "")) });
+    const groups = ways.length > 0 ? [ways] : [];
+    if (row.kind === "folder" || row.kind === "chapter")
+      groups.push([
+        {
+          label: filesIn(row).every(isViewed) ? "Mark all not viewed" : "Mark all viewed",
+          keys: chips("review.viewed"),
+          onSelect: () => markAll(props, row),
+        },
+      ]);
+    return groups;
+  };
   const saidOf = (row: RowProps["row"]) => {
     if (row.kind === "generated") return {};
     if (row.kind === "file") {
@@ -221,26 +251,30 @@ const TreeRow = memo(function TreeRow(props: RowProps) {
       ...byClaude(row),
     );
   };
+  const area = {
+    className: "kd-tree-row",
+    "data-kind": row.kind,
+    "data-at": at,
+    "data-here": marked || undefined,
+    role: "treeitem",
+    tabIndex: stop ? 0 : -1,
+    "aria-labelledby": id,
+    ...saidOf(row),
+    "aria-level": row.depth + 1,
+    "aria-posinset": place,
+    "aria-setsize": of,
+    "aria-expanded": row.kind === "file" ? undefined : row.open,
+    "aria-current": marked || undefined,
+    "data-branch": branch !== undefined || undefined,
+    style: { "--at": at, "--depth": row.depth, "--branch": branch } as CSSProperties,
+  };
+  if (row.kind === "file") return <div {...area}>{file(row.file)}</div>;
+  const groups = menuOf(row);
+  if (groups.length === 0) return <div {...area}>{holder(row)}</div>;
   return (
-    <div
-      className="kd-tree-row"
-      data-kind={row.kind}
-      data-at={at}
-      data-here={marked || undefined}
-      role="treeitem"
-      tabIndex={stop ? 0 : -1}
-      aria-labelledby={id}
-      {...saidOf(row)}
-      aria-level={row.depth + 1}
-      aria-posinset={place}
-      aria-setsize={of}
-      aria-expanded={row.kind === "file" ? undefined : row.open}
-      aria-current={marked || undefined}
-      data-branch={branch !== undefined || undefined}
-      style={{ "--at": at, "--depth": row.depth, "--branch": branch } as CSSProperties}
-    >
-      {row.kind === "file" ? file(row.file) : holder(row)}
-    </div>
+    <ContextMenu {...area} top={{ kind: "none", label: nameOfHolder(row) }} groups={groups}>
+      {holder(row)}
+    </ContextMenu>
   );
 });
 

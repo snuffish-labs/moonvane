@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { findWord } from "../../helpers/find.js";
+import { rightClick } from "../../helpers/right-click.js";
 import { heldBy, writeIn } from "../../helpers/write-in.js";
 import "../../helpers/setup-ui-sdk.js";
 import type {
@@ -193,6 +194,29 @@ const open = (
   fireEvent.click(screen.getAllByRole("button", { name: /^(Work through comments|Start review)/ })[0] as HTMLElement);
   return threads;
 };
+
+describe("the right-click menu of a comment on your pull request", () => {
+  const card = (name: string) => screen.getByRole("listitem", { name });
+
+  it("fixes and replies on the card it opened on, and picks nothing until then", async () => {
+    const fix = vi.fn(() => new Promise<string>(() => undefined));
+    // A fix outlives the view, so this one is on a pull request of its own.
+    open(synced([pull({ id: 1508 })]), undefined, { fix });
+    await screen.findByRole("heading", { name: "3 comments to work through" });
+    const [first, second] = [card("Jonas B on AdminTable.tsx:48"), card("Anna L on AdminTable.tsx:12")];
+    expect((await rightClick(first, /line 48$/)).rows).toEqual(["Fix in a session↵", "ReplyR"]);
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    let menu = await rightClick(second, /^src\/AdminTable.tsx · line 12$/);
+    expect(menu.rows).toEqual(["Fix in a session", "Reply"]);
+    fireEvent.click(document.querySelector(".kd-ctx-title") as Element);
+    expect(first.getAttribute("aria-current")).toBe("true");
+    menu.pick(/^Reply/);
+    expect(await within(second).findByRole("textbox")).toBeTruthy();
+    menu = await rightClick(second, /line 12$/);
+    menu.pick(/^Fix in a session/);
+    expect(fix).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: 2 }), false);
+  });
+});
 
 describe("Your PR (plan M6, YP1)", () => {
   it("opens your own pull request in the author view, with the reviewers' open threads as cards", async () => {
@@ -1332,6 +1356,27 @@ describe("Checks of your own pull request (#2077)", () => {
       "Work itemsmust pass · passedNothing to do.",
     ]);
     expect(panel.getByRole("link", { name: "Open the log ↗" }).getAttribute("href")).toBe(`${FAILED.url}&view=logs`);
+  });
+
+  it("fixes a failed build and opens its log from the card's right-click menu, and has none where there is no build", async () => {
+    const list = checks(policy("CI", "build", "failed", { build: 7 }), policy("Lint", "build", "passed"));
+    const fixBuild = vi.fn(() => new Promise<string>(() => undefined));
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    const { panel } = await openChecks(
+      { id: 1509, checks: list },
+      { failedBuilds: [{ ...FAILED, pull: 1509 }], fixBuild },
+    );
+    fireEvent.contextMenu(panel.getByRole("listitem", { name: "Lint" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    const ci = panel.getByRole("listitem", { name: "CI" });
+    let menu = await rightClick(ci, /^CI$/);
+    expect(menu.rows).toEqual(["Fix in a session↵", "Open the log"]);
+    menu.pick(/^Open the log/);
+    expect(opened).toHaveBeenCalledWith(`${FAILED.url}&view=logs`, "_blank", "noopener");
+    opened.mockRestore();
+    menu = await rightClick(ci, /^CI$/);
+    menu.pick(/^Fix in a session/);
+    expect(fixBuild).toHaveBeenCalledOnce();
   });
 
   it("shows no other build than the policy's, and no commit you never pushed", async () => {

@@ -950,6 +950,11 @@
 .kd-pushes-row[aria-current] {
   background: var(--surface-high);
 }
+/* Its right-click menu is open. */
+.kd-pushes-menu[data-open] > .kd-pushes-row {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-width) * -1);
+}
 .kd-pushes-row:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-width) * -1);
@@ -2187,6 +2192,11 @@
   border-radius: var(--radius-2);
   background: var(--surface-raised);
   cursor: default;
+}
+/* Its right-click menu is open. */
+.kd-yours-card[data-open] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(var(--focus-width) * -1);
 }
 .kd-yours-card[aria-current="true"] {
   border-color: var(--accent);

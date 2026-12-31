@@ -81,7 +81,8 @@ Move with J and K, or go to the next one to review with N. The key bar at the fo
 when Claude can start on the picked pull request's next step. Press **Start review** (↵). Right-click a row, or focus it and press ⇧F10,
 for **Start review** on that row (**Work through comments** or **Open**, with **Start review** beside it, on your own pull request).
 Esc in a review brings you back to its row, where J and K go on. Inside a review, **Files · n** leaves out generated
-files, right-clicking a file row opens its menu (Open in editor, Copy path, Mark viewed), definition peeks follow Settings ›
+files, right-clicking a file row opens its menu (Open in editor, Copy path, Mark viewed), and a folder's or a chapter's
+(Fold, Copy path on a folder, Mark all viewed), definition peeks follow Settings ›
 *Wrap long lines*, and the Threads tab shows the **R** shortcut on **Reply**.
 
 Claude reads each pull request that waits on you in the background, in a clone MoonVane keeps for itself. Until the
@@ -375,7 +376,8 @@ it. **Turn into a reply** makes Claude's reply your draft.
 
 Right-click a thread in the list, or focus it and press ⇧F10, for its menu, titled with the file and line. It offers
 **Turn into a reply** (where Claude has a reply), **Resolve** and **Won't fix** (on an open thread you haven't settled),
-**Show in Files** and **Reply**, each as its button or key does. A right-click does not pick the thread.
+**Show in Files** and **Reply**, each as its button or key does. A right-click does not pick the thread. One of your
+drafts, in the list or under its line in Files, has **Edit** and **Discard**.
 
 Comments read as Azure DevOps shows them: Markdown with its links, tables, quotes and emoji, and a bot's **Details**
 folded until you open it. Images in a comment show as their alt text, and other HTML as plain text.
@@ -396,6 +398,7 @@ to it.
 
 On the Iterations tab, the push you reviewed and the latest are compared by default. Press F and T to pick the two
 pushes to compare, then ↵ to read only those changes in Files. On this tab, A shows every change again.
+Right-click a push for **Compare from here** and **Compare to here**.
 
 ![The Iterations tab: the pushes newest first, iteration 2 marked To and new since your review, iteration 1 marked From, Open in Files and All changes below them; on the right, what Claude says the push changed, its commits and the files changed since iteration 1](images/pr-iterations.png#gh-dark-mode-only)
 ![The Iterations tab: the pushes newest first, iteration 2 marked To and new since your review, iteration 1 marked From, Open in Files and All changes below them; on the right, what Claude says the push changed, its commits and the files changed since iteration 1](images/pr-iterations-latte.png#gh-light-mode-only)

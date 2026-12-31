@@ -80,7 +80,8 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 5. Press **Show _n_ unchanged lines** between hunks for more context.
 6. Press **Open in Antigravity** on a file's header to open it in Antigravity at its first change.
 7. Right-click a file in the list, or focus it and press ⇧F10, for **Open in editor**, **Copy path** and **Mark
-   viewed** (V). Right-click a diff line for **Comment on this line**, **Ask Claude about this line**,
+   viewed** (V). A folder has **Fold**, **Copy path** and **Mark all viewed**. Right-click a draft of yours for **Discard**.
+   Right-click a diff line for **Comment on this line**, **Ask Claude about this line**,
    **Open in editor at this line**, **Copy line** and, where its hunk can be reverted, **Revert this change…**, which asks
    as **Revert hunk** does. With text selected
    in the diff, a right-click gives the system's menu, so its Copy copies the selection.
