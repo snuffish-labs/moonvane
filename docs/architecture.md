@@ -54,8 +54,8 @@ Meanwhile it ends what a crash left running, lists the sessions that come back a
 (`bringSessionsBack` in `src/main/main.ts`). What the page asks waits until they are listed (`sessionsListed`), and it
 draws nothing before it has that list, so home never shows in a session's place. The first session's Claude Code starts
 at once. Starting processes keeps main from answering the page, so the rest waits until the page says `window:drawn`,
-or 5 seconds: the other sessions' Claude Code (`othersWait` in `SessionPool`), git's reads for the rows and Review, and
-the answer panel.
+or 5 seconds: the other sessions' Claude Code (`othersWait` in `SessionPool`), and git's reads for the rows and
+Review. The answer panel is made as soon as the window has loaded its page.
 
 Every child is an Electron `utilityProcess` on the app's own Node, so a launch from the Dock needs no Node on `PATH`,
 and Electron ends them when the app quits.

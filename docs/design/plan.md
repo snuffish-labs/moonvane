@@ -2688,7 +2688,7 @@ saves 50 ms on something done many times a day, or 300 ms on something done a fe
 
 - **FM13.** One git read for one question asked at the same moment ([#2667](https://github.com/snuffish-labs/moonvane/issues/2667)).
 
-- **FM14.** The window opens before the sessions are ready ([#2668](https://github.com/snuffish-labs/moonvane/issues/2668)).
+- ✓ **FM14.** The window opens before the sessions are ready ([#2668](https://github.com/snuffish-labs/moonvane/issues/2668)).
 
 - **FM15.** Keep compiled script between launches ([#2669](https://github.com/snuffish-labs/moonvane/issues/2669)).
 
