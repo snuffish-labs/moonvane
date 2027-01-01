@@ -175,8 +175,8 @@ export async function haveFinished(socket: string, looksMs = LOOKS_MS): Promise<
     if (works === 0) return;
     if (!isSaid)
       process.stdout.write(
-        `${count(works, "session works", "sessions work")}. The update waits until they are done, and nothing new begins.\n` +
-          `⌃C leaves the server as it is. \`${THIS} update --now\` stops them for it instead.\n`,
+        `${count(works, "session works", "sessions work")}. The update waits until that is done, and nothing new begins.\n` +
+          `⌃C leaves the server as it is. \`${THIS} update --now\` stops Claude for it instead.\n`,
       );
     isSaid = true;
   }

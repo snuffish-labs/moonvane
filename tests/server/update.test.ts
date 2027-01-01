@@ -85,7 +85,7 @@ it("lets the sessions that work finish first, and begins no other until the upda
   await over;
   expect(runs[1]?.told).toEqual([]);
   expect(printed.mock.calls.map(([text]) => String(text))).toEqual([
-    expect.stringMatching(/^1 session works\. The update waits until they are done/),
+    expect.stringMatching(/^1 session works\. The update waits until that is done/),
   ]);
 });
 
