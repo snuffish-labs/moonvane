@@ -45,6 +45,21 @@ export type ProjectShelf = {
   problems: string[];
 };
 
+/**
+ * The shelf of a worktree MoonVane made, for a session there. It is read by the worktree's own trust, which you gave for
+ * its repository, and lists everything the worktree has.
+ */
+export type WorktreeShelf = ProjectShelf & {
+  /** The same folder in the checkout the worktree was made from, whose shelf is among the projects'. */
+  repository: string;
+  /** That checkout, which the window names the session by. */
+  checkout: string;
+  /** The branch checked out in the worktree; null on none. */
+  branch: string | null;
+  /** The files of the templates that the repository's folder has the same. */
+  shared: string[];
+};
+
 export type Shelves = {
   /** Your own templates, which every session is told of. */
   own: Template[];
@@ -52,6 +67,8 @@ export type Shelves = {
   ownProblem: string | null;
   /** The shelf of each project you worked in, newest first. */
   projects: ProjectShelf[];
+  /** The shelf of the worktree the list was asked for; absent for any other folder, and where none was named. */
+  worktree?: WorktreeShelf;
 };
 
 /**
