@@ -232,6 +232,16 @@ describe("the Drafts shelf", () => {
     expect(within(panel()).getByRole("button", { name: /^Name and save/ })).toHaveProperty("disabled", true);
   });
 
+  it("lists one whose file can't be read, so that you can delete it", async () => {
+    const [late] = shopDrafts(NOW);
+    if (!late) throw new Error("The example has no drafts");
+    const problem = { message: "Its file holds no draft", line: null, col: null };
+    await open({ drafts: [{ ...late, asked: "", title: null, dsl: "", drawn: false, problem }] });
+    expect(titles()).toEqual(["A draft"]);
+    expect(within(panel()).getByRole("alert").textContent).toContain("Its file holds no draft");
+    expect(within(panel()).getByRole("button", { name: /^Delete/ })).toHaveProperty("disabled", false);
+  });
+
   it.each(["list", "pictures", "view"])("never runs a drawing with code from the shelf's %s", async (from) => {
     const code =
       'surface "stock" title="Stock" { sandbox "<script>parent.postMessage({ ran: true })</script>" label="Stock" }';

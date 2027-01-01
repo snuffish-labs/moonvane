@@ -1417,7 +1417,7 @@ A draft is made in a session ([decision 2890](decisions/2890-a-session-that-make
 `template-drafts:talk` answers with the session that makes a draft: the open one, else one that goes on with the
 draft's talk, else a new one in a folder main handed out, whose first message is what you asked for. Start over makes a
 draft with nothing asked in it, whose session starts without a message: main keeps the first one you send there as what
-you asked for, and drops a draft still blank when its session is archived or doesn't start
+you asked for, and drops a draft still blank when its session is archived or none could begin
 ([decision 2948](decisions/2948-a-draft-can-begin-blank-in-its-session.md)). Main keeps the
 draft's id with that session (`makes`, in `open-sessions.json` too) and starts its host with `--makes-template` each
 time. The host then adds `TEMPLATE_MAKING_PROMPT` to Claude's prompt and gives it one more tool, `template_examples`.

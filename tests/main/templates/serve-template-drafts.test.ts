@@ -80,14 +80,14 @@ it("keeps a draft from the first sentence, with no name and no shelf, and has it
       folder: null,
     },
   ]);
-  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: "", shown: null, others: [] });
+  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: "", shown: null, others: [], mine: false });
   expect(readdirSync(s.dir)).toEqual([`${id}.json`]);
 
   await s.ask("template-drafts:write", id, LATE);
   expect(s.edited.mock.calls).toEqual([[id, LATE]]);
   const after = s.again();
   expect(await after.list()).toMatchObject([{ id, title: "Late orders by week", drawn: true, problem: null }]);
-  expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, shown: null, others: [] });
+  expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, shown: null, others: [], mine: true });
 });
 
 it("keeps what you say first in a blank draft's session, and drops one that is still blank when that goes", async () => {
@@ -110,6 +110,15 @@ it("keeps what you say first in a blank draft's session, and drops one that is s
   await s.ask("template-drafts:write", drawn, LATE);
   await s.left(drawn);
   expect(await s.list()).toHaveLength(2);
+  // It can be opened as a session all the same, where you say first what you ask for.
+  expect(await s.ask("template-drafts:talk", drawn, "/work")).toBe(JSON.stringify([drawn, null, "/work"]));
+  await s.keep(drawn, { asked: "Mark the worst day" });
+  expect(await s.list()).toContainEqual(expect.objectContaining({ id: drawn, asked: "Mark the worst day" }));
+  // With a picture alone something was said too.
+  const pictured = await s.start("");
+  await s.keep(pictured, { asked: "" });
+  await s.left(pictured);
+  expect(await s.list()).toContainEqual(expect.objectContaining({ id: pictured, asked: "From a picture" }));
 });
 
 it("knows the source you wrote yourself until its session draws, also after a restart", async () => {
@@ -246,14 +255,14 @@ it("keeps what its session says of a draft, in place of what it had of that, and
   );
   // The data the draft shows is in its source, before and after Claude names it.
   await s.keep(id, { dsl: LATE });
-  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: LATE, shown: null, others: [] });
+  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: LATE, shown: null, others: [], mine: false });
   await s.keep(id, sets);
   await s.keep(id, { talk });
   expect(s.changed).toHaveBeenCalledTimes(4);
 
   const after = s.again();
   expect(await after.list()).toMatchObject([{ id, folder: "/work/shop-web" }]);
-  expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, ...sets });
+  expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, ...sets, mine: false });
   // It goes on where its talk is, whichever folder the window is in by then.
   expect(await after.ask("template-drafts:talk", id, "/work/shop-api")).toBe(
     JSON.stringify([id, talk, "/work/shop-api"]),
@@ -261,7 +270,7 @@ it("keeps what its session says of a draft, in place of what it had of that, and
   // Drawn again with other data, that is what its first set is, under the same name.
   const next = LATE.replace("Week 12", "Week 13");
   await after.keep(id, { dsl: next });
-  expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: next, ...sets });
+  expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: next, ...sets, mine: false });
 });
 
 it("leaves a draft's file as it is when its session says again what it holds", async () => {
@@ -307,7 +316,7 @@ it("refuses data to try a draft with that is more than three sets, or has a set 
   await expect(s.keep(id, { shown: "a".repeat(81), others: [] })).rejects.toThrow("Each set of data has a name");
   const big = (size: number) => ({ shown: "Last week", others: [{ name: "Big", data: { all: "a".repeat(size) } }] });
   await expect(s.keep(id, big(1_000_001))).rejects.toThrow("more data than a draft keeps");
-  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: "", ...first });
+  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: "", ...first, mine: false });
   // Its source and its other sets each have room of their own: a set that was kept never stops a later drawing.
   await s.keep(id, big(999_900));
   await s.ask("template-drafts:write", id, `${LATE}\n# ${"a".repeat(999_000)}`);

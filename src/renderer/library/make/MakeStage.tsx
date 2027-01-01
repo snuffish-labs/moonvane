@@ -58,7 +58,10 @@ function useStartOver(drafts: TemplateDraftsBridge, draft: TemplateDraft, acts: 
     overFrom.set(id, draft);
     const session = await drafts.talk(id, acts.cwd);
     // The two would have the same name in the sidebar; one you named yourself keeps that.
-    if (acts.title === "New template") await acts.onRename(`New template · ${draftTitle(draft)}`);
+    if (acts.title === "New template")
+      acts
+        .onRename(`New template · ${draftTitle(draft)}`)
+        .catch((err: unknown) => acts.notice(`Couldn't rename the old draft's session: ${errorText(err)}`));
     acts.onSession(session);
   };
   return {
@@ -172,6 +175,16 @@ function surfaceOf(source: string | null): string | null {
   return surface ? extractSurfaceSummary(surface).id : null;
 }
 
+/** The id of the draft's surface among those on the stage; null while it isn't one. */
+function useOnStage(good: string | null, surfaces: ReadonlySet<string>): string | null {
+  // With another id in the source it has the one from before until the session has the change.
+  const [before, setBefore] = useState<string | null>(null);
+  const typed = useMemo(() => surfaceOf(good), [good]);
+  const on = [typed, before].find((id) => id !== null && surfaces.has(id)) ?? null;
+  if (on !== null && on !== before) setBefore(on);
+  return on;
+}
+
 function DraftStage(props: {
   drafts: TemplateDraftsBridge;
   draft: TemplateDraft;
@@ -181,14 +194,11 @@ function DraftStage(props: {
   mac: boolean;
 }) {
   const { drafts, draft, drew, its, acts, mac } = props;
-  const bench = useBench(drafts, draft, drew, acts.notice, its.visible);
+  const bench = useBench(drafts, draft, drew, acts.notice);
   const [side, setSide] = useState<Side>("picture");
   const [saving, setSaving] = useState(false);
-  // Shown over the other surfaces once you pick its tab, while it has no surface of its own there.
-  const [picked, setPicked] = useState(false);
   const { drawn, empty, good, set } = bench;
-  const surface = useMemo(() => surfaceOf(good), [good]);
-  const on = surface !== null && its.surfaces.has(surface);
+  const surface = useOnStage(good, its.surfaces);
   const tab = { name: "New template", icon: <BookmarkPlus className="kd-surf-icon" aria-hidden="true" /> };
   const strip = <StepStrip steps={STEPS} at={saving ? 3 : empty ? (isBlank(draft) ? 0 : 1) : 2} />;
   const show = (
@@ -200,10 +210,10 @@ function DraftStage(props: {
       {side === "picture" && <BeforeMistake bench={bench} />}
     </>
   );
-  const instead =
-    side === "picture" ? null : (
-      <BenchSide {...{ side, bench }} strip={false} onChange={its.write} onName={() => setSaving(true)} />
-    );
+  const picture = <Picture bench={bench} />;
+  const other = side !== "picture" && (
+    <BenchSide {...{ side, bench }} strip={false} onChange={its.write} onName={() => setSaving(true)} />
+  );
   const foot = (
     <Foot
       {...{ drafts, bench, side, acts, mac, saving }}
@@ -213,26 +223,25 @@ function DraftStage(props: {
     />
   );
   const meta = "A draft, not saved yet";
-  if (on)
+  if (surface !== null)
     return its.stage({
       draft: {
-        ...{ surface, tab, strip, meta, show, instead, after: foot },
+        ...{ surface, tab, strip, meta, show, after: foot },
+        // A session that stopped has its surface as it was then, without what you changed since.
+        instead: other || (its.live ? null : picture),
         data: drawn ? triedWith(drawn, set) : undefined,
       },
     });
   return its.stage({
     view: {
-      ...{ id: "the draft", help: "chat.surface", ...tab },
-      front: !its.covered && (picked || !its.holds),
-      onShow: () => setPicked(true),
-      onOther: () => setPicked(false),
+      ...{ id: "the draft", help: "chat.surface", ...tab, ...its.tab },
       draw: () => (
         <div className="kd-make-blank">
           {strip}
           <h2 className="kd-library-panel-title">{empty ? "New template" : draftTitle(draft)}</h2>
           <p className="kd-library-note">{meta}</p>
           {show}
-          {instead ?? <Picture bench={bench} />}
+          {other || picture}
           {foot}
         </div>
       ),

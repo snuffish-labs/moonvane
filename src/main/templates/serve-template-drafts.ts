@@ -71,7 +71,7 @@ export function serveTemplateDrafts(deps: {
     id: string,
     part: Pick<DraftDrawn, "dsl"> | Pick<DraftDrawn, "shown" | "others"> | { talk: Talk } | { asked: string },
   ) => Promise<void>;
-  /** The session of the draft `id` was archived: a blank one goes with it. */
+  /** No session makes the draft `id` any more, or none could begin: a blank one goes with it. */
   left: (id: string) => Promise<void>;
 } {
   const { handle, dir, save, trash, changed, talk, gone, edited, shelves } = deps;
@@ -136,8 +136,8 @@ export function serveTemplateDrafts(deps: {
 
   handle("template-drafts:list", () => listDrafts(dir, look));
   handle("template-drafts:read", (id) => {
-    const { dsl, shown, others } = readDraft(dir, idOf(id));
-    return { dsl, shown, others };
+    const { dsl, shown, others, mine } = readDraft(dir, idOf(id));
+    return { dsl, shown, others, mine };
   });
   handle("template-drafts:talk", (id, cwd, asks) => {
     const draft = idOf(id);

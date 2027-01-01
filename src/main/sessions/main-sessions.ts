@@ -1479,24 +1479,31 @@ export function serveSessions<
     if (typeof dsl !== "string") throw new Error("A surface's source must be a string");
     return saveAsTemplate(cwd, dsl, as === undefined ? null : saveAsOf(as));
   });
+  /** The session that makes the draft `id`: the open one, one that goes on with its `talk`, or one that `begin` begins. */
+  const sessionOfDraft: Parameters<typeof serveTemplateDrafts>[0]["talk"] = async (id, begin, talk, cwd) => {
+    const open = await sessions.making(id);
+    if (open !== null) return open;
+    // Its own folder again, as History reopens a session in its: only a talk that begins needs one handed out.
+    const folder = talk ? await folderAgain(talk.cwd) : knownFolders.check(cwd, home);
+    // Said here when Claude Code no longer has the talk, not by a session that can't start.
+    const from = talk?.session ? { resume: (await pastSession(talk.session)).sessionId } : null;
+    // Saved or deleted meanwhile, it gets no session. Looked at and started in one go, so its end finds the session.
+    const title = talkTitle(templates.drafts.dir, id);
+    return sessions.startMaking(folder, id, title, from ?? { asked: begin() });
+  };
   const templateDrafts = serveTemplateDrafts({
     handle,
     ...templates.drafts,
     // Name and save always gives a name and a shelf: a draft is never saved by its surface's title alone.
     save: (cwd, dsl, as) => saveAsTemplate(cwd, dsl, saveAsOf(as)),
-    talk: async (id, begin, talk, cwd) => {
-      const open = await sessions.making(id);
-      if (open !== null) return open;
-      // Its own folder again, as History reopens a session in its: only a talk that begins needs one handed out.
-      const folder = talk ? await folderAgain(talk.cwd) : knownFolders.check(cwd, home);
-      // Said here when Claude Code no longer has the talk, not by a session that can't start.
-      const from = talk?.session ? { resume: (await pastSession(talk.session)).sessionId } : null;
-      // Saved or deleted meanwhile, it gets no session. Looked at and started in one go, so its end finds the session.
-      const title = talkTitle(templates.drafts.dir, id);
-      return sessions.startMaking(folder, id, title, from ?? { asked: begin() }).catch(async (err: unknown) => {
-        await templateDrafts.left(id);
+    talk: async (...of) => {
+      try {
+        return await sessionOfDraft(...of);
+      } catch (err) {
+        // One that is listed can be started again, and its draft is still what it makes.
+        if (!sessions.list().some((s) => s.makes === of[0])) await templateDrafts.left(of[0]);
         throw err;
-      });
+      }
     },
     shelves: {
       library: templates.library,
@@ -1509,7 +1516,8 @@ export function serveSessions<
   });
   /**
    * Keeps in a template draft what the session that makes it says of it: what Claude drew, the data to try it with,
-   * which Claude Code session its talk is in, and what you said first in a blank one. Any other session's messages are not about a draft.
+   * which Claude Code session its talk is in, and what you said first in a blank one. Any other session's messages are
+   * not about a draft.
    */
   const heardMaking = (id: string, msg: HostMsg): void => {
     const part = saidOfDraft(msg);

@@ -41,7 +41,7 @@ type Of = { path: string; was: string };
  * its talk, null for a draft nobody talked about yet, the template it changes, null for a new one, and whether the
  * source is as you wrote it yourself, and its session drew nothing since.
  */
-type Kept = { asked: string; talk: Talk | null; of: Of | null; mine: boolean } & DraftDrawn;
+type Kept = { asked: string; talk: Talk | null; of: Of | null } & DraftDrawn;
 
 /**
  * Where the draft `id` is in `dir`. Throws for anything that isn't a draft's id, and for a draft that is gone. A link
@@ -122,10 +122,12 @@ export function startDraft(dir: string, asked: string): string {
 /** One that holds nothing of yours: its session is open, and neither of you said or drew anything in it yet. */
 const isBlank = ({ asked, dsl, of }: Kept): boolean => asked === "" && dsl.trim() === "" && of === null;
 
-/** What you said first in the session of a blank draft is what you ask for there. */
+/** What you said first in the session of a draft that began blank is what you ask for there. */
 export function askFirst(dir: string, id: string, text: string): void {
   const kept = readDraft(dir, id);
-  if (isBlank(kept)) keep(draftPath(dir, id), { ...kept, asked: text.slice(0, MOST_ASKED) });
+  if (kept.asked !== "" || kept.of !== null) return;
+  // A message can be a picture alone, and with that something was said.
+  keep(draftPath(dir, id), { ...kept, asked: text.trim() === "" ? "From a picture" : text.slice(0, MOST_ASKED) });
 }
 
 /** Removes the draft `id` if it is blank: with its session gone nothing would show it again. */
@@ -274,12 +276,13 @@ function inMessage(source: string): string[] {
 /**
  * Begins the talk of the draft `id`: with `words`, in place of what you asked for before, or with null with that.
  * Returns your first message, which has what is drawn already for Claude to go on from, and says so when it changes a
- * template you have. Null for a blank draft: its session waits for what you say there.
+ * template you have. Null for a draft in which nothing was asked: its session waits for what you say there, with the
+ * source you may have written yourself on its stage.
  */
 export function beginTalk(dir: string, id: string, words: string | null): string | null {
   const path = draftPath(dir, id);
   const kept = keptIn(path);
-  if (words === null && isBlank(kept)) return null;
+  if (words === null && kept.asked === "" && kept.of === null) return null;
   const asked = askedFor(words ?? kept.asked, "Say first what Claude should change");
   const { of, dsl } = kept;
   const message =

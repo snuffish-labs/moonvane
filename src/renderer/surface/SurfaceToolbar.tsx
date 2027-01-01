@@ -202,7 +202,7 @@ export function SurfaceTop({ takesNotes, ...header }: HeaderProps & { takesNotes
   return (
     <div className="kd-surf-top">
       <SurfaceHeader {...header} />
-      {takesNotes && (
+      {takesNotes && !header.readOnly && (
         <>
           <CommentEditorBar state={header.state} />
           <PinEditorBar state={header.state} />

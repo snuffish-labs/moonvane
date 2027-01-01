@@ -10,6 +10,7 @@ import { libraryShelves } from "../../../src/renderer/example/library-data.js";
 import { MakeStage } from "../../../src/renderer/library/make/MakeStage.js";
 import { SessionView } from "../../../src/renderer/session/SessionView.js";
 import { SURFACE_EVENTS } from "../../../src/renderer/session/surface-store.js";
+import { dispatchSurfaceCommand } from "../../../src/renderer/surface/surface-commands.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { pressKey } from "../../helpers/press-key.js";
@@ -30,7 +31,7 @@ type Drafts = NonNullable<BridgeData["templateDrafts"]>;
 const BLANK = "2a1d3e4f-5b6c-4d7e-8f90-1a2b3c4d5e6f";
 const blank = (): Drafts[number] => ({
   ...{ id: BLANK, asked: "", of: null, folder: null, title: null, drawn: false, problem: null, changed: NOW },
-  ...{ dsl: "", shown: null, others: [] },
+  ...{ dsl: "", shown: null, others: [], mine: false },
 });
 
 const acts = {
@@ -44,6 +45,8 @@ const acts = {
 };
 beforeEach(() => void Object.values(acts).map((fn) => fn.mockClear()));
 
+const QUESTION = 'surface "which" title="Which weeks" { text "Pick one" }';
+
 /** The session that makes the draft `makes`, with the surface `draws` on its stage and a message box for its chat. */
 async function open(given: { makes?: string; drafts?: Drafts; draws?: string; title?: string } = {}) {
   const { makes = LATE_ID, drafts = shopDrafts(NOW), draws, title = "New template" } = given;
@@ -52,16 +55,22 @@ async function open(given: { makes?: string; drafts?: Drafts; draws?: string; ti
   const session = running();
   let rev = 0;
   /** Claude opens `source` as a surface. */
-  const shows = (source: string) => {
+  const shows = (source: string, waits = false) => {
     const { surface } = parseAndValidateSurface(source);
     if (!surface) throw new Error("The test's surface has an error");
     rev += 1;
-    const what = { id: surface.id, rev, surface, summary: extractSurfaceSummary(surface), data: printedData(source) };
+    const summary = { ...extractSurfaceSummary(surface), wait: waits };
+    const what = { id: surface.id, rev, surface, summary, data: printedData(source) };
     session.say({
       ...{ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, timestamp: rev },
       value: { ...what, asker: { kind: "main" }, openedAt: rev },
     });
   };
+  const closes = (id: string) =>
+    session.say({
+      ...{ type: "CUSTOM", name: SURFACE_EVENTS.CLOSE, timestamp: ++rev },
+      value: { id, status: "superseded", picks: [] },
+    });
   const send = vi.spyOn(session.claude, "sendChat");
   const ui = (makesNow: string | undefined) => (
     <SessionView
@@ -92,7 +101,7 @@ async function open(given: { makes?: string; drafts?: Drafts; draws?: string; ti
   const view = renderInApp(ui(makes), { settings: withCodeDrawings(true), templates });
   if (draws) shows(draws);
   await screen.findByRole("tab", { name: "New template" });
-  return { drafts: templateDrafts, session, shows, send, goesOn: () => view.rerender(ui(undefined)) };
+  return { drafts: templateDrafts, session, shows, closes, send, goesOn: () => view.rerender(ui(undefined)) };
 }
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
@@ -201,13 +210,95 @@ describe("the stage of a session that makes a template", () => {
     fireEvent.click(button(/^Show as a view/));
     expect(acts.onView).toHaveBeenCalledOnce();
     // A question Claude asks in a surface of its own comes before it, and its tab goes back to the draft.
-    shows('surface "which" title="Which weeks" { text "Pick one" }');
+    shows(QUESTION);
     expect(tabs()).toEqual([
       ["New template", "false"],
       ["Which weeks", "true"],
     ]);
     fireEvent.click(screen.getByRole("tab", { name: "New template" }));
     expect(within(stage()).getByText("A new draft")).toBeTruthy();
+  });
+
+  it("puts the draft behind a surface that Claude waits on, and one that a link or a key shows", async () => {
+    const { shows } = await open({ makes: BLANK, drafts: [blank()] });
+    shows(QUESTION);
+    const draft = screen.getByRole("tab", { name: "New template" });
+    fireEvent.click(draft);
+    shows('surface "how" title="How" { text "Bars or lines" }', true);
+    await waitFor(() => expect(draft.getAttribute("aria-selected")).toBe("false"));
+    fireEvent.click(draft);
+    expect(draft.getAttribute("aria-selected")).toBe("true");
+    act(() => dispatchSurfaceCommand({ kind: "show-surface", id: "which" }, "9"));
+    expect(screen.getByRole("tab", { name: "Which weeks" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("sends nothing of the surface with ⌘↵ while another side stands in its place", async () => {
+    const { session } = await open({ draws: LATE_DRAFT });
+    const reply = vi.spyOn(session.claude, "sendSurfaceReply");
+    expect(button(/^Comment/)).toBeTruthy();
+    fireEvent.click(radio("Source"));
+    fireEvent.keyDown(within(stage()).getByRole("textbox", { name: /^Source of/ }), { key: "Enter", ctrlKey: true });
+    fireEvent.keyDown(radio("Source"), { key: "Enter", ctrlKey: true });
+    expect(reply).not.toHaveBeenCalled();
+    // Nor is there a way to comment on what you can't see.
+    expect(screen.queryByRole("button", { name: /^Comment/ })).toBeNull();
+  });
+
+  it("keeps the source you write in its place while you give the surface another id", async () => {
+    const { drafts, shows, closes } = await open({ draws: LATE_DRAFT });
+    fireEvent.click(radio("Source"));
+    const field = within(stage()).getByRole("textbox", { name: /^Source of/ });
+    const renamed = LATE_DRAFT.replace('surface "late"', 'surface "later"');
+    writes(renamed);
+    expect(field.isConnected).toBe(true);
+    await waitFor(async () => expect((await drafts.read(LATE_ID)).dsl).toBe(renamed));
+    // The session draws the one with the new id first, and then closes the other.
+    shows(renamed);
+    closes("late");
+    expect(field.isConnected).toBe(true);
+    expect(tabs()).toEqual([["New template", "true"]]);
+  });
+
+  it("has a tab for the draft while its surface is pinned under another", async () => {
+    const { shows } = await open({ draws: LATE_DRAFT });
+    fireEvent.click(button("Pin"));
+    shows(QUESTION);
+    fireEvent.click(screen.getByRole("tab", { name: "New template" }));
+    expect(button(/^Name and save/)).toHaveProperty("disabled", false);
+    expect(radio("Source")).toBeTruthy();
+  });
+
+  it("shows what you changed since its session stopped", async () => {
+    const { session, drafts } = await open({ draws: LATE_DRAFT });
+    act(() => session.claude.close());
+    fireEvent.click(radio("Source"));
+    writes(LATE_DRAFT.replace("Orders a day", "Orders each day"));
+    await waitFor(async () => expect((await drafts.read(LATE_ID)).dsl).toContain("each day"));
+    fireEvent.click(radio("Picture"));
+    expect(await within(stage()).findByText("Orders each day")).toBeTruthy();
+  });
+
+  it("gives you back a source with a mistake that Claude drew over while you were elsewhere", async () => {
+    const wrong = LATE_DRAFT.replace("text $data.note", "txt $data.note");
+    const [late] = shopDrafts(NOW);
+    if (!late) throw new Error("The example has no drafts");
+    await open({ draws: LATE_DRAFT, drafts: [{ ...late, dsl: wrong, mine: true }] });
+    const { draws } = window as unknown as { draws: (id: string, dsl: string) => void };
+    act(() => draws(LATE_ID, LATE_DRAFT));
+    fireEvent.click(await screen.findByRole("button", { name: "Put mine back" }));
+    fireEvent.click(radio("Source"));
+    expect(within(stage()).getByRole("textbox", { name: /^Source of/ }).textContent).toContain("txt $data.note");
+  });
+
+  it("goes to the new draft also when the old session can't be renamed", async () => {
+    await open({ draws: LATE_DRAFT });
+    acts.onRename.mockRejectedValueOnce(new Error("It is gone"));
+    fireEvent.click(button("Start over"));
+    await waitFor(() =>
+      expect(acts.notice).toHaveBeenCalledWith("Couldn't rename the old draft's session: It is gone"),
+    );
+    expect(acts.onSession).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows a draft that is drawn and has no surface on the stage as the Library does, and never runs its code", async () => {

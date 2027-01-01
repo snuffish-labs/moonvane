@@ -21,8 +21,9 @@ export function draftTitle({ title, asked }: Pick<TemplateDraft, "title" | "aske
 }
 
 /** Nothing was said or drawn in it yet, so there is nothing to come back to: its session is all there is of it. */
-export const isBlank = ({ asked, drawn, of }: Pick<TemplateDraft, "asked" | "drawn" | "of">): boolean =>
-  asked === "" && !drawn && of === null;
+export const isBlank = ({ asked, drawn, of, problem }: TemplateDraft): boolean =>
+  // One whose file can't be read lists with nothing in it too, and is there for you to delete.
+  asked === "" && !drawn && of === null && problem === null;
 
 /** How far a draft has come, as its row and its card say it. */
 export function draftSays({ drawn, problem }: TemplateDraft): string {

@@ -586,6 +586,10 @@ const tabsOf = (snap: SurfaceStoreSnapshot, hasPrimary: boolean) =>
         select: (store: SurfaceStore, id: string) => store.selectPinned(id),
       };
 
+/** The ids of the surfaces the stage itself holds. A pinned one under another is in the dock, and not among them. */
+export const heldByStage = (snap: SurfaceStoreSnapshot): ReadonlySet<string> =>
+  new Set(tabsOf(snap, resolveStageContent(snap).hasPrimary).surfaces.map((s) => s.id));
+
 /** The primary surface's share of a stage split with the expanded dock, in percent (DESIGN.md › Divider). */
 const DOCK_SPLIT = { usual: 50, min: 15, max: 85 };
 
@@ -763,7 +767,8 @@ export function SurfaceStage({
           <StreamingStagePreview streaming={stageStreaming} onHostAction={onHostAction} />
         )}
         {held.map((item) => (
-          <Held key={item.id} shown={item === showing}>
+          // A draft stays in place when you give it another id, with the source you write that in.
+          <Held key={draft?.surface === item.id ? "the draft" : item.id} shown={item === showing}>
             <ActiveStageSurface
               active={item}
               shown={item === showing && !away && !viewShown}

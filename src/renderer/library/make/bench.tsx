@@ -34,11 +34,9 @@ export function useBench(
   /** What it has drawn; undefined until it is read. */
   drew: Drew | undefined,
   notice: (text: string) => void,
-  /** You look at it: a source you left half right is no longer the one to put back. */
-  shown = true,
 ) {
   const drawn = drew && "dsl" in drew ? drew : null;
-  const source = useSource(drafts, draft.id, drawn?.dsl, isWhole, notice, shown);
+  const source = useSource(drafts, draft.id, drawn?.dsl, drawn?.mine ?? false, isWhole, notice);
   const { text } = source;
   const empty = text.trim() === "";
   const mistakes = useMemo(() => (empty ? [] : mistakesIn(text)), [text, empty]);

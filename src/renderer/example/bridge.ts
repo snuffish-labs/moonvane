@@ -654,9 +654,10 @@ export function installBridge(data: BridgeData): void {
       title: /^surface .*?title="([^"]*)"/m.exec(dsl)?.[1] ?? null,
     });
     // What Claude draws in a draft, as main hears it from the draft's session.
-    (window as unknown as { draws: (id: string, dsl: string) => void }).draws = (id, dsl) => alter(id, drawn(dsl));
+    (window as unknown as { draws: (id: string, dsl: string) => void }).draws = (id, dsl) =>
+      alter(id, { ...drawn(dsl), mine: false });
     return {
-      list: async () => drafts.map(({ dsl: _, shown: _s, others: _o, ...draft }) => draft),
+      list: async () => drafts.map(({ dsl: _, shown: _s, others: _o, mine: _m, ...draft }) => draft),
       start: async (asked) => {
         const id = crypto.randomUUID();
         const fresh = {
@@ -669,14 +670,14 @@ export function installBridge(data: BridgeData): void {
           changed: Date.now(),
           problem: null,
         };
-        put([{ ...fresh, dsl: "", shown: null, others: [] }, ...drafts]);
+        put([{ ...fresh, dsl: "", shown: null, others: [], mine: false }, ...drafts]);
         return id;
       },
       read: async (id) => {
-        const { dsl, shown, others } = find(id);
-        return { dsl, shown, others };
+        const { dsl, shown, others, mine } = find(id);
+        return { dsl, shown, others, mine };
       },
-      write: async (id, dsl) => alter(id, drawn(dsl)),
+      write: async (id, dsl) => alter(id, { ...drawn(dsl), mine: true }),
       remove: async (id) => without(id),
       save: async (id, _cwd, as) => {
         without(id);
