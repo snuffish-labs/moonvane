@@ -9,7 +9,7 @@ const size = { cols: 80, rows: 24 };
 /** The terminals as the window's page has them; the test plays the host's process. */
 function served() {
   const hosts: (EventEmitter & { asked: TerminalAsk[] })[] = [];
-  const wrote: string[] = [];
+  const wrote: [text: string, turn: number][] = [];
   const terminals = new Terminals({
     fork: () => {
       const asked: TerminalAsk[] = [];
@@ -21,7 +21,7 @@ function served() {
     },
     shell: "/bin/zsh",
     onChange: () => undefined,
-    onWrote: (_id, text) => wrote.push(text),
+    onWrote: (_id, text, turn) => wrote.push([text, turn]),
   });
   const channels = new Map<string, (...args: unknown[]) => unknown>();
   serveTerminal({
@@ -65,16 +65,21 @@ it("gives a page what was written before it, and holds a terminal only for a pag
   const read = () => asked("read")?.map((msg) => msg.type === "read" && msg.chars);
   says({ type: "wrote", id, text: "$ " });
   expect(read()).toEqual([2]);
-  expect(ask("show", id)).toBe("$ ");
+  expect(ask("show", id)).toEqual({ text: "$ ", turn: 1 });
   says({ type: "wrote", id, text: "hello" });
-  expect(wrote).toEqual(["hello"]);
+  expect(wrote).toEqual([["hello", 1]]);
   expect(read()).toEqual([2]);
   ask("read", id, 3);
   // No more than it was sent, whatever the page says.
   terminals.leaveAll();
   ask("read", id, 50);
   expect(read()).toEqual([2, 3, 2]);
-  expect(ask("show", id)).toBe("$ hello");
+  expect(ask("show", id)).toEqual({ text: "$ hello", turn: 2 });
+  says({ type: "wrote", id, text: "!" });
+  expect(wrote).toEqual([
+    ["hello", 1],
+    ["!", 2],
+  ]);
 });
 
 it("keeps the newest of what was written, with the modes a program turned on before that", () => {
@@ -84,7 +89,7 @@ it("keeps the newest of what was written, with the modes a program turned on bef
   says({ type: "wrote", id, text: `${"x".repeat(150_000)}\x1b[38;5;12m${"y".repeat(199_997)}` });
   // The colour's code was cut in two, so what is left of it goes too, up to the next line.
   says({ type: "wrote", id, text: "\nlast" });
-  expect(ask("show", id)).toBe("\x1b[?1049h\x1b[?1h\x1b[?25l\x1b[?2004l\nlast");
+  expect(ask("show", id)).toEqual({ text: "\x1b[?1049h\x1b[?1h\x1b[?25l\x1b[?2004l\nlast", turn: 1 });
 });
 
 it("ends its host as MoonVane quits, and waits for it", async () => {
