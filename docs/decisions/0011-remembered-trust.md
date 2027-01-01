@@ -4,7 +4,8 @@
 - **Date:** 2026-12-16
 - **Amended by:** [2178. Trust in your own pull requests is remembered by repository](2178-trust-in-your-own-pull-requests-is-remembered-by-repository.md),
   [2420. A session keeps the trust you gave in it over a restart](2420-a-session-keeps-its-trust.md),
-  [2501. Trust covers what a skill, an agent or a command can run](2501-trust-covers-what-a-skill-can-run.md)
+  [2501. Trust covers what a skill, an agent or a command can run](2501-trust-covers-what-a-skill-can-run.md),
+  [2933. Trust holds over the first template MoonVane saves in a folder](2933-trust-holds-over-the-first-template-moonvane-saves.md)
 
 ## Context
 

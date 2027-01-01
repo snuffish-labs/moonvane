@@ -2,7 +2,7 @@
 // No Electron import: Electron APIs enter through narrow callbacks so unit tests exercise every handler directly.
 
 import { existsSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import { type AzureDevOps, sessionItemOf } from "@moonvane/azure-devops";
 import { readChecklist } from "@moonvane/core/checklist-store";
 import { claudeSources, defaultModel, type ModelInfo, type ProjectModelSettings } from "@moonvane/core/default-model";
@@ -80,6 +80,7 @@ import type { ServerSessions } from "../server/server-sessions.js";
 import { readProjectModelSettings } from "../settings/claude-settings.js";
 import { serveTemplateDrafts } from "../templates/serve-template-drafts.js";
 import { draftOfTalk, draftPath } from "../templates/template-drafts.js";
+import { type HeldTrust, keepingTrust, kitOf } from "../templates/templates.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers, disallowAdoTools } from "./ado-tools.js";
 import type { EarlyStarts } from "./early-start.js";
@@ -511,12 +512,14 @@ export interface MainSessionsDeps<
   };
   knownFolders: Pick<KnownFolders, "check" | "hand">;
   /**
-   * The folder of your own surface templates, and what tells the window that a shelf has another file; and your
-   * template drafts, which are named and saved the way a surface is.
+   * The folder of your own surface templates, what keeps a folder's trust over its first template, and what tells the
+   * window that a shelf has another file; and your template drafts, which are named and saved the way a surface is.
    */
   templates: {
     library: string;
     changed: () => void;
+    trusted: () => Readonly<Record<string, string>>;
+    keepTrust: (held: HeldTrust[]) => Promise<void>;
     drafts: Pick<Parameters<typeof serveTemplateDrafts>[0], "dir" | "trash" | "changed">;
   };
   /** Whether a folder holds a teammate's pull request, which isn't one to start a session in. */
@@ -1441,15 +1444,17 @@ export function serveSessions<
   handle(HISTORY_BRING_BACK, async (id) => worktrees.bringBack((await pastSession(id)).cwd));
 
   /** The shelf's folder a surface is saved to: your own, or the kit of a folder main handed out. */
-  const savesTo = async (cwd: unknown, shelf: SaveAs["shelf"]): Promise<{ dir: string; as: string }> => {
-    if (shelf === "own") return { dir: templates.library, as: templates.library };
+  const savesTo = async (cwd: unknown, shelf: SaveAs["shelf"]) => {
+    if (shelf === "own") return { project: null, dir: templates.library, as: templates.library };
     // With the worktree gone, its repository is where a new session finds the template.
     const repository = typeof cwd === "string" ? await worktrees.removedOf(cwd) : null;
-    return { dir: join(repository ?? knownFolders.check(cwd, home), KIT_DIR), as: KIT_DIR };
+    const project = repository ?? knownFolders.check(cwd, home);
+    return { project, dir: kitOf(project), as: KIT_DIR };
   };
   const saveAsTemplate = async (cwd: unknown, dsl: string, named: SaveAs | null) => {
     const to = await savesTo(cwd, named?.shelf ?? "project");
-    const file = saveTemplate(to.dir, dsl, named);
+    const save = () => saveTemplate(to.dir, dsl, named);
+    const file = to.project === null ? save() : await keepingTrust(to.project, templates, save);
     // A shelf's first file makes its folder, which nothing follows yet.
     templates.changed();
     return `${to.as}/${file}`;

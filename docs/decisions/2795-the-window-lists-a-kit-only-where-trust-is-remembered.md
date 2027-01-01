@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
+- **Amended by:** [2933. Trust holds over the first template MoonVane saves in a folder](2933-trust-holds-over-the-first-template-moonvane-saves.md)
 
 ## Context
 

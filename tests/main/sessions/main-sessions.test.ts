@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import { trustFingerprint } from "@moonvane/core/folder-settings";
 import type { Noted, StoredSession } from "@moonvane/core/protocol";
 import { readSurfaceKit } from "@moonvane/core/surface-kit";
 import type { UIMessage } from "@tanstack/ai";
@@ -34,7 +35,7 @@ import {
 } from "../../../src/main/sessions/main-sessions.js";
 import { parseReviewScope, Reviews } from "../../../src/main/sessions/review.js";
 import type { SessionInfo, SessionItem, Sessions } from "../../../src/main/sessions/sessions.js";
-import { listShelves } from "../../../src/main/templates/templates.js";
+import { type HeldTrust, listShelves } from "../../../src/main/templates/templates.js";
 import type { AtWork } from "../../../src/shared/decided.js";
 import type { Schedule } from "../../../src/shared/schedule.js";
 import type { TemplateDraft } from "../../../src/shared/templates.js";
@@ -257,9 +258,14 @@ function createHarness(
     })),
   };
   const knownFolders = new KnownFolders(() => [{ cwd: repoA }]);
+  const trustedFolders: Record<string, string> = {};
   const templates = {
     library: join(root, "library"),
     changed: vi.fn(),
+    trusted: () => trustedFolders,
+    keepTrust: async (held: HeldTrust[]) => {
+      for (const { key, now } of held) trustedFolders[key] = now;
+    },
     drafts: {
       dir: join(root, "template-drafts"),
       // Electron's trash is the one thing here that isn't the real one: a name beside the profile stands in for it.
@@ -1956,6 +1962,30 @@ describe("serveSessions History channels", () => {
       await expect(h.invoke("surface:save-template", h.repoB, dsl, bad)).rejects.toThrow(/saved with a name/);
     await expect(h.invoke("surface:save-template", h.repoB, dsl, { ...as, name: " " })).rejects.toThrow(/needs a name/);
   });
+
+  it.each(["surface", "draft"])(
+    "goes on reading a project you trusted once a %s you saved makes its kit",
+    async (what) => {
+      const h = createHarness();
+      const dsl = 'surface "s" title="Late orders last week" { text "Hi" }';
+      const as = { name: "Late orders by week", when: null, shelf: "project" };
+      writeFileSync(join(h.repoB, "CLAUDE.md"), "Small commits.");
+      const trusted = h.templates.trusted();
+      trusted[h.repoB] = trustFingerprint(h.repoB);
+      await h.invoke("history:list");
+      // The window lists again once it hears of the file, so the trust is kept by then.
+      const listed = () => listShelves(h.templates.library, [h.repoB], trusted, [], {}).projects;
+      const heard: unknown[] = [];
+      h.templates.changed.mockImplementation(() => heard.push(...listed()));
+      if (what === "surface") await h.invoke("surface:save-template", h.repoB, dsl, as);
+      else {
+        const id = await h.invoke("template-drafts:start", "Which weeks did orders run late?");
+        await h.invoke("template-drafts:write", id, dsl);
+        await h.invoke("template-drafts:save", id, h.repoB, as);
+      }
+      expect(heard).toMatchObject([{ trusted: true, templates: [{ name: "Late orders by week" }] }]);
+    },
+  );
 
   it("names and saves a draft as a template, the way a surface is saved, and removes it only then", async () => {
     const h = createHarness();

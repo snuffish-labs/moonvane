@@ -388,6 +388,19 @@ describe("MainSettings", () => {
     expect(h.store.current.untoldTemplates).toEqual([ships]);
   });
 
+  it("keeps trust over a first template only where it still is what it was when that was saved", async () => {
+    const h = harness();
+    const [shop, blog, docs] = ["/work/shop", "/work/blog", "/work/docs"];
+    for (const folder of [shop, blog, docs]) h.store.rememberTrust(folder, "one", () => undefined);
+    await h.store.flushed();
+    // Forgotten, and trusted anew with other settings, while the template was saved.
+    const meanwhile = h.store.set("forgetFolder", blog);
+    h.store.rememberTrust(docs, "two", () => undefined);
+    await h.store.keepTrust([shop, blog, docs].map((key) => ({ key, was: "one", now: "one with-kit" })));
+    await meanwhile;
+    expect(h.store.current.trustedFolders).toEqual({ [shop]: "one with-kit", [docs]: "two" });
+  });
+
   it("says which folder you forgot, once it is off the list, so a session's own trust there goes too", async () => {
     const h = harness();
     h.store.rememberTrust("/tmp/repo", "one", () => undefined);
