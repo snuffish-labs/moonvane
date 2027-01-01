@@ -1,17 +1,19 @@
-// The Pipelines tab of Work (board PI-runs): the runs of the pipelines in both places by how they stand, with the
-// picked one beside them. It only reads.
+// The Pipelines tab of Work (board PI-runs, plan PA3): the runs of the pipelines in both places by how they stand,
+// with the picked one beside them, plus re-run failed, cancel run, and manual pipeline run sheets.
 
-import { type PipelineRun, runKey } from "@moonvane/pulls/protocol";
-import { useEffect, useRef } from "react";
+import { isGoing, type PipelineRun, runKey } from "@moonvane/pulls/protocol";
+import { type ComponentProps, type RefObject, useEffect, useRef, useState } from "react";
 import type { Place } from "../../../shared/place.js";
+import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
-import { useKeys } from "../../bound-keys.js";
+import { isKey, useKeys } from "../../bound-keys.js";
 import { Folded } from "../../find/unfold.js";
 import { HelpMark } from "../../help/HelpMark.js";
 import { type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../../list/ListGroup.js";
 import { Nowhere } from "../../places/Nowhere.js";
 import { hostOf, inPlace, onGitHub } from "../host.js";
 import { BesideList } from "../ItemPanel.js";
+import { pressedIn } from "../ours.js";
 import type { RunsAt } from "../place.js";
 import { copyLink } from "../row-menu.js";
 import { ageSince } from "../when.js";
@@ -26,6 +28,7 @@ import {
   runsHeadline,
   someOf,
 } from "./groups.js";
+import { ConfirmRunActionSheet, type RunAction, RunPipelineSheet } from "./PipelineSheets.js";
 import { RunRing } from "./RunRing.js";
 import { RunPage, RunPanel, type RunProps } from "./RunSays.js";
 import "../item-panel.css";
@@ -38,6 +41,8 @@ const COLUMNS: readonly Column[] = [
 
 /** The picked key while the line that what passed long ago is folded to has the focus. */
 const OLD = "old";
+
+const mac = typeof navigator !== "undefined" && navigator.userAgent.includes("Macintosh");
 
 /** What a run's second line says after its pipeline: where it ran, for whom, and how far it came or where it failed. */
 function Note({ run }: { run: PipelineRun }) {
@@ -76,8 +81,104 @@ function useUnfolded(oldShown: boolean, onRest: () => void) {
   }, [oldShown, onRest]);
 }
 
+/** Listens for the `pipelines.run` key on the Pipelines tab while no sheet covers it. */
+function useRunPipelineKey(root: RefObject<HTMLElement | null>, active: boolean, onOpen: () => void) {
+  const openRef = useRef(onOpen);
+  openRef.current = onOpen;
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || !pressedIn(e, root.current) || !isKey(e, "pipelines.run")) return;
+      e.preventDefault();
+      openRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [root, active]);
+}
+
+type RowMenu = NonNullable<ComponentProps<typeof ListRow>["menu"]>;
+
+function rowMenuOf(
+  r: PipelineRun,
+  deps: {
+    openIt: () => void;
+    chips: ReturnType<typeof useKeys>;
+    onError: (message: string) => void;
+    onAction: (action: RunAction) => void;
+  },
+): RowMenu {
+  const { openIt, chips, onError, onAction } = deps;
+  const actions = [
+    ...(r.state === "failed"
+      ? [
+          {
+            label: "Re-run failed",
+            keys: chips("pipelines.rerun"),
+            onSelect: () => onAction({ kind: "rerun", run: r }),
+          },
+        ]
+      : []),
+    ...(isGoing(r)
+      ? [{ label: "Cancel run", keys: chips("pipelines.cancel"), onSelect: () => onAction({ kind: "cancel", run: r }) }]
+      : []),
+  ];
+  return {
+    top: { kind: "title", title: r.pipeline, at: branchOf(r) },
+    groups: [
+      [
+        { label: "Open", keys: "↵", onSelect: openIt },
+        {
+          label: `Open ${onGitHub(r) ? "on" : "in"} ${hostOf(r)}`,
+          keys: chips("devops.log"),
+          onSelect: () => window.open(r.url, "_blank", "noopener"),
+        },
+      ],
+      ...(actions.length > 0 ? [actions] : []),
+      [copyLink(r.url, onError)],
+    ],
+  };
+}
+
+function ActionSheets(props: {
+  action: RunAction | null;
+  runOpen: boolean;
+  bridge: RunProps["bridge"];
+  place: Place | null;
+  onDone: () => void;
+  onCloseAction: () => void;
+  onCloseRun: () => void;
+}) {
+  const { action, runOpen, bridge, place, onDone, onCloseAction, onCloseRun } = props;
+  return (
+    <>
+      {action && (
+        <ConfirmRunActionSheet action={action} bridge={bridge} mac={mac} onDone={onDone} onClose={onCloseAction} />
+      )}
+      {runOpen && <RunPipelineSheet bridge={bridge} place={place} mac={mac} onDone={onDone} onClose={onCloseRun} />}
+    </>
+  );
+}
+
+function NoRuns(props: { place: Place | null; hasAny: boolean; partly: boolean; runKey: string; onRun: () => void }) {
+  const { place, hasAny, partly, runKey: kbd, onRun } = props;
+  if (place && hasAny) return <Nowhere line={`No pipeline has run in ${place.name} lately.`} />;
+  return (
+    <EmptyState
+      scene="calm"
+      line={partly ? "No runs could be read." : "No pipeline has run lately in what you follow."}
+    >
+      {!partly && (
+        <Button variant="secondary" kbd={kbd} onClick={onRun}>
+          Run pipeline…
+        </Button>
+      )}
+    </EmptyState>
+  );
+}
+
 export function Pipelines(
-  props: Omit<RunProps, "run"> & {
+  props: Omit<RunProps, "run" | "onRerun" | "onCancel"> & {
     runs: readonly PipelineRun[];
     /** Whether the read left something out. */
     partly: boolean;
@@ -91,10 +192,18 @@ export function Pipelines(
     /** Gives the focus back to the picked row. */
     onRest: () => void;
     onError: (message: string) => void;
+    /** Refreshes runs right after a pipeline action succeeds. */
+    onReadNow?: () => void;
   },
 ) {
-  const { runs, partly, place, now, room, at, onAt, onRest, onError, ...run } = props;
+  const { runs, partly, place, now, room, at, onAt, onRest, onError, onReadNow, ...run } = props;
   const chips = useKeys();
+  const [action, setAction] = useState<RunAction | null>(null);
+  const [runOpen, setRunOpen] = useState(false);
+  const refresh = () => onReadNow?.();
+  const onRerun = (r: PipelineRun) => setAction({ kind: "rerun", run: r });
+  const onCancel = (r: PipelineRun) => setAction({ kind: "cancel", run: r });
+
   const groups = groupRuns(inPlace(runs, place));
   const { passed, folded, shown, shownKey } = standOf(groups, at, now);
   // A run that a newer one took the place of stays on its page.
@@ -109,15 +218,46 @@ export function Pipelines(
     if (shownKey !== undefined && !onPage) onAt({ picked: shownKey, open: false });
   }, [shownKey, onPage, onAt]);
   useUnfolded(at.oldShown, onRest);
-  if (onPage) return <RunPage key={runKey(onPage)} {...run} run={onPage} onBack={() => onAt({ open: false })} />;
+  useRunPipelineKey(run.root, !onPage && !action && !runOpen, () => setRunOpen(true));
+
+  const sheets = (
+    <ActionSheets
+      action={action}
+      runOpen={runOpen}
+      bridge={run.bridge}
+      place={place}
+      onDone={refresh}
+      onCloseAction={() => setAction(null)}
+      onCloseRun={() => setRunOpen(false)}
+    />
+  );
+
+  if (onPage)
+    return (
+      <>
+        <RunPage
+          key={runKey(onPage)}
+          {...run}
+          run={onPage}
+          onRerun={onRerun}
+          onCancel={onCancel}
+          onBack={() => onAt({ open: false })}
+        />
+        {sheets}
+      </>
+    );
   if (shownKey === undefined)
-    return place && runs.length > 0 ? (
-      <Nowhere line={`No pipeline has run in ${place.name} lately.`} />
-    ) : (
-      <EmptyState
-        scene="calm"
-        line={partly ? "No runs could be read." : "No pipeline has run lately in what you follow."}
-      />
+    return (
+      <>
+        <NoRuns
+          place={place}
+          hasAny={runs.length > 0}
+          partly={partly}
+          runKey={chips("pipelines.run")}
+          onRun={() => setRunOpen(true)}
+        />
+        {sheets}
+      </>
     );
   const { lead, rest } = runsHeadline(groups);
   const row = (r: PipelineRun) => {
@@ -140,20 +280,7 @@ export function Pipelines(
           r.finished ? lasted(r.started, r.finished, r.waited) : r.started ? ageSince(r.started, now) : null,
           r.finished ? ageSince(r.finished, now) : null,
         ]}
-        menu={{
-          top: { kind: "title", title: r.pipeline, at: branchOf(r) },
-          groups: [
-            [
-              { label: "Open", keys: "↵", onSelect: openIt },
-              {
-                label: `Open ${onGitHub(r) ? "on" : "in"} ${hostOf(r)}`,
-                keys: chips("devops.log"),
-                onSelect: () => window.open(r.url, "_blank", "noopener"),
-              },
-            ],
-            [copyLink(r.url, onError)],
-          ],
-        }}
+        menu={rowMenuOf(r, { openIt, chips, onError, onAction: setAction })}
       />
     );
   };
@@ -180,6 +307,9 @@ export function Pipelines(
           <HelpMark part="devops.pipelines" />
         </h2>
         <p>{rest}</p>
+        <Button variant="secondary" kbd={chips("pipelines.run")} onClick={() => setRunOpen(true)}>
+          Run pipeline…
+        </Button>
       </div>
       <GroupedList columns={COLUMNS} roomy={!room}>
         {groupsShown.map(
@@ -197,7 +327,14 @@ export function Pipelines(
         </Folded>
       </GroupedList>
       {room && shown && (
-        <RunPanel {...run} run={shown} onRest={onRest} onOpen={() => onAt({ picked: runKey(shown), open: true })} />
+        <RunPanel
+          {...run}
+          run={shown}
+          onRerun={onRerun}
+          onCancel={onCancel}
+          onRest={onRest}
+          onOpen={() => onAt({ picked: runKey(shown), open: true })}
+        />
       )}
       {/* Its room stays, so the rows don't move under the pointer as the pick goes to a run and back. */}
       {room && !shown && (
@@ -207,6 +344,7 @@ export function Pipelines(
           </div>
         </BesideList>
       )}
+      {sheets}
     </div>
   );
 }
