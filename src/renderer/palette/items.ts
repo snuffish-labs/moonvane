@@ -225,6 +225,8 @@ export interface PaletteContext {
   review(): void;
   /** Shows the running app beside the session's chat. */
   app(): void;
+  /** Opens the Templates tab on the session's stage. */
+  templates(): void;
   /** Opens the terminal under the session's conversation. */
   shell(): void;
   shortcuts(): void;
@@ -375,6 +377,13 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
             chips("session.app"),
             c.app,
             "app preview browser server localhost dev run",
+          ),
+          command(
+            "templates",
+            "Open Templates on the stage",
+            chips("session.templates"),
+            c.templates,
+            "templates stage surface",
           ),
           command(
             "terminal",

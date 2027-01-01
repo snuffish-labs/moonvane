@@ -71,6 +71,7 @@ export const DEFAULT_KEYS = {
   "session.done": "Mod+D",
   "session.subagents": "Mod+Shift+A",
   "session.app": "Mod+Shift+L",
+  "session.templates": "Mod+Shift+G",
   "session.shell": "Mod+Shift+T",
   "session.mcp": "Mod+Shift+M",
   "mcp.find": "/",

@@ -349,6 +349,7 @@ const session: Row[] = [
   change("session.done", "Mark the session done, or not done", [...OVER_SESSION, ...PULL]),
   change("session.subagents", "Show the subagents", SESSION),
   change("session.app", "Show the running app beside the chat, or put it away", SESSION),
+  change("session.templates", "Show the Templates tab on the stage, or put it away", SESSION),
   change("session.shell", "Open the terminal under the conversation or go to it, or fold it from inside", SESSION),
   change("session.mcp", "Show the MCP servers", ["session", "review", "sidebar"]),
   change("session.handoff", "Hand off to a new session", OVER_SESSION),

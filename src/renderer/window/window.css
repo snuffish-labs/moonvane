@@ -796,6 +796,34 @@ body,
   border-color: var(--pick);
 }
 
+/* The top four views sit in a 2×2 grid on the full sidebar so workspaces keep the room; shortcuts live in tooltips. */
+.kd-window[data-rail="false"] .kd-sidebar-nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+  margin: 0 var(--space-3) var(--space-3);
+  & > .kd-sidebar-entry {
+    min-width: 0;
+    margin: 0;
+    padding: 0 var(--space-2);
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+    line-height: var(--leading-sm);
+  }
+  & .kd-sidebar-entry-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .kd-sidebar-count {
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
+  }
+  & .kd-kbd {
+    display: none;
+  }
+}
+
 /* New session at the list's heading, and More at the foot: an icon each. Their names are for a screen reader. */
 .kd-window[data-rail="false"] :is(.kd-sidebar-new, .kd-sidebar-more) {
   flex: none;
@@ -1808,6 +1836,9 @@ body,
   }
   .kd-sidebar-foot .kd-usage-name {
     display: none;
+  }
+  .kd-sidebar-nav {
+    display: contents;
   }
   .kd-sidebar-entry {
     position: relative;

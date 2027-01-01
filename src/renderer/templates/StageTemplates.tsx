@@ -2,7 +2,7 @@
 // picture, and a filter. Using one says it in this session.
 
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { type KeyboardEvent, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { TemplatesBridge } from "../../shared/ipc.js";
 import type { Shelves, Template, TemplateRef, WorktreeShelf } from "../../shared/templates.js";
 import { Button } from "../../ui/components/Button.js";
@@ -144,13 +144,25 @@ export function StageTemplates(props: {
   onLibrary: (() => void) | undefined;
   /** One was used here, so what Claude opens from it is what to look at. */
   onUsed: () => void;
+  /** Pre-fills the filter when opened from `/templates <word>`. */
+  filterRequest?: { text: string; seq: number } | undefined;
 }) {
-  const { templates, cwd, send, startNew, onEdit, onLibrary, onUsed } = props;
+  const { templates, cwd, send, startNew, onEdit, onLibrary, onUsed, filterRequest } = props;
   const chips = useKeys();
   const { shelves, error } = useShelves(templates, cwd);
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(filterRequest?.text ?? "");
   const [pointed, setPointed] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const filterBox = useRef<HTMLInputElement>(null);
+  const lastSeq = useRef(filterRequest?.seq ?? 0);
+  useEffect(() => {
+    if (!filterRequest) return;
+    if (filterRequest.seq !== lastSeq.current) {
+      lastSeq.current = filterRequest.seq;
+      setFilter(filterRequest.text);
+    }
+    filterBox.current?.focus();
+  }, [filterRequest]);
   const { worktree, branch, broken, folder, project, own } = shelvesFor(shelves, cwd);
   const matches = ({ template }: Shelved) =>
     plain(`${template.name} ${template.when ?? ""} ${template.problem?.message ?? ""}`).includes(plain(filter));
@@ -219,6 +231,7 @@ export function StageTemplates(props: {
       <div className="kd-templates-head">
         <h2>Templates</h2>
         <input
+          ref={filterBox}
           className="kd-templates-filter"
           type="search"
           placeholder="Filter"

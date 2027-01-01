@@ -91,6 +91,8 @@ shows them as a list or as pictures, picked on 2026-12-31. The tracking issue is
 
 - ✓ **LB13.** Start a template from a surface you have ([#2951](https://github.com/snuffish-labs/moonvane/issues/2951)).
 
+- ✓ **LB14.** Open Templates on the stage before any surface exists ([#3012](https://github.com/snuffish-labs/moonvane/issues/3012)).
+
 ## IA · MoonVane as an iPhone app
 
 A real app on the iPhone, with React Native and Expo, that shows the page MoonVane serves to phones you paired
