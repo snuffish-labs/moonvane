@@ -441,6 +441,7 @@ type KeyProps = OnShown &
 const SESSION_KEYS = [
   "session.review",
   "session.app",
+  "session.templates",
   "session.shell",
   "session.maximize",
   "session.rename",
@@ -451,11 +452,23 @@ const SESSION_KEYS = [
 type SessionKey = (typeof SESSION_KEYS)[number];
 
 /** What a coordinator has none of. */
-const NOT_A_COORDINATORS: readonly SessionKey[] = ["session.review", "session.app", "session.shell", "session.handoff"];
+const NOT_A_COORDINATORS: readonly SessionKey[] = [
+  "session.review",
+  "session.app",
+  "session.templates",
+  "session.shell",
+  "session.handoff",
+];
 /** What one on your own server has: the rest acts on a folder, a terminal or the record of this computer. */
 const ON_A_SERVER: readonly SessionKey[] = ["session.review", "session.archive", "session.maximize"];
 /** Held down, they would go on to archive the session shown next, or do and undo what they do in turn. */
-const NOT_HELD: readonly SessionKey[] = ["session.archive", "session.maximize", "session.app", "session.shell"];
+const NOT_HELD: readonly SessionKey[] = [
+  "session.archive",
+  "session.maximize",
+  "session.app",
+  "session.templates",
+  "session.shell",
+];
 
 const blockedSessionKey = (id: SessionKey, p: KeyProps) =>
   (p.pull && id !== "session.done" && id !== "session.archive") ||
@@ -476,6 +489,10 @@ function sessionAct(id: SessionKey, p: KeyProps): (() => void) | undefined {
       // Review stands in the session's place.
       if (p.over) p.onOver(null);
       dispatchSurfaceCommand({ kind: p.over ? "show-app" : "toggle-app" }, session);
+    },
+    "session.templates": () => {
+      if (p.over) p.onOver(null);
+      dispatchSurfaceCommand({ kind: p.over ? "show-templates" : "toggle-templates" }, session);
     },
     "session.shell": () => {
       if (p.over) p.onOver(null);
@@ -727,6 +744,12 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
             "Show the running app, or put it away",
             () => sessionAct("session.app", p)?.(),
             chips("session.app"),
+          ),
+          cmd(
+            "templates",
+            "Show the Templates tab on the stage, or put it away",
+            () => sessionAct("session.templates", p)?.(),
+            chips("session.templates"),
           ),
           cmd(
             "terminal",

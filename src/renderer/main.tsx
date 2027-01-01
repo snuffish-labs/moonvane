@@ -3876,6 +3876,10 @@ function App({ views }: { views: SessionViews }) {
             showOver(null);
             dispatchSurfaceCommand({ kind: "show-app" }, session);
           },
+          templates: () => {
+            showOver(null);
+            dispatchSurfaceCommand({ kind: "show-templates" }, session);
+          },
           shell: () => {
             showOver(null);
             dispatchSurfaceCommand({ kind: "show-terminal" }, session);
