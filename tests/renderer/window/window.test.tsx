@@ -401,7 +401,7 @@ describe("the window", () => {
     const rows = within(screen.getByRole("navigation", { name: "Sessions" })).getAllByRole("button");
     expect(rows.map((r) => r.textContent)).toEqual([
       "Needs you2⌘0",
-      "Pull requests3⇧⌘P",
+      "Pulls3⇧⌘P",
       "Work⇧⌘D",
       "Library⇧⌘Y",
       // The list's view, an icon.
@@ -414,6 +414,24 @@ describe("the window", () => {
     expect(rows[6]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMALIdle · now⇧F1help");
+  });
+
+  it("groups the top four views in a 2×2 nav grid with shortcut tooltips, and keeps full names on the rail", () => {
+    win(true, [entry("a", "kladler")]);
+    const nav = document.querySelector(".kd-sidebar-nav");
+    expect(nav).not.toBeNull();
+    const buttons = within(nav as HTMLElement).getAllByRole("button");
+    expect(buttons.map((b) => b.getAttribute("title"))).toEqual([
+      "Needs you (⌘0)",
+      "Pull requests (⇧⌘P)",
+      "Work (⇧⌘D)",
+      "Library (⇧⌘Y)",
+    ]);
+    expect(within(nav as HTMLElement).getByRole("button", { name: /^Pulls/ }).textContent).toBe("Pulls3⇧⌘P");
+
+    fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+    expect(buttons.map((b) => b.getAttribute("title"))).toEqual([null, null, null, null]);
+    expect(buttons[1]?.textContent).toBe("Pull requests3⇧⌘P");
   });
 
   it("opens Settings from the sidebar, which says where you are in it and where Esc goes back to", () => {
@@ -569,7 +587,7 @@ describe("the window", () => {
     win(true, [entry("a", "kladler")], vi.fn(), go);
     fireEvent.keyDown(window, { key: "P", metaKey: true, shiftKey: true });
     fireEvent.keyDown(window, { key: "p", metaKey: true });
-    fireEvent.click(screen.getByRole("button", { name: /^Pull requests/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Pulls/ }));
     expect(go.mock.calls).toEqual([[{ view: "pulls" }], [{ view: "pulls" }]]);
   });
 
@@ -1557,7 +1575,7 @@ describe("the window's normal mode", () => {
     const press = (key: string) => fireEvent.keyDown(document.activeElement ?? window, { key });
     const at = () => document.activeElement?.textContent?.split("⌘")[0];
     press("j");
-    expect(at()).toBe("Pull requests⇧");
+    expect(at()).toBe("Pulls⇧");
     press("ArrowDown");
     press("j");
     expect(at()).toBe("Library⇧");
@@ -1569,7 +1587,7 @@ describe("the window's normal mode", () => {
     press("k");
     press("k");
     press("ArrowUp");
-    expect(at()).toBe("Pull requests⇧");
+    expect(at()).toBe("Pulls⇧");
     press("G");
     expect(at()).toBe("More");
     press("g");

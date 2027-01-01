@@ -1295,10 +1295,12 @@ function EntryWords({ name, count, keys }: { name: string; count?: number | stri
 /** The sidebar's Needs you. On the rail how many wait also stands beside its ring, for the eye. */
 function NeedsYouEntry(props: { waiting: number; rail: boolean; view: View; mac: boolean; go: Go }) {
   const { waiting, rail, view, mac, go } = props;
+  const keys = useKeys(mac)("window.needsYou");
   return (
     <button
       type="button"
       className="kd-sidebar-entry"
+      title={rail ? undefined : `Needs you (${keys})`}
       aria-current={view === "needs-you" || undefined}
       onClick={() => go({ view: "needs-you" })}
     >
@@ -1311,7 +1313,7 @@ function NeedsYouEntry(props: { waiting: number; rail: boolean; view: View; mac:
       <EntryWords
         name="Needs you"
         count={rail ? `${waiting} ${waiting === 1 ? "waits" : "wait"}` : waiting}
-        keys={useKeys(mac)("window.needsYou")}
+        keys={keys}
       />
     </button>
   );
@@ -1353,12 +1355,49 @@ function ListHead(
   );
 }
 
-/** The sidebar's Work entry, with how many work items are yours. */
-function DevOpsEntry({ view, work, mac, go }: { view: View; work: number; mac: boolean; go: Go }) {
+/** The sidebar's Pull requests entry, shortened to Pulls in the full sidebar's 2×2 grid. */
+function PullsEntry({
+  view,
+  pulls,
+  rail,
+  mac,
+  go,
+}: {
+  view: View;
+  pulls: number;
+  rail: boolean;
+  mac: boolean;
+  go: Go;
+}) {
+  const keys = useKeys(mac)("window.pulls");
   return (
     <button
       type="button"
       className="kd-sidebar-entry"
+      title={rail ? undefined : `Pull requests (${keys})`}
+      aria-current={view === "pulls" || undefined}
+      onClick={() => go({ view: "pulls" })}
+    >
+      {/* A branch and its merge, in the same 14px box as Needs you's ring. */}
+      <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
+        <circle cx="3.5" cy="3" r="1.5" fill="none" />
+        <circle cx="3.5" cy="11" r="1.5" fill="none" />
+        <circle cx="10.5" cy="11" r="1.5" fill="none" />
+        <path d="M3.5 4.5v5M10.5 9.5V6a1.5 1.5 0 0 0-1.5-1.5H6.5" fill="none" />
+      </svg>
+      <EntryWords name={rail ? "Pull requests" : "Pulls"} {...(pulls > 0 && { count: pulls })} keys={keys} />
+    </button>
+  );
+}
+
+/** The sidebar's Work entry, with how many work items are yours. */
+function DevOpsEntry({ view, work, rail, mac, go }: { view: View; work: number; rail: boolean; mac: boolean; go: Go }) {
+  const keys = useKeys(mac)("window.devops");
+  return (
+    <button
+      type="button"
+      className="kd-sidebar-entry"
+      title={rail ? undefined : `Work (${keys})`}
       aria-current={view === "devops" || undefined}
       onClick={() => go({ view: "devops" })}
     >
@@ -1367,17 +1406,19 @@ function DevOpsEntry({ view, work, mac, go }: { view: View; work: number; mac: b
         <rect x="1.5" y="1.5" width="11" height="11" rx="1.5" fill="none" />
         <path d="M4.5 4v4M7 4v2.500M9.500 4v5.500" fill="none" />
       </svg>
-      <EntryWords name="Work" {...(work > 0 && { count: work })} keys={useKeys(mac)("window.devops")} />
+      <EntryWords name="Work" {...(work > 0 && { count: work })} keys={keys} />
     </button>
   );
 }
 
 /** The sidebar's Library entry: the surface templates of your projects and your own. */
-function LibraryEntry({ view, mac, go }: { view: View; mac: boolean; go: Go }) {
+function LibraryEntry({ view, rail, mac, go }: { view: View; rail: boolean; mac: boolean; go: Go }) {
+  const keys = useKeys(mac)("window.library");
   return (
     <button
       type="button"
       className="kd-sidebar-entry"
+      title={rail ? undefined : `Library (${keys})`}
       aria-current={view === "library" || undefined}
       onClick={() => go({ view: "library" })}
     >
@@ -1385,7 +1426,7 @@ function LibraryEntry({ view, mac, go }: { view: View; mac: boolean; go: Go }) {
       <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
         <path d="M3.5 1.500h7v11L7 10l-3.500 2.500z" fill="none" strokeLinejoin="round" />
       </svg>
-      <EntryWords name="Library" keys={useKeys(mac)("window.library")} />
+      <EntryWords name="Library" keys={keys} />
     </button>
   );
 }
@@ -1673,24 +1714,12 @@ export function Window(props: WindowProps) {
         aria-label="Sessions"
         data-nav-list=".kd-sidebar-entry, .kd-workspace > .kd-session, .kd-workspace-main, .kd-headed-head"
       >
-        <NeedsYouEntry {...{ waiting, view, mac, go }} rail={sidebar.rail} />
-        <button
-          type="button"
-          className="kd-sidebar-entry"
-          aria-current={view === "pulls" || undefined}
-          onClick={() => go({ view: "pulls" })}
-        >
-          {/* A branch and its merge, in the same 14px box as Needs you's ring. */}
-          <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
-            <circle cx="3.5" cy="3" r="1.5" fill="none" />
-            <circle cx="3.5" cy="11" r="1.5" fill="none" />
-            <circle cx="10.5" cy="11" r="1.5" fill="none" />
-            <path d="M3.5 4.5v5M10.5 9.5V6a1.5 1.5 0 0 0-1.5-1.5H6.5" fill="none" />
-          </svg>
-          <EntryWords name="Pull requests" {...(pulls > 0 && { count: pulls })} keys={chips("window.pulls")} />
-        </button>
-        <DevOpsEntry {...{ view, work, mac, go }} />
-        <LibraryEntry {...{ view, mac, go }} />
+        <div className="kd-sidebar-nav">
+          <NeedsYouEntry {...{ waiting, view, mac, go }} rail={sidebar.rail} />
+          <PullsEntry {...{ view, pulls, mac, go }} rail={sidebar.rail} />
+          <DevOpsEntry {...{ view, work, mac, go }} rail={sidebar.rail} />
+          <LibraryEntry {...{ view, mac, go }} rail={sidebar.rail} />
+        </div>
         <ListHead moved={props.moved} order={order} clear={props.clear}>
           <NewSessionEntry shown={view === "home"} rail={sidebar.rail} mac={mac} onNew={onNew} />
         </ListHead>
