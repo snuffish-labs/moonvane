@@ -563,3 +563,39 @@ it("starts nothing new on a server that is paused, and says why", async () => {
   await hears({ to: "pool", msg: expect.objectContaining({ text: expect.stringContaining("paused") }) });
   expect(runs).toEqual([]);
 });
+
+it("keeps a session's reviews and waits for them to finish writing when the server stops", async () => {
+  const seen: [string, unknown][] = [];
+  let finish = (): void => undefined;
+  const writing = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const base = inCart();
+  const { socket, ends, restart } = serveStaying(
+    repeats,
+    {},
+    {
+      ...base,
+      reviews: {
+        ...base.reviews,
+        heard: (id, its) => void seen.push([id, its]),
+        stops: () => writing,
+      },
+    },
+  );
+  const { starts } = await come(socket);
+  await starts("1");
+  const restarting = restart();
+  await waits(20);
+  // The server doesn't end until the write in flight has settled, and never tells reviews that the session ended.
+  expect(ends).toEqual([]);
+  expect(seen.filter(([, its]) => its === null)).toEqual([]);
+  finish();
+  const next = await come(await restarting);
+  expect(ends).toEqual([0]);
+  expect(seen.filter(([, its]) => its === null)).toEqual([]);
+  await next.hears({
+    to: "host",
+    word: expect.objectContaining({ sessions: [expect.objectContaining({ id: "1" })] }),
+  });
+});

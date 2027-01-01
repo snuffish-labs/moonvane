@@ -195,6 +195,42 @@ it("goes on from where each session's reviews start once the server starts again
   await soon(async () => expect(await reviews.diff("server-s2", "session")).toMatchObject(added));
 });
 
+it("keeps where every session's review starts when the server stops while one is still writing", async () => {
+  const folder = stateFolder();
+  const left = (id: string) => ({ type: "spawn", id, cwd: join(folder, id), args: [], trusted: "{}" });
+  const sessions = [left("s1"), left("s2")];
+  for (const { cwd } of sessions) execFileSync("git", ["init", "-q", cwd]);
+  const at = server({ sessions, paused: null }, folder);
+  const { sessions: followed } = follow(at.command);
+  const { reviews } = followed;
+  await soon(() => expect(at.runs).toHaveLength(2));
+  await soon(() => expect(followed.list()).toHaveLength(2));
+  const file = join(folder, "review-points.json");
+  await soon(() => expect(Object.keys(JSON.parse(readFileSync(file, "utf8")))).toHaveLength(2));
+
+  for (const { cwd } of sessions) writeFileSync(join(cwd, "cart.ts"), "one\n");
+  const [, second] = at.runs;
+  if (!second) throw new Error("Missing second session");
+  // Hold s2's stop so s1 exits first while s2 still writes its review points.
+  const release = second.stops;
+  second.stops = () => undefined;
+  const stopping = at.stop();
+  await reviews.reviewed("server-s2");
+  release();
+  await stopping;
+  // Wait for any in-flight write started before/during stop to settle on disk.
+  await soon(() =>
+    expect(process.getActiveResourcesInfo().some((what) => /^(ProcessWrap|FSReq|CloseReq)/.test(what))).toBe(false),
+  );
+
+  expect(Object.keys(JSON.parse(readFileSync(file, "utf8")))).toHaveLength(2);
+  const after = await reviewsIn(folder);
+  for (const { id, cwd } of sessions) after.heard(id, { folder: cwd, msg: undefined });
+  const added = [{ path: "cart.ts", status: "added" }];
+  for (const { id } of sessions)
+    await soon(async () => expect(await after.asks(id, "diff", ["session"])).toMatchObject(added));
+});
+
 it("has reviews start over when the server can't read where they start, and its sessions all the same", async () => {
   const folder = stateFolder();
   writeFileSync(join(folder, "review-points.json"), "[");

@@ -319,6 +319,8 @@ export type ControlOpts = {
   reviews: {
     heard: (id: string, its: { folder: string; msg: HostMsg | undefined } | null) => void;
     asks: (id: string, call: string, given: unknown[]) => Promise<unknown>;
+    /** The server itself stops: keep every session's start on disk and finish any write in flight. */
+    stops?: () => Promise<unknown>;
   };
   phones: (sessions: ForPhones) => PhoneSide;
   /** What goes home with a session in `folder`: its work, and its conversation once it has one. */
@@ -397,6 +399,10 @@ export class ServerControl implements HostControl {
     this.seen();
     this.leaves.stays();
     for (const id of [...this.follows.line]) this.followed(id, false);
+  }
+
+  stops(): Promise<unknown> {
+    return this.opts.reviews.stops?.() ?? Promise.resolve();
   }
 
   /** Does what MoonVane asks. It has the news of it before the answer. */

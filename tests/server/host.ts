@@ -72,10 +72,14 @@ export function server(before?: object, folder = stateFolder(), phones = noPhone
   const runs: Run[] = [];
   const signedOut: Partial<ServerAccounts> = {};
   const reviews = reviewsIn(folder);
+  let stopped = (): void => undefined;
+  const ended = new Promise<void>((resolve) => {
+    stopped = resolve;
+  });
   const end = serveSessions({
     socket: line,
     pageOrigin: "app://kladler",
-    onEnd: () => undefined,
+    onEnd: () => stopped(),
     runSession: async (opts) => {
       const run: Run = { opts, told: [], say: (msg) => opts.host.postMessage(msg), stops: () => opts.onExit(0) };
       runs.push(run);
@@ -109,6 +113,7 @@ export function server(before?: object, folder = stateFolder(), phones = noPhone
           reviews: {
             heard: (id, its) => void reviews.then((all) => all.heard(id, its)),
             asks: async (id, call, given) => (await reviews).asks(id, call, given),
+            stops: () => reviews.then((all) => all.stops?.()),
           },
           phones,
         });
@@ -136,5 +141,9 @@ export function server(before?: object, folder = stateFolder(), phones = noPhone
     return runs[Number(id) - 1] as Run;
   };
   const says = (...words: string[]) => wordText(words, command);
-  return { folder, repo, line, command, runs, kept, starts, says };
+  const stop = async () => {
+    end("the server stops");
+    await ended;
+  };
+  return { folder, repo, line, command, runs, kept, starts, says, stop };
 }
