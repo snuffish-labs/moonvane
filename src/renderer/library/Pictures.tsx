@@ -37,16 +37,21 @@ function gridKey(e: KeyboardEvent<HTMLElement>): void {
   to?.focus();
 }
 
-function Card(props: {
-  row: Row;
+/** A card: its picture, its name, and two lines of words under that. */
+export function Card(props: {
+  name: string;
+  words: ReactNode;
+  /** When it was used or changed last, in the card's last line. */
+  age: string;
+  /** Its surface, or words that say why there is none. */
+  picture: ReactNode;
   picked: boolean;
-  now: number;
-  source: Source | undefined;
   onPick: () => void;
+  /** What a double-click does, where that is more than to pick it. */
+  onOpen?: () => void;
   menu: readonly (readonly (MenuAction | MenuSubmenu)[])[];
 }) {
-  const { row, picked, now, source, onPick, menu } = props;
-  const { name, when, used, problem } = row.template;
+  const { name, words, age, picture, picked, onPick, onOpen, menu } = props;
   const id = useId();
   return (
     <ContextMenu
@@ -57,11 +62,7 @@ function Card(props: {
     >
       {/* Only a picture: nothing in it takes the pointer, the focus or a screen reader's words. */}
       <div className="kd-library-picture" aria-hidden="true" inert>
-        {problem ? (
-          <span className="kd-library-picture-none">Has a mistake</span>
-        ) : (
-          source && "source" in source && <Drawn source={source.source} macros={row.macros} />
-        )}
+        {picture}
       </div>
       <button
         type="button"
@@ -72,15 +73,41 @@ function Card(props: {
         data-view-focus={picked || undefined}
         onFocus={onPick}
         onClick={onPick}
+        onDoubleClick={onOpen}
       >
         {name}
       </button>
       <span id={id} className="kd-library-card-words">
-        <span className="kd-library-card-when">{when}</span>
-        <span className="kd-library-card-used">{usedAgo(used, now)}</span>
+        <span className="kd-library-card-when">{words}</span>
+        <span className="kd-library-card-used">{age}</span>
       </span>
     </ContextMenu>
   );
+}
+
+/** Shelves of cards, whose names the keys move through. */
+export const CardShelves = ({ children }: { children: ReactNode }) => (
+  // biome-ignore lint/a11y/noStaticElementInteractions: the cards' names are the controls; their keys act from here.
+  <div className="kd-library-pictures" data-nav-list=".kd-library-card-name" onKeyDown={gridKey}>
+    {children}
+  </div>
+);
+
+/** A shelf's name over its cards. */
+export const CardShelf = (props: { title: string; count: number; notes?: ReactNode; children: ReactNode }) => (
+  <section className="kd-library-shelf" aria-label={props.title}>
+    <h2 className="kd-list-caps">
+      {props.title}, {props.count}
+    </h2>
+    {props.notes}
+    <div className="kd-library-cards">{props.children}</div>
+  </section>
+);
+
+/** A template's surface for its card; why there is none for one with a mistake. */
+function pictureOf({ template, macros }: Row, source: Source | undefined): ReactNode {
+  if (template.problem) return <span className="kd-library-picture-none">Has a mistake</span>;
+  return source && "source" in source && <Drawn source={source.source} macros={macros} />;
 }
 
 export function Pictures(props: {
@@ -95,29 +122,23 @@ export function Pictures(props: {
 }) {
   const { groups, shown, now, sources, notes, onPick, menuOf } = props;
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: the cards' names are the controls; their keys act from here.
-    <div className="kd-library-pictures" data-nav-list=".kd-library-card-name" onKeyDown={gridKey}>
+    <CardShelves>
       {groups.map((group) => (
-        <section key={group.tab} className="kd-library-shelf" aria-label={group.title}>
-          <h2 className="kd-list-caps">
-            {group.title}, {group.rows.length}
-          </h2>
-          {notes(group)}
-          <div className="kd-library-cards">
-            {group.rows.map((row) => (
-              <Card
-                key={row.key}
-                row={row}
-                picked={row.key === shown?.key}
-                now={now}
-                source={sources.get(row.key)}
-                onPick={() => onPick(row)}
-                menu={menuOf(row)}
-              />
-            ))}
-          </div>
-        </section>
+        <CardShelf key={group.tab} title={group.title} count={group.rows.length} notes={notes(group)}>
+          {group.rows.map((row) => (
+            <Card
+              key={row.key}
+              name={row.template.name}
+              words={row.template.when}
+              age={usedAgo(row.template.used, now)}
+              picture={pictureOf(row, sources.get(row.key))}
+              picked={row.key === shown?.key}
+              onPick={() => onPick(row)}
+              menu={menuOf(row)}
+            />
+          ))}
+        </CardShelf>
       ))}
-    </div>
+    </CardShelves>
   );
 }

@@ -87,6 +87,7 @@ function served(
     talk: async (_id, begin) => begin(),
     shelves: { library, dirOf: shelves.dirOf, hand, changed: shelvesChanged },
     gone,
+    edited: () => undefined,
   });
   const ask = async (channel: string, ...args: unknown[]) => handlers.get(channel)?.(...args);
   const own = (file: string): TemplateRef => ({ shelf: "own", file });

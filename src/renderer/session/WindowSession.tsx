@@ -18,6 +18,7 @@ import { CoordinatorOverview } from "../coordinator/Overview.js";
 import { Queued } from "../coordinator/Queued.js";
 import type { FollowSource } from "../devops/FollowCard.js";
 import { lazyView } from "../lazy-view.js";
+import { THE_SHELVES } from "../library/place.js";
 import type { ReviewAsk } from "../review/ReviewView.js";
 import type { StoppedPhaseFiles } from "../window/actions.js";
 import { chatOf, type Go, type Land, reviewOf } from "../window/route.js";
@@ -135,7 +136,7 @@ function linksOf(
     // A new session would look for its folder here.
     ...(there === undefined && { onReopenSurface: (message: string) => acts.current.reopenSurface(cwd, message) }),
     // Whole Library: every shelf, with no search left in the way.
-    onLibrary: () => acts.current.go({ view: "library", shelf: "all", query: "" }),
+    onLibrary: () => acts.current.go(THE_SHELVES),
     onAppPage: (fn: (page: AppPage | null) => void) => bridge().app.page(id, fn),
     onOtherApp: (fn: (shown: OtherAppShown | null) => void) => bridge().otherApp.shown(id, fn),
     retry: async () => {

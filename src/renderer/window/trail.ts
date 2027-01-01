@@ -10,6 +10,7 @@ import type { CoordinatorTab } from "../coordinator/place.js";
 import { onGitHub } from "../devops/host.js";
 import type { Runs } from "../devops/pipelines/usePipelines.js";
 import { type DevOpsAt, type DevOpsTab, threadKey } from "../devops/place.js";
+import type { LibraryAt } from "../library/place.js";
 import { keyOf } from "../pulls/next.js";
 import type { PullsAt } from "../pulls/place.js";
 import { closesItems, hasOpen } from "./closes.js";
@@ -33,8 +34,9 @@ type Stop =
   | { view: "cloud"; id: string | null }
   | { view: "pulls"; open: { key: string; asReviewer: boolean } | null; from: PullsAt["from"] }
   | { view: "devops"; tab: DevOpsTab; open: DevOpsAt["open"]; run: string | null; from: DevOpsAt["from"] }
+  | { view: "library"; making: LibraryAt["making"] }
   | { view: "settings" | "tour"; behind: Stop }
-  | { view: Exclude<View, "session" | "cloud" | "pulls" | "devops" | "settings" | "tour"> };
+  | { view: Exclude<View, "session" | "cloud" | "pulls" | "devops" | "library" | "settings" | "tour"> };
 
 /** Where you are, what was before it and what you went back from, each nearest last. */
 export type Trail = { back: readonly Stop[]; now: Stop; forward: readonly Stop[] };
@@ -47,7 +49,7 @@ const MOST = 50;
 
 /** Where a route is. `behind`: the route under Settings and the Tour, which they go back to. */
 export function stopOf(route: Route, behind: Route = behindOf(route)): Stop {
-  const { view, session, cloud, pulls, devops } = route;
+  const { view, session, cloud, pulls, devops, library } = route;
   switch (view) {
     case "session": {
       const { id, over, own, page } = session;
@@ -64,6 +66,8 @@ export function stopOf(route: Route, behind: Route = behindOf(route)): Stop {
       const run = tab === "pipelines" && pipelines.open ? pipelines.picked : null;
       return { view, tab, open, run, from };
     }
+    case "library":
+      return { view, making: library.making };
     case "settings":
     case "tour":
       return { view, behind: stopOf(behind) };
@@ -83,6 +87,9 @@ function nameOf(stop: Stop): string {
       return JSON.stringify([stop.view, stop.open?.key, stop.open?.asReviewer]);
     case "devops":
       return JSON.stringify([stop.view, stop.tab, stop.open.map(threadKey), stop.run]);
+    // A new template is the same place once what you said of it has made it a draft.
+    case "library":
+      return JSON.stringify([stop.view, stop.making !== null]);
     default:
       return stop.view;
   }

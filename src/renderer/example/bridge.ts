@@ -66,6 +66,7 @@ import type {
   PastSession,
   SessionDiff,
   SettingsSnapshot,
+  TemplateDraftsBridge,
   TemplatesBridge,
   TerminalBridge,
   UnsentMessage,
@@ -81,7 +82,7 @@ import type { FilesSince } from "../../shared/rewind-files.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Schedule, Schedules, TrustAsk } from "../../shared/schedule.js";
 import type { Settings } from "../../shared/settings.js";
-import type { ShelfRef, Shelves, Template, TemplateRef } from "../../shared/templates.js";
+import type { DraftDrawn, ShelfRef, Shelves, Template, TemplateDraft, TemplateRef } from "../../shared/templates.js";
 import type { Terminal } from "../../shared/terminal.js";
 import type { TourMarks } from "../../shared/tour-marks.js";
 import type { Group, Workspace } from "../../shared/workspaces.js";
@@ -123,6 +124,8 @@ export type BridgeData = {
   inbox: Inbox;
   /** The templates on the two shelves, and each one's source by its file's name; none are kept without. */
   templates?: { shelves: Shelves; sources: Record<string, string> };
+  /** Your template drafts, each with what it has drawn. */
+  templateDrafts?: (TemplateDraft & DraftDrawn)[];
   /** How far Claude Code gets with its start once you write on New session; it starts none when left out. */
   early?: "starting" | "ready";
   /** The commands that that Claude Code offers. */
@@ -628,6 +631,75 @@ export function installBridge(data: BridgeData): void {
       },
     };
   }
+  /** Your template drafts, kept here as main keeps them in files. */
+  function templateDraftsBridge(given: NonNullable<BridgeData["templateDrafts"]>): TemplateDraftsBridge {
+    let drafts = given;
+    const heard = new Set<() => void>();
+    const find = (id: string) => {
+      const draft = drafts.find((d) => d.id === id);
+      if (!draft) throw new Error("There is no such draft");
+      return draft;
+    };
+    const put = (next: typeof drafts) => {
+      drafts = next;
+      for (const fn of heard) fn();
+    };
+    const without = (id: string) => put(drafts.filter((d) => d !== find(id)));
+    /** A change to one draft, which is then the one changed last. */
+    const alter = (id: string, to: Partial<TemplateDraft & DraftDrawn>) =>
+      put([{ ...find(id), ...to, changed: Date.now() }, ...drafts.filter((d) => d.id !== id)]);
+    const drawn = (dsl: string) => ({
+      dsl,
+      drawn: dsl.trim() !== "",
+      title: /^surface .*?title="([^"]*)"/m.exec(dsl)?.[1] ?? null,
+    });
+    // What Claude draws in a draft, as main hears it from the draft's session.
+    (window as unknown as { draws: (id: string, dsl: string) => void }).draws = (id, dsl) => alter(id, drawn(dsl));
+    return {
+      list: async () => drafts.map(({ dsl: _, shown: _s, others: _o, ...draft }) => draft),
+      start: async (asked) => {
+        const id = crypto.randomUUID();
+        const fresh = {
+          id,
+          asked,
+          of: null,
+          folder: null,
+          title: null,
+          drawn: false,
+          changed: Date.now(),
+          problem: null,
+        };
+        put([{ ...fresh, dsl: "", shown: null, others: [] }, ...drafts]);
+        return id;
+      },
+      read: async (id) => {
+        const { dsl, shown, others } = find(id);
+        return { dsl, shown, others };
+      },
+      write: async (id, dsl) => alter(id, drawn(dsl)),
+      remove: async (id) => without(id),
+      save: async (id, _cwd, as) => {
+        without(id);
+        const file = `${as.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.kdl`;
+        return as.shelf === "own" ? `/profile/library/${file}` : `.moonvane/surfaces/${file}`;
+      },
+      talk: async (id, cwd) => {
+        const draft = find(id);
+        const open = sessions.find((s) => s.makes === id);
+        if (open) return open.id;
+        const made = { id: `making-${id}`, cwd: draft.folder ?? cwd, startedAt: Date.now(), state: "running" } as const;
+        pullSession({ ...made, link: "", title: "New template", makes: id });
+        alter(id, { folder: made.cwd });
+        return made.id;
+      },
+      edit: refused,
+      saveOver: refused,
+      onChange: (fn) => {
+        heard.add(fn);
+        return () => void heard.delete(fn);
+      },
+    };
+  }
   let openFeedback: ((shot: string, folder: string, repo: string) => void) | null = null;
   const bridge: MoonVaneBridge = {
     drawn: () => undefined,
@@ -660,18 +732,7 @@ export function installBridge(data: BridgeData): void {
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
     templates: templatesBridge(data.templates),
-    templateDrafts: {
-      list: async () => [],
-      start: refused,
-      edit: refused,
-      read: refused,
-      write: refused,
-      remove: refused,
-      save: refused,
-      saveOver: refused,
-      talk: refused,
-      onChange: () => () => undefined,
-    },
+    templateDrafts: templateDraftsBridge(data.templateDrafts ?? []),
     app: appBridge(data.app),
     otherApp: {
       shown: (session, fn) => {

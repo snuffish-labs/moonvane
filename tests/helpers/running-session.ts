@@ -52,6 +52,9 @@ export function running(before: UIMessage[] = []) {
     card,
     /** Main tells the session of something, as of a push. */
     told: (text: string) => act(() => hub.addContext({ append: vi.fn() }, text)),
+    /** MoonVane writes it a note of its own. */
+    noted: (text: string) =>
+      act(() => hub.addContext({ append: vi.fn() }, text, { who: "moonvane", label: "your source" })),
     /** What a restart would bring back. */
     kept: () => [...claude.getSnapshot().messages],
     starts: () => say({ type: "RUN_STARTED" }),

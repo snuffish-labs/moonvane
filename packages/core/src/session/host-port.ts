@@ -24,7 +24,9 @@ import {
   startsWithMsgOf,
   stopTurnMsgOf,
   surfaceReplyMsgOf,
+  type TemplateDraftEditedMsg,
   type TrustedMsg,
+  templateDraftEditedMsgOf,
   trustedMsgOf,
   unsayMsgOf,
   writeMsgOf,
@@ -108,6 +110,7 @@ type HostHears = {
   codeDrawings: (on: boolean) => void;
   folders: (folders: string[]) => void;
   templateDraftGone?: () => void;
+  templateDraftEdited?: (msg: TemplateDraftEditedMsg) => void;
 };
 
 /** Hands the host what is for it rather than for the hub; false for anything else. */
@@ -128,7 +131,9 @@ function reaches(on: HostHears, data: unknown): boolean {
   if (folders) on.folders(folders.folders);
   const gone = isTemplateDraftGone(data);
   if (gone) on.templateDraftGone?.();
-  return plan || gone || [trusted, always, context, phaseDoneReply, code, folders].some((msg) => msg !== null);
+  const edited = templateDraftEditedMsgOf(data);
+  if (edited) on.templateDraftEdited?.(edited);
+  return plan || gone || [trusted, always, context, phaseDoneReply, code, folders, edited].some((msg) => msg !== null);
 }
 
 /** Attaches one Electron renderer window tab to `hub` over a transferred `MessagePort`. */
@@ -161,7 +166,7 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
 /**
  * Attaches Electron main as a host client on `hub`: forwards open cards, waiting DSL surfaces, turn/session events,
  * plan windows' readings and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, `CoordinatedMsg`,
- * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg`, `WriteMsg`, `FollowMsg`, `StopTurnMsg`, `TrustedMsg`, `AlwaysMsg`, `PhaseDoneReplyMsg`, `CodeDrawingsMsg`, `TemplateDraftGoneMsg`, `FoldersMsg`, `StartsWithMsg` and `plan` messages.
+ * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg`, `WriteMsg`, `FollowMsg`, `StopTurnMsg`, `TrustedMsg`, `AlwaysMsg`, `PhaseDoneReplyMsg`, `CodeDrawingsMsg`, `TemplateDraftGoneMsg`, `TemplateDraftEditedMsg`, `FoldersMsg`, `StartsWithMsg` and `plan` messages.
  * Answers with what says which totals the next Claude Code starts at: main heard of those from an earlier one.
  */
 export function connectHostPort(hub: SessionHub, port: HostPort, on: HostHears): (totals: UsageTotals) => void {

@@ -5,9 +5,10 @@ import { type DslNode, extractSurfaceSummary, type JsonObject, printSurface } fr
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { BookmarkPlus } from "lucide-react";
-import { type FormEvent, useEffect, useId, useState } from "react";
-import type { SaveAs, Shelves, Template } from "../../shared/templates.js";
+import { type ComponentProps, type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import type { SaveAs, ShelfRef, Shelves, Template } from "../../shared/templates.js";
 import { Button } from "../../ui/components/Button.js";
+import { Kbd } from "../../ui/components/Kbd.js";
 import { errorText } from "../error-text.js";
 import { type SurfaceHost, useSurfaceHost } from "./host.js";
 import "./save-template.css";
@@ -16,7 +17,9 @@ type Shelf = SaveAs["shelf"];
 
 /** What each surface was last saved as in this window, so its sheet opens there and offers to update that template. */
 const savedBy = new WeakMap<SurfaceHost, Map<string, { name: string; shelf: Shelf }>>();
-function savedIn(host: SurfaceHost) {
+function savedIn(host: SurfaceHost, isDraft: boolean) {
+  // A draft is gone once it is saved, and the next one can have a surface of the same id: nothing of it is kept.
+  if (isDraft) return new Map<string, { name: string; shelf: Shelf }>();
   const saved = savedBy.get(host) ?? new Map<string, { name: string; shelf: Shelf }>();
   savedBy.set(host, saved);
   return saved;
@@ -27,23 +30,39 @@ const plain = (name: string) => name.replace(/\s+/g, " ").trim().toLowerCase();
 
 const folderName = (cwd: string) => cwd.split("/").filter(Boolean).at(-1) ?? cwd;
 
+/** The shelves a template can be kept on, by their names: a project's only where there is one. */
+const shelvesIn = (cwd: string | null): (readonly [Shelf, string])[] => [
+  ...(cwd === null ? [] : [["project", folderName(cwd)] as const]),
+  ["own", "Yours, in every project"],
+];
+
+/** Who has the templates of a shelf, in a sentence. */
+const whose = (shelf: Shelf, cwd: string | null) =>
+  shelf === "own" || cwd === null ? "Your own shelf" : folderName(cwd);
+
 /** The templates a shelf lists; none for a project whose kit isn't read. */
-const onShelf = (shelves: Shelves | null, shelf: Shelf, cwd: string): Template[] =>
+const onShelf = (shelves: Shelves | null, shelf: Shelf, cwd: string | null): Template[] =>
   (shelf === "own" ? shelves?.own : shelves?.projects.find((p) => p.folder === cwd)?.templates) ?? [];
 
 /**
- * Saves `dsl` as a template, in place of `old` when that is given: its file goes to the system's trash first, so the
+ * Saves a template with `save`, in place of `old` when that is given: its file goes to the system's trash first, so the
  * name is free and the old content can be put back. Resolves with what to say, and rejects with why it couldn't.
  */
-async function saveAs(host: SurfaceHost, cwd: string, dsl: string, as: SaveAs, old: Template | null): Promise<string> {
-  const at = as.shelf === "own" ? ({ shelf: as.shelf } as const) : ({ shelf: as.shelf, folder: cwd } as const);
+async function saveAs(
+  host: SurfaceHost,
+  cwd: string | null,
+  save: () => Promise<string>,
+  as: SaveAs,
+  old: Template | null,
+): Promise<string> {
+  const at: ShelfRef = as.shelf === "own" || cwd === null ? { shelf: "own" } : { shelf: "project", folder: cwd };
   let trashed = false;
   try {
     if (old) {
       await host.templates.remove({ ...at, file: old.file });
       trashed = true;
     }
-    const path = await host.saveTemplate(cwd, dsl, as);
+    const path = await save();
     const file = path.split("/").at(-1) ?? path;
     // Trashing the old file dropped your choice to keep it from Claude.
     if (old && !old.told) await host.templates.tell({ ...at, file }, false);
@@ -80,42 +99,54 @@ function Segments<T extends string>(props: {
   );
 }
 
-function SaveSheet(props: {
-  cwd: string;
-  surface: DslNode;
-  data: JsonObject;
-  /** Saved: what to say beside the button. */
-  onSaved: (said: string) => void;
-  onClose: () => void;
-}) {
-  const { cwd, surface, data, onSaved, onClose } = props;
-  const host = useSurfaceHost();
-  const { id, title } = extractSurfaceSummary(surface);
-  const saved = savedIn(host);
-  const before = saved.get(`${cwd}\n${id}`);
-  const [name, setName] = useState(before?.name ?? title);
-  // Null until you write one: then it is what the template of that name says already, so an update keeps it.
-  const [written, setWritten] = useState<string | null>(null);
-  const [shelf, setShelf] = useState<Shelf>(before?.shelf ?? "project");
-  const [bare, setBare] = useState(true);
-  const [picked, setPicked] = useState<"update" | "both" | null>(null);
+/** The shelves, read as the sheet opens; null until then. */
+function useListed(host: SurfaceHost, onError: (why: string) => void): Shelves | null {
   const [shelves, setShelves] = useState<Shelves | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const ids = useId();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a sheet reads them once, whoever hears why it couldn't.
   useEffect(() => {
     let open = true;
     host.templates.list().then(
       (listed) => open && setShelves(listed),
-      (err: unknown) => open && setError(`Couldn't read your templates: ${errorText(err)}`),
+      (err: unknown) => open && onError(`Couldn't read your templates: ${errorText(err)}`),
     );
     return () => {
       open = false;
     };
   }, [host]);
+  return shelves;
+}
+
+function SaveSheet(props: {
+  /** The folder whose project shelf it offers; null where there is none, as for a draft no talk began on. */
+  cwd: string | null;
+  surface: DslNode;
+  data: JsonObject;
+  /** Writes the template `dsl` as the sheet says, and resolves with its path. */
+  save: (host: SurfaceHost, dsl: string, as: SaveAs) => Promise<string>;
+  /** A template's draft: it keeps its data, which is an example, for the Library to show the template with. */
+  isDraft: boolean;
+  /** Saved: what to say beside the button. */
+  onSaved: (said: string) => void;
+  onClose: () => void;
+}) {
+  const { cwd, surface, data, save: write, isDraft, onSaved, onClose } = props;
+  const host = useSurfaceHost();
+  const { id, title } = extractSurfaceSummary(surface);
+  const saved = savedIn(host, isDraft);
+  const before = saved.get(`${cwd}\n${id}`);
+  const [name, setName] = useState(before?.name ?? title);
+  // Null until you write one: then it is what the template of that name says already, so an update keeps it.
+  const [written, setWritten] = useState<string | null>(null);
+  const [shelf, setShelf] = useState<Shelf>(before?.shelf ?? shelvesIn(cwd)[0]?.[0] ?? "own");
+  const [bare, setBare] = useState(true);
+  const [picked, setPicked] = useState<"update" | "both" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const shelves = useListed(host, setError);
+  const [saving, setSaving] = useState(false);
+  const ids = useId();
 
   const source = printSurface(surface, data);
-  const hasData = source.startsWith("# $data:");
+  const hasData = !isDraft && source.startsWith("# $data:");
   const there = onShelf(shelves, shelf, cwd).find((t) => plain(t.name) === plain(name)) ?? null;
   const when = written ?? there?.when ?? "";
   // The one this surface was saved as is the one to update; another that only shares the name stays unless you say so.
@@ -129,7 +160,8 @@ function SaveSheet(props: {
     setError(null);
     // The data is the comment line the source begins with.
     const dsl = hasData && bare ? source.slice(source.indexOf("\n") + 1) : source;
-    saveAs(host, cwd, dsl, { name, when: when.trim() || null, shelf }, update ? there : null).then(
+    const as = { name, when: when.trim() || null, shelf };
+    saveAs(host, cwd, () => write(host, dsl, as), as, update ? there : null).then(
       (text) => {
         saved.set(`${cwd}\n${id}`, { name, shelf });
         onSaved(text);
@@ -186,15 +218,7 @@ function SaveSheet(props: {
           <span id={`${ids}shelf`} className="kd-sheet-label">
             Keep it in
           </span>
-          <Segments
-            labelId={`${ids}shelf`}
-            value={shelf}
-            choices={[
-              ["project", folderName(cwd)],
-              ["own", "Yours, in every project"],
-            ]}
-            onPick={setShelf}
-          />
+          <Segments labelId={`${ids}shelf`} value={shelf} choices={shelvesIn(cwd)} onPick={setShelf} />
         </div>
         {hasData && (
           <div className="kd-sheet-field kd-save-template-switch">
@@ -217,7 +241,7 @@ function SaveSheet(props: {
         {there && (
           <div className="kd-sheet-field">
             <span id={`${ids}there`} className="kd-sheet-label">
-              {shelf === "own" ? "Your own shelf" : folderName(cwd)} has a template called {there.name}
+              {whose(shelf, cwd)} has a template called {there.name}
             </span>
             <Segments
               labelId={`${ids}there`}
@@ -253,47 +277,115 @@ function SaveSheet(props: {
   );
 }
 
+/** The sheet, over the button that opens it. */
+function SavePopover(props: {
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  /** The button's kind, and what it says. */
+  variant: "primary" | "quiet";
+  label: ReactNode;
+  align: "start" | "end";
+  sheet: Omit<ComponentProps<typeof SaveSheet>, "onClose">;
+}) {
+  const { open, onOpen, variant, label, align, sheet } = props;
+  // Each opening is a sheet of its own: one that is still closing would keep what the last one held.
+  const opened = useRef(0);
+  const was = useRef(open);
+  if (open && !was.current) opened.current += 1;
+  was.current = open;
+  return (
+    <Popover open={open} onOpenChange={onOpen}>
+      <PopoverTrigger className="kd-button" data-variant={variant}>
+        {label}
+      </PopoverTrigger>
+      <PopoverContent
+        className="kd-save-template"
+        side="top"
+        align={align}
+        sideOffset={8}
+        collisionPadding={24}
+        initialFocus=".kd-save-template-name"
+      >
+        <SaveSheet
+          key={opened.current}
+          {...sheet}
+          onClose={() => onOpen(false)}
+          onSaved={(text) => {
+            sheet.onSaved(text);
+            onOpen(false);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /** Saves a surface as it is now as a template, on the shelf of the project in `cwd` or on your own. */
 export function SaveTemplateButton(props: { cwd: string; surface: DslNode; data: JsonObject }) {
-  // Each opening is a sheet of its own: one that is still closing would keep what the last one held.
-  const [opened, setOpened] = useState(0);
   const [open, setOpen] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
-  const show = (next: boolean) => {
-    if (next) setOpened(opened + 1);
-    setOpen(next);
-  };
   return (
     <>
-      <Popover open={open} onOpenChange={show}>
-        <PopoverTrigger className="kd-button" data-variant="quiet">
-          <BookmarkPlus className="kd-surf-icon" aria-hidden="true" />
-          Save as template
-        </PopoverTrigger>
-        <PopoverContent
-          className="kd-save-template"
-          side="top"
-          align="start"
-          sideOffset={8}
-          collisionPadding={24}
-          initialFocus=".kd-save-template-name"
-        >
-          <SaveSheet
-            key={opened}
-            {...props}
-            onClose={() => setOpen(false)}
-            onSaved={(text) => {
-              setSaid(text);
-              setOpen(false);
-            }}
-          />
-        </PopoverContent>
-      </Popover>
+      <SavePopover
+        open={open}
+        onOpen={setOpen}
+        variant="quiet"
+        label={
+          <>
+            <BookmarkPlus className="kd-surf-icon" aria-hidden="true" />
+            Save as template
+          </>
+        }
+        align="start"
+        sheet={{
+          ...props,
+          save: (host, dsl, as) => host.saveTemplate(props.cwd, dsl, as),
+          isDraft: false,
+          onSaved: setSaid,
+        }}
+      />
       {said && (
         <span className="kd-report" role="status">
           {said}
         </span>
       )}
     </>
+  );
+}
+
+/**
+ * Names and saves a template's draft (plan LB11), with the same sheet. `surface` is null while the draft can't be
+ * saved: nothing is drawn in it, or what is has a mistake.
+ */
+export function NameAndSave(props: {
+  cwd: string | null;
+  surface: DslNode | null;
+  data: JsonObject;
+  save: (as: SaveAs) => Promise<string>;
+  onSaved: (said: string) => void;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  variant: "primary" | "quiet";
+  align: "start" | "end";
+  kbd: string;
+}) {
+  const { cwd, surface, data, save, onSaved, open, onOpen, variant, align, kbd } = props;
+  if (!surface)
+    return (
+      <Button variant={variant} kbd={kbd} disabled>
+        Name and save
+      </Button>
+    );
+  return (
+    <SavePopover
+      {...{ open, onOpen, variant, align }}
+      label={
+        <>
+          Name and save
+          <Kbd keys={kbd} />
+        </>
+      }
+      sheet={{ cwd, surface, data, save: (_host, _dsl, as) => save(as), isDraft: true, onSaved }}
+    />
   );
 }

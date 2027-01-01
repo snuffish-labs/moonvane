@@ -16,6 +16,8 @@ import {
   parseAndValidateSurface,
   parsePatch,
   parseReply,
+  printedData,
+  printSurface,
   type SurfaceReply,
   type SurfaceSummary,
   sectionOwners,
@@ -88,6 +90,8 @@ type LiveEntry = {
   /** Opened again when the session was resumed. */
   reopened?: true;
   waiting: boolean;
+  /** The agents that know what the user changed in its source themselves (`rewrite`); none for a surface they didn't. */
+  editTold?: readonly string[];
   resolve?: (res: SurfaceOpenResult) => void;
 };
 
@@ -357,6 +361,7 @@ export class SurfaceBroker {
       ...(e.previousSurface ? { previousSurface: e.previousSurface } : {}),
       ...(e.previousData ? { previousData: e.previousData } : {}),
       ...(e.previousReply ? { previousReplyDsl: serializeReply(e.previousReply) } : {}),
+      ...(e.editTold ? { editTold: e.editTold } : {}),
       retiredIds: [...e.retiredIds],
       asker: e.asker,
       openedAt: e.openedAt,
@@ -412,14 +417,15 @@ export class SurfaceBroker {
 
   /** Validates and opens a surface; blocks until `reply()` when effective `wait` is true. */
   open(input: SurfaceOpenInput): Promise<SurfaceOpenResult> {
-    const validated = this.validated(input.dsl);
-    if (!validated.valid || !validated.surface || !validated.summary) {
-      return Promise.resolve({ ok: false, diagnostics: validated.diagnostics });
-    }
+    const { valid, surface, summary, diagnostics } = this.validated(input.dsl);
+    return valid && surface && summary
+      ? this.show(input, surface, summary)
+      : Promise.resolve({ ok: false, diagnostics });
+  }
 
+  private show(input: SurfaceOpenInput, surface: DslNode, its: SurfaceSummary): Promise<SurfaceOpenResult> {
     const asker = input.asker ?? MAIN_ASKER;
-    const summary: SurfaceSummary =
-      input.wait !== undefined ? { ...validated.summary, wait: input.wait } : validated.summary;
+    const summary: SurfaceSummary = input.wait !== undefined ? { ...its, wait: input.wait } : its;
     const id = summary.id;
     if (this.sharedWith(id, asker)) {
       const message = `'${id}' is a surface you share: patch your own section, or open one under another id`;
@@ -441,7 +447,7 @@ export class SurfaceBroker {
       id,
       rev,
       dsl: input.dsl,
-      surface: validated.surface,
+      surface,
       ...(previousSurface ? { previousSurface } : {}),
       ...(previousData ? { previousData } : {}),
       ...(previousReply ? { previousReply } : {}),
@@ -514,6 +520,61 @@ export class SurfaceBroker {
     this.events.onFeeds?.(entry.id, surfaceFeeds(entry.surface));
     const unseenCode = !this.codeAllowed && codeIn(entry.surface).length > 0;
     return { ok: true, id: entry.id, rev: entry.rev, applied: applied.applied, missing: applied.missing, unseenCode };
+  }
+
+  /** The id of the surface that `dsl` opens; null when it can't be read. */
+  idOf(dsl: string): string | null {
+    return this.validated(dsl).summary?.id ?? null;
+  }
+
+  /**
+   * Has the open surface `id` show what the user wrote, `dsl` with its data in a comment as `printSurface` has it, and
+   * opens it when there is none, or under the id it has there now. A `sandbox` the user wrote stays on it, stopped, when
+   * drawings with code are off. Gives the surface's id, or null when it can't be drawn.
+   */
+  rewrite(id: string | null, dsl: string): string | null {
+    const { valid, surface, summary } = parseAndValidateSurface(dsl, this.macros);
+    if (!valid || !surface || !summary) return null;
+    let data: JsonObject;
+    try {
+      data = printedData(dsl);
+    } catch {
+      // Its view says that the data can't be read, as it does for a source that can't.
+      return null;
+    }
+    const entry = id === null ? undefined : this.live.get(id);
+    if (!entry || entry.id !== summary.id) {
+      void this.show({ dsl, data, wait: false, ...(entry && { asker: entry.asker }) }, surface, summary);
+      const shown = this.live.get(summary.id);
+      if (shown) shown.editTold = [];
+      if (entry) this.close(entry.id, "superseded", "The user gave it another id");
+      return summary.id;
+    }
+    if (printSurface(surface, data) === printSurface(entry.surface, entry.data)) return entry.id;
+    const next = { dsl, surface, data, summary: { ...summary, wait: entry.waiting }, rev: entry.rev + 1, editTold: [] };
+    Object.assign(entry, next);
+    this.remember(entry);
+    const { rev } = entry;
+    this.events.onChunk(
+      surfacePatchChunk({ id: entry.id, rev, surface, summary: entry.summary, data: entry.data }, this.now()),
+    );
+    // Read again: the source holds none of what they showed.
+    this.events.onFeeds?.(entry.id, []);
+    this.events.onFeeds?.(entry.id, surfaceFeeds(surface));
+    return entry.id;
+  }
+
+  /** Whether the user changed the surface `id` themselves since `asker` last had it. */
+  editedSince(id: string, asker: PendingAsker = MAIN_ASKER): boolean {
+    const told = this.live.get(id)?.editTold;
+    return told !== undefined && !told.includes(askerKey(asker));
+  }
+
+  /** `asker` has the surface `id` as the user changed it. */
+  toldEdit(id: string, asker: PendingAsker = MAIN_ASKER): void {
+    const entry = this.live.get(id);
+    // A new list: a checkpoint from before this has the old one, and a rewind to it takes this back.
+    if (entry?.editTold) entry.editTold = [...entry.editTold, askerKey(asker)];
   }
 
   /** Applies RFC 6902 JSON Patch updates directly to an open surface's `$data` store. */

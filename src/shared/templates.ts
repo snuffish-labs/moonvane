@@ -81,6 +81,8 @@ export type TemplateDraft = {
   id: string;
   /** What you first said you wanted, in your words; empty for a change to a template that no talk began on yet. */
   asked: string;
+  /** The folder its talk with Claude is in; null before it has one. */
+  folder: string | null;
   /** The template it changes, and is saved in place of; null for a draft of a new one. */
   of: TemplateRef | null;
   /** The title of the surface drawn so far; null with nothing drawn, or with a drawing that can't be read. */

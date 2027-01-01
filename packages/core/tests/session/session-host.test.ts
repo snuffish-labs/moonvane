@@ -199,6 +199,22 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(fir
     }
   }, 60_000);
 
+  it("begins a template's session on the source the user left in its draft, which Claude draws nothing over", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kladler-host-"));
+    dirs.push(dir);
+    mkdirSync(join(dir, "project"));
+    const dsl = 'surface "late" title="Late orders by week" wait=false { text "From Claude" }';
+    const makes = sessionIn(dir, false, opens(dsl), ["--makes-template", "--draft-surface=late"]);
+    const mine = dsl.replace("From Claude", "My own");
+    makes.toHost({ type: "template-draft-edited", dsl: mine, edit: "e1" });
+    await vi.waitFor(() => expect(makes.heard()).toContain("Nothing was drawn."), { timeout: 10_000 });
+    expect(makes.heard()).toContain("My own");
+    expect(makes.posted.filter((m) => JSON.stringify(m).includes("template-draft"))).toEqual([
+      { type: "template-draft", surface: "late", dsl: mine, edit: "e1" },
+    ]);
+    await makes.stop();
+  }, 30_000);
+
   it("asks for trust first in a folder that has nothing else to trust", async () => {
     const { posted, heard, stop } = sessionWithKit(false);
     await vi.waitFor(() => expect(JSON.stringify(posted)).toContain('"files":[".moonvane/surfaces"]'));

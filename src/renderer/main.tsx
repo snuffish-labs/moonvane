@@ -130,7 +130,9 @@ import { type FirstMessage, Home, type HomeProps, type StartIn, useHomeDraft } f
 import { SetupChecks } from "./home/SetupChecks.js";
 import type { Where } from "./home/WhereMenu.js";
 import type { ShortcutScope } from "./keys.js";
+import { modKey } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
+import { THE_SHELVES } from "./library/place.js";
 import { belongsTo, splitAt } from "./needs-you/belongs.js";
 import { NeedsYou } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
@@ -2589,12 +2591,26 @@ function useRuns(entries: readonly SessionEntry[], sessions: readonly SessionSna
   }, [entries, sessions]);
 }
 
-function LibraryPage({ shown, ...props }: Omit<ComponentProps<typeof LibraryView>, "templates"> & { shown: boolean }) {
-  if (!shown) return null;
+type LibraryProps = Omit<ComponentProps<typeof LibraryView>, "templates" | "maker"> & {
+  maker: Omit<ComponentProps<typeof LibraryView>["maker"], "drafts" | "pickFolder">;
+};
+
+function LibraryPage({ shown, ...props }: LibraryProps & { shown: boolean }) {
+  return shown ? <ShownLibrary {...props} /> : null;
+}
+
+function ShownLibrary({ maker, ...props }: LibraryProps) {
+  // With no session shown yet, a template is made where Claude Code worked last, as home starts a session there.
+  const [lately] = useRecentFolders(maker.notice);
+  const { templates, templateDrafts: drafts, pickFolder } = bridge();
   return (
     <ErrorBoundary view="Library">
       <Suspense fallback={null}>
-        <LibraryView templates={bridge().templates} {...props} />
+        <LibraryView
+          templates={templates}
+          maker={{ ...maker, folder: maker.folder ?? lately?.path ?? null, drafts, pickFolder }}
+          {...props}
+        />
       </Suspense>
     </ErrorBoundary>
   );
@@ -3552,6 +3568,16 @@ function App({ views }: { views: SessionViews }) {
             last: last.running,
             notice: setNotice,
           }}
+          maker={{
+            views,
+            folder: last.folder,
+            onSession: goToSession,
+            keyOf: (id) => {
+              const at = order.listed.findIndex((row) => row.focus.id === id);
+              return at >= 0 && at < 9 ? modKey(mac, String(at + 1)) : undefined;
+            },
+            notice: setNotice,
+          }}
         />
         <PerformancePage
           shown={behind.view === "performance"}
@@ -3635,7 +3661,7 @@ function App({ views }: { views: SessionViews }) {
               onReview={(id) => go(reviewOf(id, "uncommitted"))}
               onContinue={continuePast}
               onResume={() => go({ view: "history" })}
-              onLibrary={() => go({ view: "library", shelf: "all", query: "" })}
+              onLibrary={() => go(THE_SHELVES)}
               onError={setNotice}
             />
           </ErrorBoundary>
