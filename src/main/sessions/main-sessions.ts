@@ -97,7 +97,7 @@ import {
   repositoryOf,
   whereIs,
 } from "./repository.js";
-import type { AskedScope, Reviews } from "./review.js";
+import { parseReviewScope, type Reviews } from "./review.js";
 import { inGit, NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
 import { hasWork, type SessionItem, type Sessions } from "./sessions.js";
 import { setupChecks } from "./setup-checks.js";
@@ -260,7 +260,6 @@ const HANDOFF_ASK = "handoff:ask";
 const RECENT_FOLDERS = 8;
 /** How long the default model's label is cached before asking Claude Code again. */
 const MODEL_LABEL_MS = 60_000;
-const SCOPES = ["turn", "looked", "review", "session", "branch", "uncommitted"] as const;
 
 const recordOf = (arg: unknown): Record<string, unknown> =>
   typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
@@ -403,15 +402,6 @@ export function parseHistoryArchiveArg(arg: unknown): { id: string; archived: bo
   return { id, archived };
 }
 
-export function parseReviewScope(scope: unknown): AskedScope {
-  const { parted } = recordOf(scope);
-  // A whole commit id, so nothing the page sends reaches git as a branch or an option.
-  if (typeof parted === "string" && /^[0-9a-f]{40,64}$/.test(parted)) return { parted };
-  const known = SCOPES.find((s) => s === scope);
-  if (!known) throw new Error("MoonVane got a review request it can't read.");
-  return known;
-}
-
 export function parseReviewOpenArg(
   sessionId: unknown,
   path: unknown,
@@ -452,7 +442,19 @@ export interface MainSessionsDeps<
   makeChannel: () => { port1: Port; port2: Port };
   sessions: Sessions;
   /** The sessions on your own server, which the window lists beside those here. */
-  server: Pick<ServerSessions, "list" | "connectTab" | "stop" | "keyOf" | "mayHave" | "looksFor" | "startIn">;
+  server: Pick<
+    ServerSessions,
+    | "list"
+    | "connectTab"
+    | "stop"
+    | "keyOf"
+    | "mayHave"
+    | "looksFor"
+    | "startIn"
+    | "reviews"
+    | "commentsSent"
+    | "settleComment"
+  >;
   coordinators: Pick<
     Coordinators,
     "addFolder" | "of" | "start" | "atWork" | "takeBack" | "rules" | "addRule" | "removeRule"
@@ -1496,28 +1498,31 @@ export function serveSessions<
   };
 
   // --- Review ---
+  /** What keeps the comments of session `id`, and what reads its folder: where it runs. */
+  const keeperOf = (id: string) => (server.keyOf(id) === undefined ? sessions : server);
+  const reviewsOf = (id: string) => (server.keyOf(id) === undefined ? reviews : server.reviews);
   handle(REVIEW_DIFF, (sessionId, scope) => {
     if (typeof sessionId !== "string") throw new Error("MoonVane got a review request it can't read.");
-    return reviews.diff(sessionId, parseReviewScope(scope));
+    return reviewsOf(sessionId).diff(sessionId, parseReviewScope(scope));
   });
   handle(REVIEW_CHANGED, (sessionId) => {
     if (typeof sessionId !== "string") throw new Error("MoonVane got a review request it can't read.");
-    return reviews.changed(sessionId);
+    return reviewsOf(sessionId).changed(sessionId);
   });
   handle(REVIEW_NEWER, (sessionId) => {
     if (typeof sessionId !== "string") throw new Error("MoonVane got a review request it can't read.");
-    return reviews.newer(sessionId);
+    return reviewsOf(sessionId).newer(sessionId);
   });
   handle(REVIEW_DONE, (sessionId, sent) => {
     const comments = sentCommentsOf(sent);
     if (typeof sessionId !== "string" || !comments) throw new Error("MoonVane got a review it can't read.");
-    sessions.commentsSent(sessionId, comments);
-    return reviews.reviewed(sessionId);
+    keeperOf(sessionId).commentsSent(sessionId, comments);
+    return reviewsOf(sessionId).reviewed(sessionId);
   });
   handle(REVIEW_SETTLE, (sessionId, n) => {
     if (typeof sessionId !== "string" || typeof n !== "number")
       throw new Error("MoonVane got a comment it can't read.");
-    sessions.settleComment(sessionId, n);
+    keeperOf(sessionId).settleComment(sessionId, n);
   });
   handle(REVIEW_SKILLS, (sessionId) => {
     const its = sessions.list().find((s) => s.id === sessionId);
@@ -1545,27 +1550,27 @@ export function serveSessions<
   handle(REVIEW_BLOBS, (sessionId, paths) => {
     if (typeof sessionId !== "string" || !Array.isArray(paths) || !paths.every((path) => typeof path === "string"))
       throw new Error("MoonVane got a list of files it can't read.");
-    return reviews.blobs(sessionId, paths);
+    return reviewsOf(sessionId).blobs(sessionId, paths);
   });
   handle(REVIEW_LINES, (sessionId, blob) => {
     if (typeof sessionId !== "string" || typeof blob !== "string")
       throw new Error("MoonVane got a lines request it can't read.");
-    return reviews.lines(sessionId, blob);
+    return reviewsOf(sessionId).lines(sessionId, blob);
   });
   handle(REVIEW_IMAGE, (sessionId, blob) => {
     if (typeof sessionId !== "string" || typeof blob !== "string")
       throw new Error("MoonVane got an image request it can't read.");
-    return reviews.image(sessionId, blob);
+    return reviewsOf(sessionId).image(sessionId, blob);
   });
   handle(REVIEW_REVERT, (sessionId, path, hunk) => {
     if (typeof sessionId !== "string" || typeof path !== "string")
       throw new Error("MoonVane got a revert request it can't read.");
-    return reviews.revert(sessionId, path, hunkOf(hunk));
+    return reviewsOf(sessionId).revert(sessionId, path, hunkOf(hunk));
   });
   handle(REVIEW_EDIT, (sessionId, path, hunk) => {
     if (typeof sessionId !== "string" || typeof path !== "string")
       throw new Error("MoonVane got an edit it can't read.");
-    return reviews.edit(sessionId, path, hunkOf(hunk));
+    return reviewsOf(sessionId).edit(sessionId, path, hunkOf(hunk));
   });
   handle(REVIEW_SINCE_MESSAGE, (sessionId, messageId) => reviews.sinceMessage(String(sessionId), String(messageId)));
   handle(REVIEW_PUT_BACK, (sessionId, messageId, paths, seen) => {

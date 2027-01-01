@@ -5,12 +5,14 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { Duplex } from "node:stream";
 import type { Asked, ServerNews, ServerRepository, Standing } from "@moonvane/core/host-line";
-import { type HostMsg, hostMsgOf, type MainMsg, poolHostMsgOf } from "@moonvane/core/protocol";
+import { type AnswersCall, type HostMsg, hostMsgOf, type MainMsg, poolHostMsgOf } from "@moonvane/core/protocol";
 import type { ServerAsk, ServerSession, StartPicks } from "@moonvane/core/server-control";
 import { fullName, type Place } from "../../shared/place.js";
+import { afterReview, type SentComment, settling, withAnswers } from "../../shared/sent-comments.js";
 import type { ViewWord } from "../../shared/terminal.js";
 import { HostProcess, sessionChannel } from "../sessions/host-process.js";
 import type { SessionInfo } from "../sessions/sessions.js";
+import { reviewsThere } from "./server-reviews.js";
 
 /** SSH's own handshake, and a server that has to start its host first. */
 const ANSWERS_MS = 30_000;
@@ -95,6 +97,8 @@ export class ServerSessions {
   private rows: ServerSession[] = [];
   /** What each asks at the end of its turn, and what it runs beside it. */
   private readonly says = new Map<string, Pick<SessionInfo, "asked" | "background">>();
+  /** What you asked for changes with, by `keyOf`: it stays while the line is cut. */
+  private readonly comments = new Map<string, SentComment[]>();
   /** Those that run, and whose repository the server hasn't said yet. */
   private readonly unplaced = new Set<string>();
   /** The server has said which sessions it has, since the line was there. */
@@ -106,6 +110,8 @@ export class ServerSessions {
   private lost: ServerState["lost"] = null;
   private repositories: ServerState["repositories"] = null;
   private since: number | null = null;
+  /** The server can be asked what its sessions changed. */
+  private canReview = false;
   private cut: ReturnType<typeof setTimeout> | undefined;
   private again: ReturnType<typeof setTimeout> | undefined;
   private tries = 0;
@@ -149,6 +155,7 @@ export class ServerSessions {
     this.paused = false;
     this.repositories = null;
     this.since = null;
+    this.canReview = false;
     this.lost = null;
     this.tries = 0;
     this.said = "";
@@ -167,8 +174,46 @@ export class ServerSessions {
       ...{ id: this.idOf(id), cwd: folder, title, state: "running" as const, startedAt: since, activeAt: since },
       ...{ repository: place, place },
       ...this.says.get(this.idOf(id)),
+      ...this.commentsOf(this.idOf(id)),
+      // Your review's drafts are kept by it.
+      link: `${this.keys}${id} ${folder}`,
       server: { name, ...(repository !== null && { repository }), ...(lost && { lostAt: lost.since }) },
     }));
+  }
+
+  /** What changed in the folders there. */
+  readonly reviews = reviewsThere(async (id, call, given) => {
+    const session = this.rowOf(id)?.id;
+    if (session === undefined) throw new Error(`MoonVane can't reach ${this.name} now.`);
+    return (await this.hostFor(this.canReview).asks({ word: "review", session, call, given })).review;
+  });
+
+  private commentsOf(id: string): Pick<SessionInfo, "comments"> {
+    const comments = this.comments.get(this.keyOf(id) ?? "");
+    return comments ? { comments } : {};
+  }
+
+  private keepComments(id: string, comments: SentComment[]): void {
+    const key = this.keyOf(id);
+    if (key === undefined) return;
+    if (comments.length > 0) this.comments.set(key, comments);
+    this.events.changed();
+  }
+
+  /** You sent a review of session `id`, with these comments when you asked for changes. */
+  commentsSent(id: string, sent: SentComment[]): void {
+    this.keepComments(id, afterReview(this.commentsOf(id).comments ?? [], sent));
+  }
+
+  settleComment(id: string, n: number): void {
+    this.keepComments(id, settling(this.commentsOf(id).comments ?? [], n));
+  }
+
+  private answers(id: string, call: AnswersCall): { text: string } | { error: string } {
+    const answered = withAnswers(this.commentsOf(id).comments ?? [], call);
+    if ("error" in answered) return answered;
+    this.keepComments(id, answered.comments);
+    return { text: answered.text };
   }
 
   private start(): void {
@@ -261,11 +306,15 @@ export class ServerSessions {
 
   /** Has the server do what Settings asks, or say it. */
   async asks(ask: PageAsk): Promise<Asked> {
+    return this.hostFor(this.since !== null).asks(ask);
+  }
+
+  /** The host, for an ask that it `knows`: it would take one that it can't read for a broken line. */
+  private hostFor(knows: boolean): HostProcess {
     const { host, name } = this;
     if (!host) throw new Error(`MoonVane can't reach ${name} now.`);
-    // It would take an ask that it can't read for a broken line.
-    if (this.since === null) throw new Error(`The MoonVane on ${name} is too old for that. Update it there first.`);
-    return host.asks(ask);
+    if (!knows) throw new Error(`The MoonVane on ${name} is too old for that. Update it there first.`);
+    return host;
   }
 
   private async connect(): Promise<void> {
@@ -364,7 +413,10 @@ export class ServerSessions {
     port1.on("message", ({ data }: { data: unknown }) => {
       const msg = hostMsgOf(data);
       if (!msg) return this.events.log(`ignored a message from ${id}: ${JSON.stringify(data).slice(0, 200)}`);
-      const refused = refusal(msg);
+      const refused =
+        msg.type === "app" && msg.call.tool === "answer_comments"
+          ? { type: "app-answered" as const, ask: msg.ask, ...this.answers(id, msg.call) }
+          : refusal(msg);
       if (refused) port1.postMessage(refused);
       if (this.host === host) this.heard(id, msg);
     });
@@ -388,10 +440,11 @@ export class ServerSessions {
     this.events.changed();
   }
 
-  private hears({ name, since, paused, sessions, repositories }: ServerNews): void {
+  private hears({ name, since, paused, sessions, repositories, reviews }: ServerNews): void {
     this.name = name;
     this.paused = paused;
     this.since = since ?? null;
+    this.canReview = reviews === true;
     this.repositories = repositories ?? null;
     this.reached = true;
     this.rows = sessions;

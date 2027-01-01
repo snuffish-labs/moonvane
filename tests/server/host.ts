@@ -15,6 +15,7 @@ import { whereIs } from "../../src/main/sessions/repository.js";
 import { workLeftIn } from "../../src/main/sessions/work-left.js";
 import { cloneInto, deleteFrom } from "../../src/server/clones.js";
 import { placedIn, placeFor, placesIn } from "../../src/server/repositories.js";
+import { reviewsIn } from "../../src/server/reviews.js";
 import { wordText } from "../../src/server/words.js";
 
 export const ends: (() => void)[] = [];
@@ -31,9 +32,14 @@ export const accounts: ServerAccounts = {
 
 export type Run = { opts: SessionRunOpts; told: unknown[]; say: (msg: HostMsg) => void; stops: () => void };
 
+/** An argument of a session that says nothing until the test has it do so. */
+export const LATE = "--late";
+
+/** Where a server keeps what is its own. */
+export const stateFolder = () => mkdtempSync(join(tmpdir(), "moonvane-server-"));
+
 /** A server with a repository on it. `starts` starts a session there as MoonVane does. `before`: how it was left. */
-export function server(before?: object) {
-  const folder = mkdtempSync(join(tmpdir(), "moonvane-server-"));
+export function server(before?: object, folder = stateFolder()) {
   const repo = join(folder, "repo");
   execFileSync("git", ["init", "-q", repo]);
   if (before) writeFileSync(join(folder, "sessions.json"), JSON.stringify(before));
@@ -43,6 +49,7 @@ export function server(before?: object) {
   const places = placesIn(folder, folder);
   const runs: Run[] = [];
   const signedOut: Partial<ServerAccounts> = {};
+  const reviews = reviewsIn(folder);
   const end = serveSessions({
     socket: line,
     pageOrigin: "app://kladler",
@@ -52,7 +59,7 @@ export function server(before?: object) {
       runs.push(run);
       opts.host.on("message", ({ data }) => run.told.push(data));
       opts.onStopReady?.(() => run.stops());
-      run.say({ type: "ready" });
+      if (!opts.argv.includes(LATE)) run.say({ type: "ready" });
     },
     stays: {
       sessions: kept,
@@ -76,6 +83,10 @@ export function server(before?: object) {
           clone: (address) => cloneInto(places.folder, address),
           remove: (ask, working) => deleteFrom(places.folder, ask, working),
           titleOf: async () => null,
+          reviews: {
+            heard: (id, its) => void reviews.then((all) => all.heard(id, its)),
+            asks: async (id, call, given) => (await reviews).asks(id, call, given),
+          },
         });
         ends.push(
           serveControl(

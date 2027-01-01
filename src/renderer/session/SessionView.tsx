@@ -352,19 +352,13 @@ function startOf(client: SessionClient, state: SessionClientState, process: Sess
   };
 }
 
-/** What a surface opens of the session's files, which aren't on this computer for one on your server, `there`. */
-const filesOf = (sessionId: string, there: string | undefined, onReview: () => void, onError: (why: string) => void) =>
-  there === undefined
-    ? {
-        onReview: () => onReview(),
-        onOpenFile: (path: string, line: number | null) => bridge().review.open(sessionId, path, line),
-      }
-    : {
-        onReview: () => onError(`Its changes are on ${there}, where MoonVane can't review them.`),
-        onOpenFile: async (path: string) => {
-          throw new Error(`${path} is on ${there}, so it can't be opened here.`);
-        },
-      };
+/** Opens a file that a surface names, which isn't on this computer for a session on your server, `there`. */
+const openerOf =
+  (sessionId: string, there: string | undefined) =>
+  async (path: string, line: number | null): Promise<void> => {
+    if (there !== undefined) throw new Error(`${path} is on ${there}, so it can't be opened here.`);
+    await bridge().review.open(sessionId, path, line);
+  };
 
 /** Puts the session's files back with a rewind, which only works on this computer's. */
 const rewindsOf = (sessionId: string, there: string | undefined): Pick<ChatSlotProps, "rewindFiles"> =>
@@ -574,7 +568,8 @@ export function SessionView({
 
   const hostActions = useMemo(
     () => ({
-      ...filesOf(sessionId, there, onReview, setAttachError),
+      onReview: () => onReview(),
+      onOpenFile: openerOf(sessionId, there),
       onRefresh: (id: string) => client.sendSurfaceRefresh(id),
     }),
     [onReview, sessionId, client, there],

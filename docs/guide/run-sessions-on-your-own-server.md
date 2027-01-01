@@ -67,8 +67,10 @@ You can also start one on the server itself. Run `moonvane --remote-control`, pr
 - **What it asks** is in Needs you, and you answer there or in the chat. When the repository has project settings, each new
   session asks whether to load them, and your answer holds for that session.
 - **To stop it,** right-click its row and pick **Stop on north**. Its folder stays on the server.
-- **Its files are on the server.** So Review, the terminal, the app beside the chat, Hand off and Rename aren't there for it,
-  and a file from this computer can't be attached. Paste its text, or an image.
+- **To see what it changed,** press ⇧⌘R (Ctrl ⇧ R on Linux). [Review](review-changes.md) reads
+  the folder on the server, also what isn't committed. Your comments and edits go there too.
+- **Its files are on the server.** So the terminal, the app beside the chat, Hand off and Rename aren't there for it, and a
+  file from this computer can't be attached. Paste its text, or an image.
 
 ## Look after it
 

@@ -30,10 +30,9 @@ import {
   parseRenameArg,
   parseResizeArg,
   parseReviewOpenArg,
-  parseReviewScope,
   serveSessions,
 } from "../../../src/main/sessions/main-sessions.js";
-import { Reviews } from "../../../src/main/sessions/review.js";
+import { parseReviewScope, Reviews } from "../../../src/main/sessions/review.js";
 import type { SessionInfo, SessionItem, Sessions } from "../../../src/main/sessions/sessions.js";
 import { listShelves } from "../../../src/main/templates/templates.js";
 import type { AtWork } from "../../../src/shared/decided.js";
@@ -126,6 +125,13 @@ function createHarness(
     mayHave: vi.fn((key: string) => key === "server north 1"),
     looksFor: vi.fn(),
     startIn: vi.fn(async () => "server-s1"),
+    commentsSent: vi.fn(),
+    settleComment: vi.fn(),
+    reviews: {
+      ...{ diff: vi.fn(async () => []), changed: vi.fn(async () => []), newer: vi.fn(async () => 2) },
+      ...{ reviewed: vi.fn(), blobs: vi.fn(async () => []), lines: vi.fn(async () => []), image: vi.fn() },
+      ...{ revert: vi.fn(), edit: vi.fn() },
+    },
   };
   const sessions = {
     list: vi.fn((): { cwd: string; [field: string]: unknown }[] => sessionList),
@@ -1542,6 +1548,11 @@ describe("what the page asks of main", () => {
     ["review:done", ["1", []], (h) => h.reviews.reviewed, ["1"]],
     ["review:done", ["1", [SENT]], (h) => h.sessions.commentsSent, ["1", [SENT]]],
     ["review:settle", ["1", 2], (h) => h.sessions.settleComment, ["1", 2]],
+    // One on your own server is read and kept there.
+    ["review:diff", ["server-1", "branch"], (h) => h.server.reviews.diff, ["server-1", "branch"]],
+    ["review:done", ["server-1", []], (h) => h.server.reviews.reviewed, ["server-1"]],
+    ["review:done", ["server-1", [SENT]], (h) => h.server.commentsSent, ["server-1", [SENT]]],
+    ["review:settle", ["server-1", 2], (h) => h.server.settleComment, ["server-1", 2]],
     [
       "review:tick",
       ["1", "team-review", 2, true, "Name it."],

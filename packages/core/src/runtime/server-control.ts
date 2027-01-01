@@ -19,6 +19,8 @@ export type ServerAsk =
   | { word: "status" | "accounts" }
   | { word: "pause" | "resume" | "about" }
   | { word: "sign-out"; account: SignIn }
+  /** What Review asks of a session's folder, as it is asked of one on the computer MoonVane runs on. */
+  | { word: "review"; session: string; call: string; given: unknown[] }
   /** What the view shows, with more of the session it has open. */
   | { word: "look"; session: string | null }
   | { word: "answer"; session: string; asked: string; given: Given }
@@ -106,6 +108,9 @@ const TELLS_MS = 100;
 /** What a session that was working hears when you resume. */
 const GO_ON = "I paused you, and you can go on now. Look first at what the step you were in has done.";
 
+/** The words that say it all. */
+const BARE = ["status", "pause", "resume", "accounts", "about"] as const;
+
 export function askOf(value: unknown): ServerAsk | null {
   const { word, session, asked, given } = isObject(value) ? value : {};
   if (word === "look" && (session === null || typeof session === "string")) return { word, session };
@@ -113,12 +118,18 @@ export function askOf(value: unknown): ServerAsk | null {
     const answer = givenOf(given);
     return answer && { word, session, asked, given: answer };
   }
-  if (word === "status" || word === "pause" || word === "resume" || word === "accounts" || word === "about")
-    return { word };
+  const bare = BARE.find((one) => one === word);
+  if (bare) return { word: bare };
+  if (word === "review") return reviewAskOf(value as Record<string, unknown>);
   if (word === "sign-out") return signOutOf(value as Record<string, unknown>);
   if (word === "start") return startOf(value as Record<string, unknown>);
   if (word === "clone" || word === "delete") return repositoryAskOf(value as Record<string, unknown>);
   return word === "stop" && typeof session === "string" ? { word, session } : null;
+}
+
+function reviewAskOf({ session, call, given }: Record<string, unknown>): ServerAsk | null {
+  if (typeof session !== "string" || typeof call !== "string" || !Array.isArray(given)) return null;
+  return { word: "review", session, call, given };
 }
 
 function signOutOf({ account }: Record<string, unknown>): ServerAsk | null {
@@ -173,6 +184,11 @@ export type ControlOpts = {
   clone: (address: string) => Promise<string>;
   /** `working`: the folders of the sessions that run. */
   remove: (ask: { repository: string; sure: boolean }, working: string[]) => Promise<Deletes>;
+  /** What changed in the folders of the sessions. `heard` gets each session as it says something, and null once it ended. */
+  reviews: {
+    heard: (id: string, its: { folder: string; msg: HostMsg | undefined } | null) => void;
+    asks: (id: string, call: string, given: unknown[]) => Promise<unknown>;
+  };
   /** What Claude Code calls a conversation; null while it has no name. */
   titleOf: (conversation: string, folder: string) => Promise<string | null>;
 };
@@ -204,6 +220,8 @@ export class ServerControl implements HostControl {
     private readonly sessions: HostSessions,
     private readonly opts: ControlOpts,
   ) {
+    // All at once: where the reviews of one start is dropped once it isn't among those that were heard of.
+    for (const { id, cwd } of opts.kept.all()) opts.reviews.heard(id, { folder: cwd, msg: undefined });
     if (opts.kept.paused) this.pause();
   }
 
@@ -215,6 +233,9 @@ export class ServerControl implements HostControl {
   /** Does what MoonVane asks. It has the news of it before the answer. */
   async asked(ask: ServerAsk): Promise<AskedOf> {
     try {
+      // It is asked every few seconds, and changes nothing that the news has.
+      if (ask.word === "review")
+        return { started: null, review: await this.opts.reviews.asks(ask.session, ask.call, ask.given) };
       const said = await this.answer(ask);
       if ("error" in said) return said;
       await this.tellNow();
@@ -249,6 +270,7 @@ export class ServerControl implements HostControl {
           paused,
           sessions,
           repositories: this.opts.repositories(),
+          reviews: true as const,
         };
         const text = JSON.stringify(news);
         if (text !== this.lastNews) this.sessions.news(news);
@@ -268,6 +290,8 @@ export class ServerControl implements HostControl {
     // Started again, its new process doesn't know that it is looked at.
     if (msg?.type === "ready" && open) this.sessions.tell(id, { type: "follow", on: true });
     const session = this.sessions.all().find((one) => one.id === id);
+    const folder = session && this.keptAs(id)?.cwd;
+    this.opts.reviews.heard(id, folder === undefined ? null : { folder, msg });
     if (!session) {
       this.states.delete(id);
       this.told.delete(id);
@@ -294,13 +318,14 @@ export class ServerControl implements HostControl {
 
   async answer(ask: ServerAsk): Promise<ServerAnswer> {
     if (ask.word === "look") return this.look(ask.session);
+    if (ask.word === "review") return { error: "MoonVane's window shows what changed." };
     if (ask.word === "accounts") return { accounts: await this.opts.accounts(), status: await this.status() };
     const did = await this.does(ask);
     this.tellSoon();
     return { status: await this.status(), ...did };
   }
 
-  private async does(ask: Exclude<ServerAsk, { word: "look" }>): Promise<Did> {
+  private async does(ask: Exclude<ServerAsk, { word: "look" | "review" }>): Promise<Did> {
     switch (ask.word) {
       case "stop":
         this.stopAfter(ask.session);

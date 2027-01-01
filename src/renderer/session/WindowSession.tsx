@@ -94,7 +94,9 @@ function linksOf(
   };
   const chat = {
     there,
-    ...(!there && { onReview: () => review("turn"), readFiles: () => bridge().filesOf(id), onAsked: review }),
+    onReview: () => review("turn"),
+    onAsked: review,
+    ...(!there && { readFiles: () => bridge().filesOf(id) }),
     onReviewPlan: () => {
       acts.current.acknowledgePlan(id);
       review("branch");
