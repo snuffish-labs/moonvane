@@ -1,4 +1,3 @@
-import type { Ref } from "react";
 import { useKeys } from "../../renderer/bound-keys.js";
 import { Kbd } from "./Kbd.js";
 
@@ -22,10 +21,10 @@ export function KeyHints({ hints }: { hints: readonly KeyHint[] }) {
 }
 
 /** The way to help, where a view names its keys. */
-export function HelpButton(props: { ref?: Ref<HTMLButtonElement>; on: boolean; onToggle: () => void }) {
+export function HelpButton(props: { on: boolean; onToggle: () => void }) {
   const chips = useKeys();
   return (
-    <button ref={props.ref} type="button" className="kd-keys-bar-help" aria-pressed={props.on} onClick={props.onToggle}>
+    <button type="button" className="kd-keys-bar-help" aria-pressed={props.on} onClick={props.onToggle}>
       <Kbd keys={chips("window.help")} />
       help
     </button>

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import { cartChecklist, cartHello } from "../../src/renderer/example/cart.js";
 import { CSV_DIFFS, csvDone } from "../../src/renderer/example/cloud-csv-data.js";
+import { itsRules } from "../../src/renderer/example/coordinator-data.js";
 import { failedBuild, foundWork, myWork, sprint51 } from "../../src/renderer/example/devops-data.js";
 import { itemData, story } from "../../src/renderer/example/item-data.js";
 import { performanceDay } from "../../src/renderer/example/performance-data.js";
@@ -402,6 +403,76 @@ it("says news in the status bar over help's keys", async () => {
   await expect.poll(() => bar.textContent()).toContain("The sidebar stays folded");
   expect(await bar.textContent()).not.toContain("next part");
   expect(await openBox(page)).toBe("What Claude did");
+  await page.close();
+});
+
+it("isn't offered on a coordinator's pages, which cover its chat", async () => {
+  const page = await helpOn({ open: (p) => p.keyboard.press("Meta+1"), data: itsRules() });
+  const inBar = page.locator(".kd-window-footer").getByRole("button", { name: /help$/ });
+  await page.getByRole("tab", { name: "Rules" }).click();
+  await inBar.waitFor({ state: "detached" });
+  await page.keyboard.press("Shift+F1");
+  expect(await page.locator(".kd-mode").textContent()).toBe("NORMAL");
+  await page.getByRole("tab", { name: "Conversation" }).click();
+  await inBar.waitFor();
+  await page.close();
+});
+
+it("leaves ↵ and Esc to a question about a turn", async () => {
+  const page = await helpOn(viewOf("chat"));
+  const ask = page.getByRole("group", { name: "Remove this turn" });
+  const remove = async () => {
+    await page.getByRole("button", { name: /^Write a failing test/ }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Remove this turn" }).click();
+    await ask.waitFor();
+    // A press before you can have read it does nothing.
+    await page.waitForTimeout(600);
+  };
+  await remove();
+  await page.keyboard.press("Escape");
+  await ask.waitFor({ state: "detached" });
+  expect(await openBox(page)).toBe("What Claude did");
+  await remove();
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => (await ask.count()) === 0 || (await ask.getByRole("button").first().isDisabled()))
+    .toBe(true);
+  expect(await page.locator(".kd-help-section").count()).toBe(0);
+  await page.close();
+});
+
+it("stays on under the command line in a chat", async () => {
+  const page = await helpOn(viewOf("chat"));
+  await page.keyboard.press("Tab");
+  await page.keyboard.press(":");
+  await page.getByRole("combobox").first().waitFor();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => page.locator(".kd-mode").textContent()).toBe("HELP");
+  expect(await openBox(page)).toBe("Look closer");
+  await page.close();
+});
+
+it("leaves the focus to the button that folds a checklist", async () => {
+  const hello = { ...cartHello(now, true), checklist: cartChecklist(11, true) };
+  const page = await helpOn({ open: (p) => p.keyboard.press("Meta+1"), data: inChat(hello) });
+  await page
+    .getByRole("button", { name: /^\d+ more$/ })
+    .first()
+    .click();
+  expect(await focused(page)).toBe("Fold the list");
+  await page.close();
+});
+
+it("shows the ? of a failed start after a long name", async () => {
+  const from = viewOf("chat-failed");
+  const long = "Round the order total once and keep the VAT per line on the receipt ".repeat(3);
+  const sessions = (from.data?.sessions ?? []).map((s) => ({ ...s, title: long }));
+  const page = await helpOn({ ...from, data: { ...data, ...from.data, sessions } });
+  const [name, mark] = await Promise.all(
+    [".kd-starting", ".kd-starting .kd-help-mark"].map((at) => page.locator(at).boundingBox()),
+  );
+  if (!name || !mark) throw new Error("no name or mark");
+  expect(mark.x + mark.width).toBeLessThanOrEqual(name.x + name.width);
   await page.close();
 });
 

@@ -28,7 +28,7 @@ import { layerOpen, sheetOpen } from "../../ui/sheet-open.js";
 import { boundKeys, type Chips, isKey, isMenuKey, useKeys, wayOf } from "../bound-keys.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
-import { HelpInBar } from "../help/HelpInBar.js";
+import { ChatHelpKeys, HelpInBar } from "../help/HelpInBar.js";
 import { useHelp } from "../help/helping.js";
 import { modKey, pressed, WAY_KEYS, windowKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
@@ -645,7 +645,7 @@ function sessionsIn(rows: readonly WorkspaceEntry[], route: Route) {
     ordinary,
     reviewable: ordinary && !coordinator && !server,
     messageReady,
-    chat: ordinary && !queued && overOf(route) === null,
+    chat: ordinary && !queued && overOf(route) === null && route.session.page.tab === "Conversation",
   };
 }
 
@@ -1389,6 +1389,7 @@ export function Window(props: WindowProps) {
     children,
   } = props;
   const main = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLElement>(null);
   const keys = useRef({ lastG: { at: 0 }, typed: { at: 0, field: null as HTMLElement | null } });
   const mode = useKeyMode();
   const [command, openCommand, closeCommand] = useCommandLine(vim.vimKeys, mac);
@@ -1703,8 +1704,9 @@ export function Window(props: WindowProps) {
           />
         </Suspense>
       )}
-      <footer className="kd-window-footer">
+      <footer ref={bar} className="kd-window-footer">
         <ModeChip chip={chip} vim={vim} />
+        <ChatHelpKeys chat={chat} bar={bar} />
         {command ? (
           <CommandLine
             commands={lineCommands(acts, chips)}

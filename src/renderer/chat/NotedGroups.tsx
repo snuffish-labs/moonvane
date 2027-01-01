@@ -66,7 +66,7 @@ function List(props: {
   // The button you pressed goes, and the one that takes its place has the focus instead.
   // biome-ignore lint/correctness/useExhaustiveDependencies: it is the list opening or folding that takes the button.
   useLayoutEffect(() => {
-    if (pressed.current) ref.current?.querySelector("button")?.focus({ preventScroll: true });
+    if (pressed.current) ref.current?.querySelector<HTMLElement>(".kd-receipt-more")?.focus({ preventScroll: true });
     pressed.current = false;
   }, [open]);
   const press = () => {

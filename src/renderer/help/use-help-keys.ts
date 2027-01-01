@@ -4,8 +4,8 @@ import { layerOpen } from "../../ui/sheet-open.js";
 import { isKey } from "../bound-keys.js";
 import { endHelp, forHelp, isShown, stepMarks, toggleHelp, useHelp, whenHidden } from "./helping.js";
 
-/** Answers ⇧F1 while `at`, which names the key, shows, and help's own keys while it is on: returns those, or null while it is off. */
-export function useHelpKeys(at: RefObject<HTMLElement | null>): readonly KeyHint[] | null {
+/** Answers ⇧F1 while `at`, which names the key, shows, and help's own keys while it is on. */
+export function useHelpKeys(at: RefObject<HTMLElement | null>): void {
   const help = useHelp();
   const on = help !== null;
   useEffect(() => {
@@ -35,11 +35,16 @@ export function useHelpKeys(at: RefObject<HTMLElement | null>): readonly KeyHint
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [on]);
-  if (!on) return null;
+}
+
+/** Help's own keys while it is on, or null. */
+export function useHelpHints(): readonly KeyHint[] | null {
+  const help = useHelp();
+  if (!help) return null;
   return [
     [["⇥"], "next part"],
     // What the open box answers to: it can be gone while you write.
-    ...(help?.at
+    ...(help.at
       ? ([
           [["↵"], help.more ? "read less" : "read more"],
           [["G"], "open the guide ↗"],

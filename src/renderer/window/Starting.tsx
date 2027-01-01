@@ -86,7 +86,7 @@ export function Starting(props: Omit<StartingSlotProps, "covers"> & { name: stri
     <div className="kd-starting" data-failed={failed || undefined}>
       {failed ? <EmptyPicture scene="back" /> : <Spark size={24} spinner={counting ? "working" : "none"} />}
       <h2 className="kd-starting-name">
-        {name}
+        <span>{name}</span>
         <ChatMark part="chat.starting" />
       </h2>
       <span className="kd-starting-where" title={context}>

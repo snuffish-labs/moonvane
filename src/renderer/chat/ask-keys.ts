@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { layerOpen } from "../../ui/sheet-open.js";
 import { UNREAD_MS } from "../answer-key.js";
+import { asking } from "../asking.js";
 import { isKey } from "../bound-keys.js";
 import { pressed, typing } from "../keys.js";
 
@@ -15,9 +16,6 @@ const isPlain = (e: KeyboardEvent) => !e.shiftKey && !e.metaKey && !e.ctrlKey &&
 const askedBy = (e: KeyboardEvent, acts: AskActs) =>
   SHORTCUTS.find((id) => acts[id] && isKey(e, id)) ??
   (isPlain(e) ? FIXED.find((key) => acts[key] && pressed(e, key)) : undefined);
-
-/** The questions whose keys are on, oldest first. */
-const asking: object[] = [];
 
 /**
  * The keys of a question in the chat's column, while `on`: before any other of the window's, as a card or a full pane may have the same
