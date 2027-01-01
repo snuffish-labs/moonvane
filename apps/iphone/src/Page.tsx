@@ -22,6 +22,8 @@ type Props = {
 export function Page({ at, on, onOpened, onWaiting, onLost, onStranger }: Props) {
   const view = useRef<WebView<object>>(null);
   const late = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // WKWebView can still fire onLoad for an HTTP error page right after onHttpError.
+  const failed = useRef(false);
   // The code goes from `at` once the page has it, which must not load the page again.
   const [uri] = useState(() => pageAt(at));
   useEffect(() => () => clearTimeout(late.current), []);
@@ -29,6 +31,11 @@ export function Page({ at, on, onOpened, onWaiting, onLost, onStranger }: Props)
     // The keyboard would stay, and go on writing where you were.
     if (!on) view.current?.injectJavaScript("document.activeElement?.blur(); true;");
   }, [on]);
+  const lose = () => {
+    failed.current = true;
+    clearTimeout(late.current);
+    onLost();
+  };
   return (
     <WebView<object>
       ref={view}
@@ -53,20 +60,22 @@ export function Page({ at, on, onOpened, onWaiting, onLost, onStranger }: Props)
       onContentProcessDidTerminate={() => view.current?.reload()}
       // iOS itself waits a minute for a computer that sleeps, on an empty page.
       onLoadStart={() => {
+        failed.current = false;
         clearTimeout(late.current);
-        late.current = setTimeout(onLost, ANSWER_MS);
+        late.current = setTimeout(lose, ANSWER_MS);
       }}
       onLoadProgress={({ nativeEvent }) => {
         if (nativeEvent.progress > NOTHING_YET) clearTimeout(late.current);
       }}
       onLoad={({ nativeEvent }) => {
         clearTimeout(late.current);
+        if (failed.current) return;
         if (nativeEvent.title === "MoonVane") onOpened();
         else onStranger();
       }}
-      onError={onLost}
+      onError={lose}
       // Tailscale answers for the computer when MoonVane doesn't.
-      onHttpError={onLost}
+      onHttpError={lose}
     />
   );
 }

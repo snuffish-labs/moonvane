@@ -248,3 +248,32 @@ it("keeps a computer it knows when something else answers there for a while", as
   expect(row()).toEqual(["studio-mac", "snuffish-pc *"]);
   expect(Alert.alert).not.toHaveBeenCalled();
 });
+
+it("waits for the scanner to dismiss before alerting on a wrong code", async () => {
+  let dismissed: () => void = () => undefined;
+  CameraView.dismissScanner.mockImplementationOnce(
+    () =>
+      new Promise<undefined>((resolve) => {
+        dismissed = () => resolve(undefined);
+      }),
+  );
+  render(<App />);
+  await press("Scan the code");
+  await act(async () => see("https://example.com/"));
+  expect(Alert.alert).not.toHaveBeenCalled();
+  await act(async () => dismissed());
+  expect(Alert.alert).toHaveBeenCalledExactlyOnceWith("That isn't MoonVane's code", expect.any(String));
+});
+
+it("shows Can't reach rather than another site when an HTTP error page also fires onLoad", async () => {
+  render(<App />);
+  await press("Scan the code");
+  await act(async () => see(`https://${HOST}/#7QK4-M2XD`));
+  await act(async () => {
+    const view = web.get(HOST);
+    view?.onHttpError();
+    view?.onLoad({ nativeEvent: { title: "502 Bad Gateway" } });
+  });
+  expect(screen.getByText("Can't reach studio-mac")).toBeTruthy();
+  expect(Alert.alert).not.toHaveBeenCalled();
+});
