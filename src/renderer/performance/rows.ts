@@ -14,6 +14,10 @@ export interface ProcessRow {
   name: string;
   lane: Lane;
   used: Used | null;
+  /** Live pid when this process is running now. */
+  pid?: number;
+  /** True when this process is a live child of a session that MoonVane may stop safely. */
+  stoppable?: true;
 }
 
 export interface Row extends ProcessRow {
@@ -77,7 +81,16 @@ export function rowsOf(
     ]);
     const processes = [...names].map((process): ProcessRow => {
       const its = timeline.processes[key]?.[process] ?? [];
-      return { name: process, lane: its, used: usedAt(its, key, process) };
+      const live =
+        at === null
+          ? (now?.processes ?? []).find((p) => p.of === key && p.name === process && p.stoppable && p.pid !== undefined)
+          : undefined;
+      return {
+        name: process,
+        lane: its,
+        used: usedAt(its, key, process),
+        ...(live?.pid !== undefined ? { pid: live.pid, stoppable: true as const } : {}),
+      };
     });
     processes.sort((a, b) => took(b.lane) - took(a.lane) || (b.used?.mb ?? 0) - (a.used?.mb ?? 0));
     return { key, name, session, lane, used: usedAt(lane, key), processes };

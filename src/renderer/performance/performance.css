@@ -44,7 +44,8 @@
 .kd-performance-error {
   color: var(--error);
 }
-.kd-performance-slow {
+.kd-performance-slow,
+.kd-performance-warning {
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -56,15 +57,20 @@
   color: var(--fg-2);
   font: var(--text-base) / var(--leading-base) var(--font-ui);
 }
-.kd-performance-slow > p {
+.kd-performance-warning {
+  border: var(--rule) solid var(--waiting);
+}
+.kd-performance-slow > p,
+.kd-performance-warning > p {
   flex: 1;
   margin: 0;
 }
-.kd-performance-slow b {
+.kd-performance-slow b,
+.kd-performance-warning b {
   color: var(--fg);
   font-weight: 600;
 }
-.kd-performance :is(.kd-performance-slow, .kd-performance-mark) > svg,
+.kd-performance :is(.kd-performance-slow, .kd-performance-warning, .kd-performance-mark) > svg,
 .kd-performance-card-slow > svg {
   flex: none;
   width: var(--icon-sm);
@@ -168,11 +174,21 @@
   list-style: none;
 }
 .kd-performance-process {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
   padding-left: var(--space-4);
-  overflow: hidden;
   font: var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-performance-process-name {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.kd-performance-stop-btn {
+  flex: none;
 }
 
 .kd-performance-foot {
@@ -190,6 +206,20 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
   cursor: pointer;
+}
+.kd-performance-foot[data-warning="true"] {
+  color: var(--waiting);
+}
+.kd-performance-foot-cpu {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.kd-performance-foot-warn {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--waiting);
 }
 .kd-performance-foot:is(:hover, [data-popup-open], [aria-current]) {
   background: var(--surface-high);
