@@ -15,6 +15,16 @@ export const OWN_SERVER: FeatureGroup = {
       noDemonstration: "It takes a server of your own, and the example has none.",
     },
     {
+      id: "bring-home-from-your-server",
+      name: "Bring a session home from your server",
+      does: "Has a session of your server go on here, with its conversation, its branch and the files that aren't committed. It gets a worktree of your own clone.",
+      wayIn:
+        "Where the title bar says its place, such as north · acme/shop-web, then On this Mac (2). Or Bring home in the right-click menu of its row.",
+      needs: "A server of your own that MoonVane reaches, and your own clone of the repository here.",
+      place: "settings:server",
+      noDemonstration: "It takes a server of your own, and the example has none.",
+    },
+    {
       id: "look-after-your-server",
       name: "Look after your server",
       does: "Shows how your server is, also in Settings' list: its sessions, its accounts, its repositories and its version. You can pause it, sign it out and delete a repository there, once you have read what only the server has of it.",

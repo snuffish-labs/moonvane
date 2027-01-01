@@ -4,7 +4,18 @@
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import type { StoredSession } from "@moonvane/core/protocol";
@@ -20,6 +31,16 @@ type Wanted = { name: string; folder: string; branch: string };
 
 /** A worktree about to be made: the repository it is of, and where it goes. */
 type Planned = Wanted & { repository: string; dir: string };
+
+/** What a session did in another clone of the repository: its branch at `head`, and what it hadn't committed. */
+export type WorkElsewhere = {
+  branch: string;
+  head: string;
+  /** A commit on `head` with what wasn't committed; null for nothing. */
+  open: string | null;
+  /** In base64, a git bundle with the commits origin may not have; null for none. */
+  bundle: string | null;
+};
 
 /** What became of an archived session's worktree: removed, and the branch that is left, or why it stays. */
 export type WorktreeEnd = { branch: string } | { stays: string } | { gone: true };
@@ -308,19 +329,10 @@ export class Worktrees {
   makeFor(folder: string, words: string, promised: () => readonly string[]): Promise<string> {
     return this.#inTurn(async () => {
       const repository = await this.#repositoryFor(folder);
-      const branches = [...(await branchesOf(folder)), ...(await pushedIn(folder)), ...promised()];
-      // Git keeps one on its list whose folder you deleted, and makes no other there.
-      const listed = (await git(folder, ["worktree", "list", "--porcelain"])).split("\n");
-      const dirOf = (branch: string) => join(this.root, folderOf(repository), treeOf(branch));
-      const isTaken = (branch: string) =>
-        branches.some((b) => inTheWay(b, branch)) ||
-        listed.includes(`worktree ${join(onDisk(this.root), relative(this.root, dirOf(branch)))}`) ||
-        existsSync(dirOf(branch)) ||
-        existsSync(noteOf(dirOf(branch)));
-      const name = nameFrom(words);
-      let branch = name;
-      for (let n = 2; isTaken(branch); n++) branch = `${name}-${n}`;
-      const dir = dirOf(branch);
+      const { branch, dir } = await this.#free(folder, repository, nameFrom(words), [
+        ...(await pushedIn(folder)),
+        ...promised(),
+      ]);
       const checkout = checkoutOf(onDisk(folder));
       await this.#orNothing(async (undo) => {
         const copies = { from: checkout, files: await includedIn(checkout) };
@@ -329,6 +341,58 @@ export class Worktrees {
       });
       rmSync(startOf(dir));
       return join(dir, relative(checkout, onDisk(folder)));
+    });
+  }
+
+  /** The first of `name`, `name-2` and so on that no branch nor worktree has, nor one of `others`, and where it goes. */
+  async #free(folder: string, repository: string, name: string, others: readonly string[]) {
+    const branches = [...(await branchesOf(folder)), ...others];
+    // Git keeps one on its list whose folder you deleted, and makes no other there.
+    const listed = (await git(folder, ["worktree", "list", "--porcelain"])).split("\n");
+    const dirOf = (branch: string) => join(this.root, folderOf(repository), treeOf(branch));
+    const isTaken = (branch: string) =>
+      branches.some((b) => inTheWay(b, branch)) ||
+      listed.includes(`worktree ${join(onDisk(this.root), relative(this.root, dirOf(branch)))}`) ||
+      existsSync(dirOf(branch)) ||
+      existsSync(noteOf(dirOf(branch)));
+    let branch = name;
+    for (let n = 2; isTaken(branch); n++) branch = `${name}-${n}`;
+    return { branch, dir: dirOf(branch) };
+  }
+
+  /**
+   * Makes a worktree of `folder`'s repository with the `work` of a session from another clone: on its branch, or beside
+   * one of yours or one `promised` by that name, with what it hadn't committed not committed here either. `settle` does the rest that has to be
+   * there too. When that or git fails it rejects with why, and then nothing is left of it. Resolves with where it is.
+   */
+  makeFrom(
+    folder: string,
+    work: WorkElsewhere,
+    promised: () => readonly string[],
+    settle: (cwd: string) => Promise<void>,
+  ): Promise<{ cwd: string; branch: string }> {
+    return this.#inTurn(async () => {
+      const repository = await this.#repositoryFor(folder);
+      await checkName(folder, work.branch);
+      await getWork(folder, work);
+      const { branch, dir } = await this.#free(folder, repository, work.branch, promised());
+      const checkout = checkoutOf(onDisk(folder));
+      await this.#orNothing(async (undo) => {
+        const made = { folder, branch, dir, checkout: this.#checkoutFrom(folder), repository, from: work.head };
+        await makeOne(made, undo, this.#quitting.signal);
+        if (work.open !== null) {
+          await git(dir, ["read-tree", "-m", "-u", "HEAD", work.open]);
+          await git(dir, ["reset", "--quiet"]);
+        }
+        await copyInto({ from: checkout, files: await includedIn(checkout) }, dir, this.#quitting.signal);
+        // So that a push goes on where the session's own went.
+        if (branch === work.branch && (await hasRef(folder, `refs/remotes/origin/${branch}`)))
+          await git(dir, ["branch", "--quiet", `--set-upstream-to=origin/${branch}`]);
+        // Before the rest: from there on another launch must not take it away.
+        rmSync(startOf(dir));
+        await settle(dir);
+      });
+      return { cwd: dir, branch };
     });
   }
 
@@ -835,16 +899,49 @@ function nameFrom(words: string): string {
   return whole.slice(0, cut > 0 ? cut : NAME_MAX);
 }
 
-/** Checks that `wanted` can have its worktree beside those `before` it, and says where it goes. Changes nothing. */
-async function plan(root: string, wanted: Wanted, before: readonly Planned[]): Promise<Planned> {
-  const { folder, branch } = wanted;
-  const repository = await treesOf(folder);
+async function checkName(folder: string, branch: string): Promise<void> {
   // It prints the branch a name stands for: `@{-1}` is the one before, and no name of its own.
   const valid = await git(folder, ["check-ref-format", "--branch", branch]).then(
     (name) => name.trim() === branch,
     () => false,
   );
   if (!valid) throw new Error(`"${branch}" can't be a branch's name.`);
+}
+
+/** Has `folder`'s repository hold the commits of `work`. */
+async function getWork(folder: string, { head, open, bundle }: WorkElsewhere): Promise<void> {
+  // What the bundle goes on from, and a branch that was pushed. Without a network it may all be here already.
+  const offline = await git(folder, ["fetch", "--quiet", "origin"]).then(
+    () => null,
+    (err: unknown) => err,
+  );
+  const dir = mkdtempSync(join(tmpdir(), "moonvane-home-"));
+  try {
+    if (bundle !== null) {
+      const file = join(dir, "work.bundle");
+      writeFileSync(file, bundle, "base64");
+      await git(folder, [
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        "--no-write-fetch-head",
+        file,
+        "refs/worktree/moonvane-home",
+      ]);
+    }
+    await git(folder, ["rev-parse", "--verify", "--quiet", `${open ?? head}^{commit}`]);
+  } catch (err) {
+    throw offline ?? err;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Checks that `wanted` can have its worktree beside those `before` it, and says where it goes. Changes nothing. */
+async function plan(root: string, wanted: Wanted, before: readonly Planned[]): Promise<Planned> {
+  const { folder, branch } = wanted;
+  const repository = await treesOf(folder);
+  await checkName(folder, branch);
   await checkCommit(folder);
   const taken = (await branchesOf(folder)).find((b) => clash(b, branch));
   if (taken === branch) throw new Error(`There is already a branch ${branch}.`);
@@ -864,20 +961,20 @@ async function plan(root: string, wanted: Wanted, before: readonly Planned[]): P
 type ToCheckOut = Pick<Planned, "folder" | "branch" | "dir"> &
   Pick<Made, "checkout"> & { copies?: { from: string; files: readonly string[] } };
 
-/** Makes one, noting in `undo` how to take back each thing it made. */
+/** Makes one on a new branch at `from`, its folder's HEAD unless that is given, noting in `undo` how to take back each thing it made. */
 async function makeOne(
-  planned: ToCheckOut & { repository: string },
+  planned: ToCheckOut & { repository: string; from?: string },
   undo: (() => Promise<unknown>)[],
   signal: AbortSignal,
 ): Promise<void> {
-  const { folder, branch, dir, repository } = planned;
-  const tip = (await git(folder, ["rev-parse", "HEAD"])).trim();
+  const { folder, branch, dir, repository, from = "HEAD" } = planned;
+  const tip = (await git(folder, ["rev-parse", from])).trim();
   mkdirSync(dirname(dir), { recursive: true });
   await writeJsonAtomic(startOf(dir), { repository, branch, tip });
   undo.push(async () => rmSync(startOf(dir), { force: true }));
   // The branch in a command of its own: when that fails the branch isn't MoonVane's, and taking it back would delete
   // yours. Without a branch to follow, whatever git's settings say, or a push could go to the one it started from.
-  await git(folder, ["branch", "--no-track", branch, "HEAD"]);
+  await git(folder, ["branch", "--no-track", branch, from]);
   undo.push(() => git(folder, ["branch", "-D", branch]));
   await checkOut(planned, undo, signal);
 }

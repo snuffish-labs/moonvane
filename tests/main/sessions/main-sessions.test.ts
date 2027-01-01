@@ -322,6 +322,10 @@ function createHarness(
   const flushNeedsYou = vi.fn(async (id: string) => {
     callOrder.push(`flush:${id}`);
   });
+  const comeHome = vi.fn(async (id: string) => {
+    callOrder.push(`home:${id}`);
+    return "7";
+  });
   const controlWindow = vi.fn();
   const openExternal = vi.fn(async () => {});
   const keepPageStorage = vi.fn();
@@ -426,6 +430,7 @@ function createHarness(
     drafts,
     scheduleTrust,
     flushNeedsYou,
+    comeHome,
     pickFolder,
     controlWindow,
     openExternal,
@@ -505,6 +510,7 @@ function createHarness(
     drafts,
     scheduleTrust,
     flushNeedsYou,
+    comeHome,
     controlWindow,
     openExternal,
     keepPageStorage,
@@ -992,6 +998,25 @@ describe("serveSessions IPC handlers", () => {
       /isn't a folder you picked/,
     );
     expect(h.server.startIn).toHaveBeenCalledOnce();
+  });
+
+  it("brings a session of your server home once, after the answers that were still on their way to it", async () => {
+    const h = createHarness();
+    const [first, again] = [h.invoke("own-server:home", "server-1"), h.invoke("own-server:home", "server-1")];
+    expect(await Promise.all([first, again])).toEqual(["7", "7"]);
+    expect(h.callOrder).toEqual(["flush:server-1", "home:server-1"]);
+
+    // The server packs one at a time, and one that can't come holds up no other.
+    h.callOrder.length = 0;
+    h.comeHome.mockImplementationOnce(async (id) => {
+      await Promise.resolve();
+      h.callOrder.push(`not:${id}`);
+      throw new Error("A merge is under way");
+    });
+    const both = [h.invoke("own-server:home", "server-1"), h.invoke("own-server:home", "server-2")];
+    await expect(both[0]).rejects.toThrow("A merge is under way");
+    await both[1];
+    expect(h.callOrder).toEqual(["flush:server-1", "not:server-1", "flush:server-2", "home:server-2"]);
   });
 
   it("opens claude.ai with the task and the folder's own repository, and refuses a folder that can't go", async () => {

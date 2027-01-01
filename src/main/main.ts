@@ -193,6 +193,7 @@ import { SessionMerges } from "./pulls/session-merges.js";
 import { LOOK_EVERY_MS, Scheduler } from "./schedule/schedules.js";
 import { serveSchedules } from "./schedule/serve-schedules.js";
 import { trustAskOf, trustedIn } from "./schedule/trust.js";
+import { bringHome } from "./server/bring-home.js";
 import { serveOwnServer } from "./server/serve-own-server.js";
 import { ServerSessions } from "./server/server-sessions.js";
 import { askSpendFile, countingAsks } from "./sessions/ask-spend.js";
@@ -1471,6 +1472,12 @@ async function workedIn(): Promise<string[]> {
   const open = sessions?.list().flatMap((s) => [s.cwd, ...(s.folders ?? []), ...(s.startedIn ? [s.startedIn] : [])]);
   const before = await worktrees.startedIn(await listHistory());
   return [...new Set([...(open ?? []), ...before.map((s) => s.cwd)])].filter((folder) => existsSync(folder));
+}
+
+/** The same, the one you worked in last first. */
+async function lastWorkedIn(): Promise<string[]> {
+  const list = (sessions?.list() ?? []).toSorted((a, b) => (b.activeAt ?? 0) - (a.activeAt ?? 0));
+  return [...new Set([...list.map((s) => s.cwd), ...(await workedIn())])];
 }
 
 /** What each session's folder holds that isn't committed or pushed, for its row (plan SW1). */
@@ -2904,10 +2911,7 @@ app.whenReady().then(async () => {
         ];
       },
       checkoutOf: checkoutIn,
-      workedIn: async () => {
-        const list = (sessions?.list() ?? []).toSorted((a, b) => (b.activeAt ?? 0) - (a.activeAt ?? 0));
-        return [...new Set([...list.map((s) => s.cwd), ...(await workedIn())])];
-      },
+      workedIn: lastWorkedIn,
       isTeammates: hosts.isTeammates,
       mayRead: hosts.mayRead,
       start: (folder, skill, message) => showStart(all.startSkill(folder, skill, message), skill.name),
@@ -2929,6 +2933,11 @@ app.whenReady().then(async () => {
       makeChannel: () => new MessageChannelMain(),
       sessions,
       server,
+      comeHome: async (id) => {
+        const { isTeammates } = hosts;
+        const here = await bringHome(id, { server, worktrees, sessions: all, workedIn: lastWorkedIn, isTeammates });
+        return showStart(here, "in the session that came home from your server");
+      },
       coordinators,
       limits,
       landings,

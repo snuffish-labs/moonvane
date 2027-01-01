@@ -12,6 +12,7 @@ import {
   type SessionState,
   SIGN_INS,
 } from "./server-control.js";
+import type { HomePart } from "./server-home.js";
 import { HELD_BACK, limitsIn, type ServerLimits } from "./server-limits.js";
 
 /**
@@ -29,7 +30,7 @@ export type ServerRepository = { name: string; place: string };
 /**
  * `name`: what the server calls itself. `since`: when its host started. `repositories` is absent from one that is too old
  * to start a session for you, `since` from one that can't be asked about itself, `reviews` from one that can't be asked
- * what its sessions changed, and `limits` from one that has none.
+ * what its sessions changed, `homes` from one that can't let a session go home, and `limits` from one that has none.
  */
 export type ServerNews = {
   name: string;
@@ -38,11 +39,18 @@ export type ServerNews = {
   sessions: ServerSession[];
   repositories?: ServerRepository[];
   reviews?: true;
+  homes?: true;
   limits?: ServerLimits;
 };
 
 /** `started`: the session that a start gave, null for any other word. The news that has it came before. */
-export type Asked = { started: string | null; about?: ServerAbout; deletes?: Deletes; review?: unknown };
+export type Asked = {
+  started: string | null;
+  about?: ServerAbout;
+  deletes?: Deletes;
+  review?: unknown;
+  home?: HomePart;
+};
 export type AskedOf = Asked | { error: string };
 
 /** What the two say about the host itself. */
@@ -125,6 +133,7 @@ function newsOf(news: Record<string, unknown>): ServerNews | null {
   const newer = {
     ...(typeof since === "number" && { since }),
     ...(reviews === true && { reviews: true as const }),
+    ...(news.homes === true && { homes: true as const }),
     ...(limits && { limits }),
   };
   if (!Array.isArray(repositories) || !repositories.every(isServerRepository)) return null;
@@ -149,8 +158,13 @@ function isDeletes(value: unknown): value is Deletes {
   return typeof repository === "string" && Array.isArray(left) && typeof done === "boolean";
 }
 
+function isHomePart(value: unknown): value is HomePart {
+  const { part, size } = recordOf(value);
+  return typeof part === "string" && typeof size === "number";
+}
+
 function askedOf(value: unknown): AskedOf | null {
-  const { started, about, deletes, review, error } = recordOf(value);
+  const { started, about, deletes, review, home, error } = recordOf(value);
   if (typeof error === "string") return { error };
   if (started !== null && typeof started !== "string") return null;
   return {
@@ -158,6 +172,7 @@ function askedOf(value: unknown): AskedOf | null {
     ...(isAbout(about) && { about }),
     ...(isDeletes(deletes) && { deletes }),
     ...(review !== undefined && { review }),
+    ...(isHomePart(home) && { home }),
   };
 }
 

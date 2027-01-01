@@ -73,6 +73,39 @@ You can also start one on the server itself. Run `moonvane --remote-control`, pr
 - **Its files are on the server.** So the terminal, the app beside the chat, Hand off and Rename aren't there for it, and a
   file from this computer can't be attached. Paste its text, or an image.
 
+## Bring one home
+
+A session there can go on here, for example to try what it made in the app, or to work without a network.
+
+1. Open it, and click where the title bar says its place, such as **north · acme/shop-web**.
+2. Choose **On this Mac** (2), or **On this computer** on Linux. The row says what comes along.
+3. If Claude is working, pick **Stop and bring home** (↵) or **Bring home when its turn ends** (E). One that was stopped goes on
+   here by itself.
+
+**Bring home** in the menu of its row does the same.
+
+![The title bar's menu for a session on north: On north, with a tick, goes on with this Mac closed; On this Mac brings the chat, 2 commits and 3 files not committed](images/bring-home-from-your-server.png#gh-dark-mode-only)
+![The title bar's menu for a session on north: On north, with a tick, goes on with this Mac closed; On this Mac brings the chat, 2 commits and 3 files not committed](images/bring-home-from-your-server-latte.png#gh-light-mode-only)
+
+It comes whole: the conversation, the branch with its commits, the files that aren't committed, and what you wrote in its message
+box or in Review. MoonVane puts them in a
+[worktree](work-in-a-new-worktree.md) of your own clone, so the folder you work in stays as it is. In the chat a line says when it
+came home, and the session ends on the server.
+
+What git ignores stays there, such as installed dependencies, and so do the programs it had started. Nothing is staged any
+more, and you can't rewind the files to before it came home.
+
+When it can't come, MoonVane says why, and the session goes on on the server:
+
+| It says | Do this |
+| --- | --- |
+| You haven't worked in acme/shop-web on this computer | Start a session in your clone of it once. MoonVane finds the clone by that. |
+| Its folder is on no branch now, or a merge is under way | Have Claude finish the rebase or the merge there first. |
+| It goes on here already | The line was cut as it came the last time, so there are two. Archive the one you don't want: the one here, or with **Stop on north** the one there. |
+| It went on there meanwhile | Claude did more while it was on its way. Try again. |
+
+A session here can't be sent to the server yet.
+
 ## Look after it
 
 Settings › **Your server** says how the server is. Each part also says it in the list at the left, such as **1 needs you**

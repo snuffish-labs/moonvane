@@ -27,7 +27,7 @@ import { ArchiveAsk } from "./ArchiveAsk.js";
 import { OwnReviews } from "./OwnReviews.js";
 import { infoOf, SessionChat } from "./SessionChat.js";
 import { SessionView } from "./SessionView.js";
-import type { SessionViews } from "./session-views.js";
+import type { Archiving, SessionViews } from "./session-views.js";
 import { waitsOf } from "./waits-of.js";
 
 const FromCloud = lazyView(async () => (await import("../cloud/FromCloud.js")).FromCloud);
@@ -56,6 +56,7 @@ export interface SessionActs {
   archiveNow: (id: string) => void;
   /** Copies the command that goes on with it in a terminal and archives it, without a question. */
   terminalNow: (id: string) => void;
+  homeNow: (id: string) => void;
   go: Go;
   /** Shows a pull request a coordinator's session has open. */
   showPull: (pull: OpenPull) => void;
@@ -69,6 +70,14 @@ const decided: Decisions = {
   watch: (fn, onError) => bridge().decided(fn, onError),
   takeBack: (decision, turn) => bridge().takeBack(decision, turn),
 };
+
+/** What the answer to `archiving` does. */
+function goneBy({ when, to }: Archiving, links: ReturnType<typeof linksOf>): () => void {
+  if (to === "home") return links.onHomeNow;
+  if (to === "terminal") return links.onTerminalNow;
+  // Later it goes as on ⌘⌫, which says so first when messages wait.
+  return when === "asks" ? links.onArchiveNow : links.onArchive;
+}
 
 /** What session `id`'s view is handed (`there`: your own server, when its folder is there), made once for its life: the chat subscribes to some of it, and links to others. */
 function linksOf(
@@ -144,6 +153,7 @@ function linksOf(
     onArchive: () => acts.current.archive(id),
     onArchiveNow: () => acts.current.archiveNow(id),
     onTerminalNow: () => acts.current.terminalNow(id),
+    onHomeNow: () => acts.current.homeNow(id),
   };
 }
 
@@ -283,14 +293,7 @@ export const WindowSession = memo(function WindowSession(props: {
               agents={info.state === "running" ? agentsAtWork(slot.subagents.list) : 0}
               failed={infoOf(slot.messages.findLast((m) => infoOf(m) !== undefined))?.end === "error"}
               keys={visible}
-              // Later it goes as on ⌘⌫, which says so first when messages wait.
-              onGo={
-                archiving.to === "terminal"
-                  ? links.onTerminalNow
-                  : archiving.when === "asks"
-                    ? links.onArchiveNow
-                    : links.onArchive
-              }
+              onGo={goneBy(archiving, links)}
             />
           ),
           fromCloud: since && {

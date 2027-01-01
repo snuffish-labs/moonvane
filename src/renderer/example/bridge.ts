@@ -1101,7 +1101,7 @@ export function installBridge(data: BridgeData): void {
           fn(data.ownServer ?? null);
           return () => undefined;
         },
-        ...{ tryNow: refused, ask: refused, view: async () => "shell-0", start: refused },
+        ...{ tryNow: refused, ask: refused, view: async () => "shell-0", start: refused, home: refused },
       },
       phone: {
         onChange: off,

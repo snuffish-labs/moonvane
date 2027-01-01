@@ -74,6 +74,9 @@ export function sessionChannel(): { port1: LocalPort; port2: LocalPort } {
   return { port1, port2 };
 }
 
+/** The line to a server went before it answered, so it may have done what it was asked. */
+export class LineCut extends Error {}
+
 /** `held`: what the window wrote since the session is on its way to another host, and from which tab. */
 type Shown = { port: LocalPort; tabs: Map<number, TabPort>; held: { tab: number; text: string }[] | null };
 
@@ -184,7 +187,7 @@ export class HostProcess extends EventEmitter implements PoolProcess {
       };
       const cut = () => {
         over();
-        reject(new Error("The line to it was cut before it answered, so it may have done it."));
+        reject(new LineCut("The line to it was cut before it answered, so it may have done it."));
       };
       this.on("answer", hear).on("exit", cut);
       this.tell({ to: "host", word: { type: "ask", nth, ask } });

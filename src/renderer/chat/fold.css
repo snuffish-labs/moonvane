@@ -152,6 +152,24 @@ button.kd-fold:hover :is(.kd-fold-words, .kd-fold-what > strong) {
   left: 0;
 }
 
+/* Where a session came home from your server: a line in Claude's column, as it is no turn's. */
+.kd-came-home {
+  display: grid;
+  flex: none;
+  grid-template-columns: var(--chat-mine) minmax(0, 1fr);
+  margin: 0;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-came-home::before {
+  background: var(--pick-surface);
+  content: "";
+}
+.kd-came-home > span {
+  padding: var(--space-4) var(--space-6);
+  text-align: center;
+}
+
 /* Focus lands here so the arrow keys scroll; a ring round the whole conversation would mark no control. */
 .kd-chat:focus {
   outline: none;
@@ -202,6 +220,12 @@ button.kd-fold:hover :is(.kd-fold-words, .kd-fold-what > strong) {
 
 /* A container query can't read a token, so its 540px is written out, as in turn.css. Your words stand on top. */
 @container kd-chat (max-width: 540px) {
+  .kd-came-home {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kd-came-home::before {
+    display: none;
+  }
   .kd-fold {
     grid-template: "mine when" auto "claude claude" auto / minmax(0, 1fr) auto;
   }

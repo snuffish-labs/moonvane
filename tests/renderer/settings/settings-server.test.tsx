@@ -40,7 +40,7 @@ function open(first: ServerState | null, onAddress = vi.fn(async (_: string | nu
   };
   render(
     <YourServer
-      bridge={{ onChange, tryNow, ask, view: async () => "", start: async () => "" }}
+      bridge={{ onChange, tryNow, ask, view: async () => "", start: async () => "", home: async () => "" }}
       {...{ onAddress, onShow, isAt: true, isSearched: false, onTop: () => undefined }}
     />,
   );

@@ -579,6 +579,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Connect", '.kd-settings-page[aria-labelledby="kd-settings-server"]'),
     ...click("Run on …", ".kd-ctx"),
   ],
+  "bring-home-from-your-server": [...press("2", { in: ".kd-where-menu" }), ...click("On this …", ".kd-where-menu")],
   "look-after-your-server": ["Pause", "Go on", "Show it", "Sign out…", "Delete…"].flatMap((name) =>
     click(name, '.kd-settings-page[aria-labelledby="kd-settings-server"]'),
   ),

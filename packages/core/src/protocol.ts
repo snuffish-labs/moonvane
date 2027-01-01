@@ -591,7 +591,8 @@ export type UnsayMsg = { type: "unsay"; id: string; instead: SayMsg; stop?: true
  * (decision 0078): what they typed, as they typed it; with `rule` it is a standing rule of theirs (decision 0092).
  * `answered` is for one under the user's answer to the coordinator's own question (decision 0086): when they answered.
  * `takenBack` is for one that says such a message no longer stands: when the user took it back. `again` is for the
- * first one after the session stopped and the user started it again.
+ * first one after the session stopped and the user started it again. `home` is for the one that says the session came
+ * home from a server.
  */
 export type SaidBy = {
   who: "coordinator" | "moonvane";
@@ -602,10 +603,14 @@ export type SaidBy = {
   takenBack?: number;
   wake?: { at: number; headline: string; more: number; sent?: number; closedAt?: number };
   again?: StartedAgain;
+  home?: CameHome;
 };
 
+/** When a session came home from your server `from`, and what of its work came along that only that had (plan SV9). */
+export type CameHome = { at: number; from: string; commits: number; files: number };
+
 /** The labels of what MoonVane has Claude know in its own name (`ContextMsg`), which nothing answers. */
-const TO_KNOW: readonly string[] = ["notes", "branch", "folder", "pushed"];
+const TO_KNOW: readonly string[] = ["notes", "branch", "folder", "pushed", "home"];
 export const isToKnow = (by: SaidBy | undefined): boolean => by?.who === "moonvane" && TO_KNOW.includes(by.label);
 
 /**
@@ -1356,6 +1361,14 @@ function wakeOf(data: unknown): Pick<SaidBy, "wake"> | null {
   return { wake: { at, headline, more, ...times } };
 }
 
+function homeOf(data: unknown): Pick<SaidBy, "home"> | null {
+  if (data === undefined) return {};
+  if (typeof data !== "object" || data === null) return null;
+  const { at, from, commits, files } = data as Record<string, unknown>;
+  const isHome = typeof from === "string" && [at, commits, files].every((one) => typeof one === "number");
+  return isHome ? { home: { at, from, commits, files } as CameHome } : null;
+}
+
 function againOf(data: unknown): Pick<SaidBy, "again"> | null {
   if (data === undefined) return {};
   if (typeof data !== "object" || data === null) return null;
@@ -1390,8 +1403,8 @@ export function saidByOf(data: unknown): SaidBy | null {
     return typeof more.answered === "number" ? { who, label, answered: more.answered } : null;
   if (more.takenBack !== undefined)
     return typeof more.takenBack === "number" ? { who, label, takenBack: more.takenBack } : null;
-  const [wake, again] = [wakeOf(more.wake), againOf(more.again)];
-  return wake && again ? { who, label, ...wake, ...again } : null;
+  const [wake, again, home] = [wakeOf(more.wake), againOf(more.again), homeOf(more.home)];
+  return wake && again && home ? { who, label, ...wake, ...again, ...home } : null;
 }
 
 /** What main says to a session, checked where it enters the host; null for anything else. */
