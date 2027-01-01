@@ -1,7 +1,8 @@
 // The templates' IPC (plan LB3): the window lists the shelves, reads one template and changes one. main.ts gives it
 // Electron's side.
 
-import { existsSync, type FSWatcher, watch } from "node:fs";
+import { existsSync, type FSWatcher, mkdtempSync, rmSync, watch, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   describeTemplate,
@@ -11,6 +12,7 @@ import {
   readTemplate,
   renameTemplate,
   templatePath,
+  writeTemplate,
 } from "@moonvane/core/surface-kit";
 import type { ShelfRef, TemplateRef } from "../../shared/templates.js";
 import type { TemplateUses } from "./template-uses.js";
@@ -138,15 +140,17 @@ export function serveTemplates(deps: {
     await changeUntold((untold) => untold.flatMap((path) => (path === was ? (now ?? []) : path)));
   };
   /** An answer that changes the template the window names, and has the window list again. */
-  const change = (make: (dir: string, file: string, arg: unknown) => unknown) => async (ref: unknown, arg: unknown) => {
-    const at = refOf(ref);
-    try {
-      return await make(shelfDir(at), at.file, arg);
-    } finally {
-      // Also after one that failed halfway: the window then shows what is there.
-      tell();
-    }
-  };
+  const change =
+    (make: (dir: string, file: string, ...args: unknown[]) => unknown) =>
+    async (ref: unknown, ...args: unknown[]) => {
+      const at = refOf(ref);
+      try {
+        return await make(shelfDir(at), at.file, ...args);
+      } finally {
+        // Also after one that failed halfway: the window then shows what is there.
+        tell();
+      }
+    };
 
   handle(
     "templates:rename",
@@ -161,6 +165,23 @@ export function serveTemplates(deps: {
     change((dir, file, when) =>
       describeTemplate(dir, file, when === null ? null : textOf(when, "What a template is for")),
     ),
+  );
+  /** Puts what a template held in the system's trash, as a file of its name: the way back from a save over it. */
+  const keep = (file: string) => async (held: string) => {
+    const dir = mkdtempSync(join(tmpdir(), "moonvane-template-"));
+    try {
+      writeFileSync(join(dir, file), held);
+      await trash(join(dir, file));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  handle(
+    "templates:write",
+    change((dir, file, was, text) => {
+      const to = { was: textOf(was, "What the template held"), text: textOf(text, "A template's source") };
+      return writeTemplate(dir, file, to, keep(file));
+    }),
   );
   handle(
     "templates:duplicate",

@@ -604,6 +604,14 @@ export function installBridge(data: BridgeData): void {
         return file;
       }),
       describe: change((at, when) => alter(at, { when })),
+      write: change((at, was, text) => {
+        const key = keyOf(at, find(at).file);
+        if ((sources[key] ?? "") !== was)
+          throw new Error(`\`${at.file}\` changed since it was opened, so it is left as it is now`);
+        sources[key] = text;
+        // As the file's time does, which has the window read it again.
+        alter(at, { changed: Date.now() });
+      }),
       duplicate: change((at, name) => {
         const file = free(at, name);
         add(at, { ...find(at), file, name, used: null }, sources[keyOf(at, at.file)] ?? "");

@@ -24,6 +24,7 @@ import { ageOf, clockTime } from "./clock.js";
 import { errorText } from "./error-text.js";
 import { Findable } from "./find/Findable.js";
 import { lazyView } from "./lazy-view.js";
+import type { TemplateEdit } from "./library/place.js";
 import { Linked, SignedIn } from "./linked.js";
 import { CodeLooks, codeLookCss } from "./review/code-look.js";
 import type { ReviewAsk, ZenAt } from "./review/ReviewView.js";
@@ -2807,6 +2808,8 @@ function App({ views }: { views: SessionViews }) {
     sessionName,
   );
   const homeDraft = useHomeDraft();
+  // The template whose source is open in the Library's editor, kept here so that going elsewhere loses nothing.
+  const [templateEdit, setTemplateEdit] = useState<TemplateEdit | null>(null);
   const [newPlan, setNewPlan] = useState<NewPlanFrom | null>(null);
   // Every way to a new session: home, on `folder` or on the one it has.
   const openHome = (folder?: string) => {
@@ -3526,6 +3529,8 @@ function App({ views }: { views: SessionViews }) {
           at={route.library}
           onAt={change.library}
           onSettings={() => openSettings("Surfaces")}
+          edit={templateEdit}
+          onEdit={setTemplateEdit}
           use={{
             inNew: (template) => {
               // The start under way empties the draft when it is done, and the template would go with it.

@@ -217,6 +217,37 @@ it("moves a template between the shelves without writing over one, and deletes i
   expect(settings.untold).toEqual([]);
 });
 
+it("writes new source over a template, with what it held in the trash, and never over a change it didn't see", async () => {
+  const { shop, blog, trash, changed, ask, list } = served();
+  const kit = join(shop, ".moonvane/surfaces");
+  const late = { shelf: "project", folder: shop, file: "late-orders.kdl" };
+  const next = LATE.replace('text "Hi"', 'text "Late on Wednesday"');
+  await expect(ask("templates:write", late, LATE, next)).rejects.toThrow("isn't a folder you picked");
+  await list();
+  await ask("templates:write", late, LATE, next);
+  expect(readFileSync(join(kit, "late-orders.kdl"), "utf8")).toBe(next);
+  // The way back: what the file held, under its name.
+  expect(readdirSync(trash)).toEqual(["late-orders.kdl"]);
+  expect(readFileSync(join(trash, "late-orders.kdl"), "utf8")).toBe(LATE);
+  await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+
+  // The window still has the text from before someone changed the file.
+  writeFileSync(join(kit, "late-orders.kdl"), "theirs");
+  await expect(ask("templates:write", late, next, "mine")).rejects.toThrow(
+    "`late-orders.kdl` changed since it was opened, so it is left as it is now",
+  );
+  expect(readFileSync(join(kit, "late-orders.kdl"), "utf8")).toBe("theirs");
+  await expect(ask("templates:write", late, "theirs", 7)).rejects.toThrow("A template's source must be text");
+  await expect(ask("templates:write", { ...late, file: "tokens.kdl" }, "", "mine")).rejects.toThrow(
+    "There is no template `tokens.kdl`",
+  );
+  await expect(
+    ask("templates:write", { shelf: "project", folder: blog, file: "posts.kdl" }, SHIPS, "mine"),
+  ).rejects.toThrow("only once you trust its project settings");
+  expect(readFileSync(join(blog, ".moonvane/surfaces/posts.kdl"), "utf8")).toBe(SHIPS);
+  expect(readdirSync(trash)).toEqual(["late-orders.kdl"]);
+});
+
 it("keeps both choices when you turn two templates off at once", async () => {
   const { library, shop, settings, ask, list } = served();
   await list();

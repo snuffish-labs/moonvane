@@ -7,7 +7,7 @@ import { type BridgeData, installBridge } from "../../../src/renderer/example/br
 import { FOLDER } from "../../../src/renderer/example/demo-data.js";
 import { libraryShelves } from "../../../src/renderer/example/library-data.js";
 import { LibraryView } from "../../../src/renderer/library/LibraryView.js";
-import { LIBRARY_START, type LibraryAt } from "../../../src/renderer/library/place.js";
+import { LIBRARY_START, type LibraryAt, type TemplateEdit } from "../../../src/renderer/library/place.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import type { TemplatesBridge } from "../../../src/shared/ipc.js";
 import type { ProjectShelf, Template } from "../../../src/shared/templates.js";
@@ -44,9 +44,9 @@ type Last = ComponentProps<typeof LibraryView>["use"]["last"];
 function Library(props: { templates: TemplatesBridge; from?: LibraryAt; last?: Last }) {
   const { templates, from = LIBRARY_START, last } = props;
   const [at, setAt] = useState(from);
-  return (
-    <LibraryView {...{ templates, at, onSettings }} mac={false} now={NOW} onAt={setAt} use={{ inNew, last, notice }} />
-  );
+  const [edit, onEdit] = useState<TemplateEdit | null>(null);
+  const use = { inNew, last, notice };
+  return <LibraryView {...{ templates, at, onSettings, use, edit, onEdit }} mac={false} now={NOW} onAt={setAt} />;
 }
 
 async function open(templates = bridgeWith(), codeDrawings = true, last?: Last) {
@@ -421,7 +421,7 @@ describe("the Library", () => {
     await open();
     const menu = await rightClick(row("Open questions"), /Open questions/);
     expect(menu.rows).toEqual([
-      ...["Use in a new session↵", "RenameF2", "Duplicate", "Move to shop-web"],
+      ...["Use in a new session↵", "EditE", "RenameF2", "Duplicate", "Move to shop-web"],
       ...["Don't tell Claude of it", "DeleteCtrl⌫"],
     ]);
     menu.pick(/Move to shop-web/);

@@ -14,6 +14,22 @@ export type Row = { at: TemplateRef; key: string; template: Template; macros: Ma
 const macrosOf = (source: string | undefined): MacroSet =>
   source === undefined ? NO_MACROS : parseMacros(source).macros;
 
+/** The macros a template on the shelf `at` can use: those of its project's kit, and none on your own shelf. */
+export const macrosAt = (shelves: Shelves, at: ShelfRef): MacroSet =>
+  at.shelf === "own" ? NO_MACROS : macrosOf(shelves.projects.find((p) => p.folder === at.folder)?.macrosSource);
+
+/** A mistake in a template's source, and where. */
+export type Mistake = { line: number; col: number; message: string };
+
+/** What keeps a surface from starting from `source`, as main finds it when it lists the file. */
+export function mistakesIn(source: string, macros: MacroSet): Mistake[] {
+  const { surface, diagnostics } = parseAndValidateSurface(source, macros);
+  const found = diagnostics
+    .filter((d) => d.severity === "error")
+    .map(({ line, col, message }) => ({ line, col, message }));
+  return found.length > 0 || surface ? found : [{ line: 1, col: 1, message: "It has no surface" }];
+}
+
 type Said = { severity: string; message: string };
 const firstError = (diagnostics: readonly Said[]) => diagnostics.find((d) => d.severity === "error");
 

@@ -34,10 +34,11 @@ import { usePanelSize, useWidth } from "../panel-size.js";
 import { type PickedTemplate, sendTemplate } from "../parts/use-template.js";
 import { stepTabs } from "../tabs.js";
 import { folderName, shortPath } from "../window/sessions.js";
+import { EditTemplate } from "./Editor.js";
 import { KitList, MacroPanel } from "./Kit.js";
 import "./library.css";
 import { Pictures } from "./Pictures.js";
-import { type KitTab, type LibraryAt, type ShelfTab, templateKey } from "./place.js";
+import { type KitTab, type LibraryAt, type ShelfTab, type TemplateEdit, templateKey } from "./place.js";
 import { RenameTemplate } from "./RenameTemplate.js";
 import {
   type Group,
@@ -299,6 +300,7 @@ interface ViewActs {
   /** Null while no template is picked. */
   rename: (() => void) | null;
   remove: (() => void) | null;
+  edit: (() => void) | null;
   /** Use the picked template in a new session, and in the one shown last; null where that can't be. */
   inNew: (() => void) | null;
   inLast: (() => void) | null;
@@ -334,6 +336,7 @@ function onOwnKey(e: globalThis.KeyboardEvent, acts: ViewActs): (() => void) | n
   if (isKey(e, "library.find")) return acts.find;
   if (isKey(e, "library.view")) return acts.view;
   if (isKey(e, "library.rename")) return acts.rename;
+  if (isKey(e, "library.edit")) return acts.edit;
   if (isKey(e, "library.delete")) return acts.remove;
   return undefined;
 }
@@ -374,8 +377,9 @@ const PANEL_MIN = 360;
 const TEMPLATES_MIN = 400;
 
 /** What the keys do to the picked template: nothing while none is picked. */
-const keysOf = (act: TemplateActs | null): Pick<ViewActs, "rename" | "remove" | "inNew" | "inLast"> => ({
+const keysOf = (act: TemplateActs | null): Pick<ViewActs, "rename" | "remove" | "edit" | "inNew" | "inLast"> => ({
   rename: act?.rename ?? null,
+  edit: act?.edit ?? null,
   remove: act?.remove ?? null,
   inNew: act?.inNew ?? null,
   inLast: act?.inLast?.use ?? null,
@@ -407,7 +411,11 @@ function hintsOf(
           [["L", "H"], "to the panel, back"],
         ]
       : [[["H", "J", "K", "L"], "move"]];
-  return [...move, ...use, [[chips("library.rename")], "rename"], find, ...step];
+  const change: KeyHint[] = [
+    [[chips("library.edit")], "edit"],
+    [[chips("library.rename")], "rename"],
+  ];
+  return [...move, ...use, ...change, find, ...step];
 }
 
 type Asks = { picked?: string; says?: string };
@@ -438,10 +446,11 @@ function useTemplateActs(given: {
   chips: Chips;
   mac: boolean;
   use: UseIn;
+  onEdit: (to: TemplateEdit) => void;
   onPicked: (key: string) => void;
   onDone: () => void;
 }) {
-  const { templates, shelves, read, chips, mac, use, onPicked, onDone } = given;
+  const { templates, shelves, read, chips, mac, use, onEdit, onPicked, onDone } = given;
   const [said, setSaid] = useState<Report | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const busy = useRef(false);
@@ -492,6 +501,7 @@ function useTemplateActs(given: {
     };
   };
   const changesOf = (row: Row): Omit<TemplateActs, "inNew" | "inLast"> => ({
+    edit: () => onEdit({ at: row.at, name: row.template.name, source: null }),
     rename: () => {
       onPicked(row.key);
       setRenaming(row.key);
@@ -535,6 +545,7 @@ function useTemplateActs(given: {
         ...(inLast ? [{ label: `Use in “${cut(inLast.name)}”`, keys: modKey(mac, "↵"), onSelect: inLast.use }] : []),
       ],
       [
+        { label: "Edit", keys: chips("library.edit"), onSelect: act.edit },
         { label: "Rename", keys: chips("library.rename"), onSelect: act.rename },
         { label: "Duplicate", onSelect: act.duplicate },
         ...moveTo(row, act),
@@ -690,7 +701,7 @@ function shownAt(
  * The Library (plan LB5): every template on your shelves, found by its name and by what it is for. The files stay the
  * truth: each change here is one main makes to a file, and the list is read again when a shelf's files change.
  */
-export function LibraryView(props: {
+type ShelvesProps = {
   templates: TemplatesBridge;
   mac: boolean;
   now: number;
@@ -699,8 +710,21 @@ export function LibraryView(props: {
   /** Opens Settings, where the rules for what Claude is told of are. */
   onSettings: () => void;
   use: UseIn;
-}) {
-  const { templates, mac, now, at, onAt, onSettings, use } = props;
+  /** Opens a template's source in the editor, or with null closes it. */
+  onEdit: (to: TemplateEdit | null) => void;
+};
+
+/** The Library: its shelves, or the editor while a template's source is being changed. */
+export function LibraryView({ edit, ...props }: ShelvesProps & { edit: TemplateEdit | null }) {
+  const [edited, setEdited] = useState(false);
+  if (edit && !edited) setEdited(true);
+  if (edit) return <EditTemplate templates={props.templates} mac={props.mac} edit={edit} onEdit={props.onEdit} />;
+  return <ShelvesView {...props} back={edited} />;
+}
+
+/** `back` from the editor, the keys go on from the template that was edited. */
+function ShelvesView(props: ShelvesProps & { back: boolean }) {
+  const { templates, mac, now, at, onAt, onSettings, use, onEdit } = props;
   const chips = useKeys(mac);
   const { shelves, error, read } = useShelves(templates);
   const [mode, setMode] = useMode();
@@ -715,6 +739,11 @@ export function LibraryView(props: {
 
   const view = useRef<HTMLElement>(null);
   const { panel, field, toList, toPicked } = useMoves(view);
+  const listed = shelves !== null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the shelves are read again.
+  useEffect(() => {
+    if (props.back && listed) toPicked();
+  }, [props.back, listed]);
   const onPicked = (picked: string) => onAt((was) => (was.picked === picked ? was : { ...was, picked }));
   const pick = (row: Row) => onPicked(row.key);
   const search = (to: string) => onAt((was) => ({ ...was, query: to }));
@@ -723,7 +752,7 @@ export function LibraryView(props: {
     search("");
     toPicked();
   };
-  const acts = useTemplateActs({ templates, shelves, read, chips, mac, use, onPicked, onDone: toPicked });
+  const acts = useTemplateActs({ templates, shelves, read, chips, mac, use, onEdit, onPicked, onDone: toPicked });
   const { actsOf, menuOf } = acts;
   const act = shown ? actsOf(shown) : null;
 

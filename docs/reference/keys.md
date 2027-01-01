@@ -101,6 +101,8 @@ more than one press.
 | / | Go to the search field, in the Library | `library.find` |
 | F2 | Rename the picked template, in the Library | `library.rename` |
 | ⌘⌫ | Move the picked template to the trash, in the Library | `library.delete` |
+| E | Edit the picked template's source, in the Library | `library.edit` |
+| ⌘S | Save the template you are editing, in the Library | `library.save` |
 | ↵ | Use the picked template in a new session, in the Library | |
 | ⌘↵ | Use the picked template in the last session, in the Library | |
 | H / L | Go to the picture before or after, or from the list into the template's panel and back, in the Library; ← and → too | |

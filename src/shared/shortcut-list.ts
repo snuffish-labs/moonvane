@@ -173,6 +173,8 @@ const everywhere: Row[] = [
   change("library.find", "Go to the search field, in the Library", ["library"]),
   change("library.rename", "Rename the picked template, in the Library", ["library"]),
   change("library.delete", "Move the picked template to the trash, in the Library", ["library"]),
+  change("library.edit", "Edit the picked template's source, in the Library", ["library"]),
+  change("library.save", "Save the template you are editing, in the Library", ["library"]),
   fixed("go", "↵", "Use the picked template in a new session, in the Library", ["library"]),
   fixed("go", "⌘↵", "Use the picked template in the last session, in the Library", ["library"]),
   fixed(

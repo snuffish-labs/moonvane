@@ -362,6 +362,11 @@ export type TemplatesBridge = {
   rename(at: TemplateRef, name: string): Promise<string>;
   /** Says what a template is for, in the lines its file begins with, or with null no longer. */
   describe(at: TemplateRef, when: string | null): Promise<void>;
+  /**
+   * Puts `text` in place of a template's source, which held `was` when the window read it. What it held goes to the
+   * system's trash first, under the file's name. Rejects, and leaves the file, when it holds something else by now.
+   */
+  write(at: TemplateRef, was: string, text: string): Promise<void>;
   /** Copies a template to a new one on the same shelf, called `name`. Resolves with the new one's file name. */
   duplicate(at: TemplateRef, name: string): Promise<string>;
   /**

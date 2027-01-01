@@ -189,6 +189,10 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Whole Library · Open the Library"),
     inside(".kd-home-templates-head"),
   ],
+  "change-a-template": [
+    ...press("{library.edit}", { at: ".kd-library", alone: true }),
+    ...click("Edit", ".kd-library"),
+  ],
   "use-a-template": [
     ...press("↵", { at: ".kd-templates" }),
     ...press("↵ · ⌘↵", { at: ".kd-library-main [data-view-focus]" }),

@@ -515,6 +515,7 @@ const bridge: MoonVaneBridge = {
     read: (at) => ipcRenderer.invoke("templates:read", at),
     rename: (at, name) => ipcRenderer.invoke("templates:rename", at, name),
     describe: (at, when) => ipcRenderer.invoke("templates:describe", at, when),
+    write: (at, was, text) => ipcRenderer.invoke("templates:write", at, was, text),
     duplicate: (at, name) => ipcRenderer.invoke("templates:duplicate", at, name),
     move: (at, to) => ipcRenderer.invoke("templates:move", at, to),
     remove: (at) => ipcRenderer.invoke("templates:delete", at),
