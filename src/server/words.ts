@@ -8,12 +8,14 @@ import {
   type PhonesAsk,
   type ServerAnswer,
   type ServerAsk,
+  type ServerLimits,
   type ServerPhones,
   type ServerSession,
   type ServerStatus,
   SIGN_INS,
 } from "@moonvane/core/server-control";
 import { renderUnicodeCompact } from "uqr";
+import { HELD_SAYS, LIMIT_SAYS } from "../shared/server-limits.js";
 
 /** Where systemd opens the command's socket. */
 export const COMMAND_SOCKET = "/run/moonvane/command";
@@ -61,7 +63,9 @@ export function statusText({ since, paused, sessions }: ServerStatus, now: numbe
   const rows = sessions.map((session) => [
     `${SESSION_MARK[session.state]} ${session.id}`,
     session.name,
-    `${SAYS[session.state]}${session.stops ? ", stops after its turn" : ""}`,
+    session.held
+      ? HELD_SAYS[session.held].toLowerCase()
+      : `${SAYS[session.state]}${session.stops ? ", stops after its turn" : ""}`,
     lasted(now - session.since),
     onlyHereWords(session) ?? "",
   ]);
@@ -227,6 +231,41 @@ export async function pairText(socket: string, colors: boolean): Promise<string>
   ].join("\n");
 }
 
+/** What `limits` calls each. */
+const LIMITS: Record<string, keyof ServerLimits> = { "at-once": "atOnce", hours: "hours", plan: "plan" };
+
+/** The limits in `at-once 3 hours 8`. */
+function limitsOf(words: readonly string[]): Partial<ServerLimits> {
+  const limits: Partial<ServerLimits> = {};
+  for (let i = 0; i < words.length; i += 2) {
+    const [name = "", to = ""] = words.slice(i);
+    const limit = Object.hasOwn(LIMITS, name) ? LIMITS[name] : undefined;
+    if (!limit) throw new Error(`It limits ${Object.keys(LIMITS).join(", ")}, not ${name}.`);
+    const isNone = limit !== "plan" && to === (limit === "hours" ? "always" : "none");
+    const number = /^[1-9]\d{0,5}%?$/.test(to) ? Number.parseInt(to, 10) : Number.NaN;
+    if (!isNone && (Number.isNaN(number) || (limit === "plan" && number > 100))) {
+      const takes = { atOnce: "a number or none", hours: "a number or always", plan: "a percentage" }[limit];
+      throw new Error(`${name} takes ${takes}, not "${to}".`);
+    }
+    limits[limit] = isNone ? (null as never) : number;
+  }
+  return limits;
+}
+
+/** Each of `limits` in a sentence. */
+const limitsText = ({ atOnce, hours, plan }: Partial<ServerLimits>): string =>
+  [
+    ...(atOnce === undefined ? [] : [LIMIT_SAYS.atOnce(atOnce)]),
+    ...(hours === undefined ? [] : [LIMIT_SAYS.hours(hours)]),
+    ...(plan === undefined ? [] : [LIMIT_SAYS.plan(plan)]),
+  ].join("\n");
+
+async function limit(words: readonly string[], socket: string): Promise<string> {
+  const limits = limitsOf(words);
+  const { status } = await askServer({ word: "limits", limits }, socket);
+  return limitsText(words.length > 0 ? limits : status.limits);
+}
+
 /** The words that take one thing. */
 const OF_ONE: Record<string, (named: string, socket: string) => Promise<string>> = {
   ...{ stop, clone, unpair },
@@ -239,6 +278,7 @@ export async function wordText(words: readonly string[], socket: string): Promis
   const [word = "", named, ...more] = words;
   const ofOne = Object.hasOwn(OF_ONE, word) && OF_ONE[word];
   if (ofOne && named !== undefined && more.length === 0) return ofOne(named, socket);
+  if (word === "limits") return limit(words.slice(1), socket);
   // Its words may come in one or in several, as you would type them.
   if (word === "start" && named !== undefined && more.length > 0) return start(named, more.join(" "), socket);
   if (word === "delete" && named !== undefined && more.join(" ") === "--yes") return remove(named, true, socket);

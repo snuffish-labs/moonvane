@@ -2,6 +2,7 @@
 // chosen beside it, and in a narrow terminal one of the two at a time.
 
 import type { ServerSession } from "@moonvane/core/server-control";
+import { HELD_SAYS } from "../../shared/server-limits.js";
 import { MARK } from "../look-after.js";
 import { count, lasted, onlyHereWords, SESSION_MARK } from "../words.js";
 import { type Choice, choicesOf, questionNow } from "./choices.js";
@@ -93,6 +94,11 @@ const SHORT: Record<Item, (data: Data, now: number) => Span> = {
     return claude.state === "right" ? soft("signed in") : span("signed out", "waiting");
   },
   Repositories: ({ look }) => soft(look ? `${look.repositories.length}` : ""),
+  Settings: ({ status }) => {
+    if (!status) return soft("");
+    const { atOnce } = status.limits;
+    return soft(atOnce === null ? "no limit" : `${atOnce} at a time`);
+  },
   Logs: ({ restarts, status }) => {
     if (restarts > 0) return soft(`restarted ${restarts}×`);
     return soft(status ? "nothing wrong" : "");
@@ -115,7 +121,8 @@ function menu({ data, state, now }: Model, width: number): Line[] {
 }
 
 /** Since when a session is as it is: how long, and for what is over the time of day. */
-function age({ state, since, stops }: ServerSession, now: number): string {
+function age({ state, since, stops, held }: ServerSession, now: number): string {
+  if (held) return "waits";
   if (stops) return "stops soon";
   const minutes = Math.floor((now - since) / 60_000);
   if (minutes < 1) return "now";
@@ -176,7 +183,8 @@ function saidLast(model: Model, session: ServerSession, width: number): Line[] {
   const asked = waits?.kind === "chat" ? waits.question.trim() : null;
   const words = latest?.words.findLast(({ from, text }) => from === "claude" && text.trim() !== asked)?.text.trim();
   const wrong = session.why ?? latest?.failed;
-  return [...(words ? texts(words, width) : []), ...(wrong ? texts(wrong, width, "error") : [])];
+  const held = session.held ? texts(`${HELD_SAYS[session.held]}.`, width, "soft") : [];
+  return [...held, ...(words ? texts(words, width) : []), ...(wrong ? texts(wrong, width, "error") : [])];
 }
 
 /** The chosen session, in at most `height` lines: what it asks stands whole before what Claude said last. */
@@ -219,7 +227,12 @@ function sessionsPane(model: Model, width: number, height: number): Line[] {
 const ROW_SAYS_AT = 23;
 
 /** `isMarked`: others beside it have a mark, and the names stand under each other. */
-function rowLine({ name, says, mark }: Row, on: boolean, width: number, isMarked: boolean): Line {
+function rowLine({ name, says, mark, turns }: Row, on: boolean, width: number, isMarked: boolean): Line {
+  if (turns) {
+    const [less, more] = [turns.less === null ? soft("‹") : span("‹"), turns.more === null ? soft("›") : span("›")];
+    const line = [span(`  ${name.padEnd(width < 60 ? 28 : 34)}`), less, span(`  ${says.padEnd(9)}`), more];
+    return filled(line, width, on ? "chosen" : undefined);
+  }
   const line = [
     span(" "),
     ...(mark ? [span(`${MARK[mark]} `, PART[mark])] : isMarked ? [span("  ")] : []),
@@ -244,6 +257,7 @@ const LEAD: Record<Exclude<Item, "Sessions">, (data: Data, width: number) => Lin
   Check: untilParts,
   Repositories: ({ look }, width) =>
     look?.repositories.length === 0 ? texts("No repositories yet.", width, "soft") : [],
+  Settings: ({ status }) => (status ? [[soft(" Limits")]] : []),
   Logs: ({ logs }, width) =>
     logs.length === 0
       ? texts("Reading them may ask for your password.", width, "soft")
@@ -335,8 +349,8 @@ function keys(model: Model, narrow: boolean): Line {
   const ofSessions = item === "Sessions";
   const answers = ofSessions ? digits(choicesOf(model).length) : [];
   if (!inside) return menuKeys(model, narrow, answers);
-  const { word, first = "do it" } = rowsOf(item, model.data, model.now)[row] ?? {};
-  const does = word ? key("↵", first) : [];
+  const { word, first = "do it", turns } = rowsOf(item, model.data, model.now)[row] ?? {};
+  const does = turns ? key("h l", "change") : word ? key("↵", first) : [];
   if (narrow) return [...answers, ...does, ...key("esc", "back"), ...key(":", "command")];
   const stop = ofSessions ? key("s", "stop") : [];
   return [...key("j k", "choose"), ...answers, ...stop, ...does, ...key("esc", "back to the menu"), ...LAST];

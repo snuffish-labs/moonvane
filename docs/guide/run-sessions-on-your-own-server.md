@@ -17,8 +17,8 @@ This page follows what MoonVane does in its tests. The way over SSH to a real se
    the file. Until a newer one is out, make it from MoonVane's code on a computer with Linux on x64: `npm ci`, then
    `npm run package:server`, which puts it in `release/`.
 2. In the folder you unpacked, run `bin/moonvane --remote-control`.
-3. Answer what it asks: Claude's sign-in, then GitHub, Azure DevOps, whose name the commits have and your iPhone. You can
-   skip GitHub, Azure DevOps and the iPhone.
+3. Answer what it asks: Claude's sign-in, then GitHub, Azure DevOps, whose name the commits have, how many sessions may
+   work at the same time and your iPhone. You can GitHub, Azure DevOps and the iPhone.
 4. When its menu shows, press Q. What you set up goes on without it.
 
 From then on the command is `moonvane --remote-control`, in any folder.
@@ -90,6 +90,19 @@ beside **Sessions**.
 Sign in, Clone, Read them and Update open the server's own view, the same as `moonvane --remote-control` shows in a terminal
 there. **Its view**, at the top of the page, opens it without one of them: press ⇥ on **Your server** in the list. ⇧⇥ goes
 back to the settings and leaves the view as it is, and **Q** closes it.
+
+## Limit what goes on without you
+
+Under **Limits** on the same page you pick how much the server does:
+
+- **Sessions at the same time.** One more that you start waits until another is idle, and its row says so. Each session
+  takes a gigabyte of memory or two, and its tests more.
+- **Go on without you for.** When no MoonVane, iPhone or terminal has looked at the server for so long, its sessions pause.
+  They go on when you look.
+- **Start nothing new at.** Once so much of your plan's 5-hour limit is used, a new session waits until the limit starts over.
+
+What you write to a session yourself isn't held back. [The command's reference](../reference/server-command.md#limits) says
+the rest, and there any number can be given.
 
 ## Use it from your iPhone
 

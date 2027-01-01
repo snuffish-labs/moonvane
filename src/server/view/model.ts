@@ -1,14 +1,16 @@
 // What the full-screen view of `moonvane --remote-control` shows, and what a person has chosen and typed in it.
 
 import type {
+  ServerLimits,
   ServerLook,
   ServerPhones,
   ServerSession,
   ServerStatus,
   ServerVersion,
 } from "@moonvane/core/server-control";
+import { LIMIT_CHOICES } from "../../shared/server-limits.js";
 import type { Part } from "../look-after.js";
-import { lasted, numberOf, type ServerPhone } from "../words.js";
+import { count, lasted, numberOf, type ServerPhone } from "../words.js";
 import type { Typed } from "./text.js";
 
 export const ITEMS = [
@@ -16,6 +18,7 @@ export const ITEMS = [
   "Devices",
   "Accounts",
   "Repositories",
+  "Settings",
   "Logs",
   "Check",
   "Update",
@@ -109,9 +112,11 @@ export function settled({ data, state }: Pick<Model, "data" | "state">): State {
 
 /**
  * An item's rows that can be chosen, each with what ↵ does there: a word to run, or one to go on writing. `first`: what
- * it does, when the word only stands on the command line then, for one more ↵.
+ * it does, when the word only stands on the command line then, for one more ↵. `turns`: the words for less and for more
+ * of what it says, in place of one for ↵.
  */
-export type Row = { name: string; says: string; mark?: Part["state"]; word?: string; first?: string };
+export type Row = { name: string; says: string; mark?: Part["state"]; word?: string; first?: string; turns?: Turns };
+export type Turns = { less: string | null; more: string | null };
 
 /** A phone that has the page open says so at least each minute. */
 const HERE_MS = 2 * 60_000;
@@ -137,10 +142,34 @@ function devicesOf({ app, phones }: ServerPhones, now: number): Row[] {
   ];
 }
 
+/** The choices on either side of `to`, which needn't be one itself. Null stands for no limit, the most there is. */
+function beside(to: number | null, choices: readonly (number | null)[], word: (to: number | null) => string): Turns {
+  const size = (n: number | null) => n ?? Number.POSITIVE_INFINITY;
+  const less = choices.findLast((one) => size(one) < size(to));
+  const more = choices.find((one) => size(one) > size(to));
+  return { less: less === undefined ? null : word(less), more: more === undefined ? null : word(more) };
+}
+
+const limitRows = ({ atOnce, hours, plan }: ServerLimits): Row[] => [
+  {
+    ...{ name: "Sessions at the same time", says: atOnce === null ? "no limit" : `${atOnce}` },
+    turns: beside(atOnce, LIMIT_CHOICES.atOnce, (to) => `limits at-once ${to ?? "none"}`),
+  },
+  {
+    ...{ name: "Go on without you for", says: hours === null ? "always" : count(hours, "hour") },
+    turns: beside(hours, LIMIT_CHOICES.hours, (to) => `limits hours ${to ?? "always"}`),
+  },
+  {
+    ...{ name: "Start nothing new at", says: `${plan}%` },
+    turns: beside(plan, LIMIT_CHOICES.plan, (to) => `limits plan ${to}`),
+  },
+];
+
 export function rowsOf(item: Item, { status, look, parts, versions, devices }: Data, now: number): Row[] {
   const ofPart = ({ name, says, state, word }: Part): Row => ({ name, says, mark: state, ...(word && { word }) });
-  const notAccounts = ["This server", "MoonVane", "Your iPhone"];
+  const notAccounts = ["This server", "MoonVane", "Limits", "Your iPhone"];
   if (item === "Devices") return devices ? devicesOf(devices, now) : [];
+  if (item === "Settings") return status ? limitRows(status.limits) : [];
   if (item === "Accounts") return (parts ?? []).filter(({ name }) => !notAccounts.includes(name)).map(ofPart);
   if (item === "Check") return (parts ?? []).map(ofPart);
   if (item === "Repositories")

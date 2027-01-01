@@ -1,12 +1,13 @@
 // How your server is, on its page in Settings (plan SV8, board SV-server). Each group also says it in Settings' list, by
 // what its heading has in `data-says`.
 
-import type { ServerAbout, SignIn } from "@moonvane/core/server-control";
+import type { ServerAbout, ServerLimits, SignIn } from "@moonvane/core/server-control";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ServerState } from "../../main/server/server-sessions.js";
 import type { OwnServerBridge } from "../../shared/ipc.js";
+import { LIMIT_CHOICES } from "../../shared/server-limits.js";
 import type { ViewWord } from "../../shared/terminal.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -211,6 +212,7 @@ function ServerSettings(props: {
         {children}
       </Connection>
       {!lost && <Sessions state={state} onShow={onShow} />}
+      {!lost && state.limits && <Limits limits={state.limits} ask={bridge.ask} />}
       {!lost && since !== null && <About key={since} state={state} ask={bridge.ask} backs={backs} onView={onView} />}
       {!lost && since === null && (
         <Group title="Version" says="too old" tone="waiting">
@@ -286,6 +288,71 @@ function Sessions({ state, onShow }: { state: ServerState; onShow: (id: string) 
         )}
       </Row>
     </Group>
+  );
+}
+
+type Limit = keyof ServerLimits;
+
+const LIMITS: readonly [Limit, label: string, note: string, says: (to: number | null) => string][] = [
+  ["atOnce", "Sessions at the same time", "One more waits until another is idle.", (to) => `${to ?? "no limit"}`],
+  ["hours", "Go on without you for", "Then it pauses, until you look at it.", (to) => (to ? `${to} h` : "always")],
+  ["plan", "Start nothing new at", "Of the plan's 5-hour limit.", (to) => `${to}%`],
+];
+
+/** What to pick from, with what holds now where that was typed on the server. */
+function choicesWith(limit: Limit, now: number | null): (number | null)[] {
+  const choices: (number | null)[] = LIMIT_CHOICES[limit].filter((one) => one !== null || limit === "hours");
+  const size = (one: number | null) => one ?? Number.POSITIVE_INFINITY;
+  return choices.includes(now) ? choices : [...choices, now].sort((a, b) => size(a) - size(b));
+}
+
+function Limits({ limits, ask }: { limits: ServerLimits; ask: Ask }) {
+  const { atOnce } = limits;
+  return (
+    <Group title="Limits" says={atOnce === null ? "no limit" : `${atOnce} at a time`}>
+      {LIMITS.map(([limit, label, note, says]) => (
+        <LimitRow
+          key={limit}
+          {...{ label, note, says }}
+          now={limits[limit]}
+          choices={choicesWith(limit, limits[limit])}
+          onPick={async (to) => void (await ask({ word: "limits", limits: { [limit]: to } }))}
+        />
+      ))}
+    </Group>
+  );
+}
+
+function LimitRow(props: {
+  label: string;
+  note: string;
+  says: (to: number | null) => string;
+  now: number | null;
+  choices: readonly (number | null)[];
+  onPick: (to: number | null) => Promise<void>;
+}) {
+  const { label, note, says, now, choices, onPick } = props;
+  const { error, does } = useAsking();
+  return (
+    <Row label={label} note={note} failed={<Failed why={error} />}>
+      <RadioGroup
+        className="kd-segmented"
+        aria-label={label}
+        value={says(now)}
+        onValueChange={(v) => {
+          const to = choices.find((one) => says(one) === v);
+          if (to !== undefined) does(() => onPick(to));
+        }}
+      >
+        {choices.map((one) => (
+          // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+          <label key={says(one)} className="kd-segment">
+            <Radio value={says(one)} className="kd-sr-only" />
+            {says(one)}
+          </label>
+        ))}
+      </RadioGroup>
+    </Row>
   );
 }
 

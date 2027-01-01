@@ -2768,6 +2768,12 @@ describe("a row from main's process state", () => {
     expect(rowStatus({ state: "running" }, busy)).toEqual({ ring: "working", status: "Working" });
   });
 
+  it("says why a session on your server hasn't begun, until it works", () => {
+    const waits = { state: "running" as const, server: { name: "north", held: "others" as const } };
+    expect(rowStatus(waits, idle)).toEqual({ ring: "idle", status: "Waits until another is idle" });
+    expect(rowStatus(waits, { ...idle, busy: true }).status).toBe("Working");
+  });
+
   it("counts as working while a command runs that Claude goes on after, but not under a subagent, a card or a server", () => {
     const tests = { id: "b1", kind: "shell", description: "Run the tests", startedAt: 5 };
     const done = { state: "running" as const, done: true as const, background: [tests] };

@@ -8,6 +8,7 @@ import { asksYou, cloudEnded, cloudSaid, pushedSince, pushWords } from "../../sh
 import { cloudHost } from "../../shared/cloud-host.js";
 import { parentsOf } from "../../shared/parents.js";
 import { onGitHub as gitHubPlace, placeOfPull, repositoryIn, repositoryInCloud } from "../../shared/place.js";
+import { HELD_SAYS } from "../../shared/server-limits.js";
 import { nameOf } from "../../shared/session-name.js";
 import { commandsIn, subagentWords, tasksWords } from "../../shared/still-runs.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
@@ -281,6 +282,8 @@ export function rowStatus(
   if (over) return over;
   if (info.readingPush) return { ring: "working", status: "Working" };
   if (asksYou(info)) return { ring: "waiting", status: ASKED_YOU };
+  const held = info.server?.held;
+  if (held) return { ring: "idle", status: HELD_SAYS[held] };
   const works = worksOn(agents, commandsIn(info.background));
   if (works) return works;
   if (info.done) return { ring: "done", status: "Done" };

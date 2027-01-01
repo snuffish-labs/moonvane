@@ -66,6 +66,17 @@ function commitsPart(account: Account): Part {
   return { name, state: "wrong", says: "git doesn't know who makes them", word };
 }
 
+/** It works on those it comes with. */
+function limitsPart({ limits, limitsChosen }: ServerStatus): Part {
+  const many = limits.atOnce === null ? "Any number" : `${limits.atOnce}`;
+  const without = limits.hours === null ? "as long as it takes" : count(limits.hours, "hour");
+  const says = `${many} at the same time, ${without} without you`;
+  return {
+    ...{ name: "Limits", word: "limits at-once <how many>" },
+    ...(limitsChosen ? { state: "right", says } : { state: "out", says: `Not chosen, so ${says}` }),
+  };
+}
+
 /** A server works without one. */
 function phonePart(phones: number): Part {
   const says = phones === 0 ? "None is paired" : `${count(phones, "is", "are")} paired`;
@@ -95,10 +106,10 @@ export async function partsOf(socket: string): Promise<Part[]> {
     askPhones({ word: "phones" }, socket),
   ]).catch((err: Error) => err);
   if (running instanceof Error) return [server, { name: "MoonVane", state: "wrong", says: running.message }];
-  const [{ accounts }, { phones }] = running;
+  const [{ accounts, status }, { phones }] = running;
   if (!accounts) return [server, { name: "MoonVane", state: "wrong", says: "It gave no answer." }];
   const runs: Part = { name: "MoonVane", state: "right", says: "Runs, and starts with the server" };
-  return [server, runs, ...accountParts(accounts), phonePart(phones.length)];
+  return [server, runs, ...accountParts(accounts), limitsPart(status), phonePart(phones.length)];
 }
 
 /** Prints how each part is. Exits with 1 when something is wrong, for a script. */

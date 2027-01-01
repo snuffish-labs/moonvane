@@ -71,8 +71,8 @@ export async function phonesHere({
   const failed = (what: string) => (err: unknown) => {
     process.stderr.write(`moonvane: ${what}: ${err instanceof Error ? err.message : String(err)}\n`);
   };
-  // Nothing of the host's hears of a phone that pairs or is seen: whoever asks gets them as they are.
-  const phones = new Phones(join(state, "phones.json"), () => undefined);
+  let seen = (): void => undefined;
+  const phones = new Phones(join(state, "phones.json"), () => seen());
   await phones.load().catch(failed("can't read the paired phones, so none can come"));
   const pushes = new PhonePushes(
     join(state, "phone-push.json"),
@@ -88,10 +88,12 @@ export async function phonesHere({
   });
   await messages.load().catch(failed("can't read what you wrote on your phone"));
 
-  return ({ tell, isShown }: ForPhones): PhoneSide => {
+  return ({ tell, isShown, seen: isSeen }: ForPhones): PhoneSide => {
+    seen = isSeen;
     const says = new Map<string, Says>();
-    let status: ServerStatus = { since: 0, paused: false, sessions: [] };
-    const rowOf = (id: string) => status.sessions.find((row) => row.id === id);
+    let paused = false;
+    let rows: ServerStatus["sessions"] = [];
+    const rowOf = (id: string) => rows.find((row) => row.id === id);
     const nameOf = (id: string) => rowOf(id)?.name ?? basename(says.get(id)?.folder ?? "");
     const sessions = () => [...says].map(([id, its]) => infoOf(id, its, rowOf(id)));
     const byLink = (link: string) => sessions().find((one) => one.link === link);
@@ -157,7 +159,7 @@ export async function phonesHere({
           write: (link, text) => {
             const info = byLink(link);
             if (!info || !takesMessages(info)) return NOT_RUNNING;
-            if (status.paused) return PAUSED;
+            if (paused) return PAUSED;
             messages.write(link, text, new Set(sessions().flatMap((one) => one.link ?? [])));
             return null;
           },
@@ -189,7 +191,7 @@ export async function phonesHere({
         changed();
       },
       are(now) {
-        status = now;
+        ({ paused, sessions: rows } = now);
         changed();
       },
       async asks(ask) {

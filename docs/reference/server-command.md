@@ -19,6 +19,7 @@ and git. To set a server up, unpack the file there and run `bin/moonvane --remot
 | `stop <session>` | Stop one after its turn, by its number or name |
 | `pause` | Stop Claude where it works, and start nothing new |
 | `resume` | Go on after a pause |
+| `limits [at-once 3] [hours 8] [plan 80]` | How much goes on at once, without you, and of your plan |
 | `clone <address>` | Put a repository on the server |
 | `delete <repository> [--yes]` | Delete one there, with its worktrees. It says first what is only there |
 | `view <word>` | The full-screen view, opened on a word such as logs or clone |
@@ -41,8 +42,9 @@ A word that fails says why on stderr and exits with 1. With no word, the command
 ## The setup
 
 On a server where MoonVane isn't yet, the command goes through what the server needs, one question at a time: the server
-itself, MoonVane, Claude, GitHub, Azure DevOps, who the sessions' commits are made by and your iPhone. ↑ ↓ choose an
-answer, ↵ goes on and esc stops. You can skip GitHub, Azure DevOps and the iPhone. When all is done, the view opens.
+itself, MoonVane, Claude, GitHub, Azure DevOps, who the sessions' commits are made by, how many sessions work at the
+same time and your iPhone. ↑ ↓ choose an answer, ↵ goes on and esc stops. You can skip GitHub, Azure DevOps and the
+iPhone. When all is done, the view opens.
 
 The setup runs the words under [*Words*](#words), and what it finds done on the server it doesn't ask. So after a stop the
 same command goes on where you left, but asks again for what you skipped. Once the server has a session, the command
@@ -59,6 +61,7 @@ and an item opens over it.
 | j k, ↑ ↓ | Choose in the menu, or in what you opened |
 | ↵, l, → | Open what is chosen, or do what the chosen row says |
 | esc, h, ← | Go back |
+| h l, ← → | Less or more, on a row with a number between ‹ and › |
 | 1 to 9 | Answer what the session waits for |
 | v | Read all that the session says and asks, when it doesn't fit |
 | p | Pause all, or go on |
@@ -73,9 +76,10 @@ and an item opens over it.
 - **Devices** says whether a MoonVane is connected from your computer, and when each paired phone was here last. ↵ on
   *Pair an iPhone* shows a code to scan. ↵ on a phone writes `unpair` and its number on the command line, and a second ↵
   takes it off.
+- **Settings** has the server's [limits](#limits). h and l change the chosen one.
 - **A key you press within half a second after a question comes up doesn't answer it,** since you pressed it for what stood
   there before.
-- `start`, `stop`, `pause`, `resume`, `clone`, `sign-out` and `unpair` say under the view what came of them. The other
+- `start`, `stop`, `pause`, `resume`, `limits`, `clone`, `sign-out` and `unpair` say under the view what came of them. The other
   words take the terminal while they run, since they ask for a password or print more. `update` and `remove --yes` end
   the view.
 
@@ -101,6 +105,7 @@ and an item opens over it.
   background, but no dev server. A session that waits for you keeps its question. Until `resume` no session starts, and
   one that begins to work is stopped within 2 seconds, also after a restart.
 - **`resume`** tells the sessions that were stopped to go on.
+- **`limits`** says the server's [limits](#limits). With one or more of them and a number each, it changes those.
 - **`setup`** makes what is under [*What the setup makes*](#what-the-setup-makes), starts the service and does `check`. It
   asks for your password, through `sudo`. It does nothing while a session works or waits for your answer, since the
   service starts again. The server stays that of the user who set it up first, also when root does it again.
@@ -126,6 +131,22 @@ and an item opens over it.
 - **`remove`** says how many sessions end, and which work is only on the server, in every repository there and in the
   worktrees of sessions that ended. With `--yes` it takes away the service, the
   sockets, the program and the address that `pair` had Tailscale make. The service's user stays, with the repositories, the worktrees and the sign-ins.
+
+## Limits
+
+| Limit | At first | Takes | Does |
+| --- | --- | --- | --- |
+| `at-once` | 3 | A number, or `none` | So many sessions work at the same time. One more that is started waits until another is idle |
+| `hours` | 8 | A number, or `always` | So long the sessions go on without you. Then they pause until you look |
+| `plan` | 80 | A percentage | From this share of the plan's 5-hour limit no new session begins, until the limit starts over |
+
+- **A session that waits** has its folder and its branch already, and its row says what it waits for. Those that wait begin in
+  the order you started them.
+- **They hold back new sessions only.** What you write to a session goes to Claude at once, also when as many as may work do.
+- **A session that waits for your answer** doesn't count as working.
+- **You look at the server** when MoonVane is connected, when you have its page open on your iPhone, and with any word of the
+  command that asks the service. A pause of your own stays until you [resume](#what-each-does).
+- **What is used of the plan** is what Claude said last to a session there. Until a session has heard it, nothing is held back.
 
 ## What the setup makes
 

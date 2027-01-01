@@ -12,6 +12,7 @@ import {
   type SessionState,
   SIGN_INS,
 } from "./server-control.js";
+import { limitsIn, type ServerLimits } from "./server-limits.js";
 
 /**
  * Which messages the two know. A host can outlive the build it came from, so raise this when a build can no longer read
@@ -27,8 +28,8 @@ export type ServerRepository = { name: string; place: string };
 
 /**
  * `name`: what the server calls itself. `since`: when its host started. `repositories` is absent from one that is too old
- * to start a session for you, `since` from one that can't be asked about itself, and `reviews` from one that can't be
- * asked what its sessions changed.
+ * to start a session for you, `since` from one that can't be asked about itself, `reviews` from one that can't be asked
+ * what its sessions changed, and `limits` from one that has none.
  */
 export type ServerNews = {
   name: string;
@@ -37,6 +38,7 @@ export type ServerNews = {
   sessions: ServerSession[];
   repositories?: ServerRepository[];
   reviews?: true;
+  limits?: ServerLimits;
 };
 
 /** `started`: the session that a start gave, null for any other word. The news that has it came before. */
@@ -90,7 +92,7 @@ const STATES: readonly SessionState[] = ["needs-you", "working", "done", "idle",
 
 /** What a server says of one of its sessions, checked for what this side uses. */
 function isServerSession(value: unknown): value is ServerSession {
-  const { id, name, folder, repository, place, state, since, onlyHere } = recordOf(value);
+  const { id, name, folder, repository, place, state, since, onlyHere, held } = recordOf(value);
   const { commits, files } = recordOf(onlyHere);
   const { id: placeId, name: placeName } = recordOf(place);
   return (
@@ -98,6 +100,7 @@ function isServerSession(value: unknown): value is ServerSession {
     (repository === null || typeof repository === "string") &&
     STATES.some((one) => one === state) &&
     typeof since === "number" &&
+    (held === undefined || held === "others" || held === "plan") &&
     (onlyHere === null || (typeof commits === "number" && typeof files === "number"))
   );
 }
@@ -107,11 +110,23 @@ function isServerRepository(value: unknown): value is ServerRepository {
   return typeof name === "string" && typeof place === "string";
 }
 
-function newsOf({ name, since, paused, sessions, repositories, reviews }: Record<string, unknown>): ServerNews | null {
+/** All of them; null from a server that has none. */
+function allLimitsIn(value: unknown): ServerLimits | null {
+  const { atOnce, hours, plan } = limitsIn(value) ?? {};
+  return atOnce === undefined || hours === undefined || plan === undefined ? null : { atOnce, hours, plan };
+}
+
+function newsOf(news: Record<string, unknown>): ServerNews | null {
+  const { name, since, paused, sessions, repositories, reviews } = news;
   if (typeof name !== "string" || typeof paused !== "boolean" || !Array.isArray(sessions)) return null;
   if (!sessions.every(isServerSession)) return null;
   if (repositories === undefined) return { name, paused, sessions };
-  const newer = { ...(typeof since === "number" && { since }), ...(reviews === true && { reviews: true as const }) };
+  const limits = allLimitsIn(news.limits);
+  const newer = {
+    ...(typeof since === "number" && { since }),
+    ...(reviews === true && { reviews: true as const }),
+    ...(limits && { limits }),
+  };
   if (!Array.isArray(repositories) || !repositories.every(isServerRepository)) return null;
   return { name, ...newer, paused, sessions, repositories };
 }

@@ -5,6 +5,7 @@ import { dirname } from "node:path";
 import { sessionCwd } from "../conversation/cwd.js";
 import { isObject } from "../json-file.js";
 import { type HostMsg, type PoolMainMsg, poolMainMsgOf, trustedMsgOf } from "../protocol.js";
+import { limitsIn, type ServerLimits } from "./server-limits.js";
 
 export type Spawn = Extract<PoolMainMsg, { type: "spawn" }>;
 /** `first`: what it is to do, until Claude Code has a conversation that holds it. `stops`: it ends once its turn does. */
@@ -69,16 +70,22 @@ export class KeptSessions {
   private readonly sessions: Map<string, Kept>;
   /** While all are paused: those that Claude was stopped in, and that go on after. */
   paused: readonly string[] | null;
+  /** They are paused since nobody looked for as long as you said, and go on once you do. */
+  away: boolean;
+  /** Those of the server's limits that you chose. */
+  limits: Partial<ServerLimits>;
 
   /** Throws on a file that can't be read: to start with none would lose the sessions in it. */
   constructor(
     private readonly file: string,
     private readonly folderOf: (id: string) => string = sessionCwd,
   ) {
-    const { sessions, paused } = readKept(file);
+    const { sessions, paused, away, limits } = readKept(file);
     // The restart ended the turn that these were to stop after.
     this.sessions = new Map(sessions.filter(({ stops }) => !stops).map((spawn) => [spawn.id, spawn]));
     this.paused = paused;
+    this.away = away;
+    this.limits = limits;
   }
 
   all(): Kept[] {
@@ -131,8 +138,14 @@ export class KeptSessions {
     this.save();
   }
 
-  pause(stopped: readonly string[] | null): void {
+  pause(stopped: readonly string[] | null, away = false): void {
     this.paused = stopped;
+    this.away = away;
+    this.save();
+  }
+
+  limit(limits: Partial<ServerLimits>): void {
+    this.limits = { ...this.limits, ...limits };
     this.save();
   }
 
@@ -143,7 +156,8 @@ export class KeptSessions {
   /** At once, so that the power can go right after. Its folder names and words are for this user alone. */
   private save(): void {
     const tmp = `${this.file}.tmp`;
-    const kept = { sessions: this.all(), paused: this.paused };
+    const { paused, away, limits } = this;
+    const kept = { sessions: this.all(), paused, ...(away && { away }), limits };
     try {
       writeFileSync(tmp, `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600, flush: true });
       renameSync(tmp, this.file);
@@ -159,18 +173,20 @@ export class KeptSessions {
   }
 }
 
-function readKept(file: string): { sessions: Kept[]; paused: string[] | null } {
+function readKept(file: string): Pick<KeptSessions, "paused" | "away" | "limits"> & { sessions: Kept[] } {
   let text: string;
   try {
     text = readFileSync(file, "utf8");
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { sessions: [], paused: null };
+    if ((err as NodeJS.ErrnoException).code === "ENOENT")
+      return { sessions: [], paused: null, away: false, limits: {} };
     throw err;
   }
   const kept: unknown = JSON.parse(text);
-  const { sessions, paused } = isObject(kept) ? kept : {};
+  const { sessions, paused, away, limits = {} } = isObject(kept) ? kept : {};
+  const limited = limitsIn(limits);
   const stopped = Array.isArray(paused) && paused.every((id) => typeof id === "string") ? paused : null;
-  if (!Array.isArray(sessions) || (stopped === null && paused !== null))
+  if (!Array.isArray(sessions) || (stopped === null && paused !== null) || !limited)
     throw new Error(`${file} doesn't have the server's sessions`);
   const spawns = sessions.map((one) => {
     const spawn = poolMainMsgOf(one);
@@ -178,5 +194,5 @@ function readKept(file: string): { sessions: Kept[]; paused: string[] | null } {
     const { first, stops } = one as { first?: unknown; stops?: unknown };
     return { ...spawn, ...(typeof first === "string" && { first }), ...(stops === true && { stops: true as const }) };
   });
-  return { sessions: spawns, paused: stopped };
+  return { sessions: spawns, paused: stopped, away: away === true, limits: limited };
 }
