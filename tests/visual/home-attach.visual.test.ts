@@ -121,7 +121,7 @@ describe.each([
     expect(await box.inputValue()).toBe("/code-review ");
     await box.fill("");
     await box.pressSequentially("/");
-    expect(await names.count()).toBe(SLASH_COMMANDS.length);
+    await expect.poll(() => names.count()).toBe(SLASH_COMMANDS.length);
     // The whole list has to fit in the window, over the box or under it.
     const menu = await page.locator(".kd-menu").boundingBox();
     expect(menu && menu.y >= 0 && menu.y + menu.height <= 900).toBe(true);
