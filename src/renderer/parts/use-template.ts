@@ -37,10 +37,10 @@ export async function templateMessage(
   wrote: string,
 ): Promise<string> {
   const { name, file } = template;
-  const message = (source: string[]) =>
+  const message = (found: string[]) =>
     [
       `Start a surface from my template “${name}”.`,
-      ...source,
+      ...found,
       OPEN,
       ...(wrote.trim() === "" ? [] : ["", wrote.trim()]),
     ].join("\n");
@@ -48,15 +48,18 @@ export async function templateMessage(
     return message([`Its source is the file \`${KIT}/${file}\` in this folder: read it.`]);
   const { name: _, ...at } = template;
   // The session hasn't the macros of the template's kit.
-  const whole = message(inMessage(await read(at, true)));
+  const source = await read(at, true);
+  const whole = message(inMessage(source));
   if (whole.length <= MESSAGE_CHARS) return whole;
   if (template.shelf === "own") {
     return message([
       `It is too large for a message: get its source with \`surface_template\`, file \`${file}\`. If you have no such tool, or it has no such file, say so and stop.`,
     ]);
   }
+  // Moved to your own shelf it would lose the macros it uses, and be one with a mistake.
+  const moves = (await read(at)) === source;
   throw new Error(
-    `“${name}” is too large for one message, and this session doesn't work in its project's folder. Move it to your own templates to use it anywhere.`,
+    `“${name}” is too large for one message, and this session doesn't work in its project's folder. ${moves ? "Move it to your own templates to use it anywhere." : "Use it in a session that does."}`,
   );
 }
 

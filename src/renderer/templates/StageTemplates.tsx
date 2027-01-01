@@ -45,7 +45,7 @@ function Card(props: {
         here?.onSelect();
       }}
     >
-      <TemplatePicture read={read} at={shelved.at} changed={changed} size="card" />
+      <TemplatePicture read={read} at={shelved.at} changed={changed} macros={shelved.macros} size="card" />
       <strong>{name}</strong>
       {when && <span className="kd-template-when">{when}</span>}
       {pointed && here && (

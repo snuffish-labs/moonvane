@@ -114,6 +114,21 @@ describe("the stage's Templates tab", () => {
     expect(onLibrary).toHaveBeenCalledOnce();
   });
 
+  it("draws a card again when its kit's macros change, which its picture has in it", async () => {
+    const shelves = listed();
+    const { templates } = tab({ shelves });
+    const reads = () => templates.read.mock.calls.filter(([at]) => at.file === "late-orders-by-week.kdl").length;
+    await waitFor(() => expect(reads()).toBe(1));
+    const again = templates.onChange.mock.calls[0]?.[0];
+    act(() => again?.());
+    await waitFor(() => expect(templates.list).toHaveBeenCalledTimes(2));
+    expect(reads()).toBe(1);
+    const projects = shelves.projects.map((p) => ({ ...p, macrosSource: 'define "note" { text "Hi" }' }));
+    templates.list.mockResolvedValue({ ...shelves, projects });
+    act(() => again?.());
+    await waitFor(() => expect(reads()).toBe(2));
+  });
+
   it("filters by name and by when to use it, and says when nothing matches", async () => {
     tab();
     await card("Late orders by week");

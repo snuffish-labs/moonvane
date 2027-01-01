@@ -78,6 +78,11 @@ describe("what a session is sent to use a template", () => {
     await expect(templateMessage(async () => large, project, "/work/docs-site", "")).rejects.toThrow(
       "“Late orders by week” is too large for one message, and this session doesn't work in its project's folder.",
     );
+    // One with macros can't move to your own shelf, which has none.
+    const read = async (_at: TemplateRef, alone?: boolean) => (alone ? large : 'surface "s" { order-rows }');
+    await expect(templateMessage(read, project, "/work/docs-site", "")).rejects.toThrow(
+      "doesn't work in its project's folder. Use it in a session that does.",
+    );
     // In its own folder Claude reads the file, so its size doesn't count.
     expect((await templateMessage(async () => large, project, SHOP, "")).length).toBeLessThan(400);
   });

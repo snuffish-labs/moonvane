@@ -182,6 +182,10 @@ it("says whether there is a draft, and has the window list again for the first o
   draftsChanged();
   await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
   expect(await list()).not.toHaveProperty("hasDrafts");
+  // Drafts that can't be read keep nobody from the templates, and the Library says what is wrong.
+  rmSync(drafts, { recursive: true, force: true });
+  writeFileSync(drafts, "no folder");
+  expect(await list()).toMatchObject({ hasDrafts: true, own: [{ file: "ships.kdl" }] });
 });
 
 it("tells the window when the files of a listed shelf change outside MoonVane", async () => {

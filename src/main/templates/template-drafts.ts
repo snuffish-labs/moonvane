@@ -331,8 +331,14 @@ function idsIn(dir: string): string[] {
   });
 }
 
-/** Whether there is any draft in `dir`, so that the Library has its Drafts shelf. */
-export const hasDrafts = (dir: string): boolean => idsIn(dir).length > 0;
+/** Whether the Library has drafts in `dir` to show, or why they can't be read, which it says itself. */
+export function hasDrafts(dir: string): boolean {
+  try {
+    return idsIn(dir).length > 0;
+  } catch {
+    return true;
+  }
+}
 
 /** Your drafts in `dir`, the one changed last first. A draft whose file can't be read lists with why. */
 export function listDrafts(dir: string, look: Looked): TemplateDraft[] {
