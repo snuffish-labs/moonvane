@@ -180,6 +180,10 @@ sending to the page, which listens with `on`.
 | `pipelines:jobs` | ask | `pipelines.jobs(run)` | A run's jobs with their steps, as they stand now, and whether Claude may read its log. |
 | `pipelines:log` | ask | `pipelines.log(run, job, step)` | The log of a job, or of one step of it, cut around its errors. |
 | `pipelines:explain` | ask | `pipelines.explain(run, job, step)` | Why Claude thinks that part failed, asked once for each try. Refused where Claude may not read the code. |
+| `pipelines:rerun` | ask | `pipelines.rerun(run, failedOnly)` | Re-runs a failed run's failed jobs or all jobs on GitHub or in Azure DevOps. |
+| `pipelines:cancel` | ask | `pipelines.cancel(run)` | Cancels a queued or running pipeline run on GitHub or in Azure DevOps. |
+| `pipelines:definitions` | ask | `pipelines.definitions()` | Pipelines in GitHub and Azure DevOps that can be started by hand, with any declared inputs. |
+| `pipelines:trigger` | ask | `pipelines.trigger(request)` | Starts a pipeline by hand on a chosen branch with optional inputs or template parameters. |
 
 ## The sprint
 

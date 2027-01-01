@@ -71,6 +71,7 @@ import type {
   Definitions,
   Discussion,
   InboxPull,
+  PipelineDefinition,
   PullIteration,
   PullThread,
   PushRange,
@@ -79,6 +80,7 @@ import type {
   RunLog,
   RunsRead,
   SetAside,
+  TriggerPipeline,
 } from "@moonvane/pulls/protocol";
 import { whoAmI } from "./account/account.js";
 import { readRepositories } from "./account/repositories.js";
@@ -127,7 +129,17 @@ import {
 } from "./pulls/post.js";
 import { branchOf, gitOf, PullPushes, type ReadPull } from "./pulls/pushes.js";
 import { pullThreads } from "./pulls/threads.js";
-import { type KnownRuns, noRunsKnown, readJobs, readLog, readRuns } from "./runs/runs.js";
+import {
+  cancelRun,
+  type KnownRuns,
+  noRunsKnown,
+  readDefinitions,
+  readJobs,
+  readLog,
+  readRuns,
+  rerunRun,
+  triggerRun,
+} from "./runs/runs.js";
 import { GitHubSync, type SyncChild } from "./sync-child.js";
 import { Waits } from "./waits/waits.js";
 
@@ -541,6 +553,32 @@ export class GitHub {
     // One that failed is asked again.
     cause.catch(() => this.runCauses.delete(key));
     return cause;
+  }
+
+  /** Re-runs a workflow run's failed jobs or all jobs (plan PA2). */
+  async rerunRun(run: RunKey, failedOnly: boolean): Promise<void> {
+    this.readsRun(run);
+    await this.whileOn((token) => rerunRun(run, failedOnly, token, this.deps.fetch));
+  }
+
+  /** Cancels a queued or running workflow run (plan PA2). */
+  async cancelRun(run: RunKey): Promise<void> {
+    this.readsRun(run);
+    await this.whileOn((token) => cancelRun(run, token, this.deps.fetch));
+  }
+
+  /** Active workflows in tracked repositories that support manual dispatch (plan PA2). */
+  async pipelineDefinitions(): Promise<PipelineDefinition[]> {
+    if (!this.on) return [];
+    const { tracked } = this.deps.settings();
+    if (Object.keys(tracked).length === 0) return [];
+    return this.whileOn((token) => readDefinitions(tracked, token, this.deps.fetch, this.knownRuns));
+  }
+
+  /** Starts a workflow_dispatch run on the given branch and inputs (plan PA2). */
+  async triggerPipeline(req: TriggerPipeline): Promise<void> {
+    this.readsRun({ organization: req.organization, project: req.project, id: req.pipelineId });
+    await this.whileOn((token) => triggerRun(req, token, this.deps.fetch));
   }
 
   /** Whether Claude may read a run's logs. Throws for a repository you don't track: its name goes into an address. */

@@ -65,6 +65,40 @@ export type RunDetails = { jobs: RunJob[]; claudeReads: boolean };
 /** The log of the step or job called `name`: its end, or the lines around its errors; `cut` when there is more. */
 export type RunLog = { name: string; log: string; cut: boolean };
 
+/** One input or template parameter accepted when starting a pipeline by hand (plan PA2). */
+export type PipelineInput = {
+  name: string;
+  description?: string;
+  required?: boolean;
+  default?: string;
+  type: "string" | "boolean" | "choice" | "number";
+  options?: string[];
+};
+
+/** A pipeline that can be started by hand from Work › Pipelines (plan PA2). */
+export type PipelineDefinition = {
+  /** On GitHub: `owner/repo`; in Azure DevOps: organization name. */
+  organization: string;
+  /** On GitHub: repository name; in Azure DevOps: project name. */
+  project: string;
+  repository: string;
+  pipelineId: number;
+  name: string;
+  /** Branch suggested first in the Run pipeline sheet (without `refs/heads/`). */
+  defaultBranch: string;
+  /** Inputs or template parameters declared by the pipeline. */
+  inputs: PipelineInput[];
+};
+
+/** What starts a pipeline by hand (plan PA2). */
+export type TriggerPipeline = {
+  organization: string;
+  project: string;
+  pipelineId: number;
+  branch: string;
+  inputs: Record<string, string>;
+};
+
 /** Jobs that ended out of all of them. */
 export const jobsDone = (jobs: readonly RunJob[]) => ({
   done: jobs.filter((j) => j.state !== "queued" && j.state !== "running").length,

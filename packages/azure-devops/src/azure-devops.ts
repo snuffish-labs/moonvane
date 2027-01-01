@@ -88,7 +88,16 @@ import {
   type ReadPush,
   readable,
 } from "@moonvane/pulls/code-reads";
-import type { PullThread, PushRange, RunDetails, RunKey, RunLog, RunsRead } from "@moonvane/pulls/protocol";
+import type {
+  PipelineDefinition,
+  PullThread,
+  PushRange,
+  RunDetails,
+  RunKey,
+  RunLog,
+  RunsRead,
+  TriggerPipeline,
+} from "@moonvane/pulls/protocol";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account/account.js";
 import type { NamedRepo } from "./account/never-read.js";
 import { tokenRights } from "./account/rights.js";
@@ -145,7 +154,16 @@ import {
   VOTES,
 } from "./pulls/post.js";
 import { pullThreads } from "./pulls/threads.js";
-import { AskedToWait, readJobs, readLog, readRuns } from "./runs/runs.js";
+import {
+  AskedToWait,
+  cancelRun,
+  readDefinitions,
+  readJobs,
+  readLog,
+  readRuns,
+  rerunRun,
+  triggerRun,
+} from "./runs/runs.js";
 import {
   type Asked,
   type Built,
@@ -576,6 +594,37 @@ export class AzureDevOps {
     return this.person.askForGood(["why", runKey(run), finished, job, step], async () =>
       this.explain(await this.runLog(run, job, step)),
     );
+  }
+
+  /** Retries failed jobs on a build or queues a new run of the same pipeline and commit (plan PA2). */
+  async rerunRun(run: RunKey, failedOnly: boolean): Promise<void> {
+    const seen = this.seenRun(run);
+    await this.ofRuns((auth, get) => rerunRun(run, failedOnly, seen, auth, get));
+  }
+
+  /** Cancels a queued or running build (plan PA2). */
+  async cancelRun(run: RunKey): Promise<void> {
+    this.seenRun(run);
+    await this.ofRuns((auth, get) => cancelRun(run, auth, get));
+  }
+
+  /** Pipelines in reached organizations that can be started by hand (plan PA2). */
+  async pipelineDefinitions(): Promise<PipelineDefinition[]> {
+    if (!(await this.deps.signIns.read())) return [];
+    const { person } = this;
+    return this.ofRuns(async (auth, get) => {
+      const reached = person.reached ?? (await whoAmI(await this.keptSignIn(), auth, get)).organizations;
+      return readDefinitions(reached, auth, get, person.runs);
+    });
+  }
+
+  /** Starts a manual pipeline run on the given branch and template parameters (plan PA2). */
+  async triggerPipeline(req: TriggerPipeline): Promise<void> {
+    const knownProjects = this.person.runs.projects.get(req.organization)?.names;
+    if (!knownProjects?.includes(req.project)) {
+      throw new Error("MoonVane hasn't read that Azure DevOps project");
+    }
+    await this.ofRuns((auth, get) => triggerRun(req, auth, get));
   }
 
   /** What `read` brings about builds, for whoever is signed in now and nobody after them. */

@@ -97,7 +97,15 @@ import type {
   Repository,
   Verdict,
 } from "@moonvane/github/protocol";
-import type { BuildCause, PipelineRun, RunDetails, RunKey, RunLog } from "@moonvane/pulls/protocol";
+import type {
+  BuildCause,
+  PipelineDefinition,
+  PipelineRun,
+  RunDetails,
+  RunKey,
+  RunLog,
+  TriggerPipeline,
+} from "@moonvane/pulls/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { AppError } from "../main/app/error-banner.js";
 import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
@@ -1272,7 +1280,7 @@ export type SprintBridge = {
 /** What pipelines ran in each place. */
 export type BothRuns = { azure: Kept<PipelineRun>; gitHub: Kept<PipelineRun> };
 
-/** The runs of your pipelines for the main window (plan PI), all of them reads; main answers only MoonVane's page. */
+/** The runs of your pipelines for the main window (plan PI, PA); main answers only MoonVane's page. */
 export type PipelinesBridge = {
   /** Asks both places for the last runs now, whoever started them. */
   runs(): Promise<BothRuns>;
@@ -1282,6 +1290,14 @@ export type PipelinesBridge = {
   log(run: RunKey, job: string, step: string | null): Promise<RunLog>;
   /** Has Claude say why it failed, from that log alone. */
   explain(run: RunKey, job: string, step: string | null): Promise<BuildCause>;
+  /** Re-runs a failed run's failed jobs (`failedOnly`) or all jobs (plan PA2). */
+  rerun(run: RunKey, failedOnly: boolean): Promise<void>;
+  /** Cancels a queued or running pipeline run (plan PA2). */
+  cancel(run: RunKey): Promise<void>;
+  /** Pipelines in both places that can be started by hand (plan PA2). */
+  definitions(): Promise<PipelineDefinition[]>;
+  /** Starts a pipeline by hand on `branch` with optional `inputs` (plan PA2). */
+  trigger(request: TriggerPipeline): Promise<void>;
 };
 
 /** Your open work items for the main window (plan DO2); main answers only MoonVane's page. */

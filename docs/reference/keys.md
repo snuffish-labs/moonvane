@@ -368,6 +368,9 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | Esc | Leave the run for the list, in Pipelines | |
 | A | Show all of them in Work, from the pipelines under the title bar | `pipelines.all` |
 | W | Have Claude say why the picked run failed, in Pipelines | `devops.why` |
+| R | Re-run the picked failed run, in Pipelines | `pipelines.rerun` |
+| X | Cancel the picked active run, in Pipelines | `pipelines.cancel` |
+| N | Start a pipeline by hand, in Pipelines | `pipelines.run` |
 | O | Open the log of the failed build, in My work and on a work item's page, or the run where it ran, in Pipelines | `devops.log` |
 | L / H | Open a row in place, or close it, in My work | |
 | Y | Keep the open item that nobody has touched for over a month, in My work | `devops.keep` |

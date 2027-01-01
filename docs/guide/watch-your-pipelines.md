@@ -1,10 +1,10 @@
 # Watch your pipelines
 
-See what your pipelines run on GitHub and in Azure DevOps, whoever started them, and read the log of a step that failed,
-without a browser. MoonVane only reads them: it never starts, cancels or repeats a run.
+See what your pipelines run on GitHub and in Azure DevOps, whoever started them, read the log of a step that failed,
+and re-run, cancel or start a pipeline by hand without a browser.
 
-You need an [Azure DevOps sign-in](see-your-work-in-azure-devops.md#sign-in) that may read builds, or
-[repositories you track on GitHub](work-with-github.md#connect-it).
+You need an [Azure DevOps sign-in](see-your-work-in-azure-devops.md#sign-in) that may read builds (and queue or stop
+them to act on runs), or [repositories you track on GitHub](work-with-github.md#connect-it).
 
 ## See how they do from anywhere
 
@@ -50,9 +50,20 @@ While you look and a run goes on, the list is read every 15 seconds, and otherwi
 O opens the run where it ran. Where Settings › Accounts keeps Claude from a repository's code, W and S are away and you still
 see the log.
 
+## Act on a pipeline
+
+Every action opens a confirmation sheet first, so nothing leaves MoonVane without you.
+
+- **Re-run a failed run.** Pick the run and press R, press **Re-run…** in its panel, or right-click its row and choose
+  **Re-run…**. Choose whether to re-run failed jobs only or all jobs, then confirm.
+- **Cancel an active run.** Pick a queued or running run and press X, press **Cancel run…** in its panel, or right-click
+  its row and choose **Cancel run…**, then confirm.
+- **Start a pipeline by hand.** Press N or **Run pipeline…** beside the list's heading, pick the pipeline, enter the
+  branch and any inputs it asks for, then press **Run pipeline**. On GitHub, only active workflows with
+  `workflow_dispatch` appear.
+
 ## What isn't there
 
-- **Start, cancel or run again.** Do that where the pipeline runs: press O.
 - **Classic release pipelines** in Azure DevOps.
 - **The log of a job that still runs on GitHub.** GitHub gives it when the job ends.
 

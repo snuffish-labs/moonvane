@@ -1,6 +1,15 @@
 import { expect, it } from "vitest";
 import { SignInRefused, Unreachable } from "../../src/api/get.js";
-import { noRunsKnown, readJobs, readLog, readRuns } from "../../src/runs/runs.js";
+import {
+  cancelRun,
+  noRunsKnown,
+  readDefinitions,
+  readJobs,
+  readLog,
+  readRuns,
+  rerunRun,
+  triggerRun,
+} from "../../src/runs/runs.js";
 
 const NOW = Date.parse("2026-12-20T12:00:00Z");
 const SHA = "b".repeat(40);
@@ -344,4 +353,72 @@ it("reads a step's log, and says when there is none yet", async () => {
   const { get } = azure({ "/logs/5": () => new Response(log, { headers: { "content-type": "text/plain" } }) });
   expect((await readLog(KEY, "t2", "Basic x", get)).log).toBe(" ✗ shows VAT per line\n##[error]Failed");
   await expect(readLog(KEY, "j2", "Basic x", get)).rejects.toThrow("It has no log yet");
+});
+
+it("retries failed jobs or queues a full build, cancels a build, and triggers a pipeline run", async () => {
+  const calls: { url: string; method: string | undefined; body: string | undefined }[] = [];
+  const get = (async (input: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(input), method: init?.method, body: init?.body ? String(init.body) : undefined });
+    return new Response(JSON.stringify({ id: 99 }), { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+
+  const seen = {
+    repositoryId: "r1",
+    finished: "2026-12-20T11:01:50Z",
+    pipelineId: 3,
+    sourceBranch: "refs/heads/main",
+    sourceVersion: SHA,
+  };
+  await rerunRun(KEY, true, seen, "Basic x", get);
+  await rerunRun(KEY, false, seen, "Basic x", get);
+  await cancelRun(KEY, "Basic x", get);
+  await triggerRun(
+    { organization: "shop", project: "Payments", pipelineId: 3, branch: "release/1.0", inputs: { env: "test" } },
+    "Basic x",
+    get,
+  );
+
+  expect(calls).toEqual([
+    {
+      url: "https://dev.azure.com/shop/Payments/_apis/build/builds/7?retry=true&api-version=7.1",
+      method: "PATCH",
+      body: "{}",
+    },
+    {
+      url: "https://dev.azure.com/shop/Payments/_apis/build/builds?api-version=7.1",
+      method: "POST",
+      body: JSON.stringify({ definition: { id: 3 }, sourceBranch: "refs/heads/main", sourceVersion: SHA }),
+    },
+    {
+      url: "https://dev.azure.com/shop/Payments/_apis/build/builds/7?api-version=7.1",
+      method: "PATCH",
+      body: JSON.stringify({ status: "cancelling" }),
+    },
+    {
+      url: "https://dev.azure.com/shop/Payments/_apis/pipelines/3/runs?api-version=7.1",
+      method: "POST",
+      body: JSON.stringify({
+        resources: { repositories: { self: { refName: "refs/heads/release/1.0" } } },
+        templateParameters: { env: "test" },
+      }),
+    },
+  ]);
+
+  const { get: defGet } = azure({
+    "/_apis/pipelines": () => ({ value: [{ id: 3, name: "api-ci" }] }),
+  });
+  const known = noRunsKnown();
+  known.projects.set("shop", { at: NOW, names: ["Payments"] });
+  const defs = await readDefinitions(["shop"], "Basic x", defGet, known);
+  expect(defs).toEqual([
+    {
+      organization: "shop",
+      project: "Payments",
+      repository: "Payments",
+      pipelineId: 3,
+      name: "api-ci",
+      defaultBranch: "main",
+      inputs: [],
+    },
+  ]);
 });

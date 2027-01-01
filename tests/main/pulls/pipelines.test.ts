@@ -1,6 +1,6 @@
 import { SignInRefused, Unreachable } from "@moonvane/azure-devops";
 import { Offline } from "@moonvane/github";
-import type { RunsRead } from "@moonvane/pulls/protocol";
+import type { PipelineDefinition, RunsRead } from "@moonvane/pulls/protocol";
 import { expect, it, vi } from "vitest";
 import { servePipelines } from "../../../src/main/pulls/pipelines.js";
 import { pipelineRuns } from "../../../src/renderer/example/pipelines-data.js";
@@ -25,6 +25,10 @@ function served(
     jobs: vi.fn(async () => ({ jobs: [], claudeReads: true })),
     runLog: vi.fn(async () => ({ name: "Test", log: "", cut: false })),
     explainRun: vi.fn(async () => ({ title: "a test failed", why: "It did." })),
+    rerunRun: vi.fn(async () => {}),
+    cancelRun: vi.fn(async () => {}),
+    pipelineDefinitions: vi.fn<() => Promise<PipelineDefinition[]>>(async () => []),
+    triggerPipeline: vi.fn(async () => {}),
   });
   const devOps = host(onAzure, readOf(azure));
   const hub = host(onGitHub, null);
@@ -75,7 +79,81 @@ it("asks the place a run is in, and only for what looks like a run", async () =>
   await expect(ask("pipelines:explain", onGitHub, "61", "../2")).rejects.toThrow("by their ids");
 });
 
-it("only reads: no channel starts, cancels or runs anything again", () => {
+it("routes rerun, cancel, definitions, and trigger to the right host and validates inputs", async () => {
+  const { ask, devOps, hub } = served(
+    async () => null,
+    async () => null,
+  );
+  const onGitHub = { organization: "example-labs/atlas", project: "atlas", id: 812 };
+  const inAzure = { organization: "shop", project: "Payments", id: 3127 };
+  await ask("pipelines:rerun", onGitHub, true);
+  await ask("pipelines:cancel", inAzure);
+  expect(hub.rerunRun).toHaveBeenCalledExactlyOnceWith(onGitHub, true);
+  expect(devOps.cancelRun).toHaveBeenCalledExactlyOnceWith(inAzure);
+
+  hub.pipelineDefinitions.mockResolvedValueOnce([
+    {
+      organization: "example-labs/atlas",
+      project: "atlas",
+      repository: "atlas",
+      pipelineId: 9,
+      name: "Deploy",
+      defaultBranch: "main",
+      inputs: [],
+    },
+  ]);
+  devOps.pipelineDefinitions.mockResolvedValueOnce([
+    {
+      organization: "shop",
+      project: "Payments",
+      repository: "api",
+      pipelineId: 3,
+      name: "Build",
+      defaultBranch: "main",
+      inputs: [],
+    },
+  ]);
+  const defs = await ask("pipelines:definitions");
+  expect(defs).toHaveLength(2);
+
+  await ask("pipelines:trigger", {
+    organization: "example-labs/atlas",
+    project: "atlas",
+    pipelineId: 9,
+    branch: "main",
+    inputs: { env: "staging" },
+  });
+  expect(hub.triggerPipeline).toHaveBeenCalledExactlyOnceWith({
+    organization: "example-labs/atlas",
+    project: "atlas",
+    pipelineId: 9,
+    branch: "main",
+    inputs: { env: "staging" },
+  });
+  await expect(
+    ask("pipelines:trigger", { organization: "shop", project: "Payments", pipelineId: 0, branch: "main", inputs: {} }),
+  ).rejects.toThrow("pipeline id");
+  await expect(
+    ask("pipelines:trigger", {
+      organization: "shop",
+      project: "Payments",
+      pipelineId: 3,
+      branch: "bad branch",
+      inputs: {},
+    }),
+  ).rejects.toThrow("branch name");
+  await expect(
+    ask("pipelines:trigger", {
+      organization: "shop",
+      project: "Payments",
+      pipelineId: 3,
+      branch: "main",
+      inputs: { a: 1 },
+    }),
+  ).rejects.toThrow("must be a string");
+});
+
+it("registers the expected read and action channels", () => {
   const channels: string[] = [];
   const never = served(
     async () => null,
@@ -87,7 +165,16 @@ it("only reads: no channel starts, cancels or runs anything again", () => {
     gitHub: never.hub,
     seen: async () => {},
   });
-  expect(channels.sort()).toEqual(["pipelines:explain", "pipelines:jobs", "pipelines:log", "pipelines:runs"]);
+  expect(channels.sort()).toEqual([
+    "pipelines:cancel",
+    "pipelines:definitions",
+    "pipelines:explain",
+    "pipelines:jobs",
+    "pipelines:log",
+    "pipelines:rerun",
+    "pipelines:runs",
+    "pipelines:trigger",
+  ]);
 });
 
 it("asks no place while the window can't be seen, and both once it can", async () => {

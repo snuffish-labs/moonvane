@@ -46,6 +46,10 @@ export type RunProps = {
   root: RefObject<HTMLElement | null>;
   /** Prepares a session that fixes it. */
   onFix: (build: ExplainedBuild, step: FailedStep) => void;
+  /** Opens the re-run confirmation sheet for a failed run (plan PA3). */
+  onRerun?: (run: PipelineRun) => void;
+  /** Opens the cancel confirmation sheet for an active run (plan PA3). */
+  onCancel?: (run: PipelineRun) => void;
 };
 
 /** How long a pick rests before its jobs are read. */
@@ -81,14 +85,21 @@ function shownPart(jobs: readonly RunJob[], picked: Part | null) {
   return (picked && partOf(picked)) || (failed && partOf({ job: failed.job.id, step: failed.step?.id ?? null }));
 }
 
-/** What can be done about a run that failed; null for what can't. */
-type Ways = { fix: (() => void) | null; why: (() => void) | null };
+/** What can be done about a run; null for what can't. */
+type Ways = {
+  fix: (() => void) | null;
+  why: (() => void) | null;
+  rerun: (() => void) | null;
+  cancel: (() => void) | null;
+};
 
-/** A run's keys: S fixes it, W asks why it failed and O opens it where it ran. */
-function useRunKeys(root: RunProps["root"], { url }: PipelineRun, { fix, why }: Ways) {
+/** A run's keys: S fixes it, W asks why it failed, R re-runs a failed run, X cancels an active run, O opens it there. */
+function useRunKeys(root: RunProps["root"], { url }: PipelineRun, { fix, why, rerun, cancel }: Ways) {
   const does = {
     "devops.start": fix,
     "devops.why": why,
+    "pipelines.rerun": rerun,
+    "pipelines.cancel": cancel,
     "devops.log": () => window.open(url, "_blank", "noopener"),
   };
   const latest = useRef(does);
@@ -96,7 +107,9 @@ function useRunKeys(root: RunProps["root"], { url }: PipelineRun, { fix, why }: 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || !pressedIn(e, root.current)) return;
-      const id = (["devops.start", "devops.why", "devops.log"] as const).find((one) => isKey(e, one));
+      const id = (["devops.start", "devops.why", "pipelines.rerun", "pipelines.cancel", "devops.log"] as const).find(
+        (one) => isKey(e, one),
+      );
       const act = id && latest.current[id];
       if (!act) return;
       e.preventDefault();
@@ -230,14 +243,14 @@ function Log(props: { run: PipelineRun; part: RunPart; log: Loaded<RunLog>; whol
   );
 }
 
-/** What can be done about a run that failed, once its jobs and the log are read. */
+/** What can be done about a run, once its jobs and the log are read. */
 function useWays(
   props: RunProps,
   details: RunDetails | null,
   shown: ReturnType<typeof shownPart>,
   log: Loaded<RunLog>,
 ) {
-  const { run, bridge, onFix } = props;
+  const { run, bridge, onFix, onRerun, onCancel } = props;
   const { causeOf, ask } = useWhy(bridge, run);
   const failed = details?.claudeReads && shown?.its.state === "failed" ? shown.part : null;
   const cause = failed && causeOf(failed);
@@ -246,6 +259,8 @@ function useWays(
     cause,
     fix: failed && it ? () => onFix(buildOf(run, cause), { ...it, page: "" }) : null,
     why: failed && shown?.its.log && (cause === null || cause.state === "failed") ? () => ask(failed) : null,
+    rerun: run.state === "failed" && onRerun ? () => onRerun(run) : null,
+    cancel: isGoing(run) && onCancel ? () => onCancel(run) : null,
   };
 }
 
@@ -267,9 +282,9 @@ function Who({ run }: { run: PipelineRun }) {
   );
 }
 
-function Does({ fix, why }: Ways) {
+function Does({ fix, why, rerun, cancel }: Ways) {
   const chips = useKeys();
-  if (!fix && !why) return null;
+  if (!fix && !why && !rerun && !cancel) return null;
   return (
     <div className="kd-item-panel-does">
       {fix && (
@@ -280,6 +295,16 @@ function Does({ fix, why }: Ways) {
       {why && (
         <Button variant="secondary" kbd={chips("devops.why")} onClick={why}>
           Why did it fail?
+        </Button>
+      )}
+      {rerun && (
+        <Button variant="secondary" kbd={chips("pipelines.rerun")} onClick={rerun}>
+          Re-run…
+        </Button>
+      )}
+      {cancel && (
+        <Button variant="secondary" kbd={chips("pipelines.cancel")} onClick={cancel}>
+          Cancel run…
         </Button>
       )}
     </div>

@@ -12,7 +12,16 @@ import {
   runKey,
   worthAsking,
 } from "@moonvane/pulls";
-import type { PipelineRun, RunJob, RunKey, RunLog, RunState, RunsRead } from "@moonvane/pulls/protocol";
+import type {
+  PipelineDefinition,
+  PipelineRun,
+  RunJob,
+  RunKey,
+  RunLog,
+  RunState,
+  RunsRead,
+  TriggerPipeline,
+} from "@moonvane/pulls/protocol";
 import { DevOpsRefused, get as fetchFrom, type Json, SignInRefused, send, Unreachable } from "../api/get.js";
 import { listed, text } from "../pulls/pulls.js";
 
@@ -44,8 +53,14 @@ export class AskedToWait extends Error {
   }
 }
 
-/** A run's repository, null for one outside Azure Repos, and when it ended. */
-type Seen = { repositoryId: string | null; finished: string | null };
+/** A run's repository, null for one outside Azure Repos, when it ended, and what queues it again. */
+export type Seen = {
+  repositoryId: string | null;
+  finished: string | null;
+  pipelineId: number;
+  sourceBranch: string;
+  sourceVersion: string | null;
+};
 /** What an ended run's jobs say: the step it failed in, and how long it stood still. */
 type Told = Pick<PipelineRun, "failedIn" | "waited">;
 /** A project's runs as last read. */
@@ -225,7 +240,13 @@ async function projectRuns(organization: string, project: string, { auth, get, k
         const run = runOf(b, organization, project, repositories);
         // Settings names a repository on GitHub by GitHub's id for it, which a build of it here doesn't say.
         const own = inside(b.repository).type === "TfsGit";
-        known.seen.set(runKey(run), { repositoryId: own ? run.repositoryId : null, finished: run.finished });
+        known.seen.set(runKey(run), {
+          repositoryId: own ? run.repositoryId : null,
+          finished: run.finished,
+          pipelineId: run.pipelineId,
+          sourceBranch: text(b.sourceBranch, "a build's branch"),
+          sourceVersion: run.commit,
+        });
         return [run];
       } catch (err) {
         // One that MoonVane can't read doesn't hide the others.
@@ -367,4 +388,95 @@ export async function readLog(run: RunKey, part: string, auth: string, get: type
   if (!isObject(its.log)) throw new Error("It has no log yet");
   const log = await send(`${buildUrl(run)}/logs/${Number(its.log.id)}?${API}`, auth, get, { accept: "text/plain" });
   return { name: text(its.name, "a step"), ...aroundFailure(await log.text()) };
+}
+
+/** Retries failed jobs on `run` (`failedOnly`), or queues a new build of the same pipeline and commit (plan PA2). */
+export async function rerunRun(
+  run: RunKey,
+  failedOnly: boolean,
+  seen: Seen,
+  auth: string,
+  get: typeof fetch,
+): Promise<void> {
+  if (failedOnly) {
+    await send(`${buildUrl(run)}?retry=true&${API}`, auth, get, { method: "PATCH", body: {} });
+    return;
+  }
+  await send(`${orgUrl(run.organization)}/${at(run.project)}/_apis/build/builds?${API}`, auth, get, {
+    method: "POST",
+    body: {
+      definition: { id: seen.pipelineId },
+      sourceBranch: seen.sourceBranch,
+      ...(seen.sourceVersion !== null && { sourceVersion: seen.sourceVersion }),
+    },
+  });
+}
+
+/** Cancels a queued or running Azure Pipelines build (plan PA2). */
+export async function cancelRun(run: RunKey, auth: string, get: typeof fetch): Promise<void> {
+  await send(`${buildUrl(run)}?${API}`, auth, get, { method: "PATCH", body: { status: "cancelling" } });
+}
+
+/** Pipelines in `organizations` that can be started by hand (plan PA2). */
+export async function readDefinitions(
+  organizations: readonly string[],
+  auth: string,
+  get: typeof fetch,
+  known: KnownRuns,
+): Promise<PipelineDefinition[]> {
+  const defs: PipelineDefinition[] = [];
+  for (const organization of organizations) {
+    let projects: string[];
+    try {
+      projects = known.projects.get(organization)?.names ?? (await projectsOf(organization, auth, get));
+    } catch (err) {
+      if (err instanceof Unreachable) throw err;
+      continue;
+    }
+    const perProject = await together(projects, async (project): Promise<PipelineDefinition[]> => {
+      try {
+        const items = await listed(`${orgUrl(organization)}/${at(project)}/_apis/pipelines?${API}`, auth, get);
+        const recent = known.runs.get(`${organization}/${project}`)?.runs ?? [];
+        const defaultBranch = recent.find((r) => r.onDefault && r.branch)?.branch ?? "main";
+        return items.flatMap((p) => {
+          if (typeof p.id !== "number" || typeof p.name !== "string") return [];
+          const repo = recent.find((r) => r.pipelineId === p.id)?.repository ?? project;
+          return [
+            {
+              organization,
+              project,
+              repository: repo,
+              pipelineId: p.id,
+              name: p.name,
+              defaultBranch,
+              inputs: [],
+            },
+          ];
+        });
+      } catch (err) {
+        if (err instanceof Unreachable) throw err;
+        return [];
+      }
+    });
+    defs.push(...perProject.flat());
+  }
+  return defs;
+}
+
+/** Starts a manual Azure Pipelines run on `branch` with optional template parameters (plan PA2). */
+export async function triggerRun(req: TriggerPipeline, auth: string, get: typeof fetch): Promise<void> {
+  const refName = req.branch.startsWith("refs/") ? req.branch : `refs/heads/${req.branch}`;
+  const hasInputs = Object.keys(req.inputs).length > 0;
+  await send(
+    `${orgUrl(req.organization)}/${at(req.project)}/_apis/pipelines/${req.pipelineId}/runs?${API}`,
+    auth,
+    get,
+    {
+      method: "POST",
+      body: {
+        resources: { repositories: { self: { refName } } },
+        ...(hasInputs && { templateParameters: req.inputs }),
+      },
+    },
+  );
 }

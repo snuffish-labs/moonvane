@@ -1,6 +1,16 @@
 import { expect, it } from "vitest";
 import { Offline, RateLimited } from "../../src/api/ask.js";
-import { noRunsKnown, readJobs, readLog, readRuns } from "../../src/runs/runs.js";
+import {
+  cancelRun,
+  noRunsKnown,
+  parseWorkflowDispatch,
+  readDefinitions,
+  readJobs,
+  readLog,
+  readRuns,
+  rerunRun,
+  triggerRun,
+} from "../../src/runs/runs.js";
 
 const SHA = "a".repeat(40);
 const WEB = "/repos/harbor/web";
@@ -257,4 +267,102 @@ it("reads the log of one step, or of its whole job", async () => {
   expect((await read("1")).log).toBe("Machine is ready");
   expect((await read(null)).log).toContain("Machine is ready\n ✗ shows VAT");
   await expect(read("8")).rejects.toThrow("doesn't have that step any more");
+});
+
+it("re-runs failed jobs or all jobs, cancels a run, and triggers a workflow dispatch", async () => {
+  const calls: { url: string; method: string | undefined; body: string | undefined }[] = [];
+  const get = (async (input: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(input), method: init?.method, body: init?.body ? String(init.body) : undefined });
+    return new Response(null, { status: 204 });
+  }) as typeof fetch;
+
+  await rerunRun(KEY, true, "tok", get);
+  await rerunRun(KEY, false, "tok", get);
+  await cancelRun(KEY, "tok", get);
+  await triggerRun(
+    { organization: "harbor/web", project: "web", pipelineId: 9, branch: "main", inputs: { env: "staging" } },
+    "tok",
+    get,
+  );
+
+  expect(calls).toEqual([
+    {
+      url: "https://api.github.com/repos/harbor/web/actions/runs/7/rerun-failed-jobs",
+      method: "POST",
+      body: undefined,
+    },
+    { url: "https://api.github.com/repos/harbor/web/actions/runs/7/rerun", method: "POST", body: undefined },
+    { url: "https://api.github.com/repos/harbor/web/actions/runs/7/cancel", method: "POST", body: undefined },
+    {
+      url: "https://api.github.com/repos/harbor/web/actions/workflows/9/dispatches",
+      method: "POST",
+      body: JSON.stringify({ ref: "main", inputs: { env: "staging" } }),
+    },
+  ]);
+});
+
+it("parses workflow_dispatch inputs from workflow YAML and reads dispatchable definitions", async () => {
+  const yaml = [
+    "name: Deploy",
+    "on:",
+    "  push:",
+    "    branches: [main]",
+    "  workflow_dispatch:",
+    "    inputs:",
+    "      environment:",
+    '        description: "Target environment"',
+    "        required: true",
+    "        type: choice",
+    "        default: staging",
+    "        options:",
+    "          - staging",
+    "          - production",
+    "      dry_run:",
+    "        description: Dry run only",
+    "        type: boolean",
+    "        default: false",
+    "jobs:",
+    "  deploy: {}",
+  ].join("\n");
+
+  expect(parseWorkflowDispatch(yaml)).toEqual([
+    {
+      name: "environment",
+      description: "Target environment",
+      required: true,
+      type: "choice",
+      default: "staging",
+      options: ["staging", "production"],
+    },
+    {
+      name: "dry_run",
+      description: "Dry run only",
+      type: "boolean",
+      default: "false",
+    },
+  ]);
+  expect(parseWorkflowDispatch("on: [push, pull_request]\njobs: {}")).toBeNull();
+  expect(parseWorkflowDispatch("on: workflow_dispatch\njobs: {}")).toEqual([]);
+
+  const { get } = github({
+    [WEB]: () => ({ default_branch: "main" }),
+    [`${WEB}/actions/workflows`]: () => ({
+      workflows: [
+        { id: 9, name: "Deploy", path: ".github/workflows/deploy.yml", state: "active" },
+        { id: 10, name: "CI", path: ".github/workflows/ci.yml", state: "active" },
+      ],
+    }),
+    [`${WEB}/contents/.github/workflows/deploy.yml`]: () => new Response(yaml, { status: 200 }),
+    [`${WEB}/contents/.github/workflows/ci.yml`]: () => new Response("on: push\njobs: {}", { status: 200 }),
+  });
+  const defs = await readDefinitions({ "501": "harbor/web" }, "tok", get, noRunsKnown());
+  expect(defs).toHaveLength(1);
+  expect(defs[0]).toMatchObject({
+    organization: "harbor/web",
+    repository: "web",
+    pipelineId: 9,
+    name: "Deploy",
+    defaultBranch: "main",
+  });
+  expect(defs[0]?.inputs).toHaveLength(2);
 });

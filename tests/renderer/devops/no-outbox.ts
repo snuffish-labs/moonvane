@@ -12,7 +12,16 @@ export const ONLINE = {
 const fine = { error: null, signInRefused: false, offline: false, next: null } as const;
 /** No pipeline has run, in the one place that is signed in. */
 export const NOTHING_RAN: PipelinesRead = {
-  bridge: { runs: vi.fn(), jobs: vi.fn(), log: vi.fn(), explain: vi.fn() },
+  bridge: {
+    runs: vi.fn(),
+    jobs: vi.fn(),
+    log: vi.fn(),
+    explain: vi.fn(),
+    rerun: vi.fn(),
+    cancel: vi.fn(),
+    definitions: vi.fn(),
+    trigger: vi.fn(),
+  },
   runs: { state: "synced", at: "2026-12-22T12:00:00Z", items: [], failures: [], ...fine },
   ...{ reads: 1, readNow: vi.fn() },
 };

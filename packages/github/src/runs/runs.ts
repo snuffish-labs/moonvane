@@ -3,8 +3,18 @@
 
 import { isObject } from "@moonvane/core/json-file";
 import { aroundFailure, failedName, isGoing, jobsDone, mergeRuns, runKey, worthAsking } from "@moonvane/pulls";
-import type { PipelineRun, RunJob, RunKey, RunLog, RunState, RunsRead } from "@moonvane/pulls/protocol";
-import { type Json, Offline, RateLimited, SignInRefused } from "../api/ask.js";
+import type {
+  PipelineDefinition,
+  PipelineInput,
+  PipelineRun,
+  RunJob,
+  RunKey,
+  RunLog,
+  RunState,
+  RunsRead,
+  TriggerPipeline,
+} from "@moonvane/pulls/protocol";
+import { type Json, noAnswer, Offline, RateLimited, refuse, SignInRefused } from "../api/ask.js";
 import { commit, count, inside, text } from "../api/parts.js";
 import { answerTo, type KnownAnswers, read, readAgain } from "../api/rest.js";
 import { FAILED, linesBetween } from "../waits/builds.js";
@@ -215,4 +225,240 @@ export async function readLog(
   if (!its) throw new Error("GitHub doesn't have that step any more");
   const lines = linesBetween(log, Date.parse(String(its.started_at)), endOf(its, steps));
   return { name: text(its.name, "a step"), ...aroundFailure(lines) };
+}
+
+/** Sends a POST to GitHub Actions that answers 201/202/204 with an empty or JSON body. */
+async function postAction(path: string, body: Json | null, token: string, get: typeof fetch): Promise<void> {
+  const res = await get(`https://api.github.com${path}`, {
+    method: "POST",
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(body !== null && { "Content-Type": "application/json" }),
+    },
+    ...(body !== null && { body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(60_000),
+  }).catch((err: unknown) => {
+    throw noAnswer(err);
+  });
+  await refuse(res);
+}
+
+/** Re-runs a workflow run's failed jobs (default) or all jobs (plan PA2). */
+export const rerunRun = (run: RunKey, failedOnly: boolean, token: string, get: typeof fetch): Promise<void> =>
+  postAction(`${runsPath(run.organization)}/${run.id}/${failedOnly ? "rerun-failed-jobs" : "rerun"}`, null, token, get);
+
+/** Cancels a queued or running workflow run (plan PA2). */
+export const cancelRun = (run: RunKey, token: string, get: typeof fetch): Promise<void> =>
+  postAction(`${runsPath(run.organization)}/${run.id}/cancel`, null, token, get);
+
+/** Triggers a `workflow_dispatch` run on `branch` with optional `inputs` (plan PA2). */
+export const triggerRun = (req: TriggerPipeline, token: string, get: typeof fetch): Promise<void> => {
+  const hasInputs = Object.keys(req.inputs).length > 0;
+  return postAction(
+    `/repos/${req.organization}/actions/workflows/${req.pipelineId}/dispatches`,
+    { ref: req.branch, ...(hasInputs && { inputs: req.inputs }) },
+    token,
+    get,
+  );
+};
+
+const indentOf = (line: string) => line.length - line.trimStart().length;
+
+function unquoteYaml(raw: string): string {
+  const trimmed = raw.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed.replace(/\s+#.*$/, "").trim();
+}
+
+function inputTypeOf(raw: string): PipelineInput["type"] {
+  if (raw === "boolean" || raw === "choice" || raw === "number") return raw;
+  return "string";
+}
+
+function isBlankOrComment(trimmed: string): boolean {
+  return trimmed === "" || trimmed.startsWith("#");
+}
+
+function readYamlOptions(lines: readonly string[], start: number, baseIndent: number): [string[], number] {
+  const opts: string[] = [];
+  let i = start;
+  while (i < lines.length) {
+    const line = lines[i] ?? "";
+    const trimmed = line.trim();
+    if (!isBlankOrComment(trimmed)) {
+      if (indentOf(line) <= baseIndent || !trimmed.startsWith("-")) break;
+      opts.push(unquoteYaml(trimmed.slice(1)));
+    }
+    i += 1;
+  }
+  return [opts, i];
+}
+
+function applyInputField(input: PipelineInput, key: string, val: string): void {
+  if (key === "description") input.description = unquoteYaml(val);
+  else if (key === "required") input.required = unquoteYaml(val) === "true";
+  else if (key === "default") input.default = unquoteYaml(val);
+  else if (key === "type") input.type = inputTypeOf(unquoteYaml(val));
+}
+
+function parseSingleInput(
+  name: string,
+  lines: readonly string[],
+  start: number,
+  baseIndent: number,
+): [PipelineInput, number] {
+  const input: PipelineInput = { name, type: "string" };
+  let i = start;
+  while (i < lines.length) {
+    const line = lines[i] ?? "";
+    const trimmed = line.trim();
+    if (isBlankOrComment(trimmed)) {
+      i += 1;
+      continue;
+    }
+    const ind = indentOf(line);
+    if (ind <= baseIndent) break;
+    const match = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(trimmed);
+    if (!match?.[1]) {
+      i += 1;
+      continue;
+    }
+    if (match[1] === "options") {
+      const [opts, next] = readYamlOptions(lines, i + 1, ind);
+      if (opts.length > 0) input.options = opts;
+      i = next;
+      continue;
+    }
+    applyInputField(input, match[1], match[2] ?? "");
+    i += 1;
+  }
+  return [input, i];
+}
+
+function parseDispatchInputs(lines: readonly string[], start: number, inputsIndent: number): PipelineInput[] {
+  const inputs: PipelineInput[] = [];
+  let i = start;
+  while (i < lines.length) {
+    const line = lines[i] ?? "";
+    const trimmed = line.trim();
+    if (isBlankOrComment(trimmed)) {
+      i += 1;
+      continue;
+    }
+    const ind = indentOf(line);
+    if (ind <= inputsIndent) break;
+    const match = /^([A-Za-z0-9_-]+)\s*:\s*$/.exec(trimmed);
+    if (!match?.[1]) {
+      i += 1;
+      continue;
+    }
+    const [input, next] = parseSingleInput(match[1], lines, i + 1, ind);
+    inputs.push(input);
+    i = next;
+  }
+  return inputs;
+}
+
+function findDispatchInputs(lines: readonly string[], start: number, dispatchIndent: number): PipelineInput[] {
+  for (let j = start; j < lines.length; j += 1) {
+    const sub = lines[j] ?? "";
+    const subTrim = sub.trim();
+    if (isBlankOrComment(subTrim)) continue;
+    const subInd = indentOf(sub);
+    if (subInd <= dispatchIndent) return [];
+    if (/^inputs\s*:/.test(subTrim)) return parseDispatchInputs(lines, j + 1, subInd);
+  }
+  return [];
+}
+
+/**
+ * Parses `on: workflow_dispatch` and its declared `inputs` from a GitHub Actions YAML file.
+ * Returns `null` when the workflow does not declare `workflow_dispatch`.
+ */
+export function parseWorkflowDispatch(yaml: string): PipelineInput[] | null {
+  const lines = yaml.split(/\r?\n/);
+  const onIdx = lines.findIndex((line) => indentOf(line) === 0 && /^on\s*:/.test(line.trim()));
+  if (onIdx < 0) return null;
+  const onRest = (lines[onIdx] ?? "").replace(/^on\s*:/, "").trim();
+  if (!isBlankOrComment(onRest)) return /\bworkflow_dispatch\b/.test(onRest) ? [] : null;
+  for (let i = onIdx + 1; i < lines.length; i += 1) {
+    const line = lines[i] ?? "";
+    const trimmed = line.trim();
+    if (isBlankOrComment(trimmed)) continue;
+    const ind = indentOf(line);
+    if (ind === 0) break;
+    if (/^-\s*workflow_dispatch\b/.test(trimmed)) return [];
+    if (/^workflow_dispatch\s*:/.test(trimmed)) return findDispatchInputs(lines, i + 1, ind);
+  }
+  return null;
+}
+
+async function fetchWorkflowYaml(
+  repo: string,
+  path: string,
+  ref: string,
+  token: string,
+  get: typeof fetch,
+): Promise<string | null> {
+  const encodedPath = path.split("/").map(at).join("/");
+  const res = await get(`https://api.github.com/repos/${repo}/contents/${encodedPath}?ref=${at(ref)}`, {
+    headers: {
+      Accept: "application/vnd.github.raw+json",
+      Authorization: `Bearer ${token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+    signal: AbortSignal.timeout(60_000),
+  }).catch((err: unknown) => {
+    throw noAnswer(err);
+  });
+  if (res.status === 404) return null;
+  await refuse(res);
+  return res.text();
+}
+
+/** Active GitHub Actions workflows in `tracked` repositories that support `workflow_dispatch` (plan PA2). */
+export async function readDefinitions(
+  tracked: Record<string, string>,
+  token: string,
+  get: typeof fetch,
+  known: KnownRuns,
+): Promise<PipelineDefinition[]> {
+  const again: Again = (path) => readAgain(path, token, get, known.answers);
+  const perRepo = await together(Object.values(tracked), async (name): Promise<PipelineDefinition[]> => {
+    try {
+      const main = text(inside(await again(`/repos/${name}`)).default_branch, "a default branch");
+      const workflows = listOf(await again(`/repos/${name}/actions/workflows?per_page=100`), "workflows");
+      const active = workflows.filter(
+        (w) => w.state === "active" && typeof w.path === "string" && w.path.startsWith(".github/workflows/"),
+      );
+      const defs = await together(active, async (w): Promise<PipelineDefinition | null> => {
+        const yaml = await fetchWorkflowYaml(name, String(w.path), main, token, get);
+        if (yaml === null) return null;
+        const inputs = parseWorkflowDispatch(yaml);
+        if (inputs === null) return null;
+        const own = name.slice(name.indexOf("/") + 1);
+        return {
+          organization: name,
+          project: own,
+          repository: own,
+          pipelineId: count(w.id, "a workflow"),
+          name: wordOf(w.name) ?? String(w.path),
+          defaultBranch: main,
+          inputs,
+        };
+      });
+      return defs.filter((d): d is PipelineDefinition => d !== null);
+    } catch (err) {
+      if (err instanceof RateLimited || err instanceof Offline || err instanceof SignInRefused) throw err;
+      return [];
+    }
+  });
+  return perRepo.flat();
 }

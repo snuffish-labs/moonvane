@@ -43,11 +43,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const bridgeOf = (over: Partial<PipelinesBridge> = {}) => ({
+const bridgeOf = (over: Partial<PipelinesBridge> = {}): PipelinesBridge => ({
   runs: vi.fn(async (): Promise<BothRuns> => ({ azure, gitHub })),
   jobs: vi.fn<PipelinesBridge["jobs"]>(async () => FAILED_JOBS),
   log: vi.fn<PipelinesBridge["log"]>(async () => FAILED_LOG),
   explain: vi.fn<PipelinesBridge["explain"]>(never),
+  rerun: vi.fn<PipelinesBridge["rerun"]>(async () => {}),
+  cancel: vi.fn<PipelinesBridge["cancel"]>(async () => {}),
+  definitions: vi.fn<PipelinesBridge["definitions"]>(async () => []),
+  trigger: vi.fn<PipelinesBridge["trigger"]>(async () => {}),
   ...over,
 });
 
@@ -529,4 +533,63 @@ it("says a build's number once where its title is the pipeline's name", async ()
   const said = screen.getAllByRole("listitem").find((li) => li.textContent?.includes("20261220.5"))?.textContent;
   expect(said?.split(run?.pipeline ?? "")).toHaveLength(2);
   expect(panel().textContent).toContain("20261220.5");
+});
+
+it("confirms re-run of a failed run, cancel of an active run, and manual pipeline trigger with inputs", async () => {
+  const rerun = vi.fn<PipelinesBridge["rerun"]>(async () => {});
+  const cancel = vi.fn<PipelinesBridge["cancel"]>(async () => {});
+  const trigger = vi.fn<PipelinesBridge["trigger"]>(async () => {});
+  const definitions = vi.fn<PipelinesBridge["definitions"]>(async () => [
+    {
+      organization: "harbor/web",
+      project: "web",
+      repository: "web",
+      pipelineId: 9,
+      name: "Deploy",
+      defaultBranch: "main",
+      inputs: [
+        { name: "environment", type: "choice", required: true, default: "staging", options: ["staging", "production"] },
+        { name: "dry_run", type: "boolean", default: "false" },
+      ],
+    },
+  ]);
+  const bridge = bridgeOf({ rerun, cancel, definitions, trigger });
+  await show(bridge);
+
+  // Active run is picked first (Running now group) -> Cancel run…
+  fireEvent.click(within(panel()).getByRole("button", { name: /^Cancel run…/ }));
+  const cancelDialog = screen.getByRole("dialog", { name: /^Cancel / });
+  fireEvent.click(within(cancelDialog).getByRole("button", { name: "Cancel run" }));
+  await settle();
+  expect(cancel).toHaveBeenCalledOnce();
+
+  // Pick a failed run -> Re-run…
+  const failedRun = itemsOf(azure).find((r) => r.state === "failed");
+  expect(failedRun).toBeDefined();
+  const failedBtn = screen.getAllByRole("button").find((b) => b.textContent?.includes(failedRun?.title ?? ""));
+  expect(failedBtn).toBeDefined();
+  if (failedBtn) fireEvent.focus(failedBtn);
+  await settle();
+  fireEvent.click(within(panel()).getByRole("button", { name: /^Re-run…/ }));
+  const rerunDialog = screen.getByRole("dialog", { name: /^Re-run / });
+  fireEvent.click(within(rerunDialog).getByLabelText("Re-run all jobs"));
+  fireEvent.click(within(rerunDialog).getByRole("button", { name: "Re-run" }));
+  await settle();
+  expect(rerun).toHaveBeenCalledWith(failedRun, false);
+
+  // Manual trigger via Run pipeline… beside list head
+  fireEvent.click(screen.getByRole("button", { name: /^Run pipeline…/ }));
+  await settle();
+  const triggerDialog = screen.getByRole("dialog", { name: "Run a pipeline" });
+  fireEvent.change(within(triggerDialog).getByLabelText("Branch"), { target: { value: "release/1.0" } });
+  fireEvent.change(within(triggerDialog).getByLabelText("environment *"), { target: { value: "production" } });
+  fireEvent.click(within(triggerDialog).getByRole("button", { name: "Run pipeline" }));
+  await settle();
+  expect(trigger).toHaveBeenCalledWith({
+    organization: "harbor/web",
+    project: "web",
+    pipelineId: 9,
+    branch: "release/1.0",
+    inputs: { environment: "production", dry_run: "false" },
+  });
 });

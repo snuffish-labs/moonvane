@@ -1261,6 +1261,10 @@ export function installBridge(data: BridgeData): void {
       jobs: async (run) => data.pipelines?.jobs[run.id] ?? { jobs: [], claudeReads: false },
       log: async () => data.pipelines?.log ?? refused(),
       explain: async () => data.pipelines?.why ?? refused(),
+      rerun: async () => undefined,
+      cancel: async () => undefined,
+      definitions: async () => [],
+      trigger: async () => undefined,
     },
     sprint: {
       onTeam: (fn) => {

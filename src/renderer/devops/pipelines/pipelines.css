@@ -160,3 +160,64 @@ button.kd-run-part:focus-visible {
     overflow-y: auto;
   }
 }
+
+/* Direction A: Run pipeline beside the list head (plan PA3). */
+.kd-pipelines-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.kd-pipelines-head > div {
+  min-width: 0;
+}
+.kd-pipeline-sheet {
+  width: min(460px, calc(100vw - var(--space-8)));
+}
+.kd-pipeline-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  border: 0;
+}
+.kd-pipeline-choice {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  color: var(--fg);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.kd-pipeline-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.kd-pipeline-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.kd-pipeline-label {
+  color: var(--fg-2);
+  font-weight: 600;
+  font-size: var(--text-xs);
+}
+.kd-pipeline-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-sunken);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.kd-pipeline-input:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: -1px;
+}

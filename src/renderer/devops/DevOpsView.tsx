@@ -607,6 +607,9 @@ function hintsOf(chips: Chips): Record<Keys, readonly KeyHint[]> {
   const ofRun: KeyHint[] = [
     [[chips("devops.start")], "fix in a session"],
     [[chips("devops.why")], "why it failed"],
+    [[chips("pipelines.rerun")], "re-run"],
+    [[chips("pipelines.cancel")], "cancel"],
+    [[chips("pipelines.run")], "run pipeline"],
     [[chips("devops.log")], "where it ran"],
   ];
   return {
@@ -943,7 +946,7 @@ function RunsPage(
   return (
     <Body read={runs} what="your pipelines" empty={null} onReadNow={onReadNow} onSignIn={onSignIn}>
       {runs.state === "synced" && (
-        <Pipelines {...rest} root={view} runs={runs.items} partly={runs.failures.length > 0} />
+        <Pipelines {...rest} root={view} runs={runs.items} partly={runs.failures.length > 0} onReadNow={onReadNow} />
       )}
     </Body>
   );
