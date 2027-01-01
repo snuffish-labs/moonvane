@@ -128,3 +128,17 @@ it("says so when it can't write that you took a trust back", () => {
   kept.forget("/repo");
   expect(new KeptSessions(file).trusted).toEqual({});
 });
+
+it("still has after a restart which began, not those that were to end, and the limits you chose", () => {
+  const file = fileOf();
+  const kept = new KeptSessions(file);
+  const spawn = { type: "spawn" as const, cwd: "/repo", args: [], trusted: "{}" };
+  for (const one of ["1", "2"]) kept.started({ ...spawn, id: one, first: "Fix it" });
+  kept.begun("1");
+  kept.stopsAfter("2");
+  kept.limit({ atOnce: 2 });
+  kept.limit({ hours: 24 });
+  const after = new KeptSessions(file);
+  expect(after.all()).toEqual([{ ...spawn, id: "1" }]);
+  expect(after.limits).toEqual({ atOnce: 2, hours: 24 });
+});
