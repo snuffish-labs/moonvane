@@ -97,7 +97,16 @@ import type {
   Repository,
   Verdict,
 } from "@moonvane/github/protocol";
-import type { BuildCause, PipelineRun, RunDetails, RunKey, RunLog } from "@moonvane/pulls/protocol";
+import type {
+  BuildCause,
+  PipelineRun,
+  PipelineRunAsk,
+  RunDetails,
+  RunKey,
+  RunLog,
+  RunnablePipeline,
+  TriggeredRun,
+} from "@moonvane/pulls/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { AppError } from "../main/app/error-banner.js";
 import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
@@ -1289,6 +1298,14 @@ export type PipelinesBridge = {
   log(run: RunKey, job: string, step: string | null): Promise<RunLog>;
   /** Has Claude say why it failed, from that log alone. */
   explain(run: RunKey, job: string, step: string | null): Promise<BuildCause>;
+  /** Re-runs failed jobs or stages of a run (plan PA2). */
+  rerun(run: RunKey): Promise<void>;
+  /** Cancels a queued or running run (plan PA2). */
+  cancel(run: RunKey): Promise<void>;
+  /** Lists runnable pipeline definitions and GitHub workflows across signed-in hosts (plan PA2). */
+  definitions(): Promise<RunnablePipeline[]>;
+  /** Triggers a manual run on a chosen branch with optional inputs (plan PA2). */
+  run(ask: PipelineRunAsk): Promise<TriggeredRun>;
 };
 
 /** Your open work items for the main window (plan DO2); main answers only MoonVane's page. */

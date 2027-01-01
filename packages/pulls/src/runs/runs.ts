@@ -65,6 +65,31 @@ export type RunDetails = { jobs: RunJob[]; claudeReads: boolean };
 /** The log of the step or job called `name`: its end, or the lines around its errors; `cut` when there is more. */
 export type RunLog = { name: string; log: string; cut: boolean };
 
+/** A pipeline or workflow that can be run manually from MoonVane (plan PA2). */
+export type RunnablePipeline = {
+  /** Azure DevOps organization, or GitHub `owner/repo` full name. */
+  organization: string;
+  project: string;
+  repository: string;
+  id: number;
+  name: string;
+  /** Workflow file path on GitHub (e.g. `.github/workflows/ci.yml`), or folder path in Azure DevOps. */
+  path: string | null;
+  defaultBranch: string;
+};
+
+/** Request to trigger a manual pipeline or workflow run on a chosen branch with optional inputs. */
+export type PipelineRunAsk = {
+  organization: string;
+  project: string;
+  pipelineId: number;
+  branch: string;
+  inputs?: Record<string, string>;
+};
+
+/** What triggering a manual run returns (`id` and `url` are null when the host replies 204 without a run record). */
+export type TriggeredRun = { id: number | null; url: string | null };
+
 /** Jobs that ended out of all of them. */
 export const jobsDone = (jobs: readonly RunJob[]) => ({
   done: jobs.filter((j) => j.state !== "queued" && j.state !== "running").length,

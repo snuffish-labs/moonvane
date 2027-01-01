@@ -197,9 +197,9 @@ Re-run a failed pipeline run, cancel an active run, and start a pipeline by hand
 behind confirmation sheets so nothing leaves without you. Promoted from Ideas by Snuffish on 2027-01-01; tracking issue
 [#2995](https://github.com/snuffish-labs/moonvane/issues/2995).
 
-- **PA1.** Draw three directions on Work › Pipelines (`PI-runs`), pick, and record the board.
+- ✓ **PA1.** Draw three directions on Work › Pipelines (`PI-runs`), pick, and record the board.
 
-- **PA2.** Re-run, cancel and manual-run operations in `@moonvane/azure-devops`, `@moonvane/github`, main IPC and preload.
+- ✓ **PA2.** Re-run, cancel and manual-run operations in `@moonvane/azure-devops`, `@moonvane/github`, main IPC and preload.
 
 - **PA3.** Confirmation sheets, manual-run inputs sheet, right-click menu entries and shortcuts in Work › Pipelines.
 
