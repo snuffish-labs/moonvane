@@ -1493,6 +1493,7 @@ export function serveSessions<
       changed: templates.changed,
     },
     gone: (id) => sessions.draftGone(id),
+    edited: (id, dsl) => sessions.draftEdited(id, dsl),
   });
   /**
    * Keeps in a template draft what the session that makes it says of it: what Claude drew, the data to try it with, and

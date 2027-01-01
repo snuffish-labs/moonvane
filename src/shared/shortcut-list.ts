@@ -172,9 +172,17 @@ const everywhere: Row[] = [
   change("library.view", "Show the templates as a list or as pictures, in the Library", ["library"]),
   change("library.find", "Go to the search field, in the Library", ["library"]),
   change("library.rename", "Rename the picked template, in the Library", ["library"]),
-  change("library.delete", "Move the picked template to the trash, in the Library", ["library"]),
-  fixed("go", "↵", "Use the picked template in a new session, in the Library", ["library"]),
-  fixed("go", "⌘↵", "Use the picked template in the last session, in the Library", ["library"]),
+  change("library.delete", "Move the picked template or draft to the trash, in the Library", ["library"]),
+  change("library.save", "Name and save the picked draft, or the template you are making, in the Library", ["library"]),
+  fixed("go", "↵", "Use the picked template in a new session, or open the picked draft as a view, in the Library", [
+    "library",
+  ]),
+  fixed(
+    "go",
+    "⌘↵",
+    "Use the picked template in the last session, or open the picked draft as a session, in the Library; ask Claude while you make one",
+    ["library"],
+  ),
   fixed(
     "together",
     "H / L",

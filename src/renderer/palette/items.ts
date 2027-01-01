@@ -9,6 +9,7 @@ import { boundKeys, chipsNow } from "../bound-keys.js";
 import type { OpenItem } from "../devops/item/WorkItemPage.js";
 import { fuzzyScore } from "../fuzzy.js";
 import { modKey, WAY_KEYS } from "../keys.js";
+import { makeIn } from "../library/place.js";
 import { numberOf } from "../pulls/host.js";
 import { byNext, keyOf } from "../pulls/next.js";
 import { sectionsOn } from "../settings/sections.js";
@@ -463,6 +464,13 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
       chips("window.library"),
       () => c.go({ view: "library" }),
       "templates surfaces",
+    ),
+    command(
+      "new-template",
+      "Make a template",
+      undefined,
+      () => c.go(makeIn(null)),
+      "new template library draft surface with claude",
     ),
     command(
       "performance",

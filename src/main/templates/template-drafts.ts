@@ -38,9 +38,10 @@ type Of = { path: string; was: string };
 /**
  * A draft's file: what you asked for, empty for a change to a template before you said anything, the source of the
  * surface drawn so far, empty before the first one, the name of the data it shows and the other sets to try it with,
- * its talk, null for a draft nobody talked about yet, and the template it changes, null for a new one.
+ * its talk, null for a draft nobody talked about yet, the template it changes, null for a new one, and whether the
+ * source is as you wrote it yourself, and its session drew nothing since.
  */
-type Kept = { asked: string; talk: Talk | null; of: Of | null } & DraftDrawn;
+type Kept = { asked: string; talk: Talk | null; of: Of | null; mine: boolean } & DraftDrawn;
 
 /**
  * Where the draft `id` is in `dir`. Throws for anything that isn't a draft's id, and for a draft that is gone. A link
@@ -82,9 +83,10 @@ function keptIn(path: string): Kept {
   const data: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isObject(data) || typeof data.asked !== "string" || typeof data.dsl !== "string") throw new Error(NO_DRAFT);
   // A draft from before it had a talk, or could change a template, has none of these.
-  const { asked, dsl, shown = null, others = [], talk = null, of = null } = data;
+  const { asked, dsl, shown = null, others = [], talk = null, of = null, mine = false } = data;
+  if (typeof mine !== "boolean") throw new Error(NO_DRAFT);
   if (shown !== null && typeof shown !== "string") throw new Error(NO_DRAFT);
-  return { asked, dsl, shown, others: othersOf(others), talk: talkOf(talk), of: changedBy(of) };
+  return { asked, dsl, shown, others: othersOf(others), talk: talkOf(talk), of: changedBy(of), mine };
 }
 
 /** In one rename, so a crash leaves the draft as it was. */
@@ -104,7 +106,7 @@ function begin(dir: string, kept: Pick<Kept, "asked" | "dsl" | "of">): string {
   if (kept.dsl.length > MOST_SOURCE) throw new Error(`That is more than a draft keeps: ${MOST_SOURCE} characters`);
   mkdirSync(dir, { recursive: true });
   const id = randomUUID();
-  const fresh: Kept = { shown: null, others: [], talk: null, ...kept };
+  const fresh: Kept = { shown: null, others: [], talk: null, mine: false, ...kept };
   writeFileSync(join(dir, `${id}.json`), `${JSON.stringify(fresh, null, 2)}\n`, { flag: "wx" });
   return id;
 }
@@ -136,7 +138,8 @@ export const readDraft = (dir: string, id: string): Kept => keptIn(draftPath(dir
 
 /**
  * Keeps a part of the draft `id` in place of what it had of that: `dsl`, what is drawn, whether or not it is a surface
- * that can be shown yet; `shown` and `others`, the data to try it with; `talk`, where its talk with Claude is.
+ * that can be shown yet, and `mine`, whether you wrote that yourself; `shown` and `others`, the data to try it with;
+ * `talk`, where its talk with Claude is.
  */
 export function writeDraft(dir: string, id: string, part: Partial<Omit<Kept, "asked" | "of">>): void {
   const { dsl = "", shown = null, others = [], talk = null } = part;
@@ -158,18 +161,29 @@ export function writeDraft(dir: string, id: string, part: Partial<Omit<Kept, "as
   if (JSON.stringify(after) !== JSON.stringify(before)) keep(path, after);
 }
 
+/** All that the draft `id` keeps; null for one that is gone or whose file can't be read. */
+function draftOrNull(dir: string, id: string): Kept | null {
+  try {
+    return readDraft(dir, id);
+  } catch {
+    // Its session starts all the same: the list says what is wrong with the draft.
+    return null;
+  }
+}
+
+/** The source you wrote yourself in the draft `id` since its session last drew it; null when there is none. */
+export function yourSource(dir: string, id: string): string | null {
+  const kept = draftOrNull(dir, id);
+  return kept?.mine ? kept.dsl : null;
+}
+
 /**
  * The id of the surface the draft `id` holds, which its session goes on drawing. Null with nothing drawn that reads
  * as a surface, and for a draft that is gone or whose file can't be read: the first surface drawn then begins it.
  */
 function draftSurface(dir: string, id: string): string | null {
-  try {
-    const { surface } = parseAndValidateSurface(readDraft(dir, id).dsl);
-    return surface ? extractSurfaceSummary(surface).id : null;
-  } catch {
-    // Its session starts all the same: the list says what is wrong with the draft.
-    return null;
-  }
+  const { surface } = parseAndValidateSurface(draftOrNull(dir, id)?.dsl ?? "");
+  return surface ? extractSurfaceSummary(surface).id : null;
 }
 
 /**
@@ -200,10 +214,12 @@ export const draftOfTalk = (dir: string, session: string): string | null =>
 
 /**
  * Keeps what the session of the draft `id` drew. Claude draws a surface alone, so the lines in which the draft says its
- * template's name and what it is for stay.
+ * template's name and what it is for stay. What it says again is no drawing: your own source is still yours then.
  */
-export const keepDrawn = (dir: string, id: string, dsl: string): void =>
-  writeDraft(dir, id, { dsl: withSaid(dsl, saidOf(readDraft(dir, id).dsl)) });
+export function keepDrawn(dir: string, id: string, dsl: string): void {
+  const now = readDraft(dir, id).dsl;
+  if (dsl !== now) writeDraft(dir, id, { dsl: withSaid(dsl, saidOf(now)), mine: false });
+}
 
 /** A template's file: where it is, and what it holds. */
 type Held = { path: string; text: string };
@@ -289,13 +305,13 @@ function draftIn(dir: string, id: string, look: Looked): TemplateDraft | null {
   if (stat === undefined) return null;
   const changed = stat.mtimeMs;
   try {
-    const { asked, dsl, of } = keptIn(path);
-    return { id, asked, changed, ...drawnIn(dsl), ...look(of?.path ?? null, dsl) };
+    const { asked, dsl, of, talk } = keptIn(path);
+    return { id, asked, folder: talk?.cwd ?? null, changed, ...drawnIn(dsl), ...look(of?.path ?? null, dsl) };
   } catch (err) {
     // It lists all the same, so that you can delete it.
     const message = err instanceof Error ? err.message : String(err);
     const problem = { message, line: null, col: null };
-    return { id, asked: "", title: null, drawn: false, changed, of: null, problem };
+    return { id, asked: "", folder: null, title: null, drawn: false, changed, of: null, problem };
   }
 }
 

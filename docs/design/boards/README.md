@@ -34,6 +34,11 @@ panel, and enlarged. It is drawn from the icon's own paths on 2026-12-29, after 
 picked for [#2406](https://github.com/snuffish-labs/moonvane/issues/2406). The icons beside it are drawn in. The bar has no
 Mocha or Latte, so there is one file.
 
+The `LB-make-*` and `LB-drafts*` boards are making a template and the Library's Drafts shelf (LB11), drawn on the build in
+Mocha and Latte on 2026-12-31, after Snuffish picked *D · A session or a view* that day
+([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)). `LB-make-view` has a form for a bar chart under Steps. The
+later pick, a line for each step, stands over it: *Making a template* in the [view list](../README.md#views).
+
 The `NB-*` boards are a newer build at the sidebar's foot with what is new in it, in the full sidebar and on the rail. They are
 the left 400px of the window, taken from the build in Mocha and Latte on 2026-12-29, after Snuffish picked direction A, *At the foot
 of the sidebar*, that day ([#2377](https://github.com/snuffish-labs/moonvane/issues/2377)). The changes are made up.

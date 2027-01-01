@@ -8,6 +8,7 @@ import { FOLDER } from "../../../src/renderer/example/demo-data.js";
 import { libraryShelves } from "../../../src/renderer/example/library-data.js";
 import { LibraryView } from "../../../src/renderer/library/LibraryView.js";
 import { LIBRARY_START, type LibraryAt } from "../../../src/renderer/library/place.js";
+import { SessionViews } from "../../../src/renderer/session/session-views.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import type { TemplatesBridge } from "../../../src/shared/ipc.js";
 import type { ProjectShelf, Template } from "../../../src/shared/templates.js";
@@ -45,7 +46,17 @@ function Library(props: { templates: TemplatesBridge; from?: LibraryAt; last?: L
   const { templates, from = LIBRARY_START, last } = props;
   const [at, setAt] = useState(from);
   return (
-    <LibraryView {...{ templates, at, onSettings }} mac={false} now={NOW} onAt={setAt} use={{ inNew, last, notice }} />
+    <LibraryView
+      {...{ templates, at, onSettings }}
+      mac={false}
+      now={NOW}
+      onAt={setAt}
+      use={{ inNew, last, notice }}
+      maker={{
+        ...{ drafts: window.moonvane.templateDrafts, views: new SessionViews(), folder: FOLDER, notice },
+        ...{ pickFolder: async () => null, onSession: vi.fn(), keyOf: () => undefined },
+      }}
+    />
   );
 }
 
@@ -492,7 +503,7 @@ describe("the Library", () => {
 
   it("says that it reads, then that there are none yet", async () => {
     await open(bridgeWith(() => ({ shelves: { own: [], ownProblem: null, projects: [] }, sources: {} })));
-    expect(screen.getByText("No templates yet. Save as template, on a surface, keeps one here.")).toBeTruthy();
+    expect(screen.getByText(/^No templates yet\. New template makes one with Claude/)).toBeTruthy();
     expect(screen.queryByRole("complementary", { name: "Template" })).toBeNull();
   });
 
@@ -639,7 +650,7 @@ describe("the Library", () => {
     renderInApp(
       <Library
         templates={bridgeWith()}
-        from={{ shelf: "all", query: "", picked: `project ${FOLDER}/slowest-pages.kdl` }}
+        from={{ shelf: "all", query: "", picked: `project ${FOLDER}/slowest-pages.kdl`, making: null }}
       />,
     );
     expect(await within(await screen.findByRole("complementary")).findByRole("heading", { level: 2 })).toHaveProperty(

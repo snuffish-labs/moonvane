@@ -17,7 +17,7 @@ import { basename, join } from "node:path";
 import { readSurfaceKit } from "@moonvane/core/surface-kit";
 import { afterEach, expect, it, vi } from "vitest";
 import { serveTemplateDrafts } from "../../../src/main/templates/serve-template-drafts.js";
-import { draftArgs } from "../../../src/main/templates/template-drafts.js";
+import { draftArgs, yourSource } from "../../../src/main/templates/template-drafts.js";
 import { listShelves } from "../../../src/main/templates/templates.js";
 import type { TemplateDraft } from "../../../src/shared/templates.js";
 
@@ -44,6 +44,7 @@ function served(
   // Which session it is, and in which folder, is main-sessions' own too: here it answers with what it was asked for.
   const talk = async (id: string, begin: () => string, past: unknown, cwd: unknown) =>
     JSON.stringify([id, past ?? begin(), cwd]);
+  const edited = vi.fn();
   const { keep } = serveTemplateDrafts({
     handle: (channel, answer) => void handlers.set(channel, answer),
     dir,
@@ -55,11 +56,12 @@ function served(
     // None of these drafts changes a template: change-a-template.test.ts has those, with the real shelves.
     shelves: { library, dirOf: () => library, hand: () => undefined, changed: () => undefined },
     gone: () => undefined,
+    edited,
   });
   const ask = async (channel: string, ...args: unknown[]) => handlers.get(channel)?.(...args);
   const list = async () => (await ask("template-drafts:list")) as TemplateDraft[];
   const start = async (asked: string) => String(await ask("template-drafts:start", asked));
-  return { root, dir, trash, library, changed, ask, list, start, keep, again: () => served(root, save) };
+  return { root, dir, trash, library, changed, edited, ask, list, start, keep, again: () => served(root, save) };
 }
 
 it("keeps a draft from the first sentence, with no name and no shelf, and has it after a restart", async () => {
@@ -75,15 +77,38 @@ it("keeps a draft from the first sentence, with no name and no shelf, and has it
       changed: expect.any(Number),
       of: null,
       problem: null,
+      folder: null,
     },
   ]);
   expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: "", shown: null, others: [] });
   expect(readdirSync(s.dir)).toEqual([`${id}.json`]);
 
   await s.ask("template-drafts:write", id, LATE);
+  expect(s.edited.mock.calls).toEqual([[id, LATE]]);
   const after = s.again();
   expect(await after.list()).toMatchObject([{ id, title: "Late orders by week", drawn: true, problem: null }]);
   expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, shown: null, others: [] });
+});
+
+it("knows the source you wrote yourself until its session draws, also after a restart", async () => {
+  const s = served();
+  const id = await s.start("Which weeks did orders run late?");
+  await s.keep(id, { dsl: LATE });
+  expect(yourSource(s.dir, id)).toBeNull();
+  const mine = LATE.replace("Week 12", "Week 13");
+  await s.ask("template-drafts:write", id, mine);
+  const after = s.again();
+  // What its session says once it has yours is no drawing.
+  await after.keep(id, { dsl: mine });
+  expect(yourSource(after.dir, id)).toBe(mine);
+  await after.keep(id, { dsl: LATE });
+  expect(yourSource(after.dir, id)).toBeNull();
+  expect(
+    yourSource(
+      after.dir,
+      id.replace(/^./, (c) => (c === "0" ? "1" : "0")),
+    ),
+  ).toBeNull();
 });
 
 it("keeps what is drawn as the talk goes, also when it can't be shown yet, and says what is wrong with it", async () => {
@@ -205,6 +230,7 @@ it("keeps what its session says of a draft, in place of what it had of that, and
   expect(s.changed).toHaveBeenCalledTimes(4);
 
   const after = s.again();
+  expect(await after.list()).toMatchObject([{ id, folder: "/work/shop-web" }]);
   expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, ...sets });
   // It goes on where its talk is, whichever folder the window is in by then.
   expect(await after.ask("template-drafts:talk", id, "/work/shop-api")).toBe(

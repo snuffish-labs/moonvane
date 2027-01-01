@@ -124,8 +124,8 @@ export function StageTemplates(props: {
   ].filter((group) => group.cards.length > 0);
   const cards = groups.flatMap((group) => group.cards);
   const at = cards.find((card) => keyOf(card) === pointed) ?? cards[0];
-  // The Library has no worktree's shelf, so it can be empty while there is something here.
-  const inLibrary = shelves === null || libraryHasAny(shelves);
+  // The Library has no worktree's shelf, so there it can lack all that is here.
+  const inLibrary = shelves === null || worktree === null || libraryHasAny(shelves);
 
   const use = (shelved: Shelved, to: (message: string) => void | Promise<void>, here: boolean) => {
     setFailed(null);
