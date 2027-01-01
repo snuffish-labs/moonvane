@@ -8,6 +8,7 @@ export const REMOTE_WORDS: readonly (readonly [typed: string, does: string])[] =
   ["pause", "Stop Claude where it works, and start nothing new"],
   ["resume", "Go on after a pause"],
   ["limits [at-once 3] [hours 8] [plan 80]", "How much goes on at once, without you, and of your plan"],
+  ["alerts [sessions on] [server on]", "Which alerts go to your iPhone"],
   ["clone <address>", "Put a repository on the server"],
   ["delete <repository> [--yes]", "Delete one there, with its worktrees. It says first what is only there"],
   ["trusted", "The repositories whose settings load without asking"],

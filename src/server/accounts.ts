@@ -39,17 +39,23 @@ async function githubAccount(): Promise<Account> {
   return named(ran);
 }
 
-async function claudeAccount(claude: string): Promise<Account> {
-  const ran = await run(claude, ["auth", "status", "--json"]);
-  if (ran === "missing") return { state: "missing" };
-  const said: unknown = JSON.parse(ran.out);
-  if (!isObject(said) || said.loggedIn !== true) return { state: "out" };
-  return { state: "in", as: typeof said.subscriptionType === "string" ? `the ${said.subscriptionType} plan` : null };
-}
-
 /** One tool that hangs or breaks says so itself, and leaves the others their answers. */
 const looked = (account: Promise<Account>): Promise<Account> =>
   account.catch((err: Error) => ({ state: "failed", why: err.message }));
+
+export function claudeAccount(claude: string): Promise<Account> {
+  return looked(
+    run(claude, ["auth", "status", "--json"]).then((ran) => {
+      if (ran === "missing") return { state: "missing" };
+      const said: unknown = JSON.parse(ran.out);
+      if (!isObject(said) || said.loggedIn !== true) return { state: "out" };
+      return {
+        state: "in",
+        as: typeof said.subscriptionType === "string" ? `the ${said.subscriptionType} plan` : null,
+      };
+    }),
+  );
+}
 
 /** Takes the server's sign-in away. What needs it there can't go on without one. */
 export async function signOutHere(account: SignIn, claude: string): Promise<void> {

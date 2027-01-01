@@ -138,3 +138,26 @@ it("gives a session your message as you wrote it, and refuses one it can't take"
   expect(write("1", "x".repeat(20_001))?.status).toBe(400);
   expect(got).toHaveLength(1);
 });
+
+it("puts away a server notice, and refuses one that is gone or unreadable", () => {
+  const dismissed: string[] = [];
+  const withDismiss = phoneSends({
+    needsYou: queue,
+    sessionOf: () => null,
+    write: () => null,
+    dismiss: (card) => {
+      if (card !== "server-disk") return "This is no longer waiting.";
+      dismissed.push(card);
+      return null;
+    },
+  });
+  expect(withDismiss["/api/dismiss"]({ card: "server-disk" })).toBeNull();
+  expect(dismissed).toEqual(["server-disk"]);
+  expect(withDismiss["/api/dismiss"]({ card: "gone" })).toMatchObject({
+    status: 409,
+    why: "This is no longer waiting.",
+  });
+  for (const bad of [null, {}, { card: 42 }]) expect(withDismiss["/api/dismiss"](bad)?.status).toBe(400);
+  // Without a dismiss handler (Mac's phone page), it refuses cleanly.
+  expect(sends["/api/dismiss"]({ card: "server-disk" })?.status).toBe(409);
+});

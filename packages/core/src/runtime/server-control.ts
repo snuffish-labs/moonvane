@@ -18,11 +18,20 @@ import {
 import type { AskedOf, ServerRepository } from "./host-line.js";
 import type { Kept, KeptSessions } from "./kept-sessions.js";
 import { Leaves } from "./server-home.js";
-import { type HeldBack, LIMITS, limitsIn, planFullUntil, type ServerLimits } from "./server-limits.js";
+import {
+  ALERTS,
+  alertsIn,
+  type HeldBack,
+  LIMITS,
+  limitsIn,
+  planFullUntil,
+  type ServerAlerts,
+  type ServerLimits,
+} from "./server-limits.js";
 import { answerTo, type Given, givenOf, tooLong, type Waits, waitsOf } from "./server-look.js";
 import type { HostControl, HostSessions } from "./session-server.js";
 
-export { type HeldBack, LIMITS, type ServerLimits } from "./server-limits.js";
+export { ALERTS, type HeldBack, LIMITS, type ServerAlerts, type ServerLimits } from "./server-limits.js";
 export type { Given, Waits } from "./server-look.js";
 
 export type ServerAsk =
@@ -48,6 +57,8 @@ export type ServerAsk =
   | { word: "forget"; repository: string }
   /** Changes those it has. */
   | { word: "limits"; limits: Partial<ServerLimits> }
+  /** Changes which alerts go to paired phones. */
+  | { word: "alerts"; alerts: Partial<ServerAlerts> }
   | { word: "clone"; address: string }
   /** Until it is `sure` it only says what would be lost. */
   | { word: "delete"; repository: string; sure: boolean }
@@ -91,6 +102,7 @@ export type ServerStatus = {
   limits: ServerLimits;
   /** You chose them, or kept them as they are. */
   limitsChosen: boolean;
+  alerts: ServerAlerts;
   /** The repositories whose sessions load its project settings without asking, by name. */
   trusted: string[];
   sessions: ServerSession[];
@@ -145,6 +157,8 @@ export type PhoneSide = {
   /** How all of them are. */
   are: (status: ServerStatus) => void;
   asks: (ask: PhonesAsk) => Promise<ServerPhones>;
+  /** Called every minute from ServerControl.eachMinute(). */
+  tick?: () => void;
 };
 /** What that needs of the sessions. */
 export type ForPhones = {
@@ -153,6 +167,8 @@ export type ForPhones = {
   isShown: () => boolean;
   /** You have the page open on one. */
   seen: () => void;
+  /** Which alerts the server sends to paired phones. */
+  alerts: () => ServerAlerts;
 };
 
 /** What `mine` runs, and the newest there is, or why that isn't known. */
@@ -219,6 +235,11 @@ function limitsAskOf({ limits }: Record<string, unknown>): ServerAsk | null {
   return known && { word: "limits", limits: known };
 }
 
+function alertsAskOf({ alerts }: Record<string, unknown>): ServerAsk | null {
+  const known = alertsIn(alerts);
+  return known && { word: "alerts", alerts: known };
+}
+
 const unpairOf = ({ phone }: Record<string, unknown>): ServerAsk | null =>
   typeof phone === "string" ? { word: "unpair", phone } : null;
 
@@ -247,6 +268,7 @@ const ASKS: Record<string, (value: Record<string, unknown>) => ServerAsk | null>
   start: startOf,
   unpair: unpairOf,
   limits: limitsAskOf,
+  alerts: alertsAskOf,
   clone: repositoryAskOf,
   delete: repositoryAskOf,
   forget: forgetOf,
@@ -356,6 +378,7 @@ export class ServerControl implements HostControl {
       tell: (id, msg) => (msg.type === "follow" ? this.followed(id, msg.on, "phones") : this.sessions.tell(id, msg)),
       isShown: () => this.sessions.isHeard(),
       seen: () => this.seen(),
+      alerts: () => this.alerts,
     });
     // All at once: what is kept of one, such as where its reviews start, is dropped once it isn't among those heard of.
     for (const { id, cwd } of opts.kept.all())
@@ -586,6 +609,9 @@ export class ServerControl implements HostControl {
         this.opts.kept.limit(ask.limits);
         this.tellNext();
         return {};
+      case "alerts":
+        this.opts.kept.alert(ask.alerts);
+        return {};
       default:
         return {};
     }
@@ -727,6 +753,10 @@ export class ServerControl implements HostControl {
     return { ...LIMITS, ...this.opts.kept.limits };
   }
 
+  private get alerts(): ServerAlerts {
+    return { ...ALERTS, ...this.opts.kept.alerts };
+  }
+
   /** What holds back a session that hasn't begun; null for nothing. */
   private holdsNew(): HeldBack | null {
     if (this.updates) return "update";
@@ -746,6 +776,7 @@ export class ServerControl implements HostControl {
   private eachMinute(): void {
     // The plan's limit may be over, which nothing says while no session works.
     this.tellNext();
+    this.phones.tick?.();
     if (this.sessions.isHeard()) this.seenAt = Date.now();
     const { hours } = this.limits;
     if (hours === null || this.opts.kept.paused || Date.now() - this.seenAt < hours * 60 * MINUTE_MS) return;
@@ -798,6 +829,7 @@ export class ServerControl implements HostControl {
       paused: this.opts.kept.paused !== null,
       limits: this.limits,
       limitsChosen: this.opts.kept.limits.atOnce !== undefined,
+      alerts: this.alerts,
       trusted: [...new Set(Object.keys(this.opts.kept.trusted).map(nameOf))].sort(),
       sessions: await Promise.all(kept.map((spawn) => this.row(spawn, soon))),
     };

@@ -57,7 +57,7 @@ export type PhoneSession = Omit<PhoneRow, "session"> & {
   unread: string[];
 };
 
-/** A card's page; `elsewhere` is one that a phone can't answer. */
+/** A card's page; `elsewhere` is one that a phone can't answer, and `notice` is something the server itself asks you to put right. */
 export type PhoneCard = {
   id: string;
   name: string;
@@ -69,7 +69,8 @@ export type PhoneCard = {
     | { kind: "approval"; detail: string; change?: ApprovalChange }
     | { kind: "question"; questions: Question[] }
     | { kind: "pick"; choices: WaitingSurface["choices"]; recommended?: string | null }
-    | { kind: "elsewhere" };
+    | { kind: "elsewhere" }
+    | { kind: "notice"; meta?: string; lines: string[] };
 };
 
 /** What the page has open, as its stream's address names it (`?session=…&card=…`). */
@@ -87,6 +88,7 @@ export type PhoneSends = {
   "/api/answer": { session: string; card: string; answer: PhoneAnswer };
   "/api/undo": { session: string; card: string };
   "/api/message": { session: string; text: string };
+  "/api/dismiss": { card: string };
 };
 
 /** Where the page follows what it shows: one JSON `PhoneShown` an event, on each change and at least every `BEAT_MS`. */

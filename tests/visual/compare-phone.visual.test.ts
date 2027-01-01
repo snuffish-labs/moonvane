@@ -26,6 +26,7 @@ const root = resolve(import.meta.dirname, "..", "..");
 const boards = resolve(root, "docs", "design", "boards");
 const out = resolve(root, "dist", "screenshots", "compare");
 const webDist = resolve(root, "dist", "renderer");
+const SERVER_HOST = "north.example.ts.net";
 let server: Awaited<ReturnType<typeof preview>>;
 let browser: Browser;
 let base: string;
@@ -43,7 +44,7 @@ beforeAll(async () => {
   browser = await chromium.launch({
     ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
     // The name is this computer here, whatever proxy the one the tests run on has.
-    args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1`, "--no-proxy-server"],
+    args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1,MAP ${SERVER_HOST} 127.0.0.1`, "--no-proxy-server"],
   });
   mkdirSync(resolve(out, "build"), { recursive: true });
 }, 60_000);
@@ -77,14 +78,14 @@ const beside = (page: Page, board: string, mode: string, width: number, height: 
 };
 
 /** What `tailscale serve` does: HTTPS on this computer's name, carried to MoonVane's port as it came. */
-async function tailscaleServe(port: number): Promise<{ proxy: Server; url: string }> {
-  const [key, cert] = [join(dir, "key.pem"), join(dir, "cert.pem")];
-  const subject = ["-subj", `/CN=${HOST}`, "-days", "1"];
+async function tailscaleServe(port: number, host = HOST): Promise<{ proxy: Server; url: string }> {
+  const [key, cert] = [join(dir, `${host}-key.pem`), join(dir, `${host}-cert.pem`)];
+  const subject = ["-subj", `/CN=${host}`, "-days", "1"];
   const args = ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert, ...subject];
   execFileSync("openssl", args, { stdio: "ignore" });
   const proxy = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
     // The browser's port is the test's; on Tailscale it is 443, which no header names.
-    const headers = { ...req.headers, host: HOST, ...(req.headers.origin ? { origin: `https://${HOST}` } : {}) };
+    const headers = { ...req.headers, host, ...(req.headers.origin ? { origin: `https://${host}` } : {}) };
     const on = request({ port, host: "127.0.0.1", path: req.url, method: req.method, headers }, (reply) => {
       res.writeHead(reply.statusCode ?? 500, reply.headers);
       reply.on("error", () => res.destroy());
@@ -95,7 +96,7 @@ async function tailscaleServe(port: number): Promise<{ proxy: Server; url: strin
     req.pipe(on);
   });
   await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
-  return { proxy, url: `https://${HOST}:${(proxy.address() as AddressInfo).port}` };
+  return { proxy, url: `https://${host}:${(proxy.address() as AddressInfo).port}` };
 }
 
 describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
@@ -266,6 +267,107 @@ describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
     const sheet = await browser.newPage();
     const names = ["code", "list", "empty", "lost", "card", "question", "session", "answered", "notify"];
     for (const name of names.map((n) => `PH-${n}`)) await beside(sheet, name, mode, 393, 852);
+    await sheet.close();
+    await new Promise((done) => proxy.close(done));
+    await door.close();
+  });
+
+  it("shows a server's own alert on top of Needs you and puts it away, matching SV-phone-list and SV-phone-card", async () => {
+    const phones = new Phones(join(dir, `phones-sv-${mode}.json`), () => undefined);
+    const errors: unknown[] = [];
+    const fixedNow = new Date(2027, 0, 1, 8, 54, 5).getTime();
+    const alertAt = new Date(2027, 0, 1, 8, 52, 0).getTime();
+    let active = true;
+    const notice = {
+      id: "server:disk",
+      name: "north",
+      title: "The disk is nearly full",
+      meta: "2 GB free of 80",
+      lines: [
+        "Sessions stop when there is no room left to write. 41 GB is in the worktrees of sessions that have ended.",
+        "Delete what you don't need in MoonVane, under Settings › Your server. This goes away by itself once there is room.",
+      ],
+      at: alertAt,
+    };
+    const sessions: SessionInfo[] = [
+      { id: "1", cwd: "/work/shop-web", state: "running", startedAt: fixedNow, link: "1" },
+      { id: "2", cwd: "/work/shop-web", state: "running", startedAt: fixedNow, link: "2" },
+    ];
+    const approvalCard = { id: "c1", kind: "approval", tool: "Bash", detail: "npm test -- cart" } as unknown as Card;
+    const queue = new NeedsYou(
+      { changed: () => door.tell(), earlierChanged: () => undefined, unsent: () => undefined },
+      () => true,
+      () => ({ outboxMs: 0, screens: true, order: "least-sure" }),
+      {
+        file: join(dir, `history-sv-${mode}.json`),
+        sessionMeta: () => ({ sessionName: "Fix the cart total", cwd: "/work/shop-web", claudeSession: null }),
+        onError: (e) => errors.push(e),
+      },
+    );
+    const door = new PhoneDoor(phones, {
+      host: () => SERVER_HOST,
+      from: "server",
+      webDist,
+      shown: (at) =>
+        phoneShownOf(at, {
+          cards: queue.listed,
+          answered: queue.answered,
+          entries: queue.waiting,
+          notices: active ? [notice] : [],
+          sessions,
+          nameOf: (id) => (id === "1" ? "Fix the cart total" : "Add order export"),
+          working: (id) => id === "2",
+          doing: new Map(),
+          latest: () => null,
+          unread: () => [],
+        }),
+      sends: phoneSends({
+        needsYou: queue,
+        sessionOf: (link) => link,
+        write: () => null,
+        dismiss: (id) => {
+          if (id !== notice.id || !active) return "This is no longer waiting.";
+          active = false;
+          door.tell();
+          return null;
+        },
+      }),
+      pushKey: async () => "",
+      onOpen: () => undefined,
+      onError: (e) => errors.push(e),
+    });
+    queue.onHostMessage("1", { type: "card", card: approvalCard });
+    const port = await door.open(0);
+    const { proxy, url } = await tailscaleServe(port, SERVER_HOST);
+    const context = await browser.newContext({
+      ...look,
+      ignoreHTTPSErrors: true,
+      locale: "en-GB",
+      viewport: { width: 393, height: 852 },
+      deviceScaleFactor: 2,
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)",
+    });
+    const page = await context.newPage();
+    await page.clock.setFixedTime(fixedNow);
+    await page.addInitScript("delete window.PushManager");
+    await page.goto(`${url}/#${phones.offer().code}`);
+    await page.getByText(/On the server, run moonvane --remote-control pair/).waitFor();
+    await page.getByRole("button", { name: "Pair" }).click();
+    await page.getByText("The disk is nearly full").waitFor();
+    await page.evaluate("document.fonts.ready");
+    await page.screenshot({ path: resolve(out, "build", `SV-phone-list-${mode}.png`) });
+    await check(page);
+    await page.getByRole("button", { name: /The disk is nearly full/ }).click();
+    await page.getByRole("button", { name: "Put it away" }).waitFor();
+    await page.screenshot({ path: resolve(out, "build", `SV-phone-card-${mode}.png`) });
+    await check(page);
+    await page.getByRole("button", { name: "Put it away" }).click();
+    await page.getByText("Fix the cart total").waitFor();
+    await expect.poll(() => page.getByRole("button", { name: /The disk is nearly full/ }).count()).toBe(0);
+    expect(errors).toEqual([]);
+    await context.close();
+    const sheet = await browser.newPage();
+    for (const name of ["SV-phone-list", "SV-phone-card"]) await beside(sheet, name, mode, 393, 852);
     await sheet.close();
     await new Promise((done) => proxy.close(done));
     await door.close();

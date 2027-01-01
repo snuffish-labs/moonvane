@@ -23,6 +23,8 @@ type Deps = {
   port: number;
   /** The port, where something else has it open for MoonVane. */
   listens?: Parameters<PhoneDoor["open"]>[0];
+  /** Whether a server serves this page. */
+  from?: "computer" | "server";
   /** What a phone shows and may do. */
   page: Pick<ConstructorParameters<typeof PhoneDoor>[1], "shown" | "sends" | "onOpen" | "pushKey">;
   onChange: (state: PhoneState) => void;
@@ -141,6 +143,7 @@ export class PhoneLink {
       const door = new PhoneDoor(phones, {
         host: () => this.host,
         webDist,
+        ...(this.deps.from && { from: this.deps.from }),
         ...page,
         onError: (err) => onError("answering a phone", err),
       });

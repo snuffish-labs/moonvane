@@ -74,6 +74,9 @@ const takes: { [P in keyof PhoneSends]: (body: PhoneSends[P]) => void } = {
   "/api/message": ({ session, text }) => {
     unread[session] = [...(unread[session] ?? []), text];
   },
+  "/api/dismiss": ({ card }) => {
+    answerAtComputer(card);
+  },
 };
 const isSent = (path: string): path is keyof PhoneSends => path in takes;
 

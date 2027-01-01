@@ -6,7 +6,7 @@ import { trustFingerprint, worktreeFingerprint } from "../claude-code/folder-set
 import { sessionCwd } from "../conversation/cwd.js";
 import { isObject } from "../json-file.js";
 import { type HostMsg, type PoolMainMsg, poolMainMsgOf, trustedMsgOf, worktreesOf } from "../protocol.js";
-import { limitsIn, type ServerLimits } from "./server-limits.js";
+import { alertsIn, limitsIn, type ServerAlerts, type ServerLimits } from "./server-limits.js";
 
 export type Spawn = Extract<PoolMainMsg, { type: "spawn" }>;
 /** `first`: what it is to do, until Claude Code has a conversation that holds it. `stops`: it ends once its turn does. */
@@ -78,6 +78,8 @@ export class KeptSessions {
   away: boolean;
   /** Those of the server's limits that you chose. */
   limits: Partial<ServerLimits>;
+  /** Those of the server's phone alerts that you chose. */
+  alerts: Partial<ServerAlerts>;
   /** What you asked to remember the trust in, each with the fingerprint of its settings. */
   trusted: Readonly<Record<string, string>>;
 
@@ -86,12 +88,13 @@ export class KeptSessions {
     private readonly file: string,
     private readonly folderOf: (id: string) => string = sessionCwd,
   ) {
-    const { sessions, paused, away, limits, trusted } = readKept(file);
+    const { sessions, paused, away, limits, alerts, trusted } = readKept(file);
     // The restart ended the turn that these were to stop after.
     this.sessions = new Map(sessions.filter(({ stops }) => !stops).map((spawn) => [spawn.id, spawn]));
     this.paused = paused;
     this.away = away;
     this.limits = limits;
+    this.alerts = alerts;
     this.trusted = trusted;
   }
 
@@ -163,6 +166,11 @@ export class KeptSessions {
     this.save();
   }
 
+  alert(alerts: Partial<ServerAlerts>): void {
+    this.alerts = { ...this.alerts, ...alerts };
+    this.save();
+  }
+
   /** You asked to remember the trust in `place`'s settings, until they change. */
   trust(place: string, fingerprint: string): void {
     const before = this.trusted[place];
@@ -218,8 +226,8 @@ export class KeptSessions {
   /** At once, so that the power can go right after. Its folder names and words are for this user alone. */
   private write(): void {
     const tmp = `${this.file}.tmp`;
-    const { paused, away, limits, trusted } = this;
-    const kept = { sessions: this.all(), paused, ...(away && { away }), limits, trusted };
+    const { paused, away, limits, alerts, trusted } = this;
+    const kept = { sessions: this.all(), paused, ...(away && { away }), limits, alerts, trusted };
     writeFileSync(tmp, `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600, flush: true });
     renameSync(tmp, this.file);
     // Else the disk may have the new name later than what it stands for.
@@ -232,20 +240,23 @@ export class KeptSessions {
 const isTrusted = (value: unknown): value is Record<string, string> =>
   isObject(value) && Object.values(value).every((fingerprint) => typeof fingerprint === "string");
 
-function readKept(file: string): Pick<KeptSessions, "paused" | "away" | "limits" | "trusted"> & { sessions: Kept[] } {
+function readKept(
+  file: string,
+): Pick<KeptSessions, "paused" | "away" | "limits" | "alerts" | "trusted"> & { sessions: Kept[] } {
   let text: string;
   try {
     text = readFileSync(file, "utf8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT")
-      return { sessions: [], paused: null, away: false, limits: {}, trusted: {} };
+      return { sessions: [], paused: null, away: false, limits: {}, alerts: {}, trusted: {} };
     throw err;
   }
   const kept: unknown = JSON.parse(text);
-  const { sessions, paused, away, limits = {}, trusted = {} } = isObject(kept) ? kept : {};
+  const { sessions, paused, away, limits = {}, alerts = {}, trusted = {} } = isObject(kept) ? kept : {};
   const limited = limitsIn(limits);
+  const alerted = alertsIn(alerts);
   const stopped = Array.isArray(paused) && paused.every((id) => typeof id === "string") ? paused : null;
-  if (!Array.isArray(sessions) || (stopped === null && paused !== null) || !limited || !isTrusted(trusted))
+  if (!Array.isArray(sessions) || (stopped === null && paused !== null) || !limited || !alerted || !isTrusted(trusted))
     throw new Error(`${file} doesn't have the server's sessions`);
   const spawns = sessions.map((one) => {
     const spawn = poolMainMsgOf(one);
@@ -253,5 +264,5 @@ function readKept(file: string): Pick<KeptSessions, "paused" | "away" | "limits"
     const { first, stops } = one as { first?: unknown; stops?: unknown };
     return { ...spawn, ...(typeof first === "string" && { first }), ...(stops === true && { stops: true as const }) };
   });
-  return { sessions: spawns, paused: stopped, away: away === true, limits: limited, trusted };
+  return { sessions: spawns, paused: stopped, away: away === true, limits: limited, alerts: alerted, trusted };
 }

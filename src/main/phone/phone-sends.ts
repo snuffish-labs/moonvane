@@ -16,6 +16,8 @@ type Deps = {
   sessionOf: (link: string) => string | null;
   /** Gives a session, by its link, a message of the user's. Says why when it can't, and null when it did. */
   write: (link: string, text: string) => string | null;
+  /** Puts away a notice from the server itself. Says why when it can't, and null when it did. */
+  dismiss?: (card: string) => string | null;
 };
 
 const GONE = "This no longer waits. It was answered on your computer, or its session went on without it.";
@@ -57,6 +59,7 @@ export function phoneSends({
   needsYou,
   sessionOf,
   write,
+  dismiss,
 }: Deps): Record<keyof PhoneSends, (sent: unknown) => Refusal | null> {
   /** The card a request names. */
   const named = (sent: unknown) =>
@@ -86,6 +89,12 @@ export function phoneSends({
       if (sent.text.length > MESSAGE_CHARS)
         return { status: 400, why: `A message can have ${MESSAGE_CHARS} characters at most.` };
       const why = write(sent.session, sent.text);
+      return why === null ? null : { status: 409, why };
+    },
+    "/api/dismiss": (sent) => {
+      if (!isObject(sent) || typeof sent.card !== "string")
+        return { status: 400, why: "MoonVane got a request it can't read." };
+      const why = dismiss ? dismiss(sent.card) : GONE;
       return why === null ? null : { status: 409, why };
     },
   };

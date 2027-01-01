@@ -47,18 +47,22 @@ it("shows the menu, the sessions with yours first, and what the first one asks",
   );
 });
 
-it("shows each limit with what there is on either side of it", () => {
+it("shows each limit and phone alert with what there is on either side of it", () => {
   const text = shown({ item: "Settings", inside: true });
   expect(text).toContain("│  Limits\n");
   expect(text).toContain("│   Sessions at the same time         ‹  3        ›\n");
   expect(text).toContain("│   Go on without you for             ‹  8 hours  ›\n");
   expect(text).toContain("│   Start nothing new at              ‹  80%      ›\n");
+  expect(text).toContain("│  Alerts on your phone\n");
+  expect(text).toContain("│   A session needs you               ‹  on       ›\n");
+  expect(text).toContain("│   The server needs you              ‹  on       ›\n");
   expect(text).toContain(" j k choose   h l change   esc back to the menu   : command   q leave");
   expect(text).toContain("│  Updates\n");
   expect(text).toContain("│   MoonVane and Claude Code          ‹  ask me   ›\n");
   expect(text).toContain("│   Repositories                      /var/lib/moonvane/repos\n");
-  expect(shown({ item: "Settings", inside: true, row: 3 })).not.toContain("h l change");
-  expect(shown({ item: "Settings", inside: true, row: 4 }, {}, 48, 20)).toContain("\n /var/lib/moonvane/repos\n");
+  expect(shown({ item: "Settings", inside: true, row: 3 })).toContain("h l change");
+  expect(shown({ item: "Settings", inside: true, row: 5 })).not.toContain("h l change");
+  expect(shown({ item: "Settings", inside: true, row: 6 }, {}, 48, 20)).toContain("\n /var/lib/moonvane/repos\n");
   expect(shown({ item: "Settings", inside: true }, {}, 48, 20)).toMatch(/Go on without you for +‹ {2}8 hours {2}›/);
 });
 
