@@ -42,12 +42,17 @@ export type ServerState = {
   since: number | null;
   /** Null until it is reached, and where its MoonVane is too old to have them. */
   limits: ServerLimits | null;
+  /** The repositories there whose settings load without asking, by name. */
+  trusted: readonly string[];
   sessions: readonly ServerRow[];
 };
 
 /** What Settings › Your server asks. */
-export type PageAsk = Extract<ServerAsk, { word: "about" | "pause" | "resume" | "sign-out" | "delete" | "limits" }>;
-const PAGE_WORDS = ["about", "pause", "resume", "sign-out", "delete", "limits"];
+export type PageAsk = Extract<
+  ServerAsk,
+  { word: "about" | "pause" | "resume" | "sign-out" | "delete" | "forget" | "limits" }
+>;
+const PAGE_WORDS = ["about", "pause", "resume", "sign-out", "delete", "forget", "limits"];
 export const isPageAsk = (ask: ServerAsk | null): ask is PageAsk => ask !== null && PAGE_WORDS.includes(ask.word);
 
 /** A session there, as Settings counts it. `id` is the window's. */
@@ -113,6 +118,7 @@ export class ServerSessions {
   private repositories: ServerState["repositories"] = null;
   private since: number | null = null;
   private limits: ServerLimits | null = null;
+  private trusted: readonly string[] = [];
   /** The server can be asked what its sessions changed. */
   private canReview = false;
   private cut: ReturnType<typeof setTimeout> | undefined;
@@ -133,12 +139,12 @@ export class ServerSessions {
 
   /** Null while you have no server. */
   get state(): ServerState | null {
-    const { address, name, reached, paused, lost, repositories, since, limits } = this;
+    const { address, name, reached, paused, lost, repositories, since, limits, trusted } = this;
     if (address === null) return null;
     const sessions = this.rows.map(({ id, state, repository, onlyHere }) => ({
       ...{ id: this.idOf(id), state, repository, onlyHere },
     }));
-    return { address, name, reached, paused, lost, repositories, since, limits, sessions };
+    return { address, name, reached, paused, lost, repositories, since, limits, trusted, sessions };
   }
 
   /** Follows the server at `address` from here on, or none. The one before goes on with its sessions. */
@@ -159,6 +165,7 @@ export class ServerSessions {
     this.repositories = null;
     this.since = null;
     this.limits = null;
+    this.trusted = [];
     this.canReview = false;
     this.lost = null;
     this.tries = 0;
@@ -449,11 +456,12 @@ export class ServerSessions {
     this.events.changed();
   }
 
-  private hears({ name, since, paused, sessions, repositories, reviews, limits }: ServerNews): void {
+  private hears({ name, since, paused, sessions, repositories, reviews, limits, trusted }: ServerNews): void {
     this.name = name;
     this.paused = paused;
     this.since = since ?? null;
     this.limits = limits ?? null;
+    this.trusted = trusted ?? [];
     this.canReview = reviews === true;
     this.repositories = repositories ?? null;
     this.reached = true;

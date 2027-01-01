@@ -99,3 +99,13 @@ it("forgets a repository that you delete", async () => {
   await says("delete", "acme/api", "--yes");
   expect(await says("trusted")).toContain("No repository is trusted.");
 });
+
+it("forgets the one you name exactly, where another differs only in case", async () => {
+  const { starts, says } = withRepositories();
+  const run = await starts("api");
+  for (const name of ["acme/api", "Acme/API"])
+    run.say({ type: "trust", cwd: worktreesOf(`/repos/${name}`), fingerprint: "f", remember: true });
+  await expect(says("forget", "api")).rejects.toThrow("2 trusted repositories are called api");
+  await says("forget", "acme/api");
+  expect(await says("trusted")).toMatch(/:\nAcme\/API$/);
+});

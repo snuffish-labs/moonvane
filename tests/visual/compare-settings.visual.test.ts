@@ -88,6 +88,7 @@ const NORTH: ServerState = {
   ...{ address: "sam@north.example.com", name: "north", reached: true, paused: false, lost: null },
   since: Date.now() - 6.5 * DAY,
   limits: { atOnce: 3, hours: 8, plan: 80 },
+  trusted: ["acme/shop-web"],
   repositories: ["acme/shop-web", "acme/api"].map((name) => ({ name, place: `github.com/${name}` })),
   sessions: [
     { id: "server-1", state: "needs-you", repository: "acme/shop-web", onlyHere: { commits: 1, files: 0 } },

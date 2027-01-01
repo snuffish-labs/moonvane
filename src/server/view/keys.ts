@@ -173,6 +173,9 @@ function lettered(model: Model, sequence: string): Pressed {
   if (sequence === "n") return { state: commanding(state, "start ") };
   if (sequence === "p" && data.status)
     return { state, act: { does: "run", words: [data.status.paused ? "resume" : "pause"] } };
+  const { forget } =
+    (state.inside && state.item !== "Sessions" && rowsOf(state.item, data, model.now)[state.row]) || {};
+  if (sequence === "f" && forget) return { state: commanding(state, forget) };
   // In a narrow terminal the menu doesn't show what the chosen one asks, or which it is.
   const shows = state.item === "Sessions" && (state.inside || model.columns >= NARROW);
   const open = shows ? openSession(model) : null;

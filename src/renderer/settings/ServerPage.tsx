@@ -514,7 +514,7 @@ function AccountRow(props: {
 }
 
 function Repositories({ state, ask, onClone }: { state: ServerState; ask: Ask; onClone: () => void }) {
-  const { repositories, sessions, name } = state;
+  const { repositories, sessions, trusted, name } = state;
   const all = repositories ?? [];
   return (
     <Group title="Repositories" says={`${all.length}`}>
@@ -524,6 +524,7 @@ function Repositories({ state, ask, onClone }: { state: ServerState; ask: Ask; o
           name={one.name}
           server={name}
           sessions={sessions.filter(({ repository }) => repository === one.name)}
+          trusted={trusted.includes(one.name)}
           ask={ask}
         />
       ))}
@@ -539,8 +540,14 @@ function Repositories({ state, ask, onClone }: { state: ServerState; ask: Ask; o
   );
 }
 
-function RepositoryRow(props: { name: string; server: string; sessions: ServerState["sessions"]; ask: Ask }) {
-  const { name, server, sessions, ask } = props;
+function RepositoryRow(props: {
+  name: string;
+  server: string;
+  sessions: ServerState["sessions"];
+  trusted: boolean;
+  ask: Ask;
+}) {
+  const { name, server, sessions, trusted, ask } = props;
   /** What would be lost with it, once you asked to delete it. */
   const [loses, setLoses] = useState<string[] | null>(null);
   const { asking, error, does } = useAsking();
@@ -548,6 +555,7 @@ function RepositoryRow(props: { name: string; server: string; sessions: ServerSt
   const counts = [
     sessions.length > 0 ? counted(sessions.length, "session") : "No sessions",
     ...(commits > 0 ? [`${counted(commits, "commit")} ${commits === 1 ? "isn't" : "aren't"} pushed`] : []),
+    ...(trusted ? ["its settings load without asking"] : []),
   ].join(" · ");
   const askTo = (sure: boolean) =>
     does(async () => {
@@ -559,6 +567,16 @@ function RepositoryRow(props: { name: string; server: string; sessions: ServerSt
       {loses && (
         <Button variant="secondary" onClick={() => setLoses(null)}>
           Keep it
+        </Button>
+      )}
+      {trusted && !loses && (
+        <Button
+          variant="secondary"
+          disabled={asking}
+          onClick={() => does(async () => void (await ask({ word: "forget", repository: name })))}
+        >
+          Forget trust
+          <span className="kd-sr-only">: {name}</span>
         </Button>
       )}
       <Button variant="secondary" disabled={asking} onClick={() => askTo(loses !== null)}>

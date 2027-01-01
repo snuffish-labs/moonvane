@@ -1,7 +1,8 @@
 // The sessions a host on a server runs, in a file: with a restart of the server it goes on with them.
 
-import { closeSync, fsyncSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { trustFingerprint, worktreeFingerprint } from "../claude-code/folder-settings.js";
 import { sessionCwd } from "../conversation/cwd.js";
 import { isObject } from "../json-file.js";
 import { type HostMsg, type PoolMainMsg, poolMainMsgOf, trustedMsgOf, worktreesOf } from "../protocol.js";
@@ -50,6 +51,9 @@ export function argsAfter(args: string[], cwd: string, msg: HostMsg): string[] {
   if (msg.type === "template-draft") return [...without(args, ["--draft-surface"]), `--draft-surface=${msg.surface}`];
   return trustAfter(args, cwd, msg);
 }
+
+/** The repository that MoonVane made the session's folder a worktree of. */
+const repositoryOf = (args: readonly string[]) => args[args.indexOf("--worktree-of") + 1 || args.length];
 
 /** A copy of a past session runs where that one ran, which isn't always the folder it was started with. */
 function whereItRuns(spawn: Kept, folderOf: (id: string) => string): Kept {
@@ -161,44 +165,65 @@ export class KeptSessions {
 
   /** You asked to remember the trust in `place`'s settings, until they change. */
   trust(place: string, fingerprint: string): void {
+    const before = this.trusted[place];
+    // One that loads what was trusted until now has no yes of its own, and would ask after a restart with nobody there.
+    if (before !== undefined && before !== fingerprint)
+      for (const [id, spawn] of this.sessions) {
+        const { cwd, args } = spawn;
+        const repository = repositoryOf(args);
+        if (repository === undefined || worktreesOf(repository) !== place) continue;
+        if (!existsSync(cwd) || worktreeFingerprint(cwd, repository) !== before) continue;
+        this.sessions.set(id, { ...spawn, args: replaced(args, "--trusted-before", trustFingerprint(cwd)) });
+      }
     this.trusted = { ...this.trusted, [place]: fingerprint };
     this.save();
   }
 
-  /** You took the trust in `place` back. So its sessions no longer go by the yes you gave in them either. */
+  /**
+   * You took the trust in `place` back. So its sessions no longer go by the yes you gave in them either. Throws when that
+   * can't be written, since a restart would then bring the trust back.
+   */
   forget(place: string): void {
     const { [place]: _, ...trusted } = this.trusted;
     this.trusted = trusted;
     for (const [id, spawn] of this.sessions) {
       const { cwd, args } = spawn;
-      const isOf = args.some((arg, i) => args[i - 1] === "--worktree-of" && worktreesOf(arg) === place);
-      if (cwd !== place && !isOf) continue;
+      const repository = repositoryOf(args);
+      if (cwd !== place && (repository === undefined || worktreesOf(repository) !== place)) continue;
       this.sessions.set(id, { ...spawn, args: without(args, ["--trusted-before"]) });
     }
-    this.save();
+    try {
+      this.write();
+    } catch (err) {
+      throw new Error(`The trust is still on the disk, so a restart brings it back: ${(err as Error).message}`);
+    }
   }
 
   ended(id: string): void {
     if (this.sessions.delete(id)) this.save();
   }
 
-  /** At once, so that the power can go right after. Its folder names and words are for this user alone. */
   private save(): void {
-    const tmp = `${this.file}.tmp`;
-    const { paused, away, limits, trusted } = this;
-    const kept = { sessions: this.all(), paused, ...(away && { away }), limits, trusted };
     try {
-      writeFileSync(tmp, `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600, flush: true });
-      renameSync(tmp, this.file);
-      // Else the disk may have the new name later than what it stands for.
-      const folder = openSync(dirname(this.file), "r");
-      fsyncSync(folder);
-      closeSync(folder);
+      this.write();
     } catch (err) {
       // The sessions themselves run on, so this ends none of them.
       const why = err instanceof Error ? err.message : String(err);
       process.stderr.write(`moonvane: a restart won't bring the sessions back as they are now: ${why}\n`);
     }
+  }
+
+  /** At once, so that the power can go right after. Its folder names and words are for this user alone. */
+  private write(): void {
+    const tmp = `${this.file}.tmp`;
+    const { paused, away, limits, trusted } = this;
+    const kept = { sessions: this.all(), paused, ...(away && { away }), limits, trusted };
+    writeFileSync(tmp, `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600, flush: true });
+    renameSync(tmp, this.file);
+    // Else the disk may have the new name later than what it stands for.
+    const folder = openSync(dirname(this.file), "r");
+    fsyncSync(folder);
+    closeSync(folder);
   }
 }
 

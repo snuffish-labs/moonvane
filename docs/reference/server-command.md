@@ -69,6 +69,7 @@ and an item opens over it.
 | p | Pause all, or go on |
 | n | Write a start of a session |
 | s | Write a stop of the chosen session |
+| f | Write a forget of the chosen repository, when its settings load without asking |
 | : | Write any of the words. ⇥ completes one, and ↑ ↓ choose another |
 | q, ⌃C | Leave. The sessions go on |
 
@@ -78,6 +79,7 @@ and an item opens over it.
 - **Devices** says whether a MoonVane is connected from your computer, and when each paired phone was here last. ↵ on
   *Pair an iPhone* shows a code to scan. ↵ on a phone writes `unpair` and its number on the command line, and a second ↵
   takes it off.
+- **Repositories** says which load their settings without asking. ↵ on one writes a `start` in it.
 - **Settings** has the server's [limits](#limits). h and l change the chosen one. Under them it says that an update waits
   for your word, and where the repositories are.
 - **A key you press within half a second after a question comes up doesn't answer it,** since you pressed it for what stood

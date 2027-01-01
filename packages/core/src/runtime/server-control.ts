@@ -384,6 +384,7 @@ export class ServerControl implements HostControl {
           limits: status.limits,
           repositories: this.opts.repositories(),
           reviews: true as const,
+          trusted: status.trusted,
         };
         const text = JSON.stringify(news);
         if (text !== this.lastNews) this.sessions.news(news);
@@ -435,8 +436,11 @@ export class ServerControl implements HostControl {
   private forgetTrust(repository: string): void {
     const places = Object.keys(this.opts.kept.trusted).filter((place) => nameOf(place) === repository);
     if (places.length === 0) return;
-    for (const place of places) this.opts.kept.forget(place);
-    this.tellTrusted();
+    try {
+      for (const place of places) this.opts.kept.forget(place);
+    } finally {
+      this.tellTrusted();
+    }
   }
 
   private forgets(id: string): void {

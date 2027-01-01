@@ -279,7 +279,8 @@ const trustedText = ({ trusted }: ServerStatus): string =>
 async function forget(named: string, socket: string): Promise<string> {
   const { status } = await askServer({ word: "status" }, socket);
   const isNamed = (name = "") => name.toLowerCase() === named.toLowerCase();
-  const all = status.trusted.filter((one) => isNamed(one) || isNamed(one.split("/")[1]));
+  const isExact = status.trusted.includes(named);
+  const all = status.trusted.filter((one) => (isExact ? one === named : isNamed(one) || isNamed(one.split("/")[1])));
   const [only, other] = all;
   if (!only) throw new Error(`${named} isn't trusted. \`moonvane --remote-control trusted\` lists those that are.`);
   if (other) throw new Error(`${all.length} trusted repositories are called ${named}: ${all.join(", ")}.`);

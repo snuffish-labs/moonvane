@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import type { HostMsg } from "../../src/protocol.js";
+import { trustFingerprint, worktreeFingerprint } from "../../src/claude-code/folder-settings.js";
+import { type HostMsg, worktreesOf } from "../../src/protocol.js";
 import { argsAfter, KeptSessions } from "../../src/runtime/kept-sessions.js";
 
 const folders: string[] = [];
@@ -93,4 +94,34 @@ it("forgets the trust you took back", () => {
   });
   kept.told("1", { type: "trusted", folders: {} });
   expect(new KeptSessions(file).all()).toEqual([{ type: "spawn", id: "1", cwd: "/repo", args: [], trusted: "{}" }]);
+});
+
+it("keeps the yes of a session that loads the settings trusted before, once newer ones are", () => {
+  const file = fileOf();
+  const top = dirname(file);
+  const folder = (name: string, servers: string) => {
+    mkdirSync(join(top, name));
+    writeFileSync(join(top, name, ".mcp.json"), servers);
+    return realpathSync(join(top, name));
+  };
+  const [web, old, newer] = [folder("web", "{}"), folder("old", "{}"), folder("newer", '{"mcpServers":{}}')];
+  const kept = new KeptSessions(file);
+  const place = worktreesOf(web);
+  kept.trust(place, worktreeFingerprint(old, web));
+  const args = ["--worktree-of", web];
+  for (const [i, cwd] of [old, newer, join(top, "gone")].entries())
+    kept.started({ type: "spawn", id: `${i}`, cwd, args, trusted: "{}" });
+  kept.trust(place, worktreeFingerprint(newer, web));
+  const argsNow = () => new KeptSessions(file).all().map((one) => one.args);
+  expect(argsNow()).toEqual([[...args, "--trusted-before", trustFingerprint(old)], args, args]);
+  kept.forget(place);
+  expect(argsNow()).toEqual([args, args, args]);
+});
+
+it("says so when it can't write that you took a trust back", () => {
+  const file = fileOf();
+  const kept = new KeptSessions(file);
+  kept.trust("/repo", "f");
+  rmSync(dirname(file), { recursive: true });
+  expect(() => kept.forget("/repo")).toThrow("The trust is still on the disk, so a restart brings it back");
 });

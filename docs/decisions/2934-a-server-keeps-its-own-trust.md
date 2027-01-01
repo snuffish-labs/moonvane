@@ -19,6 +19,10 @@ own, so a trust kept by folder would help no other session.
 - **Apart from your computer's.** What you trust there says nothing of the server, nor the other way around.
 - **`forget` takes it back,** and deleting the repository does too. Sessions that run keep what they loaded, and ask when they
   are started again.
+- **The repository's row has it,** in Settings and in the server's own view, as Snuffish picked from three drawn directions. A
+  list of its own would name the same repositories again.
+- **Trusting newer settings leaves the older sessions alone.** One whose folder still has the settings you trusted before
+  keeps that yes, so a restart at night doesn't leave it asking.
 
 Not chosen:
 

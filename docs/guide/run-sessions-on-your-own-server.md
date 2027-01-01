@@ -67,8 +67,7 @@ You can also start one on the server itself. Run `moonvane --remote-control`, pr
 - **Its row** has the server and the repository on the last line, such as `north · acme/shop-web`.
 - **What it asks** is in Needs you, and you answer there or in the chat. When the repository has project settings, a new
   session asks whether to load them. Tick **Remember** there, and the next ones in that repository don't ask until those
-  settings change. On the server, `moonvane --remote-control trusted` lists such repositories, and `forget acme/shop-web`
-  has one ask again.
+  settings change. **Forget trust** on the repository's row, under [*Look after it*](#look-after-it), has it ask again.
 - **To stop it,** right-click its row and pick **Stop on north**. Its folder stays on the server.
 - **To see what it changed,** press ⇧⌘R (Ctrl ⇧ R on Linux). [Review](review-changes.md) reads
   the folder on the server, also what isn't committed. Your comments and edits go there too.
@@ -85,6 +84,8 @@ beside **Sessions**.
 - **Sign out** takes the server's sign-in to Claude, GitHub or Azure DevOps away. Without Claude's no session there can go on,
   so with sessions there it asks first. **Sign in** signs it in again.
 - **Clone** puts another repository there. Write its address and press ↵.
+- **Forget trust** stands on a repository whose settings load without asking. New sessions there ask again after it. On the
+  server, `moonvane --remote-control trusted` and `forget` do the same.
 - **Delete** takes a repository off the server, with its sessions' folders. It first says which commits, files and stashes are
   only there. **Delete it for good** deletes them too, and nothing brings them back.
 - **Read them** under **Logs** shows what the service wrote last.
