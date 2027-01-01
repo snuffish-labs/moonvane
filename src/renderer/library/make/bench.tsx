@@ -6,11 +6,11 @@ import type { TemplateDraftsBridge } from "../../../shared/ipc.js";
 import type { TemplateDraft } from "../../../shared/templates.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Drawn } from "../Drawn.js";
-import { type Drew, draftTitle } from "../read-drafts.js";
+import { type Drew, draftTitle, isBlank } from "../read-drafts.js";
 import { type Mistake, mistakesIn } from "../shelves.js";
 import { SourceField } from "./SourceField.js";
 import { StepLines, ViewSteps } from "./Steps.js";
-import { TryWith, triedWith } from "./TryWith.js";
+import { triedWith } from "./TryWith.js";
 import { useSource } from "./use-source.js";
 import { asksFor } from "./words.js";
 
@@ -34,9 +34,11 @@ export function useBench(
   /** What it has drawn; undefined until it is read. */
   drew: Drew | undefined,
   notice: (text: string) => void,
+  /** You look at it: a source you left half right is no longer the one to put back. */
+  shown = true,
 ) {
   const drawn = drew && "dsl" in drew ? drew : null;
-  const source = useSource(drafts, draft.id, drawn?.dsl, isWhole, notice);
+  const source = useSource(drafts, draft.id, drawn?.dsl, isWhole, notice, shown);
   const { text } = source;
   const empty = text.trim() === "";
   const mistakes = useMemo(() => (empty ? [] : mistakesIn(text)), [text, empty]);
@@ -55,18 +57,20 @@ export function useBench(
 }
 export type Bench = ReturnType<typeof useBench>;
 
-export type Side = "steps" | "source" | "asks";
+export type Side = "picture" | "steps" | "source" | "asks";
 
-/** One side of the bench beside its picture. */
+/** One side of the bench in its picture's place, or beside it. */
 export function BenchSide(props: {
-  side: Side;
+  side: Exclude<Side, "picture">;
   bench: Bench;
+  /** Steps has its strip over its lines: the stage has one of its own. */
+  strip: boolean;
   /** Puts the start of a message to Claude in its box. */
   onChange: (start: string) => void;
   /** Opens Name and save. */
   onName: () => void;
 }) {
-  const { side, bench, onChange, onName } = props;
+  const { side, bench, strip, onChange, onName } = props;
   const { draft, source, mistakes, data, empty, surface } = bench;
   if (side === "asks") return <AsksFor data={data} drawn={!empty} />;
   if (side === "source")
@@ -80,7 +84,7 @@ export function BenchSide(props: {
     );
   return (
     <div className="kd-make-card">
-      <ViewSteps described drawn={!empty} />
+      {strip && <ViewSteps described={!isBlank(draft)} drawn={!empty} />}
       <StepLines
         asked={draft.asked}
         source={source.text}
@@ -137,7 +141,7 @@ export const fixOf = ({ line, col, message }: Mistake, text: string) => ({
 });
 
 /** Where the picture will be, before there is one. */
-export const NothingDrawn = ({ title = "Nothing is drawn yet" }: { title?: string }) => (
+export const NothingDrawn = ({ title }: { title: string }) => (
   <div className="kd-make-nothing">
     <strong>{title}</strong>
     <span>Say what the template should show, and Claude draws it here.</span>
@@ -146,17 +150,17 @@ export const NothingDrawn = ({ title = "Nothing is drawn yet" }: { title?: strin
 
 /** The draft as it looks, with the data you try it with. */
 export function Picture({ bench }: { bench: Bench }) {
-  const { empty, good, drawn, set, setSet } = bench;
-  const [first] = bench.mistakes;
-  if (empty) return <NothingDrawn />;
+  const { draft, empty, good, drawn, set } = bench;
+  if (empty) return <NothingDrawn title={isBlank(draft) ? "A new draft" : "Nothing is drawn yet"} />;
   if (good === null) return <p className="kd-library-note">There is no picture until the source has no mistake.</p>;
-  return (
-    <>
-      {drawn && <TryWith drawn={drawn} set={set} onSet={setSet} />}
-      {first && <h3 className="kd-library-panel-head">How it looked before the mistake on line {first.line}</h3>}
-      <Drawn source={good} macros={NO_MACROS} data={drawn ? triedWith(drawn, set) : undefined} />
-    </>
-  );
+  return <Drawn source={good} macros={NO_MACROS} data={drawn ? triedWith(drawn, set) : undefined} />;
+}
+
+/** Says that the picture is an older one, while the source has a mistake. */
+export function BeforeMistake({ bench }: { bench: Bench }) {
+  const [first] = bench.mistakes;
+  if (!first || bench.good === null) return null;
+  return <h3 className="kd-library-panel-head">How it looked before the mistake on line {first.line}</h3>;
 }
 
 /** What a template is filled in with when it is used, a line for each part of its data. */

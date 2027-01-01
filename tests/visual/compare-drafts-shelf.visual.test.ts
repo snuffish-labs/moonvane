@@ -1,10 +1,12 @@
 import { resolve } from "node:path";
+import { extractSurfaceSummary, parseAndValidateSurface, printedData } from "@moonvane/dsl";
 import axe from "axe-core";
 import { expect, it } from "vitest";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import { FOLDER, hello, start, waiting } from "../../src/renderer/example/demo-data.js";
 import { LATE_ID, shopDrafts } from "../../src/renderer/example/drafts-data.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
+import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import { browser, builtWindow, out, url, writesBesideBoards } from "./compare-boards.js";
 import { windowReady } from "./window-ready.js";
 
@@ -56,6 +58,62 @@ const making: BridgeData = {
   },
 };
 
+const drew = parseAndValidateSurface(late?.dsl ?? "").surface;
+if (!drew) throw new Error("The example's draft doesn't parse");
+/** What Claude said of the draft in its session, and the surface it drew there. */
+const onStage = (id: string) => ({
+  ...{ type: "CUSTOM", name: SURFACE_EVENTS.OPEN },
+  value: {
+    ...{ id, rev: 1, surface: drew, summary: extractSurfaceSummary(drew), data: printedData(late?.dsl ?? "") },
+    ...{ asker: { kind: "main" }, openedAt: now },
+  },
+});
+const SAID = [
+  "Here is the draft, with last week's orders in it. The template itself keeps no numbers: it asks for a week's orders when it is used.",
+  "Try it with another week on the right. Then say what to change, or save it.",
+].join("\n\n");
+const card = {
+  ...{ id: "line", kind: "question" },
+  questions: [
+    {
+      ...{ question: "What should the line under the bars say?", header: "Line", multiSelect: false },
+      options: [
+        { label: "The day that stands out", description: "" },
+        { label: "The week's total", description: "" },
+        { label: "Nothing", description: "" },
+      ],
+    },
+  ],
+};
+const inSession: BridgeData = {
+  ...making,
+  waiting: [],
+  sessions: making.sessions.filter((s) => s.title !== "Refund emails"),
+  said: {
+    ...making.said,
+    [MAKING]: [
+      {
+        ...talk,
+        cards: [card],
+        messages: [...talk.messages, { ...{ id: "a1", role: "assistant" }, parts: [{ type: "text", content: SAID }] }],
+      },
+      { type: "agui", chunk: onStage("late") },
+    ],
+  },
+};
+/** The same once you started over: a draft with nothing said in it yet. */
+const BLANK = "2a1d3e4f-5b6c-4d7e-8f90-1a2b3c4d5e6f";
+const nothing = { asked: "", of: null, folder: null, title: null, drawn: false, problem: null };
+const startedOver: BridgeData = {
+  ...inSession,
+  templateDrafts: [
+    { ...nothing, id: BLANK, changed: now, dsl: "", shown: null, others: [] },
+    ...(inSession.templateDrafts ?? []),
+  ],
+  sessions: inSession.sessions.map((s) => (s.id === MAKING ? { ...s, makes: BLANK } : s)),
+  said: { ...inSession.said, [MAKING]: [{ ...talk, messages: [] }] },
+};
+
 const DRAFTS = "Meta+Shift+y";
 const drafts = ".kd-library-shelves .kd-tab";
 
@@ -87,7 +145,39 @@ writesBesideBoards([
       await page.getByText("Wednesday stands out").last().waitFor();
     },
   },
+  {
+    ...{ board: "LB-make-session", keys: [], data: inSession },
+    open: async (page) => {
+      await page.locator(".kd-sidebar").getByText("New template").click();
+      await page.getByText("Wednesday stands out").last().waitFor();
+    },
+  },
 ]);
+
+it.each(["dark", "light"] as const)(
+  "shows a draft in its session, and one you started over, in %s",
+  async (colorScheme) => {
+    for (const [name, data] of Object.entries({ inSession, startedOver })) {
+      const page = await browser.newPage({ colorScheme, viewport: { width: 1440, height: 900 }, userAgent: MAC });
+      await page.addInitScript(installBridge, withEntries(data));
+      await page.goto(url);
+      await windowReady(page);
+      await page.locator(".kd-sidebar").getByText("New template").click();
+      const stage = page.getByRole("region", { name: "Surface stage" });
+      for (const side of ["Picture", "Steps", "Source", "Asks for"]) {
+        await stage.locator(".kd-segment", { hasText: side }).click();
+        await page.addScriptTag({ content: axe.source });
+        const { violations } = (await page.evaluate("axe.run('.kd-stage')")) as axe.AxeResults;
+        expect(violations.map((v) => `${side} ${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+        await page.screenshot({ path: resolve(out, "build", `LB-${name}-${side.split(" ")[0]}-${colorScheme}.png`) });
+      }
+      // The Library's key goes to this draft there, and not to the shelves.
+      await page.keyboard.press("Meta+Shift+y");
+      await page.getByRole("button", { name: /^Finish later/ }).waitFor();
+      await page.close();
+    }
+  },
+);
 
 it.each(["dark", "light"] as const)("reads well and has a name for each part, in %s", async (colorScheme) => {
   const page = await browser.newPage({ colorScheme, viewport: { width: 1440, height: 900 }, userAgent: MAC });

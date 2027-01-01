@@ -78,6 +78,10 @@ export type SurfaceRendererProps = {
   tools?: ReactNode;
   /** Stands last in its title. */
   help?: ReactNode;
+  /** Stands under its header: what picks between the surface and `instead`. */
+  under?: ReactNode;
+  /** Stands in the place of what it shows, which stays in the page unseen, and of what you send of it. */
+  instead?: ReactNode;
   /** Stands at the surface's end, inside it, so a header that stays in view stays over it too. */
   after?: ReactNode;
 };
@@ -408,6 +412,8 @@ export function SurfaceRenderer({
   meta,
   tools,
   help,
+  under,
+  instead,
   after,
 }: SurfaceRendererProps) {
   const deferredDsl = useDeferredValue(dsl);
@@ -589,12 +595,14 @@ export function SurfaceRenderer({
         <Diagnostics title="This surface has mistakes." of={resolved.diagnostics} />
       )}
       {!effectiveReadOnly && <DetachedDrafts state={state} />}
-      <div className="kd-surf-body">
+      {under}
+      <div className="kd-surf-body" hidden={Boolean(instead)}>
         {shown.surface.children.map((child, idx) => (
           <NodeView key={child.id ?? `${child.kind}-${idx}`} node={child} ctx={ctx} />
         ))}
       </div>
-      {!effectiveReadOnly && (
+      {instead}
+      {!effectiveReadOnly && !instead && (
         <SurfaceFooter
           summary={summary}
           state={state}

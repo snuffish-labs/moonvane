@@ -20,6 +20,10 @@ export function draftTitle({ title, asked }: Pick<TemplateDraft, "title" | "aske
   return first.length > MOST ? `${first.slice(0, MOST - 1).trimEnd()}…` : first;
 }
 
+/** Nothing was said or drawn in it yet, so there is nothing to come back to: its session is all there is of it. */
+export const isBlank = ({ asked, drawn, of }: Pick<TemplateDraft, "asked" | "drawn" | "of">): boolean =>
+  asked === "" && !drawn && of === null;
+
 /** How far a draft has come, as its row and its card say it. */
 export function draftSays({ drawn, problem }: TemplateDraft): string {
   if (problem) return problemText(problem);

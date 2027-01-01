@@ -44,7 +44,11 @@ export function StepLines(props: {
   const shows = showsWords(source);
   const drawn = source.trim() !== "";
   const lines: { name: string; says: string; change: (() => void) | null }[] = [
-    { name: "What it is for", says: asked.trim(), change: () => onChange("Change what it is for: ") },
+    {
+      name: "What it is for",
+      says: asked.trim() || "Nothing is said yet.",
+      change: () => onChange("Change what it is for: "),
+    },
     { name: "Starts from", says: "Nothing: a new surface.", change: () => onChange("Start from ") },
     {
       name: "What it shows",

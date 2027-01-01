@@ -6,7 +6,8 @@
 .kd-make-bench {
   gap: var(--space-3);
 }
-.kd-make .kd-library-panel-head {
+.kd-make .kd-library-panel-head,
+.kd-make-try > .kd-library-panel-head {
   margin: 0;
 }
 .kd-make-head,
@@ -27,6 +28,34 @@
   padding: var(--space-3);
   border: var(--rule) solid var(--line);
   border-radius: var(--radius-2);
+}
+
+/* On the stage of the draft's session (board LB-make-session): what stands under the draft, and all of it while it has no
+   surface there. */
+.kd-make-foot,
+.kd-make-blank {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.kd-make-blank > .kd-make-nothing {
+  min-height: calc(3 * var(--composer-h));
+}
+/* Between the stage's tabs and the draft's title, with a line to each. */
+.kd-stage .kd-make-steps {
+  padding-bottom: var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-make-blank > .kd-make-steps {
+  padding-top: var(--space-3);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-make-kept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--fg-2);
 }
 
 /* The steps: a ring with its number, filled for the one you are on and ticked for one that is done. */

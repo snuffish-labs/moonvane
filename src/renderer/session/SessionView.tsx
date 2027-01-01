@@ -50,7 +50,7 @@ import { useAppTab, useGivesWay } from "./app-tab.js";
 import { BTW, useAside } from "./aside.js";
 import { holdsCode, useLeavesFocus } from "./held-surfaces.js";
 import { useOtherApp, useOtherAppTab } from "./other-app-tab.js";
-import { InlineSurfaceList, StageTools, type StageView, SurfaceStage } from "./SurfaceStage.js";
+import { InlineSurfaceList, type StageDraft, StageTools, type StageView, SurfaceStage } from "./SurfaceStage.js";
 import { bashCommand, isStarting, type SessionClient, type SessionClientState, startCovers } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
 import type { SurfaceStoreSnapshot } from "./surface-store.js";
@@ -205,6 +205,25 @@ function otherOnStage(
   };
 }
 
+/** What the stage of a session that makes a template's draft takes of the session. */
+export type MakingSlot = {
+  /** The ids of the surfaces that are on the stage, and whether anything is, also one Claude still draws. */
+  surfaces: ReadonlySet<string>;
+  holds: boolean;
+  /** Another view stands before them, such as the app. */
+  covered: boolean;
+  visible: boolean;
+  /** Puts the start of a message in its box. */
+  write: (start: string) => void;
+  /** Sends a message, while it is live. */
+  send: (message: string) => void;
+  live: boolean;
+  /** The stage, with the draft's surface as its maker draws it, or a view of the draft while that is no surface there. */
+  stage: (its: { draft?: StageDraft; view?: StageView }) => React.ReactNode;
+};
+
+type Making = (its: MakingSlot) => React.ReactNode;
+
 const TO_A_SURFACE: readonly SurfaceCommand["kind"][] = ["next-surface", "show-surface", "pin", "unpin"];
 
 /**
@@ -250,7 +269,7 @@ function useTemplatesTab(
   );
   const tab: StageView = {
     ...{ id: "the templates", name: "Templates", help: "chat.templates", front, draw },
-    last: { icon: <Bookmark className="kd-surf-icon" aria-hidden="true" /> },
+    ...{ last: true, icon: <Bookmark className="kd-surf-icon" aria-hidden="true" /> },
     onShow: () => setShown(true),
     onOther: behind,
   };
@@ -260,6 +279,16 @@ function useTemplatesTab(
 /** The session's commands, with the one that asks on the side where that can be done. */
 const withBtw = (commands: SessionClientState["commands"], offered: AsideSlot | undefined) =>
   offered ? [...commands.filter((c) => c.name !== BTW.name), BTW] : commands;
+
+/** What fills the stage's pane: a view of the session's own, a template's draft, or the surfaces alone. */
+function inStage(
+  own: { stage: StageSlot | undefined; making: Making | undefined },
+  tools: React.ReactNode,
+  its: MakingSlot,
+): React.ReactNode {
+  if (own.stage) return own.stage(tools);
+  return own.making ? own.making(its) : its.stage({});
+}
 
 const hasSurfaces = (snap: SurfaceStoreSnapshot) =>
   snap.stage.length > 0 || snap.pinned.length > 0 || snap.streaming !== null;
@@ -301,11 +330,12 @@ function useShowsNew({ waitingCount, streaming }: SurfaceStoreSnapshot, setHidde
 
 /** What of the stage shows, given what the user did with it. The subagents, while `agents`, stand in its place. */
 function stageOf(
-  stage: StageSlot | undefined,
+  /** What draws the stage for itself, and so has something to show without a surface. */
+  own: unknown,
   snap: SurfaceStoreSnapshot,
   is: { hidden: boolean; maximized: boolean; agents: boolean; app: boolean; aside: boolean },
 ) {
-  const hasStageContent = stage !== undefined || hasSurfaces(snap) || is.app || is.aside;
+  const hasStageContent = own !== undefined || hasSurfaces(snap) || is.app || is.aside;
   const showStage = hasStageContent && !is.hidden && !is.agents;
   // Under the subagents it stays, unseen, with what is half written on it. A drawing with code would start over if its
   // frame left the page, so a hidden stage that has one stays too.
@@ -386,6 +416,7 @@ export function SessionView({
   onAppPage,
   onOtherApp,
   stage,
+  making,
   there,
 }: {
   sessionId: string;
@@ -410,6 +441,8 @@ export function SessionView({
   onOtherApp?: (fn: (shown: OtherAppShown | null) => void) => () => void;
   /** What the stage shows instead of surfaces, for a session that has none. */
   stage?: StageSlot | undefined;
+  /** Draws the stage of a session that makes a template's draft (plan LB11), which has no tab with templates to use. */
+  making?: Making | undefined;
   /** The name of your own server when it works there: its files and its folder aren't on this computer. */
   there?: string | undefined;
 }) {
@@ -460,7 +493,7 @@ export function SessionView({
   const onTerminalCommand = useEffectEvent(terminals.onCommand);
   const [finding, setFinding] = useState(false);
 
-  const { hasStageContent, showStage, stageInPage, maximized, beside } = stageOf(stage, surfaceSnap, {
+  const { hasStageContent, showStage, stageInPage, maximized, beside } = stageOf(stage ?? making, surfaceSnap, {
     ...{ hidden: stageHidden, maximized: stageMaximized, agents: agents.open },
     ...{ app: apps.open, aside: aside.beside },
   });
@@ -622,6 +655,25 @@ export function SessionView({
     ...{ session: sessionId, waiting: surfaceSnap.waiting, stage: stagePaneRef },
   });
 
+  const surfaceStage: MakingSlot["stage"] = ({ draft: made, view }) => (
+    <SurfaceStage
+      store={client.surfaces}
+      sessionId={sessionId}
+      cwd={cwd}
+      onReopen={onReopenSurface}
+      onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
+      onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+      hostActions={hostActions}
+      maximized={maximized}
+      onMaximize={toggleMaximized}
+      onClose={() => setStageHidden(true)}
+      away={!showStage}
+      inert={showStarting}
+      views={view ? [view, ...stageViews] : stageViews}
+      draft={made}
+    />
+  );
+
   return (
     <SourceReviewContext.Provider value={sourceReview}>
       <SurfaceWorkersContext.Provider value={subagents}>
@@ -743,30 +795,19 @@ export function SessionView({
                   data-maximized={maximized || undefined}
                   inert={stage !== undefined && showStarting}
                 >
-                  {stage ? (
-                    stage(
-                      <StageTools
-                        maximized={maximized}
-                        onMaximize={toggleMaximized}
-                        onClose={() => setStageHidden(true)}
-                      />,
-                    )
-                  ) : (
-                    <SurfaceStage
-                      store={client.surfaces}
-                      sessionId={sessionId}
-                      cwd={cwd}
-                      onReopen={onReopenSurface}
-                      onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
-                      onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
-                      hostActions={hostActions}
+                  {inStage(
+                    { stage, making },
+                    <StageTools
                       maximized={maximized}
                       onMaximize={toggleMaximized}
                       onClose={() => setStageHidden(true)}
-                      away={!showStage}
-                      inert={showStarting}
-                      views={stageViews}
-                    />
+                    />,
+                    {
+                      ...{ surfaces: surfaceLinks.open, holds: hasSurfaces(surfaceSnap), visible, write: giveClaude },
+                      covered: besideSurfaces.some((v) => v.front),
+                      ...{ live, send: (message) => sendChat(message, [], false) },
+                      stage: surfaceStage,
+                    },
                   )}
                 </div>
               )}

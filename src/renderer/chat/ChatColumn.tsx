@@ -230,6 +230,8 @@ export type ChatColumnProps = ChatSlotProps &
     empty: EmptyActions;
     /** The empty message box's words, where they aren't Claude's. */
     placeholder?: string | undefined;
+    /** With nothing said yet it stays bare, without the folder and the starters: its box says what to begin with. */
+    bare?: boolean;
     /** The plan this session runs a phase of, when it runs one. */
     plan?: PlanView | null;
     handoff: HandoffLink | undefined;
@@ -376,7 +378,7 @@ export function ChatColumn(props: ChatColumnProps) {
   const pathOf = useMemo(() => (there === undefined ? pathOnDisk : noPathOn(there)), [there]);
   const files = useFiles(props, pathOf);
   const [missed, setMissed] = useState(false);
-  const isEmpty = messages.length === 0 && !props.working;
+  const isEmpty = messages.length === 0 && !props.working && !props.bare;
   const folder = useSessionFolder(props.empty.read, isEmpty && (props.live || props.stopped), props.visible);
   // A starter goes on in the message box, so each one moves the focus there.
   const [startersUsed, setStartersUsed] = useState(0);

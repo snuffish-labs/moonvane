@@ -132,7 +132,7 @@ import type { Where } from "./home/WhereMenu.js";
 import type { ShortcutScope } from "./keys.js";
 import { modKey } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
-import { THE_SHELVES } from "./library/place.js";
+import { makeIn, THE_SHELVES } from "./library/place.js";
 import { belongsTo, splitAt } from "./needs-you/belongs.js";
 import { NeedsYou } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
@@ -3164,6 +3164,8 @@ function App({ views }: { views: SessionViews }) {
     },
     reopenSurface: async (cwd, message) => started(await bridge().start(cwd), message),
     go,
+    rename: (id, title) => bridge().rename(id, title),
+    notice: setNotice,
     showPull: (pull) => showPull(pull),
     landed,
   };
@@ -3322,6 +3324,7 @@ function App({ views }: { views: SessionViews }) {
       ways={ways}
       onSideButton={bridge().onSideButton}
       onNew={() => openHome()}
+      onLibrary={() => go(shown?.info.makes === undefined ? { view: "library" } : makeIn(shown.info.makes))}
       onDropFolder={dropFolder}
       drag={drag}
       onShortcuts={() => setOverlay("shortcuts")}

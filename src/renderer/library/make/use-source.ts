@@ -19,6 +19,7 @@ export function useSource(
   isWhole: (text: string) => boolean,
   /** Says that what you typed last couldn't be kept once the view is gone. */
   onLost: (why: string) => void,
+  shown: boolean,
 ) {
   const [mine, setMine] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -72,6 +73,11 @@ export function useSource(
     }
     setMine(null);
   }, [kept]);
+
+  // Elsewhere you can change the same draft, and that isn't Claude drawing over what you left here.
+  useEffect(() => {
+    if (!shown) broken.current = null;
+  }, [shown]);
 
   // The draft is kept as you go, also when you go elsewhere in the middle of a line.
   const lost = useRef(onLost);

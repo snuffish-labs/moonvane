@@ -195,7 +195,11 @@ export function DraftPanel(props: {
           <p className="kd-library-panel-text">{draft.asked}</p>
         </>
       )}
-      {draft.drawn ? <SoFar draft={draft} drew={drew} /> : !draft.problem && <NothingDrawn />}
+      {draft.drawn ? (
+        <SoFar draft={draft} drew={drew} />
+      ) : (
+        !draft.problem && <NothingDrawn title="Nothing is drawn yet" />
+      )}
     </aside>
   );
 }
