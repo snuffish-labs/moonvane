@@ -70,8 +70,14 @@ const decided: Decisions = {
   takeBack: (decision, turn) => bridge().takeBack(decision, turn),
 };
 
-/** What session `id`'s view is handed, made once for its life: the chat subscribes to some of it, and links to others. */
-function linksOf(id: string, cwd: string, named: string | undefined, acts: RefObject<SessionActs>) {
+/** What session `id`'s view is handed (`there`: your own server, when its folder is there), made once for its life: the chat subscribes to some of it, and links to others. */
+function linksOf(
+  id: string,
+  cwd: string,
+  named: string | undefined,
+  there: string | undefined,
+  acts: RefObject<SessionActs>,
+) {
   const review = (ask: ReviewAsk) => acts.current.go(reviewOf(id, ask));
   const follow: FollowSource = {
     watch: (fn) => bridge().follows.onChange((offers) => fn(offers.find((o) => o.sessions.includes(id)) ?? null)),
@@ -82,19 +88,18 @@ function linksOf(id: string, cwd: string, named: string | undefined, acts: RefOb
   const empty: EmptyActions = {
     cwd,
     named,
-    read: () => bridge().folderOf(id),
+    ...(!there && { read: () => bridge().folderOf(id) }),
     onReview: () => review("uncommitted"),
     onContinue: (past) => acts.current.goOnWith(past),
   };
   const chat = {
-    onReview: () => review("turn"),
-    readFiles: () => bridge().filesOf(id),
+    there,
+    ...(!there && { onReview: () => review("turn"), readFiles: () => bridge().filesOf(id), onAsked: review }),
     onReviewPlan: () => {
       acts.current.acknowledgePlan(id);
       review("branch");
     },
     onClosePlanDone: () => acts.current.acknowledgePlan(id),
-    onAsked: review,
     empty,
     watchPhases: (fn) => bridge().plan.onPhaseDone(id, fn),
     watchWaits: waitsOf(id),
@@ -119,12 +124,14 @@ function linksOf(id: string, cwd: string, named: string | undefined, acts: RefOb
   return {
     chat,
     coordinator,
+    onLine: review,
     /** To what review skills found in its changes. */
     onFindings: () => review("findings"),
     onEachFinding: () => review("one-at-a-time"),
     /** A mockup's Review changes gives the file. */
     onReview: (path?: string) => review(path === undefined ? "turn" : { path }),
-    onReopenSurface: (message: string) => acts.current.reopenSurface(cwd, message),
+    // A new session would look for its folder here.
+    ...(there === undefined && { onReopenSurface: (message: string) => acts.current.reopenSurface(cwd, message) }),
     onLibrary: () => acts.current.go({ view: "library" }),
     onAppPage: (fn: (page: AppPage | null) => void) => bridge().app.page(id, fn),
     onOtherApp: (fn: (shown: OtherAppShown | null) => void) => bridge().otherApp.shown(id, fn),
@@ -161,8 +168,9 @@ export const WindowSession = memo(function WindowSession(props: {
 }) {
   const { views, info, plan, visible, acts, land } = props;
   const { id, cwd, handoff } = info;
-  const named = info.own?.repository;
-  const links = useMemo(() => linksOf(id, cwd, named, acts), [id, cwd, named, acts]);
+  const named = info.own?.repository ?? info.server?.repository;
+  const there = info.server?.name;
+  const links = useMemo(() => linksOf(id, cwd, named, there, acts), [id, cwd, named, there, acts]);
   const [stoppedFiles, setStoppedFiles] = useState<(StoppedPhaseFiles & { busy: boolean }) | null>(null);
   const stoppingRef = useRef(false);
   const wasStoppedRef = useRef(false);
@@ -210,8 +218,8 @@ export const WindowSession = memo(function WindowSession(props: {
       visible={visible}
       cwd={cwd}
       onReview={links.onReview}
-      onReopenSurface={links.onReopenSurface}
-      templates={bridge().templates}
+      there={there}
+      {...(links.onReopenSurface && { onReopenSurface: links.onReopenSurface, templates: bridge().templates })}
       onLibrary={links.onLibrary}
       onAppPage={links.onAppPage}
       onOtherApp={links.onOtherApp}
@@ -232,16 +240,18 @@ export const WindowSession = memo(function WindowSession(props: {
           inlineSurfaces: (
             <>
               {slot.inlineSurfaces}
-              <OwnReviews
-                info={info}
-                messages={slot.messages}
-                busy={slot.busy}
-                live={slot.live}
-                send={slot.sendBeside}
-                onLine={links.chat.onAsked}
-                onReview={links.onFindings}
-                onOne={links.onEachFinding}
-              />
+              {!there && (
+                <OwnReviews
+                  info={info}
+                  messages={slot.messages}
+                  busy={slot.busy}
+                  live={slot.live}
+                  send={slot.sendBeside}
+                  onLine={links.onLine}
+                  onReview={links.onFindings}
+                  onOne={links.onEachFinding}
+                />
+              )}
             </>
           ),
           onStop: handleStop,

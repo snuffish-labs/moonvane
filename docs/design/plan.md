@@ -2893,6 +2893,24 @@ in for each level, was picked on 2026-12-31. The tracking issue is
 
 - ✓ **SU3.** Clear the sessions you're done with ([#2805](https://github.com/snuffish-labs/moonvane/issues/2805)).
 
+## IA · MoonVane as an iPhone app
+
+A real app on the iPhone, with React Native and Expo, that shows the page MoonVane serves to phones you paired
+([PH](#ph--moonvane-on-your-iphone)). Snuffish asked for it on 2026-12-31: free, only for Snuffish, and with today's code.
+The tracking issue is [#2852](https://github.com/snuffish-labs/moonvane/issues/2852).
+
+- **IA1.** The decision, this plan, and the smallest app tried on a real iPhone
+  ([#2853](https://github.com/snuffish-labs/moonvane/issues/2853)).
+
+- ✓ **IA2.** Connect, pair and open MoonVane in the app
+  ([#2854](https://github.com/snuffish-labs/moonvane/issues/2854)).
+
+- ✓ **IA3.** The guide page: installing it from the Mac, and again every week
+  ([#2855](https://github.com/snuffish-labs/moonvane/issues/2855)).
+
+- ✓ **IA4.** Switch to another computer in the app, with a row of computers over every page
+  ([#2870](https://github.com/snuffish-labs/moonvane/issues/2870)).
+
 ## RE · Releases on GitHub
 
 MoonVane as a download with a number, so it needn't run from `npm start`. Asked for by Snuffish on 2026-12-31, with one every
@@ -2921,11 +2939,11 @@ SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one pull request.
 - ✓ **SV3.** `moonvane --remote-control` and its words, such as `status` and `start`, and a Linux package without a window
   ([#2859](https://github.com/snuffish-labs/moonvane/issues/2859)).
 
-- **SV4.** The questions that set the server up, and connect your computer and iPhone, and the words that look after what
+- ✓ **SV4.** The questions that set the server up, and the words that look after what
   they set up: `check`, `logs`, `update` and `remove`
   ([#2860](https://github.com/snuffish-labs/moonvane/issues/2860)).
 
-- **SV5.** The full-screen view: a live menu, details beside it and a command line
+- ✓ **SV5.** The full-screen view: a live menu, details beside it and a command line
   ([#2861](https://github.com/snuffish-labs/moonvane/issues/2861)).
 
 - **SV6.** Your server in the window, beside your local sessions. Three drawn directions first
@@ -3139,6 +3157,9 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 - **More for sessions in a worktree** ([decision 1601](../decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)): start
   from the latest `main` in place of the folder's HEAD, run a plan's phases in a worktree, and one press that switches
   your folder to an archived session's branch.
+
+- **Mix the answers to a question:** where Claude asks you to choose, tick the answers you like and ask for new ones that
+  combine them, in place of picking one. From Snuffish on 2026-12-31, who works that way with drawn directions.
 
 ## Open questions
 

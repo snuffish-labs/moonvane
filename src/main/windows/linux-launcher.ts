@@ -51,6 +51,21 @@ async function writeWhole(file: string, data: string | Buffer): Promise<void> {
   await rename(`${file}.new`, file);
 }
 
+/** Only names who asks for the key that stops Claude. No menu shows it and nothing starts it, but it must have an Exec. */
+const STOP_KEY_ENTRY = `# MoonVane writes this file, so the desktop knows who asks for the key that stops Claude.
+[Desktop Entry]
+Type=Application
+Name=MoonVane
+Exec=true
+NoDisplay=true
+`;
+
+/** Writes that entry, under the name `stop-key.ts` asks by. */
+export async function writeStopKeyEntry(dataHome: string): Promise<void> {
+  const file = join(dataHome, "applications", "moonvane-stop-key.desktop");
+  if ((await readIfThere(file)) !== STOP_KEY_ENTRY) await writeWhole(file, STOP_KEY_ENTRY);
+}
+
 /** Writes the entry and its icon, unless the entry is there already or is one you wrote yourself. */
 export async function writeLauncher({ dataHome, command, icon, iconName }: Launcher): Promise<void> {
   const file = join(dataHome, "applications", "moonvane.desktop");

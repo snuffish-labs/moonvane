@@ -4,10 +4,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { mkdtempSync } from "node:fs";
-import { connect, type Socket } from "node:net";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PassThrough } from "node:stream";
+import { type Duplex, PassThrough } from "node:stream";
 import { END, type HostLine, type HostWord, hostLines, SPEAKS, type Standing } from "@moonvane/core/host-line";
 import type { PoolMainMsg } from "@moonvane/core/protocol";
 import type { LeftHost, PoolPort, PoolProcess } from "./session-pool.js";
@@ -70,7 +70,7 @@ type Shown = { port: LocalPort; tabs: Map<number, TabPort>; held: { tab: number;
 export class HostProcess extends EventEmitter implements PoolProcess {
   readonly stdout: NodeJS.ReadableStream | null = null;
   readonly stderr = new PassThrough();
-  private line: Socket | null = null;
+  private line: Duplex | null = null;
   private say: ((line: HostLine) => void) | null = null;
   /** What was said before the host listened. */
   private early: HostLine[] = [];
@@ -148,8 +148,8 @@ export class HostProcess extends EventEmitter implements PoolProcess {
   }
 
   /** The sessions that a host an earlier MoonVane left says it runs; null when it speaks otherwise. */
-  async greets(line: Socket): Promise<Standing[] | null> {
-    const hello = this.word("hello", AbortSignal.timeout(ANSWERS_MS));
+  async greets(line: Duplex, answersMs = ANSWERS_MS): Promise<Standing[] | null> {
+    const hello = this.word("hello", AbortSignal.timeout(answersMs));
     this.joins(line);
     const said = await Promise.race([hello, once(line, "close").then(() => null)]);
     if (said?.speaks === SPEAKS) return said.sessions;
@@ -205,6 +205,8 @@ export class HostProcess extends EventEmitter implements PoolProcess {
       if (type === "exit" && typeof id === "string") this.closes(id);
       return;
     }
+    // One that the server's own command started: whoever follows a server takes it.
+    if (line.to === "session" && !this.sessions.has(line.id)) this.emit("starts", line.id);
     const shown = this.sessions.get(line.id);
     if (!shown) return;
     if (line.to === "session") shown.port.postMessage(line.msg);
@@ -239,7 +241,7 @@ export class HostProcess extends EventEmitter implements PoolProcess {
     });
   }
 
-  private joins(line: Socket): void {
+  private joins(line: Duplex): void {
     this.line = line;
     this.say = hostLines(line, this.hear);
     line.on("error", (err) => this.stderr.write(`moonvane: the line to the session host broke: ${err.message}\n`));

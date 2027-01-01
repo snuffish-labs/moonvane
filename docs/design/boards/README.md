@@ -410,6 +410,15 @@ phone's page at 393×852 and twice the pixels, with the space iOS keeps for its 
 The row *Keep this computer awake* was put into those four on 2026-12-25, from direction *A* that Snuffish picked from
 three ([#1650](https://github.com/snuffish-labs/moonvane/issues/1650)).
 
+The `IA-*` boards are the iPhone app's own screens, drawn on the phone's page as the `PH-*` ones are, but with the sizes it
+has under a finger, after direction *A · In steps* that Snuffish picked from
+[three](https://claude.ai/artifact/RuBPnkaVvFNg8DvpbuiMt9) on 2026-12-31
+([#2854](https://github.com/snuffish-labs/moonvane/issues/2854)). `IA-connect` is the first screen, and `IA-lost` the one for
+a computer that doesn't answer. `IA-computers` is the phone's list under the row of computers, after direction *B · A row of
+computers* that Snuffish picked from [three](https://claude.ai/artifact/QTrwJWCwL7u2vjPuyDiWW3) on the same day
+([#2870](https://github.com/snuffish-labs/moonvane/issues/2870)); `IA-computers-lost` and `IA-computers-connect` are the first
+two screens under that row.
+
 The `F-Failed` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
 ([#1563](https://github.com/snuffish-labs/moonvane/issues/1563)), after direction *B · Centred, like an empty view* that
 Snuffish picked: History in the state every view that couldn't be shown has. `F-Failed-open` has *What went wrong* open.
@@ -704,3 +713,11 @@ Mocha: a server's terminal has the colours of the program you open it in. Snuffi
 menu* and *F · One screen and a command line*. `SV-setup` and `SV-connect` are the first time. `SV-home`, `SV-settings` and
 `SV-command` are 100 columns wide. `SV-narrow` and `SV-narrow-session` are 48, as over SSH from a phone: the menu is then the
 whole screen, and what you choose opens over it.
+
+`SV-window` and `SV-away` are the window with two sessions on a server named north, which can't be reached on the second. They
+are drawn over the build in Mocha and Latte on 2026-12-31, after direction *A · Beside your own*, which Snuffish picked that
+day for [#2862](https://github.com/snuffish-labs/moonvane/issues/2862).
+
+`SV-add` and `SV-server` are Settings › Your server before and after you connect one. They are drawn over the build in Mocha and
+Latte on 2026-12-31, after direction *A · A page like the others*, which Snuffish picked that day for
+[#2864](https://github.com/snuffish-labs/moonvane/issues/2864). Of `SV-server` only the first row is built: the rest comes with SV8.

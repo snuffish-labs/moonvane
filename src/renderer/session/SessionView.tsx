@@ -336,6 +336,31 @@ function startOf(client: SessionClient, state: SessionClientState, process: Sess
   };
 }
 
+/** What a surface opens of the session's files, which aren't on this computer for one on your server, `there`. */
+const filesOf = (sessionId: string, there: string | undefined, onReview: () => void, onError: (why: string) => void) =>
+  there === undefined
+    ? {
+        onReview: () => onReview(),
+        onOpenFile: (path: string, line: number | null) => bridge().review.open(sessionId, path, line),
+      }
+    : {
+        onReview: () => onError(`Its changes are on ${there}, where MoonVane can't review them.`),
+        onOpenFile: async (path: string) => {
+          throw new Error(`${path} is on ${there}, so it can't be opened here.`);
+        },
+      };
+
+/** Puts the session's files back with a rewind, which only works on this computer's. */
+const rewindsOf = (sessionId: string, there: string | undefined): Pick<ChatSlotProps, "rewindFiles"> =>
+  there === undefined
+    ? {
+        rewindFiles: {
+          since: (m) => bridge().review.sinceMessage(sessionId, m.id),
+          putBack: (m, paths, seen) => bridge().review.putBack(sessionId, m.id, paths, seen),
+        },
+      }
+    : {};
+
 export function SessionView({
   sessionId,
   client,
@@ -351,6 +376,7 @@ export function SessionView({
   onAppPage,
   onOtherApp,
   stage,
+  there,
 }: {
   sessionId: string;
   client: SessionClient;
@@ -374,6 +400,8 @@ export function SessionView({
   onOtherApp?: (fn: (shown: OtherAppShown | null) => void) => () => void;
   /** What the stage shows instead of surfaces, for a session that has none. */
   stage?: StageSlot | undefined;
+  /** The name of your own server when it works there: its files and its folder aren't on this computer. */
+  there?: string | undefined;
 }) {
   const snap = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const surfaceSnap = useSyncExternalStore(client.surfaces.subscribe, client.surfaces.getSnapshot);
@@ -530,11 +558,10 @@ export function SessionView({
 
   const hostActions = useMemo(
     () => ({
-      onReview: () => onReview(),
-      onOpenFile: (path: string, line: number | null) => bridge().review.open(sessionId, path, line),
+      ...filesOf(sessionId, there, onReview, setAttachError),
       onRefresh: (id: string) => client.sendSurfaceRefresh(id),
     }),
-    [onReview, sessionId, client],
+    [onReview, sessionId, client, there],
   );
 
   const surfaceLinks = useMemo(
@@ -648,10 +675,7 @@ export function SessionView({
                             attachments.restore(imagesOf(m));
                           }
                         : undefined,
-                    rewindFiles: {
-                      since: (m) => bridge().review.sinceMessage(sessionId, m.id),
-                      putBack: (m, paths, seen) => bridge().review.putBack(sessionId, m.id, paths, seen),
-                    },
+                    ...rewindsOf(sessionId, there),
                     ...takingOut(client, live, snap.state.busy),
                     errors: [attachError, snap.state.error].filter((e) => e !== null),
                     commands: withBtw(snap.state.commands, aside.slot),

@@ -15,9 +15,13 @@ says() {
 }
 as_service() { sudo runuser -u moonvane -- env -C /var/lib/moonvane HOME=/var/lib/moonvane "$@"; }
 command=(moonvane --remote-control)
+# What $1 shows with no word, in a terminal that `script` makes. It would run on if q didn't end it.
+full_screen() { (sleep 4; printf q) | timeout 20 script -qec "stty cols 100 rows 24; $1 --remote-control && echo It left" /dev/null; }
 
 says "MoonVane doesn't run on this server" "$package/bin/moonvane" --remote-control check
+says "Put MoonVane on this server?" full_screen "$package/bin/moonvane"
 says "Runs, and starts with the server" "$package/bin/moonvane" --remote-control setup
+says "Sign in to Claude with your plan?" full_screen moonvane
 says "Claude        Not signed in" "${command[@]}" check
 says "Sam <sam@example.com>" "${command[@]}" commits-as Sam sam@example.com
 says "Made as sam@example.com" "${command[@]}" check
@@ -35,6 +39,9 @@ as_service git init -q -b main repos/acme/api
 as_service git -C repos/acme/api commit -q --allow-empty -m "One"
 says "Session s1 starts on it" "${command[@]}" start api Say hi
 says "Say hi" "${command[@]}" status
+
+says "Say hi" full_screen moonvane
+says "It left" full_screen moonvane
 
 # A crash, and a start of the server: the session is there again.
 sudo kill -9 "$pid"

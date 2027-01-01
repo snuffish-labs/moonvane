@@ -46,6 +46,9 @@ const NO_WAITS: Waits = { since: new Map(), held: new Map() };
 
 /** Where a file attached to a message is: only the preload can ask Electron. */
 const pathOnDisk = (file: File) => bridge().filePath(file);
+const noPathOn = (server: string) => (file: File) => {
+  throw new Error(`Claude works on ${server} and can't read ${file.name}, which is here. Paste its text instead.`);
+};
 
 /** What your side of a turn that waits on you says; null while nothing waits. */
 function waitOf(props: ChatSlotProps, since: number | undefined, held: boolean) {
@@ -215,9 +218,12 @@ export type ChatColumnProps = ChatSlotProps &
     | "asks"
     | "ended"
   > & {
-    onReview: () => void;
+    /** Left out where there is no Review to go to, as `onAsked` is. */
+    onReview?: (() => void) | undefined;
     /** The files `@` finds in the message box. */
     readFiles?: () => Promise<FolderFiles[]>;
+    /** The name of your own server when it works there: its files and its record aren't on this computer. */
+    there?: string | undefined;
     /** What stands over the message box. */
     above?: ReactNode;
     /** What the chat shows and offers while it has no messages. */
@@ -251,7 +257,7 @@ export type ChatColumnProps = ChatSlotProps &
     /** Called when dismissing a finished plan's Phase done card, so a failed-tests Needs you entry clears (PL8). */
     onClosePlanDone?: () => void;
     /** The place over a question asked in Review: Review, at the lines it is about. */
-    onAsked: (at: AskedAt) => void;
+    onAsked?: ((at: AskedAt) => void) | undefined;
     /** Started on its own at a phase's end (HO4b): the strip offers Stop and Edit. */
     onItsOwn: boolean;
     /** Stop, or with `edit` Edit, on that strip. */
@@ -336,7 +342,7 @@ export function ChatColumn(props: ChatColumnProps) {
   const { busy, messages, stop, handoff, sessionId, onOpenFile, watchWaits } = props;
   const titles = useMemo(() => surfaceTitles(messages), [messages]);
   const agentCalls = useMemo(() => subagentCalls(messages), [messages]);
-  const { readFiles } = props;
+  const { readFiles, there } = props;
   // Read as an `@` is typed, not for each word Claude writes.
   const latest = useRef(messages);
   latest.current = messages;
@@ -367,7 +373,8 @@ export function ChatColumn(props: ChatColumnProps) {
   const sendBeside = counted(props.sendBeside);
   const last = lastInBand(props, after, phases, following, { send, sendBeside });
   const noted = useNotes(props, { send, sendBeside });
-  const files = useFiles(props, pathOnDisk);
+  const pathOf = useMemo(() => (there === undefined ? pathOnDisk : noPathOn(there)), [there]);
+  const files = useFiles(props, pathOf);
   const [missed, setMissed] = useState(false);
   const isEmpty = messages.length === 0 && !props.working;
   const folder = useSessionFolder(props.empty.read, isEmpty && (props.live || props.stopped), props.visible);
@@ -382,7 +389,8 @@ export function ChatColumn(props: ChatColumnProps) {
     setStageSession(id);
   }, []);
 
-  const resolvedSession = sessionId ?? stageSession;
+  // Main keeps no files and no outputs of one that works elsewhere.
+  const resolvedSession = there ? null : (sessionId ?? stageSession);
   const handleOpenFile = useMemo<OpenFileHandler | undefined>(() => {
     if (onOpenFile) return onOpenFile;
     if (resolvedSession && typeof window !== "undefined" && typeof bridge()?.review?.open === "function") {

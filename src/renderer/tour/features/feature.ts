@@ -30,6 +30,7 @@ export interface Claims {
     | "permissions"
     | "projects"
     | "servers"
+    | "server"
     | "advanced"
   )[];
   /** Commands of the command line. */

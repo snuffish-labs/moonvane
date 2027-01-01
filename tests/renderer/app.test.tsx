@@ -4184,3 +4184,57 @@ it("says on the strip how your pull request is doing until it leaves the inbox, 
   expect(screen.queryByRole("button", { name: "Go to PR" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Open PR" })).toBeNull();
 });
+
+describe("a session on your own server", () => {
+  const north = { name: "north", repository: "acme/shop-web" };
+  const there = (more: Partial<SessionInfo> = {}) =>
+    info("server-s1", { title: "Fix the cart", cwd: "/var/lib/moonvane/sessions/w1", server: north, ...more });
+  const approval = { id: "k", kind: "approval", tool: "Bash", detail: "npm test", rule: null };
+  const asks = { type: "card", card: approval };
+  const allow = () => screen.queryByRole("button", { name: /^Allow/ });
+
+  it("stands among yours by its server and repository, with only what works there", async () => {
+    const w = await open({ sessions: [info("a"), there()] });
+    await act(async () => void fireEvent.click(row("Fix the cart")));
+    expect(row("Fix the cart").textContent).toContain("north · acme/shop-web");
+    await w.say("server-s1", asks);
+    await waitFor(() => expect(allow()).toBeTruthy());
+    // Its folder is on the server, so nothing here can show what it changed.
+    expect(screen.queryByRole("button", { name: /^Review/ })).toBeNull();
+    fireEvent.contextMenu(row("Fix the cart"), { button: 2, clientX: 30, clientY: 40 });
+    const items = (await screen.findAllByRole("menuitem")).map((item) => item.textContent ?? "");
+    expect(items.some((item) => item.startsWith("Stop on north"))).toBe(true);
+    for (const not of ["Archive", "Rename", "Back to CLI", "Hand off", "Mark done"])
+      expect(items.filter((item) => item.startsWith(not))).toEqual([]);
+  });
+
+  it("says that the server can't be reached and takes no answer, until it can again", async () => {
+    const w = await open({ sessions: [there()] });
+    await w.say("server-s1", asks);
+    await waitFor(() => expect(allow()).toBeTruthy());
+    await w.list([there({ server: { ...north, lostAt: Date.now() } })]);
+    await says("Can't reach north. It goes on there.");
+    expect(allow()).toBeNull();
+    expect(row("Fix the cart").textContent).toContain("Can't reach north");
+    await w.list([there()]);
+    await w.say("server-s1", asks);
+    await waitFor(() => expect(allow()).toBeTruthy());
+  });
+
+  it("asks before it stops one at work, and says that its work stays on the server", async () => {
+    const archive = vi.fn(async () => null);
+    const w = await open({ sessions: [there()] }, { archive });
+    await screen.findByRole("textbox", { name: /^Message/ });
+    const said = { type: "TEXT_MESSAGE_START", messageId: "m", role: "user" };
+    await w.say("server-s1", { type: "agui", chunk: said });
+    await w.say("server-s1", { type: "agui", chunk: { ...said, type: "TEXT_MESSAGE_CONTENT", delta: "Mind the VAT" } });
+    await screen.findByText("Mind the VAT");
+    await w.say("server-s1", { type: "busy", busy: true });
+    await waitFor(() => expect(row("Fix the cart").textContent).toContain("Working"));
+    await pickFromRow("Fix the cart", "Stop on north");
+    expect(archive).not.toHaveBeenCalled();
+    await clickLate(/^Stop it now/);
+    expect(archive).toHaveBeenCalledExactlyOnceWith("server-s1");
+    await says("Stopped Fix the cart on north. Its work stays there.");
+  });
+});

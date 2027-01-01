@@ -20,7 +20,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { ageOf } from "./clock.js";
+import { ageOf, clockTime } from "./clock.js";
 import { errorText } from "./error-text.js";
 import { Findable } from "./find/Findable.js";
 import { lazyView } from "./lazy-view.js";
@@ -366,6 +366,7 @@ function connection(shown: SessionSnapshot | undefined): string | null {
   if (!shown || shown.connected || shown.info.pull) return null;
   // Nothing connects to one that stopped or waits in the queue, which the status bar says as its row does.
   if (shown.info.stoppedAt !== undefined || shown.info.state === "queued") return null;
+  if (shown.info.server?.lostAt) return `Can't reach ${shown.info.server.name}. It goes on there.`;
   return shown.unreachable ? "Can't reach the session" : "Connecting…";
 }
 
@@ -1148,7 +1149,8 @@ function useLastSession(session: string | null, views: SessionViews, go: Go) {
   }, [session]);
   const info = views.getSnapshot().find((s) => s.info.id === last)?.info;
   // A review session holds a teammate's code: no project of yours, and nothing past opens in it.
-  if (!info || info.pull) return { folder: null, project: null, running: undefined };
+  // One on your server works in no folder of this computer.
+  if (!info || info.pull || info.server) return { folder: null, project: null, running: undefined };
   const open = async (message: string) => {
     views.sendChat(info.id, message);
     go({ view: "session", id: info.id });
@@ -1217,6 +1219,14 @@ function useVisited(session: string | null): readonly string[] {
   return visited;
 }
 
+/** How long a session has been as it is. One whose server can't be reached went on there, so it says since when. */
+const ageIn = ({ info, since }: SessionSnapshot, now: number) =>
+  info.server?.lostAt ? `from ${clockTime(info.server.lostAt, now)}` : ageOf(Math.max(0, now - since));
+
+/** Its folder, where the row says something else, and the name of your server when the folder is there. */
+const folderOf = ({ server, worktreeOf, branch, cwd }: SessionInfo): Pick<SessionEntry, "folder" | "server"> =>
+  server ? { server: server.name } : (worktreeOf ?? branch) !== undefined ? { folder: shortPath(cwd) } : {};
+
 /** The sidebar's rows: a session each, and one per plan for its phases' sessions, saying which one it stands under. */
 function useRows(
   sessions: readonly SessionSnapshot[],
@@ -1236,11 +1246,11 @@ function useRows(
         name: nameOf(s.info),
         ring: s.ring,
         status: s.status,
-        age: ageOf(Math.max(0, now - s.since)),
+        age: ageIn(s, now),
         steps: s.steps,
         path: placeOf(s.info),
         at: atOf(s.info, inbox, infos),
-        ...((s.info.worktreeOf ?? s.info.branch) !== undefined && { folder: shortPath(s.info.cwd) }),
+        ...folderOf(s.info),
         branch: branchLines(s.info, now),
         activeAt: s.info.activeAt ?? 0,
         asks: s.info.asked !== undefined && s.info.state === "running",
@@ -3330,6 +3340,7 @@ function App({ views }: { views: SessionViews }) {
               context={shown.usage.context}
               live={isLive(shown)}
               change={(msg) => configure(shown.info.id, msg)}
+              server={shown.info.server?.name}
               askDefault={() => bridge().claudeDefaultModel(settingsFolder(shown))}
               onReset={() => {
                 void reset(shown.info.id, settingsFolder(shown), shown.settings?.readOnly ?? false);

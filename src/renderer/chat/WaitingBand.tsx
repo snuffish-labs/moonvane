@@ -26,7 +26,7 @@ interface WaitingBandProps {
   since: number | undefined;
   answer: (id: string, answer: CardAnswer) => void;
   /** Shows what the turn changed; absent where that isn't at hand. */
-  onReview?: () => void;
+  onReview?: (() => void) | undefined;
   /** Who waits for you, when it isn't Claude itself. */
   who?: string;
   /** The session is the shown one, so a proposal's keys and an approval's ⌘↵ act from anywhere in the window. */

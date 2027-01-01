@@ -246,6 +246,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2600. Claude's texts far from the view are left out of the chat's layout](2600-far-answers-are-left-out.md) | Accepted | 2026-12-30 |
 | [2724. A chat shows with only the texts at its end laid out](2724-a-chat-lays-out-its-end-first.md) | Accepted | 2026-12-31 |
 | [2559. On Wayland MoonVane asks the desktop's portal for the stop key itself](2559-linux-stop-key-through-the-portal.md) | Accepted | 2026-12-30 |
+| [2901. On Linux the stop key asks the desktop by a name of its own](2901-the-stop-key-asks-by-a-name-of-its-own.md) | Accepted | 2026-12-31 |
 | [2620. On Linux a shared window shows only when it is surely the one Claude uses](2620-a-shared-window-shows-when-it-is-surely-the-apps.md) | Accepted | 2026-12-30 |
 | [2623. A GraphQL query that only asks has no card](2623-a-query-that-only-asks-has-no-card.md) | Accepted | 2026-12-30 |
 | [2639. Always can cover every command that starts the same way](2639-always-can-cover-a-pattern.md) | Accepted; a path in another worktree amended by 2719 | 2026-12-30 |
@@ -291,6 +292,11 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2883. A server's command has a socket of its own, and a pause stops Claude at once](2883-a-servers-command-has-a-socket-of-its-own.md) | Accepted | 2026-12-31 |
 | [2886. A server gets one file with its own Node](2886-a-server-gets-one-file-with-its-own-node.md) | Accepted | 2026-12-31 |
 | [2889. The setup makes a user of its own, and a Node that its sessions can't look into](2889-the-setup-makes-a-user-and-a-node-nobody-can-look-into.md) | Accepted | 2026-12-31 |
+| [2893. The server's view is plain Node, and answers approvals](2893-the-servers-view-is-plain-node.md) | Accepted | 2026-12-31 |
+| [2899. The iPhone app keeps every computer's page loaded](2899-the-iphone-app-keeps-every-computers-page-loaded.md) | Accepted | 2026-12-31 |
+| [2856. The iPhone app shows the phone page in a web view](2856-the-iphone-app-shows-the-phone-page.md) | Accepted | 2026-12-31 |
+| [2905. A server's sessions are a list of their own, beside those here](2905-a-servers-sessions-are-a-list-of-their-own.md) | Accepted | 2026-12-31 |
+| [2907. A pick can be a mix, and then goes round again](2907-a-pick-can-be-a-mix.md) | Accepted | 2026-12-31 |
 
 ## Adding a record
 

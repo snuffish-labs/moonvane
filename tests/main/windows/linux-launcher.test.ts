@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { writeLauncher } from "../../../src/main/windows/linux-launcher.js";
+import { writeLauncher, writeStopKeyEntry } from "../../../src/main/windows/linux-launcher.js";
 
 describe("MoonVane's entry in a Linux desktop", () => {
   let dataHome: string;
@@ -43,6 +43,13 @@ describe("MoonVane's entry in a Linux desktop", () => {
     await write("dock-idle.png");
     expect(readdirSync(join(dataHome, "applications"))).toEqual(["moonvane.desktop"]);
     expect(readdirSync(join(dataHome, "moonvane"))).toEqual(["dock-idle.png"]);
+  });
+
+  it("has an entry no menu shows, by which the desktop names who asks for the stop key", async () => {
+    await writeStopKeyEntry(dataHome);
+    const entry = readFileSync(join(dataHome, "applications", "moonvane-stop-key.desktop"), "utf8");
+    expect(entry).toContain("\nName=MoonVane\n");
+    expect(entry).toContain("\nNoDisplay=true\n");
   });
 
   it("leaves an entry you wrote yourself alone", async () => {

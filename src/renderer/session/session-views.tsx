@@ -99,6 +99,9 @@ const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.starting === b.starting &&
   a.covered === b.covered;
 
+/** Whether a session can be reached: its process runs, and so does the line to it when that is on your own server. */
+const runs = (info: SessionInfo | undefined) => info?.state === "running" && info.server?.lostAt === undefined;
+
 const isSame = (a: SessionInfo, b: SessionInfo) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The session's next report of its settings, which it sends after every change, taken or not. */
@@ -171,8 +174,8 @@ export class SessionViews {
       // Main sends each list as a copy, and a chat is drawn again for another `info`, not for what another session did.
       const info = known && isSame(known.snap.info, listed) ? known.snap.info : listed;
       const view = known ?? this.make(info);
-      const wasRunning = known?.snap.info.state === "running";
-      if (info.state !== "running") view.session.close();
+      const wasRunning = runs(known?.snap.info);
+      if (!runs(info)) view.session.close();
       else if (!wasRunning) {
         view.session.close();
         view.session.open();
@@ -232,7 +235,7 @@ export class SessionViews {
   /** Whether session `id` is running and currently mid-turn or draining queued messages. */
   isBusy(id: string): boolean {
     const view = this.views.get(id);
-    if (view?.snap.info.state !== "running") return false;
+    if (!view || !runs(view.snap.info)) return false;
     const snap = view.session.getSnapshot();
     return !snap.state.stopped && (snap.state.busy || snap.queue.length > 0);
   }
@@ -252,6 +255,7 @@ export class SessionViews {
     if (!view) throw new Error(`No session ${id}`);
     // A stopped session has no connection to queue on, so the message would vanish.
     if (view.snap.info.state !== "running") throw new Error("The session isn't running");
+    if (!runs(view.snap.info)) throw new Error(`Can't reach ${view.snap.info.server?.name}`);
     return view;
   }
 

@@ -26,7 +26,7 @@ import type { Within } from "../linked.js";
 import { ReadPicture } from "../parts/Picture.js";
 import { numberOf } from "../pulls/host.js";
 import type { SessionClient } from "../session/session-client.js";
-import { shortPath } from "../window/sessions.js";
+import { onServer, shortPath } from "../window/sessions.js";
 import { WrittenNumber, WrittenOn } from "../written.js";
 import { around, aroundIn, type CodeLine } from "./around.js";
 import { changedSoFar, ledHere } from "./led-here.js";
@@ -95,7 +95,10 @@ function SessionAbout({ name, info, client }: { name: string; info: SessionInfo;
   const { rows, more } = changedSoFar(messages);
   return (
     <>
-      <Head title={name} under={[shortPath(info.cwd), info.branch?.name]} />
+      <Head
+        title={name}
+        under={[info.server ? onServer(info.server, info.cwd) : shortPath(info.cwd), info.branch?.name]}
+      />
       {(asked || said) && (
         <Part title="What led here">
           {asked && (

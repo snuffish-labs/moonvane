@@ -9,6 +9,7 @@ import { Plugins } from "./Plugins.js";
 import type { SettingsAt } from "./place.js";
 import { Servers } from "./Servers.js";
 import { SettingsView } from "./SettingsView.js";
+import { YourServer } from "./YourServer.js";
 
 export function SettingsPage(props: {
   at: SettingsAt;
@@ -71,6 +72,12 @@ export function SettingsPage(props: {
           <Servers bridge={bridge().settings.servers} />
           <Plugins bridge={bridge().settings.plugins} />
         </>
+      }
+      server={
+        <YourServer
+          bridge={bridge().settings.ownServer}
+          onAddress={(address) => bridge().settings.set("serverAddress", address)}
+        />
       }
       library={bridge().templates}
       keyBridge={bridge().settings}

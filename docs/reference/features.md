@@ -223,6 +223,12 @@ claims.
 | On Azure DevOps | A cloud session there says how it goes in its commits, so its row works the same. | Run in cloud, in a folder whose origin is on Azure DevOps. | | A token for Azure DevOps in your claude.ai environment. |
 | Open a pull request… | Claude drafts the title and the description. Nothing is sent before you press Open pull request. | In a cloud session with a pushed Azure DevOps branch. | ⌘↵ opens it | A cloud session and an Azure DevOps sign-in. |
 
+## Your own server
+
+| Feature | What it does | Way in | Keys | Needs |
+| --- | --- | --- | --- | --- |
+| Sessions on your own server | Runs sessions on a Linux server of your own, so they go on with this computer closed. They stand among yours, and you read, write and answer as in the others. | Settings › Your server, with the address you use after ssh. | | A server set up with moonvane --remote-control, that you reach over SSH with a key. |
+
 ## Pull requests
 
 | Feature | What it does | Way in | Keys | Needs |
@@ -331,6 +337,7 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | Pair a phone | Scan a code, and your iPhone reaches MoonVane on this computer over your own private network. | Settings › Phone › Answer from your phone, then Pair a phone. | | Tailscale on both. |
+| An iPhone app | MoonVane as an app of its own on the iPhone, around the same page. It switches between your computers, and says what to check when it can't reach one. | Built and installed with Xcode on a Mac. | | A Mac, and Tailscale on the phone. |
 | What needs you, on the phone | The cards that wait on top and your sessions after them, as they are now. | MoonVane on the phone's Home Screen. | | A paired phone. |
 | Answer a card, with Undo | Allow, deny or answer from the phone. The answer waits as long as on the computer, so you can take it back. | A row that needs you, on the phone. | | A paired phone. |
 | Read and write to a session | Read its latest turn and send it a message, which waits for the turn to end. | A session's row, on the phone. | | A paired phone. |

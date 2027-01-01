@@ -110,6 +110,7 @@ import type { OpenPlan, PastPlan, PlanView, StopPhaseResult } from "../main/plan
 import type { PhaseEnding } from "../main/plans/saved-plans.js";
 import type { FollowAnswer, ItemFollow } from "../main/pulls/follows.js";
 import type { SessionPull, SessionPullOpened } from "../main/pulls/session-pull.js";
+import type { ServerState } from "../main/server/server-sessions.js";
 import type { FolderFiles } from "../main/sessions/folder-files.js";
 import type { AskedScope, ChangedFile } from "../main/sessions/review.js";
 import type { SessionFolder, WorksIn } from "../main/sessions/session-folder.js";
@@ -485,7 +486,7 @@ export type SettingsBridge = {
    * Saves one setting where it lives (MoonVane's settings.json or Claude Code's); null removes a Claude Code default.
    * Rejects when main doesn't know the setting or its value.
    */
-  set(key: SettingKey, value: string | null): Promise<void>;
+  set(key: SettingKey | "serverAddress", value: string | null): Promise<void>;
   /** Steps the text size, which is every window's zoom, by 10 points, or puts it back to 100%. */
   zoom(zoom: Zoom): Promise<void>;
   /** The default model's effort; asking takes a moment, as only Claude Code knows which model an alias is today. */
@@ -542,6 +543,7 @@ export type SettingsBridge = {
   devOps: DevOpsBridge;
   gitHub: GitHubBridge;
   phone: PhoneBridge;
+  ownServer: OwnServerBridge;
 };
 
 /** An MCP server in Claude Code's files: `folder` is null for one in every folder. Its keys stay in main. */
@@ -595,6 +597,14 @@ export type PhoneBridge = {
   remove(id: string): Promise<void>;
   /** Opens Tailscale's page for the step that is missing: its download, or turning on HTTPS for your devices. */
   openTailscale(): Promise<void>;
+};
+
+/** Settings › Your server (plan SV6); main answers only the main window's page. */
+export type OwnServerBridge = {
+  /** Calls `fn` with how the server is, null while you have none, now and after each change, until the returned function is called. */
+  onChange(fn: (state: ServerState | null) => void): () => void;
+  /** Tries to reach it at once, when it waits to. */
+  tryNow(): Promise<void>;
 };
 
 /** Settings › Accounts' Claude sign-ins; main answers only the main window's page and never returns the token. */

@@ -38,7 +38,7 @@ import {
 import { modelOf, modeOf, projectFolder } from "../app/shell.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 import { planDraftOf } from "../plans/saved-plans.js";
-import type { OpenSession, ReviewPull, Sessions, StartsWith } from "../sessions/sessions.js";
+import type { OpenSession, ReviewPull, SessionInfo, Sessions, StartsWith } from "../sessions/sessions.js";
 import type { LaunchFailure } from "./launch-failures.js";
 
 /**
@@ -89,6 +89,8 @@ export class WorkspaceStore {
   private own: Group[] = [];
   private newId = counter();
   private sessions: Sessions | null = null;
+  /** The sessions on your own server, which stand beside those here. They aren't saved: the server has them. */
+  private elsewhere: readonly SessionInfo[] = [];
   private saving: Promise<void> = Promise.resolve();
   private saveFailed = false;
   private frozen = false;
@@ -203,6 +205,15 @@ export class WorkspaceStore {
     this.mutate(even(this.workspaces, row));
   }
 
+  /** Keeps workspaces in step with the sessions on your own server too. Call it once the ones here are back. */
+  syncElsewhere(elsewhere: readonly SessionInfo[]): void {
+    this.elsewhere = elsewhere;
+    if (!this.sessions) return;
+    // Without a save: the file has none of these, and it may be one that couldn't be read.
+    this.workspaces = this.follow(this.workspaces, this.sessions);
+    this.deps.onChange(this.workspaces);
+  }
+
   /** Keeps workspaces in step with `sessions`, notifying listeners and persisting unless frozen or mid-restore. */
   syncSessions(sessions: Sessions): void {
     this.sessions = sessions;
@@ -212,7 +223,7 @@ export class WorkspaceStore {
 
   /** `rows` in step with `sessions`. One that another started stands in that one's row, and in its own once that is archived. */
   private follow(rows: readonly Workspace[], sessions: Sessions): Workspace[] {
-    const list = sessions.list();
+    const list = [...sessions.list(), ...this.elsewhere];
     const ids = list.map((s) => s.id);
     const parents = parentsOf(list, this.deps.phasesBefore);
     const freed = [...this.tops].filter(([id]) => ids.includes(id) && !parents.has(id));
@@ -233,7 +244,7 @@ export class WorkspaceStore {
   /** `rows` with each session in the row of the one it stands under. */
   private gathered(
     rows: readonly Workspace[],
-    list = this.sessions?.list() ?? [],
+    list: readonly SessionInfo[] = [...(this.sessions?.list() ?? []), ...this.elsewhere],
     parents = parentsOf(list, this.deps.phasesBefore),
   ): Workspace[] {
     if (this.waitsForPlans) return [...rows];

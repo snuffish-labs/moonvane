@@ -296,7 +296,36 @@ function ModeNotes({ settings }: { settings: SessionSettings }) {
 const Folders = ({ own, children }: { own: boolean; children: ReactNode }) =>
   children && !own ? <div className="kd-session-menu-group">{children}</div> : null;
 
-export function SessionMenu(props: {
+/** What it can do that is kept on this computer, or goes on in a terminal here. */
+function ItsOwn(
+  props: Pick<SessionMenuProps, "review" | "done" | "live" | "onRename" | "onMarkDone" | "onBackToCli"> & {
+    chips: ReturnType<typeof useKeys>;
+    closing: (fn: () => void) => () => void;
+    coordinator: boolean;
+  },
+) {
+  const { chips, closing } = props;
+  return (
+    <div className="kd-session-menu-group">
+      {!props.review && <Act name="Rename" kbd={chips("session.rename")} onClick={closing(props.onRename)} />}
+      <Act
+        name={props.done ? "Mark not done" : "Mark done"}
+        kbd={chips("session.done")}
+        onClick={closing(props.onMarkDone)}
+      />
+      {!props.review && !props.coordinator && (
+        <Act
+          name="Back to CLI"
+          kbd={chips("session.terminal")}
+          disabled={!props.live}
+          onClick={closing(props.onBackToCli)}
+        />
+      )}
+    </div>
+  );
+}
+
+interface SessionMenuProps {
   /** macOS: ⌘ is the shortcut key, Ctrl elsewhere. */
   mac: boolean;
   settings: SessionSettings;
@@ -333,7 +362,11 @@ export function SessionMenu(props: {
   onRunPlan: () => void;
   /** The menu of the folders it works in (`FoldersMenu`); none for a coordinator and a read-only session. */
   folders?: ReactNode;
-}) {
+  /** It is on your own server, by its name: your settings and the terminal are of this computer. */
+  server?: string | undefined;
+}
+
+export function SessionMenu(props: SessionMenuProps) {
   const { mac, settings, current, live, change, onReset, onCompact } = props;
   const chips = useKeys(mac);
   const [open, setOpen] = useState(false);
@@ -346,11 +379,12 @@ export function SessionMenu(props: {
   const coordinator = settings.coordinator === true;
   // A coordinator and a read-only session load none of the user's settings.
   const own = coordinator || settings.readOnly;
+  const there = props.server !== undefined;
   const [fromSettings, setFromSettings] = useState<string | null>(null);
   const askDefault = useEffectEvent(props.askDefault);
   // Asked each time the menu opens, since the settings can change while the session runs.
   useEffect(() => {
-    if (!open || !live || own) return;
+    if (!open || !live || own || there) return;
     let gone = false;
     const say = (note: string | null) => {
       if (!gone) setFromSettings(note);
@@ -362,7 +396,7 @@ export function SessionMenu(props: {
     return () => {
       gone = true;
     };
-  }, [open, live, own]);
+  }, [open, live, own, there]);
   const defaultNote = own ? ownDefault(settings.models) : fromSettings;
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -404,7 +438,7 @@ export function SessionMenu(props: {
           <p className="kd-session-menu-applies">
             {live ? "From Claude's next reply." : "The session isn't running, so it can't change."}
             {/* A coordinator runs on none of the user's settings, so there is nothing of theirs to go back to. */}
-            {live && !coordinator && (
+            {live && !coordinator && !there && (
               <>
                 {" "}
                 <button type="button" className="kd-session-menu-reset" onClick={onReset}>
@@ -414,7 +448,7 @@ export function SessionMenu(props: {
             )}
           </p>
         </div>
-        <Folders own={own}>{props.folders}</Folders>
+        <Folders own={own || there}>{props.folders}</Folders>
         <div className="kd-session-menu-group">
           <Act
             name="Compact context"
@@ -423,7 +457,7 @@ export function SessionMenu(props: {
             onClick={onCompact}
           />
           {/* A read-only session and a coordinator change no file, so they have no work to hand off and can't run a phase. */}
-          {!settings.readOnly && !coordinator && (
+          {!settings.readOnly && !coordinator && !there && (
             <>
               <Act
                 name="Hand off…"
@@ -435,24 +469,14 @@ export function SessionMenu(props: {
             </>
           )}
         </div>
+        {!there && <ItsOwn {...props} {...{ chips, closing, coordinator }} />}
         <div className="kd-session-menu-group">
-          {!props.review && <Act name="Rename" kbd={chips("session.rename")} onClick={closing(props.onRename)} />}
           <Act
-            name={props.done ? "Mark not done" : "Mark done"}
-            kbd={chips("session.done")}
-            onClick={closing(props.onMarkDone)}
+            name={there ? `Stop on ${props.server}` : "Archive"}
+            kbd={chips("session.archive")}
+            destructive
+            onClick={closing(props.onArchive)}
           />
-          {!props.review && !coordinator && (
-            <Act
-              name="Back to CLI"
-              kbd={chips("session.terminal")}
-              disabled={!live}
-              onClick={closing(props.onBackToCli)}
-            />
-          )}
-        </div>
-        <div className="kd-session-menu-group">
-          <Act name="Archive" kbd={chips("session.archive")} destructive onClick={closing(props.onArchive)} />
         </div>
       </PopoverContent>
     </Popover>

@@ -167,6 +167,9 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Server.** `src/server/`, `bin/moonvane.mjs`. `moonvane --remote-control`: the session host on a server of your own, without Electron, and the [words](reference/server-command.md) that manage it. [Sessions](#sessions)
 
+- **Your server's sessions.** `src/main/server/server-sessions.ts` (`ServerSessions`). The line to a server of your own over
+  SSH, and its sessions as the window lists them beside those here. [Sessions](#sessions)
+
 - **Core.** `packages/core` (`@moonvane/core`). The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge, read-only host (one query) and read-only sessions (`readOnlyOptionsFor` in `agent/agent.ts`, `session/read-only-mark.ts`). [Core and features](#core-and-features)
 
 - **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. It also starts one that was added since the session began. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
@@ -203,18 +206,36 @@ systemd service (`serveOnServer` in `packages/core/src/session/session-host.ts`)
 next MoonVane takes over from one that hangs. systemd opens its socket for a user other than the service's, so a
 session's commands can't reach it, and the host refuses to run on a socket they can. It keeps its sessions in
 `sessions.json` in the service's state folder (`packages/core/src/runtime/kept-sessions.ts`), and starts them again with
-the server. MoonVane can't connect to one yet
-([decision 2871](decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)). A second socket, guarded the same way,
+the server ([decision 2871](decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)). The `line` word
+(`src/server/line.ts`) joins that socket to SSH for MoonVane. The host also says there how it and
+its sessions are, once MoonVane hears and at each change. A second socket, guarded the same way,
 takes one ask on each line and gives one answer (`packages/core/src/runtime/server-control.ts`,
 [decision 2883](decisions/2883-a-servers-command-has-a-socket-of-its-own.md)). The command's
 [words](reference/server-command.md) use it (`src/server/words.ts`). A look at one session also gives its last turn and
 what it waits for, and an answer to that names the card it is for, so it never lands on a newer one
-(`packages/core/src/runtime/server-look.ts`). A pause, and a session's task until Claude has it,
+(`packages/core/src/runtime/server-look.ts`). With no word the command is a full-screen view in plain Node
+(`src/server/view/`, [decision 2893](decisions/2893-the-servers-view-is-plain-node.md)): `view.ts` looks every 2 seconds, `terminal.ts`
+owns the terminal, `keys.ts` says what a key changes, and `screen.ts` turns that into lines. Until the
+server can work it goes through the setup instead (`set-up.ts` and `steps.ts`). A pause, and a session's task until Claude has it,
 are in `sessions.json` too, so both hold through a restart. A session that the command starts gets its folder from
 `src/server/repositories.ts`. `src/server/install.ts` makes the service's user, the program, the service and the sockets,
 and `src/server/look-after.ts` has the words for that. The host's Node may be run but not read by the service's user, so
 that Linux keeps a session's command out of the host's memory, and the host refuses to run where nothing does
 ([decision 2889](decisions/2889-the-setup-makes-a-user-and-a-node-nobody-can-look-into.md)).
+
+**The server's sessions here.** `ServerSessions` (`src/main/server/server-sessions.ts`) runs the system's `ssh` to the
+`serverAddress` setting and talks to the host there as to the one here (`HostProcess`). It keeps a list of its own beside
+`Sessions`, which never has them: what main does with a session's folder, record or process would act on this computer
+([decision 2905](decisions/2905-a-servers-sessions-are-a-list-of-their-own.md)). `serveSessions` joins the two lists for the
+window, whose ids for the server's begin with `server-`, and hands a tab or a stop to whichever has the session. What such a
+session asks MoonVane for and only one here can have, such as the app pane, gets a no that says so. A line that is cut comes
+back by itself, after half a second at first and every 30 seconds in the end. When it is away for 10 seconds the rows say
+since when, and what the sessions ask leaves Needs you until it is back. An answer that was still on its way then didn't go,
+and a notice says so.
+
+A server has one MoonVane at a time, so the host tells the one it lets go that another came (`taken` in `host-line.ts`). That
+one doesn't come back by itself, or the two would take the server from each other for ever; it does when you go to its window
+or the computer wakes.
 
 A session is ready once its host posts `ready` on its session port. A session that exits first
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying
@@ -1402,7 +1423,7 @@ loads with the first App tab, not with the window.
 **Other apps on the computer.** What guards you while Claude uses one is in `src/main/other-apps/`
 ([decision 2405](decisions/2405-you-allow-each-app-claude-uses.md)). `AppGuard` knows which apps each session may use and which
 none may. It holds the stop key (`stop-key.ts`), from a turn's first use of an app until the session's
-host says `idle`; between turns no app can be used. Electron's `globalShortcut` holds the key on a Mac and on X11; on Wayland `portalKey` asks the desktop's portal for it over D-Bus, and Claude waits for the answer ([decision 2559](decisions/2559-linux-stop-key-through-the-portal.md)). The key, and Stop beside the app (`other-app:stop`), ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
+host says `idle`; between turns no app can be used. Electron's `globalShortcut` holds the key on a Mac and on X11; on Wayland `portalKey` asks the desktop's portal for it over D-Bus, and Claude waits for the answer ([decision 2559](decisions/2559-linux-stop-key-through-the-portal.md)). It asks as `moonvane-stop-key`, not as `moonvane`, so the key and ⌥⌘J don't take each other's place in GNOME ([decision 2901](decisions/2901-the-stop-key-asks-by-a-name-of-its-own.md)). The key, and Stop beside the app (`other-app:stop`), ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
 passes each call through the guard and keeps what shows of it: the app, its window as a picture or in words, what Claude does and where.
 The window hears of that on `other-app:changed`; `OtherAppPane` draws it, and `useOtherAppTab`
 (`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. On the Mac, MoonVane
@@ -1685,7 +1706,9 @@ from main:
   `package.json`. At launch, before the window opens, `src/main/windows/linux-launcher.ts` writes
   `moonvane.desktop` to `~/.local/share/applications` (`$XDG_DATA_HOME` when set) and copies the icon to
   `~/.local/share/moonvane`, and again when `dockIcon` or Auto's theme changes. The icon has the look, not the states: a
-  desktop reads all its entries again at each write. An entry you wrote yourself stays as it is
+  desktop reads all its entries again at each write. When Claude first uses another app,
+  `moonvane-stop-key.desktop` goes beside it, also for a launch with `--user-data-dir`: no menu shows it, and the desktop
+  names by it who asks for the stop key. An entry you wrote yourself stays as it is
   ([decision 2431](decisions/2431-moonvane-writes-its-own-desktop-entry.md)), and a launch with
   `--user-data-dir` writes none.
 
@@ -1986,6 +2009,18 @@ else as soon as you leave it waiting there. `phone-pushes.ts` says the session's
 carries it without reading it. A phone gives its address at `/api/push`, and only one of Apple's push service is taken:
 MoonVane would otherwise call whatever address a phone names. One that Apple calls gone is dropped. The page's service
 worker, `phone-push.js`, shows the notification and opens the page on a tap; it caches nothing.
+
+**In the iPhone app** ([decision 2856](decisions/2856-the-iphone-app-shows-the-phone-page.md)). `apps/iphone` is an Expo app that shows this same page in a web view, so it is a phone like any
+other to `PhoneDoor`. It goes only to an HTTPS address under `ts.net` (`address.ts`), and gives every other link to
+Safari. It adds `MoonVaneApp` to the browser's name, by which the page knows to leave out the Home Screen, to pair by
+itself with the code the app scanned, and to call itself *iPhone app* in Settings. The app keeps the computers' addresses
+and which one showed last (`kept-computers.ts`), and never a secret, which stays in each page's cookie. It keeps an address
+only once that address has shown MoonVane's page, told by its title. Every computer's page stays loaded behind the one that
+shows, and tells the app how many cards wait there, a number and nothing else, over the web view's own channel
+(`src/renderer/phone/in-app.ts`, [decision 2899](decisions/2899-the-iphone-app-keeps-every-computers-page-loaded.md)). When nothing comes within ten seconds, or Tailscale answers with an error in its place, the app
+shows a screen of its own and asks the computer for the page's headers until it gives them (`keep-asking.ts`). That asks
+without the cookie, and learns only that MoonVane is there. It has a lockfile of its own and is no npm workspace, so
+nothing of Expo reaches the desktop app.
 
 **Staying awake.** With Settings › Phone's second switch on, `KeepAwake` holds Electron's `powerSaveBlocker` for as long as
 a session works, starts or waits for you, background work included, and two minutes more, since a coordinator is woken a

@@ -135,7 +135,7 @@
 .kd-home-templates {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-6);
 }
 .kd-home-templates-head {
   display: flex;

@@ -42,10 +42,10 @@ export class WaitingMessages {
     return this.kept.get(link) ?? [];
   }
 
-  /** Session `link` now has only `messages` unsent. What is kept for sessions other than `all`, the listed ones, goes. */
-  keep(link: string, messages: UnsentMessage[], all: ReadonlySet<string>): void {
+  /** Session `link` now has only `messages` unsent. What is kept for one that `isThere` says no to goes. */
+  keep(link: string, messages: UnsentMessage[], isThere: (link: string) => boolean): void {
     if (this.frozen) return;
-    for (const id of this.kept.keys()) if (!all.has(id)) this.kept.delete(id);
+    for (const id of this.kept.keys()) if (!isThere(id)) this.kept.delete(id);
     if (messages.length > 0) this.kept.set(link, messages);
     else this.kept.delete(link);
     const data = Object.fromEntries(this.kept);

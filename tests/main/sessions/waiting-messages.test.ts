@@ -20,7 +20,7 @@ const launch = async () => {
   return waiting;
 };
 const says = (text: string) => ({ text, images: [] });
-const both = new Set(["a", "b"]);
+const both = (link: string) => ["a", "b"].includes(link);
 
 it("gives the next launch what each session hadn't been sent, pictures too, in a file only you can read", async () => {
   const first = await launch();
@@ -47,7 +47,7 @@ it("changes nothing once MoonVane quits, since stopping a session ends its turn 
 it("forgets a session that is no longer listed", async () => {
   const waiting = await launch();
   waiting.keep("a", [says("Then the tests")], both);
-  waiting.keep("b", [says("And the docs")], new Set(["b"]));
+  waiting.keep("b", [says("And the docs")], (link) => link === "b");
   await waiting.flushed();
   expect(Object.keys(JSON.parse(readFileSync(file, "utf8")))).toEqual(["b"]);
 });

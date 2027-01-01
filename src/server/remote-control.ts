@@ -3,29 +3,15 @@
 import { homedir } from "node:os";
 import { claudePath } from "@moonvane/core/env";
 import { PAGE_ORIGIN } from "../main/app/shell.js";
+import { whereIs } from "../main/sessions/repository.js";
 import { workLeftIn } from "../main/sessions/work-left.js";
 import { accountsHere } from "./accounts.js";
 import { install, uninstall } from "./install.js";
-import { check, commitsAs, logs, remove, setUp, signIn, update } from "./look-after.js";
+import { bridge, LINE_SOCKET } from "./line.js";
+import { canServe, check, commitsAs, logs, remove, setUp, signIn, update } from "./look-after.js";
+import { REMOTE_WORDS } from "./remote-words.js";
 import { leftIn, placeFor, placesIn, repositoriesIn } from "./repositories.js";
 import { COMMAND_SOCKET, wordText } from "./words.js";
-
-/** Each word, as you type it, and what it does. docs/reference/server-command.md lists the same. */
-export const REMOTE_WORDS: readonly (readonly [typed: string, does: string])[] = [
-  ["status", "How the server and its sessions are doing"],
-  ["start <repository> <task>", "Start a session on a branch of its own"],
-  ["stop <session>", "Stop one after its turn, by its number or name"],
-  ["pause", "Stop Claude where it works, and start nothing new"],
-  ["resume", "Go on after a pause"],
-  ["check", "How each part of the server is, and how to mend it"],
-  ["logs", "The last 200 lines the service logged"],
-  ["setup", "Put MoonVane on this server, or do so again"],
-  ["update", "Get the newest release"],
-  ["sign-in <account>", "Sign the server in to claude, github or azure"],
-  ["commits-as <name> <email>", "Who the sessions' commits are made by"],
-  ["remove [--yes]", "Take MoonVane off this server. What the sessions made stays"],
-  ["serve", "Run the sessions. systemd starts this, with two sockets"],
-];
 
 const REMOTE_USAGE = [
   "Usage: moonvane --remote-control <word>",
@@ -54,6 +40,7 @@ async function serve(): Promise<void> {
     ...service,
     pageOrigin: PAGE_ORIGIN,
     onlyHere: workLeftIn,
+    placeOf: (folder) => whereIs(folder).repository,
     accounts: () => accountsHere(claudePath()),
     repositories: () => repositoriesIn(places.folder),
     placeFor: (repository, task) => placeFor(repository, task, places),
@@ -79,6 +66,8 @@ const LOOKS_AFTER: Record<
   "sign-in": [[1], ([which = ""]) => signIn(which, COMMAND_SOCKET)],
   "commits-as": [[2], ([name = "", email = ""]) => commitsAs(name, email)],
   remove: [[0, 1], ([sure]) => remove(sure, COMMAND_SOCKET)],
+  // What MoonVane runs here over SSH.
+  line: [[0], () => bridge(LINE_SOCKET, process.stdin, process.stdout)],
   // The two that `setup` and `remove` run as root.
   install: [[1], ([owner = ""]) => install(owner)],
   uninstall: [[0], uninstall],
@@ -86,12 +75,26 @@ const LOOKS_AFTER: Record<
   left: [[0], left],
 };
 
+/** The setup until the server can work, and then the view. */
+async function inFullScreen(): Promise<void> {
+  const { mayBeUnfinished, setUpHere } = await import("./view/set-up.js");
+  if ((await mayBeUnfinished(COMMAND_SOCKET)) && !(await setUpHere(COMMAND_SOCKET, remoteControl))) return;
+  const { view } = await import("./view/view.js");
+  await view(COMMAND_SOCKET, remoteControl);
+}
+
 export async function remoteControl(words: readonly string[]): Promise<void> {
   if (words.length === 1 && words[0] === "serve") {
     await serve();
     return;
   }
   if (words.length === 0) {
+    // A script gets the words, and so does a computer that can't be a server.
+    if (process.stdin.isTTY && process.stdout.isTTY && canServe()) {
+      await inFullScreen();
+      // It may still wait for what a tool says of its sign-in.
+      process.exit();
+    }
     process.stdout.write(`${REMOTE_USAGE}\n`);
     return;
   }

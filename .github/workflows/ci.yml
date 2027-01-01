@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       build: ${{ steps.scope.outputs.build || steps.tested.outputs.build }}
+      # `false` when a pull request leaves the iPhone app alone, which nothing else here imports.
+      iphone: ${{ steps.scope.outputs.iphone }}
     steps:
       # Only a run of this repository's own branches counts, never a fork's. When GitHub doesn't answer, everything runs.
       - id: tested
@@ -66,6 +68,9 @@ jobs:
           fi
           echo "Build and test: $build"
           echo "build=$build" >> "$GITHUB_OUTPUT"
+          iphone=$(grep -q '^apps/iphone/' changed.txt && echo true || echo false)
+          echo "The iPhone app: $iphone"
+          echo "iphone=$iphone" >> "$GITHUB_OUTPUT"
         # An explicit bash adds pipefail, so a failed call isn't taken for no files.
         shell: bash
 
@@ -130,6 +135,14 @@ jobs:
           scripts/at-once.sh \
             'for p in core github dsl; do npm run typecheck -w @moonvane/$p && npm test -w @moonvane/$p -- --coverage || exit; done' \
             'for p in azure-devops pulls; do npm run typecheck -w @moonvane/$p && npm test -w @moonvane/$p -- --coverage || exit; done'
+      # It has a lockfile of its own, so no other job installs it. Making the app itself takes a Mac with Xcode.
+      - name: The iPhone app's typecheck and bundle
+        if: needs.scope.outputs.build == 'true' && needs.scope.outputs.iphone != 'false'
+        working-directory: apps/iphone
+        env:
+          EXPO_NO_TELEMETRY: "1"
+          EXPO_OFFLINE: "1"
+        run: npm ci && npm run typecheck && npm run bundle
 
   kladler:
     name: MoonVane
