@@ -1372,7 +1372,7 @@ A session in a worktree MoonVane made asks with its folder, and gets the worktre
 they are now, have to be the ones remembered for its repository, and every call that reads or changes a template there
 checks the same. The shelf says which templates the repository's folder has the same, by their content, which are only behind it, by what
 git says the branch changed ([decision 2943](decisions/2943-a-template-the-branch-left-alone-isnt-its-own.md)), and which branch is checked out; `serveTemplates` watches the worktree's `HEAD` for that. Your use of a template there and your choice of
-what Claude is told are kept by the repository's path, as a session in the worktree is started with them
+what Claude is told are kept by the repository's real path (`kept-by.ts`), as a session in the worktree is started with them
 ([decision 2941](decisions/2941-a-worktrees-templates-are-read-by-its-own-trust.md)).
 
 The window changes a template through main too (`templates:rename`, `describe`, `duplicate`, `move`, `delete`, `tell`,
