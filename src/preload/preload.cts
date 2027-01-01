@@ -188,7 +188,7 @@ const bridge: MoonVaneBridge = {
       return () => ipcRenderer.off("session:early-changed", listener);
     },
   },
-  start: (cwd, mode, model, item, coordinate, worktree, folders) =>
+  start: (cwd, mode, model, item, coordinate, worktree, folders, worktreeBase) =>
     ipcRenderer.invoke("session:start", {
       cwd,
       mode: mode ?? null,
@@ -197,6 +197,7 @@ const bridge: MoonVaneBridge = {
       coordinate: coordinate ?? false,
       worktree: worktree ?? null,
       folders: folders ?? [],
+      ...(worktreeBase === undefined ? {} : { worktreeBase }),
     }),
   pathOf: (file) => {
     const path = webUtils.getPathForFile(file);
@@ -372,6 +373,7 @@ const bridge: MoonVaneBridge = {
     continueFrom: (sessionId) => ipcRenderer.invoke("history:continue", sessionId),
     kept: () => ipcRenderer.invoke("history:kept"),
     bringBack: (sessionId) => ipcRenderer.invoke("history:bring-back", sessionId),
+    checkoutBranch: (sessionId) => ipcRenderer.invoke("history:checkout-branch", sessionId),
     plans: () => ipcRenderer.invoke("history:plans"),
   },
   spendByDay: () => ipcRenderer.invoke("usage:days"),
@@ -592,7 +594,7 @@ const bridge: MoonVaneBridge = {
   },
   plan: {
     open: (cwd) => ipcRenderer.invoke("plan:open", cwd),
-    run: (cwd, mode, model, item, file, commitEachPhase, folders) =>
+    run: (cwd, mode, model, item, file, commitEachPhase, folders, worktree) =>
       ipcRenderer.invoke("plan:run", {
         cwd,
         mode: mode ?? null,
@@ -601,6 +603,7 @@ const bridge: MoonVaneBridge = {
         file,
         folders: folders ?? [],
         ...(commitEachPhase === undefined ? {} : { commitEachPhase }),
+        ...(worktree === undefined ? {} : { worktree }),
       }),
     runIn: (session, file, commitEachPhase) =>
       ipcRenderer.invoke("plan:run", {

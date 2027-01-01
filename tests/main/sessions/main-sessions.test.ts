@@ -201,12 +201,15 @@ function createHarness(
       return { branch: "lanes/4211" };
     }),
     bringBack: vi.fn(async (_cwd: string) => false),
+    checkoutBranch: vi.fn(async (cwd: string, branch: string) => ({ folder: cwd, branch })),
     isGone: vi.fn((_cwd: string) => false),
     keptFor: vi.fn(async () => ({ [PAST]: "2 files not committed" })),
     makeAgain: vi.fn(async (_cwd: string, _made: object) => undefined),
     takeBack: vi.fn(async (_cwd: string) => undefined),
     removedOf: vi.fn(async (_cwd: string): Promise<string | null> => null),
-    makeFor: vi.fn(async (folder: string, _words: string, _promised: () => readonly string[]) => folder),
+    makeFor: vi.fn(
+      async (folder: string, _words: string, _promised: () => readonly string[], _base?: "head" | "default") => folder,
+    ),
     apart: vi.fn(async (_folder: string, _branch: string): Promise<{ mine: number; theirs: number } | null> => null),
     makeOn: vi.fn(
       async (folder: string, branch: string, _how?: { sha?: string; asItIs?: boolean; still?: () => void }) =>
@@ -214,7 +217,9 @@ function createHarness(
     ),
     startedIn: vi.fn(async (list: readonly StoredSession[]) => [...list]),
     offer: vi.fn(
-      async (_folder: string): Promise<{ brings: string[]; misses: string[] } | { cant: string }> => ({
+      async (
+        _folder: string,
+      ): Promise<{ brings: string[]; misses: string[]; defaultBranch?: string } | { cant: string }> => ({
         brings: [],
         misses: [],
       }),

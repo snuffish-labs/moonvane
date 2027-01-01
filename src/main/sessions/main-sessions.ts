@@ -71,7 +71,7 @@ import type { Coordinators } from "../coordinator/coordinator.js";
 import type { Landings } from "../coordinator/landing.js";
 import type { CoordinatorLimits } from "../coordinator/limits.js";
 import type { Words } from "../coordinator/words.js";
-import type { Apart, Worktrees } from "../coordinator/worktrees.js";
+import type { Apart, WorktreeBase, Worktrees } from "../coordinator/worktrees.js";
 import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
@@ -207,6 +207,7 @@ const HISTORY_SEARCH = "history:search";
 const HISTORY_REOPEN = "history:reopen";
 const HISTORY_CONTINUE = "history:continue";
 const HISTORY_BRING_BACK = "history:bring-back";
+const HISTORY_CHECKOUT_BRANCH = "history:checkout-branch";
 const HISTORY_KEPT = "history:kept";
 const HISTORY_PREVIEW = "history:preview";
 const HISTORY_AROUND = "history:around";
@@ -366,13 +367,35 @@ function shownOf(arg: unknown): Shown {
 
 /** What a start takes; the folder is checked against the ones main knows. */
 function parseStartArg(arg: unknown) {
-  const { cwd, mode, model, item = null, coordinate = false, worktree = null, folders = [] } = recordOf(arg);
+  const {
+    cwd,
+    mode,
+    model,
+    item = null,
+    coordinate = false,
+    worktree = null,
+    folders = [],
+    worktreeBase = "head",
+  } = recordOf(arg);
   if (typeof coordinate !== "boolean") throw new Error("A start takes whether it goes to a coordinator");
   if (!isTextOrNull(worktree) || (coordinate && worktree !== null))
     throw new Error("A new worktree takes the message its branch is named after, and no coordinator");
+  if (worktreeBase !== "head" && worktreeBase !== "default")
+    throw new Error("A worktree starts from the folder's HEAD or its default branch");
+  if (worktreeBase === "default" && worktree === null)
+    throw new Error("A worktree base only applies when starting in a new worktree");
   if (!Array.isArray(folders) || (coordinate && folders.length > 0))
     throw new Error("More folders to work in are a list, and a coordinator gets its own on its page");
-  return { cwd, item, coordinate, worktree, folders, mode: modeOf(mode), model: modelOf(model) };
+  return {
+    cwd,
+    item,
+    coordinate,
+    worktree,
+    worktreeBase: worktreeBase as WorktreeBase,
+    folders,
+    mode: modeOf(mode),
+    model: modelOf(model),
+  };
 }
 
 /** The session that Claude Code starts early for; null for none any more. */
@@ -474,6 +497,7 @@ export interface MainSessionsDeps<
     | "isOne"
     | "remove"
     | "bringBack"
+    | "checkoutBranch"
     | "isGone"
     | "removedOf"
     | "keptFor"
@@ -838,8 +862,14 @@ export function serveSessions<
     });
     return [...new Set(checked)].filter((folder) => folder !== own);
   };
+  const startFolder = (folder: string, worktree: string | null, base: WorktreeBase) => {
+    if (worktree === null) return Promise.resolve(folder);
+    return base === "default"
+      ? worktrees.makeFor(folder, worktree, promised, base)
+      : worktrees.makeFor(folder, worktree, promised);
+  };
   handle(SESSION_START, async (arg) => {
-    const { cwd, item, coordinate, worktree, folders, ...as } = parseStartArg(arg);
+    const { cwd, item, coordinate, worktree, worktreeBase, folders, ...as } = parseStartArg(arg);
     try {
       // A past session's, whose worktree went when that was archived.
       if (typeof cwd === "string") await worktrees.bringBack(cwd);
@@ -849,7 +879,7 @@ export function serveSessions<
       if (coordinate && isTeammates(folder))
         throw new Error(`${folder} holds a teammate's pull request, so no coordinator starts for it.`);
       const others = besides(folders, folder);
-      const at = worktree === null ? folder : await worktrees.makeFor(folder, worktree, promised);
+      const at = await startFolder(folder, worktree, worktreeBase);
       // A coordinator outlives the item it is first asked about, so the item isn't its own.
       const id = coordinate
         ? await coordinators.start(folder, as, from)
@@ -1014,7 +1044,13 @@ export function serveSessions<
       names: paths.slice(0, NAMED_FILES),
       more: Math.max(0, paths.length - NAMED_FILES),
     });
-    return { always, beside, brings: named(offer.brings), misses: named(offer.misses) };
+    return {
+      always,
+      beside,
+      brings: named(offer.brings),
+      misses: named(offer.misses),
+      ...(offer.defaultBranch !== undefined && { defaultBranch: offer.defaultBranch }),
+    };
   };
   const listed = (id: unknown) => {
     const sessionId = idOf(id);
@@ -1476,6 +1512,12 @@ export function serveSessions<
 
   handle(HISTORY_KEPT, async () => worktrees.keptFor(await readHistory(), openFolders()));
   handle(HISTORY_BRING_BACK, async (id) => worktrees.bringBack((await pastSession(id)).cwd));
+  handle(HISTORY_CHECKOUT_BRANCH, async (id) => {
+    const past = await pastSession(id);
+    if (reviewedIn(past.cwd)) throw new Error("A pull request review session has no local branch to switch to.");
+    if (!past.gitBranch) throw new Error("This session has no recorded git branch.");
+    return worktrees.checkoutBranch(past.cwd, past.gitBranch);
+  });
 
   /** The shelf's folder a surface is saved to: your own, or the kit of a folder main handed out. */
   const savesTo = async (cwd: unknown, shelf: SaveAs["shelf"]) => {
@@ -1646,11 +1688,14 @@ export function serveSessions<
   // --- Plans & Handoffs ---
   handle(PLAN_OPEN, (cwd) => plans.open(cwd));
   handle(PLAN_RUN, async (arg) => {
-    const { cwd, item = null, folders = [] } = recordOf(arg);
+    const { cwd, item = null, folders = [], worktree } = recordOf(arg);
     if (!Array.isArray(folders)) throw new Error("More folders to work in are a list");
     const from = item === null ? null : sessionItemOf(item);
     const others = folders.length > 0 ? besides(folders, knownFolders.check(cwd, home)) : [];
-    const run = await plans.run(arg, from, others);
+    const run =
+      worktree === true
+        ? await plans.run(arg, from, others, (folder, words) => worktrees.makeFor(folder, words, promised))
+        : await plans.run(arg, from, others);
     if (run && from) settings.rememberItemFolder(from, knownFolders.check(cwd, home));
     return run;
   });

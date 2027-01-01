@@ -2,9 +2,9 @@
 // plan file watchers, phase-end checks and progression, handoff writing/editing/reading/starting, and History's past
 // plan list with cached transcript tokens. No Electron import, so tests run it on real files and git repositories.
 
-import { existsSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { access, readdir, readFile, stat } from "node:fs/promises";
-import { basename, join, relative } from "node:path";
+import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import type { Pull } from "@moonvane/azure-devops/protocol";
 import { findTranscript, PROJECTS_ROOT, sessionCwd } from "@moonvane/core/cwd";
 import {
@@ -555,6 +555,17 @@ export type PlansDeps = {
   turnWaitMs?: number;
 };
 
+function parseRunArg(arg: unknown) {
+  const { cwd, mode, model, file, session, commitEachPhase, worktree } = isObject(arg) ? arg : {};
+  if (commitEachPhase !== undefined && typeof commitEachPhase !== "boolean")
+    throw new Error("A plan run's commitEachPhase must be a boolean");
+  if (worktree !== undefined && typeof worktree !== "boolean")
+    throw new Error("A plan run's worktree must be a boolean");
+  if (worktree && session !== undefined)
+    throw new Error("A plan run in an open session can't start in a new worktree.");
+  return { cwd, mode, model, file, session, commitEachPhase, worktree };
+}
+
 /**
  * Owns plan runs (`plans.json`), plan file watchers, phase-end checks and progression, handoffs, and History's past
  * plan list with cached transcript tokens.
@@ -638,10 +649,9 @@ export class Plans {
     arg: unknown,
     item: SessionItem | null = null,
     folders: string[] = [],
+    makeWorktree?: (folder: string, words: string) => Promise<string>,
   ): Promise<{ id: string; message: string } | null> {
-    const { cwd, mode, model, file: asked, session, commitEachPhase } = isObject(arg) ? arg : {};
-    if (commitEachPhase !== undefined && typeof commitEachPhase !== "boolean")
-      throw new Error("A plan run's commitEachPhase must be a boolean");
+    const { cwd, mode, model, file: asked, session, commitEachPhase, worktree } = parseRunArg(arg);
     const joined = session === undefined ? null : this.#joinable(session);
     const folder = joined ? joined.cwd : this.#folder(cwd);
     const listed = asked === undefined ? await defaultPlanFile(folder) : asked;
@@ -652,14 +662,40 @@ export class Plans {
     if (!file) return null;
     const existing = this.#runs.find((r) => r.file === file)?.commitEachPhase;
     const recordCommit = commitEachPhase ?? (listed === null && existing === undefined ? true : undefined);
-    const { phase, name, message } = await this.#nextPhase(file, folder, recordCommit ?? existing);
+    const initial = await this.#nextPhase(file, folder, recordCommit ?? existing);
     if (joined) {
-      await this.#join(joined.id, file, folder, phase, name, message, recordCommit);
-      return { id: joined.id, message };
+      await this.#join(joined.id, file, folder, initial.phase, initial.name, initial.message, recordCommit);
+      return { id: joined.id, message: initial.message };
     }
+    const target = worktree ? await this.#intoWorktree(folder, file, initial.name, makeWorktree) : { folder, file };
+    const next = target.folder === folder ? initial : await this.#nextPhase(target.file, target.folder, recordCommit);
     const start = () =>
-      this.#sessions().start(folder, modeOf(mode), null, null, modelOf(model), null, item, null, folders);
-    return { id: await this.#runInNew(start, file, folder, phase, name, recordCommit), message };
+      this.#sessions().start(target.folder, modeOf(mode), null, null, modelOf(model), null, item, null, folders);
+    return {
+      id: await this.#runInNew(start, target.file, target.folder, next.phase, next.name, recordCommit),
+      message: next.message,
+    };
+  }
+
+  /** Makes a new worktree for a plan run and copies an untracked/gitignored plan file into it so phases stay self-contained. */
+  async #intoWorktree(
+    folder: string,
+    file: string,
+    phaseName: string,
+    makeWorktree?: (folder: string, words: string) => Promise<string>,
+  ): Promise<{ folder: string; file: string }> {
+    if (!makeWorktree) throw new Error("This folder can't start a plan in a new worktree.");
+    const stem = basename(file, ".md");
+    const words = stem && stem !== "plan" ? stem : phaseName || "plan";
+    const targetFolder = await makeWorktree(folder, words);
+    const rel = relative(folder, file);
+    if (!rel || rel.startsWith("..") || isAbsolute(rel)) return { folder: targetFolder, file };
+    const targetFile = join(targetFolder, rel);
+    if (!existsSync(targetFile)) {
+      mkdirSync(dirname(targetFile), { recursive: true });
+      copyFileSync(file, targetFile);
+    }
+    return { folder: targetFolder, file: targetFile };
   }
 
   /** The folder's plans with a phase left to do (`plan:open`), its default ones first, then the last changed. */

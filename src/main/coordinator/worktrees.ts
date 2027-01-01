@@ -45,6 +45,9 @@ export type WorkElsewhere = {
 /** What became of an archived session's worktree: removed, and the branch that is left, or why it stays. */
 export type WorktreeEnd = { branch: string } | { stays: string } | { gone: true };
 
+/** Where a new worktree's branch starts: the folder's current HEAD or the repository's default branch. */
+export type WorktreeBase = "head" | "default";
+
 /** Caps a git command that hangs, so one stalled checkout can't hold up every later start. */
 const GIT_TIMEOUT_MS = 120_000;
 const QUITTING = "MoonVane is quitting, so nothing started.";
@@ -219,6 +222,34 @@ const hasRef = (folder: string, ref: string): Promise<boolean> =>
     () => false,
   );
 
+/** The repository's default branch name (`origin/HEAD`, else `origin/main` or `master`, else local `main` or `master`); null when none exists. */
+export async function defaultBranchOf(folder: string): Promise<string | null> {
+  const head = (await git(folder, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).catch(() => "")).trim();
+  if (head.startsWith("origin/")) return head.slice("origin/".length);
+  for (const ref of [
+    "refs/remotes/origin/main",
+    "refs/remotes/origin/master",
+    "refs/heads/main",
+    "refs/heads/master",
+  ]) {
+    if (await hasRef(folder, ref)) return ref.split("/").at(-1) ?? null;
+  }
+  return null;
+}
+
+/** Resolves the ref to branch a new worktree from when starting from the repository's default branch. */
+async function resolveDefaultStart(folder: string): Promise<string> {
+  const name = await defaultBranchOf(folder);
+  if (name === null) throw new Error(`${folder} has no default branch to start from.`);
+  // Best-effort refresh from origin so the new worktree starts from the latest commits when online.
+  await git(folder, ["fetch", "--quiet", "origin", name]).catch(() => undefined);
+  const remote = `refs/remotes/origin/${name}`;
+  if (await hasRef(folder, remote)) return remote;
+  const local = `refs/heads/${name}`;
+  if (await hasRef(folder, local)) return local;
+  throw new Error(`${folder} has no commit on ${name} to start from.`);
+}
+
 /** How many commits a branch or worktree of yours has that origin's lacks, and the other way round. */
 export type Apart = { mine: number; theirs: number };
 
@@ -321,14 +352,20 @@ export class Worktrees {
   }
 
   /**
-   * Makes a worktree for one session you start in `folder`, on a new branch at its HEAD named after `words`, your first
-   * message, and not by one of `promised`, which queued sessions get: asked at its turn, as a start before it can queue
-   * more. Resolves with the same place in the worktree as
-   * `folder` is in its checkout. Rejects with why when it can't be made, and then nothing is left of it.
+   * Makes a worktree for one session you start in `folder`, on a new branch at its HEAD (or the repository's default
+   * branch when `base` is `"default"`) named after `words`, your first message, and not by one of `promised`, which
+   * queued sessions get: asked at its turn, as a start before it can queue more. Resolves with the same place in the
+   * worktree as `folder` is in its checkout. Rejects with why when it can't be made, and then nothing is left of it.
    */
-  makeFor(folder: string, words: string, promised: () => readonly string[]): Promise<string> {
+  makeFor(
+    folder: string,
+    words: string,
+    promised: () => readonly string[],
+    base: WorktreeBase = "head",
+  ): Promise<string> {
     return this.#inTurn(async () => {
       const repository = await this.#repositoryFor(folder);
+      const from = base === "default" ? await resolveDefaultStart(folder) : undefined;
       const { branch, dir } = await this.#free(folder, repository, nameFrom(words), [
         ...(await pushedIn(folder)),
         ...promised(),
@@ -336,11 +373,11 @@ export class Worktrees {
       const checkout = checkoutOf(onDisk(folder));
       await this.#orNothing(async (undo) => {
         const copies = { from: checkout, files: await includedIn(checkout) };
-        const made = { folder, branch, dir, checkout: this.#checkoutFrom(folder), copies };
+        const made = { folder, branch, dir, checkout: this.#checkoutFrom(folder), copies, ...(from && { from }) };
         await makeOne({ ...made, repository }, undo, this.#quitting.signal);
       });
       rmSync(startOf(dir));
-      return join(dir, relative(checkout, onDisk(folder)));
+      return placeIn(dir, relative(checkout, onDisk(folder)));
     });
   }
 
@@ -477,17 +514,65 @@ export class Worktrees {
 
   /**
    * What New session says of a worktree for a session in `folder` before there is one: what git ignores in its checkout
-   * that the worktree gets a copy of, and what it wouldn't have; or why it can't have one, with folders by their name.
+   * that the worktree gets a copy of, and what it wouldn't have, plus the repository's default branch if any; or why it
+   * can't have one, with folders by their name.
    */
-  async offer(folder: string): Promise<{ brings: string[]; misses: string[] } | { cant: string }> {
+  async offer(
+    folder: string,
+  ): Promise<{ brings: string[]; misses: string[]; defaultBranch?: string } | { cant: string }> {
     try {
       await this.#repositoryFor(folder);
       const checkout = checkoutOf(onDisk(folder));
-      const brings = await includedIn(checkout);
-      return { brings, misses: await missedWithout(checkout, brings) };
+      const [brings, defaultBranch] = await Promise.all([includedIn(checkout), defaultBranchOf(folder)]);
+      return {
+        brings,
+        misses: await missedWithout(checkout, brings),
+        ...(defaultBranch !== null && { defaultBranch }),
+      };
     } catch (err) {
       return { cant: errorOf(err).replaceAll(folder, basename(folder)) };
     }
+  }
+
+  /**
+   * Switches the repository's main checkout folder for `cwd` (including an archived or active MoonVane worktree) to
+   * `branch`. Refuses when the working tree has uncommitted changes, the branch is gone, or another worktree holds it.
+   */
+  checkoutBranch(cwd: string, branch: string): Promise<{ folder: string; branch: string }> {
+    return this.#inTurn(async () => {
+      const checkout = await this.#checkoutToSwitch(cwd);
+      if (!(await hasRef(checkout, `refs/heads/${branch}`)))
+        throw new Error(`Branch ${branch} no longer exists in ${basename(checkout)}.`);
+      const at = await checkedOutAt(checkout, branch);
+      if (at !== null && onDisk(at) === onDisk(checkout)) return { folder: checkout, branch };
+      if (at !== null)
+        throw new Error(`Branch ${branch} is already checked out in ${at}. Archive or switch that worktree first.`);
+      const dirty = (await git(checkout, ["status", "--porcelain"])).trim();
+      if (dirty !== "")
+        throw new Error(`Cannot switch ${basename(checkout)} to ${branch}: commit or stash uncommitted changes first.`);
+      await git(checkout, ["checkout", "--quiet", branch]);
+      return { folder: checkout, branch };
+    });
+  }
+
+  /** Resolves the main checkout folder on disk to switch branches in for a past session's `cwd`. */
+  async #checkoutToSwitch(cwd: string): Promise<string> {
+    const at = this.#placeAt(cwd);
+    if (at !== null) {
+      if (existsSync(at.dir)) {
+        const tree = worktreeOf(this.root, cwd);
+        if (tree && existsSync(tree.checkout)) return tree.checkout;
+      }
+      const removed = await removedFrom(at.dir);
+      if (removed) {
+        const checkout = stillOf(removed.checkout, removed.repository);
+        if (existsSync(checkout)) return checkout;
+      }
+      throw new Error("Its repository folder isn't on disk any more.");
+    }
+    if (!existsSync(cwd) || !inGit(onDisk(cwd)))
+      throw new Error("Its repository folder isn't a git checkout on disk any more.");
+    return checkoutOf(onDisk(cwd));
   }
 
   /** Whether `folder` is, or is in, a worktree MoonVane made. */

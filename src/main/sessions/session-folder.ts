@@ -36,6 +36,8 @@ export type WorktreeOffer = {
       brings: Named;
       /** What git ignores there and the worktree wouldn't have. */
       misses: Named;
+      /** The repository's default branch name, when one exists, for starting a worktree from it instead of HEAD. */
+      defaultBranch?: string;
     }
   | { cant: string }
 );
