@@ -260,6 +260,16 @@ export const STARTING: FeatureGroup = {
       },
     },
     {
+      id: "worktree-from-default",
+      name: "Branch a worktree from main",
+      does: "Start a new worktree from the latest default branch instead of HEAD, run a new plan's phases in a worktree, or switch your folder to a past session's branch from History.",
+      wayIn:
+        "The branch base picker beside New worktree on New session, Start in a new worktree in the New plan sheet, or Switch folder to branch in History.",
+      needs: "A git repository.",
+      place: "home",
+      noDemonstration: "It fetches and switches real git branches on your disk, and the example has none.",
+    },
+    {
       id: "start-from-a-work-item",
       name: "Start from a work item",
       does: "New session opens with the item's folder and task filled in, and says what Claude gets to read of it.",

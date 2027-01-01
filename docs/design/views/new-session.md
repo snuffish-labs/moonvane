@@ -10,7 +10,7 @@ Board: *New-session*, *New-session-folders*, *New-session-when*, *New-session-mo
 
 Boards: `WT-off`, `WT-on`, `WT-suggests`, `WT-cant`, `WT-phases`, `WT-session` and `WT-setting` (in [`boards`](../boards)). A session can start in a worktree of its own, so that several work in one repository without sharing files and a branch ([decision 1601](../../decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)). It is off by default.
 
-- *The choice* (WT4). New worktree (⌘T) is 3 in the menu of where a session runs (*New session (home)*, above), beside This folder, Coordinate and Run in cloud. While it is picked, the path line says `new worktree of ~/work/shop-web · from main`. Under the buttons stands that the branch is named after your message and that Archive removes the folder and keeps the branch, then, in the waiting colour, what doesn't come along: the files not committed, by name, and what git ignores that is only in your folder, such as `.env` and `node_modules`. Files that git ignores and the repository names in `.worktreeinclude` are copied, and a line lists them (WT7). A last line says how to bring another. In a folder that can't have a worktree the choice is off and says why in the menu. ⌘T, or a project that always wants one, says so in the box, and that the session works in the folder itself.
+- *The choice* (WT4, WM3). New worktree (⌘T) is 3 in the menu of where a session runs (*New session (home)*, above), beside This folder, Coordinate and Run in cloud. While it is picked, the path line says `new worktree of ~/work/shop-web · from main`, and a compact branch base picker beside New worktree lets you choose the folder's current HEAD or the repository's latest default branch. Under the buttons stands that the branch is named after your message and that Archive removes the folder and keeps the branch, then, in the waiting colour, what doesn't come along: the files not committed, by name, and what git ignores that is only in your folder, such as `.env` and `node_modules`. Files that git ignores and the repository names in `.worktreeinclude` are copied, and a line lists them (WT7). A last line says how to bring another. In a folder that can't have a worktree the choice is off and says why in the menu. ⌘T, or a project that always wants one, says so in the box, and that the session works in the folder itself.
 
 - *The suggestion* (WT5). When a session is in a turn or waits for you in the same checkout, a line says which, and that a new worktree keeps the two apart, with New worktree (⌘T) beside it. It never picks New worktree for you.
 
@@ -18,7 +18,7 @@ Boards: `WT-off`, `WT-on`, `WT-suggests`, `WT-cant`, `WT-phases`, `WT-session` a
 
 - *Per project* (WT6, board `WT-setting`). Always start in a new worktree, in Settings › Projects, has New worktree picked whenever New session opens in that repository. Another pick counts for that session.
 
-- *Run as phases* (WT4) always runs in the folder itself, where the plan file is, and its menu says so while New worktree is picked. Review and Continue on home, and Hand off, stay in the folder they are in.
+- *Run as phases* (WT4, WM3) runs in the folder itself unless you tick **Start in a new worktree** in the New plan sheet, which starts phase 1 on a new branch and keeps every later phase in that worktree. Review and Continue on home, and Hand off, stay in the folder they are in.
 
 ## Ways to start a session
 

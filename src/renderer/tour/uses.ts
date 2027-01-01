@@ -87,6 +87,11 @@ export const USES: Record<string, readonly Use[]> = {
   "start-in-the-same-folder": [...press("{window.sessionHere}"), ...click("New session in this folder")],
   "new-worktree": [...press("{home.worktree}", { in: HOME }), ...click("New worktree")],
   "always-a-new-worktree": [...click("Always start in a new worktree")],
+  "worktree-from-default": [
+    ...click("Start in a new worktree"),
+    ...click("Switch folder to branch", HISTORY),
+    inside('.kd-home-folders[aria-label="Branch base"]'),
+  ],
   "start-from-a-work-item": [
     ...press("{devops.start}", { in: WORK }),
     ...click("Start a session", WORK),

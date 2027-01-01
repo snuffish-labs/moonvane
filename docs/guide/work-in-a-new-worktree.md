@@ -14,8 +14,10 @@ second in a new worktree: another checkout of the same repository, with a folder
 ![Home with New worktree picked: under the buttons it says that the branch is named after your message, that five files aren't committed and won't be in the worktree, nor .env and node_modules, and how to bring .env along](images/worktree.png#gh-dark-mode-only)
 ![Home with New worktree picked: under the buttons it says that the branch is named after your message, that five files aren't committed and won't be in the worktree, nor .env and node_modules, and how to bring .env along](images/worktree-latte.png#gh-light-mode-only)
 
-The branch starts at the commit your folder is on. Its name comes from the first line of your message, and the session's
-row says it: `shop-web @ round-the-order-total-once`. Hover it for the whole path.
+The branch starts at the commit your folder is on by default. When the repository has a default branch (such as `main`), a
+branch base picker appears beside **New worktree** so you can fetch and branch from the latest default branch instead. Its
+name comes from the first line of your message, and the session's row says it: `shop-web @ round-the-order-total-once`.
+Hover it for the whole path.
 
 A folder without git or without a commit can't have a worktree. The menu says why beside **New worktree**.
 
@@ -39,7 +41,8 @@ MoonVane never installs packages. When the task needs them, ask Claude to instal
 Open **Settings › Projects** (⌘,), press **Change** beside the project and turn on **Always start in a new worktree**. It
 holds for the whole repository. ⌘T on home turns it off for one session.
 
-Run as phases still runs in the folder itself, where the plan file is.
+In the **New plan** sheet, tick **Start in a new worktree** to run phase 1 on a new branch and keep every later phase in
+that worktree (it starts ticked when you open **New plan** with **New worktree** picked on home).
 
 ## Get the work back
 
@@ -47,8 +50,9 @@ The work is on the session's branch. Take it one of these ways:
 
 - Ask the session to push the branch and open a pull request.
 - Run `git merge round-the-order-total-once` in your own folder. It needs no push, only a commit in the session.
-- Archive the session, then run `git switch round-the-order-total-once` in your folder. Git has a branch in one folder at a
-  time, so the worktree has to go first.
+- Archive the session, then open History (⌘H) and press **Switch folder to branch** (or right-click the row and pick
+  **Switch folder to branch**). MoonVane checks that your folder is clean and switches it to that branch in one press. Git
+  has a branch in one folder at a time, so the worktree has to go first.
 
 ## Archive it
 
