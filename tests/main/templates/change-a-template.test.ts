@@ -61,6 +61,7 @@ function served(
     handle,
     library,
     projects: async () => [shop],
+    worktrees: join(root, "worktrees"),
     trusted: () => trusts,
     keepTrust: async () => undefined,
     untold: () => untold,

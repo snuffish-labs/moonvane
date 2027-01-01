@@ -3149,6 +3149,7 @@ app.whenReady().then(async () => {
       handle,
       library: libraryDir(),
       projects: () => settingsStore.projectFolders(),
+      worktrees: worktreesDir(),
       trusted: () => settingsStore.current.trustedFolders,
       keepTrust: (held) => settingsStore.keepTrust(held),
       untold: () => settingsStore.current.untoldTemplates,

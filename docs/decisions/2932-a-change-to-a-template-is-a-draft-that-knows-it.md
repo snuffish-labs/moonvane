@@ -33,6 +33,8 @@ from a template and goes back to it, and a save that writes over a file, which 2
 - **Source with a mistake isn't saved,** and the refusal names the line. It is checked with the macros of the
   project's kit, or with none for one of your own, as the list does it. Saving the draft as a new template on that
   project's shelf takes those macros too, where the kit is read.
+- **A template in a worktree MoonVane made gets no draft,** as it gets no other change but a delete
+  ([2941](2941-a-worktrees-templates-are-read-by-its-own-trust.md)): it can be changed once its repository's folder has it.
 - **A file keeps its line endings.** A text field gives every line the same one, so a file with Windows line endings gets
   them back.
 - **The first message of its talk has the template in it,** as [using a template](2874-a-template-is-used-with-a-message.md)
@@ -54,5 +56,6 @@ What we didn't pick:
   is done by hand, until a view offers more.
 - Claude's drawing has the kit's macros opened into what they stand for. So a template that used a macro no longer does
   once Claude changed it; one you change in its source still does.
+- Saving a draft as a new template in a worktree MoonVane made takes no macros: it is refused there when it uses one.
 - A template whose source is too long for one message, 20,000 characters with what you ask, can only be changed in its
   source.

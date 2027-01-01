@@ -29,6 +29,7 @@ it("lists the shelves all the same when a folder can't be followed, and says why
     },
     library,
     projects: async () => [],
+    worktrees: "/nowhere",
     trusted: () => ({}),
     keepTrust: async () => undefined,
     untold: () => [],
