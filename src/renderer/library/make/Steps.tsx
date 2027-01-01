@@ -32,8 +32,13 @@ export const ViewSteps = ({ described, drawn }: { described: boolean; drawn: boo
   <StepStrip steps={VIEW_STEPS} at={drawn ? 4 : described ? 2 : 0} />
 );
 
-/** What a new template's draft has: what you asked for, and the way to Name and save, null with nothing to save. */
-type New = { asked: string; onName: (() => void) | null };
+/** What a new template's draft has: what you asked for, what it started from, and the way to Name and save. */
+type New = {
+  asked: string;
+  startedFrom?: string | null;
+  onStartFrom?: () => void;
+  onName: (() => void) | null;
+};
 /** What a change has: its template as it is called, what its file says it is for, and the way to the source. */
 type Changes = { of: { name: string; when: string | null; at: TemplateRef }; onSource: () => void };
 
@@ -61,7 +66,7 @@ function ownLines(given: New | Changes, onChange: (start: string) => void): { fi
       last: { name: "Name and shelf", says: `${of.name}, in ${shelf}.` },
     };
   }
-  const { asked, onName } = given;
+  const { asked, startedFrom, onStartFrom, onName } = given;
   return {
     first: [
       {
@@ -69,7 +74,11 @@ function ownLines(given: New | Changes, onChange: (start: string) => void): { fi
         says: asked.trim() || "Nothing is said yet.",
         change: () => onChange("Change what it is for: "),
       },
-      { name: "Starts from", says: "Nothing: a new surface.", change: () => onChange("Start from ") },
+      {
+        name: "Starts from",
+        says: startedFrom ? `Started from “${startedFrom}”.` : "Nothing: a new surface.",
+        change: onStartFrom ?? (() => onChange("Start from ")),
+      },
     ],
     last: { name: "Name and shelf", says: "Not yet.", change: onName },
   };

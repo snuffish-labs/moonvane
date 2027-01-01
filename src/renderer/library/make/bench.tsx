@@ -73,8 +73,12 @@ export function BenchSide(props: {
   onName: () => void;
   /** Shows the source, whose first lines say what a template is for. */
   onSource: () => void;
+  /** What surface this draft started from, when picked in this view. */
+  startedFrom?: string | null;
+  /** Opens Start from a surface. */
+  onStartFrom?: () => void;
 }) {
-  const { side, bench, strip, onChange, onName, onSource } = props;
+  const { side, bench, strip, onChange, onName, onSource, startedFrom, onStartFrom } = props;
   const { draft, macros, source, mistakes, data, empty, surface, isRead } = bench;
   if (side === "asks") return <AsksFor data={data} drawn={!empty} />;
   if (side === "source")
@@ -95,7 +99,12 @@ export function BenchSide(props: {
         onChange={onChange}
         {...(draft.of
           ? { of: { name: draftTitle(draft), when: whenIn(source.text), at: draft.of }, onSource }
-          : { asked: draft.asked, onName: surface ? onName : null })}
+          : {
+              asked: draft.asked,
+              ...(startedFrom !== undefined ? { startedFrom } : {}),
+              ...(onStartFrom ? { onStartFrom } : {}),
+              onName: surface ? onName : null,
+            })}
       />
     </div>
   );
