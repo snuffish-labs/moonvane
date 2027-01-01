@@ -288,7 +288,7 @@ export function FolderTrust({
     return () => el?.removeEventListener("keydown", onKey);
   }, [keys, onAnswer, remember]);
   const holdsFor = card.repository ?? (card.worktreeOf ? `${card.worktreeOf} and its worktrees` : "this folder");
-  const remembers = (
+  const remembers = !card.once && (
     <label className="kd-trust-remember">
       <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
       Remember for {holdsFor}, until its settings change

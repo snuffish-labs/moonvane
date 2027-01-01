@@ -2952,7 +2952,7 @@ SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one pull request.
 - ✓ **SV7.** Repositories on the server, a worktree for each session, and which work isn't pushed
   ([#2863](https://github.com/snuffish-labs/moonvane/issues/2863)).
 
-- **SV8.** Settings › Server
+- ✓ **SV8.** Settings › Server
   ([#2864](https://github.com/snuffish-labs/moonvane/issues/2864)).
 
 - **SV9.** Review and Bring home from the server, by git over SSH
