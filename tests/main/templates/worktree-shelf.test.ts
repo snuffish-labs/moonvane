@@ -31,6 +31,8 @@ const git = (cwd: string, ...args: string[]) =>
 
 let root = "";
 let shop = "";
+/** The folders you worked in. */
+let projects: string[];
 let trash = "";
 let trusted: Record<string, string>;
 let untold: string[];
@@ -76,6 +78,7 @@ beforeEach(() => {
   commit(shop);
   trusted = { [shop]: trustFingerprint(shop) };
   untold = [];
+  projects = [shop];
   uses = new TemplateUses(join(root, "template-uses.json"));
   changed = vi.fn<() => void>();
   const known = new KnownFolders(() => []);
@@ -84,7 +87,7 @@ beforeEach(() => {
   ({ close } = serveTemplates({
     handle: (channel, answer) => void handlers.set(channel, answer),
     library: join(root, "library"),
-    projects: async () => [shop],
+    projects: async () => projects,
     worktrees: join(root, "worktrees"),
     trusted: () => trusted,
     keepTrust: async () => undefined,
@@ -167,6 +170,36 @@ describe("the shelf of a worktree MoonVane made", () => {
     await expect(ask("templates:read", ships)).rejects.toThrow("only once you trust its project settings");
   });
 
+  it("lists the other shelves for a folder in it that the repository lacks, or that is gone", async () => {
+    const tree = await worktree();
+    put(join(tree, "packages", "new"), "late.kdl", surface("Late orders by week"));
+    for (const cwd of [join(tree, "packages", "new"), join(tree, "packages", "gone")]) {
+      const listed = await list(cwd);
+      expect(listed.worktree).toBeUndefined();
+      expect(listed.projects.map(files)).toEqual([["ships.kdl", "slowest.kdl"]]);
+    }
+  });
+
+  it("hears of what is pulled into the repository after another list, though no session made it a project", async () => {
+    const tree = await worktree();
+    projects = [];
+    await list(tree);
+    await list();
+    changed.mockClear();
+    put(shop, "late.kdl", surface("Late orders by week"));
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+  });
+
+  it("names the branch while a rebase has it off HEAD", async () => {
+    const tree = await worktree();
+    put(tree, "ships.kdl", surface("How an order ships", "Packed"));
+    commit(tree);
+    put(shop, "ships.kdl", surface("How an order ships", "Sent"));
+    commit(shop);
+    expect(() => git(tree, "rebase", "main")).toThrow();
+    expect((await its(tree)).branch).toBe("late-orders");
+  });
+
   it("lists the repository's shelf too when no session there made it a project yet", async () => {
     const other = join(root, "code", "shop-api");
     git(root, "clone", "-q", shop, other);
@@ -247,6 +280,24 @@ describe("a change to a template in a worktree", () => {
     expect((await list()).projects[0]?.templates).toContainEqual(expect.objectContaining(ships));
   });
 
+  it("is no rename, move, copy or other use: the Library does those, and lists no worktree", async () => {
+    const tree = await worktree();
+    writeFileSync(join(root, "library", "questions.kdl"), surface("Open questions"));
+    const ships = at(tree, "ships.kdl");
+    const calls: [string, unknown, unknown][] = [
+      ["rename", ships, "How orders go out"],
+      ["describe", ships, "For a question on shipping."],
+      ["duplicate", ships, "Another"],
+      ["move", ships, { shelf: "own" }],
+      ["move", { shelf: "own", file: "questions.kdl" }, { shelf: "project", folder: tree }],
+    ];
+    for (const [what, ref, to] of calls)
+      await expect(ask(`templates:${what}`, ref, to)).rejects.toThrow("once its repository's folder has it");
+    expect(readdirSync(kitOf(tree)).sort()).toEqual(["ships.kdl", "slowest.kdl"]);
+    expect(readFileSync(join(kitOf(tree), "ships.kdl"), "utf8")).toBe(surface("How an order ships"));
+    expect(readdirSync(join(root, "library"))).toEqual(["questions.kdl"]);
+  });
+
   it("deletes into the trash, and leaves the repository's file and what is kept of that", async () => {
     const tree = await worktree();
     put(tree, "late.kdl", surface("Late orders by week"));
@@ -258,6 +309,7 @@ describe("a change to a template in a worktree", () => {
     expect(readdirSync(trash).sort()).toEqual(["late.kdl", "ships.kdl"]);
     expect(readFileSync(join(trash, "late.kdl"), "utf8")).toBe(surface("Late orders by week"));
     expect(existsSync(join(kitOf(shop), "ships.kdl"))).toBe(true);
-    expect(untold).toEqual([join(kitOf(shop), "ships.kdl")]);
+    // Another worktree can have `late.kdl` too, and it is kept from Claude there by the same path.
+    expect(untold).toEqual(["ships.kdl", "late.kdl"].map((file) => join(kitOf(shop), file)));
   });
 });

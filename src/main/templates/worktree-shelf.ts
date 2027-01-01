@@ -1,11 +1,13 @@
 // The shelf of a worktree MoonVane made (plan LB12): the templates a session there has, and which of them its
 // repository's folder has the same. No Electron import, so tests use real git.
 
+import { existsSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { kitFiles, readTemplate } from "@moonvane/core/surface-kit";
 import type { ProjectShelf, WorktreeShelf } from "../../shared/templates.js";
 import { gitDirOf, worktreeOf, worktreeRepository } from "../coordinator/worktrees.js";
 import { checkoutOf, onDisk } from "../sessions/repository.js";
-import { branchIn } from "../sessions/work-left.js";
+import { rebasedIn } from "../sessions/work-left.js";
 import { kitOf } from "./templates.js";
 
 /** A worktree of MoonVane's that a session works in, by what git's files say of it now. */
@@ -20,13 +22,26 @@ export type Tree = {
   git: string | null;
 };
 
-/** Which worktree of MoonVane's `cwd` is in, of those in `root`; null for any other folder, one of your own worktrees too. */
-export async function treeAt(root: string, cwd: string): Promise<Tree | null> {
-  const of = worktreeOf(root, cwd);
+/**
+ * Which worktree of MoonVane's `cwd` is in, of those in `root`; null for any other folder, one of your own worktrees too,
+ * and for one that is gone or that the repository's checkout has no folder for.
+ */
+export function treeAt(root: string, cwd: string): Tree | null {
+  const of = existsSync(cwd) ? worktreeOf(root, cwd) : null;
   if (of === null) return null;
-  const branch = (await branchIn(cwd))?.name ?? null;
-  const git = gitDirOf(checkoutOf(onDisk(cwd)));
-  return { checkout: of.checkout, repository: of.folder, trustedAs: worktreeRepository(root, cwd), branch, git };
+  const top = checkoutOf(onDisk(cwd));
+  const repository = join(of.checkout, relative(top, onDisk(cwd)));
+  if (!existsSync(repository)) return null;
+  const git = gitDirOf(top);
+  // A rebase takes the branch off HEAD until it is done.
+  const on = git && /^ref: refs\/heads\/(.+)$/m.exec(readFileSync(join(git, "HEAD"), "utf8"))?.[1];
+  return {
+    checkout: of.checkout,
+    repository,
+    trustedAs: worktreeRepository(root, cwd),
+    branch: on ?? rebasedIn(top),
+    git,
+  };
 }
 
 /**
