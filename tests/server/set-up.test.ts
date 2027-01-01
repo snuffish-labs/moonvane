@@ -3,12 +3,17 @@ import { expect, it, vi } from "vitest";
 import type { Part } from "../../src/server/look-after.js";
 import { mayBeUnfinished, setUpHere } from "../../src/server/view/set-up.js";
 import { canWork, commitsWords, nextStep, type Setup, setupScreen } from "../../src/server/view/steps.js";
+import { READS_MS } from "../../src/server/view/terminal.js";
 import { wordText } from "../../src/server/words.js";
 import { accounts, ends, server } from "./host.js";
 import { terminal } from "./terminal.js";
 
-/** Waits until a question has stood there long enough to be read, as only then a key answers it. */
-const isRead = () => new Promise((resolve) => setTimeout(resolve, 600));
+/** Controls `Date.now()` so a test advances past `READS_MS` without real sleeps. */
+function readClock() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  ends.push(() => vi.useRealTimers());
+  return () => vi.advanceTimersByTime(READS_MS);
+}
 
 // A computer that can be a server, whatever this one is.
 vi.mock("node:fs", async (real) => {
@@ -163,6 +168,7 @@ it("asks nothing where all is there", async () => {
 });
 
 it("answers no question that wasn't read, and none with what is pasted", async () => {
+  const isRead = readClock();
   Object.assign(accounts, { azure: { state: "out" } });
   ends.push(() => Object.assign(accounts, { azure: { state: "missing" } }));
   const { command } = server();
@@ -170,7 +176,7 @@ it("answers no question that wasn't read, and none with what is pasted", async (
   const ran: string[][] = [];
   const done = setUpHere(command, async (words) => void ran.push(words), at.terminal);
   await at.shows("Are your repositories on GitHub?");
-  await isRead();
+  isRead();
   at.input.write("\x1b[200~q\n\x1b[201~");
   // The second ↵ is for the question that the first one took away.
   at.input.write("j\r\r");
@@ -181,6 +187,7 @@ it("answers no question that wasn't read, and none with what is pasted", async (
 });
 
 it("goes through what is left, and ends when all is done", async () => {
+  const isRead = readClock();
   const { command } = server();
   const at = terminal();
   const ran: string[][] = [];
@@ -197,36 +204,36 @@ it("goes through what is left, and ends when all is done", async () => {
   );
   ends.push(() => Object.assign(accounts, { github: { state: "out" }, commits: { state: "out" } }));
   await at.shows("Are your repositories on GitHub?");
-  await isRead();
+  isRead();
   at.input.write("\r");
   await vi.waitFor(() => expect(at.all()).toContain("gh didn't work.\n\nPress any key to go back."));
   at.input.write("x");
   await at.shows("Are your repositories on GitHub?");
-  await isRead();
+  isRead();
   at.input.write("\r");
   await at.shows(/✓ GitHub +Signed in as sam/);
-  await isRead();
+  isRead();
   at.input.write("j\r");
   await at.shows("Who are the sessions' commits made by?");
   // The last answer is always to write one, whether or not the git of who runs this has a name.
-  await isRead();
+  isRead();
   at.input.write("jj\r");
   await at.shows("Name <email>:");
   at.input.write("Sam\r");
   await at.shows("Write it as Sam Lee <sam@example.com>.");
   at.input.write(" Lee <sam@example.com>\r");
   await at.shows("How many sessions may work at the same time?");
-  await isRead();
+  isRead();
   at.input.write("kk\r");
   await at.shows("Reach the server from your iPhone?");
-  await isRead();
+  isRead();
   const before = at.all().length;
   at.input.write("\r");
   // The code has to stay until it was scanned.
   await vi.waitFor(() => expect(at.all().slice(before)).toContain("Press any key to go back."));
   at.input.write("x");
   await at.shows("Reach the server from your iPhone?");
-  await isRead();
+  isRead();
   at.input.write("j\r");
   expect(await done).toBe(true);
   expect(ran).toEqual([
