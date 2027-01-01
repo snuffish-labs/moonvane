@@ -64,6 +64,8 @@ export type TemplateDraft = {
   id: string;
   /** What you first said you wanted, in your words. */
   asked: string;
+  /** The folder its talk with Claude is in; null before it has one. */
+  folder: string | null;
   /** The title of the surface drawn so far; null with nothing drawn, or with a drawing that can't be read. */
   title: string | null;
   /** Whether anything is drawn yet. */

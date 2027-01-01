@@ -71,6 +71,7 @@ it("keeps a draft from the first sentence, with no name and no shelf, and has it
       drawn: false,
       changed: expect.any(Number),
       problem: null,
+      folder: null,
     },
   ]);
   expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: "", shown: null, others: [] });
@@ -201,6 +202,7 @@ it("keeps what its session says of a draft, in place of what it had of that, and
   expect(s.changed).toHaveBeenCalledTimes(4);
 
   const after = s.again();
+  expect(await after.list()).toMatchObject([{ id, folder: "/work/shop-web" }]);
   expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, ...sets });
   // It goes on where its talk is, whichever folder the window is in by then.
   expect(await after.ask("template-drafts:talk", id, "/work/shop-api")).toBe(

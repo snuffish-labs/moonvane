@@ -14,6 +14,18 @@ export type Row = { at: TemplateRef; key: string; template: Template; macros: Ma
 const macrosOf = (source: string | undefined): MacroSet =>
   source === undefined ? NO_MACROS : parseMacros(source).macros;
 
+/** A mistake in a template's source, and where. */
+export type Mistake = { line: number; col: number; message: string };
+
+/** What keeps a surface from starting from `source`, as main finds it when it lists a draft. */
+export function mistakesIn(source: string): Mistake[] {
+  const { surface, diagnostics } = parseAndValidateSurface(source);
+  const found = diagnostics
+    .filter((d) => d.severity === "error")
+    .map(({ line, col, message }) => ({ line, col, message }));
+  return found.length > 0 || surface ? found : [{ line: 1, col: 1, message: "It has no surface" }];
+}
+
 type Said = { severity: string; message: string };
 const firstError = (diagnostics: readonly Said[]) => diagnostics.find((d) => d.severity === "error");
 

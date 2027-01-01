@@ -11,6 +11,7 @@ import type { FileDiff } from "@moonvane/core";
 import type { Card } from "@moonvane/core/protocol";
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeIn } from "../../../src/renderer/library/place.js";
 import { findItems, type PaletteContext, paletteItems } from "../../../src/renderer/palette/items.js";
 import { Palette } from "../../../src/renderer/palette/Palette.js";
 import { pastRecords, usePastRecords } from "../../../src/renderer/palette/records.js";
@@ -322,6 +323,7 @@ describe("the palette", () => {
       ["Commands", "Show Work", "", "⇧⌘D"],
       ["Commands", "Show History", "", "⌘H"],
       ["Commands", "Show the Library", "", "⇧⌘Y"],
+      ["Commands", "Make a template", "", ""],
       ["Commands", "Show Performance", "", ""],
       ["Commands", "Clear sessions…", "", ""],
       ["Commands", "Maximize or restore the pane", "", ""],
@@ -540,6 +542,7 @@ describe("the palette", () => {
       [{ view: "devops" }],
       [{ view: "history" }],
       [{ view: "library" }],
+      [makeIn(null)],
       [{ view: "performance" }],
     ]);
     expect(c.newSession).toHaveBeenCalledTimes(2);

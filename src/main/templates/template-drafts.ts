@@ -178,14 +178,15 @@ function draftIn(dir: string, id: string): TemplateDraft | null {
   const stat = lstatSync(path, { throwIfNoEntry: false });
   if (stat === undefined) return null;
   try {
-    const { asked, dsl } = keptIn(path);
-    return { id, asked, changed: stat.mtimeMs, ...drawnIn(dsl) };
+    const { asked, dsl, talk } = keptIn(path);
+    return { id, asked, folder: talk?.cwd ?? null, changed: stat.mtimeMs, ...drawnIn(dsl) };
   } catch (err) {
     // It lists all the same, so that you can delete it.
     const message = err instanceof Error ? err.message : String(err);
     return {
       id,
       asked: "",
+      folder: null,
       title: null,
       drawn: false,
       changed: stat.mtimeMs,

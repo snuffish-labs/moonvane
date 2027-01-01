@@ -100,9 +100,10 @@ more than one press.
 | V | Show the templates as a list or as pictures, in the Library | `library.view` |
 | / | Go to the search field, in the Library | `library.find` |
 | F2 | Rename the picked template, in the Library | `library.rename` |
-| ⌘⌫ | Move the picked template to the trash, in the Library | `library.delete` |
-| ↵ | Use the picked template in a new session, in the Library | |
-| ⌘↵ | Use the picked template in the last session, in the Library | |
+| ⌘⌫ | Move the picked template or draft to the trash, in the Library | `library.delete` |
+| ⌘S | Name and save the picked draft, or the template you are making, in the Library | `library.save` |
+| ↵ | Use the picked template in a new session, or open the picked draft as a view, in the Library | |
+| ⌘↵ | Use the picked template in the last session, or open the picked draft as a session, in the Library; ask Claude while you make one | |
 | H / L | Go to the picture before or after, or from the list into the template's panel and back, in the Library; ← and → too | |
 | ⌘1–9 | Show workspace 1 to 9 | |
 | ⇧⌘J | Show the session below, in the sidebar | `window.sessionBelow` |
