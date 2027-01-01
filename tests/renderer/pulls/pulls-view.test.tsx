@@ -1126,8 +1126,25 @@ describe("the pull request inbox", () => {
       expect(dialog()).toBeNull();
     });
 
+    it.each([
+      ["Nobody is a reviewer on it yet.", []],
+      ["Its reviewers have voted already.", [{ ...jonas, vote: 10 as const }]],
+    ])("says why nobody is asked: %s", async (words, reviewers) => {
+      render(view([draft({ reviewers })]));
+      await ask();
+      expect(dialog()?.textContent).toContain(`Everyone sees in Azure DevOps that it is ready. ${words}`);
+    });
+
     it("leaves what was pushed after an approval to the merge's dialog", async () => {
-      const late = { by: ["Jonas Berg"], commits: 1, pushed: true, subject: "Fix it", at: null };
+      const late = {
+        by: ["Jonas Berg"],
+        commits: 1,
+        pushed: true,
+        subject: "Fix it",
+        at: null,
+        since: null,
+        head: "abc",
+      };
       render(view([draft({ late })]));
       await ask();
       expect(within(dialog() as HTMLElement).queryByRole("button", { name: /^See the push/ })).toBeNull();

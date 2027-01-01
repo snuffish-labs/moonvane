@@ -9,7 +9,7 @@ import { errorText } from "../error-text.js";
 import { toAsk } from "./detail.js";
 import { numberOf, onGitHub } from "./host.js";
 import { type Frame, listed, MergeFrame } from "./MergeFrame.js";
-import { count, type Reason } from "./next.js";
+import { count, type Reason, voters } from "./next.js";
 import type { LeftHere, YoursActions } from "./YourPull.js";
 
 /** Who is asked and who sees it, in the host's own way. */
@@ -17,7 +17,8 @@ function changesOf(pull: InboxPull): string {
   if (onGitHub(pull))
     return "GitHub asks its code owners for a review, where it has any, and everyone sees that it is ready.";
   const who = toAsk(pull);
-  if (who.length === 0) return "Everyone sees in Azure DevOps that it is ready. Nobody is a reviewer on it yet.";
+  if (who.length === 0)
+    return `Everyone sees in Azure DevOps that it is ready. ${voters(pull).length === 0 ? "Nobody is a reviewer on it yet." : "Its reviewers have voted already."}`;
   return `Azure DevOps asks ${listed(who)} for a review, and everyone sees that it is ready.`;
 }
 
