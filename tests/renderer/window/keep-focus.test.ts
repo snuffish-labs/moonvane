@@ -2,7 +2,7 @@
 // The window's rule for a focus that is lost (plan AR, FB1): what had it leaves the page, and the browser drops it on
 // <body>, where no key does anything.
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
-import { keepFocus } from "../../../src/renderer/window/focus.js";
+import { focusIn, keepFocus } from "../../../src/renderer/window/focus.js";
 
 /** Whether the element with the focus shows, as the browser says after each scroll. */
 let show: (shows: boolean) => void;
@@ -161,4 +161,24 @@ it("knows what had the focus before it started", async () => {
   $("a").remove();
   await Promise.resolve();
   expect(document.activeElement).toBe(document.querySelector("main"));
+});
+
+it("focuses the row's main button when a multi-session workspace row carries aria-current", async () => {
+  document.body.innerHTML = `
+    <div>
+      <nav class="kd-sidebar" tabindex="-1">
+        <div class="kd-workspace-row" aria-current="true">
+          <span class="kd-workspace-map"><button id="cell" type="button" tabindex="-1">Pane 1</button></span>
+          <button id="ws-main" type="button" class="kd-workspace-main">Group · 2</button>
+        </div>
+        <button id="other" type="button">Other</button>
+      </nav>
+      <main tabindex="-1"><button id="in-main" type="button">In main</button></main>
+    </div>`;
+  const sidebar = document.querySelector<HTMLElement>(".kd-sidebar");
+  if (!sidebar) throw new Error("Missing sidebar");
+  $("in-main").focus();
+  focusIn(sidebar);
+  expect(document.activeElement).toBe($("ws-main"));
+  expect(await without("other")).toBe("ws-main");
 });
