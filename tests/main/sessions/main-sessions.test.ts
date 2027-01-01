@@ -124,6 +124,8 @@ function createHarness(
     stop: vi.fn((id: string) => id === "server-1"),
     keyOf: vi.fn((id: string) => (id === "server-1" ? "server north 1" : undefined)),
     mayHave: vi.fn((key: string) => key === "server north 1"),
+    looksFor: vi.fn(),
+    startIn: vi.fn(async () => "server-s1"),
   };
   const sessions = {
     list: vi.fn((): { cwd: string; [field: string]: unknown }[] => sessionList),
@@ -965,6 +967,24 @@ describe("serveSessions IPC handlers", () => {
     await expect(h.invoke("folders:files", tempDir("unknown-"))).rejects.toThrow(/isn't a folder you picked/);
   });
 
+  it("starts a session on your server in the folder's own repository, for a folder you picked", async () => {
+    const h = createHarness();
+    execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
+    execFileSync("git", ["-C", h.repoA, "remote", "add", "origin", "git@github.com:acme/shop-web.git"]);
+    const repository = { id: "github.com/acme/shop-web", name: "shop-web" };
+    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ repository });
+    expect(h.server.looksFor).toHaveBeenCalledExactlyOnceWith(repository);
+    const ask = { cwd: h.repoA, task: "Fix the cart total", mode: "plan", model: null };
+    expect(await h.invoke("own-server:start", ask)).toBe("server-s1");
+    expect(h.server.startIn).toHaveBeenCalledExactlyOnceWith(repository, ask.task, { mode: "plan", model: null });
+    expect(() => h.invoke("own-server:start", { ...ask, task: " " })).toThrow("needs a task");
+    expect(() => h.invoke("own-server:start", { ...ask, mode: "any" })).toThrow("A session's mode must be one of");
+    expect(() => h.invoke("own-server:start", { ...ask, cwd: tempDir("unknown-") })).toThrow(
+      /isn't a folder you picked/,
+    );
+    expect(h.server.startIn).toHaveBeenCalledOnce();
+  });
+
   it("opens claude.ai with the task and the folder's own repository, and refuses a folder that can't go", async () => {
     const h = createHarness();
     execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
@@ -1393,6 +1413,7 @@ describe("serveSessions IPC handlers", () => {
     });
     expect(await h.invoke("folders:read", h.repoB)).toEqual({
       ...Object(await h.invoke("session:folder", "1")),
+      repository: null,
       cloud: {
         refused: "A cloud session clones from GitHub or Azure DevOps, and this folder isn't a git repository.",
       },

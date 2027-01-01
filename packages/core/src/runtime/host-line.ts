@@ -3,7 +3,7 @@
 
 import type { Duplex } from "node:stream";
 import { type HostMsg, hostMsgOf } from "../protocol.js";
-import type { ServerSession, SessionState } from "./server-control.js";
+import { askOf, type ServerAsk, type ServerSession, type SessionState } from "./server-control.js";
 
 /**
  * Which messages the two know. A host can outlive the build it came from, so raise this when a build can no longer read
@@ -14,8 +14,19 @@ export const SPEAKS = 1;
 /** A session that a host runs already as MoonVane comes to it, and what it has said that still holds. */
 export type Standing = { id: string; said: HostMsg[] };
 
-/** `name`: what the server calls itself. */
-export type ServerNews = { name: string; paused: boolean; sessions: ServerSession[] };
+/** A repository on the server, by its name there. `place`: the id of where it is pushed, as a session's place has. */
+export type ServerRepository = { name: string; place: string };
+
+/** `name`: what the server calls itself. `repositories` is absent from one that is too old to start a session for you. */
+export type ServerNews = {
+  name: string;
+  paused: boolean;
+  sessions: ServerSession[];
+  repositories?: ServerRepository[];
+};
+
+/** `started`: the session that a start gave, null for any other word. The news that has it came before. */
+export type AskedOf = { started: string | null } | { error: string };
 
 /** What the two say about the host itself. */
 export type HostWord =
@@ -31,6 +42,10 @@ export type HostWord =
   | { type: "taken" }
   /** How a server and its sessions are: once MoonVane hears, and at each change. */
   | ({ type: "server" } & ServerNews)
+  /** MoonVane asks what the server's own command does. Only of a server that said which repositories it has. */
+  | { type: "ask"; nth: number; ask: ServerAsk }
+  /** The answer to the ask with the same `nth`. */
+  | { type: "answer"; nth: number; answer: AskedOf }
   /** The host is to stop its sessions and end. A line that breaks without it is a MoonVane that crashed. */
   | { type: "end" };
 
@@ -70,9 +85,33 @@ function isServerSession(value: unknown): value is ServerSession {
   );
 }
 
-function newsOf({ name, paused, sessions }: Record<string, unknown>): ServerNews | null {
+function isServerRepository(value: unknown): value is ServerRepository {
+  const { name, place } = recordOf(value);
+  return typeof name === "string" && typeof place === "string";
+}
+
+function newsOf({ name, paused, sessions, repositories }: Record<string, unknown>): ServerNews | null {
   if (typeof name !== "string" || typeof paused !== "boolean" || !Array.isArray(sessions)) return null;
-  return sessions.every(isServerSession) ? { name, paused, sessions } : null;
+  if (!sessions.every(isServerSession)) return null;
+  if (repositories === undefined) return { name, paused, sessions };
+  if (!Array.isArray(repositories) || !repositories.every(isServerRepository)) return null;
+  return { name, paused, sessions, repositories };
+}
+
+function askedOf(value: unknown): AskedOf | null {
+  const { started, error } = recordOf(value);
+  if (typeof error === "string") return { error };
+  return started === null || typeof started === "string" ? { started } : null;
+}
+
+function askWordOf({ type, nth, ask, answer }: Record<string, unknown>): HostWord | null {
+  if (typeof nth !== "number") return null;
+  if (type === "ask") {
+    const asked = askOf(ask);
+    return asked && { type, nth, ask: asked };
+  }
+  const said = askedOf(answer);
+  return said && { type: "answer", nth, answer: said };
 }
 
 function hostWordOf(value: unknown): HostWord | null {
@@ -81,6 +120,7 @@ function hostWordOf(value: unknown): HostWord | null {
     const news = newsOf(recordOf(value));
     return news && { type, ...news };
   }
+  if (type === "ask" || type === "answer") return askWordOf(recordOf(value));
   if (type === "here" || type === "leave" || type === "left" || type === "taken" || type === "end") return { type };
   if (type !== "hello" || typeof speaks !== "number" || !Array.isArray(sessions)) return null;
   return { type, speaks, sessions: sessions.flatMap((one) => standingOf(one) ?? []) };

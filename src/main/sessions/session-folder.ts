@@ -7,6 +7,7 @@ import { git } from "@moonvane/core/diff";
 import { gitStatus } from "@moonvane/core/git-feeds";
 import { STEERED_FLAG, type StoredSession, TURN_FLAG, type TurnEnd, type TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
+import type { Place } from "../../shared/place.js";
 import type { CloudStart } from "../cloud/cloud-start.js";
 import type { StartsWith } from "./sessions.js";
 
@@ -62,6 +63,8 @@ export type SessionFolder = {
   coordinator?: CoordinatorHere;
   /** On New session, whether Run in cloud can start from the folder (decision 1546); absent in a session. */
   cloud?: CloudStart;
+  /** On New session, its repository, as your own server knows that (plan SV6); null outside git. Absent in a session. */
+  repository?: Place | null;
   /** On New session, what it says of a worktree of its own for the session (decision 1601). */
   worktree?: WorktreeOffer;
   /** Why the sessions, or the last one's conversation, couldn't be read; absent when they could. */

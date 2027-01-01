@@ -10,7 +10,7 @@ import { install, uninstall } from "./install.js";
 import { bridge, LINE_SOCKET } from "./line.js";
 import { canServe, check, commitsAs, logs, remove, setUp, signIn, update } from "./look-after.js";
 import { REMOTE_WORDS } from "./remote-words.js";
-import { leftIn, placeFor, placesIn, repositoriesIn } from "./repositories.js";
+import { leftIn, placedIn, placeFor, placesIn } from "./repositories.js";
 import { COMMAND_SOCKET, wordText } from "./words.js";
 
 const REMOTE_USAGE = [
@@ -42,7 +42,7 @@ async function serve(): Promise<void> {
     onlyHere: workLeftIn,
     placeOf: (folder) => whereIs(folder).repository,
     accounts: () => accountsHere(claudePath()),
-    repositories: () => repositoriesIn(places.folder),
+    repositories: () => placedIn(places.folder),
     placeFor: (repository, task) => placeFor(repository, task, places),
   });
 }

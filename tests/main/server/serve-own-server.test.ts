@@ -4,7 +4,7 @@ import { serveOwnServer } from "../../../src/main/server/serve-own-server.js";
 it("tells how your server is, and tries it again, for MoonVane's own page alone", () => {
   const listeners = new Map<string, (from: string) => unknown>();
   const lost = { since: 5, why: "no route" };
-  const state = { address: "sam@north", name: "north", reached: false, paused: false, lost };
+  const state = { address: "sam@north", name: "north", reached: false, paused: false, lost, repositories: null };
   const server = { state, tryNow: vi.fn() };
   serveOwnServer({
     ipcMain: { handle: (channel, listener) => void listeners.set(channel, listener) },

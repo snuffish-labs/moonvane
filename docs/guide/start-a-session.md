@@ -67,9 +67,14 @@ them once you say so, and watches them. [Work with a coordinator](work-with-a-co
 
 ## Run it in the cloud
 
-To have the work go on with this computer closed, press **This folder** in the message box and choose **Run in cloud** (4)
-before you send. claude.ai then runs the session on a clone of the repository from GitHub or Azure DevOps, and
+To have the work go on with this computer closed, press **This folder** in the message box and choose **Run in cloud** (4,
+or 5 once you have a server of your own) before you send. claude.ai then runs the session on a clone of the repository from GitHub or Azure DevOps, and
 MoonVane keeps a row for it. [Run work in the cloud](run-work-in-the-cloud.md) says how to send it, read its row and bring the work home.
+
+## Run it on your own server
+
+If you have [a server of your own](run-sessions-on-your-own-server.md), such as one named north, the same menu has **Run on
+north** (4). The session then works in the server's clone of the repository, and goes on with this computer closed.
 
 ## With the folder already picked
 

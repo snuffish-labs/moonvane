@@ -2946,7 +2946,7 @@ SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one pull request.
 - ✓ **SV5.** The full-screen view: a live menu, details beside it and a command line
   ([#2861](https://github.com/snuffish-labs/moonvane/issues/2861)).
 
-- **SV6.** Your server in the window, beside your local sessions. Three drawn directions first
+- ✓ **SV6.** Your server in the window, beside your local sessions. Three drawn directions first
   ([#2862](https://github.com/snuffish-labs/moonvane/issues/2862)).
 
 - **SV7.** Repositories on the server, a worktree for each session, and which work isn't pushed

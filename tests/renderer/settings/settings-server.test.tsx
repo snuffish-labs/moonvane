@@ -6,7 +6,14 @@ import { YourServer } from "../../../src/renderer/settings/YourServer.js";
 
 afterEach(cleanup);
 
-const north: ServerState = { address: "sam@north", name: "north", reached: true, paused: false, lost: null };
+const north: ServerState = {
+  address: "sam@north",
+  name: "north",
+  reached: true,
+  paused: false,
+  lost: null,
+  repositories: [],
+};
 
 function open(first: ServerState | null, onAddress = vi.fn(async (_: string | null) => undefined)) {
   let tell = (_: ServerState | null): void => undefined;
@@ -16,7 +23,7 @@ function open(first: ServerState | null, onAddress = vi.fn(async (_: string | nu
     fn(first);
     return () => undefined;
   };
-  render(<YourServer bridge={{ onChange, tryNow }} onAddress={onAddress} />);
+  render(<YourServer bridge={{ onChange, tryNow, start: async () => "" }} onAddress={onAddress} />);
   return { onAddress, tryNow, is: (next: ServerState | null) => act(() => tell(next)) };
 }
 const box = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Where it is" });
@@ -40,7 +47,7 @@ it("goes to the address you write, and says that it is reached once it is", asyn
 it("says why it can't be reached, tries again, and keeps the address to put it right", async () => {
   const why = "sam@nort: Could not resolve hostname nort";
   const { onAddress, tryNow, is } = open({
-    ...{ address: "sam@nort", name: "nort", reached: false, paused: false },
+    ...{ address: "sam@nort", name: "nort", reached: false, paused: false, repositories: null },
     lost: { since: 5, why },
   });
   expect(words()).toContain(`MoonVane can't reach it${why}`);

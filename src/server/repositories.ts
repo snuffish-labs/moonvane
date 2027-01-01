@@ -5,21 +5,44 @@ import { execFile } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import type { ServerRepository } from "@moonvane/core/host-line";
 import { Worktrees } from "../main/coordinator/worktrees.js";
+import { whereIs } from "../main/sessions/repository.js";
 import { workLeftIn } from "../main/sessions/work-left.js";
 import { notPushed, onlyHereWords } from "./words.js";
 
 /** A fetch over a slow line can take a while, and one that hangs must not hold up the command for good. */
 const FETCH_MS = 120_000;
 
-/** The repositories in `folder`, as `owner/name`. */
-export function repositoriesIn(folder: string): string[] {
-  const inside = (dir: string) =>
-    existsSync(dir)
-      ? readdirSync(dir, { withFileTypes: true })
-          .filter((entry) => entry.isDirectory())
-          .map(({ name }) => name)
-      : [];
+/** The repositories in `folder`, as `owner/name`, each with where it is pushed. */
+export const placedIn = (folder: string): ServerRepository[] =>
+  repositoriesIn(folder).map((name) => ({ name, place: whereIs(join(folder, name)).repository.id }));
+
+const saidUnread = new Set<string>();
+
+/** The host looks at each change of a session, and says it once. */
+function sayUnread(dir: string, why: string): void {
+  if (saidUnread.has(dir)) return;
+  saidUnread.add(dir);
+  process.stderr.write(`moonvane: can't look for repositories in ${dir}: ${why}\n`);
+}
+
+/**
+ * The repositories in `folder`, as `owner/name`. A folder that only root reads, such as a disk's `lost+found`, goes to
+ * `onUnread` and doesn't hide the others.
+ */
+export function repositoriesIn(folder: string, onUnread = sayUnread): string[] {
+  const inside = (dir: string) => {
+    if (!existsSync(dir)) return [];
+    try {
+      return readdirSync(dir, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map(({ name }) => name);
+    } catch (err) {
+      onUnread(dir, (err as Error).message);
+      return [];
+    }
+  };
   const all = inside(folder).flatMap((owner) => inside(join(folder, owner)).map((name) => `${owner}/${name}`));
   return all.filter((name) => existsSync(join(folder, name, ".git"))).sort();
 }
@@ -68,13 +91,16 @@ async function leftInOne(repo: string): Promise<string[]> {
   return lines;
 }
 
-/** The same for every repository in `folder`. One that git can't read says so, and doesn't hide the others. */
+/** The same for every repository in `folder`. What can't be read says so, and doesn't hide the others. */
 export async function leftIn(folder: string): Promise<string[]> {
-  const repos = repositoriesIn(folder).map((name) => join(folder, name));
+  const unread: string[] = [];
+  const repos = repositoriesIn(folder, (dir, why) => unread.push(`${dir}: can't be read (${why})`)).map((name) =>
+    join(folder, name),
+  );
   const left = await Promise.all(
     repos.map((repo) => leftInOne(repo).catch(() => [`${repo}: ${onlyHereWords({ onlyHere: null })}`])),
   );
-  return left.flat();
+  return [...unread, ...left.flat()];
 }
 
 export type Places = { folder: string; worktrees: Worktrees };

@@ -1,13 +1,13 @@
 // What the words that look after a server say before they do anything: a restart that would cut something off, and work
 // that is only there, read from real repositories.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ServerSession, SessionState } from "@moonvane/core/server-control";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { refusesCut } from "../../src/server/look-after.js";
-import { leftIn } from "../../src/server/repositories.js";
+import { leftIn, placedIn } from "../../src/server/repositories.js";
 
 let folder: string;
 beforeEach(() => {
@@ -84,4 +84,14 @@ it("finds what is only on the server on disk, in each folder and on branches tha
     `${repo}, branch export: 1 commit isn't pushed`,
     `${broken}: can't read its git`,
   ]);
+});
+
+it("finds the repositories beside a folder it may not read, and says that one when all is to be removed", async () => {
+  const repos = join(folder, "repos");
+  execFileSync("git", ["init", "-q", join(repos, "acme", "api")]);
+  const closed = join(repos, "lost+found");
+  mkdirSync(closed, { mode: 0 });
+  expect(placedIn(repos).map(({ name }) => name)).toEqual(["acme/api"]);
+  // Root reads every folder.
+  if (process.getuid?.() !== 0) expect((await leftIn(repos))[0]).toContain(`${closed}: can't be read`);
 });
