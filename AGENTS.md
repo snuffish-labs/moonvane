@@ -9,10 +9,12 @@ for the full life cycle of a change.
 Read this page whole. The pages below are too long for that, and one read of them can stop partway without looking
 unfinished. Search each for what your change touches (`grep -n`), and read that part in full.
 
-- **Your step's issue** first, then its lines in [`docs/design/plan.md`](docs/design/plan.md). One PR does one step, or
-  one part of one; a big feature then [lands in a few combined PRs](#landing-a-big-feature).
-- **What a view must do:** its item under *Views* in [`docs/design/README.md`](docs/design/README.md), by the view's or
-  the board's name, and *Cross-cutting rules* there. It wins over the canvas and over code.
+- **Your step's issue** first, then its lines in [`docs/design/plan.md`](docs/design/plan.md) (finished sections live in
+  [`docs/design/plan-done.md`](docs/design/plan-done.md)). One PR does one step, or one part of one; a big feature then
+  [lands in a few combined PRs](#landing-a-big-feature).
+- **What a view must do:** its page under `docs/design/views/` (indexed in
+  [`docs/design/README.md`](docs/design/README.md)), and *Cross-cutting rules* there. It wins over the canvas and over
+  code.
 - **How something looks:** *Rules* in [`DESIGN.md`](DESIGN.md), and each component and token you use, by name. Read
   them before any change to how something looks.
 - **Which process owns what:** *The processes* in [`docs/architecture.md`](docs/architecture.md), and each file or
@@ -84,7 +86,7 @@ unfinished. Search each for what your change touches (`grep -n`), and read that 
 | When you change | Update |
 | --- | --- |
 | A process, an IPC channel, a file in the profile, a setting | `docs/architecture.md` (its *Pieces* list); a channel also in `docs/reference/ipc.md`, a setting in `settings.md`, a profile file in `profile.md` (tests compare all three with the code) |
-| What a view does, or a new view | `docs/design/README.md`, after the canvas; the guide page for that view |
+| What a view does, or a new view | Its page in `docs/design/views/` (and `docs/design/README.md` for a new view), after the canvas; the guide page for that view |
 | What a user can do in MoonVane: a new feature, or a new way to one | Its row in the Tour's list (`src/renderer/tour/features/`), with a demonstration or a sentence that says why it has none, and what counts as using it (`src/renderer/tour/uses.ts`), all in the pull request that builds it: [*The list of features*](docs/development.md#the-list-of-features) |
 | A key the window answers to | `docs/reference/keys.md` (a test compares it with `src/renderer/shortcuts/shortcut-groups.ts`) |
 | How a view the guide pictures looks (`SHOTS` in `scripts/docs-screenshots.ts` lists them) | The guide's pictures: `npm run docs:screenshots` |

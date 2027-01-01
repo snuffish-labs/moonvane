@@ -136,11 +136,18 @@ export class SessionMerges {
     }
     if (!was || pulls.hostOf(was.to) !== host || (await this.leave(session, was)) || was.at !== undefined) return;
     // Its folder may be gone by now, since a merged branch's worktree is often removed.
-    const end = await pulls.endOf(was.pull, was.to);
-    if (end === "abandoned") this.kept.delete(link);
-    if (end !== "completed") return;
-    const tip = (await git(session.cwd, ["rev-parse", `refs/heads/${was.source}`]).catch(() => "")).trim();
-    this.kept.set(link, { ...was, at: Date.now(), marks: true, ...(tip && { tip }) });
+    const ended = await pulls.endOf(was.pull, was.to);
+    if (ended === null || ended === "unsure") return;
+    if (ended.end === "abandoned") this.kept.delete(link);
+    if (ended.end !== "completed") return;
+    const tip =
+      ended.head ?? (await git(session.cwd, ["rev-parse", `refs/heads/${was.source}`]).catch(() => "")).trim();
+    const merged: Kept = { ...was, at: Date.now(), marks: true, ...(tip && { tip }) };
+    if (await this.wentOn(session, merged)) {
+      this.kept.delete(link);
+      return;
+    }
+    this.kept.set(link, merged);
     onChange();
   }
 
@@ -158,7 +165,17 @@ export class SessionMerges {
     if (branch !== null && branch !== source)
       return branch !== target && branch !== (await defaultTargetOf(session.cwd));
     if (tip === undefined) return false;
-    const since = ["rev-list", "--count", `refs/heads/${source}`, "--not", tip, `refs/remotes/origin/${target}`];
+    const has = (ref: string) =>
+      git(session.cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).then(
+        (sha) => sha.trim(),
+        () => "",
+      );
+    // Without the merged commit in this repository, we can't count commits made after it.
+    const base = await has(tip);
+    if (!base) return false;
+    // The target branch may be pruned on origin (for example, a merged parent in a stack).
+    const into = await has(`refs/remotes/origin/${target}`);
+    const since = ["rev-list", "--count", `refs/heads/${source}`, "--not", base, ...(into ? [into] : [])];
     // The branch, or its whole folder, is gone.
     return Number(await git(session.cwd, since).catch(() => "0")) > 0;
   }

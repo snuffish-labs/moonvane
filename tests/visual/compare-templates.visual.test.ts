@@ -1,5 +1,10 @@
-import { vi } from "vitest";
-import { type Board, builtWindow, writesBesideBoards } from "./compare-boards.js";
+import { resolve } from "node:path";
+import axe from "axe-core";
+import { expect, it, vi } from "vitest";
+import { installBridge } from "../../src/renderer/example/bridge.js";
+import { withEntries } from "../../src/renderer/example/with-entries.js";
+import { type Board, browser, builtWindow, out, url, writesBesideBoards } from "./compare-boards.js";
+import { windowReady } from "./window-ready.js";
 
 // The example's stage data comes with what a start tells its window, and a test file has none.
 vi.stubGlobal("window", {});
@@ -92,3 +97,38 @@ const BOARDS: Board[] = [
 ];
 
 writesBesideBoards(BOARDS);
+
+it.each(["dark", "light"] as const)(
+  "shows a worktree template with a mistake in its branch group, in %s",
+  async (colorScheme) => {
+    const base = inWorktree(answered);
+    const worktree = base.templates?.shelves.worktree;
+    if (!base.templates || !worktree) throw new Error("The example has no worktree shelf");
+    const broken = {
+      ...{ file: "refund-summary.kdl", name: "Refund summary", when: null, told: true, changed: 1, used: null },
+      problem: { message: "Expected '}' before end of surface", line: 4, col: 12 },
+    };
+    const data = {
+      ...base,
+      templates: {
+        ...base.templates,
+        shelves: {
+          ...base.templates.shelves,
+          worktree: { ...worktree, templates: [...worktree.templates, broken] },
+        },
+      },
+    };
+    const page = await browser.newPage({ colorScheme, viewport: { width: 1440, height: 900 } });
+    await page.addInitScript(installBridge, withEntries(data));
+    await page.goto(url);
+    await windowReady(page);
+    await onTheStage(page);
+    await page.getByRole("tab", { name: "Templates" }).click();
+    await page.getByText("Has a mistake").waitFor();
+    await page.addScriptTag({ content: axe.source });
+    const { violations } = (await page.evaluate("axe.run('.kd-stage')")) as axe.AxeResults;
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+    await page.screenshot({ path: resolve(out, "build", `LB-stage-worktree-mistake-${colorScheme}.png`) });
+    await page.close();
+  },
+);

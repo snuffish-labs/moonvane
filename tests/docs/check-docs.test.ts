@@ -81,6 +81,17 @@ describe("docProblems", () => {
     expect(docProblems(root, files, ["package.json"])).toEqual(["docs/guide/README.md: doesn't link b.md"]);
   });
 
+  it("reports a page in a subfolder without its own README.md that its parent's README.md doesn't link", () => {
+    const root = repo({
+      "package.json": pkg,
+      "docs/design/README.md": "# Design\n\n- [Sidebar](views/sidebar.md)\n",
+      "docs/design/views/sidebar.md": "# Sidebar\n",
+      "docs/design/views/work.md": "# Work\n",
+    });
+    const files = ["docs/design/README.md", "docs/design/views/sidebar.md", "docs/design/views/work.md"];
+    expect(docProblems(root, files, ["package.json"])).toEqual(["docs/design/README.md: doesn't link views/work.md"]);
+  });
+
   it("reports em-dashes and filler words in prose, by line, but not in code", () => {
     const text = "# Run\n\n```sh\necho simply\n```\n\nIt simply works \u2014 see `please`.\nIt just arrived.\n";
     const root = repo({ "package.json": pkg, "docs/run.md": text });

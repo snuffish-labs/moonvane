@@ -4297,3 +4297,11 @@ describe("a session on your own server", () => {
     await says("Stopped Fix the cart on north. Its work stays there.");
   });
 });
+
+it("opens Settings on Accounts when Open Settings is pressed in signed-out Pull requests", async () => {
+  await open({ inbox: { state: "signed-out" } });
+  await click(/^Pull requests/, sidebar());
+  await clickLate(/^Open Settings/);
+  const crumb = await screen.findByRole("navigation", { name: "Where you are" });
+  await waitFor(() => expect(crumb.textContent).toBe("Settings/Accounts"));
+});

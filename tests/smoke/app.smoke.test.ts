@@ -848,9 +848,12 @@ sandbox label="Another" "<p>Beside it</p>"`,
     expect(before).toBeGreaterThan(0);
     const dockBadge = settings.getByRole("switch", { name: "Badge on the app icon" });
     await dockBadge.click();
-    await expect.poll(() => readFileSync(file, "utf8")).toContain('"dockBadge": false');
+    // Wait for Settings to receive the pushed update, which only goes out after saveSettings and applyBadge finish.
+    await settings.getByRole("switch", { name: "Badge on the app icon", checked: false }).waitFor();
+    expect(readFileSync(file, "utf8")).toContain('"dockBadge": false');
     await expect.poll(badge).toBe(0);
     await dockBadge.click();
+    await settings.getByRole("switch", { name: "Badge on the app icon", checked: true }).waitFor();
     await expect.poll(badge).toBe(before);
     // The bounce is its own pick now, kept apart from the badge. Only a Mac has a Dock.
     const bounce = settings.getByText("Until seen", { exact: true });

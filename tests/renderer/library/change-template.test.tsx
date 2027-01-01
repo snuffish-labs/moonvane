@@ -93,7 +93,7 @@ describe("changing a template", () => {
     key("e");
     const field = await source();
     await waitFor(() => expect(field.textContent).toContain("# template: Late orders by week"));
-    expect(document.activeElement).toBe(field);
+    await waitFor(() => expect(document.activeElement).toBe(field));
     expect(head()).toBe("Edit template · nothing changed yet");
     expect(picture().textContent).toContain(
       ".moonvane/surfaces/late-orders-by-week.kdl · follows the source as you type",
@@ -128,15 +128,20 @@ describe("changing a template", () => {
     const id = await drafts.edit(LATE);
     await act(() => drafts.write(id, `${was}\n`));
     const read = drafts.read;
-    let answer: () => void = () => undefined;
-    vi.spyOn(drafts, "read").mockImplementation((of) => new Promise((done) => void (answer = () => done(read(of)))));
+    const answers: (() => void)[] = [];
+    const spy = vi
+      .spyOn(drafts, "read")
+      .mockImplementation((of) => new Promise((done) => void answers.push(() => done(read(of)))));
     key("e");
     await screen.findByText("Edit template · changed, kept as a draft");
+    await waitFor(() => expect(spy).toHaveBeenCalledWith(id));
     expect(screen.queryByRole("textbox", { name: /^Source of/ })).toBeNull();
-    act(() => answer());
+    act(() => {
+      for (const answer of answers.splice(0)) answer();
+    });
     const field = await source();
     expect(field.textContent).toContain("# template: Late orders by week");
-    expect(document.activeElement).toBe(field);
+    await waitFor(() => expect(document.activeElement).toBe(field));
   });
 
   it("draws with the kit's macros as they are now, when those change", async () => {
@@ -195,7 +200,10 @@ describe("changing a template", () => {
     expect(await templates.read(LATE)).toBe(was);
     // Edit goes on with it.
     key("e");
-    await waitFor(async () => expect((await source()).textContent).toContain("28 orders were late in all."));
+    const field = await source();
+    await waitFor(() => expect(field.textContent).toContain("28 orders were late in all."));
+    // Waiting for focus also ensures MakeTemplate's mount effects (including useMakeKeys) have flushed before Escape.
+    await waitFor(() => expect(document.activeElement).toBe(field));
     key("Escape");
     await waitFor(() => expect(document.activeElement).toBe(row("Late orders by week")));
     key("Mod+S");
@@ -217,16 +225,21 @@ describe("changing a template", () => {
     expect(await templates.read(LATE)).toBe(was);
   });
 
-  it("writes nothing over a template that was changed outside, says so, and keeps the change as a new one", async () => {
+  it("compares both versions side by side when changed outside, and lets you keep both as a new template", async () => {
     const { templates, drafts, outside } = await changed();
-    await act(() => outside('# template: Late orders by week\nsurface "late" title="Theirs" {\n}\n'));
-    fireEvent.click(button(/^Save/));
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Couldn't save the change: someone changed “Late orders by week” outside MoonVane since you began. The template stays as they left it.",
+    await act(() =>
+      outside('# template: Late orders by week\nsurface "late" title="Theirs" {\n  text "Updated on disk."\n}\n'),
     );
+    fireEvent.click(button(/^Save/));
+    const compare = await screen.findByRole("region", { name: "Compare both versions" });
+    expect(screen.getByRole("status").textContent).toContain("Changed on disk since you started.");
+    expect(within(compare).getByText("Your draft")).toBeTruthy();
+    expect(within(compare).getByText("On disk")).toBeTruthy();
+    expect(within(compare).getByText("Updated on disk.")).toBeTruthy();
+    expect(button(/^Save/)).toHaveProperty("disabled", true);
     expect(await templates.read(LATE)).toContain("Theirs");
     const save = vi.spyOn(drafts, "save");
-    fireEvent.click(button("Save as a new template"));
+    fireEvent.click(within(compare).getByRole("button", { name: "Keep both" }));
     const sheet = await screen.findByRole("dialog", { name: "Save as template" });
     // It begins with what the draft says of itself, and not with the surface's title alone.
     const says = (name: string) => within(sheet).getByRole<HTMLInputElement>("textbox", { name }).value;
@@ -236,6 +249,33 @@ describe("changing a template", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: /^Save/ }));
     await waitFor(() => expect(save.mock.calls[0]?.[2]).toMatchObject({ name: "Late, with a total" }));
     await waitFor(async () => expect(await drafts.list()).toEqual([]));
+  });
+
+  it("lets you keep yours over the disk version, and checks again if disk changed a third time", async () => {
+    const { templates, drafts, outside, text } = await changed();
+    await act(() => outside('# template: Late orders by week\nsurface "late" title="Theirs" {\n  text "V2"\n}\n'));
+    fireEvent.click(button(/^Save/));
+    const compare = await screen.findByRole("region", { name: "Compare both versions" });
+    expect(within(compare).getByText("V2")).toBeTruthy();
+    // Disk changes again before clicking Keep mine: refuses and refreshes the comparison.
+    await act(() => outside('# template: Late orders by week\nsurface "late" title="Theirs" {\n  text "V3"\n}\n'));
+    fireEvent.click(within(compare).getByRole("button", { name: "Keep mine" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("It changed again on disk while you looked.");
+    expect(await within(compare).findByText("V3")).toBeTruthy();
+    // Confirming Keep mine now saves over V3.
+    fireEvent.click(within(compare).getByRole("button", { name: "Keep mine" }));
+    await waitFor(async () => expect(await templates.read(LATE)).toBe(text));
+    expect(await drafts.list()).toEqual([]);
+  });
+
+  it("lets you keep the disk version and discard your draft", async () => {
+    const { templates, drafts, outside } = await changed();
+    await act(() => outside('# template: Late orders by week\nsurface "late" title="Theirs" {\n  text "Kept"\n}\n'));
+    fireEvent.click(button(/^Save/));
+    const compare = await screen.findByRole("region", { name: "Compare both versions" });
+    fireEvent.click(within(compare).getByRole("button", { name: "Keep theirs" }));
+    await waitFor(async () => expect(await drafts.list()).toEqual([]));
+    expect(await templates.read(LATE)).toContain("Kept");
   });
 
   it("says on the shelf that a change couldn't be saved, and where it can be", async () => {
@@ -301,7 +341,8 @@ describe("changing a template", () => {
     const id = await drafts.edit({ shelf: "own", file: "open-questions.kdl" });
     const { view: _, ...from } = editIn(id, { shelf: "own", file: "open-questions.kdl" });
     renderInApp(<Library from={from} />, { settings: withCodeDrawings(true), templates });
-    await source();
+    const field = await source();
+    await waitFor(() => expect(document.activeElement).toBe(field));
     key("Escape");
     await waitFor(() => expect(row("Open questions").getAttribute("aria-current")).toBe("true"));
     expect(screen.getByRole("radio", { name: "All · 5" })).toMatchObject({ ariaChecked: "true" });

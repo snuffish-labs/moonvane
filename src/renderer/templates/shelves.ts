@@ -60,18 +60,29 @@ export function othersGet({ checkout, branch }: WorktreeShelf, count: number): s
 }
 
 /**
- * The templates a session in `cwd` can start from: its project's, then your own. One with an error is left out. With no
- * folder yet, as on New session, they are your own. In a worktree MoonVane made the project's are its repository's, and
- * `branch` has those only the worktree has. One that both have in two versions is the worktree's, and comes once.
+ * The templates a session in `cwd` can start from: its project's, then your own. One with an error is left out, except
+ * for a worktree's own templates (returned in `broken`), which the Library doesn't list. With no folder yet, as on New
+ * session, they are your own. In a worktree MoonVane made the project's are its repository's, and `branch` has those
+ * only the worktree has. One that both have in two versions is the worktree's, and comes once.
  */
 export function shelvesFor(
   shelves: Shelves | null,
   cwd: string | null,
-): { worktree: WorktreeShelf | null; branch: Shelved[]; folder: string | null; project: Shelved[]; own: Shelved[] } {
-  const on = ({ folder, macrosSource: macros }: ProjectShelf, templates: readonly Template[]): Shelved[] =>
-    templates
-      .filter((t) => t.problem === null)
-      .map((template) => ({ template, at: { shelf: "project", folder, file: template.file }, macros }));
+): {
+  worktree: WorktreeShelf | null;
+  branch: Shelved[];
+  broken: Shelved[];
+  folder: string | null;
+  project: Shelved[];
+  own: Shelved[];
+} {
+  const toShelved = ({ folder, macrosSource: macros }: ProjectShelf, templates: readonly Template[]): Shelved[] =>
+    templates.map((template) => ({ template, at: { shelf: "project", folder, file: template.file }, macros }));
+  const on = (shelf: ProjectShelf, templates: readonly Template[]): Shelved[] =>
+    toShelved(
+      shelf,
+      templates.filter((t) => t.problem === null),
+    );
   const worktree = worktreeIn(shelves, cwd);
   const folder = worktree?.repository ?? cwd;
   const kit = shelves?.projects.find((p) => p.folder === folder);
@@ -80,7 +91,15 @@ export function shelvesFor(
   const here = worktree ? on(worktree, current) : [];
   const shared = here.filter(({ template }) => worktree?.shared.includes(template.file));
   const branch = here.filter((one) => !shared.includes(one));
-  const files = new Set(here.map(({ template }) => template.file));
+  // One already broken in the repository is shown in the Library; one added or broken on this branch isn't.
+  const kitBroken = new Set(kit?.templates.filter((t) => t.problem !== null).map((t) => t.file) ?? []);
+  const broken = worktree
+    ? toShelved(
+        worktree,
+        current.filter((t) => t.problem !== null && !kitBroken.has(t.file)),
+      )
+    : [];
+  const files = new Set([...here, ...broken].map(({ template }) => template.file));
   const behind = worktree?.behind ?? [];
   const names = new Set(branch.map(({ template }) => plain(template.name)));
   // Those the worktree lacks: one it has under another file name, by the same name, is the worktree's. One it is only
@@ -93,5 +112,5 @@ export function shelvesFor(
   const own = (shelves?.own ?? [])
     .filter((t) => t.problem === null)
     .map((template): Shelved => ({ template, at: { shelf: "own", file: template.file } }));
-  return { worktree, branch, folder, project, own };
+  return { worktree, branch, broken, folder, project, own };
 }

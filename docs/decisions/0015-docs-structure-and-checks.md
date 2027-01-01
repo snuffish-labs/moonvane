@@ -21,7 +21,7 @@ had started: the README and `architecture.md` still described Klådler as a wind
    decision card, 2026-12-16): the readers are Snuffish and agents working in the repository, and a site would be
    one more build to keep green.
 4. Docs are kept current by checks, not by memory: a docs check and Markdown lint in `npm run check`, then reference
-   pages tested against the code they describe (the docs track in [the plan](../design/plan.md#docs)).
+   pages tested against the code they describe (the docs track in [the plan](../design/plan-done.md#docs)).
 
 ## Consequences
 

@@ -17,8 +17,9 @@ import { shortPath } from "../../window/sessions.js";
 import { type Drew, draftTitle } from "../read-drafts.js";
 import { fileOf } from "../shelves.js";
 import { BeforeMistake, type Bench, BenchSide, fixOf, NothingDrawn, Picture, SourceSays, useBench } from "./bench.js";
-import { type Change, ChangeFailed, useChange } from "./change.js";
+import { type Change, ChangeFailed, CompareVersions, useChange } from "./change.js";
 import "./make.css";
+import { PreviewStart, StartFromButton, type StartPreview, type StartSources } from "./StartFrom.js";
 import { ViewSteps } from "./Steps.js";
 import { Talk } from "./Talk.js";
 import { Segments, TryWith } from "./TryWith.js";
@@ -143,16 +144,18 @@ function Layout(props: {
  */
 export function NewTemplate(props: {
   maker: Maker;
+  startFrom: StartSources;
   mac: boolean;
   divider: ReactNode;
   /** The draft there is now, and why its talk didn't begin, if so. */
   onDraft: (id: string, failed: string | null) => void;
   onLeave: () => void;
 }) {
-  const { maker, mac, divider, onDraft, onLeave } = props;
+  const { maker, startFrom, mac, divider, onDraft, onLeave } = props;
   const [words, setWords] = useState("");
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<StartPreview | null>(null);
   const folder = useFolder(maker, null);
   const view = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -182,6 +185,25 @@ export function NewTemplate(props: {
     ask()
       .catch((err: unknown) => {
         const why = `Couldn't start the draft: ${errorText(err)}`;
+        if (gone.current) maker.notice(why);
+        else setError(why);
+      })
+      .finally(() => setAsking(false));
+  };
+  const onStartPick = ({ title, dsl }: { title: string; dsl: string }) => {
+    setAsking(true);
+    setError(null);
+    const asked = words.trim() || title;
+    unkept.current = "";
+    maker.drafts
+      .start(asked)
+      .then(async (id) => {
+        await maker.drafts.write(id, dsl);
+        if (!gone.current) onDraft(id, null);
+      })
+      .catch((err: unknown) => {
+        unkept.current = words;
+        const why = `Couldn't start from “${title}”: ${errorText(err)}`;
         if (gone.current) maker.notice(why);
         else setError(why);
       })
@@ -238,6 +260,15 @@ export function NewTemplate(props: {
             </p>
           )}
           <div className="kd-library-actions">
+            <StartFromButton
+              views={maker.views}
+              sources={startFrom}
+              hasDrawing={false}
+              disabled={asking}
+              onPreview={setPreview}
+              onPick={onStartPick}
+              onError={setError}
+            />
             <span className="kd-library-actions-gap" />
             <Button variant="quiet" kbd="Esc" onClick={onLeave}>
               Finish later
@@ -248,7 +279,7 @@ export function NewTemplate(props: {
           </div>
         </>
       }
-      right={<NothingDrawn title="Nothing is drawn yet" />}
+      right={preview ? <PreviewStart preview={preview} /> : <NothingDrawn title="Nothing is drawn yet" />}
     />
   );
 }
@@ -342,33 +373,65 @@ function metaOf({ of }: TemplateDraft, empty: boolean): string {
  */
 function Foot(props: {
   maker: Maker;
+  startFrom: StartSources;
   mac: boolean;
   bench: Bench;
   talk: ReturnType<typeof useTalk>;
   change: Change;
   cwd: string | null;
+  saveAs: (as: SaveAs) => Promise<string>;
   saving: boolean;
   onSaving: (open: boolean) => void;
+  startOpen: boolean;
+  onStartOpen: (open: boolean) => void;
+  onPreview: (preview: StartPreview | null) => void;
+  onStartPick: (picked: { title: string; dsl: string }) => void;
+  onStartError: (why: string) => void;
   onLeave: () => void;
   onSaved: (said: string) => void;
 }) {
-  const { maker, mac, bench, talk, change, cwd, saving, onSaving, onLeave, onSaved } = props;
-  const { draft, source, surface, data } = bench;
+  const {
+    maker,
+    startFrom,
+    mac,
+    bench,
+    talk,
+    change,
+    cwd,
+    saveAs,
+    saving,
+    onSaving,
+    startOpen,
+    onStartOpen,
+    onPreview,
+    onStartPick,
+    onStartError,
+    onLeave,
+    onSaved,
+  } = props;
+  const { draft, surface, data, empty } = bench;
   const kbd = useKeys(mac)("library.save");
   const numbered = talk.open ? maker.keyOf(talk.open.snap.info.id) : undefined;
-  const saveAs = async (as: SaveAs) => {
-    await source.flush();
-    return maker.drafts.save(draft.id, cwd, as);
-  };
   const { save, discard } = change;
   return (
     <>
       <ChangeFailed {...{ change, bench, cwd, onSaved }} save={saveAs} />
       <div className="kd-library-actions">
-        {draft.of && (
+        {draft.of ? (
           <Button variant="quiet" disabled={!discard} onClick={() => discard?.()}>
             Discard the change
           </Button>
+        ) : (
+          <StartFromButton
+            views={maker.views}
+            sources={startFrom}
+            hasDrawing={!empty}
+            open={startOpen}
+            onOpenChange={onStartOpen}
+            onPreview={onPreview}
+            onPick={onStartPick}
+            onError={onStartError}
+          />
         )}
         <span className="kd-library-actions-gap" />
         <Button variant="quiet" kbd="Esc" onClick={onLeave}>
@@ -399,9 +462,33 @@ function Foot(props: {
   );
 }
 
+/** Right half of MakeTemplate: side-by-side comparison, live Start-from preview, or the draft's own picture. */
+function RightPane(props: {
+  bench: Bench;
+  change: Change;
+  cwd: string | null;
+  saveAs: (as: SaveAs) => Promise<string>;
+  onSaved: (said: string) => void;
+  preview: StartPreview | null;
+}) {
+  const { bench, change, cwd, saveAs, onSaved, preview } = props;
+  if (change.theirs !== null) return <CompareVersions {...{ change, bench, cwd, onSaved }} save={saveAs} />;
+  if (preview) return <PreviewStart preview={preview} />;
+  const { drawn, empty } = bench;
+  return (
+    <>
+      {drawn && !empty && <TryWith drawn={drawn} set={bench.set} onSet={bench.setSet} />}
+      <LooksNow bench={bench} />
+      <BeforeMistake bench={bench} />
+      <Picture bench={bench} />
+    </>
+  );
+}
+
 /** The view on a draft. */
 export function MakeTemplate(props: {
   maker: Maker;
+  startFrom: StartSources;
   draft: TemplateDraft;
   drew: Drew | undefined;
   mac: boolean;
@@ -411,7 +498,7 @@ export function MakeTemplate(props: {
   onLeave: () => void;
   onSaved: (said: string) => void;
 }) {
-  const { maker, draft, drew, mac, divider, failed, onLeave, onSaved } = props;
+  const { maker, startFrom, draft, drew, mac, divider, failed, onLeave, onSaved } = props;
   const { of } = draft;
   const chips = useKeys(mac);
   const folder = useFolder(maker, of);
@@ -420,8 +507,12 @@ export function MakeTemplate(props: {
   const change = useChange(maker.drafts, bench, onSaved, maker.notice);
   const [side, setSide] = useState<(typeof SIDES)[number][0]>(of ? "source" : "steps");
   const [saving, setSaving] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
+  const [preview, setPreview] = useState<StartPreview | null>(null);
+  const [replaced, setReplaced] = useState<{ title: string; was: string | null } | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
   const view = useRef<HTMLDivElement>(null);
-  const { source, surface, drawn, empty, mistakes, isRead } = bench;
+  const { source, surface, empty, mistakes, isRead } = bench;
   // A template you change is there already, so what you came for is its source, once that is read.
   const begin = useRef(of !== null);
   useEffect(() => {
@@ -432,6 +523,15 @@ export function MakeTemplate(props: {
   }, [isRead]);
   const { words, asking, open } = talk;
   const cwd = draft.folder ?? folder.folder;
+  const saveAs = async (as: SaveAs) => {
+    await source.flush();
+    return maker.drafts.save(draft.id, cwd, as);
+  };
+  const onStartPick = ({ title, dsl }: { title: string; dsl: string }) => {
+    setStartError(null);
+    setReplaced({ title, was: empty ? null : source.text });
+    source.write(dsl);
+  };
   useMakeKeys(view, {
     ask: talk.can ? () => talk.ask(words) : null,
     save: of ? change.save : surface ? () => setSaving(true) : null,
@@ -458,11 +558,32 @@ export function MakeTemplate(props: {
           <BenchSide
             {...{ side, bench }}
             strip
+            startedFrom={replaced?.title ?? null}
+            onStartFrom={() => setStartOpen(true)}
             onChange={talk.write}
             onName={() => setSaving(true)}
             onSource={() => setSide("source")}
           />
           <SourceSays bench={bench} />
+          {startError && (
+            <p className="kd-library-error" role="alert">
+              {startError}
+            </p>
+          )}
+          {replaced && replaced.was !== null && (
+            <div className="kd-make-folder" role="status">
+              <p>Started from “{replaced.title}”.</p>
+              <Button
+                variant="quiet"
+                onClick={() => {
+                  if (replaced.was !== null) source.write(replaced.was);
+                  setReplaced(null);
+                }}
+              >
+                Put mine back
+              </Button>
+            </div>
+          )}
           <Talk
             {...{ words, asking, mac }}
             maker={open}
@@ -477,17 +598,17 @@ export function MakeTemplate(props: {
             onSession={talk.show}
           />
           {talk.begins && <WorksIn {...folder} onError={talk.setError} />}
-          <Foot {...{ maker, mac, bench, talk, change, cwd, saving, onLeave, onSaved }} onSaving={setSaving} />
+          <Foot
+            {...{ maker, startFrom, mac, bench, talk, change, cwd, saveAs, saving, startOpen, onLeave, onSaved }}
+            onSaving={setSaving}
+            onStartOpen={setStartOpen}
+            onPreview={setPreview}
+            onStartPick={onStartPick}
+            onStartError={setStartError}
+          />
         </>
       }
-      right={
-        <>
-          {drawn && !empty && <TryWith drawn={drawn} set={bench.set} onSet={bench.setSet} />}
-          <LooksNow bench={bench} />
-          <BeforeMistake bench={bench} />
-          <Picture bench={bench} />
-        </>
-      }
+      right={<RightPane {...{ bench, change, cwd, saveAs, onSaved, preview }} />}
     />
   );
 }

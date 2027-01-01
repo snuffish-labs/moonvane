@@ -76,11 +76,11 @@ function hosts(
   const { openDraft = vi.fn<AzureDevOps["openDraft"]>(), azureLast = null, gitHubLast = null } = asked;
   const both = { openDraft, isOver: async () => false };
   const devOps: ReturnType<Azure> = {
-    ...{ ...both, state: () => inbox, reaches: () => inbox.state !== "signed-out", endOf: async () => null },
+    ...{ ...both, state: () => inbox, reaches: () => inbox.state !== "signed-out", endedOf: async () => null },
     pullFrom: async () => azureLast,
   };
   const onGitHub: ReturnType<OnGitHub> = {
-    ...{ ...both, state: () => gitHub, endOf: async () => null, pullFrom: async () => gitHubLast },
+    ...{ ...both, state: () => gitHub, endedOf: async () => null, pullFrom: async () => gitHubLast },
   };
   return landingPulls(
     () => devOps,

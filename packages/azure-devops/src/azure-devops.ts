@@ -1890,38 +1890,50 @@ export class AzureDevOps {
   }
 
   /**
-   * How a review's pull request ended, once a sync no longer has it: null while it is in the inbox, `unsure` when this
-   * sync can't say, and the next one is asked.
+   * How a pull request that left the inbox ended, with its last source commit: null while it is in the inbox, `unsure`
+   * when this sync can't say, and the next one is asked.
    */
-  async endOf(key: PullKey): Promise<PullEnd | "unsure" | null> {
+  async endedOf(key: PullKey): Promise<{ end: PullEnd; head: string | null } | "unsure" | null> {
     if (this.inbox.state !== "synced" || this.inbox.kept) return "unsure";
     try {
-      const end = this.find(key) ? null : await this.askedEnd(key, this.inbox);
+      const got = this.find(key) ? null : await this.askedEnd(key, this.inbox);
       // Open, whatever was kept of it.
-      if (end !== "unsure") await this.ends.keep(key, end === "left" ? null : end);
-      return end;
+      if (got !== "unsure") await this.ends.keep(key, got === null || got.end === "left" ? null : got.end);
+      return got;
     } catch (err) {
       this.deps.log.error(`asking how pull request ${key.id} ended`, err);
       return "unsure";
     }
   }
 
+  /**
+   * How a review's pull request ended, once a sync no longer has it: null while it is in the inbox, `unsure` when this
+   * sync can't say, and the next one is asked.
+   */
+  async endOf(key: PullKey): Promise<PullEnd | "unsure" | null> {
+    const got = await this.endedOf(key);
+    return typeof got === "object" && got !== null ? got.end : got;
+  }
+
   /** Asks Azure DevOps now whether a pull request was completed or abandoned, whatever the last sync had. */
   async isOver(key: PullKey): Promise<boolean> {
-    return (await askEnd(key, await this.auth(), this.deps.fetch)) !== "left";
+    return (await askEnd(key, await this.auth(), this.deps.fetch)).end !== "left";
   }
 
   /** What Azure DevOps says of a pull request that `inbox` lacks, as far as that sync can be trusted to lack it. */
-  private async askedEnd(key: PullKey, inbox: Extract<Held, { state: "synced" }>): Promise<PullEnd | "unsure" | null> {
+  private async askedEnd(
+    key: PullKey,
+    inbox: Extract<Held, { state: "synced" }>,
+  ): Promise<{ end: PullEnd; head: string | null } | "unsure" | null> {
     const { person } = this;
     const failures = inbox.failures.filter((f) => f.organization === key.organization);
     if (inbox.error || failures.some((f) => !f.partial)) return "unsure";
-    const end = await askEnd(key, await this.auth(), this.deps.fetch);
+    const got = await askEnd(key, await this.auth(), this.deps.fetch);
     if (person.isOver) return "unsure";
     // A sync that came meanwhile can have brought it back.
     if (this.find(key)) return null;
     // Your teams couldn't be read, so a review asked of one of them only seems to have left.
-    return end === "left" && failures.length > 0 ? "unsure" : end;
+    return got.end === "left" && failures.length > 0 ? "unsure" : got;
   }
 
   /** What a review session's Claude is told first: the first read the sync made; null until there is one. */

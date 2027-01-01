@@ -39,6 +39,7 @@ const blank = (): Drafts[number] => ({
     title: null,
     drawn: false,
     problem: null,
+    unkept: null,
     changed: NOW,
   },
   ...{ dsl: "", shown: null, others: [], mine: false },
@@ -108,8 +109,12 @@ async function open(given: { makes?: string; drafts?: Drafts; draws?: string; ti
       }
     />
   );
-  const view = renderInApp(ui(makes), { settings: withCodeDrawings(true), templates });
-  if (draws) shows(draws);
+  // Keep initial mount and draft reads inside act so passive effects (such as useSaveKey) flush before open() returns.
+  const view = await act(async () => {
+    const rendered = renderInApp(ui(makes), { settings: withCodeDrawings(true), templates });
+    if (draws) shows(draws);
+    return rendered;
+  });
   await screen.findByRole("tab", { name: tab });
   return { drafts: templateDrafts, session, shows, closes, send, goesOn: () => view.rerender(ui(undefined)) };
 }
@@ -159,6 +164,15 @@ describe("the stage of a session that makes a template", () => {
     await waitFor(async () => expect((await drafts.read(LATE_ID)).dsl).toContain("text $data.late"));
   });
 
+  it("says when what Claude drew can't be kept in the draft", async () => {
+    const [late] = shopDrafts(NOW);
+    if (!late) throw new Error("The example has no drafts");
+    await open({ draws: LATE_DRAFT, drafts: [{ ...late, unkept: "No space left on the disk" }] });
+    expect(within(stage()).getByRole("alert").textContent).toBe(
+      "Couldn't keep what Claude drew in the draft: No space left on the disk",
+    );
+  });
+
   it("waits with Name and save while the source has a mistake, and asks Claude to put it right", async () => {
     const { send } = await open({ draws: LATE_DRAFT });
     fireEvent.click(radio("Source"));
@@ -173,6 +187,7 @@ describe("the stage of a session that makes a template", () => {
   it("names and saves on its key, and is a stage like any other from then on", async () => {
     const { drafts, goesOn } = await open({ draws: LATE_DRAFT });
     bindKeys({ "library.save": "F8" });
+    await waitFor(() => expect(button(/^Name and save/).textContent).toContain("F8"));
     key("F8");
     expect(step()).toBe("4Name and save");
     fireEvent.click(button(/^Save/));
@@ -351,12 +366,15 @@ describe("the stage of a session that makes a template", () => {
       expect(await window.moonvane.templates.read(AT)).toBe(was);
     });
 
-    it("writes nothing over one that was changed outside, and has Save as a new template", async () => {
+    it("writes nothing over one that was changed outside, and offers both versions to compare", async () => {
       await change("What it held once");
       const was = await window.moonvane.templates.read(AT);
       fireEvent.click(button(/^Save/));
-      expect((await screen.findByRole("alert")).textContent).toContain("outside MoonVane since you began");
-      expect(button("Save as a new template")).toBeTruthy();
+      expect((await screen.findByRole("status")).textContent).toContain("Changed on disk since you started");
+      expect(screen.getByRole("region", { name: "Compare both versions" })).toBeTruthy();
+      expect(button("Keep mine")).toBeTruthy();
+      expect(button("Keep theirs")).toBeTruthy();
+      expect(button("Keep both")).toBeTruthy();
       expect(await window.moonvane.templates.read(AT)).toBe(was);
     });
   });

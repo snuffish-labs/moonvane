@@ -108,7 +108,7 @@ const nothing = { asked: "", of: null, untouched: false, folder: null, title: nu
 const startedOver: BridgeData = {
   ...inSession,
   templateDrafts: [
-    { ...nothing, id: BLANK, changed: now, dsl: "", shown: null, others: [], mine: false },
+    { ...nothing, id: BLANK, changed: now, unkept: null, dsl: "", shown: null, others: [], mine: false },
     ...(inSession.templateDrafts ?? []),
   ],
   sessions: inSession.sessions.map((s) => (s.id === MAKING ? { ...s, makes: BLANK } : s)),
@@ -246,6 +246,11 @@ it.each(["dark", "light"] as const)("reads well and has a name for each part, in
   await page.getByText("Nothing is drawn yet").waitFor();
   await reads("new");
   await page.screenshot({ path: resolve(out, "build", `LB-make-new-${colorScheme}.png`) });
+  await page.getByRole("button", { name: "Start from a surface" }).click();
+  await page.getByRole("listbox", { name: "Surfaces and templates" }).waitFor();
+  await reads("start from a surface");
+  await page.screenshot({ path: resolve(out, "build", `LB-make-start-from-${colorScheme}.png`) });
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await page.locator(drafts, { hasText: "All" }).click();
   await page.getByRole("button", { name: "Late orders by week" }).focus();
@@ -256,10 +261,10 @@ it.each(["dark", "light"] as const)("reads well and has a name for each part, in
   await page.keyboard.type("# Checked by hand");
   await page.keyboard.press("Enter");
   await page.evaluate(
-    "window.moonvane.templates.list().then(({ projects: [shop] }) => window.moonvane.templates.save({ shelf: 'project', folder: shop.folder, file: 'late-orders-by-week.kdl' }, 'surface \"late\" title=\"Theirs\" { }'))",
+    "window.moonvane.templates.list().then(({ projects: [shop] }) => window.moonvane.templates.save({ shelf: 'project', folder: shop.folder, file: 'late-orders-by-week.kdl' }, 'surface \"late\" title=\"Late orders · weekly SLA\" { text \"Target: under 5 late orders a day (changed on disk).\" }'))",
   );
   await page.getByRole("button", { name: /^Save/ }).click();
-  await page.getByRole("button", { name: "Save as a new template" }).waitFor();
+  await page.getByRole("button", { name: "Keep mine" }).waitFor();
   await reads("changed outside");
   await page.screenshot({ path: resolve(out, "build", `LB-edit-outside-${colorScheme}.png`) });
   await page.locator(".kd-segment", { hasText: "Steps" }).click();

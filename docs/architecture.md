@@ -1425,7 +1425,8 @@ with a name and a shelf, and removes the draft's file only after the template is
 `template-drafts:changed` after each of these, and after a shelf's files changed; it doesn't watch the drafts' folder. The Library's Drafts shelf lists them
 (`src/renderer/library/Drafts.tsx`), and the view for making a template shows one (`src/renderer/library/make/`).
 The session that makes a draft shows it on its stage: `WindowSession` gives the `SessionView` a `MakeStage` for it
-(`src/renderer/library/make/MakeStage.tsx`), which has the same bench as the view.
+(`src/renderer/library/make/MakeStage.tsx`), which has the same bench as the view. A drawing of Claude's that can't be
+written to the draft's file goes to the log, and its why is listed with the draft (`unkept`), which both say.
 
 A draft can also be a change to a template you have
 ([decision 2932](decisions/2932-a-change-to-a-template-is-a-draft-that-knows-it.md)). `template-drafts:edit` gives the
@@ -2794,7 +2795,7 @@ AG-UI surface feature (`packages/core/src/surfaces/feature.ts`), the checklist's
 A feature imports only core's public exports. Its main-side code is one class in its package, and main passes in
 everything that needs Electron ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)). For
 Azure DevOps that class is `AzureDevOps`, which the steps under *Azure DevOps out of main* in the
-[plan](design/plan.md#azure-devops-out-of-main) built. It holds the sign-in, the sync, the inbox, the operations on
+[plan](design/plan-done.md#azure-devops-out-of-main) built. It holds the sign-in, the sync, the inbox, the operations on
 one pull request, Claude's reads of them and new comments on your own pull requests; main keeps only the parsing at
 the edge and its reactions. No general app-area contract exists: the class's interface is the PR inbox's, and a
 general one waits for a second caller.

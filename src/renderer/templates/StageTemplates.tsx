@@ -4,7 +4,7 @@
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { type KeyboardEvent, useState } from "react";
 import type { TemplatesBridge } from "../../shared/ipc.js";
-import type { Shelves, TemplateRef, WorktreeShelf } from "../../shared/templates.js";
+import type { Shelves, Template, TemplateRef, WorktreeShelf } from "../../shared/templates.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { useKeys } from "../bound-keys.js";
@@ -18,6 +18,20 @@ import "./templates.css";
 const plain = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
 const keyOf = ({ at }: Shelved) => `${at.shelf}/${at.file}`;
 
+function mistakeText({ message, line, col }: NonNullable<Template["problem"]>): string {
+  if (line === null) return message;
+  return `Line ${line}${col === null ? "" : `, column ${col}`}: ${message}`;
+}
+
+function fixMessage({ file, name, problem }: Template): string {
+  const where =
+    problem && problem.line !== null
+      ? ` on line ${problem.line}${problem.col !== null ? `, column ${problem.col}` : ""}`
+      : "";
+  const why = problem ? `${where}: ${problem.message}` : "";
+  return `Fix the surface template “${name}” in \`.moonvane/surfaces/${file}\`. It has a mistake${why}. Read the file, put the mistake right, and save it.`;
+}
+
 function Card(props: {
   shelved: Shelved;
   read: TemplatesBridge["read"];
@@ -26,7 +40,7 @@ function Card(props: {
   onPoint: () => void;
 }) {
   const { shelved, read, pointed, actions, onPoint } = props;
-  const { name, when, changed } = shelved.template;
+  const { name, when, changed, problem } = shelved.template;
   const [here, ...more] = actions;
   return (
     <ContextMenu
@@ -45,32 +59,55 @@ function Card(props: {
         here?.onSelect();
       }}
     >
-      <TemplatePicture read={read} at={shelved.at} changed={changed} macros={shelved.macros} size="card" />
+      {problem ? (
+        <div className="kd-template-picture kd-template-picture-mistake" aria-hidden="true">
+          <strong>Has a mistake</strong>
+          {problem.line !== null && (
+            <span>
+              line {problem.line}
+              {problem.col !== null ? `, col ${problem.col}` : ""}
+            </span>
+          )}
+        </div>
+      ) : (
+        <TemplatePicture read={read} at={shelved.at} changed={changed} macros={shelved.macros} size="card" />
+      )}
       <strong>{name}</strong>
-      {when && <span className="kd-template-when">{when}</span>}
-      {pointed && here && (
+      {problem ? (
+        <span className="kd-template-when kd-template-mistake">{mistakeText(problem)}</span>
+      ) : (
+        when && <span className="kd-template-when">{when}</span>
+      )}
+      {(pointed || problem !== null) && here && (
         <span className="kd-template-card-actions">
-          <Button variant="primary" kbd="↵" disabled={here.disabled} onClick={here.onSelect}>
+          <Button
+            variant={problem ? "secondary" : "primary"}
+            {...(pointed && here.keys ? { kbd: here.keys } : {})}
+            disabled={here.disabled}
+            onClick={here.onSelect}
+          >
             {here.label}
           </Button>
-          <Menu>
-            <MenuTrigger className="kd-button" data-variant="quiet" aria-label={`More for ${name}`}>
-              More
-            </MenuTrigger>
-            <MenuContent className="kd-ctx" aria-label={`More for ${name}`} align="start" sideOffset={4}>
-              {more.map((action) => (
-                <MenuItem
-                  key={action.label}
-                  className="kd-ctx-item"
-                  value={action.label}
-                  disabled={action.disabled ?? false}
-                  onSelect={action.onSelect}
-                >
-                  <span className="kd-ctx-label">{action.label}</span>
-                </MenuItem>
-              ))}
-            </MenuContent>
-          </Menu>
+          {more.length > 0 && (
+            <Menu>
+              <MenuTrigger className="kd-button" data-variant="quiet" aria-label={`More for ${name}`}>
+                More
+              </MenuTrigger>
+              <MenuContent className="kd-ctx" aria-label={`More for ${name}`} align="start" sideOffset={4}>
+                {more.map((action) => (
+                  <MenuItem
+                    key={action.label}
+                    className="kd-ctx-item"
+                    value={action.label}
+                    disabled={action.disabled ?? false}
+                    onSelect={action.onSelect}
+                  >
+                    <span className="kd-ctx-label">{action.label}</span>
+                  </MenuItem>
+                ))}
+              </MenuContent>
+            </Menu>
+          )}
         </span>
       )}
     </ContextMenu>
@@ -114,13 +151,15 @@ export function StageTemplates(props: {
   const [filter, setFilter] = useState("");
   const [pointed, setPointed] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const { worktree, branch, folder, project, own } = shelvesFor(shelves, cwd);
-  const matches = ({ template }: Shelved) => plain(`${template.name} ${template.when ?? ""}`).includes(plain(filter));
+  const { worktree, branch, broken, folder, project, own } = shelvesFor(shelves, cwd);
+  const matches = ({ template }: Shelved) =>
+    plain(`${template.name} ${template.when ?? ""} ${template.problem?.message ?? ""}`).includes(plain(filter));
+  const branchAll = [...branch, ...broken];
   const groups = [
     {
       title: `Only ${worktree?.branch ? `on ${worktree.branch}` : "in this worktree"}`,
-      says: worktree && othersGet(worktree, branch.length),
-      cards: branch.filter(matches),
+      says: worktree && othersGet(worktree, branchAll.length),
+      cards: branchAll.filter(matches),
     },
     { title: folderName(folder ?? cwd), says: null, cards: project.filter(matches) },
     { title: "Yours, in every project", says: null, cards: own.filter(matches) },
@@ -138,18 +177,32 @@ export function StageTemplates(props: {
       (err: unknown) => setFailed(`Couldn't use ${picked.name}: ${errorText(err)}`),
     );
   };
+  const fix = (shelved: Shelved) => {
+    if (!send) return;
+    setFailed(null);
+    try {
+      send(fixMessage(shelved.template));
+    } catch (err: unknown) {
+      setFailed(`Couldn't ask Claude to fix ${shelved.template.name}: ${errorText(err)}`);
+    }
+  };
   const edit = ({ at, template }: Shelved) => {
     setFailed(null);
     // What a worktree has as its repository does is the repository's to change.
     const from = at.shelf === "project" && folder !== null ? { ...at, folder } : at;
     onEdit?.(from).catch((err: unknown) => setFailed(`Couldn't open ${template.name} to change it: ${errorText(err)}`));
   };
-  const actionsOf = (shelved: Shelved): MenuAction[] => [
-    { label: "Use here", keys: "↵", disabled: !send, onSelect: () => send && use(shelved, send, true) },
-    ...(startNew ? [{ label: "Use in a new session", onSelect: () => use(shelved, startNew, false) }] : []),
-    // One that only the branch has can be changed once its repository has it (decision 2932).
-    ...(onEdit && !branch.includes(shelved) ? [{ label: "Edit", onSelect: () => edit(shelved) }] : []),
-  ];
+  const actionsOf = (shelved: Shelved): MenuAction[] => {
+    if (shelved.template.problem !== null) {
+      return [{ label: "Ask Claude to fix it", keys: "↵", disabled: !send, onSelect: () => fix(shelved) }];
+    }
+    return [
+      { label: "Use here", keys: "↵", disabled: !send, onSelect: () => send && use(shelved, send, true) },
+      ...(startNew ? [{ label: "Use in a new session", onSelect: () => use(shelved, startNew, false) }] : []),
+      // One that only the branch has can be changed once its repository has it (decision 2932).
+      ...(onEdit && !branch.includes(shelved) ? [{ label: "Edit", onSelect: () => edit(shelved) }] : []),
+    ];
+  };
   /** The arrows move through the cards, in the order they are read. */
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];

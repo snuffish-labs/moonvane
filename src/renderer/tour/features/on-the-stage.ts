@@ -402,7 +402,7 @@ export const ON_THE_STAGE: FeatureGroup = {
     {
       id: "make-a-template",
       name: "Make a template",
-      does: "Makes a surface template in a talk with Claude, from a sentence on what it should show. You see it drawn, try it with other data and can change its source. It is a draft until you name and save it, kept as you go on the Library's Drafts shelf. The view and the draft's session show the same draft and talk, and Start over begins another.",
+      does: "Makes a surface template in a talk with Claude, from a sentence on what it should show or from a surface you already have via Start from a surface (previewing it on the right, with Put mine back if you already had a drawing). You see it drawn, try it with other data and can change its source. It is a draft until you name and save it, kept as you go on the Library's Drafts shelf. The view and the draft's session show the same draft and talk, and Start over begins another.",
       wayIn:
         "New template, in the Library; “make a template” in {window.palette}. Your drafts are under Drafts there, and a right-click on one opens, saves or deletes it.",
       keys: "⌘↵ ask Claude · {library.save} name and save · Esc finish later · {window.library} from the draft's session to the view",
@@ -445,7 +445,7 @@ export const ON_THE_STAGE: FeatureGroup = {
     {
       id: "change-a-template",
       name: "Change a template",
-      does: "Opens a template you kept as a draft: change its source beside its picture, with a mistake named on its line, or ask Claude to change it. Save puts it in the template's place, and what that held goes to the system's trash. Until then the template stays as it was, and the change waits in the Library's Drafts.",
+      does: "Opens a template you kept as a draft: change its source beside its picture, with a mistake named on its line, or ask Claude to change it. Save puts it in the template's place, and what that held goes to the system's trash; if the file changed outside MoonVane meanwhile, both versions show side by side as pictures so you can keep yours, theirs or both. Until then the template stays as it was, and the change waits in the Library's Drafts.",
       wayIn:
         "Edit, beside a template in the Library, or with a right-click on it there. More, on a card of the stage's Templates tab, has it too.",
       keys: "{library.edit} · {library.save} save · ⌘↵ ask Claude · Esc finish later",

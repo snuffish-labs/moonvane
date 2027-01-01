@@ -438,6 +438,40 @@ describe("the view for making a template", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't keep the draft: No space left on the disk");
   });
 
+  it("says when what Claude drew can't be kept, until a drawing is", async () => {
+    const [late] = shopDrafts(NOW);
+    if (!late) throw new Error("The example has no drafts");
+    await open({ at: MAKING, drafts: [{ ...late, unkept: "No space left on the disk" }] });
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't keep what Claude drew in the draft: No space left on the disk",
+    );
+    const { draws } = window as unknown as { draws: (id: string, dsl: string) => void };
+    act(() => draws(LATE_ID, 'surface "late" title="Late orders by week" { text "Claude was here." }'));
+    expect(await within(picture()).findByText("Claude was here.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("goes back to the Drafts shelf from its tab, with the draft as you left it", async () => {
+    const drafts = await open({ at: { making: { draft: shopDrafts(NOW)[1]?.id ?? "" }, picked: LATE_ID } });
+    fireEvent.click(radio("Source"));
+    const words = 'surface "refunds" title="Refunds" { text "Most came back too small." }';
+    const field = await screen.findByRole("textbox", { name: "Source of Refund reasons" });
+    fireEvent.paste(field, { clipboardData: { getData: (type: string) => (type === "text/plain" ? words : "") } });
+    expect(radio(/^Drafts/).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(radio(/^Drafts/));
+    expect(screen.queryByRole("region", { name: "Make a template" })).toBeNull();
+    await waitFor(() => expect(titles()).toEqual(["Refunds", "Late orders by week"]));
+    // The one you were at is the one it shows whole.
+    expect(within(panel()).getByRole("heading", { name: "Refunds" })).toBeTruthy();
+    expect((await drafts.list())[0]).toMatchObject({ title: "Refunds" });
+  });
+
+  it("goes back to all templates from that tab while there is no draft yet", async () => {
+    await open({ drafts: [], at: { making: { draft: null } } });
+    fireEvent.click(radio(/^All/));
+    expect(titles()).toHaveLength(5);
+  });
+
   it("says that example data can't be read, and waits with Name and save", async () => {
     await bench();
     fireEvent.click(radio("Source"));
@@ -552,5 +586,127 @@ describe("the view for making a template", () => {
     const send = vi.spyOn(session.claude, "send");
     fireEvent.click(button(/^Allow(?! ·)/));
     expect(send).toHaveBeenCalledWith({ type: "answer", id: "c1", answer: expect.anything() });
+  });
+
+  const emptySnaps: SessionSnapshot[] = [];
+
+  it("begins a new draft from a surface in a live session, previewing it on the right without running code", async () => {
+    const live = [
+      {
+        sessionId: "s1",
+        sessionTitle: "How orders ship",
+        cwd: FOLDER,
+        surfaceId: "ships",
+        title: "How an order ships",
+        dsl: 'surface "ships" title="How an order ships" {\n  text "Packed, then sent."\n}\n',
+        openedAt: 20,
+      },
+      {
+        sessionId: "s1",
+        sessionTitle: "How orders ship",
+        cwd: FOLDER,
+        surfaceId: "map",
+        title: "Store map",
+        dsl: 'surface "map" title="Store map" {\n  sandbox "<script>parent.ran = true</script>" label="A map"\n}\n',
+        openedAt: 10,
+      },
+    ];
+    const views = {
+      subscribe: () => () => undefined,
+      getSnapshot: () => emptySnaps,
+      liveSurfaces: () => live,
+    } as unknown as SessionViews;
+    const drafts = await open({ at: { making: { draft: null } }, views });
+    fireEvent.click(button("Start from a surface"));
+    const search = await screen.findByRole("searchbox", { name: "Search surfaces and templates" });
+    // First item previews live in the right panel.
+    expect(await within(picture()).findByText("Packed, then sent.")).toBeTruthy();
+    // Moving to a drawing with code previews safely without creating an iframe.
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(await within(picture()).findByText(/Previewing “Store map”/)).toBeTruthy();
+    expect(document.querySelector("iframe")).toBeNull();
+    // Moving back up and pressing Enter creates a draft from that surface.
+    fireEvent.keyDown(search, { key: "ArrowUp" });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(await screen.findByText("Packed, then sent.")).toBeTruthy();
+    expect(within(picture()).getByText("Packed, then sent.")).toBeTruthy();
+    const list = await drafts.list();
+    expect(list[0]).toMatchObject({ title: "How an order ships", drawn: true });
+  });
+
+  it("replaces an existing draft's drawing from a picked surface and restores it with Put mine back", async () => {
+    const live = [
+      {
+        sessionId: "s1",
+        sessionTitle: "How orders ship",
+        cwd: FOLDER,
+        surfaceId: "dispatch",
+        title: "Weekly dispatch flow",
+        dsl: 'surface "dispatch" title="Weekly dispatch flow" {\n  text "Packed, then sent."\n}\n',
+        openedAt: 20,
+      },
+    ];
+    const views = {
+      subscribe: () => () => undefined,
+      getSnapshot: () => emptySnaps,
+      liveSurfaces: () => live,
+    } as unknown as SessionViews;
+    await bench(views);
+    expect(await within(picture()).findByText("Wednesday stands out: the van came two hours late.")).toBeTruthy();
+    fireEvent.click(button("Start from a surface"));
+    const option = await screen.findByRole("option", { name: /Weekly dispatch flow/ });
+    fireEvent.click(option);
+    expect(await within(picture()).findByText("Packed, then sent.")).toBeTruthy();
+    expect(within(screen.getByRole("status")).getByText("Started from “Weekly dispatch flow”.")).toBeTruthy();
+    fireEvent.click(button("Put mine back"));
+    expect(await within(picture()).findByText("Wednesday stands out: the van came two hours late.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Put mine back" })).toBeNull();
+  });
+
+  it("never offers or reads templates from an untrusted project folder", async () => {
+    const base = libraryShelves(NOW);
+    const untrusted = {
+      folder: "/Users/me/Projects/untrusted-app",
+      trusted: false,
+      templates: [
+        {
+          file: "secret.kdl",
+          name: "Untrusted template",
+          when: "Should never show",
+          told: true,
+          changed: NOW,
+          used: null,
+          problem: null,
+        },
+      ],
+      macros: [],
+      tokens: [],
+      problems: [],
+    };
+    installBridge({
+      ...nothing,
+      templates: {
+        shelves: { ...base.shelves, projects: [...base.shelves.projects, untrusted] },
+        sources: { ...base.sources, "secret.kdl": 'surface "s" title="Secret" { text "nope" }' },
+      },
+      templateDrafts: shopDrafts(NOW),
+    });
+    const { templates } = window.moonvane;
+    const read = vi.spyOn(templates, "read");
+    const views = {
+      subscribe: () => () => undefined,
+      getSnapshot: () => emptySnaps,
+      liveSurfaces: () => [],
+    } as unknown as SessionViews;
+    renderInApp(<Library from={{ ...LIBRARY_START, shelf: "drafts", making: { draft: null } }} views={views} />, {
+      settings: withCodeDrawings(true),
+      templates,
+    });
+    await waitFor(() => expect(screen.queryByText("Reading your templates…")).toBeNull());
+    fireEvent.click(button("Start from a surface"));
+    const listbox = await screen.findByRole("listbox", { name: "Surfaces and templates" });
+    expect(within(listbox).getByRole("option", { name: /Late orders by week/ })).toBeTruthy();
+    expect(within(listbox).queryByRole("option", { name: /Untrusted template/ })).toBeNull();
+    expect(read).not.toHaveBeenCalledWith(expect.objectContaining({ file: "secret.kdl" }), expect.anything());
   });
 });

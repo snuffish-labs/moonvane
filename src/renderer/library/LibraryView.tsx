@@ -39,6 +39,7 @@ import { KitList, MacroPanel } from "./Kit.js";
 import { type Drew, draftsShown, isBlank, useDrafts, useDrawn } from "./read-drafts.js";
 import "./library.css";
 import { type Maker, MakeTemplate, NewTemplate } from "./make/MakeView.js";
+import type { StartSources } from "./make/StartFrom.js";
 import { Pictures } from "./Pictures.js";
 import { type KitTab, type LibraryAt, type ShelfTab, templateKey } from "./place.js";
 import { RenameTemplate } from "./RenameTemplate.js";
@@ -242,7 +243,8 @@ function Head(props: {
           {tabs.map((t) => (
             // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
             <label key={t.tab} className="kd-tab" title={t.title}>
-              <Radio value={t.tab} className="kd-sr-only" />
+              {/* While you make a template its tab is picked already, and then leads back to the shelf. */}
+              <Radio value={t.tab} className="kd-sr-only" onClick={() => t.tab === shelf && onShelf(t.tab)} />
               {t.label}
             </label>
           ))}
@@ -942,6 +944,7 @@ function ShelfView(
 function MakingView(props: {
   view: RefObject<HTMLElement | null>;
   maker: Maker;
+  startFrom: StartSources;
   mac: boolean;
   draft: TemplateDraft | undefined;
   drew: ReadonlyMap<string, Drew>;
@@ -951,7 +954,7 @@ function MakingView(props: {
   onLeave: () => void;
   onSaved: (said: string) => void;
 }) {
-  const { view, maker, mac, draft, drew, divider, find, onDraft, onLeave, onSaved } = props;
+  const { view, maker, startFrom, mac, draft, drew, divider, find, onDraft, onLeave, onSaved } = props;
   // Why the talk of a new draft didn't begin, for the view on that draft to say.
   const [failed, setFailed] = useState<string | null>(null);
   const nothing = {
@@ -968,7 +971,7 @@ function MakingView(props: {
   if (!draft)
     return (
       <NewTemplate
-        {...{ maker, mac, divider, onLeave }}
+        {...{ maker, startFrom, mac, divider, onLeave }}
         onDraft={(id, why) => {
           setFailed(why);
           onDraft(id);
@@ -978,7 +981,7 @@ function MakingView(props: {
   return (
     <MakeTemplate
       key={draft.id}
-      {...{ maker, draft, mac, divider, failed, onLeave, onSaved }}
+      {...{ maker, startFrom, draft, mac, divider, failed, onLeave, onSaved }}
       drew={drew.get(draft.id)}
     />
   );
@@ -1012,7 +1015,11 @@ export function LibraryView(props: LibraryProps) {
   const onPicked = (picked: string) => onAt((was) => (was.picked === picked ? was : { ...was, picked }));
   // Both show the shelves again: what you were making is kept in Drafts.
   const search = (to: string) => onAt((was) => ({ ...was, query: to, making: null }));
-  const onShelf = (to: ShelfTab) => onAt((was) => ({ ...was, shelf: to, making: null }));
+  const onShelf = (to: ShelfTab) =>
+    onAt((was) => {
+      const picked = (to === "drafts" && was.making?.draft) || was.picked;
+      return { ...was, shelf: to, picked, making: null };
+    });
   const clear = () => {
     search("");
     toPicked();
@@ -1061,6 +1068,7 @@ export function LibraryView(props: LibraryProps) {
       {makes ? (
         <MakingView
           {...{ view, maker, mac, drew, divider, find }}
+          startFrom={{ templates, shelves, lastSessionName: props.use.last?.name ?? null }}
           draft={mine.made}
           onDraft={make}
           onLeave={leave}

@@ -6,7 +6,7 @@
 ## Context
 
 Snuffish asked on 2026-12-16 for *Handoffs between phases* (canvas page *I*) to be planned; it is M4 in the
-[build plan](../design/plan.md#m4--handoffs-between-phases). A long plan in one session fills its context, and Claude
+[build plan](../design/plan-done.md#m4--handoffs-between-phases). A long plan in one session fills its context, and Claude
 Code then compacts it: a summary Claude writes for itself, which you can't see or edit, and which keeps whatever the
 session got wrong. The idea is to run the plan as a chain of sessions, one per phase, each started from a short
 handoff that you can read and change. Four choices in it could reasonably go another way.

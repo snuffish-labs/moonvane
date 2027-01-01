@@ -22,10 +22,16 @@ export function Connect({ onFound }: { onFound: (at: Scanned) => void }) {
       // iOS reports the code again for as long as it is in the picture.
       if (!scanning.current) return;
       scanning.current = false;
-      CameraView.dismissScanner().catch(failed);
       const at = readAddress(data);
-      if (at) onFound(at);
-      else Alert.alert("That isn't MoonVane's code", "Scan the one in Settings › Phone on your computer.");
+      if (at) {
+        CameraView.dismissScanner().catch(failed);
+        onFound(at);
+        return;
+      }
+      // iOS drops an alert shown while the scanner sheet is still going away.
+      void CameraView.dismissScanner()
+        .catch(failed)
+        .then(() => Alert.alert("That isn't MoonVane's code", "Scan the one in Settings › Phone on your computer."));
     });
     return () => scans.remove();
   }, [onFound]);

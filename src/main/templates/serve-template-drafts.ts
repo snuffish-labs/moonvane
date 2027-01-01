@@ -13,7 +13,7 @@ import {
   withoutMacros,
   writeTemplate,
 } from "@moonvane/core/surface-kit";
-import type { DraftDrawn, TemplateRef } from "../../shared/templates.js";
+import type { DraftDrawn, TemplateDraft, TemplateRef } from "../../shared/templates.js";
 import { refOf } from "./serve-templates.js";
 import {
   askFirst,
@@ -102,7 +102,7 @@ export function serveTemplateDrafts(deps: {
   /**
    * Keeps what a session says of the draft it makes, in turn with the window's changes: what it drew, or the data to
    * try it with, or where its talk is, or what you said there, which a blank draft has as what you ask for. The
-   * session is in `cwd`.
+   * session is in `cwd`. A drawing that can't be kept is said on the draft until one is.
    */
   keep: (
     id: string,
@@ -112,7 +112,13 @@ export function serveTemplateDrafts(deps: {
   /** No session makes the draft `id` any more, or none could begin: a blank one goes with it. */
   left: (id: string) => Promise<void>;
 } {
-  const { handle, dir, save, trash, changed, talk, sourceFor, gone, edited, shelves } = deps;
+  const { handle, dir, save, trash, changed, talk, sourceFor, edited, shelves } = deps;
+  /** Why what Claude drew last in a draft couldn't be kept, by the draft's id. */
+  const unkept = new Map<string, string>();
+  const gone = (id: string) => {
+    unkept.delete(id);
+    deps.gone(id);
+  };
   let turn: Promise<unknown> = Promise.resolve();
   /**
    * Changes the drafts, and has the window list again: also after a change that failed halfway. One at a time, in the
@@ -178,7 +184,9 @@ export function serveTemplateDrafts(deps: {
     }
   };
 
-  handle("template-drafts:list", () => listDrafts(dir, look));
+  handle("template-drafts:list", () =>
+    listDrafts(dir, look).map((draft): TemplateDraft => ({ ...draft, unkept: unkept.get(draft.id) ?? null })),
+  );
   handle("template-drafts:read", (id) => {
     const { dsl, shown, others, mine } = readDraft(dir, idOf(id));
     return { dsl, shown, others, mine };
@@ -231,8 +239,9 @@ export function serveTemplateDrafts(deps: {
   );
   handle(
     "template-drafts:save-over",
-    change(async (id) => {
+    change(async (id, over) => {
       const draft = idOf(id);
+      const expected = over === undefined ? undefined : textOf(over, "What the file holds now");
       const { dsl, of } = readDraft(dir, draft);
       if (of === null) throw new Error("This draft changes no template, so it is saved with a name and a shelf");
       const at = refAt(shelves.library, of.path);
@@ -241,7 +250,12 @@ export function serveTemplateDrafts(deps: {
         const where = problem.line === null ? "" : `Line ${problem.line}, column ${problem.col}: `;
         throw new Error(`The template stays as it is until this is right. ${where}${problem.message}`);
       }
-      const now = await writeTemplate(dirname(of.path), at.file, { was: of.was, text: dsl }, keepHeld(at.file));
+      const now = await writeTemplate(
+        dirname(of.path),
+        at.file,
+        { was: expected ?? of.was, text: dsl },
+        keepHeld(at.file),
+      );
       if (now !== null) return now;
       shelves.changed();
       saved(draft, "");
@@ -251,7 +265,16 @@ export function serveTemplateDrafts(deps: {
   return {
     keep: (id, part, cwd) =>
       inTurn(() => {
-        if ("dsl" in part) return keepDrawn(dir, id, part.dsl, sentTo(cwd));
+        if ("dsl" in part) {
+          try {
+            keepDrawn(dir, id, part.dsl, sentTo(cwd));
+          } catch (err) {
+            unkept.set(id, said(err));
+            throw err;
+          }
+          unkept.delete(id);
+          return;
+        }
         return "asked" in part ? askFirst(dir, id, part.asked) : writeDraft(dir, id, part);
       }),
     left: (id) => inTurn(() => dropBlank(dir, id)),
