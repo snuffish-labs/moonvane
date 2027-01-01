@@ -1,6 +1,6 @@
 # 2242. A push after the approval is yours to see first
 
-- **Status:** Accepted
+- **Status:** Accepted; what counts as seen amended by [2352](2352-reading-a-late-push-anywhere-counts.md)
 - **Date:** 2026-12-28
 - **Amended by:** [2352. A push after the approval counts as seen wherever you read it](2352-reading-a-late-push-anywhere-counts.md)
 

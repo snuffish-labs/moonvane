@@ -1,6 +1,6 @@
 # 0038. Klådler is renamed MoonVane
 
-- **Status:** Accepted
+- **Status:** Accepted; its Spark icon clause superseded by [0039](0039-crescent-vane-and-moonlit-orbit.md)
 - **Date:** 2026-12-21
 
 ## Context

@@ -1,4 +1,4 @@
-# 0001. development-foundation
+# 0001. The development foundation: rules, checks and the life cycle of a change
 
 - **Status:** Approved
 - **Date:** 2026-12-15

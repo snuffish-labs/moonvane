@@ -1,6 +1,6 @@
-# 0003. tech-stack
+# 0003. The tech stack
 
-- **Status:** Approved
+- **Status:** Approved; its "no UI kit" part superseded by [0004](0004-ui-sdk-for-hard-widgets.md)
 - **Date:** 2026-12-15
 - **Superseded in part by:** [0030](0030-shared-session-host.md) (per-session `utilityProcess` clause)
 
