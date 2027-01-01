@@ -1314,28 +1314,39 @@ export class GitHub {
   }
 
   /**
-   * How a review's pull request ended, once a read no longer has it: null while it is in the list, `unsure` when this
-   * read can't say, and the next one is asked.
+   * How a pull request that left the list ended, with its last source commit: null while it is in the list, `unsure`
+   * when this read can't say, and the next one is asked.
    */
-  async endOf(pull: PullKey & { repository: string }): Promise<PullEnd | "unsure" | null> {
+  async endedOf(
+    pull: PullKey & { repository: string },
+  ): Promise<{ end: PullEnd; head: string | null } | "unsure" | null> {
     if (!this.read || this.error) return "unsure";
     const { missing } = this.read;
     try {
-      const end = this.find(pull)
+      const got = this.find(pull)
         ? null
         : await this.sync.unlessHeld(async () => askEnd(pull, await this.deps.token(), this.deps.fetch));
       // Open, whatever was kept of it.
-      await this.ends.keep(pull, end === "left" ? null : end);
+      await this.ends.keep(pull, got === null || got.end === "left" ? null : got.end);
       // It is open, and may be among what this read left out.
-      return end === "left" && missing.length > 0 ? "unsure" : end;
+      return got !== null && got.end === "left" && missing.length > 0 ? "unsure" : got;
     } catch (err) {
       this.deps.log.error(`asking how pull request #${pull.id} ended`, err);
       return "unsure";
     }
   }
 
+  /**
+   * How a review's pull request ended, once a read no longer has it: null while it is in the list, `unsure` when this
+   * read can't say, and the next one is asked.
+   */
+  async endOf(pull: PullKey & { repository: string }): Promise<PullEnd | "unsure" | null> {
+    const got = await this.endedOf(pull);
+    return typeof got === "object" && got !== null ? got.end : got;
+  }
+
   /** Asks GitHub now whether a pull request was merged or closed, whatever the last read had. */
   async isOver(pull: PullKey & { repository: string }): Promise<boolean> {
-    return (await this.whileOn((token) => askEnd(pull, token, this.deps.fetch))) !== "left";
+    return (await this.whileOn((token) => askEnd(pull, token, this.deps.fetch))).end !== "left";
   }
 }

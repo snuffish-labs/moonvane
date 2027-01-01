@@ -30,7 +30,7 @@ const keyOf = ({ organization, repositoryId, id }: PullKey): PullKey => ({ organ
 const isOver = (end: string | null) => end === "completed" || end === "abandoned";
 
 function azurePulls(
-  devOps: () => Pick<AzureDevOps, "state" | "reaches" | "openDraft" | "endOf" | "isOver" | "pullFrom">,
+  devOps: () => Pick<AzureDevOps, "state" | "reaches" | "openDraft" | "endedOf" | "isOver" | "pullFrom">,
 ) {
   const repoAt = (to: string) => {
     const repo = azureRepoOf(to);
@@ -50,11 +50,11 @@ function azurePulls(
       return pull && { key: null, draft: pull.draft, head: pull.head, ended: pull.ended !== undefined };
     },
     isOver: (pull: PullKey) => devOps().isOver(pull),
-    endOf: (pull: PullKey) => devOps().endOf(pull),
+    endOf: (pull: PullKey) => devOps().endedOf(pull),
   };
 }
 
-function gitHubPulls(gitHub: () => Pick<GitHub, "state" | "openDraft" | "endOf" | "isOver" | "pullFrom">) {
+function gitHubPulls(gitHub: () => Pick<GitHub, "state" | "openDraft" | "endedOf" | "isOver" | "pullFrom">) {
   const repoAt = (to: string) => {
     const [organization, repository] = gitHubName(to)?.split("/") ?? [];
     if (!organization || !repository) throw new Error(`${to} is no repository on GitHub.`);
@@ -76,7 +76,7 @@ function gitHubPulls(gitHub: () => Pick<GitHub, "state" | "openDraft" | "endOf" 
     open: ({ to, ...between }: Between, said: Said) => gitHub().openDraft({ ...repoAt(to), ...between, ...said }),
     last: ({ to, source }: Branch): Promise<Last | null> => gitHub().pullFrom({ ...repoAt(to), source }),
     isOver: (pull: PullKey, to: string) => gitHub().isOver({ ...repoAt(to), ...pull }),
-    endOf: (pull: PullKey, to: string) => gitHub().endOf({ ...repoAt(to), ...pull }),
+    endOf: (pull: PullKey, to: string) => gitHub().endedOf({ ...repoAt(to), ...pull }),
   };
 }
 
@@ -121,9 +121,13 @@ export function landingPulls(
     open: (between: Between, said: Said) => at(between.to).open(between, said),
     /** Whether it was completed or abandoned, asked now. Rejects when the host can't say. */
     isOver: (pull: PullKey, to: string): Promise<boolean> => at(to).isOver(pull, to),
-    /** How one that left the lists ended, as of the last sync: null while it is in one, `unsure` when that can't say. */
-    endOf: (pull: PullKey, to: string): Promise<PullEnd | "unsure" | null> => at(to).endOf(pull, to),
+    /** How one that left the lists ended, with its last source commit: null while listed, `unsure` when that can't say. */
+    endOf: (pull: PullKey, to: string): Promise<{ end: PullEnd; head: string | null } | "unsure" | null> =>
+      at(to).endOf(pull, to),
     /** Whether it was, as of the last sync; false when that can't say. */
-    hasEnded: async (pull: PullKey, to: string): Promise<boolean> => isOver(await at(to).endOf(pull, to)),
+    hasEnded: async (pull: PullKey, to: string): Promise<boolean> => {
+      const got = await at(to).endOf(pull, to);
+      return typeof got === "object" && got !== null && isOver(got.end);
+    },
   };
 }

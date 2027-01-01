@@ -16,11 +16,12 @@ export async function askEnd(
   pull: { organization: string; repository: string; id: number },
   token: string,
   get: typeof fetch,
-): Promise<PullEnd> {
-  const { state } = await askOfPull(NOW, pull, null, token, get);
+): Promise<{ end: PullEnd; head: string | null }> {
+  const { state, headRefOid } = await askOfPull(NOW, pull, null, token, get);
   const end = ENDS[String(state)];
   if (!end) throw new Error(`GitHub gave pull request ${pull.id} no state`);
-  return end;
+  const head = typeof headRefOid === "string" && /^[0-9a-f]{40,64}$/.test(headRefOid) ? headRefOid : null;
+  return { end, head };
 }
 
 /** A pull request that left the list, as its review keeps it: `me` is your login as the review began. */
