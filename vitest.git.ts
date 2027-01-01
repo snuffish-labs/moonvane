@@ -12,6 +12,6 @@ export const withoutGitWrapper = (path: string) =>
 /**
  * Git for the tests' throwaway repositories, without your own settings, such as a signature on every commit. Claude
  * Code's wrapper guards against repositories you don't trust, and makes the tests several times slower. Only the tests
- * skip it (decision PRNUM).
+ * skip it (decision 2910).
  */
 export const ownGit = { GIT_CONFIG_GLOBAL: devNull, PATH: withoutGitWrapper(process.env.PATH ?? "") };
