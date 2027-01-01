@@ -2882,7 +2882,7 @@ shows them as a list or as pictures, picked on 2026-12-31. The tracking issue is
 - ✓ **LB12.** What a session in a worktree shows: the branch's own templates apart from the repository's
   ([#2939](https://github.com/snuffish-labs/moonvane/issues/2939)).
 
-- **LB13.** Start a template from a surface you have ([#2951](https://github.com/snuffish-labs/moonvane/issues/2951)).
+- ✓ **LB13.** Start a template from a surface you have ([#2951](https://github.com/snuffish-labs/moonvane/issues/2951)).
 
 ## SU · Sessions under the one that started them
 

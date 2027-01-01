@@ -44,7 +44,9 @@ You don't need a surface to begin. In the Library (⇧⌘Y):
 ![The view for making a template: its steps, the talk with Claude, and the picture at the right](images/template-make.png#gh-dark-mode-only)
 ![The view for making a template: its steps, the talk with Claude, and the picture at the right](images/template-make-latte.png#gh-light-mode-only)
 
-It is a draft until you save it, and no session hears of it. **Finish later** (Esc) leaves it on the Library's
+It is a draft until you save it, and no session hears of it. **Start from a surface**, at the foot of the view, lets you
+begin from a surface in your last session, another live session or a template you already have (previewing it on the
+right first, with **Put mine back** if you already had a drawing). **Finish later** (Esc) leaves it on the Library's
 **Drafts** shelf, where ↵ opens it again. Delete there moves it to the system's trash.
 
 **Show as a session** goes to the same draft and the same talk as a session, with the chat large and the draft on its

@@ -246,6 +246,11 @@ it.each(["dark", "light"] as const)("reads well and has a name for each part, in
   await page.getByText("Nothing is drawn yet").waitFor();
   await reads("new");
   await page.screenshot({ path: resolve(out, "build", `LB-make-new-${colorScheme}.png`) });
+  await page.getByRole("button", { name: "Start from a surface" }).click();
+  await page.getByRole("listbox", { name: "Surfaces and templates" }).waitFor();
+  await reads("start from a surface");
+  await page.screenshot({ path: resolve(out, "build", `LB-make-start-from-${colorScheme}.png`) });
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await page.locator(drafts, { hasText: "All" }).click();
   await page.getByRole("button", { name: "Late orders by week" }).focus();

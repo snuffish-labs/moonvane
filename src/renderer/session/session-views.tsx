@@ -1,4 +1,5 @@
 import type { Card, ImageInput, Noted, UsageInfo } from "@moonvane/core/protocol";
+import { printSurface } from "@moonvane/dsl";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { asksYou } from "../../shared/cards.js";
 import type { UnsentMessage } from "../../shared/ipc.js";
@@ -9,7 +10,7 @@ import { agentsAtWork } from "../chat/agents.js";
 import { RuleDrafts } from "../coordinator/rule-drafts.js";
 import { errorText } from "../error-text.js";
 import type { LiveSurfaceEntry } from "../palette/items.js";
-import { ASKED_YOU, rowStatus, type SessionStatus } from "../window/sessions.js";
+import { ASKED_YOU, folderName, rowStatus, type SessionStatus } from "../window/sessions.js";
 import {
   asksTrust,
   bashCommand,
@@ -33,6 +34,17 @@ function sendFirstTo(session: Session, { text, images }: First, behind: boolean)
   if (command !== null) session.send({ type: "bash", command });
   else session.sendChat(text, images, behind);
 }
+
+/** An open surface in a live session with its serialized DSL, for starting a template from it. */
+export type LiveSurfaceSource = {
+  sessionId: string;
+  sessionTitle: string;
+  cwd: string;
+  surfaceId: string;
+  title: string;
+  dsl: string;
+  openedAt: number;
+};
 
 /** What a session at work does once you archive it, or go on with it in a terminal, which archives it here too. */
 export type Archiving = { when: "asks" | "later"; to: "archive" | "terminal" | "home" };
@@ -421,6 +433,27 @@ export class SessionViews {
       }
     }
     return out.sort((a, b) => Number(b.wait) - Number(a.wait));
+  }
+
+  /** Open surfaces across live sessions (excluding template-draft sessions), newest first, with their DSL source. */
+  liveSurfaces(): LiveSurfaceSource[] {
+    const out: LiveSurfaceSource[] = [];
+    for (const [sessionId, view] of this.views) {
+      if (view.snap.info.makes !== undefined) continue;
+      const sessionTitle = view.snap.info.title || folderName(view.snap.info.cwd);
+      for (const item of view.session.surfaces.getSnapshot().open) {
+        out.push({
+          sessionId,
+          sessionTitle,
+          cwd: view.snap.info.cwd,
+          surfaceId: item.id,
+          title: item.summary.title || item.id,
+          dsl: printSurface(item.surface, item.data),
+          openedAt: item.openedAt,
+        });
+      }
+    }
+    return out.sort((a, b) => b.openedAt - a.openedAt);
   }
 
   /** Selects `surfaceId` inside `sessionId`'s surface store so its stage focuses that tab. */
