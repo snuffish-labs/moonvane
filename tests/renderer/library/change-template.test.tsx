@@ -128,12 +128,17 @@ describe("changing a template", () => {
     const id = await drafts.edit(LATE);
     await act(() => drafts.write(id, `${was}\n`));
     const read = drafts.read;
-    let answer: () => void = () => undefined;
-    vi.spyOn(drafts, "read").mockImplementation((of) => new Promise((done) => void (answer = () => done(read(of)))));
+    const answers: (() => void)[] = [];
+    const spy = vi
+      .spyOn(drafts, "read")
+      .mockImplementation((of) => new Promise((done) => void answers.push(() => done(read(of)))));
     key("e");
     await screen.findByText("Edit template · changed, kept as a draft");
+    await waitFor(() => expect(spy).toHaveBeenCalledWith(id));
     expect(screen.queryByRole("textbox", { name: /^Source of/ })).toBeNull();
-    act(() => answer());
+    act(() => {
+      for (const answer of answers.splice(0)) answer();
+    });
     const field = await source();
     expect(field.textContent).toContain("# template: Late orders by week");
     expect(document.activeElement).toBe(field);

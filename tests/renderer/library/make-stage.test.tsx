@@ -110,8 +110,9 @@ async function open(given: { makes?: string; drafts?: Drafts; draws?: string; ti
     />
   );
   const view = renderInApp(ui(makes), { settings: withCodeDrawings(true), templates });
-  if (draws) shows(draws);
+  if (draws) act(() => shows(draws));
   await screen.findByRole("tab", { name: tab });
+  await act(async () => undefined);
   return { drafts: templateDrafts, session, shows, closes, send, goesOn: () => view.rerender(ui(undefined)) };
 }
 
@@ -183,6 +184,7 @@ describe("the stage of a session that makes a template", () => {
   it("names and saves on its key, and is a stage like any other from then on", async () => {
     const { drafts, goesOn } = await open({ draws: LATE_DRAFT });
     bindKeys({ "library.save": "F8" });
+    await waitFor(() => expect(button(/^Name and save/).textContent).toContain("F8"));
     key("F8");
     expect(step()).toBe("4Name and save");
     fireEvent.click(button(/^Save/));
