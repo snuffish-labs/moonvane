@@ -411,8 +411,36 @@ export const ON_THE_STAGE: FeatureGroup = {
       ],
       commands: ["new-template"],
       place: "library",
-      noDemonstration:
-        "You make one in a talk with Claude, in a session of its own, and the example has no Claude to answer.",
+      demonstration: {
+        from: "a template to make",
+        steps: [
+          {
+            says: "{window.library} opens the Library, which has New template beside its shelves.",
+            does: [{ press: "{window.library}" }],
+            shows: "New template",
+          },
+          {
+            says: "Say what the template should show. It is a draft from here on, kept also when you leave.",
+            does: [{ click: "New template" }, { write: "A week's late orders, as bars a day" }],
+            shows: "Nothing is drawn yet",
+          },
+          {
+            says: "⌘↵ asks Claude, in a session that works in the folder the line names.",
+            does: [{ press: "⌘↵" }],
+            shows: "Show as a session",
+          },
+          {
+            says: "Claude draws it with example data. Say what to change, or go to Source and change it yourself.",
+            does: [{ happens: "Claude draws the draft" }],
+            shows: "Orders a day",
+          },
+          {
+            says: "{library.save} asks for its name, when to use it and its shelf.",
+            does: [{ press: "{library.save}" }],
+            shows: "When to use it",
+          },
+        ],
+      },
     },
     {
       id: "change-a-template",

@@ -58,3 +58,9 @@ export const shopDrafts = (now: number): NonNullable<BridgeData["templateDrafts"
     ...{ dsl: "", shown: null, others: [], mine: false },
   },
 ];
+
+/** Claude draws the draft that was started last, as its session hands it on. */
+export const drawsDraft = () => {
+  const { moonvane, draws } = window as Window & { draws?: (id: string, dsl: string) => void };
+  void moonvane.templateDrafts.list().then(([draft]) => draft && draws?.(draft.id, LATE_DRAFT));
+};
