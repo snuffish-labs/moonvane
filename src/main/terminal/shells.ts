@@ -2,6 +2,7 @@
 // of its own (decision 2410): what crashes in native code there takes neither the sessions nor main with it.
 
 import { execFile } from "node:child_process";
+import { readSync } from "node:fs";
 import { type IPty, spawn } from "node-pty";
 import type { TerminalSize } from "../../shared/terminal.js";
 import { shellEnv } from "./shell-env.js";
@@ -89,6 +90,29 @@ async function hangUp(shell: number): Promise<void> {
       }
 }
 
+/** What node-pty's terminal has too, and its types leave out. */
+type Pty = IPty & { readonly fd: number; on(event: "end", listener: () => void): void };
+
+/**
+ * What the programs of a terminal wrote last. Once they have all ended, Node takes the first piece it reads for the
+ * last one, whatever the system still holds. A letter cut in two between them shows as �.
+ */
+function leftIn(fd: number): string {
+  const pieces: Buffer[] = [];
+  try {
+    for (;;) {
+      const piece = Buffer.alloc(4_096);
+      const length = readSync(fd, piece);
+      if (length === 0) break;
+      pieces.push(piece.subarray(0, length));
+    }
+  } catch (err) {
+    // Linux says EIO when nothing is left.
+    if (!["EIO", "EAGAIN"].includes((err as NodeJS.ErrnoException).code ?? "")) throw err;
+  }
+  return Buffer.concat(pieces).toString();
+}
+
 export class Shells {
   private readonly open = new Map<string, Shell>();
 
@@ -96,13 +120,13 @@ export class Shells {
 
   start({ id, shell, args, cwd, size }: ShellStart): void {
     const { COLORTERM, ...env } = shellEnv(process.env, process.platform);
-    let pty: IPty;
+    let pty: Pty;
     try {
       pty = spawn(shell, [...(args ?? (process.platform === "darwin" ? ["-l"] : []))], {
         ...{ name: "xterm-256color", cwd, cols: size.cols, rows: size.rows },
         // A server's view draws in the 256 colours then, which the window gives the theme's own (`serverTheme`).
         env: args ? env : { ...env, COLORTERM },
-      });
+      }) as Pty;
     } catch (err) {
       this.say({ type: "ended", id, why: `${shell} couldn't start. ${(err as Error).message}` });
       return;
@@ -117,11 +141,13 @@ export class Shells {
     };
     this.open.set(id, its);
     this.say({ type: "started", id, pid: pty.pid });
-    pty.onData((text) => {
+    const wrote = (text: string): void => {
       its.piece += text;
       its.sending ??= setTimeout(() => this.send(id, its), PIECE_MS);
       this.look(id, its);
-    });
+    };
+    pty.onData(wrote);
+    pty.on("end", () => wrote(leftIn(pty.fd)));
     pty.onExit(({ exitCode, signal }) => {
       clearTimeout(its.looking);
       this.send(id, its);
