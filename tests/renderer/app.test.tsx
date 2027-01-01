@@ -680,7 +680,8 @@ describe("starting a session", () => {
     await waitFor(() => expect(status()).toContain("Reading #9108"));
     await act(async () => give(TASK));
     await waitFor(() => expect(status()).toContain("A session is starting. Start from #9108 again"));
-    expect(message.value).toBe("Fix the login");
+    expect(document.querySelector(".kd-chat .kd-msg-user")?.textContent).toBe("Fix the login");
+    expect(message.value).toBe("");
   });
 
   it("keeps what is written on home while another session is looked at, and moves it to a dropped folder", async () => {

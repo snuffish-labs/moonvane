@@ -12,6 +12,7 @@ import { cloudHost } from "../../shared/cloud-host.js";
 import type { ShortcutId } from "../../shared/default-keys.js";
 import type { EarlyAsk } from "../../shared/early-start.js";
 import type { ScheduleAsk, TrustAsk, When } from "../../shared/schedule.js";
+import { Spark } from "../../ui/components/Spark.js";
 import { isAside } from "../../ui/sheet-open.js";
 import { isKey } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
@@ -617,11 +618,18 @@ export function Home(props: HomeProps) {
     if (!asks) await start.used();
     return asks !== null;
   };
+  const [pending, setPending] = useState<FirstMessage | null>(null);
   /** Starts the session, from the picked template if there is one, which then counts as used. */
   const startAt = async (at: StartIn, where: Where) => {
     // Only a template is read first: without one the session starts at once, before Send can be pressed again.
-    await props.onStart(at, start.template ? await start.first({ cwd: at.cwd, where }, first) : first(), where);
-    await start.used();
+    const sent = start.template ? await start.first({ cwd: at.cwd, where }, first) : first();
+    setPending(sent);
+    try {
+      await props.onStart(at, sent, where);
+      await start.used();
+    } finally {
+      setPending(null);
+    }
   };
   /** Opens claude.ai with the task, or starts it on your server. A template stays on this computer. */
   const goAway = async (at: StartIn, away: Away) => {
@@ -699,23 +707,52 @@ export function Home(props: HomeProps) {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const boxProps = pending
+    ? { value: "", attachments: [] as typeof images.attachments, from: undefined, note: undefined }
+    : {
+        value: draft.message,
+        attachments: images.attachments,
+        from: start.chip,
+        note: folder !== null && (
+          <>
+            <Said
+              picked={draft.where}
+              folder={folder}
+              state={state}
+              place={place}
+              its={its}
+              picks={picks}
+              defaultModel={props.defaultModel}
+              busy={props.busy}
+              mac={mac}
+              onWorktree={() => pickWhere("worktree")}
+            />
+            <EarlyLine now={line} />
+          </>
+        ),
+      };
+
   return (
     <section className="kd-home" aria-label="New session">
       {/* The chat's own column, so the sky and the message box look and move as they do in an empty session. */}
-      <div className="kd-column" data-empty data-opened="">
-        <EmptySky
-          cwd={folder}
-          folder={state}
-          draft={draft.message}
-          loaded
-          start={draft.from ? `${draft.from.verb} ${draft.from.name}` : undefined}
-          inWorktree={place.where === "worktree"}
-          place={place.away?.runs}
-          starts={wait.says}
-        />
+      <div className="kd-column" data-empty={pending ? undefined : ""} data-opened="">
+        {pending ? (
+          <StartingChat sent={pending} />
+        ) : (
+          <EmptySky
+            cwd={folder}
+            folder={state}
+            draft={draft.message}
+            loaded
+            start={draft.from ? `${draft.from.verb} ${draft.from.name}` : undefined}
+            inWorktree={place.where === "worktree"}
+            place={place.away?.runs}
+            starts={wait.says}
+          />
+        )}
         <Composer
           oneLine={false}
-          value={draft.message}
+          {...boxProps}
           onChange={(message) => {
             draft.setMessage(message);
             early.wrote();
@@ -732,116 +769,227 @@ export function Home(props: HomeProps) {
           onDelete={() => undefined}
           commands={commands}
           history={[]}
-          attachments={images.attachments}
           onAttach={(picked) => !draft.starting && void images.attach(picked)}
           onRemoveAttachment={images.remove}
           onReplaceAttachment={(id, file) => void images.replace(id, file)}
           files={files}
           readFiles={listFiles}
-          from={start.chip}
           focusSignal={draft.focusSignal}
           mac={mac}
           send={wait.send}
-          note={
-            folder !== null && (
-              <>
-                <Said
-                  picked={draft.where}
-                  folder={folder}
-                  state={state}
-                  place={place}
-                  its={its}
-                  picks={picks}
-                  defaultModel={props.defaultModel}
-                  busy={props.busy}
-                  mac={mac}
-                  onWorktree={() => pickWhere("worktree")}
-                />
-                <EarlyLine now={line} />
-              </>
-            )
-          }
           tools={
-            <div className="kd-home-tools">
-              <FolderMenu
-                mac={mac}
-                folder={folder}
-                works={works}
-                recent={recent}
-                button={folderButton}
-                onPick={pick}
-                onBrowse={browse}
-                onResume={props.onResume}
-              />
-              {/* claude.ai has its own mode and model. */}
-              {place.away?.shown !== "cloud" && (
-                // What a server's own settings say isn't known here.
-                <Picks draft={draft} picks={picks} defaultModel={place.away ? null : props.defaultModel} />
-              )}
-              <WhereMenu
-                folder={folder}
-                disabled={draft.starting}
-                where={place.away?.shown ?? place.where}
-                coordinator={state?.coordinator?.folder}
-                noWorktree={place.noWorktree}
-                start={state?.cloud}
-                there={place.there}
-                mac={mac}
-                onWhere={pickWhere}
-                read={props.openPlans}
-                onError={setError}
-                onRun={(file) => startsNow() && void run((at) => props.onRunPlan(at, first(), file))}
-                written={draft.message.trim() !== ""}
-                onNew={() => folder !== null && startsNow() && newPlan(folder)}
-              />
-              <Suspense fallback={null}>
-                <WhenMenu
-                  when={wait.when}
-                  cant={wait.cant}
-                  disabled={draft.starting}
-                  now={Date.now()}
-                  onPick={(to) => {
-                    draft.setWhen(to);
-                    setError(null);
-                  }}
-                  onDone={draft.focus}
-                />
-              </Suspense>
-            </div>
+            <HomeTools
+              {...{
+                mac,
+                folder,
+                works,
+                recent,
+                folderButton,
+                pick,
+                browse,
+                place,
+                draft,
+                picks,
+                state,
+                wait,
+                first,
+                run,
+              }}
+              defaultModel={props.defaultModel}
+              onResume={props.onResume}
+              onWhere={pickWhere}
+              openPlans={props.openPlans}
+              onError={setError}
+              onRunPlan={props.onRunPlan}
+              onNewPlan={newPlan}
+              startsNow={startsNow}
+            />
           }
         />
-        {trust.question ??
-          (draft.from ? (
-            <>
-              <Suspense fallback={null}>
-                <ItemContext
-                  draft={draft.from}
-                  asksFolder={folder === null}
-                  onChange={(next) => {
-                    draft.setFrom(next);
-                    draft.focus();
-                  }}
-                >
-                  <FolderErrors folder={state} error={error} />
-                </ItemContext>
-              </Suspense>
-              <Ground />
-            </>
-          ) : (
-            <EmptyMore
-              folder={state}
-              error={error}
-              onStarter={(text) => {
-                if (draft.starting) return;
-                draft.setMessage(text);
-                draft.focus();
-              }}
-              inPlace={start.tiles}
-              onReview={() => void run(props.onReview)}
-              onContinue={props.onContinue}
-            />
-          ))}
+        {!pending && (
+          <HomeBelow
+            trust={trust.question}
+            draft={draft}
+            folder={folder}
+            state={state}
+            error={error}
+            tiles={start.tiles}
+            onReview={() => void run(props.onReview)}
+            onContinue={props.onContinue}
+          />
+        )}
       </div>
     </section>
+  );
+}
+
+/** The buttons along the bottom of New session's message box: folder, mode, model, where and when. */
+function HomeTools(props: {
+  mac: boolean;
+  folder: string | null;
+  works: Others;
+  recent: RecentFolder[];
+  folderButton: React.RefObject<HTMLButtonElement | null>;
+  pick: (path: string) => void;
+  browse: () => void;
+  place: ReturnType<typeof placeIn>;
+  draft: HomeProps["draft"];
+  picks: Picked;
+  state: SessionFolder | null;
+  wait: ReturnType<typeof waitOf>;
+  first: () => FirstMessage;
+  run: (how: (at: StartIn) => Promise<void>) => Promise<void>;
+  defaultModel: string | null;
+  onResume: () => void;
+  onWhere: (to: Place) => void;
+  openPlans: HomeProps["openPlans"];
+  onError: (err: string | null) => void;
+  onRunPlan: HomeProps["onRunPlan"];
+  onNewPlan: (cwd: string) => void;
+  startsNow: () => boolean;
+}) {
+  const { mac, folder, works, recent, folderButton, pick, browse, place, draft, picks, state, wait, first, run } =
+    props;
+  return (
+    <div className="kd-home-tools">
+      <FolderMenu
+        mac={mac}
+        folder={folder}
+        works={works}
+        recent={recent}
+        button={folderButton}
+        onPick={pick}
+        onBrowse={browse}
+        onResume={props.onResume}
+      />
+      {/* claude.ai has its own mode and model. */}
+      {place.away?.shown !== "cloud" && (
+        // What a server's own settings say isn't known here.
+        <Picks draft={draft} picks={picks} defaultModel={place.away ? null : props.defaultModel} />
+      )}
+      <WhereMenu
+        folder={folder}
+        disabled={draft.starting}
+        where={place.away?.shown ?? place.where}
+        coordinator={state?.coordinator?.folder}
+        noWorktree={place.noWorktree}
+        start={state?.cloud}
+        there={place.there}
+        mac={mac}
+        onWhere={props.onWhere}
+        read={props.openPlans}
+        onError={props.onError}
+        onRun={(file) => props.startsNow() && void run((at) => props.onRunPlan(at, first(), file))}
+        written={draft.message.trim() !== ""}
+        onNew={() => folder !== null && props.startsNow() && props.onNewPlan(folder)}
+      />
+      <Suspense fallback={null}>
+        <WhenMenu
+          when={wait.when}
+          cant={wait.cant}
+          disabled={draft.starting}
+          now={Date.now()}
+          onPick={(to) => {
+            draft.setWhen(to);
+            props.onError(null);
+          }}
+          onDone={draft.focus}
+        />
+      </Suspense>
+    </div>
+  );
+}
+
+/** What stands under New session's message box: a schedule's trust card, a work item's details, or the starter cards. */
+function HomeBelow(props: {
+  trust: ReturnType<typeof useTrustFirst>["question"];
+  draft: HomeProps["draft"];
+  folder: string | null;
+  state: SessionFolder | null;
+  error: string | null;
+  tiles: ReturnType<typeof useStartTemplate>["tiles"];
+  onReview: () => void;
+  onContinue: HomeProps["onContinue"];
+}) {
+  const { trust, draft, folder, state, error, tiles, onReview, onContinue } = props;
+  if (trust) return trust;
+  if (draft.from) {
+    return (
+      <>
+        <Suspense fallback={null}>
+          <ItemContext
+            draft={draft.from}
+            asksFolder={folder === null}
+            onChange={(next) => {
+              draft.setFrom(next);
+              draft.focus();
+            }}
+          >
+            <FolderErrors folder={state} error={error} />
+          </ItemContext>
+        </Suspense>
+        <Ground />
+      </>
+    );
+  }
+  return (
+    <EmptyMore
+      folder={state}
+      error={error}
+      onStarter={(text) => {
+        if (draft.starting) return;
+        draft.setMessage(text);
+        draft.focus();
+      }}
+      inPlace={tiles}
+      onReview={onReview}
+      onContinue={onContinue}
+    />
+  );
+}
+
+/** Draws the first message at Enter while main starts the session, so the chat shows in one frame (plan IM1). */
+function StartingChat({ sent }: { sent: FirstMessage }) {
+  const text = sent.text.trim();
+  return (
+    <div className="kd-chat" tabIndex={-1} aria-live="polite">
+      <div className="kd-turn">
+        <div className="kd-turn-mine">
+          <div className="kd-turn-stick">
+            <div className="kd-msg kd-msg-user" data-command={text.startsWith("! ") || undefined}>
+              {text && (
+                <div className="kd-said-all">
+                  <div className="kd-said">{text}</div>
+                </div>
+              )}
+              {sent.images.length > 0 && (
+                <div className="kd-thumbs">
+                  {sent.images.map((img, i) => (
+                    <img
+                      key={`${img.mimeType}:${img.data}`}
+                      className="kd-thumb"
+                      src={`data:${img.mimeType};base64,${img.data}`}
+                      alt={`Attachment ${i + 1}`}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="kd-turn-state">
+              <Spark size={16} spinner="working" />
+              <span className="kd-turn-state-text">
+                <strong>Working</strong>
+              </span>
+            </div>
+          </div>
+        </div>
+        <div className="kd-turn-claude">
+          <h3 className="kd-sr-only">Claude</h3>
+          <p className="kd-turn-now" role="status">
+            Starting
+          </p>
+        </div>
+      </div>
+    </div>
   );
 }
