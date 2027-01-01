@@ -68,12 +68,18 @@ export function HomeTemplates(props: {
       </div>
       <div className="kd-template-tiles">
         {last.map((shelved) => {
-          const { template, at } = shelved;
+          const { template, at, macros } = shelved;
           const picked = sameAs(props.picked, shelved);
           return (
             <div key={`${at.shelf}/${at.file}`} className="kd-template-tile" data-picked={picked || undefined}>
               <Suspense fallback={<div className="kd-template-picture" data-size="tile" />}>
-                <TemplatePicture read={props.templates.read} at={at} changed={template.changed} size="tile" />
+                <TemplatePicture
+                  read={props.templates.read}
+                  at={at}
+                  changed={template.changed}
+                  macros={macros}
+                  size="tile"
+                />
               </Suspense>
               <button
                 type="button"

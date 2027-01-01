@@ -11,12 +11,13 @@ import {
   readTemplate,
   renameTemplate,
   templatePath,
+  withoutMacros,
 } from "@moonvane/core/surface-kit";
-import type { ProjectShelf, ShelfRef, TemplateRef } from "../../shared/templates.js";
+import type { ProjectShelf, ShelfRef, Shelves, TemplateRef } from "../../shared/templates.js";
 import { worktreeRepository } from "../coordinator/worktrees.js";
 import { onDisk } from "../sessions/repository.js";
 import { allKeptBy, keptBy } from "./kept-by.js";
-import { followTemplate } from "./template-drafts.js";
+import { followTemplate, hasDrafts } from "./template-drafts.js";
 import type { TemplateUses } from "./template-uses.js";
 import { type HeldTrust, keepingTrust, kitOf, listShelves, projectShelf, remembersTrust } from "./templates.js";
 import { besideRepository, treeAt } from "./worktree-shelf.js";
@@ -86,12 +87,16 @@ export function serveTemplates(deps: {
   close: () => void;
   /** The folder a template is in, for a draft that changes it: refused as any other change to it is. */
   dirOf: (at: TemplateRef) => string;
+  /** A draft was started, changed or removed: the window lists again when that made the first one or took the last. */
+  draftsChanged: () => void;
 } {
   const { handle, library, projects, worktrees, trusted, untold, uses, trash, folder, hand } = deps;
   const { changed, failed } = deps;
   const watchers = new Map<string, FSWatcher>();
   /** The worktrees the window asked for, until they are gone: each one's shelf and its repository's, and where git keeps its `HEAD`. */
   const trees = new Map<string, { kits: string[]; git: string | null }>();
+  /** Whether there was a draft at the last list. */
+  let listedDrafts = false;
   /** The folders that couldn't be followed when last tried. */
   const unfollowed = new Set<string>();
   let gathering: NodeJS.Timeout | null = null;
@@ -180,7 +185,11 @@ export function serveTemplates(deps: {
     const isRepository = (at: string) => tree !== null && onDisk(at) === tree.repository;
     const folders = tree && !worked.some(isRepository) ? [...worked, tree.repository] : worked;
     hand(folders);
-    const shelves = listShelves(library, folders, trusted(), untold(), uses.now());
+    listedDrafts = hasDrafts(deps.drafts.dir);
+    const shelves: Shelves = {
+      ...listShelves(library, folders, trusted(), untold(), uses.now()),
+      ...(listedDrafts && { hasDrafts: true }),
+    };
     const repositorys = shelves.projects.filter((p) => isRepository(p.folder));
     const theirs = repositorys.find((p) => p.trusted) ?? repositorys[0];
     const its = tree && projectShelf(tree.cwd, trusted(), untold(), uses.now(), tree.trustedAs);
@@ -193,9 +202,10 @@ export function serveTemplates(deps: {
     if (tree && its && theirs) shelves.worktree = await besideRepository(its, theirs, tree);
     return shelves;
   });
-  handle("templates:read", (ref) => {
+  handle("templates:read", (ref, alone) => {
     const at = refOf(ref);
-    return readTemplate(shelfDir(at).dir, at.file);
+    const text = readTemplate(shelfDir(at).dir, at.file);
+    return alone === true && at.shelf === "project" ? withoutMacros(folder(at.folder), text) : text;
   });
 
   /** Where a template goes: a project's kit needs no trust to be written to, as Save as template needs none. */
@@ -297,6 +307,9 @@ export function serveTemplates(deps: {
 
   return {
     dirOf: (at) => inLibrary(shelfDir(at)),
+    draftsChanged: () => {
+      if (hasDrafts(deps.drafts.dir) !== listedDrafts) tell();
+    },
     close: () => {
       if (gathering) clearTimeout(gathering);
       for (const dir of [...watchers.keys()]) unfollow(dir);

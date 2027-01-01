@@ -19,7 +19,7 @@ const unread = async (): Promise<string> => {
 
 describe("what a session is sent to use a template", () => {
   it("carries one of your own in the message, wherever the session works and whenever it started", async () => {
-    const read = vi.fn(async (_at: TemplateRef) => REFUNDS);
+    const read = vi.fn(async (_at: TemplateRef, _alone?: boolean) => REFUNDS);
     for (const cwd of [SHOP, "/work/docs-site", null]) {
       expect(await templateMessage(read, own, cwd, " For week 52\n")).toBe(
         [
@@ -36,7 +36,7 @@ describe("what a session is sent to use a template", () => {
         ].join("\n"),
       );
     }
-    expect(read).toHaveBeenCalledWith({ shelf: "own", file: "refund-reasons.kdl" });
+    expect(read).toHaveBeenCalledWith({ shelf: "own", file: "refund-reasons.kdl" }, true);
   });
 
   it("has Claude get one of your own that is too large for a message, and say so when it can't", async () => {
@@ -63,19 +63,25 @@ describe("what a session is sent to use a template", () => {
   });
 
   it("carries a project's template to a session somewhere else, fenced past its own backticks", async () => {
-    const read = vi.fn(async (_at: TemplateRef) => LATE);
+    // Without the macros of the kit, which that session hasn't.
+    const read = vi.fn(async (_at: TemplateRef, _alone?: boolean) => LATE);
     for (const cwd of ["/work/shop-web-fix-vat", null]) {
       const message = await templateMessage(read, project, cwd, "For week 52");
       expect(message).toContain(`Its source is below.\n\n\`\`\`\`kdl\n${LATE.trimEnd()}\n\`\`\`\`\n\nOpen it with`);
       expect(message.endsWith("\n\nFor week 52")).toBe(true);
     }
-    expect(read).toHaveBeenCalledWith({ shelf: "project", folder: SHOP, file: "late-orders-by-week.kdl" });
+    expect(read).toHaveBeenCalledWith({ shelf: "project", folder: SHOP, file: "late-orders-by-week.kdl" }, true);
   });
 
   it("says why a project's template too large for one message can't go to a session somewhere else", async () => {
     const large = `surface "s" {\n  text "${"x".repeat(MESSAGE_CHARS)}"\n}\n`;
     await expect(templateMessage(async () => large, project, "/work/docs-site", "")).rejects.toThrow(
       "“Late orders by week” is too large for one message, and this session doesn't work in its project's folder.",
+    );
+    // One with macros can't move to your own shelf, which has none.
+    const read = async (_at: TemplateRef, alone?: boolean) => (alone ? large : 'surface "s" { order-rows }');
+    await expect(templateMessage(read, project, "/work/docs-site", "")).rejects.toThrow(
+      "doesn't work in its project's folder. Use it in a session that does.",
     );
     // In its own folder Claude reads the file, so its size doesn't count.
     expect((await templateMessage(async () => large, project, SHOP, "")).length).toBeLessThan(400);

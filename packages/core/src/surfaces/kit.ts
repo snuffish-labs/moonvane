@@ -12,6 +12,7 @@ import {
   NO_MACROS,
   parseAndValidateSurface,
   parseMacros,
+  printSurface,
 } from "@moonvane/dsl";
 
 export const KIT_DIR = ".moonvane/surfaces";
@@ -298,6 +299,21 @@ function problemOf({ surface, diagnostics }: ReturnType<typeof parseAndValidateS
  */
 export function templateProblem(cwd: string | null, text: string): ShelfTemplate["problem"] {
   return problemOf(parseAndValidateSurface(text, macrosFor(cwd)));
+}
+
+/**
+ * The source `text` of a template of the project in `cwd`, a folder the user trusts, for a session that hasn't its kit:
+ * with the macros it uses turned into primitives, under the comment lines it begins with. As it is when it uses none,
+ * and when it has a mistake, which whoever opens it is then told. Tokens need nothing: a surface has those in its own
+ * `tokens` block, and a kit's are only for Claude to copy.
+ */
+export function withoutMacros(cwd: string, text: string): string {
+  if (problemOf(parseAndValidateSurface(text)) === null) return text;
+  const read = parseAndValidateSurface(text, macrosFor(cwd));
+  if (!read.surface || problemOf(read) !== null) return text;
+  const lines = text.split("\n");
+  const begins = lines.findIndex((line) => !/^\s*(#|\/\/|$)/.test(line));
+  return [...lines.slice(0, begins), printSurface(read.surface, {})].join("\n");
 }
 
 /** The macros of the kit in `cwd`, a folder the user trusts; none without a kit, and with null. */
