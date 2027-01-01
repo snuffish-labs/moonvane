@@ -14,6 +14,9 @@ it("takes each ask that is whole", () => {
     { word: "delete", repository: "acme/api", sure: false },
     { word: "start", repository: "acme/api", task: "Fix it", mode: "plan", model: null },
     { word: "review", session: "s1", call: "files", given: [] },
+    { word: "home", session: "s1", at: 0 },
+    { word: "left", session: "s1" },
+    { word: "stays" },
   ])
     expect(askOf({ ...ask, more: "is left out" })).toEqual(ask);
 });
@@ -31,6 +34,8 @@ it("takes none that lacks something, or has what can't be", () => {
     { word: "start", repository: "acme/api", task: "Fix it", mode: "do anything" },
     { word: "start", repository: "acme/api", task: "Fix it", model: 1 },
     { word: "review", session: "s1", call: "files" },
+    { word: "home", session: "s1" },
+    { word: "left" },
   ])
     expect(askOf(ask)).toBeNull();
 });

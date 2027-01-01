@@ -614,8 +614,8 @@ type Entry = {
   hadWorkAt: number;
 };
 
-/** `then`: what has it take a turn right after. */
-type FolderNews = { text: string; by: SaidBy; then?: { text: string; by: SaidBy } };
+/** `next`: what has it take a turn right after. */
+type FolderNews = { text: string; by: SaidBy; next?: { text: string; by: SaidBy } };
 
 /** A session's `activeAt`: none while none is known. */
 const activeSince = (activeAt: number | null) => (activeAt === null ? {} : { activeAt });
@@ -2456,11 +2456,7 @@ export class Sessions {
   private tellStart(entry: Entry): void {
     const { id, folders, coordinator } = entry.info;
     if (folders && !coordinator) this.send(id, { type: "folders", folders });
-    if (entry.folderNews !== null && entry.resume !== null) {
-      const { then, ...news } = entry.folderNews;
-      this.send(id, { type: "context", id: "folder", ...news });
-      if (then) this.say(id, then.text, then.by);
-    }
+    this.tellFolder(entry);
     entry.folderNews = null;
     const { switched } = entry.info;
     if (switched)
@@ -2484,6 +2480,13 @@ export class Sessions {
     const words = entry.phase === null ? entry.brief : `${entry.brief}\n\n${entry.phase}`;
     const brief = { type: "say", text: words, by: { who: "coordinator", label: "brief" } } as const;
     this.send(id, { ...brief, ...(images.length > 0 ? { images } : {}) });
+  }
+
+  private tellFolder({ info: { id }, folderNews, resume }: Entry): void {
+    if (folderNews === null || resume === null) return;
+    const { next, ...news } = folderNews;
+    this.send(id, { type: "context", id: "folder", ...news });
+    if (next) this.say(id, next.text, next.by);
   }
 
   /** Which place `cwd` is in, and what worktree, with the way back to that once it is gone. */

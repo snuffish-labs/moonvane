@@ -4,12 +4,13 @@ import { connect, createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
+import { gunzipSync } from "node:zlib";
 import { afterEach, expect, it, vi } from "vitest";
 import type { HostMsg } from "../../src/protocol.js";
 import { END, type HostLine, type HostWord, hostLines, SPEAKS } from "../../src/runtime/host-line.js";
 import { KeptSessions } from "../../src/runtime/kept-sessions.js";
 import type { SessionRunOpts, TabPort } from "../../src/runtime/pool.js";
-import { type ControlOpts, ServerControl } from "../../src/runtime/server-control.js";
+import { type ControlOpts, type ServerAsk, ServerControl } from "../../src/runtime/server-control.js";
 import { type HostSessions, serveSessions } from "../../src/runtime/session-server.js";
 
 const folders: string[] = [];
@@ -408,9 +409,10 @@ it("lets go on a server of one that hangs once too much waits for it", async () 
   await once(hangs.line, "close");
 });
 
-it("tells the one that comes to a server how its sessions are, and again once that changes", async () => {
+/** A server whose sessions are all in one repository. */
+function inCart(): Asked {
   const unasked = () => Promise.reject(new Error("nobody asks for that here"));
-  const asked: Asked = {
+  return {
     onlyHere: async () => ({ commits: 2, files: 0, remote: true }),
     placeFor: async () => ({ cwd: "/repo", repository: "acme/cart" }),
     placeOf: (folder) => ({ id: folder, name: "acme/cart" }),
@@ -420,7 +422,10 @@ it("tells the one that comes to a server how its sessions are, and again once th
     reviews: { heard: () => undefined, asks: unasked },
     phones: () => ({ heard: () => undefined, are: () => undefined, asks: unasked }),
   };
-  const { socket, runs } = serveStaying(repeats, {}, asked);
+}
+
+it("tells the one that comes to a server how its sessions are, and again once that changes", async () => {
+  const { socket, runs } = serveStaying(repeats, {}, inCart());
   const { starts, heard } = await come(socket);
   const states = () =>
     heard.flatMap((said) => (said.to === "host" && said.word.type === "server" ? [said.word.sessions] : []));
@@ -431,6 +436,51 @@ it("tells the one that comes to a server how its sessions are, and again once th
   await vi.waitFor(() => expect(states().at(-1)).toMatchObject([{ ...its, state: "working" }]));
   runs[0]?.onExit(0);
   await vi.waitFor(() => expect(states().at(-1)).toEqual([]));
+});
+
+it("hands a session of a server to the one that comes for it, and ends it only once that has it", async () => {
+  let isInTheWay = true;
+  const pack = async (folder: string) => {
+    if (isInTheWay) throw new Error("A merge is under way");
+    return { branch: "cart", folder };
+  };
+  const { socket, runs } = serveStaying(repeats, {}, { ...inCart(), pack });
+  const { starts, say, heard } = await come(socket);
+  await starts("1");
+  const run = runs[0];
+  const told: unknown[] = [];
+  run?.host.on("message", ({ data }) => {
+    told.push(data);
+    const { type } = data as { type: string };
+    if (type === "write") run.host.postMessage({ type: "turn" });
+    if (type === "stop-turn" || type === "write") run.host.postMessage({ type: "idle" });
+  });
+  let nth = 0;
+  const asks = async (ask: ServerAsk) => {
+    nth += 1;
+    say({ to: "host", word: { type: "ask", nth, ask } });
+    return vi.waitFor(() => {
+      const [said] = heard.flatMap((one) =>
+        one.to === "host" && one.word.type === "answer" && one.word.nth === nth ? [one.word.answer] : [],
+      );
+      if (!said) throw new Error("no answer yet");
+      return said;
+    }, 3_000);
+  };
+  run?.host.postMessage({ type: "turn" });
+  expect(await asks({ word: "home", session: "1", at: 0 })).toEqual({ error: "A merge is under way" });
+  // It was stopped for nothing.
+  await vi.waitFor(() => expect(told.at(-1)).toMatchObject({ type: "write" }));
+  isInTheWay = false;
+  const said = (await asks({ word: "home", session: "1", at: 0 })) as { home: { part: string } };
+  const sent = JSON.parse(gunzipSync(Buffer.from(said.home.part, "base64")).toString());
+  expect(sent).toMatchObject({ branch: "cart", folder: "/repo", stopped: false });
+  expect(await asks({ word: "stays" })).toEqual({ started: null });
+  expect(await asks({ word: "left", session: "1" })).toMatchObject({ error: expect.stringContaining("Try this one") });
+  await asks({ word: "home", session: "1", at: 0 });
+  expect(await asks({ word: "left", session: "1" })).toEqual({ started: null });
+  const last = heard.findLast((one) => one.to === "host" && one.word.type === "server");
+  expect(last).toMatchObject({ word: { sessions: [] } });
 });
 
 it("tells the one on a server that another took its place, and hears nothing more from it", async () => {

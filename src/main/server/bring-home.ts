@@ -126,7 +126,7 @@ export async function bringHome(id: string, deps: BringsHome): Promise<{ id: str
   const moved = carried && {
     text: movedWords(name, its, cwd, branch),
     by: { who: "moonvane" as const, label: "home", home: { at: Date.now(), from: name, commits, files } },
-    ...(its.stopped && { then: goesOn }),
+    ...(its.stopped && { next: goesOn }),
   };
   return sessions.comeHome(cwd, {
     ...{ title, mode, model, effort, resume: carried?.id ?? null, firstMessage, moved, link },

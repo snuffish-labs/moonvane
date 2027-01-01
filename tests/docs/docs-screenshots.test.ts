@@ -18,6 +18,7 @@ const PICTURES = [
   ["more-folders", "compare/build/New-session-folders"],
   ["worktree", "compare/build/WT-on"],
   ["your-server", "compare/build/SV-add"],
+  ["bring-home-from-your-server", "compare/build/SV-bring"],
   ["cloud-new", "compare/build/CL-new"],
   ["cloud-rows", "compare/build/CL-rows"],
   ["cloud-done", "compare/build/CL-done"],
