@@ -9,8 +9,9 @@ import type { HostMsg } from "@moonvane/core/protocol";
 import { expect, it, vi } from "vitest";
 import { ServerSessions } from "../../../src/main/server/server-sessions.js";
 import { bridge } from "../../../src/server/line.js";
+import { reviewsIn } from "../../../src/server/reviews.js";
 import { onGitHub } from "../../../src/shared/place.js";
-import { accounts, ends, server } from "../../server/host.js";
+import { accounts, ends, LATE, server, stateFolder } from "../../server/host.js";
 
 function ssh(says: () => Duplex = () => new PassThrough()) {
   let cuts = (): void => undefined;
@@ -228,12 +229,47 @@ it("reads what a session changed in its folder there, and changes it back", asyn
   await expect(reviews.diff("server-9", "session")).rejects.toThrow("MoonVane can't reach");
 });
 
+it("goes on from where each session's reviews start once the server starts again", async () => {
+  const folder = stateFolder();
+  const left = (id: string, ...args: string[]) => ({ type: "spawn", id, cwd: join(folder, id), args, trusted: "{}" });
+  const sessions = [left("s1"), left("s2", LATE)];
+  for (const { cwd } of sessions) execFileSync("git", ["init", "-q", cwd]);
+  const before = await reviewsIn(folder);
+  for (const { id, cwd } of sessions) before.heard(id, { folder: cwd, msg: undefined });
+  const file = join(folder, "review-points.json");
+  await soon(() => expect(Object.keys(JSON.parse(readFileSync(file, "utf8")))).toHaveLength(2));
+  for (const { cwd } of sessions) writeFileSync(join(cwd, "cart.ts"), "one\n");
+
+  const at = server({ sessions, paused: null }, folder);
+  const { reviews } = follow(at.command).sessions;
+  await soon(() => expect(at.runs).toHaveLength(2));
+  const added = [{ path: "cart.ts", status: "added" }];
+  await soon(async () => expect(await reviews.diff("server-s1", "session")).toMatchObject(added));
+  // This keeps the points again, and the other session has said nothing yet.
+  await reviews.reviewed("server-s1");
+  at.runs[1]?.say({ type: "ready" });
+  await soon(async () => expect(await reviews.diff("server-s2", "session")).toMatchObject(added));
+});
+
+it("has reviews start over when the server can't read where they start, and its sessions all the same", async () => {
+  const folder = stateFolder();
+  writeFileSync(join(folder, "review-points.json"), "[");
+  const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+  const at = server(undefined, folder);
+  await at.starts("1", "Fix the cart");
+  const { sessions } = follow(at.command);
+  await soon(() => expect(sessions.list()).toHaveLength(1));
+  await expect(sessions.reviews.diff("server-1", "session")).resolves.toEqual([]);
+  expect(said).toHaveBeenCalledWith(expect.stringContaining("can't read where reviews start from"));
+  said.mockRestore();
+});
+
 it("asks an older server for no changes, which would take that for a broken line", async () => {
   const at = server();
   await at.starts("1", "Fix the cart");
-  // What one says that can't be asked about itself yet: all but since when it runs.
+  // What one says that can't be asked for them yet: all but that it can.
   const older = () =>
-    new Transform({ transform: (text, _, done) => done(null, `${text}`.replace(/"since":\d+,"paused"/, '"paused"')) });
+    new Transform({ transform: (text, _, done) => done(null, `${text}`.replace(',"reviews":true', "")) });
   const { sessions, line } = follow(at.command, 5_000, older);
   await soon(() => expect(sessions.list()).toHaveLength(1));
   await expect(sessions.reviews.diff("server-1", "session")).rejects.toThrow("is too old for that");

@@ -27,7 +27,8 @@ export type ServerRepository = { name: string; place: string };
 
 /**
  * `name`: what the server calls itself. `since`: when its host started. `repositories` is absent from one that is too old
- * to start a session for you, and `since` from one that can't be asked about itself.
+ * to start a session for you, `since` from one that can't be asked about itself, and `reviews` from one that can't be
+ * asked what its sessions changed.
  */
 export type ServerNews = {
   name: string;
@@ -35,6 +36,7 @@ export type ServerNews = {
   paused: boolean;
   sessions: ServerSession[];
   repositories?: ServerRepository[];
+  reviews?: true;
 };
 
 /** `started`: the session that a start gave, null for any other word. The news that has it came before. */
@@ -105,13 +107,13 @@ function isServerRepository(value: unknown): value is ServerRepository {
   return typeof name === "string" && typeof place === "string";
 }
 
-function newsOf({ name, since, paused, sessions, repositories }: Record<string, unknown>): ServerNews | null {
+function newsOf({ name, since, paused, sessions, repositories, reviews }: Record<string, unknown>): ServerNews | null {
   if (typeof name !== "string" || typeof paused !== "boolean" || !Array.isArray(sessions)) return null;
   if (!sessions.every(isServerSession)) return null;
   if (repositories === undefined) return { name, paused, sessions };
-  const started = typeof since === "number" ? { since } : {};
+  const newer = { ...(typeof since === "number" && { since }), ...(reviews === true && { reviews: true as const }) };
   if (!Array.isArray(repositories) || !repositories.every(isServerRepository)) return null;
-  return { name, ...started, paused, sessions, repositories };
+  return { name, ...newer, paused, sessions, repositories };
 }
 
 const ACCOUNT_STATES = ["in", "out", "missing", "failed"];

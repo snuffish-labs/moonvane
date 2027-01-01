@@ -14,7 +14,10 @@ export async function reviewsIn(state: string): Promise<ControlOpts["reviews"]> 
   const points = new ReviewPoints(join(state, "review-points.json"), (err) => {
     process.stderr.write(`moonvane: can't keep where reviews start from: ${(err as Error).message}\n`);
   });
-  await points.load();
+  // The sessions go on without it: their reviews start over, as from a server that is new.
+  await points.load().catch((err: Error) => {
+    process.stderr.write(`moonvane: can't read where reviews start from: ${err.message}\n`);
+  });
   // The folder too: a server that has no session left counts them anew.
   const keys = new Map<string, string>();
   const reviews = new Reviews(undefined, {

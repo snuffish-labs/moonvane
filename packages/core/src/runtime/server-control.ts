@@ -220,6 +220,8 @@ export class ServerControl implements HostControl {
     private readonly sessions: HostSessions,
     private readonly opts: ControlOpts,
   ) {
+    // All at once: where the reviews of one start is dropped once it isn't among those that were heard of.
+    for (const { id, cwd } of opts.kept.all()) opts.reviews.heard(id, { folder: cwd, msg: undefined });
     if (opts.kept.paused) this.pause();
   }
 
@@ -268,6 +270,7 @@ export class ServerControl implements HostControl {
           paused,
           sessions,
           repositories: this.opts.repositories(),
+          reviews: true as const,
         };
         const text = JSON.stringify(news);
         if (text !== this.lastNews) this.sessions.news(news);

@@ -110,6 +110,8 @@ export class ServerSessions {
   private lost: ServerState["lost"] = null;
   private repositories: ServerState["repositories"] = null;
   private since: number | null = null;
+  /** The server can be asked what its sessions changed. */
+  private canReview = false;
   private cut: ReturnType<typeof setTimeout> | undefined;
   private again: ReturnType<typeof setTimeout> | undefined;
   private tries = 0;
@@ -153,6 +155,7 @@ export class ServerSessions {
     this.paused = false;
     this.repositories = null;
     this.since = null;
+    this.canReview = false;
     this.lost = null;
     this.tries = 0;
     this.said = "";
@@ -182,7 +185,7 @@ export class ServerSessions {
   readonly reviews = reviewsThere(async (id, call, given) => {
     const session = this.rowOf(id)?.id;
     if (session === undefined) throw new Error(`MoonVane can't reach ${this.name} now.`);
-    return (await this.asks({ word: "review", session, call, given })).review;
+    return (await this.hostFor(this.canReview).asks({ word: "review", session, call, given })).review;
   });
 
   private commentsOf(id: string): Pick<SessionInfo, "comments"> {
@@ -301,13 +304,17 @@ export class ServerSessions {
     return this.idOf(id);
   }
 
-  /** Has the server do what Settings or Review asks, or say it. */
-  async asks(ask: PageAsk | Extract<ServerAsk, { word: "review" }>): Promise<Asked> {
+  /** Has the server do what Settings asks, or say it. */
+  async asks(ask: PageAsk): Promise<Asked> {
+    return this.hostFor(this.since !== null).asks(ask);
+  }
+
+  /** The host, for an ask that it `knows`: it would take one that it can't read for a broken line. */
+  private hostFor(knows: boolean): HostProcess {
     const { host, name } = this;
     if (!host) throw new Error(`MoonVane can't reach ${name} now.`);
-    // It would take an ask that it can't read for a broken line.
-    if (this.since === null) throw new Error(`The MoonVane on ${name} is too old for that. Update it there first.`);
-    return host.asks(ask);
+    if (!knows) throw new Error(`The MoonVane on ${name} is too old for that. Update it there first.`);
+    return host;
   }
 
   private async connect(): Promise<void> {
@@ -433,10 +440,11 @@ export class ServerSessions {
     this.events.changed();
   }
 
-  private hears({ name, since, paused, sessions, repositories }: ServerNews): void {
+  private hears({ name, since, paused, sessions, repositories, reviews }: ServerNews): void {
     this.name = name;
     this.paused = paused;
     this.since = since ?? null;
+    this.canReview = reviews === true;
     this.repositories = repositories ?? null;
     this.reached = true;
     this.rows = sessions;

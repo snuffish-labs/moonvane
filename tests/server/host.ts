@@ -32,9 +32,14 @@ export const accounts: ServerAccounts = {
 
 export type Run = { opts: SessionRunOpts; told: unknown[]; say: (msg: HostMsg) => void; stops: () => void };
 
+/** An argument of a session that says nothing until the test has it do so. */
+export const LATE = "--late";
+
+/** Where a server keeps what is its own. */
+export const stateFolder = () => mkdtempSync(join(tmpdir(), "moonvane-server-"));
+
 /** A server with a repository on it. `starts` starts a session there as MoonVane does. `before`: how it was left. */
-export function server(before?: object) {
-  const folder = mkdtempSync(join(tmpdir(), "moonvane-server-"));
+export function server(before?: object, folder = stateFolder()) {
   const repo = join(folder, "repo");
   execFileSync("git", ["init", "-q", repo]);
   if (before) writeFileSync(join(folder, "sessions.json"), JSON.stringify(before));
@@ -54,7 +59,7 @@ export function server(before?: object) {
       runs.push(run);
       opts.host.on("message", ({ data }) => run.told.push(data));
       opts.onStopReady?.(() => run.stops());
-      run.say({ type: "ready" });
+      if (!opts.argv.includes(LATE)) run.say({ type: "ready" });
     },
     stays: {
       sessions: kept,
