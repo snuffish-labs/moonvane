@@ -66,6 +66,16 @@ export function useViewFocus(main: RefObject<HTMLElement | null>, shown: string)
   }, [main, shown]);
 }
 
+/** Controls a pane or a non-focusable current row (such as a multi-session workspace row) can hand focus to. */
+const CONTROL = "button:not(:disabled), a[href], textarea, [contenteditable='true'], input, iframe";
+
+/** `el` itself when focusable, else the first drawn tabbable control inside it (skipping `tabindex="-1"` pane cells). */
+function focusableOf(el: HTMLElement): HTMLElement | null {
+  if (el.matches(CONTROL) || el.hasAttribute("tabindex")) return el;
+  const inside = [...el.querySelectorAll<HTMLElement>(CONTROL)].filter(drawn);
+  return inside.find((c) => c.getAttribute("tabindex") !== "-1") ?? inside[0] ?? null;
+}
+
 /** What can take the focus in place of an element that is gone: a view's target, or the sidebar's row of the shown view. */
 const TAKES = `${TARGET}, .kd-sidebar [aria-current]`;
 
@@ -77,7 +87,8 @@ const BACK = "[data-focus-back], main, [role=dialog]";
  * of a view that asks for it only when `gone` was in sight (`seen`): else it is a part you scrolled away from.
  */
 function takerIn(at: HTMLElement, gone: HTMLElement, seen: boolean): HTMLElement | null {
-  const target = at.matches(TAKES) ? at : [...at.querySelectorAll<HTMLElement>(TAKES)].find(drawn);
+  const raw = at.matches(TAKES) ? at : [...at.querySelectorAll<HTMLElement>(TAKES)].find(drawn);
+  const target = raw ? focusableOf(raw) : null;
   if (target && (!typing(target) || (typing(gone) && gone.matches(TARGET)))) return target;
   return at.matches(seen ? BACK : "main, [role=dialog]") ? at : null;
 }
@@ -345,15 +356,16 @@ const px = (length: string) => Number.parseFloat(length) || 0;
  * one (`data-long-pane`) it is the first control under what stays at its top, so the pane stays where you scrolled it.
  */
 export function focusIn(pane: HTMLElement): void {
-  const marked = [...pane.querySelectorAll<HTMLElement>("[aria-current], [data-view-focus]")].find(drawn);
+  const marked = [...pane.querySelectorAll<HTMLElement>("[aria-current], [data-view-focus]")]
+    .filter(drawn)
+    .map(focusableOf)
+    .find((el): el is HTMLElement => el !== null);
   const top = pane.hasAttribute("data-long-pane")
     ? pane.getBoundingClientRect().top + px(getComputedStyle(pane).scrollPaddingTop)
     : Number.NEGATIVE_INFINITY;
-  const first = [
-    ...pane.querySelectorAll<HTMLElement>(
-      "button:not(:disabled), a[href], textarea, [contenteditable='true'], input, iframe",
-    ),
-  ].find((el) => drawn(el) && el.getBoundingClientRect().top - px(getComputedStyle(el).scrollMarginTop) >= top);
+  const first = [...pane.querySelectorAll<HTMLElement>(CONTROL)].find(
+    (el) => drawn(el) && el.getBoundingClientRect().top - px(getComputedStyle(el).scrollMarginTop) >= top,
+  );
   const to = marked ?? first;
   if (to) to.focus();
   else pane.focus({ preventScroll: true });
