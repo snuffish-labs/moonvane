@@ -41,8 +41,8 @@ A word that fails says why on stderr and exits with 1. With no word, the command
 ## The setup
 
 On a server where MoonVane isn't yet, the command goes through what the server needs, one question at a time: the server
-itself, MoonVane, Claude, GitHub, Azure DevOps and who the sessions' commits are made by. ↑ ↓ choose an answer, ↵ goes on
-and esc stops. You can skip GitHub and Azure DevOps. When all is done, the view opens.
+itself, MoonVane, Claude, GitHub, Azure DevOps, who the sessions' commits are made by and your iPhone. ↑ ↓ choose an
+answer, ↵ goes on and esc stops. You can skip GitHub, Azure DevOps and the iPhone. When all is done, the view opens.
 
 The setup runs the words under [*Words*](#words), and what it finds done on the server it doesn't ask. So after a stop the
 same command goes on where you left, but asks again for what you skipped. Once the server has a session, the command
@@ -70,10 +70,14 @@ and an item opens over it.
 - **Sessions** has those that wait for you first. Under them is what Claude said last in the chosen one, what it asks, and
   which work is only on the server. You answer questions, approvals and the trust in a folder's settings there. What it can't
   show, such as a surface where you pick more than one, you answer in MoonVane.
+- **Devices** says whether a MoonVane is connected from your computer, and when each paired phone was here last. ↵ on
+  *Pair an iPhone* shows a code to scan. ↵ on a phone writes `unpair` and its number on the command line, and a second ↵
+  takes it off.
 - **A key you press within half a second after a question comes up doesn't answer it,** since you pressed it for what stood
   there before.
-- `start`, `stop`, `pause` and `resume` say under the view what came of them. The other words take the terminal while they
-  run, since they ask for a password or print more. `update` and `remove --yes` end the view.
+- `start`, `stop`, `pause`, `resume`, `clone`, `sign-out` and `unpair` say under the view what came of them. The other
+  words take the terminal while they run, since they ask for a password or print more. `update` and `remove --yes` end
+  the view.
 
 ## What each does
 
@@ -106,8 +110,8 @@ and an item opens over it.
   Nothing updates by itself.
 - **`view`** opens [the view](#the-view) with the logs in front, with `clone` ready for an address, or with another word done
   first. MoonVane runs it for the buttons under Settings › **Your server**. It needs a terminal.
-- **`check`** exits with 1 when something is wrong that sessions can't work without. GitHub and Azure DevOps aren't, since
-  not every server needs them.
+- **`check`** exits with 1 when something is wrong that sessions can't work without. GitHub, Azure DevOps
+  and an iPhone aren't, since not every server needs them.
 - **`sign-in`** runs `claude auth login`, `gh auth login` or `az login` as the service's user, in your terminal. MoonVane
   sees neither the password nor the sign-in. git then uses it too, for GitHub and for `https://dev.azure.com`. The server
   needs `gh` and `az` only for the accounts you use.

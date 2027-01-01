@@ -9,7 +9,7 @@ import { PHONE_PORT } from "../main/phone/phone-link.js";
 import { carryTo, Tailscale } from "../main/phone/tailscale.js";
 import { asRoot, asService, ownerHere, PROGRAM, SERVICE_HOME, SERVICE_USER, selfAsRoot } from "./install.js";
 import { fromGitHub, type Get, newestPackage, versionHere, withPackage } from "./update.js";
-import { askServer, count, NotRunning, pairText } from "./words.js";
+import { askPhones, askServer, count, NotRunning, pairText } from "./words.js";
 
 const THIS = "moonvane --remote-control";
 /** Room for a few repositories with what their builds make. */
@@ -66,6 +66,12 @@ function commitsPart(account: Account): Part {
   return { name, state: "wrong", says: "git doesn't know who makes them", word };
 }
 
+/** A server works without one. */
+function phonePart(phones: number): Part {
+  const says = phones === 0 ? "None is paired" : `${count(phones, "is", "are")} paired`;
+  return { name: "Your iPhone", state: phones > 0 ? "right" : "out", says, word: "pair" };
+}
+
 export const MARK = { right: "✓", wrong: "✗", out: "–" };
 
 export function partsText(parts: readonly Part[]): string {
@@ -84,13 +90,15 @@ export const accountParts = ({ claude, github, azure, commits }: ServerAccounts)
 /** Every part of the server, and whether all that sessions need is right. */
 export async function partsOf(socket: string): Promise<Part[]> {
   const server = serverPart();
-  const running = await askServer({ word: "accounts" }, socket).catch((err: Error) => err);
-  if (running instanceof Error || !running.accounts) {
-    const says = running instanceof Error ? running.message : "It gave no answer.";
-    return [server, { name: "MoonVane", state: "wrong", says }];
-  }
+  const running = await Promise.all([
+    askServer({ word: "accounts" }, socket),
+    askPhones({ word: "phones" }, socket),
+  ]).catch((err: Error) => err);
+  if (running instanceof Error) return [server, { name: "MoonVane", state: "wrong", says: running.message }];
+  const [{ accounts }, { phones }] = running;
+  if (!accounts) return [server, { name: "MoonVane", state: "wrong", says: "It gave no answer." }];
   const runs: Part = { name: "MoonVane", state: "right", says: "Runs, and starts with the server" };
-  return [server, runs, ...accountParts(running.accounts)];
+  return [server, runs, ...accountParts(accounts), phonePart(phones.length)];
 }
 
 /** Prints how each part is. Exits with 1 when something is wrong, for a script. */

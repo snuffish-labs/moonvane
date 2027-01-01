@@ -34,7 +34,7 @@ const run = (...words: string[]) => ({ does: "run", words });
 const answer = (given: object, asked = "card-1") => ({ does: "answer", session: "1", asked, given });
 
 it("goes through the menu, into an item and back", () => {
-  expect(pressed(["j", "↓", "k"]).state.item).toBe("Accounts");
+  expect(pressed(["j", "↓", "k"]).state.item).toBe("Devices");
   expect(pressed(["k"]).state.item).toBe("Sessions");
   expect(pressed(["↵", "j"]).state).toMatchObject({ inside: true, session: "2" });
   expect(pressed(["↵", "j", "esc"]).state).toMatchObject({ inside: false, session: "2" });
@@ -42,6 +42,13 @@ it("goes through the menu, into an item and back", () => {
   expect(pressed(["v", "j", "esc"]).state).toMatchObject({ inside: true, reading: null });
   // An item with nothing in it can't be gone into.
   expect(pressed(["↵"], { item: "Update" }, { versions: null }).state.inside).toBe(false);
+});
+
+it("takes a phone off only once its word has stood on the command line", () => {
+  const phone = pressed(["j", "↵", "j", "↵"]);
+  expect(phone).toMatchObject({ act: undefined, state: { command: { before: "unpair 71e8" } } });
+  expect(pressed(["j", "↵", "j", "↵", "↵"]).act).toEqual({ does: "run", words: ["unpair", "71e8"] });
+  expect(pressed(["j", "↵", "j", "j", "j", "↵"]).act).toEqual({ does: "run", words: ["pair"] });
 });
 
 it("answers with a digit, also from the menu", () => {

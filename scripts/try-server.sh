@@ -48,11 +48,25 @@ as_service git -C repos/acme/api commit -q --allow-empty -m "One"
 says "Session s1 starts on it" "${command[@]}" start api Say hi
 says "Say hi" "${command[@]}" status
 
-# The phones' port is systemd's, and the host answers there once a phone is asked for.
+# The phones' port is systemd's, and the host answers there once a phone is let in.
 says "No phone is paired" "${command[@]}" phones
-says "Not MoonVane's address" curl -s --max-time 5 http://127.0.0.1:47831/
 says "isn't on this server" "${command[@]}" pair
-sudo test -f /opt/moonvane/dist/renderer/phone.html
+# What Tailscale says when it is signed in, and keeps of where its address goes, which only root may change.
+sudo tee /usr/local/bin/tailscale > /dev/null <<'END'
+#!/bin/sh
+case "$*" in
+"status --json --peers=false") echo '{"BackendState":"Running","Self":{"DNSName":"north.example.ts.net."}}' ;;
+"serve status --json") cat /run/moonvane-goes 2> /dev/null || echo null ;;
+"serve --bg --yes --https=443 http://127.0.0.1:47831")
+  echo '{"Web":{"north.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:47831"}}}}}' > /run/moonvane-goes ;;
+"serve --yes --https=443 off") rm /run/moonvane-goes ;;
+*) exit 1 ;;
+esac
+END
+sudo chmod 755 /usr/local/bin/tailscale
+says "It asks for a code" "${command[@]}" pair
+says "MoonVane" curl -s --max-time 5 -H "Host: north.example.ts.net" http://127.0.0.1:47831/
+says "Not MoonVane's address" curl -s --max-time 5 http://127.0.0.1:47831/
 
 says "Say hi" full_screen moonvane
 says "It left" full_screen moonvane
@@ -79,5 +93,5 @@ says "Nothing is removed yet" "${command[@]}" remove
 sudo systemctl stop moonvane.service moonvane.socket
 says "repos/acme/api: no remote to push to" "${command[@]}" remove
 says "MoonVane is removed" "${command[@]}" remove --yes
-[ ! -e /opt/moonvane ] && [ ! -e /etc/systemd/system/moonvane.service ] && sudo test -d /var/lib/moonvane/repos/acme/api
+[ ! -e /run/moonvane-goes ] && [ ! -e /opt/moonvane ] && [ ! -e /etc/systemd/system/moonvane.service ] && sudo test -d /var/lib/moonvane/repos/acme/api
 echo "The server was set up, used and taken away."

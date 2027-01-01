@@ -38,11 +38,11 @@ export const LATE = "--late";
 /** Where a server keeps what is its own. */
 export const stateFolder = () => mkdtempSync(join(tmpdir(), "moonvane-server-"));
 
-/** For a server that no phone is to reach. */
+/** For a server that has none. */
 const noPhones: ControlOpts["phones"] = () => ({
   heard: () => undefined,
   are: () => undefined,
-  asks: () => Promise.reject(new Error("This server has no way in for phones.")),
+  asks: async () => ({ way: { why: "Tailscale isn't installed on this server." }, code: null, phones: [], app: false }),
 });
 
 /** A server with a repository on it. `starts` starts a session there as MoonVane does. `before`: how it was left. */

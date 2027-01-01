@@ -108,6 +108,8 @@ export type ServerPhones = {
   /** What pairs one more now. */
   code: { code: string; until: number } | null;
   phones: { id: string; name: string; pairedAt: number; seenAt: number }[];
+  /** A MoonVane is connected from your computer. */
+  app: boolean;
 };
 
 /** What a phone's page is made from, and does. */

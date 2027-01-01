@@ -143,7 +143,8 @@ function moving(model: Model, by: number): State {
   if (state.reading !== null) return { ...state, reading: scrolled(model, state.reading, by) };
   if (!state.inside)
     return { ...state, item: ITEMS[moved(ITEMS.indexOf(state.item), by, ITEMS.length)] ?? state.item, row: 0 };
-  if (state.item !== "Sessions") return { ...state, row: moved(state.row, by, rowsOf(state.item, data).length) };
+  if (state.item !== "Sessions")
+    return { ...state, row: moved(state.row, by, rowsOf(state.item, data, model.now).length) };
   const sessions = sessionsOf(data);
   const at = sessions.findIndex(({ id }) => id === openSession(model)?.id);
   return { ...state, session: sessions[moved(at, by, sessions.length)]?.id ?? null };
@@ -151,14 +152,14 @@ function moving(model: Model, by: number): State {
 
 function entering(model: Model): Pressed {
   const { state, data } = model;
-  const rows = rowsOf(state.item, data);
+  const rows = rowsOf(state.item, data, model.now);
   if (!state.inside) {
     const has = state.item === "Sessions" ? sessionsOf(data).length > 0 : rows.length > 0;
     return { state: { ...state, inside: has, row: 0 } };
   }
-  const word = state.item === "Sessions" ? undefined : rows[state.row]?.word;
+  const { word, first } = (state.item !== "Sessions" && rows[state.row]) || {};
   if (word === undefined) return { state };
-  if (word !== startOf(word)) return { state: commanding(state, startOf(word)) };
+  if (first || word !== startOf(word)) return { state: commanding(state, startOf(word)) };
   return { state, act: { does: "run", words: wordsIn(word) } };
 }
 

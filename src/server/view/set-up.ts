@@ -78,7 +78,8 @@ export async function setUpHere(
 
   async function runs(words: string[]): Promise<void> {
     becomes({ parts: null, words: null });
-    if (await at.lends(inTerminal, words)) at.opens();
+    // The code of `pair` stands there to be scanned.
+    if ((await at.lends(inTerminal, words)) && words[0] !== "pair") at.opens();
     else await at.returns();
     await looks();
   }

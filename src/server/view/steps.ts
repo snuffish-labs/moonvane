@@ -51,6 +51,10 @@ const STEPS: Step[] = [
       return [{ label: `${name} <${email}>`, hint: OWN_HINT, does: "run", words: ["commits-as", name, email] }, ELSE];
     },
   },
+  {
+    ...{ name: "Your iPhone", later: "A code to scan, over Tailscale", asks: "Reach the server from your iPhone?" },
+    answers: () => [{ label: "Show a code", hint: "to scan with its camera", does: "run", words: ["pair"] }, SKIP],
+  },
 ];
 
 export type Setup = {
