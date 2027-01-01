@@ -116,7 +116,7 @@ function macroLines(macros: MacroSet): string[] {
  * What a template says of itself in the comment lines it begins with: `# template: <name>` and `# when: <when it fits>`.
  * The DSL reads past a comment, so a surface's own props can't clash with them: `when` is one already.
  */
-function saidOf(text: string): { template?: string; when?: string } {
+export function saidOf(text: string): { template?: string; when?: string } {
   const said: { template?: string; when?: string } = {};
   for (const raw of text.split("\n")) {
     const line = raw.trim();
@@ -283,21 +283,42 @@ export type ShelfTemplate = {
   problem: { message: string; line: number | null; col: number | null } | null;
 };
 
+const broken = (message: string, line: number | null = null, col: number | null = null) => ({ message, line, col });
+
+/** What is wrong with a template's source, by what the DSL made of it; null for one a surface can start from. */
+function problemOf({ surface, diagnostics }: ReturnType<typeof parseAndValidateSurface>): ShelfTemplate["problem"] {
+  const error = diagnostics.find((d) => d.severity === "error");
+  if (error) return broken(error.message, error.line, error.col);
+  return surface ? null : broken("It has no surface");
+}
+
+/**
+ * Why no surface could start from `text` as a template of the project in `cwd`, a folder the user trusts, whose macros
+ * it may use, or with null as one of the user's own; null for source that is fine.
+ */
+export function templateProblem(cwd: string | null, text: string): ShelfTemplate["problem"] {
+  return problemOf(parseAndValidateSurface(text, macrosFor(cwd)));
+}
+
+/** The macros of the kit in `cwd`, a folder the user trusts; none without a kit, and with null. */
+function macrosFor(cwd: string | null): MacroSet {
+  if (cwd === null || !kitFiles(cwd).names.includes(MACROS_FILE)) return NO_MACROS;
+  // With a mistake in its `macros.kdl` a kit has no macros, and its list says what is wrong there.
+  return reader(join(cwd, KIT_DIR), "", [])(MACROS_FILE, readMacros) ?? NO_MACROS;
+}
+
 /** What the window lists of one file on a shelf; null for one that went away since the folder was read. */
 function shelfTemplate(dir: string, file: string, macros: MacroSet): ShelfTemplate | null {
   const stat = lstatSync(join(dir, file), { throwIfNoEntry: false });
   if (stat === undefined) return null;
   const changed = stat.mtimeMs;
-  const broken = (message: string, line: number | null = null, col: number | null = null) => ({ message, line, col });
   // The window can't read or change it, so it says why and reads nothing through the link.
   if (stat.isSymbolicLink()) return { file, name: file, when: null, changed, problem: broken(LINK) };
   try {
     const text = readFileSync(join(dir, file), "utf8");
-    const { surface, diagnostics } = parseAndValidateSurface(text, macros);
-    const error = diagnostics.find((d) => d.severity === "error");
-    const { template = surface ? extractSurfaceSummary(surface).title : file, when = null } = saidOf(text);
-    const problem = error ? broken(error.message, error.line, error.col) : surface ? null : broken("It has no surface");
-    return { file, name: template, when, changed, problem };
+    const read = parseAndValidateSurface(text, macros);
+    const { template = read.surface ? extractSurfaceSummary(read.surface).title : file, when = null } = saidOf(text);
+    return { file, name: template, when, changed, problem: problemOf(read) };
   } catch (err) {
     return { file, name: file, when: null, changed, problem: broken(err instanceof Error ? err.message : String(err)) };
   }
@@ -362,7 +383,7 @@ function nameOf(name: string): string {
  * `text` beginning with what the template says of itself, in place of what it said before: its name, then what it is
  * for, each only when given. The other comments it begins with stay.
  */
-function withSaid(text: string, said: { template?: string | undefined; when?: string | undefined }): string {
+export function withSaid(text: string, said: { template?: string | undefined; when?: string | undefined }): string {
   const lines = text.split("\n");
   const starts = lines.findIndex((line) => !/^\s*($|#|\/\/)/.test(line));
   const head = lines
@@ -401,10 +422,15 @@ function rewrite(path: string, text: string): void {
 /**
  * Saves a surface's source as a new template on the shelf `dir`, and returns its file's name. With `as`, the file
  * begins with that name and what it is for, and is named after the name; without, it is named after the surface's
- * title. It never writes over a file.
+ * title. It never writes over a file. The source may use the macros of the kit in `macrosOf`, a folder the user trusts.
  */
-export function saveTemplate(dir: string, dsl: string, as: { name: string; when: string | null } | null): string {
-  const { surface, diagnostics } = parseAndValidateSurface(dsl);
+export function saveTemplate(
+  dir: string,
+  dsl: string,
+  as: { name: string; when: string | null } | null,
+  macrosOf: string | null = null,
+): string {
+  const { surface, diagnostics } = parseAndValidateSurface(dsl, macrosFor(macrosOf));
   const error = firstError(diagnostics);
   if (!surface || error) throw new Error(`The surface has an error: ${error ?? "it is empty"}`);
   if (as === null) return writeNew(dir, fileStem(extractSurfaceSummary(surface).title), dsl);
@@ -436,6 +462,31 @@ export function describeTemplate(dir: string, file: string, when: string | null)
   const path = templatePath(dir, file);
   const text = readFileSync(path, "utf8");
   rewrite(path, withSaid(text, { template: saidOf(text).template, when: oneLine(when ?? "") || undefined }));
+}
+
+/**
+ * Puts `text` in place of what the template `file` on the shelf `dir` holds, once `keep` has taken what it held: the
+ * way back from the one change that writes over a template's source. Leaves a file that no longer holds `was`, which
+ * someone changed since the caller read it, also while `keep` was at it, and returns what it holds now; null once the
+ * template holds `text`.
+ */
+export async function writeTemplate(
+  dir: string,
+  file: string,
+  change: { was: string; text: string },
+  keep: (held: string) => Promise<void>,
+): Promise<string | null> {
+  const { was } = change;
+  const before = readTemplate(dir, file);
+  if (before !== was) return before;
+  // A text field gives every line the same ending, so the file's own is put back.
+  const text = was.includes("\r\n") ? change.text.replace(/\r?\n/g, "\r\n") : change.text;
+  if (text === was) return null;
+  await keep(was);
+  const now = readTemplate(dir, file);
+  if (now !== was) return now;
+  rewrite(templatePath(dir, file), text);
+  return null;
 }
 
 /** Copies the template `file` on the shelf `dir` to a new one there called `name`, and returns that one's file name. */

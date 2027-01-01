@@ -506,8 +506,8 @@ export type SessionEvents = {
    * nothing for a folder that MoonVane didn't make.
    */
   makeAgain?(id: string, cwd: string, branch: string): Promise<void>;
-  /** The source of the template draft `makes` as its file has it, empty before anything is drawn; null when it can't be read. */
-  draftSource?(makes: string): string | null;
+  /** The source you wrote in the template draft `makes` since its session last drew it; null when there is none. */
+  yourSource?(makes: string): string | null;
   /** What a session gets to know right before its brief; null for nothing. */
   beforeBrief?(id: string): string | null;
   /**
@@ -2241,15 +2241,21 @@ export class Sessions {
 
   /**
    * The session in which you and Claude make the template draft `makes`: the open one, as `making` has it, else a new
-   * one in `cwd` that goes on with the Claude Code session `resume`, or that gets `asked` as your first message.
+   * one in `cwd`, called `title`, that goes on with the Claude Code session `resume`, or that gets `asked` as your
+   * first message.
    * Resolves and rejects as `start` does.
    */
-  startMaking(cwd: string, makes: string, talk: { asked: string } | { resume: string }): Promise<string> {
+  startMaking(
+    cwd: string,
+    makes: string,
+    title: string,
+    talk: { asked: string } | { resume: string },
+  ): Promise<string> {
     // Looked for and listed in one go: asked for twice at once, it is still one session.
     const open = this.maker(makes);
     if (open) return this.again(open);
     const from = "resume" in talk ? { resume: talk.resume } : { firstMessage: talk.asked };
-    return this.begin({ ...FRESH, cwd, title: "New template", ...from, makes }, null);
+    return this.begin({ ...FRESH, cwd, title, ...from, makes }, null);
   }
 
   /**
@@ -2358,9 +2364,9 @@ export class Sessions {
 
   private tellAtStart(entry: Entry): void {
     const { makes } = entry.info;
-    const source = makes === undefined ? null : this.events.draftSource?.(makes);
-    // You may have changed it while no session ran, and its stage is as Claude left it.
-    if (source) this.tellDraft(entry, source);
+    const source = makes === undefined ? null : this.events.yourSource?.(makes);
+    // You may have changed it while no session ran, and its stage is as Claude left it. A talk begins with it anyway.
+    if (source && !entry.firstMessage?.includes(source.trimEnd())) this.tellDraft(entry, source);
     this.tellStart(entry);
     // Kept until it runs: the start that a move ends with can fail, and you then start it again.
     if (!entry.onArrival) return;

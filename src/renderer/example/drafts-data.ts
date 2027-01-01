@@ -30,7 +30,7 @@ export const LATE_ID = "1f0c2d3e-4a5b-4c6d-8e7f-901a2b3c4d5e";
 export const shopDrafts = (now: number): NonNullable<BridgeData["templateDrafts"]> => [
   {
     ...{ id: LATE_ID, asked: "A template for a week's late orders. Bars a day, and say which day stands out." },
-    ...{ folder: FOLDER, title: "Late orders by week", drawn: true, changed: now - 2 * MIN, problem: null },
+    ...{ of: null, folder: FOLDER, title: "Late orders by week", drawn: true, changed: now - 2 * MIN, problem: null },
     ...{ dsl: LATE_DRAFT, shown: "Last week" },
     others: [
       {
@@ -45,7 +45,7 @@ export const shopDrafts = (now: number): NonNullable<BridgeData["templateDrafts"
       id: "2a1b3c4d-5e6f-4a7b-9c8d-0e1f2a3b4c5d",
       asked: "Refund reasons\nWhy orders come back, the most common first.",
     },
-    ...{ folder: null, title: null, drawn: false, changed: now - 3 * DAY, problem: null },
+    ...{ of: null, folder: null, title: null, drawn: false, changed: now - 3 * DAY, problem: null },
     ...{ dsl: "", shown: null, others: [] },
   },
 ];

@@ -7,6 +7,7 @@ import { Button } from "../../../ui/components/Button.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
 import { CardView } from "../../chat/Cards.js";
 import { ReplyMarkdown } from "../../chat/Markdown.js";
+import { saidBy } from "../../chat/said.js";
 import { parseSurfaceChatMessage, textOf } from "../../chat/UserMessage.js";
 import { modKey } from "../../keys.js";
 import type { SessionClient } from "../../session/session-client.js";
@@ -20,7 +21,8 @@ const wordsOf = (m: UIMessage): string => {
   return (m.role === "user" ? parseSurfaceChatMessage(text)?.words : undefined) ?? text;
 };
 const lastOf = (messages: readonly UIMessage[], role: UIMessage["role"]): UIMessage | undefined =>
-  messages.findLast((m) => m.role === role && wordsOf(m).trim() !== "");
+  // What MoonVane tells the session stands there as a message of yours would.
+  messages.findLast((m) => m.role === role && !saidBy(m) && wordsOf(m).trim() !== "");
 
 /** What you and Claude said last, and the card Claude waits on. */
 function Said({ maker, asked, mac, onSession }: { maker: Maker; asked: string; mac: boolean; onSession: () => void }) {

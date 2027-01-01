@@ -54,6 +54,18 @@ function useFolder(maker: Maker) {
 }
 type Folder = ReturnType<typeof useFolder>;
 
+/** Whether you left the view: what it began goes on, and has no place there to say how it ended. */
+function useGone() {
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
+  return gone;
+}
+
 /** Where Claude will work, with the way to another folder. */
 function WorksIn({ folder, last, pick, onError }: Folder & { onError: (why: string) => void }) {
   const change = () => void pick().catch((err: unknown) => onError(`Couldn't pick a folder: ${errorText(err)}`));
@@ -152,9 +164,10 @@ export function NewTemplate(props: {
 
   /** What you wrote and no draft has yet, for when the view goes. */
   const unkept = useRef("");
+  const gone = useGone();
   const ask = async () => {
     const cwd = folder.folder ?? (await folder.pick());
-    if (cwd === null) return;
+    if (cwd === null || gone.current) return;
     unkept.current = "";
     const id = await maker.drafts.start(words).catch((err: unknown) => {
       unkept.current = words;
@@ -164,13 +177,18 @@ export function NewTemplate(props: {
       () => null,
       (err: unknown) => `Couldn't begin the talk with Claude: ${errorText(err)}`,
     );
-    onDraft(id, failed);
+    if (!gone.current) onDraft(id, failed);
+    else if (failed) maker.notice(`${failed}. The draft is in the Library's Drafts.`);
   };
   const onAsk = () => {
     setAsking(true);
     setError(null);
     ask()
-      .catch((err: unknown) => setError(`Couldn't start the draft: ${errorText(err)}`))
+      .catch((err: unknown) => {
+        const why = `Couldn't start the draft: ${errorText(err)}`;
+        if (gone.current) maker.notice(why);
+        else setError(why);
+      })
       .finally(() => setAsking(false));
   };
   const { drafts, notice } = maker;
@@ -254,6 +272,7 @@ function useTalk(maker: Maker, bench: Bench, folder: Folder, failed: string | nu
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState(failed);
   const box = useRef<HTMLTextAreaElement>(null);
+  const gone = useGone();
   const open = useOpen(views, draft.id);
   const begins = draft.folder === null && !open;
   /** Does `act` with the draft's session, which has the draft as it is here. One at a time; what fails is said at the box. */
@@ -268,7 +287,11 @@ function useTalk(maker: Maker, bench: Bench, folder: Folder, failed: string | nu
       await act(await drafts.talk(draft.id, cwd));
     };
     go()
-      .catch((err: unknown) => setError(`Couldn't ${what}: ${errorText(err)}`))
+      .catch((err: unknown) => {
+        const why = `Couldn't ${what}: ${errorText(err)}`;
+        if (gone.current) maker.notice(why);
+        else setError(why);
+      })
       .finally(() => setAsking(false));
   };
   const ask = (message: string) =>
@@ -279,7 +302,7 @@ function useTalk(maker: Maker, bench: Bench, folder: Folder, failed: string | nu
   return {
     ...{ box, words, setWords, asking, error, setError, open, begins, ask },
     can: !asking && (words.trim() !== "" || begins),
-    show: () => withSession("show it as a session", onSession),
+    show: () => withSession("show it as a session", (id) => (gone.current ? undefined : onSession(id))),
     /** Puts the start of a message in the box, for you to go on with. */
     write: (start: string) => {
       setWords(start);

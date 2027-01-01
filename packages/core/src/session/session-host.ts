@@ -77,7 +77,7 @@ import {
 import { type HostPort, type SessionRunOpts, trackTabPorts } from "../runtime/pool.js";
 import { type ControlOpts, ServerControl, serveControl } from "../runtime/server-control.js";
 import { refusesOwn, refusesPried, runSessionServer } from "../runtime/session-server.js";
-import { createSurfaceFeature, handOnDraft, type TemplateMaking, takeEdit } from "../surfaces/feature.js";
+import { createSurfaceFeature, draftBack, type TemplateMaking, takeEdit } from "../surfaces/feature.js";
 import {
   appendShownBefore,
   appendStage,
@@ -498,7 +498,7 @@ function templateMaking(
   const making: TemplateMaking = {
     surface: args.draftSurface,
     gone: false,
-    untold: false,
+    earlier: [],
     drew: (surface, dsl) => post({ type: "template-draft", surface, dsl, ...(edit !== undefined && { edit }) }),
     examples: (shown, others) => post({ type: "template-examples", shown, others }),
   };
@@ -517,12 +517,7 @@ function templateMaking(
     begun = true;
     if (waits) edited(waits);
   };
-  const again = () => {
-    // What the user changed by the message they went back to was told with it, and that is gone from the conversation.
-    making.untold = true;
-    handOnDraft(broker, making);
-  };
-  return { options: { making }, gone, again, edited, begins };
+  return { options: { making }, gone, again: () => draftBack(broker, making), edited, begins };
 }
 
 /**

@@ -275,6 +275,20 @@ describe("a new template", () => {
     expect(await drafts.list()).toMatchObject([{ asked: "Refunds a month", folder: null, drawn: false }]);
   });
 
+  it("leaves you where you went while its talk began", async () => {
+    const drafts = await open({ drafts: [], at: { making: { draft: null } } });
+    let begins: (id: string) => void = () => undefined;
+    vi.spyOn(drafts, "talk").mockReturnValue(new Promise((yes) => void (begins = yes)));
+    fireEvent.change(words(), { target: { value: "Refunds a month" } });
+    fireEvent.click(button(/^Ask/));
+    await settle();
+    key("Escape");
+    await act(async () => begins("9"));
+    await settle();
+    expect(screen.queryByRole("region", { name: "Make a template" })).toBeNull();
+    expect(await drafts.list()).toHaveLength(1);
+  });
+
   it("says on the draft why its talk didn't begin", async () => {
     const drafts = await open({ drafts: [], at: { making: { draft: null } } });
     vi.spyOn(drafts, "talk").mockRejectedValue(new Error("Claude Code isn't installed"));
@@ -394,6 +408,42 @@ describe("the view for making a template", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't keep the draft: No space left on the disk");
   });
 
+  it("says that example data can't be read, and waits with Name and save", async () => {
+    await bench();
+    fireEvent.click(radio("Source"));
+    writes(LATE_DRAFT.replace(/^# \$data:.*$/m, "# $data: {week: }"));
+    expect(source().querySelector(".kd-make-mistake")?.textContent).toContain("The example data can't be read: ");
+    expect(button(/^Name and save/)).toHaveProperty("disabled", true);
+  });
+
+  it("is still empty when you come back after you took everything out of the source", async () => {
+    const drafts = await bench();
+    fireEvent.click(radio("Source"));
+    fireEvent.keyDown(source(), { key: "a", ctrlKey: true });
+    fireEvent.keyDown(source(), { key: "Backspace" });
+    await waitFor(async () => expect((await drafts.read(LATE_ID)).dsl).toBe(""));
+    await settle();
+    key("Escape");
+    fireEvent.click(button(/^Open as a view/));
+    fireEvent.click(radio("Source"));
+    expect(document.querySelector(".kd-make-line")?.textContent).toBe("");
+  });
+
+  it("saves a draft as a new template also after another with the same surface was saved", async () => {
+    const [late, refunds] = shopDrafts(NOW);
+    if (!late || !refunds) throw new Error("The example has no drafts");
+    await open({ drafts: [late, { ...late, id: refunds.id }] });
+    const name = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Name" });
+    await waitFor(() => expect(button(/^Name and save/)).toHaveProperty("disabled", false));
+    fireEvent.click(button(/^Name and save/));
+    fireEvent.change(name(), { target: { value: "Late orders in shop-web" } });
+    fireEvent.click(button(/^Save/));
+    await waitFor(() => expect(titles()).toHaveLength(1));
+    await waitFor(() => expect(button(/^Name and save/)).toHaveProperty("disabled", false));
+    fireEvent.click(button(/^Name and save/));
+    expect(name().value).toBe("Late orders by week");
+  });
+
   it("goes back to the shelves once the draft is gone", async () => {
     const drafts = await bench();
     await act(() => drafts.remove(LATE_ID));
@@ -440,6 +490,29 @@ describe("the view for making a template", () => {
       "Couldn't ask Claude: Claude Code no longer has this talk",
     );
     expect(box().value).toBe("Mark the worst day");
+  });
+
+  it("says it in the window when your words couldn't be sent and you had left", async () => {
+    const { views } = withTalk();
+    const drafts = await bench(views);
+    let fails: (err: Error) => void = () => undefined;
+    vi.spyOn(drafts, "talk").mockReturnValue(new Promise((_, no) => void (fails = no)));
+    fireEvent.change(box(), { target: { value: "Mark the worst day" } });
+    fireEvent.click(button(/^Ask/));
+    await settle();
+    fireEvent.click(button("Elsewhere"));
+    fails(new Error("Claude Code no longer has this talk"));
+    await waitFor(() =>
+      expect(notice).toHaveBeenCalledWith("Couldn't ask Claude: Claude Code no longer has this talk"),
+    );
+  });
+
+  it("shows what MoonVane told the session as no words of yours", async () => {
+    const { session, views } = withTalk();
+    await bench(views);
+    act(() => void session.claude.sendChat("Mark the worst day"));
+    session.noted("The user changed the source.");
+    expect(screen.getByRole("region", { name: "Claude" }).textContent).toContain("You Mark the worst day");
   });
 
   it("answers what Claude waits on here too", async () => {

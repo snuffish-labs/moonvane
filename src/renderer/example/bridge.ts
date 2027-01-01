@@ -659,7 +659,16 @@ export function installBridge(data: BridgeData): void {
       list: async () => drafts.map(({ dsl: _, shown: _s, others: _o, ...draft }) => draft),
       start: async (asked) => {
         const id = crypto.randomUUID();
-        const fresh = { id, asked, folder: null, title: null, drawn: false, changed: Date.now(), problem: null };
+        const fresh = {
+          id,
+          asked,
+          of: null,
+          folder: null,
+          title: null,
+          drawn: false,
+          changed: Date.now(),
+          problem: null,
+        };
         put([{ ...fresh, dsl: "", shown: null, others: [] }, ...drafts]);
         return id;
       },
@@ -683,6 +692,8 @@ export function installBridge(data: BridgeData): void {
         alter(id, { folder: made.cwd });
         return made.id;
       },
+      edit: refused,
+      saveOver: refused,
       onChange: (fn) => {
         heard.add(fn);
         return () => void heard.delete(fn);

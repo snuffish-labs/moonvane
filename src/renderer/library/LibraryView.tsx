@@ -736,8 +736,9 @@ function draftsAt(drafts: readonly TemplateDraft[], shelf: ShelfTab, at: Library
   const rows = on ? draftsShown(drafts, at.query) : [];
   const shown = rows.find((d) => d.id === at.picked) ?? rows[0];
   const made = drafts.find((d) => d.id === at.making?.draft);
-  const drawn = made ? [made] : mode === "pictures" ? rows : rows.filter((d) => d === shown);
-  return { on, rows, shown, made, drawn: drawn.filter((d) => d.drawn) };
+  // The one you make is read also with nothing drawn: you may have emptied its source.
+  const drawn = made ? [made] : (mode === "pictures" ? rows : rows.filter((d) => d === shown)).filter((d) => d.drawn);
+  return { on, rows, shown, made, drawn };
 }
 
 type LibraryProps = {

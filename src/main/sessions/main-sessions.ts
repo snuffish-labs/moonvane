@@ -79,8 +79,8 @@ import type { SkillReviews } from "../pulls/review-skills.js";
 import type { ServerSessions } from "../server/server-sessions.js";
 import { readProjectModelSettings } from "../settings/claude-settings.js";
 import { serveTemplateDrafts } from "../templates/serve-template-drafts.js";
-import { draftOfTalk, draftPath } from "../templates/template-drafts.js";
-import { type HeldTrust, keepingTrust, kitOf } from "../templates/templates.js";
+import { draftOfTalk, talkTitle } from "../templates/template-drafts.js";
+import { type HeldTrust, keepingTrust, kitOf, remembersTrust } from "../templates/templates.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers, disallowAdoTools } from "./ado-tools.js";
 import type { EarlyStarts } from "./early-start.js";
@@ -521,6 +521,8 @@ export interface MainSessionsDeps<
     trusted: () => Readonly<Record<string, string>>;
     keepTrust: (held: HeldTrust[]) => Promise<void>;
     drafts: Pick<Parameters<typeof serveTemplateDrafts>[0], "dir" | "trash" | "changed">;
+    /** The folder a template is in, which a draft can change. */
+    dirOf: Parameters<typeof serveTemplateDrafts>[0]["shelves"]["dirOf"];
   };
   /** Whether a folder holds a teammate's pull request, which isn't one to start a session in. */
   isTeammates: (cwd: string) => boolean;
@@ -1431,7 +1433,10 @@ export function serveSessions<
     const folder = await folderAgain(past.cwd);
     // The talk of a template draft goes on as that draft's session, which keeps what Claude draws in it.
     const makes = draftOfTalk(templates.drafts.dir, past.sessionId);
-    if (makes !== null) return sessions.startMaking(folder, makes, { resume: past.sessionId });
+    if (makes !== null) {
+      const title = talkTitle(templates.drafts.dir, makes);
+      return sessions.startMaking(folder, makes, title, { resume: past.sessionId });
+    }
     return sessions.reopen(folder, past.sessionId);
   });
   handle(HISTORY_CONTINUE, async (id) => {
@@ -1453,7 +1458,9 @@ export function serveSessions<
   };
   const saveAsTemplate = async (cwd: unknown, dsl: string, named: SaveAs | null) => {
     const to = await savesTo(cwd, named?.shelf ?? "project");
-    const save = () => saveTemplate(to.dir, dsl, named);
+    // A change to a project's template is its source, which may use the macros of that kit: read only where it is trusted.
+    const kit = to.project !== null && remembersTrust(templates.trusted(), to.project) ? to.project : null;
+    const save = () => saveTemplate(to.dir, dsl, named, kit);
     const file = to.project === null ? save() : await keepingTrust(to.project, templates, save);
     // A shelf's first file makes its folder, which nothing follows yet.
     templates.changed();
@@ -1468,16 +1475,22 @@ export function serveSessions<
     ...templates.drafts,
     // Name and save always gives a name and a shelf: a draft is never saved by its surface's title alone.
     save: (cwd, dsl, as) => saveAsTemplate(cwd, dsl, saveAsOf(as)),
-    talk: async (id, asked, talk, cwd) => {
+    talk: async (id, begin, talk, cwd) => {
       const open = await sessions.making(id);
       if (open !== null) return open;
       // Its own folder again, as History reopens a session in its: only a talk that begins needs one handed out.
       const folder = talk ? await folderAgain(talk.cwd) : knownFolders.check(cwd, home);
       // Said here when Claude Code no longer has the talk, not by a session that can't start.
-      const from = talk?.session ? { resume: (await pastSession(talk.session)).sessionId } : { asked };
+      const from = talk?.session ? { resume: (await pastSession(talk.session)).sessionId } : null;
       // Saved or deleted meanwhile, it gets no session. Looked at and started in one go, so its end finds the session.
-      draftPath(templates.drafts.dir, id);
-      return sessions.startMaking(folder, id, from);
+      const title = talkTitle(templates.drafts.dir, id);
+      return sessions.startMaking(folder, id, title, from ?? { asked: begin() });
+    },
+    shelves: {
+      library: templates.library,
+      dirOf: templates.dirOf,
+      hand: (folders) => knownFolders.hand(folders),
+      changed: templates.changed,
     },
     gone: (id) => sessions.draftGone(id),
     edited: (id, dsl) => sessions.draftEdited(id, dsl),

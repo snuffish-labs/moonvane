@@ -104,8 +104,8 @@ export type TemplateMaking = {
   surface: string | null;
   /** The draft was saved or deleted, so nothing more is kept in it. */
   gone: boolean;
-  /** The user changed the draft's source, and Claude hasn't got it as it is now. */
-  untold: boolean;
+  /** The ids the draft's surface had before the user gave it another, for when a rewind brings one back. */
+  earlier: string[];
   /** Gets the draft's surface, by its id, and its source, each time the surface opens, is patched or is put back. */
   drew: (surface: string, dsl: string) => void;
   /** Gets the name of the data the draft shows, and the other sets of data to try it with. */
@@ -117,7 +117,7 @@ export type TemplateMaking = {
  * rewind put the surfaces back as they were. Nothing while its surface isn't open, and once the draft is gone.
  * Answers with what Claude is to know when the draft is more than main keeps, else with nothing.
  */
-export function handOnDraft(broker: SurfaceBroker, making: TemplateMaking): string {
+function handOnDraft(broker: SurfaceBroker, making: TemplateMaking): string {
   const shown = broker.snapshot().find((s) => s.id === making.surface);
   if (!shown || making.gone) return "";
   const dsl = printSurface(shown.surface, shown.data);
@@ -130,27 +130,42 @@ export function handOnDraft(broker: SurfaceBroker, making: TemplateMaking): stri
 /** Puts the user's own source on the draft's surface, and hands it on as they wrote it. */
 export function takeEdit(broker: SurfaceBroker, making: TemplateMaking, dsl: string): void {
   if (making.gone) return;
-  const put = broker.rewrite(making.surface, dsl);
-  if (put) making.surface = put.id;
-  if (put?.changed) making.untold = true;
+  const id = broker.rewrite(making.surface, dsl);
+  if (id !== null && id !== making.surface) {
+    if (making.surface !== null) making.earlier.push(making.surface);
+    making.surface = id;
+  }
   // Also when it can't be drawn: what the session last said of its draft is never older than what the user wrote.
   if (making.surface !== null) making.drew(making.surface, dsl);
+}
+
+/** Hands the draft on as a rewind left it, under the id it had then. */
+export function draftBack(broker: SurfaceBroker, making: TemplateMaking): void {
+  const open = new Set(broker.snapshot().map((s) => s.id));
+  if (making.surface !== null && !open.has(making.surface))
+    making.surface = making.earlier.findLast((id) => open.has(id)) ?? making.surface;
+  handOnDraft(broker, making);
 }
 
 /** The longest text for Claude: of a hook, whose longer one Claude Code puts in a file, and of a tool's answer. */
 const MOST = { hook: 9_000, tool: 50_000 };
 
-/** The draft as the user left it, for Claude, once after they changed it; null when Claude has it, or a hook can't say it. */
-function editedDraft(broker: SurfaceBroker, making: TemplateMaking, by: keyof typeof MOST): string | null {
+/** The draft as the user left it, for `asker`, once after they changed it; null when it has that, or a hook can't say it. */
+function editedDraft(
+  broker: SurfaceBroker,
+  making: TemplateMaking,
+  by: keyof typeof MOST,
+  asker?: PendingAsker,
+): string | null {
   const shown = broker.snapshot().find((s) => s.id === making.surface);
-  if (!shown || !making.untold || making.gone) return null;
+  if (!shown || making.gone || !broker.editedSince(shown.id, asker)) return null;
   const all = printSurface(shown.surface, shown.data);
   const source =
     all.length <= MOST[by]
       ? all
       : `${printSurface(shown.surface, {})}\n\nIts $data is too long to show here. Patch the surface, so the data stays.`;
   if (by === "hook" && source.length > MOST.hook) return null;
-  making.untold = false;
+  broker.toldEdit(shown.id, asker);
   return `The user changed the source of the template's draft since you last had it. The surface "${shown.id}" is now:\n\n${source}`;
 }
 
@@ -177,10 +192,16 @@ export function extractToolUseId(extra: unknown): string | undefined {
   return typeof metaId === "string" && metaId ? metaId : undefined;
 }
 
-/** Refuses what Claude draws in `id` on the draft as it was before the user changed it, and gives it as it is now. */
-function outdated(broker: SurfaceBroker, making: TemplateMaking | undefined, id: () => string | null | undefined) {
-  if (!making?.untold || id() !== making.surface) return null;
-  const now = editedDraft(broker, making, "tool");
+/** Refuses what `asker` does to `id` as it was before the user changed the draft, and gives it as it is now. */
+function outdated(
+  broker: SurfaceBroker,
+  making: TemplateMaking | undefined,
+  /** Read from what Claude wrote, and only where there is a draft. */
+  id: () => string | null | undefined,
+  asker: PendingAsker | undefined,
+) {
+  if (!making?.surface || id() !== making.surface) return null;
+  const now = editedDraft(broker, making, "tool", asker);
   return now === null
     ? null
     : textResult(`Nothing was drawn. ${now}\n\nKeep their change, and draw yours on it.`, true);
@@ -235,7 +256,7 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
     async (args, extra) => {
       const toolUseId = extractToolUseId(extra);
       const asker = opts.askerFor?.(toolUseId);
-      const old = outdated(broker, making, () => broker.idOf(args.dsl));
+      const old = outdated(broker, making, () => broker.idOf(args.dsl), asker);
       if (old) return old;
       const res = await broker.open({
         dsl: args.dsl,
@@ -256,9 +277,10 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
       dsl: z.string().describe('A `patch "<id>" { data /k = v; set @node.prop val; ... }` block'),
     },
     async (args, extra) => {
-      const old = outdated(broker, making, () => parsePatch(args.dsl).patch?.surfaceId);
+      const asker = opts.askerFor?.(extractToolUseId(extra));
+      const old = outdated(broker, making, () => parsePatch(args.dsl).patch?.surfaceId, asker);
       if (old) return old;
-      const res = broker.patch(args.dsl, opts.askerFor?.(extractToolUseId(extra)));
+      const res = broker.patch(args.dsl, asker);
       return noted(formatPatchResult(res), res.ok ? drew(res.id, false) : "");
     },
   );
@@ -270,7 +292,10 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
       id: z.string().describe("Surface id to close"),
     },
     async (args, extra) => {
-      if (broker.sharedWith(args.id, opts.askerFor?.(extractToolUseId(extra)))) {
+      const asker = opts.askerFor?.(extractToolUseId(extra));
+      const old = outdated(broker, making, () => args.id, asker);
+      if (old) return old;
+      if (broker.sharedWith(args.id, asker)) {
         return textResult(`"${args.id}" is a surface you share, so only the agent that opened it can close it.`, true);
       }
       if (broker.losesStopped(args.id)) {

@@ -17,7 +17,9 @@ type Shelf = SaveAs["shelf"];
 
 /** What each surface was last saved as in this window, so its sheet opens there and offers to update that template. */
 const savedBy = new WeakMap<SurfaceHost, Map<string, { name: string; shelf: Shelf }>>();
-function savedIn(host: SurfaceHost) {
+function savedIn(host: SurfaceHost, isDraft: boolean) {
+  // A draft is gone once it is saved, and the next one can have a surface of the same id: nothing of it is kept.
+  if (isDraft) return new Map<string, { name: string; shelf: Shelf }>();
   const saved = savedBy.get(host) ?? new Map<string, { name: string; shelf: Shelf }>();
   savedBy.set(host, saved);
   return saved;
@@ -120,7 +122,7 @@ function SaveSheet(props: {
   surface: DslNode;
   data: JsonObject;
   /** Writes the template `dsl` as the sheet says, and resolves with its path. */
-  save: (dsl: string, as: SaveAs) => Promise<string>;
+  save: (host: SurfaceHost, dsl: string, as: SaveAs) => Promise<string>;
   /** A template's draft: it keeps its data, which is an example, for the Library to show the template with. */
   isDraft: boolean;
   /** Saved: what to say beside the button. */
@@ -130,7 +132,7 @@ function SaveSheet(props: {
   const { cwd, surface, data, save: write, isDraft, onSaved, onClose } = props;
   const host = useSurfaceHost();
   const { id, title } = extractSurfaceSummary(surface);
-  const saved = savedIn(host);
+  const saved = savedIn(host, isDraft);
   const before = saved.get(`${cwd}\n${id}`);
   const [name, setName] = useState(before?.name ?? title);
   // Null until you write one: then it is what the template of that name says already, so an update keeps it.
@@ -159,7 +161,7 @@ function SaveSheet(props: {
     // The data is the comment line the source begins with.
     const dsl = hasData && bare ? source.slice(source.indexOf("\n") + 1) : source;
     const as = { name, when: when.trim() || null, shelf };
-    saveAs(host, cwd, () => write(dsl, as), as, update ? there : null).then(
+    saveAs(host, cwd, () => write(host, dsl, as), as, update ? there : null).then(
       (text) => {
         saved.set(`${cwd}\n${id}`, { name, shelf });
         onSaved(text);
@@ -320,7 +322,6 @@ function SavePopover(props: {
 
 /** Saves a surface as it is now as a template, on the shelf of the project in `cwd` or on your own. */
 export function SaveTemplateButton(props: { cwd: string; surface: DslNode; data: JsonObject }) {
-  const host = useSurfaceHost();
   const [open, setOpen] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   return (
@@ -338,7 +339,7 @@ export function SaveTemplateButton(props: { cwd: string; surface: DslNode; data:
         align="start"
         sheet={{
           ...props,
-          save: (dsl, as) => host.saveTemplate(props.cwd, dsl, as),
+          save: (host, dsl, as) => host.saveTemplate(props.cwd, dsl, as),
           isDraft: false,
           onSaved: setSaid,
         }}
@@ -384,7 +385,7 @@ export function NameAndSave(props: {
           <Kbd keys={kbd} />
         </>
       }
-      sheet={{ cwd, surface, data, save: (_, as) => save(as), isDraft: true, onSaved }}
+      sheet={{ cwd, surface, data, save: (_host, _dsl, as) => save(as), isDraft: true, onSaved }}
     />
   );
 }

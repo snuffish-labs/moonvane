@@ -60,7 +60,7 @@ function setup() {
   const gone = new Set<string>();
   /** The merged pull requests, by the session's link. */
   const merges = new Map<string, SessionMerge>();
-  /** The source each template draft has. */
+  /** The source you wrote in each template draft. */
   const drafts = new Map<string, string>();
   const sessions = new Sessions(
     (_cwd, start) => {
@@ -79,7 +79,7 @@ function setup() {
       worktreeOf: (cwd) => trees.get(cwd) ?? null,
       isGone: (cwd) => gone.has(cwd),
       mergeOf: (link) => merges.get(link),
-      draftSource: (makes) => drafts.get(makes) ?? null,
+      yourSource: (makes) => drafts.get(makes) ?? null,
       mergeCounted: (link) => {
         const was = merges.get(link);
         if (was) merges.set(link, { pull: was.pull, target: was.target, at: was.at });
@@ -2188,9 +2188,9 @@ describe("starting from a handoff", () => {
     const asked = "Which weeks did orders run late?";
     const { sessions, forked, last, starts } = setup();
     expect(await sessions.making(draft)).toBeNull();
-    const started = sessions.startMaking("/work/a", draft, { asked });
+    const started = sessions.startMaking("/work/a", draft, "New template", { asked });
     // Asked for twice at once, it is one session.
-    const twice = sessions.startMaking("/work/a", draft, { asked });
+    const twice = sessions.startMaking("/work/a", draft, "New template", { asked });
     // Saved before its process is ready, with what it makes.
     expect(sessions.open()).toMatchObject([{ title: "New template", firstMessage: asked, makes: draft }]);
     last().ready();
@@ -2216,7 +2216,7 @@ describe("starting from a handoff", () => {
     // Its talk had a Claude Code session: that goes on, and nothing is said again.
     const later = setup();
     const claude = "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
-    const resumed = later.sessions.startMaking("/work/a", draft, { resume: claude });
+    const resumed = later.sessions.startMaking("/work/a", draft, "New template", { resume: claude });
     later.last().ready();
     await resumed;
     expect(later.starts).toMatchObject([{ resume: claude, makes: draft }]);
@@ -2232,7 +2232,9 @@ describe("starting from a handoff", () => {
   it("is a session like any other once its template draft was saved or deleted, and its host is told", async () => {
     const draft = "5d0c6a1e-9b7f-4c3a-8e2d-1f4b6a7c8d9e";
     const { sessions, last, starts } = setup();
-    const started = sessions.startMaking("/work/a", draft, { asked: "Which weeks did orders run late?" });
+    const started = sessions.startMaking("/work/a", draft, "New template", {
+      asked: "Which weeks did orders run late?",
+    });
     last().ready();
     await started;
     last().posted.length = 0;
@@ -2251,7 +2253,9 @@ describe("starting from a handoff", () => {
 
     // Gone while its session still starts: the host was told that it makes one, and hears this once it is ready.
     const early = setup();
-    const starting = early.sessions.startMaking("/work/a", draft, { resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    const starting = early.sessions.startMaking("/work/a", draft, "New template", {
+      resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
+    });
     await new Promise((r) => setImmediate(r));
     early.sessions.draftGone(draft);
     expect(early.last().posted).toEqual([]);
@@ -2263,7 +2267,9 @@ describe("starting from a handoff", () => {
   it("gives a template draft's session the source you changed, and keeps nothing it drew before it had that", async () => {
     const draft = "5d0c6a1e-9b7f-4c3a-8e2d-1f4b6a7c8d9e";
     const { sessions, last, messages, drafts } = setup();
-    const started = sessions.startMaking("/work/a", draft, { resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    const started = sessions.startMaking("/work/a", draft, "New template", {
+      resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
+    });
     // Before it runs there is nothing to tell: its start reads the draft.
     sessions.draftEdited(draft, 'surface "late" { text "One" }');
     last().ready();
@@ -2291,6 +2297,16 @@ describe("starting from a handoff", () => {
     expect(last().posted[0]).toMatchObject({
       msg: { type: "template-draft-edited", dsl: 'surface "late" { text "Three" }' },
     });
+
+    // A talk that begins has it in its first message already.
+    const fresh = setup();
+    fresh.drafts.set(draft, 'surface "late" { text "Three" }\n');
+    const asked = 'Change this:\nsurface "late" { text "Three" }';
+    const begun = fresh.sessions.startMaking("/work/a", draft, "New template", { asked });
+    await new Promise((r) => setImmediate(r));
+    fresh.last().ready();
+    await begun;
+    expect(fresh.last().posted).toEqual([{ msg: { type: "write", id: "first", text: asked } }]);
   });
 
   const noCard = () => false;

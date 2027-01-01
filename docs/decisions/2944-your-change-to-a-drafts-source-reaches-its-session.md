@@ -16,13 +16,15 @@ goes on from a surface that isn't the one you see. You and Claude can also chang
 - **The file first, then the surface.** `template-drafts:write` writes the draft's file as before, and main hands the same
   text to the draft's open session. The session host puts it on the draft's surface, in place. There is no second way
   to write a draft.
-- **At each start the session gets the file's source,** once its stage is back. You can change a draft while its session is
-  stopped, and its stage is as Claude left it.
+- **At each start the session gets your source,** once its stage is back, when you wrote it after the session last drew. You
+  can change a draft while its session is stopped, and its stage is as Claude left it. The file says whose source it
+  holds (`mine`), so what Claude drew and main couldn't keep is never put back to an older file.
 - **What you wrote wins over what was drawn without it.** Each change has an id, and what the host says of its draft
   carries the id of your last change it has. Main keeps no draft from a host that hasn't got your last one yet.
 - **Claude hears of it.** A `UserPromptSubmit` hook gives Claude the source as it is now with your next message. When Claude
-  opens or patches the draft's surface before that, the tool refuses and answers with the source, and Claude draws again
-  from it.
+  opens, patches or closes the draft's surface before that, the tool refuses and answers with the source, and Claude
+  draws again from it. Each agent is told for itself, so a subagent that was told leaves the main one still to hear.
+  What they were told is part of the stage that a rewind brings back.
 - **A source that can't be drawn stays in the file.** The surface keeps the last one that could, and the view says what is
   wrong. When Claude draws anew meanwhile, the view offers yours back.
 - **Your own drawing with code is kept while those are off,** as one that was open when you turned them off is: it stands
