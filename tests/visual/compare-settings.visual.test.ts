@@ -231,7 +231,7 @@ it("says in Settings' list how each part of your server is, also after that chan
   await page.getByText("MoonVane 0.41").waitFor();
   const says = () => page.getByRole("group", { name: "Your server" }).getByRole("button").allTextContents();
   expect(await says()).toEqual([
-    ...["Connection reached", "Sessions 1 needs you", "Accounts 2 of 3"],
+    ...["Connection reached", "Sessions 1 needs you", "Limits 3 at a time", "Accounts 2 of 3"],
     ...["Repositories 2", "Logs nothing wrong", "Version 0.42 ready"],
   ]);
   await page.evaluate("window.pauses()");
