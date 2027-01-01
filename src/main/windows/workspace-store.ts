@@ -458,6 +458,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     folders = [],
     schedule,
     skill,
+    makes,
     comments,
     reviews,
     startedBy = null,
@@ -516,6 +517,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     folders: textsIn(folders, "folders are not a list of folders", file),
     ...scheduleIn(schedule, file),
     ...skillIn(skill, file),
+    ...makesIn(makes, file),
     ...commentsIn(comments, file),
     ...reviewsIn(reviews, file),
     startedBy: placeOf(startedBy, file),
@@ -569,6 +571,13 @@ function scheduleIn(schedule: unknown, file: string): Pick<OpenSession, "schedul
   if (schedule === undefined) return {};
   if (typeof schedule !== "string") throw new Error(`${file}: a session's schedule is not one`);
   return { schedule };
+}
+
+/** The template draft a session makes; not there for most. */
+function makesIn(makes: unknown, file: string): Pick<OpenSession, "makes"> {
+  if (makes === undefined) return {};
+  if (typeof makes !== "string") throw new Error(`${file}: a session's template draft is not one`);
+  return { makes };
 }
 
 /** The review skill a session was started with; not there for most. */

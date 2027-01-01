@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseMacros } from "@moonvane/dsl";
+import { parseMacros, printSurface } from "@moonvane/dsl";
 import type { StreamChunk } from "@tanstack/ai";
 import { describe, expect, it, vi } from "vitest";
 import { Transcript } from "../../src/conversation/transcript.js";
@@ -22,6 +22,8 @@ import {
 import { type HostMsg, hostMsgOf, surfaceActionMsgOf, surfaceReplyMsgOf } from "../../src/protocol.js";
 import type { HubCore, SessionClient } from "../../src/session/hub-core.js";
 import { settle } from "../../src/session/pending-work.js";
+import { handOnDraft } from "../../src/surfaces/feature.js";
+import { TEMPLATE_MAKING_PROMPT } from "../../src/surfaces/prompt.js";
 
 type SurfaceRecord = Parameters<NonNullable<SurfaceBrokerEvents["onRecord"]>>[0];
 
@@ -572,6 +574,7 @@ describe("SurfaceController & SurfaceFeature", () => {
       "mcp__kladler_ui__surface_patch",
       "mcp__kladler_ui__surface_close",
       "mcp__kladler_ui__surface_template",
+      "mcp__kladler_ui__template_examples",
     ]);
   });
 
@@ -847,6 +850,199 @@ describe("surface tools", () => {
     } finally {
       rmSync(own, { recursive: true, force: true });
     }
+  });
+
+  describe("in a session that makes a template", () => {
+    const LATE = 'surface "late" title="Late orders by week" wait=false { text $data.note id="note" }';
+    const week = { note: "Wednesday stands out" };
+    function hearing(surface: string | null = null) {
+      const drew: string[] = [];
+      const named: unknown[] = [];
+      const making = {
+        surface,
+        gone: false,
+        drew: (_surface: string, dsl: string) => void drew.push(dsl),
+        examples: (shown: string, others: unknown) => void named.push({ shown, others }),
+      };
+      return { drew, named, making };
+    }
+
+    it("hands on the draft's source each time Claude opens or patches it, with the data it shows", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const { drew, making } = hearing();
+      const call = await connectTools(broker, { making });
+      const opened = await call("surface_open", { dsl: LATE, data: week });
+      expect(opened.text).toBe('Surface "late" opened (rev 1, non-blocking).');
+      const [shown] = broker.snapshot();
+      if (!shown) throw new Error("the draft didn't open");
+      // The source Save as template would keep.
+      expect(drew).toEqual([printSurface(shown.surface, week)]);
+      await call("surface_patch", { dsl: 'patch "late" { data /note = "Nothing was late" }' });
+      expect(drew).toHaveLength(2);
+      expect(drew[1]).toContain('# $data: {"note":"Nothing was late"}');
+      // What Claude got wrong is no draft.
+      await call("surface_open", { dsl: 'surface "late" { bogus-node }' });
+      await call("surface_patch", { dsl: 'patch "other" { data /note = "x" }' });
+      expect(drew).toHaveLength(2);
+    });
+
+    it("keeps to the first surface Claude shows, or the one main named, and tells Claude of any other", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const { drew, making } = hearing();
+      const call = await connectTools(broker, { making });
+      await call("surface_open", { dsl: LATE, data: week });
+      const other = await call("surface_open", { dsl: 'surface "fields" wait=false { text "A note" }' });
+      expect(other.text).toBe(
+        'Surface "fields" opened (rev 1, non-blocking). This is not the template\'s draft: MoonVane keeps "late" as that, and no other surface.',
+      );
+      const patched = await call("surface_patch", { dsl: 'patch "fields" { data /n = 1 }' });
+      expect(patched.text).toContain("This is not the template's draft");
+      expect(drew).toHaveLength(1);
+
+      // After a restart both are open again, and main says which of them the draft holds.
+      const resumed = new SurfaceBroker({ onChunk: () => undefined });
+      resumed.reopen(broker.stage());
+      const again = hearing("late");
+      const next = await connectTools(resumed, { making: again.making });
+      expect((await next("surface_open", { dsl: LATE.replace('"late"', '"weeks"') })).text).toContain('keeps "late"');
+      await next("surface_patch", { dsl: 'patch "late" { data /note = "Nothing was late" }' });
+      expect(again.drew).toHaveLength(1);
+    });
+
+    it("takes the next surface Claude opens for the draft once the conversation has the one before no more", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      // Main named a surface that a rewind cut away, or the draft's surface was closed.
+      const { drew, making } = hearing("late");
+      const call = await connectTools(broker, { making });
+      const opened = await call("surface_open", { dsl: LATE.replace('"late"', '"weeks"'), data: week });
+      expect(opened.text).toBe('Surface "weeks" opened (rev 1, non-blocking).');
+      expect(drew).toHaveLength(1);
+      await call("surface_close", { id: "weeks" });
+      await call("surface_open", { dsl: LATE, data: week });
+      expect(drew).toHaveLength(2);
+      expect(making.surface).toBe("late");
+    });
+
+    it("tells Claude of a draft it opened as a question, and of one that is more than a draft keeps", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const { drew, making } = hearing();
+      const call = await connectTools(broker, { making });
+      await call("surface_open", { dsl: LATE, data: week });
+      const asked = call("surface_open", { dsl: LATE.replace("wait=false", "wait=true") });
+      await waiting(broker);
+      broker.reply("late", 'reply "late" { note "yes" }');
+      expect((await asked).text).toBe(
+        'reply "late" { note "yes" } This waited for a reply, so it is not kept in the template\'s draft: open the draft with wait=false.',
+      );
+      expect(drew).toHaveLength(1);
+      await call("surface_open", { dsl: LATE, data: week });
+      const large = await call("surface_patch", { dsl: `patch "late" { data /all = "${"a".repeat(1_000_000)}" }` });
+      expect(large.text).toMatch(
+        /^Patched "late" \(rev \d, 1 ops applied\)\. With its data this is more than a template's draft keeps, 1000000 characters, so the draft stays as it was before\.$/,
+      );
+      expect(drew).toHaveLength(2);
+    });
+
+    it("takes no surface that waits for a reply, and none a subagent opened, for the draft", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const { drew, making } = hearing();
+      const askerFor = (toolUseId: string | undefined) =>
+        toolUseId === "by-worker" ? ({ kind: "subagent", id: "t1" } as const) : ({ kind: "main" } as const);
+      const call = await connectTools(broker, { making, askerFor });
+      const worker = { "claudecode/toolUseId": "by-worker" };
+      void call("surface_open", { dsl: ASK });
+      await waiting(broker);
+      await call("surface_patch", { dsl: 'patch "ask" { data /n = 1 }' });
+      await call("surface_open", { dsl: LATE.replace('"late"', '"theirs"') }, worker);
+      // A question that waited when the host stopped is open again and waits no more: a patch of it begins no draft.
+      const resumed = new SurfaceBroker({ onChunk: () => undefined });
+      resumed.reopen(broker.stage());
+      const later = hearing();
+      const next = await connectTools(resumed, { making: later.making });
+      const patched = await next("surface_patch", { dsl: 'patch "ask" { data /n = 2 }' });
+      expect(patched.text).toMatch(/^Patched "ask" \(rev \d+, 1 ops applied\)\.$/);
+      expect(later.drew).toEqual([]);
+      expect(later.making.surface).toBeNull();
+      expect(drew).toEqual([]);
+      expect(making.surface).toBeNull();
+      // What a subagent changes in the draft itself is in the draft.
+      await call("surface_open", { dsl: LATE, data: week });
+      await call("surface_patch", { dsl: 'patch "late" { data /note = "From the worker" }' }, worker);
+      expect(drew).toHaveLength(2);
+      expect(drew[1]).toContain("From the worker");
+    });
+
+    it("names the data to try the draft with: what it shows by its name alone, then up to two more sets", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const { named, making } = hearing();
+      const call = await connectTools(broker, { making });
+      const none = { name: "A week with no orders", data: { note: "" } };
+      const early = await call("template_examples", { shown: "Last week", others: [] });
+      expect(early).toEqual({ text: "The draft's surface isn't open. Draw the draft first.", isError: true });
+      await call("surface_open", { dsl: LATE, data: week });
+      const twice = [{ ...none, name: "Last week" }];
+      expect((await call("template_examples", { shown: " Last week", others: twice })).isError).toBe(true);
+      // What the draft shows doesn't count: only the other sets are kept beside its source.
+      await call("surface_patch", { dsl: `patch "late" { data /all = "${"a".repeat(999_000)}" }` });
+      const fits = [{ name: "All of it", data: { note: "a".repeat(999_900) } }];
+      expect((await call("template_examples", { shown: "Last week", others: fits })).isError).toBe(false);
+      named.length = 0;
+      const big = [{ name: "All of it", data: { note: "a".repeat(1_000_000) } }];
+      expect((await call("template_examples", { shown: "Last week", others: big })).text).toContain(
+        "more data than a draft keeps",
+      );
+      expect((await call("template_examples", { shown: "a".repeat(81), others: [] })).isError).toBe(true);
+      expect(named).toEqual([]);
+      const said = await call("template_examples", { shown: "Last week ", others: [none] });
+      expect(said).toEqual({
+        text: 'The user can try "late" with: Last week, A week with no orders.',
+        isError: false,
+      });
+      expect(named).toEqual([{ shown: "Last week", others: [none] }]);
+    });
+
+    it("tells Claude once the draft was saved or deleted, and hands nothing on after that", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const { drew, named, making } = hearing();
+      const call = await connectTools(broker, { making });
+      await call("surface_open", { dsl: LATE, data: week });
+      making.gone = true;
+      const patched = await call("surface_patch", { dsl: 'patch "late" { data /note = "One more" }' });
+      expect(patched.text).toBe(
+        'Patched "late" (rev 2, 1 ops applied). The template\'s draft was saved or deleted, and this is not kept in it.',
+      );
+      expect(await call("template_examples", { shown: "Last week", others: [] })).toEqual({
+        text: "The template's draft was saved or deleted, so there is nothing to try.",
+        isError: true,
+      });
+      expect(drew).toHaveLength(1);
+      expect(named).toEqual([]);
+    });
+
+    it("hands the draft on again as it is, for after a rewind, while its surface is open", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const { drew, making } = hearing();
+      handOnDraft(broker, making);
+      const call = await connectTools(broker, { making });
+      await call("surface_open", { dsl: 'surface "fields" wait=false { text "A note" }' });
+      await call("surface_open", { dsl: LATE.replace('"late"', '"fields"'), data: week });
+      handOnDraft(broker, making);
+      expect(drew.map((dsl) => dsl.includes("Wednesday stands out"))).toEqual([false, true, true]);
+      broker.close("fields");
+      handOnDraft(broker, making);
+      expect(drew).toHaveLength(3);
+    });
+
+    it("tells Claude what the session is for, and gives any other session neither the words nor the tool", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      expect(createSurfaceFeature(broker, { making: hearing().making }).prompt).toBe(
+        `${SURFACE_PROMPT}\n\n${TEMPLATE_MAKING_PROMPT}`,
+      );
+      const call = await connectTools(broker);
+      await call("surface_open", { dsl: LATE, data: week });
+      const out = await call("template_examples", { shown: "Last week", others: [] });
+      expect(out.isError).toBe(true);
+    });
   });
 
   it("refuses a drawing with code while they are off, opened or patched in, and says what to do", async () => {

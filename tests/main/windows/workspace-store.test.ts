@@ -253,6 +253,7 @@ describe("WorkspaceStore", () => {
         firstMessage: "Go on with the export.",
         pushUntold: "4f2a90c1d3",
         schedule: "weekdays",
+        makes: "5d0c6a1e-9b7f-4c3a-8e2d-1f4b6a7c8d9e",
         skill: {
           name: "team-review",
           pull: {
@@ -400,6 +401,7 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"firstMessage":1}]', /firstMessage is not text/],
       ['[{"cwd":"/a","resume":null,"mode":null,"pushUntold":true}]', /pushUntold is not a commit/],
       ['[{"cwd":"/a","resume":null,"mode":null,"schedule":true}]', /schedule is not one/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"makes":7}]', /template draft is not one/],
       ['[{"cwd":"/a","resume":null,"mode":null,"skill":{"name":"team-review"}}]', /review skill is not one/],
       ['[{"cwd":"/a","resume":null,"mode":null,"reviews":[{"by":"team-review"}]}]', /changes isn't whole/],
       ['[{"cwd":"/a","resume":null,"mode":null,"comments":[{"path":"a.ts","n":1}]}]', /review are not ones/],

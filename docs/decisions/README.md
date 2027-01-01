@@ -286,6 +286,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2846. Main reads an image Claude names, and hands it to the chat](2846-main-reads-an-image-claude-names.md) | Accepted | 2026-12-31 |
 | [2869. Sessions on your own server run in the session host, reached over SSH](2869-sessions-on-your-own-server.md) | Accepted | 2026-12-31 |
 | [2880. A template draft is a file in the profile, and has a name of its own](2880-a-template-draft-is-a-file-in-the-profile.md) | Accepted | 2026-12-31 |
+| [2890. A session that makes a template draws its draft, and main keeps it](2890-a-session-that-makes-a-template-draws-its-draft.md) | Accepted | 2026-12-31 |
 | [2881. `npm run check` runs its parts side by side](2881-the-check-runs-its-parts-side-by-side.md) | Accepted | 2026-12-31 |
 | [2877. CI keeps the installed packages](2877-ci-keeps-the-installed-packages.md) | Accepted | 2026-12-31 |
 | [2871. A server's sessions go on with nobody there, behind a socket they can't open](2871-a-servers-sessions-go-on-with-nobody-there.md) | Accepted | 2026-12-31 |

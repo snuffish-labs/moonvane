@@ -39,6 +39,20 @@ it("holds to the trust you gave in the session, until its settings change and it
   expect(after(trusted, { type: "card", card })).toEqual([]);
 });
 
+it("starts a session that makes a template with the draft it drew last, and as any other once the draft is gone", () => {
+  const drew = (surface: string): HostMsg => ({ type: "template-draft", surface, dsl: `surface "${surface}" {}` });
+  const args = after(["--makes-template", "--read-only"], drew("late"), drew("--resume"));
+  expect(args).toEqual(["--makes-template", "--read-only", "--draft-surface=--resume"]);
+
+  const file = fileOf();
+  const kept = new KeptSessions(file);
+  kept.started({ type: "spawn", id: "1", cwd: "/repo", args, trusted: "{}" });
+  kept.told("1", { type: "code-drawings", on: true });
+  expect(new KeptSessions(file).all()).toMatchObject([{ args }]);
+  kept.told("1", { type: "template-draft-gone" });
+  expect(new KeptSessions(file).all()).toMatchObject([{ args: ["--read-only"] }]);
+});
+
 it("writes no sign-in, for this user alone, and reads what it wrote", () => {
   const file = fileOf();
   const spawn = { type: "spawn" as const, id: "1", cwd: "/repo", args: [], trusted: "{}" };
