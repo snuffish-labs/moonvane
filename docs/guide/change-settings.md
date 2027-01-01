@@ -77,8 +77,8 @@ Claude to fix it** sends that to Claude.
 A template is a surface you saved to start from again. Under **Surfaces**:
 
 1. **Library** says how many templates, macros and tokens you have, and whose the templates are. A project whose
-   folder you haven't trusted for good isn't read, and is named as not counted. **Open the folder** shows where your
-   own templates are kept.
+   folder you haven't trusted for good isn't read, and is named as not counted. **Open the Library** (⇧⌘Y) goes to
+   them, and **Open the folder** shows where your own templates are kept.
 2. **Templates in a new session** picks which ones Claude hears of as a session starts: **All**, **Those switched on**
    or **None**. Claude gets each one's name and when to use it.
 3. **At most** is how many of them a session's prompt lists: 10, 20 or 40. Each costs a line in every session. When you

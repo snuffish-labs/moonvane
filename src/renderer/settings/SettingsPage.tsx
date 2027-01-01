@@ -15,6 +15,7 @@ export function SettingsPage(props: {
   at: SettingsAt;
   onAt: (change: (was: SettingsAt) => SettingsAt) => void;
   onBack: () => void;
+  onLibrary: () => void;
   mac: boolean;
 }) {
   const [settings, setSettings] = useState<SettingsSnapshot | null>(null);

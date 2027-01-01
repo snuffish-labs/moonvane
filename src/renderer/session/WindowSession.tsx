@@ -132,6 +132,8 @@ function linksOf(
     onReview: (path?: string) => review(path === undefined ? "turn" : { path }),
     // A new session would look for its folder here.
     ...(there === undefined && { onReopenSurface: (message: string) => acts.current.reopenSurface(cwd, message) }),
+    // Whole Library: every shelf, with no search left in the way.
+    onLibrary: () => acts.current.go({ view: "library", shelf: "all", query: "" }),
     onAppPage: (fn: (page: AppPage | null) => void) => bridge().app.page(id, fn),
     onOtherApp: (fn: (shown: OtherAppShown | null) => void) => bridge().otherApp.shown(id, fn),
     retry: async () => {
@@ -219,6 +221,7 @@ export const WindowSession = memo(function WindowSession(props: {
       onReview={links.onReview}
       there={there}
       {...(links.onReopenSurface && { onReopenSurface: links.onReopenSurface, templates: bridge().templates })}
+      onLibrary={links.onLibrary}
       onAppPage={links.onAppPage}
       onOtherApp={links.onOtherApp}
       process={info.state}

@@ -183,6 +183,8 @@ export type HomeProps = {
    * left out while Settings › Surfaces has New session offer none.
    */
   templates?: StartTemplates | undefined;
+  /** Shows the Library, from the templates under the message box. */
+  onLibrary: () => void;
   /** Starts Claude Code before you send (`moonvane.earlyStart`). */
   earlyStart: EarlyStarter;
   /** Has the session start on a schedule (`moonvane.schedules.add()`), or resolves with what to ask first; a rejection is shown as `onStart`'s is. */
@@ -560,7 +562,7 @@ export function Home(props: HomeProps) {
       },
       (err: unknown) => setError(errorText(err)),
     );
-  const start = useStartTemplate(props.templates, draft, folder);
+  const start = useStartTemplate(props.templates, draft, folder, { onLibrary: props.onLibrary, mac });
   // A `!` with no command after it runs nothing, as in a session; with an image, file or template it is a message.
   const command =
     images.attachments.length === 0 && files.files.length === 0 && !start.template ? bashCommand(draft.message) : null;

@@ -42,7 +42,7 @@ it("reads the settings again when the window gets the focus, since the CLI may h
     },
   );
   const at = { ...SETTINGS_START, section: "sessions" };
-  const page = render(<SettingsPage at={at} onAt={vi.fn()} onBack={vi.fn()} mac />);
+  const page = render(<SettingsPage at={at} onAt={vi.fn()} onBack={vi.fn()} onLibrary={vi.fn()} mac />);
   const picked = (name: string) =>
     within(screen.getByRole("radiogroup", { name: "Model" }))
       .getByRole("radio", { name })

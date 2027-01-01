@@ -50,6 +50,7 @@ async function home(changes: Partial<Parameters<typeof Held>[0]> = {}) {
     onReview: vi.fn(async () => undefined),
     onContinue: vi.fn(async () => undefined),
     onResume: vi.fn(),
+    onLibrary: vi.fn(),
     ...changes,
   };
   const view = render(<Held {...props} />);
@@ -1342,6 +1343,7 @@ describe("home", () => {
             onReview={vi.fn(async () => undefined)}
             onContinue={vi.fn(async () => undefined)}
             onResume={vi.fn()}
+            onLibrary={vi.fn()}
             onClear={(fn) => (clear = fn)}
           />,
         );
@@ -1402,6 +1404,7 @@ describe("home", () => {
               onReview={vi.fn(async () => undefined)}
               onContinue={vi.fn(async () => undefined)}
               onResume={vi.fn()}
+              onLibrary={vi.fn()}
             />
           </FolderDrop>,
         );

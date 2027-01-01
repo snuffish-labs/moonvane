@@ -1,7 +1,7 @@
 // The template a new session's surface starts from (plan LB6, board LB-home): the tiles under the message box, the chip
 // on it, and the first message that asks for the surface.
 
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import type { TemplatesBridge } from "../../shared/ipc.js";
 import { errorText } from "../error-text.js";
 import { type PickedTemplate, templateMessage } from "../parts/use-template.js";
@@ -21,7 +21,12 @@ type Draft = {
 };
 
 /** `templates` is undefined while Settings › Surfaces has New session offer none: then none is picked either. */
-export function useStartTemplate(templates: StartTemplates | undefined, draft: Draft, folder: string | null) {
+export function useStartTemplate(
+  templates: StartTemplates | undefined,
+  draft: Draft,
+  folder: string | null,
+  library: Pick<ComponentProps<typeof HomeTemplates>, "onLibrary" | "mac">,
+) {
   const template = templates ? draft.template : null;
   const pick = (to: PickedTemplate | null) => {
     if (draft.starting) return;
@@ -37,7 +42,7 @@ export function useStartTemplate(templates: StartTemplates | undefined, draft: D
     tiles:
       templates &&
       ((starters: ReactNode) => (
-        <HomeTemplates templates={templates} folder={folder} picked={template} onPick={pick}>
+        <HomeTemplates templates={templates} folder={folder} picked={template} onPick={pick} {...library}>
           {starters}
         </HomeTemplates>
       )),

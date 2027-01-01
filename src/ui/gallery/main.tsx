@@ -423,6 +423,7 @@ function GalleryHome() {
       onReview={async () => undefined}
       onContinue={async () => undefined}
       onResume={() => undefined}
+      onLibrary={() => undefined}
     />
   );
 }

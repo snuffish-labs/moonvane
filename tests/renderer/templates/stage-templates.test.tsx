@@ -3,6 +3,7 @@
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import { withHighlights } from "../../helpers/highlights.js";
 import { rightClick } from "../../helpers/right-click.js";
 import { renderInApp } from "../../helpers/surface-host.js";
@@ -13,6 +14,8 @@ import { SessionClient, type SessionSocket } from "../../../src/renderer/session
 import { SURFACE_EVENTS } from "../../../src/renderer/session/surface-store.js";
 import { dispatchSurfaceCommand } from "../../../src/renderer/surface/surface-commands.js";
 import { StageTemplates } from "../../../src/renderer/templates/StageTemplates.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
+import { keyText } from "../../../src/shared/key-map.js";
 import type { Shelves, Template, TemplateRef } from "../../../src/shared/templates.js";
 
 afterEach(cleanup);
@@ -62,8 +65,9 @@ function tab(given: { shelves?: Shelves; send?: ((message: string) => void) | nu
   const send = given.send === null ? undefined : (given.send ?? vi.fn());
   const startNew = vi.fn(async (_message: string) => undefined);
   const onUsed = vi.fn();
-  renderInApp(<StageTemplates {...{ templates, cwd: SHOP, send, startNew, onUsed }} />);
-  return { templates, send, startNew, onUsed };
+  const onLibrary = vi.fn();
+  renderInApp(<StageTemplates {...{ templates, cwd: SHOP, send, startNew, onLibrary, onUsed }} />);
+  return { templates, send, startNew, onLibrary, onUsed };
 }
 
 const card = (name: string) => screen.findByRole("group", { name });
@@ -79,6 +83,16 @@ describe("the stage's Templates tab", () => {
     // The picture is the surface itself, drawn with the example data its file begins with.
     expect(await within(await card("Late orders by week")).findByText("9 late on Wednesday")).toBeTruthy();
     expect(templates.read).not.toHaveBeenCalledWith(expect.objectContaining({ file: "broken.kdl" }));
+  });
+
+  it("goes to the whole Library from beside the filter, with the Library's key on the button", async () => {
+    const { onLibrary } = tab();
+    const button = screen.getByRole("button", { name: /^Whole Library/ });
+    expect(button.querySelector("kbd")?.textContent).toBe(keyText(DEFAULT_KEYS["window.library"], false));
+    bindKeys({ "window.library": "F9" });
+    expect(button.querySelector("kbd")?.textContent).toBe("F9");
+    fireEvent.click(button);
+    expect(onLibrary).toHaveBeenCalledOnce();
   });
 
   it("filters by name and by when to use it, and says when nothing matches", async () => {
