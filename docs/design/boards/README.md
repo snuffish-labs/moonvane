@@ -40,6 +40,10 @@ Mocha and Latte on 2026-12-31, after Snuffish picked *D · A session or a view* 
 later pick, a line for each step, stands over it: *Making a template* in the [view list](../README.md#views). `LB-make-session`
 has ↵ on Name and save, where the build has ⌘S: ↵ sends the message.
 
+The `LB-edit*` boards are changing a template (LB7), after direction *A · The view for making one* that the user picked from three
+on 2027-01-01 ([#2780](https://github.com/snuffish-labs/moonvane/issues/2780)), drawn on the build in Mocha and Latte that day:
+a change that is fine, one with a mistake, and the Library once you left it.
+
 The `NB-*` boards are a newer build at the sidebar's foot with what is new in it, in the full sidebar and on the rail. They are
 the left 400px of the window, taken from the build in Mocha and Latte on 2026-12-29, after Snuffish picked direction A, *At the foot
 of the sidebar*, that day ([#2377](https://github.com/snuffish-labs/moonvane/issues/2377)). The changes are made up.

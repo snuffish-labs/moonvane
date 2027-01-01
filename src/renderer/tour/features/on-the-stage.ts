@@ -407,12 +407,43 @@ export const ON_THE_STAGE: FeatureGroup = {
         "New template, in the Library; “make a template” in {window.palette}. Your drafts are under Drafts there, and a right-click on one opens, saves or deletes it.",
       keys: "⌘↵ ask Claude · {library.save} name and save · Esc finish later · {window.library} from the draft's session to the view",
       shortcuts: [
-        "Everywhere: Name and save the picked draft, or the template you are making, in the Library or in its session",
+        "Everywhere: Name and save the picked draft, or the template you are making or changing, in the Library or in its session",
       ],
       commands: ["new-template"],
       place: "library",
       noDemonstration:
         "You make one in a talk with Claude, in a session of its own, and the example has no Claude to answer.",
+    },
+    {
+      id: "change-a-template",
+      name: "Change a template",
+      does: "Opens a template you kept as a draft: change its source beside its picture, with a mistake named on its line, or ask Claude to change it. Save puts it in the template's place, and what that held goes to the system's trash. Until then the template stays as it was, and the change waits in the Library's Drafts.",
+      wayIn:
+        "Edit, beside a template in the Library, or with a right-click on it there. More, on a card of the stage's Templates tab, has it too.",
+      keys: "{library.edit} · {library.save} save · ⌘↵ ask Claude · Esc finish later",
+      needs: "A template you kept, of a project or your own.",
+      shortcuts: ["Everywhere: Change the picked template, in the Library"],
+      place: "library",
+      demonstration: {
+        from: "templates you kept",
+        steps: [
+          {
+            says: "{window.library} opens the Library, with the picked template whole beside the list.",
+            does: [{ press: "{window.library}" }],
+            shows: "How it looks, with example numbers",
+          },
+          {
+            says: "{library.edit} opens it to change: its source at the left, and its picture, which follows what you type.",
+            does: [{ press: "{library.edit}" }],
+            shows: "Finish later",
+          },
+          {
+            says: "Steps says what is settled of it. Change at a line's end goes to where you change that.",
+            does: [{ click: "Steps" }],
+            shows: "Name and shelf",
+          },
+        ],
+      },
     },
     {
       id: "use-a-template",

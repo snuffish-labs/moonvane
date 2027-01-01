@@ -1410,8 +1410,10 @@ one draft of a template, which holds the template's whole file, and keeps the fi
 file held in the trash through a copy in the profile, writes the file and removes the draft; a file that no longer holds
 what the draft was made from stays, and the window gets what it holds. Trust is `serveTemplates`' to check, each time
 (`dirOf`). The first message of such a draft's talk has the template's source in it (`beginTalk`), and what Claude draws
-keeps the draft's `# template:` and `# when:` lines (`keepDrawn`), which the host doesn't print. No view asks for these
-yet: the view for making a template does (plan LB11).
+keeps the draft's `# template:` and `# when:` lines (`keepDrawn`), which the host doesn't print. *Edit* in
+the Library and on the stage's Templates tab opens the view for making a template on that draft
+(`src/renderer/library/make/change.tsx`), which draws it with its kit's macros (`macros` of `template-drafts:read`). A
+draft in which nothing was changed yet (`untouched`) is on no shelf.
 
 A draft is made in a session ([decision 2890](decisions/2890-a-session-that-makes-a-template-draws-its-draft.md)).
 `template-drafts:talk` answers with the session that makes a draft: the open one, else one that goes on with the

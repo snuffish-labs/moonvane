@@ -193,6 +193,10 @@ export const USES: Record<string, readonly Use[]> = {
     inside(".kd-home-templates-head"),
   ],
   "make-a-template": [...press("⌘↵", { at: ".kd-make" }), ...click("Ask", ".kd-make")],
+  "change-a-template": [
+    ...press("{library.edit}", { at: ".kd-library-main:not([data-drafts]) [data-view-focus]" }),
+    ...click("Edit", ".kd-library-acts"),
+  ],
   "use-a-template": [
     ...press("↵", { at: ".kd-templates" }),
     ...press("↵ · ⌘↵", { at: ".kd-library-main:not([data-drafts]) [data-view-focus]" }),
