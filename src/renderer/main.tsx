@@ -708,8 +708,10 @@ const startAt = (
   where: Where = "folder",
   text = "",
   worktreeBase?: Parameters<ReturnType<typeof bridge>["start"]>[7],
-) =>
-  bridge().start(
+) => {
+  const base = where === "worktree" ? worktreeBase : undefined;
+  const extra = base === undefined ? ([] as const) : ([base] as const);
+  return bridge().start(
     cwd,
     mode ?? undefined,
     model ?? undefined,
@@ -717,8 +719,9 @@ const startAt = (
     where === "coordinate",
     where === "worktree" ? text : undefined,
     where === "coordinate" ? undefined : folders,
-    where === "worktree" ? worktreeBase : undefined,
+    ...extra,
   );
+};
 
 /** Starts a session in a folder without home, in a new worktree named after `words` where that folder always gets one. */
 async function startIn(cwd: string, folders: string[], words: string, item?: SessionItem): Promise<string> {
@@ -742,7 +745,9 @@ async function runFromHome(
 ): Promise<void> {
   const { text, images } = first;
   const [mode, model] = [at.mode ?? undefined, at.model ?? undefined];
-  const run = await bridge().plan.run(at.cwd, mode, model, item, file, commitEachPhase, at.folders, worktree);
+  const run = worktree
+    ? await bridge().plan.run(at.cwd, mode, model, item, file, commitEachPhase, at.folders, true)
+    : await bridge().plan.run(at.cwd, mode, model, item, file, commitEachPhase, at.folders);
   if (!run) return;
   onStarted(run.id, text ? `${run.message}\n\n${text}` : run.message, images);
   draft.clear();
