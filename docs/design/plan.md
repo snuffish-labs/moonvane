@@ -216,9 +216,9 @@ branch in one press. Promoted from Ideas by Snuffish on 2027-01-01; tracking iss
 
 - ✓ **WM2.** Git and main plumbing for worktrees from the default branch, plan worktrees and safe branch checkout.
 
-- **WM3.** UI in New session, New plan sheet and History, with right-click option and shortcut.
+- ✓ **WM3.** UI in New session, New plan sheet and History, with right-click option and shortcut.
 
-- **WM4.** Guide, Tour row and visual board comparison.
+- ✓ **WM4.** Guide, Tour row and visual board comparison.
 
 ## PG · End what a session left running and warn on high usage
 

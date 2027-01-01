@@ -159,6 +159,16 @@ const copyCliCommand = (history: HistoryBridge, session: StoredSession): Promise
     (err: unknown) => ({ text: `Couldn't copy the command: ${errorText(err)}`, failed: true }),
   );
 
+/** Switches the repository's main checkout folder to the session's branch, and says what happened. */
+const switchToBranch = (history: HistoryBridge, session: StoredSession): Promise<Report> =>
+  history.checkoutBranch(session.sessionId).then(
+    ({ folder, branch }) => ({ text: `Switched ${folderName(folder)} to ${branch}.`, failed: false }),
+    (err: unknown) => ({ text: errorText(err), failed: true }),
+  );
+
+const branchSwitchOf = (history: HistoryBridge, session: PastSession) =>
+  !session.review && session.gitBranch ? () => switchToBranch(history, session) : undefined;
+
 /** Copies a past decision as a Markdown decision record, and says whether it worked. */
 const copyRecord = (decision: PastDecision, session: StoredSession): Promise<Report> =>
   copyText(
@@ -296,7 +306,7 @@ function PreviewPane(props: {
   /** Why its worktree is still there with nobody in it. */
   kept: string | undefined;
   surfaces: SurfaceSessions;
-  act: PreviewActions & { toCli: () => Promise<Report> };
+  act: PreviewActions & { toCli: () => Promise<Report>; switchBranch?: (() => Promise<Report>) | undefined };
 }) {
   const { row, preview, now, kept, act } = props;
   const { session, snippet } = row;
@@ -331,6 +341,14 @@ function PreviewPane(props: {
               Continue in a new session
             </Button>
             <ReportButton key={session.sessionId} label="Back to CLI" variant="quiet" run={act.toCli} />
+            {act.switchBranch && (
+              <ReportButton
+                key={`branch-${session.sessionId}`}
+                label="Switch folder to branch"
+                variant="quiet"
+                run={act.switchBranch}
+              />
+            )}
           </>
         )}
         <span className="kd-history-actions-gap" />
@@ -660,7 +678,9 @@ const newestFirst = (rows: HistoryRow[]) => rows.sort((a, b) => rowTime(b) - row
  * The groups of board B1 for a row's session: what the preview's buttons do, here to the row's own session. A review
  * has one session per pull request, and in a terminal it could write, so it only reopens.
  */
-function rowMenu(act: PreviewActions & { review: boolean; copy: () => void }): MenuAction[][] {
+function rowMenu(
+  act: PreviewActions & { review: boolean; copy: () => void; switchBranch?: (() => void) | undefined },
+): MenuAction[][] {
   const reopen: MenuAction = { label: "Reopen", keys: "↵", disabled: act.busy, onSelect: () => act.open("reopen") };
   const end: MenuAction = {
     label: act.archived ? "Restore" : "Archive",
@@ -678,6 +698,7 @@ function rowMenu(act: PreviewActions & { review: boolean; copy: () => void }): M
         onSelect: () => act.open("continueFrom"),
       },
       { label: "Back to CLI", onSelect: act.copy },
+      ...(act.switchBranch ? [{ label: "Switch folder to branch", onSelect: act.switchBranch }] : []),
     ],
     [end],
   ];
@@ -1127,6 +1148,8 @@ export function HistoryView({
       open: (how) => void open(row.session.sessionId, how),
       archive: () => archive(row.session.sessionId, !isArchived(row)),
       copy: () => void copyCliCommand(history, row.session).then(setCopied),
+      switchBranch:
+        branchSwitchOf(history, row.session) && (() => void switchToBranch(history, row.session).then(setCopied)),
     });
   const handoffActions: HandoffActions = {
     mac,
@@ -1222,6 +1245,7 @@ export function HistoryView({
             archived: isArchived(shown),
             open: (how) => void open(shown.session.sessionId, how),
             toCli: () => copyCliCommand(history, shown.session),
+            switchBranch: branchSwitchOf(history, shown.session),
             archive: () => archive(shown.session.sessionId, !isArchived(shown)),
           }}
         />
