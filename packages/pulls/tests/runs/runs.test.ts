@@ -4,7 +4,16 @@ import { lastOfEach, type PipelineRun, worthAsking } from "../../src/runs/runs.j
 const run = (id: number, over: Partial<PipelineRun>): PipelineRun => ({
   ...{ organization: "harbor/web", project: "web", id, repositoryId: "501", repository: "web", pipelineId: 9 },
   ...{ pipeline: "CI", number: String(id), title: "Turn the map", branch: "patch-1", fork: null, onDefault: false },
-  ...{ pull: null, by: "mira-k", scheduled: false, commit: null, state: "passed", jobs: null, failedIn: null },
+  ...{
+    pull: null,
+    by: "mira-k",
+    scheduled: false,
+    commit: null,
+    state: "passed",
+    jobs: null,
+    failedIn: null,
+    waited: 0,
+  },
   ...{ queued: `2026-12-20T09:0${id}:00Z`, started: null, finished: null, url: "https://github.com/harbor/web" },
   ...over,
 });

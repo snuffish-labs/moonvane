@@ -2207,7 +2207,9 @@ in the sync: it answers only when it is asked. A project where nothing was asked
 5 minutes, since most projects of a large organization are quiet. A project that can't be read is named in `missing` and
 keeps what was read before; without the Build (Read) scope the answer says so. While Azure DevOps wants to be left alone
 (`Retry-After`) nothing more is asked. A build's jobs and steps come from its timeline, and its logs are cut as a failed
-build's are. Only a build in a project that a read has brought can be opened. GitHub's are in the same shape
+build's are. So does `waited`, how long it stood still for an approval or a check while no job ran: its `Checkpoint`
+records say when each wait began and ended, and Azure DevOps counts them in the build's own time. It is read once for the
+last build of each pipeline and branch, for at most 50 that passed at a time. Only a build in a project that a read has brought can be opened. GitHub's are in the same shape
 (`packages/pulls/src/runs/runs.ts`), under [GitHub](#github). A pipeline that builds a repository outside Azure Repos has its
 builds listed too, but MoonVane doesn't know which of its branches is the main one.
 `servePipelines` in main asks both hosts at once and gives the window a list for each. When one can't be read, it gives

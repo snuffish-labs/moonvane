@@ -55,7 +55,7 @@ function runOf(r: Json, repositoryId: string, name: string, main: string): Pipel
     scheduled: r.event === "schedule",
     commit: commit(r.head_sha),
     state,
-    ...{ jobs: null, failedIn: null },
+    ...{ jobs: null, failedIn: null, waited: 0 },
     queued: text(r.created_at, "when a run was asked for"),
     started: state === "queued" ? null : wordOf(r.run_started_at),
     finished: isGoing({ state }) ? null : wordOf(r.updated_at),

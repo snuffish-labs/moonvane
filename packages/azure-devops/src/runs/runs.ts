@@ -2,7 +2,16 @@
 // and logs. Read by main while the window shows them. No Electron import: callers pass `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
-import { aroundFailure, failedName, isGoing, jobsDone, mergeRuns, runKey, worthAsking } from "@moonvane/pulls";
+import {
+  aroundFailure,
+  failedName,
+  isGoing,
+  jobsDone,
+  lastOfEach,
+  mergeRuns,
+  runKey,
+  worthAsking,
+} from "@moonvane/pulls";
 import type { PipelineRun, RunJob, RunKey, RunLog, RunState, RunsRead } from "@moonvane/pulls/protocol";
 import { DevOpsRefused, get as fetchFrom, type Json, SignInRefused, send, Unreachable } from "../api/get.js";
 import { listed, text } from "../pulls/pulls.js";
@@ -14,6 +23,8 @@ const LAST = 50;
 const LAST_OF_EACH = 5;
 /** Projects, and builds' jobs, read at the same time. */
 const TOGETHER = 5;
+/** The builds that passed whose waits are read at a time; the next reads bring the others'. */
+const PASSED_AT_ONCE = 50;
 /** A project where nothing was asked for in the last day is read this often, and the others at each read. */
 const QUIET_EVERY = 5 * 60_000;
 const DAY = 86_400_000;
@@ -35,26 +46,28 @@ export class AskedToWait extends Error {
 
 /** A run's repository, null for one outside Azure Repos, and when it ended. */
 type Seen = { repositoryId: string | null; finished: string | null };
+/** What an ended run's jobs say: the step it failed in, and how long it stood still. */
+type Told = Pick<PipelineRun, "failedIn" | "waited">;
 /** A project's runs as last read. */
 type KnownProject = { at: number; runs: PipelineRun[] };
 /**
- * What is kept between reads: each organization's projects; each project's runs, by address; where each run failed, by
- * when it did; what is known of each run by its key, which says what may be opened; the last read that worked; and until
- * when Azure DevOps wants to be left alone, in milliseconds.
+ * What is kept between reads: each organization's projects; each project's runs, by address; what the jobs of each
+ * ended run say, by when it ended; what is known of each run by its key, which says what may be opened; the last read
+ * that worked; and until when Azure DevOps wants to be left alone, in milliseconds.
  */
 export type KnownRuns = {
   projects: Map<string, { at: number; names: string[] }>;
   runs: Map<string, KnownProject>;
-  failed: Map<string, string | null>;
+  ended: Map<string, Told>;
   seen: Map<string, Seen>;
   last: RunsRead | null;
   heldUntil: number;
 };
 export const noRunsKnown = (): KnownRuns => ({
-  ...{ projects: new Map(), runs: new Map(), failed: new Map(), seen: new Map() },
+  ...{ projects: new Map(), runs: new Map(), ended: new Map(), seen: new Map() },
   ...{ last: null, heldUntil: 0 },
 });
-const failure = (run: PipelineRun) => `${runKey(run)} ${run.finished}`;
+const ending = (run: PipelineRun) => `${runKey(run)} ${run.finished}`;
 
 /** How a build, a job or a step stands: a job's and a step's words for it are Azure DevOps's own for each. */
 function stateOf({ status, state = status, result }: Json): RunState {
@@ -99,7 +112,7 @@ function runOf(b: Json, organization: string, project: string, repositories: Rep
     scheduled: b.reason === "schedule",
     commit: wordOf(b.sourceVersion),
     state,
-    ...{ jobs: null, failedIn: null },
+    ...{ jobs: null, failedIn: null, waited: 0 },
     queued: text(b.queueTime, "when a build was asked for"),
     started: wordOf(b.startTime),
     finished: wordOf(b.finishTime),
@@ -138,6 +151,37 @@ function jobsOf(records: readonly Json[]): RunJob[] {
       const name = stage && stages.length > 1 ? `${text(stage.name, "a stage")} › ${part.name}` : part.name;
       return { ...part, name, steps };
     });
+}
+
+/** From when to when, in milliseconds. */
+type Span = { from: number; to: number };
+
+/** How long at least one of `spans` lasted. */
+function covered(spans: readonly Span[]): number {
+  let [sum, until] = [0, Number.NEGATIVE_INFINITY];
+  for (const { from, to } of spans.toSorted((a, b) => a.from - b.from)) {
+    sum += Math.max(0, to - Math.max(from, until));
+    until = Math.max(until, to);
+  }
+  return sum;
+}
+
+/**
+ * How long an ended run stood still for approvals and checks, which Azure DevOps counts in the run's own time. While
+ * another stage's job ran it didn't stand still. A stage's checkpoint lasts until all its checks have passed.
+ */
+function waitedIn(records: readonly Json[], { started, finished }: PipelineRun): number {
+  if (started === null || finished === null) return 0;
+  const [start, end] = [Date.parse(started), Date.parse(finished)];
+  const spansOf = (type: string): Span[] =>
+    records.flatMap((r) => {
+      const [from, to] = [wordOf(r.startTime), wordOf(r.finishTime)];
+      if (r.type !== type || from === null || to === null) return [];
+      // The first stage's checks pass before the run starts.
+      return [{ from: Math.max(start, Date.parse(from)), to: Math.min(end, Date.parse(to)) }];
+    });
+  const jobs = spansOf("Job");
+  return covered([...jobs, ...spansOf("Checkpoint")]) - covered(jobs);
 }
 
 /** What `each` brings for every one of `all`, a few at a time. */
@@ -283,20 +327,23 @@ export async function readRuns(
     }
   }
   const all = mergeRuns(runs);
-  const failures = new Set(all.map(failure));
-  for (const key of known.failed.keys()) if (!failures.has(key)) known.failed.delete(key);
+  const endings = new Set(all.map(ending));
+  for (const key of known.ended.keys()) if (!endings.has(key)) known.ended.delete(key);
   // Kept before the jobs are asked for, so the list shows when the network goes halfway.
-  const last = all.map((run) => ({ ...run, failedIn: known.failed.get(failure(run)) ?? null }));
+  const last = all.map((run) => ({ ...run, ...known.ended.get(ending(run)) }));
   known.last = { at: new Date(now).toISOString(), runs: last, missing: [...missing] };
-  const worth = worthAsking(last);
+  const unknown = (run: PipelineRun) => !known.ended.has(ending(run));
+  const passed = lastOfEach(last).filter((run) => run.state === "passed" && unknown(run));
+  const worth = new Set([...worthAsking(last), ...passed.slice(0, PASSED_AT_ONCE)]);
   const told = await together(last, async (run) => {
-    if (!worth.has(run) || known.failed.has(failure(run))) return run;
+    if (!worth.has(run) || !unknown(run)) return run;
     try {
-      const jobs = jobsOf(await recordsOf(run, auth, get));
+      const records = await recordsOf(run, auth, get);
+      const jobs = jobsOf(records);
       if (run.state === "running") return { ...run, jobs: jobsDone(jobs) };
-      const failedIn = failedName(jobs);
-      known.failed.set(failure(run), failedIn);
-      return { ...run, failedIn };
+      const its: Told = { failedIn: failedName(jobs), waited: waitedIn(records, run) };
+      known.ended.set(ending(run), its);
+      return { ...run, ...its };
     } catch (err) {
       if (err instanceof Unreachable) throw err;
       say(whyNot(`The jobs of ${run.pipeline} in ${run.project}`, err));

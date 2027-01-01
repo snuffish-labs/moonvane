@@ -163,6 +163,51 @@ it("follows a build from queued to running to failed", async () => {
   expect(asked.filter((path) => path.endsWith("/timeline"))).toEqual([]);
 });
 
+it("leaves out how long a build stood still for an approval, as its checkpoints say, and asks once", async () => {
+  // As Azure DevOps sends them: a stage's checkpoint lasts as long as its approval, and the first stage's ends before
+  // the build starts.
+  const during = (type: string, from: string, to: string | null) => ({
+    ...{ id: `${type} ${from}`, type, name: type, state: "completed", result: "succeeded" },
+    ...{ startTime: `2026-12-20T${from}Z`, finishTime: to && `2026-12-20T${to}Z` },
+  });
+  const records = [
+    during("Checkpoint", "00:59:00", "00:59:30"),
+    during("Job", "01:00:00", "01:10:00"),
+    during("Checkpoint", "01:05:00", "09:00:00"),
+    during("Checkpoint.Approval", "01:05:00", "09:00:00"),
+    // Another stage waits at the same time, and a third runs meanwhile.
+    during("Checkpoint", "01:10:00", "08:00:00"),
+    during("Job", "02:00:00", "02:30:00"),
+    during("Job", "09:00:00", "09:05:00"),
+    during("Checkpoint", "09:05:00", null),
+  ];
+  const ran = { startTime: "2026-12-20T01:00:00Z", finishTime: "2026-12-20T09:05:00Z" };
+  const { asked, get } = azure({
+    "/build/builds": builds(() => [build(5, ran), build(4)]),
+    "/timeline": () => ({ records }),
+  });
+  const known = noRunsKnown();
+  // 01:10 to 09:00, without the half hour a job ran.
+  const waited = 7 * 3_600_000 + 20 * 60_000;
+  expect((await reading(get, known)).runs).toMatchObject([{ waited }, { waited: 0 }]);
+  // Only the last one of a pipeline on a branch stands in the list.
+  expect(asked.filter((path) => path.endsWith("/timeline"))).toEqual(["/shop/Payments/_apis/build/builds/5/timeline"]);
+  asked.length = 0;
+  expect((await reading(get, known)).runs).toMatchObject([{ waited }, { waited: 0 }]);
+  expect(asked.filter((path) => path.endsWith("/timeline"))).toEqual([]);
+});
+
+it("asks for the waits of 50 builds that passed at a time", async () => {
+  const many = Array.from({ length: 60 }, (_, i) => build(1, { id: i, definition: { id: i, name: `ci-${i}` } }));
+  const { asked, get } = azure({ "/build/builds": builds(() => many) });
+  const known = noRunsKnown();
+  const count = () => asked.filter((path) => path.endsWith("/timeline")).length;
+  await reading(get, known);
+  expect(count()).toBe(50);
+  await reading(get, known);
+  expect(count()).toBe(60);
+});
+
 it("asks a project where nothing ran for a day only once in a while", async () => {
   const old = { queueTime: "2026-12-10T11:00:00Z" };
   const { asked, get } = azure(
