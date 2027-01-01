@@ -6,6 +6,7 @@
   "description": "MoonVane on an iPhone: an Expo app around the page MoonVane serves to phones you paired.",
   "main": "src/index.ts",
   "scripts": {
+    "postinstall": "node scripts/patch-expo-jsi.mjs",
     "typecheck": "tsc --noEmit",
     "bundle": "expo export --platform ios --output-dir dist",
     "install-on-phone": "expo run:ios --device --configuration Release"
