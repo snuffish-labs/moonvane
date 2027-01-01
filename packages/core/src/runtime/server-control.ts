@@ -389,22 +389,22 @@ export class ServerControl implements HostControl {
     const folder = session && this.keptAs(id)?.cwd;
     const its = folder === undefined ? null : { folder, msg };
     for (const side of [this.opts.reviews, this.phones]) side.heard(id, its);
-    if (!session) {
-      this.states.delete(id);
-      this.told.delete(id);
-      this.ending.delete(id);
-      this.begins.delete(id);
-      this.read.delete(id);
-      this.names.delete(id);
-      for (const ids of Object.values(this.follows)) ids.delete(id);
-      this.tellNext();
-      return;
-    }
-    const state = stateOf(session.said);
+    if (session) this.stands(id, stateOf(session.said), msg);
+    else this.forgets(id);
+  }
+
+  private forgets(id: string): void {
+    for (const its of [this.states, this.told, this.ending, this.begins, this.read, this.names]) its.delete(id);
+    for (const ids of Object.values(this.follows)) ids.delete(id);
+    this.tellNext();
+  }
+
+  /** Session `id` is in `state` now that it said `msg`. */
+  private stands(id: string, state: SessionState, msg: HostMsg | undefined): void {
     if (state !== "idle") this.begins.delete(id);
     const isNew = this.states.get(id)?.state !== state;
     if (isNew) this.states.set(id, { state, since: Date.now() });
-    if (isNew || msg?.type === "ready" || msg?.type === "rate-limits") this.tellNext();
+    if (isNew || (msg && ["ready", "rate-limits"].includes(msg.type))) this.tellNext();
     if (state !== "working" && this.keptAs(id)?.stops) this.end(id);
   }
 

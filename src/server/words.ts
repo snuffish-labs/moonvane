@@ -234,6 +234,15 @@ export async function pairText(socket: string, colors: boolean): Promise<string>
 /** What `limits` calls each. */
 const LIMITS: Record<string, keyof ServerLimits> = { "at-once": "atOnce", hours: "hours", plan: "plan" };
 
+/** What you typed for the limit `name`: null for none. */
+function limitOf(name: string, limit: keyof ServerLimits, to: string): number | null {
+  const none = { atOnce: "none", hours: "always", plan: null }[limit];
+  if (to === none) return null;
+  const number = /^[1-9]\d{0,5}%?$/.test(to) ? Number.parseInt(to, 10) : Number.POSITIVE_INFINITY;
+  if (number <= (limit === "plan" ? 100 : 999_999)) return number;
+  throw new Error(`${name} takes ${none === null ? "a percentage" : `a number or ${none}`}, not "${to}".`);
+}
+
 /** The limits in `at-once 3 hours 8`. */
 function limitsOf(words: readonly string[]): Partial<ServerLimits> {
   const limits: Partial<ServerLimits> = {};
@@ -241,13 +250,9 @@ function limitsOf(words: readonly string[]): Partial<ServerLimits> {
     const [name = "", to = ""] = words.slice(i);
     const limit = Object.hasOwn(LIMITS, name) ? LIMITS[name] : undefined;
     if (!limit) throw new Error(`It limits ${Object.keys(LIMITS).join(", ")}, not ${name}.`);
-    const isNone = limit !== "plan" && to === (limit === "hours" ? "always" : "none");
-    const number = /^[1-9]\d{0,5}%?$/.test(to) ? Number.parseInt(to, 10) : Number.NaN;
-    if (!isNone && (Number.isNaN(number) || (limit === "plan" && number > 100))) {
-      const takes = { atOnce: "a number or none", hours: "a number or always", plan: "a percentage" }[limit];
-      throw new Error(`${name} takes ${takes}, not "${to}".`);
-    }
-    limits[limit] = isNone ? (null as never) : number;
+    const number = limitOf(name, limit, to);
+    if (limit !== "plan") limits[limit] = number;
+    else if (number !== null) limits.plan = number;
   }
   return limits;
 }

@@ -165,22 +165,31 @@ const limitRows = ({ atOnce, hours, plan }: ServerLimits): Row[] => [
   },
 ];
 
+const repositoryRows = (names: readonly string[]): Row[] => [
+  ...names.map((name) => ({ name, says: "", word: `start ${name} <task>` })),
+  { name: "Clone one", says: "From GitHub, Azure DevOps or elsewhere", word: "clone <address>" },
+];
+
 export function rowsOf(item: Item, { status, look, parts, versions, devices }: Data, now: number): Row[] {
   const ofPart = ({ name, says, state, word }: Part): Row => ({ name, says, mark: state, ...(word && { word }) });
   const notAccounts = ["This server", "MoonVane", "Limits", "Your iPhone"];
   if (item === "Devices") return devices ? devicesOf(devices, now) : [];
-  if (item === "Settings") return status ? limitRows(status.limits) : [];
   if (item === "Accounts") return (parts ?? []).filter(({ name }) => !notAccounts.includes(name)).map(ofPart);
   if (item === "Check") return (parts ?? []).map(ofPart);
-  if (item === "Repositories")
-    return [
-      ...(look?.repositories ?? []).map((name) => ({ name, says: "", word: `start ${name} <task>` })),
-      { name: "Clone one", says: "From GitHub, Azure DevOps or elsewhere", word: "clone <address>" },
-    ];
+  if (item === "Repositories") return repositoryRows(look?.repositories ?? []);
   if (item === "Update" && versions && "newest" in versions && versions.newest !== versions.mine)
     return [{ name: `Get ${versions.newest}`, says: `This server has ${versions.mine}`, word: "update" }];
   if (item === "Logs") return [{ name: "Read the last 200 lines", says: "", word: "logs" }];
-  if (item !== "Stop or remove") return [];
+  return ofServer(item, status);
+}
+
+/** The rows of what is set on the server as a whole. */
+function ofServer(item: Item, status: ServerStatus | null): Row[] {
+  if (item === "Stop or remove") return stopRows(status);
+  return item === "Settings" && status ? limitRows(status.limits) : [];
+}
+
+function stopRows(status: ServerStatus | null): Row[] {
   const pause = status?.paused
     ? { name: "Go on", says: "The sessions that worked go on", word: "resume" }
     : { name: "Pause all", says: "Claude stops where it works", word: "pause" };

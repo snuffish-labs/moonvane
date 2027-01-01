@@ -134,11 +134,14 @@ and an item opens over it.
 
 ## Limits
 
-| Limit | At first | Takes | Does |
-| --- | --- | --- | --- |
-| `at-once` | 3 | A number, or `none` | So many sessions work at the same time. One more that is started waits until another is idle |
-| `hours` | 8 | A number, or `always` | So long the sessions go on without you. Then they pause until you look |
-| `plan` | 80 | A percentage | From this share of the plan's 5-hour limit no new session begins, until the limit starts over |
+- **`at-once`** is how many sessions work at the same time, 3 at first. One more that is started waits until another is idle.
+  It takes a number or `none`.
+- **`hours`** is how long the sessions go on without you, 8 at first. Then they pause until you look. It takes a number or
+  `always`.
+- **`plan`** is the share of the plan's 5-hour limit from which no new session begins, 80 at first. It waits until the limit
+  starts over. It takes a percentage.
+
+What counts:
 
 - **A session that waits** has its folder and its branch already, and its row says what it waits for. Those that wait begin in
   the order you started them.

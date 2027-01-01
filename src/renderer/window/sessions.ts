@@ -1,5 +1,5 @@
 import type { Inbox, NewComment, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
-import type { CutBy, RunningTask } from "@moonvane/core/protocol";
+import type { CutBy } from "@moonvane/core/protocol";
 import type { Pull } from "../../main/cloud/cloud-pull.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { PlanView } from "../../main/plans/plans.js";
@@ -238,10 +238,15 @@ function idleWords(info: Pick<SessionInfo, "startedBy" | "coordinator">, cut: Cu
   return drafted ? `${words} · draft` : words;
 }
 
-/** What works in a session after its turn: its subagents, else the commands it goes on after; null for nothing. */
-function worksOn(agents: number, commands: readonly RunningTask[]): SessionStatus | null {
-  if (agents > 0) return { ring: "working", status: subagentWords(agents) };
-  return commands.length > 0 ? { ring: "working", status: tasksWords(commands) } : null;
+/**
+ * What holds a session back that its server hasn't let begin, or what works in one after its turn: its subagents, else
+ * the commands it goes on after. Null for nothing.
+ */
+function worksOn({ server, background }: Pick<SessionInfo, "server" | "background">, agents: number) {
+  if (server?.held) return { ring: "idle" as const, status: HELD_SAYS[server.held] };
+  if (agents > 0) return { ring: "working" as const, status: subagentWords(agents) };
+  const commands = commandsIn(background);
+  return commands.length > 0 ? { ring: "working" as const, status: tasksWords(commands) } : null;
 }
 
 /**
@@ -282,9 +287,7 @@ export function rowStatus(
   if (over) return over;
   if (info.readingPush) return { ring: "working", status: "Working" };
   if (asksYou(info)) return { ring: "waiting", status: ASKED_YOU };
-  const held = info.server?.held;
-  if (held) return { ring: "idle", status: HELD_SAYS[held] };
-  const works = worksOn(agents, commandsIn(info.background));
+  const works = worksOn(info, agents);
   if (works) return works;
   if (info.done) return { ring: "done", status: "Done" };
   const server = info.background?.some((t) => t.server) ? " · server runs" : "";

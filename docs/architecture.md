@@ -224,7 +224,7 @@ that Linux keeps a session's command out of the host's memory, and the host refu
 ([decision 2889](decisions/2889-the-setup-makes-a-user-and-a-node-nobody-can-look-into.md)).
 
 **A server's limits.** `ServerControl` holds back what a session was started for (`first` in `sessions.json`) until the limits
-let it begin (`packages/core/src/runtime/server-limits.ts`, [decision NNNN](decisions/NNNN-a-servers-limits-hold-back-new-sessions.md)).
+let it begin (`packages/core/src/runtime/server-limits.ts`, [decision 2926](decisions/2926-a-servers-limits-hold-back-new-sessions.md)).
 It looks when a session's state changes, when Claude says how much of the plan is used, and each minute. In the same minute it
 pauses the sessions once nobody has looked for too long. `away` in `sessions.json` says that the pause is its own, so the next
 look ends it: a MoonVane that connects, an ask on the command's socket, or a phone that opens the page.
