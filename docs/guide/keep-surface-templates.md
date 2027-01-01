@@ -24,13 +24,14 @@ When the shelf has a template of that name, the sheet says so:
 - **Update it** puts the new one in its place. The one before goes to the system's trash, where you can get it back.
 - **Keep both** saves a second one, and its file gets a number. Nothing is written over.
 
-From a session in a worktree MoonVane made, the template is saved in the worktree. The window lists it once you commit
-it and merge it into the repository's folder. Pick **Yours, in every project** to have it at hand right away.
+From a session in a worktree MoonVane made, the project's shelf is the worktree's, such as **shop-web @ late-orders**. The
+template is there for this session at once, and for the repository's other sessions
+[once the branch is merged](#use-a-template-in-a-worktree). Pick **Yours, in every project** to have it everywhere right
+away.
 
 ## Use a template in a session
 
-1. Open the **Templates** tab on the stage. It shows the project's templates and your own, each as it looks. In a
-   worktree MoonVane made, it shows only your own.
+1. Open the **Templates** tab on the stage. It shows the project's templates and your own, each as it looks.
 2. Go to a card with the arrows or a click. **Filter** narrows them by name and by when to use them.
 3. Press **Use here** (↵). Claude gets asked for that surface, with what this session is about in place of the
    example's content.
@@ -39,6 +40,21 @@ it and merge it into the repository's folder. Pick **Yours, in every project** t
 ![The stage's Templates tab, with a project's templates and your own as cards, and Use here on the marked one](images/template-use-latte.png#gh-light-mode-only)
 
 **Use in a new session**, under **More** and in a card's right-click menu, starts a session in the same folder with it.
+
+### Use a template in a worktree
+
+In a session whose folder is a worktree MoonVane made, the tab shows what only its branch has in a group of its own, over
+the repository's templates and yours.
+
+![The Templates tab in a worktree: Late orders by week under Only on late-orders, then shop-web's templates](images/template-worktree.png#gh-dark-mode-only)
+![The Templates tab in a worktree: Late orders by week under Only on late-orders, then shop-web's templates](images/template-worktree-latte.png#gh-light-mode-only)
+
+- **Only on late-orders** has the templates you saved or changed on the branch. To give them to the repository's other
+  sessions, commit them and merge the branch.
+- **After a merge on GitHub or Azure DevOps** the group stays until you pull in the repository's own folder: MoonVane
+  compares the worktree with the files there.
+- **A template that both have in two versions** shows once, as the branch has it.
+- **The Library** doesn't list the branch's own. It has them once the repository's folder does.
 
 ## Start a session from a template
 
@@ -112,7 +128,7 @@ no trust: they are your files.
 
 To have a project's read:
 
-1. Start a session in the project's own folder, not in a worktree. It asks whether to load the folder's settings, and
+1. Start a session in the project's own folder. It asks whether to load the folder's settings, and
    `.moonvane/surfaces` is among the files it names.
 2. Tick **Remember for this folder**, and press **Trust and load** (⌘↵).
 
@@ -120,6 +136,8 @@ What to expect of that trust:
 
 - **The first template you save keeps it.** In a project's own folder that you had MoonVane remember, the template shows
   at once ([decision 2933](../decisions/2933-trust-holds-over-the-first-template-moonvane-saves.md)).
+- **The first template in a worktree asks.** When the repository has none yet, the one you save in a worktree MoonVane
+  made shows once you trusted the worktree's settings for good: reopen the session, and it asks.
 - **A folder that never asked has no trust to keep.** With no `CLAUDE.md`, hooks or other settings of its own, its
   first template is what makes the next session ask.
 - **A first template that git brings asks.** When a pull or a merge brings it, your own from a worktree too, the next

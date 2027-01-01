@@ -192,6 +192,8 @@ const SHOTS = {
   "template-save-latte.png": "compare/build/LB-save-latte.png",
   "template-use.png": "compare/build/LB-stage-mocha.png",
   "template-use-latte.png": "compare/build/LB-stage-latte.png",
+  "template-worktree.png": "compare/build/LB-stage-worktree-mocha.png",
+  "template-worktree-latte.png": "compare/build/LB-stage-worktree-latte.png",
   "template-new-session.png": "compare/build/LB-home-mocha.png",
   "template-new-session-latte.png": "compare/build/LB-home-latte.png",
   "library.png": "compare/build/LB-library-list-mocha.png",
