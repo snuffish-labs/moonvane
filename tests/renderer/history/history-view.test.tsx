@@ -1131,6 +1131,68 @@ describe("History", () => {
     expect(history.continueFrom).not.toHaveBeenCalled();
     expect(handoff.start).not.toHaveBeenCalled();
   });
+
+  it("moves focus to the list when picking Plans, and answers ↵ and ⌘↵ on the shown row without list focus", async () => {
+    const file = "/Users/snuffish/.moonvane/handoffs/1-to-2.md";
+    const plan: PastPlan = {
+      file: "docs/plan.md",
+      path: "/Users/snuffish/Projects/kladler/docs/plan.md",
+      cwd: "/Users/snuffish/Projects/kladler",
+      title: "Checkout rewrite",
+      phases: 2,
+      ran: [
+        {
+          number: 1,
+          name: "Map the cart",
+          session: sessions[1]?.sessionId ?? "",
+          tokens: 1000,
+          tokensError: null,
+          handoff: {
+            file,
+            name: "1-to-2.md",
+            to: 2,
+            tokens: 1600,
+            outline: {
+              goal: "",
+              done: "",
+              decisions: ["Use cents"],
+              didntWork: [],
+              readFirst: [],
+              next: ["Build payment"],
+              questions: [],
+            },
+          },
+        },
+        {
+          number: 2,
+          name: "Payment service",
+          session: sessions[0]?.sessionId ?? "",
+          tokens: 2000,
+          tokensError: null,
+          handoff: null,
+        },
+      ],
+      error: null,
+    };
+    const history = fakeHistory([], sessions, [], [], [plan]);
+    const handoff = handoffFake();
+    const onReopened = vi.fn();
+    renderInApp(
+      <HistoryView handoff={handoff} history={history} mac now={NOW} synced start={vi.fn()} onReopened={onReopened} />,
+    );
+    await pickFilter("Plans");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Plan/ }));
+    // Even if focus is outside the list (e.g. on the page), ↵ reopens the shown plan row.
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    await waitFor(() => expect(history.reopen).toHaveBeenCalledWith(sessions[0]?.sessionId));
+    // And on a handoff row, ⌘↵ starts again from the handoff without needing focus on the row.
+    const handoffRow = screen.getByRole("button", { name: /Handoff 1 → 2/ });
+    clickOnce(handoffRow);
+    handoffRow.blur();
+    fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
+    await waitFor(() => expect(handoff.start).toHaveBeenCalledWith(file));
+  });
 });
 
 describe("the list and its keys", () => {

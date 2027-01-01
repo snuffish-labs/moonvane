@@ -781,6 +781,28 @@ function hintsOf(row: HistoryRow | undefined, filters: boolean, mac: boolean): K
 /** Whether ⌘↵ goes on from a copy of the row's session: not for a review, nor a handoff, whose row's session is another phase's. */
 const canContinue = ({ plan, session }: HistoryRow) => !plan?.handoff && !session.review;
 
+/** What ⌘↵ does on `row`: start again from its handoff, or continue in a new session. */
+function continueRow(
+  row: HistoryRow,
+  startAgain: (file: string) => Promise<void>,
+  continueFrom: (id: string) => Promise<void>,
+): (() => void) | null {
+  const file = handoffFile(row);
+  if (file) return () => void startAgain(file);
+  return canContinue(row) ? () => void continueFrom(row.session.sessionId) : null;
+}
+
+/** The ↵ and ⌘↵ actions on the currently shown row, or none while none is shown or one is reopening. */
+function rowActs(
+  shown: HistoryRow | undefined,
+  reopening: string | null,
+  openRow: (row: HistoryRow) => void,
+  continueAct: (row: HistoryRow) => (() => void) | null,
+): Pick<ViewActs, "open" | "again"> {
+  if (!shown || reopening !== null) return { open: null, again: null };
+  return { open: () => openRow(shown), again: continueAct(shown) };
+}
+
 /** The top bar: the title, the filters and the search. */
 function Head(props: {
   field: RefObject<HTMLInputElement | null>;
@@ -822,11 +844,10 @@ function Head(props: {
   );
 }
 
-/** Whether a bare key is History's: pressed in it, or on what the window holds it in while nothing in it has the focus. */
+/** Whether a key is History's: pressed in it, or on what the window holds it in while nothing in it has the focus. */
 function isOurs(e: globalThis.KeyboardEvent, view: HTMLElement | null): boolean {
   // It stays drawn, out of sight, behind Settings and the Tour.
-  if (!view || isAside(view) || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(e.target))
-    return false;
+  if (!view || isAside(view) || e.defaultPrevented || e.altKey || typing(e.target)) return false;
   return e.target instanceof Node && (view.contains(e.target) || e.target.contains(view)) && !layerOpen(view);
 }
 
@@ -850,14 +871,26 @@ interface ViewActs {
   clear: (() => void) | null;
   /** Shows the filter before or after, for ⇥. */
   step: (e: globalThis.KeyboardEvent) => void;
+  /** Reopens the picked row on ↵ when focus isn't on a button or link. */
+  open: (() => void) | null;
+  /** Continues or starts again from the picked row on ⌘↵. */
+  again: (() => void) | null;
+}
+
+/** What ↵ or ⌘↵ does on the picked row when pressed outside a button or link. */
+function enterAct(e: globalThis.KeyboardEvent, acts: Pick<ViewActs, "open" | "again">): (() => void) | null {
+  if (e.key !== "Enter" || e.shiftKey || e.repeat) return null;
+  if (e.metaKey || e.ctrlKey) return acts.again;
+  return e.target instanceof Element && e.target.closest("button, a") !== null ? null : acts.open;
 }
 
 /** What a key does in History, if anything. */
-function actOn(e: globalThis.KeyboardEvent, view: HTMLElement, { find, clear, step }: ViewActs): (() => void) | null {
-  if (e.key === "/") return find;
-  if (e.key === "Escape") return clear;
+function actOn(e: globalThis.KeyboardEvent, view: HTMLElement, acts: ViewActs): (() => void) | null {
+  if (e.metaKey || e.ctrlKey || e.key === "Enter") return enterAct(e, acts);
+  if (e.key === "/") return acts.find;
+  if (e.key === "Escape") return acts.clear;
   // In the preview ⇥ goes through its buttons as it does anywhere.
-  if (e.key === "Tab") return e.target instanceof Element && e.target.closest(PREVIEW) ? null : () => step(e);
+  if (e.key === "Tab") return e.target instanceof Element && e.target.closest(PREVIEW) ? null : () => acts.step(e);
   return crossing(e, view);
 }
 
@@ -888,8 +921,10 @@ function useMoves(props: {
   offered: readonly Scope[];
   scope: Scope;
   onScope: (scope: Scope) => void;
+  open: (() => void) | null;
+  again: (() => void) | null;
 }) {
-  const { view, list, query, onQuery, offered, scope, onScope } = props;
+  const { view, list, query, onQuery, offered, scope, onScope, open, again } = props;
   const field = useRef<HTMLInputElement>(null);
   useFindField(field);
   const toList = () => {
@@ -907,6 +942,10 @@ function useMoves(props: {
     onQuery("");
     setAsked((n) => n + 1);
   };
+  const pickScope = (to: Scope) => {
+    onScope(to);
+    setAsked((n) => n + 1);
+  };
   useViewKeys(view, {
     find: () => {
       field.current?.focus();
@@ -916,8 +955,10 @@ function useMoves(props: {
     step: (e) => {
       if (offered.length > 1 && stepTabs(e, offered, scope, onScope)) setAsked((n) => n + 1);
     },
+    open,
+    again,
   });
-  return { field, toList, clear };
+  return { field, toList, clear, pickScope };
 }
 
 /** The least the list and the preview each keep, in pixels. */
@@ -1032,9 +1073,6 @@ export function HistoryView({
   const preview = usePreview(history, shown?.session.sessionId ?? null);
   const { view, list: listWidth } = useListWidth();
 
-  const onScope = (to: Scope) => onAt((was) => ({ ...was, scope: to }));
-  const { field, toList, clear } = useMoves({ view, list, query, onQuery: search, offered, scope, onScope });
-
   // Reopen goes on with the session itself; Continue starts a new one from a copy of its conversation.
   const open = async (id: string, how: "reopen" | "continueFrom", message?: string) => {
     setReopening(id);
@@ -1062,13 +1100,24 @@ export function HistoryView({
     }
   };
   const openRow = ({ session }: HistoryRow) => reopening === null && void open(session.sessionId, "reopen");
+  const continueAct = (row: HistoryRow) => continueRow(row, startAgain, (id) => open(id, "continueFrom"));
   const onRowKey = (e: KeyboardEvent, row: HistoryRow) => {
     if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || reopening !== null) return;
     e.preventDefault();
-    const file = handoffFile(row);
-    if (file) void startAgain(file);
-    else if (canContinue(row)) void open(row.session.sessionId, "continueFrom");
+    continueAct(row)?.();
   };
+
+  const onScope = (to: Scope) => onAt((was) => ({ ...was, scope: to }));
+  const { field, toList, clear, pickScope } = useMoves({
+    view,
+    list,
+    query,
+    onQuery: search,
+    offered,
+    scope,
+    onScope,
+    ...rowActs(shown, reopening, openRow, continueAct),
+  });
   const sessionMenu = (row: HistoryRow) =>
     rowMenu({
       mac,
@@ -1106,7 +1155,7 @@ export function HistoryView({
       style={{ "--history-list": `${listWidth.value}px` } as CSSProperties}
     >
       <Head field={field} query={query} onQuery={search} toList={toList}>
-        <ScopePicker scope={scope} offered={offered} counts={counts} onScope={onScope} />
+        <ScopePicker scope={scope} offered={offered} counts={counts} onScope={pickScope} />
       </Head>
       <div className="kd-history-main" data-alone={!shown || undefined}>
         {error && (
@@ -1135,7 +1184,7 @@ export function HistoryView({
             archived={offered.includes("archived")}
             onNew={onNew}
             onClear={clear}
-            onScope={onScope}
+            onScope={pickScope}
           />
         )}
         {rows.length > 0 && (
