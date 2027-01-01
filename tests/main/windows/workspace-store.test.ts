@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import type { MainMsg } from "@moonvane/core/protocol";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type OpenSession,
   type SessionInfo,
@@ -89,6 +89,9 @@ function draw(rows: readonly Workspace[]): string[] {
 const paneOf = (rows: readonly Workspace[], session: string) =>
   rows.flatMap((r) => panes(r.root)).find((p) => p.tabs.includes(session))?.id as string;
 
+/** The stores of the test that runs. */
+const stores: WorkspaceStore[] = [];
+
 function harness(
   file = join(tempDir(), "open-sessions.json"),
   phasesBefore: (session: string) => readonly string[] = () => [],
@@ -111,6 +114,7 @@ function harness(
     },
     phasesBefore,
   });
+  stores.push(store);
 
   const sessions = new Sessions(
     (cwd) => {
@@ -140,6 +144,14 @@ function harness(
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+// The next test may count what is written, and a store that still saves would count there.
+afterEach(async () => {
+  for (const store of stores.splice(0)) {
+    store.freezeForQuit();
+    await store.flushed();
+  }
 });
 
 describe("WorkspaceStore", () => {
