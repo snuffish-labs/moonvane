@@ -42,6 +42,7 @@ export function server(before?: object) {
   // As for a service whose home is its state folder.
   const places = placesIn(folder, folder);
   const runs: Run[] = [];
+  const signedOut: Partial<ServerAccounts> = {};
   const end = serveSessions({
     socket: line,
     pageOrigin: "app://kladler",
@@ -62,7 +63,15 @@ export function server(before?: object) {
           onlyHere: workLeftIn,
           placeOf: (folder) => whereIs(folder).repository,
           placeFor: (repository, task) => placeFor(repository, task, places),
-          accounts: async () => accounts,
+          accounts: async () => ({ ...accounts, ...signedOut }),
+          about: async () => ({
+            accounts: { ...accounts, ...signedOut },
+            version: { mine: "0.41.0", newest: "0.42.0" },
+            restarts: 0,
+          }),
+          signOut: async (account) => {
+            signedOut[account] = { state: "out" };
+          },
           repositories: () => placedIn(places.folder),
           clone: (address) => cloneInto(places.folder, address),
           remove: (ask, working) => deleteFrom(places.folder, ask, working),

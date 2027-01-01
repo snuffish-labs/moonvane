@@ -4,9 +4,9 @@
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { Duplex } from "node:stream";
-import type { ServerNews, ServerRepository, Standing } from "@moonvane/core/host-line";
+import type { Asked, ServerNews, ServerRepository, Standing } from "@moonvane/core/host-line";
 import { type HostMsg, hostMsgOf, type MainMsg, poolHostMsgOf } from "@moonvane/core/protocol";
-import type { ServerSession, StartPicks } from "@moonvane/core/server-control";
+import type { ServerAsk, ServerSession, StartPicks } from "@moonvane/core/server-control";
 import { fullName, type Place } from "../../shared/place.js";
 import { HostProcess, sessionChannel } from "../sessions/host-process.js";
 import type { SessionInfo } from "../sessions/sessions.js";
@@ -35,7 +35,18 @@ export type ServerState = {
   lost: { since: number; why: string } | null;
   /** The repositories it can start a session in; null until it is reached, and where its MoonVane is too old for that. */
   repositories: readonly ServerRepository[] | null;
+  /** Since when it runs; null until it is reached, and where its MoonVane is too old to be asked about itself. */
+  since: number | null;
+  sessions: readonly ServerRow[];
 };
+
+/** What Settings › Your server asks. */
+export type PageAsk = Extract<ServerAsk, { word: "about" | "pause" | "resume" | "sign-out" | "delete" }>;
+const PAGE_WORDS = ["about", "pause", "resume", "sign-out", "delete"];
+export const isPageAsk = (ask: ServerAsk | null): ask is PageAsk => ask !== null && PAGE_WORDS.includes(ask.word);
+
+/** A session there, as Settings counts it. `id` is the window's. */
+export type ServerRow = Pick<ServerSession, "id" | "state" | "repository" | "onlyHere">;
 
 export type ServerEvents = {
   /** The list, or how the server is. */
@@ -87,6 +98,7 @@ export class ServerSessions {
   private paused = false;
   private lost: ServerState["lost"] = null;
   private repositories: ServerState["repositories"] = null;
+  private since: number | null = null;
   private cut: ReturnType<typeof setTimeout> | undefined;
   private again: ReturnType<typeof setTimeout> | undefined;
   private tries = 0;
@@ -105,8 +117,12 @@ export class ServerSessions {
 
   /** Null while you have no server. */
   get state(): ServerState | null {
-    const { address, name, reached, paused, lost, repositories } = this;
-    return address === null ? null : { address, name, reached, paused, lost, repositories };
+    const { address, name, reached, paused, lost, repositories, since } = this;
+    if (address === null) return null;
+    const sessions = this.rows.map(({ id, state, repository, onlyHere }) => ({
+      ...{ id: this.idOf(id), state, repository, onlyHere },
+    }));
+    return { address, name, reached, paused, lost, repositories, since, sessions };
   }
 
   /** Follows the server at `address` from here on, or none. The one before goes on with its sessions. */
@@ -125,6 +141,7 @@ export class ServerSessions {
     this.rows = [];
     this.paused = false;
     this.repositories = null;
+    this.since = null;
     this.lost = null;
     this.tries = 0;
     this.said = "";
@@ -230,9 +247,18 @@ export class ServerSessions {
     if (!host) throw new Error(`MoonVane can't reach ${name} now.`);
     const there = this.named(repository);
     if (there === undefined) throw new Error(`${name} doesn't have ${fullName(repository)}. Clone it there first.`);
-    const id = await host.asks({ word: "start", repository: there, task, ...picks });
+    const { started: id } = await host.asks({ word: "start", repository: there, task, ...picks });
     if (id === null) throw new Error(`${name} didn't say which session it started.`);
     return this.idOf(id);
+  }
+
+  /** Has the server do what Settings asks, or say it. */
+  async asks(ask: PageAsk): Promise<Asked> {
+    const { host, name } = this;
+    if (!host) throw new Error(`MoonVane can't reach ${name} now.`);
+    // It would take an ask that it can't read for a broken line.
+    if (this.since === null) throw new Error(`The MoonVane on ${name} is too old for that. Update it there first.`);
+    return host.asks(ask);
   }
 
   private async connect(): Promise<void> {
@@ -355,9 +381,10 @@ export class ServerSessions {
     this.events.changed();
   }
 
-  private hears({ name, paused, sessions, repositories }: ServerNews): void {
+  private hears({ name, since, paused, sessions, repositories }: ServerNews): void {
     this.name = name;
     this.paused = paused;
+    this.since = since ?? null;
     this.repositories = repositories ?? null;
     this.reached = true;
     this.rows = sessions;

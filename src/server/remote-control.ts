@@ -5,7 +5,8 @@ import { claudePath } from "@moonvane/core/env";
 import { PAGE_ORIGIN } from "../main/app/shell.js";
 import { whereIs } from "../main/sessions/repository.js";
 import { workLeftIn } from "../main/sessions/work-left.js";
-import { accountsHere } from "./accounts.js";
+import { aboutHere } from "./about.js";
+import { accountsHere, signOutHere } from "./accounts.js";
 import { clearHalves, cloneInto, deleteFrom } from "./clones.js";
 import { install, uninstall } from "./install.js";
 import { bridge, LINE_SOCKET } from "./line.js";
@@ -44,6 +45,8 @@ async function serve(): Promise<void> {
     onlyHere: workLeftIn,
     placeOf: (folder) => whereIs(folder).repository,
     accounts: () => accountsHere(claudePath()),
+    about: () => aboutHere(claudePath()),
+    signOut: (account) => signOutHere(account, claudePath()),
     repositories: () => placedIn(places.folder),
     clone: (address) => cloneInto(places.folder, address),
     remove: (ask, working) => deleteFrom(places.folder, ask, working),

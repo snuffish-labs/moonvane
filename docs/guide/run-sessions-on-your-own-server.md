@@ -69,6 +69,19 @@ You can also start one on the server itself. Run `moonvane --remote-control`, pr
 - **Its files are on the server.** So Review, the terminal, the app beside the chat, Hand off and Rename aren't there for it,
   and a file from this computer can't be attached. Paste its text, or an image.
 
+## Look after it
+
+Settings › **Your server** says how the server is. Each part also says it in the list at the left, such as **1 needs you**
+beside **Sessions**.
+
+- **Pause** stops Claude in every session there and starts nothing new, until you press **Go on**.
+- **Show it** opens the session that waits for you.
+- **Sign out** takes the server's sign-in to Claude, GitHub or Azure DevOps away. Without Claude's no session there can go on,
+  so with sessions there it asks first. To sign in again, run `moonvane --remote-control sign-in claude` on the server.
+- **Delete** takes a repository off the server, with its sessions' folders. It first says which commits, files and stashes are
+  only there. **Delete it for good** deletes them too, and nothing brings them back.
+- **Version** says when there is a newer MoonVane for it. Run `moonvane --remote-control update` there to get it.
+
 ## When MoonVane can't reach it
 
 The rows say **Can't reach north** and since when, and the sessions go on there. MoonVane tries again by itself. The page

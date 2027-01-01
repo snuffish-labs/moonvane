@@ -12,6 +12,7 @@ afterEach(cleanup);
 const WEB = onGitHub("acme", "shop-web");
 const NORTH: ServerState = {
   ...{ address: "sam@north", name: "north", reached: true, paused: false, lost: null },
+  ...{ since: 0, sessions: [] },
   repositories: [{ name: "acme/shop-web", place: WEB.id }],
 };
 const FOLDER: SessionFolder = {

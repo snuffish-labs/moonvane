@@ -3399,7 +3399,13 @@ function App({ views }: { views: SessionViews }) {
       }
     >
       <Cover is="settings" name="Settings" route={route}>
-        <SettingsPage at={route.settings} onAt={covers.settings} onBack={covers.back} mac={mac} />
+        <SettingsPage
+          at={route.settings}
+          onAt={covers.settings}
+          onBack={covers.back}
+          mac={mac}
+          onShow={(id) => go({ view: "session", id })}
+        />
       </Cover>
       <Cover is="tour" name="The Tour" route={route}>
         <TourView

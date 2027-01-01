@@ -14,6 +14,7 @@ export const REMOTE_WORDS: readonly (readonly [typed: string, does: string])[] =
   ["setup", "Put MoonVane on this server, or do so again"],
   ["update", "Get the newest release"],
   ["sign-in <account>", "Sign the server in to claude, github or azure"],
+  ["sign-out <account>", "Sign the server out of one of them"],
   ["commits-as <name> <email>", "Who the sessions' commits are made by"],
   ["remove [--yes]", "Take MoonVane off this server. What the sessions made stays"],
   ["serve", "Run the sessions. systemd starts this, with two sockets"],

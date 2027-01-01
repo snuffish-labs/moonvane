@@ -73,6 +73,15 @@ it("does a word, and says what came of it", async () => {
   await shows("Fix the cart");
 });
 
+it("shows at once that the server is signed out", async () => {
+  const { command } = server();
+  const { input, shows } = opened(command);
+  await shows(/Accounts +signed in/);
+  input.write(":sign-out claude\r");
+  await shows("The server is signed out of claude.");
+  await shows(/Accounts +signed out/);
+});
+
 it("gives the terminal to a word that needs it, and takes it back", async () => {
   const { command } = server();
   const given: string[][] = [];

@@ -241,6 +241,12 @@ server isn't known to have it, `looksFor` asks once more, since you may have clo
 fails with that it may have been done, and is never sent again. `SPEAKS` stays as it is: an older host sends no
 repositories, so the row says that its MoonVane is older.
 
+**Settings › Your server.** The page has what the host tells anyway: its sessions, its repositories and since when it runs. For
+the rest it asks (`own-server:ask`, `PageAsk` in `server-sessions.ts`), and main lets only those asks through. Who the server
+is signed in as, its newest version and how often systemd started it again take it seconds (`src/server/about.ts`), so they are
+asked when the page opens. A host that doesn't say since when it runs is too old for that, and is asked nothing: it would take
+an ask that it can't read for a broken line.
+
 A server has one MoonVane at a time, so the host tells the one it lets go that another came (`taken` in `host-line.ts`). That
 one doesn't come back by itself, or the two would take the server from each other for ever; it does when you go to its window
 or the computer wakes.

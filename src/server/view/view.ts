@@ -1,15 +1,13 @@
 // The full-screen view of `moonvane --remote-control` in a terminal: it asks the host how things are, draws that, and
 // does what the keys say.
 
-import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, statfsSync } from "node:fs";
 import { freemem, hostname, totalmem } from "node:os";
 import { setTimeout as wait } from "node:timers/promises";
-import { promisify } from "node:util";
+import { restarts, said, versions } from "../about.js";
 import { SERVICE_HOME } from "../install.js";
 import { partsOf } from "../look-after.js";
-import { fromGitHub, newestPackage, versionHere } from "../update.js";
 import { askServer, wordText } from "../words.js";
 import { questionNow } from "./choices.js";
 import { type Act, press } from "./keys.js";
@@ -24,30 +22,14 @@ const VERSIONS_MS = 60 * 60_000;
 /** How long the session may take to put away a card that you answered. */
 const CLOSES_MS = 5000;
 /** Those that the host does, whose answer is a line. The others take the terminal: they ask, or print more. */
-const IN_VIEW = ["start", "stop", "pause", "resume", "clone"];
+const IN_VIEW = ["start", "stop", "pause", "resume", "clone", "sign-out"];
 /** After these the view would be of a MoonVane that is no longer there. */
 const ENDS = ["update", "remove --yes"];
-
-const run = promisify(execFile);
-/** What a program says. Null when it can't: a log that only root may read, or no systemd. */
-const said = (program: string, ...given: string[]) =>
-  run(program, given).then(
-    ({ stdout }) => stdout.trimEnd(),
-    () => null,
-  );
 
 /** The computer's own readings. */
 function computer(): Pick<Data, "memory" | "disk"> {
   const { bavail, bsize } = statfsSync(existsSync(SERVICE_HOME) ? SERVICE_HOME : "/");
   return { memory: { used: totalmem() - freemem(), total: totalmem() }, disk: bavail * bsize };
-}
-
-async function versions(): Promise<Data["versions"]> {
-  const mine = versionHere();
-  return newestPackage(fromGitHub).then(
-    ({ version }) => ({ mine, newest: version }),
-    (err: Error) => ({ mine, why: err.message }),
-  );
 }
 
 /** Shows the view until you leave it. `inTerminal` does a word that needs the terminal for itself. */
@@ -123,11 +105,8 @@ export async function view(
   }
 
   async function parts(): Promise<void> {
-    const [parts, restarts] = await Promise.all([
-      partsOf(socket),
-      said("systemctl", "show", "moonvane", "--property", "NRestarts", "--value"),
-    ]);
-    learns({ parts, restarts: Number(restarts ?? 0) });
+    const [parts, again] = await Promise.all([partsOf(socket), restarts()]);
+    learns({ parts, restarts: again });
   }
 
   async function logs(): Promise<void> {
@@ -177,6 +156,7 @@ export async function view(
       const text = await wordText(words, socket);
       if (text === null)
         throw new Error(`\`${words.join(" ")}\` needs more, or less. \`:\` lists what each word takes.`);
+      if (words[0] === "sign-out") parts().catch(fails);
       return text;
     });
   }

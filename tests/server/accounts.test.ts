@@ -1,9 +1,9 @@
 // Who a server is signed in as, asked of tools that stand in for `claude`, `gh` and `az`, and of the real git.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { accountsHere } from "../../src/server/accounts.js";
+import { accountsHere, signOutHere } from "../../src/server/accounts.js";
 import { accountParts, partsText } from "../../src/server/look-after.js";
 
 let folder: string;
@@ -67,4 +67,13 @@ it("doesn't take GitHub for signed out when it can't be reached", async () => {
   tool("gh", "echo 'error connecting to api.github.com' >&2; exit 1");
   tool("az", "exit 1");
   expect(await said()).toContain("– GitHub        Can't tell. error connecting to api.github.com");
+});
+
+it("signs out with the tool that signed in, and says what that says when it can't", async () => {
+  tool("claude", `echo "$@" > ${folder}/said`);
+  tool("gh", "echo 'not logged in to any hosts' >&2; exit 1");
+  await signOutHere("claude", join(folder, "claude"));
+  expect(readFileSync(join(folder, "said"), "utf8")).toBe("auth logout\n");
+  await expect(signOutHere("github", "claude")).rejects.toThrow("not logged in to any hosts");
+  await expect(signOutHere("azure", "claude")).rejects.toThrow("az isn't installed on the server.");
 });

@@ -719,6 +719,8 @@ are drawn over the build in Mocha and Latte on 2026-12-31, after direction *A ·
 day for [#2862](https://github.com/snuffish-labs/moonvane/issues/2862). `SV-run` is home with *Run on north* picked in their menu. It is
 the build as it was on 2026-12-31, and follows `CL-new`, which draws the same for the cloud.
 
-`SV-add` and `SV-server` are Settings › Your server before and after you connect one. They are drawn over the build in Mocha and
-Latte on 2026-12-31, after direction *A · A page like the others*, which Snuffish picked that day for
-[#2864](https://github.com/snuffish-labs/moonvane/issues/2864). Of `SV-server` only the first row is built: the rest comes with SV8.
+`SV-add` and `SV-server` are Settings › Your server before and after you connect one, and `SV-view` is the page's other half, the
+server's own terminal view. They are drawn over the build in Mocha and Latte on 2026-12-31 and 2027-01-01 for
+[#2864](https://github.com/snuffish-labs/moonvane/issues/2864). `SV-server` and `SV-view` follow *F · Settings' menu says how it is*, a mix
+of three directions that Snuffish picked on 2026-12-31. `SV-server` is 1440px tall, so all its groups show. Its *Limits* come
+with SV11, and its switch and the buttons *Sign in*, *Clone*, *Read them* and *Update* with `SV-view`.

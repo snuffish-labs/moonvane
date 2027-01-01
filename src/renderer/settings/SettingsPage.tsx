@@ -16,6 +16,8 @@ export function SettingsPage(props: {
   onAt: (change: (was: SettingsAt) => SettingsAt) => void;
   onBack: () => void;
   mac: boolean;
+  /** Opens a session, such as one on your server that needs you. */
+  onShow: (session: string) => void;
 }) {
   const [settings, setSettings] = useState<SettingsSnapshot | null>(null);
   const [projects, setProjects] = useState<Project[] | { error: string } | null>(null);
@@ -76,6 +78,7 @@ export function SettingsPage(props: {
         <YourServer
           bridge={bridge().settings.ownServer}
           onAddress={(address) => bridge().settings.set("serverAddress", address)}
+          onShow={props.onShow}
         />
       }
       library={bridge().templates}

@@ -4,7 +4,13 @@ import { once } from "node:events";
 import { connect, type Socket } from "node:net";
 import { hostname } from "node:os";
 import { text } from "node:stream/consumers";
-import type { ServerAnswer, ServerAsk, ServerSession, ServerStatus } from "@moonvane/core/server-control";
+import {
+  type ServerAnswer,
+  type ServerAsk,
+  type ServerSession,
+  type ServerStatus,
+  SIGN_INS,
+} from "@moonvane/core/server-control";
 
 /** Where systemd opens the command's socket. */
 export const COMMAND_SOCKET = "/run/moonvane/command";
@@ -155,18 +161,33 @@ async function remove(repository: string, sure: boolean, socket: string): Promis
   );
 }
 
+async function clone(address: string, socket: string): Promise<string> {
+  const { cloned } = await askServer({ word: "clone", address }, socket);
+  return `${cloned} is on the server. \`moonvane --remote-control start ${cloned} <task>\` starts a session in it.`;
+}
+
+async function signOut(named: string, socket: string): Promise<string> {
+  const account = SIGN_INS.find((one) => one === named);
+  if (!account) throw new Error(`It signs out of ${SIGN_INS.join(", ")}, not of ${named}.`);
+  await askServer({ word: "sign-out", account }, socket);
+  return `The server is signed out of ${account}.`;
+}
+
+/** The words that take one thing. */
+const OF_ONE: Record<string, (named: string, socket: string) => Promise<string>> = {
+  ...{ stop, clone },
+  "sign-out": signOut,
+  delete: (named, socket) => remove(named, false, socket),
+};
+
 /** What the word `words[0]` prints. Null when there is no such word, or it takes something else. */
 export async function wordText(words: readonly string[], socket: string): Promise<string | null> {
-  const [word, named, ...more] = words;
-  if (word === "stop" && named !== undefined && more.length === 0) return stop(named, socket);
+  const [word = "", named, ...more] = words;
+  const ofOne = Object.hasOwn(OF_ONE, word) && OF_ONE[word];
+  if (ofOne && named !== undefined && more.length === 0) return ofOne(named, socket);
   // Its words may come in one or in several, as you would type them.
   if (word === "start" && named !== undefined && more.length > 0) return start(named, more.join(" "), socket);
-  if (word === "clone" && named !== undefined && more.length === 0) {
-    const { cloned } = await askServer({ word, address: named }, socket);
-    return `${cloned} is on the server. \`moonvane --remote-control start ${cloned} <task>\` starts a session in it.`;
-  }
-  if (word === "delete" && named !== undefined && (more.length === 0 || more.join(" ") === "--yes"))
-    return remove(named, more.length > 0, socket);
+  if (word === "delete" && named !== undefined && more.join(" ") === "--yes") return remove(named, true, socket);
   if (named !== undefined) return null;
   if (word === "status") return statusText((await askServer({ word }, socket)).status, Date.now());
   if (word === "pause") {

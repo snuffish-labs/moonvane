@@ -2,7 +2,7 @@
 
 import { type ExecFileException, execFile } from "node:child_process";
 import { isObject } from "@moonvane/core/json-file";
-import type { Account, ServerAccounts } from "@moonvane/core/server-control";
+import type { Account, ServerAccounts, SignIn } from "@moonvane/core/server-control";
 
 /** A sign-in is looked up over the network, and one that hangs must not hold up the answer for good. */
 const LOOKS_MS = 20_000;
@@ -50,6 +50,18 @@ async function claudeAccount(claude: string): Promise<Account> {
 /** One tool that hangs or breaks says so itself, and leaves the others their answers. */
 const looked = (account: Promise<Account>): Promise<Account> =>
   account.catch((err: Error) => ({ state: "failed", why: err.message }));
+
+/** Takes the server's sign-in away. What needs it there can't go on without one. */
+export async function signOutHere(account: SignIn, claude: string): Promise<void> {
+  const [tool, ...words] = {
+    claude: [claude, "auth", "logout"],
+    github: ["gh", "auth", "logout", "--hostname", "github.com"],
+    azure: ["az", "logout"],
+  }[account] as [string, ...string[]];
+  const ran = await run(tool, words);
+  if (ran === "missing") throw new Error(`${tool} isn't installed on the server.`);
+  if (ran.code !== 0) throw new Error(ran.err || ran.out || `${tool} ended with ${ran.code}.`);
+}
 
 export async function accountsHere(claude: string): Promise<ServerAccounts> {
   const [inClaude, github, azure, commits] = await Promise.all([

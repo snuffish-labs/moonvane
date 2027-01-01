@@ -268,6 +268,12 @@ it("starts nothing where it can't, and says why", async () => {
   expect(runs).toEqual([]);
 });
 
+it("signs the server out of the account you name", async () => {
+  const { says } = server();
+  expect(await says("sign-out", "azure")).toBe("The server is signed out of azure.");
+  await expect(says("sign-out", "gitlab")).rejects.toThrow("It signs out of claude, github, azure, not of gitlab.");
+});
+
 it("gives the next session its task, also under the number of one that ended", async () => {
   const { folder, runs, says } = server();
   cloneIn(folder, "acme/api");

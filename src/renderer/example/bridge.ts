@@ -1100,7 +1100,7 @@ export function installBridge(data: BridgeData): void {
           fn(data.ownServer ?? null);
           return () => undefined;
         },
-        ...{ tryNow: refused, start: refused },
+        ...{ tryNow: refused, ask: refused, start: refused },
       },
       phone: {
         onChange: off,

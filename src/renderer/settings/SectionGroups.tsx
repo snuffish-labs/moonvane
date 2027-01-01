@@ -1,6 +1,7 @@
 // The groups of a section under its name in Settings' list (plan SF2, board SF-sessions), and how many rows a search leaves
 // in each, in a section and in all (plan SF3, board SF-search). Both are read from the page, since what loads late, such as
-// Accounts, brings groups and rows of its own.
+// Accounts, brings groups and rows of its own. A group can also say there how it is, as your server's do (plan SV8, board
+// SV-server): its heading has that in `data-says`, with a `data-tone` for its colour.
 import { useLayoutEffect, useState } from "react";
 
 /** The page. Looked up, since a ref to it is still empty when the list, which stands before it, first asks. */
@@ -54,7 +55,7 @@ const under = (section: Element, caps: HTMLElement) =>
   (caps.parentElement ?? caps).getBoundingClientRect().top -
   (section.querySelector(".kd-settings-head")?.getBoundingClientRect().bottom ?? 0);
 
-type Groups = { of: { name: string; rows: number }[]; at: number };
+type Groups = { of: { name: string; rows: number; says: string | undefined; tone: string | undefined }[]; at: number };
 
 /**
  * A button for each group of `section`, with the one you are in marked, or during the search `q` with how many rows are
@@ -74,15 +75,22 @@ export function SectionGroups({ section, title, q }: { section: string; title: s
         0,
         groups.findLastIndex((g) => under(shown, g) <= 1),
       );
-      const of = groups.map((g) => ({ name: g.textContent ?? "", rows: rowsIn(g.parentElement) }));
+      const of = groups.map((g) => ({
+        ...{ name: g.textContent ?? "", rows: rowsIn(g.parentElement) },
+        ...{ says: g.dataset.says, tone: g.dataset.tone },
+      }));
       setGroups((was) => (was.at === at && JSON.stringify(was.of) === JSON.stringify(of) ? was : { of, at }));
     };
     read();
     const filled = new ResizeObserver(read);
     filled.observe(shown);
+    // It changes without changing the page's size.
+    const said = new MutationObserver(read);
+    said.observe(shown, { subtree: true, attributeFilter: ["data-says", "data-tone"] });
     el.addEventListener("scroll", read, { passive: true });
     return () => {
       filled.disconnect();
+      said.disconnect();
       el.removeEventListener("scroll", read);
     };
   }, [section, q]);
@@ -95,7 +103,7 @@ export function SectionGroups({ section, title, q }: { section: string; title: s
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset is for a form's fields, and these are places on the page.
     <div className="kd-settings-in" role="group" aria-label={title}>
-      {of.map(({ name, rows }, i) => (
+      {of.map(({ name, rows, says, tone }, i) => (
         <button
           // biome-ignore lint/suspicious/noArrayIndexKey: two groups can have the same name, and a group is its place.
           key={i}
@@ -107,6 +115,12 @@ export function SectionGroups({ section, title, q }: { section: string; title: s
         >
           <span className="kd-settings-name">{name}</span>
           {q && rows > 0 && <span className="kd-settings-count"> {rows}</span>}
+          {!q && says && (
+            <span className="kd-settings-says" data-tone={tone}>
+              {" "}
+              {says}
+            </span>
+          )}
         </button>
       ))}
     </div>

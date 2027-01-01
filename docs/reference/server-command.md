@@ -26,6 +26,7 @@ and git. To set a server up, unpack the file there and run `bin/moonvane --remot
 | `setup` | Put MoonVane on this server, or do so again |
 | `update` | Get the newest release |
 | `sign-in <account>` | Sign the server in to claude, github or azure |
+| `sign-out <account>` | Sign the server out of one of them |
 | `commits-as <name> <email>` | Who the sessions' commits are made by |
 | `remove [--yes]` | Take MoonVane off this server. What the sessions made stays |
 | `serve` | Run the sessions. systemd starts this, with two sockets |
@@ -104,6 +105,7 @@ and an item opens over it.
 - **`sign-in`** runs `claude auth login`, `gh auth login` or `az login` as the service's user, in your terminal. MoonVane
   sees neither the password nor the sign-in. git then uses it too, for GitHub and for `https://dev.azure.com`. The server
   needs `gh` and `az` only for the accounts you use.
+- **`sign-out`** has the same tools sign out, for claude, github or azure. Without Claude's, no session there can go on.
 - **`remove`** says how many sessions end, and which work is only on the server, in every repository there and in the
   worktrees of sessions that ended. With `--yes` it takes away the service, the
   sockets and the program. The service's user stays, with the repositories, the worktrees and the sign-ins.

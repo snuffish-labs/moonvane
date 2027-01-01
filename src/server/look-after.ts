@@ -4,7 +4,7 @@
 import { existsSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import type { Account, ServerAccounts, ServerStatus } from "@moonvane/core/server-control";
+import type { Account, ServerAccounts, ServerStatus, SignIn } from "@moonvane/core/server-control";
 import { asRoot, asService, ownerHere, PROGRAM, SERVICE_HOME, SERVICE_USER, selfAsRoot } from "./install.js";
 import { fromGitHub, type Get, newestPackage, versionHere, withPackage } from "./update.js";
 import { askServer, count, NotRunning } from "./words.js";
@@ -37,12 +37,12 @@ function serverPart(): Part {
   return { name: "This server", state: "right", says: `systemd, git and ${free} GB free` };
 }
 
-const SIGN_INS = {
+/** What each is called, and the tool that signs in to it. */
+const SIGN_INS: Record<SignIn, { name: string; tool: string }> = {
   claude: { name: "Claude", tool: "claude" },
   github: { name: "GitHub", tool: "gh" },
   azure: { name: "Azure DevOps", tool: "az" },
-} as const;
-type SignIn = keyof typeof SIGN_INS;
+};
 
 function accountPart(which: SignIn, account: Account): Part {
   const { name, tool } = SIGN_INS[which];
