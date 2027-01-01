@@ -17,6 +17,7 @@ import { saveTemplate } from "@moonvane/core/surface-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KnownFolders } from "../../../src/main/app/shell.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
+import { serveTemplateDrafts } from "../../../src/main/templates/serve-template-drafts.js";
 import { serveTemplates } from "../../../src/main/templates/serve-templates.js";
 import { TemplateUses } from "../../../src/main/templates/template-uses.js";
 import { keepingTrust, kitOf } from "../../../src/main/templates/templates.js";
@@ -39,6 +40,7 @@ let untold: string[];
 let uses: TemplateUses;
 let changed: ReturnType<typeof vi.fn<() => void>>;
 let close: () => void;
+let dirOf: Parameters<typeof serveTemplateDrafts>[0]["shelves"]["dirOf"];
 let ask: (channel: string, ...args: unknown[]) => Promise<unknown>;
 
 const put = (folder: string, file: string, text: string) => {
@@ -84,8 +86,12 @@ beforeEach(() => {
   const known = new KnownFolders(() => []);
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   ask = async (channel, ...args) => handlers.get(channel)?.(...args);
-  ({ close } = serveTemplates({
-    handle: (channel, answer) => void handlers.set(channel, answer),
+  const handle = (channel: string, answer: (...args: unknown[]) => unknown) => void handlers.set(channel, answer);
+  const drafts = { dir: join(root, "template-drafts"), changed: () => undefined };
+  // Electron's trash is the one thing here that isn't the real one: a folder stands in for it.
+  const toTrash = async (path: string) => renameSync(path, join(trash, basename(path)));
+  ({ close, dirOf } = serveTemplates({
+    handle,
     library: join(root, "library"),
     projects: async () => projects,
     worktrees: join(root, "worktrees"),
@@ -94,8 +100,8 @@ beforeEach(() => {
     untold: () => untold,
     changeUntold: async (change) => void (untold = change(untold)),
     uses,
-    // Electron's trash is the one thing here that isn't the real one: a folder stands in for it.
-    trash: async (path) => renameSync(path, join(trash, basename(path))),
+    trash: toTrash,
+    drafts,
     // Main has handed out whatever is under `root`, as it does the folders of its sessions.
     folder: (cwd) => {
       known.hand([String(cwd)]);
@@ -107,6 +113,15 @@ beforeEach(() => {
       throw err;
     },
   }));
+  serveTemplateDrafts({
+    handle,
+    ...drafts,
+    trash: toTrash,
+    save: async () => "",
+    talk: async () => "",
+    gone: () => undefined,
+    shelves: { library: join(root, "library"), dirOf, hand: () => undefined, changed },
+  });
 });
 afterEach(() => {
   close();
@@ -296,6 +311,20 @@ describe("a change to a template in a worktree", () => {
     expect(readdirSync(kitOf(tree)).sort()).toEqual(["ships.kdl", "slowest.kdl"]);
     expect(readFileSync(join(kitOf(tree), "ships.kdl"), "utf8")).toBe(surface("How an order ships"));
     expect(readdirSync(join(root, "library"))).toEqual(["questions.kdl"]);
+  });
+
+  it("is no draft's either: one is neither made from it nor saved over it", async () => {
+    const tree = await worktree();
+    const refused = "once its repository's folder has it";
+    await expect(ask("template-drafts:edit", at(tree, "ships.kdl"))).rejects.toThrow(refused);
+    // A draft's file that names it all the same, as one changed by hand can.
+    const id = String(await ask("template-drafts:edit", at(shop, "ships.kdl")));
+    const file = join(root, "template-drafts", `${id}.json`);
+    writeFileSync(file, readFileSync(file, "utf8").replaceAll(kitOf(shop), kitOf(tree)));
+    await ask("template-drafts:write", id, surface("How an order ships", "Changed"));
+    await expect(ask("template-drafts:save-over", id)).rejects.toThrow(refused);
+    expect(readFileSync(join(kitOf(tree), "ships.kdl"), "utf8")).toBe(surface("How an order ships"));
+    expect(readdirSync(trash)).toEqual([]);
   });
 
   it("deletes into the trash, and leaves the repository's file and what is kept of that", async () => {

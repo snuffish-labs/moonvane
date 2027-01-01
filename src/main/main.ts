@@ -1594,6 +1594,7 @@ const worktreesDir = () => join(app.getPath("userData"), "worktrees");
 const libraryDir = () => join(app.getPath("userData"), "library");
 // In the profile and in no project's folder, so a template that isn't done is never committed by accident.
 const templateDraftsDir = () => join(app.getPath("userData"), "template-drafts");
+const templateDraftsChanged = () => win?.webContents.send(TEMPLATE_DRAFTS_CHANGED);
 const worktrees = new Worktrees(worktreesDir());
 
 let sessions: Sessions | null = null;
@@ -2953,8 +2954,9 @@ app.whenReady().then(async () => {
         drafts: {
           dir: templateDraftsDir(),
           trash: (path) => shell.trashItem(path),
-          changed: () => win?.webContents.send(TEMPLATE_DRAFTS_CHANGED),
+          changed: templateDraftsChanged,
         },
+        dirOf: (at) => shelves.dirOf(at),
       },
       isTeammates: hosts.isTeammates,
       earlyStarts: early,
@@ -3143,7 +3145,7 @@ app.whenReady().then(async () => {
     });
     handle(OTHER_APP_SHARE, (id) => claudesOtherApps.share(String(id)));
     serveTerminal({ handle, terminals, folderOf: appFolderOf });
-    serveTemplates({
+    const shelves = serveTemplates({
       handle,
       library: libraryDir(),
       projects: () => settingsStore.projectFolders(),
@@ -3156,6 +3158,7 @@ app.whenReady().then(async () => {
       trash: (path) => shell.trashItem(path),
       folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),
       hand: (folders) => knownFolders.hand(folders),
+      drafts: { dir: templateDraftsDir(), changed: templateDraftsChanged },
       changed: () => win?.webContents.send(TEMPLATES_CHANGED),
       failed: showFailure("MoonVane can't follow a folder of templates", "following a shelf of templates"),
     });

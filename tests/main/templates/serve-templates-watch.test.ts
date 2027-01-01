@@ -38,6 +38,7 @@ it("lists the shelves all the same when a folder can't be followed, and says why
     trash: async () => undefined,
     folder: (cwd) => known.check(cwd, root),
     hand: (folders) => known.hand(folders),
+    drafts: { dir: join(root, "template-drafts"), changed: () => undefined },
     changed: () => undefined,
     failed,
   });

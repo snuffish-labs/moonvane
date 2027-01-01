@@ -663,10 +663,12 @@ export function installBridge(data: BridgeData): void {
     templateDrafts: {
       list: async () => [],
       start: refused,
+      edit: refused,
       read: refused,
       write: refused,
       remove: refused,
       save: refused,
+      saveOver: refused,
       talk: refused,
       onChange: () => () => undefined,
     },

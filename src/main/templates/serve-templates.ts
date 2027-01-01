@@ -14,6 +14,7 @@ import {
 } from "@moonvane/core/surface-kit";
 import type { ShelfRef, TemplateRef } from "../../shared/templates.js";
 import { worktreeRepository } from "../coordinator/worktrees.js";
+import { followTemplate } from "./template-drafts.js";
 import type { TemplateUses } from "./template-uses.js";
 import { type HeldTrust, keepingTrust, kitOf, listShelves, projectShelf, remembersTrust } from "./templates.js";
 import { besideRepository, treeAt } from "./worktree-shelf.js";
@@ -33,7 +34,8 @@ function shelfOf(value: unknown): ShelfRef {
   return { shelf, folder };
 }
 
-function refOf(value: unknown): TemplateRef {
+/** A template the window names, checked as a shelf is. */
+export function refOf(value: unknown): TemplateRef {
   const { file } = fieldsOf(value);
   if (typeof file !== "string") throw new Error("A template is named by its shelf and its file");
   return { ...shelfOf(value), file };
@@ -69,11 +71,17 @@ export function serveTemplates(deps: {
   uses: Pick<TemplateUses, "now" | "used" | "moved">;
   /** Moves a file to the system's trash, where the user can get it back. */
   trash: (path: string) => Promise<void>;
+  /** Your template drafts' folder, and what tells the window that they changed: one may change a template. */
+  drafts: { dir: string; changed: () => void };
   /** Tells the window that a shelf's files changed. */
   changed: () => void;
   /** A shelf can't be followed any more. */
   failed: (err: unknown) => void;
-}): { close: () => void } {
+}): {
+  close: () => void;
+  /** The folder a template is in, for a draft that changes it: refused as any other change to it is. */
+  dirOf: (at: TemplateRef) => string;
+} {
   const { handle, library, projects, worktrees, trusted, untold, changeUntold, uses, trash, folder, hand } = deps;
   const { changed, failed } = deps;
   const watchers = new Map<string, FSWatcher>();
@@ -196,6 +204,16 @@ export function serveTemplates(deps: {
     uses.moved(was, now);
     await changeUntold((untold) => untold.flatMap((path) => (path === was ? (now ?? []) : path)));
   };
+  const held = (dir: string, file: string) => ({ path: join(dir, file), text: readTemplate(dir, file) });
+  /** Has the draft that changes the template that was `was` go on with it in `file` in `dir`, where MoonVane put it. */
+  const bringDraft = (was: ReturnType<typeof held>, dir: string, file: string) => {
+    try {
+      if (followTemplate(deps.drafts.dir, was, held(dir, file))) deps.drafts.changed();
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      throw new Error(`The template is changed, but the draft of a change to it couldn't go on with it: ${why}`);
+    }
+  };
   /** An answer that changes the template the window names, and has the window list again. */
   const change =
     (make: (shelf: Shelf, file: string, arg: unknown) => unknown) => async (ref: unknown, arg: unknown) => {
@@ -211,16 +229,20 @@ export function serveTemplates(deps: {
   handle(
     "templates:rename",
     change(async (shelf, file, name) => {
-      const now = renameTemplate(inLibrary(shelf), file, textOf(name, "A template's name"));
+      const was = held(inLibrary(shelf), file);
+      const now = renameTemplate(shelf.dir, file, textOf(name, "A template's name"));
       await carry(shelf, file, join(shelf.dir, now));
+      bringDraft(was, shelf.dir, now);
       return now;
     }),
   );
   handle(
     "templates:describe",
-    change((shelf, file, when) =>
-      describeTemplate(inLibrary(shelf), file, when === null ? null : textOf(when, "What a template is for")),
-    ),
+    change((shelf, file, when) => {
+      const was = held(inLibrary(shelf), file);
+      describeTemplate(shelf.dir, file, when === null ? null : textOf(when, "What a template is for"));
+      bringDraft(was, shelf.dir, file);
+    }),
   );
   handle(
     "templates:duplicate",
@@ -232,9 +254,11 @@ export function serveTemplates(deps: {
       const shelf = shelfOf(to);
       const there = inLibrary(shelfFor(shelf));
       if (there === from.dir) throw new Error("It is on that shelf already");
-      const move = () => moveTemplate(inLibrary(from), file, there);
+      const was = held(inLibrary(from), file);
+      const move = () => moveTemplate(from.dir, file, there);
       const now = shelf.shelf === "own" ? move() : await keepingTrust(folder(shelf.folder), deps, move);
       await carry(from, file, join(there, now));
+      bringDraft(was, there, now);
       return now;
     }),
   );
@@ -259,6 +283,7 @@ export function serveTemplates(deps: {
   );
 
   return {
+    dirOf: (at) => inLibrary(shelfDir(at)),
     close: () => {
       if (gathering) clearTimeout(gathering);
       for (const dir of [...watchers.keys()]) unfollow(dir);
