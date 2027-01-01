@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { FileDiff } from "@moonvane/core";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import type { CloudRow } from "../../../src/main/cloud/cloud-sessions.js";
@@ -111,5 +111,14 @@ describe("Review of a cloud session (plan CL8)", () => {
   it("says so when the branch has the same files as where it started", async () => {
     review({ diff: async () => [] });
     expect(await screen.findByText("claude/csv-export has the same files as main.")).toBeTruthy();
+  });
+
+  it("focuses the diffs once the changes load so V marks a file without clicking first", async () => {
+    review();
+    expect(await screen.findByText("0 of 2 viewed")).toBeTruthy();
+    const diffs = document.querySelector<HTMLElement>(".kd-review-diffs");
+    await waitFor(() => expect(document.activeElement).toBe(diffs));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "v", code: "KeyV" });
+    expect(screen.getByText("1 of 2 viewed")).toBeTruthy();
   });
 });

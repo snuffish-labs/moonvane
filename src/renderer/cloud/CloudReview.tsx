@@ -8,6 +8,7 @@ import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
+import { sheetOpen } from "../../ui/sheet-open.js";
 import { useKeys } from "../bound-keys.js";
 import { letGo } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
@@ -101,6 +102,14 @@ export function CloudReview(props: {
     },
     mac,
   );
+  const hasFiles = files.length > 0;
+  // Once the branch's files load, focus the diffs pane so review keys (such as V) act without clicking first.
+  useEffect(() => {
+    if (!hasFiles || sheetOpen()) return;
+    const el = root.current;
+    if (!el || el.contains(document.activeElement)) return;
+    el.querySelector<HTMLElement>(".kd-review-diffs")?.focus({ preventScroll: true });
+  }, [hasFiles]);
 
   return (
     <section
