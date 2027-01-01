@@ -1,4 +1,4 @@
-# 9999. A server's session comes home whole, over the line MoonVane has
+# 2930. A server's session comes home whole, over the line MoonVane has
 
 - **Status:** Accepted
 - **Date:** 2027-01-01

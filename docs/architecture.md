@@ -261,7 +261,7 @@ the line, as one word of the command (`review` in `server-control.ts`) that name
 server, id and folder, until MoonVane quits, and Claude's answers to them are taken in here too (`src/shared/sent-comments.ts`).
 
 **Bring home a server's session.** `own-server:home` has a session there go on here ([decision
-9999](decisions/9999-a-servers-session-comes-home-whole.md)). `bringHome` (`src/main/server/bring-home.ts`) finds your
+9999](decisions/2930-a-servers-session-comes-home-whole.md)). `bringHome` (`src/main/server/bring-home.ts`) finds your
 clone among the folders you worked in, and asks for the session over the line with the words `home` and `left`. On the
 server `Leaves` (`packages/core/src/runtime/server-home.ts`) has Claude stop, packs it once and hands it over in parts
 of a megabyte. `packed` (`src/server/home.ts`) makes the git bundle, and `carry`
