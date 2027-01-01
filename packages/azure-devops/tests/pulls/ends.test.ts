@@ -10,7 +10,21 @@ describe("how a pull request you reviewed ended", () => {
     ["abandoned", "abandoned"],
     ["active", "left"],
   ])("is asked of Azure DevOps: %s is %s", async (status, end) => {
-    expect(await askEnd(key, "Bearer t", answering({ status }))).toBe(end);
+    expect(await askEnd(key, "Bearer t", answering({ status }))).toEqual({ end, head: null });
+  });
+
+  it("keeps the last merge source commit when it is a full SHA, and drops anything else", async () => {
+    const sha = "a".repeat(40);
+    expect(
+      await askEnd(key, "Bearer t", answering({ status: "completed", lastMergeSourceCommit: { commitId: sha } })),
+    ).toEqual({ end: "completed", head: sha });
+    expect(
+      await askEnd(
+        key,
+        "Bearer t",
+        answering({ status: "completed", lastMergeSourceCommit: { commitId: "not-a-sha" } }),
+      ),
+    ).toEqual({ end: "completed", head: null });
   });
 
   it("isn't guessed when Azure DevOps gives no status", async () => {
