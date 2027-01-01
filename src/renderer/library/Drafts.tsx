@@ -265,7 +265,8 @@ export function useDraftActs(given: {
     setSaid(null);
     make()
       .then((text) => {
-        if (text !== null) setSaid({ text, failed: false });
+        if (text === null) return;
+        setSaid({ text, failed: false });
         onDone();
       })
       .catch((err: unknown) => setSaid({ text: `Couldn't ${what}: ${errorText(err)}`, failed: true }))

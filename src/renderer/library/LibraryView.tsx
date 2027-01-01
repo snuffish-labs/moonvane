@@ -496,8 +496,9 @@ function useTemplateActs(given: {
     setSaid(null);
     make()
       .then(async ({ picked, says }) => {
-        await read();
+        // Set the new key before re-reading so an onChange refresh doesn't render with the old key gone.
         if (picked !== undefined) onPicked(picked);
+        await read();
         if (says !== undefined) setSaid({ text: says, failed: false });
         onDone();
       })
@@ -599,8 +600,8 @@ function useTemplateActs(given: {
   };
   const rename = async (row: Row, name: string) => {
     const file = await templates.rename(row.at, name);
-    await read();
     onPicked(keyIn(row.at, file));
+    await read();
   };
   return { said, renaming, setRenaming, actsOf, targetsOf, menuOf, rename };
 }
