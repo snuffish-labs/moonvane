@@ -159,7 +159,7 @@ button.kd-fold:hover :is(.kd-fold-words, .kd-fold-what > strong) {
   grid-template-columns: var(--chat-mine) minmax(0, 1fr);
   margin: 0;
   color: var(--fg-2);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
 }
 .kd-came-home::before {
   background: var(--pick-surface);

@@ -278,12 +278,12 @@ body,
   width: max-content;
 }
 .kd-where-name {
-  font-weight: 600;
+  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
 }
 .kd-where-says {
   flex: 1;
   color: var(--fg-2);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
 }
 /* A view's name is short, so what is open in it gives way instead. */
 .kd-crumb-path:has([data-own]) {
