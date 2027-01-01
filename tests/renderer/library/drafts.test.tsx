@@ -11,6 +11,7 @@ import { LibraryView } from "../../../src/renderer/library/LibraryView.js";
 import { LIBRARY_START, type LibraryAt } from "../../../src/renderer/library/place.js";
 import { type SessionSnapshot, SessionViews } from "../../../src/renderer/session/session-views.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import { pressKey } from "../../helpers/press-key.js";
 import { rightClick } from "../../helpers/right-click.js";
 import { running } from "../../helpers/running-session.js";
@@ -172,6 +173,26 @@ describe("the Drafts shelf", () => {
     await waitFor(() => expect(titles()).toEqual(["Refund reasons"]));
     expect(save).toHaveBeenCalledWith(LATE_ID, FOLDER, { name: "Late orders by week", when: null, shelf: "own" });
     expect(screen.getByRole("status").textContent).toBe("Saved as late-orders-by-week.kdl, with your own templates.");
+  });
+
+  it("names and saves with its key's new key alone when it is changed, on the shelf and in the view", async () => {
+    bindKeys({ "library.save": "F8" });
+    await open();
+    const sheet = () => screen.queryByRole("dialog", { name: "Save as template" });
+    act(() => button("Late orders by week").focus());
+    key("Mod+S");
+    expect(sheet()).toBeNull();
+    expect(within(panel()).getByRole("button", { name: /^Name and save/ }).textContent).toBe("Name and saveF8");
+    key("F8");
+    await waitFor(() => expect(sheet()).not.toBeNull());
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(sheet()).toBeNull());
+    fireEvent.click(button(/^Open as a view/));
+    await waitFor(() => expect(button(/^Name and save/)).toHaveProperty("disabled", false));
+    key("Mod+S");
+    expect(sheet()).toBeNull();
+    key("F8");
+    await waitFor(() => expect(sheet()).not.toBeNull());
   });
 
   it("deletes a draft to the trash from its menu, and says how to have it back", async () => {
