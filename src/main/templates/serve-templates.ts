@@ -13,7 +13,7 @@ import {
   templatePath,
 } from "@moonvane/core/surface-kit";
 import type { ShelfRef, TemplateRef } from "../../shared/templates.js";
-import { worktreeOf, worktreeRepository } from "../coordinator/worktrees.js";
+import { worktreeRepository } from "../coordinator/worktrees.js";
 import type { TemplateUses } from "./template-uses.js";
 import { type HeldTrust, keepingTrust, kitOf, listShelves, projectShelf, remembersTrust } from "./templates.js";
 import { besideRepository, treeAt } from "./worktree-shelf.js";
@@ -77,8 +77,8 @@ export function serveTemplates(deps: {
   const { handle, library, projects, worktrees, trusted, untold, changeUntold, uses, trash, folder, hand } = deps;
   const { changed, failed } = deps;
   const watchers = new Map<string, FSWatcher>();
-  /** The worktrees the window asked for, until they are gone: each one's shelf, and where git keeps its `HEAD`. */
-  const trees = new Map<string, { kit: string | null; git: string | null }>();
+  /** The worktrees the window asked for, until they are gone: each one's shelf and its repository's, and where git keeps its `HEAD`. */
+  const trees = new Map<string, { kits: string[]; git: string | null }>();
   /** The folders that couldn't be followed when last tried. */
   const unfollowed = new Set<string>();
   let gathering: NodeJS.Timeout | null = null;
@@ -137,15 +137,14 @@ export function serveTemplates(deps: {
   };
 
   /** The worktree of MoonVane's that `cwd` is in, where the window names one; null for any other folder. */
-  const treeOf = async (cwd: unknown) => {
-    if (typeof cwd !== "string" || worktreeOf(worktrees, cwd) === null) return null;
+  const treeOf = (cwd: unknown) => {
+    const tree = typeof cwd === "string" ? treeAt(worktrees, cwd) : null;
     // Refused unless main handed it out.
-    folder(cwd);
-    const tree = await treeAt(worktrees, cwd);
-    return tree && { cwd, ...tree };
+    return tree && { cwd: folder(cwd), ...tree };
   };
   handle("templates:list", async (cwd) => {
-    const [worked, tree] = await Promise.all([projects(), treeOf(cwd)]);
+    const worked = await projects();
+    const tree = treeOf(cwd);
     // A session's first template can come before Claude Code has kept the session, which makes its folder a project.
     const folders = tree && !worked.includes(tree.repository) ? [...worked, tree.repository] : worked;
     hand(folders);
@@ -154,7 +153,8 @@ export function serveTemplates(deps: {
     if (tree && theirs) {
       const its = projectShelf(tree.cwd, trusted(), untold(), uses.now(), tree.trustedAs);
       shelves.worktree = besideRepository(its, theirs, tree);
-      trees.set(tree.cwd, { kit: its.trusted ? kitOf(tree.cwd) : null, git: tree.git });
+      const read = [its, theirs].filter((p) => p.trusted);
+      trees.set(tree.cwd, { kits: read.map((p) => kitOf(p.folder)), git: tree.git });
     }
     for (const dir of trees.keys()) if (!existsSync(dir)) trees.delete(dir);
     const seen = [...trees.values()];
@@ -162,7 +162,7 @@ export function serveTemplates(deps: {
       [
         library,
         ...shelves.projects.filter((p) => p.trusted).map((p) => kitOf(p.folder)),
-        ...seen.flatMap(({ kit }) => kit ?? []),
+        ...seen.flatMap(({ kits }) => kits),
       ],
       seen.flatMap(({ git }) => git ?? []),
     );
@@ -174,15 +174,25 @@ export function serveTemplates(deps: {
   });
 
   /** Where a template goes: a project's kit needs no trust to be written to, as Save as template needs none. */
-  const shelfFor = (to: ShelfRef): string => (to.shelf === "own" ? library : kitOf(folder(to.folder)));
+  const shelfFor = (to: ShelfRef): Shelf => {
+    if (to.shelf === "own") return { dir: library, keys: library };
+    const checked = folder(to.folder);
+    return { dir: kitOf(checked), keys: keptIn(checked) };
+  };
+  /** The folder of a shelf whose templates the Library changes, which a worktree's aren't: it lists none of them. */
+  const inLibrary = ({ dir, keys }: Shelf): string => {
+    if (keys !== dir)
+      throw new Error("A template in a worktree can be changed here once its repository's folder has it.");
+    return dir;
+  };
   /**
    * Carries what MoonVane keeps of `file` on a shelf to the one at `now`, or with null drops it: when you last used it,
    * and your choice of what Claude is told.
    */
   const carry = async ({ dir, keys }: Shelf, file: string, now: string | null) => {
-    const was = join(keys, file);
-    // It is kept for the repository's own file too, which a change in a worktree leaves there.
-    if (keys !== dir && existsSync(was)) return;
+    // It is kept for the repository's own file too, and for its other worktrees'.
+    if (keys !== dir) return;
+    const was = join(dir, file);
     uses.moved(was, now);
     await changeUntold((untold) => untold.flatMap((path) => (path === was ? (now ?? []) : path)));
   };
@@ -201,28 +211,28 @@ export function serveTemplates(deps: {
   handle(
     "templates:rename",
     change(async (shelf, file, name) => {
-      const now = renameTemplate(shelf.dir, file, textOf(name, "A template's name"));
-      await carry(shelf, file, join(shelf.keys, now));
+      const now = renameTemplate(inLibrary(shelf), file, textOf(name, "A template's name"));
+      await carry(shelf, file, join(shelf.dir, now));
       return now;
     }),
   );
   handle(
     "templates:describe",
-    change(({ dir }, file, when) =>
-      describeTemplate(dir, file, when === null ? null : textOf(when, "What a template is for")),
+    change((shelf, file, when) =>
+      describeTemplate(inLibrary(shelf), file, when === null ? null : textOf(when, "What a template is for")),
     ),
   );
   handle(
     "templates:duplicate",
-    change(({ dir }, file, name) => duplicateTemplate(dir, file, textOf(name, "A template's name"))),
+    change((shelf, file, name) => duplicateTemplate(inLibrary(shelf), file, textOf(name, "A template's name"))),
   );
   handle(
     "templates:move",
     change(async (from, file, to) => {
       const shelf = shelfOf(to);
-      const there = shelfFor(shelf);
+      const there = inLibrary(shelfFor(shelf));
       if (there === from.dir) throw new Error("It is on that shelf already");
-      const move = () => moveTemplate(from.dir, file, there);
+      const move = () => moveTemplate(inLibrary(from), file, there);
       const now = shelf.shelf === "own" ? move() : await keepingTrust(folder(shelf.folder), deps, move);
       await carry(from, file, join(there, now));
       return now;
