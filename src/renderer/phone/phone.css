@@ -70,6 +70,26 @@ body {
   color: var(--error);
   font-weight: 600;
 }
+.kp .kp-lost-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.kp-lost-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.kp-lost-copy span {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kp-lost-checks {
+  white-space: nowrap;
+  font-size: var(--text-sm);
+}
 .kp .kp-rows {
   flex: none;
   overflow: hidden;
@@ -79,6 +99,9 @@ body {
   border-radius: var(--radius-3);
   background: var(--surface-raised);
   list-style: none;
+}
+.kp[data-lost="true"] .kp-rows {
+  opacity: 0.72;
 }
 .kp .kp-none {
   padding: var(--space-4) var(--space-3);

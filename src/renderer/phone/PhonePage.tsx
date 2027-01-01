@@ -27,6 +27,12 @@ function openedAt(): PhoneAt {
   return at;
 }
 
+const waitingOf = (shown: Shown | null): { waiting: number; offline: boolean } => {
+  if (shown?.view !== "page") return { waiting: 0, offline: false };
+  if (shown.lost) return { waiting: 0, offline: true };
+  return { waiting: shown.shown.waiting.filter((row) => row.until === undefined).length, offline: false };
+};
+
 export function PhonePage() {
   const [shown, setShown] = useState<Shown | null>(null);
   const [at, setAt] = useState(openedAt);
@@ -48,9 +54,8 @@ export function PhonePage() {
     [round, at],
   );
   // One you just answered is still in the list, with Undo. A list from before the computer went away says nothing of now.
-  const waiting =
-    shown?.view === "page" && !shown.lost ? shown.shown.waiting.filter((row) => row.until === undefined).length : 0;
-  useEffect(() => tellApp(waiting), [waiting]);
+  const { waiting, offline } = waitingOf(shown);
+  useEffect(() => tellApp(waiting, offline), [waiting, offline]);
   const notify = useNotify(shown?.view === "page");
   useEffect(() => {
     // From phone-push.js, when the page was open already.
@@ -69,7 +74,7 @@ export function PhonePage() {
     let inner: ReactNode;
     // The list came with every page; what you just opened comes in a moment.
     if ((at.session === null && at.card === null) || of !== at) {
-      inner = <ListPage list={now} notify={notify} onOpen={setAt} onSaid={setSaid} {...heard} />;
+      inner = <ListPage list={now} notify={notify} onOpen={setAt} onSaid={setSaid} onRetry={again} {...heard} />;
     } else if (at.card !== null) {
       inner = (
         <CardPage
@@ -82,7 +87,7 @@ export function PhonePage() {
         />
       );
     } else if (!now.session) {
-      inner = <ClosedSession onBack={back} {...heard} />;
+      inner = <ClosedSession onBack={back} onRetry={again} {...heard} />;
     } else {
       const { id } = now.session;
       inner = (
@@ -97,7 +102,7 @@ export function PhonePage() {
       );
     }
     return (
-      <main className="kp">
+      <main className="kp" data-lost={inApp() && lost ? "true" : undefined}>
         <p className="kd-sr-only" aria-live="polite">
           {said}
         </p>

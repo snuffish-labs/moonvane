@@ -5,7 +5,7 @@ import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { inApp } from "./in-app.js";
 import type { Notify } from "./notify.js";
-import { type Heard, Lost, Problem, useNow } from "./Parts.js";
+import { type Heard, Lost, LostFoot, Problem, useNow } from "./Parts.js";
 import { send } from "./send.js";
 import { when } from "./times.js";
 
@@ -53,10 +53,11 @@ type Props = {
   notify: Notify;
   onOpen: (at: PhoneAt) => void;
   onSaid: (text: string) => void;
+  onRetry: () => void;
 } & Heard;
 
-/** Boards PH-list, PH-empty, PH-lost, PH-answered and PH-notify. */
-export function ListPage({ list, notify, onOpen, onSaid, ...heard }: Props) {
+/** Boards PH-list, PH-empty, PH-lost, PH-answered, PH-notify and IA-computers-mid-lost. */
+export function ListPage({ list, notify, onOpen, onSaid, onRetry, ...heard }: Props) {
   const now = useNow(heard, list.waiting.some((r) => r.until !== undefined) ? 1000 : 30_000);
   const [problem, setProblem] = useState<string | null>(null);
   const undo = async ({ id, name }: PhoneRow, session: string) => {
@@ -79,45 +80,48 @@ export function ListPage({ list, notify, onOpen, onSaid, ...heard }: Props) {
     </ul>
   );
   return (
-    <div className="kp-body">
-      <h1>Needs you</h1>
-      {heard.lost ? (
-        <Lost {...heard} />
-      ) : (
-        <p className="kp-note">{inApp() ? "Heard from just now" : `${list.computer} · heard from just now`}</p>
-      )}
-      {problem && <Problem>{problem}</Problem>}
-      {notify.problem && <Problem>{notify.problem}</Problem>}
-      {notify.asking === "ask" && (
-        <section className="kp-rows kp-ask">
-          <h2 className="kp-name">Hear when something needs you</h2>
-          <p className="kp-line">A notification names the session, never the command or the question.</p>
-          <div className="kp-ask-buttons">
-            <Button variant="secondary" onClick={notify.notNow}>
-              Not now
-            </Button>
-            <Button variant="primary" onClick={notify.turnOn}>
-              Turn on
-            </Button>
-          </div>
-        </section>
-      )}
-      {list.waiting.length > 0 ? (
-        rows(list.waiting, ({ session, id, inChat }) => ({ session, card: inChat ? null : id }))
-      ) : (
-        <p className="kp-rows kp-none">Nothing needs you.</p>
-      )}
-      {list.sessions.length > 0 && (
-        <>
-          <h2>Sessions</h2>
-          {rows(list.sessions, ({ session }) => ({ session, card: null }))}
-        </>
-      )}
-      {notify.asking === "later" && (
-        <button type="button" className="kp-link" onClick={notify.turnOn}>
-          Turn on notifications
-        </button>
-      )}
-    </div>
+    <>
+      <div className="kp-body">
+        <h1>Needs you</h1>
+        {heard.lost ? (
+          <Lost {...heard} />
+        ) : (
+          <p className="kp-note">{inApp() ? "Heard from just now" : `${list.computer} · heard from just now`}</p>
+        )}
+        {problem && <Problem>{problem}</Problem>}
+        {notify.problem && <Problem>{notify.problem}</Problem>}
+        {notify.asking === "ask" && (
+          <section className="kp-rows kp-ask">
+            <h2 className="kp-name">Hear when something needs you</h2>
+            <p className="kp-line">A notification names the session, never the command or the question.</p>
+            <div className="kp-ask-buttons">
+              <Button variant="secondary" onClick={notify.notNow}>
+                Not now
+              </Button>
+              <Button variant="primary" onClick={notify.turnOn}>
+                Turn on
+              </Button>
+            </div>
+          </section>
+        )}
+        {list.waiting.length > 0 ? (
+          rows(list.waiting, ({ session, id, inChat }) => ({ session, card: inChat ? null : id }))
+        ) : (
+          <p className="kp-rows kp-none">Nothing needs you.</p>
+        )}
+        {list.sessions.length > 0 && (
+          <>
+            <h2>Sessions</h2>
+            {rows(list.sessions, ({ session }) => ({ session, card: null }))}
+          </>
+        )}
+        {notify.asking === "later" && (
+          <button type="button" className="kp-link" onClick={notify.turnOn}>
+            Turn on notifications
+          </button>
+        )}
+      </div>
+      {inApp() && heard.lost && <LostFoot onRetry={onRetry} />}
+    </>
   );
 }

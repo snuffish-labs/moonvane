@@ -181,10 +181,10 @@ it("says what waits on each computer, until it can't be reached", async () => {
   expect(row()).toEqual(["studio-mac, 3 need you", "snuffish-pc, 1 needs you *"]);
   await says(PC, "0");
   await act(async () => web.get(HOST)?.onError());
-  expect(row()).toEqual(["studio-mac", "snuffish-pc *"]);
+  expect(row()).toEqual(["studio-mac, can't reach", "snuffish-pc *"]);
   // The one that can't be reached is not the one that shows.
   expect(page()).toBe(`https://${PC}/`);
-  await tap("studio-mac");
+  await tap("studio-mac, can't reach");
   expect(screen.getByText("Can't reach studio-mac")).toBeTruthy();
 });
 
@@ -245,8 +245,30 @@ it("keeps a computer it knows when something else answers there for a while", as
   render(<App />);
   await loads("Bad gateway", PC);
   expect(screen.getByText("Can't reach snuffish-pc")).toBeTruthy();
-  expect(row()).toEqual(["studio-mac", "snuffish-pc *"]);
+  expect(row()).toEqual(["studio-mac", "snuffish-pc, can't reach *"]);
   expect(Alert.alert).not.toHaveBeenCalled();
+});
+
+it("marks an offline tab, opens Tailscale, and overlays 3 checks without dropping the loaded page", async () => {
+  disk.text = both;
+  render(<App />);
+  const says = (host: string, data: string) => act(async () => web.get(host)?.onMessage({ nativeEvent: { data } }));
+  await says(PC, "offline");
+  expect(row()).toEqual(["studio-mac", "snuffish-pc, can't reach *"]);
+  expect(page()).toBe(`https://${PC}/`);
+  await says(PC, "tailscale");
+  expect(Linking.openURL).toHaveBeenCalledWith("tailscale://");
+  await says(PC, "checks");
+  expect(screen.getByText("Can't reach snuffish-pc")).toBeTruthy();
+  // The page stays mounted behind the checklist so Back to list returns to it immediately.
+  expect(page()).toBe(`https://${PC}/`);
+  await press("Back to list");
+  expect(screen.queryByText("Can't reach snuffish-pc")).toBeNull();
+  await says(PC, "checks");
+  expect(screen.getByText("Can't reach snuffish-pc")).toBeTruthy();
+  await says(PC, "2");
+  expect(screen.queryByText("Can't reach snuffish-pc")).toBeNull();
+  expect(row()).toEqual(["studio-mac", "snuffish-pc, 2 need you *"]);
 });
 
 it("waits for the scanner to dismiss before alerting on a wrong code", async () => {

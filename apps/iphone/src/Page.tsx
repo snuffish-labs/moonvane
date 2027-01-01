@@ -14,12 +14,15 @@ type Props = {
   on: boolean;
   onOpened: () => void;
   onWaiting: (count: number) => void;
+  onOffline: () => void;
+  onChecks: () => void;
+  onTailscale: () => void;
   onLost: () => void;
   onStranger: () => void;
 };
 
 /** MoonVane's own page for a phone (src/renderer/phone), which pairs, follows and answers by itself. */
-export function Page({ at, on, onOpened, onWaiting, onLost, onStranger }: Props) {
+export function Page({ at, on, onOpened, onWaiting, onOffline, onChecks, onTailscale, onLost, onStranger }: Props) {
   const view = useRef<WebView<object>>(null);
   const late = useRef<ReturnType<typeof setTimeout>>(undefined);
   // WKWebView can still fire onLoad for an HTTP error page right after onHttpError.
@@ -49,9 +52,13 @@ export function Page({ at, on, onOpened, onWaiting, onLost, onStranger }: Props)
         if (/^https?:/.test(url)) Linking.openURL(url).catch((err: unknown) => console.error(err));
         return false;
       }}
-      // The page says how many cards wait, each time that changes (src/renderer/phone/in-app.ts).
+      // The page says how many cards wait, that it went offline, or asks for Tailscale / 3 checks (src/renderer/phone/in-app.ts).
       onMessage={({ nativeEvent }) => {
-        if (/^\d{1,4}$/.test(nativeEvent.data)) onWaiting(Number(nativeEvent.data));
+        const { data } = nativeEvent;
+        if (/^\d{1,4}$/.test(data)) onWaiting(Number(data));
+        else if (data === "offline") onOffline();
+        else if (data === "checks") onChecks();
+        else if (data === "tailscale") onTailscale();
       }}
       // The page keeps clear of the home bar itself.
       contentInsetAdjustmentBehavior="never"

@@ -436,7 +436,8 @@ has under a finger, after direction *A · In steps* that Snuffish picked from
 a computer that doesn't answer. `IA-computers` is the phone's list under the row of computers, after direction *B · A row of
 computers* that Snuffish picked from [three](https://claude.ai/artifact/QTrwJWCwL7u2vjPuyDiWW3) on the same day
 ([#2870](https://github.com/snuffish-labs/moonvane/issues/2870)); `IA-computers-lost` and `IA-computers-connect` are the first
-two screens under that row.
+two screens under that row. `IA-computers-mid-lost` is a computer that stopped answering after its page loaded, after
+direction *D · Top status strip + thumb-reach footer* picked on 2027-01-01 ([#2982](https://github.com/snuffish-labs/moonvane/issues/2982)).
 
 The `F-Failed` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
 ([#1563](https://github.com/snuffish-labs/moonvane/issues/1563)), after direction *B · Centred, like an empty view* that

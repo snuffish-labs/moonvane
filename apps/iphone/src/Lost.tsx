@@ -1,19 +1,30 @@
 import { useEffect, useRef, useState } from "react";
-import { AppState, Linking, Text } from "react-native";
+import { AppState, Linking, Pressable, StyleSheet, Text } from "react-native";
 import { nameOf } from "./address";
 import { type Asking, keepAsking } from "./keep-asking";
-import { TYPE } from "./look";
+import { SPACE, TYPE } from "./look";
 import { Button, Screen, Steps, Title, useRoles } from "./parts";
 
 const APP_STORE = "https://apps.apple.com/app/tailscale/id1470499037";
 
 /** Tailscale itself, or its page in the App Store, which has an Open button too. */
-const openTailscale = () => {
+export const openTailscale = () => {
   Linking.openURL("tailscale://").catch(() => Linking.openURL(APP_STORE));
 };
 
 /** The computer doesn't answer: what to check, while the app asks it again by itself. */
-export function Lost({ host, onReached, onOther }: { host: string; onReached: () => void; onOther: () => void }) {
+export function Lost({
+  host,
+  onReached,
+  onOther,
+  onBack,
+}: {
+  host: string;
+  onReached: () => void;
+  onOther: () => void;
+  /** Returns to the dimmed list when opened from mid-session 3 checks. */
+  onBack?: () => void;
+}) {
   const roles = useRoles();
   const asking = useRef<Asking>(null);
   const [busy, setBusy] = useState(false);
@@ -59,6 +70,15 @@ export function Lost({ host, onReached, onOther }: { host: string; onReached: ()
           { name: "MoonVane is open on it", line: "Answer from your phone must be on." },
         ]}
       />
+      {onBack && (
+        <Pressable accessibilityRole="button" onPress={onBack} style={styles.back}>
+          <Text style={[TYPE.name, { color: roles.accent }]}>Back to list</Text>
+        </Pressable>
+      )}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  back: { alignSelf: "center", minHeight: 36, justifyContent: "center", paddingHorizontal: SPACE[2] },
+});

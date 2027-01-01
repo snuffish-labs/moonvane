@@ -165,6 +165,9 @@ The tracking issue is [#2852](https://github.com/snuffish-labs/moonvane/issues/2
 - ✓ **IA4.** Switch to another computer in the app, with a row of computers over every page
   ([#2870](https://github.com/snuffish-labs/moonvane/issues/2870)).
 
+- ✓ **IA5.** Show a mid-session disconnect with a status strip, offline tab dot and thumb-reach footer
+  ([#2982](https://github.com/snuffish-labs/moonvane/issues/2982)).
+
 ## SV · MoonVane on your own server
 
 Sessions run on a server of your own and go on with the Mac closed. You see them in MoonVane, on your iPhone, or in the
