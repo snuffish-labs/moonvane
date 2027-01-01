@@ -2857,3 +2857,59 @@ Snuffish on 2026-12-16. Each item is one PR.
     - ✓ In the pull requests, their reviews, your own, and the Review of a session.
 
     - ✓ In the chat of a session, where the status bar says ⇧F1.
+
+## GH · GitHub beside Azure DevOps
+
+Pull requests and issues on GitHub, beside those on Azure DevOps. Snuffish asked for it on 2026-12-27 and picked
+the same day: one list for both ([three directions](https://claude.ai/artifact/CQ62aiVQ9uxzE2ZBMbk4GQ), with what maps to
+what and what is left out), the repository's name on every row, and finding and ticking the repositories to track. The
+boards are `GH-*` in [`boards/`](boards/README.md), and why is in [decision 2057](../decisions/2057-both-places-share-one-list.md). The tracking issue is
+[#2041](https://github.com/snuffish-labs/moonvane/issues/2041). In order, landed in four groups: GH1–GH4, GH5–GH7,
+GH8–GH10 and GH11–GH12. How the code is split and signs in is
+[decision 2054](../decisions/2054-github-is-a-second-source.md).
+
+- ✓ **GH1.** Share what is true of any pull request between two sources
+  ([#2042](https://github.com/snuffish-labs/moonvane/issues/2042)).
+
+- ✓ **GH2.** Sign in with the GitHub CLI and sync your pull requests
+  ([#2043](https://github.com/snuffish-labs/moonvane/issues/2043)).
+
+- ✓ **GH3.** Show GitHub's pull requests in the list and its panel
+  ([#2044](https://github.com/snuffish-labs/moonvane/issues/2044)).
+
+- ✓ **GH4.** Review a GitHub pull request, read only
+  ([#2045](https://github.com/snuffish-labs/moonvane/issues/2045)).
+
+- ✓ **GH5.** Post a review on a GitHub pull request
+  ([#2046](https://github.com/snuffish-labs/moonvane/issues/2046)).
+
+- ✓ **GH6.** Work through comments on your own GitHub pull request
+  ([#2047](https://github.com/snuffish-labs/moonvane/issues/2047)).
+
+- ✓ **GH7.** Merge your own GitHub pull request
+  ([#2048](https://github.com/snuffish-labs/moonvane/issues/2048)).
+
+- ✓ **GH7's button in two more places.** Merging in Azure DevOps, and replying on your own pull request
+  ([#2117](https://github.com/snuffish-labs/moonvane/issues/2117)).
+
+- ✓ **GH8.** Show your GitHub issues and an issue's page
+  ([#2049](https://github.com/snuffish-labs/moonvane/issues/2049)).
+
+- ✓ **GH9.** Start a session from a GitHub issue
+  ([#2050](https://github.com/snuffish-labs/moonvane/issues/2050)).
+
+- ✓ **GH10.** Mentions and failed checks from GitHub in Needs you
+  ([#2051](https://github.com/snuffish-labs/moonvane/issues/2051)).
+
+- ✓ **GH11.** Comment on, move and edit a GitHub issue
+  ([#2052](https://github.com/snuffish-labs/moonvane/issues/2052)). In two parts: what is sent to an issue you have, and
+  adding sub-issues (board `GH-sub-issues`).
+
+- ✓ **Dependency updates of both places in one go.** GitHub's go with Azure DevOps's in *Review n together*
+  ([#2193](https://github.com/snuffish-labs/moonvane/issues/2193)).
+
+- ✓ **GH12.** The guide, its pictures and the Tour for GitHub
+  ([#2053](https://github.com/snuffish-labs/moonvane/issues/2053)).
+
+- ✓ **What issues still lack beside work items** ([#2133](https://github.com/snuffish-labs/moonvane/issues/2133)): ✓ Draft
+  with Claude and the summary of a long discussion; ✓ the milestone and who has it; ✓ letting go of old issues.
