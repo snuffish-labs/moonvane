@@ -556,8 +556,8 @@ describe("changing a template", () => {
     expect(templateProblem(null, uses)).not.toBeNull();
     const alone = withoutMacros(cwd, uses);
     expect(templateProblem(null, alone)).toBeNull();
-    expect(alone.startsWith(`${begins}surface "s" title="Orders" wait=#true {`)).toBe(true);
-    expect(alone).toMatch(/card title="?1042"? \{\s*text \$data\.note/);
+    expect(alone.startsWith(`${begins}surface "s" title="Orders" wait=true {`)).toBe(true);
+    expect(alone).toMatch(/card title="1042"[^{]* \{\s*text \$data\.note/);
     // Its own tokens go along. The kit's are only for Claude to copy from, so they aren't added.
     expect(alone).toContain("#c30");
     expect(alone).not.toContain("#0a7");
