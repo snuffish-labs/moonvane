@@ -1549,7 +1549,8 @@ writesBesideBoards([
   {
     board: "OP-merged",
     keys: ["Meta+1"],
-    open: (p) => p.getByText("into main 4 min ago").waitFor(),
+    // The time goes on while the boards before this one are drawn.
+    open: (p) => p.getByText(/^into main \d+ min ago$/).waitFor(),
     data: {
       ...withoutPull,
       sessions: orderEmail.sessions?.map((s) => (s.id === "1" ? { ...s, done: true, merged: orderMerged } : s)),
