@@ -69,6 +69,8 @@ export type Shelves = {
   ownProblem: string | null;
   /** The shelf of each project you worked in, newest first. */
   projects: ProjectShelf[];
+  /** There is a template draft, or the drafts can't be read, which the Library says; absent while there is none. */
+  hasDrafts?: true;
   /** The shelf of the worktree the list was asked for; absent for any other folder, and where none was named. */
   worktree?: WorktreeShelf;
 };

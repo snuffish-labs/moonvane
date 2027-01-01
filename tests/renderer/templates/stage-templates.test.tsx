@@ -54,7 +54,7 @@ const listed = (trusted = true): Shelves => ({
 function bridge(shelves = listed()) {
   return {
     list: vi.fn(async () => shelves),
-    read: vi.fn(async (at: TemplateRef) => SOURCES[at.file] ?? ""),
+    read: vi.fn(async (at: TemplateRef, _alone?: boolean) => SOURCES[at.file] ?? ""),
     used: vi.fn(async (_at: TemplateRef) => undefined),
     onChange: vi.fn((_fn: () => void) => () => undefined),
   };
@@ -82,7 +82,7 @@ describe("the stage's Templates tab", () => {
     expect(screen.getByRole("region", { name: "Yours, in every project" })).toBeTruthy();
     // The picture is the surface itself, drawn with the example data its file begins with.
     expect(await within(await card("Late orders by week")).findByText("9 late on Wednesday")).toBeTruthy();
-    expect(templates.read).not.toHaveBeenCalledWith(expect.objectContaining({ file: "broken.kdl" }));
+    expect(templates.read).not.toHaveBeenCalledWith(expect.objectContaining({ file: "broken.kdl" }), true);
   });
 
   it("shows the newest list, also when an older one answers after it", async () => {
@@ -112,6 +112,21 @@ describe("the stage's Templates tab", () => {
     expect(button.querySelector("kbd")?.textContent).toBe("F9");
     fireEvent.click(button);
     expect(onLibrary).toHaveBeenCalledOnce();
+  });
+
+  it("draws a card again when its kit's macros change, which its picture has in it", async () => {
+    const shelves = listed();
+    const { templates } = tab({ shelves });
+    const reads = () => templates.read.mock.calls.filter(([at]) => at.file === "late-orders-by-week.kdl").length;
+    await waitFor(() => expect(reads()).toBe(1));
+    const again = templates.onChange.mock.calls[0]?.[0];
+    act(() => again?.());
+    await waitFor(() => expect(templates.list).toHaveBeenCalledTimes(2));
+    expect(reads()).toBe(1);
+    const projects = shelves.projects.map((p) => ({ ...p, macrosSource: 'define "note" { text "Hi" }' }));
+    templates.list.mockResolvedValue({ ...shelves, projects });
+    act(() => again?.());
+    await waitFor(() => expect(reads()).toBe(2));
   });
 
   it("filters by name and by when to use it, and says when nothing matches", async () => {
@@ -173,7 +188,7 @@ describe("the stage's Templates tab", () => {
     await card("Refund reasons");
     expect(names()).toEqual(["Refund reasons", "Store map"]);
     expect(screen.getByText(/The templates of shop-web aren't read/)).toBeTruthy();
-    expect(templates.read).not.toHaveBeenCalledWith(expect.objectContaining({ shelf: "project" }));
+    expect(templates.read).not.toHaveBeenCalledWith(expect.objectContaining({ shelf: "project" }), true);
   });
 
   it("says why nothing was used when the session takes no message, or the use failed", async () => {
@@ -268,8 +283,10 @@ describe("the Templates tab of a session in a worktree", () => {
         cards: ["Late orders by week", "How an order ships"],
       },
     ]);
-    await waitFor(() => expect(templates.read).toHaveBeenCalledWith(expect.objectContaining({ file: late.file })));
-    expect(templates.read).not.toHaveBeenCalledWith(expect.objectContaining({ folder: SHOP }));
+    await waitFor(() =>
+      expect(templates.read).toHaveBeenCalledWith(expect.objectContaining({ file: late.file }), true),
+    );
+    expect(templates.read).not.toHaveBeenCalledWith(expect.objectContaining({ folder: SHOP }), true);
   });
 
   it("has the repository's version of one that is only behind, and none that the repository deleted", async () => {
@@ -285,7 +302,7 @@ describe("the Templates tab of a session in a worktree", () => {
       ["Only on late-orders", ["Late orders by week"]],
       ["shop-web", ["How an order ships"]],
     ]);
-    await waitFor(() => expect(templates.read).toHaveBeenCalledWith(expect.objectContaining({ folder: SHOP })));
+    await waitFor(() => expect(templates.read).toHaveBeenCalledWith(expect.objectContaining({ folder: SHOP }), true));
   });
 
   it("has the repository's version of one that is behind beside the branch's other one of that name", async () => {
@@ -332,8 +349,8 @@ describe("the Templates tab of a session in a worktree", () => {
     await card("How an order ships");
     expect(screen.getByText(/The templates of shop-web @ late-orders aren't read/)).toBeTruthy();
     expect(screen.queryByText(/The templates of shop-web aren't read/)).toBeNull();
-    await waitFor(() => expect(templates.read).toHaveBeenCalledWith(expect.objectContaining({ folder: SHOP })));
-    expect(templates.read).not.toHaveBeenCalledWith(expect.objectContaining({ folder: TREE }));
+    await waitFor(() => expect(templates.read).toHaveBeenCalledWith(expect.objectContaining({ folder: SHOP }), true));
+    expect(templates.read).not.toHaveBeenCalledWith(expect.objectContaining({ folder: TREE }), true);
   });
 
   it("tells the two apart when neither is read and the worktree is on no branch", async () => {
@@ -354,6 +371,11 @@ describe("the Templates tab of a session in a worktree", () => {
     const kit = { folder: SHOP, trusted: true, templates: [], tokens: [], problems: [] };
     const macros = [{ name: "stat", params: ["value"] }];
     tab({ cwd: TREE, shelves: { ...inTree({ here: [late], theirs: [] }), own: [], projects: [{ ...kit, macros }] } });
+    await card("Late orders by week");
+    expect(screen.getByRole("button", { name: /^Whole Library/ })).toBeTruthy();
+    cleanup();
+    // Your drafts are in it too.
+    tab({ cwd: TREE, shelves: { ...inTree({ here: [late], theirs: [] }), own: [], hasDrafts: true } });
     await card("Late orders by week");
     expect(screen.getByRole("button", { name: /^Whole Library/ })).toBeTruthy();
     cleanup();
