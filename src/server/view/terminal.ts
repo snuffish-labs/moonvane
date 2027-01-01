@@ -101,6 +101,7 @@ export function fullScreen({ input, output }: Terminal, on: Heard) {
     input.setRawMode(true);
     input.resume();
     await once(input, "keypress");
+    output.write("\n");
     opens();
   }
 

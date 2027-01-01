@@ -240,12 +240,17 @@ const SIGNS_IN: Record<SignIn, string[]> = {
 const AZURE_TOKEN =
   '!f() { [ "$1" = get ] && echo username=az && echo "password=$(az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken --output tsv)"; }; f';
 
+/** The Claude Code the service itself runs: the unpack folder may be inside a home that `moonvane` can't read. */
+export function claudeForSignIn(program = PROGRAM, env: NodeJS.ProcessEnv = process.env): string {
+  const installed = join(program, `node_modules/@anthropic-ai/claude-agent-sdk-linux-${process.arch}/claude`);
+  return existsSync(installed) ? installed : (env.MOONVANE_CLAUDE ?? "claude");
+}
+
 /** Signs the service's user in, here in the terminal. MoonVane sees neither the password nor what comes back. */
 export async function signIn(which: string, socket: string): Promise<void> {
   if (!Object.hasOwn(SIGN_INS, which))
     throw new Error(`It signs in to ${Object.keys(SIGN_INS).join(", ")}, not to ${which}.`);
-  const claude = process.env.MOONVANE_CLAUDE ?? "claude";
-  asService(...(which === "claude" ? [claude, "auth", "login"] : SIGNS_IN[which as SignIn]));
+  asService(...(which === "claude" ? [claudeForSignIn(), "auth", "login"] : SIGNS_IN[which as SignIn]));
   // Else git asks for a password that nobody is there to type.
   if (which === "github") asService("gh", "auth", "setup-git");
   if (which === "azure") asService("git", "config", "--global", "credential.https://dev.azure.com.helper", AZURE_TOKEN);
