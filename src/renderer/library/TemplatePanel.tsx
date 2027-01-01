@@ -116,7 +116,7 @@ export function TemplatePanel(props: {
               {source.error}
             </p>
           )}
-          {source && "source" in source && <Drawn source={source.source} />}
+          {source && "source" in source && <Drawn source={source.source} macros={row.macros} />}
         </>
       )}
     </aside>
