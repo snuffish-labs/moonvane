@@ -19,6 +19,8 @@ and git. To set a server up, unpack the file there and run `bin/moonvane --remot
 | `stop <session>` | Stop one after its turn, by its number or name |
 | `pause` | Stop Claude where it works, and start nothing new |
 | `resume` | Go on after a pause |
+| `clone <address>` | Put a repository on the server |
+| `delete <repository> [--yes]` | Delete one there, with its worktrees. It says first what is only there |
 | `check` | How each part of the server is, and how to mend it |
 | `logs` | The last 200 lines the service logged |
 | `setup` | Put MoonVane on this server, or do so again |
@@ -76,6 +78,13 @@ and an item opens over it.
   it. It pulls the clone first, and starts nothing when that fails. The session gets a
   [worktree](../glossary.md) in the service's state folder, on a branch named after the task. The task is the rest of the
   line, in quotes or not.
+- **`clone`** takes the address of a repository on GitHub, in Azure DevOps or anywhere else that the service's user can
+  reach, or `owner/name` for one on GitHub. It clones those two over HTTPS with the server's [sign-in](#words), whichever
+  address you give, and uses no password or token in it. The clone goes to `~/repos/<owner>/<name>` of the service's user. In
+  Azure DevOps the owner is the project.
+- **`delete`** says which work of a repository is only on the server: commits not pushed on any branch, files not committed
+  and stashes, in the clone and in the sessions' worktrees. With `--yes` it deletes them all, also the files that git ignores.
+  It does nothing while a session works in the repository.
 - **`stop`** lets Claude finish the turn it is in. What Claude left running beside it counts as working too,
   but a dev server doesn't. A session that isn't working, or that waits for you, stops at once, and so does one that you
   stop twice. Its folder stays, and the word says what is only there.

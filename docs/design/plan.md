@@ -2949,7 +2949,7 @@ SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one pull request.
 - ✓ **SV6.** Your server in the window, beside your local sessions. Three drawn directions first
   ([#2862](https://github.com/snuffish-labs/moonvane/issues/2862)).
 
-- **SV7.** Repositories on the server, a worktree for each session, and which work isn't pushed
+- ✓ **SV7.** Repositories on the server, a worktree for each session, and which work isn't pushed
   ([#2863](https://github.com/snuffish-labs/moonvane/issues/2863)).
 
 - **SV8.** Settings › Server

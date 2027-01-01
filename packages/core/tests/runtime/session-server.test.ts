@@ -409,11 +409,12 @@ it("lets go on a server of one that hangs once too much waits for it", async () 
 });
 
 it("tells the one that comes to a server how its sessions are, and again once that changes", async () => {
+  const unasked = () => Promise.reject(new Error("nobody asks for that here"));
   const asked: Asked = {
     onlyHere: async () => ({ commits: 2, files: 0, remote: true }),
     placeFor: async () => ({ cwd: "/repo", repository: "acme/cart" }),
     placeOf: (folder) => ({ id: folder, name: "acme/cart" }),
-    accounts: () => Promise.reject(new Error("nobody asks for them here")),
+    ...{ accounts: unasked, clone: unasked, remove: unasked },
     repositories: () => [{ name: "acme/cart", place: "github.com/acme/cart" }],
     titleOf: async () => "Fix the cart",
   };

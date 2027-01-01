@@ -102,7 +102,7 @@ const AZURE_PROJECTS = [
  * Where a remote's address leads: a repository on GitHub or a project in Azure DevOps, and the repository itself; null
  * for anywhere else.
  */
-function remoteAt(url: string): { place: Place; repository: Place } | null {
+export function remoteAt(url: string): { place: Place; repository: Place } | null {
   const [, owner, repository] = GITHUB.exec(url) ?? [];
   if (owner && repository) return { place: onGitHub(owner, repository), repository: onGitHub(owner, repository) };
   for (const pattern of AZURE_PROJECTS) {

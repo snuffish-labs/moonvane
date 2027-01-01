@@ -1403,7 +1403,7 @@ export type OnServer = {
   /** Where the host keeps what it needs. */
   folder: string;
   pageOrigin: string;
-} & Pick<ControlOpts, "onlyHere" | "placeFor" | "placeOf" | "accounts" | "repositories">;
+} & Omit<ControlOpts, "kept" | "titleOf">;
 
 /** Makes this process the session host of a server, which stays. */
 export function serveOnServer({ line, command, folder, pageOrigin, ...asked }: OnServer): void {
