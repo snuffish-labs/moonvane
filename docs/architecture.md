@@ -1373,7 +1373,7 @@ they are now, have to be the ones remembered for its repository, and every call 
 checks the same. The shelf says which templates the repository's folder has the same, by their content, and which branch
 is checked out; `serveTemplates` watches the worktree's `HEAD` for that. Your use of a template there and your choice of
 what Claude is told are kept by the repository's path, as a session in the worktree is started with them
-([decision NNNN](decisions/NNNN-a-worktrees-templates-are-read-by-its-own-trust.md)).
+([decision 2941](decisions/2941-a-worktrees-templates-are-read-by-its-own-trust.md)).
 
 The window changes a template through main too (`templates:rename`, `describe`, `duplicate`, `move`, `delete`, `tell`,
 `used`),

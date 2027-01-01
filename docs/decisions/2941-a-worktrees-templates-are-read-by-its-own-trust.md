@@ -1,4 +1,4 @@
-# NNNN. A worktree's templates are read by its own trust, beside its repository's
+# 2941. A worktree's templates are read by its own trust, beside its repository's
 
 - **Status:** Accepted
 - **Date:** 2027-01-01
