@@ -65,8 +65,10 @@ You can also start one on the server itself. Run `moonvane --remote-control`, pr
 ## Work with it
 
 - **Its row** has the server and the repository on the last line, such as `north · acme/shop-web`.
-- **What it asks** is in Needs you, and you answer there or in the chat. When the repository has project settings, each new
-  session asks whether to load them, and your answer holds for that session.
+- **What it asks** is in Needs you, and you answer there or in the chat. When the repository has project settings, a new
+  session asks whether to load them. Tick **Remember** there, and the next ones in that repository don't ask until those
+  settings change. On the server, `moonvane --remote-control trusted` lists such repositories, and `forget acme/shop-web`
+  has one ask again.
 - **To stop it,** right-click its row and pick **Stop on north**. Its folder stays on the server.
 - **To see what it changed,** press ⇧⌘R (Ctrl ⇧ R on Linux). [Review](review-changes.md) reads
   the folder on the server, also what isn't committed. Your comments and edits go there too.

@@ -271,9 +271,25 @@ async function limit(words: readonly string[], socket: string): Promise<string> 
   return limitsText(words.length > 0 ? limits : status.limits);
 }
 
+const trustedText = ({ trusted }: ServerStatus): string =>
+  trusted.length === 0
+    ? "No repository is trusted. Remember on the card that asks about its settings does that."
+    : ["New sessions load these repositories' settings without asking, until they change:", ...trusted].join("\n");
+
+async function forget(named: string, socket: string): Promise<string> {
+  const { status } = await askServer({ word: "status" }, socket);
+  const isNamed = (name = "") => name.toLowerCase() === named.toLowerCase();
+  const all = status.trusted.filter((one) => isNamed(one) || isNamed(one.split("/")[1]));
+  const [only, other] = all;
+  if (!only) throw new Error(`${named} isn't trusted. \`moonvane --remote-control trusted\` lists those that are.`);
+  if (other) throw new Error(`${all.length} trusted repositories are called ${named}: ${all.join(", ")}.`);
+  await askServer({ word: "forget", repository: only }, socket);
+  return `New sessions in ${only} ask again before they load its settings.`;
+}
+
 /** The words that take one thing. */
 const OF_ONE: Record<string, (named: string, socket: string) => Promise<string>> = {
-  ...{ stop, clone, unpair },
+  ...{ stop, clone, unpair, forget },
   "sign-out": signOut,
   delete: (named, socket) => remove(named, false, socket),
 };
@@ -290,6 +306,7 @@ export async function wordText(words: readonly string[], socket: string): Promis
   if (named !== undefined) return null;
   if (word === "phones") return phonesText(await askPhones({ word }, socket), Date.now());
   if (word === "status") return statusText((await askServer({ word }, socket)).status, Date.now());
+  if (word === "trusted") return trustedText((await askServer({ word: "status" }, socket)).status);
   if (word === "pause") {
     await askServer({ word }, socket);
     return "Claude is stopped in the sessions that worked, and no new one starts. `moonvane --remote-control resume` goes on.";

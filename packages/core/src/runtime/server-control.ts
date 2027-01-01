@@ -37,6 +37,8 @@ export type ServerAsk =
   | { word: "look"; session: string | null }
   | { word: "answer"; session: string; asked: string; given: Given }
   | { word: "stop"; session: string }
+  /** Takes back the trust in a repository that `trusted` names. */
+  | { word: "forget"; repository: string }
   /** Changes those it has. */
   | { word: "limits"; limits: Partial<ServerLimits> }
   | { word: "clone"; address: string }
@@ -82,6 +84,8 @@ export type ServerStatus = {
   limits: ServerLimits;
   /** You chose them, or kept them as they are. */
   limitsChosen: boolean;
+  /** The repositories whose sessions load its project settings without asking, by name. */
+  trusted: string[];
   sessions: ServerSession[];
 };
 
@@ -207,6 +211,9 @@ function repositoryAskOf({ word, address, repository, sure }: Record<string, unk
   return typeof repository === "string" && typeof sure === "boolean" ? { word: "delete", repository, sure } : null;
 }
 
+const forgetOf = ({ repository }: Record<string, unknown>): ServerAsk | null =>
+  typeof repository === "string" ? { word: "forget", repository } : null;
+
 function startOf({ repository, task, mode = null, model = null }: Record<string, unknown>): ServerAsk | null {
   if (typeof repository !== "string" || typeof task !== "string") return null;
   const known = PERMISSION_MODES.find((one) => one === mode) ?? null;
@@ -223,6 +230,7 @@ const ASKS: Record<string, (value: Record<string, unknown>) => ServerAsk | null>
   limits: limitsAskOf,
   clone: repositoryAskOf,
   delete: repositoryAskOf,
+  forget: forgetOf,
 };
 
 /** How a session is doing, by what it said that still holds. */
@@ -245,6 +253,9 @@ const flagIn = (args: readonly string[], flag: string): string | null => {
   if (at >= 0) return args[at + 1] ?? null;
   return args.find((arg) => arg.startsWith(`${flag}=`))?.slice(flag.length + 1) ?? null;
 };
+
+/** A repository's name as `start` takes it, from its folder or from what the trust in it is kept under. */
+const nameOf = (place: string) => place.split("/").slice(-2).join("/");
 
 export type ControlOpts = {
   kept: KeptSessions;
@@ -389,6 +400,7 @@ export class ServerControl implements HostControl {
     // The last is the one it heard now. Its others can be older than what another session heard since.
     const now = msg?.type === "rate-limits" ? msg.rateLimits.at(-1) : undefined;
     if (now) this.readings = [...this.readings.filter(({ window }) => window !== now.window), now];
+    if (msg?.type === "trust") this.remembers(msg);
     const open = this.open.get(id);
     if (msg?.type === "latest" && open) open.latest = msg.turn;
     // Started again, its new process doesn't know that it is looked at.
@@ -405,6 +417,26 @@ export class ServerControl implements HostControl {
     // One that you wrote to before it began has a conversation that doesn't hold its task yet.
     const talks = session.said.some((one) => one.type === "session" && one.id !== null);
     if (talks && this.told.has(id)) this.opts.kept.begun(id);
+  }
+
+  private remembers({ cwd, fingerprint, remember }: Extract<HostMsg, { type: "trust" }>): void {
+    if (remember === false) return;
+    this.opts.kept.trust(cwd, fingerprint);
+    // Later: the card that was answered is still open now, and the session would answer it again.
+    queueMicrotask(() => this.tellTrusted());
+  }
+
+  /** Has a session that asks the same go on, and each know what holds when it is started again. */
+  private tellTrusted(): void {
+    for (const { id } of this.sessions.all())
+      this.sessions.tell(id, { type: "trusted", folders: this.opts.kept.trusted });
+  }
+
+  private forgetTrust(repository: string): void {
+    const places = Object.keys(this.opts.kept.trusted).filter((place) => nameOf(place) === repository);
+    if (places.length === 0) return;
+    for (const place of places) this.opts.kept.forget(place);
+    this.tellTrusted();
   }
 
   private forgets(id: string): void {
@@ -471,6 +503,9 @@ export class ServerControl implements HostControl {
       case "resume":
         this.resume();
         return {};
+      case "forget":
+        this.forgetTrust(ask.repository);
+        return {};
       case "hold":
         this.hold();
         return {};
@@ -503,13 +538,15 @@ export class ServerControl implements HostControl {
 
   /** Deletes a repository when no start is making a worktree of it, and none begins meanwhile. */
   private remove(ask: Extract<ServerAsk, { word: "delete" }>): Promise<Deletes> {
-    return this.inTurn(() => {
+    return this.inTurn(async () => {
       const running = new Set(this.sessions.all().map(({ id }) => id));
       const working = this.opts.kept.all().filter(({ id }) => running.has(id));
-      return this.opts.remove(
+      const deletes = await this.opts.remove(
         ask,
         working.map(({ cwd }) => cwd),
       );
+      if (deletes.done) this.forgetTrust(deletes.repository);
+      return deletes;
     });
   }
 
@@ -578,10 +615,10 @@ export class ServerControl implements HostControl {
     // Paused while git made the folder.
     refuses();
     // In one word: it may look like a flag.
-    const args = [`--title=${task.trim().split("\n")[0]}`, "--worktree-of", place.repository, "--trust-once"];
+    const args = [`--title=${task.trim().split("\n")[0]}`, "--worktree-of", place.repository];
     if (mode) args.push("--permission-mode", mode);
     if (model) args.push(`--model=${model}`);
-    return this.sessions.start({ cwd: place.cwd, args, trusted: "{}", first: task });
+    return this.sessions.start({ cwd: place.cwd, args, trusted: JSON.stringify(this.opts.kept.trusted), first: task });
   }
 
   /** Has a session begin on its task as soon as it can hear, also after a restart that came before Claude had it. */
@@ -679,6 +716,7 @@ export class ServerControl implements HostControl {
       paused: this.opts.kept.paused !== null,
       limits: this.limits,
       limitsChosen: this.opts.kept.limits.atOnce !== undefined,
+      trusted: [...new Set(Object.keys(this.opts.kept.trusted).map(nameOf))].sort(),
       sessions: await Promise.all(kept.map((spawn) => this.row(spawn, soon))),
     };
   }
@@ -722,12 +760,13 @@ export class ServerControl implements HostControl {
     const said = this.sessions.all().find((one) => one.id === id)?.said ?? [];
     const held = !this.opts.kept.paused && this.waitsToBegin(kept) ? this.holdsNew() : null;
     const why = said.flatMap((msg) => (msg.type === "failed" ? [msg.error] : []))[0] ?? null;
+    const of = flagIn(args, "--worktree-of");
     return {
       id,
       name,
       folder: cwd,
       place,
-      repository: flagIn(args, "--worktree-of")?.split("/").slice(-2).join("/") ?? null,
+      repository: of && nameOf(of),
       // Told what to do, it works, also before it says so: an update would else start the service again under it.
       state: this.begins.has(id) ? "working" : state,
       why,

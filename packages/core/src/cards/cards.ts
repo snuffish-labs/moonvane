@@ -400,7 +400,7 @@ export class CardBroker {
     settings: FolderSettings,
     onRemember: () => void,
     onSessionTrust?: () => void,
-    whose: Pick<TrustCard, "repository" | "worktreeOf" | "once"> = {},
+    whose: Pick<TrustCard, "repository" | "worktreeOf"> = {},
   ): Promise<boolean> {
     const card: TrustCard = { id: this.newId(), kind: "trust", cwd, settings, ...whose };
     return new Promise((resolve) => {

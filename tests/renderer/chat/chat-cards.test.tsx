@@ -159,12 +159,6 @@ describe("FolderTrust", () => {
     expect(onAnswer).toHaveBeenLastCalledWith({ trusted: true, remember: true });
   });
 
-  it("offers nothing to remember where an answer is for the session alone", () => {
-    render(<FolderTrust card={{ id: "t", kind: "trust", cwd: "/r", settings, once: true }} onAnswer={vi.fn()} />);
-    expect(button(/^Trust and load/)).toBeTruthy();
-    expect(screen.queryByRole("checkbox")).toBeNull();
-  });
-
   it("trusts on ⌘↵ only while focus is in the card", () => {
     const onAnswer = vi.fn();
     render(<FolderTrust card={{ id: "t", kind: "trust", cwd: "/r", settings }} onAnswer={onAnswer} />);

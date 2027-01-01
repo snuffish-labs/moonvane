@@ -22,6 +22,8 @@ and git. To set a server up, unpack the file there and run `bin/moonvane --remot
 | `limits [at-once 3] [hours 8] [plan 80]` | How much goes on at once, without you, and of your plan |
 | `clone <address>` | Put a repository on the server |
 | `delete <repository> [--yes]` | Delete one there, with its worktrees. It says first what is only there |
+| `trusted` | The repositories whose settings load without asking |
+| `forget <repository>` | Have its new sessions ask again before they load its settings |
 | `view <word>` | The full-screen view, opened on a word such as logs or clone |
 | `check` | How each part of the server is, and how to mend it |
 | `logs` | The last 200 lines the service logged |
@@ -80,7 +82,7 @@ and an item opens over it.
   for your word, and where the repositories are.
 - **A key you press within half a second after a question comes up doesn't answer it,** since you pressed it for what stood
   there before.
-- `start`, `stop`, `pause`, `resume`, `limits`, `clone`, `sign-out` and `unpair` say under the view what came of them. The other
+- `start`, `stop`, `pause`, `resume`, `limits`, `clone`, `sign-out`, `unpair` and `forget` say under the view what came of them. The other
   words take the terminal while they run, since they ask for a password or print more. `update` and `remove --yes` end
   the view.
 
@@ -99,6 +101,10 @@ and an item opens over it.
 - **`delete`** says which work of a repository is only on the server: commits not pushed on any branch, files not committed
   and stashes, in the clone and in the sessions' worktrees. With `--yes` it deletes them all, also the files that git ignores.
   It does nothing while a session works in the repository.
+- **`trusted`** lists the repositories you ticked *Remember* for on the card that asks whether to load a repository's settings.
+  A new session there loads them without asking while its hooks, permissions and MCP servers are the same.
+- **`forget`** takes that back for one, as `owner/name`, or as `name` when only one trusted repository has it. Its sessions
+  that run keep what they loaded. `delete` forgets the repository too.
 - **`stop`** lets Claude finish the turn it is in. What Claude left running beside it counts as working too,
   but a dev server doesn't. A session that isn't working, or that waits for you, stops at once, and so does one that you
   stop twice. Its folder stays, and the word says what is only there.
