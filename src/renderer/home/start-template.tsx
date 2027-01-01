@@ -21,8 +21,8 @@ type Draft = {
 };
 
 /**
- * `templates` is undefined while Settings › Surfaces has New session offer none and none is picked: one picked in the
- * Library is still used, and `tiles` is then false, so that none are offered under the message box.
+ * `tiles` is false while Settings › Surfaces has New session offer none under the message box. The draft's template,
+ * as one from the Library, is used all the same.
  */
 export function useStartTemplate(
   templates: StartTemplates | undefined,

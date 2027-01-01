@@ -15,7 +15,7 @@ import {
   useState,
 } from "react";
 import type { TemplatesBridge } from "../../shared/ipc.js";
-import type { ShelfRef, Shelves } from "../../shared/templates.js";
+import type { ShelfRef, Shelves, TemplateRef } from "../../shared/templates.js";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
@@ -397,6 +397,8 @@ type UseIn = {
   /** Goes to New session with the template on its message, where you say what this case is about. */
   inNew: (template: PickedTemplate) => void;
   last: LastSession | undefined;
+  /** Says what went wrong once the window shows the session, where the Library's own line is gone. */
+  notice: (text: string) => void;
 };
 
 /**
@@ -437,10 +439,20 @@ function useTemplateActs(given: {
   const keyIn = (to: ShelfRef, file: string) => templateKey({ ...to, file });
   /** Asks the session shown last for the template's surface, which shows that session. */
   const useInLast = (template: PickedTemplate, last: LastSession) => {
+    // Its source is read before it is sent: a second press meanwhile would ask the session twice.
+    if (busy.current) return;
+    busy.current = true;
     setSaid(null);
-    sendTemplate(templates, template, { cwd: last.cwd, wrote: "", send: last.open }).catch((err: unknown) =>
-      setSaid({ text: `Couldn't use “${template.name}”: ${errorText(err)}`, failed: true }),
-    );
+    // The message is with the session by then, so only the record of the use failed.
+    const used = (at: TemplateRef) =>
+      templates.used(at).catch((err: unknown) => {
+        use.notice(`“${template.name}” was sent, but couldn't be marked as used: ${errorText(err)}`);
+      });
+    sendTemplate({ read: templates.read, used }, template, { cwd: last.cwd, wrote: "", send: last.open })
+      .catch((err: unknown) => setSaid({ text: `Couldn't use “${template.name}”: ${errorText(err)}`, failed: true }))
+      .finally(() => {
+        busy.current = false;
+      });
   };
   const actsOf = (row: Row): TemplateActs => {
     const template: PickedTemplate = { ...row.at, name: row.template.name };
@@ -687,7 +699,7 @@ export function LibraryView(props: {
   };
   const acts = useTemplateActs({ templates, shelves, read, chips, mac, use, onPicked, onDone: toPicked });
   const { actsOf, menuOf } = acts;
-  const act = shown && actsOf(shown);
+  const act = shown ? actsOf(shown) : null;
   const useHints: KeyHint[] = [
     ...(act?.useInNew ? [[["↵"], "use in a new session"] as const] : []),
     ...(act?.useInLast ? [[[modKey(mac, "↵")], "use in the last session"] as const] : []),
@@ -754,7 +766,7 @@ export function LibraryView(props: {
         <Divider {...panel} className="kd-library-divider" what="template panel" dir="row" side="after" step={16} />
       )}
       {macro && <MacroPanel key={macro.row.key} row={macro.row} folder={macro.folder} />}
-      {shown && (
+      {shown && act && (
         <TemplatePanel
           key={shown.key}
           row={shown}
@@ -762,7 +774,7 @@ export function LibraryView(props: {
           now={now}
           mac={mac}
           targets={acts.targetsOf(shown)}
-          act={act ?? actsOf(shown)}
+          act={act}
           onSettings={onSettings}
         />
       )}

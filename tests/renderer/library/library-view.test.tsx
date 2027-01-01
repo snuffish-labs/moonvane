@@ -37,13 +37,16 @@ function bridgeWith(change: (kept: Kept) => Kept = (kept) => kept): TemplatesBri
 
 const onSettings = vi.fn();
 const inNew = vi.fn();
+const notice = vi.fn();
 type Last = ComponentProps<typeof LibraryView>["use"]["last"];
 
 /** The Library, kept where you go in it, as the window does. */
 function Library(props: { templates: TemplatesBridge; from?: LibraryAt; last?: Last }) {
   const { templates, from = LIBRARY_START, last } = props;
   const [at, setAt] = useState(from);
-  return <LibraryView {...{ templates, at, onSettings }} mac={false} now={NOW} onAt={setAt} use={{ inNew, last }} />;
+  return (
+    <LibraryView {...{ templates, at, onSettings }} mac={false} now={NOW} onAt={setAt} use={{ inNew, last, notice }} />
+  );
 }
 
 async function open(templates = bridgeWith(), codeDrawings = true, last?: Last) {
@@ -278,6 +281,28 @@ describe("the Library", () => {
     expect(document.querySelector(".kd-library-foot")?.textContent).toContain("use in the last session");
     const menu = await rightClick(row("Slowest pages"), /Slowest pages/);
     expect(menu.rows.slice(0, 2)).toEqual(["Use in a new session↵", "Use in “Refund emails”Ctrl↵"]);
+  });
+
+  it("asks the last session once for a key pressed twice, and says apart that a sent one wasn't counted", async () => {
+    const sent = vi.fn(async (_message: string) => undefined);
+    const templates = bridgeWith();
+    vi.spyOn(templates, "used").mockRejectedValue(new Error("The profile folder can't be written"));
+    await open(templates, true, { name: "Refund emails", cwd: "/Users/me/Projects/shop-api", open: sent });
+    notice.mockClear();
+    act(() => row("How an order ships").focus());
+    // Its source is read first, and the second press comes meanwhile.
+    key("Mod+Enter");
+    key("Mod+Enter");
+    await waitFor(() =>
+      expect(notice.mock.calls).toEqual([
+        ["“How an order ships” was sent, but couldn't be marked as used: The profile folder can't be written"],
+      ]),
+    );
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/^Couldn't use/)).toBeNull();
+    // Once it is sent, it can be used again.
+    key("Mod+Enter");
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(2));
   });
 
   it("says why a template couldn't be used, and uses none whose file has a mistake", async () => {

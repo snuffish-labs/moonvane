@@ -888,7 +888,7 @@ function HomeView(
         readFiles={bridge().filesAt}
         busy={busy}
         earlyStart={earlyStart}
-        templates={offersTemplates || home.draft.template ? bridge().templates : undefined}
+        templates={bridge().templates}
         templateTiles={offersTemplates}
         onStart={async (at, { text, images }, where) => {
           const from = home.draft.from;
@@ -3505,11 +3505,14 @@ function App({ views }: { views: SessionViews }) {
           onSettings={() => openSettings("Surfaces")}
           use={{
             inNew: (template) => {
-              openHome(template.shelf === "project" ? template.folder : undefined);
+              // The start under way empties the draft when it is done, and the template would go with it.
+              if (homeDraft.starting) return setNotice("A session is starting. Use the template once it has started.");
+              openHome();
               // After it: going to New session forgets what was picked for a message never written.
-              homeDraft.setTemplate(template);
+              homeDraft.startWith(template);
             },
             last: last.running,
+            notice: setNotice,
           }}
         />
         <PerformancePage

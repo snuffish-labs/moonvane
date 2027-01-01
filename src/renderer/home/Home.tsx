@@ -128,6 +128,13 @@ export function useHomeDraft() {
     setFrom(next);
     setError(null);
   };
+  /** Puts a template from the Library on it. One with nothing written starts in the template's project. */
+  const startWith = (next: PickedTemplate) => {
+    // A draft under way keeps its folder: the folders ticked beside it were ticked for that work.
+    if (blank && next.shelf === "project") setFolder(next.folder);
+    setTemplate(next);
+    setError(null);
+  };
   return {
     ...{ folder, setFolder, ticked, setTicked, message, setMessage, mode, setMode, model, setModel, error, setError },
     ...{ where, setWhere, when, setWhen },
@@ -146,6 +153,7 @@ export function useHomeDraft() {
       setTemplate,
       forget,
       startFrom,
+      startWith,
     },
   };
 }
@@ -174,12 +182,12 @@ export type HomeProps = {
    * has or a new one, in place of a session of its own (decision 0071); with `worktree` its session gets a new one.
    */
   onStart: (at: StartIn, first: FirstMessage, where: Where) => Promise<void>;
-  /**
-   * The templates a session can start from (`moonvane.templates`), offered under the message box in the starters' place;
-   * left out while Settings › Surfaces has New session offer none and the draft has none picked.
-   */
+  /** The templates a session can start from (`moonvane.templates`); without it the draft's template isn't used. */
   templates?: StartTemplates | undefined;
-  /** False while New session offers no templates under the message box, though one picked in the Library is used. */
+  /**
+   * False while Settings › Surfaces has New session offer no templates under the message box, in the starters' place.
+   * One that is on the draft, as from the Library, is used all the same.
+   */
   templateTiles?: boolean;
   /** Starts Claude Code before you send (`moonvane.earlyStart`). */
   earlyStart: EarlyStarter;

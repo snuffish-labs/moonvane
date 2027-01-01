@@ -3901,6 +3901,19 @@ it("goes to New session with the Library's picked template on the message box, i
   expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message Claude" }));
 });
 
+it("stays in the Library and says why, when a template is used while a session is starting", async () => {
+  await open({ sessions: two, templates: libraryShelves(Date.now()) }, { start: () => new Promise(() => undefined) });
+  await press("n", { ctrlKey: true });
+  const home = await screen.findByRole("region", { name: "New session" });
+  writeIn(within(home).getByRole("textbox"), "Fix the login");
+  await click(/^Send/, home);
+  await press("y", { ctrlKey: true, shiftKey: true });
+  await waitFor(() => expect(document.activeElement?.textContent).toContain("Late orders by week"));
+  await press("Enter");
+  await waitFor(() => expect(status()).toBe("A session is starting. Use the template once it has started."));
+  expect(screen.getByRole("region", { name: "Library" })).toBeTruthy();
+});
+
 it("asks the session you were in last for the Library's picked template, and shows that session", async () => {
   const w = await open({ sessions: two, templates: libraryShelves(Date.now()) });
   await press("y", { ctrlKey: true, shiftKey: true });
