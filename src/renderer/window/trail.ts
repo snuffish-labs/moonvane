@@ -108,7 +108,7 @@ function wayTo(stop: Exclude<Stop, { behind: Stop }>, from: Route): To | null {
     case "devops": {
       const { view, tab, open, run, from: link } = stop;
       const was = from.devops.pipelines;
-      const its = run === null ? { ...was, open: false } : { picked: run, open: true };
+      const its = run === null ? { ...was, open: false } : { ...was, picked: run, open: true };
       return { view, tab, open, from: link, pipelines: tab === "pipelines" ? its : was };
     }
     default:

@@ -9,13 +9,14 @@ import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { Pipelines } from "../../../src/renderer/devops/pipelines/Pipelines.js";
 import { usePipelines } from "../../../src/renderer/devops/pipelines/usePipelines.js";
 import { DEVOPS_START, type DevOpsAt } from "../../../src/renderer/devops/place.js";
-import { FAILED_JOBS, FAILED_LOG, pipelineRuns } from "../../../src/renderer/example/pipelines-data.js";
+import { FAILED_JOBS, FAILED_LOG, pipelineRuns, withOldRuns } from "../../../src/renderer/example/pipelines-data.js";
 import { narrowTo } from "../../../src/renderer/places/narrowed.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import type { BothRuns, PipelinesBridge } from "../../../src/shared/ipc.js";
 import { keyText } from "../../../src/shared/key-map.js";
 import { placeOfItem } from "../../../src/shared/place.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
+import { findWord } from "../../helpers/find.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { windowAt } from "../../helpers/setup-ui-sdk.js";
 import { NOTHING_WAITS } from "./no-outbox.js";
@@ -212,6 +213,71 @@ describe("the list", () => {
     await settle(15_000);
     expect(rows("Running now")[0]).toContain("Newer");
     expect(panel().getAttribute("aria-label")).toBe(first.title);
+  });
+});
+
+describe("what passed long ago", () => {
+  const { azure, gitHub } = withOldRuns(NOW);
+  const withOld = () => bridgeOf({ runs: async () => ({ azure, gitHub }) });
+  const LINE = "5 passed over 30 days ago";
+  const line = () => screen.getByRole("button", { name: LINE });
+  const heading = (words: string) => screen.queryByRole("region", { name: words });
+
+  it("stands on one line at the end of what passed last, with where it ran", async () => {
+    await show(withOld());
+    expect(heading("Passed last, 6")).toBeTruthy();
+    expect(rows("Passed last").at(-1)).toBe(`${LINE}shop-api, tidy-cli, atlas and 2 more`);
+    expect(screen.queryByRole("button", { name: "First build" })).toBeNull();
+  });
+
+  it("shows when you open the line, with the first of it picked and in focus", async () => {
+    await show(withOld());
+    line().focus();
+    await settle();
+    expect(screen.getByText("What passed long ago shows when you open this line.")).toBeTruthy();
+    fireEvent.click(line());
+    await settle();
+    expect(heading("Passed last, 11")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: LINE })).toBeNull();
+    expect(document.activeElement?.textContent).toBe("Round refunds to whole cents");
+    expect(panel().getAttribute("aria-label")).toBe("Round refunds to whole cents");
+  });
+
+  it("is still open when you come back from a run's page", async () => {
+    await show(withOld());
+    fireEvent.click(line());
+    fireEvent.doubleClick(screen.getByRole("button", { name: "First build" }));
+    await settle();
+    expect(heading("Passed last, 11")).toBeNull();
+    pressKey("Escape", document.body);
+    await settle();
+    expect(heading("Passed last, 11")).toBeTruthy();
+    expect(panel().getAttribute("aria-label")).toBe("First build");
+  });
+
+  it("never folds a failure, however old", async () => {
+    await show(bridgeOf({ runs: async () => only("failed", { finished: "2026-01-02T12:00:00Z" }) }));
+    expect(rows("Failed last")).toHaveLength(1);
+  });
+
+  it("stands alone when nothing else is there, and names the pipelines in one repository's list", async () => {
+    const items = itemsOf(gitHub).filter((r) => r.id === 22);
+    await show(bridgeOf({ runs: async () => ({ azure: OUT, gitHub: { ...gitHub, items } as typeof gitHub }) }));
+    expect(screen.queryByRole("region", { name: /^Passed last/ })).toBeNull();
+    const only = () => screen.getByRole("button", { name: "1 passed over 30 days ago" }).closest("li")?.textContent;
+    expect(only()).toContain("tidy-cli");
+    act(() => narrowTo(placeOfItem({ organization: "example-labs/tidy-cli", project: "tidy-cli" })));
+    expect(only()).toContain("Docs site");
+  });
+
+  it("is found with ⌘F, which opens the line", async () => {
+    await show(withOld());
+    const { count, field } = await findWord("First build");
+    await settle();
+    expect(count).toBe("1 of 1");
+    expect(heading("Passed last, 11")).toBeTruthy();
+    // The rows that come don't take the focus from the box.
+    expect(document.activeElement).toBe(field);
   });
 });
 
@@ -428,7 +494,7 @@ it("shows where a run failed on its page, also when it takes the place of one wh
         room: true,
       }}
       {...{ onFix: vi.fn(), onAt: vi.fn(), onRest: vi.fn(), onError: vi.fn() }}
-      at={{ picked: runKey(run), open: true }}
+      at={{ picked: runKey(run), open: true, oldShown: false }}
     />
   );
   const { rerender } = render(page(one));

@@ -26,6 +26,8 @@ Open Work (⇧⌘D) and press ⇥ until **Pipelines** shows, or click it.
 - **Running now** has what goes on and what waits to start. A run's ring fills as its jobs end.
 - **Failed last** and **Passed last** have how each pipeline went last on each branch, so a failure leaves once a later run
   passes. A main branch that fails comes first.
+- A pipeline that passed last over 30 days ago is on one line at the end of **Passed last**. Press ↵ on the line, or click
+  it, to see them.
 
 A build that Azure DevOps has no commit message for is called after its pipeline, with its number under it.
 
