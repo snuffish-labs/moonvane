@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as waits } from "node:timers/promises";
 import type { HostMsg } from "@moonvane/core/protocol";
 import type { ControlOpts, ServerAccounts } from "@moonvane/core/server-control";
 import { afterEach, expect, vi } from "vitest";
@@ -18,10 +19,23 @@ import { placedIn, placeFor, placesIn } from "../../src/server/repositories.js";
 import { reviewsIn } from "../../src/server/reviews.js";
 import { wordText } from "../../src/server/words.js";
 
-export const ends: (() => void)[] = [];
-afterEach(() => {
-  for (const end of ends.splice(0).reverse()) end();
+export const ends: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const end of ends.splice(0).reverse()) await end();
 });
+
+/** Whether a program runs, such as git, or a file is being read or written. */
+const isBusy = () => process.getActiveResourcesInfo().some((what) => /^(ProcessWrap|FSReq|CloseReq)/.test(what));
+
+/**
+ * Removes a folder that a server works in. It may still be keeping where a session's review starts, for which git and it
+ * write there. None of that can begin while the folder is removed, as that holds up this process.
+ */
+export async function removes(folder: string): Promise<void> {
+  // Not the global setTimeout, which some tests have a fake one of.
+  while (isBusy()) await waits(5);
+  rmSync(folder, { recursive: true, force: true });
+}
 
 export const accounts: ServerAccounts = {
   claude: { state: "in", as: "the max plan" },
@@ -108,10 +122,10 @@ export function server(before?: object, folder = stateFolder(), phones = noPhone
     },
   });
   const app = connect(line);
-  ends.push(() => {
+  ends.push(async () => {
     end("the test is over");
     app.destroy();
-    rmSync(folder, { recursive: true, force: true });
+    await removes(folder);
   });
   const starts = async (id: string, title: string) => {
     const msg = { type: "spawn", id, cwd: repo, args: [`--title=${title}`], trusted: "{}" };
