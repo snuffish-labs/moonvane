@@ -1,89 +1,15 @@
 // The sessions on a server as MoonVane has them, against the server's real host. Only SSH is a stand-in: a child whose
 // ends are joined to the host's socket the way the server's own `line` word does it.
-import { type ChildProcessWithoutNullStreams, execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Duplex, PassThrough, Transform } from "node:stream";
-import type { HostMsg } from "@moonvane/core/protocol";
+import { Transform } from "node:stream";
 import { expect, it, vi } from "vitest";
-import { ServerSessions } from "../../../src/main/server/server-sessions.js";
-import { bridge } from "../../../src/server/line.js";
 import { reviewsIn } from "../../../src/server/reviews.js";
 import { onGitHub } from "../../../src/shared/place.js";
+import { follow, repository } from "../../server/follow.js";
 import { accounts, ends, LATE, server, stateFolder } from "../../server/host.js";
-
-function ssh(says: () => Duplex = () => new PassThrough()) {
-  let cuts = (): void => undefined;
-  let refuses: string | null = null;
-  const dials: number[] = [];
-  const dial = (to: string) => () => {
-    dials.push(Date.now());
-    const [stdin, stdout, stderr] = [new PassThrough(), says(), new PassThrough()];
-    const child = Object.assign(new EventEmitter(), {
-      ...{ stdin, stdout, stderr },
-      // What it had said already is still read, as with a real one.
-      kill: () => setTimeout(() => cuts(), 100),
-    });
-    let over = false;
-    cuts = () => {
-      if (over) return;
-      over = true;
-      for (const stream of [stdin, stdout]) stream.destroy();
-      setTimeout(() => child.emit("close", 255), 1);
-    };
-    if (refuses) {
-      stderr.write(refuses);
-      setTimeout(cuts, 1);
-    } else bridge(to, stdin, stdout).then(cuts, cuts);
-    return child as unknown as ChildProcessWithoutNullStreams;
-  };
-  return { dial, dials, cut: () => cuts(), refuse: (why: string | null) => (refuses = why) };
-}
-
-function follow(command: string, cutMs = 5_000, says?: () => Duplex) {
-  const line = ssh(says);
-  const heard: [string, HostMsg][] = [];
-  const gone: [string, boolean][] = [];
-  const ready: [string, string | null][] = [];
-  const socket = command.replace(/command$/, "line");
-  const sessions = new ServerSessions(
-    {
-      changed: () => undefined,
-      message: (id, msg) => heard.push([id, msg]),
-      gone: (id, cut) => gone.push([id, cut]),
-      ready: (id) => ready.push([id, sessions.placeOf(id)]),
-      log: () => undefined,
-    },
-    line.dial(socket),
-    cutMs,
-  );
-  ends.push(() => sessions.turn(null));
-  sessions.turn("sam@north.example.com");
-  return { sessions, heard, gone, ready, line };
-}
-
-/** Puts a repository among those the server keeps in `folder`, with `remote` for a remote. */
-function repository(folder: string, name: string, remote?: string) {
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: folder });
-  git("init", "-q", `repos/${name}`);
-  const sam = ["-c", "user.name=Sam", "-c", "user.email=sam@example.com"];
-  git("-C", `repos/${name}`, ...sam, "commit", "-qm", "One", "--allow-empty");
-  if (remote === undefined) return;
-  git("clone", "-q", "--bare", `repos/${name}`, "there.git");
-  // GitHub, as git gets there in this test.
-  git("-C", `repos/${name}`, "config", `url.${folder}/there.git.insteadOf`, remote);
-  git("-C", `repos/${name}`, "remote", "add", "origin", remote);
-  git("-C", `repos/${name}`, "fetch", "-q");
-  git(
-    "-C",
-    `repos/${name}`,
-    "branch",
-    "-q",
-    "-u",
-    `origin/${execFileSync("git", ["-C", `${folder}/repos/${name}`, "branch", "--show-current"], { encoding: "utf8" }).trim()}`,
-  );
-}
 
 const API = onGitHub("acme", "api");
 const soon = (check: () => void | Promise<void>) => vi.waitFor(check, { timeout: 4_000 });
@@ -282,15 +208,17 @@ it("has reviews start over when the server can't read where they start, and its 
   said.mockRestore();
 });
 
-it("asks an older server for no changes, which would take that for a broken line", async () => {
+it("asks an older server for no changes and no session, which would take that for a broken line", async () => {
   const at = server();
   await at.starts("1", "Fix the cart");
   // What one says that can't be asked for them yet: all but that it can.
   const older = () =>
-    new Transform({ transform: (text, _, done) => done(null, `${text}`.replace(',"reviews":true', "")) });
+    new Transform({ transform: (text, _, done) => done(null, `${text}`.replace(',"reviews":true,"homes":true', "")) });
   const { sessions, line } = follow(at.command, 5_000, older);
   await soon(() => expect(sessions.list()).toHaveLength(1));
   await expect(sessions.reviews.diff("server-1", "session")).rejects.toThrow("is too old for that");
+  expect(sessions.list()[0]?.server?.comesHome).toBeUndefined();
+  expect(() => sessions.goingHome("server-1")).toThrow("is too old for that");
   expect(line.dials).toHaveLength(1);
 });
 

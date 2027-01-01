@@ -239,6 +239,52 @@ body,
   font-family: var(--font-mono);
   text-overflow: ellipsis;
 }
+/* A session on your server has its place as a button that opens a menu. It doesn't give way, so the menu can be found. */
+.kd-crumb-path:has(.kd-crumb-where) {
+  flex: none;
+  align-items: center;
+  overflow: visible;
+  max-width: 60%;
+}
+.kd-crumb-where {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-family: var(--font-mono);
+  cursor: pointer;
+}
+.kd-crumb-where:is(:hover, [aria-expanded="true"]) {
+  color: var(--fg);
+}
+.kd-crumb-where > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kd-crumb-where > svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--stroke-icon);
+}
+.kd-where-menu {
+  width: max-content;
+}
+.kd-where-name {
+  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-where-says {
+  flex: 1;
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
 /* A view's name is short, so what is open in it gives way instead. */
 .kd-crumb-path:has([data-own]) {
   flex: none;

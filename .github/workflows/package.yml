@@ -168,6 +168,7 @@ jobs:
               "@moonvane/dsl",
               "@moonvane/core",
               "@moonvane/core/asked-lines",
+              "@moonvane/core/carried",
               "@moonvane/core/checklist-store",
               "@moonvane/core/cwd",
               "@moonvane/core/default-model",

@@ -643,6 +643,11 @@ export type OwnServerBridge = {
    * rejects with why there is none.
    */
   start(cwd: string, task: string, mode: PermissionMode | null, model: string | null): Promise<string>;
+  /**
+   * Has session `id` there go on here, with its branch, what isn't committed and its conversation; Claude is stopped for
+   * it. Resolves with the session it is then. Rejects with why it can't, and then it is still on the server.
+   */
+  home(id: string): Promise<string>;
 };
 
 /** Settings › Accounts' Claude sign-ins; main answers only the main window's page and never returns the token. */

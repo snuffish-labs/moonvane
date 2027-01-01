@@ -100,7 +100,7 @@ import {
 } from "./repository.js";
 import { parseReviewScope, type Reviews } from "./review.js";
 import { inGit, NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
-import { hasWork, type SessionItem, type Sessions } from "./sessions.js";
+import { hasWork, promisedTo, type SessionItem, type Sessions } from "./sessions.js";
 import { setupChecks } from "./setup-checks.js";
 import { unsentOf, type WaitingMessages } from "./waiting-messages.js";
 
@@ -178,6 +178,7 @@ const FOLDERS_DROPPED = "folders:dropped";
 const FOLDERS_READ = "folders:read";
 const FOLDERS_FILES = "folders:files";
 const OWN_SERVER_START = "own-server:start";
+const OWN_SERVER_HOME = "own-server:home";
 const CLOUD_OPEN = "cloud:open";
 const CLOUD_LIST = "cloud:list";
 const CLOUD_SHOW = "cloud:show";
@@ -482,6 +483,8 @@ export interface MainSessionsDeps<
   >;
   /** The folders you work or worked in, for the repository of a worktree that is gone. */
   workedIn: () => Promise<string[]>;
+  /** Has a session of your own server go on here, and resolves with the session it is then. */
+  comeHome: (id: string) => Promise<string>;
   workspaceStore: Pick<
     WorkspaceStore,
     | "list"
@@ -673,6 +676,7 @@ export function serveSessions<
     landings,
     worktrees,
     workedIn,
+    comeHome,
     workspaceStore,
     cloudSessions,
     cloudWatch,
@@ -794,7 +798,7 @@ export function serveSessions<
 
   const openFolders = () => sessions.list().flatMap(itsFolders);
   /** The branches queued sessions get at their turn, which git doesn't have yet. */
-  const promised = () => sessions.list().flatMap((s) => (s.state === "queued" && s.branch ? [s.branch.name] : []));
+  const promised = () => promisedTo(sessions.list());
 
   // --- Sessions & session port ---
   ipcMain.on(SESSION_CONNECT, (e, id: unknown) => {
@@ -1121,6 +1125,22 @@ export function serveSessions<
     if (typeof task !== "string" || task.trim() === "") throw new Error("A session on your server needs a task");
     const { repository } = whereIs(knownFolders.check(cwd, home));
     return server.startIn(repository, task, { mode: modeOf(mode), model: modelOf(model) });
+  });
+  const leaving = new Map<string, Promise<string>>();
+  let lastLeaves: Promise<unknown> = Promise.resolve();
+  handle(OWN_SERVER_HOME, (arg) => {
+    const id = idOf(arg);
+    // Pressed again while it is on its way: both get the one session. An answer still in the outbox was meant for it there.
+    const coming =
+      leaving.get(id) ??
+      // One after another: the server packs one at a time.
+      lastLeaves
+        .then(() => flushNeedsYou(id))
+        .then(() => comeHome(id))
+        .finally(() => leaving.delete(id));
+    leaving.set(id, coming);
+    lastLeaves = coming.catch(() => undefined);
+    return coming;
   });
   handle(CLOUD_OPEN, async (arg) => {
     const { cwd, task } = recordOf(arg);

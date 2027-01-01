@@ -24,7 +24,7 @@ import {
   type SaidBy,
 } from "@moonvane/core/protocol";
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
-import type { HeldBack } from "@moonvane/core/server-control";
+import type { HeldBack, OnlyHere } from "@moonvane/core/server-control";
 import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { ChatAsk, PassedOn } from "../../shared/cards.js";
 import type { OwnReview } from "../../shared/findings.js";
@@ -398,9 +398,17 @@ export type SessionInfo = {
   /**
    * It is on your own server (decision 2905), by its name; `lostAt` since when MoonVane can't reach that. Absent for one
    * on this computer. `cwd` is then a folder there. `repository`: the one the server gave it a worktree of.
-   * `held`: why it hasn't begun on what it was started for.
+   * `held`: why it hasn't begun on what it was started for. `onlyHere`: what only the server has of its work.
+   * `comesHome`: the server can hand it over.
    */
-  server?: { name: string; repository?: string; held?: HeldBack; lostAt?: number };
+  server?: {
+    name: string;
+    repository?: string;
+    held?: HeldBack;
+    lostAt?: number;
+    onlyHere?: OnlyHere;
+    comesHome?: true;
+  };
   /** A command runs in one of its terminals, or an app's server that MoonVane started in it: both end with the session. */
   runsBeside?: true;
 };
@@ -601,8 +609,8 @@ type Entry = {
   passedOn: PassedOn | null;
   /** The checkout its worktree was made from, where MoonVane made one: kept, since a worktree that is gone doesn't tell. */
   checkout: string | undefined;
-  /** What Claude is to hear of its folder, which was gone since Claude last ran in it; null for nothing. */
-  folderNews: string | null;
+  /** What Claude is to hear of its folder, which was gone or another one when Claude last ran; null for nothing. */
+  folderNews: FolderNews | null;
   /** The last read of its folder, with its branch, when nothing there was uncommitted; null when something was, or no read. */
   clean: { at: number; branch: string } | null;
   /** When something last ended that could change files there; 0 when nothing did since MoonVane opened. */
@@ -612,6 +620,9 @@ type Entry = {
   /** When its folder was last read with something not committed or not pushed in it; when the session came, before that. */
   hadWorkAt: number;
 };
+
+/** `next`: what has it take a turn right after. */
+type FolderNews = { text: string; by: SaidBy; next?: { text: string; by: SaidBy } };
 
 /** A session's `activeAt`: none while none is known. */
 const activeSince = (activeAt: number | null) => (activeAt === null ? {} : { activeAt });
@@ -700,8 +711,10 @@ const FOLDER_GONE = "The session's folder is gone.";
 const byMoonVane = (label: string): SaidBy => ({ who: "moonvane", label });
 
 /** What Claude is told once it works again after that: its conversation still says that it made those edits. */
-const FOLDER_BACK =
-  "Your working folder was removed while you were stopped, and is there again now. Changes you hadn't committed are most likely lost, so check with git what is there before you go on.";
+const FOLDER_BACK: FolderNews = {
+  by: byMoonVane("folder"),
+  text: "Your working folder was removed while you were stopped, and is there again now. Changes you hadn't committed are most likely lost, so check with git what is there before you go on.",
+};
 
 /** `Entry.clean` once its folder was read with `left` in it. On its branch again it isn't where a rebase or a detached HEAD was. */
 function cleanRead({ branch, workBranch }: SessionInfo, left: FolderLeft | null, at: number): Entry["clean"] {
@@ -715,8 +728,10 @@ const cleanKept = ({ clean }: OpenSession): Entry["clean"] => (clean === undefin
 const cleanIn = (branch: string | null) => (branch === null ? {} : { clean: branch });
 
 /** What Claude is told once a launch made its folder again, with nothing in it lost. */
-const FOLDER_MADE =
-  "Your working folder was removed while MoonVane was closed, and MoonVane made it again from your branch. Your commits are there. What git ignores is not, such as installed packages.";
+const FOLDER_MADE: FolderNews = {
+  by: byMoonVane("folder"),
+  text: "Your working folder was removed while MoonVane was closed, and MoonVane made it again from your branch. Your commits are there. What git ignores is not, such as installed packages.",
+};
 
 /** Whether a session's last read of its folder found nothing uncommitted, and nothing of it worked there since. */
 const leftClean = ({ clean, quietSince, busy, turning, info }: Entry) =>
@@ -825,6 +840,9 @@ const FRESH: Omit<OpenSession, "cwd"> = {
 
 /** The branch a queued session is to start on; null for one that isn't queued. */
 const queuedOn = ({ state, branch }: SessionInfo): string | null => (state === "queued" && branch?.name) || null;
+
+/** The branches the queued ones of `sessions` get at their turn, which git doesn't have yet. */
+export const promisedTo = (sessions: readonly SessionInfo[]): string[] => sessions.flatMap((s) => queuedOn(s) ?? []);
 
 /**
  * Whether a session can have work of its own in its folder: neither a read-only one nor a coordinator changes a file, and
@@ -988,6 +1006,12 @@ export class Sessions {
     return this.send(id, { type: "say", text, by, ...(as === undefined ? {} : { id: as }) });
   }
 
+  /** What the session is called that goes on with Claude Code's conversation `resume` here; null for none. */
+  goesOnWith(resume: string): string | null {
+    const info = [...this.entries.values()].find((e) => e.resume === resume)?.info;
+    return info ? (info.title ?? info.task ?? basename(info.cwd)) : null;
+  }
+
   /** Hands a window tab port to a running session's host; false when the session is absent or not running. */
   connectTab(id: string, port: unknown): boolean {
     const entry = this.entries.get(id);
@@ -1060,6 +1084,28 @@ export class Sessions {
     this.refuse(cwd, false);
     const start = { ...FRESH, cwd, title: `${skill.name} ${this.reviewedBy(skill)}`, firstMessage: message, skill };
     const entry = this.register({ ...start, activeAt: Date.now() }, null);
+    return { id: entry.info.id, ready: this.spawn(entry) };
+  }
+
+  /**
+   * Has a session of your own server go on in `cwd`, where its work is by now: with its conversation `resume`, or on its
+   * `firstMessage` where it hadn't begun. `moved` is what Claude is to know of it. With the `link` it had, so what you wrote
+   * for it is still there. Listed at once as `startScheduled` does.
+   */
+  comeHome(
+    cwd: string,
+    {
+      moved,
+      effort,
+      ...its
+    }: Pick<OpenSession, "title" | "mode" | "model" | "resume" | "firstMessage" | "link" | "comments"> & {
+      moved: FolderNews | null;
+      effort: EffortLevel | null;
+    },
+  ): { id: string; ready: Promise<void> } {
+    const entry = this.register({ ...FRESH, cwd, ...its, activeAt: Date.now() }, null);
+    entry.folderNews = moved;
+    entry.effort = effort;
     return { id: entry.info.id, ready: this.spawn(entry) };
   }
 
@@ -2449,8 +2495,7 @@ export class Sessions {
   private tellStart(entry: Entry): void {
     const { id, folders, coordinator } = entry.info;
     if (folders && !coordinator) this.send(id, { type: "folders", folders });
-    if (entry.folderNews !== null && entry.resume !== null)
-      this.send(id, { type: "context", id: "folder", text: entry.folderNews, by: byMoonVane("folder") });
+    this.tellFolder(entry);
     entry.folderNews = null;
     const { switched } = entry.info;
     if (switched)
@@ -2474,6 +2519,13 @@ export class Sessions {
     const words = entry.phase === null ? entry.brief : `${entry.brief}\n\n${entry.phase}`;
     const brief = { type: "say", text: words, by: { who: "coordinator", label: "brief" } } as const;
     this.send(id, { ...brief, ...(images.length > 0 ? { images } : {}) });
+  }
+
+  private tellFolder({ info: { id }, folderNews, resume }: Entry): void {
+    if (folderNews === null || resume === null) return;
+    const { next, ...news } = folderNews;
+    this.send(id, { type: "context", id: "folder", ...news });
+    if (next) this.say(id, next.text, next.by);
   }
 
   /** Which place `cwd` is in, and what worktree, with the way back to that once it is gone. */

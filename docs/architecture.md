@@ -167,8 +167,9 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Server.** `src/server/`, `bin/moonvane.mjs`. `moonvane --remote-control`: the session host on a server of your own, without Electron, and the [words](reference/server-command.md) that manage it. [Sessions](#sessions)
 
-- **Your server's sessions.** `src/main/server/server-sessions.ts` (`ServerSessions`). The line to a server of your own over
-  SSH, and its sessions as the window lists them beside those here. [Sessions](#sessions)
+- **Your server's sessions.** `src/main/server/server-sessions.ts` (`ServerSessions`), `src/main/server/bring-home.ts`. The line to
+  a server of your own over SSH, its sessions as the window lists them beside those here, and bringing one home.
+  [Sessions](#sessions)
 
 - **Core.** `packages/core` (`@moonvane/core`). The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge, read-only host (one query) and read-only sessions (`readOnlyOptionsFor` in `agent/agent.ts`, `session/read-only-mark.ts`). [Core and features](#core-and-features)
 
@@ -260,6 +261,20 @@ repositories, so the row says that its MoonVane is older.
 the line, as one word of the command (`review` in `server-control.ts`) that names the call, and checks what comes back.
 `serveSessions` sends each `review:` channel to the one or the other by the session's id. Your comments are kept here, by the
 server, id and folder, until MoonVane quits, and Claude's answers to them are taken in here too (`src/shared/sent-comments.ts`).
+
+**Bring home a server's session.** `own-server:home` has a session there go on here ([decision
+2930](decisions/2930-a-servers-session-comes-home-whole.md)). `bringHome` (`src/main/server/bring-home.ts`) finds your
+clone among the folders you worked in, and asks for the session over the line with the words `home` and `left`. On the
+server `Leaves` (`packages/core/src/runtime/server-home.ts`) has Claude stop, packs it once and hands it over in parts
+of a megabyte. `packed` (`src/server/home.ts`) makes the git bundle, and `carry`
+(`packages/core/src/conversation/carried.ts`) takes what Claude Code and MoonVane keep of the conversation. Here
+`Worktrees.makeFrom` makes the worktree, and before it counts as made `settle` puts the conversation where Claude Code
+looks for that folder's, and the session ends there. When one of these fails, all that was made here goes again and the
+session stays on the server, which the word `stays` has go on when it was stopped for this. Only a line that is cut at
+the very end counts as done. `Sessions.comeHome` then resumes the conversation, with one message of MoonVane's that says
+where it is now. It has the `link` the server's row had, by which its unsent messages and its review's drafts are kept.
+The chat shows that message as a line (`CameHome.tsx`). The host says with its news that it can do this (`homes`), and an
+older one is asked nothing.
 
 **The server's page for your phones.** `phonesHere` (`src/server/phone.ts`) runs the parts of [Phone](#phone) in the
 host: the same `PhoneDoor`, `NeedsYou` and lists, fed by what its sessions say (`PhoneSide` in `server-control.ts`).

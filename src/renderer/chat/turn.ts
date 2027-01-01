@@ -25,6 +25,7 @@ import {
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { clockTime } from "../clock.js";
 import { openingResult } from "./markdown-profiles.js";
+import { saidBy } from "./said.js";
 
 export type ToolCall = Extract<MessagePart, { type: "tool-call" }>;
 /** `idle`: the turn was over before the call was; `unfinished`: an error ended that turn. */
@@ -177,8 +178,10 @@ export const isCompacting = ({ info }: Turn): boolean =>
   info?.endedAt === undefined && info?.compacting?.asked === true;
 
 export const isRemoved = (m: UIMessage) => m.metadata?.[REMOVED_FLAG] === true;
-/** It is no turn's: a compact's summary, or the line where a turn was removed. */
-const isBetween = (m: UIMessage) => m.metadata?.[COMPACT_FLAG] !== undefined || isRemoved(m);
+/** When it came home, on the message that has Claude know it. */
+export const homeOf = (m: UIMessage) => saidBy(m)?.home;
+/** It is no turn's: a compact's summary, the line where a turn was removed, or where it came home from your server. */
+const isBetween = (m: UIMessage) => m.metadata?.[COMPACT_FLAG] !== undefined || isRemoved(m) || homeOf(m) !== undefined;
 const startsTurn = (m: UIMessage) => m.role === "user" && !m.metadata?.[STEERED_FLAG];
 
 /**

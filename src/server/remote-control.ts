@@ -45,6 +45,7 @@ async function serve(): Promise<void> {
   for (const name of ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"]) delete process.env[name];
   const { serveOnServer } = await import("@moonvane/core/session-host");
   const { reviewsIn } = await import("./reviews.js");
+  const { packed } = await import("./home.js");
   const { phonesHere } = await import("./phone.js");
   const places = placesIn(homedir(), service.folder);
   clearHalves(places.folder);
@@ -52,6 +53,7 @@ async function serve(): Promise<void> {
     ...service,
     pageOrigin: PAGE_ORIGIN,
     onlyHere: workLeftIn,
+    pack: packed,
     placeOf: (folder) => whereIs(folder).repository,
     accounts: () => accountsHere(claudePath()),
     about: () => aboutHere(claudePath()),

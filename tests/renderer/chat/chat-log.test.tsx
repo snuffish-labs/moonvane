@@ -1418,6 +1418,27 @@ describe("removing a turn", () => {
     expect(onPutBack).toHaveBeenCalledOnce();
   });
 
+  it("says where it came home from your server, and with what, as no turn", () => {
+    const home = { at: Date.now(), from: "north", commits: 2, files: 1 };
+    const by = (its: object): UIMessage => ({
+      ...{ id: "h", role: "user", parts: [said("This session moved.")] },
+      metadata: { [SAID_FLAG]: { who: "moonvane", label: "home", home: { ...home, ...its } } },
+    });
+    const turns = () => document.querySelectorAll(".kd-turn:not(.kd-turn-tail), .kd-fold").length;
+    log({ messages: chat });
+    const before = turns();
+    cleanup();
+    log({ messages: [...chat, by({})] });
+    const line = () => document.querySelector(".kd-came-home")?.textContent;
+    const at = clockTime(home.at, home.at);
+    expect(line()).toBe(`Came home from north at ${at} with 2 commits and 1 file not committed`);
+    expect(turns()).toBe(before);
+    expect(screen.queryByText("This session moved.")).toBeNull();
+    cleanup();
+    log({ messages: [...chat, by({ commits: 0, files: 0 })] });
+    expect(line()).toBe(`Came home from north at ${at}`);
+  });
+
   it("leaves the line last when the newest turn was removed, and opens the one before", () => {
     log({ messages: [...chat.slice(0, 4), removed] });
     expect(rows()[0]?.[1]).toContain("Fixed.");

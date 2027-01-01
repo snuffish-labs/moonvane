@@ -13,7 +13,7 @@ do.
 | Band | What waits on you in a session, between its turns and the message box: an approval, a question, folder trust, a phase that is done or what a session asked as its turn ended ([decision 0046](decisions/0046-chat-in-two-sides.md)). |
 | Board | One drawing on the redesign canvas. A UI change names its board and matches it ([decision 0013](decisions/0013-build-what-the-board-shows.md)). |
 | Brief | The first message of a session a coordinator starts: what to do and which paths to keep to. The chat shows it as the coordinator's, not yours ([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). |
-| Bring home | Takes a cloud session's work to this computer: a worktree on its branch in the profile, and a session there that goes on with it. |
+| Bring home | Takes a cloud session's work to this computer: a worktree on its branch in the profile, and a session there that goes on with it. A session of your own server comes whole, with its conversation and what it hadn't committed ([decision 2930](decisions/2930-a-servers-session-comes-home-whole.md)). |
 | Chapter | A part of a teammate's pull request that Claude groups for reading, with what it does, what to check and about how long it takes. |
 | Checklist | What Claude set out to do in a session and how far it is, as Claude keeps it itself, on top of the turn it was last changed in. Its lines are *items*. Not a DevOps task, a background task or a plan's phase. |
 | Choice | Something Claude settled for you that you could have wanted another way: what it chose, over what and why. It stands beside the checklist, under *Choices Claude made*. |
