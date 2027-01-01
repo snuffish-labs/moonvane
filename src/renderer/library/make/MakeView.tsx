@@ -15,11 +15,11 @@ import type { SessionViews } from "../../session/session-views.js";
 import { NameAndSave } from "../../surface/SaveTemplateButton.js";
 import { shortPath } from "../../window/sessions.js";
 import { type Drew, draftTitle } from "../read-drafts.js";
-import { type Bench, BenchSide, fixOf, NothingDrawn, Picture, type Side, SourceSays, useBench } from "./bench.js";
+import { BeforeMistake, type Bench, BenchSide, fixOf, NothingDrawn, Picture, SourceSays, useBench } from "./bench.js";
 import "./make.css";
 import { ViewSteps } from "./Steps.js";
 import { Talk } from "./Talk.js";
-import { Segments } from "./TryWith.js";
+import { Segments, TryWith } from "./TryWith.js";
 
 /** What making a template takes of the window. */
 export type Maker = {
@@ -252,7 +252,7 @@ export function NewTemplate(props: {
           </div>
         </>
       }
-      right={<NothingDrawn />}
+      right={<NothingDrawn title="Nothing is drawn yet" />}
     />
   );
 }
@@ -305,7 +305,7 @@ function useTalk(maker: Maker, bench: Bench, folder: Folder, failed: string | nu
     show: () => withSession("show it as a session", (id) => (gone.current ? undefined : onSession(id))),
     /** Puts the start of a message in the box, for you to go on with. */
     write: (start: string) => {
-      setWords(start);
+      setWords((was) => (was.trim() === "" ? start : `${was.trimEnd()}\n${start}`));
       box.current?.focus();
     },
   };
@@ -328,10 +328,10 @@ export function MakeTemplate(props: {
   const folder = useFolder(maker);
   const bench = useBench(maker.drafts, draft, drew, maker.notice);
   const talk = useTalk(maker, bench, folder, failed);
-  const [side, setSide] = useState<Side>("steps");
+  const [side, setSide] = useState<(typeof SIDES)[number][0]>("steps");
   const [saving, setSaving] = useState(false);
   const view = useRef<HTMLDivElement>(null);
-  const { source, surface, data, empty, mistakes } = bench;
+  const { source, surface, data, drawn, empty, mistakes } = bench;
   const { words, asking, open } = talk;
   const cwd = draft.folder ?? folder.folder;
   const numbered = open ? maker.keyOf(open.snap.info.id) : undefined;
@@ -358,7 +358,7 @@ export function MakeTemplate(props: {
             <h2 className="kd-library-panel-head">New template · a draft, kept as you go</h2>
             <Segments label="Show" value={side} choices={SIDES} onPick={setSide} />
           </header>
-          <BenchSide {...{ side, bench }} onChange={talk.write} onName={() => setSaving(true)} />
+          <BenchSide {...{ side, bench }} strip onChange={talk.write} onName={() => setSaving(true)} />
           <SourceSays bench={bench} />
           <Talk
             {...{ words, asking, mac }}
@@ -396,7 +396,13 @@ export function MakeTemplate(props: {
           </div>
         </>
       }
-      right={<Picture bench={bench} />}
+      right={
+        <>
+          {drawn && !empty && <TryWith drawn={drawn} set={bench.set} onSet={bench.setSet} />}
+          <BeforeMistake bench={bench} />
+          <Picture bench={bench} />
+        </>
+      }
     />
   );
 }

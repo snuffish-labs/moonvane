@@ -16,6 +16,8 @@ export function useSource(
   bridge: Pick<TemplateDraftsBridge, "write">,
   id: string,
   kept: string | undefined,
+  /** You wrote that, and Claude didn't draw since. */
+  yours: boolean,
   isWhole: (text: string) => boolean,
   /** Says that what you typed last couldn't be kept once the view is gone. */
   onLost: (why: string) => void,
@@ -63,15 +65,16 @@ export function useSource(
     );
   };
 
-  // The draft changed: it holds what you typed by now, or Claude drew in it since.
+  // The draft changed: it holds what you typed by now, here or where else you change it, or Claude drew in it since.
   useEffect(() => {
     if (kept === undefined || waits.current !== null || underWay.current > 0) return;
-    if (broken.current !== null && kept !== broken.current) {
+    if (yours) broken.current = isWhole(kept) ? null : kept;
+    else if (broken.current !== null) {
       setOver(broken.current);
       broken.current = null;
     }
     setMine(null);
-  }, [kept]);
+  }, [kept, yours, isWhole]);
 
   // The draft is kept as you go, also when you go elsewhere in the middle of a line.
   const lost = useRef(onLost);

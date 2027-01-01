@@ -168,12 +168,20 @@ const everywhere: Row[] = [
   ]),
   change("window.pipelines", "Show how the pipelines do, under the title bar", EVERYWHERE),
   fixed("go", "⌘↵", "Continue a past session or handoff, in History", ["history"]),
-  change("window.library", "Show the Library, where your surface templates are", EVERYWHERE),
+  change(
+    "window.library",
+    "Show the Library, where your surface templates are; from the session that makes a template, that draft's view there",
+    EVERYWHERE,
+  ),
   change("library.view", "Show the templates as a list or as pictures, in the Library", ["library"]),
   change("library.find", "Go to the search field, in the Library", ["library"]),
   change("library.rename", "Rename the picked template, in the Library", ["library"]),
   change("library.delete", "Move the picked template or draft to the trash, in the Library", ["library"]),
-  change("library.save", "Name and save the picked draft, or the template you are making, in the Library", ["library"]),
+  change(
+    "library.save",
+    "Name and save the picked draft, or the template you are making, in the Library or in its session",
+    ["library", "session"],
+  ),
   fixed("go", "↵", "Use the picked template in a new session, or open the picked draft as a view, in the Library", [
     "library",
   ]),

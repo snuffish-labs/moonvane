@@ -25,6 +25,10 @@ export const THE_SHELVES = { view: "library", shelf: "all", query: "", making: n
 export const makeIn = (draft: string | null) =>
   ({ view: "library", shelf: "drafts", query: "", making: { draft } }) as const;
 
+/** The Library's Drafts shelf, at a draft by its id. */
+export const draftIn = (picked: string) =>
+  ({ view: "library", shelf: "drafts", query: "", making: null, picked }) as const;
+
 /** A shelf's tab. */
 export const shelfTab = (at: ShelfRef): ShelfTab => (at.shelf === "own" ? "own" : `project ${at.folder}`);
 

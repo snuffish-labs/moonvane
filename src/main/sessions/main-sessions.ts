@@ -625,6 +625,14 @@ export interface MainSessionsDeps<
   readSurfaceHistory?: typeof summarizeSurfaceHistory;
 }
 
+/** What a message of a session says of the template draft it makes; null for any other message. */
+function saidOfDraft(msg: HostMsg) {
+  if (msg.type === "template-draft") return { dsl: msg.dsl };
+  if (msg.type === "template-examples") return { shown: msg.shown, others: msg.others };
+  if (msg.type === "session") return { session: msg.id };
+  return msg.type === "sent" ? { asked: msg.text } : null;
+}
+
 /**
  * Registers all session, workspace, folder, setup, history, review, plan, and handoff IPC handlers.
  * Main keeps neither end of a session port: each connect makes a fresh MessageChannel tab.
@@ -1261,9 +1269,10 @@ export function serveSessions<
     // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
     await flushNeedsYou(sessionId);
     if (server.stop(sessionId)) return null;
-    const cwd = sessions.list().find((s) => s.id === sessionId)?.cwd;
+    const { cwd, makes } = sessions.list().find((s) => s.id === sessionId) ?? {};
     const hasRun = sessions.claudeSession(sessionId) !== null;
     await sessions.archive(sessionId);
+    if (makes !== undefined) await templateDrafts.left(makes);
     if (cwd === undefined || goesOn) return null;
     const end = await worktrees.remove(cwd, openFolders);
     // One that waited in the queue, or never started, may not have had a worktree to miss.
@@ -1470,21 +1479,31 @@ export function serveSessions<
     if (typeof dsl !== "string") throw new Error("A surface's source must be a string");
     return saveAsTemplate(cwd, dsl, as === undefined ? null : saveAsOf(as));
   });
+  /** The session that makes the draft `id`: the open one, one that goes on with its `talk`, or one that `begin` begins. */
+  const sessionOfDraft: Parameters<typeof serveTemplateDrafts>[0]["talk"] = async (id, begin, talk, cwd) => {
+    const open = await sessions.making(id);
+    if (open !== null) return open;
+    // Its own folder again, as History reopens a session in its: only a talk that begins needs one handed out.
+    const folder = talk ? await folderAgain(talk.cwd) : knownFolders.check(cwd, home);
+    // Said here when Claude Code no longer has the talk, not by a session that can't start.
+    const from = talk?.session ? { resume: (await pastSession(talk.session)).sessionId } : null;
+    // Saved or deleted meanwhile, it gets no session. Looked at and started in one go, so its end finds the session.
+    const title = talkTitle(templates.drafts.dir, id);
+    return sessions.startMaking(folder, id, title, from ?? { asked: begin() });
+  };
   const templateDrafts = serveTemplateDrafts({
     handle,
     ...templates.drafts,
     // Name and save always gives a name and a shelf: a draft is never saved by its surface's title alone.
     save: (cwd, dsl, as) => saveAsTemplate(cwd, dsl, saveAsOf(as)),
-    talk: async (id, begin, talk, cwd) => {
-      const open = await sessions.making(id);
-      if (open !== null) return open;
-      // Its own folder again, as History reopens a session in its: only a talk that begins needs one handed out.
-      const folder = talk ? await folderAgain(talk.cwd) : knownFolders.check(cwd, home);
-      // Said here when Claude Code no longer has the talk, not by a session that can't start.
-      const from = talk?.session ? { resume: (await pastSession(talk.session)).sessionId } : null;
-      // Saved or deleted meanwhile, it gets no session. Looked at and started in one go, so its end finds the session.
-      const title = talkTitle(templates.drafts.dir, id);
-      return sessions.startMaking(folder, id, title, from ?? { asked: begin() });
+    talk: async (...of) => {
+      try {
+        return await sessionOfDraft(...of);
+      } catch (err) {
+        // One that is listed can be started again, and its draft is still what it makes.
+        if (!sessions.list().some((s) => s.makes === of[0])) await templateDrafts.left(of[0]);
+        throw err;
+      }
     },
     shelves: {
       library: templates.library,
@@ -1496,20 +1515,16 @@ export function serveSessions<
     edited: (id, dsl) => sessions.draftEdited(id, dsl),
   });
   /**
-   * Keeps in a template draft what the session that makes it says of it: what Claude drew, the data to try it with, and
-   * which Claude Code session its talk is in. Any other session's messages are not about a draft.
+   * Keeps in a template draft what the session that makes it says of it: what Claude drew, the data to try it with,
+   * which Claude Code session its talk is in, and what you said first in a blank one. Any other session's messages are
+   * not about a draft.
    */
   const heardMaking = (id: string, msg: HostMsg): void => {
-    if (msg.type !== "template-draft" && msg.type !== "template-examples" && msg.type !== "session") return;
-    const session = sessions.list().find((s) => s.id === id);
-    if (session?.makes === undefined) return;
-    const part =
-      msg.type === "template-draft"
-        ? { dsl: msg.dsl }
-        : msg.type === "template-examples"
-          ? { shown: msg.shown, others: msg.others }
-          : { talk: { cwd: session.cwd, session: msg.id } };
-    templateDrafts.keep(session.makes, part).catch((err: unknown) => {
+    const part = saidOfDraft(msg);
+    const session = part && sessions.list().find((s) => s.id === id);
+    if (!part || session?.makes === undefined) return;
+    const talk = "session" in part ? { talk: { cwd: session.cwd, session: part.session } } : part;
+    templateDrafts.keep(session.makes, talk).catch((err: unknown) => {
       // Too large, or its file was changed or removed by hand: the draft stays as it was.
       const why = err instanceof Error ? err.message : String(err);
       log.warn(`couldn't keep what session ${id} drew in its template draft: ${why}`);

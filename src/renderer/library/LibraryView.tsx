@@ -36,7 +36,7 @@ import { stepTabs } from "../tabs.js";
 import { folderName, shortPath } from "../window/sessions.js";
 import { type DraftActs, DraftPanel, DraftShelf, useDraftActs } from "./Drafts.js";
 import { KitList, MacroPanel } from "./Kit.js";
-import { type Drew, draftsShown, useDrafts, useDrawn } from "./read-drafts.js";
+import { type Drew, draftsShown, isBlank, useDrafts, useDrawn } from "./read-drafts.js";
 import "./library.css";
 import { type Maker, MakeTemplate, NewTemplate } from "./make/MakeView.js";
 import { Pictures } from "./Pictures.js";
@@ -733,7 +733,12 @@ function shownAt(
 /** What the Library shows of your drafts: those that match, on their shelf, and the one picked or made. */
 function draftsAt(drafts: readonly TemplateDraft[], shelf: ShelfTab, at: LibraryAt, mode: Mode) {
   const on = shelf === "drafts";
-  const rows = on ? draftsShown(drafts, at.query) : [];
+  const rows = on
+    ? draftsShown(
+        drafts.filter((d) => !isBlank(d)),
+        at.query,
+      )
+    : [];
   const shown = rows.find((d) => d.id === at.picked) ?? rows[0];
   const made = drafts.find((d) => d.id === at.making?.draft);
   // The one you make is read also with nothing drawn: you may have emptied its source.
@@ -943,7 +948,7 @@ export function LibraryView(props: LibraryProps) {
   const { drafts, error: draftsError } = useDrafts(maker.drafts);
   const [mode, setMode] = useMode();
   const groups = useMemo(() => (shelves ? groupsOf(shelves) : []), [shelves]);
-  const count = drafts?.length ?? 0;
+  const count = drafts?.filter((d) => !isBlank(d)).length ?? 0;
   const tabs = useMemo(() => tabsOf(groups, count, shelves), [groups, count, shelves]);
   const { query, making } = at;
   // The macro or token picked last, apart from the template, which is still picked when you come back to it.

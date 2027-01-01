@@ -70,11 +70,13 @@ function Chat({
   messages,
   live,
   visible = true,
+  bare = false,
   working = false,
   loaded = true,
   empty,
 }: Pick<ChatSlotProps, "messages" | "live"> & {
   visible?: boolean;
+  bare?: boolean;
   working?: boolean;
   loaded?: boolean;
   empty: EmptyActions;
@@ -105,6 +107,7 @@ function Chat({
       onItsOwn={false}
       errors={[]}
       empty={empty}
+      bare={bare}
     />
   );
 }
@@ -131,6 +134,14 @@ const box = () => screen.getByLabelText<HTMLTextAreaElement>("Message Claude");
 const rows = () => screen.queryAllByRole("listitem").map((li) => li.textContent);
 
 describe("an empty session", () => {
+  it("stays bare in a session whose message box says what to begin with", async () => {
+    const actions = { cwd: "/Users/me/work/shop-web", read: vi.fn(async () => FULL), onReview: vi.fn() };
+    const view = render(<Chat messages={[]} live bare empty={{ ...actions, onContinue: vi.fn(async () => {}) }} />);
+    await act(async () => {});
+    expect(actions.read).not.toHaveBeenCalled();
+    expect(view.container.textContent).not.toContain("shop-web");
+  });
+
   it("fills the message box from a starter and puts the focus there, ready to go on writing", async () => {
     await empty(Promise.resolve(NOTHING));
     fireEvent.click(screen.getByRole("button", { name: /Help me debug/ }));

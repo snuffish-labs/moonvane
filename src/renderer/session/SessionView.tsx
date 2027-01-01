@@ -50,7 +50,14 @@ import { useAppTab, useGivesWay } from "./app-tab.js";
 import { BTW, useAside } from "./aside.js";
 import { holdsCode, useLeavesFocus } from "./held-surfaces.js";
 import { useOtherApp, useOtherAppTab } from "./other-app-tab.js";
-import { InlineSurfaceList, StageTools, type StageView, SurfaceStage } from "./SurfaceStage.js";
+import {
+  heldByStage,
+  InlineSurfaceList,
+  type StageDraft,
+  StageTools,
+  type StageView,
+  SurfaceStage,
+} from "./SurfaceStage.js";
 import { bashCommand, isStarting, type SessionClient, type SessionClientState, startCovers } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
 import type { SurfaceStoreSnapshot } from "./surface-store.js";
@@ -205,7 +212,48 @@ function otherOnStage(
   };
 }
 
+/** What the stage of a session that makes a template's draft takes of the session. */
+export type MakingSlot = {
+  /** The ids of the surfaces that are on the stage itself, and not in the dock under it. */
+  surfaces: ReadonlySet<string>;
+  /** Whether a view of the draft stands before the surfaces, and what shows it there or puts it behind them. */
+  tab: Pick<StageView, "front" | "onShow" | "onOther">;
+  visible: boolean;
+  /** Puts the start of a message in its box. */
+  write: (start: string) => void;
+  /** Sends a message, while it is live. */
+  send: (message: string) => void;
+  live: boolean;
+  /** The stage, with the draft's surface as its maker draws it, or a view of the draft while that is no surface there. */
+  stage: (its: { draft?: StageDraft; view?: StageView }) => React.ReactNode;
+};
+
+type Making = (its: MakingSlot) => React.ReactNode;
+
 const TO_A_SURFACE: readonly SurfaceCommand["kind"][] = ["next-surface", "show-surface", "pin", "unpin"];
+
+/** Where the session's surfaces are, for a view that stands before them. */
+type Surfaces = {
+  session: string;
+  /** Those that wait for the user, and where the stage is: one that starts to wait comes before the view. */
+  waiting: readonly string[];
+  stage: RefObject<HTMLElement | null>;
+};
+
+/** Whether a view that you pick the tab of stands before the surfaces. `covered`: another view does, and goes first. */
+function useTabBefore(covered: boolean, { session, waiting, stage }: Surfaces) {
+  const [shown, setShown] = useState(false);
+  const front = shown && !covered;
+  const behind = useCallback(() => setShown(false), []);
+  useGivesWay(front, waiting, stage, behind);
+  // Another view that came forward stays there when it steps back: the surfaces come next, and not this one.
+  useEffect(() => {
+    if (covered) setShown(false);
+  }, [covered]);
+  // A key or a link that goes to a surface shows that surface.
+  useEffect(() => onSurfaceCommand(session, ({ kind }) => TO_A_SURFACE.includes(kind) && setShown(false)), [session]);
+  return { front, onShow: () => setShown(true), onOther: behind };
+}
 
 /**
  * The stage's views with the Templates tab after them (plan LB6), which is left out where no template can be used. One
@@ -213,46 +261,30 @@ const TO_A_SURFACE: readonly SurfaceCommand["kind"][] = ["next-surface", "show-s
  */
 function useTemplatesTab(
   beside: StageView[],
-  its: {
+  its: Surfaces & {
     templates: ComponentProps<typeof StageTemplates>["templates"] | undefined;
     cwd: string | undefined;
     live: boolean;
     send: (text: string, images: [], answered: boolean) => void;
     startNew: ((message: string) => Promise<void>) | undefined;
     onLibrary: (() => void) | undefined;
-    session: string;
-    /** The surfaces that wait for the user, and where the stage is: one that starts to wait comes before the tab. */
-    waiting: readonly string[];
-    stage: RefObject<HTMLElement | null>;
   },
 ): StageView[] {
-  const [shown, setShown] = useState(false);
-  const covered = beside.some((view) => view.front);
-  const front = shown && !covered;
-  const behind = useCallback(() => setShown(false), []);
-  useGivesWay(front, its.waiting, its.stage, behind);
-  // Another view that came forward stays there when it steps back: the surfaces come next, not the templates.
-  useEffect(() => {
-    if (covered) setShown(false);
-  }, [covered]);
-  // A key or a link that goes to a surface shows that surface.
-  useEffect(
-    () => onSurfaceCommand(its.session, ({ kind }) => TO_A_SURFACE.includes(kind) && setShown(false)),
-    [its.session],
+  const at = useTabBefore(
+    beside.some((view) => view.front),
+    its,
   );
   const { templates, cwd, startNew, onLibrary } = its;
   if (!templates || cwd === undefined) return beside;
   const send = its.live ? (message: string) => its.send(message, [], false) : undefined;
   const draw = () => (
     <Suspense>
-      <StageTemplates {...{ templates, cwd, send, startNew, onLibrary }} onUsed={behind} />
+      <StageTemplates {...{ templates, cwd, send, startNew, onLibrary }} onUsed={at.onOther} />
     </Suspense>
   );
   const tab: StageView = {
-    ...{ id: "the templates", name: "Templates", help: "chat.templates", front, draw },
-    last: { icon: <Bookmark className="kd-surf-icon" aria-hidden="true" /> },
-    onShow: () => setShown(true),
-    onOther: behind,
+    ...{ id: "the templates", name: "Templates", help: "chat.templates", draw, ...at },
+    ...{ last: true, icon: <Bookmark className="kd-surf-icon" aria-hidden="true" /> },
   };
   return [...beside, tab];
 }
@@ -260,6 +292,16 @@ function useTemplatesTab(
 /** The session's commands, with the one that asks on the side where that can be done. */
 const withBtw = (commands: SessionClientState["commands"], offered: AsideSlot | undefined) =>
   offered ? [...commands.filter((c) => c.name !== BTW.name), BTW] : commands;
+
+/** What fills the stage's pane: a view of the session's own, a template's draft, or the surfaces alone. */
+function inStage(
+  own: { stage: StageSlot | undefined; making: Making | undefined },
+  tools: React.ReactNode,
+  its: MakingSlot,
+): React.ReactNode {
+  if (own.stage) return own.stage(tools);
+  return own.making ? own.making(its) : its.stage({});
+}
 
 const hasSurfaces = (snap: SurfaceStoreSnapshot) =>
   snap.stage.length > 0 || snap.pinned.length > 0 || snap.streaming !== null;
@@ -299,13 +341,21 @@ function useShowsNew({ waitingCount, streaming }: SurfaceStoreSnapshot, setHidde
   }, [waitingCount, streaming, setHidden]);
 }
 
+/** The tab of a template's draft that has no surface on the stage. With none to stand before, it is in front as it is. */
+function useDraftTab(beside: readonly StageView[], snap: SurfaceStoreSnapshot, its: Surfaces): MakingSlot["tab"] {
+  const covered = beside.some((view) => view.front);
+  const tab = useTabBefore(covered, its);
+  return { ...tab, front: tab.front || (!covered && !hasSurfaces(snap)) };
+}
+
 /** What of the stage shows, given what the user did with it. The subagents, while `agents`, stand in its place. */
 function stageOf(
-  stage: StageSlot | undefined,
+  /** What draws the stage for itself, and so has something to show without a surface. */
+  own: unknown,
   snap: SurfaceStoreSnapshot,
   is: { hidden: boolean; maximized: boolean; agents: boolean; app: boolean; aside: boolean },
 ) {
-  const hasStageContent = stage !== undefined || hasSurfaces(snap) || is.app || is.aside;
+  const hasStageContent = own !== undefined || hasSurfaces(snap) || is.app || is.aside;
   const showStage = hasStageContent && !is.hidden && !is.agents;
   // Under the subagents it stays, unseen, with what is half written on it. A drawing with code would start over if its
   // frame left the page, so a hidden stage that has one stays too.
@@ -386,6 +436,7 @@ export function SessionView({
   onAppPage,
   onOtherApp,
   stage,
+  making,
   there,
 }: {
   sessionId: string;
@@ -410,6 +461,8 @@ export function SessionView({
   onOtherApp?: (fn: (shown: OtherAppShown | null) => void) => () => void;
   /** What the stage shows instead of surfaces, for a session that has none. */
   stage?: StageSlot | undefined;
+  /** Draws the stage of a session that makes a template's draft (plan LB11), which has no tab with templates to use. */
+  making?: Making | undefined;
   /** The name of your own server when it works there: its files and its folder aren't on this computer. */
   there?: string | undefined;
 }) {
@@ -460,7 +513,7 @@ export function SessionView({
   const onTerminalCommand = useEffectEvent(terminals.onCommand);
   const [finding, setFinding] = useState(false);
 
-  const { hasStageContent, showStage, stageInPage, maximized, beside } = stageOf(stage, surfaceSnap, {
+  const { hasStageContent, showStage, stageInPage, maximized, beside } = stageOf(stage ?? making, surfaceSnap, {
     ...{ hidden: stageHidden, maximized: stageMaximized, agents: agents.open },
     ...{ app: apps.open, aside: aside.beside },
   });
@@ -617,10 +670,30 @@ export function SessionView({
     otherOnStage(apps.otherTab, aside.front, sessionId, apps.other),
     aside.view,
   ].filter((view) => view !== null);
+  const itsSurfaces: Surfaces = { session: sessionId, waiting: surfaceSnap.waiting, stage: stagePaneRef };
   const stageViews = useTemplatesTab(besideSurfaces, {
-    ...{ templates, cwd, live, send: sendChat, startNew: onReopenSurface, onLibrary },
-    ...{ session: sessionId, waiting: surfaceSnap.waiting, stage: stagePaneRef },
+    ...{ templates, cwd, live, send: sendChat, startNew: onReopenSurface, onLibrary, ...itsSurfaces },
   });
+  const draftTab = useDraftTab(besideSurfaces, surfaceSnap, itsSurfaces);
+
+  const surfaceStage: MakingSlot["stage"] = ({ draft: made, view }) => (
+    <SurfaceStage
+      store={client.surfaces}
+      sessionId={sessionId}
+      cwd={cwd}
+      onReopen={onReopenSurface}
+      onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
+      onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+      hostActions={hostActions}
+      maximized={maximized}
+      onMaximize={toggleMaximized}
+      onClose={() => setStageHidden(true)}
+      away={!showStage}
+      inert={showStarting}
+      views={view ? [view, ...stageViews] : stageViews}
+      draft={made}
+    />
+  );
 
   return (
     <SourceReviewContext.Provider value={sourceReview}>
@@ -743,30 +816,19 @@ export function SessionView({
                   data-maximized={maximized || undefined}
                   inert={stage !== undefined && showStarting}
                 >
-                  {stage ? (
-                    stage(
-                      <StageTools
-                        maximized={maximized}
-                        onMaximize={toggleMaximized}
-                        onClose={() => setStageHidden(true)}
-                      />,
-                    )
-                  ) : (
-                    <SurfaceStage
-                      store={client.surfaces}
-                      sessionId={sessionId}
-                      cwd={cwd}
-                      onReopen={onReopenSurface}
-                      onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
-                      onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
-                      hostActions={hostActions}
+                  {inStage(
+                    { stage, making },
+                    <StageTools
                       maximized={maximized}
                       onMaximize={toggleMaximized}
                       onClose={() => setStageHidden(true)}
-                      away={!showStage}
-                      inert={showStarting}
-                      views={stageViews}
-                    />
+                    />,
+                    {
+                      ...{ surfaces: heldByStage(surfaceSnap), visible, write: giveClaude },
+                      tab: draftTab,
+                      ...{ live, send: (message) => sendChat(message, [], false) },
+                      stage: surfaceStage,
+                    },
                   )}
                 </div>
               )}

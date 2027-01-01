@@ -84,7 +84,7 @@ function served(
     save: async (_cwd, dsl, as) => saveTemplate(library, dsl, as as Parameters<typeof saveTemplate>[2]),
     trash: toTrash,
     changed,
-    talk: async (_id, begin) => begin(),
+    talk: async (_id, begin) => String(begin()),
     shelves: { library, dirOf: shelves.dirOf, hand, changed: shelvesChanged },
     gone,
     edited: () => undefined,

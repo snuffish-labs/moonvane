@@ -367,7 +367,7 @@ export const ON_THE_STAGE: FeatureGroup = {
         "Library, in the sidebar. Whole Library on the stage's Templates tab, All in the Library under New session's message box and Open the Library in Settings › Surfaces go there too.",
       keys: "{window.library} · {library.view} list or pictures · {library.find} search · {library.rename} rename · {library.delete} delete · ↵ use in a new session · ⌘↵ use in the last session",
       shortcuts: [
-        "Everywhere: Show the Library, where your surface templates are",
+        "Everywhere: Show the Library, where your surface templates are; from the session that makes a template, that draft's view there",
         "Everywhere: Show the templates as a list or as pictures, in the Library",
         "Everywhere: Go to the search field, in the Library",
         "Everywhere: Rename the picked template, in the Library",
@@ -402,11 +402,13 @@ export const ON_THE_STAGE: FeatureGroup = {
     {
       id: "make-a-template",
       name: "Make a template",
-      does: "Makes a surface template in a talk with Claude, from a sentence on what it should show. You see it drawn, try it with other data and can change its source. It is a draft until you name and save it, kept as you go on the Library's Drafts shelf.",
+      does: "Makes a surface template in a talk with Claude, from a sentence on what it should show. You see it drawn, try it with other data and can change its source. It is a draft until you name and save it, kept as you go on the Library's Drafts shelf. The view and the draft's session show the same draft and talk, and Start over begins another.",
       wayIn:
         "New template, in the Library; “make a template” in {window.palette}. Your drafts are under Drafts there, and a right-click on one opens, saves or deletes it.",
-      keys: "⌘↵ ask Claude · {library.save} name and save · Esc finish later",
-      shortcuts: ["Everywhere: Name and save the picked draft, or the template you are making, in the Library"],
+      keys: "⌘↵ ask Claude · {library.save} name and save · Esc finish later · {window.library} from the draft's session to the view",
+      shortcuts: [
+        "Everywhere: Name and save the picked draft, or the template you are making, in the Library or in its session",
+      ],
       commands: ["new-template"],
       place: "library",
       noDemonstration:

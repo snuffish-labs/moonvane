@@ -9,9 +9,11 @@ import { KIT_DIR, readTemplate, templateProblem, writeTemplate } from "@moonvane
 import type { DraftDrawn, TemplateRef } from "../../shared/templates.js";
 import { refOf } from "./serve-templates.js";
 import {
+  askFirst,
   beginTalk,
   draftOfTemplate,
   draftPath,
+  dropBlank,
   dropDraft,
   keepDrawn,
   listDrafts,
@@ -42,9 +44,9 @@ export function serveTemplateDrafts(deps: {
   changed: () => void;
   /**
    * The session that makes the draft `id`, by its id: the open one, else one that goes on with `talk`, else a new one
-   * in `cwd`, which is the window's word for a folder, that begins with the message `begin` gives.
+   * in `cwd`, which is the window's word for a folder, that begins with the message `begin` gives, or with none for null.
    */
-  talk: (id: string, begin: () => string, talk: Talk | null, cwd: unknown) => Promise<string>;
+  talk: (id: string, begin: () => string | null, talk: Talk | null, cwd: unknown) => Promise<string>;
   /** The shelves, for a draft that changes a template. */
   shelves: {
     /** The folder of your own templates, in the profile. */
@@ -63,12 +65,14 @@ export function serveTemplateDrafts(deps: {
 }): {
   /**
    * Keeps what a session says of the draft it makes, in turn with the window's changes: what it drew, or the data to
-   * try it with, or where its talk is.
+   * try it with, or where its talk is, or what you said there, which a blank draft has as what you ask for.
    */
   keep: (
     id: string,
-    part: Pick<DraftDrawn, "dsl"> | Pick<DraftDrawn, "shown" | "others"> | { talk: Talk },
+    part: Pick<DraftDrawn, "dsl"> | Pick<DraftDrawn, "shown" | "others"> | { talk: Talk } | { asked: string },
   ) => Promise<void>;
+  /** No session makes the draft `id` any more, or none could begin: a blank one goes with it. */
+  left: (id: string) => Promise<void>;
 } {
   const { handle, dir, save, trash, changed, talk, gone, edited, shelves } = deps;
   let turn: Promise<unknown> = Promise.resolve();
@@ -132,8 +136,8 @@ export function serveTemplateDrafts(deps: {
 
   handle("template-drafts:list", () => listDrafts(dir, look));
   handle("template-drafts:read", (id) => {
-    const { dsl, shown, others } = readDraft(dir, idOf(id));
-    return { dsl, shown, others };
+    const { dsl, shown, others, mine } = readDraft(dir, idOf(id));
+    return { dsl, shown, others, mine };
   });
   handle("template-drafts:talk", (id, cwd, asks) => {
     const draft = idOf(id);
@@ -201,6 +205,11 @@ export function serveTemplateDrafts(deps: {
     }),
   );
   return {
-    keep: (id, part) => inTurn(() => ("dsl" in part ? keepDrawn(dir, id, part.dsl) : writeDraft(dir, id, part))),
+    keep: (id, part) =>
+      inTurn(() => {
+        if ("dsl" in part) return keepDrawn(dir, id, part.dsl);
+        return "asked" in part ? askFirst(dir, id, part.asked) : writeDraft(dir, id, part);
+      }),
+    left: (id) => inTurn(() => dropBlank(dir, id)),
   };
 }

@@ -78,6 +78,7 @@ function Shown() {
       ways={{ back: false, forward: false }}
       onSideButton={() => () => undefined}
       onNew={hears("new")}
+      onLibrary={hears("library")}
       onPalette={hears("palette")}
       onTheme={hears("theme")}
       onSettings={hears("settings")}
@@ -124,7 +125,7 @@ const WINDOW: Partial<Record<ShortcutId, string>> = {
   "window.pulls": "go pulls",
   "window.devops": "go devops",
   "window.history": "go history",
-  "window.library": "go library",
+  "window.library": "library",
   "window.nextCard": "next",
   "window.sessionBelow": "pick below",
   "window.sessionAbove": "pick above",

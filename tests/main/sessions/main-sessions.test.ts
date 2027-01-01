@@ -2062,6 +2062,7 @@ describe("serveSessions History channels", () => {
     await expect(h.invoke("template-drafts:talk", id, h.repoB)).rejects.toThrow(/isn't a folder you picked/);
     expect(await h.invoke("template-drafts:talk", id, h.repoA)).toBe("5");
     expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, "New template", { asked });
+    h.templates.drafts.changed.mockClear();
 
     const dsl = 'surface "late" title="Late orders by week" { text $data.note }';
     const sets = { shown: "Last week", others: [{ name: "A week with no orders", data: { note: "" } }] };
@@ -2075,8 +2076,8 @@ describe("serveSessions History channels", () => {
     h.api.heardMaking("5", { type: "template-draft", surface: "late", dsl });
     h.api.heardMaking("5", { type: "template-examples", ...sets });
     h.api.heardMaking("5", { type: "session", id: claude });
-    await vi.waitFor(() => expect(h.templates.drafts.changed).toHaveBeenCalledTimes(4));
-    expect(await h.invoke("template-drafts:read", id)).toEqual({ dsl, ...sets });
+    await vi.waitFor(() => expect(h.templates.drafts.changed).toHaveBeenCalledTimes(3));
+    expect(await h.invoke("template-drafts:read", id)).toEqual({ dsl, ...sets, mine: false });
     expect(await h.invoke("template-drafts:list")).toMatchObject([{ id, title: "Late orders by week" }]);
 
     // Open, it is that session. Archived, its talk goes on in its own folder, wherever the window is.
@@ -2098,6 +2099,43 @@ describe("serveSessions History channels", () => {
     });
     await expect(h.invoke("template-drafts:talk", id, h.repoB)).rejects.toThrow("There is no such draft");
     expect(h.sessions.startMaking).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts a blank draft's session with no message, keeps your first one, and drops it with its session", async () => {
+    const h = createHarness({ kept: [] });
+    await h.invoke("session:start", { cwd: h.repoA });
+    const drafts = async () => (await h.invoke("template-drafts:list")) as TemplateDraft[];
+    const id = String(await h.invoke("template-drafts:start", ""));
+    expect(await h.invoke("template-drafts:talk", id, h.repoA)).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, "New template", { asked: null });
+    h.sessions.list.mockReturnValue([{ id: "5", cwd: h.repoA, makes: id }]);
+    h.api.heardMaking("5", { type: "sent", text: "Refunds a month" });
+    await vi.waitFor(async () => expect(await drafts()).toMatchObject([{ id, asked: "Refunds a month" }]));
+    await h.invoke("session:archive", "5", false);
+    expect(await drafts()).toHaveLength(1);
+
+    const blank = String(await h.invoke("template-drafts:start", ""));
+    h.sessions.list.mockReturnValue([{ id: "6", cwd: h.repoA, makes: blank }]);
+    await h.invoke("session:archive", "6", false);
+    expect(await drafts()).toMatchObject([{ id }]);
+
+    // A session that couldn't start leaves none behind.
+    const failed = String(await h.invoke("template-drafts:start", ""));
+    h.sessions.startMaking.mockRejectedValueOnce(new Error("Claude Code isn't installed"));
+    await expect(h.invoke("template-drafts:talk", failed, h.repoA)).rejects.toThrow("Claude Code isn't installed");
+    expect(await drafts()).toMatchObject([{ id }]);
+    const nowhere = String(await h.invoke("template-drafts:start", ""));
+    await expect(h.invoke("template-drafts:talk", nowhere, "/gone")).rejects.toThrow("does not exist");
+    expect(await drafts()).toMatchObject([{ id }]);
+
+    // One that stands in the sidebar as stopped can be started again, and still has its draft.
+    const listed = String(await h.invoke("template-drafts:start", ""));
+    h.sessions.startMaking.mockImplementationOnce(async () => {
+      h.sessions.list.mockReturnValue([{ id: "7", cwd: h.repoA, makes: listed }]);
+      throw new Error("The session wasn't ready in time");
+    });
+    await expect(h.invoke("template-drafts:talk", listed, h.repoA)).rejects.toThrow("wasn't ready in time");
+    expect((await drafts()).map((d) => d.id).sort()).toEqual([id, listed].sort());
   });
 
   it("reopens the talk of a template draft from History as that draft's session, until the draft is gone", async () => {

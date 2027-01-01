@@ -105,6 +105,22 @@ describe("the Drafts shelf", () => {
     expect(titles()).toHaveLength(5);
   });
 
+  it("has no row for a draft you began in a session and said nothing in yet", async () => {
+    const [late] = shopDrafts(NOW);
+    if (!late) throw new Error("The example has no drafts");
+    const began = {
+      ...late,
+      id: "2a1d3e4f-5b6c-4d7e-8f90-1a2b3c4d5e6f",
+      asked: "",
+      title: null,
+      dsl: "",
+      drawn: false,
+    };
+    await open({ drafts: [began, late] });
+    expect(titles()).toEqual(["Late orders by week"]);
+    expect(screen.getByRole("heading", { name: "Drafts, 1" })).toBeTruthy();
+  });
+
   it("says that nothing is drawn, with what you asked for, and can't name and save that", async () => {
     await open();
     act(() => button("Refund reasons").focus());
@@ -214,6 +230,16 @@ describe("the Drafts shelf", () => {
     await open({ drafts: [{ ...late, problem: { message: "Unknown primitive 'txt'", line: 4, col: 3 } }, refunds] });
     expect(within(panel()).getByRole("alert").textContent).toContain("Line 4, column 3: Unknown primitive 'txt'");
     expect(within(panel()).getByRole("button", { name: /^Name and save/ })).toHaveProperty("disabled", true);
+  });
+
+  it("lists one whose file can't be read, so that you can delete it", async () => {
+    const [late] = shopDrafts(NOW);
+    if (!late) throw new Error("The example has no drafts");
+    const problem = { message: "Its file holds no draft", line: null, col: null };
+    await open({ drafts: [{ ...late, asked: "", title: null, dsl: "", drawn: false, problem }] });
+    expect(titles()).toEqual(["A draft"]);
+    expect(within(panel()).getByRole("alert").textContent).toContain("Its file holds no draft");
+    expect(within(panel()).getByRole("button", { name: /^Delete/ })).toHaveProperty("disabled", false);
   });
 
   it.each(["list", "pictures", "view"])("never runs a drawing with code from the shelf's %s", async (from) => {
@@ -345,6 +371,10 @@ describe("the view for making a template", () => {
     fireEvent.click(button("Change what it shows"));
     expect(box().value).toBe("Change what it shows: ");
     expect(document.activeElement).toBe(box());
+    // What you were writing stays.
+    fireEvent.change(box(), { target: { value: "Make it blue." } });
+    fireEvent.click(button("Change what it shows"));
+    expect(box().value).toBe("Make it blue.\nChange what it shows: ");
     fireEvent.click(radio("What it asks for"));
     expect(screen.getByText("note").closest("li")?.textContent).toBe("notetext");
   });
@@ -395,7 +425,7 @@ describe("the view for making a template", () => {
     const { draws } = window as unknown as { draws: (id: string, dsl: string) => void };
     act(() => draws(LATE_ID, 'surface "late" title="Late orders by week" { text "Claude was here." }'));
     expect(await within(picture()).findByText("Claude was here.")).toBeTruthy();
-    fireEvent.click(button("Put mine back"));
+    fireEvent.click(await screen.findByRole("button", { name: "Put mine back" }));
     expect(lines()).toEqual(wrong.split("\n"));
     expect(screen.queryByRole("button", { name: "Put mine back" })).toBeNull();
   });

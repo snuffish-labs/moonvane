@@ -32,6 +32,7 @@ export const shopDrafts = (now: number): NonNullable<BridgeData["templateDrafts"
     ...{ id: LATE_ID, asked: "A template for a week's late orders. Bars a day, and say which day stands out." },
     ...{ of: null, folder: FOLDER, title: "Late orders by week", drawn: true, changed: now - 2 * MIN, problem: null },
     ...{ dsl: LATE_DRAFT, shown: "Last week" },
+    mine: false,
     others: [
       {
         name: "Week 51",
@@ -46,6 +47,6 @@ export const shopDrafts = (now: number): NonNullable<BridgeData["templateDrafts"
       asked: "Refund reasons\nWhy orders come back, the most common first.",
     },
     ...{ of: null, folder: null, title: null, drawn: false, changed: now - 3 * DAY, problem: null },
-    ...{ dsl: "", shown: null, others: [] },
+    ...{ dsl: "", shown: null, others: [], mine: false },
   },
 ];
