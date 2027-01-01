@@ -54,6 +54,7 @@ export const DEFAULT_KEYS = {
   "queue.notNow": "X",
   "queue.filters": "/",
   "question.recommended": "Shift+R",
+  "question.mix": "M",
   "briefs.edit": "E",
   "briefs.picture": "P",
   "pulls.whole": "A",

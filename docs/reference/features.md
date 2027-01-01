@@ -105,6 +105,7 @@ claims.
 | Filter what waits | Show only questions, approvals, surfaces, plans, or what comes from Work or the cloud. | The chips over the list. | ⇥ · / | |
 | Help on each part | Puts a ? on every part of the view. Each says what the part does, and opens its section of the guide. | “help” at the foot of a view, or in the status bar in a chat. | ⇧F1 · ⇥ next part · ↵ read more · G opens the guide | |
 | Answer a card with keys | Go through the cards, pick an answer and send it without the mouse. | The keys stand under the list. | J K · 1–9 · ⇧R · ⌘↵ · S skips | |
+| Mix the answers to a question | Tick two or more options on a single-choice question and ask Claude to propose new choices that combine them. | Mix answers in the question card's header, in Needs you, in the chat or on a phone. | M | |
 | What an entry is about | What led a session to its question, the item a mention is on, or the lines a comment is on, beside the open entry. | At the right of the open entry in Needs you, in a window at least 2400 px wide. | | |
 | Undo an answer | An answer from Needs you is sent at your next press, or after 8 seconds. U as that press takes it back. | Undo on the answered card. Settings › Needs you & alerts sets how long it waits when you press nothing. | U | |
 | Go to the next card that waits | Takes you from any view to what waits, one card after the other. | “next” in ⌘K, or the key from any view. | ⌘J · Space J | |

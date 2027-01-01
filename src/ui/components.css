@@ -211,6 +211,18 @@
   text-transform: uppercase;
   color: var(--waiting);
 }
+.kd-question-mix {
+  float: right;
+  margin-top: calc(var(--space-1) * -1);
+}
+.kd-band-head .kd-question-mix {
+  float: none;
+  margin-top: 0;
+}
+.kd-question-mix[aria-pressed="true"] {
+  border-color: var(--primary);
+  color: var(--primary);
+}
 .kd-question-text {
   clear: both;
   margin: 0;
