@@ -24,13 +24,13 @@ it("shows the menu, the sessions with yours first, and what the first one asks",
       " Claude plan 41% of 5 hours    Memory 3.1 of 8 GB    Disk 412 GB free",
       "",
       " › Sessions        1 needs you     │  ● Fix the cart total              acme/shop-web    12 min",
-      "   Accounts        signed in       │  ◆ Add order export                acme/api         now",
-      "   Repositories    2               │  ✓ Upgrade to Node 26              acme/shop-web    08:40",
-      "   Logs            nothing wrong   │",
-      `   Check           all work        │ ${"─".repeat(63)}`,
-      "   Update          ready           │  Fix the cart total   1 commit isn't pushed",
-      "   Stop or remove                  │",
-      "                                   │  Found it: the discount is taken off twice when a cart is",
+      "   Devices         2 connected     │  ◆ Add order export                acme/api         now",
+      "   Accounts        signed in       │  ✓ Upgrade to Node 26              acme/shop-web    08:40",
+      "   Repositories    2               │",
+      `   Logs            nothing wrong   │ ${"─".repeat(63)}`,
+      "   Check           all work        │  Fix the cart total   1 commit isn't pushed",
+      "   Update          ready           │",
+      "   Stop or remove                  │  Found it: the discount is taken off twice when a cart is",
       "                                   │  reloaded. Added a test for it.",
       "                                   │",
       "                                   │  Asks: Should old carts be put right too?",
@@ -169,6 +169,24 @@ it("shows the rows of the other items", () => {
   expect(shown({ item: "Update" })).toContain("Get 0.10.0");
   expect(shown({ item: "Update" }, { versions: { mine: "1.0.0", newest: "1.0.0" } })).toContain("1.0.0 is the newest.");
   expect(shown({ item: "Logs" }, { logs: ["one", "two"], restarts: 2 })).toMatch(/two[\s\S]*restarted 2×/);
+});
+
+it("says which devices are connected, and why a phone can't be", () => {
+  const text = shown({ item: "Devices" });
+  expect(text).toContain("✓ MoonVane            Connected from your computer");
+  expect(text).toMatch(/✓ Sam's iPhone +Connected, paired 3 days ago/);
+  expect(text).toMatch(/– Old iPhone +Here 9 days ago, paired 40 days ago/);
+  expect(text).toContain("    Pair an iPhone");
+  expect(text).not.toContain("can't reach");
+  expect(shown({ item: "Devices", inside: true, row: 1 })).toContain("↵ take it off");
+  const { devices } = DATA;
+  if (!devices) throw new Error("The example has no devices");
+  const away = { ...devices, app: false, way: { why: "Tailscale isn't running on this server." } };
+  const old = { ...away, phones: devices.phones.slice(1) };
+  expect(shown({ item: "Devices" }, { devices: old })).toMatch(/Devices +none connected/);
+  expect(shown({ item: "Devices" }, { devices: old })).toContain("can't reach it now. Tailscale isn't running");
+  // With no phone there is nothing that can't come.
+  expect(shown({ item: "Devices" }, { devices: { ...away, phones: [] } })).not.toContain("can't reach");
 });
 
 it("says the chosen row's words whole where the row cuts them, and what ↵ does there", () => {

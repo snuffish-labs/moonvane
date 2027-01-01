@@ -176,10 +176,10 @@ async function signOut(named: string, socket: string): Promise<string> {
   return `The server is signed out of ${account}.`;
 }
 
-type ServerPhone = ServerPhones["phones"][number];
+export type ServerPhone = ServerPhones["phones"][number];
 
 /** Enough of its id to tell it from your others, and to type. */
-const numberOf = ({ id }: ServerPhone) => id.slice(0, 4);
+export const numberOf = ({ id }: ServerPhone) => id.slice(0, 4);
 
 function phonesText({ way, phones }: ServerPhones, now: number): string {
   const rows = phones.map((phone) => [
@@ -193,7 +193,7 @@ function phonesText({ way, phones }: ServerPhones, now: number): string {
   return [...table(rows), comes].join("\n");
 }
 
-async function askPhones(ask: PhonesAsk, socket: string): Promise<ServerPhones> {
+export async function askPhones(ask: PhonesAsk, socket: string): Promise<ServerPhones> {
   const { phones } = await askServer(ask, socket);
   if (!phones) throw new Error("The server's MoonVane doesn't say which phones it has.");
   return phones;

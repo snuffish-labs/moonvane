@@ -10,6 +10,7 @@ import {
   type Data,
   ITEMS,
   type Item,
+  isHere,
   type Model,
   NARROW,
   openedOf,
@@ -79,8 +80,13 @@ function updateShort({ versions }: Data): Span {
 }
 
 /** The short word beside an item of the menu. */
-const SHORT: Record<Item, (data: Data) => Span> = {
+const SHORT: Record<Item, (data: Data, now: number) => Span> = {
   Sessions: sessionsShort,
+  Devices: ({ devices }, now) => {
+    if (!devices) return soft("");
+    const here = devices.phones.filter((phone) => isHere(phone, now)).length + (devices.app ? 1 : 0);
+    return soft(here > 0 ? `${here} connected` : "none connected");
+  },
   Accounts: ({ parts }) => {
     const claude = parts?.find(({ name }) => name === "Claude");
     if (!claude) return soft("");
@@ -99,11 +105,11 @@ const SHORT: Record<Item, (data: Data) => Span> = {
   "Stop or remove": () => soft(""),
 };
 
-function menu({ data, state }: Model, width: number): Line[] {
+function menu({ data, state, now }: Model, width: number): Line[] {
   return ITEMS.map((item) => {
     const on = item === state.item;
     const name = `${on ? "›" : " "} ${item.padEnd(16)}`;
-    const line = [span(" "), on ? bold(name) : span(name), SHORT[item](data)];
+    const line = [span(" "), on ? bold(name) : span(name), SHORT[item](data, now)];
     return on ? filled(line, width, state.inside ? "bar" : "chosen") : filled(line, width);
   });
 }
@@ -212,10 +218,11 @@ function sessionsPane(model: Model, width: number, height: number): Line[] {
 /** Where on a row stands what it says: after the mark and the name. */
 const ROW_SAYS_AT = 23;
 
-function rowLine({ name, says, mark }: Row, on: boolean, width: number): Line {
+/** `isMarked`: others beside it have a mark, and the names stand under each other. */
+function rowLine({ name, says, mark }: Row, on: boolean, width: number, isMarked: boolean): Line {
   const line = [
     span(" "),
-    ...(mark ? [span(`${MARK[mark]} `, PART[mark])] : []),
+    ...(mark ? [span(`${MARK[mark]} `, PART[mark])] : isMarked ? [span("  ")] : []),
     span(name.padEnd(18)),
     soft(`  ${says}`),
   ];
@@ -223,10 +230,16 @@ function rowLine({ name, says, mark }: Row, on: boolean, width: number): Line {
 }
 
 const LOOKING: Line[] = [[soft(" Looking…")]];
+const reaches = ({ devices }: Data, width: number): Line[] => {
+  if (!devices) return LOOKING;
+  const { way, phones } = devices;
+  return "why" in way && phones.length > 0 ? texts(`Your phones can't reach it now. ${way.why}`, width, "error") : [];
+};
 const untilParts = ({ parts }: Data) => (parts ? [] : LOOKING);
 
 /** The lines over an item's rows. */
 const LEAD: Record<Exclude<Item, "Sessions">, (data: Data, width: number) => Line[]> = {
+  Devices: reaches,
   Accounts: untilParts,
   Check: untilParts,
   Repositories: ({ look }, width) =>
@@ -246,10 +259,17 @@ const LEAD: Record<Exclude<Item, "Sessions">, (data: Data, width: number) => Lin
 function pane(model: Model, width: number, height: number): Line[] {
   const { data, state } = model;
   if (state.item === "Sessions") return sessionsPane(model, width, height);
-  const rows = rowsOf(state.item, data);
+  const rows = rowsOf(state.item, data, model.now);
   const says = state.inside ? (rows[state.row]?.says ?? "") : "";
   const lines = [
-    ...rows.map((row, i) => rowLine(row, state.inside && i === state.row, width)),
+    ...rows.map((row, i) =>
+      rowLine(
+        row,
+        state.inside && i === state.row,
+        width,
+        rows.some(({ mark }) => mark),
+      ),
+    ),
     // The chosen one's words whole, where its row cuts them.
     ...(widthOf(says) > width - ROW_SAYS_AT ? [NOTHING, ...texts(says, width, "soft")] : []),
   ];
@@ -300,8 +320,8 @@ function digits(n: number): Span[] {
 
 const LAST = [...key(":", "command"), ...key("q", "leave")];
 
-function menuKeys({ state, data }: Model, narrow: boolean, answers: Span[]): Line {
-  const has = state.item === "Sessions" ? sessionsOf(data).length > 0 : rowsOf(state.item, data).length > 0;
+function menuKeys({ state, data, now }: Model, narrow: boolean, answers: Span[]): Line {
+  const has = state.item === "Sessions" ? sessionsOf(data).length > 0 : rowsOf(state.item, data, now).length > 0;
   if (narrow) return [...key("jk", "choose"), ...(has ? key("↵", "open") : []), ...LAST];
   const pause = data.status ? key("p", data.status.paused ? "go on" : "pause all") : [];
   return [...key("j k", "choose"), ...(has ? key("↵", "go in") : []), ...answers, ...pause, ...LAST];
@@ -315,7 +335,8 @@ function keys(model: Model, narrow: boolean): Line {
   const ofSessions = item === "Sessions";
   const answers = ofSessions ? digits(choicesOf(model).length) : [];
   if (!inside) return menuKeys(model, narrow, answers);
-  const does = rowsOf(item, model.data)[row]?.word ? key("↵", "do it") : [];
+  const { word, first = "do it" } = rowsOf(item, model.data, model.now)[row] ?? {};
+  const does = word ? key("↵", first) : [];
   if (narrow) return [...answers, ...does, ...key("esc", "back"), ...key(":", "command")];
   const stop = ofSessions ? key("s", "stop") : [];
   return [...key("j k", "choose"), ...answers, ...stop, ...does, ...key("esc", "back to the menu"), ...LAST];

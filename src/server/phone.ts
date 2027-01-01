@@ -170,7 +170,7 @@ export async function phonesHere({
     });
     changed = () => link.listChanged();
     // With no phone there is nothing to look for. Once one is asked for, it stays open until the host starts again.
-    if (phones.list().length > 0) void link.turn(true);
+    const opened = phones.list().length > 0 ? link.turn(true) : Promise.resolve();
 
     return {
       heard(id, its) {
@@ -193,13 +193,15 @@ export async function phonesHere({
         changed();
       },
       async asks(ask) {
+        await opened;
         if (ask.word === "unpair") await link.remove(ask.phone);
-        else await link.turn(true);
+        // The link looks again by itself, and a code needs the address as it is now.
+        if (ask.word === "pair") await link.turn(true);
         const isReached = link.state().address.state === "works";
         // Whoever asked hears why not.
         if (ask.word === "pair" && isReached) link.offer();
         const now = link.state();
-        return { way: wayOf(now), code: now.code, phones: now.phones };
+        return { way: wayOf(now), code: now.code, phones: now.phones, app: isShown() };
       },
     };
   };

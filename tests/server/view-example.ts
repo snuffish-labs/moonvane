@@ -67,6 +67,14 @@ export const DATA: Data = {
     { name: "Azure DevOps", state: "out", says: "az isn't installed" },
     { name: "Commits", state: "right", says: "Made as Sam <sam@example.com>", word: "commits-as <name> <email>" },
   ],
+  devices: {
+    way: { host: "north.example.ts.net" },
+    ...{ code: null, app: true },
+    phones: [
+      { id: "71e8c0", name: "Sam's iPhone", pairedAt: NOW - 3 * 24 * 60 * MINUTE, seenAt: NOW },
+      { id: "b97200", name: "Old iPhone", pairedAt: NOW - 40 * 24 * 60 * MINUTE, seenAt: NOW - 9 * 24 * 60 * MINUTE },
+    ],
+  },
   versions: { mine: "0.9.0", newest: "0.10.0" },
   logs: [],
   restarts: 0,

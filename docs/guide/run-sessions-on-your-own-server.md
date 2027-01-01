@@ -17,8 +17,8 @@ This page follows what MoonVane does in its tests. The way over SSH to a real se
    the file. Until a newer one is out, make it from MoonVane's code on a computer with Linux on x64: `npm ci`, then
    `npm run package:server`, which puts it in `release/`.
 2. In the folder you unpacked, run `bin/moonvane --remote-control`.
-3. Answer what it asks: Claude's sign-in, then GitHub, Azure DevOps and whose name the commits have. You can skip GitHub
-   and Azure DevOps.
+3. Answer what it asks: Claude's sign-in, then GitHub, Azure DevOps, whose name the commits have and your iPhone. You can
+   skip GitHub, Azure DevOps and the iPhone.
 4. When its menu shows, press Q. What you set up goes on without it.
 
 From then on the command is `moonvane --remote-control`, in any folder.
@@ -99,7 +99,8 @@ while this computer is closed.
 1. Put [Tailscale](https://tailscale.com/download/linux) on the server and on the iPhone, signed in with the same
    account. The server's name becomes public then, as [the iPhone page](use-it-from-your-iphone.md) says of a
    computer's.
-2. In a terminal on the server, run `moonvane --remote-control pair`. The first time it asks for your password.
+2. In a terminal on the server, run `moonvane --remote-control pair`, or choose **Devices** and then **Pair an iPhone**
+   in its menu. The first time it asks for your password.
 3. Scan the code with the iPhone's camera, and go on as under [*Pair the
    phone*](use-it-from-your-iphone.md#pair-the-phone) from step 3. [The iPhone app](install-the-iphone-app.md) scans it
    too, and keeps the server beside your computers.
@@ -108,7 +109,8 @@ You can turn on notifications there, as [*Hear when something needs
 you*](use-it-from-your-iphone.md#hear-when-something-needs-you) says. While MoonVane is connected to the server, the
 phone hears of something only once it has waited for a minute, since you may be answering it here.
 
-`moonvane --remote-control phones` lists the phones, and `unpair` with a phone's name shuts one out.
+**Devices** in the server's menu lists the phones, and ↵ twice on one shuts it out. `phones` and `unpair` do the same
+from a script.
 
 ## When MoonVane can't reach it
 

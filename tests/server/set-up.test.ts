@@ -32,6 +32,7 @@ const RIGHT = [
 const GITHUB = part("GitHub", "out", "Not signed in", "sign-in github");
 const AZURE = part("Azure DevOps", "out", "az isn't installed");
 const COMMITS = part("Commits", "wrong", "git doesn't know who makes them", "commits-as <name> <email>");
+const PHONE = part("Your iPhone", "out", "None is paired", "pair");
 const setupOf = (parts: Part[] | null, more: Partial<Setup> = {}): Setup => ({
   ...{ started: true, parts, own: null, skipped: [], pick: 0, words: null, note: null },
   ...more,
@@ -60,9 +61,9 @@ it("asks what is next, over what is done and what comes later", () => {
     "",
     "  ○ Azure DevOps      For repositories there",
     "  ○ Commits           Who the sessions' commits are made by",
+    "  ○ Your iPhone       A code to scan, over Tailscale",
     "",
     "  ↑↓ choose   ↵ go on   esc stop here",
-    "",
     "",
   ]);
 });
@@ -92,7 +93,9 @@ it("goes in order: the user first, then the accounts that are that user's", () =
   expect(nextStep(setupOf(left, { skipped, own }))?.answers[0]).toMatchObject({
     words: ["commits-as", "Sam Lee", "sam@example.com"],
   });
-  expect(nextStep(setupOf([...left.slice(0, 5), { ...COMMITS, state: "right" }], { skipped }))).toBeNull();
+  const last = [...left.slice(0, 5), { ...COMMITS, state: "right" as const }, PHONE];
+  expect(nextStep(setupOf(last, { skipped }))?.answers).toMatchObject([{ words: ["pair"] }, { does: "skip" }]);
+  expect(nextStep(setupOf(last, { skipped: [...skipped, "Your iPhone"] }))).toBeNull();
 });
 
 it("fits a narrow and a low terminal", () => {
@@ -200,11 +203,22 @@ it("goes through what is left, and ends when all is done", async () => {
   at.input.write("Sam\r");
   await at.shows("Write it as Sam Lee <sam@example.com>.");
   at.input.write(" Lee <sam@example.com>\r");
+  await at.shows("Reach the server from your iPhone?");
+  await isRead();
+  const before = at.all().length;
+  at.input.write("\r");
+  // The code has to stay until it was scanned.
+  await vi.waitFor(() => expect(at.all().slice(before)).toContain("Press any key to go back."));
+  at.input.write("x");
+  await at.shows("Reach the server from your iPhone?");
+  await isRead();
+  at.input.write("j\r");
   expect(await done).toBe(true);
   expect(ran).toEqual([
     ["sign-in", "github"],
     ["sign-in", "github"],
     ["commits-as", "Sam Lee", "sam@example.com"],
+    ["pair"],
   ]);
   expect(at.input.raw).toBe(false);
 });

@@ -7,9 +7,18 @@ import { join } from "node:path";
 import type { HostMsg } from "@moonvane/core/protocol";
 import { expect, it, vi } from "vitest";
 import { phonesHere } from "../../src/server/phone.js";
+import { view } from "../../src/server/view/view.js";
 import { askServer, pairText } from "../../src/server/words.js";
 import type { PhoneShown } from "../../src/shared/phone.js";
 import { ends, server, stateFolder } from "./host.js";
+import { terminal } from "./terminal.js";
+
+vi.mock("../../src/server/update.js", async (real) => ({
+  ...(await real<object>()),
+  // The package that a test runs from is Node's own folder, and has no version.
+  versionHere: () => "1.0.0",
+  newestPackage: async () => ({ version: "1.0.0" }),
+}));
 
 const HOST = "north.example.ts.net";
 const APPROVAL = { id: "c", kind: "approval", tool: "Bash", detail: "git push", rule: "Bash(git push)" };
@@ -151,6 +160,24 @@ it("lists the phones, and lets one that you take off see nothing more", async ()
   await expect(at.says("unpair", "Sam's iPhone")).rejects.toThrow("Give its number instead.");
   expect(await at.says("unpair", listed?.slice(0, 4) ?? "")).toBe(`"Sam's iPhone" can't reach the server any more.`);
   await vi.waitFor(() => expect(isOver()).toBe(true));
+});
+
+it("shows the phones in the server's view, and takes one off there", async () => {
+  const at = await forPhones();
+  await at.pairs();
+  const screen = terminal();
+  const left = view(at.command, async () => {}, screen.terminal);
+  ends.push(() => screen.input.write("\x03"));
+  await screen.shows(/Devices +1 connected/);
+  screen.input.write("j\r");
+  await screen.shows(/✓ Sam's iPhone +Connected, paired less than/);
+  screen.input.write("j\r");
+  await screen.shows(/:unpair [0-9a-f]{4}/);
+  screen.input.write("\r");
+  await screen.shows(`"Sam's iPhone" can't reach the server any more.`);
+  await screen.shows(/Devices +none connected/);
+  screen.input.write("q");
+  await left;
 });
 
 it("has a session tell its last turn for as long as a phone or the server's view shows it", async () => {

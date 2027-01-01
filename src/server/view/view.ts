@@ -8,10 +8,10 @@ import { setTimeout as wait } from "node:timers/promises";
 import { restarts, said, versions } from "../about.js";
 import { SERVICE_HOME } from "../install.js";
 import { partsOf } from "../look-after.js";
-import { askServer, wordText } from "../words.js";
+import { askPhones, askServer, wordText } from "../words.js";
 import { questionNow } from "./choices.js";
 import { type Act, commanding, press } from "./keys.js";
-import { type Data, openedOf, openSession, START, type State, settled } from "./model.js";
+import { type Data, type Item, openedOf, openSession, START, type State, settled } from "./model.js";
 import { screen } from "./screen.js";
 import { fullScreen, type InTerminal, type Key, READS_MS, type Terminal } from "./terminal.js";
 
@@ -22,7 +22,7 @@ const VERSIONS_MS = 60 * 60_000;
 /** How long the session may take to put away a card that you answered. */
 const CLOSES_MS = 5000;
 /** Those that the host does, whose answer is a line. The others take the terminal: they ask, or print more. */
-const IN_VIEW = ["start", "stop", "pause", "resume", "clone", "sign-out"];
+const IN_VIEW = ["start", "stop", "pause", "resume", "clone", "sign-out", "unpair"];
 /** After these the view would be of a MoonVane that is no longer there. */
 const ENDS = ["update", "remove --yes"];
 
@@ -52,6 +52,7 @@ export async function view(
   let { state } = first;
   let data: Data = {
     ...{ server: hostname(), status: null, look: null, open: null, down: null, parts: null, versions: null },
+    devices: null,
     ...{ logs: [], restarts: 0, ...computer() },
   };
   /** Goes up with each thing you do, since a look from before it is out of date. */
@@ -116,15 +117,22 @@ export async function view(
   }
 
   async function parts(): Promise<void> {
-    const [parts, again] = await Promise.all([partsOf(socket), restarts()]);
+    const [parts, again] = await Promise.all([partsOf(socket), restarts(), devices()]);
     learns({ parts, restarts: again });
   }
 
+  async function devices(): Promise<void> {
+    // Why the host doesn't answer is what the look at it says.
+    learns({ devices: await askPhones({ word: "phones" }, socket).catch(() => null) });
+  }
+
   async function logs(): Promise<void> {
-    if (state.item !== "Logs") return;
     const lines = await said("journalctl", "--unit", "moonvane", "--lines", "100", "--no-pager", "--quiet");
     learns({ logs: lines ? lines.split("\n") : [] });
   }
+
+  /** What an item reads for as long as it is chosen. */
+  const reads: Partial<Record<Item, () => Promise<void>>> = { Devices: devices, Logs: logs };
 
   /** Gives the terminal to `words`, and takes it back when they are done. */
   async function hands(words: string[]): Promise<void> {
@@ -169,7 +177,7 @@ export async function view(
       const text = await wordText(words, socket);
       if (text === null)
         throw new Error(`\`${words.join(" ")}\` needs more, or less. \`:\` lists what each word takes.`);
-      if (words[0] === "sign-out") parts().catch(fails);
+      if (words[0] === "sign-out" || words[0] === "unpair") parts().catch(fails);
       return text;
     });
   }
@@ -186,7 +194,7 @@ export async function view(
     state = next;
     draw();
     if (next.session !== before.session) looksNow();
-    if (next.item === "Logs" && before.item !== "Logs") logs().catch(fails);
+    if (next.item !== before.item) reads[next.item]?.().catch(fails);
     if (act) acts(act).catch(fails);
   };
 
@@ -196,7 +204,7 @@ export async function view(
     every(LOOKS_MS, look, () => nextLook.signal),
     every(PARTS_MS, parts),
     every(VERSIONS_MS, async () => learns({ versions: await versions() })),
-    every(LOOKS_MS, logs),
+    every(LOOKS_MS, async () => reads[state.item]?.()),
   ]);
   try {
     await Promise.race([once(over.signal, "abort"), once(failed.signal, "abort"), loops]);
