@@ -71,14 +71,17 @@ import type {
   Definitions,
   Discussion,
   InboxPull,
+  PipelineRunAsk,
   PullIteration,
   PullThread,
   PushRange,
   RunDetails,
   RunKey,
   RunLog,
+  RunnablePipeline,
   RunsRead,
   SetAside,
+  TriggeredRun,
 } from "@moonvane/pulls/protocol";
 import { whoAmI } from "./account/account.js";
 import { readRepositories } from "./account/repositories.js";
@@ -127,6 +130,7 @@ import {
 } from "./pulls/post.js";
 import { branchOf, gitOf, PullPushes, type ReadPull } from "./pulls/pushes.js";
 import { pullThreads } from "./pulls/threads.js";
+import { cancelWorkflow, dispatchWorkflow, listRunnableWorkflows, rerunWorkflow } from "./runs/actions.js";
 import { type KnownRuns, noRunsKnown, readJobs, readLog, readRuns } from "./runs/runs.js";
 import { GitHubSync, type SyncChild } from "./sync-child.js";
 import { Waits } from "./waits/waits.js";
@@ -541,6 +545,31 @@ export class GitHub {
     // One that failed is asked again.
     cause.catch(() => this.runCauses.delete(key));
     return cause;
+  }
+
+  /** Re-runs failed jobs of a workflow run in a tracked repository. */
+  async rerunRun(run: RunKey): Promise<void> {
+    this.readsRun(run);
+    await this.whileOn((token) => rerunWorkflow(run, token, this.deps.fetch));
+  }
+
+  /** Cancels a queued or running workflow run in a tracked repository. */
+  async cancelRun(run: RunKey): Promise<void> {
+    this.readsRun(run);
+    await this.whileOn((token) => cancelWorkflow(run, token, this.deps.fetch));
+  }
+
+  /** Active workflows across all tracked repositories; empty when GitHub is off. */
+  async runnablePipelines(): Promise<RunnablePipeline[]> {
+    if (!this.on) return [];
+    const { tracked } = this.deps.settings();
+    return this.whileOn((token) => listRunnableWorkflows(tracked, token, this.deps.fetch));
+  }
+
+  /** Dispatches a manual workflow run in a tracked repository. */
+  async triggerRun(ask: PipelineRunAsk): Promise<TriggeredRun> {
+    this.readsRun({ organization: ask.organization, project: ask.project, id: ask.pipelineId });
+    return this.whileOn((token) => dispatchWorkflow(ask, token, this.deps.fetch));
   }
 
   /** Whether Claude may read a run's logs. Throws for a repository you don't track: its name goes into an address. */

@@ -88,7 +88,17 @@ import {
   type ReadPush,
   readable,
 } from "@moonvane/pulls/code-reads";
-import type { PullThread, PushRange, RunDetails, RunKey, RunLog, RunsRead } from "@moonvane/pulls/protocol";
+import type {
+  PipelineRunAsk,
+  PullThread,
+  PushRange,
+  RunDetails,
+  RunKey,
+  RunLog,
+  RunnablePipeline,
+  RunsRead,
+  TriggeredRun,
+} from "@moonvane/pulls/protocol";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account/account.js";
 import type { NamedRepo } from "./account/never-read.js";
 import { tokenRights } from "./account/rights.js";
@@ -145,6 +155,7 @@ import {
   VOTES,
 } from "./pulls/post.js";
 import { pullThreads } from "./pulls/threads.js";
+import { cancelBuild, listRunnablePipelines, rerunBuild, triggerPipeline } from "./runs/actions.js";
 import { AskedToWait, readJobs, readLog, readRuns } from "./runs/runs.js";
 import {
   type Asked,
@@ -576,6 +587,39 @@ export class AzureDevOps {
     return this.person.askForGood(["why", runKey(run), finished, job, step], async () =>
       this.explain(await this.runLog(run, job, step)),
     );
+  }
+
+  /** Re-runs failed stages of a build (or queues a fresh run when no stage failed). */
+  async rerunRun(run: RunKey): Promise<void> {
+    this.seenRun(run);
+    await this.ofRuns((auth, get) => rerunBuild(run, auth, get));
+  }
+
+  /** Cancels a queued or running build. */
+  async cancelRun(run: RunKey): Promise<void> {
+    this.seenRun(run);
+    await this.ofRuns((auth, get) => cancelBuild(run, auth, get));
+  }
+
+  /** Active pipeline definitions across all projects the sign-in reaches; empty when signed out. */
+  async runnablePipelines(): Promise<RunnablePipeline[]> {
+    if (!(await this.deps.signIns.read())) return [];
+    const { person } = this;
+    return this.ofRuns(async (auth, get) => {
+      const reached = person.reached ?? (await whoAmI(await this.keptSignIn(), auth, get)).organizations;
+      return listRunnablePipelines(reached, auth, get, person.runs);
+    });
+  }
+
+  /** Triggers a manual run of a pipeline definition in an organization the sign-in reaches. */
+  async triggerRun(ask: PipelineRunAsk): Promise<TriggeredRun> {
+    const { person } = this;
+    return this.ofRuns(async (auth, get) => {
+      const reached = person.reached ?? (await whoAmI(await this.keptSignIn(), auth, get)).organizations;
+      if (!reached.includes(ask.organization))
+        throw new Error(`Your Azure DevOps sign-in doesn't reach ${ask.organization}`);
+      return triggerPipeline(ask, auth, get);
+    });
   }
 
   /** What `read` brings about builds, for whoever is signed in now and nobody after them. */

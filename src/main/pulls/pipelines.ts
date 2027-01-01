@@ -1,17 +1,20 @@
-// The runs of your pipelines for MoonVane's page (plan PI1): GitHub's and Azure DevOps' each as its own list, and a
-// run's jobs, a log and why it failed from the place it ran in. Nothing here starts, stops or changes a run.
+// The runs of your pipelines for MoonVane's page (plan PI1, PA2): GitHub's and Azure DevOps' each as its own list,
+// a run's jobs, log and failure explanation, plus re-running, cancelling and triggering runs.
 
 import { type AzureDevOps, SignInRefused, Unreachable } from "@moonvane/azure-devops";
 import type { Kept } from "@moonvane/azure-devops/protocol";
 import { isObject } from "@moonvane/core/json-file";
 import { Offline } from "@moonvane/github";
 import { isIssue } from "@moonvane/github/protocol";
-import type { PipelineRun, RunKey } from "@moonvane/pulls/protocol";
+import type { PipelineRun, PipelineRunAsk, RunKey } from "@moonvane/pulls/protocol";
 import type { BothRuns } from "../../shared/ipc.js";
 
 const NO_TROUBLE = { error: null, signInRefused: false, offline: false, next: null } as const;
 
-type Host = Pick<AzureDevOps, "runs" | "lastRuns" | "jobs" | "runLog" | "explainRun">;
+type Host = Pick<
+  AzureDevOps,
+  "runs" | "lastRuns" | "jobs" | "runLog" | "explainRun" | "rerunRun" | "cancelRun" | "runnablePipelines" | "triggerRun"
+>;
 
 /** What a host's runs are now, or as last read and why they couldn't be read since. */
 async function listOf(name: string, host: Pick<Host, "runs" | "lastRuns">): Promise<Kept<PipelineRun>> {
@@ -47,6 +50,22 @@ function partOf(value: unknown): string {
   return value;
 }
 
+/** Validates a manual pipeline run request (plan PA2). */
+function runAskOf(value: unknown): PipelineRunAsk {
+  const { organization, project, pipelineId, branch, inputs } = isObject(value) ? value : {};
+  if (typeof organization !== "string" || typeof project !== "string" || !Number.isSafeInteger(pipelineId))
+    throw new Error("A pipeline run needs its organization, its project and its pipeline id");
+  if (typeof branch !== "string" || !branch.trim() || /\s|\.\./.test(branch))
+    throw new Error("A pipeline run needs a branch name");
+  if (inputs !== undefined) {
+    if (!isObject(inputs) || Object.values(inputs).some((v) => typeof v !== "string"))
+      throw new Error("Pipeline inputs must be text values");
+    const clean = Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, String(v)]));
+    return { organization, project, pipelineId: Number(pipelineId), branch: branch.trim(), inputs: clean };
+  }
+  return { organization, project, pipelineId: Number(pipelineId), branch: branch.trim() };
+}
+
 export function servePipelines(deps: {
   handle: (channel: string, fn: (...args: unknown[]) => unknown) => void;
   devOps: Host;
@@ -75,5 +94,25 @@ export function servePipelines(deps: {
   handle("pipelines:explain", (value, job, step) => {
     const { run, host } = ask(value);
     return host.explainRun(run, partOf(job), step === null ? null : partOf(step));
+  });
+  handle("pipelines:rerun", (value) => {
+    const { run, host } = ask(value);
+    return host.rerunRun(run);
+  });
+  handle("pipelines:cancel", (value) => {
+    const { run, host } = ask(value);
+    return host.cancelRun(run);
+  });
+  handle("pipelines:definitions", async () => {
+    const [azure, onGitHub] = await Promise.all([
+      devOps.runnablePipelines().catch(() => []),
+      gitHub.runnablePipelines().catch(() => []),
+    ]);
+    return [...azure, ...onGitHub];
+  });
+  handle("pipelines:run", (value) => {
+    const req = runAskOf(value);
+    const host = isIssue(req) ? gitHub : devOps;
+    return host.triggerRun(req);
   });
 }

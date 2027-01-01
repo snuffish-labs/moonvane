@@ -123,3 +123,37 @@ it("puts no run in Needs you, though somebody else's failed on main", async () =
   expect(hub.runRepositories()).toEqual([{ ...host, organization: "harbor", project: "web", repositoryId: "501" }]);
   expect(hub.state()).toEqual(before);
 });
+
+it("re-runs, cancels, lists workflows and dispatches manual runs for tracked repositories", async () => {
+  const calls: string[] = [];
+  const { hub, settings } = started((async (url: string, init?: RequestInit) => {
+    calls.push(`${init?.method ?? "GET"} ${url.replace("https://api.github.com", "")}`);
+    if (url.endsWith("/repos/harbor/web")) return Response.json({ default_branch: "main" });
+    if (url.includes("/actions/workflows?"))
+      return Response.json({ workflows: [{ id: 9, name: "CI", path: ".github/workflows/ci.yml", state: "active" }] });
+    return new Response(null, { status: 204 });
+  }) as unknown as typeof fetch);
+  await hub.rerunRun(KEY);
+  await hub.cancelRun(KEY);
+  expect(await hub.runnablePipelines()).toEqual([
+    {
+      organization: "harbor/web",
+      project: "web",
+      repository: "web",
+      id: 9,
+      name: "CI",
+      path: ".github/workflows/ci.yml",
+      defaultBranch: "main",
+    },
+  ]);
+  expect(await hub.triggerRun({ organization: "harbor/web", project: "web", pipelineId: 9, branch: "main" })).toEqual({
+    id: null,
+    url: null,
+  });
+  expect(calls).toContain("POST /repos/harbor/web/actions/runs/7/rerun-failed-jobs");
+  expect(calls).toContain("POST /repos/harbor/web/actions/runs/7/cancel");
+  expect(calls).toContain("POST /repos/harbor/web/actions/workflows/9/dispatches");
+  settings.gitHub = false;
+  hub.follow();
+  expect(await hub.runnablePipelines()).toEqual([]);
+});
