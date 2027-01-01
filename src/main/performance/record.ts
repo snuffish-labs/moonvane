@@ -35,11 +35,19 @@ const used = ({ cpu, memory }: Pick<Use, "cpu" | "memory">): Used => ({
 });
 
 /** Every part, session and process of `reading`, the busiest process first. */
-export function usedBy(reading: Reading): UsedBy {
+export function usedBy(reading: Reading, isStoppable?: (session: string, pid: number) => boolean): UsedBy {
   const all = [
-    ...reading.parts.map((its) => ({ of: its.part as string, processes: its.processes })),
-    ...reading.sessions.map((its) => ({ of: its.session, processes: its.processes })),
-  ].flatMap(({ of, processes }) => processes.map((process) => ({ of, name: process.name, ...used(process) })));
+    ...reading.parts.map((its) => ({ of: its.part as string, isSession: false, processes: its.processes })),
+    ...reading.sessions.map((its) => ({ of: its.session, isSession: true, processes: its.processes })),
+  ].flatMap(({ of, isSession, processes }) =>
+    processes.map((process) => ({
+      of,
+      name: process.name,
+      ...(isStoppable && process.pid > 0 ? { pid: process.pid } : {}),
+      ...(isStoppable && isSession && isStoppable(of, process.pid) ? { stoppable: true as const } : {}),
+      ...used(process),
+    })),
+  );
   return {
     parts: Object.fromEntries(reading.parts.map((its) => [its.part, used(its)])),
     sessions: Object.fromEntries(reading.sessions.map((its) => [its.session, used(its)])),

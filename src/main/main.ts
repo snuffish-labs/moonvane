@@ -137,7 +137,7 @@ import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { IssueWrites } from "./github/issue-writes.js";
 import { bothItems, pageOf, withinOf } from "./github/issues.js";
 import { serveGitHub } from "./github/serve-github.js";
-import { Alerts, dockIconFile, type TrayEntry } from "./needs-you/alerts.js";
+import { Alerts, dockIconFile, inQuietHours, type TrayEntry } from "./needs-you/alerts.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
 import { AppControl } from "./other-apps/app-control.js";
 import { ClaudesOtherApps } from "./other-apps/claudes-other-apps.js";
@@ -148,6 +148,7 @@ import { OtherApps } from "./other-apps/other-apps.js";
 import { shareWindow } from "./other-apps/shared-window.js";
 import { portalKey, systemKey } from "./other-apps/stop-key.js";
 import { pagesOf } from "./performance/electron-processes.js";
+import { UsageGuard, warningSummary } from "./performance/guard.js";
 import { Performance } from "./performance/performance.js";
 import { processTable } from "./performance/process-table.js";
 import { PerformanceRecord } from "./performance/record.js";
@@ -376,6 +377,8 @@ const DRAWING_FRAMES = "drawing:frames";
 const PERFORMANCE_SLOW = "performance:slow";
 const WINDOW_DRAWN = "window:drawn";
 const PERFORMANCE_HOUR_CHANGED = "performance:hour-changed";
+const PERFORMANCE_WARNINGS_CHANGED = "performance:warnings-changed";
+const PERFORMANCE_OPEN = "performance:open";
 const TEMPLATES_CHANGED = "templates:changed";
 const TEMPLATE_DRAFTS_CHANGED = "template-drafts:changed";
 const SPINNER_CHANGED = "look:spinner-changed";
@@ -1919,6 +1922,27 @@ const usage = new Performance(process.pid, processTable(join(root, "dist", "nati
 const performanceRecord = new PerformanceRecord(join(app.getPath("userData"), "performance"));
 /** What the version is can't change while MoonVane runs, and asking git costs a process. */
 let build: Promise<string> | null = null;
+const usageGuard = new UsageGuard();
+const isStoppableChild = (session: string, pid: number) => usage.isStoppableSessionChild(session, pid);
+const notifyHighUsage = (warning: import("../shared/performance.js").PerformanceWarning) => {
+  if (BrowserWindow.getFocusedWindow() !== null) return;
+  const current = settingsStore.current;
+  if (!current.notifications || inQuietHours(current.quietHours, new Date()) || !Notification.isSupported()) return;
+  const match = sessions?.list().find((s) => s.link === warning.session);
+  const name = match ? sessionMeta(match.id).sessionName : "a session";
+  const { title, body } = warningSummary(warning, name);
+  const n = new Notification({ silent: !current.sound, title, body });
+  n.on("failed", (_e, error) => log.error("high-usage notification failed", error));
+  n.on("click", () => {
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+      win.webContents.send(PERFORMANCE_OPEN);
+    }
+  });
+  n.show();
+};
 const recorder = new Recorder({
   read: usage.reader(),
   record: performanceRecord,
@@ -1929,11 +1953,17 @@ const recorder = new Recorder({
   },
   inFront: () => BrowserWindow.getFocusedWindow() !== null,
   recorded: (line) => performanceShown.recorded(line),
+  onReading: (reading) => {
+    const { warnings, changed, fresh } = usageGuard.observe(reading, isStoppableChild);
+    if (changed) performanceShown.setWarnings(warnings);
+    for (const warning of fresh) notifyHighUsage(warning);
+  },
   failed: (err) => log.error("recording what MoonVane uses", err),
 });
 const performanceShown = servePerformance({
   handle,
   changed: (hour) => win?.webContents.send(PERFORMANCE_HOUR_CHANGED, hour),
+  warningsChanged: (warnings) => win?.webContents.send(PERFORMANCE_WARNINGS_CHANGED, warnings),
   // One of its own, so what the view asks takes nothing from the record.
   read: usage.reader(),
   record: performanceRecord,
@@ -1942,6 +1972,7 @@ const performanceShown = servePerformance({
     if (folder) knownFolders.hand([folder, performanceRecord.folder]);
     return folder;
   },
+  isStoppable: isStoppableChild,
 });
 const mainWatch = new MainWatch({
   onSlow: (moment) => recorder.slow(moment),

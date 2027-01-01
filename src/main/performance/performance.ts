@@ -68,6 +68,17 @@ export class Performance {
     for (const reader of this.sinceRead) reader.set(pid, session);
   }
 
+  /** True when `pid` is a child process of `session` that can be stopped without killing MoonVane or Claude Code itself. */
+  isStoppableSessionChild(_session: string, pid: number): boolean {
+    if (!Number.isInteger(pid) || pid <= 0 || pid === this.root) return false;
+    if (this.startedBy.get(pid)?.claude) return false;
+    const { electron, hosts = [], pages } = this.known();
+    if (electron.some((p) => p.pid === pid)) return false;
+    if (hosts.includes(pid)) return false;
+    if (pages.some((p) => p.pid === pid)) return false;
+    return true;
+  }
+
   /** A reader of its own: each tells what was used since it read last, whatever others read meanwhile. */
   reader(): () => Promise<Reading> {
     const usage = new Usage(this.root);

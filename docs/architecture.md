@@ -155,7 +155,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Logs.** `src/main/app/log.ts`, `src/main/app/diagnostics.ts`, `src/main/app/error-banner.ts`, `src/renderer/ErrorBoundary.tsx`. One log per process, error ids, non-modal runtime error banners, views that couldn't be drawn and Copy diagnostics. [Logs and feedback](#logs-and-feedback)
 
-- **Performance.** `src/main/performance/` (`Performance`, `Usage`, `ProcessTable`, `Recorder`, `PerformanceRecord`, `MainWatch`, `servePerformance`), `src/shared/performance.ts`, `src/renderer/performance/`, `src/native/mac-processes.c`; core's `runtime/claude-process.ts`. What the app's parts and each session use of CPU and memory, kept for a week, and the moments MoonVane stood still. [Performance](#performance)
+- **Performance.** `src/main/performance/` (`Performance`, `Usage`, `ProcessTable`, `Recorder`, `PerformanceRecord`, `MainWatch`, `UsageGuard`, `servePerformance`), `src/shared/performance.ts`, `src/renderer/performance/`, `src/native/mac-processes.c`; core's `runtime/claude-process.ts`. What the app's parts and each session use of CPU and memory, kept for a week, runaway child-process warnings and stop control, and the moments MoonVane stood still. [Performance](#performance)
 
 - **Feedback.** `src/main/feedback/feedback.ts`, `src/main/feedback/feedback-issue.ts`, `src/renderer/feedback`. Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback)
 
