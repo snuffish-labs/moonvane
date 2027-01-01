@@ -172,6 +172,10 @@ describe("the shelf of a worktree MoonVane made", () => {
     git(tree, "checkout", "-q", "--orphan", "anew");
     put(shop, "ships.kdl", surface("How an order ships", "Sent"));
     expect(await its(tree)).toMatchObject({ branch: "anew", shared: ["slowest.kdl"], behind: [] });
+    // Nor when the repository's folder is on one, which has no commit at all yet.
+    git(tree, "checkout", "-q", "late-orders");
+    git(shop, "checkout", "-q", "--orphan", "fresh");
+    expect(await its(tree)).toMatchObject({ shared: ["slowest.kdl"], behind: [] });
   });
 
   it("counts one that only its own macros mend as the worktree's own, though both files say the same", async () => {
@@ -232,6 +236,16 @@ describe("the shelf of a worktree MoonVane made", () => {
     await vi.waitFor(() => expect(changed).toHaveBeenCalled());
   });
 
+  it("hears of a template that comes while it still asks git about the others", async () => {
+    const tree = await worktree();
+    put(tree, "late.kdl", surface("Late orders by week"));
+    const listing = list(tree);
+    await new Promise((done) => setImmediate(done));
+    put(tree, "refunds.kdl", surface("Refund reasons"));
+    expect(files((await listing).worktree ?? { templates: [] })).not.toContain("refunds.kdl");
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+  });
+
   it("names the branch while a rebase has it off HEAD", async () => {
     const tree = await worktree();
     put(tree, "ships.kdl", surface("How an order ships", "Packed"));
@@ -250,6 +264,9 @@ describe("the shelf of a worktree MoonVane made", () => {
     const listed = await list(await worktree());
     expect(listed.projects).toMatchObject([{ folder: link, trusted: true }]);
     expect(listed.worktree).toMatchObject({ trusted: true, repository: link, shared: ["ships.kdl", "slowest.kdl"] });
+    // Opened by both, the one you trusted stands for it.
+    projects = [shop, link];
+    expect((await list(listed.worktree?.folder)).worktree?.repository).toBe(link);
   });
 
   it("lists the repository's shelf too when no session there made it a project yet", async () => {

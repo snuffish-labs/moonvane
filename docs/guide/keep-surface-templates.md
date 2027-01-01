@@ -52,7 +52,7 @@ the repository's templates and yours.
 - **Only on late-orders** has the templates you saved or changed on the branch. To give them to the repository's other
   sessions, commit them and merge the branch.
 - **After a merge on GitHub or Azure DevOps** the group stays until you pull in the repository's own folder: MoonVane
-  compares the worktree with the files there.
+  compares the worktree with the files there. So does a template that others merged and that folder hasn't pulled yet.
 - **A template that you changed on the branch** shows once, as the branch has it. One that changed only in the
   repository since shows as it is there now.
 - **The Library** doesn't list the branch's own. It has them once the repository's folder does.

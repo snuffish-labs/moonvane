@@ -86,11 +86,11 @@ function unreadIn(shelves: Shelves | null, worktree: WorktreeShelf | null, folde
   ];
 }
 
-/** Whether the Library has anything to show: a template, or why a shelf isn't read. */
+/** Whether the Library has anything to show: a template, a macro, a token, or why a shelf isn't read. */
 const libraryHasAny = ({ own, ownProblem, projects }: Shelves) =>
   own.length > 0 ||
   ownProblem !== null ||
-  projects.some((p) => p.templates.length > 0 || !p.trusted || p.problems.length > 0);
+  projects.some((p) => !p.trusted || [p.templates, p.macros, p.tokens, p.problems].some((kept) => kept.length > 0));
 
 export function StageTemplates(props: {
   templates: Pick<TemplatesBridge, "list" | "read" | "used" | "onChange">;

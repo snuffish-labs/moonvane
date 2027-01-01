@@ -48,12 +48,13 @@ export function treeAt(root: string, cwd: string): Tree | null {
 /** The files of the kit in the worktree `folder` that are as they were where its branch left what `repository` has now. */
 async function untouchedIn(folder: string, repository: string): Promise<string[]> {
   const lines = async (at: string, ...args: string[]) => (await git(at, args)).split("\0").filter(Boolean);
-  const theirHead = (await git(repository, ["rev-parse", "HEAD"])).trim();
-  const left = await git(folder, ["merge-base", "HEAD", theirHead]).then(
-    (sha) => sha.trim(),
-    // They share no commit, as on a branch begun anew: what differs is all the branch's own.
-    () => null,
-  );
+  const left = await git(repository, ["rev-parse", "HEAD"])
+    .then((head) => git(folder, ["merge-base", "HEAD", head.trim()]))
+    .then(
+      (sha) => sha.trim(),
+      // They share no commit, as when either is on a branch begun anew: what differs is all the branch's own.
+      () => null,
+    );
   if (left === null) return [];
   const [had, changed] = await Promise.all([
     lines(folder, "ls-tree", "--name-only", "-z", left, `${KIT_DIR}/`),

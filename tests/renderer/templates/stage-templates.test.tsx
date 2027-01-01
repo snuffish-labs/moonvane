@@ -85,6 +85,25 @@ describe("the stage's Templates tab", () => {
     expect(templates.read).not.toHaveBeenCalledWith(expect.objectContaining({ file: "broken.kdl" }));
   });
 
+  it("shows the newest list, also when an older one answers after it", async () => {
+    const answers: ((shelves: Shelves) => void)[] = [];
+    let changed = () => undefined as undefined;
+    const templates = {
+      ...bridge(),
+      list: () => new Promise<Shelves>((resolve) => void answers.push(resolve)),
+      onChange: (fn: () => void) => {
+        changed = () => void fn();
+        return () => undefined;
+      },
+    };
+    const does = { send: vi.fn(), startNew: undefined, onLibrary: undefined, onUsed: vi.fn() };
+    renderInApp(<StageTemplates {...{ templates, cwd: SHOP, ...does }} />);
+    act(() => changed());
+    await act(async () => answers[1]?.(listed()));
+    await act(async () => answers[0]?.({ ...listed(), projects: [] }));
+    expect(names()).toContain("Late orders by week");
+  });
+
   it("goes to the whole Library from beside the filter, with the Library's key on the button", async () => {
     const { onLibrary } = tab();
     const button = screen.getByRole("button", { name: /^Whole Library/ });
@@ -269,6 +288,20 @@ describe("the Templates tab of a session in a worktree", () => {
     await waitFor(() => expect(templates.read).toHaveBeenCalledWith(expect.objectContaining({ folder: SHOP })));
   });
 
+  it("has the repository's version of one that is behind beside the branch's other one of that name", async () => {
+    const second = { ...ships, file: "how-an-order-ships-2.kdl" };
+    tab({ cwd: TREE, shelves: inTree({ here: [ships, second], theirs: [ships], behind: [ships.file] }) });
+    await screen.findByRole("region", { name: "shop-web" });
+    expect(
+      groups()
+        .slice(0, -1)
+        .map((group) => [group.title, group.cards]),
+    ).toEqual([
+      ["Only on late-orders", ["How an order ships"]],
+      ["shop-web", ["How an order ships"]],
+    ]);
+  });
+
   it("names the worktree when it is on no branch", async () => {
     tab({ cwd: TREE, shelves: inTree({ here: [late, ships], theirs: [ships], shared: [ships.file], branch: null }) });
     await card("Late orders by week");
@@ -317,6 +350,12 @@ describe("the Templates tab of a session in a worktree", () => {
     tab({ cwd: TREE, shelves: { ...inTree({ here: [late], theirs: [] }), own: [] } });
     await card("Late orders by week");
     expect(screen.queryByRole("button", { name: /^Whole Library/ })).toBeNull();
+    cleanup();
+    const kit = { folder: SHOP, trusted: true, templates: [], tokens: [], problems: [] };
+    const macros = [{ name: "stat", params: ["value"] }];
+    tab({ cwd: TREE, shelves: { ...inTree({ here: [late], theirs: [] }), own: [], projects: [{ ...kit, macros }] } });
+    await card("Late orders by week");
+    expect(screen.getByRole("button", { name: /^Whole Library/ })).toBeTruthy();
     cleanup();
     tab({ cwd: TREE, shelves: inTree({ here: [late], theirs: [] }) });
     await card("Late orders by week");
