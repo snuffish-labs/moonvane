@@ -1,6 +1,6 @@
 # 1529. A decision record takes its pull request's number
 
-- **Status:** Accepted; the index it says can still conflict is gone since [2489](2489-a-record-is-listed-nowhere-else.md)
+- **Status:** Accepted; the index it says can still conflict is gone since [2912](2912-a-record-is-listed-nowhere-else.md)
 - **Date:** 2026-12-24
 
 ## Context

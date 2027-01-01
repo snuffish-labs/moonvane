@@ -181,7 +181,7 @@ Lanes run side by side, so every PR is built to merge into a `main` that moved w
 - **A decision record takes its pull request's number** ([decision 1529](docs/decisions/1529-records-take-the-pull-requests-number.md)),
   so open the draft first. No other pull request can have it. Add only the record's own file: no page lists
   the records, since GitHub would have two pull requests that each add a row conflict
-  ([decision 2489](docs/decisions/2489-a-record-is-listed-nowhere-else.md)).
+  ([decision 2912](docs/decisions/2912-a-record-is-listed-nowhere-else.md)).
 - **Merge `main` in only when the PR conflicts with it or fails in the merge queue**, and run `npm run check` again. The
   queue tests every PR on top of the latest `main`, and each push runs the whole CI again.
 - **Lanes own folders.** Plan lanes so two never edit the same source files, as

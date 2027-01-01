@@ -14,7 +14,7 @@ awk '/^(# [0-9]|- \*\*Status)/ { on = 1 } /^(- \*\*Date|$)/ { on = 0 } on' docs/
 ```
 
 This page doesn't list them, so that two pull requests that each add one never change the same lines
-([2489](2489-a-record-is-listed-nowhere-else.md)).
+([2912](2912-a-record-is-listed-nowhere-else.md)).
 
 ## Adding a record
 

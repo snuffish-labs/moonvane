@@ -1,7 +1,7 @@
-# 2489. A decision record is listed nowhere but in its own file
+# 2912. A decision record is listed nowhere but in its own file
 
 - **Status:** Accepted
-- **Date:** 2026-12-30
+- **Date:** 2027-01-01
 
 ## Context
 
