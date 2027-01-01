@@ -3406,6 +3406,7 @@ function App({ views }: { views: SessionViews }) {
           onBack={covers.back}
           onLibrary={() => go({ view: "library" })}
           mac={mac}
+          onShow={(id) => go({ view: "session", id })}
         />
       </Cover>
       <Cover is="tour" name="The Tour" route={route}>

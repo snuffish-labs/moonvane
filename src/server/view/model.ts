@@ -1,6 +1,6 @@
 // What the full-screen view of `moonvane --remote-control` shows, and what a person has chosen and typed in it.
 
-import type { ServerLook, ServerSession, ServerStatus } from "@moonvane/core/server-control";
+import type { ServerLook, ServerSession, ServerStatus, ServerVersion } from "@moonvane/core/server-control";
 import type { Part } from "../look-after.js";
 import type { Typed } from "./text.js";
 
@@ -17,7 +17,7 @@ export type Data = {
   /** Why the host doesn't answer. */
   down: string | null;
   parts: Part[] | null;
-  versions: { mine: string; newest: string } | { mine: string; why: string } | null;
+  versions: ServerVersion | null;
   /** The newest lines of the service's log. Empty where only root may read them. */
   logs: string[];
   /** How often systemd had to start the service again. */

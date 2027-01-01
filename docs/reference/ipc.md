@@ -448,6 +448,7 @@ sending to the page, which listens with `on`.
 | `own-server:get` | ask | `settings.ownServer.onChange(fn)` | How your server is, once: its address and name, whether it is reached and paused, since when and why it can't be, and the repositories it has; null while you have none. |
 | `own-server:changed` | push | `settings.ownServer.onChange(fn)` | The same again after each change. |
 | `own-server:start` | ask | `settings.ownServer.start(cwd, task, mode, model)` | Run on your server: starts a session there with the task, in its clone of the folder's repository. Answers with the session's id once it is in the list. Main reads the repository itself, and refuses a folder that wasn't picked, dropped or worked in. |
+| `own-server:ask` | ask | `settings.ownServer.ask(ask)` | Has your server pause or go on, sign out of an account or delete a repository, or say how it is: its accounts, its version and how often it had to start again. Rejects with why it doesn't. |
 | `own-server:try` | ask | `settings.ownServer.tryNow()` | Tries to reach it at once, when it waits to. |
 | `phone:get` | ask | `settings.phone.onChange(fn)` | Settings › Phone's steps, the code that is shown and the paired phones, once. Only for the main window's page, as are all `phone:`, `own-server:`, `settings:`, `servers:`, `plugins:`, `claude:` account and `github:` channels, and the `devops:` account ones. |
 | `phone:changed` | push | `settings.phone.onChange(fn)` | The same again after each change. |

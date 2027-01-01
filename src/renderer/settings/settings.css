@@ -154,6 +154,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* What a server would lose with a repository, a line each. */
+.kd-settings-loses {
+  display: block;
+}
+.kd-settings-says {
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-settings-says[data-tone="waiting"] {
+  color: var(--waiting);
+}
+.kd-settings-says[data-tone="error"] {
+  color: var(--error);
+}
 /* How many rows a search left there. */
 .kd-settings-count {
   color: var(--fg-3);

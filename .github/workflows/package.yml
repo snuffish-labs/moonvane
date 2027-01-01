@@ -187,6 +187,7 @@ jobs:
               "@moonvane/core/process",
               "@moonvane/core/protocol",
               "@moonvane/core/read-only",
+              "@moonvane/core/server-control",
               "@moonvane/core/skills",
               "@moonvane/core/stored-usage",
               "@moonvane/core/surface-history",

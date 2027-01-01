@@ -14,5 +14,14 @@ export const OWN_SERVER: FeatureGroup = {
       place: "settings:server",
       noDemonstration: "It takes a server of your own, and the example has none.",
     },
+    {
+      id: "look-after-your-server",
+      name: "Look after your server",
+      does: "Shows how your server is, also in Settings' list: its sessions, its accounts, its repositories and its version. You can pause it, sign it out and delete a repository there, once you have read what only the server has of it.",
+      wayIn: "Settings › Your server.",
+      needs: "A server of your own that MoonVane reaches.",
+      place: "settings:server",
+      noDemonstration: "It takes a server of your own, and the example has none.",
+    },
   ],
 };

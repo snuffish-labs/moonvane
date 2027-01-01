@@ -414,7 +414,7 @@ it("tells the one that comes to a server how its sessions are, and again once th
     onlyHere: async () => ({ commits: 2, files: 0, remote: true }),
     placeFor: async () => ({ cwd: "/repo", repository: "acme/cart" }),
     placeOf: (folder) => ({ id: folder, name: "acme/cart" }),
-    ...{ accounts: unasked, clone: unasked, remove: unasked },
+    ...{ accounts: unasked, clone: unasked, remove: unasked, about: unasked, signOut: unasked },
     repositories: () => [{ name: "acme/cart", place: "github.com/acme/cart" }],
     titleOf: async () => "Fix the cart",
   };

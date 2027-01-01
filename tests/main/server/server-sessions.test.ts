@@ -8,7 +8,7 @@ import { expect, it, vi } from "vitest";
 import { ServerSessions } from "../../../src/main/server/server-sessions.js";
 import { bridge } from "../../../src/server/line.js";
 import { onGitHub } from "../../../src/shared/place.js";
-import { ends, server } from "../../server/host.js";
+import { accounts, ends, server } from "../../server/host.js";
 
 function ssh() {
   let cuts = (): void => undefined;
@@ -91,7 +91,15 @@ it("lists the server's sessions, hears them and answers them", async () => {
   const run = await at.starts("1", "Fix the cart");
   run.say({ type: "card", card: APPROVAL });
   const { sessions, heard } = follow(at.command);
-  const state = { address: "sam@north.example.com", name: "north", paused: false, lost: null, repositories: null };
+  const state = {
+    address: "sam@north.example.com",
+    name: "north",
+    paused: false,
+    lost: null,
+    repositories: null,
+    since: null,
+    sessions: [],
+  };
   expect(sessions.state).toEqual({ ...state, reached: false });
   await soon(() => expect(sessions.list()).toHaveLength(1));
   expect(sessions.state?.reached).toBe(true);
@@ -159,6 +167,30 @@ it("says why the server starts none, and looks for a repository that it got sinc
   // SSH itself may take a moment to end.
   await expect(start()).rejects.toThrow("The line to it is cut.");
   await soon(() => expect(start()).rejects.toThrow("MoonVane can't reach"));
+});
+
+it("has the server do what Settings asks, and say how it is", async () => {
+  const at = server();
+  repository(at.folder, "acme/api", "https://github.com/acme/api.git");
+  await at.starts("1", "Fix the cart");
+  const { sessions } = follow(at.command);
+  await expect(sessions.asks({ word: "about" })).rejects.toThrow("MoonVane can't reach north now.");
+  await soon(() => expect(sessions.state?.since).toBeGreaterThan(Date.now() - 60_000));
+  await soon(() =>
+    expect(sessions.state?.sessions).toMatchObject([{ id: "server-1", state: "idle", onlyHere: { files: 0 } }]),
+  );
+  const version = { mine: "0.41.0", newest: "0.42.0" };
+  expect(await sessions.asks({ word: "about" })).toEqual({ started: null, about: { accounts, version, restarts: 0 } });
+  await sessions.asks({ word: "sign-out", account: "claude" });
+  const { about } = await sessions.asks({ word: "about" });
+  expect(about?.accounts).toEqual({ ...accounts, claude: { state: "out" } });
+  await sessions.asks({ word: "pause" });
+  // The news of it came before the answer.
+  expect(sessions.state?.paused).toBe(true);
+  const left = { repository: "acme/api", left: [], done: false };
+  expect(await sessions.asks({ word: "delete", repository: "acme/api", sure: false })).toMatchObject({ deletes: left });
+  await sessions.asks({ word: "delete", repository: "acme/api", sure: true });
+  expect(sessions.state?.repositories).toEqual([]);
 });
 
 it("says where a session works only once the server has, since its id may be another's after a cut", async () => {

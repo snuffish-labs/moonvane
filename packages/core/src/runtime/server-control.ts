@@ -16,7 +16,9 @@ import type { HostControl, HostSessions } from "./session-server.js";
 export type { Given, Waits } from "./server-look.js";
 
 export type ServerAsk =
-  | { word: "status" | "pause" | "resume" | "accounts" }
+  | { word: "status" | "accounts" }
+  | { word: "pause" | "resume" | "about" }
+  | { word: "sign-out"; account: SignIn }
   /** What the view shows, with more of the session it has open. */
   | { word: "look"; session: string | null }
   | { word: "answer"; session: string; asked: string; given: Given }
@@ -59,6 +61,8 @@ export type ServerStatus = { since: number; paused: boolean; sessions: ServerSes
 export type Account =
   { state: "in"; as: string | null } | { state: "out" | "missing" } | { state: "failed"; why: string };
 /** `commits`: who git says made a commit. */
+export const SIGN_INS = ["claude", "github", "azure"] as const;
+export type SignIn = (typeof SIGN_INS)[number];
 export type ServerAccounts = Record<"claude" | "github" | "azure" | "commits", Account>;
 
 export type ServerLook = {
@@ -72,16 +76,22 @@ export type ServerLook = {
 
 /** `started`: the session that a start gave. `accounts`: only when asked for, since looking takes seconds. */
 export type ServerAnswer =
-  | {
-      status: ServerStatus;
-      started?: string;
-      /** The name the clone has here. */
-      cloned?: string;
-      deletes?: Deletes;
-      accounts?: ServerAccounts;
-      look?: ServerLook;
-    }
-  | { error: string };
+  ({ status: ServerStatus; accounts?: ServerAccounts; look?: ServerLook } & Did) | { error: string };
+
+/** What came of an ask, beside how the server is after it. */
+type Did = {
+  started?: string;
+  /** The name the clone has here. */
+  cloned?: string;
+  deletes?: Deletes;
+  about?: ServerAbout;
+};
+
+/** What `mine` runs, and the newest there is, or why that isn't known. */
+export type ServerVersion = { mine: string; newest: string } | { mine: string; why: string };
+
+/** What takes seconds to find out of the server. `restarts`: how often systemd had to start it again. */
+export type ServerAbout = { accounts: ServerAccounts; version: ServerVersion; restarts: number };
 
 /** A repository to take off the server. `left`: what only the server has of it, or had once it is `done`. */
 export type Deletes = { repository: string; left: string[]; done: boolean };
@@ -103,10 +113,17 @@ export function askOf(value: unknown): ServerAsk | null {
     const answer = givenOf(given);
     return answer && { word, session, asked, given: answer };
   }
-  if (word === "status" || word === "pause" || word === "resume" || word === "accounts") return { word };
+  if (word === "status" || word === "pause" || word === "resume" || word === "accounts" || word === "about")
+    return { word };
+  if (word === "sign-out") return signOutOf(value as Record<string, unknown>);
   if (word === "start") return startOf(value as Record<string, unknown>);
   if (word === "clone" || word === "delete") return repositoryAskOf(value as Record<string, unknown>);
   return word === "stop" && typeof session === "string" ? { word, session } : null;
+}
+
+function signOutOf({ account }: Record<string, unknown>): ServerAsk | null {
+  const known = SIGN_INS.find((one) => one === account);
+  return known ? { word: "sign-out", account: known } : null;
 }
 
 function repositoryAskOf({ word, address, repository, sure }: Record<string, unknown>): ServerAsk | null {
@@ -149,6 +166,8 @@ export type ControlOpts = {
   placeFor: (repository: string, task: string) => Promise<{ cwd: string; repository: string }>;
   placeOf: (folder: string) => ServerSession["place"];
   accounts: () => Promise<ServerAccounts>;
+  about: () => Promise<ServerAbout>;
+  signOut: (account: SignIn) => Promise<void>;
   repositories: () => ServerRepository[];
   /** Puts the repository at `address` on the server, and gives its name there. */
   clone: (address: string) => Promise<string>;
@@ -199,7 +218,8 @@ export class ServerControl implements HostControl {
       const said = await this.answer(ask);
       if ("error" in said) return said;
       await this.tellNow();
-      return { started: said.started ?? null };
+      const { started = null, about, deletes } = said;
+      return { started, ...(about && { about }), ...(deletes && { deletes }) };
     } catch (err) {
       return { error: (err as Error).message };
     }
@@ -223,7 +243,13 @@ export class ServerControl implements HostControl {
             this.tellsLater = undefined;
             this.tellSoon();
           }, SOON_MS).unref();
-        const news = { name: hostname(), paused, sessions, repositories: this.opts.repositories() };
+        const news = {
+          name: hostname(),
+          since: this.started,
+          paused,
+          sessions,
+          repositories: this.opts.repositories(),
+        };
         const text = JSON.stringify(news);
         if (text !== this.lastNews) this.sessions.news(news);
         this.lastNews = text;
@@ -267,30 +293,49 @@ export class ServerControl implements HostControl {
   }
 
   async answer(ask: ServerAsk): Promise<ServerAnswer> {
-    if (ask.word === "stop") {
-      if (!this.sessions.all().some(({ id }) => id === ask.session)) return { error: "That session isn't running." };
-      // Said twice, it doesn't wait: what runs beside its turns may never end.
-      if (this.keptAs(ask.session)?.stops) this.end(ask.session);
-      this.opts.kept.stopsAfter(ask.session);
-      this.heard(ask.session);
-    }
-    if (ask.word === "start") {
-      const started = await this.inTurn(() => this.start(ask));
-      return { status: await this.status(), started };
-    }
-    if (ask.word === "clone" || ask.word === "delete") {
-      const did =
-        ask.word === "clone" ? { cloned: await this.opts.clone(ask.address) } : { deletes: await this.remove(ask) };
-      this.tellSoon();
-      return { status: await this.status(), ...did };
-    }
     if (ask.word === "look") return this.look(ask.session);
-    if (ask.word === "answer") this.give(ask.session, ask.asked, ask.given);
     if (ask.word === "accounts") return { accounts: await this.opts.accounts(), status: await this.status() };
-    if (ask.word === "pause") this.pause();
-    if (ask.word === "resume") this.resume();
+    const did = await this.does(ask);
     this.tellSoon();
-    return { status: await this.status() };
+    return { status: await this.status(), ...did };
+  }
+
+  private async does(ask: Exclude<ServerAsk, { word: "look" }>): Promise<Did> {
+    switch (ask.word) {
+      case "stop":
+        this.stopAfter(ask.session);
+        return {};
+      case "start":
+        return { started: await this.inTurn(() => this.start(ask)) };
+      case "clone":
+        return { cloned: await this.opts.clone(ask.address) };
+      case "delete":
+        return { deletes: await this.remove(ask) };
+      case "about":
+        return { about: await this.opts.about() };
+      case "sign-out":
+        await this.opts.signOut(ask.account);
+        return {};
+      case "answer":
+        this.give(ask.session, ask.asked, ask.given);
+        return {};
+      case "pause":
+        this.pause();
+        return {};
+      case "resume":
+        this.resume();
+        return {};
+      default:
+        return {};
+    }
+  }
+
+  private stopAfter(id: string): void {
+    if (!this.sessions.all().some((one) => one.id === id)) throw new Error("That session isn't running.");
+    // Said twice, it doesn't wait: what runs beside its turns may never end.
+    if (this.keptAs(id)?.stops) this.end(id);
+    this.opts.kept.stopsAfter(id);
+    this.heard(id);
   }
 
   /** Deletes a repository when no start is making a worktree of it, and none begins meanwhile. */

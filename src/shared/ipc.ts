@@ -69,6 +69,7 @@ import type {
   WorkSearch,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, HandoffOutline, Hunk, StoredSurfaceDecision } from "@moonvane/core";
+import type { Asked } from "@moonvane/core/host-line";
 import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type {
@@ -110,7 +111,7 @@ import type { OpenPlan, PastPlan, PlanView, StopPhaseResult } from "../main/plan
 import type { PhaseEnding } from "../main/plans/saved-plans.js";
 import type { FollowAnswer, ItemFollow } from "../main/pulls/follows.js";
 import type { SessionPull, SessionPullOpened } from "../main/pulls/session-pull.js";
-import type { ServerState } from "../main/server/server-sessions.js";
+import type { PageAsk, ServerState } from "../main/server/server-sessions.js";
 import type { FolderFiles } from "../main/sessions/folder-files.js";
 import type { AskedScope, ChangedFile } from "../main/sessions/review.js";
 import type { SessionFolder, WorksIn } from "../main/sessions/session-folder.js";
@@ -611,6 +612,8 @@ export type OwnServerBridge = {
   onChange(fn: (state: ServerState | null) => void): () => void;
   /** Tries to reach it at once, when it waits to. */
   tryNow(): Promise<void>;
+  /** Has it do something, or say how it is. Rejects with why it doesn't. */
+  ask(ask: PageAsk): Promise<Asked>;
   /**
    * Starts a session on `task` there, in the server's own clone of the repository `cwd` is in. Resolves with its id, or
    * rejects with why there is none.

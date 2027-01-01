@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import type { ServerAbout } from "@moonvane/core/server-control";
 import type { Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import type { ServerState } from "../../src/main/server/server-sessions.js";
@@ -74,11 +75,34 @@ const SCROLLED: Record<string, { name: string; passed: number; hovered: string }
   "SF-keyboard": { name: "Needs you", passed: 76, hovered: "Keyboard" },
 };
 
+const DAY = 24 * 60 * 60_000;
 /** A server that MoonVane reaches, for SV-server. */
 const NORTH: ServerState = {
-  ...{ address: "sam@north.example.com", name: "north", reached: true, paused: false, lost: null, repositories: [] },
+  ...{ address: "sam@north.example.com", name: "north", reached: true, paused: false, lost: null },
+  since: Date.now() - 6.5 * DAY,
+  repositories: ["acme/shop-web", "acme/api"].map((name) => ({ name, place: `github.com/${name}` })),
+  sessions: [
+    { id: "server-1", state: "needs-you", repository: "acme/shop-web", onlyHere: { commits: 1, files: 0 } },
+    { id: "server-2", state: "working", repository: "acme/shop-web", onlyHere: { commits: 0, files: 0 } },
+    { id: "server-3", state: "done", repository: "acme/api", onlyHere: { commits: 0, files: 0 } },
+  ],
 };
-const northStub = `window.moonvane.settings.ownServer.onChange = (fn) => { fn(${JSON.stringify(NORTH)}); return () => {}; }`;
+const ABOUT: ServerAbout = {
+  accounts: {
+    claude: { state: "in", as: "the max plan" },
+    github: { state: "in", as: "sam" },
+    azure: { state: "out" },
+    commits: { state: "in", as: "sam@example.com" },
+  },
+  version: { mine: "0.41", newest: "0.42" },
+  restarts: 0,
+};
+const northStub = `Object.assign(window.moonvane.settings.ownServer, {
+  onChange: (fn) => { fn(${JSON.stringify(NORTH)}); return () => {}; },
+  ask: async () => ({ started: null, about: ${JSON.stringify(ABOUT)} }),
+})`;
+/** SV-server is as tall as its page, so that every group of it shows. */
+const TALL: Partial<Record<string, number>> = { "SV-server": 1440 };
 
 /** What main says for a board that isn't as the others. */
 const STUBS: Partial<Record<string, string[]>> = {
@@ -89,6 +113,7 @@ const STUBS: Partial<Record<string, string[]>> = {
 /** Scrolls or searches the page as its board draws it. */
 async function arrange(page: Page, board: string): Promise<void> {
   if (board === "SF-search") await page.getByRole("searchbox", { name: "Search settings" }).fill("size");
+  if (board === "SV-server") await page.getByText("MoonVane 0.41").waitFor();
   if (board === "LB-settings") await page.getByText("5 templates, 2 macros and 12 tokens").waitFor();
   const group = SCROLLED[board];
   if (!group) return;
@@ -102,7 +127,7 @@ describe("the Settings boards beside the build", () => {
     "writes $board beside its board",
     async ({ board, section, mode }) => {
       const page = await browser.newPage({
-        viewport: { width: 1440, height: 900 },
+        viewport: { width: 1440, height: TALL[board] ?? 900 },
         colorScheme: mode === "mocha" ? "dark" : "light",
         reducedMotion: "reduce",
         userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
@@ -139,6 +164,27 @@ describe("the Settings boards beside the build", () => {
     },
     60_000,
   );
+});
+
+it("says in Settings' list how each part of your server is, also after that changes", async () => {
+  const userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, userAgent });
+  const changes = `window.moonvane.settings.ownServer.onChange = (fn) => {
+    const north = ${JSON.stringify(NORTH)};
+    fn(north);
+    window.pauses = () => fn({ ...north, paused: true });
+    return () => {};
+  }`;
+  await showSettings(page, url, "Your server", [settingsStub, northStub, changes]);
+  await page.getByText("MoonVane 0.41").waitFor();
+  const says = () => page.getByRole("group", { name: "Your server" }).getByRole("button").allTextContents();
+  expect(await says()).toEqual([
+    ...["Connection reached", "Sessions 1 needs you", "Accounts 2 of 3"],
+    ...["Repositories 2", "Logs nothing wrong", "Version 0.42 ready"],
+  ]);
+  await page.evaluate("window.pauses()");
+  await expect.poll(says).toContain("Connection paused");
+  await page.close();
 });
 
 describe("the sidebar's Settings entry beside its board", () => {
