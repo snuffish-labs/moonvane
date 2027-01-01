@@ -4373,13 +4373,16 @@ describe("the builds of every pipeline", () => {
   it("gives no log to someone who signed in while it was read", async () => {
     const waiting: ((res: Response) => void)[] = [];
     const { site } = withBuilds();
+    // The list asks for the jobs too, and gets them at once.
+    let listed = false;
     const slow = ((url: string, init?: RequestInit) =>
-      url.includes("/timeline")
+      listed && url.includes("/timeline")
         ? new Promise<Response>((done) => waiting.push(done))
         : site(url, init)) as typeof fetch;
     const { d } = devOps(slow);
     await d.signIn({ kind: "token", token: "good" });
     await d.runs();
+    listed = true;
     // Listened to from the start: signing out can end it before the answer comes.
     const refused = expect(d.runLog(KEY, "t1", null)).rejects.toThrow("sign-in changed");
     await vi.waitFor(() => expect(waiting).toHaveLength(1));

@@ -85,6 +85,7 @@ it("reads everyone's runs, the last first, and main's own when the last ones don
       state: "passed",
       jobs: null,
       failedIn: null,
+      waited: 0,
     },
     ...{ queued: "2026-12-20T09:03:00Z", started: "2026-12-20T09:03:05Z", finished: "2026-12-20T09:03:50Z" },
     url: "https://github.com/harbor/web/actions/runs/3",

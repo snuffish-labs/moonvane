@@ -37,6 +37,8 @@ export type PipelineRun = RunKey & {
   queued: string;
   started: string | null;
   finished: string | null;
+  /** Milliseconds it stood still for an approval or a check, no job running; 0 while it runs, or until that is known. */
+  waited: number;
   /** The run's page where it ran. */
   url: string;
 };
