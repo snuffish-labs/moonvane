@@ -14,7 +14,7 @@ import { type StoredSession, worktreesOf } from "@moonvane/core/protocol";
 import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
 import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.js";
 import { type KeyMap, keyText, type VimKeys } from "../../shared/key-map.js";
-import { trustedAlso } from "../../shared/pull-trust.js";
+import { trustedAlso, trustedName } from "../../shared/pull-trust.js";
 import {
   archiveChange,
   type CodeLook,
@@ -36,6 +36,7 @@ import type { Worktrees } from "../coordinator/worktrees.js";
 import { onDisk, repositoryIn } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
 import type { SessionItem } from "../sessions/sessions.js";
+import type { HeldTrust } from "../templates/templates.js";
 import type { Always } from "./always.js";
 import {
   claudeChangeOf,
@@ -621,11 +622,31 @@ export class MainSettings {
 
   /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. `then` runs once it is saved. */
   rememberTrust(cwd: string, fingerprint: string, then: () => void): void {
-    this.inTurn(async () => {
+    void this.saveTrust(cwd, async () => {
       const { trustedFolders } = this.settings;
       const kept = trustedAlso(cwd, trustedFolders[cwd], fingerprint);
       await this.saveSettings({ trustedFolders: { ...trustedFolders, [cwd]: kept } });
       then();
+    });
+  }
+
+  /**
+   * Has the trust you had remembered hold on over the first template MoonVane saved in a folder. What you forgot or
+   * trusted anew since the save stays as it is. It doesn't reject: the template is saved either way.
+   */
+  async keepTrust(held: readonly HeldTrust[]): Promise<void> {
+    await this.saveTrust(held.map(({ key }) => trustedName(key)).join(", "), async () => {
+      const { trustedFolders } = this.settings;
+      const still = held.filter(({ key, was }) => trustedFolders[key] === was);
+      const now = Object.fromEntries(still.map(({ key, now }) => [key, now]));
+      await this.saveSettings({ trustedFolders: { ...trustedFolders, ...now } });
+    });
+  }
+
+  /** Changes what is remembered of the trust in `cwd`, in its turn, and says when that failed. */
+  private saveTrust(cwd: string, save: () => Promise<void>): Promise<void> {
+    return this.inTurn(async () => {
+      await save();
       await this.pushSettings();
     }).catch((err: unknown) => {
       const id = this.deps.log.error(`remembering trust in ${cwd}`, err);

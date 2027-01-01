@@ -14,7 +14,7 @@ import {
 } from "@moonvane/core/surface-kit";
 import type { ShelfRef, TemplateRef } from "../../shared/templates.js";
 import type { TemplateUses } from "./template-uses.js";
-import { kitOf, listShelves, remembersTrust } from "./templates.js";
+import { type HeldTrust, keepingTrust, kitOf, listShelves, remembersTrust } from "./templates.js";
 
 /** How long changes to a shelf's files are gathered before the window hears of them: a save is several. */
 const GATHER_MS = 100;
@@ -50,6 +50,8 @@ export function serveTemplates(deps: {
   projects: () => Promise<string[]>;
   /** `trustedFolders` and `untoldTemplates` of the settings, as they are now. */
   trusted: () => Readonly<Record<string, string>>;
+  /** Has a folder's trust hold on over the template that made its kit. */
+  keepTrust: (held: HeldTrust[]) => Promise<void>;
   untold: () => readonly string[];
   /** A folder the window names, refused unless main handed it out. */
   folder: (cwd: unknown) => string;
@@ -169,9 +171,11 @@ export function serveTemplates(deps: {
   handle(
     "templates:move",
     change(async (dir, file, to) => {
-      const there = shelfFor(shelfOf(to));
+      const shelf = shelfOf(to);
+      const there = shelfFor(shelf);
       if (there === dir) throw new Error("It is on that shelf already");
-      const now = moveTemplate(dir, file, there);
+      const move = () => moveTemplate(dir, file, there);
+      const now = shelf.shelf === "own" ? move() : await keepingTrust(folder(shelf.folder), deps, move);
       await carry(join(dir, file), join(there, now));
       return now;
     }),

@@ -1,8 +1,8 @@
 // The surface templates of a project and of the user (plan LB), as main knows them. No Electron import.
 
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { trustFingerprint, worktreeFingerprint } from "@moonvane/core/folder-settings";
+import { fingerprintsBeforeKit, holdsFor, trustFingerprint, worktreeFingerprint } from "@moonvane/core/folder-settings";
 import { worktreesOf } from "@moonvane/core/protocol";
 import { KIT_DIR, kitFiles, listKit, listOwn } from "@moonvane/core/surface-kit";
 import type { Settings } from "../../shared/settings.js";
@@ -51,7 +51,45 @@ export function templateArgs(
  */
 export function remembersTrust(trusted: Readonly<Record<string, string>>, folder: string): boolean {
   const real = realpathSync(folder);
-  return trusted[folder] === trustFingerprint(folder) || trusted[worktreesOf(real)] === worktreeFingerprint(real, real);
+  return (
+    holdsFor(trusted[folder], trustFingerprint(folder)) ||
+    holdsFor(trusted[worktreesOf(real)], worktreeFingerprint(real, real))
+  );
+}
+
+/** What `trustedFolders` had at `key` when a folder's first template was saved, and what it is to have since. */
+export type HeldTrust = { key: string; was: string; now: string };
+
+/** The trust that holds in `folder`, which has no kit, as it is to be once a template makes its kit. */
+function heldBeforeKit(trusted: Readonly<Record<string, string>>, folder: string): HeldTrust[] {
+  const keys = [
+    { key: folder, as: "folder" as const },
+    { key: worktreesOf(realpathSync(folder)), as: "worktrees" as const },
+  ];
+  return keys.flatMap(({ key, as }) => {
+    const was = trusted[key];
+    if (was === undefined) return [];
+    const { now, withKit } = fingerprintsBeforeKit(folder, as);
+    // The one from before stays: a worktree of the folder has no kit until it is committed.
+    return holdsFor(was, now) ? [{ key, was, now: `${now} ${withKit}` }] : [];
+  });
+}
+
+/**
+ * Has `write` put one new template in the kit of `folder`, and returns its file's name. Where that makes the kit, a
+ * trust that was remembered right before holds on (decision NNNN). Anything else that changed meanwhile asks again.
+ */
+export async function keepingTrust(
+  folder: string,
+  trust: { trusted: () => Readonly<Record<string, string>>; keepTrust: (held: HeldTrust[]) => Promise<void> },
+  write: () => string,
+): Promise<string> {
+  const held = existsSync(kitOf(folder)) ? [] : heldBeforeKit(trust.trusted(), folder);
+  const file = write();
+  const { names } = kitFiles(folder);
+  // A file beside it came from elsewhere, so this kit isn't only what you saved.
+  if (held.length > 0 && names.length === 1 && names[0] === file) await trust.keepTrust(held);
+  return file;
 }
 
 /** Where the templates of a project's shelf are. */
