@@ -647,7 +647,9 @@ the window is filler.
 `PI-runs` is Work's Pipelines tab with a run that failed on `main` picked. It is drawn over the build in Mocha and Latte on
 2026-12-29 after direction A that Snuffish picked for [#2411](https://github.com/snuffish-labs/moonvane/issues/2411). In
 the build a run that waits says *waits to start*, since neither host says what it waits for, and your own runs have your
-name rather than *You*.
+name rather than *You*. On 2027-01-01 it got the line that what passed over 30 days ago is folded to, direction A that
+Snuffish picked for [#2756](https://github.com/snuffish-labs/moonvane/issues/2756): Mocha is that drawing, and Latte is
+taken from the build, which matches the drawing in Mocha.
 
 `PI-log` is a run that failed on a page of its own in a wide window, 1920×1080, with its log to the right of its jobs. It is
 taken from the build in Mocha and Latte on 2026-12-31, after the log was asked for there that day

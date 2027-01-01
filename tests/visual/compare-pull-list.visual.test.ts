@@ -7,7 +7,7 @@ import { type BridgeData, installBridge } from "../../src/renderer/example/bridg
 import { foundWork, myWork, sprint51 } from "../../src/renderer/example/devops-data.js";
 import { CAN_GET_ONE, issuePage, SUB_ISSUES } from "../../src/renderer/example/issue-page.js";
 import { commented, pushed } from "../../src/renderer/example/needs-you-data.js";
-import { FAILED_JOBS, FAILED_LOG, pipelineRuns } from "../../src/renderer/example/pipelines-data.js";
+import { FAILED_JOBS, FAILED_LOG, pipelineRuns, withOldRuns } from "../../src/renderer/example/pipelines-data.js";
 import {
   fourPulls,
   missingList,
@@ -217,7 +217,7 @@ const BOARDS: Board[] = [
     },
     data: {
       ...bothWork,
-      pipelines: { runs: pipelineRuns(now), jobs: { 3127: FAILED_JOBS }, log: FAILED_LOG },
+      pipelines: { runs: withOldRuns(now), jobs: { 3127: FAILED_JOBS }, log: FAILED_LOG },
     },
   },
   {

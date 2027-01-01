@@ -2572,7 +2572,7 @@ function useTitleBarRuns({ view, devops }: Route, go: Go, signedIn: string) {
   const onShow = (run: string | null) =>
     go(({ devops: at }) => ({
       ...{ view: "devops", tab: "pipelines", open: [] },
-      pipelines: run === null ? { ...at.pipelines, open: false } : { picked: run, open: true },
+      pipelines: run === null ? { ...at.pipelines, open: false } : { ...at.pipelines, picked: run, open: true },
     }));
   return { pipelines, runsButton: { runs: pipelines.runs, open, onOpen: setOpen, onShow } };
 }

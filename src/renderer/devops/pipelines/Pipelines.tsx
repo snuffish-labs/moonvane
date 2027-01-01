@@ -6,14 +6,26 @@ import { useEffect, useRef } from "react";
 import type { Place } from "../../../shared/place.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { useKeys } from "../../bound-keys.js";
+import { Folded } from "../../find/unfold.js";
 import { HelpMark } from "../../help/HelpMark.js";
-import { type Column, GroupedList, ListGroup, ListRow } from "../../list/ListGroup.js";
+import { type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../../list/ListGroup.js";
 import { Nowhere } from "../../places/Nowhere.js";
 import { hostOf, inPlace, onGitHub } from "../host.js";
+import { BesideList } from "../ItemPanel.js";
 import type { RunsAt } from "../place.js";
 import { copyLink } from "../row-menu.js";
 import { ageSince } from "../when.js";
-import { apartBy, branchOf, groupRuns, lasted, runsHeadline } from "./groups.js";
+import {
+  apartBy,
+  branchOf,
+  groupRuns,
+  lasted,
+  OLD_DAYS,
+  partOld,
+  type RunGroups,
+  runsHeadline,
+  someOf,
+} from "./groups.js";
 import { RunRing } from "./RunRing.js";
 import { RunPage, RunPanel, type RunProps } from "./RunSays.js";
 import "../item-panel.css";
@@ -23,6 +35,9 @@ const COLUMNS: readonly Column[] = [
   { name: "Took", width: "64px", narrow: "56px", numeric: true },
   { name: "Ended", width: "48px", narrow: "40px", numeric: true },
 ];
+
+/** The picked key while the line that what passed long ago is folded to has the focus. */
+const OLD = "old";
 
 /** What a run's second line says after its pipeline: where it ran, for whom, and how far it came or where it failed. */
 function Note({ run }: { run: PipelineRun }) {
@@ -40,6 +55,25 @@ function Note({ run }: { run: PipelineRun }) {
       {rest.filter(Boolean).map((words) => ` · ${words}`)}
     </>
   );
+}
+
+/** What of `groups` shows while what passed long ago is folded or not, and the row that is picked; none when all are empty. */
+function standOf(groups: RunGroups, at: RunsAt, now: number) {
+  const { recent, old } = at.oldShown ? { recent: groups.passed, old: [] } : partOld(groups.passed, now);
+  const rows = [...groups.going, ...groups.failed, ...recent];
+  const onFold = old.length > 0 && (at.picked === OLD || rows.length === 0);
+  const shown = onFold ? undefined : (rows.find((r) => runKey(r) === at.picked) ?? rows[0]);
+  return { passed: recent, folded: old, shown, shownKey: onFold ? OLD : shown && runKey(shown) };
+}
+
+/** Unfolding takes away the button that had focus: the first run it showed gets it. */
+function useUnfolded(oldShown: boolean, onRest: () => void) {
+  const was = useRef(oldShown);
+  useEffect(() => {
+    // ⌘F opens it too, and goes on.
+    if (oldShown && !was.current && !document.activeElement?.closest(".kd-find")) onRest();
+    was.current = oldShown;
+  }, [oldShown, onRest]);
 }
 
 export function Pipelines(
@@ -62,11 +96,9 @@ export function Pipelines(
   const { runs, partly, place, now, room, at, onAt, onRest, onError, ...run } = props;
   const chips = useKeys();
   const groups = groupRuns(inPlace(runs, place));
-  const rows = [...groups.going, ...groups.failed, ...groups.passed];
+  const { passed, folded, shown, shownKey } = standOf(groups, at, now);
   // A run that a newer one took the place of stays on its page.
   const picked = runs.find((r) => runKey(r) === at.picked);
-  const shown = rows.find((r) => r === picked) ?? rows[0];
-  const shownKey = shown && runKey(shown);
   // Picked from the start, so a later read that puts another row first doesn't change the run beside the list.
   const { open } = at;
   // The one on its page stays there when it is no longer among the last runs.
@@ -76,8 +108,9 @@ export function Pipelines(
   useEffect(() => {
     if (shownKey !== undefined && !onPage) onAt({ picked: shownKey, open: false });
   }, [shownKey, onPage, onAt]);
+  useUnfolded(at.oldShown, onRest);
   if (onPage) return <RunPage key={runKey(onPage)} {...run} run={onPage} onBack={() => onAt({ open: false })} />;
-  if (rows.length === 0)
+  if (shownKey === undefined)
     return place && runs.length > 0 ? (
       <Nowhere line={`No pipeline has run in ${place.name} lately.`} />
     ) : (
@@ -124,10 +157,20 @@ export function Pipelines(
       />
     );
   };
+  const unfold = () => onAt({ picked: folded[0] ? runKey(folded[0]) : null, oldShown: true });
+  const fold = folded.length > 0 && (
+    <ListFold
+      title={`${folded.length} passed over ${OLD_DAYS} days ago`}
+      note={someOf(folded.map((r) => (place && onGitHub(r) ? r.pipeline : r.repository)))}
+      picked={shownKey === OLD}
+      onFocus={() => onAt({ picked: OLD })}
+      onOpen={unfold}
+    />
+  );
   const groupsShown = [
     ["Running now", groups.going],
     ["Failed last", groups.failed],
-    ["Passed last", groups.passed],
+    ["Passed last", passed],
   ] as const;
   return (
     <div className="kd-work-page kd-work-mine">
@@ -144,12 +187,25 @@ export function Pipelines(
             its.length > 0 && (
               <ListGroup key={title} title={title} count={its.length}>
                 {its.map(row)}
+                {its === passed && fold}
               </ListGroup>
             ),
         )}
+        {passed.length === 0 && fold && <ListFolds>{fold}</ListFolds>}
+        <Folded open={false} onUnfold={unfold}>
+          {() => folded.map(row)}
+        </Folded>
       </GroupedList>
       {room && shown && (
         <RunPanel {...run} run={shown} onRest={onRest} onOpen={() => onAt({ picked: runKey(shown), open: true })} />
+      )}
+      {/* Its room stays, so the rows don't move under the pointer as the pick goes to a run and back. */}
+      {room && !shown && (
+        <BesideList>
+          <div className="kd-item-panel">
+            <p className="kd-item-note">What passed long ago shows when you open this line.</p>
+          </div>
+        </BesideList>
       )}
     </div>
   );
