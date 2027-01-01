@@ -21,7 +21,7 @@ import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
 import { serveTemplateDrafts } from "../../../src/main/templates/serve-template-drafts.js";
 import { serveTemplates } from "../../../src/main/templates/serve-templates.js";
 import { TemplateUses } from "../../../src/main/templates/template-uses.js";
-import { keepingTrust, kitOf } from "../../../src/main/templates/templates.js";
+import { keepingTrust, kitOf, templateArgs } from "../../../src/main/templates/templates.js";
 import type { Shelves, WorktreeShelf } from "../../../src/shared/templates.js";
 
 // Each test makes a repository and a worktree with git, which passes vitest's own five seconds on a busy machine.
@@ -395,5 +395,80 @@ describe("a change to a template in a worktree", () => {
     expect(existsSync(join(kitOf(shop), "ships.kdl"))).toBe(true);
     // Another worktree can have `late.kdl` too, and it is kept from Claude there by the same path.
     expect(untold).toEqual(["ships.kdl", "late.kdl"].map((file) => join(kitOf(shop), file)));
+  });
+});
+
+describe("what is kept of a template in a repository opened through a link", () => {
+  let link = "";
+  let tree = "";
+  const real = () => join(kitOf(shop), "ships.kdl");
+  const at = (folder: string) => ({ shelf: "project", folder, file: "ships.kdl" });
+  /** Whether Claude is told of it, and when it was used, as the repository's shelf and the worktree's have it. */
+  const seen = async () => {
+    const { projects: listed, worktree: shelf } = await list(tree);
+    return [listed[0], shelf].map((one) => {
+      const ships = one?.templates.find((t) => t.file === "ships.kdl");
+      return [ships?.told, ships?.used];
+    });
+  };
+  /** The flags a session in `cwd` gets of what isn't told and was used. */
+  const flags = (cwd: string, of: string | null) => {
+    const settings = { untoldTemplates: untold, templatesTold: "chosen", templatesToldMost: 20 } as const;
+    return templateArgs(join(root, "library"), { ...settings, offerToSaveTemplate: false }, uses.now(), cwd, of).slice(
+      4,
+    );
+  };
+  beforeEach(async () => {
+    link = join(root, "shop-web");
+    symlinkSync(shop, link);
+    projects = [link];
+    trusted = { [link]: trustFingerprint(link) };
+    tree = await worktree();
+  });
+
+  it("is the same for the link and the worktree: turned off in one, used in the other", async () => {
+    await ask("templates:tell", at(link), false);
+    await ask("templates:used", at(tree));
+    const used = uses.now()[real()];
+    expect(untold).toEqual([real()]);
+    expect(await seen()).toEqual([
+      [false, used],
+      [false, used],
+    ]);
+    for (const [cwd, of] of [[link, null] as const, [tree, shop] as const]) {
+      const file = join(kitOf(cwd), "ships.kdl");
+      expect(flags(cwd, of)).toEqual(["--untold-template", file, "--used-template", file]);
+    }
+  });
+
+  it("finds what was kept by either path before, and drops both when you turn it on again", async () => {
+    const gone = "/gone/shop-api/.moonvane/surfaces/failed.kdl";
+    const linked = join(kitOf(link), "ships.kdl");
+    untold = [linked, gone];
+    const file = join(root, "template-uses.json");
+    writeFileSync(file, JSON.stringify({ [linked]: 300, [real()]: 200, [gone]: 100 }));
+    uses.load();
+    expect(await seen()).toEqual([
+      [false, 300],
+      [false, 300],
+    ]);
+    expect(flags(tree, shop)).toContain("--untold-template");
+    untold = [linked, real(), gone];
+    await ask("templates:tell", at(link), true);
+    expect(untold).toEqual([gone]);
+    // A use of another one writes the file anew, and keeps what it had.
+    await ask("templates:used", { ...at(link), file: "slowest.kdl" });
+    const again = new TemplateUses(file);
+    again.load();
+    expect(again.now()).toMatchObject({ [real()]: 300, [gone]: 100 });
+  });
+
+  it("goes along with a rename through the link", async () => {
+    untold = [join(kitOf(link), "ships.kdl")];
+    await ask("templates:used", at(tree));
+    expect(await ask("templates:rename", at(link), "How orders go out")).toBe("how-orders-go-out.kdl");
+    const now = join(kitOf(shop), "how-orders-go-out.kdl");
+    expect(untold).toEqual([now]);
+    expect(Object.keys(uses.now())).toEqual([now]);
   });
 });

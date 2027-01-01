@@ -7,10 +7,11 @@ import { worktreesOf } from "@moonvane/core/protocol";
 import { KIT_DIR, kitFiles, listKit, listOwn } from "@moonvane/core/surface-kit";
 import type { Settings } from "../../shared/settings.js";
 import type { ProjectShelf, Shelves, Template } from "../../shared/templates.js";
+import { allKeptBy, realFolder, usesKeptBy } from "./kept-by.js";
 
 /**
  * The session host's flags for the user's own templates, in `library`, and for which templates a prompt lists, as
- * `settings` has it and by when each was last used (`uses`). A project's template is kept by its path in the
+ * `settings` has it and by when each was last used (`uses`). A project's template is kept by its real path in the
  * repository, so one in a worktree MoonVane made of `repository` goes by the same choice and the same use, as the path
  * the session in `cwd` has it at.
  */
@@ -21,13 +22,14 @@ export function templateArgs(
   cwd: string,
   repository: string | null,
 ): string[] {
-  const kit = join(repository ?? cwd, KIT_DIR);
+  const [own, kit] = [realFolder(library), realFolder(kitOf(repository ?? cwd))];
+  // The session knows each by the paths it is started with, which can go through a link.
   const here = (paths: readonly string[]) =>
     paths.flatMap((path) => {
-      if (dirname(path) === library) return [path];
-      return dirname(path) === kit ? [join(cwd, KIT_DIR, basename(path))] : [];
+      if (dirname(path) === own) return [join(library, basename(path))];
+      return dirname(path) === kit ? [join(kitOf(cwd), basename(path))] : [];
     });
-  const lastFirst = Object.entries(uses)
+  const lastFirst = Object.entries(usesKeptBy(uses))
     .sort(([, a], [, b]) => b - a)
     .map(([path]) => path);
   return [
@@ -36,7 +38,7 @@ export function templateArgs(
     "--templates-most",
     String(settings.templatesTold === "none" ? 0 : settings.templatesToldMost),
     ...(settings.offerToSaveTemplate ? ["--offer-save-template"] : []),
-    ...here(settings.templatesTold === "chosen" ? settings.untoldTemplates : []).flatMap((path) => [
+    ...here(settings.templatesTold === "chosen" ? allKeptBy(settings.untoldTemplates) : []).flatMap((path) => [
       "--untold-template",
       path,
     ]),
@@ -98,13 +100,14 @@ export async function keepingTrust(
 export const kitOf = (folder: string) => join(folder, KIT_DIR);
 
 /** What the window lists of a file on the shelf in `dir`, with what MoonVane keeps of it outside the file. */
-const kept =
-  (dir: string, untold: readonly string[], uses: Readonly<Record<string, number>>) =>
-  (t: Omit<Template, "told" | "used">): Template => ({
+function kept(dir: string, untold: readonly string[], uses: Readonly<Record<string, number>>) {
+  const [real, off, last] = [realFolder(dir), allKeptBy(untold), usesKeptBy(uses)];
+  return (t: Omit<Template, "told" | "used">): Template => ({
     ...t,
-    told: !untold.includes(join(dir, t.file)),
-    used: uses[join(dir, t.file)] ?? null,
+    told: !off.includes(join(real, t.file)),
+    used: last[join(real, t.file)] ?? null,
   });
+}
 
 /**
  * A project's shelf for the window. Nothing of a kit is read in a folder the user hasn't trusted. A worktree MoonVane
