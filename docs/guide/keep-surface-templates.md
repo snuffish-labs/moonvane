@@ -129,9 +129,8 @@ surface can start from it until it is mended, which **Edit** does. A drawing wit
 - **Finish later** (Esc) keeps the change as a draft. Until you save it the template stays as it was, and its panel says
   that a change waits, with **Discard** and **Save it**.
 - **When the file changed outside MoonVane meanwhile**, such as by a pull, nothing is written over, and the view says so.
-- **In another folder** than the template's project, Claude doesn't know that project's macros. Once Claude has drawn
-  there and you save, the template has what the macros drew written out in it, and no longer uses them. Keep the
-  template's own project to keep them.
+- **A template that uses the project's macros** no longer does once Claude has drawn it and you save, in whatever folder
+  Claude works: what the macros drew is written out in it. To keep them, change the source yourself.
 
 A template that only a worktree's branch has can't be changed here until the repository's folder has it.
 

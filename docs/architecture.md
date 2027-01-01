@@ -1415,7 +1415,7 @@ the Library and on the stage's Templates tab opens the view for making a templat
 (`src/renderer/library/make/change.tsx`), which draws it with its kit's macros (`macros` of `template-drafts:list`). A
 draft in which nothing was changed yet (`untouched`) is on no shelf. A session reads a surface with the macros of its own
 folder, so one in another folder than the template's project gets the source with its macros turned into primitives
-(`sourceIn`). Once Claude draws there, the draft has no macros either.
+(`sourceIn`). Once Claude draws, in whatever folder, the draft has its macros written out.
 
 A draft is made in a session ([decision 2890](decisions/2890-a-session-that-makes-a-template-draws-its-draft.md)).
 `template-drafts:talk` answers with the session that makes a draft: the open one, else one that goes on with the
