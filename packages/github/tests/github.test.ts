@@ -902,7 +902,7 @@ describe("a pull request in the list", () => {
     expect(await gitHub.isOver(pull)).toBe(true);
     // Another repository being left out says nothing of this one.
     sync([], ["GitHub left harbor/docs out"]);
-    expect(await gitHub.endOf(pull)).toBe("completed");
+    expect(await gitHub.endedOf(pull)).toEqual({ end: "completed", head: now.head });
     expect(gitHub.reviewedIn(cwd)?.ended).toBe("completed");
     expect(existsSync(join(profile, "github", "pull-ends.json"))).toBe(true);
   });

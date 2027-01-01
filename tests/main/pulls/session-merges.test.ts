@@ -20,9 +20,10 @@ function started(over: Partial<SessionInfo> = {}) {
     target: "main",
     branch: "vat",
     end: "completed" as PullEnd | "unsure",
+    head: null as string | null,
   };
   const session = { id: "s1", link: "l1", cwd, ...over } as SessionInfo;
-  const endOf = vi.fn(async () => now.end);
+  const endOf = vi.fn(async () => (now.end === "unsure" ? ("unsure" as const) : { end: now.end, head: now.head }));
   const log = { error: vi.fn() };
   const launch = () => {
     const told: (boolean | undefined)[] = [];
@@ -174,5 +175,26 @@ describe("once the session goes on with other work", () => {
     now.branch = "refunds";
     await merges.look("azure");
     expect(endOf).not.toHaveBeenCalled();
+  });
+
+  it("doesn't mark the session merged when a commit was made between the merge and the first look", async () => {
+    const one = await merged(true);
+    one.now.head = one.git("rev-parse", "HEAD").toString().trim();
+    one.git("commit", "-q", "--allow-empty", "-m", "After merge");
+    await one.merges.look("azure");
+    expect(one.merges.of("l1")).toBeUndefined();
+    // Forgotten once it went on, so later syncs don't ask the host again.
+    await one.merges.look("azure");
+    expect(one.endOf).toHaveBeenCalledOnce();
+  });
+
+  it("forgets it after a new commit even when origin/<target> is gone", async () => {
+    const one = await merged();
+    one.git("update-ref", "-d", "refs/remotes/origin/main");
+    await one.merges.turnEnded("s1");
+    expect(one.merges.of("l1")?.pull).toEqual(PULL);
+    one.git("commit", "-q", "--allow-empty", "-m", "More");
+    await one.merges.turnEnded("s1");
+    expect(one.merges.of("l1")).toBeUndefined();
   });
 });

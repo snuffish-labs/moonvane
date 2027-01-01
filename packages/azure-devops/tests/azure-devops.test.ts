@@ -1595,7 +1595,9 @@ describe("Claude's reads of a pull request", () => {
   });
 
   it("says how a pull request that left the inbox ended, only when the sync can tell, and keeps it", async () => {
-    let answer: () => Response = () => Response.json({ status: "completed" });
+    const head = "a".repeat(40);
+    let answer: () => Response = () =>
+      Response.json({ status: "completed", lastMergeSourceCommit: { commitId: head } });
     let asks: (() => Promise<Response>) | null = null;
     const asked: string[] = [];
     const fetcher: typeof fetch = async (url, init) => {
@@ -1606,7 +1608,7 @@ describe("Claude's reads of a pull request", () => {
     const { d, child, profile } = await syncedWith([pull(1)], fetcher);
     expect(await d.endOf(keyOf(1))).toBeNull();
     expect(asked).toEqual([]);
-    expect(await d.endOf(keyOf(9))).toBe("completed");
+    expect(await d.endedOf(keyOf(9))).toEqual({ end: "completed", head });
     expect(asked[0]).toMatch(/^https:\/\/dev\.azure\.com\/shop\/_apis\/git\/repositories\/r1\/pullRequests\/9\?/);
     const tree = join(profile, "pull-clones", "shop", "r1-pr-9");
     expect(d.reviewedIn(tree)).toMatchObject({ pull: null, ended: "completed" });

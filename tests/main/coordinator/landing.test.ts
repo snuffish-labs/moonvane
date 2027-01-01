@@ -98,7 +98,7 @@ function azure() {
       const id = 31 + devOpened++;
       return { pull: { organization, repositoryId: "r1", id }, already: false };
     }),
-    endOf: async ({ id }: { id: number }) => over.get(id) ?? ("left" as const),
+    endedOf: async ({ id }: { id: number }) => ({ end: over.get(id) ?? ("left" as const), head: null }),
     // Asked now, so it knows before a sync does.
     isOver: async ({ id }: { id: number }) => over.has(id),
     pullFrom: async () => null,
@@ -120,7 +120,7 @@ function onGitHub() {
     openDraft: vi.fn<(ask: { ready?: true }) => Promise<{ pull: PullKey; already: boolean }>>(async () => ({
       ...{ pull: { organization: "harbor", repositoryId: "501", id: 518 + devOpened++ }, already: false },
     })),
-    endOf: async ({ id }: { id: number }) => over.get(id) ?? ("left" as const),
+    endedOf: async ({ id }: { id: number }) => ({ end: over.get(id) ?? ("left" as const), head: null }),
     isOver: async ({ id }: { id: number }) => over.has(id),
     pullFrom: async () => null,
   };
