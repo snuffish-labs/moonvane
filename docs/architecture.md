@@ -176,7 +176,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Templates.** `packages/core/src/surfaces/kit.ts`, `packages/core/src/surfaces/feature.ts` (`surface_template`), `src/main/templates/templates.ts`, `src/main/templates/serve-templates.ts` (`serveTemplates`), `src/main/templates/template-uses.ts` (`TemplateUses`), `src/shared/templates.ts`, `src/renderer/library/`. The surface templates of a project's kit and your own, in the profile's `library`: what a session's prompt lists of them, which of them you keep from Claude (`untoldTemplates`), how many it lists and which first (`templatesTold`, `templatesToldMost`, and when you last used each, in the profile's `template-uses.json`), how Claude gets the source of one of your own, the list of both shelves for the window, and the Library, the view that shows and changes them. [The window](#the-window) Settings › Surfaces (`src/renderer/settings/SurfacesLibrary.tsx`) counts the shelves from `templates:list`, names your own folder from the settings' `libraryFolder`, and shows it in the system's file manager with `settings:open-library` (`MainSettings.openLibraryFolder`), which makes the folder first when there is none.
 
-- **Template drafts.** `src/main/templates/template-drafts.ts`, `src/main/templates/serve-template-drafts.ts` (`serveTemplateDrafts`), `TemplateDraft` in `src/shared/templates.ts`. Templates you are still making, one JSON file each in the profile's `template-drafts`: started from a sentence, written as the surface is drawn, listed for the window, deleted to the trash, and named and saved as a template by the path `surface:save-template` has. A draft's session (`makes` on a session, `--makes-template`, `TEMPLATE_MAKING_PROMPT` and `template_examples` in `packages/core/src/surfaces`) is where you and Claude make it: main keeps what Claude draws there in the draft.
+- **Template drafts.** `src/main/templates/template-drafts.ts`, `src/main/templates/serve-template-drafts.ts` (`serveTemplateDrafts`), `TemplateDraft` in `src/shared/templates.ts`. Templates you are still making, one JSON file each in the profile's `template-drafts`: started from a sentence, written as the surface is drawn, listed for the window, deleted to the trash, and named and saved as a template by the path `surface:save-template` has. One that changes a template you have is saved in that one's place (`writeTemplate` in `packages/core/src/surfaces/kit.ts`). A draft's session (`makes` on a session, `--makes-template`, `TEMPLATE_MAKING_PROMPT` and `template_examples` in `packages/core/src/surfaces`) is where you and Claude make it: main keeps what Claude draws there in the draft.
 
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
@@ -1392,6 +1392,17 @@ link. A draft's source is text to main: listing parses it for its title and its 
 with a name and a shelf, and removes the draft's file only after the template is written. Main sends
 `template-drafts:changed` after each of these; it doesn't watch the folder. No view uses these yet: the Library's
 Drafts shelf does (plan LB11).
+
+A draft can also be a change to a template you have
+([decision 2932](decisions/2932-a-change-to-a-template-is-a-draft-that-knows-it.md)). `template-drafts:edit` gives the
+one draft of a template, which holds the template's whole file, and keeps the file's path and what it held (`of`).
+`serveTemplates` has that draft go on with its template when it renames, describes, moves or deletes that
+(`followTemplate`). `template-drafts:save-over` checks the source with the macros the template may use, puts what the
+file held in the trash through a copy in the profile, writes the file and removes the draft; a file that no longer holds
+what the draft was made from stays, and the window gets what it holds. Trust is `serveTemplates`' to check, each time
+(`dirOf`). The first message of such a draft's talk has the template's source in it (`beginTalk`), and what Claude draws
+keeps the draft's `# template:` and `# when:` lines (`keepDrawn`), which the host doesn't print. No view asks for these
+yet: the view for making a template does (plan LB11).
 
 A draft is made in a session ([decision 2890](decisions/2890-a-session-that-makes-a-template-draws-its-draft.md)).
 `template-drafts:talk` answers with the session that makes a draft: the open one, else one that goes on with the
