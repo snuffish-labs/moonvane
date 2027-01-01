@@ -810,12 +810,27 @@ export const WORK_ITEMS: FeatureGroup = {
             shows: "The price formatter now writes a point",
           },
           {
-            says: "Esc goes back to the list. MoonVane only reads: it never starts or stops a pipeline.",
+            says: "Esc goes back to the list.",
             does: [{ press: "Esc" }],
             shows: "2 runs go on now and 1 waits to start.",
           },
         ],
       },
+    },
+    {
+      id: "act-on-a-pipeline",
+      name: "Act on a pipeline",
+      does: "Re-run failed jobs or stages, cancel a running pipeline, or start a manual run on any branch with inputs. Every action confirms on a sheet first.",
+      wayIn: "Re-run failed, Cancel run, Run pipeline…, or a row's right-click menu in Pipelines.",
+      keys: "{pipelines.rerun} re-runs · {pipelines.cancel} cancels · {pipelines.run} starts",
+      needs: EITHER,
+      shortcuts: [
+        "Work: Re-run the failed jobs or stages of the picked run, in Pipelines",
+        "Work: Cancel the running pipeline, in Pipelines",
+        "Work: Start a manual pipeline run, in Pipelines",
+      ],
+      place: "devops:pipelines",
+      noDemonstration: "Acting on a pipeline writes to GitHub or Azure DevOps, which the example refuses.",
     },
     {
       id: "pipelines-in-the-title-bar",

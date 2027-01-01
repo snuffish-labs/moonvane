@@ -160,3 +160,94 @@ button.kd-run-part:focus-visible {
     overflow-y: auto;
   }
 }
+
+/* Confirmation and manual-run sheets (plan PA3). */
+.kd-run-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-run-sheet-body > p {
+  margin: 0;
+}
+.kd-run-sheet-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface-high);
+}
+.kd-run-sheet-facts > div {
+  display: flex;
+  gap: var(--space-3);
+}
+.kd-run-sheet-facts dt {
+  flex: none;
+  width: 84px;
+  color: var(--fg-2);
+}
+.kd-run-sheet-facts dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.kd-run-sheet-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.kd-run-sheet-field > span,
+.kd-run-sheet-row-head > span {
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+.kd-run-sheet-field :is(select, input) {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface-high);
+  color: var(--fg);
+  font: inherit;
+}
+.kd-run-sheet-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.kd-run-sheet-input-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-run-sheet-input-row > input {
+  flex: 1;
+  min-width: 0;
+}
+.kd-run-sheet-error {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-run-sheet-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-run-sheet-foot > p {
+  flex: 1;
+  margin: 0;
+}

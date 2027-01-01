@@ -201,9 +201,9 @@ behind confirmation sheets so nothing leaves without you. Promoted from Ideas by
 
 - ✓ **PA2.** Re-run, cancel and manual-run operations in `@moonvane/azure-devops`, `@moonvane/github`, main IPC and preload.
 
-- **PA3.** Confirmation sheets, manual-run inputs sheet, right-click menu entries and shortcuts in Work › Pipelines.
+- ✓ **PA3.** Confirmation sheets, manual-run inputs sheet, right-click menu entries and shortcuts in Work › Pipelines.
 
-- **PA4.** Guide page, Tour row and visual board comparison.
+- ✓ **PA4.** Guide page, Tour row and visual board comparison.
 
 ## WM · More for sessions in a worktree
 

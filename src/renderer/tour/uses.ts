@@ -547,6 +547,12 @@ export const USES: Record<string, readonly Use[]> = {
     ...press("↵ · {devops.why} · {devops.start} · {devops.log}", { in: RUNS }),
     ...click("Pipelines", ".kd-work-tabs"),
   ],
+  "act-on-a-pipeline": [
+    ...press("{pipelines.rerun} · {pipelines.cancel} · {pipelines.run}", { in: RUNS }),
+    ...click("Re-run failed", RUNS),
+    ...click("Cancel run", RUNS),
+    ...click("Run pipeline…", RUNS),
+  ],
   "pipelines-in-the-title-bar": [
     ...press("{window.pipelines}"),
     ...press("{pipelines.all} · ↵", { in: ".kd-runs" }),
