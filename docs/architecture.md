@@ -1400,6 +1400,8 @@ link. A draft's source is text to main: listing parses it for its title and its 
 with a name and a shelf, and removes the draft's file only after the template is written. Main sends
 `template-drafts:changed` after each of these; it doesn't watch the folder. The Library's Drafts shelf lists them
 (`src/renderer/library/Drafts.tsx`), and the view for making a template shows one (`src/renderer/library/make/`).
+The session that makes a draft shows it on its stage: `WindowSession` gives the `SessionView` a `MakeStage` for it
+(`src/renderer/library/make/MakeStage.tsx`), which has the same bench as the view.
 
 A draft can also be a change to a template you have
 ([decision 2932](decisions/2932-a-change-to-a-template-is-a-draft-that-knows-it.md)). `template-drafts:edit` gives the
@@ -1413,7 +1415,10 @@ yet: the view for making a template does (plan LB11).
 
 A draft is made in a session ([decision 2890](decisions/2890-a-session-that-makes-a-template-draws-its-draft.md)).
 `template-drafts:talk` answers with the session that makes a draft: the open one, else one that goes on with the
-draft's talk, else a new one in a folder main handed out, whose first message is what you asked for. Main keeps the
+draft's talk, else a new one in a folder main handed out, whose first message is what you asked for. Start over makes a
+draft with nothing asked in it, whose session starts without a message: main keeps the first one you send there as what
+you asked for, and drops a draft still blank when its session is archived or doesn't start
+([decision RECORD](decisions/RECORD-a-draft-can-begin-blank-in-its-session.md)). Main keeps the
 draft's id with that session (`makes`, in `open-sessions.json` too) and starts its host with `--makes-template` each
 time. The host then adds `TEMPLATE_MAKING_PROMPT` to Claude's prompt and gives it one more tool, `template_examples`.
 The draft is one surface: the first that Claude itself opens without waiting for a reply, or at a later start the

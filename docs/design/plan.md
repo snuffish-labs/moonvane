@@ -2876,7 +2876,7 @@ shows them as a list or as pictures, picked on 2026-12-31. The tracking issue is
 - **LB10.** Try whether Claude picks a fitting template, on a real account
   ([#2783](https://github.com/snuffish-labs/moonvane/issues/2783)).
 
-- **LB11.** Make a template with help, from start to end
+- ✓ **LB11.** Make a template with help, from start to end
   ([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)).
 
 ## SU · Sessions under the one that started them
@@ -3183,6 +3183,9 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 
 - **Every template finished in a workbench**, LB11's direction R, not picked ([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)): a session gets to a
   draft by talking, and each template is tried, named and saved in the workbench.
+
+- **More ready messages over Ask** in the view for making a template ([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)): what you often ask of a
+  draft, such as another kind of chart, stands over the box beside *Fix line 7*, and a press sends it.
 
 - **Mix the answers to a question:** where Claude asks you to choose, tick the answers you like and ask for new ones that
   combine them, in place of picking one. From Snuffish on 2026-12-31, who works that way with drawn directions.

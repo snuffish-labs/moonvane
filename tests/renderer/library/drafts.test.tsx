@@ -108,7 +108,14 @@ describe("the Drafts shelf", () => {
   it("has no row for a draft you began in a session and said nothing in yet", async () => {
     const [late] = shopDrafts(NOW);
     if (!late) throw new Error("The example has no drafts");
-    const began = { ...late, id: "2a1d3e4f-5b6c-4d7e-8f90-1a2b3c4d5e6f", asked: "", title: null, dsl: "", drawn: false };
+    const began = {
+      ...late,
+      id: "2a1d3e4f-5b6c-4d7e-8f90-1a2b3c4d5e6f",
+      asked: "",
+      title: null,
+      dsl: "",
+      drawn: false,
+    };
     await open({ drafts: [began, late] });
     expect(titles()).toEqual(["Late orders by week"]);
     expect(screen.getByRole("heading", { name: "Drafts, 1" })).toBeTruthy();
@@ -408,7 +415,7 @@ describe("the view for making a template", () => {
     const { draws } = window as unknown as { draws: (id: string, dsl: string) => void };
     act(() => draws(LATE_ID, 'surface "late" title="Late orders by week" { text "Claude was here." }'));
     expect(await within(picture()).findByText("Claude was here.")).toBeTruthy();
-    fireEvent.click(button("Put mine back"));
+    fireEvent.click(await screen.findByRole("button", { name: "Put mine back" }));
     expect(lines()).toEqual(wrong.split("\n"));
     expect(screen.queryByRole("button", { name: "Put mine back" })).toBeNull();
   });
