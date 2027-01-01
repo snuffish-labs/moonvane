@@ -9,6 +9,7 @@ import { EditorState, TextSelection } from "prosemirror-state";
 import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
 import { useLayoutEffect, useRef } from "react";
 import type { Mistake } from "../shelves.js";
+import { type HighlightSpan, highlightKdl } from "./kdl-highlight.js";
 
 const schema = new Schema({
   nodes: {
@@ -31,9 +32,43 @@ function lineAt(doc: Node, line: number): { from: number; to: number } | null {
   return { from, to: from + doc.child(line - 1).nodeSize };
 }
 
+/** Attributes for one syntax span: a `--code-*` role or a quiet frontmatter tone. */
+const spanAttrs = (span: HighlightSpan) =>
+  "role" in span
+    ? { class: "kd-code", "data-kind": span.role }
+    : { class: "kd-make-meta", ...(span.meta === "faint" ? { "data-faint": "" } : {}) };
+
+/** Syntax decorations for every line and the leading frontmatter band. */
+function syntaxMarks(doc: Node): Decoration[] {
+  const texts: string[] = [];
+  for (let i = 0; i < doc.childCount; i += 1) texts.push(doc.child(i).textContent);
+  const highlighted = highlightKdl(texts);
+  const marks: Decoration[] = [];
+  let offset = 0;
+  for (let i = 0; i < doc.childCount; i += 1) {
+    const from = offset;
+    const to = from + doc.child(i).nodeSize;
+    offset = to;
+    const line = highlighted[i];
+    if (!line) continue;
+    if (line.frontmatter) {
+      marks.push(
+        Decoration.node(from, to, {
+          "data-frontmatter": "",
+          ...(line.frontmatter === "end" ? { "data-frontmatter-end": "" } : {}),
+        }),
+      );
+    }
+    for (const span of line.spans) {
+      if (span.from < span.to) marks.push(Decoration.inline(from + 1 + span.from, from + 1 + span.to, spanAttrs(span)));
+    }
+  }
+  return marks;
+}
+
 /** Each line with a mistake, marked, with what is wrong under it. */
-function marksOf(doc: Node, mistakes: readonly Mistake[]): DecorationSet {
-  const marks = mistakes.flatMap(({ line, col, message }) => {
+function mistakeMarks(doc: Node, mistakes: readonly Mistake[]): Decoration[] {
+  return mistakes.flatMap(({ line, col, message }) => {
     const at = lineAt(doc, line);
     if (!at) return [];
     const says = () => {
@@ -48,8 +83,11 @@ function marksOf(doc: Node, mistakes: readonly Mistake[]): DecorationSet {
       Decoration.widget(at.to, says, { side: -1, key: `${line}:${col} ${message}` }),
     ];
   });
-  return DecorationSet.create(doc, marks);
 }
+
+/** Syntax colours for every line, the frontmatter band, and each line with a mistake and what is wrong under it. */
+const marksOf = (doc: Node, mistakes: readonly Mistake[]): DecorationSet =>
+  DecorationSet.create(doc, [...syntaxMarks(doc), ...mistakeMarks(doc, mistakes)]);
 
 const stateOf = (text: string) =>
   EditorState.create({

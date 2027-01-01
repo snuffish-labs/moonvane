@@ -278,6 +278,26 @@
   color: var(--error);
   font-weight: 600;
 }
+.kd-make-source-text:has(> .kd-make-line[data-frontmatter]) {
+  padding-top: 0;
+}
+.kd-make-line[data-frontmatter] {
+  background: var(--surface-raised);
+}
+.kd-make-line[data-frontmatter]:first-child {
+  padding-top: var(--space-2);
+}
+.kd-make-line[data-frontmatter-end] {
+  margin-bottom: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-make-meta {
+  color: var(--fg-2);
+}
+.kd-make-meta[data-faint] {
+  color: var(--fg-3);
+}
 .kd-make-mistake {
   color: var(--error);
   font-family: var(--font-ui);
