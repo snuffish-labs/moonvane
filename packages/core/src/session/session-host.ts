@@ -61,6 +61,7 @@ import {
   SAID_FLAG,
   type SignIn,
   type SubagentInfo,
+  type TemplateDraftEditedMsg,
   worktreesOf,
 } from "../protocol.js";
 import { followClaudeCode } from "../runtime/claude-process.js";
@@ -76,7 +77,7 @@ import {
 import { type HostPort, type SessionRunOpts, trackTabPorts } from "../runtime/pool.js";
 import { type ControlOpts, ServerControl, serveControl } from "../runtime/server-control.js";
 import { refusesOwn, refusesPried, runSessionServer } from "../runtime/session-server.js";
-import { createSurfaceFeature, handOnDraft, type TemplateMaking } from "../surfaces/feature.js";
+import { createSurfaceFeature, handOnDraft, type TemplateMaking, takeEdit } from "../surfaces/feature.js";
 import {
   appendShownBefore,
   appendStage,
@@ -418,6 +419,7 @@ function buildCombinedFeature(
           },
         ],
       },
+      ...(surfaceFeature.hooks?.UserPromptSubmit ?? []),
     ],
     ...sending,
     PreToolUse: [...(sending?.PreToolUse ?? seeCalls(cards)), ...askBeforeOpening(cards, scheduled)],
@@ -470,7 +472,8 @@ function buildCombinedFeature(
 
 /**
  * What a session that makes a template gives the surface feature of all its agents, what main's word that the draft
- * is gone does, and what hands the draft on `again` as it is. Nothing for any other session, nor for a coordinator or
+ * is gone does, what puts the user's own source on the draft once the session `begins` with its stage back, and what
+ * hands the draft on `again` as it is. Nothing for any other session, nor for a coordinator or
  * a read-only one, which show no surfaces.
  */
 function templateMaking(
@@ -478,19 +481,48 @@ function templateMaking(
   readOnly: boolean,
   broker: SessionHub["surfaces"]["broker"],
   post: (msg: HostMsg) => void,
-): { options: { making?: TemplateMaking }; gone: () => void; again: () => void } {
+): {
+  options: { making?: TemplateMaking };
+  gone: () => void;
+  again: () => void;
+  edited: (msg: TemplateDraftEditedMsg) => void;
+  begins: () => void;
+} {
   const nothing = () => undefined;
-  if (!args.makesTemplate || readOnly || args.coordinator) return { options: {}, gone: nothing, again: nothing };
+  if (!args.makesTemplate || readOnly || args.coordinator)
+    return { options: {}, gone: nothing, again: nothing, edited: nothing, begins: nothing };
+  /** The user's last change that this has, and one that came before the stage was back. */
+  let edit: string | undefined;
+  let waits: TemplateDraftEditedMsg | null = null;
+  let begun = false;
   const making: TemplateMaking = {
     surface: args.draftSurface,
     gone: false,
-    drew: (surface, dsl) => post({ type: "template-draft", surface, dsl }),
+    untold: false,
+    drew: (surface, dsl) => post({ type: "template-draft", surface, dsl, ...(edit !== undefined && { edit }) }),
     examples: (shown, others) => post({ type: "template-examples", shown, others }),
   };
   const gone = () => {
     making.gone = true;
   };
-  return { options: { making }, gone, again: () => void handOnDraft(broker, making) };
+  const edited = (msg: TemplateDraftEditedMsg) => {
+    if (!begun) {
+      waits = msg;
+      return;
+    }
+    edit = msg.edit;
+    takeEdit(broker, making, msg.dsl);
+  };
+  const begins = () => {
+    begun = true;
+    if (waits) edited(waits);
+  };
+  const again = () => {
+    // What the user changed by the message they went back to was told with it, and that is gone from the conversation.
+    making.untold = true;
+    handOnDraft(broker, making);
+  };
+  return { options: { making }, gone, again, edited, begins };
 }
 
 /**
@@ -1303,6 +1335,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
       hub.surfaces.broker.codeAllowed = on;
     },
     templateDraftGone: template.gone,
+    templateDraftEdited: template.edited,
     always: (msg) => hub.cards.allow(msg),
     folders: (now) => {
       folders = now;
@@ -1416,6 +1449,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   // Just before there is a Claude Code to take an answer: earlier, one would be lost, and later, a message that waited
   // for Claude Code would be sent with an empty stage to rewind to.
   if (from) hub.reopenStage(readStage(from));
+  template.begins();
   if (from) reopenChecklist(hub, from);
 
   await launch({

@@ -1,8 +1,8 @@
 // SurfaceFeature: MoonVane's in-process MCP server (`kladler_ui`) and Feature definition for DSL surfaces.
 
 import { join } from "node:path";
-import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
-import { type Diagnostic, type JsonObject, printSurface } from "@moonvane/dsl";
+import { createSdkMcpServer, type HookJSONOutput, tool } from "@anthropic-ai/claude-agent-sdk";
+import { type Diagnostic, type JsonObject, parsePatch, printSurface } from "@moonvane/dsl";
 import { z } from "zod";
 import type { Feature } from "../feature.js";
 import { TEMPLATE_DRAFT_MOST, type TemplateExample } from "../protocol.js";
@@ -104,6 +104,8 @@ export type TemplateMaking = {
   surface: string | null;
   /** The draft was saved or deleted, so nothing more is kept in it. */
   gone: boolean;
+  /** The user changed the draft's source, and Claude hasn't got it as it is now. */
+  untold: boolean;
   /** Gets the draft's surface, by its id, and its source, each time the surface opens, is patched or is put back. */
   drew: (surface: string, dsl: string) => void;
   /** Gets the name of the data the draft shows, and the other sets of data to try it with. */
@@ -123,6 +125,33 @@ export function handOnDraft(broker: SurfaceBroker, making: TemplateMaking): stri
     return ` With its data this is more than a template's draft keeps, ${TEMPLATE_DRAFT_MOST.size} characters, so the draft stays as it was before.`;
   making.drew(shown.id, dsl);
   return "";
+}
+
+/** Puts the user's own source on the draft's surface, and hands it on as they wrote it. */
+export function takeEdit(broker: SurfaceBroker, making: TemplateMaking, dsl: string): void {
+  if (making.gone) return;
+  const put = broker.rewrite(making.surface, dsl);
+  if (put) making.surface = put.id;
+  if (put?.changed) making.untold = true;
+  // Also when it can't be drawn: what the session last said of its draft is never older than what the user wrote.
+  if (making.surface !== null) making.drew(making.surface, dsl);
+}
+
+/** The longest text for Claude: of a hook, whose longer one Claude Code puts in a file, and of a tool's answer. */
+const MOST = { hook: 9_000, tool: 50_000 };
+
+/** The draft as the user left it, for Claude, once after they changed it; null when Claude has it, or a hook can't say it. */
+function editedDraft(broker: SurfaceBroker, making: TemplateMaking, by: keyof typeof MOST): string | null {
+  const shown = broker.snapshot().find((s) => s.id === making.surface);
+  if (!shown || !making.untold || making.gone) return null;
+  const all = printSurface(shown.surface, shown.data);
+  const source =
+    all.length <= MOST[by]
+      ? all
+      : `${printSurface(shown.surface, {})}\n\nIts $data is too long to show here. Patch the surface, so the data stays.`;
+  if (by === "hook" && source.length > MOST.hook) return null;
+  making.untold = false;
+  return `The user changed the source of the template's draft since you last had it. The surface "${shown.id}" is now:\n\n${source}`;
 }
 
 export type SurfaceFeatureOptions = {
@@ -146,6 +175,21 @@ export function extractToolUseId(extra: unknown): string | undefined {
   if (typeof rec.toolUseId === "string" && rec.toolUseId) return rec.toolUseId;
   const metaId = rec._meta?.["claudecode/toolUseId"];
   return typeof metaId === "string" && metaId ? metaId : undefined;
+}
+
+/** Refuses what Claude draws in `id` on the draft as it was before the user changed it, and gives it as it is now. */
+function outdated(broker: SurfaceBroker, making: TemplateMaking | undefined, id: () => string | null | undefined) {
+  if (!making?.untold || id() !== making.surface) return null;
+  const now = editedDraft(broker, making, "tool");
+  return now === null
+    ? null
+    : textResult(`Nothing was drawn. ${now}\n\nKeep their change, and draw yours on it.`, true);
+}
+
+/** Gives Claude, with your message, the draft's source when you changed it since. */
+function tellEdit(broker: SurfaceBroker, making: TemplateMaking): HookJSONOutput {
+  const text = editedDraft(broker, making, "hook");
+  return text === null ? {} : { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: text } };
 }
 
 /** Creates the `@moonvane/core` `Feature` that equips a Claude Code session with DSL surfaces over AG-UI. */
@@ -191,6 +235,8 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
     async (args, extra) => {
       const toolUseId = extractToolUseId(extra);
       const asker = opts.askerFor?.(toolUseId);
+      const old = outdated(broker, making, () => broker.idOf(args.dsl));
+      if (old) return old;
       const res = await broker.open({
         dsl: args.dsl,
         ...(args.data ? { data: args.data as JsonObject } : {}),
@@ -210,6 +256,8 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
       dsl: z.string().describe('A `patch "<id>" { data /k = v; set @node.prop val; ... }` block'),
     },
     async (args, extra) => {
+      const old = outdated(broker, making, () => parsePatch(args.dsl).patch?.surfaceId);
+      if (old) return old;
       const res = broker.patch(args.dsl, opts.askerFor?.(extractToolUseId(extra)));
       return noted(formatPatchResult(res), res.ok ? drew(res.id, false) : "");
     },
@@ -313,5 +361,6 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
   return {
     mcpServers: { [SURFACE_SERVER_NAME]: server },
     prompt,
+    ...(making && { hooks: { UserPromptSubmit: [{ hooks: [async () => tellEdit(broker, making)] }] } }),
   };
 }

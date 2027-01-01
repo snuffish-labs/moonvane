@@ -43,6 +43,7 @@ function served(
   const changed = vi.fn();
   // Which session it is, and in which folder, is main-sessions' own too: here it answers with what it was asked for.
   const talk = vi.fn(async (...asked: unknown[]) => JSON.stringify(asked));
+  const edited = vi.fn();
   const { keep } = serveTemplateDrafts({
     handle: (channel, answer) => void handlers.set(channel, answer),
     dir,
@@ -52,11 +53,12 @@ function served(
     changed,
     talk,
     gone: () => undefined,
+    edited,
   });
   const ask = async (channel: string, ...args: unknown[]) => handlers.get(channel)?.(...args);
   const list = async () => (await ask("template-drafts:list")) as TemplateDraft[];
   const start = async (asked: string) => String(await ask("template-drafts:start", asked));
-  return { root, dir, trash, library, changed, ask, list, start, keep, again: () => served(root, save) };
+  return { root, dir, trash, library, changed, edited, ask, list, start, keep, again: () => served(root, save) };
 }
 
 it("keeps a draft from the first sentence, with no name and no shelf, and has it after a restart", async () => {
@@ -78,6 +80,7 @@ it("keeps a draft from the first sentence, with no name and no shelf, and has it
   expect(readdirSync(s.dir)).toEqual([`${id}.json`]);
 
   await s.ask("template-drafts:write", id, LATE);
+  expect(s.edited.mock.calls).toEqual([[id, LATE]]);
   const after = s.again();
   expect(await after.list()).toMatchObject([{ id, title: "Late orders by week", drawn: true, problem: null }]);
   expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, shown: null, others: [] });

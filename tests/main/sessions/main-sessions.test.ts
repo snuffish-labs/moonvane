@@ -161,6 +161,7 @@ function createHarness(
     making: vi.fn(async (_draft: string): Promise<string | null> => null),
     startMaking: vi.fn(async () => "5"),
     draftGone: vi.fn(),
+    draftEdited: vi.fn(),
     setFolders: vi.fn(),
     open: vi.fn(() => [{ resume: OPEN }]),
     checkoutOf: vi.fn(() => "/work/web"),
@@ -1998,6 +1999,7 @@ describe("serveSessions History channels", () => {
     // With nothing drawn there is no surface to save, and with no name and shelf no way to save it.
     await expect(h.invoke("template-drafts:save", id, null, as)).rejects.toThrow(/Nothing is drawn in this draft yet/);
     await h.invoke("template-drafts:write", id, dsl);
+    expect(h.sessions.draftEdited).toHaveBeenCalledExactlyOnceWith(id, dsl);
     await expect(h.invoke("template-drafts:save", id, null)).rejects.toThrow(/saved with a name/);
     await expect(h.invoke("template-drafts:save", id, h.repoB, { ...as, shelf: "project" })).rejects.toThrow(
       /isn't a folder you picked/,

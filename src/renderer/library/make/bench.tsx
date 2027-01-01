@@ -176,7 +176,9 @@ function AsksFor({ data, drawn }: { data: ReturnType<typeof printedData>; drawn:
       <ul className="kd-make-lines">
         {asks.map(({ name, what }) => (
           <li key={name}>
-            <code className="kd-make-line-name">{name}</code>
+            <span className="kd-make-line-name">
+              <code>{name}</code>
+            </span>
             <span className="kd-make-line-says">{what}</span>
           </li>
         ))}

@@ -29,6 +29,8 @@ export function serveTemplateDrafts(deps: {
   talk: (id: string, asked: string, talk: Talk | null, cwd: unknown) => Promise<string>;
   /** The draft `id` was saved or deleted: its session makes none any more. */
   gone: (id: string) => void;
+  /** You changed the source of the draft `id`: an open session that makes it goes on from that. */
+  edited: (id: string, dsl: string) => void;
 }): {
   /**
    * Keeps what a session says of the draft it makes, in turn with the window's changes: what it drew, or the data to
@@ -36,7 +38,7 @@ export function serveTemplateDrafts(deps: {
    */
   keep: (id: string, said: Partial<DraftDrawn> | { talk: Talk }) => Promise<void>;
 } {
-  const { handle, dir, save, trash, changed, talk, gone } = deps;
+  const { handle, dir, save, trash, changed, talk, gone, edited } = deps;
   let turn: Promise<unknown> = Promise.resolve();
   /**
    * Changes the drafts, and has the window list again: also after a change that failed halfway. One at a time, in the
@@ -68,7 +70,12 @@ export function serveTemplateDrafts(deps: {
   );
   handle(
     "template-drafts:write",
-    change((id, dsl) => writeDraft(dir, idOf(id), { dsl: textOf(dsl, "A surface's source") })),
+    change((id, dsl) => {
+      const draft = idOf(id);
+      const source = textOf(dsl, "A surface's source");
+      writeDraft(dir, draft, { dsl: source });
+      edited(draft, source);
+    }),
   );
   handle(
     "template-drafts:delete",

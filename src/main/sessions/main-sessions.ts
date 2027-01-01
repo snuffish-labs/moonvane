@@ -1480,6 +1480,7 @@ export function serveSessions<
       return sessions.startMaking(folder, id, from);
     },
     gone: (id) => sessions.draftGone(id),
+    edited: (id, dsl) => sessions.draftEdited(id, dsl),
   });
   /**
    * Keeps in a template draft what the session that makes it says of it: what Claude drew, the data to try it with, and

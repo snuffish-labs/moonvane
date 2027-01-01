@@ -22,7 +22,7 @@ import {
 import { type HostMsg, hostMsgOf, surfaceActionMsgOf, surfaceReplyMsgOf } from "../../src/protocol.js";
 import type { HubCore, SessionClient } from "../../src/session/hub-core.js";
 import { settle } from "../../src/session/pending-work.js";
-import { handOnDraft } from "../../src/surfaces/feature.js";
+import { handOnDraft, takeEdit } from "../../src/surfaces/feature.js";
 import { TEMPLATE_MAKING_PROMPT } from "../../src/surfaces/prompt.js";
 
 type SurfaceRecord = Parameters<NonNullable<SurfaceBrokerEvents["onRecord"]>>[0];
@@ -861,6 +861,7 @@ describe("surface tools", () => {
       const making = {
         surface,
         gone: false,
+        untold: false,
         drew: (_surface: string, dsl: string) => void drew.push(dsl),
         examples: (shown: string, others: unknown) => void named.push({ shown, others }),
       };
@@ -1031,6 +1032,91 @@ describe("surface tools", () => {
       broker.close("fields");
       handOnDraft(broker, making);
       expect(drew).toHaveLength(3);
+    });
+
+    const MINE = [
+      '# $data: {"note":"Friday does"}',
+      'surface "late" title="Late orders" wait=false {',
+      '  text $data.note id="note"',
+      '  text "My own line"',
+      "}",
+    ].join("\n");
+
+    it("puts your own source on the draft's surface and hands it on as you wrote it, also what can't be drawn", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const { drew, making } = hearing();
+      const call = await connectTools(broker, { making });
+      // Nothing is drawn yet, and a source with a mistake opens nothing.
+      takeEdit(broker, making, 'surface "late" {');
+      expect([broker.snapshot(), drew]).toEqual([[], []]);
+      await call("surface_open", { dsl: LATE, data: week });
+      takeEdit(broker, making, MINE);
+      const [shown] = broker.snapshot();
+      expect(shown).toMatchObject({
+        id: "late",
+        rev: 2,
+        data: { note: "Friday does" },
+        summary: { title: "Late orders" },
+      });
+      expect(drew.at(-1)).toBe(MINE);
+      takeEdit(broker, making, `${MINE}\n}`);
+      expect(broker.snapshot()).toEqual([shown]);
+      expect(drew.at(-1)).toBe(`${MINE}\n}`);
+      // Under another id it is the draft still, and the surface from before is gone.
+      takeEdit(broker, making, MINE.replace('"late"', '"weeks"'));
+      expect(broker.snapshot().map((s) => s.id)).toEqual(["weeks"]);
+      expect(making.surface).toBe("weeks");
+      making.gone = true;
+      takeEdit(broker, making, MINE);
+      expect(broker.snapshot().map((s) => s.id)).toEqual(["weeks"]);
+    });
+
+    it("keeps a drawing with code that you wrote while those are off, where it doesn't run", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const { making } = hearing();
+      const call = await connectTools(broker, { making });
+      await call("surface_open", { dsl: LATE, data: week });
+      takeEdit(broker, making, MINE.replace('text "My own line"', 'sandbox "<p>Mine</p>" label="Mine"'));
+      expect(broker.snapshot()[0]?.surface.children.map((n) => n.kind)).toEqual(["text", "sandbox"]);
+    });
+
+    it("gives Claude what you changed with your next message, once, and draws nothing of its own over it before", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const { drew, making } = hearing();
+      const feature = createSurfaceFeature(broker, { making });
+      const [asked] = feature.hooks?.UserPromptSubmit?.[0]?.hooks ?? [];
+      const hears = () => asked?.({} as never, undefined, { signal: new AbortController().signal });
+      const call = await connectTools(broker, { making });
+      await call("surface_open", { dsl: LATE, data: week });
+      expect(await hears()).toEqual({});
+      // The same source again changes nothing.
+      takeEdit(broker, making, drew[0] ?? "");
+      expect(await hears()).toEqual({});
+      takeEdit(broker, making, MINE);
+      expect(JSON.stringify(await hears())).toContain("My own line");
+      expect(await hears()).toEqual({});
+
+      for (const [name, dsl] of [
+        ["surface_patch", 'patch "late" { data /note = "Claude\'s" }'],
+        ["surface_open", LATE],
+      ] as const) {
+        takeEdit(broker, making, MINE.replace("My own line", `Mine before ${name}`));
+        const before = drew.length;
+        const refused = await call(name, { dsl });
+        expect(refused.isError).toBe(true);
+        expect(refused.text).toContain(`Mine before ${name}`);
+        expect(drew).toHaveLength(before);
+        // Another surface is none of this, and now that it has yours, Claude draws on.
+        expect((await call(name, { dsl })).isError).toBe(false);
+      }
+
+      // Data that is too long to say stays out, and a source that is waits for the tool.
+      takeEdit(broker, making, MINE.replace("Friday does", "x".repeat(60_000)));
+      expect(JSON.stringify(await hears())).toMatch(/^.{0,1000}Its \$data is too long to show here.{0,1000}$/);
+      takeEdit(broker, making, MINE.replace("My own line", "y".repeat(10_000)));
+      expect(await hears()).toEqual({});
+      const long = await call("surface_patch", { dsl: 'patch "late" { data /n = 1 }' });
+      expect(long.text).toContain("y".repeat(10_000));
     });
 
     it("tells Claude what the session is for, and gives any other session neither the words nor the tool", async () => {

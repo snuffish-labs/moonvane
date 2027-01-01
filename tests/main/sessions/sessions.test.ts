@@ -60,6 +60,8 @@ function setup() {
   const gone = new Set<string>();
   /** The merged pull requests, by the session's link. */
   const merges = new Map<string, SessionMerge>();
+  /** The source each template draft has. */
+  const drafts = new Map<string, string>();
   const sessions = new Sessions(
     (_cwd, start) => {
       starts.push(start);
@@ -77,6 +79,7 @@ function setup() {
       worktreeOf: (cwd) => trees.get(cwd) ?? null,
       isGone: (cwd) => gone.has(cwd),
       mergeOf: (link) => merges.get(link),
+      draftSource: (makes) => drafts.get(makes) ?? null,
       mergeCounted: (link) => {
         const was = merges.get(link);
         if (was) merges.set(link, { pull: was.pull, target: was.target, at: was.at });
@@ -93,6 +96,7 @@ function setup() {
   return {
     gone,
     merges,
+    drafts,
     sessions,
     forked,
     starts,
@@ -2254,6 +2258,39 @@ describe("starting from a handoff", () => {
     early.last().ready();
     await starting;
     expect(early.last().posted).toEqual([{ msg: { type: "template-draft-gone" } }]);
+  });
+
+  it("gives a template draft's session the source you changed, and keeps nothing it drew before it had that", async () => {
+    const draft = "5d0c6a1e-9b7f-4c3a-8e2d-1f4b6a7c8d9e";
+    const { sessions, last, messages, drafts } = setup();
+    const started = sessions.startMaking("/work/a", draft, { resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    // Before it runs there is nothing to tell: its start reads the draft.
+    sessions.draftEdited(draft, 'surface "late" { text "One" }');
+    last().ready();
+    await started;
+    expect(last().posted).toEqual([]);
+    const drew = { type: "template-draft", surface: "late", dsl: 'surface "late" { text "Claude" }' };
+    last().emit("message", drew);
+    expect(messages.at(-1)).toEqual(["1", drew]);
+
+    sessions.draftEdited(draft, 'surface "late" { text "Two" }');
+    const { msg } = last().posted[0] as { msg: { edit: string } };
+    expect(msg).toEqual({ type: "template-draft-edited", dsl: 'surface "late" { text "Two" }', edit: msg.edit });
+    const before = messages.length;
+    last().emit("message", drew);
+    expect(messages).toHaveLength(before);
+    last().emit("message", { ...drew, edit: msg.edit });
+    expect(messages).toHaveLength(before + 1);
+
+    // Started again, it gets the draft as it is then, before anything else.
+    drafts.set(draft, 'surface "late" { text "Three" }');
+    const again = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await again;
+    expect(last().posted[0]).toMatchObject({
+      msg: { type: "template-draft-edited", dsl: 'surface "late" { text "Three" }' },
+    });
   });
 
   const noCard = () => false;

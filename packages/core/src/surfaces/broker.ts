@@ -16,6 +16,8 @@ import {
   parseAndValidateSurface,
   parsePatch,
   parseReply,
+  printedData,
+  printSurface,
   type SurfaceReply,
   type SurfaceSummary,
   sectionOwners,
@@ -514,6 +516,47 @@ export class SurfaceBroker {
     this.events.onFeeds?.(entry.id, surfaceFeeds(entry.surface));
     const unseenCode = !this.codeAllowed && codeIn(entry.surface).length > 0;
     return { ok: true, id: entry.id, rev: entry.rev, applied: applied.applied, missing: applied.missing, unseenCode };
+  }
+
+  /** The id of the surface that `dsl` opens; null when it can't be read. */
+  idOf(dsl: string): string | null {
+    return this.validated(dsl).summary?.id ?? null;
+  }
+
+  /**
+   * Has the open surface `id` show what the user wrote, `dsl` with its data in a comment as `printSurface` has it, and
+   * opens it when there is none, or under the id it has there now. A `sandbox` the user wrote stays on it, stopped, when
+   * drawings with code are off. Gives the surface's id and whether anything changed, or null when it can't be drawn.
+   */
+  rewrite(id: string | null, dsl: string): { id: string; changed: boolean } | null {
+    const { valid, surface, summary } = parseAndValidateSurface(dsl, this.macros);
+    if (!valid || !surface || !summary) return null;
+    let data: JsonObject;
+    try {
+      data = printedData(dsl);
+    } catch {
+      // Its view says that the data can't be read, as it does for a source that can't.
+      return null;
+    }
+    const entry = id === null ? undefined : this.live.get(id);
+    if (!entry || entry.id !== summary.id) {
+      void this.open({ dsl, data, wait: false, ...(entry && { asker: entry.asker }) });
+      if (this.live.get(summary.id)?.dsl !== dsl) return null;
+      if (entry) this.close(entry.id, "superseded", "The user gave it another id");
+      return { id: summary.id, changed: true };
+    }
+    if (printSurface(surface, data) === printSurface(entry.surface, entry.data))
+      return { id: entry.id, changed: false };
+    Object.assign(entry, { dsl, surface, data, summary: { ...summary, wait: entry.waiting }, rev: entry.rev + 1 });
+    this.remember(entry);
+    const { rev } = entry;
+    this.events.onChunk(
+      surfacePatchChunk({ id: entry.id, rev, surface, summary: entry.summary, data: entry.data }, this.now()),
+    );
+    // Read again: the source holds none of what they showed.
+    this.events.onFeeds?.(entry.id, []);
+    this.events.onFeeds?.(entry.id, surfaceFeeds(surface));
+    return { id: entry.id, changed: true };
   }
 
   /** Applies RFC 6902 JSON Patch updates directly to an open surface's `$data` store. */

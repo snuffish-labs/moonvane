@@ -117,18 +117,23 @@ export function writeDraft(dir: string, id: string, part: Partial<Omit<Kept, "as
   if (JSON.stringify(after) !== JSON.stringify(before)) keep(path, after);
 }
 
+/** The source the draft `id` has, empty with nothing drawn; null for one that is gone or whose file can't be read. */
+export function draftSource(dir: string, id: string): string | null {
+  try {
+    return readDraft(dir, id).dsl;
+  } catch {
+    // Its session starts all the same: the list says what is wrong with the draft.
+    return null;
+  }
+}
+
 /**
  * The id of the surface the draft `id` holds, which its session goes on drawing. Null with nothing drawn that reads
  * as a surface, and for a draft that is gone or whose file can't be read: the first surface drawn then begins it.
  */
 function draftSurface(dir: string, id: string): string | null {
-  try {
-    const { surface } = parseAndValidateSurface(readDraft(dir, id).dsl);
-    return surface ? extractSurfaceSummary(surface).id : null;
-  } catch {
-    // Its session starts all the same: the list says what is wrong with the draft.
-    return null;
-  }
+  const { surface } = parseAndValidateSurface(draftSource(dir, id) ?? "");
+  return surface ? extractSurfaceSummary(surface).id : null;
 }
 
 /**
