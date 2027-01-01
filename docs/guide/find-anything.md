@@ -114,12 +114,8 @@ the folder where your repository keeps its decisions. It has no number: give it 
 Under a decision or a surface, **Open in a new session** has Claude show it again in a new session, to go on
 refining it. The button beside it does that in the session you were last in. **Copy DSL** copies the surface's source,
 to paste anywhere else. **Save as template** asks for a name, when to use it and where to keep it: with the project, in
-its `.moonvane/surfaces/`, or with your own templates, which every project has. Claude finds it in new sessions.
-
-To use a template yourself, open the **Templates** tab on the stage: it shows the project's templates and your own,
-each as it looks. **Use here** (↵) asks Claude for that surface in this session, with what the session is about.
-On New session, the three templates you used last stand under the message box: pick one, write what this case is
-about, and send.
+its `.moonvane/surfaces/`, or with your own templates, which every project has.
+[Keep a surface as a template](keep-surface-templates.md) says how to start from one.
 
 Right-click a surface's tab for **Pin** or **Unpin** and **Copy DSL**.
 
@@ -130,12 +126,5 @@ Library** on the stage's Templates tab and **All in the Library** under New sess
 shelf in the row at the top, or step through them with ⇥. **List** has a line for each template, and **Pictures** (V)
 a small picture of what each draws. / goes to the search, which reads the names and what each template is for.
 
-The panel at the right shows the picked template whole. **Use in a new session** (↵) goes to New session with the
-template on the message box: write what this case is about, and send. **Use in**, with the name of the session you
-were in last (⌘↵), asks that session for the template's surface. **Duplicate** copies it, **Move to** puts it on the
-other shelf, and **Delete** (⌘⌫) moves its file to the trash, where you can get it back. F2 renames it. The switch
-says whether Claude is told of it in new sessions. A right-click on a template has the same. From the list, L goes
-into the panel and H back.
-
-A project's templates show once you trusted its project settings for good. A drawing with code in a template doesn't
-run while you look through the Library.
+[Keep a surface as a template](keep-surface-templates.md#find-one-in-the-library) says what the panel at the right does
+with the picked one, and why a project's templates may not show.

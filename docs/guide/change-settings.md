@@ -74,7 +74,8 @@ Claude to fix it** sends that to Claude.
 
 ## Choose what Claude knows of your templates
 
-A template is a surface you saved to start from again. Under **Surfaces**:
+A template is a surface you saved to start from again ([how to keep and use one](keep-surface-templates.md)). Under
+**Surfaces**:
 
 1. **Library** says how many templates, macros and tokens you have, and whose the templates are. A project whose
    folder you haven't trusted for good isn't read, and is named as not counted. **Open the Library** (⇧⌘Y) goes to
