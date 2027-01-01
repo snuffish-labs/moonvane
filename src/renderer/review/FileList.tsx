@@ -2,6 +2,8 @@ import type { FileDiff } from "@moonvane/core";
 import { type ReactNode, type RefObject, useState } from "react";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { useKeys } from "../bound-keys.js";
+import { HelpMark } from "../help/HelpMark.js";
+import type { HelpPart } from "../help/parts.js";
 import { FileFilter, NoMatch, useFileFilter } from "./FileFilter.js";
 import { FileTree } from "./FileTree.js";
 import { isGenerated } from "./generated.js";
@@ -9,7 +11,8 @@ import { fileMenu, useNote } from "./menus.js";
 import { filesUnder, rowsOf, turn, turnAll } from "./tree.js";
 
 /** How many files are viewed, over a file list: in words, in lines and as a bar. The generated ones aren't in it. */
-export function FilesProgress({ files, isViewed }: { files: FileDiff[]; isViewed: (f: FileDiff) => boolean }) {
+export function FilesProgress(props: { files: FileDiff[]; isViewed: (f: FileDiff) => boolean; help: HelpPart }) {
+  const { files, isViewed, help } = props;
   const toReview = files.filter((f) => !isGenerated(f));
   const seen = toReview.filter(isViewed).length;
   const added = toReview.reduce((n, f) => n + f.added, 0);
@@ -19,6 +22,7 @@ export function FilesProgress({ files, isViewed }: { files: FileDiff[]; isViewed
       <p className="kd-review-progress-line">
         <span>
           {seen} of {toReview.length} viewed
+          <HelpMark part={help} />
         </span>
         <span className="kd-review-totals">
           <span data-kind="add">+{added}</span> <span data-kind="del">−{removed}</span>
@@ -100,7 +104,7 @@ export function FileList(props: Props) {
     <nav className="kd-review-files" aria-label="Changed files">
       <div className="kd-review-files-head">
         {order}
-        <FilesProgress files={files} isViewed={isViewed} />
+        <FilesProgress files={files} isViewed={isViewed} help="session-review.files" />
         <FileFilter box={box} filter={filter} files={files} onEnter={() => first && onPick(first.file)} />
       </div>
       <div className="kd-review-files-list">

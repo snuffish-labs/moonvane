@@ -24,6 +24,7 @@ type HeaderProps = {
   meta?: ReactNode;
   /** The stage's own buttons, after the surface's. */
   tools?: ReactNode;
+  help?: ReactNode;
 };
 
 function HeaderSelect({
@@ -126,13 +127,17 @@ function SurfaceHeader({
   asks,
   meta,
   tools,
+  help,
 }: HeaderProps) {
   const commentCount = Object.keys(state.draft.comments).length + state.draft.pins.length;
 
   return (
     <header className="kd-surf-header">
       <div className="kd-surf-header-title">
-        <span className="kd-surf-title">{summary.title}</span>
+        <span className="kd-surf-title">
+          {summary.title}
+          {help}
+        </span>
         <span className="kd-surf-meta">
           {asks}
           {meta}

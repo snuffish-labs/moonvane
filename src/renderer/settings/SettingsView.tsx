@@ -2,7 +2,16 @@
 // rows on one page in the rest of the window. Saved as you change; there is no Apply.
 
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { Fragment, type ReactNode, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { Holder } from "../../shared/shortcut-list.js";
 import { ageOf } from "../clock.js";
 import "./settings.css";
@@ -34,6 +43,7 @@ import { AllKeys, KeyGroups, KeysIntro } from "./KeyboardKeys.js";
 import { PhoneSettings } from "./Phone.js";
 import { type SettingsAt, topOf } from "./place.js";
 import { RowsFound, SectionGroups } from "./SectionGroups.js";
+import { SurfacesLibrary } from "./SurfacesLibrary.js";
 import { ON_OFF, SECTIONS, type Section, type Setting, sectionsOn, type VimKey } from "./sections.js";
 import { TextSizeControl } from "./TextSizeControl.js";
 import { useScrollPlace } from "./use-scroll-place.js";
@@ -47,7 +57,7 @@ const RULE_GROUPS: { list: RuleList; title: string; empty: string }[] = [
 const CLAUDE_FILE = "~/.claude/settings.json";
 
 /** Advanced's actions: each one a button that does something now, not a setting. */
-type Action = "revealLogs" | "copyDiagnostics" | "openKeyMap" | "resetKeyMap";
+type Action = "revealLogs" | "copyDiagnostics" | "openKeyMap" | "resetKeyMap" | "openLibraryFolder";
 const ACTIONS: { action: Action; label: string; note: string; button: string }[] = [
   {
     action: "revealLogs",
@@ -88,12 +98,20 @@ const ICONS: Record<string, ReactNode> = {
   ),
   code: <path d="M5 4 1.5 8 5 12M11 4l3.5 4L11 12M9 3 7 13" />,
   sessions: <path d="M8 2c.5 3.5 1.5 4.5 5 6-3.5 1.5-4.5 2.5-5 6-.5-3.5-1.5-4.5-5-6 3.5-1.5 4.5-2.5 5-6z" />,
+  surfaces: <path d="M3.5 2h9v12L8 11.5 3.5 14zM8 4.5v4M6 6.5h4" />,
   "needs-you": <circle cx="8" cy="8" r="5.5" />,
   permissions: <path d="M8 1.8l5 2v4c0 3-2.2 5.2-5 6.4C5.2 13 3 10.8 3 7.8v-4z" />,
   phone: (
     <>
       <rect x="4.5" y="1.5" width="7" height="13" rx="1.5" />
       <path d="M7 12.25h2" />
+    </>
+  ),
+  server: (
+    <>
+      <rect x="2.5" y="2.5" width="11" height="4.5" rx="1" />
+      <rect x="2.5" y="9" width="11" height="4.5" rx="1" />
+      <path d="M5 4.75h.01M5 11.25h.01" />
     </>
   ),
   accounts: (
@@ -214,6 +232,14 @@ function claudeValue(
 /** What a search finds Phone's steps by, since they aren't Settings rows. */
 const PHONE_WORDS = "phone iphone ios tailscale pair pairing code qr home screen paired phones remove";
 
+/** What a search finds Your server by, for the same reason. */
+const OWN_SERVER_WORDS =
+  "your server own remote control ssh address where it is connect connection disconnect set up moonvane --remote-control its view terminal sign in clone logs update";
+
+/** What a search finds Surfaces' Library by, since its rows aren't Settings rows. */
+const LIBRARY_WORDS =
+  "library surface templates macros tokens open the library your own templates are kept in open the folder";
+
 /** What a search finds Keyboard's list by, besides the shortcuts in it. */
 const KEY_MAP_WORDS = "your key map remap rebind change keys shortcuts keys.json open reset all to defaults";
 
@@ -279,8 +305,14 @@ type Props = {
   accounts: ReactNode;
   /** Settings › Servers and plugins, which does too. */
   servers: ReactNode;
+  /** The shelves of templates, which Settings › Surfaces counts. */
+  library: ComponentProps<typeof SurfacesLibrary>["templates"];
+  /** Shows the Library, where those templates are. */
+  onLibrary: () => void;
   /** Changes the key of a shortcut, and tells main while a row waits for one. */
   keyBridge: KeyChanges["bridge"];
+  /** Settings › Your server, which asks main itself. */
+  server: ReactNode;
   /** Settings › Phone, which asks main itself. */
   phone: PhoneBridge;
   /** Accounts' Per-repo opt out. */
@@ -348,6 +380,9 @@ export function SettingsView({
   onForgetTour,
   accounts,
   servers,
+  server,
+  library,
+  onLibrary,
   keyBridge,
   phone,
   optOut,
@@ -396,7 +431,9 @@ export function SettingsView({
   const keys = shortcutGroups(mac, settings.keyMap);
   const matchesAccounts = !q || fuzzyMatches(q, ACCOUNT_WORDS);
   const matchesServers = !q || fuzzyMatches(q, SERVER_WORDS);
+  const matchesServer = !q || fuzzyMatches(q, OWN_SERVER_WORDS);
   const matchesPhone = !q || fuzzyMatches(q, PHONE_WORDS);
+  const matchesLibrary = !q || fuzzyMatches(q, LIBRARY_WORDS);
   const all = sectionsOn(mac);
   const sections = q
     ? all
@@ -418,11 +455,24 @@ export function SettingsView({
     (s.accounts && matchesAccounts) ||
     (s.servers && matchesServers) ||
     (s.phone && matchesPhone) ||
+    (s.server && matchesServer) ||
+    (s.library && matchesLibrary) ||
     (s.projects && anyProject(projectsFor(projects, q)));
   // A section that asks main itself stays in the page through a search, so what it heard and what you typed in it do too.
   const first = all.findIndex((s) => s.id === shown);
   const drawnSections = sections.filter(
-    (s, i) => (isFound(s) || s.accounts || s.servers || s.phone) && (isWhole || q || i === first || i === first + 1),
+    (s, i) =>
+      (isFound(s) || s.accounts || s.servers || s.phone || s.server) &&
+      (isWhole || q || i === first || i === first + 1),
+  );
+
+  /** What a section shows that asks main itself. */
+  const asksItself = (s: Section) => (
+    <>
+      {s.accounts && <WhenNear hidden={!matchesAccounts}>{accounts}</WhenNear>}
+      {s.servers && <WhenNear hidden={!matchesServers}>{servers}</WhenNear>}
+      {s.server && <WhenNear hidden={!matchesServer}>{server}</WhenNear>}
+    </>
   );
 
   /** Shows why `work` failed; resolves true once it succeeded. */
@@ -476,6 +526,19 @@ export function SettingsView({
         {rowsOf(g)}
       </div>
     ));
+
+  const libraryOf = (s: Section) =>
+    s.library && (
+      <WhenNear hidden={!matchesLibrary}>
+        <SurfacesLibrary
+          templates={library}
+          folder={settings.libraryFolder}
+          libraryKey={chips("window.library")}
+          onLibrary={onLibrary}
+          onOpenFolder={() => reportError(onAction("openLibraryFolder"))}
+        />
+      </WhenNear>
+    );
 
   const keyGoal = { row: keyRow, onLeft: () => setKeyRow(null) };
   const allKeys = (s: Section) => (
@@ -587,8 +650,8 @@ export function SettingsView({
                   </span>
                 )}
               </header>
-              {s.accounts && <WhenNear hidden={!matchesAccounts}>{accounts}</WhenNear>}
-              {s.servers && <WhenNear hidden={!matchesServers}>{servers}</WhenNear>}
+              {asksItself(s)}
+              {libraryOf(s)}
               {/* A search is for a row, so it leaves the preview out. */}
               {s.code && !q && <CodePreview look={codeLookOf(settings)} />}
               {!s.keys && groupsOf(s)}

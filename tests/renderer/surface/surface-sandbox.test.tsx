@@ -80,6 +80,25 @@ describe("a drawing with code", () => {
     expect(frame().src).not.toBe(src);
   });
 
+  it("never runs where surfaces are only looked through, with the setting on or off", () => {
+    renderInApp(<SurfaceRenderer dsl={surface("<script>parent.postMessage('ran', '*')</script>")} readOnly />, {
+      onDrawingEnded,
+      browsing: true,
+    });
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(screen.getByRole("figure", { name: "A simulation" }).textContent).toContain(
+      "A drawing with code doesn't run while you look through templates.",
+    );
+    cleanup();
+    renderInApp(<SurfaceRenderer dsl={surface("<p>Hi</p>")} readOnly />, {
+      onDrawingEnded,
+      browsing: true,
+      settings: withCodeDrawings(false),
+    });
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(screen.getByRole("figure", { name: "A simulation" }).textContent).toContain("Drawings with code are off.");
+  });
+
   it("says why they couldn't be turned on", async () => {
     const settings = withCodeDrawings(false, () => Promise.reject(new Error("The disk is full")));
     renderInApp(<SurfaceRenderer dsl={surface("<p>Hi</p>")} />, { onDrawingEnded, settings });

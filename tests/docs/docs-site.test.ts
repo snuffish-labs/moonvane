@@ -7,7 +7,8 @@ import { type Entry, excerpt, search } from "../../scripts/docs-site/client.ts";
 import { guidePage, homePage } from "../../scripts/docs-site/layout.ts";
 import { inParts, renderPage, siteLink } from "../../scripts/docs-site/markdown.ts";
 import { GROUPS } from "../../scripts/docs-site/pages.ts";
-import { listProblems } from "../../scripts/docs-site.ts";
+import { helpProblems, listProblems } from "../../scripts/docs-site.ts";
+import { PARTS } from "../../src/renderer/help/parts.ts";
 
 const paths = new Set(GROUPS.flatMap((group) => group.pages));
 // Once for every test: parsing all 37 pages takes seconds on CI's machines.
@@ -19,6 +20,15 @@ const all = (html: string, pattern: RegExp) => [...html.matchAll(pattern)].map((
 describe("the docs site's pages", () => {
   it("lists every guide and reference page in one group", () => {
     expect(listProblems(".")).toEqual([]);
+  });
+
+  it("has every section that help in the app links to, and names one that is gone", () => {
+    expect(helpProblems(PARTS, pages)).toEqual([]);
+    const page = "guide/answer-from-needs-you";
+    expect(helpProblems({ a: { page, heading: "Renamed" }, b: { page: "guide/gone", heading: null } }, pages)).toEqual([
+      expect.stringMatching(/has no section "Renamed", which help on a links to/),
+      expect.stringMatching(/guide\/gone\.md isn't on the site, which help on b links to/),
+    ]);
   });
 
   it("has every heading that a link between two pages names", () => {
@@ -40,7 +50,7 @@ describe("the docs site's pages", () => {
     const dom = new DOMParser().parseFromString(homePage({ pages }), "text/html");
     expect(dom.querySelector(".night h1")?.textContent).toBe("What do you want to do?");
     const sessions = [...dom.querySelectorAll(".tile")].find((t) => t.querySelector("h2")?.textContent === "Sessions");
-    expect(sessions?.querySelector("summary")?.textContent).toBe("10 more");
+    expect(sessions?.querySelector("summary")?.textContent).toBe("12 more");
   });
 });
 

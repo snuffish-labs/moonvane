@@ -1,12 +1,13 @@
 # 2434. A scheduled run asks before it sends, and only you can schedule one
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by the records named below
 - **Date:** 2026-12-29
 - **Extends:** [0090](0090-a-coordinators-session-asks-before-it-sends.md) to sessions that start on a schedule
 - **Amended by:** [2507. A scheduled run asks before it opens another app, also one you always allow](2507-a-scheduled-run-asks-before-each-app.md);
   [2772. A scheduled time waits for the usage limit, and is skipped while the run before it isn't over](2772-a-scheduled-time-waits-for-the-limit-or-is-skipped.md);
   [2790. A schedule's runs are named after it, and only the latest stays in the list](2790-a-schedules-runs-are-named-after-it.md);
-  [2808. Schedule asks for trust first](2808-schedule-asks-for-trust-first.md)
+  [2808. Schedule asks for trust first](2808-schedule-asks-for-trust-first.md);
+  [2872. Run now is a one-time schedule's run, and times are in 24 hours](2872-run-now-is-a-one-time-schedules-run-and-times-are-in-24-hours.md)
 
 ## Context
 

@@ -510,7 +510,8 @@ describe("Needs you", () => {
     fireEvent.click(screen.getByRole("button", { name: "New session⌘N" }));
     expect(onNewSession).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
-    expect(document.querySelector(".kd-keys-bar")).toBeNull();
+    expect(foot()).toEqual([]);
+    expect(screen.getByRole("button", { name: "⇧F1help" })).toBeTruthy();
   });
 
   const past = (id: string, kind: PastAsk["kind"], claudeSession: string | null): PastAsk => ({
@@ -1967,7 +1968,7 @@ describe("what coordinators decided without you", () => {
   it("stands last with a row each, and Look goes to that conversation", () => {
     const { go } = open([approval]);
     expect(within(group()).getByRole("heading").textContent).toBe("Quiet · not counted");
-    const time = new Date(decidedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const time = new Date(decidedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
     expect(looks()[0]?.textContent).toBe(`Decided without you · 2session 1 · the last one at ${time}`);
     const card = document.getElementById("kd-needs-a") as HTMLElement;
     expect(card.compareDocumentPosition(group()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

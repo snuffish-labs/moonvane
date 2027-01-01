@@ -299,6 +299,7 @@ function PlainRow({
         pull={session.pull === true}
         scheduled={session.scheduled === true}
         own={session.own === true}
+        server={session.server !== undefined}
         // The pin is the workspace's, so its first row says it for all of them.
         pinned={pinned && (!listed || called !== undefined)}
         selected={current}
@@ -622,6 +623,7 @@ export function WorkspaceRow({
               steps={s.steps}
               pull={s.pull}
               own={s.own}
+              server={s.server !== undefined}
               checked={s.checked}
               workLeft={whereOf(s) === "" ? s.workLeft : undefined}
             />

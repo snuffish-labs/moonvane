@@ -4,7 +4,7 @@ Claude can open an app on your computer, look at its window, click and type in i
 to have Claude check something in one you already have. For a web app you are building, use [the app beside the
 session](watch-your-app-beside-a-session.md) instead.
 
-On a Mac you need macOS 14 or later, and MoonVane [installed as an app](../../README.md#install-a-build). On Linux you need a
+On a Mac you need macOS 14 or later, and MoonVane [installed as an app](getting-started.md#1-download-and-start-moonvane). On Linux you need a
 desktop that [gives MoonVane the key that stops Claude](#allow-it-on-linux), such as GNOME 48 or later.
 
 ![A session with Calculator's window beside its chat, a ring around the % key, and a foot that says "Claude clicks %"; Stop, with the keys ⌃⌥⎋, is above it](images/other-app.png#gh-dark-mode-only)
@@ -46,6 +46,12 @@ To take the permissions back, turn the two switches off.
 On a Wayland desktop only the desktop itself can give MoonVane a key that works from every program. The first time Claude
 uses an app, it asks you whether MoonVane may have **Ctrl+Alt+.** for *Stop Claude while it uses another app*. Allow it:
 Claude does nothing in the app until you have, and stops if you take the key away later. On X11 nothing asks.
+
+GNOME remembers that you allowed it, but doesn't list this key in its settings. To take it back, so GNOME asks again, run:
+
+```sh
+gsettings reset org.gnome.settings-daemon.global-shortcuts.application:/org/gnome/settings-daemon/global-shortcuts/moonvane-stop-key/ shortcuts
+```
 
 Claude reads and uses the app through the desktop's accessibility service, which can do less than a person at the keyboard:
 

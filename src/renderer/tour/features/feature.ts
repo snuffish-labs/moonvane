@@ -30,6 +30,7 @@ export interface Claims {
     | "permissions"
     | "projects"
     | "servers"
+    | "server"
     | "advanced"
   )[];
   /** Commands of the command line. */
@@ -47,6 +48,7 @@ export type Place =
   | "history"
   | "history:decisions"
   | "history:plans"
+  | "library"
   | "performance"
   | "palette"
   | "shortcuts"

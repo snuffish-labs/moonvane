@@ -25,7 +25,7 @@ import { flushSync } from "react-dom";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
+import type { KeyHint } from "../../ui/components/KeysFooter.js";
 import { ContextMenu, type MenuAction, type MenuTop } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { SplitButton } from "../../ui/components/SplitButton.js";
@@ -36,6 +36,8 @@ import { ageOf } from "../clock.js";
 import { inCode, letGo } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
+import { HelpKeys } from "../help/HelpKeys.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { FIELDS, isMac, modKey, typing } from "../keys.js";
 import { useWritingBox } from "../markdown/Box.js";
 import { Avatar } from "../parts/Avatar.js";
@@ -258,6 +260,7 @@ function YourTabBar(props: {
         ))}
       </div>
       <Kbd keys="⇥" />
+      <HelpMark part="yours.tabs" />
     </div>
   );
 }
@@ -569,7 +572,10 @@ export function YourPull(props: {
         aside={
           <aside className="kd-yours-side" aria-label="Reviewers">
             <Reviewers pull={pull} />
-            <h3 className="kd-pulls-caps">When you are done</h3>
+            <h3 className="kd-pulls-caps">
+              When you are done
+              <HelpMark part="yours.done" />
+            </h3>
             {!turn.on && (
               <p className="kd-yours-done">
                 Push the fixes, reply to the rest, then tell the reviewers it is their turn.
@@ -634,7 +640,7 @@ export function YourPull(props: {
           </Findable>
         </div>
       </WithSidePanel>
-      <KeysFooter
+      <HelpKeys
         hints={footOf(shown, {
           comments: current ? cardHints(chips) : [],
           files: fileHints(files, chips),
@@ -859,7 +865,10 @@ function CommentsHead(props: { open: number; asked: number; suggesting: Suggesti
   return (
     <>
       <div className="kd-yours-title">
-        <h3>{workLine(open)}</h3>
+        <h3>
+          {workLine(open)}
+          <HelpMark part="yours.comments" />
+        </h3>
         <span className="kd-pulls-tag">
           {asked - open} of {asked} resolved
         </span>

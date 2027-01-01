@@ -42,6 +42,16 @@ it("has the last word of each kind, and what still waits for an answer", () => {
   ]);
 });
 
+it("has what Claude last drew of a template and the data to try it with, for a MoonVane that wasn't there", () => {
+  const draft = (week: number): HostMsg => ({
+    type: "template-draft",
+    surface: "late",
+    dsl: `surface "late" { text "Week ${week}" }`,
+  });
+  const sets: HostMsg = { type: "template-examples", shown: "Last week", others: [] };
+  expect(saidAfter({ type: "ready" }, draft(12), sets, draft(13))).toEqual([...NOTHING, draft(13), sets]);
+});
+
 it("knows whether a turn runs, whose it is and what Claude said of the work", () => {
   const ready: HostMsg = { type: "ready" };
   const [turn, work, idle, done]: HostMsg[] = [

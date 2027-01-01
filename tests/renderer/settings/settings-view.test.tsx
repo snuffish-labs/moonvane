@@ -22,6 +22,7 @@ const snapshot: SettingsSnapshot = {
   keyMap: DEFAULT_KEYS,
   always: {},
   keysFile: "~/.config/moonvane/keys.json",
+  libraryFolder: "~/.config/moonvane/library",
 };
 
 const noOptOut: OptOut = {
@@ -30,6 +31,11 @@ const noOptOut: OptOut = {
   readAgain: vi.fn(async (_key: string) => undefined),
   pickRepoCheckout: vi.fn(async (_key: string) => null),
   clearRepoCheckout: vi.fn(async (_key: string) => undefined),
+};
+
+const noLibrary = {
+  list: async () => ({ own: [], ownProblem: null, projects: [] }),
+  onChange: () => () => undefined,
 };
 
 const noKeys = { bindKey: async () => undefined, listenForKey: async () => undefined };
@@ -85,8 +91,11 @@ function view(
       onForgetTour={vi.fn(async () => undefined)}
       accounts={<p>The Azure DevOps sign-in</p>}
       servers={null}
+      library={noLibrary}
+      onLibrary={vi.fn()}
       optOut={optOut}
       phone={noPhone}
+      server={null}
       keyBridge={noKeys}
       projects={projects}
       onSetProject={onSetProject}
@@ -119,8 +128,11 @@ function Edited() {
       onForgetTour={vi.fn()}
       accounts={null}
       servers={null}
+      library={noLibrary}
+      onLibrary={vi.fn()}
       optOut={noOptOut}
       phone={noPhone}
+      server={null}
       keyBridge={noKeys}
       projects={[]}
       onSetProject={vi.fn()}
@@ -176,8 +188,11 @@ describe("Settings", () => {
         onForgetTour={vi.fn(async () => undefined)}
         accounts={null}
         servers={null}
+        library={noLibrary}
+        onLibrary={vi.fn()}
         optOut={noOptOut}
         phone={noPhone}
+        server={null}
         keyBridge={noKeys}
         projects={[]}
         onSetProject={vi.fn(async () => undefined)}
@@ -200,9 +215,11 @@ describe("Settings", () => {
       "Appearance",
       "Code and diffs",
       "Sessions",
+      "Surfaces",
       "Needs you & alerts",
       "Permissions",
       "Phone",
+      "Your server",
       "Accounts",
       "Servers and plugins",
       "Projects",
@@ -916,8 +933,11 @@ describe("Settings", () => {
         onForgetTour={vi.fn(async () => undefined)}
         accounts={null}
         servers={null}
+        library={noLibrary}
+        onLibrary={vi.fn()}
         optOut={noOptOut}
         phone={noPhone}
+        server={null}
         keyBridge={noKeys}
         projects={[]}
         onSetProject={vi.fn(async () => undefined)}
@@ -1200,8 +1220,11 @@ describe("CS5 keyboard, search, select, and project guards", () => {
           effort: null,
           accounts: null,
           servers: null,
+          library: noLibrary,
+          onLibrary: vi.fn(),
           optOut: noOptOut,
           phone: noPhone,
+          server: null,
           keyBridge: noKeys,
           projects: [],
           mac: true,

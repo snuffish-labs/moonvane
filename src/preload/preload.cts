@@ -161,7 +161,7 @@ const bridge: MoonVaneBridge = {
   },
   newerBuild: {
     on: (fn, onError) => subscribe("newer-build:changed", "newer-build:get", fn, onError),
-    notThis: (commit) => ipcRenderer.invoke("newer-build:not-this", commit),
+    notThis: (tag) => ipcRenderer.invoke("newer-build:not-this", tag),
   },
   schedules: {
     on: (fn, onError) => subscribe("schedules:changed", "schedules:list", fn, onError),
@@ -201,6 +201,7 @@ const bridge: MoonVaneBridge = {
   restart: (id) => ipcRenderer.invoke("session:restart", id),
   conversationOf: (id) => ipcRenderer.invoke("session:conversation", id),
   outputOf: (id, call) => ipcRenderer.invoke("session:output", { id, call }),
+  imageOf: (id, path) => ipcRenderer.invoke("session:image", { id, path }),
   unsentOf: (id) => ipcRenderer.invoke("session:unsent", id),
   keepUnsent: (id, messages) => ipcRenderer.invoke("session:keep-unsent", { id, messages }),
   makeFolder: (id) => ipcRenderer.invoke("session:make-folder", id),
@@ -526,6 +527,20 @@ const bridge: MoonVaneBridge = {
       return () => ipcRenderer.off("templates:changed", listener);
     },
   },
+  templateDrafts: {
+    list: () => ipcRenderer.invoke("template-drafts:list"),
+    start: (asked) => ipcRenderer.invoke("template-drafts:start", asked),
+    read: (id) => ipcRenderer.invoke("template-drafts:read", id),
+    write: (id, dsl) => ipcRenderer.invoke("template-drafts:write", id, dsl),
+    remove: (id) => ipcRenderer.invoke("template-drafts:delete", id),
+    save: (id, cwd, as) => ipcRenderer.invoke("template-drafts:save", id, cwd, as),
+    talk: (id, cwd) => ipcRenderer.invoke("template-drafts:talk", id, cwd),
+    onChange(fn) {
+      const listener = () => fn();
+      ipcRenderer.on("template-drafts:changed", listener);
+      return () => ipcRenderer.off("template-drafts:changed", listener);
+    },
+  },
   review: {
     diff: (sessionId, scope) => ipcRenderer.invoke("review:diff", sessionId, scope),
     changed: (sessionId) => ipcRenderer.invoke("review:changed", sessionId),
@@ -640,6 +655,7 @@ const bridge: MoonVaneBridge = {
     pickRepoCheckout: (key) => ipcRenderer.invoke("settings:pick-repo-checkout", key),
     clearRepoCheckout: (key) => ipcRenderer.invoke("settings:set", "clearRepoCheckout", key),
     openKeyMap: () => ipcRenderer.invoke("settings:open-keys"),
+    openLibraryFolder: () => ipcRenderer.invoke("settings:open-library"),
     bindKey: (id, key) => ipcRenderer.invoke("settings:set", "bindKey", { id, key }),
     listenForKey: (on) => ipcRenderer.invoke("settings:listen-for-key", on),
     resetKeyMap: () => ipcRenderer.invoke("settings:set", "resetKeys", null),
@@ -681,6 +697,13 @@ const bridge: MoonVaneBridge = {
       repositories: () => ipcRenderer.invoke("github:repositories"),
       track: ({ id, name }) => ipcRenderer.invoke("settings:set", "track", { id, name }),
       stopTracking: (id) => ipcRenderer.invoke("settings:set", "stopTracking", id),
+    },
+    ownServer: {
+      onChange: (fn) => subscribe("own-server:changed", "own-server:get", fn),
+      tryNow: () => ipcRenderer.invoke("own-server:try"),
+      ask: (ask) => ipcRenderer.invoke("own-server:ask", ask),
+      view: (size, word) => ipcRenderer.invoke("own-server:view", { size, word }),
+      start: (cwd, task, mode, model) => ipcRenderer.invoke("own-server:start", { cwd, task, mode, model }),
     },
     phone: {
       onChange: (fn) => subscribe("phone:changed", "phone:get", fn),

@@ -1,6 +1,6 @@
 # 0090. A coordinator's session asks you before it pushes, merges or sends, whatever its mode
 
-- **Status:** Accepted
+- **Status:** Accepted; its card without Always amended by [2301](2301-always-covers-one-kind-of-call.md)
 - **Date:** 2026-12-24
 
 ## Context

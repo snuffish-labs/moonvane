@@ -6,7 +6,12 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import type { MainMsg } from "@moonvane/core/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { type OpenSession, type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
+import {
+  type OpenSession,
+  type SessionInfo,
+  type SessionProcess,
+  Sessions,
+} from "../../../src/main/sessions/sessions.js";
 import { WorkspaceStore } from "../../../src/main/windows/workspace-store.js";
 import { type Group, type Layout, panes, type Workspace } from "../../../src/shared/workspaces.js";
 
@@ -248,6 +253,7 @@ describe("WorkspaceStore", () => {
         firstMessage: "Go on with the export.",
         pushUntold: "4f2a90c1d3",
         schedule: "weekdays",
+        makes: "5d0c6a1e-9b7f-4c3a-8e2d-1f4b6a7c8d9e",
         skill: {
           name: "team-review",
           pull: {
@@ -395,6 +401,7 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"firstMessage":1}]', /firstMessage is not text/],
       ['[{"cwd":"/a","resume":null,"mode":null,"pushUntold":true}]', /pushUntold is not a commit/],
       ['[{"cwd":"/a","resume":null,"mode":null,"schedule":true}]', /schedule is not one/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"makes":7}]', /template draft is not one/],
       ['[{"cwd":"/a","resume":null,"mode":null,"skill":{"name":"team-review"}}]', /review skill is not one/],
       ['[{"cwd":"/a","resume":null,"mode":null,"reviews":[{"by":"team-review"}]}]', /changes isn't whole/],
       ['[{"cwd":"/a","resume":null,"mode":null,"comments":[{"path":"a.ts","n":1}]}]', /review are not ones/],
@@ -895,5 +902,22 @@ describe("WorkspaceStore", () => {
     const { store: bad, sessions: badSessions } = harness(file);
     const badRes = await bad.restore(badSessions, { dir: null, baseDir: tempDir() });
     expect((await badRes.failures)[0]?.why).toMatch(/handoff is not one/);
+  });
+
+  it("gives the sessions on your own server rows beside those here, and leaves them to the server in the file", async () => {
+    const h = harness();
+    const north = { id: "server-1", cwd: "/srv/shop", state: "running", server: { name: "north" } } as SessionInfo;
+    h.store.syncElsewhere([north]);
+    h.sessions.start("/work/a", null).catch(() => undefined);
+    h.forked[0]?.proc.ready();
+    expect(draw(h.store.list())).toEqual(["[1*] @1", "[server-1*] @server-1"]);
+    h.store.move("server-1", { pane: paneOf(h.store.list(), "1"), zone: "right" });
+    expect(draw(h.store.list())).toEqual(["([1*] | [server-1*]) @server-1"]);
+    await h.store.flushed();
+    const { sessions, workspaces } = JSON.parse(readFileSync(h.file, "utf8"));
+    expect(sessions).toHaveLength(1);
+    expect(workspaces).toEqual([{ root: { tabs: [0], active: 0 }, focus: 0 }]);
+    h.store.syncElsewhere([]);
+    expect(draw(h.store.list())).toEqual(["[1*] @1"]);
   });
 });

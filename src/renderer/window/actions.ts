@@ -69,15 +69,17 @@ function worktreeWords(end: WorktreeEnd | null): string {
 
 /** Archive (⌘⌫): main ends the session and drops it from the list; the status bar says where it and its worktree went. */
 export function archive(session: SessionInfo, notice: Say): void {
+  const { server } = session;
   bridge()
     .archive(session.id)
     .then(
       (worktree) => {
+        if (server) return notice({ news: `Stopped ${nameOf(session)} on ${server.name}. Its work stays there.` });
         notice({
           news: `Archived ${nameOf(session)}.${worktreeWords(worktree)} History (${chipsNow()("window.history")}) can reopen it.`,
         });
       },
-      (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
+      (err: unknown) => notice(`Couldn't ${server ? "stop" : "archive"} ${nameOf(session)}: ${errorText(err)}`),
     );
 }
 
@@ -336,6 +338,7 @@ const VIEW_NAMES: Record<View, string> = {
   pulls: "Pull requests",
   devops: "Work",
   history: "History",
+  library: "Library",
   performance: "Performance",
   cloud: "Cloud session",
   settings: "Settings",

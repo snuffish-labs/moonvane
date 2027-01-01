@@ -110,24 +110,29 @@ export const foldAction = ({ folded, onFold }: Fold): MenuAction => ({
   onSelect: () => onFold(!folded),
 });
 
+/** What ends session `s`: one on your own server is no longer listed anywhere here once it ends. */
+const endsAs = ({ server }: SessionEntry) => (server === undefined ? "Archive" : `Stop on ${server}`);
+
+/** What a cloud session's row has. */
+const cloudMenu = (s: SessionEntry, { chips, actions }: MenuContext): MenuAction[][] => [
+  [
+    { label: "Open on claude.ai", onSelect: () => actions.openCloud(s.id) },
+    ...(s.bringsHome ? [{ label: "Bring home", onSelect: () => actions.bringHome(s.id) }] : []),
+  ],
+  [
+    {
+      label: "Remove the row",
+      keys: chips("session.archive"),
+      destructive: true,
+      onSelect: () => actions.archive(s.id),
+    },
+  ],
+];
+
 /** The groups of board B1 for one session: start, the session's own actions, place, archive. */
 export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | MenuSubmenu)[][] {
   const { chips, vimKeys, actions } = c;
-  if (s.cloud)
-    return [
-      [
-        { label: "Open on claude.ai", onSelect: () => actions.openCloud(s.id) },
-        ...(s.bringsHome ? [{ label: "Bring home", onSelect: () => actions.bringHome(s.id) }] : []),
-      ],
-      [
-        {
-          label: "Remove the row",
-          keys: chips("session.archive"),
-          destructive: true,
-          onSelect: () => actions.archive(s.id),
-        },
-      ],
-    ];
+  if (s.cloud) return cloudMenu(s, c);
   const place = (label: string, key: "v" | "s" | "t"): MenuAction => ({
     label,
     ...(vimKeys ? { keys: key.toUpperCase() } : {}),
@@ -165,8 +170,10 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
       ...pin,
       ...moves,
     ],
-    [{ label: "Archive", keys: chips("session.archive"), destructive: true, onSelect: () => actions.archive(s.id) }],
+    [{ label: endsAs(s), keys: chips("session.archive"), destructive: true, onSelect: () => actions.archive(s.id) }],
   ];
+  // Its folder is on another computer, which also keeps its name and its past.
+  if (s.server !== undefined) return end;
   // A review can't be renamed, and the rest would open a teammate's code in a session that writes.
   if (s.pull) return [[done], ...end];
   return [

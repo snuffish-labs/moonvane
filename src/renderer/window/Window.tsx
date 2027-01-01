@@ -28,6 +28,8 @@ import { layerOpen, sheetOpen } from "../../ui/sheet-open.js";
 import { boundKeys, type Chips, isKey, isMenuKey, useKeys, wayOf } from "../bound-keys.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
+import { ChatHelpKeys, HelpInBar } from "../help/HelpInBar.js";
+import { useHelp } from "../help/helping.js";
 import { modKey, pressed, WAY_KEYS, windowKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
 import { PlaceSwitch } from "../places/PlaceSwitch.js";
@@ -139,6 +141,8 @@ export interface SessionEntry {
   keeps?: boolean;
   /** It waits to start (plan CO10): with no folder yet it has no Review tab, and can't be marked done or run as phases. */
   queued?: boolean;
+  /** It is on your own server, by its name: what acts on a folder or a terminal of this computer is off. */
+  server?: string;
   /** The work item it was started from. */
   item?: WorkItemKey;
   /** A review session (RS2): its row starts with the pull request's icon, and it isn't renamed or handed off. */
@@ -407,6 +411,8 @@ type KeyProps = OnShown &
     pull: boolean;
     /** The selected session is a coordinator or queued, so Review and Hand off don't act on it. */
     coordinator: boolean;
+    /** The selected session is on your own server. */
+    server: boolean;
     /** The selected session waits to start, so Mark done doesn't act on it. */
     queued: boolean;
     /** Removes the shown cloud session row on ⌘⌫; null outside a cloud view. */
@@ -440,12 +446,15 @@ type SessionKey = (typeof SESSION_KEYS)[number];
 
 /** What a coordinator has none of. */
 const NOT_A_COORDINATORS: readonly SessionKey[] = ["session.review", "session.app", "session.shell", "session.handoff"];
+/** What one on your own server has: the rest acts on a folder, a terminal or the record of this computer. */
+const ON_A_SERVER: readonly SessionKey[] = ["session.review", "session.archive", "session.maximize"];
 /** Held down, they would go on to archive the session shown next, or do and undo what they do in turn. */
 const NOT_HELD: readonly SessionKey[] = ["session.archive", "session.maximize", "session.app", "session.shell"];
 
 const blockedSessionKey = (id: SessionKey, p: KeyProps) =>
   (p.pull && id !== "session.done" && id !== "session.archive") ||
   (p.coordinator && NOT_A_COORDINATORS.includes(id)) ||
+  (p.server && !ON_A_SERVER.includes(id)) ||
   (p.queued && id === "session.done") ||
   (p.over !== null && id === "session.maximize");
 
@@ -501,6 +510,7 @@ const WINDOW_ACTS = {
   "window.pulls": (p) => p.go({ view: "pulls" }),
   "window.devops": (p) => p.go({ view: "devops" }),
   "window.history": (p) => p.go({ view: "history" }),
+  "window.library": (p) => p.go({ view: "library" }),
   "window.sessionBelow": (p) => stepSession(1, p),
   "window.sessionAbove": (p) => stepSession(-1, p),
   "window.sidebar": (p) => p.onSidebar(),
@@ -612,7 +622,7 @@ function afterLeader(
 /**
  * The sessions with a place in a row; `all`, with plans' earlier phases, which have no row of their own; and the one
  * shown: a review session (`pull`), or an `ordinary` one, with a message box and a folder to start in, and a Review tab
- * unless it is a `coordinator` or queued.
+ * unless it is a `coordinator`, queued or on your own `server`.
  */
 function sessionsIn(rows: readonly WorkspaceEntry[], route: Route) {
   const sessions = rows.flatMap((r) => r.sessions);
@@ -621,6 +631,7 @@ function sessionsIn(rows: readonly WorkspaceEntry[], route: Route) {
   const pull = shown?.pull === true;
   const coordinator = shown?.coordinator === true || shown?.queued === true;
   const queued = shown?.queued === true;
+  const server = shown?.server !== undefined;
   const ordinary = sessionOf(route) !== null && !pull;
   const messageReady = route.view === "home" || (ordinary && !queued);
   return {
@@ -630,9 +641,11 @@ function sessionsIn(rows: readonly WorkspaceEntry[], route: Route) {
     pull,
     coordinator,
     queued,
+    server,
     ordinary,
     reviewable: ordinary && !coordinator,
     messageReady,
+    chat: ordinary && !queued && overOf(route) === null && route.session.page.tab === "Conversation",
   };
 }
 
@@ -699,16 +712,10 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
     sessionId === null
       ? []
       : [cmd("maximize-pane", "Maximize or restore the pane", () => p.onPanes({ maximize: "pane" })), ...besideCmds];
-  const surfaceCmds: LineCommand[] =
-    sessionId === null || p.pull || p.coordinator
+  const folderCmds: LineCommand[] =
+    sessionId === null || p.pull || p.coordinator || p.server
       ? []
       : [
-          cmd(
-            "review",
-            "Show the Review tab or the session",
-            () => p.onOver(over === "review" ? null : "review"),
-            chips("session.review"),
-          ),
           cmd(
             "app",
             "Show the running app, or put it away",
@@ -721,6 +728,18 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
             () => sessionAct("session.shell", p)?.(),
             chips("session.shell"),
           ),
+        ];
+  const surfaceCmds: LineCommand[] =
+    sessionId === null || p.pull || p.coordinator
+      ? []
+      : [
+          cmd(
+            "review",
+            "Show the Review tab or the session",
+            () => p.onOver(over === "review" ? null : "review"),
+            chips("session.review"),
+          ),
+          ...folderCmds,
           cmd("stage", "Show or hide the surface stage", () =>
             dispatchSurfaceCommand({ kind: "toggle-stage" }, sessionId),
           ),
@@ -752,6 +771,12 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
     { name: "setup", detail: "Sign in to Claude, GitHub and Azure DevOps, step by step", run: done(p.onSetup) },
     { name: "search", ...hist },
     { name: "history", ...hist },
+    {
+      name: "library",
+      detail: "Your surface templates",
+      keys: chips("window.library"),
+      run: done(() => p.go({ view: "library" })),
+    },
     {
       name: "performance",
       detail: "What MoonVane and its sessions use",
@@ -800,14 +825,16 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
 
 /** The status bar's mode chip, unless Settings › Vim turns it or the Vim keys off. */
 function ModeChip({ chip, vim }: { chip: string; vim: VimSettings }) {
+  const helping = useHelp() !== null;
+  const mode = helping && chip === "normal" ? "help" : chip;
   if (!vim.vimKeys || !vim.modeChip) return null;
   return (
     <span
       className="kd-mode"
-      data-mode={chip}
-      title="Keyboard mode: INSERT while you type, NORMAL where keys act, VISUAL while code is selected, SPACE while the leader waits for a key, HINTS while labels show, COMMAND on the command line"
+      data-mode={mode}
+      title="Keyboard mode: INSERT while you type, NORMAL where keys act, VISUAL while code is selected, SPACE while the leader waits for a key, HINTS while labels show, HELP while each part has a ?, COMMAND on the command line"
     >
-      {chip.toUpperCase()}
+      {mode.toUpperCase()}
     </span>
   );
 }
@@ -819,6 +846,8 @@ function ModeChip({ chip, vim }: { chip: string; vim: VimSettings }) {
 function StatusWords(p: {
   /** Shared with the open review in zen mode, whose keys take the words' place, but for a notice or the messages. */
   foot: "one" | undefined;
+  /** A session's chat shows, which has no foot of its own to say how to get help. */
+  chat: boolean;
   shown: SessionEntry | undefined;
   count: number;
   /** The inbox's or the open review's words, said instead while Pull requests or a review session shows. */
@@ -832,16 +861,34 @@ function StatusWords(p: {
   onMessages: () => void;
 }) {
   if (p.foot && p.notice === null && !p.listing) return null;
-  return (
+  const words = (
     <>
-      {p.listing && <MessagesList messages={p.messages} />}
       {p.notice === null && p.shown && <StatusRing state={p.shown.ring} size={12} />}
       <button type="button" className="kd-window-status" title="Earlier messages" onClick={p.onMessages}>
         {p.notice ?? p.pulls ?? statusWords(p.shown, p.count)}
       </button>
       {p.hint}
+    </>
+  );
+  const end = (
+    <>
       {p.sessionMenu}
       <CursorPlace />
+    </>
+  );
+  return (
+    <>
+      {p.listing && <MessagesList messages={p.messages} />}
+      {p.chat ? (
+        <HelpInBar words={words} says={p.notice !== null}>
+          {end}
+        </HelpInBar>
+      ) : (
+        <>
+          {words}
+          {end}
+        </>
+      )}
     </>
   );
 }
@@ -1006,6 +1053,7 @@ function ownView(view: View, pull: string | null, item: string | null): string |
     pulls: pull ?? "Pull requests",
     devops: item ?? "My work",
     history: "History",
+    library: "Library",
     performance: "Performance",
   };
   return view === "session" || view === "home" || view === "cloud" || isCover(view) ? null : names[view];
@@ -1083,7 +1131,7 @@ function CrumbTabs({ mac, shown, over, onOver }: Omit<OnShown, "session"> & { ma
           <Button variant="quiet" kbd={chips("session.review")} onClick={() => onOver("review")}>
             Review
           </Button>
-          {app}
+          {!shown.server && app}
         </>
       )}
     </>
@@ -1272,6 +1320,24 @@ function DevOpsEntry({ view, work, mac, go }: { view: View; work: number; mac: b
   );
 }
 
+/** The sidebar's Library entry: the surface templates of your projects and your own. */
+function LibraryEntry({ view, mac, go }: { view: View; mac: boolean; go: Go }) {
+  return (
+    <button
+      type="button"
+      className="kd-sidebar-entry"
+      aria-current={view === "library" || undefined}
+      onClick={() => go({ view: "library" })}
+    >
+      {/* A bookmark, in the same 14px box as Needs you's ring. */}
+      <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
+        <path d="M3.5 1.500h7v11L7 10l-3.500 2.500z" fill="none" strokeLinejoin="round" />
+      </svg>
+      <EntryWords name="Library" keys={useKeys(mac)("window.library")} />
+    </button>
+  );
+}
+
 type Sidebar = ReturnType<typeof useSidebar>;
 
 /** The sidebar's edge, or (`inView`) that of the list in its place, which is part of the view. */
@@ -1323,6 +1389,7 @@ export function Window(props: WindowProps) {
     children,
   } = props;
   const main = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLElement>(null);
   const keys = useRef({ lastG: { at: 0 }, typed: { at: 0, field: null as HTMLElement | null } });
   const mode = useKeyMode();
   const [command, openCommand, closeCommand] = useCommandLine(vim.vimKeys, mac);
@@ -1353,10 +1420,8 @@ export function Window(props: WindowProps) {
     (to: Over) => session !== null && go({ view: "session", id: session, over: to }),
     [session, go],
   );
-  const { sessions, all, shown, pull, coordinator, queued, ordinary, reviewable, messageReady } = sessionsIn(
-    rows,
-    route,
-  );
+  const { sessions, all, shown, pull, coordinator, queued, server, ordinary, reviewable, messageReady, chat } =
+    sessionsIn(rows, route);
   const sidebar = useSidebar(props.onNotice, inItsPlace(view));
   const onSidebar = sidebar.toggle;
   const words = useRailWords(sidebar.rail, sessions);
@@ -1366,6 +1431,7 @@ export function Window(props: WindowProps) {
     pull,
     coordinator,
     queued,
+    server,
     onRemoveCloud,
     ...{ session, over, onOver, rows, go, onPick },
     onNext,
@@ -1418,6 +1484,7 @@ export function Window(props: WindowProps) {
         pull,
         coordinator,
         queued,
+        server,
         onRemoveCloud,
         ...{ session, over, onOver, rows, go, onPick },
         onNext,
@@ -1446,6 +1513,7 @@ export function Window(props: WindowProps) {
     pull,
     coordinator,
     queued,
+    server,
     onRemoveCloud,
     mac,
     rows,
@@ -1481,14 +1549,14 @@ export function Window(props: WindowProps) {
       if (underDialog(e.target)) return;
       // Held down, it would go on to end the session shown next.
       const back = isKey(e, "session.terminal", mac) && !e.repeat && !coordinator;
-      if (!(back || isKey(e, "window.sessionHere", mac)) || !ordinary || session === null) return;
+      if (!(back || isKey(e, "window.sessionHere", mac)) || !ordinary || server || session === null) return;
       e.preventDefault();
       if (back) rowActions.backToCli(session);
       else rowActions.newIn(session);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, ordinary, coordinator, session, rowActions]);
+  }, [mac, ordinary, coordinator, server, session, rowActions]);
 
   const oneFoot = isOneFoot(props);
   const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;
@@ -1565,6 +1633,7 @@ export function Window(props: WindowProps) {
           <EntryWords name="Pull requests" {...(pulls > 0 && { count: pulls })} keys={chips("window.pulls")} />
         </button>
         <DevOpsEntry {...{ view, work, mac, go }} />
+        <LibraryEntry {...{ view, mac, go }} />
         <ListHead moved={props.moved} order={order} clear={props.clear}>
           <NewSessionEntry shown={view === "home"} rail={sidebar.rail} mac={mac} onNew={onNew} />
         </ListHead>
@@ -1635,8 +1704,9 @@ export function Window(props: WindowProps) {
           />
         </Suspense>
       )}
-      <footer className="kd-window-footer">
+      <footer ref={bar} className="kd-window-footer">
         <ModeChip chip={chip} vim={vim} />
+        <ChatHelpKeys chat={chat} bar={bar} />
         {command ? (
           <CommandLine
             commands={lineCommands(acts, chips)}
@@ -1647,6 +1717,7 @@ export function Window(props: WindowProps) {
         ) : (
           <StatusWords
             foot={oneFoot}
+            chat={chat}
             shown={shown}
             count={all.length}
             pulls={viewWordsOf(props, shown, all)}

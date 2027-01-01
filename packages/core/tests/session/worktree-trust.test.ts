@@ -143,6 +143,12 @@ describe("trust in a worktree MoonVane made", () => {
     expect((await start(OF_WEB(), before)).asked).toBe(true);
   }, 20_000);
 
+  it("has nothing to remember on a server, which keeps no answer for another session", async () => {
+    const { posted } = await start([...OF_WEB(), "--trust-once"], {});
+    expect(posted).toContainEqual({ type: "card", card: expect.objectContaining({ kind: "trust", once: true }) });
+    expect(posted).not.toContainEqual({ type: "card", card: expect.objectContaining({ worktreeOf: "shop-web" }) });
+  }, 20_000);
+
   it("holds when the repository was remembered through a link to it", async () => {
     const link = join(top, "link");
     symlinkSync(web, link);

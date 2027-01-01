@@ -17,8 +17,9 @@ unfinished. Search each for what your change touches (`grep -n`), and read that 
   them before any change to how something looks.
 - **Which process owns what:** *The processes* in [`docs/architecture.md`](docs/architecture.md), and each file or
   channel you change, by name.
-- **Why it is the way it is:** the titles in [`docs/decisions/`](docs/decisions/README.md), and the records your change
-  touches. Don't undo a decision without a new record.
+- **Why it is the way it is:** the titles of the records in `docs/decisions/`
+  ([how to list them](docs/decisions/README.md#finding-a-record)), and the records your change touches. Don't undo a
+  decision without a new record.
 
 ## Commands
 
@@ -90,7 +91,7 @@ unfinished. Search each for what your change touches (`grep -n`), and read that 
 | A token, a component or how something looks | `DESIGN.md` |
 | How to run, build or install MoonVane | `README.md` |
 | CI, the life cycle of a change, a check | `docs/development.md` |
-| A choice someone could reasonably question | A new record in `docs/decisions/`, and a row in its `README.md` |
+| A choice someone could reasonably question | A new record in `docs/decisions/`, and the Status of a record it changes |
 | A plan step, finished | Tick it in `docs/design/plan.md` |
 | A word for a new thing | `docs/glossary.md` |
 | A new page | Its kind and place from `docs/README.md`, and a line there; a guide or reference page also its group in `scripts/docs-site/pages.ts` |
@@ -109,7 +110,7 @@ layers and abstractions this app doesn't need.
 - **One job per process.** Main owns windows, child processes and the OS; the preload exposes a typed, minimal
   bridge; the renderer only renders and sends intents. IPC messages are typed in one shared module.
 - **Views stay apart.** `surface`, `devops` and `pulls` in `src/renderer` never import each other. What two of them need
-  goes in a shared folder (`parts`, `code`, `list`, `find`), which imports no view
+  goes in a shared folder (`parts`, `code`, `list`, `find`, `help`), which imports no view
   ([decision 1873](docs/decisions/1873-views-stay-behind-boundaries.md)).
 - **Parse at the edges.** Anything from outside the process (IPC, a session host's messages, settings and Claude Code
   files, Azure DevOps) arrives as `unknown` and is checked once where it enters. Inside, trust the types; no defensive
@@ -139,6 +140,10 @@ in this session, Snuffish or anyone else ([decision 1614](docs/decisions/1614-an
   `npm run draw -- <board> <file>` does this: [*Draw three directions*](docs/development.md#draw-three-directions).
 - **Ask once, where the user will see it.** Show the drawings with the question in the session, and link them from the
   step's issue. A lane that can't ask the user itself hands the drawings to the session that planned it.
+- **A pick is a loop** ([decision 2907](docs/decisions/2907-a-pick-can-be-a-mix.md)). The user picks one, or names those
+  they like. Then draw three new directions that each combine those in another way, and go on until they pick. A mix is a
+  new idea, not the old ones side by side: say what it took from which, and go on with the letters (D, E, F). Say in the
+  question that a mix is an answer. One asked for after a pick takes that pick back.
 - **Carry on meanwhile.** Do the parts that don't depend on the pick, then the next step. Never build your
   recommendation while you wait, and never take silence as a yes.
 - **Write down the pick.** Put it on the step's issue with its date and who picked, and draw the picked direction as the
@@ -174,8 +179,9 @@ Lanes run side by side, so every PR is built to merge into a `main` that moved w
 - **Add, don't rewrite, in shared pages.** Change only the item your step is about; don't rewrap, reorder or
   reformat the rest of a shared page.
 - **A decision record takes its pull request's number** ([decision 1529](docs/decisions/1529-records-take-the-pull-requests-number.md)),
-  so open the draft first. No other pull request can have it. The decisions index merges by union, so two new rows
-  both stay; drop a row that ends up there twice.
+  so open the draft first. No other pull request can have it. Add only the record's own file: no page lists
+  the records, since GitHub would have two pull requests that each add a row conflict
+  ([decision 2912](docs/decisions/2912-a-record-is-listed-nowhere-else.md)).
 - **Merge `main` in only when the PR conflicts with it or fails in the merge queue**, and run `npm run check` again. The
   queue tests every PR on top of the latest `main`, and each push runs the whole CI again.
 - **Lanes own folders.** Plan lanes so two never edit the same source files, as

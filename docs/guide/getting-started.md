@@ -1,25 +1,21 @@
 # Getting started
 
-This tutorial takes you from a fresh clone to a session that has asked you something, changed a file, and had its
+This tutorial takes you from a download to a session that has asked you something, changed a file, and had its
 change reviewed. It takes about ten minutes. Keys are written for the Mac; on Linux, Ctrl stands in for ⌘.
 
 ## What you need
 
-- macOS or Linux, Node 22 (the version in `.nvmrc`) and git. Linux also needs Python 3 and a C++ compiler (`build-essential` on Debian and Ubuntu), which `npm ci` builds the terminal with.
-- A clone of this repository: `git clone https://github.com/snuffish-labs/moonvane`.
+- A Mac with Apple silicon, or Linux on x64, and git.
 - A Claude subscription. Claude Code too, but the welcome shows how to install it if you don't have it.
 - A folder to try it on: a small git repository you don't mind Claude editing.
 
-## 1. Build and start MoonVane
+## 1. Download and start MoonVane
 
-From the repository root:
+1. Open the [newest release](https://github.com/snuffish-labs/moonvane/releases/latest). Under **Assets**, download the file
+   that ends in `mac.zip` for a Mac, or the `.AppImage` for Linux.
+2. Open it as [The first start](get-a-newer-build.md#the-first-start) says: your system stops a downloaded app the first time.
 
-```sh
-npm ci
-npm start
-```
-
-`npm start` builds MoonVane and its workspace packages first, so the first start takes longer.
+To run MoonVane from its code instead, see [Run it from its code](../../README.md#run-it-from-its-code).
 
 ## 2. Connect what you use
 
@@ -90,63 +86,9 @@ its row to read only those changes.
 What is yours stands at the left: your message, and under it whether Claude is working, waits for you or is done. What
 Claude did stands at the right: the result, the files it changed and the commands it ran, then its answer.
 
-Press a file or a command to see what changed in it or what it printed, in a small popup at its row. The file's name in
-the popup opens it in Antigravity. A right-click on the row has the same, and **Open file**.
-
-To see all that a turn did, press **All steps, in order** under it. Every step stands at the left, under what Claude
-wrote on the way, and the picked one at the right with all of it: an edit's lines, what a command printed, what a subagent
-came back with. J and K go to the next and the previous step and N to the next one that failed. The tabs on top show only
-what the turn changed, ran, asked or read, and Esc closes it.
-
-When the work takes several steps, Claude keeps a **Checklist** on top of the turn: what is done, what it is doing now and
-what is left. You don't have to ask for it. Beside it, **Choices Claude made** says what Claude settled for you and what
-it chose that over; write to it if you want the other. Both are still there when you resume the session. While Claude
-works, the session's row in the sidebar says how far the list is, such as "4 of 8".
-
-![A session where Claude works: the checklist on top of the turn with four of eight items done and one under way, the choices Claude made beside it, and the same count on the session's row in the sidebar](images/checklist.png#gh-dark-mode-only)
-![A session where Claude works: the checklist on top of the turn with four of eight items done and one under way, the choices Claude made beside it, and the same count on the session's row in the sidebar](images/checklist-latte.png#gh-light-mode-only)
-
-When you send the next message, the turn before it folds to one row; click the row to open
-it again.
-
-Claude shows what can be shown, such as a list, a comparison or a diagram, as a surface: the stage opens beside the
-chat, which keeps the takeaway. **Maximize** (⇧⌘S) gives it the whole session until **Restore** (⇧⌘S) or Esc, and also opens a hidden stage straight into fullscreen. **Hide stage** closes it, and **Show stage** over the chat opens it again. These buttons stay in view while
-you scroll the surface.
-
-When you ask how something works or looks, Claude can also draw it: a picture in the app's own colours, which can move
-and have buttons to try. **Pause** stops a moving drawing, and **Play** starts it, also when your system is set to
-reduce motion. Ask for a drawing in your own words, such as "draw how binary search finds 37". To have it changed,
-press **Comment** and say what.
-
-For something to try by hand, such as a simulation with sliders, turn on
-[drawings with code](change-settings.md#let-claude-draw-with-code).
-
-When a surface
-lists open questions, press **Answer** on each, write, and press ↵, or press **Do that** where Claude recommends an answer you agree with; **Send** gives Claude all the answers at once. The status
-bar at the bottom says what the session is doing. Click it, or press Space then E, to see what it said before.
-Right-click a code block in Claude's reply for **Copy**, **Wrap** and **Open**, the same as the buttons on its header.
-Right-click the reply itself for **Copy**, and **Preview** on the last one. A message that waits in the queue has
-**Send now** and **Delete**.
-Point at one of your own messages, or right-click it, for **Rewind to here** and **Copy**; the copy says "Copied"
-under the message, or why it failed. A rewind takes that message and all after it out of the chat, and puts its text
-back in the message box. The surfaces on the stage go back to how they were before that message, and the whole
-conversation stays in History.
-
-When files have changed since that message, MoonVane asks which of them go back too. A file you or a command changed as
-well, or another session, has no tick, so your own work stays unless you tick it. Press ↵ to rewind and put the ticked
-files back, **E** to rewind only the conversation, or Esc to leave both. A line in the chat then names the files that
-went back. Changes in a file that goes back are gone unless you have committed them. MoonVane knows how the files were
-only in a folder with git and while the session stays open; otherwise it rewinds without asking, and the files stay as
-they are.
-
-To take out one turn and keep those after it, right-click the turn's row, or your message in it, and choose **Remove this
-turn**. MoonVane asks first; press ↵ to remove it. Claude then no longer knows what was in the turn, and what the session
-runs in the background stops. The files the turn changed stay as they are. **Put back** in the line where the turn was
-brings it back, until you send the next message or quit MoonVane. After that the whole conversation is in History. A
-turn from before Claude Code compacted the conversation can't be removed, since the summary Claude goes on from has it.
-
-Right-click an agent under **Asked** in the
-chat, or in the panel that ⇧⌘A opens, for **Open** and, while it runs, **Stop**.
+When you send the next message, the turn before it folds to one row; click the row to open it again. [Read what a turn
+did](start-a-session.md#read-what-a-turn-did) has the rest, and [Use what Claude
+shows](start-a-session.md#use-what-claude-shows) says what you can do on the stage.
 
 ## 4. Answer from Needs you
 
@@ -173,7 +115,7 @@ Once Claude has written the file:
 
 ## 6. Quit and come back
 
-Quit MoonVane (⌘Q) and run `npm start` again. The sessions that were open come back where they were, conversation
+Quit MoonVane (⌘Q) and open it again. The sessions that were open come back where they were, conversation
 included, since each one resumes its Claude Code session. When some can't, a banner names them and says why, and
 **Show all** lists each with its error id.
 

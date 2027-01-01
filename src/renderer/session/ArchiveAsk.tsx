@@ -18,7 +18,7 @@ const SETTLE_MS = 1000;
 /** Claude reads what a subagent or a command came to in a turn of its own, which shows only with the first word of its answer. */
 const READS_MS = 15_000;
 
-/** The words of each way out of a session: archived, or on in a terminal with the command copied. */
+/** The words of each way out of a session: archived, stopped on your own server, or on in a terminal with the command copied. */
 const WORDS = {
   archive: {
     label: "Archive while Claude works",
@@ -32,6 +32,20 @@ const WORDS = {
     rest: "",
     now: "Archive now",
     not: "Don't archive",
+    key: "session.archive",
+  },
+  server: {
+    label: "Stop while Claude works",
+    anyway: "Stop it anyway?",
+    over: "Stop it?",
+    stop: "Stop it now",
+    go: "Stop",
+    later: "Stop when",
+    stay: "Keep it",
+    waits: "Stops when",
+    rest: "",
+    now: "Stop now",
+    not: "Don't stop",
     key: "session.archive",
   },
   terminal: {
@@ -69,6 +83,8 @@ interface ArchiveAskProps {
   onGo: () => void;
 }
 
+const wordsOf = (to: Archiving["to"], { server }: SessionInfo) => WORDS[to === "archive" && server ? "server" : to];
+
 /** What is lost or left when it stops now; `ran` is how long its turn has run, null once it is over. */
 function stopWords({ workLeft }: SessionInfo, queued: number, ran: string | null): string {
   const files = workLeft?.files ?? 0;
@@ -84,7 +100,7 @@ function stopWords({ workLeft }: SessionInfo, queued: number, ran: string | null
 
 function Asks({ onTo, to, info, busy, queued, agents, keys, onGo }: ArchiveAskProps) {
   const chips = useKeys();
-  const say = WORDS[to];
+  const say = wordsOf(to, info);
   const ran = useWaited(info.activeAt);
   const box = useRef<HTMLDivElement>(null);
   const stay = () => onTo();
@@ -140,7 +156,7 @@ function Asks({ onTo, to, info, busy, queued, agents, keys, onGo }: ArchiveAskPr
 /** Goes once its turn is over and what it started is done, unless that ended with something for you. */
 function Later({ onTo, to, info, busy, queued, agents, failed, onGo }: ArchiveAskProps) {
   const chips = useKeys();
-  const say = WORDS[to];
+  const say = wordsOf(to, info);
   const { asked, state, stoppedAt } = info;
   const latest = useRef({ onGo, onTo });
   latest.current = { onGo, onTo };
@@ -148,7 +164,9 @@ function Later({ onTo, to, info, busy, queued, agents, failed, onGo }: ArchiveAs
   const stays = asked !== undefined || failed || stopped;
   const commands = commandsIn(info.background).length;
   const beside = agents + commands;
-  const over = !busy && (stopped || (queued === 0 && beside === 0));
+  // Nothing says how it goes on your server while that can't be reached, and nothing could stop it.
+  const lost = info.server?.lostAt !== undefined;
+  const over = !lost && !busy && (stopped || (queued === 0 && beside === 0));
   // Set from when one of those is done until Claude starts a turn, in which it reads what that came to.
   const unread = useRef(false);
   const was = useRef({ busy, beside });

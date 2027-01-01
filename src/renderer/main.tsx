@@ -20,7 +20,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { ageOf } from "./clock.js";
+import { ageOf, clockTime } from "./clock.js";
 import { errorText } from "./error-text.js";
 import { Findable } from "./find/Findable.js";
 import { lazyView } from "./lazy-view.js";
@@ -74,6 +74,7 @@ import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
 import type { CloudRow } from "../main/cloud/cloud-sessions.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { OpenPlan, PlanView } from "../main/plans/plans.js";
+import type { ServerState } from "../main/server/server-sessions.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import {
@@ -261,6 +262,7 @@ const RunPlanDialog = lazyView(async () => (await import("./session-menu/RunPlan
 const PerformanceView = lazyView(async () => (await import("./performance/PerformanceView.js")).PerformanceView);
 const PerformanceFoot = lazyView(async () => (await import("./performance/PerformanceFoot.js")).PerformanceFoot);
 const HistoryView = lazyView(async () => (await import("./history/HistoryView.js")).HistoryView);
+const LibraryView = lazyView(async () => (await import("./library/LibraryView.js")).LibraryView);
 const PaletteOverlay = lazyView(async () => (await import("./palette/PaletteOverlay.js")).PaletteOverlay);
 const DevOpsView = lazyView(async () => (await import("./devops/DevOpsView.js")).DevOpsView);
 const OwnPull = lazyView(async () => (await import("./pulls/OwnPull.js")).OwnPull);
@@ -365,6 +367,7 @@ function connection(shown: SessionSnapshot | undefined): string | null {
   if (!shown || shown.connected || shown.info.pull) return null;
   // Nothing connects to one that stopped or waits in the queue, which the status bar says as its row does.
   if (shown.info.stoppedAt !== undefined || shown.info.state === "queued") return null;
+  if (shown.info.server?.lostAt) return `Can't reach ${shown.info.server.name}. It goes on there.`;
   return shown.unreachable ? "Can't reach the session" : "Connecting…";
 }
 
@@ -643,7 +646,7 @@ function useNewerBuild(now: number, onError: (message: string) => void): ReactNo
   if (!build) return null;
   const notThis = () =>
     void bridge()
-      .newerBuild.notThis(build.commit)
+      .newerBuild.notThis(build.tag)
       .catch((err: unknown) => onError(`Couldn't turn that build down: ${errorText(err)}`));
   return (
     <Suspense fallback={null}>
@@ -845,17 +848,19 @@ function PlanSheet(
 
 /** Home, shown whenever no session is and on ⌘N: what each of its buttons starts. */
 function HomeView(
-  props: Pick<HomeProps, "draft" | "lastFolder" | "covered" | "onContinue" | "onResume" | "onNewPlan"> & {
+  props: Pick<HomeProps, "draft" | "lastFolder" | "covered" | "onContinue" | "onResume" | "onLibrary" | "onNewPlan"> & {
     newPlan: NewPlanFrom | null;
     views: SessionViews;
     onStarted: (id: string, message: string, images?: ImageInput[]) => void;
     /** A cloud session was opened on claude.ai: its row is the one to show. */
     onCloud: (id: string) => void;
+    /** A session was started on your own server, with its first message. */
+    onThere: (id: string) => void;
     onReview: (id: string) => void;
     onError: (m: string) => void;
   },
 ) {
-  const { views, onStarted, onCloud, onReview, onError, covered, newPlan, ...home } = props;
+  const { views, onStarted, onCloud, onThere, onReview, onError, covered, newPlan, ...home } = props;
   const recent = useRecentFolders(onError);
   const earlyStart = useMemo<EarlyStarter>(() => {
     const { set, onChange } = bridge().earlyStart;
@@ -866,6 +871,10 @@ function HomeView(
     };
   }, [onError]);
   const defaultModel = useDefaultModel(onError);
+  const [server, setServer] = useState<ServerState | null>(null);
+  useEffect(() => bridge().settings.ownServer.onChange(setServer), []);
+  const [offersTemplates, setOffersTemplates] = useState(DEFAULT_SETTINGS.templatesOnNewSession);
+  useEffect(() => bridge().settings.onChange((s) => setOffersTemplates(s.templatesOnNewSession)), []);
   const listedPlans = useRef(new Map<string, OpenPlan>());
   const [confirmPlan, setConfirmPlan] = useState<{ from: PlanFrom; plan: OpenPlan } | null>(null);
   const busy = useSyncExternalStore(views.subscribe, views.getSnapshot)
@@ -884,6 +893,8 @@ function HomeView(
         readFiles={bridge().filesAt}
         busy={busy}
         earlyStart={earlyStart}
+        templates={bridge().templates}
+        templateTiles={offersTemplates}
         onStart={async (at, { text, images }, where) => {
           const from = home.draft.from;
           const item =
@@ -908,6 +919,18 @@ function HomeView(
           home.draft.clear();
           onCloud(id);
         }}
+        server={
+          server
+            ? {
+                state: server,
+                onStart: async ({ cwd, mode, model }, task) => {
+                  const id = await bridge().settings.ownServer.start(cwd, task, mode, model);
+                  home.draft.clear();
+                  onThere(id);
+                },
+              }
+            : undefined
+        }
         openPlans={async (cwd) => {
           const list = await bridge().plan.open(cwd);
           for (const p of list) listedPlans.current.set(p.file, p);
@@ -1144,7 +1167,8 @@ function useLastSession(session: string | null, views: SessionViews, go: Go) {
   }, [session]);
   const info = views.getSnapshot().find((s) => s.info.id === last)?.info;
   // A review session holds a teammate's code: no project of yours, and nothing past opens in it.
-  if (!info || info.pull) return { folder: null, project: null, running: undefined };
+  // One on your server works in no folder of this computer.
+  if (!info || info.pull || info.server) return { folder: null, project: null, running: undefined };
   const open = async (message: string) => {
     views.sendChat(info.id, message);
     go({ view: "session", id: info.id });
@@ -1158,7 +1182,7 @@ function useLastSession(session: string | null, views: SessionViews, go: Go) {
     folder: its ?? info.worktreeOf?.folder ?? info.cwd,
     // The palette knows a folder's repository only from a session that ran there, as this one did.
     project: its ?? info.cwd,
-    running: opens ? { name: nameOf(info), open } : undefined,
+    running: opens ? { name: nameOf(info), cwd: info.cwd, open } : undefined,
   };
 }
 
@@ -1213,6 +1237,14 @@ function useVisited(session: string | null): readonly string[] {
   return visited;
 }
 
+/** How long a session has been as it is. One whose server can't be reached went on there, so it says since when. */
+const ageIn = ({ info, since }: SessionSnapshot, now: number) =>
+  info.server?.lostAt ? `from ${clockTime(info.server.lostAt, now)}` : ageOf(Math.max(0, now - since));
+
+/** Its folder, where the row says something else, and the name of your server when the folder is there. */
+const folderOf = ({ server, worktreeOf, branch, cwd }: SessionInfo): Pick<SessionEntry, "folder" | "server"> =>
+  server ? { server: server.name } : (worktreeOf ?? branch) !== undefined ? { folder: shortPath(cwd) } : {};
+
 /** The sidebar's rows: a session each, and one per plan for its phases' sessions, saying which one it stands under. */
 function useRows(
   sessions: readonly SessionSnapshot[],
@@ -1232,11 +1264,11 @@ function useRows(
         name: nameOf(s.info),
         ring: s.ring,
         status: s.status,
-        age: ageOf(Math.max(0, now - s.since)),
+        age: ageIn(s, now),
         steps: s.steps,
         path: placeOf(s.info),
         at: atOf(s.info, inbox, infos),
-        ...((s.info.worktreeOf ?? s.info.branch) !== undefined && { folder: shortPath(s.info.cwd) }),
+        ...folderOf(s.info),
         branch: branchLines(s.info, now),
         activeAt: s.info.activeAt ?? 0,
         asks: s.info.asked !== undefined && s.info.state === "running",
@@ -2543,6 +2575,17 @@ function useRuns(entries: readonly SessionEntry[], sessions: readonly SessionSna
   }, [entries, sessions]);
 }
 
+function LibraryPage({ shown, ...props }: Omit<ComponentProps<typeof LibraryView>, "templates"> & { shown: boolean }) {
+  if (!shown) return null;
+  return (
+    <ErrorBoundary view="Library">
+      <Suspense fallback={null}>
+        <LibraryView templates={bridge().templates} {...props} />
+      </Suspense>
+    </ErrorBoundary>
+  );
+}
+
 function PerformancePage({
   shown,
   improving,
@@ -3315,6 +3358,7 @@ function App({ views }: { views: SessionViews }) {
               context={shown.usage.context}
               live={isLive(shown)}
               change={(msg) => configure(shown.info.id, msg)}
+              server={shown.info.server?.name}
               askDefault={() => bridge().claudeDefaultModel(settingsFolder(shown))}
               onReset={() => {
                 void reset(shown.info.id, settingsFolder(shown), shown.settings?.readOnly ?? false);
@@ -3356,7 +3400,14 @@ function App({ views }: { views: SessionViews }) {
       }
     >
       <Cover is="settings" name="Settings" route={route}>
-        <SettingsPage at={route.settings} onAt={covers.settings} onBack={covers.back} mac={mac} />
+        <SettingsPage
+          at={route.settings}
+          onAt={covers.settings}
+          onBack={covers.back}
+          onLibrary={() => go({ view: "library" })}
+          mac={mac}
+          onShow={(id) => go({ view: "session", id })}
+        />
       </Cover>
       <Cover is="tour" name="The Tour" route={route}>
         <TourView
@@ -3469,6 +3520,25 @@ function App({ views }: { views: SessionViews }) {
             </Suspense>
           </ErrorBoundary>
         )}
+        <LibraryPage
+          shown={behind.view === "library"}
+          mac={mac}
+          now={now}
+          at={route.library}
+          onAt={change.library}
+          onSettings={() => openSettings("Surfaces")}
+          use={{
+            inNew: (template) => {
+              // The start under way empties the draft when it is done, and the template would go with it.
+              if (homeDraft.starting) return setNotice("A session is starting. Use the template once it has started.");
+              openHome();
+              // After it: going to New session forgets what was picked for a message never written.
+              homeDraft.startWith(template);
+            },
+            last: last.running,
+            notice: setNotice,
+          }}
+        />
         <PerformancePage
           shown={behind.view === "performance"}
           sessions={runs}
@@ -3547,9 +3617,11 @@ function App({ views }: { views: SessionViews }) {
               views={views}
               onStarted={started}
               onCloud={(id) => go({ view: "cloud", id })}
+              onThere={(id) => started(id, "")}
               onReview={(id) => go(reviewOf(id, "uncommitted"))}
               onContinue={continuePast}
               onResume={() => go({ view: "history" })}
+              onLibrary={() => go({ view: "library", shelf: "all", query: "" })}
               onError={setNotice}
             />
           </ErrorBoundary>
@@ -3573,6 +3645,7 @@ function App({ views }: { views: SessionViews }) {
               revert={reviewRevert}
               edit={reviewEdit}
               open={reviewOpen}
+              there={kept.info.server?.name}
               onDrafts={reviewDrafted}
               ask={askIn(route.session)}
               onAskShown={landed}
@@ -3860,8 +3933,8 @@ async function draw(at: HTMLElement): Promise<void> {
     keep: (id, messages) => bridge().keepUnsent(id, messages),
     onFailure: (what, err) => void bridge().viewFailed(what, errorText(err)),
   });
-  const { saveTemplate, onDrawingEnded, settings } = bridge();
-  const surfaceHost = { saveTemplate, onDrawingEnded: withPastEnds(onDrawingEnded), settings };
+  const { saveTemplate, onDrawingEnded, settings, templates } = bridge();
+  const surfaceHost = { saveTemplate, onDrawingEnded: withPastEnds(onDrawingEnded), settings, templates };
   createRoot(at).render(
     <StrictMode>
       {/* Every pull request's diff reads its pictures from the blobs kept for pull requests; a session's review sets its own. */}

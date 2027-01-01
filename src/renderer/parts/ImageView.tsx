@@ -14,18 +14,26 @@ export function ImageView(props: { src: string; alt: string } & Pick<ComponentPr
       <button type="button" className="kd-thumb" aria-label={`View ${alt}`} onClick={() => setOpen(true)}>
         <img src={src} alt={alt} onLoad={onLoad} onError={onError} />
       </button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogBackdrop className="kd-scrim" />
-        <DialogContent className="kd-image-viewer" aria-label={alt}>
-          <div className="kd-preview-bar">
-            <span className="kd-preview-lang">{alt}</span>
-            <Button variant="quiet" kbd="Esc" onClick={() => setOpen(false)}>
-              Close
-            </Button>
-          </div>
-          <img className="kd-image-viewer-img" src={src} alt={alt} />
-        </DialogContent>
-      </Dialog>
+      <FullImage src={src} alt={alt} open={open} onOpenChange={setOpen} />
     </>
+  );
+}
+
+/** An image at full size, in a dialog. */
+export function FullImage(props: { src: string; alt: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { src, alt, open, onOpenChange } = props;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogBackdrop className="kd-scrim" />
+      <DialogContent className="kd-image-viewer" aria-label={alt}>
+        <div className="kd-preview-bar">
+          <span className="kd-preview-lang">{alt}</span>
+          <Button variant="quiet" kbd="Esc" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+        </div>
+        <img className="kd-image-viewer-img" src={src} alt={alt} />
+      </DialogContent>
+    </Dialog>
   );
 }

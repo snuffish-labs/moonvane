@@ -83,6 +83,7 @@ to every card.
 | L, H | Go into the open card, where ⇥ goes through its buttons and links, or back to the list |
 | ↵, or a double-click on a row | Open the card's session, a mention's work item, a push's review, your pull request with new comments, claude.ai for a cloud session, the chat a question was asked in, or an earlier ask's session |
 | O | Open a failed build's log in Azure DevOps or on GitHub |
+| ⇧F1 | Put a ? on every part of the view, which says what it does: [Get help on a view](use-the-keyboard.md#get-help-on-a-view) |
 
 ## Mentions on work items
 

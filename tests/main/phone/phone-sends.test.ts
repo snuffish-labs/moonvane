@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   got = [];
   queue = new NeedsYou(
-    { changed: () => undefined, earlierChanged: () => undefined },
+    { changed: () => undefined, earlierChanged: () => undefined, unsent: () => undefined },
     (session, msg) => {
       got.push([session, msg]);
       queue.onHostMessage(session, { type: msg.type === "answer" ? "card-closed" : "surface-closed", id: msg.id });
@@ -48,9 +48,9 @@ beforeEach(() => {
     needsYou: queue,
     sessionOf: (link) => (link === "gone" ? null : link),
     write: (session, text) => {
-      if (session === "stopped") return false;
+      if (session === "stopped") return "It doesn't run.";
       got.push([session, text]);
-      return true;
+      return null;
     },
   });
 });

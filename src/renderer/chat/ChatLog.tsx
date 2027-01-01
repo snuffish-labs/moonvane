@@ -32,6 +32,7 @@ import { EndedEarly, endedEarly } from "./EndedEarly.js";
 import { FoldRow } from "./FoldRow.js";
 import { newsOf } from "./folded.js";
 import { turnIn, useFolding } from "./folding.js";
+import { GrowsContext } from "./image-reading.js";
 import { useLogPlace } from "./log-place.js";
 import { ResultLine } from "./Markdown.js";
 import { Missed } from "./Missed.js";
@@ -453,15 +454,15 @@ export function ChatLog(props: ChatLogProps) {
           {(isRunning || claudes.length > 0 || endedEarly(t)) && <h3 className="kd-sr-only">Claude</h3>}
           {isRunning && <Now messages={messages} results={results} />}
           {t === about.turn && about.question}
-          {result && <ResultLine source={result.source} />}
+          {result && <ResultLine source={result.source} newest={t === newest} />}
           {t === settled && cut ? (
             <StoppedBand {...cut} />
           ) : (
             <EndedEarly turn={t} results={results} newest={t === newest} again={againAfter(t)} onRewind={rewind} />
           )}
-          {its && <NotedGroups noted={its} live={t === live} />}
-          {claudes.length > 0 && (
-            <NewestTurnContext.Provider value={t === newest}>
+          <NewestTurnContext.Provider value={t === newest}>
+            {its && <NotedGroups noted={its} live={t === live} />}
+            {claudes.length > 0 && (
               <ClaudeTurn
                 messages={claudes}
                 asked={t.user}
@@ -473,8 +474,8 @@ export function ChatLog(props: ChatLogProps) {
                 folderGone={t === gone}
                 asksBelow={standsBelow(t, settled, props)}
               />
-            </NewestTurnContext.Provider>
-          )}
+            )}
+          </NewestTurnContext.Provider>
           {props.waiting?.proposal && t === live && <ProposedSessions {...props.waiting.proposal} />}
           {did}
           {under(t)}
@@ -520,8 +521,15 @@ export function ChatLog(props: ChatLogProps) {
   };
 
   return (
-    <>
-      <div ref={place.log} className="kd-chat" tabIndex={-1} aria-live="polite" onScroll={place.onScroll}>
+    <GrowsContext.Provider value={place.grows}>
+      <div
+        ref={place.log}
+        className="kd-chat"
+        tabIndex={-1}
+        aria-live="polite"
+        onScroll={place.onScroll}
+        onScrollEnd={place.onScrollEnd}
+      >
         {turns.map((t, i) => {
           return (
             <Fragment key={keyOf(t)}>
@@ -567,6 +575,6 @@ export function ChatLog(props: ChatLogProps) {
         <div ref={place.end}>{props.over}</div>
       </div>
       <Missed news={missed ? news : null} onJump={jump} />
-    </>
+    </GrowsContext.Provider>
   );
 }

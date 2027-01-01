@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { docProblems } from "../../scripts/check-docs.ts";
+import { docProblems, pictureProblems } from "../../scripts/check-docs.ts";
 
-function repo(files: Record<string, string>): string {
+function repo(files: Record<string, string | Buffer>): string {
   const root = mkdtempSync(join(tmpdir(), "check-docs-"));
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -14,6 +14,9 @@ function repo(files: Record<string, string>): string {
 }
 
 const pkg = JSON.stringify({ scripts: { build: "tsc", "vc:build": "tsc" } });
+
+const record = (number: string) =>
+  `# ${number}. A choice\n\n- **Status:** Accepted\n- **Date:** 2026-12-30\n\n## Context\n`;
 
 describe("docProblems", () => {
   it("passes links to pages and headings that exist", () => {
@@ -62,20 +65,20 @@ describe("docProblems", () => {
   it("reports a page under docs/ that its folder's README.md doesn't link", () => {
     const root = repo({
       "package.json": pkg,
-      "docs/decisions/README.md": "# Decisions\n\n- [0001](0001-a.md)\n",
-      "docs/decisions/0001-a.md": "# 0001\n",
-      "docs/decisions/0002-b.md": "# 0002\n",
+      "docs/guide/README.md": "# Guide\n\n- [A](a.md)\n",
+      "docs/guide/a.md": "# A\n",
+      "docs/guide/b.md": "# B\n",
       "packages/core/README.md": "# core\n",
       "packages/core/AGENTS.md": "# Agents\n",
     });
     const files = [
-      "docs/decisions/README.md",
-      "docs/decisions/0001-a.md",
-      "docs/decisions/0002-b.md",
+      "docs/guide/README.md",
+      "docs/guide/a.md",
+      "docs/guide/b.md",
       "packages/core/README.md",
       "packages/core/AGENTS.md",
     ];
-    expect(docProblems(root, files, ["package.json"])).toEqual(["docs/decisions/README.md: doesn't link 0002-b.md"]);
+    expect(docProblems(root, files, ["package.json"])).toEqual(["docs/guide/README.md: doesn't link b.md"]);
   });
 
   it("reports em-dashes and filler words in prose, by line, but not in code", () => {
@@ -87,14 +90,23 @@ describe("docProblems", () => {
     ]);
   });
 
-  it("reports two decision records with one number, and a record the index lists twice", () => {
+  it("passes a decision record that only its own file knows of, so a pull request adds nothing else", () => {
+    const root = repo({
+      "package.json": pkg,
+      "docs/decisions/README.md": "# Decisions\n\nOne file per record.\n",
+      "docs/decisions/0001-a.md": record("0001"),
+    });
+    expect(docProblems(root, ["docs/decisions/README.md", "docs/decisions/0001-a.md"], ["package.json"])).toEqual([]);
+  });
+
+  it("reports two decision records with one number, and a table that lists a record", () => {
     const root = repo({
       "package.json": pkg,
       "docs/decisions/README.md":
-        "# Decisions\n\n| [0001](0001-a.md) |\n| [0002](0002-b.md) |\n| [0002](0002-c.md) |\n| [0001](0001-a.md) |\n\nSee [0001](0001-a.md).\n",
-      "docs/decisions/0001-a.md": "# 0001\n",
-      "docs/decisions/0002-b.md": "# 0002\n",
-      "docs/decisions/0002-c.md": "# 0002\n",
+        "# Decisions\n\n| Record |\n| --- |\n| [0001](0001-a.md) |\n\nSee [0002](0002-b.md).\n",
+      "docs/decisions/0001-a.md": record("0001"),
+      "docs/decisions/0002-b.md": record("0002"),
+      "docs/decisions/0002-c.md": record("0002"),
     });
     const files = [
       "docs/decisions/README.md",
@@ -104,7 +116,22 @@ describe("docProblems", () => {
     ];
     expect(docProblems(root, files, ["package.json"])).toEqual([
       "docs/decisions: 0002-b.md and 0002-c.md share 0002; give the newer one its pull request's number",
-      "docs/decisions/README.md: lists 0001-a.md more than once",
+      "docs/decisions/README.md: lists 0001-a.md; take the row out, since two PRs that each add one conflict on GitHub",
+    ]);
+  });
+
+  it("reports a decision record without its number, status or date at the top", () => {
+    const root = repo({
+      "package.json": pkg,
+      "docs/decisions/0001-a.md": record("0002"),
+      "docs/decisions/0003-c.md": record("0003").replace("- **Status", "**Status"),
+      "docs/decisions/0004-d.md": "# 0004. D\n\n- **Status:** Accepted\n\n## Context\n\n- **Date:** 2026-12-30\n",
+    });
+    const files = ["docs/decisions/0001-a.md", "docs/decisions/0003-c.md", "docs/decisions/0004-d.md"];
+    expect(docProblems(root, files, ["package.json"])).toEqual([
+      'docs/decisions/0001-a.md: start it with "# 0001. " and its title, then its Status and Date',
+      'docs/decisions/0003-c.md: start it with "# 0003. " and its title, then its Status and Date',
+      'docs/decisions/0004-d.md: start it with "# 0004. " and its title, then its Status and Date',
     ]);
   });
 
@@ -113,6 +140,36 @@ describe("docProblems", () => {
     const root = repo({ "package.json": pkg, "docs/design/plan.md": plan, "docs/other.md": plan });
     expect(docProblems(root, ["docs/design/plan.md", "docs/other.md"], ["package.json"])).toEqual([
       "docs/design/plan.md:7: put a blank line before this item, so an edit beside it merges cleanly",
+    ]);
+  });
+});
+
+/** A picture of one pixel. */
+const PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+describe("pictureProblems", () => {
+  it("passes a PNG whose chunks match their checksums", () => {
+    const root = repo({ "docs/boards/one.png": PIXEL });
+    expect(pictureProblems(root, ["docs/boards/one.png"])).toEqual([]);
+  });
+
+  it("reports a PNG with bytes changed inside its picture data", () => {
+    const changed = Buffer.from(PIXEL);
+    changed.write("2706", changed.indexOf("IDAT") + 6, "latin1");
+    const root = repo({ "docs/boards/one.png": PIXEL, "docs/boards/two.png": changed });
+    expect(pictureProblems(root, ["docs/boards/one.png", "docs/boards/two.png"])).toEqual([
+      "docs/boards/two.png: its IDAT chunk doesn't match its checksum, so the picture can't be read",
+    ]);
+  });
+
+  it("reports a PNG that stops before its end, and a file that isn't one", () => {
+    const root = repo({ "a.png": PIXEL.subarray(0, PIXEL.length - 12), "b.png": "<svg/>" });
+    expect(pictureProblems(root, ["a.png", "b.png"])).toEqual([
+      "a.png: is cut off, so the picture can't be read",
+      "b.png: doesn't start as a PNG does, so the picture can't be read",
     ]);
   });
 });

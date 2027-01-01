@@ -284,6 +284,15 @@ describe("markDone and archive", () => {
     );
   });
 
+  it("says why one on your own server couldn't be stopped", async () => {
+    fakeBridge(new Error("MoonVane can't reach north now."));
+    const notice = vi.fn();
+    archive({ ...session, server: { name: "north" } }, notice);
+    await vi.waitFor(() =>
+      expect(notice).toHaveBeenCalledWith("Couldn't stop Payments: MoonVane can't reach north now."),
+    );
+  });
+
   it("says which session couldn't be archived, and why, also when the reason isn't an Error", async () => {
     fakeBridge("busy");
     const notice = vi.fn();

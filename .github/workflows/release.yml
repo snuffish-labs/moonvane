@@ -1,0 +1,92 @@
+name: Release
+
+# Publishes MoonVane as a GitHub release (decision 2851): every Wednesday, and whenever someone starts it from the Actions
+# tab. docs/development.md says how.
+on:
+  schedule:
+    # Off the full hour, when GitHub has the most to start and is late the most.
+    - cron: "7 9 * * 3"
+      timezone: Europe/Stockholm
+  workflow_dispatch:
+    inputs:
+      part:
+        description: "The part of the version to raise: patch takes 0.1.4 to 0.1.5, minor to 0.2.0. The first release is 0.1.0."
+        type: choice
+        options: [patch, minor]
+        default: patch
+  # A change to this file plans and builds a release too, and publishes nothing.
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/release.ts
+
+permissions:
+  contents: read
+
+# One at a time: two at once would take the same version.
+concurrency:
+  group: release-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      before: ${{ steps.plan.outputs.before }}
+      notes: ${{ steps.plan.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Every commit's title and every tag, without the files they had.
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - id: plan
+        run: node --experimental-strip-types --no-warnings scripts/release.ts
+        env:
+          EVENT: ${{ github.event_name }}
+          PART: ${{ inputs.part || 'patch' }}
+
+  # The version is inside the app, so it is built for the release, and checked as every other build is.
+  package:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+
+  # Apart from the build, so no code from the repository or its packages runs where something can be published.
+  publish:
+    needs: [plan, package]
+    # A run started by hand on another branch only builds.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: moonvane-*
+          merge-multiple: true
+          path: files
+      # A run that is started again keeps its plan. When there was another release meanwhile, it would put an older
+      # MoonVane over a newer one.
+      #
+      # gh makes a draft, adds the files and then publishes it with its tag, so a release never lacks a file.
+      - shell: bash
+        run: |
+          newest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/")' |
+            sed -nE '/^v[0-9]+\.[0-9]+\.[0-9]+$/p' | sort -V | tail -1)
+          [ "$newest" = "$BEFORE" ] || { echo "::error::$newest came after this run was planned. Start a new one."; exit 1; }
+          gh release create "v$VERSION" "files/MoonVane-$VERSION-arm64-mac.zip" "files/MoonVane-$VERSION.AppImage" \
+            "files/moonvane-server-$VERSION-linux-x64.tar.gz" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "MoonVane $VERSION" --notes "$NOTES"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          BEFORE: ${{ needs.plan.outputs.before }}
+          NOTES: ${{ needs.plan.outputs.notes }}

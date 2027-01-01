@@ -8,6 +8,7 @@ import { sheetOpen } from "../../ui/sheet-open.js";
 import { isKey } from "../bound-keys.js";
 import { InViewContext } from "../chat/session-in-view.js";
 import { ErrorBoundary } from "../ErrorBoundary.js";
+import { HelpedChat } from "../help/ChatMark.js";
 import type { Land } from "../window/route.js";
 import type { WorkspaceEntry } from "../window/Window.js";
 import type { SessionSnapshot, SessionViews } from "./session-views.js";
@@ -86,6 +87,7 @@ export function SessionBoxes(props: {
         const { id } = info;
         const at = places.get(id);
         const front = id === shown;
+        const keys = front && !covered;
         return (
           <div
             key={id}
@@ -100,14 +102,16 @@ export function SessionBoxes(props: {
                 ? review(info, info.pull)
                 : View && (
                     <InViewContext.Provider value={inView.has(id)}>
-                      <View
-                        views={views}
-                        info={info}
-                        plan={plans.get(id) ?? null}
-                        visible={front && !covered}
-                        acts={acts}
-                        land={front && !covered ? land : null}
-                      />
+                      <HelpedChat.Provider value={keys}>
+                        <View
+                          views={views}
+                          info={info}
+                          plan={plans.get(id) ?? null}
+                          visible={keys}
+                          acts={acts}
+                          land={keys ? land : null}
+                        />
+                      </HelpedChat.Provider>
                     </InViewContext.Provider>
                   )}
             </ErrorBoundary>

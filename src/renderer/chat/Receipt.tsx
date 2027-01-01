@@ -3,11 +3,13 @@ import { ContextMenu } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { Folded } from "../find/unfold.js";
+import { ChatMark } from "../help/ChatMark.js";
 import { AskedRows } from "./AskedRows.js";
 import { LinkErrors, ReplyMarkdown, useOpenFile } from "./Markdown.js";
 import { useArrival } from "./motion.js";
 import type { Lines, Outcome } from "./outcome.js";
 import { PeekedContext } from "./peeked.js";
+import { NewestTurnContext } from "./session-links.js";
 import { SurfaceLinksContext } from "./surface-links.js";
 import type { ToolCall, ToolStatus } from "./turn.js";
 import { type Group, type GroupKind, inputPath, type Row, type Step, stepDetail, stepVerb } from "./turn-steps.js";
@@ -147,12 +149,15 @@ export function More({ n, onOpen }: { n: number; onOpen: () => void }) {
   );
 }
 
-function GroupBox({ group: g, onMore }: { group: Group; onMore: () => void }) {
+function GroupBox({ group: g, marked, onMore }: { group: Group; marked: boolean; onMore: () => void }) {
   const ref = useArrival<HTMLElement>("step");
   return (
     <section ref={ref} className="kd-receipt-group" data-kind={g.kind}>
       <h4 className="kd-receipt-head">
-        <Word key={g.head}>{g.head}</Word>
+        <span>
+          <Word key={g.head}>{g.head}</Word>
+          {marked && <ChatMark part="chat.did" />}
+        </span>
         {g.aside && <span className="kd-receipt-aside">{g.aside}</span>}
         {g.lines && (
           <span className="kd-receipt-aside">
@@ -189,11 +194,12 @@ export function Receipt({
   live: boolean;
   onMore: (kind: GroupKind) => void;
 }) {
+  const newest = useContext(NewestTurnContext);
   return (
     <div className="kd-receipt" data-live={live || undefined}>
       <div className="kd-receipt-groups">
-        {groups.map((g) => (
-          <GroupBox key={g.kind} group={g} onMore={() => onMore(g.kind)} />
+        {groups.map((g, i) => (
+          <GroupBox key={g.kind} group={g} marked={newest && i === 0} onMore={() => onMore(g.kind)} />
         ))}
       </div>
     </div>

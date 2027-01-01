@@ -5,6 +5,7 @@ import type { Card, CardAnswer } from "@moonvane/core/protocol";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Sending } from "../../shared/cards.js";
 import { Fresh } from "../../ui/components/Fresh.js";
+import { ChatMark } from "../help/ChatMark.js";
 import { CardView } from "./Cards.js";
 import { slideBack, slideOut } from "./motion.js";
 import { closesWithWords, waitedFor } from "./waiting.js";
@@ -26,7 +27,7 @@ interface WaitingBandProps {
   since: number | undefined;
   answer: (id: string, answer: CardAnswer) => void;
   /** Shows what the turn changed; absent where that isn't at hand. */
-  onReview?: () => void;
+  onReview?: (() => void) | undefined;
   /** Who waits for you, when it isn't Claude itself. */
   who?: string;
   /** The session is the shown one, so a proposal's keys and an approval's ⌘↵ act from anywhere in the window. */
@@ -52,7 +53,12 @@ function Waits({ cards, since, card, ...on }: WaitingBandProps & { card: Card })
     <div className="kd-band" tabIndex={-1}>
       <CardView
         card={card}
-        band={{ time, more: cards.length - 1, ...(on.who !== undefined && { who: on.who }) }}
+        band={{
+          time,
+          more: cards.length - 1,
+          help: <ChatMark part="chat.card" />,
+          ...(on.who !== undefined && { who: on.who }),
+        }}
         answer={on.answer}
         {...(on.onReview && { onReview: on.onReview })}
         onHandOff={() => on.onHandOff(card.id)}

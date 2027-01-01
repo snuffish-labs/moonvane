@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Spark } from "../../ui/components/Spark.js";
 import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { hasSoFar } from "./by-claude.js";
 import { readChecks, writeChecks } from "./drafts.js";
 import { UsedIn } from "./UsedIn.js";
@@ -84,7 +85,10 @@ export function ContextRail({ file, files, narrowed, firstRead, threads, now, ch
   return (
     <aside className="kd-pull-rail" aria-label="Context">
       {chapter}
-      <p className="kd-pull-rail-file">{nameOf(file.path)}</p>
+      <p className="kd-pull-rail-file">
+        {nameOf(file.path)}
+        <HelpMark part="review.file" />
+      </p>
       {why && (
         <section aria-label="This file">
           <h4 className="kd-pull-rail-head">

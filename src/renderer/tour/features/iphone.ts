@@ -39,6 +39,15 @@ export const IPHONE: FeatureGroup = {
       },
     },
     {
+      id: "iphone-app",
+      name: "An iPhone app",
+      does: "MoonVane as an app of its own on the iPhone, around the same page. It switches between your computers, and says what to check when it can't reach one.",
+      wayIn: "Built and installed with Xcode on a Mac.",
+      needs: "A Mac, and Tailscale on the phone.",
+      place: "settings:phone",
+      noDemonstration: "The app is on the iPhone, outside MoonVane's window, so the Tour can't play it here.",
+    },
+    {
       id: "the-list-on-the-phone",
       name: "What needs you, on the phone",
       does: "The cards that wait on top and your sessions after them, as they are now.",
@@ -191,6 +200,15 @@ export const IPHONE: FeatureGroup = {
           },
         ],
       },
+    },
+    {
+      id: "your-server-on-your-iphone",
+      name: "Your server on your iPhone",
+      does: "The server has the phone's page of its own, so you see its sessions, answer them and write to them with this computer closed. The phone also tells you when one needs you.",
+      wayIn: "moonvane --remote-control pair, in a terminal on the server, and scan the code.",
+      needs: "A server of your own, and Tailscale on it and on the phone.",
+      place: "settings:server",
+      noDemonstration: "It takes a server of your own, and the example has none.",
     },
   ],
 };

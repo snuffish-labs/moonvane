@@ -1,0 +1,130 @@
+# Run sessions on your own server
+
+Run sessions on a Linux server of your own, so they go on with this computer closed. MoonVane shows them among those
+here, and you read, write and answer as in any other. They run on your own Claude plan, signed in on the server.
+
+You need:
+
+- A server with Linux on x64, systemd, glibc and git, where you may use `sudo`.
+- SSH to it with a key, without typing a password.
+
+This page follows what MoonVane does in its tests. The way over SSH to a real server isn't tried yet.
+
+## Set the server up
+
+1. On the server, get `moonvane-server-<version>-linux-x64.tar.gz` from
+   [the newest release](https://github.com/snuffish-labs/moonvane/releases/latest) and unpack it. Release 0.1.0 doesn't have
+   the file. Until a newer one is out, make it from MoonVane's code on a computer with Linux on x64: `npm ci`, then
+   `npm run package:server`, which puts it in `release/`.
+2. In the folder you unpacked, run `bin/moonvane --remote-control`.
+3. Answer what it asks: Claude's sign-in, then GitHub, Azure DevOps, whose name the commits have and your iPhone. You can
+   skip GitHub, Azure DevOps and the iPhone.
+4. When its menu shows, press Q. What you set up goes on without it.
+
+From then on the command is `moonvane --remote-control`, in any folder.
+
+## Connect MoonVane to it
+
+1. In a terminal on this computer, run `ssh` with the server's address once, such as `ssh sam@north.example.com`. If it asks
+   whether you trust the server, answer there. MoonVane never answers that for you.
+2. In MoonVane, open Settings (⌘,) and then **Your server**.
+3. Write the same address in **Where it is** and press **Connect**.
+
+![Settings › Your server before you connect one: set the server up, with Copy, then a field for where it is with Connect, then that MoonVane reaches it](images/your-server.png#gh-dark-mode-only)
+![Settings › Your server before you connect one: set the server up, with Copy, then a field for where it is with Connect, then that MoonVane reaches it](images/your-server-latte.png#gh-light-mode-only)
+
+The page then has the server's name and **reached now**. MoonVane keeps the address and no key. It opens no port on the
+server, and only the user who set the server up can reach the sessions.
+
+## Start a session there
+
+Put the repository on the server first, once. In a terminal there, signed in to GitHub or Azure DevOps as the setup asks:
+
+```sh
+moonvane --remote-control clone https://github.com/acme/shop-web
+```
+
+Then start sessions from home, in your own clone of it:
+
+1. Press ⌘N, pick the folder and write the task.
+2. Press **This folder** in the message box and choose **Run on north** (4), with your server's name.
+3. Pick a mode and a model if you want others than Claude's defaults on the server.
+4. Press **Send** (↵).
+
+The server brings its clone up to date, and the session gets a branch and a folder of its own there. It starts from what is
+on GitHub or Azure DevOps. So when commits or files here aren't there yet, a line under the buttons counts them. Push them
+first if the task needs them.
+
+When the row can't be picked, it says why: north can't be reached, is paused, has no clone of this repository, or needs a
+newer MoonVane.
+
+You can also start one on the server itself. Run `moonvane --remote-control`, press N, and write the repository and the task:
+`start acme/shop-web Fix the cart total`.
+
+## Work with it
+
+- **Its row** has the server and the repository on the last line, such as `north · acme/shop-web`.
+- **What it asks** is in Needs you, and you answer there or in the chat. When the repository has project settings, each new
+  session asks whether to load them, and your answer holds for that session.
+- **To stop it,** right-click its row and pick **Stop on north**. Its folder stays on the server.
+- **To see what it changed,** press ⇧⌘R (Ctrl ⇧ R on Linux). [Review](review-changes.md) reads
+  the folder on the server, also what isn't committed. Your comments and edits go there too.
+- **Its files are on the server.** So the terminal, the app beside the chat, Hand off and Rename aren't there for it, and a
+  file from this computer can't be attached. Paste its text, or an image.
+
+## Look after it
+
+Settings › **Your server** says how the server is. Each part also says it in the list at the left, such as **1 needs you**
+beside **Sessions**.
+
+- **Pause** stops Claude in every session there and starts nothing new, until you press **Go on**.
+- **Show it** opens the session that waits for you.
+- **Sign out** takes the server's sign-in to Claude, GitHub or Azure DevOps away. Without Claude's no session there can go on,
+  so with sessions there it asks first. **Sign in** signs it in again.
+- **Clone** puts another repository there. Write its address and press ↵.
+- **Delete** takes a repository off the server, with its sessions' folders. It first says which commits, files and stashes are
+  only there. **Delete it for good** deletes them too, and nothing brings them back.
+- **Read them** under **Logs** shows what the service wrote last.
+- **Update** gets the newest MoonVane for the server, when there is one. It may ask for your password there.
+
+Sign in, Clone, Read them and Update open the server's own view, the same as `moonvane --remote-control` shows in a terminal
+there. **Its view**, at the top of the page, opens it without one of them: press ⇥ on **Your server** in the list. ⇧⇥ goes
+back to the settings and leaves the view as it is, and **Q** closes it.
+
+## Use it from your iPhone
+
+The server has the same page for your iPhone as MoonVane on this computer, with the server's own sessions. It works
+while this computer is closed.
+
+1. Put [Tailscale](https://tailscale.com/download/linux) on the server and on the iPhone, signed in with the same
+   account. The server's name becomes public then, as [the iPhone page](use-it-from-your-iphone.md) says of a
+   computer's.
+2. In a terminal on the server, run `moonvane --remote-control pair`, or choose **Devices** and then **Pair an iPhone**
+   in its menu. The first time it asks for your password.
+3. Scan the code with the iPhone's camera, and go on as under [*Pair the
+   phone*](use-it-from-your-iphone.md#pair-the-phone) from step 3. [The iPhone app](install-the-iphone-app.md) scans it
+   too, and keeps the server beside your computers.
+
+You can turn on notifications there, as [*Hear when something needs
+you*](use-it-from-your-iphone.md#hear-when-something-needs-you) says. While MoonVane is connected to the server, the
+phone hears of something only once it has waited for a minute, since you may be answering it here.
+
+**Devices** in the server's menu lists the phones, and ↵ twice on one shuts it out. `phones` and `unpair` do the same
+from a script.
+
+## When MoonVane can't reach it
+
+The rows say **Can't reach north** and since when, and the sessions go on there. MoonVane tries again by itself. The page
+**Your server** says why:
+
+| It says | Do this |
+| --- | --- |
+| Permission denied | Your key isn't on the server, or needs its passphrase. `ssh` in a terminal must work without a question. |
+| Host key verification failed | Run `ssh` with the address in a terminal once, and answer whether you trust it. |
+| Another MoonVane uses it now | One MoonVane has the server at a time. Go to this one's window to take it back. |
+| Its MoonVane may be older or newer | Run `moonvane --remote-control update` on the server, and [get the newest build](get-a-newer-build.md) here. |
+
+For anything else, run `moonvane --remote-control check` on the server. It says how each part is, and how to mend it. All the
+words of the command are in [its reference](../reference/server-command.md).
+
+**Disconnect** on the same page takes the sessions out of MoonVane. They go on there.

@@ -1,7 +1,7 @@
 // A comment on a line of a session's changes: as you draft it in Review, and once you have sent it, with Claude's answer
 // (plan RV4), as the session keeps it.
 
-import { type Answer, answerOf } from "@moonvane/core/protocol";
+import { type Answer, type AnswersCall, answerOf } from "@moonvane/core/protocol";
 
 /** The code a comment is about, when that isn't its lines whole: from a character of its first line up to one of its last. */
 export type Part = { from: number; to: number; text: string };
@@ -66,3 +66,41 @@ function isSentComment(v: unknown): v is SentComment {
 /** The sent comments the window or a file gives; null when one isn't whole. */
 export const sentCommentsOf = (v: unknown): SentComment[] | null =>
   Array.isArray(v) && v.every(isSentComment) ? v : null;
+
+/**
+ * The comments a session keeps once you sent a review of it: those you asked for changes with take the place of those
+ * you have settled, and of those you reply to. None are `sent` once you approve, which settles them all; they stay, so
+ * that the next review's have other numbers than an answer that is still on its way.
+ */
+export function afterReview(comments: readonly SentComment[], sent: readonly SentComment[]): SentComment[] {
+  const isOver = (c: SentComment) => c.settled || sent.some((s) => s.replyTo === c.n);
+  return sent.length > 0
+    ? [...comments.filter((c) => !isOver(c)), ...sent]
+    : comments.map((c) => ({ ...c, settled: true as const }));
+}
+
+/** The comments with Claude's answers to them, and what Claude is told; `error` when it answers one that isn't there. */
+export function withAnswers(
+  comments: readonly SentComment[],
+  { answers }: AnswersCall,
+): { comments: SentComment[]; text: string } | { error: string } {
+  const given = new Map(answers.map(({ comment, ...answer }) => [comment, answer]));
+  const unknown = [...given.keys()].filter((n) => !comments.some((c) => c.n === n));
+  if (unknown.length > 0) {
+    const there = comments.length > 0 ? `they are ${comments.map((c) => c.n).join(", ")}` : "there are none";
+    return { error: `The review has no comment ${unknown.join(", ")}: ${there}. Nothing was kept.` };
+  }
+  const now = comments.map((c) => {
+    const answer = given.get(c.n);
+    return answer ? { ...c, answer } : c;
+  });
+  const left = now.filter((c) => !c.answer && !c.settled).map((c) => c.n);
+  return {
+    comments: now,
+    text: `The user sees them in Review.${left.length > 0 ? ` Still without an answer: ${left.join(", ")}.` : ""}`,
+  };
+}
+
+/** You are done with comment `n`, whatever Claude answered. */
+export const settling = (comments: readonly SentComment[], n: number): SentComment[] =>
+  comments.map((c) => (c.n === n ? { ...c, settled: true } : c));

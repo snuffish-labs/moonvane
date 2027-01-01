@@ -64,8 +64,8 @@ a window, and ends by itself when MoonVane goes ([decision 2706](decisions/2706-
 ## Pieces
 
 Each item is one concern, the files that own it, and the section below that explains it.
-`src/` is split by process: `main/` (a folder per domain), `preload/`, `renderer/` with its components in `ui/`, and
-`shared/` for what more than one of them runs ([decision 0056](decisions/0056-src-by-process.md)). In `packages/`, all but
+`src/` is split by process: `main/` (a folder per domain), `server/`, `preload/`, `renderer/` with its components in `ui/`,
+and `shared/` for what more than one of them runs ([decision 0056](decisions/0056-src-by-process.md)). In `packages/`, all but
 `dsl` have a folder per domain in `src/` too, and the same folders in `tests/`
 ([decision 2250](decisions/2250-the-packages-have-a-folder-per-domain.md)). A package's entry points, its main class and
 what several domains share stay at the top.
@@ -87,6 +87,11 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 - **More folders in a session.** `src/renderer/home/FolderMenu.tsx`, `src/renderer/session-menu/FoldersMenu.tsx`; `workIn` in `packages/core/src/session/session-host.ts`. The page sends the folders with `session:start` or `session:folders`, and main checks that it handed each one out. The session keeps them in `open-sessions.json` and tells its host once that is ready, before the first message, and at each change (`FoldersMsg`). The host gives them to Claude Code as the flag settings' `additionalDirectories`, which it can take back and which loads nothing of theirs ([decision 2412](decisions/2412-another-folder-gives-its-files-not-its-settings.md)).
 
 - **Sessions on a schedule.** `src/main/schedule/schedules.ts` (`Scheduler`), `serve-schedules.ts`, `src/shared/schedule.ts` (`nextOf`); `WhenMenu.tsx` and `Scheduled.tsx` in `src/renderer/schedule`. Keep what you scheduled in the encrypted `schedules.json`, look every 20 s whether one is due, and start it. [Sessions on a schedule](#sessions-on-a-schedule)
+
+- **Images Claude names.** `src/main/sessions/named-image.ts` (`namedImage`), `src/renderer/chat/named-images.ts`,
+  `image-reading.ts`, `NamedImages.tsx`. The chat finds the images that Claude's text names. As one comes near the view, main
+  reads it from the disk, checks that it is an image and hands it over as a data URL (`session:image`)
+  ([decision 2846](decisions/2846-main-reads-an-image-claude-names.md)).
 
 - **Files for `@`.** `src/main/sessions/folder-files.ts` (`folderFiles`), `src/renderer/chat/file-names.ts`, `use-file-names.ts`. The message box asks main for the files of every folder the session works in each time you type an `@` (`session:files`, or `folders:files` on New session), and matches what you type on the page. Main runs `git ls-files` in a repository and walks a folder outside one. Claude Code reads a file that a message names with `@`; MoonVane only writes the path.
 
@@ -117,6 +122,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 - **Diffs.** `src/renderer/review/Diffs.tsx` (`useDiffs`, `Diffs`). The files of a session's or a pull request's review one under another, with their lines, notes and drafts and the ruler at their edge. It knows the file in view, goes to a file or one of its lines, moves by file and hunk, says which file V marks and takes the focus back; the review around it keeps its header and panels. `shell.tsx` beside it (`useShell`, `ShellBody`, `LayoutPick`) is what the reviews share around the diffs: the file list that ⌘B hides and a narrow review opens over them, Unified or Split, and the keys. [Review](#review)
 
 - **Asking about lines.** `src/renderer/ask/` (`AskUnder`, `AskedTurn`), `src/renderer/review/ask-lines.ts` (`useAskLines`), `src/renderer/review/question.ts`. The box under lines of a diff that asks Claude about them. The review keeps which lines and what is being written, and hands them to the box; the box shows the turns of the session's conversation about them, which it knows by the message `questionText` writes and `questionOf` reads back.
+
+- **Help.** `src/renderer/help/` (`HelpKeys`, `HelpMark`, `PARTS`). A view draws its keys footer with `HelpKeys` and puts a `HelpMark` in each part's heading; both load help's texts only once ⇧F1 is pressed. `PARTS` is the one list of which part says what and links to which section. The whole section comes from the guide's own Markdown, built into the app, and `npm run docs:site` fails when a section in the list is gone.
 
 - **Find.** `src/renderer/find/` (`FindBox`, `useFindKey`, `useFindField`, `markFound`). The box ⌘F opens over a pane, the key, and the marks, which are highlights over the text. What is searched is the pane's own: a review's lines come from the diff itself (`src/renderer/review/matches.ts`), since the page draws only the files near the view, and `FindInDiffs` opens the file of a match. Every other pane's text is read from the page (`FindInPage`, `page-text.ts`; `Findable` puts it around a view), where a fold (`Folded`) draws what it holds, hidden, while the box is open.
 
@@ -158,11 +165,18 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Surface DSL.** `packages/dsl` (`@moonvane/dsl`). Indentation-based DSL lexer, parser, typed AST, schema validator, patch engine and reply serializer. [Core and features](#core-and-features)
 
+- **Server.** `src/server/`, `bin/moonvane.mjs`. `moonvane --remote-control`: the session host on a server of your own, without Electron, and the [words](reference/server-command.md) that manage it. [Sessions](#sessions)
+
+- **Your server's sessions.** `src/main/server/server-sessions.ts` (`ServerSessions`). The line to a server of your own over
+  SSH, and its sessions as the window lists them beside those here. [Sessions](#sessions)
+
 - **Core.** `packages/core` (`@moonvane/core`). The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge, read-only host (one query) and read-only sessions (`readOnlyOptionsFor` in `agent/agent.ts`, `session/read-only-mark.ts`). [Core and features](#core-and-features)
 
 - **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. It also starts one that was added since the session began. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
 
-- **Templates.** `packages/core/src/surfaces/kit.ts`, `packages/core/src/surfaces/feature.ts` (`surface_template`), `src/main/templates/templates.ts`, `src/main/templates/serve-templates.ts` (`serveTemplates`), `src/main/templates/template-uses.ts` (`TemplateUses`), `src/shared/templates.ts`. The surface templates of a project's kit and your own, in the profile's `library`: what a session's prompt lists of them, which of them you keep from Claude (`untoldTemplates`), how many it lists and which first (`templatesTold`, `templatesToldMost`, and when you last used each, in the profile's `template-uses.json`), how Claude gets the source of one of your own, and the list of both shelves for the window. [The window](#the-window)
+- **Templates.** `packages/core/src/surfaces/kit.ts`, `packages/core/src/surfaces/feature.ts` (`surface_template`), `src/main/templates/templates.ts`, `src/main/templates/serve-templates.ts` (`serveTemplates`), `src/main/templates/template-uses.ts` (`TemplateUses`), `src/shared/templates.ts`, `src/renderer/library/`. The surface templates of a project's kit and your own, in the profile's `library`: what a session's prompt lists of them, which of them you keep from Claude (`untoldTemplates`), how many it lists and which first (`templatesTold`, `templatesToldMost`, and when you last used each, in the profile's `template-uses.json`), how Claude gets the source of one of your own, the list of both shelves for the window, and the Library, the view that shows and changes them. [The window](#the-window) Settings › Surfaces (`src/renderer/settings/SurfacesLibrary.tsx`) counts the shelves from `templates:list`, names your own folder from the settings' `libraryFolder`, and shows it in the system's file manager with `settings:open-library` (`MainSettings.openLibraryFolder`), which makes the folder first when there is none.
+
+- **Template drafts.** `src/main/templates/template-drafts.ts`, `src/main/templates/serve-template-drafts.ts` (`serveTemplateDrafts`), `TemplateDraft` in `src/shared/templates.ts`. Templates you are still making, one JSON file each in the profile's `template-drafts`: started from a sentence, written as the surface is drawn, listed for the window, deleted to the trash, and named and saved as a template by the path `surface:save-template` has. A draft's session (`makes` on a session, `--makes-template`, `TEMPLATE_MAKING_PROMPT` and `template_examples` in `packages/core/src/surfaces`) is where you and Claude make it: main keeps what Claude draws there in the draft.
 
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
@@ -186,6 +200,79 @@ said that it leaves for a new build (*Restarting into a new build*, below). Both
 the socket, so main passes on what a tab and its session say. The sign-in goes this way too, never in an argument or a
 file. What the host writes to its stdout and stderr goes to MoonVane's log
 ([decision 2706](decisions/2706-the-session-host-is-a-process-of-its-own.md)).
+
+**On a server.** `moonvane --remote-control serve` (`src/server/remote-control.ts`) is the same host in plain Node, as a
+systemd service (`serveOnServer` in `packages/core/src/session/session-host.ts`). It stays with nobody connected, and the
+next MoonVane takes over from one that hangs. systemd opens its socket for a user other than the service's, so a
+session's commands can't reach it, and the host refuses to run on a socket they can. It keeps its sessions in
+`sessions.json` in the service's state folder (`packages/core/src/runtime/kept-sessions.ts`), and starts them again with
+the server ([decision 2871](decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)). The `line` word
+(`src/server/line.ts`) joins that socket to SSH for MoonVane. The host also says there how it and
+its sessions are, once MoonVane hears and at each change. A second socket, guarded the same way,
+takes one ask on each line and gives one answer (`packages/core/src/runtime/server-control.ts`,
+[decision 2883](decisions/2883-a-servers-command-has-a-socket-of-its-own.md)). The command's
+[words](reference/server-command.md) use it (`src/server/words.ts`). A look at one session also gives its last turn and
+what it waits for, and an answer to that names the card it is for, so it never lands on a newer one
+(`packages/core/src/runtime/server-look.ts`). With no word the command is a full-screen view in plain Node
+(`src/server/view/`, [decision 2893](decisions/2893-the-servers-view-is-plain-node.md)): `view.ts` looks every 2 seconds, `terminal.ts`
+owns the terminal, `keys.ts` says what a key changes, and `screen.ts` turns that into lines. Until the
+server can work it goes through the setup instead (`set-up.ts` and `steps.ts`). A pause, and a session's task until Claude has it,
+are in `sessions.json` too, so both hold through a restart. A session that the command starts gets its folder from
+`src/server/repositories.ts`, and `src/server/clones.ts` puts a repository there and takes one off. `src/server/install.ts` makes the service's user, the program, the service and the sockets,
+and `src/server/look-after.ts` has the words for that. The host's Node may be run but not read by the service's user, so
+that Linux keeps a session's command out of the host's memory, and the host refuses to run where nothing does
+([decision 2889](decisions/2889-the-setup-makes-a-user-and-a-node-nobody-can-look-into.md)).
+
+**The server's sessions here.** `ServerSessions` (`src/main/server/server-sessions.ts`) runs the system's `ssh` to the
+`serverAddress` setting and talks to the host there as to the one here (`HostProcess`). It keeps a list of its own beside
+`Sessions`, which never has them: what main does with a session's folder, record or process would act on this computer
+([decision 2905](decisions/2905-a-servers-sessions-are-a-list-of-their-own.md)). `serveSessions` joins the two lists for the
+window, whose ids for the server's begin with `server-`, and hands a tab or a stop to whichever has the session. What such a
+session asks MoonVane for and only one here can have, such as the app pane, gets a no that says so. A line that is cut comes
+back by itself, after half a second at first and every 30 seconds in the end. When it is away for 10 seconds the rows say
+since when, and what the sessions ask leaves Needs you until it is back. An answer that was still on its way then didn't go,
+and a notice says so.
+
+**Run on your server.** The host tells MoonVane which repositories it has, with how its sessions are, and takes the same asks
+from it as from the command (`ask` in `host-line.ts`, `asked` in `server-control.ts`). It answers once the new session is in what
+it told, so the window has the row when it opens it. `folders:read` names the folder's repository by its place
+(`src/shared/place.ts`), and `src/renderer/home/server-start.ts` says from the two whether the folder can go there. When the
+server isn't known to have it, `looksFor` asks once more, since you may have cloned it since. An ask that the line is cut under
+fails with that it may have been done, and is never sent again. `SPEAKS` stays as it is: an older host sends no
+repositories, so the row says that its MoonVane is older.
+
+**Review of a server's session.** The server reads its own folders ([decision 2922](decisions/2922-the-server-reads-its-own-changes.md)).
+`reviewsIn` (`src/server/reviews.ts`) runs the `Reviews` and `ReviewPoints` of [Review](#review) in the host, with its
+`review-points.json` in the service's state folder. `ServerSessions.reviews` (`src/main/server/server-reviews.ts`) asks them over
+the line, as one word of the command (`review` in `server-control.ts`) that names the call, and checks what comes back.
+`serveSessions` sends each `review:` channel to the one or the other by the session's id. Your comments are kept here, by the
+server, id and folder, until MoonVane quits, and Claude's answers to them are taken in here too (`src/shared/sent-comments.ts`).
+
+**The server's page for your phones.** `phonesHere` (`src/server/phone.ts`) runs the parts of [Phone](#phone) in the
+host: the same `PhoneDoor`, `NeedsYou` and lists, fed by what its sessions say (`PhoneSide` in `server-control.ts`).
+systemd has the port open from the start and hands it on as a third socket, so a session can't take the port and get
+what a phone sends. Only root has Tailscale carry the address there, for `pair`, and the host reads whether it does
+([decision 2923](decisions/2923-a-server-serves-its-own-phone-page.md)). `phones.json`, `phone-push.json` and
+`phone-messages.json` are in the service's state folder. With a MoonVane on the line, a phone is told of something
+once it has waited for a minute. A session tells its last turn while a phone or the server's view has it open, and
+`ServerControl.follow` keeps the one from ending it for the other.
+
+**Settings › Your server.** The page has what the host tells anyway: its sessions, its repositories and since when it runs. For
+the rest it asks (`own-server:ask`, `PageAsk` in `server-sessions.ts`), and main lets only those asks through. Who the server
+is signed in as, its newest version and how often systemd started it again take it seconds (`src/server/about.ts`), so they are
+asked when the page opens. A host that doesn't say since when it runs is too old for that, and is asked nothing: it would take
+an ask that it can't read for a broken line.
+
+**The server's own view.** The same page shows what `moonvane --remote-control` shows in a terminal on the server
+([decision 2920](decisions/2920-settings-shows-the-servers-own-view.md)). It is one more of `Terminals`, under `SERVER_VIEW`
+in a session's place, and runs `ssh -t` to the server's address (`viewOf` in `server-sessions.ts`). The page names a word
+that Settings has a button for (`own-server:view`, `VIEW_WORDS`), and main makes the command. There is one at a time: a button
+ends the one before, but never one that updates the server. The view draws in ten of the 256 colours over SSH, and
+`serverTheme` in `src/renderer/terminal/screen.ts` gives those numbers the theme's own, so it follows light and dark.
+
+A server has one MoonVane at a time, so the host tells the one it lets go that another came (`taken` in `host-line.ts`). That
+one doesn't come back by itself, or the two would take the server from each other for ever; it does when you go to its window
+or the computer wakes.
 
 A session is ready once its host posts `ready` on its session port. A session that exits first
 fails the start with the end of its stderr; one that isn't ready within 60 s is stopped, and the start fails saying
@@ -1102,7 +1189,8 @@ isn't over: Claude works in it or waits on a card, something it started still ru
 cut either off, or Claude hasn't got its message. A time that comes until then is skipped, and the schedule keeps which as
 `skipped`, for its row ([decision 2772](decisions/2772-a-scheduled-time-waits-for-the-limit-or-is-skipped.md)). While the plan's 5-hour or 7-day limit is
 full (`CoordinatorLimits.fullUntil`), nothing starts and what is due stays due, so it runs once when the limit opens;
-`limitOpens` tells the page when. None starts while *Quit when it is done*
+`limitOpens` tells the page when. `goes` tells it which schedules have a run that isn't over (`followRuns`, called when the
+sessions or their cards change), so that Run now is off in their menus. None starts while *Quit when it is done*
 waits: it is due at the next launch.
 
 A run whose folder is gone, or whose worktree can't be made, has no session. A banner says why, the schedule keeps it as `error`, and one
@@ -1139,7 +1227,7 @@ that needs the app fails instead of missing the answer.
 
 What several views use has a home of its own in `src/renderer`: `parts/` holds components (`Avatar`, `TypeIcon`,
 `ImageView`, `SendFrame`, a failed build's log), `code/` the code colouring and the field a cursor moves in, `list/` the
-grouped lists, `places/` the one place that shows, `find/` the find box and its marks, and `review/` the diffs. Small helpers without a folder, such as
+grouped lists, `places/` the one place that shows, `find/` the find box and its marks, `help/` the ? on a view's parts, and `review/` the diffs. Small helpers without a folder, such as
 `clock.ts` and `keys.ts`, stand beside `main.tsx`. The views `surface`,
 `devops` and `pulls` never import each other, and what is shared imports no view
 ([decision 1873](decisions/1873-views-stay-behind-boundaries.md)); `tests/build/import-boundary.test.ts` checks both.
@@ -1265,7 +1353,46 @@ and core's `kit.ts` does the work on the files. No change writes over a file: a 
 name gets a number, a rename or a move writes the new file before the old one goes, and a delete moves the file to the
 system's trash, which only main can do ([decision 2801](decisions/2801-no-change-to-a-template-writes-over-a-file.md)).
 `surface:save-template` takes a name, what the template is for and a shelf, and without them still saves as before.
-No view uses these yet: the Library does (plan LB5).
+The Library (`src/renderer/library/`) is the view over these calls. It draws a template with the window's own surface
+renderer, from the example data the file starts with (`# $data:`, which `printedData` of `@moonvane/dsl` reads). A
+project's shelf comes with the text of its `macros.kdl` (`macrosSource`, core's `listKit`) while that file has no error,
+and the window turns the macros a template uses into primitives with it before it draws, as a session's host does. A
+macro is drawn the same way: alone in a surface, each param with its own name as its value. A
+`sandbox` in a template or a macro is code, and never runs there: the Library's surface host says that it is only looked through
+(`browsing`), and `SandboxNode` then shows the drawing as one that isn't allowed to run, with the setting on or off.
+
+**Template drafts.** A template that is still being made is a template draft: a JSON file in the profile's
+`template-drafts`, named by an id main gives it, with what you first asked for and the source of the surface drawn so
+far ([decision 2880](decisions/2880-a-template-draft-is-a-file-in-the-profile.md)). The folder is no shelf.
+`listShelves` and the session host read `library` and a project's kit and nothing else, so no session is told of a
+draft and nothing starts from one. The window starts, lists, reads, writes and deletes drafts through main
+(`template-drafts:*`, `serveTemplateDrafts`), which takes only a draft's id, never a path, and reads nothing through a
+link. A draft's source is text to main: listing parses it for its title and its first error, and nothing in it runs, a
+`sandbox` included. `template-drafts:save` hands the source to the same function that answers `surface:save-template`,
+with a name and a shelf, and removes the draft's file only after the template is written. Main sends
+`template-drafts:changed` after each of these; it doesn't watch the folder. No view uses these yet: the Library's
+Drafts shelf does (plan LB11).
+
+A draft is made in a session ([decision 2890](decisions/2890-a-session-that-makes-a-template-draws-its-draft.md)).
+`template-drafts:talk` answers with the session that makes a draft: the open one, else one that goes on with the
+draft's talk, else a new one in a folder main handed out, whose first message is what you asked for. Main keeps the
+draft's id with that session (`makes`, in `open-sessions.json` too) and starts its host with `--makes-template` each
+time. The host then adds `TEMPLATE_MAKING_PROMPT` to Claude's prompt and gives it one more tool, `template_examples`.
+The draft is one surface: the first that Claude itself opens without waiting for a reply, or at a later start the
+one main names (`--draft-surface`, `draftArgs`; a session server keeps the flag as the host last said it, `argsAfter`),
+for as long as the conversation has that surface. Each time it opens or is patched, the host sends main its source,
+which holds the data it shows (`template-draft`), and when Claude names the data to try the draft with, its name for
+that data and the other sets (`template-examples`);
+for any other surface the tool's answer tells Claude that it isn't kept. Main checks both messages where they enter,
+and writes them into the draft's file in turn with the window's changes (`heardMaking` in
+`src/main/sessions/main-sessions.ts`), with the folder and the Claude Code session of the talk, so the draft's session
+can be had again after it was archived: by `template-drafts:talk`, and by History's Reopen of that Claude Code session
+(`draftOfTalk`). A host that runs since an earlier MoonVane says its last draft and example data again (`SoFar`), and
+after a rewind the host hands the draft on as its surface is then. What is said again with nothing new leaves the
+draft's file as it is. The first set to try a draft with is the data in its source, so the file keeps only the name
+Claude gave that, beside the other sets. When
+the draft is saved or deleted, main takes it from the session and tells the host (`template-draft-gone`), and the
+tools' answers then tell Claude that nothing more is kept. No view starts such a session yet.
 
 **Context meter.** Claude Code says how full a session's context is, and after its first answer how large the model's
 window is. Before that answer it can name a larger one, so `AgentStatus` keeps to the window from before a rewind, and
@@ -1357,7 +1484,7 @@ loads with the first App tab, not with the window.
 **Other apps on the computer.** What guards you while Claude uses one is in `src/main/other-apps/`
 ([decision 2405](decisions/2405-you-allow-each-app-claude-uses.md)). `AppGuard` knows which apps each session may use and which
 none may. It holds the stop key (`stop-key.ts`), from a turn's first use of an app until the session's
-host says `idle`; between turns no app can be used. Electron's `globalShortcut` holds the key on a Mac and on X11; on Wayland `portalKey` asks the desktop's portal for it over D-Bus, and Claude waits for the answer ([decision 2559](decisions/2559-linux-stop-key-through-the-portal.md)). The key, and Stop beside the app (`other-app:stop`), ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
+host says `idle`; between turns no app can be used. Electron's `globalShortcut` holds the key on a Mac and on X11; on Wayland `portalKey` asks the desktop's portal for it over D-Bus, and Claude waits for the answer ([decision 2559](decisions/2559-linux-stop-key-through-the-portal.md)). It asks as `moonvane-stop-key`, not as `moonvane`, so the key and ⌥⌘J don't take each other's place in GNOME ([decision 2901](decisions/2901-the-stop-key-asks-by-a-name-of-its-own.md)). The key, and Stop beside the app (`other-app:stop`), ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
 passes each call through the guard and keeps what shows of it: the app, its window as a picture or in words, what Claude does and where.
 The window hears of that on `other-app:changed`; `OtherAppPane` draws it, and `useOtherAppTab`
 (`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. On the Mac, MoonVane
@@ -1640,7 +1767,9 @@ from main:
   `package.json`. At launch, before the window opens, `src/main/windows/linux-launcher.ts` writes
   `moonvane.desktop` to `~/.local/share/applications` (`$XDG_DATA_HOME` when set) and copies the icon to
   `~/.local/share/moonvane`, and again when `dockIcon` or Auto's theme changes. The icon has the look, not the states: a
-  desktop reads all its entries again at each write. An entry you wrote yourself stays as it is
+  desktop reads all its entries again at each write. When Claude first uses another app,
+  `moonvane-stop-key.desktop` goes beside it, also for a launch with `--user-data-dir`: no menu shows it, and the desktop
+  names by it who asks for the stop key. An entry you wrote yourself stays as it is
   ([decision 2431](decisions/2431-moonvane-writes-its-own-desktop-entry.md)), and a launch with
   `--user-data-dir` writes none.
 
@@ -1941,6 +2070,18 @@ else as soon as you leave it waiting there. `phone-pushes.ts` says the session's
 carries it without reading it. A phone gives its address at `/api/push`, and only one of Apple's push service is taken:
 MoonVane would otherwise call whatever address a phone names. One that Apple calls gone is dropped. The page's service
 worker, `phone-push.js`, shows the notification and opens the page on a tap; it caches nothing.
+
+**In the iPhone app** ([decision 2856](decisions/2856-the-iphone-app-shows-the-phone-page.md)). `apps/iphone` is an Expo app that shows this same page in a web view, so it is a phone like any
+other to `PhoneDoor`. It goes only to an HTTPS address under `ts.net` (`address.ts`), and gives every other link to
+Safari. It adds `MoonVaneApp` to the browser's name, by which the page knows to leave out the Home Screen, to pair by
+itself with the code the app scanned, and to call itself *iPhone app* in Settings. The app keeps the computers' addresses
+and which one showed last (`kept-computers.ts`), and never a secret, which stays in each page's cookie. It keeps an address
+only once that address has shown MoonVane's page, told by its title. Every computer's page stays loaded behind the one that
+shows, and tells the app how many cards wait there, a number and nothing else, over the web view's own channel
+(`src/renderer/phone/in-app.ts`, [decision 2899](decisions/2899-the-iphone-app-keeps-every-computers-page-loaded.md)). When nothing comes within ten seconds, or Tailscale answers with an error in its place, the app
+shows a screen of its own and asks the computer for the page's headers until it gives them (`keep-asking.ts`). That asks
+without the cookie, and learns only that MoonVane is there. It has a lockfile of its own and is no npm workspace, so
+nothing of Expo reaches the desktop app.
 
 **Staying awake.** With Settings › Phone's second switch on, `KeepAwake` holds Electron's `powerSaveBlocker` for as long as
 a session works, starts or waits for you, background work included, and two minutes more, since a coordinator is woken a
@@ -2583,22 +2724,23 @@ size to their budgets. The full list is in [Development › What CI checks](deve
 
 `electron-builder.yml` builds an ad-hoc signed macOS app (zip) and a Linux AppImage
 ([decision 0003](decisions/0003-tech-stack.md)); the Package workflow builds both from `main` and checks that the
-packaged app starts the packaged session host. MoonVane's code goes in `app.asar`, with its production dependencies in
+packaged app starts the packaged session host. A server gets a `tar.gz` without Electron, with a Node of its own
+(`scripts/server-package.mjs`, [decision 2886](decisions/2886-a-server-gets-one-file-with-its-own-node.md)). MoonVane's code goes in `app.asar`, with its production dependencies in
 `app.asar/node_modules`. Those include the workspace packages main imports (`@moonvane/dsl`, `@moonvane/core`,
 `@moonvane/pulls` and `@moonvane/azure-devops`), which is why they are in the root `dependencies`, not `devDependencies`; the Package workflow
 checks that the packaged main loads all four. `@moonvane/core` and its production dependencies go beside `app.asar` in
 `resources/core/node_modules` (staged from the workspace lockfile by `npm run core:deps`), and the Azure DevOps sync in
 `resources/azure-devops`. Electron's fuses are set at packaging: no `runAsNode`, no `NODE_OPTIONS`, no `--inspect`, the
-app only from an asar with its integrity checked, and cookies encrypted. Nothing is published and there is no
-auto-update yet.
+app only from an asar with its integrity checked, and cookies encrypted. The Release workflow builds the app again with
+its version in it and publishes both files ([Release MoonVane](development.md#release-moonvane)). There is no auto-update.
 
 `npm run package` writes the commit it builds from into the packaged `package.json`, as `commit`. With it `NewerBuilds`
-(`src/main/updates/newer-build.ts`) finds the newest Package run on `main` that passed, compares the two commits and tells
-the window what the newer build has. It asks GitHub without a sign-in, at launch and every hour, and sends nothing but
-that commit ([decision 2403](decisions/2403-moonvane-asks-github-for-newer-builds.md)). It tells of nothing when the
-running build isn't an ancestor of the newer one, when the newer one is over 14 days old, as its files are gone then, and
-in a checkout, which has no `commit`. A look that fails is in `main.log` only. The build you said Not this one to is in
-the profile's `newer-build.json`.
+(`src/main/updates/newer-build.ts`) compares that commit with the newest release's and tells the window what the release has
+over it. It asks GitHub without a sign-in, at launch and every hour, and sends nothing but that commit
+([decision 2403](decisions/2403-moonvane-asks-github-for-newer-builds.md),
+[2850](decisions/2850-the-newer-build-notice-follows-releases.md)). It tells of nothing when there is no release, when the
+running build isn't an ancestor of the newest one, and in a checkout, which has no `commit`. A look that fails is in
+`main.log` only. The release you said Not this one to is in the profile's `newer-build.json`.
 
 ## Not yet
 

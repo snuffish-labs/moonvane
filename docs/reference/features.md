@@ -27,6 +27,7 @@ claims.
 | Continue the folder's last session | Goes on with the last conversation in the folder, with how it ended shown beside the button. | Continue, under the message box on New session. | | An earlier session in the folder. |
 | Review files not committed | Opens the changes that are already in the folder, before you ask Claude for more. | Review, under the message box on New session. | | A git repository with files not committed. |
 | Starters | Three suggestions that fill the message box, for you to change and send. | The three buttons under an empty message box. | | |
+| Start from a template | The three templates you used last stand where the starters do. The session's surface starts from the one you pick. | Under New session's message box, once you have used a template. Its chip on the message box takes it off again. | | |
 | Drop a folder to start in it | New session opens with the folder you dropped. | Drag a folder from your file manager onto the window or the sidebar. | | |
 | Trust a folder | Lists the hooks, MCP servers and CLAUDE.md a folder would load, before it loads them. You can start without them. | A card on the first session in a folder with settings of its own, and on your own pull request's page. | ⌘↵ trusts and loads | A folder with Claude Code settings. |
 | Setup checks | Says whether Claude Code is found and signed in, whether sessions can start and whether alerts reach you. | The foot of the sidebar, while New session shows. | | |
@@ -69,6 +70,7 @@ claims.
 | A session marks itself done | Once Claude says all is finished, nothing waits and nothing is left to commit or push, its row says Done. | Happens by itself. | | |
 | Open PR | Opens a draft pull request from the branch a session pushed, once you have read its title and description. After that it says how the pull request is doing. | Open PR over the session's conversation. | | A branch on GitHub or in Azure DevOps, and your sign-in there. |
 | A turn that broke | A band says what happened and what you can do. A session that stopped can be started again. | On top of the turn that an error ended. | R starts it again | |
+| Images in an answer | A screenshot or another image on your computer that Claude names shows in its answer. Click it for full size. | Ask Claude for a screenshot. Right-click an image to copy it or its path. | | |
 | Code blocks | Wrap one, open it large or copy it. | The buttons on a code block's head, or right-click it. | W wraps · ↵ opens it | |
 
 ## Answers on the stage
@@ -87,7 +89,9 @@ claims.
 | Beside its earlier version | See a surface as it was, as it is, or what changed between the two. | Previous, Current and Diff in the surface's toolbar. | | A surface Claude has changed. |
 | Pin a surface as a pane | A pinned surface stays in sight while others come and go on the stage. | Pin in the stage's header. | | |
 | Show or hide the stage | Give the conversation the whole width, bring the stage back, or go to the next surface. | Hide stage and Show stage; “surface” in ⌘K. | | |
-| Save as template | Keeps a surface with the project, where Claude finds it in new sessions. | Save as template, in the surface's toolbar. | | |
+| Save as template | Keeps a surface under a name, with when to use it, for this project or for every one of yours. | Save as template, under the surface. ↵ saves from its sheet. | | |
+| Library | Every surface template you kept, on its shelf: a project's own, or yours in every project. Look through them as a list or as pictures, rename, copy, move or delete one, and say whether Claude is told of it. Macros and Tokens show what a project's kit has beside them. | Library, in the sidebar. Whole Library on the stage's Templates tab, All in the Library under New session's message box and Open the Library in Settings › Surfaces go there too. | ⇧⌘Y · V list or pictures · / search · F2 rename · ⌘⌫ delete · ↵ use in a new session · ⌘↵ use in the last session | |
+| Use a template here | Asks Claude for a surface that starts from a template, the project's or your own, with what this session is about. | The Templates tab on the stage. ↵ uses the marked one, and right-click uses one in a new session. In the Library, ↵ uses the picked one in a new session and ⌘↵ in the last session. | | |
 | Copy a surface or its reply | Copies a surface's source, or the reply it would send, to paste somewhere else. | Copy DSL in the surface's toolbar; “copy surface reply” in ⌘K. | | |
 | Maximize the stage or the plan | What stands beside the conversation takes all of the session's room until you restore it. | Maximize in its header. | ⇧⌘S · Space W F | |
 
@@ -97,6 +101,7 @@ claims.
 | --- | --- | --- | --- | --- |
 | The queue | Every question, approval and screen from every session waits in one list, least sure first. | Needs you in the sidebar. | ⌘0 · Space N | |
 | Filter what waits | Show only questions, approvals, surfaces, plans, or what comes from Work or the cloud. | The chips over the list. | ⇥ · / | |
+| Help on each part | Puts a ? on every part of the view. Each says what the part does, and opens its section of the guide. | “help” at the foot of a view, or in the status bar in a chat. | ⇧F1 · ⇥ next part · ↵ read more · G opens the guide | |
 | Answer a card with keys | Go through the cards, pick an answer and send it without the mouse. | The keys stand under the list. | J K · 1–9 · ⇧R · ⌘↵ · S skips | |
 | What an entry is about | What led a session to its question, the item a mention is on, or the lines a comment is on, beside the open entry. | At the right of the open entry in Needs you, in a window at least 2400 px wide. | | |
 | Undo an answer | An answer from Needs you is sent at your next press, or after 8 seconds. U as that press takes it back. | Undo on the answered card. Settings › Needs you & alerts sets how long it waits when you press nothing. | U | |
@@ -210,13 +215,21 @@ claims.
 
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
-| Run in cloud | Opens claude.ai with your task and the repository filled in, so the work goes on with this computer closed. | Where it runs on New session, then Run in cloud (4). | | A repository whose origin is on GitHub or Azure DevOps. |
+| Run in cloud | Opens claude.ai with your task and the repository filled in, so the work goes on with this computer closed. | Where it runs on New session, then Run in cloud (4, or 5 once you have a server of your own). | | A repository whose origin is on GitHub or Azure DevOps. |
 | Cloud rows | Each cloud session says where it stands: Opened, Pushed, Asks you or Done. | First under WORKSPACES in the sidebar. | | A cloud session, and gh for its pull request. |
 | The open cloud session | Your task, the commits and files Claude pushed, and what it last said on the pull request. | Its row in the sidebar. | | A cloud session. |
 | Review its branch | Read what the branch changed, as in any review. You write to it on claude.ai. | Review, in the open cloud session. | ⇧⌘R | A cloud session that has pushed. |
 | Bring home | Makes a worktree on its branch and starts a session there, to go on with the work on this computer. | Bring home, in a cloud session that has pushed. | | A cloud session that has pushed. |
 | On Azure DevOps | A cloud session there says how it goes in its commits, so its row works the same. | Run in cloud, in a folder whose origin is on Azure DevOps. | | A token for Azure DevOps in your claude.ai environment. |
 | Open a pull request… | Claude drafts the title and the description. Nothing is sent before you press Open pull request. | In a cloud session with a pushed Azure DevOps branch. | ⌘↵ opens it | A cloud session and an Azure DevOps sign-in. |
+
+## Your own server
+
+| Feature | What it does | Way in | Keys | Needs |
+| --- | --- | --- | --- | --- |
+| Sessions on your own server | Runs sessions on a Linux server of your own, so they go on with this computer closed. They stand among yours, and you read, write, answer and review as in the others. | Settings › Your server, with the address you use after ssh. Then Where it runs on New session, and Run on your server (4). | | A server set up with moonvane --remote-control, that you reach over SSH with a key. |
+| Look after your server | Shows how your server is, also in Settings' list: its sessions, its accounts, its repositories and its version. You can pause it, sign it out and delete a repository there, once you have read what only the server has of it. | Settings › Your server. | | A server of your own that MoonVane reaches. |
+| Your server's own view | Shows in Settings what moonvane --remote-control shows in a terminal on the server. Sign in, Clone, Read them and Update open it on that, so you needn't go to the server for them. | ⇥ on Your server in Settings' list, or Its view at the top of its page. | | A server of your own that MoonVane reaches. |
 
 ## Pull requests
 
@@ -316,7 +329,7 @@ claims.
 | The Space panel | Press it and wait: a panel lists the keys that can follow, for every view and the shown session. | The key outside a text field. | Space | Vim keys on. They are at first. |
 | Hints | Puts a letter on everything you can click. Type it to click. | The key outside a text field. | F | Vim keys on. They are at first. |
 | Command line | Run a command by a part of its name, or go to a session with “session” and its name. | The key outside a text field. | : · Space : | Vim keys on. They are at first. |
-| Mode chip | Says whether your keys type or act: INSERT, NORMAL, VISUAL, SPACE, HINTS or COMMAND. | The left end of the status bar. | | Vim keys on. They are at first. |
+| Mode chip | Says whether your keys type or act: INSERT, NORMAL, VISUAL, SPACE, HINTS, HELP or COMMAND. | The left end of the status bar. | | Vim keys on. They are at first. |
 | List keys | Go through any list without the mouse: the sidebar, History, Performance, pull requests and Work. | The keys in a list. | J K · gg G · ↵ | Vim keys on. They are at first. |
 | What the status bar said | Lists the messages that went by, the newest first. | Click the words in the status bar. | Space E | |
 | Change the Vim keys | Bind the leader, the hints and the command line to other keys, add a way out of text fields, or turn them all off. | Settings › Vim. | | |
@@ -326,12 +339,14 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | Pair a phone | Scan a code, and your iPhone reaches MoonVane on this computer over your own private network. | Settings › Phone › Answer from your phone, then Pair a phone. | | Tailscale on both. |
+| An iPhone app | MoonVane as an app of its own on the iPhone, around the same page. It switches between your computers, and says what to check when it can't reach one. | Built and installed with Xcode on a Mac. | | A Mac, and Tailscale on the phone. |
 | What needs you, on the phone | The cards that wait on top and your sessions after them, as they are now. | MoonVane on the phone's Home Screen. | | A paired phone. |
 | Answer a card, with Undo | Allow, deny or answer from the phone. The answer waits as long as on the computer, so you can take it back. | A row that needs you, on the phone. | | A paired phone. |
 | Read and write to a session | Read its latest turn and send it a message, which waits for the turn to end. | A session's row, on the phone. | | A paired phone. |
 | Notifications on the phone | The phone tells you when a card waits and you aren't at the computer. It names the session, never the command. | Turn on, on the card over the phone's list. | | A paired phone. |
 | Keep this computer awake | While a session works or waits for you, so your phone reaches it. | Settings › Phone › Keep this computer awake. | | Answer from your phone on. |
 | Remove a phone | Ends a phone's access at once, such as when you have lost it. | Remove, beside the phone in Settings › Phone. | | A paired phone. |
+| Your server on your iPhone | The server has the phone's page of its own, so you see its sessions, answer them and write to them with this computer closed. The phone also tells you when one needs you. | moonvane --remote-control pair, in a terminal on the server, and scan the code. | | A server of your own, and Tailscale on it and on the phone. |
 
 ## Settings and the app
 
@@ -346,6 +361,7 @@ claims.
 | What opens at launch | New session, the last session or Needs you. MoonVane can also open when you log in. | Settings › General. | | |
 | What a session starts with | The model, the effort and the permission mode, shared with Claude Code in your terminal. | Settings › Sessions. | | |
 | What counts in Needs you | Whether surfaces, mentions, comments and failed builds join the queue, and how it sorts. | Settings › Needs you & alerts. | | |
+| What Claude is told of your templates | Which templates a new session's prompt lists and how many, and whether Claude offers to save a surface it draws again. | Settings › Surfaces. | | |
 | Alerts and quiet hours | Hear when a session finishes too, and set the hours when only the badge changes. | Settings › Needs you & alerts. | | |
 | Permission rules | What Claude may run without asking, always asks for or never does, and the folders you trust. Remove any of them here. | Settings › Permissions. | | |
 | Allow a group of commands | A command's first words and a * let every command that starts so run without asking, in one repository. | The field under Always allowed, in Settings › Permissions. | | |

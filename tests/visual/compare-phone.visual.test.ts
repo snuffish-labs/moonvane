@@ -203,7 +203,7 @@ describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
     const sent: unknown[] = [];
     let outboxMs = 60_000;
     const queue: NeedsYou = new NeedsYou(
-      { changed: () => door.tell(), earlierChanged: () => undefined },
+      { changed: () => door.tell(), earlierChanged: () => undefined, unsent: () => undefined },
       (session, msg) => {
         sent.push(msg);
         queue.onHostMessage(session, { type: "card-closed", id: msg.id });
@@ -231,7 +231,7 @@ describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
       sessionOf: (link) => link,
       write: (session, text) => {
         sent.push([session, text]);
-        return true;
+        return null;
       },
     });
     await door.open(port);

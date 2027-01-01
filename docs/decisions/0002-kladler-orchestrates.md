@@ -1,6 +1,6 @@
-# 0002. kladler-orchestrates
+# 0002. Klådler orchestrates every session; vc is a feature
 
-- **Status:** Approved
+- **Status:** Approved; per-session process clause superseded by [0030](0030-shared-session-host.md)
 - **Date:** 2026-12-15
 - **Supersedes:** the "Klådler wraps vc unchanged" model in `docs/architecture.md`
 

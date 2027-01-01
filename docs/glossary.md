@@ -42,11 +42,13 @@ do.
 | Generated file | A changed file nobody reads line by line, such as a migration or a lock file. A review folds it under a row at the end and leaves it out of "n of m viewed" ([decision 0037](decisions/0037-generated-files.md)). |
 | Group | A heading you make in the sidebar over workspaces you put under it, of any repository ([decision 2811](decisions/2811-your-groups-stand-over-the-projects.md)). A project's heading is no group: MoonVane makes that. |
 | Handoff | What one phase leaves the next: goal, what's done, decisions and why, what didn't work, next steps, files to read first and open questions, plus what MoonVane checked itself. You can edit it; the next phase starts from it ([decision 0017](decisions/0017-handoffs-between-phases.md)). |
+| Help | A ? on every part of a view after ⇧F1. Each says what the part does and links to its section of the guide ([decision 2876](decisions/2876-help-when-you-ask.md)). |
 | Hint | A short label `f` puts on everything you can click; typing it clicks that thing ([decision 0016](decisions/0016-vim-style-keys.md)). |
 | History | The view of past sessions (⌘H), to search, reopen or continue them. |
 | Iteration | One push to a pull request, as Azure DevOps counts them. The Iterations tab compares two. |
 | MoonVane | The desktop app. It runs every session and owns the chat, the cards and the window ([decision 0002](decisions/0002-kladler-orchestrates.md)). |
 | Landing | A coordinator's tab with its sessions in the order to push them in, and why each stands there. Git works the order out, and you can change it and leave sessions out ([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)). Its button pushes them and opens their draft pull requests on GitHub or in Azure DevOps ([decision 2266](decisions/2266-landing-opens-pull-requests-on-github-too.md)). |
+| Library | The view of every surface template on its shelf, as a list or as pictures, where you rename, copy, move or delete one and say whether Claude is told of it. |
 | Lane | A row's CPU or memory over time in Performance, on the same time as the rows over and under it. |
 | Leader | Space in normal mode: it opens a panel of the keys that can follow it. |
 | Looked at | A session is looked at while the focused window shows it. Its row counts what changed since you last did ([decision 0066](decisions/0066-looked-at-a-session.md)). |
@@ -61,7 +63,7 @@ do.
 | On the side | A question about a session whose answer stays out of its conversation: *Ask on the side* (⌥↵) or `/btw`. |
 | Overview | A coordinator's sessions in groups and the figures of its work, where a session's stage stands. MoonVane builds it from what it already knows, so it costs no tokens. A pull request's *Overview* is a tab of its review. |
 | Overview ruler | The strip at the right edge of a review's diffs that stands for the whole file in view: its changes, threads, suggestions and drafts, and a band over the lines in sight. |
-| Paired phone | An iPhone that may open MoonVane's page, after you typed or scanned a code from Settings › Phone. Remove ends its access at once ([decision 1651](decisions/1651-the-phone-page-comes-from-moonvane-over-tailscale.md)). |
+| Paired phone | An iPhone that may open MoonVane's page, after you typed or scanned a code from Settings › Phone, or from `pair` on [your own server](guide/run-sessions-on-your-own-server.md). Remove ends its access at once ([decision 1651](decisions/1651-the-phone-page-comes-from-moonvane-over-tailscale.md)). |
 | Palette | The search ⌘K opens: sessions, cards, surfaces, commands and every setting. |
 | Pane | One part of a workspace: a stack of session tabs, one of them shown. The Plan pane and `SurfaceStage` are separate panels inside a session. |
 | Pane keys | Space w and a key, which focus, move, split or even out a workspace's panes, and v, s and t in the sidebar ([decision 0028](decisions/0028-pane-keys.md)). |
@@ -92,6 +94,7 @@ do.
 | Run as phases | Running a plan file one phase per session: MoonVane reads the phases from its headings and checkboxes and starts a session on the first not done. On home it is in the menu of where a session runs, and lists the folder's unfinished plans; from a session it opens *Run a phase*, which can run the phase in that session. |
 | Rail | The sidebar folded to a 52px strip of icons and status rings: with ⇧⌘B or its edge, and always in a window under 960px ([decision 0081](decisions/0081-the-rail-at-any-width.md)). The *context rail* is another thing. |
 | Run in cloud | The row in New session's menu of where it runs that opens claude.ai with the task filled in, in place of starting a session on this computer. Only for a folder whose origin is on GitHub or Azure DevOps. |
+| Run on north | The row in New session's menu of where it runs that starts the session on your own server, here named north. Only for a repository the server has a clone of. |
 | Running app | Your project's own app beside a session's chat, in the stage's App tab: the servers its `.claude/launch.json` names, and the page of one of them. |
 | Scheduled | A session that starts by itself at a time you picked, once or on some days of the week, while MoonVane is open. Each time it starts is a *run*, a session of its own ([decision 2434](decisions/2434-a-scheduled-run-asks-before-it-sends.md)). |
 | Screen | Legacy term for a view Claude opens beside the chat; now rendered natively as a Surface ([decision 0033](decisions/0033-agui-dsl-surfaces.md)). |
@@ -99,6 +102,7 @@ do.
 | Slow moment | 250 ms or more in which MoonVane, or only its window, stood still, so that nothing you did had an answer. |
 | Signed-in person | Who MoonVane reads Azure DevOps as: the kept sign-in's account, which `az login` can change without a new sign-in. What was read for one is never shown to, or sent as, another. |
 | Shelf | Where surface templates are kept. The project's shelf is the folder's [surface kit](reference/dsl-surfaces.md); your own is `library` in the [profile folder](reference/profile.md), and every session is told of it. |
+| Template draft | A surface template you are still making: what you asked for, the surface drawn so far and the data to try it with, kept in the [profile folder](reference/profile.md) from the first sentence, with no name and no shelf. You and Claude make it in a session of its own, and what Claude draws there is kept in it. The Library's Drafts shelf lists them. It is no template until you name and save it, and it isn't the Draft that only you post. |
 | Spark (Crescent Vane) | MoonVane's icon (a crescent moon cradling a directional vane dart) and the shape of its spinners ([decision 0039](decisions/0039-crescent-vane-and-moonlit-orbit.md)). Moonlit orbit is the working spinner by default; Settings can pick another. |
 | Section | The `card` or `part` of a shared surface that one subagent owns and may patch ([DSL surfaces](reference/dsl-surfaces.md#shared-surfaces)). |
 | Stage | The pane beside a session's chat where MoonVane renders DSL surfaces (`SurfaceStage`). |

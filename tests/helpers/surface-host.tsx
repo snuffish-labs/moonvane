@@ -22,6 +22,15 @@ export function renderInApp(ui: ReactNode, given: Partial<SurfaceHost> = {}) {
       throw new Error("The test gave no onDrawingEnded");
     },
     settings: withCodeDrawings(true),
+    templates: {
+      list: async () => ({ own: [], ownProblem: null, projects: [] }),
+      remove: () => {
+        throw new Error("The test gave no templates.remove");
+      },
+      tell: () => {
+        throw new Error("The test gave no templates.tell");
+      },
+    },
     ...given,
   };
   return render(ui, {

@@ -29,6 +29,8 @@ const WINDOWS = 2;
 /** Meant to last until the user takes it back: only then is the window written down. */
 const LASTING = 2;
 const STORE = "org.freedesktop.impl.portal.PermissionStore";
+/** The `.desktop` entry of MoonVane itself. */
+const APP_ID = "moonvane";
 const store = { to: STORE, path: "/org/freedesktop/impl/portal/PermissionStore" };
 
 /** GNOME's own way of writing a window down: `("GNOME", 1, (created, used, [(id, kind, (entry, title))]))`. */
@@ -134,7 +136,7 @@ export async function shareWindow(
   env: NodeJS.ProcessEnv,
   onError: (err: unknown) => void,
 ): Promise<Share | null> {
-  const portal = await PortalSession.connect(address, "org.freedesktop.portal.ScreenCast");
+  const portal = await PortalSession.connect(address, "org.freedesktop.portal.ScreenCast", APP_ID);
   const over = new AbortController();
   const end = () => over.abort();
   portal.lost.signal.addEventListener("abort", end, { once: true });

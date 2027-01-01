@@ -14,7 +14,7 @@ import "@xterm/xterm/css/xterm.css";
 const EIGHT = ["--line-control", "--error", "--done", "--waiting", "--working", "--primary-mauve", "--info", "--fg-2"];
 const NAMES = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"] as const;
 
-function theme(): ITheme {
+export function theme(): ITheme {
   const plain = Object.fromEntries(NAMES.map((name, i) => [name, role(EIGHT[i] ?? "--fg")]));
   const bright = Object.fromEntries(
     NAMES.map((name, i) => [`bright${name[0]?.toUpperCase()}${name.slice(1)}`, role(EIGHT[i] ?? "--fg")]),
@@ -26,6 +26,20 @@ function theme(): ITheme {
     ...{ scrollbarSliderBackground: role("--scroll-thumb"), scrollbarSliderHoverBackground: role("--scroll-thumb-on") },
     ...{ scrollbarSliderActiveBackground: role("--scroll-thumb-on") },
   };
+}
+
+/** The numbers of the 256 colours that a server's view draws in (`src/server/view/text.ts`), and their roles here. */
+const VIEW_ROLES: Record<number, string> = {
+  ...{ 234: "--surface-raised", 236: "--surface-high", 238: "--surface-high", 189: "--fg", 146: "--fg-2" },
+  ...{ 216: "--waiting", 111: "--working", 151: "--done", 211: "--error", 183: "--primary-mauve" },
+};
+const PLAIN = 16;
+
+/** The theme of a server's view: on the page's own ground, in the colours that the page has. */
+export function serverTheme(): ITheme {
+  const extendedAnsi: string[] = [];
+  for (const [number, name] of Object.entries(VIEW_ROLES)) extendedAnsi[Number(number) - PLAIN] = role(name);
+  return { ...theme(), background: role("--surface-raised"), cursorAccent: role("--surface-raised"), extendedAnsi };
 }
 
 /** What the tokens' colours follow in the system. */
@@ -62,7 +76,7 @@ export function copy(term: Xterm): void {
   if (term.hasSelection()) void navigator.clipboard.writeText(term.getSelection());
 }
 
-function made(box: HTMLElement): Xterm {
+function made(box: HTMLElement, colours: () => ITheme): Xterm {
   const style = getComputedStyle(box);
   // A plain click may be the start of a selection. The words of a link can name another address than its own.
   const activate = (e: MouseEvent, uri: string) => {
@@ -74,7 +88,7 @@ function made(box: HTMLElement): Xterm {
   const leave = () => box.removeAttribute("title");
   const term = new Xterm({
     ...{ fontFamily: style.fontFamily, fontSize: Number.parseFloat(style.fontSize), lineHeight: 1.2 },
-    ...{ theme: theme(), minimumContrastRatio: 4.5, scrollback: 5_000 },
+    ...{ theme: colours(), minimumContrastRatio: 4.5, scrollback: 5_000 },
     linkHandler: { activate, hover, leave },
   });
   term.loadAddon(new WebLinksAddon(activate, { hover, leave }));
@@ -86,9 +100,9 @@ function made(box: HTMLElement): Xterm {
 const ANSWER = /^\x1b(?:[\]P]|\[[?>]?[\d;]*\$?[cnRy])/;
 
 /** The keys of `box`: the program's stay in it, and the window's go on to the window. */
-function shareKeys(box: HTMLElement, term: Xterm): void {
+function shareKeys(box: HTMLElement, term: Xterm, leaves: (e: KeyboardEvent, mac: boolean) => boolean): void {
   const mac = isMac();
-  const programs = (e: KeyboardEvent) => terminalKeeps(e, mac) && !isKey(e, "session.shell", mac);
+  const programs = (e: KeyboardEvent) => terminalKeeps(e, mac) && !leaves(e, mac);
   term.attachCustomKeyEventHandler((e) => {
     // Ctrl⇧C elsewhere, where Ctrl C ends the program. The Mac's ⌘C is the menu's.
     if (!mac && e.type === "keydown" && e.ctrlKey && e.shiftKey && e.code === "KeyC") {
@@ -102,6 +116,9 @@ function shareKeys(box: HTMLElement, term: Xterm): void {
   });
 }
 
+/** How a terminal is drawn. `leaves`: a key that takes you out of it, so it isn't the program's. */
+type Look = { colours: () => ITheme; leaves: (e: KeyboardEvent, mac: boolean) => boolean };
+
 /**
  * Draws terminal `id` in `box`, or an empty one until there is one. `onSize` hears how much fits in it, at once and
  * after each change. `isNew`: no page has drawn it before.
@@ -111,13 +128,14 @@ export function drawTerminal(
   id: string | null,
   isNew: boolean,
   on: { onSize: (size: TerminalSize) => void; onError: (err: unknown) => void },
+  { colours, leaves }: Look = { colours: theme, leaves: (e, mac) => isKey(e, "session.shell", mac) },
 ): { term: Xterm; end: () => void } {
   const { terminal } = bridge();
-  const term = made(box);
+  const term = made(box, colours);
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.open(box);
-  shareKeys(box, term);
+  shareKeys(box, term, leaves);
   // xterm hides its scrollbar until the pointer comes; terminal.css shows it for as long as there is more above.
   const more = () => box.toggleAttribute("data-scrolls", term.buffer.active.baseY > 0);
   for (const on of [term.onWriteParsed, term.onResize, term.buffer.onBufferChange]) on(more);
@@ -137,7 +155,7 @@ export function drawTerminal(
   const room = new ResizeObserver(measure);
   room.observe(box);
   const offLook = onLook(() => {
-    term.options.theme = theme();
+    term.options.theme = colours();
   });
   let offShow: () => void = () => undefined;
   if (id !== null) {

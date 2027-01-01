@@ -1,7 +1,7 @@
 // MoonVane's native session host: every session in one process of its own (`serveSessionHost`), or one session alone
 // when this file is what runs.
 
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   createSdkMcpServer,
@@ -18,7 +18,7 @@ import { Agent, type AgentConfig } from "../agent/agent.js";
 import { storedSubagents } from "../agent/stored-subagents.js";
 import type { CardBroker } from "../cards/cards.js";
 import { askBeforeOpening, askBeforeSending, seeCalls } from "../cards/sends.js";
-import { buildSdkEnv, claudePath, loadToken } from "../claude-code/env.js";
+import { buildSdkEnv, claudePath, loadToken, ownLogin } from "../claude-code/env.js";
 import {
   folderSettings,
   repositoryIn,
@@ -64,6 +64,7 @@ import {
   worktreesOf,
 } from "../protocol.js";
 import { followClaudeCode } from "../runtime/claude-process.js";
+import { KeptSessions } from "../runtime/kept-sessions.js";
 import {
   type Clock,
   currentSessionContext,
@@ -73,8 +74,9 @@ import {
   type SessionContext,
 } from "../runtime/lifecycle.js";
 import { type HostPort, type SessionRunOpts, trackTabPorts } from "../runtime/pool.js";
-import { runSessionServer } from "../runtime/session-server.js";
-import { createSurfaceFeature } from "../surfaces/feature.js";
+import { type ControlOpts, ServerControl, serveControl } from "../runtime/server-control.js";
+import { refusesOwn, refusesPried, runSessionServer } from "../runtime/session-server.js";
+import { createSurfaceFeature, handOnDraft, type TemplateMaking } from "../surfaces/feature.js";
 import {
   appendShownBefore,
   appendStage,
@@ -121,6 +123,8 @@ type ParsedArgs = {
   trustFor: string | null;
   /** The fingerprint of the folder's settings you trusted in this session before it was started again; null for none. */
   trustedBefore: string | null;
+  /** It runs on a server, where nothing keeps an answer about the folder's settings for another session. */
+  trustOnce: boolean;
   /** The review skill MoonVane started it with, whose own rules hold as long as it runs; null for any other session. */
   reviewSkill: string | null;
   /** Tool specs disallowed for this session via `--disallow-tool`. */
@@ -135,6 +139,10 @@ type ParsedArgs = {
   templatesMost: number;
   /** The prompt says a surface drawn three times can be saved as a template. */
   offerSaveTemplate: boolean;
+  /** The user started it to make a template: main keeps what it draws as the template's draft. */
+  makesTemplate: boolean;
+  /** The id of the surface that draft holds so far; null with nothing drawn in it, and for any other session. */
+  draftSurface: string | null;
 };
 
 function takeFlagValue(
@@ -157,6 +165,7 @@ const TEXT_FLAGS = {
   "--review-skill": "reviewSkill",
   "--title": "title",
   "--own-templates": "ownTemplates",
+  "--draft-surface": "draftSurface",
 } as const;
 const isTextFlag = (flag: string): flag is keyof typeof TEXT_FLAGS => Object.hasOwn(TEXT_FLAGS, flag);
 
@@ -212,6 +221,7 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     worktreeOf: null,
     trustFor: null,
     trustedBefore: null,
+    trustOnce: hasFlag(argv, "--trust-once"),
     reviewSkill: null,
     userSettings: hasFlag(argv, "--user-settings"),
     title: null,
@@ -222,6 +232,8 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     // What Settings has at first, for a host main gave no number.
     templatesMost: 20,
     offerSaveTemplate: hasFlag(argv, "--offer-save-template"),
+    makesTemplate: hasFlag(argv, "--makes-template"),
+    draftSurface: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const raw = argv[i] ?? "";
@@ -460,6 +472,31 @@ function buildCombinedFeature(
 }
 
 /**
+ * What a session that makes a template gives the surface feature of all its agents, what main's word that the draft
+ * is gone does, and what hands the draft on `again` as it is. Nothing for any other session, nor for a coordinator or
+ * a read-only one, which show no surfaces.
+ */
+function templateMaking(
+  args: ParsedArgs,
+  readOnly: boolean,
+  broker: SessionHub["surfaces"]["broker"],
+  post: (msg: HostMsg) => void,
+): { options: { making?: TemplateMaking }; gone: () => void; again: () => void } {
+  const nothing = () => undefined;
+  if (!args.makesTemplate || readOnly || args.coordinator) return { options: {}, gone: nothing, again: nothing };
+  const making: TemplateMaking = {
+    surface: args.draftSurface,
+    gone: false,
+    drew: (surface, dsl) => post({ type: "template-draft", surface, dsl }),
+    examples: (shown, others) => post({ type: "template-examples", shown, others }),
+  };
+  const gone = () => {
+    making.gone = true;
+  };
+  return { options: { making }, gone, again: () => void handOnDraft(broker, making) };
+}
+
+/**
  * Reads the kit of `cwd`, a folder the user trusts, and the user's own templates in `own`, which need no trust: they are
  * their files. The chat says what Claude won't see of them. Gives what the surface tools take of it.
  */
@@ -514,7 +551,7 @@ function trustedMeanwhile(
 async function askFolderTrust(
   hub: SessionHub,
   cwd: string,
-  whose: Whose,
+  whose: Whose & Pick<ParsedArgs, "trustOnce">,
   remembered: ReadonlyMap<string, string>,
   planTrusted: ReadonlyMap<string, string>,
   onTrust: (said: Omit<Extract<HostMsg, { type: "trust" }>, "type">) => void,
@@ -534,7 +571,7 @@ async function askFolderTrust(
     // The next worktree you remember replaces what is kept there, and this session's own answer stands.
     () => onTrust({ cwd: at, fingerprint: as, remember: true, own: { cwd, fingerprint: fp } }),
     () => onTrust({ cwd, fingerprint: fp, remember: false }),
-    named,
+    whose.trustOnce ? { once: true } : named,
   );
 }
 
@@ -951,6 +988,8 @@ type Launcher = {
   countOn: (sessionId: string) => Promise<void>;
   /** Its Claude Code runs; one that couldn't start never gets here. */
   onStarted: () => void;
+  /** The surfaces are as they were at an earlier point of the conversation, after it was cut there. */
+  onSurfacesBack: () => void;
 };
 
 /** Keeps what the surfaces before a rewind showed in the log of the session it goes on in, for after a restart. */
@@ -1057,6 +1096,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     hub.reset({ cwd: boot.cwd, sessionId, forkOf: null }, history);
     for (const s of subagents) hub.setSubagent(s);
     openSurfaces();
+    l.onSurfacesBack();
     hub.reopenChecklist(checklist);
     if (idOf) {
       keepShown(hub, sessionId);
@@ -1135,7 +1175,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   if (!boot) return;
   const { args, cwd, remembered, planTrusted, readOnly } = boot;
   // Main said it of the folder it named: a copy of a past session can run in another.
-  const whose = cwd === opts.cwd ? args : { worktreeOf: null, trustFor: null, trustedBefore: null };
+  const whose = cwd === opts.cwd ? args : { ...args, worktreeOf: null, trustFor: null, trustedBefore: null };
 
   let stopping = false;
   let agent: Agent | null = null;
@@ -1257,6 +1297,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     else told(id);
   };
   hub.surfaces.broker.codeAllowed = args.codeDrawings;
+  const template = templateMaking(args, readOnly, hub.surfaces.broker, (msg) => opts.host.postMessage(msg));
   let autoTrusting = false;
   /** Those beside its own that main last said it works in: it says so first, once this process is ready. */
   let folders: readonly string[] = [];
@@ -1264,6 +1305,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     codeDrawings: (on) => {
       hub.surfaces.broker.codeAllowed = on;
     },
+    templateDraftGone: template.gone,
     always: (msg) => hub.cards.allow(msg),
     folders: (now) => {
       folders = now;
@@ -1320,6 +1362,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const surfaceOptions = {
     ...useKit(hub, trusted ? cwd : null, shows ? args.ownTemplates : null, lists),
     askerFor: (toolUseId: string | undefined) => hub.askerFor(toolUseId),
+    ...template.options,
   };
   // One for each agent: an MCP server serves one connection.
   const featureFor = (): Feature =>
@@ -1359,6 +1402,8 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     host: opts.host,
     stopping: () => stopping,
     countOn: (id) => countOn(hub, id, countFrom),
+    // A rewind takes the draft of a session that makes a template back with the conversation.
+    onSurfacesBack: template.again,
     onCurrent: (running, itsCuts) => {
       agent = running;
       unsure = [];
@@ -1392,6 +1437,43 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 /** Makes this process MoonVane's session host: it runs every session that MoonVane asks for over `socket`. */
 export function serveSessionHost(socket: string, pageOrigin: string): void {
   runSessionServer({ socket, pageOrigin, runSession });
+}
+
+export type OnServer = {
+  /** The sockets that are open already: MoonVane comes to one, and the server's own command asks at the other. */
+  line: number;
+  command: number;
+  /** Where the host keeps what it needs. */
+  folder: string;
+  pageOrigin: string;
+} & Omit<ControlOpts, "kept" | "titleOf">;
+
+/** Makes this process the session host of a server, which stays. */
+export function serveOnServer({ line, command, folder, pageOrigin, ...asked }: OnServer): void {
+  refusesPried();
+  refusesOwn(command);
+  const sessions = new KeptSessions(join(folder, "sessions.json"));
+  runSessionServer({
+    socket: { fd: line },
+    pageOrigin,
+    runSession,
+    stays: {
+      sessions,
+      signIn: ownLogin(join(folder, "no-login")),
+      control: (running) => {
+        const control = new ServerControl(running, { kept: sessions, ...asked, titleOf: sessionTitle });
+        serveControl(
+          { fd: command },
+          (ask) => control.answer(ask),
+          (err) => {
+            process.stderr.write(`moonvane: the server's command can't reach it: ${err.message}\n`);
+            process.exit(1);
+          },
+        );
+        return control;
+      },
+    },
+  });
 }
 
 /** Standalone single-session entrypoint. */

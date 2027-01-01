@@ -69,6 +69,7 @@ import type {
   WorkSearch,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, HandoffOutline, Hunk, StoredSurfaceDecision } from "@moonvane/core";
+import type { Asked } from "@moonvane/core/host-line";
 import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type {
@@ -110,6 +111,7 @@ import type { OpenPlan, PastPlan, PlanView, StopPhaseResult } from "../main/plan
 import type { PhaseEnding } from "../main/plans/saved-plans.js";
 import type { FollowAnswer, ItemFollow } from "../main/pulls/follows.js";
 import type { SessionPull, SessionPullOpened } from "../main/pulls/session-pull.js";
+import type { PageAsk, ServerState } from "../main/server/server-sessions.js";
 import type { FolderFiles } from "../main/sessions/folder-files.js";
 import type { AskedScope, ChangedFile } from "../main/sessions/review.js";
 import type { SessionFolder, WorksIn } from "../main/sessions/session-folder.js";
@@ -144,8 +146,8 @@ import type { ScheduleAsk, Schedules, TrustAsk } from "./schedule.js";
 import type { SentComment } from "./sent-comments.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
-import type { SaveAs, ShelfRef, Shelves, TemplateRef } from "./templates.js";
-import type { Terminal, TerminalSize } from "./terminal.js";
+import type { DraftDrawn, SaveAs, ShelfRef, Shelves, TemplateDraft, TemplateRef } from "./templates.js";
+import type { Terminal, TerminalSize, ViewWord } from "./terminal.js";
 import type { TourMarks } from "./tour-marks.js";
 import type { Group, Target, Workspace } from "./workspaces.js";
 
@@ -286,6 +288,9 @@ export type PastSession = StoredSession & {
 /** What was said in a session, and the checklist Claude kept in it. `problem` is why part of that can't be shown. */
 export type PastConversation = { messages: UIMessage[]; checklist: Noted[]; problem: string | null };
 
+/** An image Claude names in a session: where it is, what is in it as a data URL, and when it was last changed (ms). */
+export type NamedImage = { file: string; src: string; changedAt: number };
+
 /** A screen or DSL surface shown in a past session: its name/title, timestamp (ms), and optional replay snapshot. */
 export type PastScreen = {
   sessionId: string;
@@ -302,6 +307,40 @@ export type PastScreen = {
 
 /** A surface a past session's user answered: what was decided, when (YYYY-MM-DD), and the surface to replay. */
 export type PastDecision = StoredSurfaceDecision;
+
+/**
+ * Your template drafts (plan LB11): templates that are still being made, kept in the profile and on no shelf. A draft
+ * is named by its id. Each call but `list` rejects for an id that names no draft.
+ */
+export type TemplateDraftsBridge = {
+  /** Your drafts, the one changed last first. One whose file can't be read lists with why, so it can be deleted. */
+  list(): Promise<TemplateDraft[]>;
+  /** Starts a draft from what you want the template to show, and resolves with its id. Rejects for no words. */
+  start(asked: string): Promise<string>;
+  /** What is drawn so far, and the data to try it with. */
+  read(id: string): Promise<DraftDrawn>;
+  /**
+   * Keeps `dsl` as what is drawn in the draft, in place of what was. It needn't be a surface that can be shown: the
+   * list then says what is wrong with it.
+   */
+  write(id: string, dsl: string): Promise<void>;
+  /** Moves a draft's file to the system's trash. */
+  remove(id: string): Promise<void>;
+  /**
+   * Names and saves a draft as a template, as `saveTemplate` does with `as`: on your own shelf, or on the project's in
+   * `cwd`, a folder main handed out, which counts only for that shelf. Resolves with the template's path. The draft is
+   * removed once the template is written; a save that is refused leaves the draft as it was.
+   */
+  save(id: string, cwd: string | null, as: SaveAs): Promise<string>;
+  /**
+   * The session in which you and Claude make the draft, by its id: the open one, started again if it stopped, else one
+   * that goes on with the draft's talk in the folder it had. A draft without a talk gets one in `cwd`, a folder main
+   * handed out, which begins with what you asked for. Main keeps what Claude draws there in the draft.
+   */
+  talk(id: string, cwd: string): Promise<string>;
+  /** Calls `fn` when a draft was started, written, saved or deleted. Returns an unsubscribe. */
+  onChange(fn: () => void): () => void;
+};
 
 /** Your shelves of surface templates (plan LB3): each project's kit and your own. */
 export type TemplatesBridge = {
@@ -389,6 +428,8 @@ export type SettingsSnapshot = Settings & {
   /** The key map from `keys.json` (Settings › Vim), and where the file is, with the home folder as `~`. */
   keyMap: KeyMap;
   keysFile: string;
+  /** The folder your own surface templates are kept in, with the home folder as `~` (Settings › Surfaces). */
+  libraryFolder: string;
   /** What the user pressed Always for on approval cards, by the repository it counts in (Settings › Permissions). */
   always: Record<string, Kind[]>;
 };
@@ -452,7 +493,7 @@ export type SettingsBridge = {
    * Saves one setting where it lives (MoonVane's settings.json or Claude Code's); null removes a Claude Code default.
    * Rejects when main doesn't know the setting or its value.
    */
-  set(key: SettingKey, value: string | null): Promise<void>;
+  set(key: SettingKey | "serverAddress", value: string | null): Promise<void>;
   /** Steps the text size, which is every window's zoom, by 10 points, or puts it back to 100%. */
   zoom(zoom: Zoom): Promise<void>;
   /** The default model's effort; asking takes a moment, as only Claude Code knows which model an alias is today. */
@@ -482,6 +523,8 @@ export type SettingsBridge = {
   clearRepoCheckout(key: string): Promise<void>;
   /** Opens `keys.json` in the system's editor for it, writing the keys as they are first if there is no file yet. */
   openKeyMap(): Promise<void>;
+  /** Shows the folder your own surface templates are kept in, in the system's file manager; makes it when there is none yet. */
+  openLibraryFolder(): Promise<void>;
   /** Gives a shortcut another key in `keys.json`, or with null its own back. Rejects with why when it can't have it. */
   bindKey(id: ShortcutId, key: string | null): Promise<void>;
   /** While on, every key comes to the page, also the menu's and the one that works from any app. */
@@ -507,6 +550,7 @@ export type SettingsBridge = {
   devOps: DevOpsBridge;
   gitHub: GitHubBridge;
   phone: PhoneBridge;
+  ownServer: OwnServerBridge;
 };
 
 /** An MCP server in Claude Code's files: `folder` is null for one in every folder. Its keys stay in main. */
@@ -560,6 +604,26 @@ export type PhoneBridge = {
   remove(id: string): Promise<void>;
   /** Opens Tailscale's page for the step that is missing: its download, or turning on HTTPS for your devices. */
   openTailscale(): Promise<void>;
+};
+
+/** Your own server (plan SV6), for Settings and Home; main answers only the main window's page. */
+export type OwnServerBridge = {
+  /** Calls `fn` with how the server is, null while you have none, now and after each change, until the returned function is called. */
+  onChange(fn: (state: ServerState | null) => void): () => void;
+  /** Tries to reach it at once, when it waits to. */
+  tryNow(): Promise<void>;
+  /** Has it do something, or say how it is. Rejects with why it doesn't. */
+  ask(ask: PageAsk): Promise<Asked>;
+  /**
+   * Opens the server's own view in a terminal of `SERVER_VIEW`, on `word` when given one, and resolves with its id. With
+   * one open that stays: without a word, and while it gets a newer MoonVane.
+   */
+  view(size: TerminalSize, word: ViewWord | null): Promise<string>;
+  /**
+   * Starts a session on `task` there, in the server's own clone of the repository `cwd` is in. Resolves with its id, or
+   * rejects with why there is none.
+   */
+  start(cwd: string, task: string, mode: PermissionMode | null, model: string | null): Promise<string>;
 };
 
 /** Settings › Accounts' Claude sign-ins; main answers only the main window's page and never returns the token. */
@@ -776,8 +840,8 @@ interface TourBridge {
 interface NewerBuildBridge {
   /** Calls `fn` with the newer build to tell of, or null, then after each change, until the returned function is called. */
   on(fn: (build: NewerBuild | null) => void, onError: (err: Error) => void): () => void;
-  /** Not this one: nothing is said until there is a build after `commit`'s. */
-  notThis(commit: string): Promise<void>;
+  /** Not this one: nothing is said until there is a release after `tag`'s. */
+  notThis(tag: string): Promise<void>;
 }
 
 /** The sessions that start on a schedule while MoonVane is open (plan LD9). */
@@ -961,6 +1025,11 @@ export type MoonVaneBridge = {
    * is long. Null where Claude Code has no result of it.
    */
   outputOf(id: string, call: string): Promise<string | null>;
+  /**
+   * The image at `path`, which Claude names in session `id`: anywhere on this computer for an absolute path, else in the
+   * session's folder. Rejects with why it can't be shown.
+   */
+  imageOf(id: string, path: string): Promise<NamedImage>;
   /** The messages that session `id` hadn't been sent when MoonVane last closed, or the window's page did. */
   unsentOf(id: string): Promise<UnsentMessage[]>;
   /** Keeps the messages that session `id` hasn't been sent, all of them, so that a quit or a crash can't lose them. */
@@ -1109,6 +1178,7 @@ export type MoonVaneBridge = {
    */
   saveTemplate(cwd: string, dsl: string, as?: SaveAs): Promise<string>;
   templates: TemplatesBridge;
+  templateDrafts: TemplateDraftsBridge;
   /**
    * Calls `fn` when a drawing with code ended by itself, or main ended it for what it used: the host of its address, and
    * why. Returns an unsubscribe.

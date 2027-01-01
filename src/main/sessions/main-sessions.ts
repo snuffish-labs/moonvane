@@ -20,7 +20,13 @@ import {
   SESSION_ID,
   searchHistory,
 } from "@moonvane/core/history";
-import { PERMISSION_MODES, type PermissionMode, type SignIn, type StoredSession } from "@moonvane/core/protocol";
+import {
+  type HostMsg,
+  PERMISSION_MODES,
+  type PermissionMode,
+  type SignIn,
+  type StoredSession,
+} from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { KIT_DIR, saveTemplate } from "@moonvane/core/surface-kit";
 import { isIssue } from "@moonvane/github/protocol";
@@ -30,6 +36,7 @@ import type { EarlyAsk } from "../../shared/early-start.js";
 import { foldersOf as itsFolders } from "../../shared/folders.js";
 import type {
   ItemStart,
+  NamedImage,
   PastConversation,
   PastDecision,
   PastScreen,
@@ -69,13 +76,17 @@ import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
 import type { SkillReviews } from "../pulls/review-skills.js";
+import type { ServerSessions } from "../server/server-sessions.js";
 import { readProjectModelSettings } from "../settings/claude-settings.js";
+import { serveTemplateDrafts } from "../templates/serve-template-drafts.js";
+import { draftOfTalk, draftPath } from "../templates/template-drafts.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers, disallowAdoTools } from "./ado-tools.js";
 import type { EarlyStarts } from "./early-start.js";
 import { folderFiles } from "./folder-files.js";
 import type { Forecasts } from "./forecast.js";
 import type { Looked } from "./looked.js";
+import { namedImage } from "./named-image.js";
 import {
   checkoutOf,
   folderOnGitHub,
@@ -84,9 +95,10 @@ import {
   placeOfPast,
   repositoryIn,
   repositoryOf,
+  whereIs,
 } from "./repository.js";
-import type { AskedScope, Reviews } from "./review.js";
-import { NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
+import { parseReviewScope, type Reviews } from "./review.js";
+import { inGit, NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
 import { hasWork, type SessionItem, type Sessions } from "./sessions.js";
 import { setupChecks } from "./setup-checks.js";
 import { unsentOf, type WaitingMessages } from "./waiting-messages.js";
@@ -103,6 +115,7 @@ const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
 const SESSION_CONVERSATION = "session:conversation";
 const SESSION_OUTPUT = "session:output";
+const SESSION_IMAGE = "session:image";
 /** What ⌘Q asks while sessions are busy. */
 const QUIT_GET = "quit:get";
 const QUIT_ANSWER = "quit:answer";
@@ -163,6 +176,7 @@ const FOLDERS_RECENT = "folders:recent";
 const FOLDERS_DROPPED = "folders:dropped";
 const FOLDERS_READ = "folders:read";
 const FOLDERS_FILES = "folders:files";
+const OWN_SERVER_START = "own-server:start";
 const CLOUD_OPEN = "cloud:open";
 const CLOUD_LIST = "cloud:list";
 const CLOUD_SHOW = "cloud:show";
@@ -246,7 +260,6 @@ const HANDOFF_ASK = "handoff:ask";
 const RECENT_FOLDERS = 8;
 /** How long the default model's label is cached before asking Claude Code again. */
 const MODEL_LABEL_MS = 60_000;
-const SCOPES = ["turn", "looked", "review", "session", "branch", "uncommitted"] as const;
 
 const recordOf = (arg: unknown): Record<string, unknown> =>
   typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
@@ -285,6 +298,12 @@ function parseOutputArg(arg: unknown): { id: string; call: string } {
   const { id, call } = recordOf(arg);
   if (typeof call !== "string") throw new Error("A tool call's id must be a string");
   return { id: idOf(id), call };
+}
+
+function parseImageArg(arg: unknown): { id: string; path: string } {
+  const { id, path } = recordOf(arg);
+  if (typeof path !== "string") throw new Error("An image is named by its path");
+  return { id: idOf(id), path };
 }
 
 export function parseLandsOnArg(arg: unknown): { id: string; branch: string; to: string | null } {
@@ -383,15 +402,6 @@ export function parseHistoryArchiveArg(arg: unknown): { id: string; archived: bo
   return { id, archived };
 }
 
-export function parseReviewScope(scope: unknown): AskedScope {
-  const { parted } = recordOf(scope);
-  // A whole commit id, so nothing the page sends reaches git as a branch or an option.
-  if (typeof parted === "string" && /^[0-9a-f]{40,64}$/.test(parted)) return { parted };
-  const known = SCOPES.find((s) => s === scope);
-  if (!known) throw new Error("MoonVane got a review request it can't read.");
-  return known;
-}
-
 export function parseReviewOpenArg(
   sessionId: unknown,
   path: unknown,
@@ -431,6 +441,20 @@ export interface MainSessionsDeps<
   fromPanel: (e: HandleEvent) => boolean;
   makeChannel: () => { port1: Port; port2: Port };
   sessions: Sessions;
+  /** The sessions on your own server, which the window lists beside those here. */
+  server: Pick<
+    ServerSessions,
+    | "list"
+    | "connectTab"
+    | "stop"
+    | "keyOf"
+    | "mayHave"
+    | "looksFor"
+    | "startIn"
+    | "reviews"
+    | "commentsSent"
+    | "settleComment"
+  >;
   coordinators: Pick<
     Coordinators,
     "addFolder" | "of" | "start" | "atWork" | "takeBack" | "rules" | "addRule" | "removeRule"
@@ -486,8 +510,15 @@ export interface MainSessionsDeps<
     open: (session: CloudSession, text: PullText) => ReturnType<typeof openAzurePull>;
   };
   knownFolders: Pick<KnownFolders, "check" | "hand">;
-  /** The folder of your own surface templates, and what tells the window that a shelf has another file. */
-  templates: { library: string; changed: () => void };
+  /**
+   * The folder of your own surface templates, and what tells the window that a shelf has another file; and your
+   * template drafts, which are named and saved the way a surface is.
+   */
+  templates: {
+    library: string;
+    changed: () => void;
+    drafts: Pick<Parameters<typeof serveTemplateDrafts>[0], "dir" | "trash" | "changed">;
+  };
   /** Whether a folder holds a teammate's pull request, which isn't one to start a session in. */
   isTeammates: (cwd: string) => boolean;
   earlyStarts: Pick<EarlyStarts, "begin" | "end">;
@@ -613,6 +644,7 @@ export function serveSessions<
     latest: string,
     deps: { hasCard: (session: string) => boolean; onFailed: (session: string, err: unknown) => void },
   ) => Promise<number>;
+  heardMaking: (id: string, msg: HostMsg) => void;
 } {
   const {
     ipcMain,
@@ -621,6 +653,7 @@ export function serveSessions<
     fromPanel,
     makeChannel,
     sessions,
+    server,
     coordinators,
     limits,
     words,
@@ -760,7 +793,7 @@ export function serveSessions<
       return;
     }
     const { port1, port2 } = makeChannel();
-    if (!sessions.connectTab(target, port1)) {
+    if (!sessions.connectTab(target, port1) && !server.connectTab(target, port1)) {
       port1.close();
       port2.close();
       log.warn(`refused a port to session ${target} for ${e.senderFrame?.url ?? "a frame that is gone"}`);
@@ -772,7 +805,7 @@ export function serveSessions<
 
   ipcMain.handle(SESSIONS_LIST, (e) => {
     if (!fromPage(e) && !fromPanel(e)) throw new Error(`${SESSIONS_LIST} is only for MoonVane's page`);
-    return sessions.list();
+    return [...sessions.list(), ...server.list()];
   });
 
   /** The folders a session works in beside `own`: like the one it starts in, each is one you picked, dropped or worked in. */
@@ -888,7 +921,13 @@ export function serveSessions<
     const stored = sessions.storedSession(id);
     return stored === null ? null : readOutput(stored, call);
   });
-  const linkOf = (id: string) => sessions.list().find((s) => s.id === id)?.link;
+  handle(SESSION_IMAGE, async (arg): Promise<NamedImage> => {
+    const { id, path } = parseImageArg(arg);
+    const session = sessions.list().find((s) => s.id === id);
+    if (!session) throw new Error(`No session ${id} names an image`);
+    return namedImage(session.cwd, path, homedir);
+  });
+  const linkOf = (id: string) => sessions.list().find((s) => s.id === id)?.link ?? server.keyOf(id);
   handle(SESSION_UNSENT, (arg) => {
     const link = linkOf(idOf(arg));
     return link === undefined ? [] : waitingMessages.of(link);
@@ -899,7 +938,8 @@ export function serveSessions<
     const link = linkOf(idOf(id));
     // Archiving ends the turn, so the window can still tell of one that is no longer listed.
     if (link === undefined) return;
-    waitingMessages.keep(link, unsent, new Set(sessions.list().flatMap((s) => s.link ?? [])));
+    const links = new Set(sessions.list().flatMap((s) => s.link ?? []));
+    waitingMessages.keep(link, unsent, (one) => links.has(one) || server.mayHave(one));
   });
   handle(QUIT_GET, () => quitAsk.quitting);
   handle(QUIT_ANSWER, (arg) => {
@@ -1052,14 +1092,22 @@ export function serveSessions<
   handle(FOLDERS_READ, async (cwd) => {
     const folder = knownFolders.check(cwd, home);
     const [found, worktree, cloud] = await Promise.all([readAt(folder), worktreeFor(folder), readCloudStart(folder)]);
-    const read = { ...found, worktree };
+    const repository = inGit(folder) ? whereIs(folder).repository : null;
+    if (repository) server.looksFor(repository);
+    const read = { ...found, worktree, cloud, repository };
     const coordinator = coordinators.of(folder);
-    if (!coordinator) return { ...read, cloud };
+    if (!coordinator) return read;
     const its = itsFolders(coordinator).find((one) => repositoryIn(one) === repositoryIn(folder));
     const running = worksOf(sessions.list(), coordinator.id).filter(
       (s) => s.state === "starting" || s.state === "running",
     ).length;
-    return { ...read, cloud, coordinator: { folder: its ?? coordinator.cwd, running, ...coordinator.coordinator } };
+    return { ...read, coordinator: { folder: its ?? coordinator.cwd, running, ...coordinator.coordinator } };
+  });
+  handle(OWN_SERVER_START, (arg) => {
+    const { cwd, task, mode, model } = recordOf(arg);
+    if (typeof task !== "string" || task.trim() === "") throw new Error("A session on your server needs a task");
+    const { repository } = whereIs(knownFolders.check(cwd, home));
+    return server.startIn(repository, task, { mode: modeOf(mode), model: modelOf(model) });
   });
   handle(CLOUD_OPEN, async (arg) => {
     const { cwd, task } = recordOf(arg);
@@ -1207,6 +1255,7 @@ export function serveSessions<
   const archive = async (sessionId: string, goesOn: boolean) => {
     // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
     await flushNeedsYou(sessionId);
+    if (server.stop(sessionId)) return null;
     const cwd = sessions.list().find((s) => s.id === sessionId)?.cwd;
     const hasRun = sessions.claudeSession(sessionId) !== null;
     await sessions.archive(sessionId);
@@ -1376,7 +1425,11 @@ export function serveSessions<
     const past = await pastSession(id);
     const review = reviewedIn(past.cwd);
     if (review) return reopenReview(review.key, past.sessionId);
-    return sessions.reopen(await folderAgain(past.cwd), past.sessionId);
+    const folder = await folderAgain(past.cwd);
+    // The talk of a template draft goes on as that draft's session, which keeps what Claude draws in it.
+    const makes = draftOfTalk(templates.drafts.dir, past.sessionId);
+    if (makes !== null) return sessions.startMaking(folder, makes, { resume: past.sessionId });
+    return sessions.reopen(folder, past.sessionId);
   });
   handle(HISTORY_CONTINUE, async (id) => {
     const past = await pastSession(id);
@@ -1394,39 +1447,82 @@ export function serveSessions<
     const repository = typeof cwd === "string" ? await worktrees.removedOf(cwd) : null;
     return { dir: join(repository ?? knownFolders.check(cwd, home), KIT_DIR), as: KIT_DIR };
   };
-  handle(SURFACE_SAVE_TEMPLATE, async (cwd, dsl, as) => {
-    if (typeof dsl !== "string") throw new Error("A surface's source must be a string");
-    const named = as === undefined ? null : saveAsOf(as);
+  const saveAsTemplate = async (cwd: unknown, dsl: string, named: SaveAs | null) => {
     const to = await savesTo(cwd, named?.shelf ?? "project");
     const file = saveTemplate(to.dir, dsl, named);
     // A shelf's first file makes its folder, which nothing follows yet.
     templates.changed();
     return `${to.as}/${file}`;
+  };
+  handle(SURFACE_SAVE_TEMPLATE, async (cwd, dsl, as) => {
+    if (typeof dsl !== "string") throw new Error("A surface's source must be a string");
+    return saveAsTemplate(cwd, dsl, as === undefined ? null : saveAsOf(as));
   });
+  const templateDrafts = serveTemplateDrafts({
+    handle,
+    ...templates.drafts,
+    // Name and save always gives a name and a shelf: a draft is never saved by its surface's title alone.
+    save: (cwd, dsl, as) => saveAsTemplate(cwd, dsl, saveAsOf(as)),
+    talk: async (id, asked, talk, cwd) => {
+      const open = await sessions.making(id);
+      if (open !== null) return open;
+      // Its own folder again, as History reopens a session in its: only a talk that begins needs one handed out.
+      const folder = talk ? await folderAgain(talk.cwd) : knownFolders.check(cwd, home);
+      // Said here when Claude Code no longer has the talk, not by a session that can't start.
+      const from = talk?.session ? { resume: (await pastSession(talk.session)).sessionId } : { asked };
+      // Saved or deleted meanwhile, it gets no session. Looked at and started in one go, so its end finds the session.
+      draftPath(templates.drafts.dir, id);
+      return sessions.startMaking(folder, id, from);
+    },
+    gone: (id) => sessions.draftGone(id),
+  });
+  /**
+   * Keeps in a template draft what the session that makes it says of it: what Claude drew, the data to try it with, and
+   * which Claude Code session its talk is in. Any other session's messages are not about a draft.
+   */
+  const heardMaking = (id: string, msg: HostMsg): void => {
+    if (msg.type !== "template-draft" && msg.type !== "template-examples" && msg.type !== "session") return;
+    const session = sessions.list().find((s) => s.id === id);
+    if (session?.makes === undefined) return;
+    const part =
+      msg.type === "template-draft"
+        ? { dsl: msg.dsl }
+        : msg.type === "template-examples"
+          ? { shown: msg.shown, others: msg.others }
+          : { talk: { cwd: session.cwd, session: msg.id } };
+    templateDrafts.keep(session.makes, part).catch((err: unknown) => {
+      // Too large, or its file was changed or removed by hand: the draft stays as it was.
+      const why = err instanceof Error ? err.message : String(err);
+      log.warn(`couldn't keep what session ${id} drew in its template draft: ${why}`);
+    });
+  };
 
   // --- Review ---
+  /** What keeps the comments of session `id`, and what reads its folder: where it runs. */
+  const keeperOf = (id: string) => (server.keyOf(id) === undefined ? sessions : server);
+  const reviewsOf = (id: string) => (server.keyOf(id) === undefined ? reviews : server.reviews);
   handle(REVIEW_DIFF, (sessionId, scope) => {
     if (typeof sessionId !== "string") throw new Error("MoonVane got a review request it can't read.");
-    return reviews.diff(sessionId, parseReviewScope(scope));
+    return reviewsOf(sessionId).diff(sessionId, parseReviewScope(scope));
   });
   handle(REVIEW_CHANGED, (sessionId) => {
     if (typeof sessionId !== "string") throw new Error("MoonVane got a review request it can't read.");
-    return reviews.changed(sessionId);
+    return reviewsOf(sessionId).changed(sessionId);
   });
   handle(REVIEW_NEWER, (sessionId) => {
     if (typeof sessionId !== "string") throw new Error("MoonVane got a review request it can't read.");
-    return reviews.newer(sessionId);
+    return reviewsOf(sessionId).newer(sessionId);
   });
   handle(REVIEW_DONE, (sessionId, sent) => {
     const comments = sentCommentsOf(sent);
     if (typeof sessionId !== "string" || !comments) throw new Error("MoonVane got a review it can't read.");
-    sessions.commentsSent(sessionId, comments);
-    return reviews.reviewed(sessionId);
+    keeperOf(sessionId).commentsSent(sessionId, comments);
+    return reviewsOf(sessionId).reviewed(sessionId);
   });
   handle(REVIEW_SETTLE, (sessionId, n) => {
     if (typeof sessionId !== "string" || typeof n !== "number")
       throw new Error("MoonVane got a comment it can't read.");
-    sessions.settleComment(sessionId, n);
+    keeperOf(sessionId).settleComment(sessionId, n);
   });
   handle(REVIEW_SKILLS, (sessionId) => {
     const its = sessions.list().find((s) => s.id === sessionId);
@@ -1454,27 +1550,27 @@ export function serveSessions<
   handle(REVIEW_BLOBS, (sessionId, paths) => {
     if (typeof sessionId !== "string" || !Array.isArray(paths) || !paths.every((path) => typeof path === "string"))
       throw new Error("MoonVane got a list of files it can't read.");
-    return reviews.blobs(sessionId, paths);
+    return reviewsOf(sessionId).blobs(sessionId, paths);
   });
   handle(REVIEW_LINES, (sessionId, blob) => {
     if (typeof sessionId !== "string" || typeof blob !== "string")
       throw new Error("MoonVane got a lines request it can't read.");
-    return reviews.lines(sessionId, blob);
+    return reviewsOf(sessionId).lines(sessionId, blob);
   });
   handle(REVIEW_IMAGE, (sessionId, blob) => {
     if (typeof sessionId !== "string" || typeof blob !== "string")
       throw new Error("MoonVane got an image request it can't read.");
-    return reviews.image(sessionId, blob);
+    return reviewsOf(sessionId).image(sessionId, blob);
   });
   handle(REVIEW_REVERT, (sessionId, path, hunk) => {
     if (typeof sessionId !== "string" || typeof path !== "string")
       throw new Error("MoonVane got a revert request it can't read.");
-    return reviews.revert(sessionId, path, hunkOf(hunk));
+    return reviewsOf(sessionId).revert(sessionId, path, hunkOf(hunk));
   });
   handle(REVIEW_EDIT, (sessionId, path, hunk) => {
     if (typeof sessionId !== "string" || typeof path !== "string")
       throw new Error("MoonVane got an edit it can't read.");
-    return reviews.edit(sessionId, path, hunkOf(hunk));
+    return reviewsOf(sessionId).edit(sessionId, path, hunkOf(hunk));
   });
   handle(REVIEW_SINCE_MESSAGE, (sessionId, messageId) => reviews.sinceMessage(String(sessionId), String(messageId)));
   handle(REVIEW_PUT_BACK, (sessionId, messageId, paths, seen) => {
@@ -1538,6 +1634,7 @@ export function serveSessions<
         )
       ).map((s) => ({ title: s.title, folder: basename(s.cwd) })),
     currentSetupChecks,
+    heardMaking,
     /** What the page asks to schedule, with its folders checked and its mode named, as they are for a session. */
     checkSchedule: async (ask) => {
       await worktrees.bringBack(ask.folder);

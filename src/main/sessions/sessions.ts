@@ -33,7 +33,7 @@ import { startedAt } from "../../shared/limits.js";
 import type { Place } from "../../shared/place.js";
 import { pullTrustKey, repositoryOfTrust } from "../../shared/pull-trust.js";
 import { calledAfter, type Schedule } from "../../shared/schedule.js";
-import type { SentComment } from "../../shared/sent-comments.js";
+import { afterReview, type SentComment, settling, withAnswers } from "../../shared/sent-comments.js";
 import { givenName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { readPicture } from "../coordinator/pictures.js";
@@ -111,6 +111,8 @@ export type OpenSession = {
   schedule?: string;
   /** The review skill you started in it; absent for any other session. */
   skill?: SkillRun;
+  /** The template draft you and Claude make in it (plan LB11), by its id; absent for any other session. */
+  makes?: string;
   /** What review skills found in its own changes (plan RV6); absent for none. */
   reviews?: OwnReview[];
   /** What you asked for changes with in Review, with Claude's answers (plan RV4); absent for none. */
@@ -339,6 +341,8 @@ export type SessionInfo = {
   schedule?: string;
   /** The review skill you started in it, kept across restarts and launches; absent for any other session. */
   skill?: SkillRun;
+  /** The template draft you and Claude make in it, by its id, kept likewise; absent for any other session. */
+  makes?: string;
   /** What review skills found in its own changes, one for each skill, kept likewise; absent for none. */
   reviews?: OwnReview[];
   /** What you asked for changes with in Review, with Claude's answers, kept likewise until you have settled them; absent for none. */
@@ -387,6 +391,11 @@ export type SessionInfo = {
   wayOut?: WayOut;
   /** What it is told first, while it is queued. */
   brief?: string;
+  /**
+   * It is on your own server (decision 2905), by its name; `lostAt` since when MoonVane can't reach that. Absent for one
+   * on this computer. `cwd` is then a folder there. `repository`: the one the server gave it a worktree of.
+   */
+  server?: { name: string; repository?: string; lostAt?: number };
   /** A command runs in one of its terminals, or an app's server that MoonVane started in it: both end with the session. */
   runsBeside?: true;
 };
@@ -412,6 +421,8 @@ export type SessionStart = {
   title?: string;
   /** The review skill it was started with, which may do what it allows itself as long as the session runs. */
   skill?: SkillRun | undefined;
+  /** The template draft you make in it, by its id: Claude is told that it makes one, and main keeps what it draws there. */
+  makes?: string;
   /** Tool specs to disallow via `--disallow-tool` when the user opted in. */
   disallowedTools?: string[];
   /** What the trust in your own pull request's settings is remembered under (`pullTrustKey`). */
@@ -834,6 +845,7 @@ function notReady(id: string, stopped: boolean, stderr: string, code: number): E
 
 const bySchedule = (schedule: string | undefined) => schedule !== undefined && { schedule };
 const bySkill = (skill: SkillRun | undefined) => skill && { skill };
+const byDraft = (makes: string | undefined) => makes !== undefined && { makes };
 const withComments = (comments: SentComment[] | undefined) => comments && { comments };
 const withReviews = (reviews: OwnReview[] | undefined) => reviews && { reviews };
 const scheduledOf = ({ schedule, title }: Pick<SessionInfo, "schedule" | "title">) =>
@@ -1321,6 +1333,7 @@ export class Sessions {
       folders,
       schedule,
       skill,
+      makes,
       comments,
       reviews,
       startedIn,
@@ -1363,6 +1376,7 @@ export class Sessions {
         ...worksIn(folders, startedIn, workLink),
         ...bySchedule(schedule),
         ...bySkill(skill),
+        ...byDraft(makes),
         ...withComments(comments),
         ...withReviews(reviews),
         ...(startedBy !== null ? { startedBy } : {}),
@@ -1551,6 +1565,7 @@ export class Sessions {
       folders: e.info.folders ?? [],
       ...bySchedule(e.info.schedule),
       ...bySkill(e.info.skill),
+      ...byDraft(e.info.makes),
       ...withComments(e.info.comments),
       ...withReviews(e.info.reviews),
       startedBy: placeOf(e.info.startedBy),
@@ -1648,51 +1663,30 @@ export class Sessions {
     this.changed();
   }
 
-  /**
-   * You sent a review of it: the comments you asked for changes with take the place of those you have settled, and of
-   * those you reply to. None once you approve, which settles them all; they stay, so that the next review's have other
-   * numbers than an answer that is still on its way.
-   */
+  /** You sent a review of it, with these comments when you asked for changes. */
   commentsSent(id: string, sent: SentComment[]): void {
     const entry = this.entry(id);
     const { comments = [], ...info } = entry.info;
-    const isOver = (c: SentComment) => c.settled || sent.some((s) => s.replyTo === c.n);
-    const open =
-      sent.length > 0
-        ? [...comments.filter((c) => !isOver(c)), ...sent]
-        : comments.map((c) => ({ ...c, settled: true as const }));
+    const open = afterReview(comments, sent);
     entry.info = { ...info, ...(open.length > 0 && { comments: open }) };
     this.changed();
   }
 
   /** Keeps Claude's answers to those comments, and answers what Claude is told. */
-  answerComments(id: string, { answers }: AnswersCall): { text: string } | { error: string } {
+  answerComments(id: string, call: AnswersCall): { text: string } | { error: string } {
     const entry = this.entry(id);
-    const { comments = [] } = entry.info;
-    const given = new Map(answers.map(({ comment, ...answer }) => [comment, answer]));
-    const unknown = [...given.keys()].filter((n) => !comments.some((c) => c.n === n));
-    if (unknown.length > 0) {
-      const there = comments.length > 0 ? `they are ${comments.map((c) => c.n).join(", ")}` : "there are none";
-      return { error: `The review has no comment ${unknown.join(", ")}: ${there}. Nothing was kept.` };
-    }
-    const now = comments.map((c) => {
-      const answer = given.get(c.n);
-      return answer ? { ...c, answer } : c;
-    });
-    entry.info = { ...entry.info, comments: now };
+    const answered = withAnswers(entry.info.comments ?? [], call);
+    if ("error" in answered) return answered;
+    entry.info = { ...entry.info, comments: answered.comments };
     this.changed();
-    const left = now.filter((c) => !c.answer && !c.settled).map((c) => c.n);
-    return {
-      text: `The user sees them in Review.${left.length > 0 ? ` Still without an answer: ${left.join(", ")}.` : ""}`,
-    };
+    return { text: answered.text };
   }
 
-  /** You are done with comment `n`, whatever Claude answered. */
   settleComment(id: string, n: number): void {
     const entry = this.entry(id);
     const { comments } = entry.info;
     if (!comments) return;
-    entry.info = { ...entry.info, comments: comments.map((c) => (c.n === n ? { ...c, settled: true } : c)) };
+    entry.info = { ...entry.info, comments: settling(comments, n) };
     this.changed();
   }
 
@@ -2186,6 +2180,55 @@ export class Sessions {
     return entry.info.id;
   }
 
+  /** The open session that makes the template draft `makes`. */
+  private maker(makes: string): Entry | undefined {
+    return [...this.entries.values()].find((e) => e.info.makes === makes);
+  }
+
+  /** A session's id, once it runs again if it had stopped. */
+  private async again(entry: Entry): Promise<string> {
+    if (entry.info.state === "stopped") await this.restart(entry.info.id);
+    return entry.info.id;
+  }
+
+  /**
+   * The open session that makes the template draft `makes`, started again if it stopped; null when none does.
+   * Resolves with its id.
+   */
+  async making(makes: string): Promise<string | null> {
+    const entry = this.maker(makes);
+    return entry ? this.again(entry) : null;
+  }
+
+  /**
+   * The session in which you and Claude make the template draft `makes`: the open one, as `making` has it, else a new
+   * one in `cwd` that goes on with the Claude Code session `resume`, or that gets `asked` as your first message.
+   * Resolves and rejects as `start` does.
+   */
+  startMaking(cwd: string, makes: string, talk: { asked: string } | { resume: string }): Promise<string> {
+    // Looked for and listed in one go: asked for twice at once, it is still one session.
+    const open = this.maker(makes);
+    if (open) return this.again(open);
+    const from = "resume" in talk ? { resume: talk.resume } : { firstMessage: talk.asked };
+    return this.begin({ ...FRESH, cwd, title: "New template", ...from, makes }, null);
+  }
+
+  /**
+   * The template draft `makes` was saved or deleted: the session that made it is one like any other from here on, and
+   * its host is told, so that Claude hears that what it draws is no longer kept.
+   */
+  draftGone(makes: string): void {
+    const entry = this.maker(makes);
+    if (!entry) return;
+    const { makes: _, ...info } = entry.info;
+    entry.info = info;
+    const tell = () => this.send(info.id, { type: "template-draft-gone" });
+    // A host that is still starting was told that it makes one, and hears this once it is ready. One whose start
+    // failed has nothing to hear.
+    if (!tell()) entry.ready.then(tell, () => undefined);
+    this.changed();
+  }
+
   /** Ends a session's process; it stays in the list as stopped. Resolves once the process has exited. */
   stop(id: string): Promise<void> {
     const entry = this.entry(id);
@@ -2421,6 +2464,7 @@ export class Sessions {
           ...scheduledOf(info),
           ...trustOf(entry),
           skill: info.skill,
+          ...byDraft(info.makes),
           ...(blocked?.length && { disallowedTools: disallowAdoTools(blocked) }),
           ...(entry.info.handoff ? { handoffFile: entry.info.handoff.file } : {}),
         },

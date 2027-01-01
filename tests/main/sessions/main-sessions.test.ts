@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -13,6 +14,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { Noted, StoredSession } from "@moonvane/core/protocol";
+import { readSurfaceKit } from "@moonvane/core/surface-kit";
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
@@ -28,13 +30,14 @@ import {
   parseRenameArg,
   parseResizeArg,
   parseReviewOpenArg,
-  parseReviewScope,
   serveSessions,
 } from "../../../src/main/sessions/main-sessions.js";
-import { Reviews } from "../../../src/main/sessions/review.js";
+import { parseReviewScope, Reviews } from "../../../src/main/sessions/review.js";
 import type { SessionInfo, SessionItem, Sessions } from "../../../src/main/sessions/sessions.js";
+import { listShelves } from "../../../src/main/templates/templates.js";
 import type { AtWork } from "../../../src/shared/decided.js";
 import type { Schedule } from "../../../src/shared/schedule.js";
+import type { TemplateDraft } from "../../../src/shared/templates.js";
 
 type FakePort = { id: string; closed: boolean; close(): void };
 type FakeEvent = {
@@ -114,6 +117,22 @@ function createHarness(
       error: null,
     },
   ];
+  const server = {
+    list: vi.fn((): SessionInfo[] => []),
+    connectTab: vi.fn((id: string) => id === "server-1"),
+    stop: vi.fn((id: string) => id === "server-1"),
+    keyOf: vi.fn((id: string) => (id === "server-1" ? "server north 1" : undefined)),
+    mayHave: vi.fn((key: string) => key === "server north 1"),
+    looksFor: vi.fn(),
+    startIn: vi.fn(async () => "server-s1"),
+    commentsSent: vi.fn(),
+    settleComment: vi.fn(),
+    reviews: {
+      ...{ diff: vi.fn(async () => []), changed: vi.fn(async () => []), newer: vi.fn(async () => 2) },
+      ...{ reviewed: vi.fn(), blobs: vi.fn(async () => []), lines: vi.fn(async () => []), image: vi.fn() },
+      ...{ revert: vi.fn(), edit: vi.fn() },
+    },
+  };
   const sessions = {
     list: vi.fn((): { cwd: string; [field: string]: unknown }[] => sessionList),
     connectTab: vi.fn((id: string) => id === "1"),
@@ -138,6 +157,9 @@ function createHarness(
     }),
     reopen: vi.fn(async () => "3"),
     continueFrom: vi.fn(async () => "4"),
+    making: vi.fn(async (_draft: string): Promise<string | null> => null),
+    startMaking: vi.fn(async () => "5"),
+    draftGone: vi.fn(),
     setFolders: vi.fn(),
     open: vi.fn(() => [{ resume: OPEN }]),
     checkoutOf: vi.fn(() => "/work/web"),
@@ -235,7 +257,16 @@ function createHarness(
     })),
   };
   const knownFolders = new KnownFolders(() => [{ cwd: repoA }]);
-  const templates = { library: join(root, "library"), changed: vi.fn() };
+  const templates = {
+    library: join(root, "library"),
+    changed: vi.fn(),
+    drafts: {
+      dir: join(root, "template-drafts"),
+      // Electron's trash is the one thing here that isn't the real one: a name beside the profile stands in for it.
+      trash: vi.fn(async (path: string) => renameSync(path, join(root, `trashed-${basename(path)}`))),
+      changed: vi.fn(),
+    },
+  };
   const reviews = {
     trees: vi.fn(async () => ({ from: "tree1", to: "tree2", at: 1_000 })),
     diff: vi.fn(async () => []),
@@ -365,6 +396,7 @@ function createHarness(
       return pair;
     },
     sessions: sessions as unknown as Sessions,
+    server,
     coordinators,
     limits,
     words: { decided: () => decided },
@@ -449,6 +481,7 @@ function createHarness(
     repoA,
     repoB,
     sessions,
+    server,
     coordinators,
     decided,
     landings,
@@ -573,6 +606,21 @@ describe("serveSessions IPC handlers", () => {
 
     await h.invoke("session:archive", "1");
     expect(h.callOrder.slice(0, 2)).toEqual(["flush:1", "archive:1"]);
+  });
+
+  it("lists the sessions on your own server beside those here, connects to one, and ends it there", async () => {
+    const h = createHarness();
+    const [here] = h.sessions.list();
+    h.server.list.mockReturnValue([{ ...here, id: "server-1", server: { name: "north" } } as SessionInfo]);
+    expect(h.invokeRaw("sessions:list", makeEvent("page"))).toMatchObject([{ id: "1" }, { id: "server-1" }]);
+    const page = makeEvent("page");
+    h.emit("session:connect", page, "server-1");
+    expect(page.sender.messages[0]?.transfer).toHaveLength(1);
+    expect(await h.invoke("session:archive", "server-1")).toBeNull();
+    // An answer you gave it just now was meant.
+    expect(h.callOrder).toEqual(["flush:server-1"]);
+    expect(h.server.stop).toHaveBeenCalledWith("server-1");
+    expect(h.sessions.archive).not.toHaveBeenCalled();
   });
 
   it("removes a session's worktree once it is archived, and leaves it to a conversation that goes on in a terminal", async () => {
@@ -926,6 +974,24 @@ describe("serveSessions IPC handlers", () => {
       { folder: h.repoB, paths: [], problem: expect.stringContaining("ENOENT") },
     ]);
     await expect(h.invoke("folders:files", tempDir("unknown-"))).rejects.toThrow(/isn't a folder you picked/);
+  });
+
+  it("starts a session on your server in the folder's own repository, for a folder you picked", async () => {
+    const h = createHarness();
+    execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
+    execFileSync("git", ["-C", h.repoA, "remote", "add", "origin", "git@github.com:acme/shop-web.git"]);
+    const repository = { id: "github.com/acme/shop-web", name: "shop-web" };
+    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ repository });
+    expect(h.server.looksFor).toHaveBeenCalledExactlyOnceWith(repository);
+    const ask = { cwd: h.repoA, task: "Fix the cart total", mode: "plan", model: null };
+    expect(await h.invoke("own-server:start", ask)).toBe("server-s1");
+    expect(h.server.startIn).toHaveBeenCalledExactlyOnceWith(repository, ask.task, { mode: "plan", model: null });
+    expect(() => h.invoke("own-server:start", { ...ask, task: " " })).toThrow("needs a task");
+    expect(() => h.invoke("own-server:start", { ...ask, mode: "any" })).toThrow("A session's mode must be one of");
+    expect(() => h.invoke("own-server:start", { ...ask, cwd: tempDir("unknown-") })).toThrow(
+      /isn't a folder you picked/,
+    );
+    expect(h.server.startIn).toHaveBeenCalledOnce();
   });
 
   it("opens claude.ai with the task and the folder's own repository, and refuses a folder that can't go", async () => {
@@ -1356,6 +1422,7 @@ describe("serveSessions IPC handlers", () => {
     });
     expect(await h.invoke("folders:read", h.repoB)).toEqual({
       ...Object(await h.invoke("session:folder", "1")),
+      repository: null,
       cloud: {
         refused: "A cloud session clones from GitHub or Azure DevOps, and this folder isn't a git repository.",
       },
@@ -1413,14 +1480,18 @@ describe("what the page asks of main", () => {
     const listed = h.sessions.list().map((s, i) => ({ ...s, id: String(s.id), link: `link-${i}` }));
     h.sessions.list.mockReturnValue(listed);
     const [session] = listed;
-    const links = new Set(listed.map((s) => s.link));
     const messages = [{ text: "Then the tests", images: [] }];
     expect(h.invoke("session:unsent", session?.id)).toEqual(messages);
     expect(h.waitingMessages.of).toHaveBeenCalledExactlyOnceWith(session?.link);
     h.invoke("session:keep-unsent", { id: session?.id, messages });
-    expect(h.waitingMessages.keep).toHaveBeenCalledExactlyOnceWith(session?.link, messages, links);
+    expect(h.waitingMessages.keep).toHaveBeenCalledExactlyOnceWith(session?.link, messages, expect.any(Function));
+    // What those that are listed, here and on your server, still wait to be sent stays.
+    const isThere = h.waitingMessages.keep.mock.calls[0]?.[2];
+    expect(["link-0", "server north 1", "link-gone"].map(isThere)).toEqual([true, true, false]);
     h.invoke("session:keep-unsent", { id: "gone", messages });
     expect(h.waitingMessages.keep).toHaveBeenCalledTimes(1);
+    h.invoke("session:keep-unsent", { id: "server-1", messages });
+    expect(h.waitingMessages.keep).toHaveBeenLastCalledWith("server north 1", messages, expect.any(Function));
     expect(() => h.invoke("session:keep-unsent", { id: session?.id, messages: "x" })).toThrow("Not a list");
   });
 
@@ -1477,6 +1548,11 @@ describe("what the page asks of main", () => {
     ["review:done", ["1", []], (h) => h.reviews.reviewed, ["1"]],
     ["review:done", ["1", [SENT]], (h) => h.sessions.commentsSent, ["1", [SENT]]],
     ["review:settle", ["1", 2], (h) => h.sessions.settleComment, ["1", 2]],
+    // One on your own server is read and kept there.
+    ["review:diff", ["server-1", "branch"], (h) => h.server.reviews.diff, ["server-1", "branch"]],
+    ["review:done", ["server-1", []], (h) => h.server.reviews.reviewed, ["server-1"]],
+    ["review:done", ["server-1", [SENT]], (h) => h.server.commentsSent, ["server-1", [SENT]]],
+    ["review:settle", ["server-1", 2], (h) => h.server.settleComment, ["server-1", 2]],
     [
       "review:tick",
       ["1", "team-review", 2, true, "Name it."],
@@ -1549,6 +1625,19 @@ describe("what the page asks of main", () => {
     for (const bad of [null, "1", { id: "1" }, { id: "1", call: 7 }, { call: "toolu_1" }])
       await expect(async () => h.invoke("session:output", bad)).rejects.toThrow();
     expect(callOutput).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads an image Claude names in the session that names it, and no other", async () => {
+    const h = createHarness();
+    const folder = mkdtempSync(join(tmpdir(), "moonvane-images-"));
+    writeFileSync(join(folder, "shot.png"), Buffer.from("\x89PNG\r\n\x1a\n and the rest", "latin1"));
+    h.sessions.list.mockReturnValue([{ id: "1", cwd: folder }]);
+    expect(await h.invoke("session:image", { id: "1", path: "shot.png" })).toMatchObject({
+      file: join(folder, "shot.png"),
+    });
+    await expect(h.invoke("session:image", { id: "2", path: "shot.png" })).rejects.toThrow("No session 2");
+    for (const bad of [null, "1", { id: "1" }, { id: "1", path: 7 }, { path: "shot.png" }])
+      await expect(async () => h.invoke("session:image", bad)).rejects.toThrow();
   });
 
   it("refuses an id that isn't one before anything is asked", () => {
@@ -1866,6 +1955,120 @@ describe("serveSessions History channels", () => {
     for (const bad of [{ ...as, shelf: "shared" }, { ...as, name: 7 }, { name: "Late orders", shelf: "own" }, "own"])
       await expect(h.invoke("surface:save-template", h.repoB, dsl, bad)).rejects.toThrow(/saved with a name/);
     await expect(h.invoke("surface:save-template", h.repoB, dsl, { ...as, name: " " })).rejects.toThrow(/needs a name/);
+  });
+
+  it("names and saves a draft as a template, the way a surface is saved, and removes it only then", async () => {
+    const h = createHarness();
+    const dsl = 'surface "s" title="Late orders last week" { text "Hi" }';
+    const as = { name: "Late orders by week", when: "To see which weeks ran late.", shelf: "own" };
+    const id = String(await h.invoke("template-drafts:start", "Which weeks did orders run late?"));
+    const drafts = async () => (await h.invoke("template-drafts:list")) as TemplateDraft[];
+    const told = { untold: [], used: [], most: 20, offer: false };
+
+    // With nothing drawn there is no surface to save, and with no name and shelf no way to save it.
+    await expect(h.invoke("template-drafts:save", id, null, as)).rejects.toThrow(/Nothing is drawn in this draft yet/);
+    await h.invoke("template-drafts:write", id, dsl);
+    await expect(h.invoke("template-drafts:save", id, null)).rejects.toThrow(/saved with a name/);
+    await expect(h.invoke("template-drafts:save", id, h.repoB, { ...as, shelf: "project" })).rejects.toThrow(
+      /isn't a folder you picked/,
+    );
+    // Each refusal left the draft, and it is no template: no shelf lists it and no session is told of it.
+    expect(await drafts()).toMatchObject([{ id, title: "Late orders last week", problem: null }]);
+    expect(listShelves(h.templates.library, [h.repoB], {}, [], {})).toMatchObject({
+      own: [],
+      projects: [{ templates: [] }],
+    });
+    expect(readSurfaceKit(h.repoB, h.templates.library, told).prompt).toBeNull();
+    expect(h.templates.changed).not.toHaveBeenCalled();
+
+    const own = join(h.templates.library, "late-orders-by-week.kdl");
+    expect(await h.invoke("template-drafts:save", id, null, as)).toBe(own);
+    expect(readFileSync(own, "utf8")).toBe(
+      `# template: Late orders by week\n# when: To see which weeks ran late.\n${dsl}`,
+    );
+    expect(await drafts()).toEqual([]);
+    expect(listShelves(h.templates.library, [], {}, [], {}).own).toMatchObject([{ name: "Late orders by week" }]);
+    expect(readSurfaceKit(null, h.templates.library, told).prompt).toContain("Late orders by week");
+    expect(h.templates.changed).toHaveBeenCalledOnce();
+    // Saved, not deleted: nothing went to the trash. Its session is told only now that the draft is gone.
+    expect(h.templates.drafts.trash).not.toHaveBeenCalled();
+    expect(h.sessions.draftGone).toHaveBeenCalledExactlyOnceWith(id);
+
+    const second = String(await h.invoke("template-drafts:start", "How does an order ship?"));
+    await h.invoke("template-drafts:write", second, 'surface "s" title="How an order ships" { text "Packed" }');
+    await h.invoke("history:list");
+    expect(
+      await h.invoke("template-drafts:save", second, h.repoB, { ...as, name: "How an order ships", shelf: "project" }),
+    ).toBe(".moonvane/surfaces/how-an-order-ships.kdl");
+    expect(existsSync(join(h.repoB, ".moonvane/surfaces/how-an-order-ships.kdl"))).toBe(true);
+    expect(await drafts()).toEqual([]);
+  });
+
+  it("starts the session that makes a draft where you picked, keeps what it draws, and goes on with its talk", async () => {
+    const kept: StoredSession[] = [];
+    const h = createHarness({ kept });
+    const asked = "Which weeks did orders run late?";
+    const id = String(await h.invoke("template-drafts:start", asked));
+    await expect(h.invoke("template-drafts:talk", id, h.repoB)).rejects.toThrow(/isn't a folder you picked/);
+    expect(await h.invoke("template-drafts:talk", id, h.repoA)).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, { asked });
+
+    const dsl = 'surface "late" title="Late orders by week" { text $data.note }';
+    const sets = { shown: "Last week", others: [{ name: "A week with no orders", data: { note: "" } }] };
+    const claude = "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+    h.sessions.list.mockReturnValue([
+      { id: "1", cwd: h.repoB },
+      { id: "5", cwd: h.repoA, makes: id },
+    ]);
+    // A session that makes no draft draws a surface like any other.
+    h.api.heardMaking("1", { type: "template-draft", surface: "other", dsl: 'surface "other" { text "Hi" }' });
+    h.api.heardMaking("5", { type: "template-draft", surface: "late", dsl });
+    h.api.heardMaking("5", { type: "template-examples", ...sets });
+    h.api.heardMaking("5", { type: "session", id: claude });
+    await vi.waitFor(() => expect(h.templates.drafts.changed).toHaveBeenCalledTimes(4));
+    expect(await h.invoke("template-drafts:read", id)).toEqual({ dsl, ...sets });
+    expect(await h.invoke("template-drafts:list")).toMatchObject([{ id, title: "Late orders by week" }]);
+
+    // Open, it is that session. Archived, its talk goes on in its own folder, wherever the window is.
+    h.sessions.making.mockResolvedValueOnce("5");
+    expect(await h.invoke("template-drafts:talk", id, h.repoB)).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenCalledOnce();
+    // A talk Claude Code no longer has is said, and starts no session that couldn't go on.
+    await expect(h.invoke("template-drafts:talk", id, h.repoB)).rejects.toThrow(/no longer in Claude Code's history/);
+    expect(h.sessions.startMaking).toHaveBeenCalledOnce();
+    kept.push({ sessionId: claude, cwd: h.repoA, title: "New template", lastModified: 1, gitBranch: null });
+    expect(await h.invoke("template-drafts:talk", id, h.repoB)).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenLastCalledWith(h.repoA, id, { resume: claude });
+    expect(h.worktrees.bringBack).toHaveBeenCalledWith(h.repoA);
+
+    // Deleted while its folder was brought back, the draft gets no session.
+    h.worktrees.bringBack.mockImplementationOnce(async () => {
+      await h.invoke("template-drafts:delete", id);
+      return false;
+    });
+    await expect(h.invoke("template-drafts:talk", id, h.repoB)).rejects.toThrow("There is no such draft");
+    expect(h.sessions.startMaking).toHaveBeenCalledTimes(2);
+  });
+
+  it("reopens the talk of a template draft from History as that draft's session, until the draft is gone", async () => {
+    const kept: StoredSession[] = [];
+    const h = createHarness({ kept });
+    kept.push({ sessionId: OLD, cwd: h.repoA, title: "New template", lastModified: 1, gitBranch: null });
+    const id = String(await h.invoke("template-drafts:start", "Which weeks did orders run late?"));
+    h.sessions.list.mockReturnValue([{ id: "5", cwd: h.repoA, makes: id }]);
+    h.api.heardMaking("5", { type: "session", id: OLD });
+    await vi.waitFor(() => expect(h.templates.drafts.changed).toHaveBeenCalledTimes(2));
+
+    expect(await h.invoke("history:reopen", OLD)).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, { resume: OLD });
+    expect(h.sessions.reopen).not.toHaveBeenCalled();
+
+    // Deleted, its session is told that it makes none, and its talk is a past session like any other.
+    expect(h.sessions.draftGone).not.toHaveBeenCalled();
+    await h.invoke("template-drafts:delete", id);
+    expect(h.sessions.draftGone).toHaveBeenCalledExactlyOnceWith(id);
+    expect(await h.invoke("history:reopen", OLD)).toBe("3");
+    expect(h.sessions.reopen).toHaveBeenCalledExactlyOnceWith(h.repoA, OLD);
   });
 
   it("hands the page the past decisions and screens", async () => {

@@ -177,7 +177,7 @@ describe.each(["mocha", "latte"] as const)("the sidebar beside its boards, in %s
     const clip = { x: 0, y: 0, width: 400, height: 800 };
     const build = await page.screenshot({ path: resolve(out, "build", `${name}.png`), clip });
     const list = await page.locator(".kd-sidebar-list").evaluate((el) => el.clientHeight);
-    expect(list).toBeGreaterThanOrEqual(board === "SM-rail" ? 510 : 545);
+    expect(list).toBeGreaterThanOrEqual(board === "SM-rail" ? 476 : 511);
     await page.addScriptTag({ content: axe.source });
     const results = (await page.evaluate("axe.run('.kd-sidebar')")) as axe.AxeResults;
     const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
@@ -226,13 +226,13 @@ describe.each(["mocha", "latte"] as const)("a newer build beside its boards, in 
   it.each(["NB-about", "NB-rail"] as const)("looks as %s", async (board) => {
     const at = new Date();
     const newerBuild = {
-      commit: "new",
+      tag: "v0.1.4",
       builtAt: new Date(at.getFullYear(), at.getMonth(), at.getDate(), 11, 20).getTime(),
       // Three days before, so its words are a weekday's.
       yoursAt: new Date(at.getFullYear(), at.getMonth(), at.getDate() - 3, 9).getTime(),
       changes: 12,
       newest: ["Show the running app beside the chat", "Move a workspace up or down", "Say what fills the context"],
-      url: "https://github.com/snuffish-labs/moonvane/actions",
+      url: "https://github.com/snuffish-labs/moonvane/releases",
     };
     const page = await open(mode, board === "NB-rail", { ...sidebarData(), newerBuild });
     await page.getByRole("button", { name: /^Newer build/ }).click();

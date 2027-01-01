@@ -136,7 +136,7 @@ export function Walkthrough(props: Props) {
             </Button>
           </p>
         )}
-        <FilesProgress files={files} isViewed={isViewed} />
+        <FilesProgress files={files} isViewed={isViewed} help="review.files" />
         <FileFilter filter={filter} files={files} onEnter={() => first && onPick(first.file.path)} />
       </div>
       {/* Not in the list, whose scroll is reckoned from its first row. */}

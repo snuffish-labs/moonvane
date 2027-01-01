@@ -5,6 +5,7 @@ import type { ImageInput, PermissionMode, RecentFolder, SlashCommandInfo } from 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CloudRepository, CloudStart } from "../../main/cloud/cloud-start.js";
 import type { OpenPlan } from "../../main/plans/plans.js";
+import type { ServerState } from "../../main/server/server-sessions.js";
 import type { FolderFiles } from "../../main/sessions/folder-files.js";
 import type { CoordinatorHere, SessionFolder } from "../../main/sessions/session-folder.js";
 import { cloudHost } from "../../shared/cloud-host.js";
@@ -25,6 +26,7 @@ import type { ItemDraft } from "../devops/start/item-draft.js";
 import { messageWith } from "../devops/start/message.js";
 import { errorText } from "../error-text.js";
 import { lazyView } from "../lazy-view.js";
+import type { PickedTemplate } from "../parts/use-template.js";
 import { saysWhen } from "../schedule/words.js";
 import { bashCommand } from "../session/session-client.js";
 import { folderName } from "../window/sessions.js";
@@ -32,6 +34,8 @@ import { MODELS, MODES } from "./choices.js";
 import { EarlyLine, type EarlyStarter, useEarlyStart } from "./early-start.js";
 import { FolderMenu, type Others } from "./FolderMenu.js";
 import { PickMenu } from "./PickMenu.js";
+import { type ServerStart, serverStartOf } from "./server-start.js";
+import { type StartTemplates, useStartTemplate } from "./start-template.js";
 import { type Place, type Where, WhereMenu } from "./WhereMenu.js";
 import type { Busy } from "./WorktreeNote.js";
 
@@ -49,6 +53,8 @@ export type StartIn = {
 const ItemContext = lazyView(async () => (await import("../devops/start/ItemContext.js")).ItemContext);
 // Only a message for claude.ai needs it.
 const CloudNote = lazyView(async () => (await import("./CloudNote.js")).CloudNote);
+// Only a message for your own server needs it.
+const ServerNote = lazyView(async () => (await import("./CloudNote.js")).ServerNote);
 // Only a folder in git needs it, and the window opens on home.
 const WorktreeNote = lazyView(async () => (await import("./WorktreeNote.js")).WorktreeNote);
 // Only a message for a coordinator that is there needs it.
@@ -79,6 +85,8 @@ export function useHomeDraft() {
   const [starting, setStarting] = useState(false);
   /** The work item or failed build the session is for, with what Claude gets to read of it (plan DO10). */
   const [from, setFrom] = useState<ItemDraft | null>(null);
+  /** The template its surface starts from (plan LB6), shown as a chip on the message box. */
+  const [template, setTemplate] = useState<PickedTemplate | null>(null);
   const images = useAttachments(setError);
   const files = useFiles({ draft: message, setDraft: setMessage }, pathOnDisk);
   const [focusSignal, setFocusSignal] = useState(0);
@@ -95,6 +103,7 @@ export function useHomeDraft() {
     setWhere(null);
     setWhen(null);
     setFrom(null);
+    setTemplate(null);
     restore([]);
     takeFiles();
   }, [restore, takeFiles]);
@@ -109,6 +118,7 @@ export function useHomeDraft() {
     setWhen(null);
     setMessage("");
     setFrom(null);
+    setTemplate(null);
   };
   /** Fills it in for a work item, over what the user had written. */
   const startFrom = (next: ItemDraft) => {
@@ -120,6 +130,13 @@ export function useHomeDraft() {
     setTicked([]);
     setWhen(null);
     setFrom(next);
+    setError(null);
+  };
+  /** Puts a template from the Library on it. One with nothing written starts in the template's project. */
+  const startWith = (next: PickedTemplate) => {
+    // A draft under way keeps its folder: the folders ticked beside it were ticked for that work.
+    if (blank && next.shelf === "project") setFolder(next.folder);
+    setTemplate(next);
     setError(null);
   };
   return {
@@ -136,8 +153,11 @@ export function useHomeDraft() {
       from,
       status: from && `from ${from.name}`,
       setFrom,
+      template,
+      setTemplate,
       forget,
       startFrom,
+      startWith,
     },
   };
 }
@@ -166,6 +186,15 @@ export type HomeProps = {
    * has or a new one, in place of a session of its own (decision 0071); with `worktree` its session gets a new one.
    */
   onStart: (at: StartIn, first: FirstMessage, where: Where) => Promise<void>;
+  /** The templates a session can start from (`moonvane.templates`); without it the draft's template isn't used. */
+  templates?: StartTemplates | undefined;
+  /**
+   * False while Settings › Surfaces has New session offer no templates under the message box, in the starters' place.
+   * One that is on the draft, as from the Library, is used all the same.
+   */
+  templateTiles?: boolean;
+  /** Shows the Library, from the templates under the message box. */
+  onLibrary: () => void;
   /** Starts Claude Code before you send (`moonvane.earlyStart`). */
   earlyStart: EarlyStarter;
   /** Has the session start on a schedule (`moonvane.schedules.add()`), or resolves with what to ask first; a rejection is shown as `onStart`'s is. */
@@ -184,6 +213,11 @@ export type HomeProps = {
    * (`moonvane.openCloud()`); a rejection is shown over the box, which keeps the message.
    */
   onOpenCloud: (cwd: string, task: string) => Promise<void>;
+  /**
+   * Your own server (`moonvane.settings.ownServer`, plan SV6), left out while you have none. `onStart` starts a session
+   * there on `task`; a rejection is shown as the other `onStart`'s is.
+   */
+  server?: { state: ServerState; onStart: (at: StartIn, task: string) => Promise<void> } | undefined;
   /** The folder's plans with a phase left to do (`moonvane.plan.open()`). */
   openPlans: (cwd: string) => Promise<OpenPlan[]>;
   /** Review on the uncommitted files: a session of its own, opened on its Review tab. */
@@ -220,7 +254,7 @@ function earlyAskOf(
   when: When | null,
   picks: Picked,
 ): EarlyAsk | null {
-  if (cwd === null || folder === null || where === "coordinate" || draft.where === "cloud") return null;
+  if (cwd === null || folder === null || where === "coordinate" || isAway(draft.where)) return null;
   if (!startsHere(where, when) && !namesCommand(draft.message)) return null;
   return { cwd, ...picks, blockedServers: (draft.from?.blockAdoTools && draft.from.adoTools) || [] };
 }
@@ -236,8 +270,8 @@ function shownOf(
   { where }: ReturnType<typeof placeIn>,
   when: When | null,
 ) {
-  // What claude.ai offers isn't known here, and a coordinator is no session of the folder.
-  const lists = offered?.cwd === folder && where !== "coordinate" && draft.where !== "cloud";
+  // What claude.ai or a server offers isn't known here, and a coordinator is no session of the folder.
+  const lists = offered?.cwd === folder && where !== "coordinate" && !isAway(draft.where);
   return { line: startsHere(where, when) ? now : null, commands: lists && offered ? offered.commands : NO_COMMANDS };
 }
 
@@ -280,13 +314,16 @@ const cloudPlace = ({ repository, from }: CloudRepository) =>
 /** The folder as a place a cloud session can start from; null while it is read and where claude.ai can't clone it. */
 const cloudOf = (start: CloudStart | undefined) => (start && !("refused" in start) ? start : null);
 
-/** Why what is written can't go to a cloud session as it is; null when it can. */
-const cloudRefusal = (command: string | null, images: number, files: number) =>
+/** What a session away from this computer is called, in what home says it can't have. */
+const nameAway = ({ shown, on }: Away) => (shown === "cloud" ? "A cloud session" : `A session on ${on}`);
+
+/** Why what is written can't go to `what`, a session elsewhere, as it is; null when it can. */
+const awayRefusal = (what: string, command: string | null, images: number, files: number) =>
   command !== null
-    ? "A cloud session takes a task, not a command. Pick This folder to run this here."
-    : // The link to claude.ai carries text alone.
+    ? `${what} takes a task, not a command. Pick This folder to run this here.`
+    : // The link to claude.ai carries text alone, and so does the word that starts a session on a server.
       images > 0 || files > 0
-      ? `A cloud session starts from text alone. Remove the ${
+      ? `${what} starts from text alone. Remove the ${
           images > 0 && files > 0 ? "images and files" : images > 0 ? "images" : "attached files"
         }, or pick This folder.`
       : null;
@@ -300,9 +337,10 @@ const waitRefusal = (command: string | null, images: number) =>
       : null;
 
 /** Why the session on home can only start now; undefined when it can wait for its time. `read`: its folder was. */
-function onlyNow(draft: HomeProps["draft"], { where, cloud }: ReturnType<typeof placeIn>, read: boolean) {
+function onlyNow(draft: HomeProps["draft"], { where, away }: ReturnType<typeof placeIn>, read: boolean) {
   if (where === "coordinate") return "A coordinator gets its message now. Pick This folder to start at a set time.";
-  if (cloud || (draft.where === "cloud" && !read))
+  if (away?.shown === "server") return `${nameAway(away)} starts now. Pick This folder to start at a set time.`;
+  if (away || (draft.where === "cloud" && !read))
     return "A cloud session starts on claude.ai. Pick This folder to start at a set time.";
   return draft.from ? `A session for ${draft.from.name} can only start now.` : undefined;
 }
@@ -312,29 +350,55 @@ function waitOf(draft: HomeProps["draft"], place: ReturnType<typeof placeIn>, re
   const cant = onlyNow(draft, place, read);
   const when = cant === undefined ? draft.when : null;
   if (when) return { cant, when, says: saysWhen(when, Date.now()), send: "Schedule" };
-  return { cant, when, send: place.cloud?.send };
+  return { cant, when, send: place.away?.send };
+}
+
+/** What home shows in place of the folder's own while the message goes to claude.ai or your server, `on` which it runs. */
+type Away = {
+  shown: "cloud" | "server";
+  on: string;
+  runs: string;
+  send?: string;
+  /** Why your server can't have it now. It then goes nowhere: here it would run where you didn't pick. */
+  refused?: string;
+};
+
+const isAway = (where: Place | null) => where === "cloud" || where === "server";
+
+/** Where a session away from this computer runs; null where none is picked, or claude.ai can't clone the folder. */
+function awayOf(picked: Place | null, folder: SessionFolder | null, there: ServerStart | undefined): Away | null {
+  const start = picked === "cloud" ? cloudOf(folder?.cloud) : null;
+  if (start) return { shown: "cloud", on: "claude.ai", runs: cloudPlace(start), send: "Open on claude.ai" };
+  if (picked !== "server") return null;
+  if (!there)
+    return {
+      ...{ shown: "server", on: "your server", runs: "runs on your server" },
+      refused: "MoonVane has no server of yours now. Connect one in Settings, or pick where this runs again.",
+    };
+  if ("refused" in there)
+    return { shown: "server", on: there.name, runs: `runs on ${there.name}`, refused: there.refused };
+  const what = there.repository === null ? "" : `${there.repository} · `;
+  return { shown: "server", on: there.name, runs: `${what}runs on ${there.name}` };
 }
 
 /**
- * Where the message goes: what is `picked`, else what the folder's project says, in a folder that can have it. `cloud`
- * is there while Run in cloud is picked for a folder that can go to claude.ai.
+ * Where the message goes: what is `picked`, else what the folder's project says, in a folder that can have it. `away`
+ * is there while your server is picked, or Run in cloud for a folder that can go there.
  */
-function placeIn(picked: Place | null, folder: SessionFolder | null) {
+function placeIn(picked: Place | null, folder: SessionFolder | null, server: ServerState | undefined) {
   const offer = folder?.worktree;
   const noWorktree = offer && "cant" in offer ? offer.cant : undefined;
   // A folder that can't go to the cloud starts as one where nothing was picked.
-  const here = picked === "cloud" ? null : picked;
+  const here = picked === "cloud" || picked === "server" ? null : picked;
   const wanted = here === "worktree" || (here === null && offer?.always === true);
   const where: Where = wanted ? (noWorktree === undefined ? "worktree" : "folder") : (here ?? "folder");
-  const start = picked === "cloud" ? cloudOf(folder?.cloud) : null;
-  // What home shows in place of the folder's own while the message goes to claude.ai.
-  const cloud = start && { runs: cloudPlace(start), send: "Open on claude.ai", shown: "cloud" as const };
-  return { where, wanted, noWorktree, cloud };
+  const there = serverStartOf(server, folder?.repository);
+  return { where, wanted, noWorktree, there, away: awayOf(picked, folder, there) };
 }
 
-/** What home says under its buttons of where the session goes: of the cloud while that is picked, else of a worktree. */
+/** What home says under its buttons of where the session goes: of what is picked elsewhere, else of a worktree. */
 function Said(props: {
-  cloud: boolean;
+  picked: Place | null;
   folder: string;
   state: SessionFolder | null;
   place: ReturnType<typeof placeIn>;
@@ -350,9 +414,13 @@ function Said(props: {
   return (
     // There before its words are, so a screen reader hears them when they come.
     <div className="kd-home-said" role="status">
-      {props.cloud ? (
+      {props.picked === "cloud" ? (
         <Suspense fallback={null}>
           <CloudNote start={state?.cloud} uncommitted={state?.uncommitted ?? 0} />
+        </Suspense>
+      ) : props.picked === "server" && place.there ? (
+        <Suspense fallback={null}>
+          <ServerNote there={place.there} start={state?.cloud} uncommitted={state?.uncommitted ?? 0} />
         </Suspense>
       ) : its ? (
         <Suspense fallback={null}>
@@ -399,11 +467,11 @@ function useListFiles(
 function useOthers(
   { ticked, setTicked }: HomeProps["draft"],
   folder: string | null,
-  { where, cloud }: ReturnType<typeof placeIn>,
+  { where, away }: ReturnType<typeof placeIn>,
 ): Others & { choose: (path: string) => void } {
   // Those picked in the system's picker stay in the menu, where starting in another folder leaves them to tick.
   const [chosen, setChosen] = useState<string[]>([]);
-  const can = where !== "coordinate" && !cloud;
+  const can = where !== "coordinate" && !away;
   return {
     can,
     others: useMemo(() => (can ? ticked.filter((path) => path !== folder) : []), [can, ticked, folder]),
@@ -455,6 +523,7 @@ export function Home(props: HomeProps) {
   const { mac, draft, recent, covered, readFolder, readFiles } = props;
   const { images, files, setError, setStarting } = draft;
   const folder = folderOf(props);
+  const server = props.server?.state;
   const reading = useRef<{ folder: string; read: Promise<SessionFolder> } | null>(null);
   const read = useCallback(() => {
     if (folder === null) return Promise.reject(new Error("No folder is picked"));
@@ -470,7 +539,7 @@ export function Home(props: HomeProps) {
   const readNow = () => (reading.current?.folder === folder ? reading.current.read : read());
   const { state, error } = useSessionFolder(read, folder !== null, true);
   const folderButton = useRef<HTMLButtonElement>(null);
-  const place = placeIn(draft.where, state);
+  const place = placeIn(draft.where, state, server);
   const works = useOthers(draft, folder, place);
   const listFiles = useListFiles(folder, works.others, place.where, readFiles);
   const its = place.where === "coordinate" ? state?.coordinator : undefined;
@@ -503,8 +572,13 @@ export function Home(props: HomeProps) {
       },
       (err: unknown) => setError(errorText(err)),
     );
-  // A `!` with no command after it runs nothing, as in a session; with an image or file it is a message.
-  const command = images.attachments.length === 0 && files.files.length === 0 ? bashCommand(draft.message) : null;
+  const start = useStartTemplate(props.templates, draft, folder, {
+    ...{ onLibrary: props.onLibrary, mac },
+    tiles: props.templateTiles ?? true,
+  });
+  // A `!` with no command after it runs nothing, as in a session; with an image, file or template it is a message.
+  const command =
+    images.attachments.length === 0 && files.files.length === 0 && !start.template ? bashCommand(draft.message) : null;
   const nothing = command === "";
   const run = async (how: (at: StartIn) => Promise<void>) => {
     if (folder === null || draft.starting) return;
@@ -522,9 +596,9 @@ export function Home(props: HomeProps) {
   const { parts, host } = draft.from ?? { parts: [], host: "Azure DevOps" as const };
   const pictures = () => images.attachments.map(({ mimeType, data }) => ({ mimeType, data }));
   const filePaths = () => files.files.map((f) => f.path);
-  const first = (): FirstMessage => ({
+  const first = (wrote = draft.message.trim()): FirstMessage => ({
     // A `!` line runs in the user's shell, so what others wrote never goes with one.
-    text: withFiles(messageWith(draft.message.trim(), command === null ? parts : [], host), filePaths()),
+    text: withFiles(messageWith(wrote, command === null ? parts : [], host), filePaths()),
     images: pictures(),
   });
   /** Keeps it for its time, in place of starting it. True when the folder's settings were asked about first. */
@@ -532,13 +606,31 @@ export function Home(props: HomeProps) {
     const refusal = waitRefusal(command, images.attachments.length);
     if (refusal) throw new Error(refusal);
     // Sent before the folder was read: its project may always start in a new worktree.
-    const { where } = state ? place : placeIn(draft.where, await readNow());
-    const ask = { ...at, folder: cwd, message: first().text, worktree: where === "worktree", when };
+    const { where } = state ? place : placeIn(draft.where, await readNow(), server);
+    const worktree = where === "worktree";
+    const { text } = await start.first({ cwd, where: worktree ? "worktree" : "folder" }, first);
+    const ask = { ...at, folder: cwd, message: text, worktree, when };
     const asks = await props.onSchedule({ ...ask, ...(trusted !== undefined && { trusted }) });
     trust.ask(asks && { folder: cwd, asks });
     // The window has emptied the form by now, its folder too, and the next one would land in the folder shown last.
     if (!asks) draft.setFolder(cwd);
+    if (!asks) await start.used();
     return asks !== null;
+  };
+  /** Starts the session, from the picked template if there is one, which then counts as used. */
+  const startAt = async (at: StartIn, where: Where) => {
+    // Only a template is read first: without one the session starts at once, before Send can be pressed again.
+    await props.onStart(at, start.template ? await start.first({ cwd: at.cwd, where }, first) : first(), where);
+    await start.used();
+  };
+  /** Opens claude.ai with the task, or starts it on your server. A template stays on this computer. */
+  const goAway = async (at: StartIn, away: Away) => {
+    if (away.refused !== undefined) throw new Error(away.refused);
+    const what = nameAway(away);
+    const refusal = start.refusal(what) ?? awayRefusal(what, command, images.attachments.length, files.files.length);
+    if (refusal) throw new Error(refusal);
+    if (away.shown === "cloud") await props.onOpenCloud(at.cwd, first().text);
+    else await props.server?.onStart(at, first().text);
   };
   const scheduleAt = (when: When, trusted?: string | false) => {
     let asks = false;
@@ -554,23 +646,23 @@ export function Home(props: HomeProps) {
     if (place.where === "coordinate" && command !== null)
       return setError("A coordinator takes a message, not a command. Pick This folder to run this in a session.");
     void run(async (at) => {
-      // Sent before the folder was read: its project may always start in a new worktree, and Run in cloud waits to
-      // hear whether the folder can go there.
-      const unread = !state && (draft.where === null || draft.where === "cloud");
-      const { where, cloud } = unread ? placeIn(draft.where, await readNow()) : place;
+      // Sent before the folder was read: its project may always start in a new worktree, and what goes elsewhere waits
+      // to hear whether the folder can go there.
+      const unread = !state && (draft.where === null || isAway(draft.where));
+      const { where, away } = unread ? placeIn(draft.where, await readNow(), server) : place;
       // Read first where it wasn't, or a mode nobody picked would take the place of its coordinator's own.
       if (where === "coordinate")
-        return props.onStart({ ...at, ...picksOf(draft, (state ?? (await readNow())).coordinator) }, first(), where);
-      if (!cloud) return props.onStart(at, first(), where);
-      const refusal = cloudRefusal(command, images.attachments.length, files.files.length);
-      if (refusal) throw new Error(refusal);
-      await props.onOpenCloud(at.cwd, first().text);
+        return startAt({ ...at, ...picksOf(draft, (state ?? (await readNow())).coordinator) }, where);
+      if (!away) return startAt(at, where);
+      await goAway(at, away);
     });
   };
   /** Whether no time is picked, which a plan can't wait for; says so when one is. */
   const startsNow = () => {
     if (wait.when) setError("A plan starts now. Pick Now in the clock's menu to run it.");
-    return !wait.when;
+    const refusal = start.refusal("A plan");
+    if (!wait.when && refusal) setError(refusal);
+    return !wait.when && !refusal;
   };
   const newPlan = (cwd: string) =>
     props.onNewPlan(
@@ -618,7 +710,7 @@ export function Home(props: HomeProps) {
           loaded
           start={draft.from ? `${draft.from.verb} ${draft.from.name}` : undefined}
           inWorktree={place.where === "worktree"}
-          place={place.cloud?.runs}
+          place={place.away?.runs}
           starts={wait.says}
         />
         <Composer
@@ -646,6 +738,7 @@ export function Home(props: HomeProps) {
           onReplaceAttachment={(id, file) => void images.replace(id, file)}
           files={files}
           readFiles={listFiles}
+          from={start.chip}
           focusSignal={draft.focusSignal}
           mac={mac}
           send={wait.send}
@@ -653,7 +746,7 @@ export function Home(props: HomeProps) {
             folder !== null && (
               <>
                 <Said
-                  cloud={draft.where === "cloud"}
+                  picked={draft.where}
                   folder={folder}
                   state={state}
                   place={place}
@@ -681,14 +774,19 @@ export function Home(props: HomeProps) {
                 onResume={props.onResume}
               />
               {/* claude.ai has its own mode and model. */}
-              {!place.cloud && <Picks draft={draft} picks={picks} defaultModel={props.defaultModel} />}
+              {place.away?.shown !== "cloud" && (
+                // What a server's own settings say isn't known here.
+                <Picks draft={draft} picks={picks} defaultModel={place.away ? null : props.defaultModel} />
+              )}
               <WhereMenu
                 folder={folder}
                 disabled={draft.starting}
-                where={place.cloud?.shown ?? place.where}
+                where={place.away?.shown ?? place.where}
                 coordinator={state?.coordinator?.folder}
                 noWorktree={place.noWorktree}
                 start={state?.cloud}
+                there={place.there}
+                mac={mac}
                 onWhere={pickWhere}
                 read={props.openPlans}
                 onError={setError}
@@ -738,6 +836,7 @@ export function Home(props: HomeProps) {
                 draft.setMessage(text);
                 draft.focus();
               }}
+              inPlace={start.tiles}
               onReview={() => void run(props.onReview)}
               onContinue={props.onContinue}
             />

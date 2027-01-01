@@ -23,6 +23,8 @@ export interface MenuAction {
   keys?: string;
   destructive?: boolean;
   disabled?: boolean;
+  /** Why it is disabled, on a line under its label. */
+  why?: string;
   /** Set on the items of a submenu that are one choice: whether it is this one, which ends in a check. */
   checked?: boolean;
   onSelect: () => void;
@@ -54,11 +56,11 @@ const topName = (top: MenuTop) =>
 
 /**
  * A right-click on selected text inside `area`, or on a text field, link or image in it, is the OS menu's (decision
- * 0029), so its Copy, Paste and spelling fixes still work.
+ * 0029), so its Copy, Paste and spelling fixes still work. An image with `data-menu` has a menu of ours.
  */
 function osMenu(e: MouseEvent<HTMLElement>): boolean {
   const field = 'input, textarea, [contenteditable]:not([contenteditable="false"], [aria-readonly="true"])';
-  if (e.target instanceof Element && e.target.closest(`${field}, a[href], img`)) return true;
+  if (e.target instanceof Element && e.target.closest(`${field}, a[href], img:not([data-menu])`)) return true;
   const selection = window.getSelection();
   return !!selection && selection.toString() !== "" && e.currentTarget.contains(selection.anchorNode);
 }
@@ -85,6 +87,7 @@ function Action({ item }: { item: MenuAction }) {
     >
       <span className="kd-ctx-label">{item.label}</span>
       {item.keys && <span className="kd-ctx-keys">{item.keys}</span>}
+      {item.why !== undefined && <span className="kd-ctx-why">{item.why}</span>}
     </MenuItem>
   );
 }

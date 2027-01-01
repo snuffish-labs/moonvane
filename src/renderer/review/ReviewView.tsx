@@ -24,6 +24,8 @@ import { sheetOpen } from "../../ui/sheet-open.js";
 import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { cursorRow, isSelecting, letGo, useCursor } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
+import { HelpKeys } from "../help/HelpKeys.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { isMac, modKey } from "../keys.js";
 import { aloneOf } from "./alone.js";
 import { useAnswers } from "./answers.js";
@@ -203,6 +205,8 @@ type ReviewProps = {
   edit?: (sessionId: string, path: string, hunk: Hunk) => Promise<void>;
   /** The bridge's `moonvane.review.openChange`: opens a file in Antigravity, at a line. */
   open: (sessionId: string, path: string, line: number | null) => Promise<void>;
+  /** Your own server, when the session's folder is there: no editor of this computer opens it, and no row counts since you looked. */
+  there?: string | undefined;
   /** The bridge's `moonvane.review.draftsKept`: told after each change to the drafts. */
   onDrafts?: () => void;
   /** The chat's approval card or a mockup asked for this; `onAskShown` says the view switched, so it asks only once. */
@@ -349,8 +353,8 @@ function useAskKey(props: {
 /** The review's bar: what it shows, how, and your answer to it. */
 function Head(props: {
   scope: ReviewScope;
-  /** Whether Since they parted is one of the scopes. */
-  parted: boolean;
+  /** The scopes it doesn't offer. */
+  without: readonly ReviewScope[];
   onScope: (scope: ReviewScope) => void;
   split: boolean;
   onSplit: (split: boolean) => void;
@@ -361,14 +365,14 @@ function Head(props: {
   reviews: ReactNode;
   mac: boolean;
 }) {
-  const { scope, parted, onScope, split, onSplit, drafts, nothingToSend, onFinish, mac } = props;
+  const { scope, without, onScope, split, onSplit, drafts, nothingToSend, onFinish, mac } = props;
   return (
     <header className="kd-review-bar">
       {/* The bar over it says it too, and the Reviews button takes its room. */}
       <h2 className={props.reviews ? "kd-sr-only" : "kd-review-title"}>Review</h2>
       <fieldset className="kd-review-scopes">
         <legend className="kd-sr-only">Scope</legend>
-        {SCOPES.filter((s) => s.scope !== "parted" || parted).map((s) => (
+        {SCOPES.filter((s) => !without.includes(s.scope)).map((s) => (
           <button
             key={s.scope}
             type="button"
@@ -380,6 +384,7 @@ function Head(props: {
           </button>
         ))}
       </fieldset>
+      <HelpMark part="session-review" />
       <LayoutPick split={split} onSplit={onSplit} />
       <span className="kd-review-verdict">
         {props.reviews}
@@ -399,10 +404,15 @@ function Head(props: {
         >
           Approve
         </Button>
+        <HelpMark part="session-review.send" />
       </span>
     </header>
   );
 }
+
+/** Its keys. Zen mode hides the parts that help speaks of, so it has none. */
+const Foot = ({ inZen, hints }: { inZen: boolean; hints: readonly KeyHint[] }) =>
+  inZen ? <KeysFooter hints={hints} /> : <HelpKeys hints={hints} />;
 
 /** What stands over the review: an approval card its verdict doesn't answer, and that all of it is committed. */
 function Notes({
@@ -453,6 +463,18 @@ function Unread({ loaded, scope, onWhole }: { loaded: Loaded; scope: ReviewScope
   );
 }
 
+/** Opens a file of the session in the editor, where this computer has its folder. */
+const useEditor = ({ there, open, sessionId }: ReviewProps) =>
+  useMemo(
+    () => (there ? undefined : (path: string, line: number | null) => open(sessionId, path, line)),
+    [there, open, sessionId],
+  );
+
+const notOffered = (isParted: boolean, there: string | undefined): ReviewScope[] => [
+  ...(isParted ? [] : ["parted" as const]),
+  ...(there ? ["looked" as const] : []),
+];
+
 export function ReviewView(props: ReviewProps) {
   const {
     sessionId,
@@ -466,7 +488,7 @@ export function ReviewView(props: ReviewProps) {
     lines,
     revert,
     edit,
-    open,
+    there,
     onDrafts,
     ask,
     onAskShown,
@@ -835,6 +857,7 @@ export function ReviewView(props: ReviewProps) {
   };
   const toSend = [...drafts, ...findings.toSend];
   const nothingToSend = emptyVerdicts(loaded, toSend.length);
+  const openFile = useEditor(props);
   const answers = useAnswers({
     ...{ told, left, sessionId, drafts, root, go, refocus, writing, acts: draftActs, mac },
     ...{ isListed: lists.listed === "answers", order: lists.order },
@@ -842,7 +865,8 @@ export function ReviewView(props: ReviewProps) {
     files: loaded.state === "ready" ? files : null,
     zen: alone.on,
     filter: shell.filter,
-    open: (path, line) => open(sessionId, path, line),
+    open: openFile,
+    there,
     closeList: () => shell.setOpen(false),
   });
   const paths = useMemo(() => new Set(files.map((f) => f.path)), [files]);
@@ -901,12 +925,11 @@ export function ReviewView(props: ReviewProps) {
       onMarkAll={mark}
       comments={commentsByFile(drafts)}
       onPick={(f) => go({ path: f.path, line: null })}
-      onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
+      {...(openFile && { onOpen: (f: FileDiff) => openFile(f.path, f.hunks[0]?.newStart ?? null) })}
       filter={shell.filter}
     />
   );
   const unread = <Unread loaded={loaded} scope={scope} onWhole={() => setScope("session")} />;
-  const openFile = useCallback((path: string, line: number | null) => open(sessionId, path, line), [open, sessionId]);
 
   const main = (
     <>
@@ -975,7 +998,8 @@ export function ReviewView(props: ReviewProps) {
               />
             </div>
           </ShellBody>
-          <KeysFooter
+          <Foot
+            inZen={alone.on}
             hints={
               sessionZenHints(chips, mac, alone, selecting, asking.ask !== undefined, toSend.length) ??
               hintsFor(chips, mac, asking.ask?.key, selecting, inLines, {
@@ -1000,7 +1024,7 @@ export function ReviewView(props: ReviewProps) {
       {alone.outside(
         <Head
           {...{ scope, split, nothingToSend, mac }}
-          parted={parted.isOffered}
+          without={notOffered(parted.isOffered, there)}
           onScope={(to) => {
             if (holdsEdit()) return;
             asked.clear();

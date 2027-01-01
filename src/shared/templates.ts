@@ -1,5 +1,7 @@
 // The surface templates on your shelves (plan LB3), as main lists them for the window. No Node or Electron import.
 
+import type { TemplateExample } from "@moonvane/core/protocol";
+
 /** A shelf: a project's kit, by a folder main listed or handed out, or your own. */
 export type ShelfRef = { shelf: "project"; folder: string } | { shelf: "own" };
 
@@ -36,6 +38,8 @@ export type ProjectShelf = {
   templates: Template[];
   /** The kit's macros and tokens, to show, not to change. */
   macros: { name: string; params: string[] }[];
+  /** The text of the kit's `macros.kdl` while it has no error, with which the window draws what uses them. */
+  macrosSource?: string;
   tokens: { name: string; value: string }[];
   /** What is wrong with the folder, `tokens.kdl` or `macros.kdl`. */
   problems: string[];
@@ -49,3 +53,33 @@ export type Shelves = {
   /** The shelf of each project you worked in, newest first. */
   projects: ProjectShelf[];
 };
+
+/**
+ * A template draft (plan LB11): a template that is still being made. It is kept in the profile from the first
+ * sentence, with no name and no shelf, and is no template until it is named and saved: no session is told of it and
+ * nothing starts from it.
+ */
+export type TemplateDraft = {
+  /** What main names it by. */
+  id: string;
+  /** What you first said you wanted, in your words. */
+  asked: string;
+  /** The title of the surface drawn so far; null with nothing drawn, or with a drawing that can't be read. */
+  title: string | null;
+  /** Whether anything is drawn yet. */
+  drawn: boolean;
+  /** When it last changed, in ms. */
+  changed: number;
+  /**
+   * Why what is drawn can't be shown or saved as it is, with where in its source when the DSL says, or why the draft's
+   * file can't be read; null for one that is fine, and for one with nothing drawn.
+   */
+  problem: Template["problem"];
+};
+
+/**
+ * What is drawn in a template draft: the source of the surface so far, empty before the first one, and the data
+ * Claude named to try it with, three sets at most. The first is the data it was drawn with, which its source holds:
+ * `shown` is Claude's name for that, null before it named any. `others` are the sets beside it.
+ */
+export type DraftDrawn = { dsl: string; shown: string | null; others: TemplateExample[] };

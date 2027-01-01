@@ -89,3 +89,22 @@ export function printSurface(surface: DslNode, data: JsonObject): string {
   const shown = Object.keys(own).length > 0 ? `# $data: ${JSON.stringify(own)}\n` : "";
   return shown + printNode({ ...surface, props }, "", "");
 }
+
+/**
+ * The `$data` that a source printed by `printSurface` shows, from the comment lines it begins with: none when it has
+ * no such line. Throws for a line that doesn't hold a JSON object, so a file changed by hand says what is wrong.
+ */
+export function printedData(source: string): JsonObject {
+  for (const raw of source.split("\n")) {
+    const line = raw.trim();
+    if (line === "") continue;
+    if (!line.startsWith("#") && !line.startsWith("//")) break;
+    const text = /^#\s*\$data:\s*(.*)$/.exec(line)?.[1];
+    if (text === undefined) continue;
+    const data: unknown = JSON.parse(text);
+    if (typeof data !== "object" || data === null || Array.isArray(data))
+      throw new Error("The `# $data:` line holds no JSON object");
+    return data as JsonObject;
+  }
+  return {};
+}

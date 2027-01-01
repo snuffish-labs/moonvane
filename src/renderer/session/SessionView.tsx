@@ -2,7 +2,9 @@
 
 import type { ImageInput, StartAnswer } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
+import { Bookmark } from "lucide-react";
 import {
+  type ComponentProps,
   type RefObject,
   Suspense,
   useCallback,
@@ -36,10 +38,15 @@ import { type PanelRange, shareOfParent, useHeight, usePanelSize, useWidth } fro
 import { questionOf } from "../review/question.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
-import { dispatchSurfaceCommand, onSessionCommand, type SurfaceCommand } from "../surface/surface-commands.js";
+import {
+  dispatchSurfaceCommand,
+  onSessionCommand,
+  onSurfaceCommand,
+  type SurfaceCommand,
+} from "../surface/surface-commands.js";
 import { uncoverChat, useCoversChat } from "../window/maximize.js";
 import { useAgentsPane } from "./agents-pane.js";
-import { useAppTab } from "./app-tab.js";
+import { useAppTab, useGivesWay } from "./app-tab.js";
 import { BTW, useAside } from "./aside.js";
 import { holdsCode, useLeavesFocus } from "./held-surfaces.js";
 import { useOtherApp, useOtherAppTab } from "./other-app-tab.js";
@@ -54,6 +61,7 @@ import "./surface-stage.css";
 
 const AppPane = lazyView(async () => (await import("../app-pane/AppPane.js")).AppPane);
 const OtherAppPane = lazyView(async () => (await import("../app-pane/OtherAppPane.js")).OtherAppPane);
+const StageTemplates = lazyView(async () => (await import("../templates/StageTemplates.js")).StageTemplates);
 
 function extractText(m: UIMessage): string {
   return m.parts
@@ -161,7 +169,15 @@ function appOnStage(
       <AppPane session={session} busy={busy} onAsk={ask} head={head} />
     </Suspense>
   );
-  return { id: "the app", name: "App", front: front && !covered, onShow: show, onOther: behind, draw };
+  return {
+    id: "the app",
+    name: "App",
+    help: "chat.app",
+    front: front && !covered,
+    onShow: show,
+    onOther: behind,
+    draw,
+  };
 }
 
 /** The tab of another app that Claude uses, as the stage draws it; null while it uses none. */
@@ -178,7 +194,67 @@ function otherOnStage(
     </Suspense>
   );
   const { front, show, behind } = tab;
-  return { id: "the other app", name: shown.app.name, front: front && !covered, onShow: show, onOther: behind, draw };
+  return {
+    id: "the other app",
+    name: shown.app.name,
+    help: "chat.other-app",
+    front: front && !covered,
+    onShow: show,
+    onOther: behind,
+    draw,
+  };
+}
+
+const TO_A_SURFACE: readonly SurfaceCommand["kind"][] = ["next-surface", "show-surface", "pin", "unpin"];
+
+/**
+ * The stage's views with the Templates tab after them (plan LB6), which is left out where no template can be used. One
+ * view stands before the surfaces at a time, and another that came forward by itself goes first.
+ */
+function useTemplatesTab(
+  beside: StageView[],
+  its: {
+    templates: ComponentProps<typeof StageTemplates>["templates"] | undefined;
+    cwd: string | undefined;
+    live: boolean;
+    send: (text: string, images: [], answered: boolean) => void;
+    startNew: ((message: string) => Promise<void>) | undefined;
+    onLibrary: (() => void) | undefined;
+    session: string;
+    /** The surfaces that wait for the user, and where the stage is: one that starts to wait comes before the tab. */
+    waiting: readonly string[];
+    stage: RefObject<HTMLElement | null>;
+  },
+): StageView[] {
+  const [shown, setShown] = useState(false);
+  const covered = beside.some((view) => view.front);
+  const front = shown && !covered;
+  const behind = useCallback(() => setShown(false), []);
+  useGivesWay(front, its.waiting, its.stage, behind);
+  // Another view that came forward stays there when it steps back: the surfaces come next, not the templates.
+  useEffect(() => {
+    if (covered) setShown(false);
+  }, [covered]);
+  // A key or a link that goes to a surface shows that surface.
+  useEffect(
+    () => onSurfaceCommand(its.session, ({ kind }) => TO_A_SURFACE.includes(kind) && setShown(false)),
+    [its.session],
+  );
+  const { templates, cwd, startNew, onLibrary } = its;
+  if (!templates || cwd === undefined) return beside;
+  const send = its.live ? (message: string) => its.send(message, [], false) : undefined;
+  const draw = () => (
+    <Suspense>
+      <StageTemplates {...{ templates, cwd, send, startNew, onLibrary }} onUsed={behind} />
+    </Suspense>
+  );
+  const tab: StageView = {
+    ...{ id: "the templates", name: "Templates", help: "chat.templates", front, draw },
+    last: { icon: <Bookmark className="kd-surf-icon" aria-hidden="true" /> },
+    onShow: () => setShown(true),
+    onOther: behind,
+  };
+  return [...beside, tab];
 }
 
 /** The session's commands, with the one that asks on the side where that can be done. */
@@ -276,6 +352,25 @@ function startOf(client: SessionClient, state: SessionClientState, process: Sess
   };
 }
 
+/** Opens a file that a surface names, which isn't on this computer for a session on your server, `there`. */
+const openerOf =
+  (sessionId: string, there: string | undefined) =>
+  async (path: string, line: number | null): Promise<void> => {
+    if (there !== undefined) throw new Error(`${path} is on ${there}, so it can't be opened here.`);
+    await bridge().review.open(sessionId, path, line);
+  };
+
+/** Puts the session's files back with a rewind, which only works on this computer's. */
+const rewindsOf = (sessionId: string, there: string | undefined): Pick<ChatSlotProps, "rewindFiles"> =>
+  there === undefined
+    ? {
+        rewindFiles: {
+          since: (m) => bridge().review.sinceMessage(sessionId, m.id),
+          putBack: (m, paths, seen) => bridge().review.putBack(sessionId, m.id, paths, seen),
+        },
+      }
+    : {};
+
 export function SessionView({
   sessionId,
   client,
@@ -286,9 +381,12 @@ export function SessionView({
   onReview,
   cwd,
   onReopenSurface,
+  templates,
+  onLibrary,
   onAppPage,
   onOtherApp,
   stage,
+  there,
 }: {
   sessionId: string;
   client: SessionClient;
@@ -302,12 +400,18 @@ export function SessionView({
   /** The session's folder as main lists it: the session's own word for it has symlinks resolved, and main refuses that. */
   cwd?: string;
   onReopenSurface?: (message: string) => Promise<void>;
+  /** Your shelves of templates, for the stage's Templates tab; left out where no template can be used. */
+  templates?: ComponentProps<typeof StageTemplates>["templates"];
+  /** Shows the Library, from the Templates tab. */
+  onLibrary?: () => void;
   /** Tells of the page of the session's app, now and after each change. */
   onAppPage?: (fn: (page: AppPage | null) => void) => () => void;
   /** Tells what shows of another app that Claude uses, now and after each change. */
   onOtherApp?: (fn: (shown: OtherAppShown | null) => void) => () => void;
   /** What the stage shows instead of surfaces, for a session that has none. */
   stage?: StageSlot | undefined;
+  /** The name of your own server when it works there: its files and its folder aren't on this computer. */
+  there?: string | undefined;
 }) {
   const snap = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const surfaceSnap = useSyncExternalStore(client.surfaces.subscribe, client.surfaces.getSnapshot);
@@ -465,10 +569,10 @@ export function SessionView({
   const hostActions = useMemo(
     () => ({
       onReview: () => onReview(),
-      onOpenFile: (path: string, line: number | null) => bridge().review.open(sessionId, path, line),
+      onOpenFile: openerOf(sessionId, there),
       onRefresh: (id: string) => client.sendSurfaceRefresh(id),
     }),
-    [onReview, sessionId, client],
+    [onReview, sessionId, client, there],
   );
 
   const surfaceLinks = useMemo(
@@ -505,6 +609,18 @@ export function SessionView({
     { cwd: snap.state.context?.cwd, busy: snap.state.busy },
     onReview,
   );
+  const besideSurfaces = [
+    appOnStage(apps.own, aside.front, {
+      ...{ session: sessionId, busy: snap.state.busy },
+      ...{ live, send: sendChat },
+    }),
+    otherOnStage(apps.otherTab, aside.front, sessionId, apps.other),
+    aside.view,
+  ].filter((view) => view !== null);
+  const stageViews = useTemplatesTab(besideSurfaces, {
+    ...{ templates, cwd, live, send: sendChat, startNew: onReopenSurface, onLibrary },
+    ...{ session: sessionId, waiting: surfaceSnap.waiting, stage: stagePaneRef },
+  });
 
   return (
     <SourceReviewContext.Provider value={sourceReview}>
@@ -570,10 +686,7 @@ export function SessionView({
                             attachments.restore(imagesOf(m));
                           }
                         : undefined,
-                    rewindFiles: {
-                      since: (m) => bridge().review.sinceMessage(sessionId, m.id),
-                      putBack: (m, paths, seen) => bridge().review.putBack(sessionId, m.id, paths, seen),
-                    },
+                    ...rewindsOf(sessionId, there),
                     ...takingOut(client, live, snap.state.busy),
                     errors: [attachError, snap.state.error].filter((e) => e !== null),
                     commands: withBtw(snap.state.commands, aside.slot),
@@ -652,14 +765,7 @@ export function SessionView({
                       onClose={() => setStageHidden(true)}
                       away={!showStage}
                       inert={showStarting}
-                      views={[
-                        appOnStage(apps.own, aside.front, {
-                          ...{ session: sessionId, busy: snap.state.busy },
-                          ...{ live, send: sendChat },
-                        }),
-                        otherOnStage(apps.otherTab, aside.front, sessionId, apps.other),
-                        aside.view,
-                      ].filter((view) => view !== null)}
+                      views={stageViews}
                     />
                   )}
                 </div>

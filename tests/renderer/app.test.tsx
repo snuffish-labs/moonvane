@@ -17,6 +17,7 @@ import type { SessionPull } from "../../src/main/pulls/session-pull.js";
 import type { WorksIn } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { libraryShelves } from "../../src/renderer/example/library-data.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/drafts.js";
 import { questionText } from "../../src/renderer/review/question.js";
@@ -1571,6 +1572,7 @@ describe("the Tour", () => {
     const settings: SettingsSnapshot = {
       ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, always: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
       ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
+      libraryFolder: "",
     };
     const onChange = (fn: (now: SettingsSnapshot) => void) => {
       fn(settings);
@@ -3385,7 +3387,7 @@ describe("a cloud session", () => {
     await act(async () => void fireEvent.click(linter));
     expect(await screen.findByRole("heading", { name: "ESLint 10 is in." })).toBeTruthy();
     expect(screen.getByText("Merged")).toBeTruthy();
-    expect(screen.getByText(/^pull request 479, at 09:58( AM)?$/)).toBeTruthy();
+    expect(screen.getByText(/^pull request 479, at 09:58$/)).toBeTruthy();
     expect(screen.queryByText(/whether it is working now/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Bring home" })).toBeNull();
     expect(
@@ -3576,12 +3578,11 @@ describe("a cloud session", () => {
     const at = new Date().setHours(9, 40);
     await act(async () => main.push([{ ...done, home: { cwd: worktree, at } }]));
     const cloudRow = within(sidebar()).getAllByRole("button", { name: /^CSV export for reports/ })[0] as HTMLElement;
-    // The clock is the machine's own: 09:40, or 09:40 AM.
-    expect(cloudRow.textContent).toMatch(/Brought home · 09:40( AM)?cloud · shop-web @ csv-export$/);
+    expect(cloudRow.textContent).toMatch(/Brought home · 09:40cloud · shop-web @ csv-export$/);
     await act(async () => void fireEvent.click(cloudRow));
     expect(
       await screen.findByText(
-        /^Review .* main\. Brought home at 09:40( AM)?: a worktree on that branch, with a session in it\.$/,
+        /^Review .* main\. Brought home at 09:40: a worktree on that branch, with a session in it\.$/,
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Bring home" })).toBeNull();
@@ -3712,6 +3713,7 @@ describe("a cloud session", () => {
     const settings: SettingsSnapshot = {
       ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, always: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
       ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
+      libraryFolder: "",
     };
     const onChange = (fn: (now: SettingsSnapshot) => void) => {
       fn(settings);
@@ -3875,6 +3877,88 @@ it("opens Settings at Accounts when pressing Open Settings in signed-out Work", 
   await waitFor(() =>
     expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Settings/Accounts"),
   );
+});
+
+it("opens Settings at Surfaces, where the rules are, from the Library's Rules in Settings", async () => {
+  await open({ sessions: two, templates: libraryShelves(Date.now()) });
+  await press("y", { ctrlKey: true, shiftKey: true });
+  const rules = await screen.findByRole("button", { name: /^Rules in Settings/ });
+  await act(async () => void fireEvent.click(rules));
+  await waitFor(() =>
+    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Settings/Surfaces"),
+  );
+});
+
+it("goes to New session with the Library's picked template on the message box, in its project's folder", async () => {
+  await open({ sessions: two, templates: libraryShelves(Date.now()) });
+  await press("y", { ctrlKey: true, shiftKey: true });
+  await waitFor(() => expect(document.activeElement?.textContent).toContain("Late orders by week"));
+  await press("Enter");
+  await waitFor(() =>
+    expect(document.querySelector(".kd-template-chip")?.textContent).toBe("Late orders by weektemplate×"),
+  );
+  expect(document.querySelector(".kd-home-folder")?.getAttribute("title")).toBe("/Users/me/Projects/shop-web");
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message Claude" }));
+});
+
+it("stays in the Library and says why, when a template is used while a session is starting", async () => {
+  await open({ sessions: two, templates: libraryShelves(Date.now()) }, { start: () => new Promise(() => undefined) });
+  await press("n", { ctrlKey: true });
+  const home = await screen.findByRole("region", { name: "New session" });
+  writeIn(within(home).getByRole("textbox"), "Fix the login");
+  await click(/^Send/, home);
+  await press("y", { ctrlKey: true, shiftKey: true });
+  await waitFor(() => expect(document.activeElement?.textContent).toContain("Late orders by week"));
+  await press("Enter");
+  await waitFor(() => expect(status()).toBe("A session is starting. Use the template once it has started."));
+  expect(screen.getByRole("region", { name: "Library" })).toBeTruthy();
+});
+
+it("asks the session you were in last for the Library's picked template, and shows that session", async () => {
+  const w = await open({ sessions: two, templates: libraryShelves(Date.now()) });
+  await press("y", { ctrlKey: true, shiftKey: true });
+  await waitFor(() => expect(document.activeElement?.textContent).toContain("Late orders by week"));
+  await press("Enter", { ctrlKey: true });
+  await waitFor(() => expect(w.heard.filter(([, m]) => m.type === "send")).toHaveLength(1));
+  const [to, sent] = w.heard.find(([, m]) => m.type === "send") ?? [];
+  expect(to).toBe("a");
+  expect(String(sent?.text)).toMatch(/^Start a surface from my template “Late orders by week”\./);
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Library" })).toBeNull());
+});
+
+it("shows the Library from the stage's Templates tab, from Settings › Surfaces and from New session", async () => {
+  const settings: SettingsSnapshot = {
+    ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, always: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
+    ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
+    libraryFolder: "",
+  };
+  const onChange = (fn: (now: SettingsSnapshot) => void) => {
+    fn(settings);
+    return () => undefined;
+  };
+  const w = await open({ sessions: two, templates: libraryShelves(Date.now()) }, { settings: { onChange } });
+  const library = () => screen.queryByRole("region", { name: "Library" });
+  const click = async (name: RegExp) => {
+    const button = await screen.findByRole("button", { name });
+    await act(async () => void fireEvent.click(button));
+    await waitFor(() => expect(library()).not.toBeNull());
+  };
+  await openSurface(w, "a", "pick");
+  fireEvent.click(await screen.findByRole("tab", { name: "Templates" }));
+  expect(library()).toBeNull();
+  await click(/^Whole Library/);
+
+  await act(async () => void fireEvent.click(await screen.findByRole("button", { name: /^Rules in Settings/ })));
+  await waitFor(() => expect(library()).toBeNull());
+  await click(/^Open the Library/);
+  expect(screen.queryByRole("region", { name: "Surfaces" })).toBeNull();
+
+  // The buttons that say Whole and All show every shelf and no search, wherever you left the Library.
+  fireEvent.change(screen.getByRole("searchbox", { name: /^Search names/ }), { target: { value: "refund" } });
+  await press("n", { ctrlKey: true });
+  await waitFor(() => expect(library()).toBeNull());
+  await click(/^All 5 in the Library/);
+  expect(screen.getByRole<HTMLInputElement>("searchbox", { name: /^Search names/ }).value).toBe("");
 });
 
 it("restores focus inside Work when ⇧⌘D or the sidebar opens it with a page already open", async () => {
@@ -4139,4 +4223,77 @@ it("says on the strip how your pull request is doing until it leaves the inbox, 
   await act(async () => push({ ...inbox, at: "2026-01-20T09:22:00Z", pulls: [] }));
   expect(screen.queryByRole("button", { name: "Go to PR" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Open PR" })).toBeNull();
+});
+
+describe("a session on your own server", () => {
+  const north = { name: "north", repository: "acme/shop-web" };
+  const there = (more: Partial<SessionInfo> = {}) =>
+    info("server-s1", { title: "Fix the cart", cwd: "/var/lib/moonvane/sessions/w1", server: north, ...more });
+  const approval = { id: "k", kind: "approval", tool: "Bash", detail: "npm test", rule: null };
+  const asks = { type: "card", card: approval };
+  const allow = () => screen.queryByRole("button", { name: /^Allow/ });
+
+  it("stands among yours by its server and repository, with only what works there", async () => {
+    const w = await open({ sessions: [info("a"), there()] });
+    await act(async () => void fireEvent.click(row("Fix the cart")));
+    expect(row("Fix the cart").textContent).toContain("north · acme/shop-web");
+    await w.say("server-s1", asks);
+    await waitFor(() => expect(allow()).toBeTruthy());
+    // Its folder is on the server, so no terminal and no running app of this computer go with it.
+    for (const not of [/^App/, /^Terminal/]) expect(screen.queryByRole("button", { name: not })).toBeNull();
+    fireEvent.contextMenu(row("Fix the cart"), { button: 2, clientX: 30, clientY: 40 });
+    const items = (await screen.findAllByRole("menuitem")).map((item) => item.textContent ?? "");
+    expect(items.some((item) => item.startsWith("Stop on north"))).toBe(true);
+    for (const not of ["Archive", "Rename", "Back to CLI", "Hand off", "Mark done"])
+      expect(items.filter((item) => item.startsWith(not))).toEqual([]);
+  });
+
+  it("shows what it changed there, and opens none of it in the editor here", async () => {
+    const lines = [{ kind: "add" as const, text: "addTax();", new: 1 }];
+    const hunk = { oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, section: "", lines };
+    const file = { path: "src/cart.ts", status: "added", binary: false, added: 1, removed: 0, blob: "1" };
+    const diff = vi.fn(async () => [{ ...file, hunks: [hunk] }]);
+    const w = await open({ sessions: [info("a"), there({ link: "north server-s1" })] }, { review: { diff } as never });
+    await act(async () => void fireEvent.click(row("Fix the cart")));
+    await w.say("server-s1", asks);
+    await clickLate("Review this turn");
+    await waitFor(() => expect(diff).toHaveBeenLastCalledWith("server-s1", "turn"));
+    await screen.findAllByRole("checkbox", { name: "Viewed src/cart.ts" });
+    // No editor here opens it, no count runs since you looked, and no review skill runs beside it.
+    for (const not of [/^Open in Antigravity/, "Since I looked", /^Reviews/])
+      expect(screen.queryByRole("button", { name: not })).toBeNull();
+    // The same key as for one here goes back to the chat.
+    await press("R", { ctrlKey: true, shiftKey: true });
+    expect(document.querySelector(".kd-window-review:not([hidden])")).toBeNull();
+  });
+
+  it("says that the server can't be reached and takes no answer, until it can again", async () => {
+    const w = await open({ sessions: [there()] });
+    await w.say("server-s1", asks);
+    await waitFor(() => expect(allow()).toBeTruthy());
+    await w.list([there({ server: { ...north, lostAt: Date.now() } })]);
+    await says("Can't reach north. It goes on there.");
+    expect(allow()).toBeNull();
+    expect(row("Fix the cart").textContent).toContain("Can't reach north");
+    await w.list([there()]);
+    await w.say("server-s1", asks);
+    await waitFor(() => expect(allow()).toBeTruthy());
+  });
+
+  it("asks before it stops one at work, and says that its work stays on the server", async () => {
+    const archive = vi.fn(async () => null);
+    const w = await open({ sessions: [there()] }, { archive });
+    await screen.findByRole("textbox", { name: /^Message/ });
+    const said = { type: "TEXT_MESSAGE_START", messageId: "m", role: "user" };
+    await w.say("server-s1", { type: "agui", chunk: said });
+    await w.say("server-s1", { type: "agui", chunk: { ...said, type: "TEXT_MESSAGE_CONTENT", delta: "Mind the VAT" } });
+    await screen.findByText("Mind the VAT");
+    await w.say("server-s1", { type: "busy", busy: true });
+    await waitFor(() => expect(row("Fix the cart").textContent).toContain("Working"));
+    await pickFromRow("Fix the cart", "Stop on north");
+    expect(archive).not.toHaveBeenCalled();
+    await clickLate(/^Stop it now/);
+    expect(archive).toHaveBeenCalledExactlyOnceWith("server-s1");
+    await says("Stopped Fix the cart on north. Its work stays there.");
+  });
 });

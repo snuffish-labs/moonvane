@@ -59,6 +59,8 @@ const THREADS = ".kd-work .kd-thread-row";
 const RUNS = ".kd-run";
 const SEARCH = ".kd-search";
 const HISTORY = ".kd-history";
+/** The views with help on each part. */
+const HELPS = `${NEEDS}, ${WORK}, ${HISTORY}, .kd-performance, ${PULLS}, .kd-review, .kd-session-view`;
 const PANES = ".kd-workspace-panes";
 const PALETTE = ".kd-palette";
 
@@ -95,6 +97,7 @@ export const USES: Record<string, readonly Use[]> = {
   "continue-the-last-session": [...click("Continue…", HOME)],
   "review-before-you-start": [...click("Review…", HOME)],
   starters: [inside(".kd-starters")],
+  "start-from-a-template": [inside(".kd-template-tiles")],
   "drop-a-folder": [drop(".kd-folder-drop[data-folder-over], .kd-sidebar-empty")],
   "trust-a-folder": [...click("Trust and load"), ...press("⌘↵", { in: ".kd-trust-list" })],
   "setup-checks": [inside(".kd-setup")],
@@ -163,6 +166,7 @@ export const USES: Record<string, readonly Use[]> = {
   terminal: [...press("{session.shell} · {leader} {space.shell}", { in: SESSION }), inside(".kd-terminals")],
   "mcp-servers": [...press("{session.mcp}", { in: SESSION }), ...click("MCP"), inside(".kd-mcp")],
   "a-turn-that-broke": [...press("{session.restart}", { in: ".kd-turn-state" }), ...click("Start again", CHAT)],
+  "images-claude-names": [inside(".kd-image")],
   "code-blocks": [...press("{code.wrap} · ↵", { at: ".kd-code-block" }), inside(".kd-code-head")],
   surfaces: [inside(".kd-stage-strip, .kd-inline-surfaces")],
   "pick-an-option": [
@@ -178,7 +182,18 @@ export const USES: Record<string, readonly Use[]> = {
   "earlier-version": [inside(".kd-surf-rev-switch")],
   "pin-a-surface": [...click("Pin · Unpin", STAGE)],
   "show-or-hide-the-stage": [...click("Hide stage · Show stage")],
-  "save-as-template": [...click("Save as template")],
+  "save-as-template": [...press("↵", { at: ".kd-save-template" }), ...click("Save · Update", ".kd-save-template")],
+  library: [
+    ...press("{window.library}"),
+    ...click("Library", SIDEBAR),
+    ...click("Whole Library · Open the Library"),
+    inside(".kd-home-templates-head"),
+  ],
+  "use-a-template": [
+    ...press("↵", { at: ".kd-templates" }),
+    ...press("↵ · ⌘↵", { at: ".kd-library-main [data-view-focus]" }),
+    ...click("Use here · Use in a new session · Use in “…"),
+  ],
   "copy-the-reply": [...click("Copy DSL")],
   "maximize-the-stage": [
     ...press("{session.maximize}", { in: SESSION }),
@@ -191,6 +206,7 @@ export const USES: Record<string, readonly Use[]> = {
     inside(".kd-titlebar-waiting"),
   ],
   "filter-what-waits": [...press("⇥ · {queue.filters}", { in: NEEDS }), inside(".kd-needs-chips")],
+  "help-on-each-part": [...press("{window.help}", { in: HELPS }), ...click("help", `${HELPS}, .kd-window-footer`)],
   "answer-with-keys": [...press("J · K · 1–9 · {question.recommended} · ⌘↵ · {queue.skip}", { in: NEEDS })],
   "what-an-entry-is-about": [inside(".kd-needs-about")],
   "undo-an-answer": [
@@ -555,6 +571,19 @@ export const USES: Record<string, readonly Use[]> = {
   "command-line": [...press("{command} · {leader} {space.command}")],
   "list-keys": [...press("J · K · G G · ⇧G", { at: "[data-nav-list]" })],
   "earlier-messages": [...press("{leader} {space.earlier}"), inside('[aria-label="Earlier messages"]')],
+  "your-own-server": [
+    ...click("Connect", '.kd-settings-page[aria-labelledby="kd-settings-server"]'),
+    ...click("Run on …", ".kd-ctx"),
+  ],
+  "look-after-your-server": ["Pause", "Go on", "Show it", "Sign out…", "Delete…"].flatMap((name) =>
+    click(name, '.kd-settings-page[aria-labelledby="kd-settings-server"]'),
+  ),
+  "your-servers-view": [
+    ...press("⇥", { in: ".kd-server-halves" }),
+    ...["Its view", "Sign in…", "Clone", "Read them", "Update", "Open its view"].flatMap((name) =>
+      click(name, '.kd-settings-page[aria-labelledby="kd-settings-server"]'),
+    ),
+  ],
   "pair-a-phone": [...click("Pair a phone")],
   "remove-a-phone": [...click("Remove…", '.kd-settings-page[aria-labelledby="kd-settings-phone"]')],
   settings: [

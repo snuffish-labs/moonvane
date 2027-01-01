@@ -30,7 +30,9 @@ export const GROUPS: readonly Group[] = [
       "watch-your-app-beside-a-session",
       "let-claude-use-another-app",
       "run-work-in-the-cloud",
+      "run-sessions-on-your-own-server",
       "use-it-from-your-iphone",
+      "install-the-iphone-app",
     ),
     tile: { picture: "chat", width: 720, x: -120, y: 0 },
   },
@@ -63,7 +65,9 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "Look up",
-    pages: ["keys", "settings", "features", "profile", "dsl-surfaces", "ipc"].map((name) => `reference/${name}`),
+    pages: ["keys", "settings", "features", "profile", "server-command", "dsl-surfaces", "ipc"].map(
+      (name) => `reference/${name}`,
+    ),
   },
 ];
 

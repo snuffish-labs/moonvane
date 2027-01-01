@@ -84,6 +84,7 @@ import { placeOfPull } from "../shared/place.js";
 import type { ScheduleAsk } from "../shared/schedule.js";
 import { givenName, nameOf } from "../shared/session-name.js";
 import { codeLookOf } from "../shared/settings.js";
+import { SERVER_VIEW } from "../shared/terminal.js";
 import { onScreenWith } from "../shared/workspaces.js";
 import { dirFromArgv } from "./app/cli-launch.js";
 import { diagnostics, type Versions } from "./app/diagnostics.js";
@@ -160,7 +161,7 @@ import { PHONE_PORT, PhoneLink } from "./phone/phone-link.js";
 import { cardIdOf, linkOf, phoneShownOf, sessionOf, takesMessages } from "./phone/phone-list.js";
 import { PhoneMessages } from "./phone/phone-messages.js";
 import { PhonePushes } from "./phone/phone-pushes.js";
-import { phoneSends } from "./phone/phone-sends.js";
+import { NOT_RUNNING, phoneSends } from "./phone/phone-sends.js";
 import { Phones } from "./phone/phones.js";
 import { servePhone } from "./phone/serve-phone.js";
 import { Tailscale } from "./phone/tailscale.js";
@@ -191,6 +192,8 @@ import { foundTwice } from "./pulls/same-problem.js";
 import { LOOK_EVERY_MS, Scheduler } from "./schedule/schedules.js";
 import { serveSchedules } from "./schedule/serve-schedules.js";
 import { trustAskOf, trustedIn } from "./schedule/trust.js";
+import { serveOwnServer } from "./server/serve-own-server.js";
+import { ServerSessions } from "./server/server-sessions.js";
 import { askSpendFile, countingAsks } from "./sessions/ask-spend.js";
 import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
 import { EarlyStarts } from "./sessions/early-start.js";
@@ -227,6 +230,7 @@ import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
 import { serveTemplates } from "./templates/serve-templates.js";
+import { draftArgs } from "./templates/template-drafts.js";
 import { TemplateUses } from "./templates/template-uses.js";
 import { templateArgs } from "./templates/templates.js";
 import { serveTerminal } from "./terminal/serve-terminal.js";
@@ -242,7 +246,7 @@ import {
   folderFromSecondInstance,
 } from "./windows/dock.js";
 import { launchBanner } from "./windows/launch-failures.js";
-import { writeLauncher } from "./windows/linux-launcher.js";
+import { writeLauncher, writeStopKeyEntry } from "./windows/linux-launcher.js";
 import { MainWindows } from "./windows/main-windows.js";
 import { whenSeen } from "./windows/when-seen.js";
 import { WorkspaceStore } from "./windows/workspace-store.js";
@@ -370,6 +374,7 @@ const PERFORMANCE_SLOW = "performance:slow";
 const WINDOW_DRAWN = "window:drawn";
 const PERFORMANCE_HOUR_CHANGED = "performance:hour-changed";
 const TEMPLATES_CHANGED = "templates:changed";
+const TEMPLATE_DRAFTS_CHANGED = "template-drafts:changed";
 const SPINNER_CHANGED = "look:spinner-changed";
 const CODE_LOOK_CHANGED = "look:code-changed";
 const VIM_CHANGED = "keys:vim-changed";
@@ -583,9 +588,11 @@ const workspaceStore = new WorkspaceStore({
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));
 /** What MoonVane's own asks of Claude cost each day, by kind. */
 const askSpend = askSpendFile(join(app.getPath("userData"), "ask-spend.json"));
+/** What the window lists: the sessions here, and those on your own server. */
+const shownSessions = () => [...(sessions?.list() ?? []), ...server.list()];
 /** Session display details for Needs you's Earlier history and the Status ring tray. */
 function sessionMeta(id: string): { sessionName: string; cwd: string; place?: string; claudeSession: string | null } {
-  const info = sessions?.list().find((s) => s.id === id);
+  const info = shownSessions().find((s) => s.id === id);
   const cwd = info?.cwd ?? "";
   const pull = info && (info.pull ?? info.own) ? hosts.reviewedIn(cwd)?.pull : null;
   const place = pull ? placeOfPull(pull) : info?.place;
@@ -593,7 +600,8 @@ function sessionMeta(id: string): { sessionName: string; cwd: string; place?: st
     sessionName: plans.planTitleFor(id) ?? (info ? nameOf(info) : `Session ${id}`),
     cwd,
     ...(place && { place: place.id }),
-    claudeSession: sessions && info ? sessions.claudeSession(id) : null,
+    // That of one on your server is on the server, where History here can't open it.
+    claudeSession: sessions && info && !info.server ? sessions.claudeSession(id) : null,
   };
 }
 /** Plan runs, phase checks and handoffs (plan M4, decision 0017): one deep module owning plans.json, watchers and handoffs. */
@@ -749,6 +757,46 @@ function sendAlways(all: Sessions, to: string): void {
   if (session) all.send(to, always.msgFor(allowedIn(session.cwd, session.own)));
 }
 
+/** As `sendAlways`, for session `to` on your own server. */
+function sendAlwaysThere(to: string): void {
+  const place = server.placeOf(to);
+  if (place !== null) server.send(to, always.msgFor({ place, inFolder: false }));
+}
+
+/**
+ * The sessions on your own server (plan SV6). Main keeps them apart from those here: what it does in a session's folder,
+ * or to its process, would act on this computer.
+ */
+const server = new ServerSessions({
+  changed() {
+    win?.webContents.send("own-server:changed", server.state);
+    tellSessions();
+    workspaceStore.syncElsewhere(server.list());
+  },
+  message(id, msg) {
+    needsYou.onHostMessage(id, msg);
+    if (msg.type !== "always") return;
+    const place = server.placeOf(id);
+    if (place !== null) void always.add(place, msg.kinds);
+    else log.warn(`what ${id} always allows isn't kept: the server hasn't said where it works`);
+  },
+  ready(id) {
+    sendAlwaysThere(id);
+    server.send(id, { type: "code-drawings", on: settingsStore.current.codeDrawings });
+  },
+  gone(id, cut) {
+    if (cut) needsYou.onSessionAway(id);
+    else needsYou.onSessionEnded(id);
+  },
+  log: (text) => log.info(text),
+});
+
+function tellSessions(): void {
+  const list = shownSessions();
+  win?.webContents.send(SESSIONS_CHANGED, list);
+  panel?.webContents.send(SESSIONS_CHANGED, list);
+}
+
 /** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
 function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   followReviews(all, id, msg);
@@ -883,6 +931,7 @@ function sessionsFor(host: string, extra: string[]) {
       [
         ...sessionArgs(extra, start, worktreeRepository(worktreesDir(), cwd), worktreeOf(worktreesDir(), cwd) !== null),
         ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
+        ...draftArgs(templateDraftsDir(), start.makes),
         ...templateArgs(
           libraryDir(),
           settingsStore.current,
@@ -930,6 +979,7 @@ function sessionsFor(host: string, extra: string[]) {
       message(id, msg) {
         needsYou.onHostMessage(id, msg);
         fromHost(all, id, msg);
+        heardMaking(id, msg);
         if (msg.type === "coordinate")
           void coordinators.answer(id, msg.ask, msg.call, needsYou.proposalIn(id)).then(countDecided);
         if (msg.type === "app") {
@@ -1007,6 +1057,7 @@ function sessionsFor(host: string, extra: string[]) {
         sessionNames.prune(activeIds);
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
         alerts.onSessionsChanged(list);
+        scheduler?.followRuns();
         quitAsk.look();
         moves.look();
         entries.onSessions(list);
@@ -1017,8 +1068,7 @@ function sessionsFor(host: string, extra: string[]) {
         claudesOtherApps.prune(activeIds);
         editors.track();
         void windowDrawn.then(() => forecasts.track(all.list()));
-        win?.webContents.send(SESSIONS_CHANGED, list);
-        panel?.webContents.send(SESSIONS_CHANGED, list);
+        tellSessions();
         phoneLink.listChanged();
         keepAwake.look();
         workspaceStore.syncSessions(all);
@@ -1277,14 +1327,26 @@ const entries = new Entries(
 
 const needsYou = new NeedsYou(
   {
-    changed: (...cards) => entries.onCards(...cards),
+    changed: (...cards) => {
+      entries.onCards(...cards);
+      scheduler?.followRuns();
+    },
     earlierChanged: (asks) => win?.webContents.send(NEEDS_YOU_EARLIER, asks),
+    // One here that can't take it has ended, and its card with it.
+    unsent: (sessionId) => {
+      const there = server.list().find((s) => s.id === sessionId);
+      if (!there) return;
+      reportError(
+        `Your answer to ${there.title} didn't go`,
+        `MoonVane can't reach ${there.server?.name} now. Its question is back in Needs you once it can.`,
+      );
+    },
   },
   (sessionId, msg) =>
     // Main starts a coordinator's sessions itself, on this press alone: no session is told of it to start them.
     msg.type === "answer" && "start" in msg.answer
       ? coordinators.startProposal(sessionId, msg.id, msg.answer.start, msg.answer.leftOut, msg.answer.phases)
-      : (sessions?.send(sessionId, msg) ?? false),
+      : sessions?.send(sessionId, msg) || server.send(sessionId, msg),
   () => ({
     outboxMs: settingsStore.current.undoWindow * 1000,
     screens: settingsStore.current.countScreens,
@@ -1526,6 +1588,8 @@ const yourPulls = (): InboxPull[] | null => yourPullsOf(devOps.state());
 const worktreesDir = () => join(app.getPath("userData"), "worktrees");
 /** Your own surface templates, which every session is told of (plan LB2). */
 const libraryDir = () => join(app.getPath("userData"), "library");
+// In the profile and in no project's folder, so a template that isn't done is never committed by accident.
+const templateDraftsDir = () => join(app.getPath("userData"), "template-drafts");
 const worktrees = new Worktrees(worktreesDir());
 
 let sessions: Sessions | null = null;
@@ -1547,7 +1611,6 @@ const newerBuilds = new NewerBuilds({
   file: join(app.getPath("userData"), "newer-build.json"),
   mine: builtFrom(join(app.getAppPath(), "package.json")),
   get: (url) => fetch(url),
-  now: Date.now,
   changed: (build) => win?.webContents.send(NEWER_BUILD_CHANGED, build),
 });
 /** Only the log hears of a look that fails, such as one without a network: the next is an hour away. */
@@ -1749,13 +1812,18 @@ const appFolderOf = (id: string): string | null => {
   return its && !its.coordinator && !its.readOnly && its.state !== "queued" ? its.cwd : null;
 };
 const claudesApp = new ClaudesApp(appServers, () => appPages, appFolderOf);
+/** Where a Linux desktop looks for the user's own entries. */
+const dataHome = () => process.env.XDG_DATA_HOME || join(app.getPath("home"), ".local", "share");
 /** What sessions do in the other apps on the computer (plan CU2), and the guard it all goes through. */
 const SESSION_BUS = process.env.DBUS_SESSION_BUS_ADDRESS ?? `unix:path=${process.env.XDG_RUNTIME_DIR}/bus`;
 const stopKey =
   // Also when MoonVane itself runs through XWayland: a key held there is heard only over other such windows.
   process.platform === "linux" && process.env.WAYLAND_DISPLAY
-    ? portalKey(SESSION_BUS, (err) =>
-        log.warn(`the desktop may still hold the stop key: ${err instanceof Error ? err.message : String(err)}`),
+    ? portalKey(
+        SESSION_BUS,
+        () => writeStopKeyEntry(dataHome()),
+        (err) =>
+          log.warn(`the desktop may still hold the stop key: ${err instanceof Error ? err.message : String(err)}`),
       )
     : systemKey(globalShortcut, process.platform);
 const appGuard = new AppGuard(stopKey, (id) => sessions?.send(id, { type: "stop-turn" }));
@@ -1784,7 +1852,7 @@ const appAnswer = async (id: string, call: Extract<HostMsg, { type: "app" }>["ca
 };
 /** Stops and closes the app and the terminals of each session that is gone. */
 function leaveApps(sessions: ReadonlySet<string>): void {
-  for (const id of terminals.sessions()) if (!sessions.has(id)) terminals.endSession(id);
+  for (const id of terminals.sessions()) if (id !== SERVER_VIEW && !sessions.has(id)) terminals.endSession(id);
   for (const id of appServers.sessions()) if (!sessions.has(id)) void appServers.stopSession(id);
   for (const id of appPages?.sessions() ?? []) if (!sessions.has(id)) appPages?.close(id);
 }
@@ -1883,6 +1951,7 @@ void app.whenReady().then(() => {
   powerMonitor.on("shutdown", () => (shutdownAt = Date.now()));
   powerMonitor.on("suspend", () => mainWatch.sleeps(true));
   powerMonitor.on("resume", () => mainWatch.sleeps(false));
+  powerMonitor.on("resume", () => server.tryNow());
 });
 
 /** The sessions that get a message of yours once they run: the window has it, and quitting would cut its turn off. */
@@ -2031,6 +2100,7 @@ app.on("browser-window-created", (_, w) => {
 });
 // A finished turn is seen once any MoonVane window is in front: the main one, Settings or the answer panel.
 app.on("browser-window-focus", () => {
+  server.tryNow();
   alerts.onAnyWindowFocused();
   readRows();
   void cloudWatch.look();
@@ -2090,7 +2160,7 @@ function applyLauncher(): Promise<void> {
   launcherWrites = launcherWrites
     .then(() =>
       writeLauncher({
-        dataHome: process.env.XDG_DATA_HOME || join(app.getPath("home"), ".local", "share"),
+        dataHome: dataHome(),
         command: app.isPackaged ? [linuxExecPath] : [linuxExecPath, root],
         icon: join(root, "assets", "icons", iconName),
         iconName,
@@ -2104,6 +2174,7 @@ function applyLauncher(): Promise<void> {
 const settingsStore = new MainSettings({
   settingsFile: join(app.getPath("userData"), "settings.json"),
   keysFile: join(app.getPath("userData"), "keys.json"),
+  libraryFolder: libraryDir(),
   home: app.getPath("home"),
   appData: app.getPath("appData"),
   platform: process.platform,
@@ -2141,10 +2212,15 @@ const settingsStore = new MainSettings({
     repoCheckouts: (checkouts) => win?.webContents.send("pulls:repo-checkouts-changed", checkouts),
     followPulls: () => void follows.look(devOps.state(), true),
     phone: (on) => void phoneLink.turn(on),
+    server: (address) => {
+      terminals.endSession(SERVER_VIEW);
+      server.turn(address);
+    },
     limits: () => limits.look(),
     claudeLogin: () => signInChanged(),
     codeDrawings: (on) => {
       for (const { id } of sessions?.list() ?? []) sessions?.send(id, { type: "code-drawings", on });
+      for (const { id } of server.list()) server.send(id, { type: "code-drawings", on });
     },
   },
   onZoomed: (factor) => windows.placeTrafficLights(factor),
@@ -2219,12 +2295,12 @@ const phoneMessages = new PhoneMessages(join(app.getPath("userData"), "phone-mes
   changed: () => phoneLink.listChanged(),
   onError: (err) => log.error("keeping what you wrote on your phone", err),
 });
-/** Takes what you wrote on a phone to a session; false when it doesn't run. */
-function writeTo(link: string, text: string): boolean {
+/** Takes what you wrote on a phone to a session, or says why it can't. */
+function writeTo(link: string, text: string): string | null {
   const info = byLink(link);
-  if (!info || !takesMessages(info)) return false;
+  if (!info || !takesMessages(info)) return NOT_RUNNING;
   phoneMessages.write(link, text, new Set(sessions?.list().flatMap((s) => s.link ?? [])));
-  return true;
+  return null;
 }
 const keepAwake = new KeepAwake(powerSaveBlocker, {
   settings: () => settingsStore.current,
@@ -2268,6 +2344,8 @@ const devOpsSignIn = () => signInFile(join(app.getPath("userData"), "devops.json
 
 let pushSetupChecks = (): void => undefined;
 let invalidateModelLabel = (): void => undefined;
+/** What a session that makes a template says of its draft: the sessions' IPC keeps it, once that is served. */
+let heardMaking = (_id: string, _msg: HostMsg): void => undefined;
 
 /** What you pressed Always for, by repository. */
 const always = new Always({
@@ -2277,6 +2355,7 @@ const always = new Always({
   isSafe: (encrypted) => byKeychain(encrypted, process.platform),
   onChange: () => {
     if (sessions) for (const { id } of sessions.list()) sendAlways(sessions, id);
+    for (const { id } of server.list()) sendAlwaysThere(id);
     settingsStore.pushSettings().catch((err: unknown) => log.error("couldn't send the settings again", err));
   },
   onError: (what, detail, err) => reportError(what, withErrorId(detail, log.error(what, err))),
@@ -2633,6 +2712,7 @@ app.whenReady().then(async () => {
     }),
     plugins: new ClaudePlugins(run),
   });
+  serveOwnServer({ ipcMain: ipc, fromSettings, server, terminals, home: app.getPath("home") });
   servePhone({ ipcMain: ipc, fromSettings, link: phoneLink, openExternal: (url) => shell.openExternal(url) });
   setMenu();
   servePage(join(root, "dist", "renderer"));
@@ -2763,6 +2843,7 @@ app.whenReady().then(async () => {
     if (launchDir) knownFolders.hand([launchDir]);
     const back = bringSessionsBack(all, launchDir);
     back.catch(cannotStart);
+    void sessionsListed.then(() => server.turn(settingsStore.current.serverAddress));
     // Once the window has something to show, as each brings it forward.
     page.once("ready-to-show", () => {
       for (const extraDir of pendingOpenFiles) if (extraDir !== launchDir) openFolderInSession(extraDir);
@@ -2832,6 +2913,7 @@ app.whenReady().then(async () => {
       fromPanel,
       makeChannel: () => new MessageChannelMain(),
       sessions,
+      server,
       coordinators,
       limits,
       landings,
@@ -2848,7 +2930,15 @@ app.whenReady().then(async () => {
         open: (its, text) => openAzurePull(devOps, its, text),
       },
       knownFolders,
-      templates: { library: libraryDir(), changed: () => win?.webContents.send(TEMPLATES_CHANGED) },
+      templates: {
+        library: libraryDir(),
+        changed: () => win?.webContents.send(TEMPLATES_CHANGED),
+        drafts: {
+          dir: templateDraftsDir(),
+          trash: (path) => shell.trashItem(path),
+          changed: () => win?.webContents.send(TEMPLATE_DRAFTS_CHANGED),
+        },
+      },
       isTeammates: hosts.isTeammates,
       earlyStarts: early,
       reviewedIn: hosts.reviewedIn,
@@ -2922,6 +3012,7 @@ app.whenReady().then(async () => {
       if (win && !win.isDestroyed()) win.webContents.send(SETUP_CHECKS_CHANGED, sessionsApi.currentSetupChecks());
     };
     invalidateModelLabel = () => sessionsApi.invalidateModelLabel();
+    heardMaking = sessionsApi.heardMaking;
     const schedules = new Scheduler({
       file: join(app.getPath("userData"), "schedules.json"),
       crypt: safeStorage,

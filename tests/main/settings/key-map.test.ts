@@ -60,7 +60,7 @@ describe("the key map", () => {
       ["window.palette", "Hyper+K", /^"window.palette" must be a key, such as F2, R or Mod\+Shift\+R, not "Hyper\+K"$/],
       ["window.palette", 7, /not 7$/],
       ["leader", "ab", /^"leader" must be a key/],
-      ["window.palete", "F2", 'there is no shortcut "window.palete"'],
+      ["window.palete", "F4", 'there is no shortcut "window.palete"'],
     ] as const) {
       const { keys, wrong } = keysIn({ [id]: value }, true);
       expect(wrong.get(id)).toEqual(typeof why === "string" ? why : expect.stringMatching(why));
@@ -88,8 +88,8 @@ describe("the key map", () => {
   it("swaps two keys, and gives one that two ask for to the first", () => {
     const swapped = { "window.palette": "Mod+J", "window.nextCard": "Mod+K" };
     expect(keysIn(swapped, true)).toEqual({ keys: { ...DEFAULT_KEYS, ...swapped }, wrong: new Map() });
-    const both = keysIn({ "window.palette": "F2", "window.history": "F2" }, true);
-    expect(both.keys).toEqual({ ...DEFAULT_KEYS, "window.palette": "F2" });
+    const both = keysIn({ "window.palette": "F4", "window.history": "F4" }, true);
+    expect(both.keys).toEqual({ ...DEFAULT_KEYS, "window.palette": "F4" });
     expect(both.wrong.get("window.history")).toMatch(/“Jump with the palette”/);
     // The palette's own key went to another, so when it can't have the one it asks for, that one can't have it either.
     const chain = keysIn({ "window.nextCard": "Mod+K", "window.palette": "Mod+C" }, true);
@@ -110,7 +110,7 @@ describe("the key map", () => {
     const { keys, wrong } = keysIn(older, true);
     expect(wrong.size).toBe(0);
     expect(keys).toEqual({ ...DEFAULT_KEYS, ...older, "window.sessionAbove": "Mod+Alt+Shift+K" });
-    const both = { ...older, "window.history": "Mod+Alt+Shift+K", "session.done": "F2" };
+    const both = { ...older, "window.history": "Mod+Alt+Shift+K", "session.done": "F4" };
     expect(keysIn(both, true)).toEqual({
       keys: { ...DEFAULT_KEYS, ...both, "window.sessionAbove": "F3" },
       wrong: new Map(),
@@ -126,16 +126,30 @@ describe("the key map", () => {
     expect(keysIn(withKey(older, "window.palette", null, true), true).keys).toEqual(DEFAULT_KEYS);
   });
 
+  it("keeps a key the file gave away before the Library had it, and moves the Library's shortcut", () => {
+    const older = { "window.history": "Mod+Shift+Y", "window.palette": "F2" };
+    expect(keysIn(older, true)).toEqual({
+      keys: { ...DEFAULT_KEYS, ...older, "window.library": "Mod+Alt+Shift+Y", "library.rename": "Mod+Alt+R" },
+      wrong: new Map(),
+    });
+    // With the key it would move to taken as well, it gets the first F key that is free.
+    const both = { ...older, "window.home": "Mod+Alt+R" };
+    expect(keysIn(both, true).keys["library.rename"]).toBe("F3");
+    expect(() => withKey({}, "window.palette", "F2", true)).toThrow(
+      "F2 is taken: “Rename the picked template, in the Library” in",
+    );
+  });
+
   it("has History on ⌘H, and Ctrl+H elsewhere, which the Mac's menu no longer keeps for Hide", () => {
     expect(DEFAULT_KEYS["window.history"]).toBe("Mod+H");
     for (const mac of [true, false]) expect(keysIn({}, mac)).toEqual({ keys: DEFAULT_KEYS, wrong: new Map() });
     // Any shortcut can have the key now, on a Mac too; Hide others keeps its own.
-    expect(keysIn({ "window.history": "F2", "window.home": "Mod+H" }, true).wrong.size).toBe(0);
+    expect(keysIn({ "window.history": "F4", "window.home": "Mod+H" }, true).wrong.size).toBe(0);
     expect(() => withKey({}, "window.home", "Mod+Alt+H", true)).toThrow("⌥⌘H can't be used: it is Hide others");
   });
 
   it("keeps the key you chose for History, and gives History its old key while another shortcut has ⌘H", () => {
-    const own = { "window.history": "Mod+Shift+Y" };
+    const own = { "window.history": "Mod+Alt+Y" };
     expect(keysIn(own, true)).toEqual({ keys: { ...DEFAULT_KEYS, ...own }, wrong: new Map() });
     // A file from before could give Ctrl+H to another shortcut, where no menu had it: that one keeps it.
     const older = { "window.home": "Mod+H" };
@@ -144,9 +158,9 @@ describe("the key map", () => {
         keys: { ...DEFAULT_KEYS, ...older, "window.history": "Mod+Y" },
         wrong: new Map(),
       });
-    // With its old key taken as well, History gets the first F key that is free.
+    // With its old key taken as well, History gets the first F key that is free: F2 renames in the Library.
     const both = { ...older, "window.pulls": "Mod+Y" };
-    expect(keysIn(both, false).keys).toEqual({ ...DEFAULT_KEYS, ...both, "window.history": "F2" });
+    expect(keysIn(both, false).keys).toEqual({ ...DEFAULT_KEYS, ...both, "window.history": "F3" });
     // No two shortcuts that work in one place share a key, whatever the file gave away.
     for (const file of [{}, own, older, both]) {
       const { keys } = keysIn(file, false);
@@ -156,23 +170,23 @@ describe("the key map", () => {
   });
 
   it("changes one entry, and drops it for the shortcut's own key", () => {
-    const other = { "window.history": "F2", "queue.skip": "F3" };
+    const other = { "window.history": "F4", "queue.skip": "F3" };
     const changed = withKey(other, "window.palette", "mod+shift+u", true);
     expect(changed).toEqual({ ...other, "window.palette": "Mod+Shift+U" });
     expect(withKey(changed, "window.palette", "Mod+K", true)).toEqual(other);
-    expect(() => withKey(other, "window.palette", "F2", true)).toThrow(
-      "F2 is taken: “Show History” in Everywhere has it",
+    expect(() => withKey(other, "window.palette", "F4", true)).toThrow(
+      "F4 is taken: “Show History” in Everywhere has it",
     );
-    const swapped = { "window.history": "Mod+K", "window.palette": "F2" };
+    const swapped = { "window.history": "Mod+K", "window.palette": "F4" };
     expect(() => withKey(swapped, "window.palette", "Mod+K", true)).toThrow("⌘K is taken: “Show History”");
   });
 
   it("puts a shortcut back on its own key, unless another one has that by now", () => {
-    const moved = { "session.rename": "F2", "session.done": "Mod+R" };
+    const moved = { "session.rename": "F4", "session.done": "Mod+R" };
     expect(() => withKey(moved, "session.rename", null, true)).toThrow(
       "⌘R is taken: “Mark the session done, or not done” in Session has it",
     );
-    expect(withKey(moved, "session.done", null, true)).toEqual({ "session.rename": "F2" });
+    expect(withKey(moved, "session.done", null, true)).toEqual({ "session.rename": "F4" });
   });
 
   it("says why a shortcut can't have a key without naming its entry in the file", () => {
@@ -183,7 +197,7 @@ describe("the key map", () => {
       ["Unidentified", '"Unidentified" is no key a shortcut can have'],
     ] as const)
       expect(() => withKey({}, "session.rename", key, true)).toThrow(why);
-    expect(() => withKey({}, "nothing", "F2", true)).toThrow('there is no shortcut "nothing"');
+    expect(() => withKey({}, "nothing", "F4", true)).toThrow('there is no shortcut "nothing"');
   });
 
   it("hears keys.json saved once, after the writes settle, and not a file beside it", async () => {

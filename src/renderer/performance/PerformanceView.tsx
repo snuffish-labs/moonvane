@@ -26,13 +26,15 @@ import {
 } from "../../shared/performance.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
+import type { KeyHint } from "../../ui/components/KeysFooter.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { isAside, layerOpen } from "../../ui/sheet-open.js";
 import { actOf, type Chips, useKeys } from "../bound-keys.js";
-import { clockTime } from "../clock.js";
+import { clockTime, timeOfDay } from "../clock.js";
 import { errorText } from "../error-text.js";
+import { HelpKeys } from "../help/HelpKeys.js";
+import { HelpMark } from "../help/HelpMark.js";
 import { isMac, typing } from "../keys.js";
 import { Chevron, type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
 import { useWidth } from "../panel-size.js";
@@ -155,15 +157,11 @@ const TICK_PX = 88;
 /** The times over the lanes, as many as fit before "now". */
 function ticks({ from, step, steps }: Timeline, span: Span, width: number): { share: number; time: string }[] {
   const count = Math.max(1, Math.min(MOST_TICKS, Math.floor(width / TICK_PX) - 1));
-  const day = span === "7 days" && ({ weekday: "short" } as const);
-  return Array.from({ length: count }, (_, i) => ({
-    share: i / count,
-    time: new Date(from + (i / count) * step * steps).toLocaleString([], {
-      ...day,
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-  }));
+  return Array.from({ length: count }, (_, i) => {
+    const at = new Date(from + (i / count) * step * steps);
+    const day = span === "7 days" ? `${at.toLocaleDateString([], { weekday: "short" })} ` : "";
+    return { share: i / count, time: `${day}${timeOfDay(at)}` };
+  });
 }
 
 /** The longest slow moment of each step, so that none lies over another. */
@@ -330,7 +328,10 @@ export function PerformanceView(props: {
   return (
     <section ref={view} className="kd-performance" aria-label="Performance">
       <header className="kd-performance-head">
-        <h1 className="kd-performance-title">Performance</h1>
+        <h1 className="kd-performance-title">
+          Performance
+          <HelpMark part="performance" />
+        </h1>
         <div className="kd-performance-spans">
           <RadioGroup
             className="kd-tab-strip"
@@ -347,6 +348,7 @@ export function PerformanceView(props: {
             ))}
           </RadioGroup>
           <Kbd keys="⇥" />
+          <HelpMark part="performance.time" />
         </div>
         <Button variant="quiet" kbd={chips("performance.now")} disabled={cut === null} onClick={toNow}>
           Now
@@ -359,6 +361,7 @@ export function PerformanceView(props: {
         >
           Improve MoonVane with Claude
         </Button>
+        <HelpMark part="performance.improve" />
       </header>
       <div className="kd-performance-main">
         {error && (
@@ -385,7 +388,7 @@ export function PerformanceView(props: {
           !error && <p className="kd-performance-note">Reading the record…</p>
         )}
       </div>
-      <KeysFooter hints={hintsOf(chips, picked, (timeline?.slow.length ?? 0) > 0, at.memory)} />
+      <HelpKeys hints={hintsOf(chips, picked, (timeline?.slow.length ?? 0) > 0, at.memory)} />
     </section>
   );
 }
@@ -394,7 +397,7 @@ const mostMb = (rows: readonly Row[]) => Math.max(250, ...rows.flatMap(({ lane }
 
 /** With seconds where a step is less than a minute, so that each has a time of its own. */
 const timeOfLine = ({ step }: Timeline, cut: number, now: number) =>
-  step < 60_000 ? new Date(cut).toLocaleTimeString([], { timeStyle: "medium" }) : clockTime(cut, now);
+  step < 60_000 ? new Date(cut).toLocaleTimeString("en-GB", { timeStyle: "medium" }) : clockTime(cut, now);
 
 /** What the lanes and the numbers are, in words. */
 function noteOf(timeline: Timeline, rows: readonly Row[], cut: number | null, now: number, memory: boolean): string {

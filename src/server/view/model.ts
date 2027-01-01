@@ -1,0 +1,162 @@
+// What the full-screen view of `moonvane --remote-control` shows, and what a person has chosen and typed in it.
+
+import type {
+  ServerLook,
+  ServerPhones,
+  ServerSession,
+  ServerStatus,
+  ServerVersion,
+} from "@moonvane/core/server-control";
+import type { Part } from "../look-after.js";
+import { lasted, numberOf, type ServerPhone } from "../words.js";
+import type { Typed } from "./text.js";
+
+export const ITEMS = [
+  "Sessions",
+  "Devices",
+  "Accounts",
+  "Repositories",
+  "Logs",
+  "Check",
+  "Update",
+  "Stop or remove",
+] as const;
+export type Item = (typeof ITEMS)[number];
+
+/** What is known of the server. Null where it isn't yet. */
+export type Data = {
+  server: string;
+  status: ServerStatus | null;
+  look: Pick<ServerLook, "limits" | "repositories"> | null;
+  /** The session that was looked at last, which may no longer be the chosen one. */
+  open: ({ id: string } & Pick<ServerLook, "latest" | "waits">) | null;
+  /** Why the host doesn't answer. */
+  down: string | null;
+  parts: Part[] | null;
+  devices: ServerPhones | null;
+  versions: ServerVersion | null;
+  /** The newest lines of the service's log. Empty where only root may read them. */
+  logs: string[];
+  /** How often systemd had to start the service again. */
+  restarts: number;
+  memory: { used: number; total: number };
+  /** Bytes. */
+  disk: number;
+};
+
+export type State = {
+  item: Item;
+  /** The keys are the open item's, and no longer the menu's. */
+  inside: boolean;
+  /** The chosen session's id, so that it stays chosen when others come and go. */
+  session: string | null;
+  /** The chosen row of an item that isn't Sessions. */
+  row: number;
+  /** The command line, with the chosen suggestion. */
+  command: (Typed & { pick: number }) | null;
+  /** The answer in your own words to what `session` asked: to a question, or why you deny. */
+  words: (Typed & { deny: boolean; session: string; asked: string }) | null;
+  /** The answers so far to the card `asked`, which can have several questions, and what is marked for the next. */
+  given: { asked: string; answers: Record<string, string>; marked: readonly string[] } | null;
+  /** The chosen session read whole, from this line on. */
+  reading: number | null;
+  /** What came of the last thing you did. */
+  note: { text: string; failed: boolean } | null;
+};
+
+export const START: State = {
+  item: "Sessions",
+  ...{ inside: false, session: null, row: 0 },
+  ...{ command: null, words: null, given: null, reading: null, note: null },
+};
+
+export type Model = { data: Data; state: State; columns: number; rows: number; now: number };
+
+/** Under this many columns the menu is the whole screen, and an item opens over it. */
+export const NARROW = 80;
+
+/** What waits for you stands first, then what works. */
+const ORDER = ["needs-you", "working", "done", "idle", "ended"];
+
+export const sessionsOf = ({ status }: Data): ServerSession[] =>
+  [...(status?.sessions ?? [])].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
+
+export function openSession({ data, state }: Pick<Model, "data" | "state">): ServerSession | null {
+  const sessions = sessionsOf(data);
+  return sessions.find(({ id }) => id === state.session) ?? sessions[0] ?? null;
+}
+
+/** What was heard of the chosen session, once it was. */
+export const openedOf = (model: Pick<Model, "data" | "state">): Data["open"] =>
+  model.data.open?.id === openSession(model)?.id ? model.data.open : null;
+
+/**
+ * The state once `data` is newer. It keeps a session chosen while others come and go. From the menu, one that waits for
+ * you comes first.
+ */
+export function settled({ data, state }: Pick<Model, "data" | "state">): State {
+  const { words } = state;
+  const sessions = sessionsOf(data);
+  const chosen = sessions.find(({ id }) => id === state.session);
+  if (words && (!chosen || (data.open?.id === words.session && data.open.waits?.id !== words.asked))) {
+    const text = `It no longer waits for that, so this wasn't sent: ${words.before}${words.after}`;
+    return settled({ data, state: { ...state, words: null, note: { text, failed: true } } });
+  }
+  const waits = sessions.find((one) => one.state === "needs-you");
+  if (chosen && (state.inside || words || chosen.state === "needs-you" || !waits)) return state;
+  return { ...state, reading: null, session: (waits ?? sessions[0])?.id ?? null };
+}
+
+/**
+ * An item's rows that can be chosen, each with what ↵ does there: a word to run, or one to go on writing. `first`: what
+ * it does, when the word only stands on the command line then, for one more ↵.
+ */
+export type Row = { name: string; says: string; mark?: Part["state"]; word?: string; first?: string };
+
+/** A phone that has the page open says so at least each minute. */
+const HERE_MS = 2 * 60_000;
+export const isHere = ({ seenAt }: ServerPhone, now: number) => now - seenAt < HERE_MS;
+
+function devicesOf({ app, phones }: ServerPhones, now: number): Row[] {
+  const computer = app ? "Connected from your computer" : "Not connected from a computer now";
+  return [
+    { name: "MoonVane", says: computer, mark: app ? "right" : "out" },
+    ...phones.map((phone): Row => {
+      const here = isHere(phone, now);
+      const seen = here ? "Connected" : `Here ${lasted(now - phone.seenAt)} ago`;
+      const says = `${seen}, paired ${lasted(now - phone.pairedAt)} ago`;
+      return {
+        name: phone.name,
+        says,
+        mark: here ? "right" : "out",
+        word: `unpair ${numberOf(phone)}`,
+        first: "take it off",
+      };
+    }),
+    { name: "Pair an iPhone", says: "With a code to scan, over Tailscale", word: "pair" },
+  ];
+}
+
+export function rowsOf(item: Item, { status, look, parts, versions, devices }: Data, now: number): Row[] {
+  const ofPart = ({ name, says, state, word }: Part): Row => ({ name, says, mark: state, ...(word && { word }) });
+  const notAccounts = ["This server", "MoonVane", "Your iPhone"];
+  if (item === "Devices") return devices ? devicesOf(devices, now) : [];
+  if (item === "Accounts") return (parts ?? []).filter(({ name }) => !notAccounts.includes(name)).map(ofPart);
+  if (item === "Check") return (parts ?? []).map(ofPart);
+  if (item === "Repositories")
+    return [
+      ...(look?.repositories ?? []).map((name) => ({ name, says: "", word: `start ${name} <task>` })),
+      { name: "Clone one", says: "From GitHub, Azure DevOps or elsewhere", word: "clone <address>" },
+    ];
+  if (item === "Update" && versions && "newest" in versions && versions.newest !== versions.mine)
+    return [{ name: `Get ${versions.newest}`, says: `This server has ${versions.mine}`, word: "update" }];
+  if (item === "Logs") return [{ name: "Read the last 200 lines", says: "", word: "logs" }];
+  if (item !== "Stop or remove") return [];
+  const pause = status?.paused
+    ? { name: "Go on", says: "The sessions that worked go on", word: "resume" }
+    : { name: "Pause all", says: "Claude stops where it works", word: "pause" };
+  return [
+    ...(status ? [pause] : []),
+    { name: "Remove MoonVane", says: "It says first what is only here", word: "remove" },
+  ];
+}

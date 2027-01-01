@@ -101,7 +101,7 @@ The main window reads these through `onVimKeys` and gets them again after each c
 | Key | Values | Default | Does |
 | --- | --- | --- | --- |
 | `vimKeys` | `true`, `false` | `true` | Space, f, :, j/k and gg/G act where you aren't typing ([decision 0016](../decisions/0016-vim-style-keys.md)). Off leaves the ⌘ keys, the arrows and Esc, and hides the mode chip. |
-| `modeChip` | `true`, `false` | `true` | The status bar's NORMAL, INSERT, VISUAL, SPACE, HINTS or COMMAND chip. |
+| `modeChip` | `true`, `false` | `true` | The status bar's NORMAL, INSERT, VISUAL, SPACE, HINTS, HELP or COMMAND chip. |
 | `leaveField` | `esc`, `jk`, `jj`, `ctrl-[` | `"esc"` | The second way out of a text field besides Esc, with Vim keys on: j then k, or j twice, within 300 ms (the j is taken back out of the text), or Ctrl-[. |
 | `leaderPause` | `0`, `200`, `400` | `400` | How long, in ms, Space waits before its panel shows what comes next; `0` shows it at once. A key typed sooner acts without the panel. |
 | `hlPanes` | `after-space`, `always` | `"after-space"` | Where h and l move focus a pane left or right: only after Space, or also bare where keys act, outside a text field or sheet. A view that uses the key itself keeps it. |
@@ -130,6 +130,7 @@ in `keys.json`, not here: see [keyboard shortcuts](keys.md#rebinding) and the [p
 | `repoCheckouts` | `organization/repository id` to local checkout folder path | `{}` | Local checkout folders for Azure DevOps repositories, so pull request file paths open in Antigravity ([decision 0025](../decisions/0025-open-files-in-antigravity.md)). Picked in Settings › Accounts and cleared with `clearRepoCheckout`. |
 | `team` | `organization`, `projectId`, `project`, `id` and `name` of a team, or `null` | `null` | The Azure DevOps team whose sprint you follow. Picked in Settings › Accounts. |
 | `sprintLooks` | `organization/team id` to `mode` (`items` or `board`), `group` (`progress`, `person`, `epic` or `type`), `boardGroup` (`item`, `person` or `nothing`), `mine`, `done` and `bugsOnly` | `{}` | How each team's sprints show. Picked in Work, with List or Board over a sprint (B) and in its View menu (V). |
+| `serverAddress` | One word, as you write it after `ssh`: `sam@north.example.com`, or a name from your SSH settings | `null` | The server of your own whose sessions show among yours. It runs [`moonvane --remote-control`](server-command.md). |
 | `keptItems` | `organization/item number` to when the item had last changed | `{}` | Old work items you said are still yours. Each stays out of *Untouched for over a month* until it changes. Kept in Work, on My work (Y). |
 
 The Azure DevOps sign-in is kept in `devops.json`, and what you pressed Always for on approval cards in `always.json`, not here; see the [profile folder](profile.md).

@@ -31,7 +31,8 @@ flowchart TD
 4. **Write the test first where you can.** A bug fix starts with a test that fails. New behaviour comes with tests of
    what the user or the next module sees.
 5. **Build the smallest thing that does the step.** The rules in `AGENTS.md` say how.
-6. **Check it.** Run `npm run check`. For anything visible, put the build beside its board, as
+6. **Check it.** Run `npm run check`. It typechecks and lints first, all at once, then runs every suite's tests together
+   ([decision 2881](decisions/2881-the-check-runs-its-parts-side-by-side.md)). For anything visible, put the build beside its board, as
    [Compare a view with its board](#compare-a-view-with-its-board) says, and use what you added with the keyboard
    only. Every difference you see is fixed or listed under *Follow-ups*. A view marks its picked row with
    `data-view-focus`, and the window then brings a lost focus back to it: don't write a repair for that in the view.
@@ -94,9 +95,10 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Types | `tsc` with `strict` and the extra checks in `tsconfig.json`, such as `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` | Any type error |
 | Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
-| Docs | `npm run lint:docs`, in the docs job ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out |
+| Docs | `npm run lint:docs`, in the docs job ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out, a PNG that can't be read |
 | Docs site | `npm run docs:site`, in the docs job ([The docs site](#the-docs-site)) | A guide or reference page that the site doesn't list, or can't show |
 | Tests | Vitest | Any failing test in MoonVane, `packages/dsl`, `packages/core`, `packages/pulls`, `packages/azure-devops` or `packages/github`, such as a key or a setting that [no feature claims](#the-list-of-features) |
+| iPhone app | `npm run typecheck` and `npm run bundle` in `apps/iphone`, only when a pull request changes it | A type error, or an app Expo can't bundle. It isn't built for the iPhone, which takes a Mac |
 | Coverage | Vitest with `--coverage` ([Coverage](#coverage)) | A suite whose lines, statements, functions or branches fall under the floors in its vitest config |
 | Build | `npm run build` | Any build error |
 | App launch | `npm run test:smoke` under xvfb ([App launch](#app-launch)) | Any failing smoke test |
@@ -110,10 +112,12 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
 CI runs these as parallel jobs that take about the same time, some three minutes
-([decision 2787](decisions/2787-ci-jobs-of-three-minutes.md)): the docs check with the workspace packages' suites, the visual
-checks (eight jobs that share the files), MoonVane's own unit tests (four jobs, whose coverage a fifth puts together,
-[decision 2626](decisions/2626-ci-jobs-of-about-the-same-length.md)) and its other checks with the app launch. One job, `check`, gathers their results, and it is the status branch protection requires. A
-pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
+([decision 2836](decisions/2836-twelve-visual-jobs-and-unit-tests-by-time.md)): the docs check with the workspace packages' suites, the visual
+checks (twelve jobs that share the files), MoonVane's own unit tests (five jobs, whose coverage a sixth puts together,
+[decision 2626](decisions/2626-ci-jobs-of-about-the-same-length.md)), the smoke tests, and its other checks with the app
+launch that is measured. One job, `check`, gathers their results, and it is the status branch protection requires. A
+pull request that only changes prose (`docs/` apart from `docs/design/boards/`, `docs/reference/` and the guide's pages that
+help in the app shows, and Markdown at
 the root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else,
 the workflow included, runs them all. A newer push to a pull request cancels its older run; runs in the merge queue are
 never cancelled, so every merge is checked.
@@ -136,13 +140,22 @@ jobs would still wait for machines and run. Each job that tests first looks whet
 stops when it isn't (*Stop if the merge queue started over*). So a red run in the queue with only that step failed says
 nothing about the pull request.
 
+Each morning Claude reads the runs that failed since the day before, and looks for the cause of every test that failed
+by chance ([decision 2839](decisions/2839-claude-looks-after-ci-and-updates-daily.md)).
+
 Most of the repository's size is pictures: the design boards, the guide's and the readme's. CI's checkout leaves them out, so
 it takes about 3 seconds instead of 15. A test that reads one fails with a missing file, unless its job runs
-`scripts/fetch-pictures.sh`, as the docs job and the visual jobs do beside `npm ci`.
+`scripts/fetch-pictures.sh`, as the docs job and the visual jobs do beside their first commands.
+
+The jobs don't install the packages, but take the `node_modules` that `main` keeps for the same `package-lock.json` and
+`.nvmrc` ([decision 2877](decisions/2877-ci-keeps-the-installed-packages.md)). The *Keep the packages* workflow
+(`packages.yml`) makes it after a merge, unless it is there. A pull request that changes the lockfile finds none, so its
+jobs run `npm ci` and take some 15 seconds longer. The docs job always installs, which is where a lockfile that doesn't
+fit its `package.json` fails. A new job uses `*kept-packages`, `*node` and `*install`.
 
 A checkout of the repository that stalls is stopped after a minute and done once more (the *Check out again after a stall*
 step in `ci.yml`), so its job doesn't stand still until its time is up. A new job that checks out uses the same two steps:
-`*checkout` and `*checkout-again`, or `*checkout-all` and `*checkout-all-again` when it needs the whole history.
+`*checkout` and `*checkout-again`, or those of the `pr-size` job when it needs the whole history.
 
 ### App launch
 
@@ -151,9 +164,10 @@ session host. Among its checks: the window opens on MoonVane's renderer (`app://
 session view, the page can't reach Node, and a clicked external link reaches the browser while an unasked `window.open`
 doesn't.
 
-It then launches the app again and measures it. CI runs this file alone for that, and so the two that end
-a drawing for what it takes of the machine (`break-out` and `drawing-limits`). The other files run in two rows at once,
-each with a display of its own (`scripts/at-once.sh`), so a new file needs no line in `ci.yml` unless it measures too:
+It then launches the app again and measures it. CI runs this file alone for that, in the *MoonVane* job. The *Smoke tests*
+job runs the others: first the two that end a drawing for what it takes of the machine (`break-out` and
+`drawing-limits`), then the rest in two rows at once, each with a display of its own (`scripts/at-once.sh`). So a new file
+needs no line in `ci.yml` unless it measures too. What the first file measures:
 
 - **Startup.** How long the relaunch takes to show the window and to bring its sessions back: `Startup:` in the log,
   and `dist/perf/startup.json`. It launches three times and keeps the fastest of each, since a busy CI machine slows
@@ -163,6 +177,10 @@ each with a display of its own (`scripts/at-once.sh`), so a new file needs no li
   `dist/perf/memory.json`. The pages of Electron's program file and the system's libraries don't count, since the processes
   share them ([decision 2794](decisions/2794-memory-counts-what-a-process-holds-alone.md)). On a Mac it is all resident
   memory, so compare its numbers only with a Mac's.
+
+A smoke test that fails prints the last lines of MoonVane's log, the processes it kept track of and those that run, with
+their state. Look there first when one fails only in CI: a process that hangs, or one that has ended and only stays in the
+list (`Z`), shows there.
 
 `tests/smoke/git-reads.smoke.test.ts` counts the `git` processes the main process starts when a session starts and when
 a turn ends, with real git and the stand-in of `npm run tasks`. Starting a process blocks the main process for a few
@@ -185,7 +203,7 @@ frame, and that every IPC channel main answers refuses it. A new channel is chec
 
 CI runs each suite's tests with `--coverage` and prints its summary. Each suite's `vitest.config.ts` sets floors for
 lines, statements, functions and branches, about a point under what its tests reached when they were set, and the step
-fails under any of them. MoonVane's own suite runs in four parts, and the *Coverage* job holds what they reached together to
+fails under any of them. MoonVane's own suite runs in five parts, and the *Coverage* job holds what they reached together to
 its floors. `npm run check` doesn't measure coverage. Why, and how the floors move, is in
 [decision 0036](decisions/0036-test-coverage-floors.md). To see a suite's numbers locally:
 
@@ -289,7 +307,8 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
   that shows one gives only the window the stub bridge (`installAtTop` in `tests/visual/top-bridge.ts`), and starts
   Chromium with `FOCUS_RULE`, as the app does.
 - **Every demonstration.** `tests/visual/demonstrations-<group>.visual.test.ts` plays each one in a group of the Tour's
-  list to its last step, in the example as the Tour frames it. A step does what a person would and names what must be on
+  list to its last step, in the example as the Tour frames it, as on a Mac and as on Linux. A long group has a second
+  file for Linux. A step does what a person would and names what must be on
   screen after it, so a key that was rebound or a button that was renamed fails there, by the feature's name. The page
   around the example is an empty one. The last
   step's picture is in `dist/screenshots/demonstrations/`. When `queue-and-limits` gives no answer at all, as it has in
@@ -322,8 +341,8 @@ and Mocha from one page (`writeBoth` in `compare-boards.ts`), since the app foll
 axe and a screenshot read all that is on the page, and the gallery holds every surface twice. So a test of one surface
 first takes the rest out with `keepOnly` (`tests/visual/gallery-parts.ts`).
 
-CI spreads the files over eight jobs, *Visual 1/8* to *8/8*, with Vitest's `--shard`
-([decision 1539](decisions/1539-vitest-runs-every-suite.md)). `tests/visual/deal.ts` deals out whole files by how long each
+CI spreads the files over twelve jobs, *Visual 1/12* to *12/12*, with Vitest's `--shard`
+([decision 1539](decisions/1539-vitest-runs-every-suite.md)). `vitest.by-time.ts` deals out whole files by how long each
 took in CI, which `tests/visual/seconds.json` lists, and each job starts with its longest file. A file that isn't in the
 list counts as an average one, so a new file needs no line. When one job runs much longer than the others, put today's
 seconds in the list, from the job's log. A run is never shorter than its longest file: give that one `it.concurrent` for
@@ -333,10 +352,10 @@ are.
 To run one job's files:
 
 ```sh
-npm run test:visual -- --shard=2/8
+npm run test:visual -- --shard=2/12
 ```
 
-The screenshots go to `dist/screenshots`. CI gathers the eight jobs' in one `screenshots` artifact with each PR.
+The screenshots go to `dist/screenshots`. CI gathers the twelve jobs' in one `screenshots` artifact with each PR.
 A merge queue run draws no side-by-sides and keeps the screenshots only of a job that failed, since nobody reviews it.
 
 #### Compare a view with its board
@@ -347,7 +366,7 @@ main window shows and Settings, in a file for each area (`compare-chat`, `compar
 `compare-in-the-cloud`, `compare-pull-list`, `compare-pull-review`, `compare-settings` and `compare-window`, each
 `.visual.test.ts` in `tests/visual`), which share how a board is opened and shot (`compare-boards.ts`) and the data two
 or more of them use (`compare-data.ts`). It covers DevOps too
-(`tests/visual/compare-devops.visual.test.ts`), whose boards it draws from `docs/design/devops/mockups.html`, and a
+(`tests/visual/work-boards.ts`), whose boards it draws from `docs/design/devops/mockups.html`, and a
 review's diff (`tests/visual/compare-diff.visual.test.ts`), whose line colours it also measures; the diff's states, such as a selection, are
 beside theirs in `tests/visual/compare-diff-states.visual.test.ts`, and the find box in
 `tests/visual/compare-find.visual.test.ts`. Add your view's board there when it can. Run it
@@ -395,6 +414,8 @@ export default {
 };
 ```
 
+For a mix of earlier directions, add `letters: "DEF"` beside `question`, so that no letter means two things.
+
 It writes `today.png`, `A.png`, `B.png`, `C.png` and `sheet.png`, which has all four with your words over them, to
 `dist/screenshots/directions/<board>`. Each direction is taken back before the next is drawn. Build new parts from
 the app's own classes and tokens, and look at the sheet before you show it.
@@ -438,8 +459,12 @@ and `scripts/check-docs.ts`. It runs in the docs job on every pull request, pros
 - Markdown that breaks the [style](style.md) rules.
 - A relative link or `#heading` that doesn't exist.
 - An `npm run` script no `package.json` defines.
-- A page under `docs/` its folder's `README.md` doesn't link.
+- A page under `docs/` its folder's `README.md` doesn't link, other than a decision record.
+- Two decision records with one number, one that doesn't start with its number, title, Status and Date, or a table in
+  `decisions/README.md` that lists one ([decision 2912](decisions/2912-a-record-is-listed-nowhere-else.md)).
 - An em-dash, or a filler word the style guide rules out.
+- A PNG file that can't be read: one that doesn't start as a PNG does, stops before its end, or has a chunk that
+  doesn't match its checksum. It reads every PNG in the repository, the boards too.
 
 When the check is wrong about a line, see [When the docs check is wrong](#when-the-docs-check-is-wrong).
 
@@ -455,9 +480,13 @@ tokens and fonts, the guide's pictures and a search. To look at it, serve that f
 `tests/docs/docs-site.test.ts` checks the links between its pages. The Markdown stays the source, and a link to a page the
 site leaves out goes to GitHub ([decision 2837](decisions/2837-a-docs-site-from-the-same-markdown.md)).
 
+The Docs site workflow (`.github/workflows/pages.yml`) builds it again for every push to `main` and publishes it at
+<https://snuffish-labs.github.io/moonvane/>. It needs *GitHub Actions* as the source under *Settings › Pages*. To publish
+again without a merge, run it by hand on `main` from the Actions tab.
+
 ### The Package workflow
 
-The Package workflow (`.github/workflows/package.yml`) builds the macOS app and the Linux AppImage for every push to
+The Package workflow (`.github/workflows/package.yml`) builds the macOS app, the Linux AppImage and the package for a server for every push to
 `main`, and for a pull request that touches the packaging. A newer push to a pull request cancels its older run; runs
 on `main` are never cancelled, so a broken package shows within one merge. Package isn't a required check.
 
@@ -481,8 +510,16 @@ then verifies the packaged modules with `node` against the isolated copy:
 - On macOS, MoonVane App Control (`scripts/app-control.mjs` builds it) finds and opens Calculator for a stand-in that
   is signed as MoonVane, and refuses the same ask from anything else (`scripts/try-app-control.mjs`).
 
-Last, it starts the isolated packaged app itself with an empty profile (`--user-data-dir`) and an empty folder
-(`--dir`), on Linux under xvfb. The app must still run 20 s later and write `main.log`. When it has quit, the step
+On Linux it also makes the package for a server without a window (`scripts/server-package.mjs`,
+[decision 2886](decisions/2886-a-server-gets-one-file-with-its-own-node.md)): the command `moonvane --remote-control` as one
+bundled file, core with Claude Code, and the Node that built it. `npm run package:server` makes the same one on your own
+computer. The workflow unpacks it outside the checkout and runs it with no Node on the path: the command has to print its
+words, and core's session host has to load. Then `scripts/try-server.sh` sets MoonVane up on the runner, whose systemd and
+`sudo` are real: it starts a session, ends the host, starts the service again, tries as a session's command would to get
+into the host, and removes it all. Don't run that one on your own computer.
+
+It also starts the packaged app itself with an empty profile (`--user-data-dir`) and an empty folder (`--dir`): on macOS
+the isolated copy, on Linux the AppImage as you download it, under xvfb. The app must still run 20 s later and write `main.log`. When it has quit, the step
 prints its output, `main.log` and, on macOS, the newest crash report, whose stack says where it died
 ([issue 566](https://github.com/snuffish-labs/moonvane/issues/566)).
 
@@ -490,7 +527,36 @@ GitHub often has no macOS arm64 runner free. It then gives the job up after abou
 with "The job was not acquired by Runner of type hosted even after multiple attempts", and the run turns red. Nothing in
 the change causes it. The Package again workflow (`.github/workflows/package-again.yml`) then runs that job again, up to
 four times, so a run that stays red is a broken package or an hour without a runner. It leaves a run alone when a job
-in it failed.
+in it failed. It does the same for a Release run.
+
+## Release MoonVane
+
+A release has the macOS app, the Linux AppImage and the package for a server on Linux x64, with a version, for anyone to
+download. The Release workflow
+(`.github/workflows/release.yml`) makes one every Wednesday at about 09:00 in Stockholm, once there is a first one
+([decision 2851](decisions/2851-releases-by-hand-and-every-wednesday.md)).
+
+To make one by hand:
+
+1. Open [the Release workflow](https://github.com/snuffish-labs/moonvane/actions/workflows/release.yml) and press
+   **Run workflow**, on `main`.
+2. Leave `patch` to take 0.1.4 to 0.1.5, or pick `minor` for 0.2.0. The first release is 0.1.0 whatever you pick.
+3. Press **Run workflow**. It is public as soon as the run is green, usually within 15 minutes.
+
+The run has three jobs:
+
+- **plan** (`scripts/release.ts`) raises the newest tag's version and writes the notes from the titles of the commits since.
+  With nothing new since the last release it says so, and the run ends there, green.
+- **package** is the Package workflow, called with that version. It builds the newest commit of `main` with the version in
+  it and checks the app as every other build. The app has to say its version when it starts.
+- **publish** makes the release with all three files. It is the only job that may write to the repository, runs none of our
+  code, and runs only on `main`. A run that is started again stops here when there was another release meanwhile.
+
+A pull request that changes the workflow or its script runs the first two jobs and publishes nothing. When a run is red,
+nothing was published: start one by hand when the cause is gone.
+
+To take a release back, delete it on GitHub and leave its tag. Those who have it keep it, and the next release takes the
+next number. Without the tag it would take the same one, and a MoonVane that was told Not this one wouldn't hear of it.
 
 ## Make the pictures again
 
@@ -606,8 +672,11 @@ they take longer.
 ## Dependencies
 
 - Prefer Node, Electron and what is already here. A new runtime dependency is named and justified in the PR.
-- Dependabot opens grouped updates once a week for npm and GitHub Actions. Electron majors and TypeScript majors are
-  reviewed by hand, since they can change behaviour beyond what the tests see.
+- Dependabot opens grouped updates once a week for npm and GitHub Actions. Claude looks at them each morning and merges
+  what is safe: its release notes hold no breaking change for us, its versions have been out for three days (a security
+  fix needn't wait), and `check` is green. Electron and TypeScript majors and the Agent SDK can change behaviour beyond
+  what the tests see, so for those it also runs the built app
+  ([decision 2839](decisions/2839-claude-looks-after-ci-and-updates-daily.md)).
 - Dependabot alerts are on. When a tool of ours still asks for a version with a known hole, `overrides` in `package.json`
   gives it the fixed one. Take an entry out when the tool asks for a fixed version itself.
 - Biome and Knip are pinned exactly, so a formatter update never shows up as noise in a feature PR.

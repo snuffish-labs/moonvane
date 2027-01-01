@@ -1,6 +1,6 @@
 # 0005. Log files without a logging library
 
-- **Status:** Accepted
+- **Status:** Accepted; its Linux path superseded by [0006](0006-linux-profile-folder.md)
 - **Date:** 2026-12-15
 
 ## Context

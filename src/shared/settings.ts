@@ -196,6 +196,8 @@ export type Settings = {
   sprintLooks: Record<string, SprintLook>;
   /** The old work items you said are still yours (plan DO21), by "organization/id", with when each had last changed. */
   keptItems: Record<string, string>;
+  /** Your own server (plan SV6), as you write it after `ssh`: `sam@north.example.com`, or a name from your SSH settings. */
+  serverAddress: string | null;
   /** Claude Code sessions archived in History (plan M2 H2): it hides them until restored; their transcripts stay. */
   archivedSessions: string[];
   /**
@@ -269,6 +271,7 @@ export const DEFAULT_SETTINGS: Settings = {
   team: null,
   sprintLooks: {},
   keptItems: {},
+  serverAddress: null,
   systemJump: true,
   notifications: true,
   dockBadge: true,
@@ -346,6 +349,7 @@ export async function readSettings(file: string): Promise<Settings> {
     team = null,
     sprintLooks = {},
     keptItems = {},
+    serverAddress = null,
     usageWarning = DEFAULT_SETTINGS.usageWarning,
     undoWindow = DEFAULT_SETTINGS.undoWindow,
     phaseEnd = DEFAULT_SETTINGS.phaseEnd,
@@ -396,6 +400,7 @@ export async function readSettings(file: string): Promise<Settings> {
     team: team === null ? null : teamOf(team),
     sprintLooks: sprintLooksOf(sprintLooks, file),
     keptItems: keptItemsOf(keptItems, file),
+    serverAddress: serverAddressOf(serverAddress),
     usageWarning: usageWarningOf(usageWarning),
     undoWindow: undoWindowOf(undoWindow),
     phaseEnd: phaseEndOf(phaseEnd),
@@ -444,6 +449,7 @@ export function changeOf(key: unknown, value: unknown, now: Settings): Partial<S
   const devOps = devOpsOf(key, value, now);
   if (devOps) return devOps;
   if (key === "phaseEnd") return { phaseEnd: phaseEndOf(value) };
+  if (key === "serverAddress") return { serverAddress: serverAddressOf(value) };
   if (key === "zoom") return { textSize: zoomed(value, now.textSize) };
   const tracked = trackingOf(key, value, now);
   if (tracked) return tracked;
@@ -634,6 +640,14 @@ function teamOf(value: unknown): Team {
     throw new Error("A team must have its organization, project, id and name");
   }
   return { organization, projectId, project, id, name };
+}
+
+/** One word that SSH can't take for an option, since it is what `ssh` gets as where to go. */
+function serverAddressOf(value: unknown): string | null {
+  if (value === null) return null;
+  if (typeof value !== "string" || !/^[^\s-]\S*$/.test(value))
+    throw new Error("A server's address is one word, as you write it after ssh: sam@north.example.com");
+  return value;
 }
 
 function sprintLookOf(value: unknown): SprintLook {

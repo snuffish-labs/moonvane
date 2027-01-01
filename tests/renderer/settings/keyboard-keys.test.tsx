@@ -50,6 +50,7 @@ function settings(section: "Keyboard" | "Vim", first: KeysFile = {}) {
           keyMap: keysIn(file, true).keys,
           always: {},
           keysFile: "~/.config/moonvane/keys.json",
+          libraryFolder: "~/.config/moonvane/library",
         }}
         effort={null}
         onChange={spies.onChange}
@@ -61,6 +62,8 @@ function settings(section: "Keyboard" | "Vim", first: KeysFile = {}) {
         onForgetTour={none}
         accounts={null}
         servers={null}
+        library={{ list: async () => ({ own: [], ownProblem: null, projects: [] }), onChange: () => () => {} }}
+        onLibrary={none}
         optOut={{
           repos: async () => [],
           neverRead: none,
@@ -68,6 +71,7 @@ function settings(section: "Keyboard" | "Vim", first: KeysFile = {}) {
           pickRepoCheckout: async () => null,
           clearRepoCheckout: none,
         }}
+        server={null}
         phone={{ onChange: () => () => {}, look: none, offer: none, withdraw: none, remove: none, openTailscale: none }}
         keyBridge={keyBridge}
         projects={[]}

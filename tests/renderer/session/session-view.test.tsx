@@ -81,6 +81,7 @@ async function mount(
   slot: ChatSlot = chat,
   onAppPage: ComponentProps<typeof SessionView>["onAppPage"] = () => () => undefined,
   onOtherApp: ComponentProps<typeof SessionView>["onOtherApp"] = () => () => undefined,
+  there?: string,
 ) {
   const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null }, ...options });
   const agent = {
@@ -123,7 +124,7 @@ async function mount(
     <main tabIndex={-1} data-session="s1">
       <SessionView
         {...{ sessionId: "s1", client: own, chat: slot, starting, visible, onReview }}
-        {...{ onAppPage, onOtherApp }}
+        {...{ onAppPage, onOtherApp, there }}
       />
     </main>
   );
@@ -481,6 +482,15 @@ describe("a session view's message box", () => {
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: /^Rewind and put 1 back/ })));
     expect(review.putBack).toHaveBeenCalledExactlyOnceWith("s1", id, ["bar.ts"], "tree");
     expect(sent.at(-1)).toEqual({ type: "rewind", messageId: id, files: ["bar.ts"] });
+  });
+
+  it("rewinds the chat alone in a session on your server, whose files can't be put back from here", async () => {
+    const { hub, agent, sent } = await mount({}, undefined, chat, undefined, undefined, "north");
+    send("Fix the toolbar");
+    act(() => hub.setBusy(false));
+    await act(async () => click("Rewind to here"));
+    expect(sent.at(-1)).toEqual({ type: "rewind", messageId: agent.send.mock.calls[0]?.[3] });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("takes what you write while Claude Code starts, and sends it once it is ready", async () => {
@@ -995,6 +1005,17 @@ describe("a session view's stage", () => {
     act(() => dispatchSurfaceCommand({ kind: "toggle-stage" }, "s1"));
     expect(agents()).toBeNull();
     expect(stage()).not.toBeNull();
+  });
+
+  it("opens no file here that a session on your server names there, but its changes in Review", async () => {
+    const onReview = vi.fn();
+    const { hub } = await mount({}, onReview, chat, undefined, undefined, "north");
+    const body = 'button "File" on-click=open-file("src/app.ts:4")\nbutton "Changes" on-click=open-review("turn")';
+    open(hub, "notes", false, "stage", body);
+    click("File");
+    await screen.findByText(/src\/app\.ts is on north, so it can't be opened here\./);
+    click("Changes");
+    expect(onReview).toHaveBeenCalledExactlyOnceWith();
   });
 
   describe("with the running app", () => {

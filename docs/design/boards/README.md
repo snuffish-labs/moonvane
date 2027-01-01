@@ -207,7 +207,12 @@ menu*, then *A · The row starts there, its box adds it* from [three](https://cl
 `New-session-when` is New session with the clock's menu open on Weekdays and a session on a schedule in the sidebar, taken
 from the build on 2026-12-29 after Snuffish picked *A · Pick when, on New session* from
 [three](https://claude.ai/artifact/LRKAAaQkqsTCWVN6G2ihwD) for [#2376](https://github.com/snuffish-labs/moonvane/issues/2376).
-Its clock before Send wins over the row without one on every older board of home.
+Its clock before Send wins over the row without one on every older board of home. Taken again on 2026-12-31 with a time field in
+24 hours ([#2523](https://github.com/snuffish-labs/moonvane/issues/2523)). Every time the app writes is in 24 hours, also where
+an older board says AM or PM.
+
+`Scheduled-not-over` is a schedule's menu while its last run waits for you, taken from the build on 2026-12-31 after Snuffish
+picked *A · In the menu, before you press* for [#2523](https://github.com/snuffish-labs/moonvane/issues/2523).
 
 `Schedule-trust` is New session after Schedule in a folder with settings nobody trusted, taken from the build on 2026-12-31
 after Snuffish picked *A · Ask when you press Schedule* for [#2519](https://github.com/snuffish-labs/moonvane/issues/2519).
@@ -404,6 +409,15 @@ phone's page at 393×852 and twice the pixels, with the space iOS keeps for its 
 `PH-card`, `PH-session` and `PH-pair`; the others are the same drawing in the states it left out.
 The row *Keep this computer awake* was put into those four on 2026-12-25, from direction *A* that Snuffish picked from
 three ([#1650](https://github.com/snuffish-labs/moonvane/issues/1650)).
+
+The `IA-*` boards are the iPhone app's own screens, drawn on the phone's page as the `PH-*` ones are, but with the sizes it
+has under a finger, after direction *A · In steps* that Snuffish picked from
+[three](https://claude.ai/artifact/RuBPnkaVvFNg8DvpbuiMt9) on 2026-12-31
+([#2854](https://github.com/snuffish-labs/moonvane/issues/2854)). `IA-connect` is the first screen, and `IA-lost` the one for
+a computer that doesn't answer. `IA-computers` is the phone's list under the row of computers, after direction *B · A row of
+computers* that Snuffish picked from [three](https://claude.ai/artifact/QTrwJWCwL7u2vjPuyDiWW3) on the same day
+([#2870](https://github.com/snuffish-labs/moonvane/issues/2870)); `IA-computers-lost` and `IA-computers-connect` are the first
+two screens under that row.
 
 The `F-Failed` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
 ([#1563](https://github.com/snuffish-labs/moonvane/issues/1563)), after direction *B · Centred, like an empty view* that
@@ -687,3 +701,29 @@ day for [#2804](https://github.com/snuffish-labs/moonvane/issues/2804).
 The `DS-*` boards are the docs site: its front page and a guide page, at 1440×900 and on a phone (390×844). They are taken
 from the build in Mocha and Latte on 2026-12-31, after direction *F · Like the app*, which Snuffish picked that day for
 [#2831](https://github.com/snuffish-labs/moonvane/issues/2831).
+
+The `HL-*` boards are help on Needs you: at rest, with a ? on every part, and with a box grown to its whole section. They
+are drawn over the build in Mocha and Latte on 2026-12-31, after direction *E · Help when you ask*, which Snuffish picked
+that day for [#2833](https://github.com/snuffish-labs/moonvane/issues/2833). Every board of Needs you from before lacks
+"⇧F1 help" at the foot, and `HL-rest` wins over them there. `HL-more` leaves out the section's last paragraph.
+`HL-chat` is help on a session's chat, drawn the same way on 2027-01-01 after direction *A · In the status bar*, which
+Snuffish picked on 2026-12-31. Every board with a session's chat from before lacks "⇧F1 help" in the status bar, and
+`HL-chat` wins over them there.
+
+The `SV-*` boards are `moonvane --remote-control` in a server's terminal, drawn on 2026-12-31
+([#2857](https://github.com/snuffish-labs/moonvane/issues/2857)) as real terminal output in the app's own terminal colours. Only
+Mocha: a server's terminal has the colours of the program you open it in. Snuffish picked a mix of two directions, *E · A live
+menu* and *F · One screen and a command line*. `SV-setup` and `SV-connect` are the first time. `SV-home`, `SV-settings` and
+`SV-command` are 100 columns wide. `SV-narrow` and `SV-narrow-session` are 48, as over SSH from a phone: the menu is then the
+whole screen, and what you choose opens over it.
+
+`SV-window` and `SV-away` are the window with two sessions on a server named north, which can't be reached on the second. They
+are drawn over the build in Mocha and Latte on 2026-12-31, after direction *A · Beside your own*, which Snuffish picked that
+day for [#2862](https://github.com/snuffish-labs/moonvane/issues/2862). `SV-run` is home with *Run on north* picked in their menu. It is
+the build as it was on 2026-12-31, and follows `CL-new`, which draws the same for the cloud.
+
+`SV-add` and `SV-server` are Settings › Your server before and after you connect one, and `SV-view` is the page's other half, the
+server's own terminal view. They are drawn over the build in Mocha and Latte on 2026-12-31 and 2027-01-01 for
+[#2864](https://github.com/snuffish-labs/moonvane/issues/2864). `SV-server` and `SV-view` follow *F · Settings' menu says how it is*, a mix
+of three directions that Snuffish picked on 2026-12-31. `SV-server` is 1440px tall, so all its groups show. Its *Limits* come
+with SV11, and so do those in `SV-view`.

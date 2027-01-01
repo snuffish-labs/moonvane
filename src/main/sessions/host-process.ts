@@ -4,12 +4,22 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { mkdtempSync } from "node:fs";
-import { connect, type Socket } from "node:net";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PassThrough } from "node:stream";
-import { END, type HostLine, type HostWord, hostLines, SPEAKS, type Standing } from "@moonvane/core/host-line";
+import { type Duplex, PassThrough } from "node:stream";
+import type { Asked } from "@moonvane/core/host-line";
+import {
+  type AskedOf,
+  END,
+  type HostLine,
+  type HostWord,
+  hostLines,
+  SPEAKS,
+  type Standing,
+} from "@moonvane/core/host-line";
 import type { PoolMainMsg } from "@moonvane/core/protocol";
+import type { ServerAsk } from "@moonvane/core/server-control";
 import type { LeftHost, PoolPort, PoolProcess } from "./session-pool.js";
 import type { Held } from "./sessions.js";
 
@@ -70,12 +80,13 @@ type Shown = { port: LocalPort; tabs: Map<number, TabPort>; held: { tab: number;
 export class HostProcess extends EventEmitter implements PoolProcess {
   readonly stdout: NodeJS.ReadableStream | null = null;
   readonly stderr = new PassThrough();
-  private line: Socket | null = null;
+  private line: Duplex | null = null;
   private say: ((line: HostLine) => void) | null = null;
   /** What was said before the host listened. */
   private early: HostLine[] = [];
   private readonly sessions = new Map<string, Shown>();
   private tabs = 0;
+  private asked = 0;
   private code: number | null = null;
   private killed = false;
   private left = false;
@@ -148,14 +159,36 @@ export class HostProcess extends EventEmitter implements PoolProcess {
   }
 
   /** The sessions that a host an earlier MoonVane left says it runs; null when it speaks otherwise. */
-  async greets(line: Socket): Promise<Standing[] | null> {
-    const hello = this.word("hello", AbortSignal.timeout(ANSWERS_MS));
+  async greets(line: Duplex, answersMs = ANSWERS_MS): Promise<Standing[] | null> {
+    const hello = this.word("hello", AbortSignal.timeout(answersMs));
     this.joins(line);
     const said = await Promise.race([hello, once(line, "close").then(() => null)]);
     if (said?.speaks === SPEAKS) return said.sessions;
     this.tell(END);
     line.end();
     return null;
+  }
+
+  /** What a server says to `ask`. Rejects with why it doesn't do it. */
+  asks(ask: ServerAsk): Promise<Asked> {
+    const nth = ++this.asked;
+    return new Promise((resolve, reject) => {
+      // Nothing would come back, and nothing says a second time that it is cut.
+      if (!this.line) return reject(new Error("The line to it is cut."));
+      const over = () => this.off("answer", hear).off("exit", cut);
+      const hear = (word: { nth: number; answer: AskedOf }) => {
+        if (word.nth !== nth) return;
+        over();
+        if ("error" in word.answer) reject(new Error(word.answer.error));
+        else resolve(word.answer);
+      };
+      const cut = () => {
+        over();
+        reject(new Error("The line to it was cut before it answered, so it may have done it."));
+      };
+      this.on("answer", hear).on("exit", cut);
+      this.tell({ to: "host", word: { type: "ask", nth, ask } });
+    });
   }
 
   private async word<T extends HostWord["type"]>(type: T, signal?: AbortSignal) {
@@ -205,6 +238,8 @@ export class HostProcess extends EventEmitter implements PoolProcess {
       if (type === "exit" && typeof id === "string") this.closes(id);
       return;
     }
+    // One that the server's own command started: whoever follows a server takes it.
+    if (line.to === "session" && !this.sessions.has(line.id)) this.emit("starts", line.id);
     const shown = this.sessions.get(line.id);
     if (!shown) return;
     if (line.to === "session") shown.port.postMessage(line.msg);
@@ -239,7 +274,7 @@ export class HostProcess extends EventEmitter implements PoolProcess {
     });
   }
 
-  private joins(line: Socket): void {
+  private joins(line: Duplex): void {
     this.line = line;
     this.say = hostLines(line, this.hear);
     line.on("error", (err) => this.stderr.write(`moonvane: the line to the session host broke: ${err.message}\n`));

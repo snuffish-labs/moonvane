@@ -731,6 +731,7 @@ export interface ServeSettingsDeps<HandleEvent> {
     | "setProject"
     | "defaultEffort"
     | "openKeyMap"
+    | "openLibraryFolder"
     | "listenForKey"
     | "snapshot"
     | "set"
@@ -780,6 +781,10 @@ export function serveSettings<HandleEvent>(deps: ServeSettingsDeps<HandleEvent>)
   ipcMain.handle("settings:open-keys", (e) => {
     if (!fromSettings(e)) throw new Error("settings:open-keys is only for MoonVane's page");
     return settingsStore.openKeyMap();
+  });
+  ipcMain.handle("settings:open-library", (e) => {
+    if (!fromSettings(e)) throw new Error("settings:open-library is only for MoonVane's page");
+    return settingsStore.openLibraryFolder();
   });
   ipcMain.handle("settings:listen-for-key", (e, on: unknown) => {
     if (!fromSettings(e)) throw new Error("settings:listen-for-key is only for MoonVane's page");

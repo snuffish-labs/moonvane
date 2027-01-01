@@ -1,0 +1,204 @@
+/* A template as it looks, small: the surface drawn at a scale, cut at the picture's foot. */
+.kd-template-picture {
+  position: relative;
+  flex: none;
+  height: var(--template-picture);
+  overflow: hidden;
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  --kd-template-scale: 0.42;
+}
+.kd-template-picture[data-size="tile"] {
+  height: var(--template-tile);
+  --kd-template-scale: 0.36;
+}
+.kd-template-picture-page {
+  box-sizing: border-box;
+  width: calc(100% / var(--kd-template-scale));
+  padding: var(--space-3);
+  transform: scale(var(--kd-template-scale));
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+/* The stage's own tools, and data that folds, are no part of how it looks. */
+.kd-template-picture-page :is(.kd-surf-top, .kd-surf-after, details) {
+  display: none;
+}
+.kd-template-picture-none {
+  display: block;
+  padding: var(--space-3);
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-ui);
+}
+
+/* The stage's Templates tab (board LB-stage). */
+.kd-templates {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  min-height: 0;
+  padding: var(--space-4) var(--space-6);
+  overflow: auto;
+  font-family: var(--font-ui);
+}
+.kd-templates-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.kd-templates-head > h2 {
+  flex: 1;
+  margin: 0;
+  font: 700 var(--text-xl) / var(--leading-xl) var(--font-ui);
+}
+.kd-templates-filter {
+  box-sizing: border-box;
+  width: var(--template-filter);
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-templates-filter::placeholder {
+  color: var(--fg-2);
+}
+.kd-templates-filter:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-templates-note {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-templates-shelves,
+.kd-templates-shelves > section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.kd-templates-caps {
+  margin: 0;
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.kd-templates-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+.kd-template-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  cursor: default;
+}
+.kd-template-card[data-pointed] {
+  border-color: var(--accent);
+}
+.kd-template-card:focus-visible,
+.kd-template-card[data-open] {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-template-card > strong {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: 600;
+}
+.kd-template-when {
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+.kd-template-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* New session's templates (board LB-home): a starter's tile with the template's picture. */
+.kd-home-templates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.kd-home-templates-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+/* The starters' grid, apart from them: a pick here is no use of a starter. */
+.kd-template-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+/* As the starters: a container query can't read a token, so its 540px is written out. */
+@container kd-column (max-width: 540px) {
+  .kd-template-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.kd-template-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+}
+.kd-template-tile:hover {
+  background: var(--surface-high);
+}
+.kd-template-tile[data-picked] {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-template-tile:has(:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-template-tile-pick {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-template-tile-pick:focus-visible {
+  outline: none;
+}
+/* The whole tile picks it, its picture too. */
+.kd-template-tile-pick::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+.kd-template-tile-pick > strong {
+  color: var(--fg);
+  font-size: var(--text-base);
+  font-weight: 600;
+}

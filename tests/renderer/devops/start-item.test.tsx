@@ -158,6 +158,7 @@ function Held(props: { from: ItemDraft; onStart: () => Promise<void>; pickFolder
         onReview={none}
         onContinue={none}
         onResume={() => undefined}
+        onLibrary={() => undefined}
         {...rest}
       />
     </>

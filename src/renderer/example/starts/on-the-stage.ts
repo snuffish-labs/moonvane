@@ -2,6 +2,7 @@
 
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
 import { SWITCH } from "../demo-data.js";
+import { libraryShelves } from "../library-data.js";
 import {
   changed,
   EMPTY_CART,
@@ -21,6 +22,7 @@ import {
   takesReply,
 } from "../stage-data.js";
 import type { Start } from "../start.js";
+import { shopTemplates } from "../templates-data.js";
 
 const SHOWN = "Most ship the same day. Wednesday was the slow one.";
 const SHIPS = "How does an order ship, and which ones were late last week?";
@@ -102,6 +104,10 @@ export const starts: Record<string, () => Start> = {
     data: onStage("How orders ship", SHIPS, SHOWN, flow()),
     happens: { "Claude shows a chart": () => shows(late()) },
   }),
+  "templates to use": () => {
+    const two = twoAnswers();
+    return { ...two, data: { ...two.data, templates: shopTemplates() } };
+  },
   "an answer to keep": () => ({
     ...twoAnswers(),
     answers: (bridge: MoonVaneBridge) => {
@@ -110,4 +116,8 @@ export const starts: Record<string, () => Start> = {
       bridge.saveTemplate = async () => ".moonvane/surfaces/late-orders-last-week.kdl";
     },
   }),
+  "templates you kept": () => {
+    const { data } = twoAnswers();
+    return { data: { ...data, templates: libraryShelves(Date.now()) } };
+  },
 };

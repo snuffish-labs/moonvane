@@ -11,6 +11,8 @@ export interface Band {
   about?: string;
   /** Who waits for you, when it isn't Claude itself: a coordinator says so. */
   who?: string;
+  /** Stands after the words of its first line. */
+  help?: ReactNode;
 }
 
 /** The band's first line: what it is, and at the right what about and how many more wait. */
@@ -21,6 +23,7 @@ export function BandHead(props: {
   more: number;
   /** `meta` counts down, which a screen reader isn't told of each second. */
   counts?: boolean;
+  help?: ReactNode;
 }) {
   const { ring, label, meta, more, counts = false } = props;
   const head = useRef<HTMLElement>(null);
@@ -33,6 +36,7 @@ export function BandHead(props: {
     <header ref={head} className="kd-band-head">
       <StatusRing state={ring} size={14} />
       {label}
+      {props.help}
       <span className="kd-band-meta" {...(counts && { "aria-live": "off" })}>
         {[meta, more > 0 && `${more} more waiting`].filter(Boolean).join(" · ")}
       </span>
@@ -58,6 +62,7 @@ export function Card({ label, ring, band, children }: CardProps) {
             label={`${band.who ?? "Claude"} is waiting for you`}
             meta={[band.about, band.time].filter(Boolean).join(" · ")}
             more={band.more}
+            help={band.help}
           />
           <h3 className="kd-band-title">{label}</h3>
         </>

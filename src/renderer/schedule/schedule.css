@@ -60,9 +60,8 @@
 .kd-when-field option {
   background: var(--surface-raised);
 }
-/* The time is written, not picked: Chromium's own clock would be a second one. */
-.kd-when-field[type="time"]::-webkit-calendar-picker-indicator {
-  display: none;
+.kd-when-field[type="text"] {
+  width: calc(5ch + 2 * var(--space-2) + 2 * var(--rule));
 }
 .kd-when-says {
   margin: 0;

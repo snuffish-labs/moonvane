@@ -24,7 +24,8 @@ export function SessionReview({ claude, stopped, ...review }: Props) {
     <DraftLook value={drawn}>
       <ReviewView
         {...review}
-        {...(reviews && { reviews })}
+        // They run beside the session, which a server has none of yet.
+        {...(reviews && !review.there && { reviews })}
         askBox={(box) => <AskUnder {...box} claude={claude} stopped={stopped} onChat={review.onChat} />}
       />
     </DraftLook>

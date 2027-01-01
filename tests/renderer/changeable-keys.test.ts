@@ -14,6 +14,7 @@ const FIXED: Record<string, readonly string[]> = {
   "src/renderer/session-menu/RunPhase.tsx": ["N", "O"],
   "src/renderer/home/WhereItems.tsx": ["N", "O", "P"],
   "src/renderer/history/HistoryView.tsx": ["/", "L"],
+  "src/renderer/library/LibraryView.tsx": ["H", "L"],
   "src/renderer/pulls/PullsView.tsx": ["L"],
   "src/renderer/pulls/PostSheet.tsx": ["S"],
   "src/renderer/pulls/YourPull.tsx": ["N"],
@@ -25,6 +26,8 @@ const FIXED: Record<string, readonly string[]> = {
   "src/renderer/devops/item/SubIssues.tsx": ["N"],
   "src/renderer/markdown/SelectionMenu.tsx": ["⌘K"],
   "src/renderer/performance/PerformanceView.tsx": ["H"],
+  "src/renderer/help/use-help-keys.ts": ["G"],
+  "src/renderer/help/Mark.tsx": ["G"],
   "src/renderer/cloud/CloudAsks.tsx": ["I", "O"],
 };
 

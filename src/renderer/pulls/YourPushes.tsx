@@ -83,6 +83,7 @@ export function YourPushes(props: {
         pushRead={null}
         start={pushes.state === "ready" ? lastRange(pushes.value) : null}
         panel={PUSHES}
+        help="yours.pushes"
       />
     </div>
   );

@@ -196,8 +196,9 @@ A link opens in the browser, only on a click or Enter, by the same rule as a lin
 
 ## Tools, patches and AG-UI events
 
-`createSurfaceFeature` (`packages/core/src/surfaces/feature.ts`) registers three in-process MCP tools, and a fourth in
-a session whose prompt lists [templates of your own](#slots-persistence-and-replies):
+`createSurfaceFeature` (`packages/core/src/surfaces/feature.ts`) registers three in-process MCP tools, a fourth in
+a session whose prompt lists [templates of your own](#slots-persistence-and-replies), and a fifth in a session that
+makes a template:
 
 | Tool | Role |
 | --- | --- |
@@ -205,6 +206,7 @@ a session whose prompt lists [templates of your own](#slots-persistence-and-repl
 | `surface_patch` | Applies a `patch` block (`data /path = val`, `set @id.prop val`, `append @id { ... }`, `replace @id { ... }`, `remove @id`) and emits `moonvane.surface.patch` and RFC-6902 `STATE_DELTA`. |
 | `surface_close` | Closes an open surface and emits `moonvane.surface.close`. While drawings with code are off, the first try at one that holds a `sandbox` is refused, since it couldn't come back. |
 | `surface_template` | Returns the source of one of your own templates, by its file name. While drawings with code are off, it says so before the source of one that holds a `sandbox`. |
+| `template_examples` | Only in a session that makes a template ([decision 2890](../decisions/2890-a-session-that-makes-a-template-draws-its-draft.md)): names the data the draft can be tried with, as a name for the data the draft's surface shows and up to two more sets, each a name of at most 80 characters and a whole `$data` object. Main keeps the name and the other sets in the template draft; the data the draft shows is in its source. Refused while the draft's surface isn't open, and once the draft was saved or deleted. |
 
 The tools are always in Claude's view (`alwaysLoad`), never behind tool search. `SURFACE_PROMPT` tells Claude to open a
 surface for every answer that can be shown, also when nobody asked for one
@@ -370,12 +372,30 @@ In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes th
   `packages/dsl/src/print.ts`): as it is now, with its patches, not as Claude first wrote it. Its `$data` comes first as
   a `# $data:` comment, without what its live feeds filled in. `replaces` is left out, since it names a surface of that
   session.
-- **Save as template.** Beside Copy DSL, it saves the same source to the project kit of the session's folder
-  (`saveTemplate`), in a new file named after the surface's title; a taken name gets a number. New sessions there list
-  it. The folder's first template changes what its project settings load, so the trust card asks about it once more.
-  Main can also save it under a name, with what it is for, on either shelf (`saveTemplate(cwd, dsl, as)`): the file
-  is then named after the name and begins with the `# template:` and `# when:` lines. The button doesn't ask for them
-  yet (plan LB4).
+- **Save as template.** Beside Copy DSL, it opens a sheet (`src/renderer/surface/SaveTemplateButton.tsx`) that asks
+  for the template's name, when to use it and its shelf, and saves the same source there
+  (`saveTemplate(cwd, dsl, as)`): the file is named after the name and begins with the `# template:` and `# when:`
+  lines; a taken file name gets a number. The name starts as the surface's title. With *Leave out its data* on, as it
+  is from the start, the source is saved without its `# $data:` line, so the template has the layout and its bindings,
+  and no case's content. New sessions list the template. A folder's first template changes what its project settings
+  load, so the trust card asks about it once more.
+- **Updating a template.** When the shelf lists a template of the same name, the sheet asks whether to update it or
+  keep both. An update moves the old file to the system's trash (`templates.remove`) and then saves the new one, so the
+  old content can be put back; a template Claude wasn't told of stays that way (`templates.tell`). If the save fails
+  after that, the sheet says that the old one is in the trash. A project's shelf lists its templates only in a folder
+  whose trust MoonVane remembers, so elsewhere the sheet offers no update and the new file gets a number.
+- **Using a template.** The stage's Templates tab, and New session's three under the message box, send a session a
+  message that asks for a surface from a template (`templateMessage` in `src/renderer/parts/use-template.ts`), with
+  what you wrote after it. It tells Claude to open the surface with `surface_open` under an `id` of its own, with this
+  case's content, and that a `# $data:` line is example data. A project's template, for a session that works in that
+  folder, is named by its file, which Claude reads there. Any other goes in the message as source, so it also reaches a
+  session that started before the template was saved, and one whose prompt doesn't list it. One of your own that is
+  too large for a chat message (20,000 characters) is named for `surface_template` instead, which a session has when
+  its prompt lists templates of yours; Claude says so when it has none. A project's that large, for a session that
+  doesn't work in its folder, isn't sent, and the window says to move it to your own. Once the message is sent the
+  template counts as used now (`templates.used`). A template with a `sandbox` is opened as any surface is: only
+  while drawings with code are on. Its picture in a card or a tile never draws a `sandbox`
+  (`src/renderer/templates/TemplatePicture.tsx`).
 - **Open in a new session.** The stage starts a session in the same folder and sends it the surface's source, with a
   request to show it with `surface_open` (`src/renderer/surface/reopen-message.ts`), so Claude can revise it there.
   History does the same in the past session's folder, or sends it to the session the window showed last.
@@ -410,6 +430,14 @@ In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes th
   its name and nothing else, so no approval card asks about a read outside the session's folder, and a change to the
   shelf still asks as any write there does. A template that holds a `sandbox` opens only while drawings with code are
   on, as any surface does.
+- **A session that makes a template.** In the session of a [template draft](../glossary.md) (`--makes-template`), the
+  prompt also holds `TEMPLATE_MAKING_PROMPT`: ask first, draw the draft as one surface with `wait=false`, keep all that
+  differs between uses in `$data`, name the example data with `template_examples`, and leave saving to the user. The
+  draft is the first surface Claude itself shows without waiting, by its id. Each time that surface opens or is
+  patched, and after a rewind put it back, the session host sends main its source, as `printSurface` writes it, with
+  its data, and main keeps it as the draft. A surface that waits for a reply, and one a subagent opened, is never the draft. For any other surface
+  `surface_open` and `surface_patch` add to their answer that it is not the draft, and once the draft was saved or
+  deleted, that nothing more is kept in it.
 - **Templates kept from Claude.** `untoldTemplates` in [settings](settings.md) lists the templates, on either shelf,
   that a prompt leaves out. The choice is yours, so it isn't in the file, which a project shares through git. Main hands
   a new session the ones on its two shelves (`--untold-template`). `surface_template` doesn't hand one of them out

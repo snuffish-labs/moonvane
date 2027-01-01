@@ -345,6 +345,8 @@ export function McpMenu(props: McpMenuProps) {
   const { session, ...rest } = props;
   const { info, connected, settings, mcp } = session;
   if (info.state !== "running" || !connected || mcp.servers === null) return null;
+  // Those on your own server start, sign in and are kept there.
+  if (info.server) return null;
   // A teammate's pull request and a coordinator run without your servers.
   if (settings?.readOnly || settings?.coordinator) return null;
   return <Item servers={mcp.servers} said={mcp.said} cwd={info.cwd} {...rest} />;

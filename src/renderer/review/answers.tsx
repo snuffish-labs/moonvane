@@ -75,8 +75,9 @@ type Props = {
   filter: RefObject<HTMLInputElement | null>;
   go: (place: Place) => boolean;
   refocus: () => void;
-  /** Opens a file that isn't among the changes. */
-  open: (path: string, line: number | null) => Promise<void>;
+  /** Opens a file that isn't among the changes; none where the editor can't, since the files are on your own server. */
+  open: ((path: string, line: number | null) => Promise<void>) | undefined;
+  there: string | undefined;
   /** Puts away the list where it lies over the changes. */
   closeList: () => void;
   mac: boolean;
@@ -167,6 +168,7 @@ export function useAnswers(props: Props) {
   const goTo = (path: string, line: number | null) => {
     const file = files && fileOf({ path }, [...files, ...left]);
     if (file && file.status !== "deleted") go({ path: file.path, line });
+    else if (!open) setError(`${path} isn't among the changes here, and it is on ${props.there}.`);
     else open(path, line).catch((err: unknown) => setError(`Couldn't open ${path}: ${errorText(err)}`));
   };
 

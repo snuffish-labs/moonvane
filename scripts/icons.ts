@@ -41,6 +41,24 @@ function appIcon(look: Look): string {
 </svg>`;
 }
 
+/** The iPhone app's icon and its mark (apps/iphone): the Crescent Vane alone, `scale` of the square it stands in. */
+const vane = (crescent: string, moon: string, scale = 1, ground = ""): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${ground}
+  <g transform="translate(${50 - 50 * scale} ${50 - 50 * scale}) scale(${scale})">
+    <path d="${CRESCENT_PATH}" fill="${crescent}"/><path d="${VANE_PATH}" fill="${moon}"/>
+    <circle cx="${PIVOT.cx}" cy="${PIVOT.cy}" r="${PIVOT.r}" fill="${crescent}"/>
+  </g>
+</svg>`;
+
+/** Mauve, so it is told from the page on the Home Screen, which has the dark one. iOS cuts the corners. */
+const phoneApp = vane(
+  mocha.base,
+  "#11111b",
+  2 / 3,
+  `<defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="${mocha.crescent}"/><stop offset="1" stop-color="#b893e3"/></linearGradient></defs>
+  <rect width="100" height="100" fill="url(#g)"/>`,
+);
+
 /** One colour, alpha only: macOS tints a template image to fit the menu bar. Uses the optical 16-grid cut. */
 const template = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
   <path d="${SMALL_CRESCENT_PATH}" fill="#000"/><path d="${SMALL_VANE_PATH}" fill="#000"/>
@@ -92,6 +110,10 @@ try {
   // iOS cuts its own corners, so the Home Screen icon is the body alone, edge to edge.
   const home = appIcon(mocha).replace('viewBox="0 0 1024 1024"', 'viewBox="156 156 712 712"');
   writeFileSync(new URL("../src/renderer/public/phone-icon.png", import.meta.url), await render(home, 180));
+  const app = new URL("../apps/iphone/assets/", import.meta.url);
+  writeFileSync(new URL("icon.png", app), await render(phoneApp, 1024));
+  writeFileSync(new URL("mark-mocha.png", app), await render(vane(mocha.crescent, mocha.vane), 168));
+  writeFileSync(new URL("mark-latte.png", app), await render(vane("#8737ed", latte.vane), 168));
   writeFileSync(new URL("icon-latte.png", out), await render(appIcon(latte), 1024));
   const entries = [];
   for (const [type, size] of Object.entries(ICNS_TYPES))

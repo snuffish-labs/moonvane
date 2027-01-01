@@ -2,6 +2,7 @@
 // No Electron import: Electron APIs enter through narrow callbacks so unit tests exercise real files directly.
 
 import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { inboxRepos, neverReadChange } from "@moonvane/azure-devops";
 import type { NamedRepo, Team } from "@moonvane/azure-devops/protocol";
@@ -72,6 +73,8 @@ export interface LookTarget {
 export interface MainSettingsDeps {
   settingsFile: string;
   keysFile: string;
+  /** The folder your own surface templates are kept in. */
+  libraryFolder: string;
   home: string;
   appData: string;
   platform: NodeJS.Platform;
@@ -108,6 +111,7 @@ export interface MainSettingsDeps {
     keptItems: (kept: Settings["keptItems"]) => void;
     followPulls: () => void;
     phone: (on: boolean) => void;
+    server: (address: Settings["serverAddress"]) => void;
     limits: () => void;
   };
   /** Every window has this zoom now, 1 being 100%. */
@@ -433,6 +437,7 @@ export class MainSettings {
     if ("codeDrawings" in change) this.deps.notifyMain.codeDrawings(this.settings.codeDrawings);
     if ("claudeLogin" in change) this.deps.notifyMain.claudeLogin();
     if ("phone" in change) this.deps.notifyMain.phone(this.settings.phone);
+    if ("serverAddress" in change) this.deps.notifyMain.server(this.settings.serverAddress);
     if ("sprintLooks" in change) this.deps.notifyMain.sprintLooks(this.settings.sprintLooks);
     if ("keptItems" in change) this.deps.notifyMain.keptItems(this.settings.keptItems);
     if ("repoCheckouts" in change) this.deps.notifyMain.repoCheckouts(this.settings.repoCheckouts);
@@ -545,6 +550,7 @@ export class MainSettings {
       always: this.deps.always.all(),
       keyMap: this.keyMap,
       keysFile: tilde(this.keysFile()),
+      libraryFolder: tilde(this.deps.libraryFolder),
     };
   }
 
@@ -666,6 +672,14 @@ export class MainSettings {
     });
     const failed = await this.deps.openPath(this.keysFile());
     if (failed) throw new Error(`Couldn't open ${this.keysFile()}: ${failed}`);
+  }
+
+  /** Opens the folder of your own templates in the system's file manager. It is made first: it comes with the first template. */
+  async openLibraryFolder(): Promise<void> {
+    const { libraryFolder } = this.deps;
+    await mkdir(libraryFolder, { recursive: true });
+    const failed = await this.deps.openPath(libraryFolder);
+    if (failed) throw new Error(`Couldn't open ${libraryFolder}: ${failed}`);
   }
 
   /** The folders Claude Code worked in, newest first: your projects. One in a worktree MoonVane made is its repository's. */

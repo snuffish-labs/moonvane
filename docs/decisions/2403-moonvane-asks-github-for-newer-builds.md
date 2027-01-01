@@ -1,7 +1,8 @@
 # 2403. MoonVane asks GitHub for newer builds, and downloads none
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [2850](2850-the-newer-build-notice-follows-releases.md)
 - **Date:** 2026-12-29
+- **Superseded in part by:** [2850](2850-the-newer-build-notice-follows-releases.md) (it follows releases, not Package runs)
 
 ## Context
 

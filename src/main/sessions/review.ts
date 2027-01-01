@@ -24,6 +24,7 @@ import {
 } from "@moonvane/core/diff";
 import { isGenerated } from "@moonvane/core/generated";
 import { lastCommit } from "@moonvane/core/git-feeds";
+import { isObject } from "@moonvane/core/json-file";
 import type { HostMsg } from "@moonvane/core/protocol";
 import type { Editors, SessionDiff } from "../../shared/ipc.js";
 import type { FilesSince } from "../../shared/rewind-files.js";
@@ -38,6 +39,18 @@ export type ReviewScope = "turn" | "looked" | "review" | "session" | "branch" | 
 
 /** A scope as main is asked for it: Since they parted comes with the commit, which the merge forecast gave the row. */
 export type AskedScope = Exclude<ReviewScope, "parted"> | { parted: string };
+
+const SCOPES = ["turn", "looked", "review", "session", "branch", "uncommitted"] as const;
+
+/** What the page, or a MoonVane that asks a server, calls a scope. */
+export function parseReviewScope(scope: unknown): AskedScope {
+  const { parted } = isObject(scope) ? scope : {};
+  // A whole commit id, so nothing the page sends reaches git as a branch or an option.
+  if (typeof parted === "string" && /^[0-9a-f]{40,64}$/.test(parted)) return { parted };
+  const known = SCOPES.find((s) => s === scope);
+  if (!known) throw new Error("MoonVane got a review request it can't read.");
+  return known;
+}
 
 /** A file the session changed: its full path, and the path its diff goes by, which starts at the repository's root. */
 export type ChangedFile = { file: string; path: string };

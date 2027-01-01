@@ -14,8 +14,8 @@ A folder whose `origin` is on Azure DevOps works too, once your claude.ai enviro
 ## Send the work
 
 1. On home, pick the folder and type the task.
-2. Press **This folder** in the message box and choose **Run in cloud** (4). The button now says **Run in cloud**, the
-   line under the question says the repository and the branch the session starts from, and the mode and model are
+2. Press **This folder** in the message box and choose **Run in cloud** (4, or 5 once you have a
+   server of your own). The button now says **Run in cloud**, the line under the question says the repository and the branch the session starts from, and the mode and model are
    gone: claude.ai has its own.
 3. Read the lines under the buttons. A cloud session starts from the repository's default branch on GitHub, so
    commits and files that aren't there yet are counted in a second line. Push them first if the task needs them.

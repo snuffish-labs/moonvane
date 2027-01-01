@@ -115,6 +115,17 @@ describe("noticing what you use", () => {
     expect(used.mock.calls).toEqual([["undo-an-answer"]]);
   });
 
+  it("takes a button that goes to the Library for the Library, and New session's for no template picked", () => {
+    const home = `<section class="kd-home-templates">
+      <div class="kd-home-templates-head"><button>All 5 in the Library <kbd>⇧⌘Y</kbd></button></div>
+      <div class="kd-template-tiles"><button>Late orders by week</button></div></section>`;
+    draw(home, ".kd-home-templates-head button").click();
+    draw("<button>Whole Library <kbd>⇧⌘Y</kbd></button>", "button").click();
+    draw("<button>Open the Library <kbd>⇧⌘Y</kbd></button>", "button").click();
+    draw(home, ".kd-template-tiles button").click();
+    expect(used.mock.calls).toEqual([["library"], ["library"], ["library"], ["start-from-a-template"]]);
+  });
+
   it("notices a command in ⌘K and on the command line by the feature that has it", async () => {
     const palette = `<div class="kd-palette"><div class="kd-palette-find"><input></div>
       <div role="option" aria-selected="true" id="kd-palette-command-zoom-in">Zoom in</div></div>`;

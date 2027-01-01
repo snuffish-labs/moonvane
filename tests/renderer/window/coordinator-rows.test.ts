@@ -277,7 +277,7 @@ describe("the rows of a coordinator and its sessions", () => {
 
   it("says that it is paused, by how full a window and until when, while the window holds a queued one back", () => {
     const resetsAt = new Date().setHours(15, 0, 0, 0);
-    const at = new Date(resetsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const at = new Date(resetsAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
     const limits: Limits = {
       sessions: 3,
       turns: 40,

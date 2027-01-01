@@ -1,23 +1,15 @@
 // Fails when the docs point at something that isn't there: a relative link to a missing file, a `#heading` no page
 // has, or an `npm run` script no package.json defines; or when a folder's README.md leaves out a page beside it, so
 // an index can't fall behind; or on an em-dash or a filler word that docs/style.md rules out (decision 0015); or on
-// what makes parallel PRs collide: two decision records with one number, a record the index lists twice, or list
-// items with no blank line between them in the pages most PRs edit (decision 0043). Prints one line per problem.
+// what makes parallel PRs collide: two decision records with one number, a table that lists the records (decision
+// 2912), or list items with no blank line between them in the pages most PRs edit (decision 0043); or on a decision
+// record that doesn't start with its title and status; or on a PNG that can't be read. Prints one line per problem.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, normalize } from "node:path";
-
-/** GitHub's id for a heading: its text lowercased, punctuation dropped, spaces as hyphens. */
-export function slug(heading: string): string {
-  return heading
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[`*]/g, "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}_\- ]/gu, "")
-    .replace(/ /g, "-");
-}
+import { crc32 } from "node:zlib";
+import { slug } from "../src/shared/doc-slug.ts";
 
 /** The Markdown with each fenced block blanked, keeping its lines so line numbers still match. */
 function withoutFences(markdown: string): string {
@@ -96,11 +88,14 @@ function proseProblems(file: string, markdown: string): string[] {
     });
 }
 
-/** Under `docs/`, a folder's README.md is its index, so it links every page beside it. */
+/** A decision record's path, with its number. */
+const DECISION = /^docs\/decisions\/(\d{4})-/;
+
+/** Under `docs/`, a folder's README.md is its index, so it links every page beside it, but for decision records. */
 function indexProblems(root: string, files: readonly string[]): string[] {
   const indexes = new Set(files.filter((file) => file.startsWith("docs/") && basename(file) === "README.md"));
   return files
-    .filter((file) => basename(file) !== "README.md")
+    .filter((file) => basename(file) !== "README.md" && !DECISION.test(file))
     .flatMap((file) => {
       const index = join(dirname(file), "README.md");
       if (!indexes.has(index)) return [];
@@ -110,12 +105,23 @@ function indexProblems(root: string, files: readonly string[]): string[] {
     });
 }
 
-/** Two PRs can each take the same number, and a union merge of the index can leave a row in twice. */
+/**
+ * Two PRs can each take the same number, and two that each add a row to one table conflict on GitHub. Without that
+ * table, a record's own first lines are the only place that says its title and status.
+ */
 function decisionProblems(root: string, files: readonly string[]): string[] {
   const byNumber = new Map<string, string[]>();
+  const headless: string[] = [];
   for (const file of files) {
-    const number = /^docs\/decisions\/(\d{4})-/.exec(file)?.[1];
-    if (number) byNumber.set(number, [...(byNumber.get(number) ?? []), basename(file)]);
+    const number = DECISION.exec(file)?.[1];
+    if (!number) continue;
+    byNumber.set(number, [...(byNumber.get(number) ?? []), basename(file)]);
+    const [head = ""] = readFileSync(join(root, file), "utf8").split("\n## ", 1);
+    const complete =
+      head.startsWith(`# ${number}. `) &&
+      /^- \*\*Status:\*\* \S/m.test(head) &&
+      /^- \*\*Date:\*\* \d{4}-\d\d-\d\d$/m.test(head);
+    if (!complete) headless.push(`${file}: start it with "# ${number}. " and its title, then its Status and Date`);
   }
   const shared = [...byNumber]
     .filter(([, pages]) => pages.length > 1)
@@ -123,17 +129,13 @@ function decisionProblems(root: string, files: readonly string[]): string[] {
       ([number, pages]) =>
         `docs/decisions: ${pages.join(" and ")} share ${number}; give the newer one its pull request's number`,
     );
-  if (!files.includes("docs/decisions/README.md")) return shared;
-  const counts = new Map<string, number>();
-  const rows = withoutCode(readFileSync(join(root, "docs/decisions/README.md"), "utf8")).match(/^\|.*$/gm) ?? [];
-  for (const row of rows) {
-    const page = /\]\((\d{4}-[^)#\s]+\.md)\)/.exec(row)?.[1];
-    if (page) counts.set(page, (counts.get(page) ?? 0) + 1);
-  }
-  const twice = [...counts]
-    .filter(([, count]) => count > 1)
-    .map(([page]) => `docs/decisions/README.md: lists ${page} more than once`);
-  return [...shared, ...twice];
+  const index = "docs/decisions/README.md";
+  const rows = files.includes(index) ? withoutCode(readFileSync(join(root, index), "utf8")).match(/^\|.*$/gm) : null;
+  const listed = (rows ?? [])
+    .map((row) => /\]\((\d{4}-[^)#\s]+\.md)\)/.exec(row)?.[1])
+    .filter((page) => page !== undefined)
+    .map((page) => `${index}: lists ${page}; take the row out, since two PRs that each add one conflict on GitHub`);
+  return [...headless, ...shared, ...listed];
 }
 
 /** The pages most PRs edit: plan ticks, the design base's views and architecture's pieces. */
@@ -170,17 +172,54 @@ export function docProblems(root: string, files: readonly string[], packageFiles
   return [...pageProblems, ...indexProblems(root, files), ...decisionProblems(root, files)];
 }
 
+const PNG_START = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** What is wrong with a PNG's bytes, by the checksum each of its chunks carries, or null for a sound one. */
+function pngFault(bytes: Buffer): string | null {
+  if (!bytes.subarray(0, 8).equals(PNG_START)) return "doesn't start as a PNG does";
+  let at = 8;
+  while (at + 12 <= bytes.length) {
+    const end = at + 12 + bytes.readUInt32BE(at);
+    if (end > bytes.length) break;
+    const type = bytes.toString("latin1", at + 4, at + 8);
+    if (crc32(bytes.subarray(at + 4, end - 4)) !== bytes.readUInt32BE(end - 4)) {
+      return `its ${type} chunk doesn't match its checksum`;
+    }
+    if (type === "IEND") return null;
+    at = end;
+  }
+  return "is cut off";
+}
+
+/**
+ * The PNG files in `pictures` (relative to `root`) that can't be read. Nothing else opens every picture: a board
+ * is only decoded when a test compares a build with it, and a guide picture only when someone looks.
+ */
+export function pictureProblems(root: string, pictures: readonly string[]): string[] {
+  return pictures.flatMap((file) => {
+    const fault = pngFault(readFileSync(join(root, file)));
+    return fault ? [`${file}: ${fault}, so the picture can't be read`] : [];
+  });
+}
+
 if (import.meta.main) {
+  // -z: without it git writes a name with a letter outside ASCII in quotes, as escapes, which is no path to read.
   const tracked = (pattern: string) =>
-    execFileSync("git", ["ls-files", pattern], { encoding: "utf8" }).split("\n").filter(Boolean);
+    execFileSync("git", ["ls-files", "-z", pattern], { encoding: "utf8" }).split("\0").filter(Boolean);
   // Test fixtures are other projects' docs, and Markdown under a package's src is prompts that ship.
   const files = tracked("*.md").filter((file) => !/(^|\/)(tests\/fixtures|src|docs\/plans)\//.test(file));
-  const problems = docProblems(
-    process.cwd(),
-    files,
-    tracked("*package.json").filter((f) => !f.includes("fixtures")),
-  );
+  const pictures = tracked("*.png");
+  const problems = [
+    ...docProblems(
+      process.cwd(),
+      files,
+      tracked("*package.json").filter((f) => !f.includes("fixtures")),
+    ),
+    ...pictureProblems(process.cwd(), pictures),
+  ];
   for (const problem of problems) process.stderr.write(`${problem}\n`);
   if (problems.length > 0) process.exit(1);
-  process.stdout.write(`Docs check: ${files.length} pages, no broken links or scripts.\n`);
+  process.stdout.write(
+    `Docs check: ${files.length} pages, no broken links or scripts; ${pictures.length} pictures, all can be read.\n`,
+  );
 }
