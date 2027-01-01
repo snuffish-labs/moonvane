@@ -218,7 +218,7 @@ what it waits for, and an answer to that names the card it is for, so it never l
 owns the terminal, `keys.ts` says what a key changes, and `screen.ts` turns that into lines. Until the
 server can work it goes through the setup instead (`set-up.ts` and `steps.ts`). A pause, and a session's task until Claude has it,
 are in `sessions.json` too, so both hold through a restart. A session that the command starts gets its folder from
-`src/server/repositories.ts`. `src/server/install.ts` makes the service's user, the program, the service and the sockets,
+`src/server/repositories.ts`, and `src/server/clones.ts` puts a repository there and takes one off. `src/server/install.ts` makes the service's user, the program, the service and the sockets,
 and `src/server/look-after.ts` has the words for that. The host's Node may be run but not read by the service's user, so
 that Linux keeps a session's command out of the host's memory, and the host refuses to run where nothing does
 ([decision 2889](decisions/2889-the-setup-makes-a-user-and-a-node-nobody-can-look-into.md)).

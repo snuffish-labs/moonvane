@@ -38,10 +38,10 @@ server, and only the user who set the server up can reach the sessions.
 
 ## Start a session there
 
-Put the repository on the server first, once, as the user `moonvane` that runs the sessions:
+Put the repository on the server first, once. In a terminal there, signed in to GitHub or Azure DevOps as the setup asks:
 
 ```sh
-sudo -u moonvane -H git clone https://github.com/acme/shop-web /var/lib/moonvane/repos/acme/shop-web
+moonvane --remote-control clone https://github.com/acme/shop-web
 ```
 
 Then start sessions from home, in your own clone of it:

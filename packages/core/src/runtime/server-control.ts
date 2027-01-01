@@ -21,6 +21,9 @@ export type ServerAsk =
   | { word: "look"; session: string | null }
   | { word: "answer"; session: string; asked: string; given: Given }
   | { word: "stop"; session: string }
+  | { word: "clone"; address: string }
+  /** Until it is `sure` it only says what would be lost. */
+  | { word: "delete"; repository: string; sure: boolean }
   | ({ word: "start"; repository: string; task: string } & StartPicks);
 
 /** What a session starts with, where that isn't as Claude Code's settings on the server say. */
@@ -69,7 +72,19 @@ export type ServerLook = {
 
 /** `started`: the session that a start gave. `accounts`: only when asked for, since looking takes seconds. */
 export type ServerAnswer =
-  { status: ServerStatus; started?: string; accounts?: ServerAccounts; look?: ServerLook } | { error: string };
+  | {
+      status: ServerStatus;
+      started?: string;
+      /** The name the clone has here. */
+      cloned?: string;
+      deletes?: Deletes;
+      accounts?: ServerAccounts;
+      look?: ServerLook;
+    }
+  | { error: string };
+
+/** A repository to take off the server. `left`: what only the server has of it, or had once it is `done`. */
+export type Deletes = { repository: string; left: string[]; done: boolean };
 
 const NEW_SESSION = "New session";
 /** How often a paused server looks for a session that works again, such as on what waited for its turn. */
@@ -90,7 +105,13 @@ export function askOf(value: unknown): ServerAsk | null {
   }
   if (word === "status" || word === "pause" || word === "resume" || word === "accounts") return { word };
   if (word === "start") return startOf(value as Record<string, unknown>);
+  if (word === "clone" || word === "delete") return repositoryAskOf(value as Record<string, unknown>);
   return word === "stop" && typeof session === "string" ? { word, session } : null;
+}
+
+function repositoryAskOf({ word, address, repository, sure }: Record<string, unknown>): ServerAsk | null {
+  if (word === "clone") return typeof address === "string" ? { word, address } : null;
+  return typeof repository === "string" && typeof sure === "boolean" ? { word: "delete", repository, sure } : null;
 }
 
 function startOf({ repository, task, mode = null, model = null }: Record<string, unknown>): ServerAsk | null {
@@ -129,6 +150,10 @@ export type ControlOpts = {
   placeOf: (folder: string) => ServerSession["place"];
   accounts: () => Promise<ServerAccounts>;
   repositories: () => ServerRepository[];
+  /** Puts the repository at `address` on the server, and gives its name there. */
+  clone: (address: string) => Promise<string>;
+  /** `working`: the folders of the sessions that run. */
+  remove: (ask: { repository: string; sure: boolean }, working: string[]) => Promise<Deletes>;
   /** What Claude Code calls a conversation; null while it has no name. */
   titleOf: (conversation: string, folder: string) => Promise<string | null>;
 };
@@ -140,8 +165,8 @@ export class ServerControl implements HostControl {
   private readonly told = new Set<string>();
   /** Those that were told to end, which can take a moment. */
   private readonly ending = new Set<string>();
-  /** The start before: each waits for it, so git never runs twice at once in a clone. */
-  private lastStart: Promise<unknown> = Promise.resolve();
+  /** The start or delete before: each waits for it, so git never does two at once in a clone. */
+  private lastTurn: Promise<unknown> = Promise.resolve();
   private holds: ReturnType<typeof setInterval> | undefined;
   private limits: RateLimit[] = [];
   /** The sessions that a view has open, which tell their last turn meanwhile. */
@@ -250,10 +275,14 @@ export class ServerControl implements HostControl {
       this.heard(ask.session);
     }
     if (ask.word === "start") {
-      const start = this.lastStart.then(() => this.start(ask));
-      this.lastStart = start.catch(() => undefined);
-      const started = await start;
+      const started = await this.inTurn(() => this.start(ask));
       return { status: await this.status(), started };
+    }
+    if (ask.word === "clone" || ask.word === "delete") {
+      const did =
+        ask.word === "clone" ? { cloned: await this.opts.clone(ask.address) } : { deletes: await this.remove(ask) };
+      this.tellSoon();
+      return { status: await this.status(), ...did };
     }
     if (ask.word === "look") return this.look(ask.session);
     if (ask.word === "answer") this.give(ask.session, ask.asked, ask.given);
@@ -262,6 +291,24 @@ export class ServerControl implements HostControl {
     if (ask.word === "resume") this.resume();
     this.tellSoon();
     return { status: await this.status() };
+  }
+
+  /** Deletes a repository when no start is making a worktree of it, and none begins meanwhile. */
+  private remove(ask: Extract<ServerAsk, { word: "delete" }>): Promise<Deletes> {
+    return this.inTurn(() => {
+      const running = new Set(this.sessions.all().map(({ id }) => id));
+      const working = this.opts.kept.all().filter(({ id }) => running.has(id));
+      return this.opts.remove(
+        ask,
+        working.map(({ cwd }) => cwd),
+      );
+    });
+  }
+
+  private inTurn<T>(does: () => Promise<T>): Promise<T> {
+    const turn = this.lastTurn.then(does);
+    this.lastTurn = turn.catch(() => undefined);
+    return turn;
   }
 
   private async look(id: string | null): Promise<ServerAnswer> {

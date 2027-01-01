@@ -9,7 +9,7 @@ import type { ServerRepository } from "@moonvane/core/host-line";
 import { Worktrees } from "../main/coordinator/worktrees.js";
 import { whereIs } from "../main/sessions/repository.js";
 import { workLeftIn } from "../main/sessions/work-left.js";
-import { notPushed, onlyHereWords } from "./words.js";
+import { count, notPushed, onlyHereWords } from "./words.js";
 
 /** A fetch over a slow line can take a while, and one that hangs must not hold up the command for good. */
 const FETCH_MS = 120_000;
@@ -48,9 +48,11 @@ export function repositoriesIn(folder: string, onUnread = sayUnread): string[] {
 }
 
 /** The one that `said` names: whole, or by its name alone when only one owner has it. */
-function repositoryNamed(said: string, folder: string): string {
+export function repositoryNamed(said: string, folder: string): string {
   const all = repositoriesIn(folder);
-  const named = all.filter((one) => one === said || one.split("/")[1] === said);
+  // GitHub and Azure DevOps ignore case too.
+  const isSaid = (name = "") => name.toLowerCase() === said.toLowerCase();
+  const named = all.filter((one) => isSaid(one) || isSaid(one.split("/")[1]));
   const [only, other] = all.includes(said) ? [said] : named;
   if (only && !other) return only;
   if (other) throw new Error(`${named.length} repositories are called ${said}: ${named.join(", ")}.`);
@@ -72,12 +74,16 @@ async function bringUpToDate(repo: string): Promise<void> {
 const gitIn = async (repo: string, ...args: string[]) =>
   (await promisify(execFile)("git", ["-C", repo, ...args])).stdout.trim();
 
-/** What only this server has in the repository at `repo`: a line for each of its folders, and each branch in none. */
-async function leftInOne(repo: string): Promise<string[]> {
-  const lines: string[] = [];
+/** The folders with a checkout of the repository at `repo`: its own, and its worktrees. */
+export async function treesIn(repo: string): Promise<string[]> {
   const said = (await gitIn(repo, "worktree", "list", "--porcelain")).matchAll(/^worktree (.+)$/gm);
   // git still names a folder that was deleted by hand. Its branch is there, with all that was committed.
-  const trees = [...said].map(([, tree = ""]) => tree).filter(existsSync);
+  return [...said].map(([, tree = ""]) => tree).filter(existsSync);
+}
+
+async function read(repo: string): Promise<string[]> {
+  const lines: string[] = [];
+  const trees = await treesIn(repo);
   for (const tree of trees) {
     const words = onlyHereWords({ onlyHere: await workLeftIn(tree).catch(() => null) });
     if (words) lines.push(`${tree}: ${words}`);
@@ -88,8 +94,17 @@ async function leftInOne(repo: string): Promise<string[]> {
     const commits = Number(await gitIn(repo, "rev-list", "--count", `refs/heads/${branch}`, "--not", "--remotes"));
     if (commits > 0) lines.push(`${repo}, branch ${branch}: ${notPushed(commits)}`);
   }
+  const stashes = (await gitIn(repo, "stash", "list")).split("\n").filter(Boolean).length;
+  if (stashes > 0) lines.push(`${repo}: ${count(stashes, "stash", "stashes")}`);
   return lines;
 }
+
+/**
+ * What only this server has in the repository at `repo`: a line for each of its folders, each branch in none, and its
+ * stashes. One that can't be read says so.
+ */
+export const leftInOne = (repo: string): Promise<string[]> =>
+  read(repo).catch(() => [`${repo}: ${onlyHereWords({ onlyHere: null })}`]);
 
 /** The same for every repository in `folder`. What can't be read says so, and doesn't hide the others. */
 export async function leftIn(folder: string): Promise<string[]> {
@@ -97,9 +112,7 @@ export async function leftIn(folder: string): Promise<string[]> {
   const repos = repositoriesIn(folder, (dir, why) => unread.push(`${dir}: can't be read (${why})`)).map((name) =>
     join(folder, name),
   );
-  const left = await Promise.all(
-    repos.map((repo) => leftInOne(repo).catch(() => [`${repo}: ${onlyHereWords({ onlyHere: null })}`])),
-  );
+  const left = await Promise.all(repos.map(leftInOne));
   return [...unread, ...left.flat()];
 }
 

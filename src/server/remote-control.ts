@@ -6,6 +6,7 @@ import { PAGE_ORIGIN } from "../main/app/shell.js";
 import { whereIs } from "../main/sessions/repository.js";
 import { workLeftIn } from "../main/sessions/work-left.js";
 import { accountsHere } from "./accounts.js";
+import { clearHalves, cloneInto, deleteFrom } from "./clones.js";
 import { install, uninstall } from "./install.js";
 import { bridge, LINE_SOCKET } from "./line.js";
 import { canServe, check, commitsAs, logs, remove, setUp, signIn, update } from "./look-after.js";
@@ -36,6 +37,7 @@ async function serve(): Promise<void> {
   for (const name of ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"]) delete process.env[name];
   const { serveOnServer } = await import("@moonvane/core/session-host");
   const places = placesIn(homedir(), service.folder);
+  clearHalves(places.folder);
   serveOnServer({
     ...service,
     pageOrigin: PAGE_ORIGIN,
@@ -43,6 +45,8 @@ async function serve(): Promise<void> {
     placeOf: (folder) => whereIs(folder).repository,
     accounts: () => accountsHere(claudePath()),
     repositories: () => placedIn(places.folder),
+    clone: (address) => cloneInto(places.folder, address),
+    remove: (ask, working) => deleteFrom(places.folder, ask, working),
     placeFor: (repository, task) => placeFor(repository, task, places),
   });
 }
@@ -104,6 +108,7 @@ export async function remoteControl(words: readonly string[]): Promise<void> {
     await does(given);
     return;
   }
+  if (word === "clone") process.stderr.write("git clones it. That takes a while for a big one.\n");
   const said = await wordText(words, COMMAND_SOCKET);
   if (said === null) throw new Error(`\`${words.join(" ")}\` isn't something it can do.\n\n${REMOTE_USAGE}`);
   process.stdout.write(`${said}\n`);

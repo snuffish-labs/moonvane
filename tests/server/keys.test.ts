@@ -153,6 +153,7 @@ it("does what a row says, or starts to write it", () => {
     before: "commits-as ",
   });
   expect(pressed(["↵", "↵"], { item: "Repositories" }).state.command).toMatchObject({ before: "start acme/api " });
+  expect(pressed(["↵", "j", "j", "↵"], { item: "Repositories" }).state.command).toMatchObject({ before: "clone " });
   expect(pressed(["↵", "j", "↵"], { item: "Stop or remove" }).act).toEqual(run("remove"));
   // Nothing mends a server that is right.
   expect(pressed(["↵", "↵"], { item: "Check" }).act).toBeUndefined();
