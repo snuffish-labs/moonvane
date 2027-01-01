@@ -1,6 +1,7 @@
 import type { SlashCommandInfo } from "@moonvane/core/protocol";
 import {
   createTriggerMenuController,
+  type TextEditorAdapter,
   type TriggerDefinition,
   TriggerMenu,
   TriggerMenuContent,
@@ -13,6 +14,7 @@ import {
 } from "@ui-sdk/react/trigger-menu";
 import {
   type ClipboardEvent,
+  type ComponentType,
   type DragEvent,
   type KeyboardEvent as KeyEvent,
   type ReactNode,
@@ -30,8 +32,9 @@ import { useKeys } from "../bound-keys.js";
 import { ranked } from "../fuzzy.js";
 import { ChatMark } from "../help/ChatMark.js";
 import { isMac } from "../keys.js";
+import type { ComposerCodeEditorProps } from "./ComposerCodeEditor.js";
 import { FileChip } from "./FileChip.js";
-import { insideOpenFence } from "./fences.js";
+import { hasCodeSnippet, insideOpenFence } from "./fences.js";
 import { mentionOf, type NamedFile } from "./file-names.js";
 import { type Attachment, dataUrl, isImage } from "./images.js";
 import { slideOut } from "./motion.js";
@@ -40,6 +43,20 @@ import type { AttachedNote } from "./notes.js";
 import { PastedImage } from "./PastedImage.js";
 import { type ReadFiles, useFileNames } from "./use-file-names.js";
 import type { FilesInBox } from "./use-files.js";
+
+/** Lazy-loaded ProseMirror editor for inline/fenced code snippets so ProseMirror stays out of the initial paint chunk. */
+let cachedRichEditor: ComponentType<ComposerCodeEditorProps> | null = null;
+let pendingRichEditor: Promise<ComponentType<ComposerCodeEditorProps>> | null = null;
+function loadRichEditor(): Promise<ComponentType<ComposerCodeEditorProps>> {
+  if (cachedRichEditor) return Promise.resolve(cachedRichEditor);
+  if (!pendingRichEditor) {
+    pendingRichEditor = import("./ComposerCodeEditor.js").then((mod) => {
+      cachedRichEditor = mod.default;
+      return mod.default;
+    });
+  }
+  return pendingRichEditor;
+}
 
 /**
  * The commands a `/token` typed in the box could mean, matched fuzzily and best first (decision 0018),
@@ -120,7 +137,17 @@ function useRecall(history: readonly string[], value: string, show: (text: strin
     }
     return false;
   };
-  return { step, forget: () => (recall.current = null) };
+  const stepUp = (): boolean => {
+    if (history.length === 0) return false;
+    back();
+    return true;
+  };
+  const stepDown = (): boolean => {
+    if (!recall.current) return false;
+    forward(recall.current);
+    return true;
+  };
+  return { step, stepUp, stepDown, forget: () => (recall.current = null) };
 }
 
 interface WaitingNotes {
@@ -461,13 +488,12 @@ function Queued(props: {
 
 /** What the box lists for the word before the caret: files after an `@`, commands after a `/`. */
 function useLists(
-  { value, commands, readFiles }: ComposerProps,
+  { commands, readFiles }: ComposerProps,
   menu: TriggerMenuController,
-  caret: number,
+  before: string,
   shell: boolean,
-  box: RefObject<HTMLTextAreaElement | null>,
+  box: RefObject<HTMLElement | null>,
 ) {
-  const before = value.slice(0, caret);
   const words = !shell && !insideOpenFence(before);
   const { found, problems } = useFileNames(words ? NAMING.exec(before)?.[1] : undefined, readFiles);
   const finds = found.length > 0;
@@ -485,6 +511,218 @@ function useLists(
   }, [menu, listed, box]);
   const triggers = finds ? AT : naming ? SLASH : NO_TRIGGERS;
   return { triggers, named: found, problems };
+}
+
+function useRichEditor(value: string, shell: boolean) {
+  const [RichEditor, setRichEditor] = useState<ComponentType<ComposerCodeEditorProps> | null>(() => cachedRichEditor);
+  const [adapter, setAdapter] = useState<TextEditorAdapter | undefined>(undefined);
+  const [active, setActive] = useState(() => hasCodeSnippet(value));
+  const [before, setBefore] = useState("");
+  const wants = !shell && (active || value.includes("`"));
+
+  useEffect(() => {
+    if (!wants || RichEditor !== null) return;
+    let alive = true;
+    void loadRichEditor().then((Comp) => {
+      if (alive) setRichEditor(() => Comp);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [wants, RichEditor]);
+
+  const preload = () => {
+    if (RichEditor === null) void loadRichEditor().then((Comp) => setRichEditor(() => Comp));
+  };
+  const activate = () => {
+    setActive(true);
+    preload();
+  };
+  return {
+    RichEditor,
+    useRich: wants && RichEditor !== null,
+    adapter,
+    setAdapter,
+    before,
+    setBefore,
+    preload,
+    activate,
+  };
+}
+
+function useComposerKeys(opts: {
+  menu: TriggerMenuController;
+  menuOpen: RefObject<boolean>;
+  recall: ReturnType<typeof useRecall>;
+  sendable: boolean;
+  aside: ComposerProps["aside"];
+  onChange: (value: string) => void;
+  onEscape: () => boolean;
+  send: () => void;
+  askAside: () => void;
+}) {
+  const { menu, menuOpen, recall, sendable, aside, onChange, onEscape, send, askAside } = opts;
+  const onEnter = (e: KeyEvent<HTMLTextAreaElement>) => {
+    const el = e.currentTarget;
+    const newline = e.ctrlKey || e.metaKey;
+    if (!newline && insideOpenFence(el.value.slice(0, el.selectionStart))) return;
+    e.preventDefault();
+    if (newline) {
+      el.setRangeText("\n", el.selectionStart, el.selectionEnd, "end");
+      onChange(el.value);
+    } else if (sendable && !e.repeat) {
+      send();
+    }
+  };
+  const onAnyEnter = (e: KeyEvent<HTMLTextAreaElement>) => {
+    if (aside && isOptionEnter(e)) {
+      e.preventDefault();
+      askAside();
+    } else if (!e.shiftKey && !e.altKey) {
+      onEnter(e);
+    }
+  };
+  const onMenuKey = (e: KeyEvent<HTMLTextAreaElement>) => {
+    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+    menu.close();
+    onEnter(e);
+  };
+  return (e: KeyEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    if (menuOpen.current && MENU_KEYS.includes(e.key)) return onMenuKey(e);
+    if (e.defaultPrevented) return;
+    if (recall.step(e)) e.preventDefault();
+    else if (e.key === "Escape" && onEscape()) e.preventDefault();
+    else if (e.key === "Enter") onAnyEnter(e);
+  };
+}
+
+function ComposerField(props: {
+  rich: ReturnType<typeof useRichEditor>;
+  value: string;
+  shell: boolean;
+  disabled: boolean;
+  placeholder: string;
+  focusSignal: number;
+  handoff: RefObject<{ caret: number; focused: boolean }>;
+  box: RefObject<HTMLTextAreaElement | null>;
+  richBox: RefObject<HTMLElement | null>;
+  menuOpen: RefObject<boolean>;
+  recall: ReturnType<typeof useRecall>;
+  sendable: boolean;
+  aside: ComposerProps["aside"];
+  onChange: (value: string) => void;
+  onSend: () => void;
+  askAside: () => void;
+  onEscape: () => boolean;
+  onKey: (e: KeyEvent<HTMLTextAreaElement>) => void;
+  onPaste: (e: ClipboardEvent<HTMLTextAreaElement>) => void;
+  onAttachFiles: (files: FileList | null | undefined) => boolean;
+  onMenuModEnter: () => void;
+  setCaret: (pos: number) => void;
+}) {
+  const { rich, value, shell, disabled, placeholder, focusSignal, handoff, box, richBox, menuOpen, recall } = props;
+  if (rich.useRich && rich.RichEditor) {
+    return (
+      <rich.RichEditor
+        value={value}
+        shell={shell}
+        disabled={disabled}
+        placeholder={placeholder}
+        focusSignal={focusSignal}
+        initialCaret={handoff.current.caret}
+        autoFocus={handoff.current.focused}
+        boxRef={richBox}
+        isMenuOpen={() => menuOpen.current}
+        onAdapter={rich.setAdapter}
+        onChange={(next) => {
+          recall.forget();
+          props.onChange(next);
+        }}
+        onBeforeCaret={rich.setBefore}
+        onSend={() => {
+          if (!props.sendable) return false;
+          props.onSend();
+          return true;
+        }}
+        onAside={() => {
+          if (!props.aside || props.aside.waits) return false;
+          props.askAside();
+          return true;
+        }}
+        onEscape={props.onEscape}
+        onRecallUp={recall.stepUp}
+        onRecallDown={recall.stepDown}
+        onAttachFiles={props.onAttachFiles}
+        onMenuModEnter={props.onMenuModEnter}
+      />
+    );
+  }
+  return (
+    <TriggerMenuInput
+      ref={box}
+      data-view-focus
+      rows={1}
+      className="kd-composer-box"
+      aria-label="Message Claude"
+      placeholder={placeholder}
+      value={value}
+      disabled={disabled}
+      onFocus={rich.preload}
+      onChange={(e) => {
+        recall.forget();
+        const next = e.target.value;
+        const pos = e.target.selectionStart;
+        props.setCaret(pos);
+        handoff.current = { caret: pos, focused: e.target === document.activeElement };
+        if (next.includes("`")) rich.activate();
+        props.onChange(next);
+      }}
+      onKeyDown={props.onKey}
+      onPaste={props.onPaste}
+    />
+  );
+}
+
+/** Selects a menu item, sending right away when plain Enter confirms a command typed in full. */
+function handleMenuSelect(name: string, details: TriggerMenuSelectDetails, send: () => void) {
+  const key = details.event instanceof KeyboardEvent ? details.event : null;
+  if (key?.key === "Enter" && plain(key) && name === details.match.query) {
+    details.preventDefault();
+    send();
+  }
+}
+
+function ComposerFoot(props: {
+  composer: ComposerProps;
+  shell: boolean;
+  bare: boolean;
+  aside: ComposerProps["aside"];
+  mac: boolean;
+  sendable: boolean;
+  askAside: () => void;
+  onSend: () => void;
+}) {
+  const { composer, shell, bare, aside, mac, sendable, askAside, onSend } = props;
+  const attach = composer.files && (
+    <AttachButton {...composer} disabled={composer.disabled} iconOnly={composer.tools !== undefined} />
+  );
+  const asideBtn = aside && (
+    <Button variant="quiet" kbd={systemText("⌥↵", mac)} disabled={aside.waits} onClick={askAside}>
+      Ask on the side
+    </Button>
+  );
+  return (
+    <Foot
+      tools={composer.tools}
+      attach={attach}
+      hint={<Hint shell={shell} bare={bare} files={composer.files !== undefined} says={composer.hint} />}
+      aside={asideBtn}
+      send={shell ? "Run" : (composer.send ?? "Send")}
+      disabled={!sendable}
+      onSend={onSend}
+    />
+  );
 }
 
 /**
@@ -505,112 +743,70 @@ export function Composer(props: ComposerProps) {
     mac = isMac(),
   } = props;
   const chips = useKeys(mac);
-  const box = useRef<HTMLTextAreaElement>(null);
-  // The slash menu lines up with the frame, so it needs the element in state, not in a ref.
+  const box = useRef<HTMLTextAreaElement | null>(null);
+  const richBox = useRef<HTMLElement | null>(null);
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
-  // A ref, not state: the menu's own key handler may close it before ours runs in the same event.
   const menuOpen = useRef(false);
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [menu] = useState(createTriggerMenuController);
-  // Where you last typed. The menu looks for its trigger only then, once this is drawn.
   const [caret, setCaret] = useState(0);
+  const handoff = useRef<{ caret: number; focused: boolean }>({ caret: 0, focused: false });
+
+  const bare = !carries(props);
+  const shell = bare && !props.from && /^\s*!/.test(value);
+  const rich = useRichEditor(value, shell);
+  const activeBox = rich.useRich ? richBox : box;
+
   const recall = useRecall(history, value, (text) => {
     onChange(text);
-    // Once React has written the value: the caret at the end, like a shell.
     requestAnimationFrame(() => box.current?.setSelectionRange(text.length, text.length));
   });
   const send = () => {
     recall.forget();
     onSend(value);
   };
-  // A line with an image or a note goes to Claude as a message, `!` or not.
-  const bare = !carries(props);
-  const shell = bare && !props.from && /^\s*!/.test(value);
   const sendable = canSend(props);
-  const { triggers, named, problems } = useLists(props, menu, caret, shell, box);
+  const { triggers, named, problems } = useLists(
+    props,
+    menu,
+    rich.useRich ? rich.before : value.slice(0, caret),
+    shell,
+    activeBox,
+  );
 
   useEffect(() => {
+    if (rich.useRich || props.focusSignal === 0) return;
     const el = box.current;
-    if (!el || props.focusSignal === 0) return;
+    if (!el) return;
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
-  }, [props.focusSignal]);
+  }, [props.focusSignal, rich.useRich]);
 
-  const onSelect = (name: string, details: TriggerMenuSelectDetails) => {
-    const key = details.event instanceof KeyboardEvent ? details.event : null;
-    // Enter on a name typed in full sends it; Tab always completes.
-    if (key?.key === "Enter" && plain(key) && name === details.match.query) {
-      details.preventDefault();
-      send();
-    }
-  };
-
-  // An Escape that stopped nothing goes on to the window, which leaves the box (decision 0016).
-  const onEscapeKey = (e: KeyEvent<HTMLTextAreaElement>) => {
-    if (onEscape()) e.preventDefault();
-  };
-
-  // Not in a shell line, which isn't a question.
   const aside = shell || disabled ? undefined : props.aside;
   const askAside = () => {
     if (!aside || aside.waits) return;
     recall.forget();
     aside.ask(value);
   };
-
-  // The menu has taken its keys by now. It stops ⌘/Ctrl+Enter too, but does nothing with it.
-  const onMenuKey = (e: KeyEvent<HTMLTextAreaElement>) => {
-    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
-    menu.close();
-    onEnter(e);
-  };
-
-  const onKey = (e: KeyEvent<HTMLTextAreaElement>) => {
-    if (e.nativeEvent.isComposing) return;
-    if (menuOpen.current && MENU_KEYS.includes(e.key)) return onMenuKey(e);
-    if (e.defaultPrevented) return;
-    if (recall.step(e)) {
-      e.preventDefault();
-    } else if (e.key === "Escape") {
-      onEscapeKey(e);
-    } else if (e.key === "Enter") {
-      onAnyEnter(e);
-    }
-  };
-
-  const onAnyEnter = (e: KeyEvent<HTMLTextAreaElement>) => {
-    if (aside && isOptionEnter(e)) {
-      e.preventDefault();
-      askAside();
-    } else if (!e.shiftKey && !e.altKey) {
-      onEnter(e);
-    }
-  };
-
-  const onEnter = (e: KeyEvent<HTMLTextAreaElement>) => {
-    const el = e.currentTarget;
-    const newline = e.ctrlKey || e.metaKey;
-    if (!newline && insideOpenFence(el.value.slice(0, el.selectionStart))) return;
-    e.preventDefault();
-    if (newline) {
-      // Browsers add no line break for ⌘/Ctrl+Enter, so put one at the caret.
-      el.setRangeText("\n", el.selectionStart, el.selectionEnd, "end");
-      onChange(el.value);
-    } else if (sendable && !e.repeat) {
-      // A held ↵ that opened this chat, as Answer and Reply do, isn't meant for what stands in the box.
-      send();
-    }
-  };
+  const onKey = useComposerKeys({
+    menu,
+    menuOpen,
+    recall,
+    sendable,
+    aside,
+    onChange,
+    onEscape,
+    send,
+    askAside,
+  });
 
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    const text = e.clipboardData.getData("text/plain");
-    // A copied web page carries text too: that pastes as usual, and its images attach.
-    if (attachAll(props, e.clipboardData.files) && !text) e.preventDefault();
+    if (attachAll(props, e.clipboardData.files) && !e.clipboardData.getData("text/plain")) e.preventDefault();
   };
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
-    if (disabled || isDirectoryDrop(e.dataTransfer)) return;
-    if (attachAll(props, e.dataTransfer.files)) e.preventDefault();
+    if (!disabled && !isDirectoryDrop(e.dataTransfer) && attachAll(props, e.dataTransfer.files)) e.preventDefault();
   };
+  const editorProp = rich.useRich && rich.adapter ? { editor: rich.adapter } : {};
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: dropping files is a pointer shortcut; pasting and Attach files do the same from the keyboard.
@@ -629,8 +825,7 @@ export function Composer(props: ComposerProps) {
           onSendNow={props.onSendNow}
           onDelete={(id) => {
             props.onDelete(id);
-            // The button goes away with its message, so the focus would be lost.
-            box.current?.focus();
+            activeBox.current?.focus();
           }}
         />
       )}
@@ -638,39 +833,44 @@ export function Composer(props: ComposerProps) {
         ref={setFrame}
         className="kd-composer-frame"
         data-shell={shell || undefined}
-        // Shell mode says in words what will happen, and what goes with the message needs its row.
         data-line={(props.oneLine && !shell && bare) || undefined}
       >
         <TriggerMenu
           controller={menu}
+          {...editorProp}
           triggers={triggers}
-          onSelect={onSelect}
+          onSelect={(name, details) => handleMenuSelect(name, details, send)}
           onHighlight={setHighlighted}
           onOpenChange={(open) => {
             menuOpen.current = open;
-            // It drops its highlight as it closes without saying so, and opens on the first row again.
             if (!open) setHighlighted(null);
           }}
         >
           {props.from}
           <div className="kd-composer-row">
-            <TriggerMenuInput
-              ref={box}
-              data-view-focus
-              rows={1}
-              className="kd-composer-box"
-              aria-label="Message Claude"
-              placeholder={placeholder}
+            <ComposerField
+              rich={rich}
               value={value}
+              shell={shell}
               disabled={disabled}
-              onChange={(e) => {
-                // Typing makes the recalled text the new draft.
-                recall.forget();
-                setCaret(e.target.selectionStart);
-                onChange(e.target.value);
-              }}
-              onKeyDown={onKey}
+              placeholder={placeholder}
+              focusSignal={props.focusSignal}
+              handoff={handoff}
+              box={box}
+              richBox={richBox}
+              menuOpen={menuOpen}
+              recall={recall}
+              sendable={sendable}
+              aside={aside}
+              onChange={onChange}
+              onSend={send}
+              askAside={askAside}
+              onEscape={onEscape}
+              onKey={onKey}
               onPaste={onPaste}
+              onAttachFiles={(files) => attachAll(props, files)}
+              onMenuModEnter={() => menu.close()}
+              setCaret={setCaret}
             />
             <ChatMark part="chat.message" />
             {!value && <Kbd keys={chips("session.message")} />}
@@ -689,22 +889,17 @@ export function Composer(props: ComposerProps) {
           </TriggerMenuContent>
         </TriggerMenu>
         {!bare && <Attachments {...props} />}
-        <Foot
-          tools={props.tools}
-          attach={props.files && <AttachButton {...props} disabled={disabled} iconOnly={props.tools !== undefined} />}
-          hint={<Hint shell={shell} bare={bare} files={props.files !== undefined} says={props.hint} />}
-          aside={
-            aside && (
-              <Button variant="quiet" kbd={systemText("⌥↵", mac)} disabled={aside.waits} onClick={askAside}>
-                Ask on the side
-              </Button>
-            )
-          }
-          send={shell ? "Run" : (props.send ?? "Send")}
-          disabled={!sendable}
+        <ComposerFoot
+          composer={props}
+          shell={shell}
+          bare={bare}
+          aside={aside}
+          mac={mac}
+          sendable={sendable}
+          askAside={askAside}
           onSend={() => {
             send();
-            box.current?.focus();
+            activeBox.current?.focus();
           }}
         />
         {props.note}
