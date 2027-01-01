@@ -252,7 +252,7 @@ server, id and folder, until MoonVane quits, and Claude's answers to them are ta
 host: the same `PhoneDoor`, `NeedsYou` and lists, fed by what its sessions say (`PhoneSide` in `server-control.ts`).
 systemd has the port open from the start and hands it on as a third socket, so a session can't take the port and get
 what a phone sends. Only root has Tailscale carry the address there, for `pair`, and the host reads whether it does
-([decision NNNN](decisions/NNNN-a-server-serves-its-own-phone-page.md)). `phones.json`, `phone-push.json` and
+([decision 2923](decisions/2923-a-server-serves-its-own-phone-page.md)). `phones.json`, `phone-push.json` and
 `phone-messages.json` are in the service's state folder. With a MoonVane on the line, a phone is told of something
 once it has waited for a minute. A session tells its last turn while a phone or the server's view has it open, and
 `ServerControl.follow` keeps the one from ending it for the other.

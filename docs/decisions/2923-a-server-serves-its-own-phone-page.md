@@ -1,4 +1,4 @@
-# NNNN. A server serves its own phone page, on a port that systemd holds
+# 2923. A server serves its own phone page, on a port that systemd holds
 
 - **Status:** Accepted
 - **Date:** 2027-01-01

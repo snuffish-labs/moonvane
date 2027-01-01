@@ -106,8 +106,9 @@ while this computer is closed.
 
 You can turn on notifications there, as [*Hear when something needs
 you*](use-it-from-your-iphone.md#hear-when-something-needs-you) says. While MoonVane is connected to the server, the
-phone hears of something only once it has waited for a minute, since you may be answering it here. `moonvane
---remote-control phones` lists the phones, and `unpair` with a phone's name shuts it out.
+phone hears of something only once it has waited for a minute, since you may be answering it here.
+
+`moonvane --remote-control phones` lists the phones, and `unpair` with a phone's name shuts one out.
 
 ## When MoonVane can't reach it
 
