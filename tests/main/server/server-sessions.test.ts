@@ -101,6 +101,7 @@ it("lists the server's sessions, hears them and answers them", async () => {
     lost: null,
     repositories: null,
     since: null,
+    limits: null,
     sessions: [],
   };
   expect(sessions.state).toEqual({ ...state, reached: false });
@@ -130,6 +131,16 @@ it("hears of a session that the server's command starts, and of its end", async 
   expect(sessions.stop("server-s1")).toBe(true);
   await soon(() => expect(gone).toEqual([["server-s1", false]]));
   await soon(() => expect(sessions.list()).toEqual([]));
+});
+
+it("says why a session that it started does nothing yet", async () => {
+  const at = server();
+  repository(at.folder, "acme/api");
+  const { sessions } = follow(at.command);
+  await at.says("limits", "at-once", "1");
+  await at.says("start", "acme/api", "Add order export");
+  await at.says("start", "acme/api", "Fix the cart");
+  await soon(() => expect(sessions.list().map(({ server }) => server?.held)).toEqual([undefined, "others"]));
 });
 
 it("starts a session in the server's clone of the repository you are in, which it lists by then", async () => {
@@ -187,6 +198,8 @@ it("has the server do what Settings asks, and say how it is", async () => {
   await sessions.asks({ word: "sign-out", account: "claude" });
   const { about } = await sessions.asks({ word: "about" });
   expect(about?.accounts).toEqual({ ...accounts, claude: { state: "out" } });
+  await sessions.asks({ word: "limits", limits: { hours: null } });
+  expect(sessions.state?.limits).toEqual({ atOnce: 3, hours: null, plan: 80 });
   await sessions.asks({ word: "pause" });
   // The news of it came before the answer.
   expect(sessions.state?.paused).toBe(true);

@@ -6,7 +6,7 @@ import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { Duplex } from "node:stream";
 import type { Asked, ServerNews, ServerRepository, Standing } from "@moonvane/core/host-line";
 import { type AnswersCall, type HostMsg, hostMsgOf, type MainMsg, poolHostMsgOf } from "@moonvane/core/protocol";
-import type { ServerAsk, ServerSession, StartPicks } from "@moonvane/core/server-control";
+import type { ServerAsk, ServerLimits, ServerSession, StartPicks } from "@moonvane/core/server-control";
 import { fullName, type Place } from "../../shared/place.js";
 import { afterReview, type SentComment, settling, withAnswers } from "../../shared/sent-comments.js";
 import type { ViewWord } from "../../shared/terminal.js";
@@ -40,12 +40,14 @@ export type ServerState = {
   repositories: readonly ServerRepository[] | null;
   /** Since when it runs; null until it is reached, and where its MoonVane is too old to be asked about itself. */
   since: number | null;
+  /** Null until it is reached, and where its MoonVane is too old to have them. */
+  limits: ServerLimits | null;
   sessions: readonly ServerRow[];
 };
 
 /** What Settings › Your server asks. */
-export type PageAsk = Extract<ServerAsk, { word: "about" | "pause" | "resume" | "sign-out" | "delete" }>;
-const PAGE_WORDS = ["about", "pause", "resume", "sign-out", "delete"];
+export type PageAsk = Extract<ServerAsk, { word: "about" | "pause" | "resume" | "sign-out" | "delete" | "limits" }>;
+const PAGE_WORDS = ["about", "pause", "resume", "sign-out", "delete", "limits"];
 export const isPageAsk = (ask: ServerAsk | null): ask is PageAsk => ask !== null && PAGE_WORDS.includes(ask.word);
 
 /** A session there, as Settings counts it. `id` is the window's. */
@@ -110,6 +112,7 @@ export class ServerSessions {
   private lost: ServerState["lost"] = null;
   private repositories: ServerState["repositories"] = null;
   private since: number | null = null;
+  private limits: ServerLimits | null = null;
   /** The server can be asked what its sessions changed. */
   private canReview = false;
   private cut: ReturnType<typeof setTimeout> | undefined;
@@ -130,12 +133,12 @@ export class ServerSessions {
 
   /** Null while you have no server. */
   get state(): ServerState | null {
-    const { address, name, reached, paused, lost, repositories, since } = this;
+    const { address, name, reached, paused, lost, repositories, since, limits } = this;
     if (address === null) return null;
     const sessions = this.rows.map(({ id, state, repository, onlyHere }) => ({
       ...{ id: this.idOf(id), state, repository, onlyHere },
     }));
-    return { address, name, reached, paused, lost, repositories, since, sessions };
+    return { address, name, reached, paused, lost, repositories, since, limits, sessions };
   }
 
   /** Follows the server at `address` from here on, or none. The one before goes on with its sessions. */
@@ -155,6 +158,7 @@ export class ServerSessions {
     this.paused = false;
     this.repositories = null;
     this.since = null;
+    this.limits = null;
     this.canReview = false;
     this.lost = null;
     this.tries = 0;
@@ -170,14 +174,19 @@ export class ServerSessions {
 
   list(): SessionInfo[] {
     const { name, lost } = this;
-    return this.rows.map(({ id, name: title, folder, place, since, repository }) => ({
+    return this.rows.map(({ id, name: title, folder, place, since, repository, held }) => ({
       ...{ id: this.idOf(id), cwd: folder, title, state: "running" as const, startedAt: since, activeAt: since },
       ...{ repository: place, place },
       ...this.says.get(this.idOf(id)),
       ...this.commentsOf(this.idOf(id)),
       // Your review's drafts are kept by it.
       link: `${this.keys}${id} ${folder}`,
-      server: { name, ...(repository !== null && { repository }), ...(lost && { lostAt: lost.since }) },
+      server: {
+        name,
+        ...(repository !== null && { repository }),
+        ...(held && { held }),
+        ...(lost && { lostAt: lost.since }),
+      },
     }));
   }
 
@@ -306,7 +315,7 @@ export class ServerSessions {
 
   /** Has the server do what Settings asks, or say it. */
   async asks(ask: PageAsk): Promise<Asked> {
-    return this.hostFor(this.since !== null).asks(ask);
+    return this.hostFor(ask.word === "limits" ? this.limits !== null : this.since !== null).asks(ask);
   }
 
   /** The host, for an ask that it `knows`: it would take one that it can't read for a broken line. */
@@ -440,10 +449,11 @@ export class ServerSessions {
     this.events.changed();
   }
 
-  private hears({ name, since, paused, sessions, repositories, reviews }: ServerNews): void {
+  private hears({ name, since, paused, sessions, repositories, reviews, limits }: ServerNews): void {
     this.name = name;
     this.paused = paused;
     this.since = since ?? null;
+    this.limits = limits ?? null;
     this.canReview = reviews === true;
     this.repositories = repositories ?? null;
     this.reached = true;

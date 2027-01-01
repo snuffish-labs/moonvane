@@ -87,6 +87,7 @@ const DAY = 24 * 60 * 60_000;
 const NORTH: ServerState = {
   ...{ address: "sam@north.example.com", name: "north", reached: true, paused: false, lost: null },
   since: Date.now() - 6.5 * DAY,
+  limits: { atOnce: 3, hours: 8, plan: 80 },
   repositories: ["acme/shop-web", "acme/api"].map((name) => ({ name, place: `github.com/${name}` })),
   sessions: [
     { id: "server-1", state: "needs-you", repository: "acme/shop-web", onlyHere: { commits: 1, files: 0 } },
@@ -230,7 +231,7 @@ it("says in Settings' list how each part of your server is, also after that chan
   await page.getByText("MoonVane 0.41").waitFor();
   const says = () => page.getByRole("group", { name: "Your server" }).getByRole("button").allTextContents();
   expect(await says()).toEqual([
-    ...["Connection reached", "Sessions 1 needs you", "Accounts 2 of 3"],
+    ...["Connection reached", "Sessions 1 needs you", "Limits 3 at a time", "Accounts 2 of 3"],
     ...["Repositories 2", "Logs nothing wrong", "Version 0.42 ready"],
   ]);
   await page.evaluate("window.pauses()");

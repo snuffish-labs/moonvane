@@ -184,6 +184,15 @@ function lettered(model: Model, sequence: string): Pressed {
   return choice ? choosing(model, choice) : { state };
 }
 
+/** What ← and → do on a row with a value: less or more of it. Null on any other. */
+function turning({ state, data, now }: Model, name: string): Pressed | null {
+  const turns = state.inside && state.item !== "Sessions" && rowsOf(state.item, data, now)[state.row]?.turns;
+  const isLess = name === "h" || name === "left";
+  if (!turns || (!isLess && name !== "l" && name !== "right")) return null;
+  const word = isLess ? turns.less : turns.more;
+  return word === null ? { state } : { state, act: { does: "run", words: wordsIn(word) } };
+}
+
 const back = (state: State): State =>
   state.reading === null ? { ...state, inside: false } : { ...state, reading: null };
 
@@ -197,6 +206,8 @@ export function press(model: Model, key: Key): Pressed {
   if (name === "escape") return { state: back(state) };
   if (key.ctrl || key.meta) return { state };
   if (Object.hasOwn(BY, name)) return { state: moving(now, BY[name] ?? 0) };
+  const turned = turning(now, name);
+  if (turned) return turned;
   if (isEnter(key) || name === "l" || name === "right") return entering(now);
   if (name === "h" || name === "left") return { state: back(state) };
   return lettered(now, sequence);

@@ -223,6 +223,12 @@ and `src/server/look-after.ts` has the words for that. The host's Node may be ru
 that Linux keeps a session's command out of the host's memory, and the host refuses to run where nothing does
 ([decision 2889](decisions/2889-the-setup-makes-a-user-and-a-node-nobody-can-look-into.md)).
 
+**A server's limits.** `ServerControl` holds back what a session was started for (`first` in `sessions.json`) until the limits
+let it begin (`packages/core/src/runtime/server-limits.ts`, [decision 2926](decisions/2926-a-servers-limits-hold-back-new-sessions.md)).
+It looks when a session's state changes, when Claude says how much of the plan is used, and each minute. In the same minute it
+pauses the sessions once nobody has looked for too long. `away` in `sessions.json` says that the pause is its own, so the next
+look ends it: a MoonVane that connects, an ask on the command's socket, or a phone that opens the page.
+
 **The server's sessions here.** `ServerSessions` (`src/main/server/server-sessions.ts`) runs the system's `ssh` to the
 `serverAddress` setting and talks to the host there as to the one here (`HostProcess`). It keeps a list of its own beside
 `Sessions`, which never has them: what main does with a session's folder, record or process would act on this computer

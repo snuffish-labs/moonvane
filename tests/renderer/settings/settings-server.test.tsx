@@ -15,7 +15,7 @@ const north: ServerState = {
   paused: false,
   lost: null,
   repositories: [],
-  ...{ since: null, sessions: [] },
+  ...{ since: null, limits: null, sessions: [] },
 };
 const ABOUT: ServerAbout = {
   accounts: {
@@ -68,7 +68,7 @@ it("says why it can't be reached, tries again, and keeps the address to put it r
   const why = "sam@nort: Could not resolve hostname nort";
   const { onAddress, tryNow, is } = open({
     ...{
-      since: null,
+      ...{ since: null, limits: null },
       sessions: [],
       address: "sam@nort",
       name: "nort",
@@ -150,6 +150,29 @@ it("pauses the server and has it go on", async () => {
   await press("Go on");
   expect(ask).toHaveBeenLastCalledWith({ word: "resume" });
   expect(screen.getByRole("alert").textContent).toBe("The line to it is cut.");
+});
+
+it("says what holds the server back, and changes that", async () => {
+  const { ask, is } = open({ ...running, limits: { atOnce: 3, hours: null, plan: 80 } });
+  const picked = (name: string) => {
+    const radios = within(screen.getByRole("radiogroup", { name })).getAllByRole("radio");
+    return radios.map((one) => `${one.closest("label")?.textContent}${one.ariaChecked === "true" ? " ✓" : ""}`);
+  };
+  expect(group("Limits")[0]).toBe("3 at a time");
+  expect(picked("Sessions at the same time")).toEqual(["1", "2", "3 ✓", "4", "6"]);
+  expect(picked("Go on without you for")).toEqual(["2 h", "8 h", "24 h", "always ✓"]);
+  await act(async () => void fireEvent.click(screen.getByText("60%")));
+  expect(ask).toHaveBeenLastCalledWith({ word: "limits", limits: { plan: 60 } });
+  ask.mockRejectedValueOnce(new Error("The line to it is cut."));
+  await act(async () => void fireEvent.click(screen.getByText("always")));
+  await act(async () => void fireEvent.click(screen.getByText("24 h")));
+  expect(screen.getByRole("alert").textContent).toBe("The line to it is cut.");
+  // Typed on the server, where it can be any number.
+  is({ ...running, limits: { atOnce: 5, hours: 8, plan: 80 } });
+  expect(picked("Sessions at the same time")).toEqual(["1", "2", "3", "4", "5 ✓", "6"]);
+  is({ ...running, limits: { atOnce: null, hours: 8, plan: 80 } });
+  expect(group("Limits")[0]).toBe("no limit");
+  expect(picked("Sessions at the same time").at(-1)).toBe("no limit ✓");
 });
 
 it("says what only the server has of a repository before it deletes that", async () => {

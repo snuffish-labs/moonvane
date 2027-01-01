@@ -24,6 +24,7 @@ import {
   type SaidBy,
 } from "@moonvane/core/protocol";
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
+import type { HeldBack } from "@moonvane/core/server-control";
 import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { ChatAsk, PassedOn } from "../../shared/cards.js";
 import type { OwnReview } from "../../shared/findings.js";
@@ -394,8 +395,9 @@ export type SessionInfo = {
   /**
    * It is on your own server (decision 2905), by its name; `lostAt` since when MoonVane can't reach that. Absent for one
    * on this computer. `cwd` is then a folder there. `repository`: the one the server gave it a worktree of.
+   * `held`: why it hasn't begun on what it was started for.
    */
-  server?: { name: string; repository?: string; lostAt?: number };
+  server?: { name: string; repository?: string; held?: HeldBack; lostAt?: number };
   /** A command runs in one of its terminals, or an app's server that MoonVane started in it: both end with the session. */
   runsBeside?: true;
 };

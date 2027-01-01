@@ -1,6 +1,6 @@
 // A server as the boards SV-* have it, for the tests of its full-screen view.
 
-import type { ServerSession } from "@moonvane/core/server-control";
+import { LIMITS, type ServerSession, type ServerStatus } from "@moonvane/core/server-control";
 import { type Data, type Model, START, type State } from "../../src/server/view/model.js";
 
 const MINUTE = 60_000;
@@ -14,13 +14,18 @@ export const sessionOf = (one: Partial<ServerSession>): ServerSession => ({
   ...one,
 });
 
+/** With no session, as it is right after the setup. */
+export const statusOf = (one: Partial<ServerStatus>): ServerStatus => ({
+  ...{ since: 0, paused: false, limits: LIMITS, limitsChosen: true, sessions: [] },
+  ...one,
+});
+
 const NOTHING_LEFT = { commits: 0, files: 0 };
 
 export const DATA: Data = {
   server: "north",
-  status: {
+  status: statusOf({
     since: NOW - 6 * 24 * 60 * MINUTE,
-    paused: false,
     sessions: [
       sessionOf({ id: "2", name: "Add order export", repository: "acme/api", state: "working", since: NOW }),
       sessionOf({
@@ -29,7 +34,7 @@ export const DATA: Data = {
       }),
       sessionOf({}),
     ],
-  },
+  }),
   look: {
     limits: [{ window: "five_hour", utilization: 41, resetsAt: null, status: "allowed" }],
     repositories: ["acme/api", "acme/shop-web"],

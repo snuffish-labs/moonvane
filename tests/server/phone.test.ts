@@ -139,6 +139,17 @@ it("gives a session what you write on the phone, also after a restart that came 
   await vi.waitFor(() => expect(runs[0]?.told).toContainEqual(write));
 });
 
+it("goes on with what it paused while you were away once you open the page on your phone", async () => {
+  const at = await forPhones();
+  await at.pairs();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  ends.push(() => vi.useRealTimers());
+  vi.advanceTimersByTime(9 * 60 * 60_000);
+  at.kept.pause([], true);
+  at.page();
+  await vi.waitFor(() => expect(at.kept.paused).toBeNull());
+});
+
 it("says why no phone can come, and gives no code then", async () => {
   const taken = await forPhones({ goes: { state: "failed", why: `https://${HOST} already goes to a notebook.` } });
   await expect(pairText(taken.command, false)).rejects.toThrow("already goes to a notebook");

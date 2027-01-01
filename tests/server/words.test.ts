@@ -10,6 +10,7 @@ import type { ServerAsk } from "@moonvane/core/server-control";
 import { expect, it, vi } from "vitest";
 import { askServer, lasted, sessionNamed, statusText, wordText } from "../../src/server/words.js";
 import { ends, type Run, server } from "./host.js";
+import { statusOf } from "./view-example.js";
 
 type Given = Extract<ServerAsk, { word: "answer" }>["given"];
 
@@ -204,9 +205,7 @@ it("names a session only by what is one session's", () => {
   ];
   expect(sessionNamed("1", sessions).id).toBe("1");
   expect(() => sessionNamed("Same", sessions)).toThrow("Give the number: 1, 2.");
-  expect(statusText({ since: 0, paused: false, sessions: sessions.slice(0, 1) }, 0, "north")).toContain(
-    "can't read its git",
-  );
+  expect(statusText(statusOf({ sessions: sessions.slice(0, 1) }), 0, "north")).toContain("can't read its git");
 });
 
 it("rounds down to the largest unit", () => {

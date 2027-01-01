@@ -38,6 +38,7 @@ function onNorth(lostAt?: number): BridgeData {
     ],
     ownServer: {
       ...{ address: "sam@north.example.com", name: "north", reached: true, paused: false, since: NOW, sessions: [] },
+      limits: { atOnce: 3, hours: 8, plan: 80 },
       lost: lostAt === undefined ? null : { since: lostAt, why: "Connection timed out" },
       repositories: [{ name: "acme/shop-web", place: WEB.id }],
     },

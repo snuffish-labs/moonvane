@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { screen } from "../../src/server/view/screen.js";
 import { painted, plain, widthOf, wrap } from "../../src/server/view/text.js";
-import { DATA, modelOf, sessionOf } from "./view-example.js";
+import { DATA, modelOf, sessionOf, statusOf } from "./view-example.js";
 
 const linesOf = (...of: Parameters<typeof modelOf>) =>
   screen(modelOf(...of)).map((line) =>
@@ -27,11 +27,11 @@ it("shows the menu, the sessions with yours first, and what the first one asks",
       "   Devices         2 connected     │  ◆ Add order export                acme/api         now",
       "   Accounts        signed in       │  ✓ Upgrade to Node 26              acme/shop-web    08:40",
       "   Repositories    2               │",
-      `   Logs            nothing wrong   │ ${"─".repeat(63)}`,
-      "   Check           all work        │  Fix the cart total   1 commit isn't pushed",
-      "   Update          ready           │",
-      "   Stop or remove                  │  Found it: the discount is taken off twice when a cart is",
-      "                                   │  reloaded. Added a test for it.",
+      `   Settings        3 at a time     │ ${"─".repeat(63)}`,
+      "   Logs            nothing wrong   │  Fix the cart total   1 commit isn't pushed",
+      "   Check           all work        │",
+      "   Update          ready           │  Found it: the discount is taken off twice when a cart is",
+      "   Stop or remove                  │  reloaded. Added a test for it.",
       "                                   │",
       "                                   │  Asks: Should old carts be put right too?",
       "                                   │",
@@ -45,6 +45,23 @@ it("shows the menu, the sessions with yours first, and what the first one asks",
       " j k choose   ↵ go in   1 2 3 answer   p pause all   : command   q leave",
     ].join("\n"),
   );
+});
+
+it("shows each limit with what there is on either side of it", () => {
+  const text = shown({ item: "Settings", inside: true });
+  expect(text).toContain("│  Limits\n");
+  expect(text).toContain("│   Sessions at the same time         ‹  3        ›\n");
+  expect(text).toContain("│   Go on without you for             ‹  8 hours  ›\n");
+  expect(text).toContain("│   Start nothing new at              ‹  80%      ›\n");
+  expect(text).toContain(" j k choose   h l change   esc back to the menu   : command   q leave");
+  expect(shown({ item: "Settings", inside: true }, {}, 48, 20)).toMatch(/Go on without you for +‹ {2}8 hours {2}›/);
+});
+
+it("says why a session that was started does nothing yet", () => {
+  const held = sessionOf({ state: "idle", held: "others" });
+  const text = shown({}, { status: statusOf({ sessions: [held] }), open: null });
+  expect(text).toMatch(/○ Fix the cart total +acme\/shop-web +waits/);
+  expect(text).toContain("Waits until another is idle.");
 });
 
 it("says how to start the first session", () => {
@@ -124,7 +141,7 @@ it("says when only MoonVane can answer", () => {
 
 it("shows why a session ended, and why the server doesn't answer", () => {
   const ended = sessionOf({ state: "ended", why: "The folder is gone." });
-  const status = { since: 0, paused: true, sessions: [ended] };
+  const status = statusOf({ paused: true, sessions: [ended] });
   const text = shown({}, { status, open: null });
   expect(text).toContain("✕ Fix the cart total");
   expect(text).toContain("The folder is gone.");
@@ -153,7 +170,7 @@ it("shows what broke a turn, and a question in the chat once", () => {
 
 it("keeps the chosen session in sight among many", () => {
   const sessions = Array.from({ length: 30 }, (_, i) => sessionOf({ id: `${i}`, name: `Task ${i}`, state: "idle" }));
-  const text = shown({ inside: true, session: "20" }, { status: { since: 0, paused: false, sessions }, open: null });
+  const text = shown({ inside: true, session: "20" }, { status: statusOf({ sessions }), open: null });
   expect(text).toContain("○ Task 20");
   expect(text).toContain("24 more");
 });
