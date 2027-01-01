@@ -269,6 +269,19 @@ it("shows a card's whole command and Claude's last words, and goes back to the l
   expect(streams.at(-1)?.path).toBe("/api/list");
 });
 
+it("shows a command's description above the command on a phone approval card", async () => {
+  const withDesc: PhoneShown["card"] = {
+    ...CARD,
+    ask: { kind: "approval", detail: "git push origin refund-table", description: "Push the refund-table branch" },
+  };
+  await open("Refund table", { card: withDesc, session });
+  const why = document.querySelector(".kp-why");
+  const cmd = document.querySelector(".kp-cmd");
+  expect(why?.textContent).toBe("Push the refund-table branch");
+  expect(cmd?.textContent).toBe("git push origin refund-table");
+  expect(why && cmd ? Boolean(why.compareDocumentPosition(cmd) & Node.DOCUMENT_POSITION_FOLLOWING) : false).toBe(true);
+});
+
 it("asks why before it denies, and stays with the reason when MoonVane doesn't take it", async () => {
   refusal = "This no longer waits.";
   await open("Refund table", { card: CARD, session });

@@ -91,6 +91,13 @@ function detailOf(tool: string, input: Record<string, unknown>): string {
   return app === null ? does : `${app}\n${does}`;
 }
 
+/** Claude's plain-language description of a shell command, when it adds something beside the command itself. */
+function descriptionOf(tool: string, input: Record<string, unknown>, detail: string): string | undefined {
+  if (tool !== "Bash" && tool !== "PowerShell") return undefined;
+  const raw = typeof input.description === "string" ? input.description.trim() : "";
+  return raw !== "" && raw !== detail.trim() ? raw : undefined;
+}
+
 /**
  * Approval, question and trust cards. Each card has a random id; only an answer for a
  * pending id counts, and the first answer wins.
@@ -338,11 +345,14 @@ export class CardBroker {
     const change = changeOf(tool, input, this.cwd);
     const app = openingOf(tool, input);
     const uses = usesOf(tool, input);
+    const detail = detailOf(tool, input);
+    const description = descriptionOf(tool, input, detail);
     const card: ApprovalCard = {
       id: this.newId(),
       kind: "approval",
       tool,
-      detail: detailOf(tool, input),
+      detail,
+      ...(description && { description }),
       ...(change && { change }),
       ...(app && { app }),
       ...(uses && { uses }),

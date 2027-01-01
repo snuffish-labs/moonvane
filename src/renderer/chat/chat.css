@@ -739,6 +739,12 @@
   font-variant-numeric: tabular-nums;
 }
 /* Approval and trust cards in the chat: the command or folder, a note, then the answers at the right. */
+.kd-card-why {
+  margin: 0;
+  color: var(--fg);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+  overflow-wrap: anywhere;
+}
 .kd-card-detail {
   max-height: var(--output-h);
   margin: 0;

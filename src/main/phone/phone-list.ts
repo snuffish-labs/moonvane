@@ -156,7 +156,12 @@ function askOf(card: Ask | Counted["card"]): PhoneCard["ask"] {
   // You allow another app where you can see it, and where the key that stops Claude is.
   if (card.kind === "approval" && card.app) return { kind: "elsewhere" };
   if (card.kind === "approval" && "detail" in card)
-    return { kind: "approval", detail: card.detail, ...(card.change && { change: card.change }) };
+    return {
+      kind: "approval",
+      detail: card.detail,
+      ...(card.description && { description: card.description }),
+      ...(card.change && { change: card.change }),
+    };
   if (card.kind === "question" && "questions" in card) return { kind: "question", questions: card.questions };
   if (card.kind === "surface" && "choices" in card && !card.multi && card.choices.length > 0)
     return { kind: "pick", choices: card.choices, recommended: card.recommended ?? null };

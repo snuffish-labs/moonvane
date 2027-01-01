@@ -265,3 +265,23 @@ it("puts server notices on top of Needs you and opens each as a notice card", ()
     },
   });
 });
+
+it("carries a shell command's description on a phone approval card when present", () => {
+  const withDesc = {
+    sessionId: "1",
+    card: {
+      id: "c1",
+      kind: "approval",
+      tool: "Bash",
+      detail: "git push origin main",
+      description: "Push the release branch",
+    },
+    since: 10,
+  } as unknown as Entry;
+  const all = sources([session("1")], [withDesc]);
+  expect(phoneShownOf({ session: "link-1", card: "c1" }, all).card?.ask).toEqual({
+    kind: "approval",
+    detail: "git push origin main",
+    description: "Push the release branch",
+  });
+});

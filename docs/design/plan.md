@@ -176,11 +176,11 @@ Surface Claude's plain-language description of a Bash command directly on approv
 phone, instead of showing it only among the session's steps. Promoted from Ideas by Snuffish on 2027-01-01; tracking
 issue [#2993](https://github.com/snuffish-labs/moonvane/issues/2993).
 
-- **CD1.** Draw three directions on Needs you's Bash approval card (`RN-commands`), pick, and record the board.
+- ✓ **CD1.** Draw three directions on Needs you's Bash approval card (`RN-commands`), pick, and record the board.
 
-- **CD2.** Thread Bash `description` through `@moonvane/core` `ApprovalCard` and show it in Needs you, chat and phone.
+- ✓ **CD2.** Thread Bash `description` through `@moonvane/core` `ApprovalCard` and show it in Needs you, chat and phone.
 
-- **CD3.** Guide update and visual board comparison.
+- ✓ **CD3.** Guide update and visual board comparison.
 
 ## IM · Draw your message at Enter
 

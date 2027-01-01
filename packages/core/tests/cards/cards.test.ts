@@ -162,6 +162,22 @@ describe("cards.ts CardBroker approvals", () => {
     expect(await p).toEqual({ behavior: "deny", message: "The user denied this: use a temp dir" });
   });
 
+  it("carries a shell command's description when it adds something beside the command", () => {
+    const { b, cards } = broker();
+    void callIn(b, "Bash", { command: "npm test -- refund-email", description: "Run refund email unit tests" });
+    void callIn(b, "PowerShell", { command: "Get-ChildItem", description: "  List files  " });
+    void callIn(b, "Bash", { command: "npm test", description: "npm test" });
+    void callIn(b, "Bash", { command: "ls", description: "   " });
+    void callIn(b, "WebFetch", { url: "https://example.com", description: "Ignored for non-shell tools" });
+    expect(cards.map((c) => (c.kind === "approval" ? c.description : undefined))).toEqual([
+      "Run refund email unit tests",
+      "List files",
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
   const callIn = (b: CardBroker, tool: string, input: Record<string, unknown>, more: object = {}) =>
     b.canUseTool(tool, input, {
       ...{ signal: signal(), toolUseID: "t1", decisionReason: "This command requires approval" },
