@@ -233,4 +233,80 @@ describe("packaging configuration and release gate", () => {
       rmSync(stage, { recursive: true, force: true });
     }
   });
+
+  it("packages the Linux server via Docker on non-Linux hosts without touching host node_modules", () => {
+    const stage = mkdtempSync(join(tmpdir(), "moonvane-server-pkg-"));
+    const bin = mkdtempSync(join(tmpdir(), "moonvane-docker-bin-"));
+    try {
+      mkdirSync(join(stage, "bin"), { recursive: true });
+      mkdirSync(join(stage, "dist", "renderer", "assets"), { recursive: true });
+      writeFileSync(
+        join(stage, "package.json"),
+        JSON.stringify({ name: "moonvane", version: "0.1.0", type: "module" }),
+      );
+      writeFileSync(join(stage, "bin", "moonvane.mjs"), 'export const ok = "moonvane";\n');
+      writeFileSync(join(stage, "dist", "renderer", "phone.html"), '<script src="./assets/phone.js"></script>\n');
+      writeFileSync(join(stage, "dist", "renderer", "phone.webmanifest"), "{}");
+      writeFileSync(join(stage, "dist", "renderer", "phone-icon.png"), "png");
+      writeFileSync(join(stage, "dist", "renderer", "phone-push.js"), "");
+      writeFileSync(join(stage, "dist", "renderer", "assets", "phone.js"), "console.log('phone');\n");
+      // Fake docker records the exact arguments and verifies host-staged outputs exist before the container runs.
+      writeFileSync(join(bin, "docker"), '#!/bin/sh\nfor arg in "$@"; do printf "%s\\n" "$arg"; done\n', {
+        mode: 0o755,
+      });
+
+      const scriptUrl = new URL(`file://${join(root, "scripts", "server-package.mjs")}`).href;
+      const viteUrl = new URL(`file://${join(root, "node_modules", "vite", "dist", "node", "index.js")}`).href;
+      const runAsDarwin = (pathEnv: string, extraArgs: string[] = []) =>
+        spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `await import(${JSON.stringify(viteUrl)}); Object.defineProperty(process, "platform", { value: "darwin" }); await import(${JSON.stringify(scriptUrl)});`,
+            "--",
+            ...extraArgs,
+          ],
+          {
+            cwd: stage,
+            encoding: "utf8",
+            env: { ...process.env, PATH: pathEnv, VERSION: "1.2.3" },
+          },
+        );
+
+      const ok = runAsDarwin(`${bin}${delimiter}${process.env.PATH}`);
+      expect(ok.status, ok.stderr).toBe(0);
+      expect(ok.stdout.trim().split("\n")).toEqual([
+        "run",
+        "--rm",
+        "--platform",
+        "linux/amd64",
+        "-v",
+        `${stage}:/work`,
+        "-w",
+        "/work",
+        "-e",
+        "VERSION=1.2.3",
+        "node:22-bookworm",
+        "node",
+        "scripts/server-package.mjs",
+        "--finish",
+      ]);
+      expect(existsSync(join(stage, "release", "moonvane-server", "dist", "moonvane.js"))).toBe(true);
+      expect(existsSync(join(stage, "release", "moonvane-server", "dist", "renderer", "assets", "phone.js"))).toBe(
+        true,
+      );
+
+      const noDocker = runAsDarwin("/nonexistent");
+      expect(noDocker.status).not.toBe(0);
+      expect(noDocker.stderr).toContain("Docker is needed");
+
+      const finishOnDarwin = runAsDarwin(`${bin}${delimiter}${process.env.PATH}`, ["--finish"]);
+      expect(finishOnDarwin.status).not.toBe(0);
+      expect(finishOnDarwin.stderr).toContain("can only be finished on Linux");
+    } finally {
+      rmSync(stage, { recursive: true, force: true });
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
 });

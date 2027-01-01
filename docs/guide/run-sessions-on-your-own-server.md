@@ -14,8 +14,8 @@ This page follows what MoonVane does in its tests. The way over SSH to a real se
 
 1. On the server, get `moonvane-server-<version>-linux-x64.tar.gz` from
    [the newest release](https://github.com/snuffish-labs/moonvane/releases/latest) and unpack it. Release 0.1.0 doesn't have
-   the file. Until a newer one is out, make it from MoonVane's code on a computer with Linux on x64: `npm ci`, then
-   `npm run package:server`, which puts it in `release/`.
+   the file. Until a newer one is out, make it from MoonVane's code with `npm ci`, then
+   `npm run package:server`, which puts it in `release/` (on macOS, it uses Docker for the Linux steps).
 2. In the folder you unpacked, run `bin/moonvane --remote-control`.
 3. Answer what it asks: Claude's sign-in, then GitHub, Azure DevOps, whose name the commits have, how many sessions may
    work at the same time and your iPhone. You can skip GitHub,
