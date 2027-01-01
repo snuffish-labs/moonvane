@@ -76,7 +76,6 @@ export function serveTemplates(deps: {
   dirOf: (at: TemplateRef) => string;
 } {
   const { handle, library, projects, trusted, untold, changeUntold, uses, trash, folder, hand, changed, failed } = deps;
-  const { drafts } = deps;
   const watchers = new Map<string, FSWatcher>();
   /** The folders that couldn't be followed when last tried. */
   const unfollowed = new Set<string>();
@@ -148,24 +147,15 @@ export function serveTemplates(deps: {
     uses.moved(was, now);
     await changeUntold((untold) => untold.flatMap((path) => (path === was ? (now ?? []) : path)));
   };
-  /**
-   * Makes a change of MoonVane's own to the template `file` in `dir`, which gives its file's name in `there` after it, or
-   * null for one that is gone, and has the draft that changes that template go on with it as it is then.
-   */
-  const followed = async <T extends string | null>(
-    dir: string,
-    file: string,
-    make: () => T | Promise<T>,
-    there = dir,
-  ): Promise<T> => {
-    const held = (folderOf: string, name: string) => ({
-      path: join(folderOf, name),
-      text: readTemplate(folderOf, name),
-    });
-    const was = held(dir, file);
-    const now = await make();
-    if (followTemplate(drafts.dir, was, now === null ? null : held(there, now))) drafts.changed();
-    return now;
+  const held = (dir: string, file: string) => ({ path: join(dir, file), text: readTemplate(dir, file) });
+  /** Has the draft that changes the template that was `was` go on with it in `file` in `dir`, where MoonVane put it. */
+  const bringDraft = (was: ReturnType<typeof held>, dir: string, file: string) => {
+    try {
+      if (followTemplate(deps.drafts.dir, was, held(dir, file))) deps.drafts.changed();
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      throw new Error(`The template is changed, but the draft of a change to it couldn't go on with it: ${why}`);
+    }
   };
   /** An answer that changes the template the window names, and has the window list again. */
   const change = (make: (dir: string, file: string, arg: unknown) => unknown) => async (ref: unknown, arg: unknown) => {
@@ -181,18 +171,19 @@ export function serveTemplates(deps: {
   handle(
     "templates:rename",
     change(async (dir, file, name) => {
-      const now = await followed(dir, file, () => renameTemplate(dir, file, textOf(name, "A template's name")));
+      const was = held(dir, file);
+      const now = renameTemplate(dir, file, textOf(name, "A template's name"));
       await carry(join(dir, file), join(dir, now));
+      bringDraft(was, dir, now);
       return now;
     }),
   );
   handle(
     "templates:describe",
-    change(async (dir, file, when) => {
-      await followed(dir, file, () => {
-        describeTemplate(dir, file, when === null ? null : textOf(when, "What a template is for"));
-        return file;
-      });
+    change((dir, file, when) => {
+      const was = held(dir, file);
+      describeTemplate(dir, file, when === null ? null : textOf(when, "What a template is for"));
+      bringDraft(was, dir, file);
     }),
   );
   handle(
@@ -206,19 +197,17 @@ export function serveTemplates(deps: {
       const there = shelfFor(shelf);
       if (there === dir) throw new Error("It is on that shelf already");
       const move = () => moveTemplate(dir, file, there);
-      const moved = () => (shelf.shelf === "own" ? move() : keepingTrust(folder(shelf.folder), deps, move));
-      const now = await followed(dir, file, moved, there);
+      const was = held(dir, file);
+      const now = shelf.shelf === "own" ? move() : await keepingTrust(folder(shelf.folder), deps, move);
       await carry(join(dir, file), join(there, now));
+      bringDraft(was, there, now);
       return now;
     }),
   );
   handle(
     "templates:delete",
     change(async (dir, file) => {
-      await followed(dir, file, async () => {
-        await trash(templatePath(dir, file));
-        return null;
-      });
+      await trash(templatePath(dir, file));
       await carry(join(dir, file), null);
     }),
   );

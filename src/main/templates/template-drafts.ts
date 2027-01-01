@@ -117,9 +117,19 @@ export const startDraft = (dir: string, asked: string): string =>
     of: null,
   });
 
-/** The draft that changes the template at `path`, which holds `text`: the one there is, else a new one. */
-export const draftOfTemplate = (dir: string, path: string, text: string): string =>
-  draftWhere(dir, (kept) => kept.of?.path === path) ?? begin(dir, { asked: "", dsl: text, of: { path, was: text } });
+/**
+ * The draft that changes the template at `path`, which holds `text`: the one there is, else a new one. One in which
+ * nothing was changed or asked yet takes the template as it is now.
+ */
+export function draftOfTemplate(dir: string, path: string, text: string): string {
+  const id = draftWhere(dir, (kept) => kept.of?.path === path);
+  const fresh = { dsl: text, of: { path, was: text } };
+  if (id === null) return begin(dir, { asked: "", ...fresh });
+  const kept = readDraft(dir, id);
+  if (kept.asked === "" && kept.dsl === kept.of?.was && kept.dsl !== text)
+    keep(draftPath(dir, id), { ...kept, ...fresh });
+  return id;
+}
 
 /** All that the draft `id` keeps: what the window shows of it, and what its talk starts from or goes on with. */
 export const readDraft = (dir: string, id: string): Kept => keptIn(draftPath(dir, id));
@@ -199,19 +209,15 @@ export const keepDrawn = (dir: string, id: string, dsl: string): void =>
 type Held = { path: string; text: string };
 
 /**
- * MoonVane itself renamed, described or moved the template at `was`, which is at `now` since, or with null deleted it:
- * the draft that changes it goes on with it there, with the name and the use it was given, or is a draft of a new one.
- * Returns whether there was such a draft.
+ * MoonVane itself renamed, described or moved the template at `was`, which is at `now` since: the draft that changes it
+ * goes on with it there, with the name and the use it was given. Returns whether there was such a draft.
  */
-export function followTemplate(dir: string, was: Held, now: Held | null): boolean {
+export function followTemplate(dir: string, was: Held, now: Held): boolean {
   const id = draftWhere(dir, (kept) => kept.of?.path === was.path);
   if (id === null) return false;
   const path = draftPath(dir, id);
   const kept = keptIn(path);
-  if (now === null || kept.of === null) {
-    keep(path, { ...kept, of: null });
-    return true;
-  }
+  if (kept.of === null) return false;
   const [before, after, mine] = [saidOf(was.text), saidOf(now.text), saidOf(kept.dsl)];
   const said = {
     template: after.template === before.template ? mine.template : after.template,

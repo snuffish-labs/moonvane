@@ -80,7 +80,7 @@ import type { ServerSessions } from "../server/server-sessions.js";
 import { readProjectModelSettings } from "../settings/claude-settings.js";
 import { serveTemplateDrafts } from "../templates/serve-template-drafts.js";
 import { draftOfTalk, talkTitle } from "../templates/template-drafts.js";
-import { type HeldTrust, keepingTrust, kitOf } from "../templates/templates.js";
+import { type HeldTrust, keepingTrust, kitOf, remembersTrust } from "../templates/templates.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers, disallowAdoTools } from "./ado-tools.js";
 import type { EarlyStarts } from "./early-start.js";
@@ -1458,7 +1458,9 @@ export function serveSessions<
   };
   const saveAsTemplate = async (cwd: unknown, dsl: string, named: SaveAs | null) => {
     const to = await savesTo(cwd, named?.shelf ?? "project");
-    const save = () => saveTemplate(to.dir, dsl, named);
+    // A change to a project's template is its source, which may use the macros of that kit: read only where it is trusted.
+    const kit = to.project !== null && remembersTrust(templates.trusted(), to.project) ? to.project : null;
+    const save = () => saveTemplate(to.dir, dsl, named, kit);
     const file = to.project === null ? save() : await keepingTrust(to.project, templates, save);
     // A shelf's first file makes its folder, which nothing follows yet.
     templates.changed();

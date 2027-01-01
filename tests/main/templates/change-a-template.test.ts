@@ -49,6 +49,7 @@ function served(
     ending.push(() => rmSync(root, { recursive: true, force: true }));
   }
   const trusts = trusted ?? { [shop]: trustFingerprint(shop) };
+  let untold = [join(library, "late-orders.kdl")];
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   const handle = (channel: string, answer: (...args: unknown[]) => unknown) => void handlers.set(channel, answer);
   const known = new KnownFolders(() => []);
@@ -62,8 +63,8 @@ function served(
     projects: async () => [shop],
     trusted: () => trusts,
     keepTrust: async () => undefined,
-    untold: () => [],
-    changeUntold: async () => undefined,
+    untold: () => untold,
+    changeUntold: async (change) => void (untold = change(untold)),
     uses: new TemplateUses(join(root, "template-uses.json")),
     trash: toTrash,
     folder: (cwd) => known.check(cwd, root),
@@ -97,6 +98,7 @@ function served(
     ...{ edit, list, dslOf },
     write: (id: string, dsl: string) => ask("template-drafts:write", id, dsl),
     saveOver: (id: string) => ask("template-drafts:save-over", id),
+    untold: () => untold,
     shelvesNow: async () => (await ask("templates:list")) as Shelves,
     text: (...path: string[]) => readFileSync(join(...path), "utf8"),
     /** The same profile served anew, as after a quit. */
@@ -140,6 +142,24 @@ it("has a change and the template it is of after a quit, and saves it then", asy
   expect(await after.dslOf(id)).toContain("1043");
   expect(await after.saveOver(id)).toBeNull();
   expect(s.text(s.kit, "rows.kdl")).toBe(ROWS.replace("1042", "1043"));
+});
+
+it("takes the template as it is now into a draft in which nothing was changed yet", async () => {
+  const s = served();
+  const file = join(s.library, "late-orders.kdl");
+  const id = await s.edit(s.own("late-orders.kdl"));
+  const theirs = LATE.replace("Week 12", "Week 40");
+  writeFileSync(file, theirs);
+  expect(await s.edit(s.own("late-orders.kdl"))).toBe(id);
+  expect(await s.dslOf(id)).toBe(theirs);
+  await s.write(id, theirs.replace("Week 40", "Week 41"));
+  // With a change of yours in it, yours stays.
+  writeFileSync(file, LATE);
+  await s.edit(s.own("late-orders.kdl"));
+  expect(await s.dslOf(id)).toContain("Week 41");
+  writeFileSync(file, theirs);
+  expect(await s.saveOver(id)).toBeNull();
+  expect(readFileSync(file, "utf8")).toContain("Week 41");
 });
 
 it("saves a draft in place of its template, with what that held in the trash, and removes the draft", async () => {
@@ -225,6 +245,18 @@ it("goes on with its template when MoonVane renames, describes or moves that", a
   );
 });
 
+it("says that the template is renamed when only its draft couldn't go on with it", async () => {
+  const s = served();
+  const id = await s.edit(s.own("late-orders.kdl"));
+  // The draft's file can't be written: a folder stands where it is written first.
+  mkdirSync(join(s.root, "template-drafts", `${id}.json.tmp`));
+  await expect(s.ask("templates:rename", s.own("late-orders.kdl"), "Late weeks")).rejects.toThrow(
+    "The template is changed, but the draft of a change to it couldn't go on with it",
+  );
+  expect(readdirSync(s.library)).toEqual(["late-weeks.kdl"]);
+  expect(s.untold()).toEqual([join(s.library, "late-weeks.kdl")]);
+});
+
 it("keeps the name and the use you gave in the draft when MoonVane changes the other one in the template", async () => {
   const s = served();
   const id = await s.edit(s.own("late-orders.kdl"));
@@ -243,8 +275,12 @@ it("keeps the draft of a template that is deleted, which can then be saved as a 
   const id = await s.edit(s.own("late-orders.kdl"));
   await s.write(id, LATE.replace("Week 12", "Week 13"));
   await s.ask("templates:delete", s.own("late-orders.kdl"));
-  expect(await s.list()).toMatchObject([{ id, of: null, problem: null }]);
-  await expect(s.saveOver(id)).rejects.toThrow("This draft changes no template");
+  await expect(s.saveOver(id)).rejects.toThrow("There is no template `late-orders.kdl`");
+  // There again by that name, as after Update in the sheet that saves a surface, it is what the draft changes, and newer.
+  writeFileSync(join(s.library, "late-orders.kdl"), ROWS);
+  expect(await s.edit(s.own("late-orders.kdl"))).toBe(id);
+  expect(await s.saveOver(id)).toBe(ROWS);
+  rmSync(join(s.library, "late-orders.kdl"));
   await s.ask("template-drafts:save", id, null, { name: "Late weeks", when: null, shelf: "own" });
   expect(s.text(s.library, "late-weeks.kdl")).toContain("Week 13");
 

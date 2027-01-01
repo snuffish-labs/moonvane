@@ -1396,8 +1396,7 @@ Drafts shelf does (plan LB11).
 A draft can also be a change to a template you have
 ([decision 2932](decisions/2932-a-change-to-a-template-is-a-draft-that-knows-it.md)). `template-drafts:edit` gives the
 one draft of a template, which holds the template's whole file, and keeps the file's path and what it held (`of`).
-`serveTemplates` has that draft go on with its template when it renames, describes, moves or deletes that
-(`followTemplate`). `template-drafts:save-over` checks the source with the macros the template may use, puts what the
+`serveTemplates` has that draft go on with its template when it renames, describes or moves that (`followTemplate`). `template-drafts:save-over` checks the source with the macros the template may use, puts what the
 file held in the trash through a copy in the profile, writes the file and removes the draft; a file that no longer holds
 what the draft was made from stays, and the window gets what it holds. Trust is `serveTemplates`' to check, each time
 (`dirOf`). The first message of such a draft's talk has the template's source in it (`beginTalk`), and what Claude draws

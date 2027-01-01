@@ -297,10 +297,14 @@ function problemOf({ surface, diagnostics }: ReturnType<typeof parseAndValidateS
  * it may use, or with null as one of the user's own; null for source that is fine.
  */
 export function templateProblem(cwd: string | null, text: string): ShelfTemplate["problem"] {
-  const hasMacros = cwd !== null && kitFiles(cwd).names.includes(MACROS_FILE);
+  return problemOf(parseAndValidateSurface(text, macrosFor(cwd)));
+}
+
+/** The macros of the kit in `cwd`, a folder the user trusts; none without a kit, and with null. */
+function macrosFor(cwd: string | null): MacroSet {
+  if (cwd === null || !kitFiles(cwd).names.includes(MACROS_FILE)) return NO_MACROS;
   // With a mistake in its `macros.kdl` a kit has no macros, and its list says what is wrong there.
-  const macros = hasMacros ? reader(join(cwd, KIT_DIR), "", [])(MACROS_FILE, readMacros) : null;
-  return problemOf(parseAndValidateSurface(text, macros ?? NO_MACROS));
+  return reader(join(cwd, KIT_DIR), "", [])(MACROS_FILE, readMacros) ?? NO_MACROS;
 }
 
 /** What the window lists of one file on a shelf; null for one that went away since the folder was read. */
@@ -418,10 +422,15 @@ function rewrite(path: string, text: string): void {
 /**
  * Saves a surface's source as a new template on the shelf `dir`, and returns its file's name. With `as`, the file
  * begins with that name and what it is for, and is named after the name; without, it is named after the surface's
- * title. It never writes over a file.
+ * title. It never writes over a file. The source may use the macros of the kit in `macrosOf`, a folder the user trusts.
  */
-export function saveTemplate(dir: string, dsl: string, as: { name: string; when: string | null } | null): string {
-  const { surface, diagnostics } = parseAndValidateSurface(dsl);
+export function saveTemplate(
+  dir: string,
+  dsl: string,
+  as: { name: string; when: string | null } | null,
+  macrosOf: string | null = null,
+): string {
+  const { surface, diagnostics } = parseAndValidateSurface(dsl, macrosFor(macrosOf));
   const error = firstError(diagnostics);
   if (!surface || error) throw new Error(`The surface has an error: ${error ?? "it is empty"}`);
   if (as === null) return writeNew(dir, fileStem(extractSurfaceSummary(surface).title), dsl);

@@ -18,17 +18,21 @@ from a template and goes back to it, and a save that writes over a file, which 2
 - **A change is a template draft with one more fact:** the template it changes (`of` in the draft's file), by the path
   of its file and what that held when the draft was made. It begins as the whole file, so the example data comes along.
   Nothing else is new: it lists, is written, has its talk and is deleted as any draft, and it is there after a quit.
-- **One draft for each template.** Asked for again, it is the one that is there, with what you changed so far.
+- **One draft for each template.** Asked for again, it is the one that is there, with what you changed so far. One in
+  which nothing was changed or asked yet takes the template as it is now.
 - **The draft goes on with its template when MoonVane renames, describes or moves that.** Its path follows, and the new
-  name or use goes into the draft too, so that a save doesn't bring the old one back. A template MoonVane deletes leaves
-  a draft of a new one. A change made outside MoonVane isn't followed.
+  name or use goes into the draft too, so that a save doesn't bring the old one back. A change made outside MoonVane isn't
+  followed.
+- **A template that is deleted leaves its draft,** which can then only be saved as a new one. When a file of that name is
+  there again, the draft is of that one: updating a template from a surface deletes it and saves another in its place.
 - **A save writes only over what the draft was made from.** When the file holds anything else, nothing is written, and the
   window gets what it holds now. Main looks before it puts the old content in the trash, and again after.
 - **What the template held goes to the system's trash first,** as a file of the template's name, one for each save that
   changes something. Without that copy, nothing is written. The copy is made in the profile: Linux's trash doesn't take a
   file from every other disk, such as the one the temporary folder may be on.
 - **Source with a mistake isn't saved,** and the refusal names the line. It is checked with the macros of the
-  project's kit, or with none for one of your own, as the list does it.
+  project's kit, or with none for one of your own, as the list does it. Saving the draft as a new template on that
+  project's shelf takes those macros too, where the kit is read.
 - **A file keeps its line endings.** A text field gives every line the same one, so a file with Windows line endings gets
   them back.
 - **The first message of its talk has the template in it,** as [using a template](2874-a-template-is-used-with-a-message.md)
