@@ -414,8 +414,13 @@ export const ON_THE_STAGE: FeatureGroup = {
         from: "templates you kept",
         steps: [
           {
-            says: "{window.library} opens the Library, and {library.edit} the picked template's source, with its picture beside it.",
-            does: [{ press: "{window.library}" }, { press: "{library.edit}" }],
+            says: "{window.library} opens the Library, with a template picked.",
+            does: [{ press: "{window.library}" }],
+            shows: "How it looks, with example numbers",
+          },
+          {
+            says: "{library.edit} opens its source, with its picture beside it.",
+            does: [{ press: "{library.edit}" }],
             shows: "follows the source as you type",
           },
           {
