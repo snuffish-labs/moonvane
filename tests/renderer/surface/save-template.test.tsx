@@ -7,7 +7,7 @@ import { renderInApp } from "../../helpers/surface-host.js";
 import "../../helpers/setup-ui-sdk.js";
 import type { SurfaceHost } from "../../../src/renderer/surface/host.js";
 import { SaveTemplateButton } from "../../../src/renderer/surface/SaveTemplateButton.js";
-import type { Shelves, Template } from "../../../src/shared/templates.js";
+import type { Shelves, Template, WorktreeShelf } from "../../../src/shared/templates.js";
 
 afterEach(cleanup);
 
@@ -232,5 +232,53 @@ describe("Save as template", () => {
     cleanup();
     open({ listed: new Error("No such folder") });
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read your templates: No such folder");
+  });
+
+  describe("in a worktree MoonVane made", () => {
+    /** `templates` in the worktree the sheet saves in, made of the repository shop-web, which has none. */
+    const inTree = (templates: Template[], branch: string | null = "late-orders"): Shelves => {
+      const kit = { trusted: true, macros: [], tokens: [], problems: [] };
+      const of = { repository: "/code/shop-web", checkout: "/code/shop-web", branch, shared: [] };
+      const worktree: WorktreeShelf = { ...kit, ...of, folder: CWD, templates };
+      return { own: [], ownProblem: null, projects: [{ ...kit, folder: of.repository, templates: [] }], worktree };
+    };
+    const line = /Other shop-web sessions get it once/;
+
+    it("names the shelf as the session's row does, and says who gets it and when", async () => {
+      const { templates } = open({ listed: inTree([]) });
+      expect(await screen.findByRole("radio", { name: "shop-web @ late-orders" })).toBeTruthy();
+      expect(templates.list).toHaveBeenCalledWith(CWD);
+      expect(screen.getByText("Other shop-web sessions get it once late-orders is merged.")).toBeTruthy();
+      // Your own shelf is every session's at once.
+      fireEvent.click(screen.getByRole("radio", { name: "Yours, in every project" }));
+      expect(screen.queryByText(line)).toBeNull();
+    });
+
+    it("asks what to do with a name the branch has, and has the one there go to the trash first", async () => {
+      const there = template("late-orders-last-week.kdl", "Late orders last week");
+      const { saveTemplate, templates } = open({ listed: inTree([there]) });
+      expect(await screen.findByText("late-orders has a template called Late orders last week")).toBeTruthy();
+      expect(screen.getByRole("radio", { name: "Keep both" }).getAttribute("aria-checked")).toBe("true");
+      fireEvent.click(screen.getByRole("radio", { name: "Update it" }));
+      const order: string[] = [];
+      templates.remove.mockImplementationOnce(async () => void order.push("trash"));
+      saveTemplate.mockImplementationOnce(async () => {
+        order.push("save");
+        return ".moonvane/surfaces/late-orders-last-week.kdl";
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Update ?↵$/ }));
+      expect(await said()).toBe(
+        "Updated .moonvane/surfaces/late-orders-last-week.kdl. The one before is in the system's trash.",
+      );
+      expect(order).toEqual(["trash", "save"]);
+      expect(templates.remove).toHaveBeenCalledWith({ shelf: "project", folder: CWD, file: there.file });
+    });
+
+    it("says it without a branch's name when the worktree is on none", async () => {
+      open({ listed: inTree([template("late.kdl", "Late orders last week")], null) });
+      expect(await screen.findByText("Other shop-web sessions get it once it is merged.")).toBeTruthy();
+      expect(screen.getByRole("radio", { name: "shop-web" })).toBeTruthy();
+      expect(screen.getByText("This worktree has a template called Late orders last week")).toBeTruthy();
+    });
   });
 });
