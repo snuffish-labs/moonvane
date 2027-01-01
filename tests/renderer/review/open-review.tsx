@@ -55,6 +55,8 @@ export async function open(kind: "session" | "pull", { generated }: { generated?
             buildsTrouble: () => null,
             fixBuild: refused,
             setWaiting: refused,
+            markReady: refused,
+            leftHere: refused,
             suggest: refused,
             ringOf: () => null,
             seen: () => Promise.resolve(),

@@ -31,7 +31,7 @@ import { Bars } from "./FoundCells.js";
 import { closerLook } from "./found.js";
 import { hostOf, numberOf, onGitHub, openThere } from "./host.js";
 import { LinkedBox, type LinkedTo } from "./linked-place.js";
-import type { NextStep } from "./NextStep.js";
+import type { Step as NextButton, NextStep } from "./NextStep.js";
 import { keyOf, type NextPull, shortName } from "./next.js";
 import { hasLatePush, hasNews, hasToWorkThrough } from "./place.js";
 import { ReadAgain } from "./ReadAgain.js";
@@ -56,6 +56,8 @@ export type Acts = {
   /** Whether the key that syncs is Read again's: not while the list offers Try again, whose key it is. */
   readKey: boolean;
   step: NextStep;
+  /** What else its keys do about it, after `step`. */
+  also: NextButton | null;
   /** What the link that picked it is to, where ↵ goes on to; null without such a link. */
   linkedTo: LinkedTo | null;
 };
@@ -79,8 +81,8 @@ function Does({ pull }: { pull: InboxPull }) {
  * Its next step, where it has one, and ↵'s button. While the panel says what a link is to, the way on there is first, and
  * so is See the push before a merge.
  */
-function Main(props: { entry: NextPull; picked: boolean } & Pick<Acts, "step" | "onReview" | "linkedTo">) {
-  const { entry, picked, step, onReview, linkedTo } = props;
+function Main(props: { entry: NextPull; picked: boolean } & Pick<Acts, "step" | "also" | "onReview" | "linkedTo">) {
+  const { entry, picked, step, also, onReview, linkedTo } = props;
   const chips = useKeys(mac);
   const next = typeof step === "string" ? null : step;
   const looksFirst = entry.reason?.why === "late";
@@ -96,6 +98,11 @@ function Main(props: { entry: NextPull; picked: boolean } & Pick<Acts, "step" | 
   return (
     <>
       {!looksFirst && nextButton}
+      {also && (
+        <Button variant="secondary" {...(picked ? { kbd: chips(also.shortcut) } : {})} onClick={also.run}>
+          {also.label}
+        </Button>
+      )}
       <Button
         variant={(next && !looksFirst) || linkedTo ? "secondary" : "primary"}
         {...(picked && !linkedTo ? { kbd: "↵" } : {})}
@@ -110,14 +117,14 @@ function Main(props: { entry: NextPull; picked: boolean } & Pick<Acts, "step" | 
 
 /** What to do about it. `picked`: its row has the keys, so ↵ is its main button's. */
 function Do({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & Acts) {
-  const { onReview, onWhole, onSelfReview, onReadAgain, readKey, step, linkedTo } = acts;
+  const { onReview, onWhole, onSelfReview, onReadAgain, readKey, step, also, linkedTo } = acts;
   const { pull } = entry;
   const chips = useKeys(mac);
   const line = readLine(pull.firstRead);
   return (
     <div className="kd-pull-part">
       <span className="kd-pulls-actions">
-        <Main {...{ entry, picked, step, onReview, linkedTo }} />
+        <Main {...{ entry, picked, step, also, onReview, linkedTo }} />
         {hasNews(pull) && (
           <Button variant="secondary" {...(picked ? { kbd: chips("pulls.whole") } : {})} onClick={onWhole}>
             Whole pull request
@@ -337,7 +344,8 @@ function Branch({ pull, now }: { pull: InboxPull; now: number }) {
 /** What help says of the picked one: what is special about one of your own, or how to read the panel. */
 function helpOf({ pull }: NextPull, step: NextStep): HelpPart {
   if (pull.group !== "yours" || step === null || typeof step === "string") return "pulls.picked";
-  return step.shortcut === "pulls.merge" ? "pulls.merge" : "pulls.start";
+  if (step.shortcut === "pulls.start") return "pulls.start";
+  return pull.draft ? "pulls.ready" : "pulls.merge";
 }
 
 /** The picked pull request beside the list. `wide`: what to read stands beside the rest, with its lines. */

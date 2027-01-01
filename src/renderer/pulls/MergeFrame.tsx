@@ -1,5 +1,5 @@
-// The dialog that asks before a merge (decision 0061; board *Merge asks first*), for either host: what stands behind the
-// merge, the choices it is given, and the only button that sends it.
+// The dialog that asks before a merge (decision 0061; board *Merge asks first*), for either host, and before a draft is
+// marked ready (decision 2915): what stands behind it, the choices it is given, and the only button that sends it.
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
@@ -56,18 +56,21 @@ export const listed = (names: string[]) => new Intl.ListFormat("en").format(name
  * haven't seen, so the merge is asked for at the commit before it, and refused.
  */
 export function MergeFrame<T extends string>(
-  props: Frame & {
+  props: Omit<Frame, "pull"> & {
+    pull: Omit<MergePull, "head">;
     title: string;
     /** The button's words, or the ways it can merge; and what it says while it waits. */
     action: string | Ways<T>;
     busyAction: string;
     /** What the merge changes. */
     changes: string;
-    /** What to say when the host is still at it. */
-    stillMerging: string;
-    send: () => Promise<Merged>;
+    /** What to say when the host is still at it, which only a merge can be. */
+    stillMerging?: string;
+    send: () => Promise<Merged | undefined>;
+    /** What else stands behind it, a line each. */
+    lines?: ReactNode;
     /** The choices, which can't change while it is `busy`. */
-    children: (busy: boolean) => ReactNode;
+    children?: (busy: boolean) => ReactNode;
   },
 ) {
   const { title, action, now, onClose, onSeePush, onLate } = props;
@@ -169,8 +172,9 @@ export function MergeFrame<T extends string>(
                     Merges cleanly with {pull.target} in {pull.repository}
                   </li>
                 )}
+                {props.lines}
               </ul>
-              {props.children(busy)}
+              {props.children?.(busy)}
               <p className="kd-sheet-note">{props.changes}</p>
               {error && (
                 <p className="kd-sheet-note kd-sheet-error" role="alert">

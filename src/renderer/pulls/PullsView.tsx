@@ -37,8 +37,9 @@ import { type BothInbox, onGitHub } from "./host.js";
 import { foldOf, leadOf } from "./lead.js";
 import { KeepsReview } from "./left.js";
 import { type LinkedTo, useLinkedTo } from "./linked-place.js";
+import { MarkReady } from "./MarkReady.js";
 import type { MergePull } from "./MergeFrame.js";
-import type { NextStep } from "./NextStep.js";
+import type { NextStep, Step } from "./NextStep.js";
 import { byNext, keyOf, type NextPull } from "./next.js";
 import { type OwnStep, STEPS, stepOf } from "./own-step.js";
 import type { Vote } from "./PostSheet.js";
@@ -47,7 +48,7 @@ import { folding, PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
 import { asEnter, askedOf, hasLatePush, hasNews, hasToWorkThrough, type OpenAt, type PullsAt } from "./place.js";
 import { type PullLines, TABS, usePullLines } from "./pull-lines.js";
-import { isReady, isSent, mergeOf, sentKey } from "./ready.js";
+import { draftOf, isReady, isSent, MARKED, mergeOf, sentKey } from "./ready.js";
 import { SyncState } from "./SyncState.js";
 import { syncWords } from "./sync-words.js";
 import { LeftOut, ViewMenu } from "./ViewMenu.js";
@@ -89,12 +90,16 @@ function rowOpens(pull: InboxPull): string {
   return hasNews(pull) ? "Review what's new" : "Start review";
 }
 
+/** The buttons for what comes next, without the words that can stand in their place. */
+const buttonsOf = ({ step, also }: { step: NextStep; also: Step | null }): Step[] =>
+  [step, also].filter((s) => s !== null && typeof s !== "string");
+
 /** The group of board B1 for a row: what the open row's primary button and its Start review beside it do. */
 function rowMenu(
   { pull, reason }: NextPull,
   picked: boolean,
   chips: Chips,
-  act: Pick<Acts, "onReview" | "onWhole" | "onSelfReview" | "step" | "linkedTo">,
+  act: Pick<Acts, "onReview" | "onWhole" | "onSelfReview" | "step" | "also" | "linkedTo">,
 ) {
   // Enter starts the review of the picked row only; a right-click doesn't pick.
   const first: MenuAction = {
@@ -102,11 +107,11 @@ function rowMenu(
     ...(picked && !act.linkedTo ? { keys: "↵" } : {}),
     onSelect: act.onReview,
   };
-  const { step } = act;
-  const next =
-    step !== null && typeof step !== "string"
-      ? [{ label: step.label, ...(picked ? { keys: chips(step.shortcut) } : {}), onSelect: step.run }]
-      : [];
+  const next = buttonsOf(act).map((step) => ({
+    label: step.label,
+    ...(picked ? { keys: chips(step.shortcut) } : {}),
+    onSelect: step.run,
+  }));
   const whole = {
     label: "Whole pull request",
     ...(picked ? { keys: chips("pulls.whole") } : {}),
@@ -370,6 +375,60 @@ const SideEdge = ({ wide, list, panel }: { wide: boolean; list: Size; panel: Siz
     <Divider {...panel} className="kd-pull-divider" what="pull request panel" dir="row" side="after" step={16} />
   );
 
+/** Marking your own drafts ready: the one the dialog asks about, and those the host took, until the list has them so too. */
+function useMarking(inbox: BothInbox, { all, pick }: PullLines) {
+  const [entry, setEntry] = useState<NextPull | null>(null);
+  const [keys, setKeys] = useState<readonly string[]>([]);
+  const marked = keys.filter((key) => all.some((e) => e.pull.draft && keyOf(e.pull) === key));
+  // One made a draft again can be marked again.
+  if (marked.length < keys.length) setKeys(marked);
+  return {
+    entry,
+    close: () => setEntry(null),
+    onSent: () => entry && setKeys((was) => [...was, keyOf(entry.pull)]),
+    isMarked: (pull: InboxPull) => marked.includes(keyOf(pull)),
+    /** What Claude can do about what is in its way comes first, with Mark ready… beside it. */
+    stepsOf(e: NextPull, claude: NextStep): Pick<Acts, "step" | "also"> {
+      const draft = draftOf(e, inbox, marked);
+      if (draft === null) return { step: claude, also: null };
+      if (draft !== "can") return { step: claude ?? draft, also: null };
+      const run = () => {
+        pick(keyOf(e.pull));
+        setEntry(e);
+      };
+      const mark = { label: "Mark ready…", shortcut: "pulls.merge" as const, note: "Asks before it sends.", run };
+      return claude === null ? { step: mark, also: null } : { step: claude, also: mark };
+    },
+  };
+}
+
+function AskReady(props: {
+  marking: ReturnType<typeof useMarking>;
+  now: number;
+  yours: YoursActions;
+  onLate: (why: string) => void;
+  onRest: () => void;
+}) {
+  const { marking, now, yours, onLate, onRest } = props;
+  const { entry } = marking;
+  if (!entry) return null;
+  return (
+    <MarkReady
+      pull={entry.pull}
+      reason={entry.reason}
+      now={now}
+      markReady={yours.markReady}
+      leftHere={yours.leftHere}
+      onSent={marking.onSent}
+      onLate={onLate}
+      onClose={() => {
+        marking.close();
+        onRest();
+      }}
+    />
+  );
+}
+
 /** The inbox itself: its head, the list with what stands over it, the picked one beside it where there is room, and its keys. */
 function InboxList(props: {
   inbox: BothInbox;
@@ -384,6 +443,7 @@ function InboxList(props: {
   onTogether: (pulls: InboxPull[]) => void;
   readAgain: ReadAgain | undefined;
   merge: Merge;
+  yours: YoursActions;
   onMergeFailed: (why: string) => void;
   startStep: (pull: InboxPull, step: OwnStep) => void;
   starting: readonly string[];
@@ -404,6 +464,7 @@ function InboxList(props: {
     onTogether,
     readAgain,
     merge,
+    yours,
     onMergeFailed,
     startStep,
     starting,
@@ -422,6 +483,7 @@ function InboxList(props: {
   const [merging, setMerging] = useState<MergePull | null>(null);
   // The host has these: the list shows them until a sync drops them.
   const [sent, setSent] = useState<readonly string[]>([]);
+  const marking = useMarking(inbox, lines);
   const claudeStep = (e: NextPull): NextStep => {
     const step = stepOf(e);
     if (!step) return null;
@@ -444,17 +506,17 @@ function InboxList(props: {
     // One that Azure DevOps stopped has a reason again, and isn't ready.
     return isReady(e) && head !== null && isSent({ ...pull, head }, sent) ? "Merge sent" : null;
   };
-  const nextStep = (e: NextPull): NextStep => {
+  const nextStep = (e: NextPull): Pick<Acts, "step" | "also"> => {
     const ready = mergeOf(e, inbox, sent);
-    if (ready === null) return claudeStep(e);
-    if (typeof ready === "string") return ready;
+    if (ready === null) return marking.stepsOf(e, claudeStep(e));
+    if (typeof ready === "string") return { step: ready, also: null };
     const run = () => {
       lines.pick(keyOf(e.pull));
       setMerging(ready);
     };
     const note =
       e.reason?.why === "late" ? "Once you have seen it, it goes back to Ready to merge." : "Asks before it merges.";
-    return { label: "Merge…", shortcut: "pulls.merge" as const, note, run };
+    return { step: { label: "Merge…", shortcut: "pulls.merge" as const, note, run }, also: null };
   };
   const acts = (e: NextPull) => ({
     onReview: () => onReview(e.pull),
@@ -462,14 +524,14 @@ function InboxList(props: {
     onSelfReview: () => onSelfReview(e.pull),
     onReadAgain: readAgain && (() => readAgain(e.pull)),
     readKey: isWhole(inbox),
-    step: nextStep(e),
+    ...nextStep(e),
     linkedTo: isPicked(e.pull) ? linkedTo : null,
   });
   const width = usePanelSize("pull-list", LIST);
   const beside = useBesideSize("pull-panel", lines.region, room.roomy ? 480 : 400);
   const entry = listed.find((e) => isPicked(e.pull));
-  const step = entry ? nextStep(entry) : null;
-  const keys = footOf(inbox, lines, step, chips);
+  const next = entry ? nextStep(entry) : { step: null, also: null };
+  const keys = footOf(inbox, lines, next.step, chips);
   const escBack = from !== null && !finding && !viewing.open;
   const foot: readonly KeyHint[] = escBack ? [...keys, [["Esc"], `back to ${from.name}`]] : keys;
   const hasPanel = room.beside && at !== undefined;
@@ -490,7 +552,7 @@ function InboxList(props: {
           review: linkedTo?.onGo ?? onReview,
           whole: entry && hasNews(entry.pull) ? () => onWhole(entry.pull) : null,
           together: onTogether,
-          step: typeof step === "string" ? null : step,
+          steps: buttonsOf(next),
         });
       }}
     >
@@ -524,7 +586,7 @@ function InboxList(props: {
             onReview={onReview}
             onTogether={onTogether}
             body={(e) => <PullBody entry={e} now={now} picked={isPicked(e.pull)} {...acts(e)} />}
-            doing={doing}
+            doing={(e) => (marking.isMarked(e.pull) ? MARKED : doing(e))}
             menu={(e) => rowMenu(e, isPicked(e.pull), chips, acts(e))}
           >
             {leftOut}
@@ -538,6 +600,7 @@ function InboxList(props: {
         </>
       )}
       {foot.length > 0 && <Foot keys={foot} />}
+      <AskReady {...{ marking, now, yours }} onLate={onMergeFailed} onRest={lines.refocus} />
       {merging && (
         <AskMerge
           pull={merging}
@@ -627,7 +690,7 @@ export function PullsView({
     at: PostAt,
   ) => Promise<PostOutcome>;
   merge: Merge;
-  /** Why a merge failed, when this view was left before Azure DevOps answered, or its push can't be shown. */
+  /** Why a merge or marking ready failed, when this view was left before Azure DevOps answered, or its push can't be shown. */
   onMergeFailed: (why: string) => void;
   /** Has Claude start on what is in the way of your own pull request, in its session. */
   startStep: (pull: InboxPull, step: OwnStep) => void;
@@ -722,6 +785,7 @@ export function PullsView({
       onSelfReview={(p) => onOpen(p, { asReviewer: true, thread: null })}
       readAgain={readAgain}
       merge={merge}
+      yours={yours}
       onMergeFailed={onMergeFailed}
       startStep={startStep}
       starting={starting}

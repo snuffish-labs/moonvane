@@ -227,11 +227,30 @@ function othersNews(pull: InboxPull, reason: NextPull["reason"], what: string): 
   return { heading: "What it waits for", what, more };
 }
 
+/** Who a draft still waits to ask for a review, by full name; GitHub has asked them already. */
+export const toAsk = (pull: InboxPull) =>
+  onGitHub(pull)
+    ? []
+    : voters(pull)
+        .filter((r) => r.vote === 0)
+        .map((r) => (r.name.startsWith("[") ? shortName(r.name) : r.name));
+
+/** Who is asked for a review once a draft is marked ready; null when nobody is known to be. */
+function askedOnceReady(pull: InboxPull): string | null {
+  if (onGitHub(pull)) return "GitHub asks its code owners once it is ready, where it has any.";
+  const who = toAsk(pull);
+  if (who.length === 0) return null;
+  return `${new Intl.ListFormat("en").format(who)} ${who.length === 1 ? "is" : "are"} asked once it is ready.`;
+}
+
 /** What is new or in the way. */
 export function newsOf({ pull, group, reason }: NextPull, now: number): News {
   // Only a draft and an update that passed can have no reason: then nothing stops it.
   const what =
-    reason?.text ?? (voters(pull).length === 0 ? "Nobody is asked to review it yet" : "Nothing is in its way");
+    reason?.text ??
+    (voters(pull).length === 0 || (group === "drafts" && toAsk(pull).length > 0)
+      ? "Nobody is asked to review it yet"
+      : "Nothing is in its way");
   switch (group) {
     case "stuck":
       return stuckNews(pull, reason, what, now);
@@ -241,9 +260,7 @@ export function newsOf({ pull, group, reason }: NextPull, now: number): News {
       return {
         heading: "Still a draft",
         what,
-        more: onGitHub(pull)
-          ? "Mark it as ready for review on GitHub when it is."
-          : "Publish it in Azure DevOps when it is ready for review.",
+        more: askedOnceReady(pull),
       };
     case "others":
       return othersNews(pull, reason, what);
@@ -438,7 +455,8 @@ export function standingOf(entry: NextPull, now: number): Standing[] {
   const comments = pull.group === "yours" || reason?.why === "asked" ? null : yourComments(pull);
   return [
     first,
-    votes && votes.text !== first?.lead
+    // Of a draft nobody was asked about, its first line says who will be.
+    votes && votes.text !== first?.lead && !(entry.group === "drafts" && toAsk(pull).length === voters(pull).length)
       ? { id: "votes", mark: "votes" as const, text: votes.text, more: votes.all }
       : null,
     comments,

@@ -162,6 +162,12 @@ export const starts: Record<string, () => Start> = {
       bridge.pulls.merge = async () => "merged";
     },
   }),
+  "a draft": () => ({
+    data: list(),
+    answers: (bridge) => {
+      bridge.pulls.markReady = async () => undefined;
+    },
+  }),
   "a conflict": () => {
     const own = ownSession(1459, "Checkout: keep the cart when the session expires", "shop-web", "feature/keep-cart");
     return {

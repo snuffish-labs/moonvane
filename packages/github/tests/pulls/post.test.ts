@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { type GitHubReview, gitHubReviewOf, postReply, postToGitHub, postWaiting } from "../../src/pulls/post.js";
+import {
+  type GitHubReview,
+  gitHubReviewOf,
+  postReady,
+  postReply,
+  postToGitHub,
+  postWaiting,
+} from "../../src/pulls/post.js";
 
 const READ = "a".repeat(40);
 const pull = {
@@ -202,5 +209,42 @@ describe("the label Waiting for Reviewer (#2246)", () => {
   it("says whether it went out when it fails", async () => {
     await expect(set(true, gitHub(422))).rejects.toThrow("the label wasn't set");
     await expect(set(true, gitHub("lost"))).rejects.toThrow("the label may have been set");
+  });
+});
+
+describe("marking a draft ready (#2657)", () => {
+  /** A pull request on GitHub, which answers a mark with `answer` after it did it or not. */
+  function draft(took: boolean, answer: () => Response, isDraft = true) {
+    const now = { isDraft, marks: [] as unknown[], down: false };
+    const get = (async (_url: string, { body }: RequestInit) => {
+      const { query, variables } = JSON.parse(String(body));
+      if (now.down) throw new TypeError("fetch failed");
+      if (String(query).startsWith("query"))
+        return Response.json({ data: { repository: { pullRequest: { id: "PR7", isDraft: now.isDraft } } } });
+      now.marks.push(variables);
+      if (took) now.isDraft = false;
+      return answer();
+    }) as unknown as typeof fetch;
+    return Object.assign(now, { mark: () => postReady(pull, "made-up", get) });
+  }
+  const marked = () => Response.json({ data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } } });
+  const broke = () => new Response("", { status: 502 });
+
+  it("is sent once, and not for one that is ready already", async () => {
+    const one = draft(true, marked);
+    await one.mark();
+    await one.mark();
+    expect(one.marks).toEqual([{ pull: "PR7" }]);
+  });
+
+  it("is there when GitHub did it without saying so, and says whether it went out otherwise", async () => {
+    await expect(draft(true, broke).mark()).resolves.toBeUndefined();
+    const no = () => Response.json({ data: null, errors: [{ type: "FORBIDDEN", message: "You may not" }] });
+    await expect(draft(false, no).mark()).rejects.toThrow("You may not: the draft wasn't marked ready");
+    const lost = draft(true, () => {
+      lost.down = true;
+      return broke();
+    });
+    await expect(lost.mark()).rejects.toThrow("the draft may have been marked ready");
   });
 });

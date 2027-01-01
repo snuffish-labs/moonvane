@@ -138,6 +138,7 @@ import {
   type PostLeft,
   type PostReview,
   type PostVote,
+  postReady,
   postReply,
   postReview,
   postWaiting,
@@ -1778,6 +1779,19 @@ export class AzureDevOps {
       );
     } finally {
       // Without an answer, the sync tells whether the tag is there.
+      void this.sync.sync("sync");
+    }
+  }
+
+  // A write to Azure DevOps: only you mark your own draft ready, which asks its reviewers.
+  async markReady(key: PullKey): Promise<void> {
+    this.current(key);
+    const { pull, auth } = await this.stillYou(this.yours(key));
+    try {
+      await postReady(pull, auth, this.deps.fetch);
+      this.deps.log.info(`azure devops: marked ${pull.organization} !${pull.id} ready for review`);
+    } finally {
+      // Without an answer, the sync tells whether it is still a draft.
       void this.sync.sync("sync");
     }
   }

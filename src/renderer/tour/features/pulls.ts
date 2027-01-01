@@ -247,7 +247,7 @@ export const PULLS: FeatureGroup = {
       wayIn: "Merge…, on one that is ready.",
       keys: "{pulls.merge} · ⌘↵ merges",
       needs: EITHER,
-      shortcuts: ["PRs: Merge your own that is ready, once you confirm it"],
+      shortcuts: ["PRs: Merge your own that is ready, or mark your draft ready for review, once you confirm it"],
       place: "pulls",
       demonstration: {
         from: "one to merge",
@@ -266,6 +266,39 @@ export const PULLS: FeatureGroup = {
             says: "⌘↵ sends it. This is an example, so nothing is merged in Azure DevOps.",
             does: [{ press: "⌘↵" }],
             shows: "Merge sent",
+          },
+        ],
+      },
+    },
+    {
+      id: "mark-a-draft-ready",
+      name: "Mark your draft ready",
+      does: "Says who will be asked for a review and what isn't pushed yet, and marks your draft ready once you confirm it.",
+      wayIn: "Mark ready…, on one of your drafts.",
+      keys: "{pulls.merge} · ⌘↵ marks it ready",
+      needs: EITHER,
+      place: "pulls",
+      demonstration: {
+        from: "a draft",
+        steps: [
+          {
+            says: "Your drafts wait under Later. Nobody is asked to review them yet.",
+            does: [
+              { press: "{window.pulls}" },
+              { click: "2 drafts of yours" },
+              { click: "Saved cards: remove a card" },
+            ],
+            shows: "Mark ready…",
+          },
+          {
+            says: "{pulls.merge} asks before it sends anything.",
+            does: [{ press: "{pulls.merge}" }],
+            shows: "Mark !1485 ready for review?",
+          },
+          {
+            says: "⌘↵ sends it. This is an example, so nothing changes in Azure DevOps.",
+            does: [{ press: "⌘↵" }],
+            shows: "Marked ready",
           },
         ],
       },

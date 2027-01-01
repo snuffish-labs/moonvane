@@ -1302,6 +1302,7 @@ export function installBridge(data: BridgeData): void {
       bringIn: refused,
       merge: refused,
       setWaiting: refused,
+      markReady: refused,
       suggest: async () => data.suggestions ?? [],
       onComments: (fn) => {
         fn(data.comments ?? []);

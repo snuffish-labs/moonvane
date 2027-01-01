@@ -1443,6 +1443,11 @@ export type PullsBridge = {
    */
   setWaiting(pull: Pick<Pull, "organization" | "repositoryId" | "id">, on: boolean): Promise<void>;
   /**
+   * Marks your own draft ready for review, which asks its reviewers; sent only when you press for it. Rejects with
+   * whether it went out.
+   */
+  markReady(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
+  /**
    * Merges your own pull request at the commit you saw, in the words of its host (plans PL12 and GH7, decision 0061), or
    * puts it in GitHub's merge queue (`queued`); sent only when you press the button of its dialog. `merging` when the
    * host is still at it, which on GitHub the row then says until main knows how it went; rejects with why it wasn't merged, or that it may have been.

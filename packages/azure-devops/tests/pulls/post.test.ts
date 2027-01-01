@@ -1,6 +1,6 @@
 import { readReply } from "@moonvane/pulls";
 import { describe, expect, it } from "vitest";
-import { PostError, postOf, postReply, postReview, postWaiting } from "../../src/pulls/post.js";
+import { PostError, postOf, postReady, postReply, postReview, postWaiting } from "../../src/pulls/post.js";
 
 type Asked = { url: string; method: string; body: unknown; auth: string | null };
 
@@ -359,5 +359,20 @@ describe("the tag Waiting for Reviewer (#2246)", () => {
       throw new TypeError("fetch failed");
     }) as typeof fetch;
     await expect(postWaiting(ref, true, "t", silent)).rejects.toThrow("the tag may have been set");
+  });
+});
+
+describe("marking a draft ready (#2657)", () => {
+  it("publishes it, and says whether it went out when it fails", async () => {
+    const asked: Asked[] = [];
+    await postReady(ref, "Bearer t", devOps(asked));
+    expect(asked.map((a) => [a.method, a.url, a.body])).toEqual([
+      ["PATCH", `${pull}?api-version=7.1`, { isDraft: false }],
+    ]);
+    await expect(postReady(ref, "t", devOps([], 0))).rejects.toThrow("the draft wasn't marked ready");
+    const silent = (async () => {
+      throw new TypeError("fetch failed");
+    }) as typeof fetch;
+    await expect(postReady(ref, "t", silent)).rejects.toThrow("the draft may have been marked ready");
   });
 });
