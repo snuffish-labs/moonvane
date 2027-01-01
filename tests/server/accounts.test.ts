@@ -1,7 +1,8 @@
 // Who a server is signed in as, asked of tools that stand in for `claude`, `gh` and `az`, and of the real git.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { accountsHere, signOutHere } from "../../src/server/accounts.js";
 import { accountParts, partsText } from "../../src/server/look-after.js";
@@ -10,7 +11,8 @@ let folder: string;
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "moonvane-accounts-"));
   // Only git from this computer: a real `gh` or `az` here could be signed in or slow, so each test stands in for both.
-  vi.stubEnv("PATH", [folder, "/usr/bin", "/bin"].join(delimiter));
+  symlinkSync(execFileSync("which", ["git"], { encoding: "utf8" }).trim(), join(folder, "git"));
+  vi.stubEnv("PATH", folder);
   vi.stubEnv("GIT_CONFIG_GLOBAL", join(folder, "gitconfig"));
 });
 afterEach(() => {

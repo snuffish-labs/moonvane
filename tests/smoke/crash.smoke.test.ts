@@ -43,7 +43,7 @@ const sshTo = (decoy: number) => `#!/usr/bin/env node
 const say = (word) => process.stdout.write(JSON.stringify({ to: "host", word }) + "\\n");
 const said = [{ type: "started", pid: ${decoy}, claude: true }, { type: "ready" }];
 say({ type: "hello", speaks: ${SPEAKS}, sessions: [{ id: "1", said }] });
-const its = { id: "1", name: "Fix the cart", folder: "/srv/cart", repository: null, state: "idle", since: Date.now() };
+const its = { id: "1", name: "Fix the cart", folder: "/srv/cart", repository: null, state: "idle", since: Date.now(), onlyHere: null };
 // As the real one, only once MoonVane hears.
 process.stdin.once("data", () =>
   say({ type: "server", name: "north", paused: false, sessions: [{ ...its, place: { id: "/srv/cart", name: "cart" } }] }),
