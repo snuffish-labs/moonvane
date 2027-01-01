@@ -100,10 +100,6 @@ import type { ExampleShell } from "./shell-data.js";
 /** A draft as main's file has it: `was` is what the template it changes held, left out for a new one. */
 type KeptDraft = TemplateDraft & DraftDrawn & { was?: string };
 
-/** What a template's file says of itself in a line it begins with. */
-const saidIn = (source: string, what: "template" | "when"): string | null =>
-  new RegExp(`^# ${what}: (.+)$`, "m").exec(source)?.[1] ?? null;
-
 /**
  * What the stub bridge shows: past sessions for History, running sessions, the cards that wait, the PR inbox, and
  * every session's changes in the Review tab.
@@ -549,6 +545,9 @@ export function installBridge(data: BridgeData): void {
     pushSessions([...sessions]);
   };
   /** The Library's shelves, kept here as main keeps them in files: a change answers, and the window lists again. */
+  /** What a template's file says of itself in a line it begins with. */
+  const saidIn = (source: string, what: "template" | "when"): string | null =>
+    new RegExp(`^# ${what}: (.+)$`, "m").exec(source)?.[1] ?? null;
   /** With `save`, for a draft that is saved in a template's place. */
   function templatesBridge(given: BridgeData["templates"]): TemplatesBridge & {
     save: (at: TemplateRef, source: string) => Promise<void>;
