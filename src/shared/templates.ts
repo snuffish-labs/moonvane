@@ -105,6 +105,8 @@ export type TemplateDraft = {
    * file can't be read; null for one that is fine, and for one with nothing drawn.
    */
   problem: Template["problem"];
+  /** Why what Claude drew last couldn't be kept in it, so that only its session has that; null when it was. */
+  unkept: string | null;
   /**
    * The text of its kit's `macros.kdl`, which a change to a project's template may use. Null for any other draft,
    * without macros, and for a kit that isn't read.

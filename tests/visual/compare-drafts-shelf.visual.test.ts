@@ -108,7 +108,7 @@ const nothing = { asked: "", of: null, untouched: false, folder: null, title: nu
 const startedOver: BridgeData = {
   ...inSession,
   templateDrafts: [
-    { ...nothing, id: BLANK, changed: now, dsl: "", shown: null, others: [], mine: false },
+    { ...nothing, id: BLANK, changed: now, unkept: null, dsl: "", shown: null, others: [], mine: false },
     ...(inSession.templateDrafts ?? []),
   ],
   sessions: inSession.sessions.map((s) => (s.id === MAKING ? { ...s, makes: BLANK } : s)),

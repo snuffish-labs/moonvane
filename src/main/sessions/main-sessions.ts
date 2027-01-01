@@ -1546,7 +1546,7 @@ export function serveSessions<
     if (!part || session?.makes === undefined) return;
     const talk = "session" in part ? { talk: { cwd: session.cwd, session: part.session } } : part;
     templateDrafts.keep(session.makes, talk, session.cwd).catch((err: unknown) => {
-      // Too large, or its file was changed or removed by hand: the draft stays as it was.
+      // Too large, or its file was changed or removed by hand: the draft stays as it was, and says so of a drawing.
       const why = err instanceof Error ? err.message : String(err);
       log.warn(`couldn't keep what session ${id} drew in its template draft: ${why}`);
     });

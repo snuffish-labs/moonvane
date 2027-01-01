@@ -1425,7 +1425,8 @@ with a name and a shelf, and removes the draft's file only after the template is
 `template-drafts:changed` after each of these, and after a shelf's files changed; it doesn't watch the drafts' folder. The Library's Drafts shelf lists them
 (`src/renderer/library/Drafts.tsx`), and the view for making a template shows one (`src/renderer/library/make/`).
 The session that makes a draft shows it on its stage: `WindowSession` gives the `SessionView` a `MakeStage` for it
-(`src/renderer/library/make/MakeStage.tsx`), which has the same bench as the view.
+(`src/renderer/library/make/MakeStage.tsx`), which has the same bench as the view. A drawing of Claude's that can't be
+written to the draft's file goes to the log, and its why is listed with the draft (`unkept`), which both say.
 
 A draft can also be a change to a template you have
 ([decision 2932](decisions/2932-a-change-to-a-template-is-a-draft-that-knows-it.md)). `template-drafts:edit` gives the

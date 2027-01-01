@@ -693,11 +693,11 @@ export function installBridge(data: BridgeData): void {
     });
     const fresh = (asked: string): KeptDraft => ({
       ...{ id: crypto.randomUUID(), asked, of: null, untouched: false, folder: null, title: null, drawn: false },
-      ...{ changed: Date.now(), problem: null, dsl: "", shown: null, others: [], mine: false },
+      ...{ changed: Date.now(), problem: null, unkept: null, dsl: "", shown: null, others: [], mine: false },
     });
     // What Claude draws in a draft, as main hears it from the draft's session.
     (window as unknown as { draws: (id: string, dsl: string) => void }).draws = (id, dsl) =>
-      alter(id, { ...drawn(find(id), dsl), mine: false });
+      alter(id, { ...drawn(find(id), dsl), mine: false, unkept: null });
     return {
       list: async () =>
         drafts.map(({ dsl: _, shown: _s, others: _o, mine: _m, was: _w, ...draft }) => ({

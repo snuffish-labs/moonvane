@@ -438,6 +438,40 @@ describe("the view for making a template", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't keep the draft: No space left on the disk");
   });
 
+  it("says when what Claude drew can't be kept, until a drawing is", async () => {
+    const [late] = shopDrafts(NOW);
+    if (!late) throw new Error("The example has no drafts");
+    await open({ at: MAKING, drafts: [{ ...late, unkept: "No space left on the disk" }] });
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't keep what Claude drew in the draft: No space left on the disk",
+    );
+    const { draws } = window as unknown as { draws: (id: string, dsl: string) => void };
+    act(() => draws(LATE_ID, 'surface "late" title="Late orders by week" { text "Claude was here." }'));
+    expect(await within(picture()).findByText("Claude was here.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("goes back to the Drafts shelf from its tab, with the draft as you left it", async () => {
+    const drafts = await open({ at: { making: { draft: shopDrafts(NOW)[1]?.id ?? "" }, picked: LATE_ID } });
+    fireEvent.click(radio("Source"));
+    const words = 'surface "refunds" title="Refunds" { text "Most came back too small." }';
+    const field = await screen.findByRole("textbox", { name: "Source of Refund reasons" });
+    fireEvent.paste(field, { clipboardData: { getData: (type: string) => (type === "text/plain" ? words : "") } });
+    expect(radio(/^Drafts/).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(radio(/^Drafts/));
+    expect(screen.queryByRole("region", { name: "Make a template" })).toBeNull();
+    await waitFor(() => expect(titles()).toEqual(["Refunds", "Late orders by week"]));
+    // The one you were at is the one it shows whole.
+    expect(within(panel()).getByRole("heading", { name: "Refunds" })).toBeTruthy();
+    expect((await drafts.list())[0]).toMatchObject({ title: "Refunds" });
+  });
+
+  it("goes back to all templates from that tab while there is no draft yet", async () => {
+    await open({ drafts: [], at: { making: { draft: null } } });
+    fireEvent.click(radio(/^All/));
+    expect(titles()).toHaveLength(5);
+  });
+
   it("says that example data can't be read, and waits with Name and save", async () => {
     await bench();
     fireEvent.click(radio("Source"));

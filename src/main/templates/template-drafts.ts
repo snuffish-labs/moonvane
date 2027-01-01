@@ -329,8 +329,11 @@ function drawnIn({ dsl, of }: Kept): Pick<TemplateDraft, "title" | "drawn"> {
 /** Which template a draft changes, by its file's path or null for a new one, its macros, and what is wrong with its source. */
 type Looked = (path: string | null, dsl: string) => Pick<TemplateDraft, "of" | "problem" | "macros">;
 
+/** What the window lists of a draft, but for what its file couldn't be given. */
+type InFile = Omit<TemplateDraft, "unkept">;
+
 /** What the window lists of the draft `id`; null for one that went away since the folder was read. */
-function draftIn(dir: string, id: string, look: Looked): TemplateDraft | null {
+function draftIn(dir: string, id: string, look: Looked): InFile | null {
   const path = join(dir, `${id}.json`);
   const stat = lstatSync(path, { throwIfNoEntry: false });
   if (stat === undefined) return null;
@@ -378,7 +381,7 @@ export function hasDrafts(dir: string): boolean {
 }
 
 /** Your drafts in `dir`, the one changed last first. A draft whose file can't be read lists with why. */
-export function listDrafts(dir: string, look: Looked): TemplateDraft[] {
+export function listDrafts(dir: string, look: Looked): InFile[] {
   return idsIn(dir)
     .flatMap((id) => draftIn(dir, id, look) ?? [])
     .sort((a, b) => b.changed - a.changed);
