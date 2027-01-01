@@ -3503,7 +3503,7 @@ function App({ views }: { views: SessionViews }) {
                 <PullsView
                   inbox={inbox}
                   now={now}
-                  onSignIn={openSettings}
+                  onSignIn={() => openSettings("Accounts")}
                   onSyncNow={syncPulls}
                   {...calls}
                   merge={merge}
