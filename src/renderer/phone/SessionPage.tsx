@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PhoneSession } from "../../shared/phone.js";
-import { type Heard, Lost, Problem, Said, Top, useNow } from "./Parts.js";
+import { inApp } from "./in-app.js";
+import { type Heard, Lost, LostFoot, Problem, Said, Top, useNow } from "./Parts.js";
 import { send } from "./send.js";
 import { when } from "./times.js";
 
@@ -109,13 +110,16 @@ export function SessionPage({ session, draft, onDraft, onBack, ...heard }: Props
 }
 
 /** Shown when a session viewed on the phone was closed or archived on the computer. */
-export function ClosedSession({ onBack, ...heard }: { onBack: () => void } & Heard) {
+export function ClosedSession({ onBack, onRetry, ...heard }: { onBack: () => void; onRetry: () => void } & Heard) {
   return (
-    <div className="kp-body">
-      <Top ring="idle" name={null} onBack={onBack} />
-      {heard.lost && <Lost {...heard} />}
-      <h1>Session closed</h1>
-      <p>It was archived or closed on your computer.</p>
-    </div>
+    <>
+      <div className="kp-body">
+        <Top ring="idle" name={null} onBack={onBack} />
+        {heard.lost && <Lost {...heard} />}
+        <h1>Session closed</h1>
+        <p>It was archived or closed on your computer.</p>
+      </div>
+      {inApp() && heard.lost && <LostFoot onRetry={onRetry} />}
+    </>
   );
 }

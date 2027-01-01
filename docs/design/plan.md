@@ -2917,6 +2917,9 @@ The tracking issue is [#2852](https://github.com/snuffish-labs/moonvane/issues/2
 - ✓ **IA4.** Switch to another computer in the app, with a row of computers over every page
   ([#2870](https://github.com/snuffish-labs/moonvane/issues/2870)).
 
+- ✓ **IA5.** Show a mid-session disconnect with a status strip, offline tab dot and thumb-reach footer
+  ([#2982](https://github.com/snuffish-labs/moonvane/issues/2982)).
+
 ## RE · Releases on GitHub
 
 MoonVane as a download with a number, so it needn't run from `npm start`. Asked for by Snuffish on 2026-12-31, with one every

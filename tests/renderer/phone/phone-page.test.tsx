@@ -118,7 +118,29 @@ it("tells the iPhone app how many cards wait, without the one you just answered"
   vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Load failed")));
   // What it said before the computer went away is no longer known.
   await act(async () => streams.at(-1)?.onerror?.());
-  expect(told).toEqual(["0", "1", "0", "1", "0"]);
+  expect(told).toEqual(["0", "1", "0", "1", "offline"]);
+});
+
+it("shows the status strip, dimmed list and recovery footer on a mid-session drop in the iPhone app", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0) MoonVaneApp");
+  const told: string[] = [];
+  vi.stubGlobal("ReactNativeWebView", { postMessage: (said: string) => told.push(said) });
+  paired = true;
+  render(<PhonePage />);
+  await screen.findByText("Heard from just now");
+  const works = fetch;
+  vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Load failed")));
+  await act(async () => streams.at(-1)?.onerror?.());
+  expect(screen.getByRole("status").textContent).toContain("Can't reach studio-mac");
+  expect(screen.getByRole("main").getAttribute("data-lost")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "3 checks ›" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open Tailscale" }));
+  expect(told.slice(-3)).toEqual(["offline", "checks", "tailscale"]);
+  vi.stubGlobal("fetch", works);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByText("Heard from just now");
+  expect(screen.getByRole("main").getAttribute("data-lost")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Open Tailscale" })).toBeNull();
 });
 
 it("doesn't ask to be put on the Home Screen in the iPhone app, and says why a scanned code didn't work", async () => {

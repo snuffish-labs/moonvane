@@ -3,9 +3,11 @@
 import { Markdown } from "@tanstack/markdown/react";
 import { type AnchorHTMLAttributes, memo, type ReactNode, useEffect, useState } from "react";
 import type { PhoneRow } from "../../shared/phone.js";
+import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { REPLY } from "../chat/markdown-profiles.js";
 import { clock } from "../clock.js";
+import { askApp, inApp } from "./in-app.js";
 
 /** What a page is shown with: when MoonVane last sent it, and that it no longer does. */
 export type Heard = { computer: string; heardAt: number; lost: boolean };
@@ -21,16 +23,43 @@ export function useNow({ heardAt, lost }: Heard, everyMs: number): number {
   return lost ? heardAt : Math.max(now, heardAt);
 }
 
-/** Board PH-lost: over what the page showed when the computer was last heard from. */
+/** Boards PH-lost and IA-computers-mid-lost: over what the page showed when the computer was last heard from. */
 export function Lost({ computer, heardAt }: Heard) {
   const { time, day } = clock(heardAt, Date.now());
+  const since = day ? `${time} ${day}` : time;
+  if (inApp())
+    return (
+      <div className="kp-lost kp-lost-strip" role="status">
+        <div className="kp-lost-copy">
+          <b>Can't reach {computer}</b>
+          <span>Since {since} · retrying on its own</span>
+        </div>
+        <button type="button" className="kp-link kp-lost-checks" onClick={() => askApp("checks")}>
+          3 checks ›
+        </button>
+      </div>
+    );
   return (
     <p className="kp-lost" role="status">
       <b>
-        Can't reach {computer} since {day ? `${time} ${day}` : time}.
+        Can't reach {computer} since {since}.
       </b>{" "}
       It may be asleep, or Tailscale is off on this phone. This is what it said then.
     </p>
+  );
+}
+
+/** Board IA-computers-mid-lost: thumb-reach recovery buttons at the foot while a computer can't be reached in the app. */
+export function LostFoot({ onRetry }: { onRetry: () => void }) {
+  return (
+    <footer className="kp-foot">
+      <Button variant="secondary" onClick={() => askApp("tailscale")}>
+        Open Tailscale
+      </Button>
+      <Button variant="primary" onClick={onRetry}>
+        Try again
+      </Button>
+    </footer>
   );
 }
 
