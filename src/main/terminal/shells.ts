@@ -31,6 +31,8 @@ const GOES_ON_CHARS = 50_000;
 /** How long after something was typed or written the command that runs is looked up. */
 const LOOK_MS = 250;
 const KILL_MS = 2_000;
+/** How often one that is held back is asked whether it still runs. node-pty closes its terminal 200 ms after its end. */
+const WATCH_MS = 50;
 
 interface Shell {
   pty: IPty;
@@ -41,6 +43,9 @@ interface Shell {
   /** Sent, and not read yet. */
   unread: number;
   isHeld: boolean;
+  watching: NodeJS.Timeout | undefined;
+  /** It ended while it was held back, so what is left of it is all read at once. */
+  isOver: boolean;
   looking: NodeJS.Timeout | undefined;
   /** How many looks were begun, and the newest that has answered. */
   looks: number;
@@ -90,6 +95,15 @@ async function hangUp(shell: number): Promise<void> {
       }
 }
 
+function isRunning(pid: number): boolean {
+  try {
+    return process.kill(pid, 0);
+  } catch (err) {
+    // EPERM: it runs as another user, such as `sudo` in place of the shell.
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
 /** What node-pty's terminal has too, and its types leave out. */
 type Pty = IPty & { readonly fd: number; on(event: "end", listener: () => void): void };
 
@@ -137,6 +151,7 @@ export class Shells {
     });
     const its: Shell = {
       ...{ pty, isUsed: false, piece: "", sending: undefined, unread: 0, isHeld: false },
+      ...{ watching: undefined, isOver: false },
       ...{ looking: undefined, looks: 0, answered: 0, doing: null, isEnding: false, gone },
     };
     this.open.set(id, its);
@@ -150,6 +165,7 @@ export class Shells {
     pty.on("end", () => wrote(leftIn(pty.fd)));
     pty.onExit(({ exitCode, signal }) => {
       clearTimeout(its.looking);
+      clearTimeout(its.watching);
       this.send(id, its);
       this.open.delete(id);
       // A shell you used ends with the code of its last command, which says nothing of the shell.
@@ -210,9 +226,24 @@ export class Shells {
     its.unread += its.piece.length;
     this.say({ type: "wrote", id, text: its.piece });
     its.piece = "";
-    if (its.isHeld || its.isEnding || its.unread < HELD_CHARS) return;
+    if (its.isHeld || its.isEnding || its.isOver || its.unread < HELD_CHARS) return;
     its.isHeld = true;
     its.pty.pause();
+    this.watch(its);
+  }
+
+  private watch(its: Shell): void {
+    its.watching ??= setTimeout(() => {
+      its.watching = undefined;
+      if (!its.isHeld) return;
+      if (isRunning(its.pty.pid)) {
+        this.watch(its);
+        return;
+      }
+      its.isOver = true;
+      its.isHeld = false;
+      its.pty.resume();
+    }, WATCH_MS);
   }
 
   private look(id: string, its: Shell): void {
