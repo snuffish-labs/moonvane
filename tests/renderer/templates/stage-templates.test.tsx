@@ -412,6 +412,89 @@ describe("the Templates tab of a session in a worktree", () => {
     await card("Late orders by week");
     expect(screen.getByRole("button", { name: /^Whole Library/ })).toBeTruthy();
   });
+
+  it("keeps a worktree template with a mistake in the branch's group, and asks Claude to fix it", async () => {
+    const broken: Template = {
+      ...template("refund-summary.kdl", "Refund summary"),
+      problem: { message: "Expected '}' before end of surface", line: 4, col: 12 },
+    };
+    const { send, templates, onUsed } = tab({
+      cwd: TREE,
+      shelves: inTree({ here: [late, broken], theirs: [ships] }),
+    });
+    const brokenCard = await card("Refund summary");
+    expect(groups().slice(0, 2)).toEqual([
+      {
+        title: "Only on late-orders",
+        says: "Other shop-web sessions get them once late-orders is merged.",
+        cards: ["Late orders by week", "Refund summary"],
+      },
+      { title: "shop-web", says: null, cards: ["How an order ships"] },
+    ]);
+    expect(within(brokenCard).getByText("Has a mistake")).toBeTruthy();
+    expect(within(brokenCard).getByText("Line 4, column 12: Expected '}' before end of surface")).toBeTruthy();
+    expect(templates.read).not.toHaveBeenCalledWith(expect.objectContaining({ file: "refund-summary.kdl" }), true);
+    const fixButton = within(brokenCard).getByRole("button", { name: /^Ask Claude to fix it/ });
+    fireEvent.click(fixButton);
+    expect(send).toHaveBeenCalledWith(
+      expect.stringContaining("Fix the surface template “Refund summary” in `.moonvane/surfaces/refund-summary.kdl`"),
+    );
+    expect(send).toHaveBeenCalledWith(
+      expect.stringContaining("on line 4, column 12: Expected '}' before end of surface"),
+    );
+    expect(onUsed).not.toHaveBeenCalled();
+    // Right-click menu has Ask Claude to fix it alone.
+    const menu = await rightClick(brokenCard, /Refund summary/);
+    expect(menu.rows).toEqual(["Ask Claude to fix it↵"]);
+  });
+
+  it("shows a branch's broken template even when it is the only one, and hides one already broken in the repository", async () => {
+    const branchBroken: Template = {
+      ...template("refund-summary.kdl", "Refund summary"),
+      problem: { message: "Unexpected token", line: 2, col: null },
+    };
+    const repoBroken: Template = {
+      ...template("broken.kdl", "broken.kdl"),
+      problem: { message: "Unknown primitive", line: 1, col: 1 },
+    };
+    const shelves: Shelves = {
+      ...inTree({ here: [branchBroken, repoBroken], theirs: [repoBroken] }),
+      own: [],
+    };
+    tab({ cwd: TREE, shelves, send: null });
+    const only = await card("Refund summary");
+    expect(names()).toEqual(["Refund summary"]);
+    expect(screen.queryByText(/No templates yet/)).toBeNull();
+    expect(within(only).getByRole<HTMLButtonElement>("button", { name: /^Ask Claude to fix it/ }).disabled).toBe(true);
+  });
+
+  it("shows a template broken on the branch once, in the branch's group, and reports a failed fix ask", async () => {
+    const brokeIt: Template = {
+      ...template("how-an-order-ships.kdl", "How an order ships"),
+      problem: { message: "Expected '}'", line: 3, col: 1 },
+    };
+    tab({
+      cwd: TREE,
+      shelves: inTree({ here: [brokeIt], theirs: [ships] }),
+      send: () => {
+        throw new Error("The session has ended");
+      },
+    });
+    const brokenCard = await card("How an order ships");
+    expect(groups().slice(0, 1)).toEqual([
+      {
+        title: "Only on late-orders",
+        says: "Other shop-web sessions get it once late-orders is merged.",
+        cards: ["How an order ships"],
+      },
+    ]);
+    // Not duplicated under shop-web.
+    expect(screen.queryByRole("region", { name: "shop-web" })).toBeNull();
+    fireEvent.click(within(brokenCard).getByRole("button", { name: /^Ask Claude to fix it/ }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't ask Claude to fix How an order ships: The session has ended",
+    );
+  });
 });
 
 describe("a session's stage", () => {
