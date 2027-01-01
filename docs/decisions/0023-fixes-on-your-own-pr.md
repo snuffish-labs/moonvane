@@ -6,7 +6,7 @@
 ## Context
 
 Snuffish chose *Your own PR* (canvas page *F*, board *1*) on 2026-12-17; it is M6 in the
-[build plan](../design/plan.md#m6--your-own-pr). Fix in a session runs Claude on the pull request's source branch with
+[build plan](../design/plan-done.md#m6--your-own-pr). Fix in a session runs Claude on the pull request's source branch with
 a reviewer's thread as its first message. That session must change code and commit, which the first read of a
 teammate's PR never does ([decision 0012](0012-pr-clones.md)). Two places could hold the branch: the user's own
 checkout of the repository (found or picked per repository), or Klådler's own clone from M3. And the rule holds:

@@ -7,7 +7,7 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { basename, dirname, join, normalize } from "node:path";
+import { basename, dirname, join, normalize, relative } from "node:path";
 import { crc32 } from "node:zlib";
 import { slug } from "../src/shared/doc-slug.ts";
 
@@ -91,15 +91,17 @@ function proseProblems(file: string, markdown: string): string[] {
 /** A decision record's path, with its number. */
 const DECISION = /^docs\/decisions\/(\d{4})-/;
 
-/** Under `docs/`, a folder's README.md is its index, so it links every page beside it, but for decision records. */
+/** Under `docs/`, a folder's README.md (or its parent's, for a subfolder without one) links every page in it, but for decision records. */
 function indexProblems(root: string, files: readonly string[]): string[] {
   const indexes = new Set(files.filter((file) => file.startsWith("docs/") && basename(file) === "README.md"));
   return files
     .filter((file) => basename(file) !== "README.md" && !DECISION.test(file))
     .flatMap((file) => {
-      const index = join(dirname(file), "README.md");
-      if (!indexes.has(index)) return [];
-      const page = basename(file);
+      const own = join(dirname(file), "README.md");
+      const parent = join(dirname(dirname(file)), "README.md");
+      const index = indexes.has(own) ? own : indexes.has(parent) ? parent : null;
+      if (!index) return [];
+      const page = relative(dirname(index), file).replaceAll("\\", "/");
       const links = withoutCode(readFileSync(join(root, index), "utf8"));
       return links.includes(`](${page})`) || links.includes(`](${page}#`) ? [] : [`${index}: doesn't link ${page}`];
     });

@@ -2794,7 +2794,7 @@ AG-UI surface feature (`packages/core/src/surfaces/feature.ts`), the checklist's
 A feature imports only core's public exports. Its main-side code is one class in its package, and main passes in
 everything that needs Electron ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)). For
 Azure DevOps that class is `AzureDevOps`, which the steps under *Azure DevOps out of main* in the
-[plan](design/plan.md#azure-devops-out-of-main) built. It holds the sign-in, the sync, the inbox, the operations on
+[plan](design/plan-done.md#azure-devops-out-of-main) built. It holds the sign-in, the sync, the inbox, the operations on
 one pull request, Claude's reads of them and new comments on your own pull requests; main keeps only the parsing at
 the edge and its reactions. No general app-area contract exists: the class's interface is the PR inbox's, and a
 general one waits for a second caller.
