@@ -44,7 +44,7 @@ function served() {
   const known = new KnownFolders(() => []);
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   const changed = vi.fn();
-  const settings = {
+  const settings: { trusted: Record<string, string>; untold: string[] } = {
     trusted: { [shop]: trustFingerprint(shop) },
     untold: [join(shop, ".moonvane/surfaces/broken.kdl")],
   };
@@ -57,6 +57,9 @@ function served() {
     library,
     projects: async () => [shop, blog, plain],
     trusted: () => settings.trusted,
+    keepTrust: async (held) => {
+      for (const { key, now } of held) settings.trusted[key] = now;
+    },
     untold: () => settings.untold,
     // As the settings do it: each change in its turn, from the list as it is then, after a write that takes a moment.
     changeUntold: (change) => {
@@ -215,6 +218,19 @@ it("moves a template between the shelves without writing over one, and deletes i
   expect(readdirSync(trash)).toEqual(["broken.kdl"]);
   expect(readdirSync(kit).sort()).toEqual(["late-orders.kdl", "ships.kdl"]);
   expect(settings.untold).toEqual([]);
+});
+
+it("goes on reading a project you trusted for good when a template you moved there makes its kit", async () => {
+  const { plain, settings, ask, list } = served();
+  writeFileSync(join(plain, "CLAUDE.md"), "Small commits.");
+  settings.trusted[plain] = trustFingerprint(plain);
+  await list();
+  await ask("templates:move", { shelf: "own", file: "ships.kdl" }, { shelf: "project", folder: plain });
+  expect((await list()).projects[2]).toMatchObject({
+    folder: plain,
+    trusted: true,
+    templates: [{ name: "How an order ships" }],
+  });
 });
 
 it("keeps both choices when you turn two templates off at once", async () => {
