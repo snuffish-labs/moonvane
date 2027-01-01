@@ -280,6 +280,12 @@ export const PARTS = {
     page: TEAMMATES,
     heading: "Merge your own",
   },
+  "pulls.ready": {
+    title: "Mark it ready",
+    says: "Mark ready… first shows who will be asked for a review. Nothing is sent until you say so there.",
+    page: TEAMMATES,
+    heading: "Mark your draft ready",
+  },
   "review.tabs": {
     title: "The parts of a review",
     says: "{⇥} goes to the next tab and {⇧⇥} to the one before. Read the change in Files, and what was said about it in Threads.",

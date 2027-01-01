@@ -69,6 +69,7 @@ import type {
   WorkSearch,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, HandoffOutline, Hunk, StoredSurfaceDecision } from "@moonvane/core";
+import type { Asked } from "@moonvane/core/host-line";
 import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type {
@@ -110,7 +111,7 @@ import type { OpenPlan, PastPlan, PlanView, StopPhaseResult } from "../main/plan
 import type { PhaseEnding } from "../main/plans/saved-plans.js";
 import type { FollowAnswer, ItemFollow } from "../main/pulls/follows.js";
 import type { SessionPull, SessionPullOpened } from "../main/pulls/session-pull.js";
-import type { ServerState } from "../main/server/server-sessions.js";
+import type { PageAsk, ServerState } from "../main/server/server-sessions.js";
 import type { FolderFiles } from "../main/sessions/folder-files.js";
 import type { AskedScope, ChangedFile } from "../main/sessions/review.js";
 import type { SessionFolder, WorksIn } from "../main/sessions/session-folder.js";
@@ -146,7 +147,7 @@ import type { SentComment } from "./sent-comments.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
 import type { DraftDrawn, SaveAs, ShelfRef, Shelves, TemplateDraft, TemplateRef } from "./templates.js";
-import type { Terminal, TerminalSize } from "./terminal.js";
+import type { Terminal, TerminalSize, ViewWord } from "./terminal.js";
 import type { TourMarks } from "./tour-marks.js";
 import type { Group, Target, Workspace } from "./workspaces.js";
 
@@ -616,6 +617,13 @@ export type OwnServerBridge = {
   onChange(fn: (state: ServerState | null) => void): () => void;
   /** Tries to reach it at once, when it waits to. */
   tryNow(): Promise<void>;
+  /** Has it do something, or say how it is. Rejects with why it doesn't. */
+  ask(ask: PageAsk): Promise<Asked>;
+  /**
+   * Opens the server's own view in a terminal of `SERVER_VIEW`, on `word` when given one, and resolves with its id. With
+   * one open that stays: without a word, and while it gets a newer MoonVane.
+   */
+  view(size: TerminalSize, word: ViewWord | null): Promise<string>;
   /**
    * Starts a session on `task` there, in the server's own clone of the repository `cwd` is in. Resolves with its id, or
    * rejects with why there is none.
@@ -1439,6 +1447,11 @@ export type PullsBridge = {
    * only when you press for it. Rejects with whether it went out.
    */
   setWaiting(pull: Pick<Pull, "organization" | "repositoryId" | "id">, on: boolean): Promise<void>;
+  /**
+   * Marks your own draft ready for review, which asks its reviewers; sent only when you press for it. Rejects with
+   * whether it went out.
+   */
+  markReady(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
   /**
    * Merges your own pull request at the commit you saw, in the words of its host (plans PL12 and GH7, decision 0061), or
    * puts it in GitHub's merge queue (`queued`); sent only when you press the button of its dialog. `merging` when the

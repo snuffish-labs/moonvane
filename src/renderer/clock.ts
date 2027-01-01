@@ -30,3 +30,10 @@ export function ageOf(ms: number): string {
   if (ms < DAY) return `${Math.floor(ms / HOUR)}h`;
   return `${Math.floor(ms / DAY)}d`;
 }
+
+/** "just now", "12 min ago", "3h ago". */
+export function agoOf(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return "just now";
+  return minutes < 60 ? `${minutes} min ago` : `${ageOf(ms)} ago`;
+}

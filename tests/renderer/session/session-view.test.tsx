@@ -1007,7 +1007,7 @@ describe("a session view's stage", () => {
     expect(stage()).not.toBeNull();
   });
 
-  it("opens nothing here that a session on your server names there, and says why", async () => {
+  it("opens no file here that a session on your server names there, but its changes in Review", async () => {
     const onReview = vi.fn();
     const { hub } = await mount({}, onReview, chat, undefined, undefined, "north");
     const body = 'button "File" on-click=open-file("src/app.ts:4")\nbutton "Changes" on-click=open-review("turn")';
@@ -1015,8 +1015,7 @@ describe("a session view's stage", () => {
     click("File");
     await screen.findByText(/src\/app\.ts is on north, so it can't be opened here\./);
     click("Changes");
-    await screen.findByText("Its changes are on north, where MoonVane can't review them.");
-    expect(onReview).not.toHaveBeenCalled();
+    expect(onReview).toHaveBeenCalledExactlyOnceWith();
   });
 
   describe("with the running app", () => {

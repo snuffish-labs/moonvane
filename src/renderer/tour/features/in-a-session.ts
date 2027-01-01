@@ -916,7 +916,7 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "open-pr-from-a-session",
       name: "Open PR",
-      does: "Opens a draft pull request from the branch a session pushed, once you have read its title and description. After that it says how the pull request is doing.",
+      does: "Opens a draft pull request from the branch a session pushed, once you have read its title and description. After that it says how the pull request is doing, and once it is merged the session is marked done.",
       wayIn: "Open PR over the session's conversation.",
       needs: "A branch on GitHub or in Azure DevOps, and your sign-in there.",
       place: "session",

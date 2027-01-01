@@ -10,6 +10,7 @@ import type { ServerAsk } from "@moonvane/core/server-control";
 import { expect, it, vi } from "vitest";
 import { askServer, lasted, sessionNamed, statusText, wordText } from "../../src/server/words.js";
 import { ends, type Run, server } from "./host.js";
+import { statusOf } from "./view-example.js";
 
 type Given = Extract<ServerAsk, { word: "answer" }>["given"];
 
@@ -204,9 +205,7 @@ it("names a session only by what is one session's", () => {
   ];
   expect(sessionNamed("1", sessions).id).toBe("1");
   expect(() => sessionNamed("Same", sessions)).toThrow("Give the number: 1, 2.");
-  expect(statusText({ since: 0, paused: false, sessions: sessions.slice(0, 1) }, 0, "north")).toContain(
-    "can't read its git",
-  );
+  expect(statusText(statusOf({ sessions: sessions.slice(0, 1) }), 0, "north")).toContain("can't read its git");
 });
 
 it("rounds down to the largest unit", () => {
@@ -244,8 +243,10 @@ it("starts a session on a branch of its own from origin's newest commit, and giv
   if (!run) throw new Error("Nothing started.");
   expect(git(run.opts.cwd, "log", "-1", "--format=%s")).toBe("Two");
   expect(git(run.opts.cwd, "branch", "--show-current")).toContain("add-order-export");
+  // Nothing here would hand the next session an answer to remember.
+  expect(run.opts.argv).toContain("--trust-once");
   await vi.waitFor(() => expect(run.told).toEqual([{ type: "write", id: "first", text: "Add order export" }]));
-  expect(await says("status")).toContain("○ s1  Add order export");
+  expect(await says("status")).toContain("◆ s1  Add order export");
   // Until Claude has it, a restart gives it again.
   expect(kept.all()[0]?.first).toBe("Add order export");
   run.say({ type: "session", id: "11111111-2222-3333-4444-555555555555" });
@@ -266,6 +267,12 @@ it("starts nothing where it can't, and says why", async () => {
   await says("pause");
   await expect(says("start", "acme/api", "x")).rejects.toThrow("The server is paused");
   expect(runs).toEqual([]);
+});
+
+it("signs the server out of the account you name", async () => {
+  const { says } = server();
+  expect(await says("sign-out", "azure")).toBe("The server is signed out of azure.");
+  await expect(says("sign-out", "gitlab")).rejects.toThrow("It signs out of claude, github, azure, not of gitlab.");
 });
 
 it("gives the next session its task, also under the number of one that ended", async () => {

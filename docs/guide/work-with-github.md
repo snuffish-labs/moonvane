@@ -48,6 +48,7 @@ in the title bar then show only what is there, also after a restart. **Everywher
   GitHub's verdicts: *Approve*, *Request changes* and *Comment*.
 - **Work through the comments on your own.** As [the guide to comments](work-through-comments-on-your-pr.md) says, with
   [what differs on GitHub](work-through-comments-on-your-pr.md#your-pull-requests-on-github).
+- **Mark your draft ready.** Press M on it. [Its section](review-a-teammates-pr.md#mark-your-draft-ready) says who is asked.
 - **Merge your own.** Press M. The button says how it merges, and the arrow beside it has the other ways the repository
   allows. With a merge queue, it [puts the pull request in the queue](review-a-teammates-pr.md#merge-your-own).
 - **Answer, move or edit an issue.** Press R, M or I on it in Work, A or L for who
@@ -65,7 +66,10 @@ MoonVane: a session on your own pull request commits in a clone without a remote
 When a session you started has pushed its branch, the strip over its chat has **Open PR**. Read the title and the description in the
 sheet, change them if you want, and press **Open pull request** (⌘↵). It opens a draft on GitHub under your name. A repository
 that allows no drafts says so, and **Open ready for review** opens it as a pull request that asks for a review. The strip then has
-its number, its build and **Go to PR**. The sessions of a coordinator have theirs opened
+its number, its build and **Go to PR**. When it is ready for review,
+[mark it ready in Pull requests](review-a-teammates-pr.md#mark-your-draft-ready). Once it is merged, the strip and the session's row
+say **Merged** after the next sync. The session is marked done when nothing in it is left to commit or push, and **Archive** (⌘⌫)
+puts it away. The sessions of a coordinator have theirs opened
 [from Landing](work-with-a-coordinator.md#push-the-work-and-open-its-pull-requests).
 
 ## What isn't there

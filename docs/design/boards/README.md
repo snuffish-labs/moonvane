@@ -132,6 +132,11 @@ answer.
 top*, that Snuffish picked from [three](https://claude.ai/artifact/2FGcwbmHTj4ibEbHU33D2V) for
 [#2261](https://github.com/snuffish-labs/moonvane/issues/2261).
 
+`PL-draft` is the list with a draft of yours picked, drawn over the build, and `PL-mark-ready` the dialog that asks before it is
+marked ready, taken from the build that matched its drawing, both on 2027-01-01 after direction 1A, *In Pull requests, asks first*, that Snuffish picked from
+[three](https://claude.ai/artifact/GvZXajpEFyxh5uD1DvjjJ5) for
+[#2657](https://github.com/snuffish-labs/moonvane/issues/2657).
+
 `V-Review` and `CL-review` were taken from the build on 2026-12-26, after D3 of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): Unified or Split in the header, `/` on the filter, and the keys at
 the foot. In a narrow window both open their file list as `F-Narrow-pr` does.
@@ -193,6 +198,10 @@ the chat* that Snuffish picked for [#2104](https://github.com/snuffish-labs/moon
 draft whose build failed. Both are drawn over the build on 2026-12-27, in Mocha only, after direction *B · How it is doing* that
 Snuffish picked for [#2106](https://github.com/snuffish-labs/moonvane/issues/2106). The count beside Pull requests in
 the sidebar is 1 in the app, as the example's inbox has that pull request.
+
+`OP-merged` is the same session once that pull request was merged, marked done by itself. It is drawn over the build on
+2027-01-01, in both themes, after direction *2A · Row and strip, done by itself* that Snuffish picked for
+[#2656](https://github.com/snuffish-labs/moonvane/issues/2656).
 
 `CT-state-plan-done` is `CT-state-phase` with the card of a finished plan drawn over it by hand
 ([#1416](https://github.com/snuffish-labs/moonvane/issues/1416)).
@@ -638,7 +647,9 @@ the window is filler.
 `PI-runs` is Work's Pipelines tab with a run that failed on `main` picked. It is drawn over the build in Mocha and Latte on
 2026-12-29 after direction A that Snuffish picked for [#2411](https://github.com/snuffish-labs/moonvane/issues/2411). In
 the build a run that waits says *waits to start*, since neither host says what it waits for, and your own runs have your
-name rather than *You*.
+name rather than *You*. On 2027-01-01 it got the line that what passed over 30 days ago is folded to, direction A that
+Snuffish picked for [#2756](https://github.com/snuffish-labs/moonvane/issues/2756): Mocha is that drawing, and Latte is
+taken from the build, which matches the drawing in Mocha.
 
 `PI-log` is a run that failed on a page of its own in a wide window, 1920×1080, with its log to the right of its jobs. It is
 taken from the build in Mocha and Latte on 2026-12-31, after the log was asked for there that day
@@ -722,6 +733,8 @@ are drawn over the build in Mocha and Latte on 2026-12-31, after direction *A ·
 day for [#2862](https://github.com/snuffish-labs/moonvane/issues/2862). `SV-run` is home with *Run on north* picked in their menu. It is
 the build as it was on 2026-12-31, and follows `CL-new`, which draws the same for the cloud.
 
-`SV-add` and `SV-server` are Settings › Your server before and after you connect one. They are drawn over the build in Mocha and
-Latte on 2026-12-31, after direction *A · A page like the others*, which Snuffish picked that day for
-[#2864](https://github.com/snuffish-labs/moonvane/issues/2864). Of `SV-server` only the first row is built: the rest comes with SV8.
+`SV-add` and `SV-server` are Settings › Your server before and after you connect one, and `SV-view` is the page's other half, the
+server's own terminal view. They are drawn over the build in Mocha and Latte on 2026-12-31 and 2027-01-01 for
+[#2864](https://github.com/snuffish-labs/moonvane/issues/2864). `SV-server` and `SV-view` follow *F · Settings' menu says how it is*, a mix
+of three directions that Snuffish picked on 2026-12-31. `SV-server` is 1440px tall, so all its groups show. Its *Limits* come
+with SV11, and so do those in `SV-view`.

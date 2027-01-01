@@ -34,6 +34,7 @@ import {
   atOf,
   branchLines,
   folderName,
+  isAtRest,
   movedSince,
   nameOf,
   oneRowEach,
@@ -2768,6 +2769,12 @@ describe("a row from main's process state", () => {
     expect(rowStatus({ state: "running" }, busy)).toEqual({ ring: "working", status: "Working" });
   });
 
+  it("says why a session on your server hasn't begun, until it works", () => {
+    const waits = { state: "running" as const, server: { name: "north", held: "others" as const } };
+    expect(rowStatus(waits, idle)).toEqual({ ring: "idle", status: "Waits until another is idle" });
+    expect(rowStatus(waits, { ...idle, busy: true }).status).toBe("Working");
+  });
+
   it("counts as working while a command runs that Claude goes on after, but not under a subagent, a card or a server", () => {
     const tests = { id: "b1", kind: "shell", description: "Run the tests", startedAt: 5 };
     const done = { state: "running" as const, done: true as const, background: [tests] };
@@ -2800,6 +2807,15 @@ describe("a row from main's process state", () => {
     expect(rowStatus(done, { ...idle, waitingSurfaces: 1 })).toEqual({ ring: "waiting", status: "Surface" });
     expect(rowStatus(done, { ...idle, busy: true })).toEqual({ ring: "working", status: "Working" });
     expect(rowStatus({ ...done, state: "stopped" }, idle)).toEqual({ ring: "idle", status: "Stopped" });
+  });
+
+  it("says Merged with the pull request's number in place of Done, and nothing of it on one that isn't done", () => {
+    const merged = { pull: { organization: "acme", repositoryId: "r1", id: 48 }, target: "main", at: 1 };
+    const done = { state: "running" as const, done: true as const, merged };
+    expect(rowStatus(done, idle)).toEqual({ ring: "done", status: "Merged · !48" });
+    expect(rowStatus(done, { ...idle, busy: true }).status).toBe("Working");
+    expect(rowStatus({ state: "running", merged }, idle).status).toBe("Idle");
+    expect([isAtRest("Merged · !48"), isAtRest("Merged · drafts not sent")]).toEqual([true, false]);
   });
 
   it("says that MoonVane cut a session off until it works again, not where a coordinator hears of it", () => {

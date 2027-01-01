@@ -1,6 +1,6 @@
 // Posting to Azure DevOps: a review of a teammate's pull request (plan M3, slice 3), each draft comment as a thread on
 // its line, then the vote; and your reply in a reviewer's thread on your own (plan M6, YP2). Beside merge.ts, the only
-// module that writes to Azure DevOps; nothing calls it but the user's Post, Reply or Waiting for Reviewer. No Electron import: main passes
+// module that writes to Azure DevOps; nothing calls it but the user's Post, Reply, Waiting for Reviewer or Mark ready. No Electron import: main passes
 // `fetch` in.
 
 import { type PostComment, type PostReply, type PostSettle, reviewOf, type SentParts, stepOf } from "@moonvane/pulls";
@@ -208,6 +208,23 @@ export async function postWaiting(ref: PullRef, on: boolean, auth: string, fetch
       err instanceof DevOpsRefused
         ? `${why}: the tag wasn't ${done}.`
         : `${why}: Azure DevOps didn't answer, so the tag may have been ${done}.`,
+    );
+  }
+}
+
+/**
+ * Publishes your own draft, which asks its reviewers; Azure DevOps leaves one that is published already as it is. Throws
+ * with whether it went out when it fails.
+ */
+export async function postReady(ref: PullRef, auth: string, fetcher: typeof fetch): Promise<void> {
+  try {
+    await send(`${pullUrl(ref)}?api-version=7.1`, auth, fetcher, { method: "PATCH", body: { isDraft: false } });
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      err instanceof DevOpsRefused
+        ? `${why}: the draft wasn't marked ready.`
+        : `${why}: Azure DevOps didn't answer, so the draft may have been marked ready.`,
     );
   }
 }

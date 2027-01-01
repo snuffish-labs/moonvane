@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseAndValidateSurface } from "@moonvane/dsl";
 import type { FrameLocator, Page } from "playwright-core";
-import { expect } from "vitest";
+import { afterEach, expect } from "vitest";
 import { DISABLE_FEEDBACK_ISSUE_ENV } from "../../src/main/feedback/feedback-issue.js";
 
 /** What the smoke tests share: a throwaway home to start the built app in, and a way to open a surface in it. */
@@ -41,7 +41,22 @@ export function smokeHome(): { home: string; env: Record<string, string>; profil
   const profileDir = isMac
     ? join(home, "Library", "Application Support", "MoonVane")
     : join(home, ".config", "moonvane");
+  // Most of these failures come once in hundreds of runs, and only in CI, so each has to say what it can by itself.
+  afterEach(({ task }) => {
+    if (task.result?.state === "fail") console.error(left(profileDir));
+  });
   return { home, env, profileDir };
+}
+
+/** What MoonVane last logged and kept about its processes, and which run: one that hangs shows by its state and time. */
+function left(profileDir: string): string {
+  const files = [join("logs", "main.log"), "session-processes.json", "left-hosts.json"].map((name) => {
+    const file = join(profileDir, name);
+    return `${name}:\n${existsSync(file) ? readFileSync(file, "utf8").split("\n").slice(-60).join("\n") : "isn't there"}`;
+  });
+  const table = execFileSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,stat=,etime=,time=,args="], { encoding: "utf8" });
+  const own = table.split("\n").filter((row) => /electron|claude|sleep|Xvfb/i.test(row));
+  return [...files, `processes:\n${own.map((row) => row.slice(0, 200)).join("\n")}`].join("\n\n");
 }
 
 /** The processes of the session hosts of the MoonVane with process `pid`. */

@@ -33,6 +33,7 @@ const barOf = () => meterOf().querySelector(".kd-context-bar");
 const NO_PULL = {
   ...{ pull: null, onOpenPull: () => undefined, opened: null, onGoToPull: () => undefined },
   ...{ onItsWay: null, onLanding: () => undefined },
+  ...{ merged: null, onArchive: () => undefined },
 };
 
 describe("PlanStrip", () => {
@@ -349,6 +350,31 @@ describe("PlanStrip", () => {
       "!482",
       "Build failed",
     ]);
+  });
+
+  it("says that the pull request was merged, into which branch and when, with Archive", () => {
+    const onArchive = vi.fn();
+    const plan = {
+      file: "plan.md",
+      path: "/plan.md",
+      title: "Checkout",
+      phases: [],
+      current: 0,
+      handoffs: [],
+      error: null,
+    };
+    const words = (inPlan = false) => {
+      cleanup();
+      const merged = { number: "!482", target: "main", ago: "4 min ago" };
+      const at = { plan: inPlan ? plan : null, warnAt: null, context: undefined, pane: false, onPane: vi.fn() };
+      render(<PlanStrip {...NO_PULL} {...SESSION} {...at} covered={false} {...{ merged, onArchive }} />);
+      const line = screen.getByRole("button", { name: /^Archive/ }).parentElement;
+      return [...(line?.querySelectorAll(":scope > b, :scope > span") ?? [])].map((e) => e.textContent);
+    };
+    expect(words(true)).toEqual(["!482", "Merged"]);
+    expect(words()).toEqual(["!482", "Merged", "into main 4 min ago"]);
+    fireEvent.click(screen.getByRole("button", { name: /^Archive/ }));
+    expect(onArchive).toHaveBeenCalledOnce();
   });
 });
 

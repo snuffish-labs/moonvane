@@ -53,7 +53,7 @@ export const isEnter = ({ name }: Key) => name === "return" || name === "enter";
 /** The place `by` further in a list of `length`, which ends at both ends. */
 const moved = (at: number, by: number, length: number) => Math.max(0, Math.min(at + by, length - 1));
 
-const commanding = (state: State, text: string): State => ({ ...state, command: { ...typing(text), pick: 0 } });
+export const commanding = (state: State, text: string): State => ({ ...state, command: { ...typing(text), pick: 0 } });
 
 /** ↵ on the command line: it runs what is there, or completes it with the suggestion it is at. */
 function entered(state: State, text: string, picked: string | undefined): Pressed {
@@ -143,7 +143,8 @@ function moving(model: Model, by: number): State {
   if (state.reading !== null) return { ...state, reading: scrolled(model, state.reading, by) };
   if (!state.inside)
     return { ...state, item: ITEMS[moved(ITEMS.indexOf(state.item), by, ITEMS.length)] ?? state.item, row: 0 };
-  if (state.item !== "Sessions") return { ...state, row: moved(state.row, by, rowsOf(state.item, data).length) };
+  if (state.item !== "Sessions")
+    return { ...state, row: moved(state.row, by, rowsOf(state.item, data, model.now).length) };
   const sessions = sessionsOf(data);
   const at = sessions.findIndex(({ id }) => id === openSession(model)?.id);
   return { ...state, session: sessions[moved(at, by, sessions.length)]?.id ?? null };
@@ -151,14 +152,14 @@ function moving(model: Model, by: number): State {
 
 function entering(model: Model): Pressed {
   const { state, data } = model;
-  const rows = rowsOf(state.item, data);
+  const rows = rowsOf(state.item, data, model.now);
   if (!state.inside) {
     const has = state.item === "Sessions" ? sessionsOf(data).length > 0 : rows.length > 0;
     return { state: { ...state, inside: has, row: 0 } };
   }
-  const word = state.item === "Sessions" ? undefined : rows[state.row]?.word;
+  const { word, first } = (state.item !== "Sessions" && rows[state.row]) || {};
   if (word === undefined) return { state };
-  if (word !== startOf(word)) return { state: commanding(state, startOf(word)) };
+  if (first || word !== startOf(word)) return { state: commanding(state, startOf(word)) };
   return { state, act: { does: "run", words: wordsIn(word) } };
 }
 
@@ -183,6 +184,15 @@ function lettered(model: Model, sequence: string): Pressed {
   return choice ? choosing(model, choice) : { state };
 }
 
+/** What ← and → do on a row with a value: less or more of it. Null on any other. */
+function turning({ state, data, now }: Model, name: string): Pressed | null {
+  const turns = state.inside && state.item !== "Sessions" && rowsOf(state.item, data, now)[state.row]?.turns;
+  const isLess = name === "h" || name === "left";
+  if (!turns || (!isLess && name !== "l" && name !== "right")) return null;
+  const word = isLess ? turns.less : turns.more;
+  return word === null ? { state } : { state, act: { does: "run", words: wordsIn(word) } };
+}
+
 const back = (state: State): State =>
   state.reading === null ? { ...state, inside: false } : { ...state, reading: null };
 
@@ -196,6 +206,8 @@ export function press(model: Model, key: Key): Pressed {
   if (name === "escape") return { state: back(state) };
   if (key.ctrl || key.meta) return { state };
   if (Object.hasOwn(BY, name)) return { state: moving(now, BY[name] ?? 0) };
+  const turned = turning(now, name);
+  if (turned) return turned;
   if (isEnter(key) || name === "l" || name === "right") return entering(now);
   if (name === "h" || name === "left") return { state: back(state) };
   return lettered(now, sequence);

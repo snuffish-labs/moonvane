@@ -447,7 +447,7 @@ type SessionKey = (typeof SESSION_KEYS)[number];
 /** What a coordinator has none of. */
 const NOT_A_COORDINATORS: readonly SessionKey[] = ["session.review", "session.app", "session.shell", "session.handoff"];
 /** What one on your own server has: the rest acts on a folder, a terminal or the record of this computer. */
-const ON_A_SERVER: readonly SessionKey[] = ["session.archive", "session.maximize"];
+const ON_A_SERVER: readonly SessionKey[] = ["session.review", "session.archive", "session.maximize"];
 /** Held down, they would go on to archive the session shown next, or do and undo what they do in turn. */
 const NOT_HELD: readonly SessionKey[] = ["session.archive", "session.maximize", "session.app", "session.shell"];
 
@@ -643,7 +643,7 @@ function sessionsIn(rows: readonly WorkspaceEntry[], route: Route) {
     queued,
     server,
     ordinary,
-    reviewable: ordinary && !coordinator && !server,
+    reviewable: ordinary && !coordinator,
     messageReady,
     chat: ordinary && !queued && overOf(route) === null && route.session.page.tab === "Conversation",
   };
@@ -717,12 +717,6 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
       ? []
       : [
           cmd(
-            "review",
-            "Show the Review tab or the session",
-            () => p.onOver(over === "review" ? null : "review"),
-            chips("session.review"),
-          ),
-          cmd(
             "app",
             "Show the running app, or put it away",
             () => sessionAct("session.app", p)?.(),
@@ -739,6 +733,12 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
     sessionId === null || p.pull || p.coordinator
       ? []
       : [
+          cmd(
+            "review",
+            "Show the Review tab or the session",
+            () => p.onOver(over === "review" ? null : "review"),
+            chips("session.review"),
+          ),
           ...folderCmds,
           cmd("stage", "Show or hide the surface stage", () =>
             dispatchSurfaceCommand({ kind: "toggle-stage" }, sessionId),
@@ -1126,12 +1126,12 @@ function CrumbTabs({ mac, shown, over, onOver }: Omit<OnShown, "session"> & { ma
           <span className="kd-crumb-title">{OVER[over]}</span>
         </>
       )}
-      {over === null && !shown.pull && !shown.coordinator && !shown.queued && !shown.cloud && !shown.server && (
+      {over === null && !shown.pull && !shown.coordinator && !shown.queued && !shown.cloud && (
         <>
           <Button variant="quiet" kbd={chips("session.review")} onClick={() => onOver("review")}>
             Review
           </Button>
-          {app}
+          {!shown.server && app}
         </>
       )}
     </>

@@ -50,10 +50,14 @@ export async function newestPackage(get: Get): Promise<Package> {
 const ENDS = ["SIGINT", "SIGHUP", "SIGTERM"] as const;
 const ignored = () => undefined;
 
-/** Has `use` work on the unpacked package, which goes again after that. Throws when it isn't what GitHub said. */
+/**
+ * Has `use` work on the unpacked package, once `isTime`. The package goes again after that. Throws when it isn't what
+ * GitHub said.
+ */
 export async function withPackage(
   { url, sha256 }: Package,
   get: Get,
+  isTime: () => Promise<void>,
   use: (folder: string) => Promise<void>,
 ): Promise<void> {
   const folder = mkdtempSync(join(tmpdir(), "moonvane-update-"));
@@ -81,6 +85,7 @@ export async function withPackage(
     );
     if (hash.digest("hex") !== sha256) throw new Error("The package didn't arrive as it was published. Try again.");
     execFileSync("tar", ["-xzf", file, "-C", folder]);
+    await isTime();
     // From here ⌃C and a lost connection end only what runs then, such as sudo, and `use` sets right what that leaves.
     for (const signal of ENDS) process.off(signal, stopped).on(signal, ignored);
     await use(join(folder, "moonvane-server"));

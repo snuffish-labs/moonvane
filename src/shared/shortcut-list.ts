@@ -215,7 +215,7 @@ const everywhere: Row[] = [
   fixed(
     "app",
     "⇥ / ⇧⇥",
-    "Step through the tabs or filters: the palette, the shortcuts sheet, Needs you, History, the Library, Performance, Work, the pull requests and a pull request's review",
+    "Step through the tabs or filters: the palette, the shortcuts sheet, Needs you, History, the Library, Performance, Work, the pull requests, a pull request's review and your server in Settings",
     EVERYWHERE,
   ),
   fixed("app", "⇧F10 / Menu", "Open the right-click menu for the focused row", EVERYWHERE),
@@ -314,7 +314,9 @@ const pulls: Row[] = [
   change("pulls.start", "Have Claude start on what is in the way of your own: a conflict, a failed build or comments", [
     "pulls",
   ]),
-  change("pulls.merge", "Merge your own that is ready, once you confirm it", ["pulls"]),
+  change("pulls.merge", "Merge your own that is ready, or mark your draft ready for review, once you confirm it", [
+    "pulls",
+  ]),
   change("pulls.seePush", "See what was pushed after the approval, when Merge asks", ["merge"]),
   fixed("together", "L / H", "Open the row or folded group, or close the row, then fold its group", ["pulls"]),
   fixed("app", "Esc", "Go back to the work item or session whose link led here", ["pulls"]),

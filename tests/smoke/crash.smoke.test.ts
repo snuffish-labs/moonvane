@@ -1,12 +1,11 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { SPEAKS } from "@moonvane/core/host-line";
-import { alive } from "@moonvane/core/process";
 import { type ElectronApplication, _electron as electron } from "playwright-core";
-import { afterEach, beforeAll, expect, it, onTestFinished } from "vitest";
+import { beforeAll, expect, it, onTestFinished } from "vitest";
 import { sessionHosts, smokeHome } from "./smoke-app.js";
 
 const root = resolve(import.meta.dirname, "..", "..");
@@ -43,7 +42,7 @@ const sshTo = (decoy: number) => `#!/usr/bin/env node
 const say = (word) => process.stdout.write(JSON.stringify({ to: "host", word }) + "\\n");
 const said = [{ type: "started", pid: ${decoy}, claude: true }, { type: "ready" }];
 say({ type: "hello", speaks: ${SPEAKS}, sessions: [{ id: "1", said }] });
-const its = { id: "1", name: "Fix the cart", folder: "/srv/cart", repository: null, state: "idle", since: Date.now() };
+const its = { id: "1", name: "Fix the cart", folder: "/srv/cart", repository: null, state: "idle", since: Date.now(), onlyHere: null };
 // As the real one, only once MoonVane hears.
 process.stdin.once("data", () =>
   say({ type: "server", name: "north", paused: false, sessions: [{ ...its, place: { id: "/srv/cart", name: "cart" } }] }),
@@ -59,9 +58,9 @@ async function crash(app: ElectronApplication): Promise<void> {
 }
 
 let command = 0;
-afterEach(() => {
-  if (command > 0 && alive(command)) process.kill(command, "SIGKILL");
-});
+/** Whether it still runs. One that has ended can stay in the list for a while, as Z, until the system clears it. */
+const runs = (pid: number) =>
+  !/^(?:Z.*)?$/.test(spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim());
 
 function writtenDown(): unknown {
   const file = join(profileDir, "session-processes.json");
@@ -70,6 +69,10 @@ function writtenDown(): unknown {
 
 /** Starts MoonVane with a command that runs in its session. */
 async function launchWithCommand() {
+  // Not in afterEach: what a failure says of the processes comes first.
+  onTestFinished(() => {
+    if (command > 0 && runs(command)) process.kill(command, "SIGKILL");
+  });
   rmSync(ran, { force: true });
   rmSync(join(profileDir, "session-processes.json"), { force: true });
   const app = await launch();
@@ -102,10 +105,10 @@ it("ends the command that a crash of the session host too left running, once Moo
   const app = await launchWithCommand();
   process.kill(hostOf(app), "SIGKILL");
   await crash(app);
-  expect(alive(command)).toBe(true);
+  expect(runs(command)).toBe(true);
 
   const again = await launch();
-  await expect.poll(() => alive(command), { timeout: 30_000 }).toBe(false);
+  await expect.poll(() => runs(command), { timeout: 30_000 }).toBe(false);
   // Not with app.exit: while its window still opens, Electron can hang on that and never end. Its host would wait on.
   for (const pid of sessionHosts(again.process().pid)) process.kill(pid, "SIGKILL");
   await crash(again);
@@ -130,7 +133,7 @@ it("ends no process of this computer that has the number of one on your own serv
   const again = await launch();
   await shows(again);
   // What the crash left of the session here is ended by now, so what was to end has.
-  await expect.poll(() => alive(command), { timeout: 30_000 }).toBe(false);
+  await expect.poll(() => runs(command), { timeout: 30_000 }).toBe(false);
   expect(decoy.exitCode ?? decoy.signalCode).toBeNull();
   for (const pid of sessionHosts(again.process().pid)) process.kill(pid, "SIGKILL");
   await crash(again);

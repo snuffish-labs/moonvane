@@ -4254,13 +4254,32 @@ describe("a session on your own server", () => {
     expect(row("Fix the cart").textContent).toContain("north · acme/shop-web");
     await w.say("server-s1", asks);
     await waitFor(() => expect(allow()).toBeTruthy());
-    // Its folder is on the server, so nothing here can show what it changed.
-    expect(screen.queryByRole("button", { name: /^Review/ })).toBeNull();
+    // Its folder is on the server, so no terminal and no running app of this computer go with it.
+    for (const not of [/^App/, /^Terminal/]) expect(screen.queryByRole("button", { name: not })).toBeNull();
     fireEvent.contextMenu(row("Fix the cart"), { button: 2, clientX: 30, clientY: 40 });
     const items = (await screen.findAllByRole("menuitem")).map((item) => item.textContent ?? "");
     expect(items.some((item) => item.startsWith("Stop on north"))).toBe(true);
     for (const not of ["Archive", "Rename", "Back to CLI", "Hand off", "Mark done"])
       expect(items.filter((item) => item.startsWith(not))).toEqual([]);
+  });
+
+  it("shows what it changed there, and opens none of it in the editor here", async () => {
+    const lines = [{ kind: "add" as const, text: "addTax();", new: 1 }];
+    const hunk = { oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, section: "", lines };
+    const file = { path: "src/cart.ts", status: "added", binary: false, added: 1, removed: 0, blob: "1" };
+    const diff = vi.fn(async () => [{ ...file, hunks: [hunk] }]);
+    const w = await open({ sessions: [info("a"), there({ link: "north server-s1" })] }, { review: { diff } as never });
+    await act(async () => void fireEvent.click(row("Fix the cart")));
+    await w.say("server-s1", asks);
+    await clickLate("Review this turn");
+    await waitFor(() => expect(diff).toHaveBeenLastCalledWith("server-s1", "turn"));
+    await screen.findAllByRole("checkbox", { name: "Viewed src/cart.ts" });
+    // No editor here opens it, no count runs since you looked, and no review skill runs beside it.
+    for (const not of [/^Open in Antigravity/, "Since I looked", /^Reviews/])
+      expect(screen.queryByRole("button", { name: not })).toBeNull();
+    // The same key as for one here goes back to the chat.
+    await press("R", { ctrlKey: true, shiftKey: true });
+    expect(document.querySelector(".kd-window-review:not([hidden])")).toBeNull();
   });
 
   it("says that the server can't be reached and takes no answer, until it can again", async () => {

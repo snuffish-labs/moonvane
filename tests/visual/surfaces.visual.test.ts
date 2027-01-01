@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import axe from "axe-core";
 import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { keepOnly } from "./gallery-parts.js";
 import { launch } from "./pages.js";
 
@@ -48,6 +48,21 @@ beforeAll(async () => {
 afterAll(async () => {
   await browser?.close();
   await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
+});
+
+/** Whether `its` draws two frames within 3 s: Playwright waits for those before it clicks or takes a picture. */
+const draws = async (its: Page | Promise<Page>) => {
+  const late = new Promise((done) => setTimeout(() => done(false), 3_000));
+  const frames = Promise.resolve(its).then((page) =>
+    page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))"),
+  );
+  return Promise.race([frames, late]);
+};
+
+// Once in CI the page stood still from one test on, and nothing said whether the browser did too (#2897).
+afterEach(async ({ task }) => {
+  if (task.result?.state !== "fail") return;
+  console.error(`draws frames: this page ${await draws(page)}, a new one ${await draws(browser.newPage())}`);
 });
 
 describe("v1.1 DSL surfaces (interactive visual and axe)", () => {

@@ -201,5 +201,14 @@ export const IPHONE: FeatureGroup = {
         ],
       },
     },
+    {
+      id: "your-server-on-your-iphone",
+      name: "Your server on your iPhone",
+      does: "The server has the phone's page of its own, so you see its sessions, answer them and write to them with this computer closed. The phone also tells you when one needs you.",
+      wayIn: "moonvane --remote-control pair, in a terminal on the server, and scan the code.",
+      needs: "A server of your own, and Tailscale on it and on the phone.",
+      place: "settings:server",
+      noDemonstration: "It takes a server of your own, and the example has none.",
+    },
   ],
 };

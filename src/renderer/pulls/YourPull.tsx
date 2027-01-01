@@ -101,6 +101,9 @@ const standOf = (pull: InboxPull, r: Reviewer) =>
  * What the author view does beyond reading: each is sent only when you press for it, and none writes to the host
  * on its own (plan M6).
  */
+/** Files not committed and commits not pushed, in a folder on this computer. */
+export type LeftHere = { files: number; commits: number };
+
 export type YoursActions = {
   /** Sends the thread to the pull request's session to fix (YP3), once it runs; resolves with the session's id. */
   fix: (pull: InboxPull, thread: PullThread, oneLine: boolean) => Promise<string>;
@@ -127,6 +130,10 @@ export type YoursActions = {
   suggest: (pull: Ref) => Promise<ThreadSuggestion[]>;
   /** Sets the tag Waiting for Reviewer, or takes it off; rejects with whether it went out. */
   setWaiting: (pull: Ref, on: boolean) => Promise<void>;
+  /** Marks your draft ready for review, which asks its reviewers; rejects with whether it went out. */
+  markReady: (pull: Ref) => Promise<void>;
+  /** What the session on its branch hasn't committed or pushed; null without one, or when that isn't known. */
+  leftHere: (pull: InboxPull) => Promise<LeftHere | null>;
   onOpenSession: (id: string) => void;
 };
 

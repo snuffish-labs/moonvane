@@ -827,6 +827,8 @@ function WindowSample() {
               push: () => Promise.reject(new Error("no push in the gallery")),
               bringIn: () => Promise.reject(new Error("no push in the gallery")),
               setWaiting: () => Promise.reject(new Error("no tag in the gallery")),
+              markReady: () => Promise.reject(new Error("no draft in the gallery")),
+              leftHere: () => Promise.resolve(null),
               failedBuilds: [],
               buildsTrouble: () => null,
               fixBuild: () => Promise.reject(new Error("no fix in the gallery")),

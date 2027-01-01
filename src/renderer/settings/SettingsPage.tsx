@@ -1,12 +1,12 @@
 // Settings in the main window (plan SE2): what SettingsView shows and changes, asked of main.
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.js";
 import { bridge } from "../bridge.js";
 import { errorText } from "../error-text.js";
 import { Accounts } from "./Accounts.js";
 import { Plugins } from "./Plugins.js";
-import type { SettingsAt } from "./place.js";
+import { type SettingsAt, topOf } from "./place.js";
 import { Servers } from "./Servers.js";
 import { SettingsView } from "./SettingsView.js";
 import { YourServer } from "./YourServer.js";
@@ -17,6 +17,8 @@ export function SettingsPage(props: {
   onBack: () => void;
   onLibrary: () => void;
   mac: boolean;
+  /** Opens a session, such as one on your server that needs you. */
+  onShow: (session: string) => void;
 }) {
   const [settings, setSettings] = useState<SettingsSnapshot | null>(null);
   const [projects, setProjects] = useState<Project[] | { error: string } | null>(null);
@@ -41,6 +43,8 @@ export function SettingsPage(props: {
   }, []);
   const claude = settings?.claude;
   const effort = useDefaultEffort(claude);
+  const { onAt } = props;
+  const toServer = useCallback(() => onAt(() => topOf("server")), [onAt]);
   if (!settings) return null;
   return (
     <SettingsView
@@ -77,6 +81,10 @@ export function SettingsPage(props: {
         <YourServer
           bridge={bridge().settings.ownServer}
           onAddress={(address) => bridge().settings.set("serverAddress", address)}
+          onShow={props.onShow}
+          isAt={props.at.section === "server" && props.at.query.trim() === ""}
+          isSearched={props.at.query.trim() !== ""}
+          onTop={toServer}
         />
       }
       library={bridge().templates}

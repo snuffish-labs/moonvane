@@ -119,6 +119,7 @@ import { type Placement, placeOnGitHub } from "./pulls/place.js";
 import {
   type GitHubLeft,
   type GitHubReview,
+  postReady,
   postReply,
   postToGitHub,
   postWaiting,
@@ -910,6 +911,16 @@ export class GitHub {
       await this.write(key, what, (pull, token) => postWaiting(pull, on, token, this.deps.fetch));
     } finally {
       // Without an answer, the read tells whether the label is there.
+      this.readNow();
+    }
+  }
+
+  // A write to GitHub: only you mark your own draft ready, which asks its reviewers.
+  async markReady(key: PullKey): Promise<void> {
+    try {
+      await this.write(key, "marking it ready for review", (pull, token) => postReady(pull, token, this.deps.fetch));
+    } finally {
+      // Without an answer, the read tells whether it is still a draft.
       this.readNow();
     }
   }

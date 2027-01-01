@@ -84,6 +84,7 @@ import { placeOfPull } from "../shared/place.js";
 import type { ScheduleAsk } from "../shared/schedule.js";
 import { givenName, nameOf } from "../shared/session-name.js";
 import { codeLookOf } from "../shared/settings.js";
+import { SERVER_VIEW } from "../shared/terminal.js";
 import { onScreenWith } from "../shared/workspaces.js";
 import { dirFromArgv } from "./app/cli-launch.js";
 import { diagnostics, type Versions } from "./app/diagnostics.js";
@@ -160,7 +161,7 @@ import { PHONE_PORT, PhoneLink } from "./phone/phone-link.js";
 import { cardIdOf, linkOf, phoneShownOf, sessionOf, takesMessages } from "./phone/phone-list.js";
 import { PhoneMessages } from "./phone/phone-messages.js";
 import { PhonePushes } from "./phone/phone-pushes.js";
-import { phoneSends } from "./phone/phone-sends.js";
+import { NOT_RUNNING, phoneSends } from "./phone/phone-sends.js";
 import { Phones } from "./phone/phones.js";
 import { servePhone } from "./phone/serve-phone.js";
 import { Tailscale } from "./phone/tailscale.js";
@@ -188,6 +189,7 @@ import { servePipelines } from "./pulls/pipelines.js";
 import { pullChecks } from "./pulls/pull-checks.js";
 import { hasSkill, SkillReviews } from "./pulls/review-skills.js";
 import { foundTwice } from "./pulls/same-problem.js";
+import { SessionMerges } from "./pulls/session-merges.js";
 import { LOOK_EVERY_MS, Scheduler } from "./schedule/schedules.js";
 import { serveSchedules } from "./schedule/serve-schedules.js";
 import { trustAskOf, trustedIn } from "./schedule/trust.js";
@@ -1002,6 +1004,7 @@ function sessionsFor(host: string, extra: string[]) {
           doneChecks.turnEnded(id);
           looked.turnEnded(id);
           forecasts.turnEnded(id);
+          void merges.turnEnded(id);
         }
       },
       badMessage(id, data) {
@@ -1019,6 +1022,8 @@ function sessionsFor(host: string, extra: string[]) {
       },
       worktreeOf: (cwd) => worktreeOf(worktreesDir(), cwd),
       isGone: (cwd) => worktrees.isGone(cwd),
+      mergeOf: (link) => merges.of(link),
+      mergeCounted: (link) => merges.counted(link),
       lostFrom: ({ id, cwd }) =>
         worktrees.lostFrom(cwd, { checkout: sessions?.checkoutOf(id), folders: workedIn }).catch((err: unknown) => {
           log.error(`looking for the branch of ${cwd}, which is gone`, err);
@@ -1851,7 +1856,7 @@ const appAnswer = async (id: string, call: Extract<HostMsg, { type: "app" }>["ca
 };
 /** Stops and closes the app and the terminals of each session that is gone. */
 function leaveApps(sessions: ReadonlySet<string>): void {
-  for (const id of terminals.sessions()) if (!sessions.has(id)) terminals.endSession(id);
+  for (const id of terminals.sessions()) if (id !== SERVER_VIEW && !sessions.has(id)) terminals.endSession(id);
   for (const id of appServers.sessions()) if (!sessions.has(id)) void appServers.stopSession(id);
   for (const id of appPages?.sessions() ?? []) if (!sessions.has(id)) appPages?.close(id);
 }
@@ -2211,7 +2216,10 @@ const settingsStore = new MainSettings({
     repoCheckouts: (checkouts) => win?.webContents.send("pulls:repo-checkouts-changed", checkouts),
     followPulls: () => void follows.look(devOps.state(), true),
     phone: (on) => void phoneLink.turn(on),
-    server: (address) => server.turn(address),
+    server: (address) => {
+      terminals.endSession(SERVER_VIEW);
+      server.turn(address);
+    },
     limits: () => limits.look(),
     claudeLogin: () => signInChanged(),
     codeDrawings: (on) => {
@@ -2291,12 +2299,12 @@ const phoneMessages = new PhoneMessages(join(app.getPath("userData"), "phone-mes
   changed: () => phoneLink.listChanged(),
   onError: (err) => log.error("keeping what you wrote on your phone", err),
 });
-/** Takes what you wrote on a phone to a session; false when it doesn't run. */
-function writeTo(link: string, text: string): boolean {
+/** Takes what you wrote on a phone to a session, or says why it can't. */
+function writeTo(link: string, text: string): string | null {
   const info = byLink(link);
-  if (!info || !takesMessages(info)) return false;
+  if (!info || !takesMessages(info)) return NOT_RUNNING;
   phoneMessages.write(link, text, new Set(sessions?.list().flatMap((s) => s.link ?? [])));
-  return true;
+  return null;
 }
 const keepAwake = new KeepAwake(powerSaveBlocker, {
   settings: () => settingsStore.current,
@@ -2457,6 +2465,7 @@ const gitHub = new GitHub({
   onChange: (state, added) => {
     if (state.state === "on" && state.error) log.warn(`github: ${state.error}`);
     tellReviews();
+    void merges.look("github");
     tellLandings("github", (state.state === "on" && state.read?.at) || null);
     const { discussions, builds } = waitsOnGitHub(state);
     entries.onDiscussions(discussions, added, "gitHub");
@@ -2518,6 +2527,15 @@ const follows = new Follows({
   onChange: (offers) => win?.webContents.send(FOLLOWS_CHANGED, offers),
   log,
 });
+/** Which sessions had the pull request of their branch merged (issue 2656). */
+const merges = new SessionMerges({
+  file: join(app.getPath("userData"), "session-merges.json"),
+  sessions: () => sessions?.list() ?? [],
+  branchOf: (s) => sessionBranch(s, sessions?.claudeSession(s.id) ?? null, PROJECTS_ROOT),
+  pulls: branchPulls,
+  onChange: () => sessions?.noteMerges(),
+  log,
+});
 /**
  * Tells the review sessions what a read of either host brought: pushes, first reads and pull requests that ended. A new
  * first read may also have what a review skill found.
@@ -2542,6 +2560,7 @@ function tellLandings(host: LandingHost, at: string | null): void {
 }
 devOps.onChange((inbox, added) => {
   void follows.look(inbox);
+  void merges.look("azure");
   tellLandings("azure", inbox.state === "synced" && !inbox.kept ? inbox.at : null);
   tellReviews();
   win?.webContents.send(PULLS_CHANGED, inbox);
@@ -2708,7 +2727,7 @@ app.whenReady().then(async () => {
     }),
     plugins: new ClaudePlugins(run),
   });
-  serveOwnServer({ ipcMain: ipc, fromSettings, server });
+  serveOwnServer({ ipcMain: ipc, fromSettings, server, terminals, home: app.getPath("home") });
   servePhone({ ipcMain: ipc, fromSettings, link: phoneLink, openExternal: (url) => shell.openExternal(url) });
   setMenu();
   servePage(join(root, "dist", "renderer"));

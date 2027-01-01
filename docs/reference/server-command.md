@@ -19,16 +19,22 @@ and git. To set a server up, unpack the file there and run `bin/moonvane --remot
 | `stop <session>` | Stop one after its turn, by its number or name |
 | `pause` | Stop Claude where it works, and start nothing new |
 | `resume` | Go on after a pause |
+| `limits [at-once 3] [hours 8] [plan 80]` | How much goes on at once, without you, and of your plan |
 | `clone <address>` | Put a repository on the server |
 | `delete <repository> [--yes]` | Delete one there, with its worktrees. It says first what is only there |
+| `view <word>` | The full-screen view, opened on a word such as logs or clone |
 | `check` | How each part of the server is, and how to mend it |
 | `logs` | The last 200 lines the service logged |
 | `setup` | Put MoonVane on this server, or do so again |
-| `update` | Get the newest release |
+| `update [--now]` | Get the newest release, once the sessions that work are done |
 | `sign-in <account>` | Sign the server in to claude, github or azure |
+| `sign-out <account>` | Sign the server out of one of them |
+| `pair` | Let your iPhone reach the server, over Tailscale |
+| `phones` | The phones that may reach it, and when each was here last |
+| `unpair <phone>` | Take one off, by its number or name. It can do nothing from then on |
 | `commits-as <name> <email>` | Who the sessions' commits are made by |
 | `remove [--yes]` | Take MoonVane off this server. What the sessions made stays |
-| `serve` | Run the sessions. systemd starts this, with two sockets |
+| `serve` | Run the sessions. systemd starts this, with its sockets |
 
 A word that fails says why on stderr and exits with 1. With no word, the command opens
 [the setup](#the-setup) or [the view](#the-view) in a terminal, and lists the words in a script and on a computer that can't be a server.
@@ -36,8 +42,9 @@ A word that fails says why on stderr and exits with 1. With no word, the command
 ## The setup
 
 On a server where MoonVane isn't yet, the command goes through what the server needs, one question at a time: the server
-itself, MoonVane, Claude, GitHub, Azure DevOps and who the sessions' commits are made by. ↑ ↓ choose an answer, ↵ goes on
-and esc stops. You can skip GitHub and Azure DevOps. When all is done, the view opens.
+itself, MoonVane, Claude, GitHub, Azure DevOps, who the sessions' commits are made by, how many sessions work at the
+same time and your iPhone. ↑ ↓ choose an answer, ↵ goes on and esc stops. You can skip GitHub, Azure DevOps and the
+iPhone. When all is done, the view opens.
 
 The setup runs the words under [*Words*](#words), and what it finds done on the server it doesn't ask. So after a stop the
 same command goes on where you left, but asks again for what you skipped. Once the server has a session, the command
@@ -54,6 +61,7 @@ and an item opens over it.
 | j k, ↑ ↓ | Choose in the menu, or in what you opened |
 | ↵, l, → | Open what is chosen, or do what the chosen row says |
 | esc, h, ← | Go back |
+| h l, ← → | Less or more, on a row with a number between ‹ and › |
 | 1 to 9 | Answer what the session waits for |
 | v | Read all that the session says and asks, when it doesn't fit |
 | p | Pause all, or go on |
@@ -65,10 +73,16 @@ and an item opens over it.
 - **Sessions** has those that wait for you first. Under them is what Claude said last in the chosen one, what it asks, and
   which work is only on the server. You answer questions, approvals and the trust in a folder's settings there. What it can't
   show, such as a surface where you pick more than one, you answer in MoonVane.
+- **Devices** says whether a MoonVane is connected from your computer, and when each paired phone was here last. ↵ on
+  *Pair an iPhone* shows a code to scan. ↵ on a phone writes `unpair` and its number on the command line, and a second ↵
+  takes it off.
+- **Settings** has the server's [limits](#limits). h and l change the chosen one. Under them it says that an update waits
+  for your word, and where the repositories are.
 - **A key you press within half a second after a question comes up doesn't answer it,** since you pressed it for what stood
   there before.
-- `start`, `stop`, `pause` and `resume` say under the view what came of them. The other words take the terminal while they
-  run, since they ask for a password or print more. `update` and `remove --yes` end the view.
+- `start`, `stop`, `pause`, `resume`, `limits`, `clone`, `sign-out` and `unpair` say under the view what came of them. The other
+  words take the terminal while they run, since they ask for a password or print more. `update` and `remove --yes` end
+  the view.
 
 ## What each does
 
@@ -92,21 +106,53 @@ and an item opens over it.
   background, but no dev server. A session that waits for you keeps its question. Until `resume` no session starts, and
   one that begins to work is stopped within 2 seconds, also after a restart.
 - **`resume`** tells the sessions that were stopped to go on.
+- **`limits`** says the server's [limits](#limits). With one or more of them and a number each, it changes those.
 - **`setup`** makes what is under [*What the setup makes*](#what-the-setup-makes), starts the service and does `check`. It
   asks for your password, through `sudo`. It does nothing while a session works or waits for your answer, since the
   service starts again. The server stays that of the user who set it up first, also when root does it again.
 - **`update`** gets the package of the newest [release](https://github.com/snuffish-labs/moonvane/releases/latest), and uses
-  it only when it holds what GitHub says it does. The service starts again for it, so Claude is stopped in the sessions that
-  work and goes on after. While a session waits for your answer it does nothing, since that question would be lost.
-  Nothing updates by itself.
-- **`check`** exits with 1 when something is wrong that sessions can't work without. GitHub and Azure DevOps aren't, since
-  not every server needs them.
+  it only when it holds what GitHub says it does. The service starts again for it, so it first waits until the sessions
+  that work are done. No session begins meanwhile, and ⌃C ends the wait and leaves the server as it is. With `--now` Claude
+  is stopped in those sessions and goes on after. While a session waits for your answer it does nothing, since that question
+  would be lost. Claude Code comes with MoonVane, so this updates it too. Nothing updates by itself.
+- **`view`** opens [the view](#the-view) with the logs in front, with `clone` ready for an address, or with another word done
+  first. MoonVane runs it for the buttons under Settings › **Your server**. It needs a terminal.
+- **`check`** exits with 1 when something is wrong that sessions can't work without. GitHub, Azure DevOps
+  and an iPhone aren't, since not every server needs them.
 - **`sign-in`** runs `claude auth login`, `gh auth login` or `az login` as the service's user, in your terminal. MoonVane
   sees neither the password nor the sign-in. git then uses it too, for GitHub and for `https://dev.azure.com`. The server
   needs `gh` and `az` only for the accounts you use.
+- **`sign-out`** has the same tools sign out, for claude, github or azure. Without Claude's, no session there can go on.
+- **`pair`** shows a QR code and a code to type, for one phone, for two minutes. The server needs
+  [Tailscale](https://tailscale.com/download/linux), signed in with the account that the iPhone uses. The first time,
+  root has Tailscale carry the server's address on your own network to MoonVane, and nobody outside that network gets
+  there. Tailscale may then ask you to turn on HTTPS, and shows where.
+- **`phones`** lists each with a number, its name, when it was here last and when you paired it, and why they can't come
+  when they can't.
+- **`unpair`** ends what the phone shows at once.
 - **`remove`** says how many sessions end, and which work is only on the server, in every repository there and in the
   worktrees of sessions that ended. With `--yes` it takes away the service, the
-  sockets and the program. The service's user stays, with the repositories, the worktrees and the sign-ins.
+  sockets, the program and the address that `pair` had Tailscale make. The service's user stays, with the repositories, the worktrees and the sign-ins.
+
+## Limits
+
+- **`at-once`** is how many sessions work at the same time, 3 at first. One more that is started waits until another is idle.
+  It takes a number or `none`.
+- **`hours`** is how long the sessions go on without you, 8 at first. Then they pause until you look. It takes a number or
+  `always`.
+- **`plan`** is the share of the plan's 5-hour limit from which no new session begins, 80 at first. It waits until the limit
+  starts over. It takes a percentage.
+
+What counts:
+
+- **A session that waits** has its folder and its branch already, and its row says what it waits for. Those that wait begin in
+  the order you started them.
+- **They hold back new sessions only.** What you write to a session goes to Claude at once, also when as many as may work do.
+  A session that waited begins then, and has its task right after what you wrote.
+- **A session that waits for your answer** doesn't count as working.
+- **You look at the server** when MoonVane is connected, when you have its page open on your iPhone, and with any word of the
+  command that asks the service. A pause of your own stays until you [resume](#what-each-does).
+- **What is used of the plan** is what Claude said last to a session there. Until a session has heard it, nothing is held back.
 
 ## What the setup makes
 
@@ -116,6 +162,8 @@ and an item opens over it.
 | Its repositories | `/var/lib/moonvane/repos/<owner>/<name>` |
 | The sessions' worktrees | `/var/lib/moonvane/sessions/worktrees` |
 | The program | `/opt/moonvane`, with a link at `/usr/local/bin/moonvane` |
+| The phones' port, which systemd holds so that no session can take it. Setup stops when something else has it | `127.0.0.1:47831` |
+| The paired phones, as a hash of each one's secret | `/var/lib/moonvane/phones.json` |
 | The service and its sockets | `moonvane.service` and `moonvane.socket` in `/etc/systemd/system` |
 
 ## What MoonVane uses
@@ -123,7 +171,8 @@ and an item opens over it.
 MoonVane runs `moonvane --remote-control line` over SSH. It joins what MoonVane and the service say to each other through
 `/run/moonvane/line`, and isn't for you to type. MoonVane goes to the address under Settings › **Your server**
 ([`serverAddress`](settings.md)), with the keys and the settings that `ssh` in your terminal uses, and asks you nothing: the
-address must work there without a password first. That socket too is only for the user who signs in to the server, and
+address must work there without a password first. Settings › **Your server** › **Its view** runs `moonvane --remote-control` in a
+terminal in the same way, and there `ssh` can ask you. That socket too is only for the user who signs in to the server, and
 nothing on it can be reached over the network without SSH.
 
 One MoonVane uses the server at a time, and the last that comes has it. The one before says that it can't reach the server
@@ -133,4 +182,5 @@ until you go back to its window, which takes the server back.
 
 The words about sessions and `check` ask the running service over `/run/moonvane/command`. systemd opens that socket for the user
 who signs in to the server. The service's own user can't open it, so what Claude runs in a session can't stop, start or
-resume anything. The others need root, which that user can't get ([decision 2871](../decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)).
+resume anything, or pair a phone. A phone you paired can do less than the command: answer once, take that back and
+write to a session. The others need root, which that user can't get ([decision 2871](../decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)).

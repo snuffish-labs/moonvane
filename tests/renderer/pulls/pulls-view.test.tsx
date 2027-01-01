@@ -24,6 +24,7 @@ import type { BothInbox } from "../../../src/renderer/pulls/host.js";
 import { keyOf } from "../../../src/renderer/pulls/next.js";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
 import { sourceOf } from "../../../src/renderer/pulls/PullsView.js";
+import type { YoursActions } from "../../../src/renderer/pulls/YourPull.js";
 import { CodeLooks } from "../../../src/renderer/review/code-look.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import { DEFAULT_KEYS, type ShortcutId } from "../../../src/shared/default-keys.js";
@@ -119,6 +120,8 @@ const noYours = {
   push: nope,
   bringIn: nope,
   setWaiting: nope,
+  markReady: nope,
+  leftHere: nope,
   failedBuilds: [],
   buildsTrouble: () => null,
   fixBuild: nope,
@@ -1037,6 +1040,123 @@ describe("the pull request inbox", () => {
     const hub = pull(4, "yours", { host: "github", repositoryId: "501", conflicts: true });
     render(<PullsView {...props()} inbox={{ ...synced([hub]), gitHub: "too", kept: true } as BothInbox} />);
     screen.getByRole("button", { name: /^Solve with Claude/ });
+  });
+
+  describe("marking your own draft ready", () => {
+    const jonas = { id: "jonas", name: "Jonas Berg", vote: 0 as const, required: false };
+    const draft = (over: Partial<InboxPull> = {}) =>
+      pull(4, "yours", { draft: true, toWorkThrough: 0, reviewers: [jonas], ...over });
+    const view = (pulls: InboxPull[], yours: Partial<YoursActions> = {}, more = {}) => (
+      <PullsView
+        {...props()}
+        inbox={synced(pulls, more)}
+        yours={{ ...noYours, markReady: async () => undefined, leftHere: async () => null, ...yours }}
+      />
+    );
+    const title = () => screen.getByRole("button", { name: "Change 4" });
+    const row = () => within(title().closest(".kd-list-row") as HTMLElement);
+    const dialog = () => screen.queryByRole("dialog", { name: /ready for review\?$/ });
+    const ask = async () => {
+      act(() => title().focus());
+      await act(async () => void fireEvent.keyDown(title(), { key: "m" }));
+    };
+    const send = () =>
+      act(async () => void fireEvent.keyDown(dialog() as HTMLElement, { key: "Enter", metaKey: true }));
+
+    it("asks on M with who is asked, sends nothing on Esc, and marks it on ⌘↵ once", async () => {
+      const markReady = vi.fn(async () => undefined);
+      const shown = render(view([draft()], { markReady }));
+      await ask();
+      expect(dialog()?.textContent).toContain("Azure DevOps asks Jonas Berg for a review");
+      fireEvent.keyDown(dialog() as HTMLElement, { key: "Escape" });
+      expect(markReady).not.toHaveBeenCalled();
+      await ask();
+      await send();
+      expect(markReady).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ organization: "contoso", id: 4 }));
+      expect(dialog()).toBeNull();
+      // Until a sync has it as ready, it isn't offered again.
+      expect(row().getByText("Marked ready")).toBeTruthy();
+      await ask();
+      expect(dialog()).toBeNull();
+      shown.rerender(view([draft({ draft: false })]));
+      expect(screen.queryByText("Marked ready")).toBeNull();
+      // One made a draft again can be marked again.
+      shown.rerender(view([draft()]));
+      await ask();
+      expect(dialog()).not.toBeNull();
+    });
+
+    it("keeps the dialog open with why it wasn't marked, and offers it again", async () => {
+      render(view([draft()], { markReady: () => Promise.reject(new Error("the draft wasn't marked ready.")) }));
+      await ask();
+      await send();
+      expect(within(dialog() as HTMLElement).getByRole("alert").textContent).toBe("the draft wasn't marked ready.");
+      expect(row().queryByText("Marked ready")).toBeNull();
+    });
+
+    it.each([
+      ["Everything in the branch is pushed", async () => ({ files: 0, commits: 0 })],
+      ["On this computer: 1 commit not pushed, 2 changed files not committed", async () => ({ files: 2, commits: 1 })],
+      ["Couldn't tell whether everything is pushed: no git", () => Promise.reject(new Error("no git"))],
+    ])("says what the session on its branch still has: %s", async (words, leftHere) => {
+      render(view([draft()], { leftHere }));
+      await ask();
+      expect(within(dialog() as HTMLElement).getByText(words)).toBeTruthy();
+    });
+
+    it("is there beside what Claude can do about what is in its way, and says that in the dialog", async () => {
+      render(view([draft({ conflicts: true })]));
+      fireEvent.click(title());
+      const buttons = bodyOf("Change 4").getAllByRole("button");
+      expect(buttons.map((b) => [b.textContent, b.dataset.variant])).toEqual([
+        ["Solve with ClaudeS", "primary"],
+        ["Mark ready…M", "secondary"],
+        ["Open↵", "secondary"],
+        ["Start review", "secondary"],
+      ]);
+      await ask();
+      expect(within(dialog() as HTMLElement).getByText("Conflicts with main")).toBeTruthy();
+    });
+
+    it("waits for a sync while the list is the last run's", async () => {
+      render(view([draft()], {}, { kept: true }));
+      fireEvent.click(title());
+      expect(bodyOf("Change 4").getByText("Mark ready when synced")).toBeTruthy();
+      await ask();
+      expect(dialog()).toBeNull();
+    });
+
+    it.each([
+      ["Nobody is a reviewer on it yet.", []],
+      ["Its reviewers have voted already.", [{ ...jonas, vote: 10 as const }]],
+    ])("says why nobody is asked: %s", async (words, reviewers) => {
+      render(view([draft({ reviewers })]));
+      await ask();
+      expect(dialog()?.textContent).toContain(`Everyone sees in Azure DevOps that it is ready. ${words}`);
+    });
+
+    it("leaves what was pushed after an approval to the merge's dialog", async () => {
+      const late = {
+        by: ["Jonas Berg"],
+        commits: 1,
+        pushed: true,
+        subject: "Fix it",
+        at: null,
+        since: null,
+        head: "abc",
+      };
+      render(view([draft({ late })]));
+      await ask();
+      expect(within(dialog() as HTMLElement).queryByRole("button", { name: /^See the push/ })).toBeNull();
+    });
+
+    it("doesn't say on GitHub that the reviewers are asked only then, since they were asked already", async () => {
+      render(view([draft({ host: "github", repositoryId: "501" })]));
+      await ask();
+      expect(dialog()?.getAttribute("aria-label")).toBe("Mark #4 ready for review?");
+      expect(dialog()?.textContent).toContain("GitHub asks its code owners for a review, where it has any");
+      expect(dialog()?.textContent).not.toContain("Jonas Berg");
+    });
   });
 
   describe("merging your own that is ready", () => {

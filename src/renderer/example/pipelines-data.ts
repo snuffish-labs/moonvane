@@ -6,6 +6,7 @@ import type { BothRuns } from "../../shared/ipc.js";
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 const NO_TROUBLE = { error: null, signInRefused: false, offline: false, next: null } as const;
 
 type Its = {
@@ -45,8 +46,8 @@ function run(now: number, { ago, took, ...its }: Its): PipelineRun {
 }
 
 const PASTE = "Paste a link to open a place";
+const ended = (since: number, took: number) => ({ ago: since + took, took });
 const runsOf = (now: number): PipelineRun[] => {
-  const ended = (since: number, took: number) => ({ ago: since + took, took });
   const each: Its[] = [
     {
       ...{ id: 812, title: PASTE, repository: "atlas", pipeline: "CI", by: "mira-k", state: "running" },
@@ -92,10 +93,50 @@ const runsOf = (now: number): PipelineRun[] => {
   ];
   return each.map((its) => run(now, its));
 };
+/** What passed a while ago: one last week, and five over 30 days ago. */
+const olderOf = (now: number): PipelineRun[] => {
+  const each: Its[] = [
+    {
+      ...{ id: 37, title: "Say which file is read", repository: "tidy-cli", pipeline: "Lint all", by: "sam-l" },
+      ...{ state: "passed", ...ended(6 * DAY, 52 * SECOND) },
+    },
+    {
+      ...{
+        id: 2610,
+        title: "Round refunds to whole cents",
+        repository: "shop-api",
+        pipeline: "api-nightly-2",
+        by: "Sam L.",
+      },
+      ...{ state: "passed", ...ended(38 * DAY, 7 * MINUTE) },
+    },
+    {
+      ...{ id: 22, title: "Build the docs", repository: "tidy-cli", pipeline: "Docs site", by: "sam-l" },
+      ...{ state: "passed", ...ended(94 * DAY, 75 * SECOND) },
+    },
+    {
+      ...{ id: 590, title: "Try the new map tiles", repository: "atlas", pipeline: "CI", by: "tom-n" },
+      ...{ state: "passed", branch: "tiles", onDefault: false, ...ended(127 * DAY, 340 * SECOND) },
+    },
+    {
+      ...{ id: 1874, title: "Export orders as CSV", repository: "shop-web", pipeline: "web-ci", by: "Anna L." },
+      ...{ state: "passed", branch: "feature/csv", onDefault: false, ...ended(214 * DAY, 250 * SECOND) },
+    },
+    {
+      ...{ id: 1502, title: "First build", repository: "shop-labels", pipeline: "labels-ci", by: "Mikael B." },
+      ...{ state: "passed", ...ended(256 * DAY, 130 * SECOND) },
+    },
+  ];
+  return each.map((its) => run(now, its));
+};
 
 /** What ran in Azure DevOps and on GitHub, up to `now`. */
-export function pipelineRuns(now: number): BothRuns {
-  const all = runsOf(now);
+export const pipelineRuns = (now: number): BothRuns => bothOf(now, runsOf(now));
+
+/** The same with pipelines that haven't run for long, which Pipelines folds to a line. */
+export const withOldRuns = (now: number): BothRuns => bothOf(now, [...runsOf(now), ...olderOf(now)]);
+
+function bothOf(now: number, all: PipelineRun[]): BothRuns {
   const read = { state: "synced" as const, at: new Date(now - 6 * SECOND).toISOString(), failures: [], ...NO_TROUBLE };
   const onGitHub = (r: PipelineRun) => r.organization.includes("/");
   return {

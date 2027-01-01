@@ -4,12 +4,15 @@
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { Duplex } from "node:stream";
-import type { ServerNews, ServerRepository, Standing } from "@moonvane/core/host-line";
-import { type HostMsg, hostMsgOf, type MainMsg, poolHostMsgOf } from "@moonvane/core/protocol";
-import type { ServerSession, StartPicks } from "@moonvane/core/server-control";
+import type { Asked, ServerNews, ServerRepository, Standing } from "@moonvane/core/host-line";
+import { type AnswersCall, type HostMsg, hostMsgOf, type MainMsg, poolHostMsgOf } from "@moonvane/core/protocol";
+import type { ServerAsk, ServerLimits, ServerSession, StartPicks } from "@moonvane/core/server-control";
 import { fullName, type Place } from "../../shared/place.js";
+import { afterReview, type SentComment, settling, withAnswers } from "../../shared/sent-comments.js";
+import type { ViewWord } from "../../shared/terminal.js";
 import { HostProcess, sessionChannel } from "../sessions/host-process.js";
 import type { SessionInfo } from "../sessions/sessions.js";
+import { reviewsThere } from "./server-reviews.js";
 
 /** SSH's own handshake, and a server that has to start its host first. */
 const ANSWERS_MS = 30_000;
@@ -35,7 +38,20 @@ export type ServerState = {
   lost: { since: number; why: string } | null;
   /** The repositories it can start a session in; null until it is reached, and where its MoonVane is too old for that. */
   repositories: readonly ServerRepository[] | null;
+  /** Since when it runs; null until it is reached, and where its MoonVane is too old to be asked about itself. */
+  since: number | null;
+  /** Null until it is reached, and where its MoonVane is too old to have them. */
+  limits: ServerLimits | null;
+  sessions: readonly ServerRow[];
 };
+
+/** What Settings › Your server asks. */
+export type PageAsk = Extract<ServerAsk, { word: "about" | "pause" | "resume" | "sign-out" | "delete" | "limits" }>;
+const PAGE_WORDS = ["about", "pause", "resume", "sign-out", "delete", "limits"];
+export const isPageAsk = (ask: ServerAsk | null): ask is PageAsk => ask !== null && PAGE_WORDS.includes(ask.word);
+
+/** A session there, as Settings counts it. `id` is the window's. */
+export type ServerRow = Pick<ServerSession, "id" | "state" | "repository" | "onlyHere">;
 
 export type ServerEvents = {
   /** The list, or how the server is. */
@@ -51,14 +67,20 @@ export type ServerEvents = {
 /** The host's name in an address for SSH: `sam@north.example.com` is `north`. */
 const nameIn = (address: string) => address.replace(/^.*@/, "").split(".")[0] || address;
 
+/** A line that is frozen counts as cut after 15 s. */
+const SSH = ["ConnectTimeout=15", "ServerAliveInterval=5", "ServerAliveCountMax=3"].flatMap((one) => ["-o", one]);
+/** In full: SSH runs it without your shell's own settings, where the PATH may be shorter. */
+const COMMAND = "/usr/local/bin/moonvane --remote-control";
+
 /** The line to `address`, as `ssh` in a terminal would go there, with the same keys and settings. It asks nothing. */
-export function dialServer(address: string): ChildProcessWithoutNullStreams {
-  // A line that is frozen counts as cut after 15 s.
-  const settings = ["BatchMode=yes", "ConnectTimeout=15", "ServerAliveInterval=5", "ServerAliveCountMax=3"];
-  const options = settings.flatMap((one) => ["-o", one]);
-  // In full: SSH runs it without your shell's own settings, where the PATH may be shorter.
-  return spawn("ssh", ["-T", ...options, "--", address, "/usr/local/bin/moonvane --remote-control line"]);
-}
+export const dialServer = (address: string): ChildProcessWithoutNullStreams =>
+  spawn("ssh", ["-T", "-o", "BatchMode=yes", ...SSH, "--", address, `${COMMAND} line`]);
+
+/** What shows the server's own view in a terminal, opened on `word`. SSH can ask you there. */
+export const viewOf = (address: string, word: ViewWord | null) => ({
+  shell: "ssh",
+  args: ["-t", ...SSH, "--", address, word === null ? COMMAND : `${COMMAND} view ${word}`],
+});
 
 /** The answer to what a session asks that only a session here can have; null for any other message. */
 function refusal(msg: HostMsg): MainMsg | null {
@@ -77,6 +99,8 @@ export class ServerSessions {
   private rows: ServerSession[] = [];
   /** What each asks at the end of its turn, and what it runs beside it. */
   private readonly says = new Map<string, Pick<SessionInfo, "asked" | "background">>();
+  /** What you asked for changes with, by `keyOf`: it stays while the line is cut. */
+  private readonly comments = new Map<string, SentComment[]>();
   /** Those that run, and whose repository the server hasn't said yet. */
   private readonly unplaced = new Set<string>();
   /** The server has said which sessions it has, since the line was there. */
@@ -87,6 +111,10 @@ export class ServerSessions {
   private paused = false;
   private lost: ServerState["lost"] = null;
   private repositories: ServerState["repositories"] = null;
+  private since: number | null = null;
+  private limits: ServerLimits | null = null;
+  /** The server can be asked what its sessions changed. */
+  private canReview = false;
   private cut: ReturnType<typeof setTimeout> | undefined;
   private again: ReturnType<typeof setTimeout> | undefined;
   private tries = 0;
@@ -105,8 +133,12 @@ export class ServerSessions {
 
   /** Null while you have no server. */
   get state(): ServerState | null {
-    const { address, name, reached, paused, lost, repositories } = this;
-    return address === null ? null : { address, name, reached, paused, lost, repositories };
+    const { address, name, reached, paused, lost, repositories, since, limits } = this;
+    if (address === null) return null;
+    const sessions = this.rows.map(({ id, state, repository, onlyHere }) => ({
+      ...{ id: this.idOf(id), state, repository, onlyHere },
+    }));
+    return { address, name, reached, paused, lost, repositories, since, limits, sessions };
   }
 
   /** Follows the server at `address` from here on, or none. The one before goes on with its sessions. */
@@ -125,6 +157,9 @@ export class ServerSessions {
     this.rows = [];
     this.paused = false;
     this.repositories = null;
+    this.since = null;
+    this.limits = null;
+    this.canReview = false;
     this.lost = null;
     this.tries = 0;
     this.said = "";
@@ -139,12 +174,55 @@ export class ServerSessions {
 
   list(): SessionInfo[] {
     const { name, lost } = this;
-    return this.rows.map(({ id, name: title, folder, place, since, repository }) => ({
+    return this.rows.map(({ id, name: title, folder, place, since, repository, held }) => ({
       ...{ id: this.idOf(id), cwd: folder, title, state: "running" as const, startedAt: since, activeAt: since },
       ...{ repository: place, place },
       ...this.says.get(this.idOf(id)),
-      server: { name, ...(repository !== null && { repository }), ...(lost && { lostAt: lost.since }) },
+      ...this.commentsOf(this.idOf(id)),
+      // Your review's drafts are kept by it.
+      link: `${this.keys}${id} ${folder}`,
+      server: {
+        name,
+        ...(repository !== null && { repository }),
+        ...(held && { held }),
+        ...(lost && { lostAt: lost.since }),
+      },
     }));
+  }
+
+  /** What changed in the folders there. */
+  readonly reviews = reviewsThere(async (id, call, given) => {
+    const session = this.rowOf(id)?.id;
+    if (session === undefined) throw new Error(`MoonVane can't reach ${this.name} now.`);
+    return (await this.hostFor(this.canReview).asks({ word: "review", session, call, given })).review;
+  });
+
+  private commentsOf(id: string): Pick<SessionInfo, "comments"> {
+    const comments = this.comments.get(this.keyOf(id) ?? "");
+    return comments ? { comments } : {};
+  }
+
+  private keepComments(id: string, comments: SentComment[]): void {
+    const key = this.keyOf(id);
+    if (key === undefined) return;
+    if (comments.length > 0) this.comments.set(key, comments);
+    this.events.changed();
+  }
+
+  /** You sent a review of session `id`, with these comments when you asked for changes. */
+  commentsSent(id: string, sent: SentComment[]): void {
+    this.keepComments(id, afterReview(this.commentsOf(id).comments ?? [], sent));
+  }
+
+  settleComment(id: string, n: number): void {
+    this.keepComments(id, settling(this.commentsOf(id).comments ?? [], n));
+  }
+
+  private answers(id: string, call: AnswersCall): { text: string } | { error: string } {
+    const answered = withAnswers(this.commentsOf(id).comments ?? [], call);
+    if ("error" in answered) return answered;
+    this.keepComments(id, answered.comments);
+    return { text: answered.text };
   }
 
   private start(): void {
@@ -230,9 +308,22 @@ export class ServerSessions {
     if (!host) throw new Error(`MoonVane can't reach ${name} now.`);
     const there = this.named(repository);
     if (there === undefined) throw new Error(`${name} doesn't have ${fullName(repository)}. Clone it there first.`);
-    const id = await host.asks({ word: "start", repository: there, task, ...picks });
+    const { started: id } = await host.asks({ word: "start", repository: there, task, ...picks });
     if (id === null) throw new Error(`${name} didn't say which session it started.`);
     return this.idOf(id);
+  }
+
+  /** Has the server do what Settings asks, or say it. */
+  async asks(ask: PageAsk): Promise<Asked> {
+    return this.hostFor(ask.word === "limits" ? this.limits !== null : this.since !== null).asks(ask);
+  }
+
+  /** The host, for an ask that it `knows`: it would take one that it can't read for a broken line. */
+  private hostFor(knows: boolean): HostProcess {
+    const { host, name } = this;
+    if (!host) throw new Error(`MoonVane can't reach ${name} now.`);
+    if (!knows) throw new Error(`The MoonVane on ${name} is too old for that. Update it there first.`);
+    return host;
   }
 
   private async connect(): Promise<void> {
@@ -331,7 +422,10 @@ export class ServerSessions {
     port1.on("message", ({ data }: { data: unknown }) => {
       const msg = hostMsgOf(data);
       if (!msg) return this.events.log(`ignored a message from ${id}: ${JSON.stringify(data).slice(0, 200)}`);
-      const refused = refusal(msg);
+      const refused =
+        msg.type === "app" && msg.call.tool === "answer_comments"
+          ? { type: "app-answered" as const, ask: msg.ask, ...this.answers(id, msg.call) }
+          : refusal(msg);
       if (refused) port1.postMessage(refused);
       if (this.host === host) this.heard(id, msg);
     });
@@ -355,9 +449,12 @@ export class ServerSessions {
     this.events.changed();
   }
 
-  private hears({ name, paused, sessions, repositories }: ServerNews): void {
+  private hears({ name, since, paused, sessions, repositories, reviews, limits }: ServerNews): void {
     this.name = name;
     this.paused = paused;
+    this.since = since ?? null;
+    this.limits = limits ?? null;
+    this.canReview = reviews === true;
     this.repositories = repositories ?? null;
     this.reached = true;
     this.rows = sessions;

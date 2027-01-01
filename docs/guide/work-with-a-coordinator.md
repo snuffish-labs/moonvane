@@ -211,7 +211,7 @@ coordinator's turn, or **Landing** at the top right at any time.
 4. Read the line over the buttons. It says how many branches are pushed and how many pull requests are opened.
 5. Press **Push and open 4 drafts** (⌘↵). It is on once every session you ticked is done and nothing is in the way.
 6. Check the drafts. Each row has the number of its own, as under the coordinator's turn and over the session's chat, and **Go to Pull requests** (⇧⌘P) lists them. A draft asks nobody for a
-   review until you publish it.
+   review until you [mark it ready](review-a-teammates-pr.md#mark-your-draft-ready).
 
 Wherever you are, MoonVane says what is left and leads you there: the coordinator's turn has a line per session, and the strip
 over a session's chat has **Open Landing** until its pull request is open.

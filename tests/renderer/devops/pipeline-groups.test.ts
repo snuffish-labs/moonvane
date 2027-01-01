@@ -1,7 +1,7 @@
 import type { PipelineRun } from "@moonvane/pulls/protocol";
 import { expect, it } from "vitest";
 import { bothRuns } from "../../../src/renderer/devops/host.js";
-import { branchOf, groupRuns, lasted, runsHeadline } from "../../../src/renderer/devops/pipelines/groups.js";
+import { branchOf, groupRuns, lasted, partOld, runsHeadline } from "../../../src/renderer/devops/pipelines/groups.js";
 import { pipelineRuns } from "../../../src/renderer/example/pipelines-data.js";
 
 const NOW = Date.parse("2026-12-20T12:00:00Z");
@@ -31,6 +31,22 @@ it("puts what goes on first, what waits after it, and a main branch's failure be
   expect(ids(going)).toEqual([812, 3131, 96]);
   expect(ids(failed)).toEqual([3127, 809]);
   expect(ids(passed)).toEqual([811, 3125, 41, 3098, 40]);
+});
+
+it("parts what passed over 30 days ago from the rest, by when it ended", () => {
+  const ago = (days: number) => new Date(NOW - days * 24 * 60 * 60_000).toISOString();
+  const runs = [
+    some(1, { finished: ago(30) }),
+    some(2, { finished: ago(30.1) }),
+    // One that Azure DevOps gives no end for goes by when it was asked for.
+    some(3, { queued: ago(40), finished: null }),
+    some(4, { queued: ago(31), finished: ago(1) }),
+  ];
+  const { recent, old } = partOld(runs, NOW);
+  expect([ids(recent), ids(old)]).toEqual([
+    [1, 4],
+    [2, 3],
+  ]);
 });
 
 it("shows how a pipeline went last on each branch, whatever was cancelled or skipped since", () => {

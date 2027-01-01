@@ -538,6 +538,8 @@ describe("preload pullKey unpacking", () => {
 
     void env.bridge.pulls.setWaiting(fullPull as never, true);
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:waiting", args: [{ ...key, on: true }] });
+    void env.bridge.pulls.markReady(fullPull as never);
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:ready", args: [key] });
 
     const merge = { head: "a".repeat(40), squash: true, deleteBranch: true, closeTasks: false };
     void env.bridge.pulls.merge(fullPull as never, merge);

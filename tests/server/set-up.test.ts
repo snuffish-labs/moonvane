@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import type { Part } from "../../src/server/look-after.js";
 import { mayBeUnfinished, setUpHere } from "../../src/server/view/set-up.js";
 import { canWork, commitsWords, nextStep, type Setup, setupScreen } from "../../src/server/view/steps.js";
+import { wordText } from "../../src/server/words.js";
 import { accounts, ends, server } from "./host.js";
 import { terminal } from "./terminal.js";
 
@@ -32,8 +33,10 @@ const RIGHT = [
 const GITHUB = part("GitHub", "out", "Not signed in", "sign-in github");
 const AZURE = part("Azure DevOps", "out", "az isn't installed");
 const COMMITS = part("Commits", "wrong", "git doesn't know who makes them", "commits-as <name> <email>");
+const LIMITS = part("Limits", "out", "Not chosen, so 3 at the same time", "limits at-once <how many>");
+const PHONE = part("Your iPhone", "out", "None is paired", "pair");
 const setupOf = (parts: Part[] | null, more: Partial<Setup> = {}): Setup => ({
-  ...{ started: true, parts, own: null, skipped: [], pick: 0, words: null, note: null },
+  ...{ started: true, parts, own: null, memory: 8, skipped: [], pick: null, words: null, note: null },
   ...more,
 });
 const shown = (setup: Setup, columns = 100, rows = 24) =>
@@ -45,7 +48,7 @@ const shown = (setup: Setup, columns = 100, rows = 24) =>
   );
 
 it("asks what is next, over what is done and what comes later", () => {
-  expect(shown(setupOf([...RIGHT, GITHUB, AZURE, COMMITS])).slice(0, 18)).toEqual([
+  expect(shown(setupOf([...RIGHT, GITHUB, AZURE, COMMITS])).slice(0, 19)).toEqual([
     "",
     "  Set up MoonVane on this server",
     "  You can stop at any step. The same command goes on where you left.",
@@ -60,9 +63,10 @@ it("asks what is next, over what is done and what comes later", () => {
     "",
     "  ○ Azure DevOps      For repositories there",
     "  ○ Commits           Who the sessions' commits are made by",
+    "  ○ Limits            How many work at the same time",
+    "  ○ Your iPhone       A code to scan, over Tailscale",
     "",
     "  ↑↓ choose   ↵ go on   esc stop here",
-    "",
     "",
   ]);
 });
@@ -75,6 +79,7 @@ it("goes in order: the user first, then the accounts that are that user's", () =
   expect(nextStep(setupOf(old))).toEqual({
     ...{ name: "This server", asks: "It has no git. Install it first." },
     answers: [{ label: "Look again", does: "look" }],
+    pick: 0,
   });
   const claude = part("Claude", "wrong", "Not signed in", "sign-in claude");
   // The sessions can't do without it, so it can't be skipped.
@@ -92,7 +97,16 @@ it("goes in order: the user first, then the accounts that are that user's", () =
   expect(nextStep(setupOf(left, { skipped, own }))?.answers[0]).toMatchObject({
     words: ["commits-as", "Sam Lee", "sam@example.com"],
   });
-  expect(nextStep(setupOf([...left.slice(0, 5), { ...COMMITS, state: "right" }], { skipped }))).toBeNull();
+  const limits = [...left.slice(0, 5), { ...COMMITS, state: "right" as const }, LIMITS];
+  // Half of the smallest server is for one session with its tests.
+  const suggested = (memory: number) => nextStep(setupOf(limits, { skipped, memory }))?.pick;
+  expect([4, 8, 16].map(suggested)).toEqual([0, 1, 2]);
+  expect(shown(setupOf(limits, { skipped }))).toContain(
+    "                    › 3   suggested for this server's 8 GB of memory",
+  );
+  const last = [...limits.slice(0, 6), { ...LIMITS, state: "right" as const }, PHONE];
+  expect(nextStep(setupOf(last, { skipped }))?.answers).toMatchObject([{ words: ["pair"] }, { does: "skip" }]);
+  expect(nextStep(setupOf(last, { skipped: [...skipped, "Your iPhone"] }))).toBeNull();
 });
 
 it("fits a narrow and a low terminal", () => {
@@ -175,7 +189,8 @@ it("goes through what is left, and ends when all is done", async () => {
     async (words) => {
       ran.push(words);
       if (words[0] === "sign-in" && ran.length === 1) throw new Error("gh didn't work.");
-      if (words[0] === "sign-in") Object.assign(accounts, { github: { state: "in", as: "sam" } });
+      if (words[0] === "limits") await wordText(words, command);
+      else if (words[0] === "sign-in") Object.assign(accounts, { github: { state: "in", as: "sam" } });
       else Object.assign(accounts, { commits: { state: "in", as: words[2] } });
     },
     at.terminal,
@@ -200,11 +215,26 @@ it("goes through what is left, and ends when all is done", async () => {
   at.input.write("Sam\r");
   await at.shows("Write it as Sam Lee <sam@example.com>.");
   at.input.write(" Lee <sam@example.com>\r");
+  await at.shows("How many sessions may work at the same time?");
+  await isRead();
+  at.input.write("kk\r");
+  await at.shows("Reach the server from your iPhone?");
+  await isRead();
+  const before = at.all().length;
+  at.input.write("\r");
+  // The code has to stay until it was scanned.
+  await vi.waitFor(() => expect(at.all().slice(before)).toContain("Press any key to go back."));
+  at.input.write("x");
+  await at.shows("Reach the server from your iPhone?");
+  await isRead();
+  at.input.write("j\r");
   expect(await done).toBe(true);
   expect(ran).toEqual([
     ["sign-in", "github"],
     ["sign-in", "github"],
     ["commits-as", "Sam Lee", "sam@example.com"],
+    ["limits", "at-once", "1"],
+    ["pair"],
   ]);
   expect(at.input.raw).toBe(false);
 });

@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { screen } from "../../src/server/view/screen.js";
 import { painted, plain, widthOf, wrap } from "../../src/server/view/text.js";
-import { DATA, modelOf, sessionOf } from "./view-example.js";
+import { DATA, modelOf, sessionOf, statusOf } from "./view-example.js";
 
 const linesOf = (...of: Parameters<typeof modelOf>) =>
   screen(modelOf(...of)).map((line) =>
@@ -24,14 +24,14 @@ it("shows the menu, the sessions with yours first, and what the first one asks",
       " Claude plan 41% of 5 hours    Memory 3.1 of 8 GB    Disk 412 GB free",
       "",
       " › Sessions        1 needs you     │  ● Fix the cart total              acme/shop-web    12 min",
-      "   Accounts        signed in       │  ◆ Add order export                acme/api         now",
-      "   Repositories    2               │  ✓ Upgrade to Node 26              acme/shop-web    08:40",
-      "   Logs            nothing wrong   │",
-      `   Check           all work        │ ${"─".repeat(63)}`,
-      "   Update          ready           │  Fix the cart total   1 commit isn't pushed",
-      "   Stop or remove                  │",
-      "                                   │  Found it: the discount is taken off twice when a cart is",
-      "                                   │  reloaded. Added a test for it.",
+      "   Devices         2 connected     │  ◆ Add order export                acme/api         now",
+      "   Accounts        signed in       │  ✓ Upgrade to Node 26              acme/shop-web    08:40",
+      "   Repositories    2               │",
+      `   Settings        3 at a time     │ ${"─".repeat(63)}`,
+      "   Logs            nothing wrong   │  Fix the cart total   1 commit isn't pushed",
+      "   Check           all work        │",
+      "   Update          ready           │  Found it: the discount is taken off twice when a cart is",
+      "   Stop or remove                  │  reloaded. Added a test for it.",
       "                                   │",
       "                                   │  Asks: Should old carts be put right too?",
       "                                   │",
@@ -45,6 +45,28 @@ it("shows the menu, the sessions with yours first, and what the first one asks",
       " j k choose   ↵ go in   1 2 3 answer   p pause all   : command   q leave",
     ].join("\n"),
   );
+});
+
+it("shows each limit with what there is on either side of it", () => {
+  const text = shown({ item: "Settings", inside: true });
+  expect(text).toContain("│  Limits\n");
+  expect(text).toContain("│   Sessions at the same time         ‹  3        ›\n");
+  expect(text).toContain("│   Go on without you for             ‹  8 hours  ›\n");
+  expect(text).toContain("│   Start nothing new at              ‹  80%      ›\n");
+  expect(text).toContain(" j k choose   h l change   esc back to the menu   : command   q leave");
+  expect(text).toContain("│  Updates\n");
+  expect(text).toContain("│   MoonVane and Claude Code          ‹  ask me   ›\n");
+  expect(text).toContain("│   Repositories                      /var/lib/moonvane/repos\n");
+  expect(shown({ item: "Settings", inside: true, row: 3 })).not.toContain("h l change");
+  expect(shown({ item: "Settings", inside: true, row: 4 }, {}, 48, 20)).toContain("\n /var/lib/moonvane/repos\n");
+  expect(shown({ item: "Settings", inside: true }, {}, 48, 20)).toMatch(/Go on without you for +‹ {2}8 hours {2}›/);
+});
+
+it("says why a session that was started does nothing yet", () => {
+  const held = sessionOf({ state: "idle", held: "others" });
+  const text = shown({}, { status: statusOf({ sessions: [held] }), open: null });
+  expect(text).toMatch(/○ Fix the cart total +acme\/shop-web +waits/);
+  expect(text).toContain("Waits until another is idle.");
 });
 
 it("says how to start the first session", () => {
@@ -124,7 +146,7 @@ it("says when only MoonVane can answer", () => {
 
 it("shows why a session ended, and why the server doesn't answer", () => {
   const ended = sessionOf({ state: "ended", why: "The folder is gone." });
-  const status = { since: 0, paused: true, sessions: [ended] };
+  const status = statusOf({ paused: true, sessions: [ended] });
   const text = shown({}, { status, open: null });
   expect(text).toContain("✕ Fix the cart total");
   expect(text).toContain("The folder is gone.");
@@ -153,7 +175,7 @@ it("shows what broke a turn, and a question in the chat once", () => {
 
 it("keeps the chosen session in sight among many", () => {
   const sessions = Array.from({ length: 30 }, (_, i) => sessionOf({ id: `${i}`, name: `Task ${i}`, state: "idle" }));
-  const text = shown({ inside: true, session: "20" }, { status: { since: 0, paused: false, sessions }, open: null });
+  const text = shown({ inside: true, session: "20" }, { status: statusOf({ sessions }), open: null });
   expect(text).toContain("○ Task 20");
   expect(text).toContain("24 more");
 });
@@ -169,6 +191,24 @@ it("shows the rows of the other items", () => {
   expect(shown({ item: "Update" })).toContain("Get 0.10.0");
   expect(shown({ item: "Update" }, { versions: { mine: "1.0.0", newest: "1.0.0" } })).toContain("1.0.0 is the newest.");
   expect(shown({ item: "Logs" }, { logs: ["one", "two"], restarts: 2 })).toMatch(/two[\s\S]*restarted 2×/);
+});
+
+it("says which devices are connected, and why a phone can't be", () => {
+  const text = shown({ item: "Devices" });
+  expect(text).toContain("✓ MoonVane            Connected from your computer");
+  expect(text).toMatch(/✓ Sam's iPhone +Connected, paired 3 days ago/);
+  expect(text).toMatch(/– Old iPhone +Here 9 days ago, paired 40 days ago/);
+  expect(text).toContain("    Pair an iPhone");
+  expect(text).not.toContain("can't reach");
+  expect(shown({ item: "Devices", inside: true, row: 1 })).toContain("↵ take it off");
+  const { devices } = DATA;
+  if (!devices) throw new Error("The example has no devices");
+  const away = { ...devices, app: false, way: { why: "Tailscale isn't running on this server." } };
+  const old = { ...away, phones: devices.phones.slice(1) };
+  expect(shown({ item: "Devices" }, { devices: old })).toMatch(/Devices +none connected/);
+  expect(shown({ item: "Devices" }, { devices: old })).toContain("can't reach it now. Tailscale isn't running");
+  // With no phone there is nothing that can't come.
+  expect(shown({ item: "Devices" }, { devices: { ...away, phones: [] } })).not.toContain("can't reach");
 });
 
 it("says the chosen row's words whole where the row cuts them, and what ↵ does there", () => {

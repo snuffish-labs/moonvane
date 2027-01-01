@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { press } from "../../src/server/view/keys.js";
 import { type Data, type Model, type State, settled } from "../../src/server/view/model.js";
 import type { Key } from "../../src/server/view/terminal.js";
-import { DATA, modelOf } from "./view-example.js";
+import { DATA, modelOf, statusOf } from "./view-example.js";
 
 const NAMED: Record<string, Key> = {
   "↵": { name: "return", sequence: "\r" },
@@ -13,6 +13,7 @@ const NAMED: Record<string, Key> = {
   "↑": { name: "up" },
   "↓": { name: "down" },
   "←": { name: "left" },
+  "→": { name: "right" },
   "⌫": { name: "backspace" },
 };
 
@@ -34,7 +35,7 @@ const run = (...words: string[]) => ({ does: "run", words });
 const answer = (given: object, asked = "card-1") => ({ does: "answer", session: "1", asked, given });
 
 it("goes through the menu, into an item and back", () => {
-  expect(pressed(["j", "↓", "k"]).state.item).toBe("Accounts");
+  expect(pressed(["j", "↓", "k"]).state.item).toBe("Devices");
   expect(pressed(["k"]).state.item).toBe("Sessions");
   expect(pressed(["↵", "j"]).state).toMatchObject({ inside: true, session: "2" });
   expect(pressed(["↵", "j", "esc"]).state).toMatchObject({ inside: false, session: "2" });
@@ -42,6 +43,13 @@ it("goes through the menu, into an item and back", () => {
   expect(pressed(["v", "j", "esc"]).state).toMatchObject({ inside: true, reading: null });
   // An item with nothing in it can't be gone into.
   expect(pressed(["↵"], { item: "Update" }, { versions: null }).state.inside).toBe(false);
+});
+
+it("takes a phone off only once its word has stood on the command line", () => {
+  const phone = pressed(["j", "↵", "j", "↵"]);
+  expect(phone).toMatchObject({ act: undefined, state: { command: { before: "unpair 71e8" } } });
+  expect(pressed(["j", "↵", "j", "↵", "↵"]).act).toEqual({ does: "run", words: ["unpair", "71e8"] });
+  expect(pressed(["j", "↵", "j", "j", "j", "↵"]).act).toEqual({ does: "run", words: ["pair"] });
 });
 
 it("answers with a digit, also from the menu", () => {
@@ -145,6 +153,23 @@ it("pauses and goes on, stops and starts, and leaves", () => {
   expect(pressed(["q"]).act).toEqual({ does: "leave" });
   const typing = modelOf({ command: { before: "", after: "", pick: 0 } });
   expect(press(typing, { name: "c", ctrl: true }).act).toEqual({ does: "leave" });
+});
+
+it("gives a limit less or more with h and l, as far as there is", () => {
+  const limited = (atOnce: number | null) => ({
+    status: statusOf({ limits: { atOnce, hours: null, plan: 60 } }),
+  });
+  const at = (keys: string[], atOnce: number | null) => pressed(["↵", ...keys], { item: "Settings" }, limited(atOnce));
+  expect(at(["l"], 3).act).toEqual(run("limits", "at-once", "4"));
+  expect(at(["←"], 3).act).toEqual(run("limits", "at-once", "2"));
+  // One that was typed, and isn't among the choices.
+  expect(at(["h"], 5).act).toEqual(run("limits", "at-once", "4"));
+  expect(at(["→"], 9).act).toEqual(run("limits", "at-once", "none"));
+  expect(at(["l"], null)).toMatchObject({ act: undefined, state: { inside: true } });
+  expect(at(["j", "h"], 3).act).toEqual(run("limits", "hours", "24"));
+  expect(at(["j", "j", "h"], 3)).toMatchObject({ act: undefined, state: { inside: true } });
+  expect(at(["j", "j", "l"], 3).act).toEqual(run("limits", "plan", "80"));
+  expect(at(["esc"], 3).state.inside).toBe(false);
 });
 
 it("does what a row says, or starts to write it", () => {

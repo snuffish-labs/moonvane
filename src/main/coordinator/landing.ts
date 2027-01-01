@@ -656,9 +656,10 @@ export class Landings {
     const listed = known ? this.#deps.pulls.listed({ to, source: branch, target: onto }) : null;
     const its = pull && { key: keyOfPull(pull), at: pull.at };
     // The list's key: it has the organization's name as it is written there, which `origin` may not.
-    if (its && !pull.ended && listed?.key.id === pull.id) return { ...listed, open: true, at: pull.at };
+    if (its && !pull.ended && listed?.key.id === pull.id)
+      return { key: listed.key, draft: listed.draft, open: true, at: pull.at };
     if (its && !pull.ended) return { ...its, open: true, draft: pull.draft === true };
-    if (listed) return { ...listed, open: true, at: null };
+    if (listed) return { key: listed.key, draft: listed.draft, open: true, at: null };
     // With new commits it needs another one.
     return its && kept?.tip === tip ? { ...its, open: false, draft: false } : undefined;
   }

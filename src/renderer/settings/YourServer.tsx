@@ -1,19 +1,29 @@
-// Settings › Your server (plan SV6, boards SV-add and SV-server): the steps to a server of your own, and once MoonVane has
-// reached it, how it is.
+// Settings › Your server (plan SV6, board SV-add): the steps to a server of your own. Once MoonVane has reached it,
+// `ServerPage` says how it is.
 
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import type { ServerState } from "../../main/server/server-sessions.js";
 import type { OwnServerBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { copyText, type Report } from "../../ui/components/ReportButton.js";
-import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
-import { clockTime } from "../clock.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
 import { errorText } from "../error-text.js";
+import { Group, Row, ServerPage } from "./ServerPage.js";
 
 const COMMAND = "moonvane --remote-control";
 
-export function YourServer(props: { bridge: OwnServerBridge; onAddress: (address: string | null) => Promise<void> }) {
-  const { bridge, onAddress } = props;
+export function YourServer(props: {
+  bridge: OwnServerBridge;
+  onAddress: (address: string | null) => Promise<void>;
+  /** Opens a session of its. */
+  onShow: (id: string) => void;
+  /** Settings is at this page, or shows what a search found. */
+  isAt: boolean;
+  isSearched: boolean;
+  /** Goes to the top of this page. */
+  onTop: () => void;
+}) {
+  const { bridge, onAddress, ...page } = props;
   // Undefined until main has said.
   const [state, setState] = useState<ServerState | null | undefined>();
   useEffect(() => bridge.onChange(setState), [bridge]);
@@ -44,14 +54,12 @@ export function YourServer(props: { bridge: OwnServerBridge; onAddress: (address
   );
   if (state?.reached) {
     return (
-      <Group title="Connection">
-        <Row ring={state.lost ? "error" : "done"} label={state.name} note={noteOf(state)} failed={failed}>
-          {state.lost && tryNow}
-          <Button variant="secondary" onClick={leave}>
-            Disconnect
-          </Button>
-        </Row>
-      </Group>
+      <ServerPage {...page} state={state} bridge={bridge} failed={failed}>
+        {state.lost && tryNow}
+        <Button variant="secondary" onClick={leave}>
+          Disconnect
+        </Button>
+      </ServerPage>
     );
   }
   const lost = state?.lost;
@@ -91,11 +99,6 @@ export function YourServer(props: { bridge: OwnServerBridge; onAddress: (address
     </Group>
   );
 }
-
-const noteOf = ({ address, paused, lost }: ServerState) =>
-  lost
-    ? `${address} · not reached since ${clockTime(lost.since, Date.now())}. ${lost.why}`
-    : `${address} · reached now${paused ? " · paused" : ""}`;
 
 function reachOf(state: ServerState | null): string {
   if (!state) return "Over SSH, with the keys you have. No port is opened.";
@@ -140,22 +143,3 @@ function AddressRow(props: {
     </form>
   );
 }
-
-const Group = ({ title, children }: { title: string; children: ReactNode }) => (
-  <div className="kd-settings-group">
-    <h2 className="kd-settings-caps">{title}</h2>
-    <div className="kd-settings-rows">{children}</div>
-  </div>
-);
-
-const Row = (props: { ring: RingState; label: string; note: string; failed?: ReactNode; children?: ReactNode }) => (
-  <div className="kd-settings-row">
-    <StatusRing state={props.ring} size={14} />
-    <div className="kd-settings-text">
-      <span className="kd-settings-label">{props.label}</span>
-      <span className="kd-settings-note">{props.note}</span>
-      {props.failed}
-    </div>
-    {props.children}
-  </div>
-);

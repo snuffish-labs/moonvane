@@ -66,6 +66,7 @@ const PULLS_PUSH = "pulls:push";
 const PULLS_BRING_IN = "pulls:bring-in";
 const PULLS_TARGET = "pulls:target";
 const PULLS_WAITING = "pulls:waiting";
+const PULLS_READY = "pulls:ready";
 const PULLS_MERGE = "pulls:merge";
 const PULLS_SUGGEST = "pulls:suggest";
 const PULLS_COMMENTS = "pulls:comments";
@@ -201,6 +202,7 @@ export interface ServePullsDeps {
     | "fixState"
     | "push"
     | "setWaiting"
+    | "markReady"
     | "merge"
     | "seen"
     | "readYours"
@@ -253,6 +255,7 @@ export interface ServePullsDeps {
     | "push"
     | "bringIn"
     | "setWaiting"
+    | "markReady"
     | "reply"
     | "suggest"
     | "seen"
@@ -343,6 +346,10 @@ export function servePulls(deps: ServePullsDeps): void {
   handle(PULLS_WAITING, (value) => {
     const { key, on } = parseWaitingArg(value);
     return at(key).setWaiting(key, on);
+  });
+  handle(PULLS_READY, (value) => {
+    const key = pullKeyOf(value);
+    return at(key).markReady(key);
   });
   handle(PULLS_MERGE, (value) => {
     const key = pullKeyOf(value);

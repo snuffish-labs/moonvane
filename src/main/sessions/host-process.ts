@@ -8,6 +8,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Duplex, PassThrough } from "node:stream";
+import type { Asked } from "@moonvane/core/host-line";
 import {
   type AskedOf,
   END,
@@ -168,8 +169,8 @@ export class HostProcess extends EventEmitter implements PoolProcess {
     return null;
   }
 
-  /** What a server says to `ask`: a session it started, or null. Rejects with why it doesn't do it. */
-  asks(ask: ServerAsk): Promise<string | null> {
+  /** What a server says to `ask`. Rejects with why it doesn't do it. */
+  asks(ask: ServerAsk): Promise<Asked> {
     const nth = ++this.asked;
     return new Promise((resolve, reject) => {
       // Nothing would come back, and nothing says a second time that it is cut.
@@ -179,7 +180,7 @@ export class HostProcess extends EventEmitter implements PoolProcess {
         if (word.nth !== nth) return;
         over();
         if ("error" in word.answer) reject(new Error(word.answer.error));
-        else resolve(word.answer.started);
+        else resolve(word.answer);
       };
       const cut = () => {
         over();

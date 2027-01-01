@@ -1,19 +1,17 @@
 // The full-screen view of `moonvane --remote-control` in a terminal: it asks the host how things are, draws that, and
 // does what the keys say.
 
-import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, statfsSync } from "node:fs";
 import { freemem, hostname, totalmem } from "node:os";
 import { setTimeout as wait } from "node:timers/promises";
-import { promisify } from "node:util";
+import { restarts, said, versions } from "../about.js";
 import { SERVICE_HOME } from "../install.js";
 import { partsOf } from "../look-after.js";
-import { fromGitHub, newestPackage, versionHere } from "../update.js";
-import { askServer, wordText } from "../words.js";
+import { askPhones, askServer, wordText } from "../words.js";
 import { questionNow } from "./choices.js";
-import { type Act, press } from "./keys.js";
-import { type Data, openedOf, openSession, START, type State, settled } from "./model.js";
+import { type Act, commanding, press } from "./keys.js";
+import { type Data, type Item, openedOf, openSession, START, type State, settled } from "./model.js";
 import { screen } from "./screen.js";
 import { fullScreen, type InTerminal, type Key, READS_MS, type Terminal } from "./terminal.js";
 
@@ -24,17 +22,9 @@ const VERSIONS_MS = 60 * 60_000;
 /** How long the session may take to put away a card that you answered. */
 const CLOSES_MS = 5000;
 /** Those that the host does, whose answer is a line. The others take the terminal: they ask, or print more. */
-const IN_VIEW = ["start", "stop", "pause", "resume", "clone"];
+const IN_VIEW = ["start", "stop", "pause", "resume", "clone", "sign-out", "unpair", "limits"];
 /** After these the view would be of a MoonVane that is no longer there. */
-const ENDS = ["update", "remove --yes"];
-
-const run = promisify(execFile);
-/** What a program says. Null when it can't: a log that only root may read, or no systemd. */
-const said = (program: string, ...given: string[]) =>
-  run(program, given).then(
-    ({ stdout }) => stdout.trimEnd(),
-    () => null,
-  );
+const ENDS = ["update", "update --now", "remove --yes"];
 
 /** The computer's own readings. */
 function computer(): Pick<Data, "memory" | "disk"> {
@@ -42,12 +32,13 @@ function computer(): Pick<Data, "memory" | "disk"> {
   return { memory: { used: totalmem() - freemem(), total: totalmem() }, disk: bavail * bsize };
 }
 
-async function versions(): Promise<Data["versions"]> {
-  const mine = versionHere();
-  return newestPackage(fromGitHub).then(
-    ({ version }) => ({ mine, newest: version }),
-    (err: Error) => ({ mine, why: err.message }),
-  );
+/** How the view starts on `words`: where they are read or go on being written, or with them done. */
+function opensOn(words: readonly string[]): { state: State; act?: Act } {
+  const [word] = words;
+  if (word === undefined) return { state: START };
+  if (word === "logs") return { state: { ...START, item: "Logs", inside: true } };
+  if (word === "clone") return { state: commanding(START, "clone ") };
+  return { state: START, act: { does: "run", words: [...words] } };
 }
 
 /** Shows the view until you leave it. `inTerminal` does a word that needs the terminal for itself. */
@@ -55,10 +46,13 @@ export async function view(
   socket: string,
   inTerminal: InTerminal,
   terminal: Terminal = { input: process.stdin, output: process.stdout },
+  on: readonly string[] = [],
 ): Promise<void> {
-  let state: State = START;
+  const first = opensOn(on);
+  let { state } = first;
   let data: Data = {
     ...{ server: hostname(), status: null, look: null, open: null, down: null, parts: null, versions: null },
+    devices: null,
     ...{ logs: [], restarts: 0, ...computer() },
   };
   /** Goes up with each thing you do, since a look from before it is out of date. */
@@ -123,24 +117,30 @@ export async function view(
   }
 
   async function parts(): Promise<void> {
-    const [parts, restarts] = await Promise.all([
-      partsOf(socket),
-      said("systemctl", "show", "moonvane", "--property", "NRestarts", "--value"),
-    ]);
-    learns({ parts, restarts: Number(restarts ?? 0) });
+    const [parts, again] = await Promise.all([partsOf(socket), restarts(), devices()]);
+    learns({ parts, restarts: again });
+  }
+
+  async function devices(): Promise<void> {
+    // Why the host doesn't answer is what the look at it says.
+    learns({ devices: await askPhones({ word: "phones" }, socket).catch(() => null) });
   }
 
   async function logs(): Promise<void> {
-    if (state.item !== "Logs") return;
     const lines = await said("journalctl", "--unit", "moonvane", "--lines", "100", "--no-pager", "--quiet");
     learns({ logs: lines ? lines.split("\n") : [] });
   }
 
+  /** What an item reads for as long as it is chosen. */
+  const reads: Partial<Record<Item, () => Promise<void>>> = { Devices: devices, Logs: logs };
+
   /** Gives the terminal to `words`, and takes it back when they are done. */
   async function hands(words: string[]): Promise<void> {
-    await at.lends(inTerminal, words);
-    if (ENDS.includes(words.join(" "))) return over.abort();
+    const isDone = await at.lends(inTerminal, words);
+    if (isDone && ENDS.includes(words.join(" "))) return over.abort();
     await at.returns();
+    // Settings keeps a view that it opened for an update until that is over, whatever came of it.
+    if (on[0] === "update") return over.abort();
     looksNow();
     await parts();
   }
@@ -177,6 +177,7 @@ export async function view(
       const text = await wordText(words, socket);
       if (text === null)
         throw new Error(`\`${words.join(" ")}\` needs more, or less. \`:\` lists what each word takes.`);
+      if (words[0] === "sign-out" || words[0] === "unpair") parts().catch(fails);
       return text;
     });
   }
@@ -193,16 +194,17 @@ export async function view(
     state = next;
     draw();
     if (next.session !== before.session) looksNow();
-    if (next.item === "Logs" && before.item !== "Logs") logs().catch(fails);
+    if (next.item !== before.item) reads[next.item]?.().catch(fails);
     if (act) acts(act).catch(fails);
   };
 
   at.opens();
+  if (first.act) acts(first.act).catch(fails);
   const loops = Promise.all([
     every(LOOKS_MS, look, () => nextLook.signal),
     every(PARTS_MS, parts),
     every(VERSIONS_MS, async () => learns({ versions: await versions() })),
-    every(LOOKS_MS, logs),
+    every(LOOKS_MS, async () => reads[state.item]?.()),
   ]);
   try {
     await Promise.race([once(over.signal, "abort"), once(failed.signal, "abort"), loops]);

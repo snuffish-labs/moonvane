@@ -68,7 +68,7 @@ claims.
 | MCP servers | Says whether each of the session's MCP servers works, and why not. Try one again, sign in, turn it off, look through its tools, or add one. | MCP at the status bar, beside the model. | ⇧⌘M | |
 | Whether tests ran | A session that is done says whether tests ran after its last edit, and how they went. MoonVane counts it itself. | The session's row in the sidebar. | | |
 | A session marks itself done | Once Claude says all is finished, nothing waits and nothing is left to commit or push, its row says Done. | Happens by itself. | | |
-| Open PR | Opens a draft pull request from the branch a session pushed, once you have read its title and description. After that it says how the pull request is doing. | Open PR over the session's conversation. | | A branch on GitHub or in Azure DevOps, and your sign-in there. |
+| Open PR | Opens a draft pull request from the branch a session pushed, once you have read its title and description. After that it says how the pull request is doing, and once it is merged the session is marked done. | Open PR over the session's conversation. | | A branch on GitHub or in Azure DevOps, and your sign-in there. |
 | A turn that broke | A band says what happened and what you can do. A session that stopped can be started again. | On top of the turn that an error ended. | R starts it again | |
 | Images in an answer | A screenshot or another image on your computer that Claude names shows in its answer. Click it for full size. | Ask Claude for a screenshot. Right-click an image to copy it or its path. | | |
 | Code blocks | Wrap one, open it large or copy it. | The buttons on a code block's head, or right-click it. | W wraps · ↵ opens it | |
@@ -228,7 +228,10 @@ claims.
 
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
-| Sessions on your own server | Runs sessions on a Linux server of your own, so they go on with this computer closed. They stand among yours, and you read, write and answer as in the others. | Settings › Your server, with the address you use after ssh. Then Where it runs on New session, and Run on your server (4). | | A server set up with moonvane --remote-control, that you reach over SSH with a key. |
+| Sessions on your own server | Runs sessions on a Linux server of your own, so they go on with this computer closed. They stand among yours, and you read, write, answer and review as in the others. | Settings › Your server, with the address you use after ssh. Then Where it runs on New session, and Run on your server (4). | | A server set up with moonvane --remote-control, that you reach over SSH with a key. |
+| Look after your server | Shows how your server is, also in Settings' list: its sessions, its accounts, its repositories and its version. You can pause it, sign it out and delete a repository there, once you have read what only the server has of it. | Settings › Your server. | | A server of your own that MoonVane reaches. |
+| Limit your server | Picks how many sessions work on your server at the same time, how long they go on without you, and from which share of your plan's 5-hour limit nothing new starts. A session that has to wait says so on its row. | Limits under Settings › Your server, or moonvane --remote-control limits on the server. | | A server of your own that MoonVane reaches. |
+| Your server's own view | Shows in Settings what moonvane --remote-control shows in a terminal on the server. Sign in, Clone, Read them and Update open it on that, so you needn't go to the server for them. | ⇥ on Your server in Settings' list, or Its view at the top of its page. | | A server of your own that MoonVane reaches. |
 
 ## Pull requests
 
@@ -243,6 +246,7 @@ claims.
 | Stacked pull requests | One that builds on another stands right after it, and says which to review first. | “Review !n first” on a row. | | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Dependency updates together | Review those that passed in one go: each opens when you have voted on the one before. | Review n together, on Dependency updates. | ↵ | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Merge your own | Says who approved and what will happen, and merges once you confirm it. | Merge…, on one that is ready. | M · ⌘↵ merges | An Azure DevOps sign-in, or repositories you track on GitHub. |
+| Mark your draft ready | Says who will be asked for a review and what isn't pushed yet, and marks your draft ready once you confirm it. | Mark ready…, on one of your drafts. | M · ⌘↵ marks it ready | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | See a push after the approval | Says when someone else pushed to yours after it was approved, and shows only those changes. Then it is ready to merge again. | See the push, on your own under Yours, needs you, or when Merge asks. | ↵ · S when Merge asks | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Solve with Claude | Has Claude start on a conflict, a failed build or the comments on a pull request of yours. Nothing is pushed. | Solve with Claude, Find the cause or Draft answers, on your own. | S | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Start review | A teammate's pull request opens as a session of its own, where Claude can only read. | Start review, on a teammate's pull request. | ↵ | An Azure DevOps sign-in, or repositories you track on GitHub. |
@@ -345,6 +349,7 @@ claims.
 | Notifications on the phone | The phone tells you when a card waits and you aren't at the computer. It names the session, never the command. | Turn on, on the card over the phone's list. | | A paired phone. |
 | Keep this computer awake | While a session works or waits for you, so your phone reaches it. | Settings › Phone › Keep this computer awake. | | Answer from your phone on. |
 | Remove a phone | Ends a phone's access at once, such as when you have lost it. | Remove, beside the phone in Settings › Phone. | | A paired phone. |
+| Your server on your iPhone | The server has the phone's page of its own, so you see its sessions, answer them and write to them with this computer closed. The phone also tells you when one needs you. | moonvane --remote-control pair, in a terminal on the server, and scan the code. | | A server of your own, and Tailscale on it and on the phone. |
 
 ## Settings and the app
 

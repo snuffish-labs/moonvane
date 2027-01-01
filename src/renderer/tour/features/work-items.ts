@@ -835,7 +835,7 @@ export const WORK_ITEMS: FeatureGroup = {
           {
             says: "The title bar says how the pipelines do in every view. {window.pipelines} lists what runs and what failed last.",
             does: [{ press: "{window.pipelines}" }],
-            shows: "5 more passed last",
+            shows: "11 more passed last",
           },
           {
             says: "A press on a run, or ↵, opens it in Work with its jobs and its log.",

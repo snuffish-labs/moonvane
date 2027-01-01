@@ -125,7 +125,7 @@ more than one press.
 | I | Improve MoonVane with Claude, in Performance | `performance.improve` |
 | ⇧⌘F | Send feedback | `window.feedback` |
 | ? | Show keyboard shortcuts | `window.shortcuts` |
-| ⇥ / ⇧⇥ | Step through the tabs or filters: the palette, the shortcuts sheet, Needs you, History, the Library, Performance, Work, the pull requests and a pull request's review | |
+| ⇥ / ⇧⇥ | Step through the tabs or filters: the palette, the shortcuts sheet, Needs you, History, the Library, Performance, Work, the pull requests, a pull request's review and your server in Settings | |
 | ⇧F10 / Menu | Open the right-click menu for the focused row | |
 | Esc | Leave the text field | |
 | ⌘/ | Show the text you write as markdown, or as it will look | `write.markdown` |
@@ -175,7 +175,7 @@ more than one press.
 | / | Find a pull request; ↑ and ↓ move among them, ↵ goes to one, Esc clears | `pulls.find` |
 | R | Sync with Azure DevOps now; have Claude read again, on an open pull request whose read failed | `pulls.sync` |
 | S | Have Claude start on what is in the way of your own: a conflict, a failed build or comments | `pulls.start` |
-| M | Merge your own that is ready, once you confirm it | `pulls.merge` |
+| M | Merge your own that is ready, or mark your draft ready for review, once you confirm it | `pulls.merge` |
 | S | See what was pushed after the approval, when Merge asks | `pulls.seePush` |
 | L / H | Open the row or folded group, or close the row, then fold its group | |
 | Esc | Go back to the work item or session whose link led here | |

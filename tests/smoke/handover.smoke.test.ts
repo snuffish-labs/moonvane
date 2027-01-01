@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { alive } from "@moonvane/core/process";
 import { type ElectronApplication, _electron as electron, type Page } from "playwright-core";
-import { afterEach, beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it, onTestFinished } from "vitest";
 import { sessionHosts, smokeHome } from "./smoke-app.js";
 
 /** The built app, quit for a new build or killed in the middle of a turn, with a stand-in for Claude Code. */
@@ -51,17 +51,13 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 }).on("close", () => process.exit());
 `;
 
-const apps: ElectronApplication[] = [];
-afterEach(async () => {
-  for (const app of apps.splice(0)) await app.evaluate((electron) => electron.app.exit(0)).catch(() => undefined);
-});
-
 async function launch() {
   const app = await electron.launch({
     ...{ args: [root, "--no-sandbox", "--dir", project], cwd: root, timeout: 60_000 },
     env: { ...env, MOONVANE_CLAUDE: claude },
   });
-  apps.push(app);
+  // Not in afterEach: what a failure says of the processes comes first.
+  onTestFinished(() => app.evaluate((electron) => electron.app.exit(0)).catch(() => undefined));
   return { app, page: await app.firstWindow() };
 }
 

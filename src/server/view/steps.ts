@@ -13,7 +13,14 @@ type Answer = { label: string; hint?: string } & (
 /** Who the git of the person who sets it up says makes a commit. */
 export type Own = { name: string; email: string } | null;
 
-type Step = { name: string; later: string; asks: string; answers: (own: Own) => Answer[] };
+/** `suggests`: which answer is chosen at first, else the first. */
+type Step = {
+  name: string;
+  later: string;
+  asks: string;
+  answers: (own: Own, memory: number) => Answer[];
+  suggests?: (memory: number) => number;
+};
 
 const LOOK: Answer = { label: "Look again", does: "look" };
 const SKIP: Answer = { label: "Skip", hint: "you can add it later", does: "skip" };
@@ -21,6 +28,10 @@ const signIn = (which: string): Answer => ({ label: "Sign in", does: "run", word
 const OWN_HINT = "as your own git says";
 const ELSE: Answer = { label: "Somebody else", does: "write" };
 const FORM = "Name <email>";
+
+const AT_ONCE = [1, 3, 5];
+/** Which of `AT_ONCE` suits so many gigabytes: a session takes one or two, and its tests more. */
+const suits = (memory: number) => (memory < 6 ? 0 : memory < 12 ? 1 : 2);
 
 /** In the order they go: the accounts are those of a user that the second one makes. */
 const STEPS: Step[] = [
@@ -51,6 +62,24 @@ const STEPS: Step[] = [
       return [{ label: `${name} <${email}>`, hint: OWN_HINT, does: "run", words: ["commits-as", name, email] }, ELSE];
     },
   },
+  {
+    ...{ name: "Limits", later: "How many work at the same time" },
+    asks: "How many sessions may work at the same time?",
+    answers: (_, memory) => [
+      ...AT_ONCE.map(
+        (n, i): Answer => ({
+          ...{ label: `${n}`, does: "run", words: ["limits", "at-once", `${n}`] },
+          ...(i === suits(memory) && { hint: `suggested for this server's ${memory} GB of memory` }),
+        }),
+      ),
+      { label: "No limit", does: "run", words: ["limits", "at-once", "none"] },
+    ],
+    suggests: suits,
+  },
+  {
+    ...{ name: "Your iPhone", later: "A code to scan, over Tailscale", asks: "Reach the server from your iPhone?" },
+    answers: () => [{ label: "Show a code", hint: "to scan with its camera", does: "run", words: ["pair"] }, SKIP],
+  },
 ];
 
 export type Setup = {
@@ -59,10 +88,12 @@ export type Setup = {
   /** Null until they are known. */
   parts: Part[] | null;
   own: Own;
+  /** The server's, in gigabytes. */
+  memory: number;
   /** The names of the steps that are left out. */
   skipped: readonly string[];
-  /** The chosen answer to the step that is next. */
-  pick: number;
+  /** The chosen answer to the step that is next; null until you choose. */
+  pick: number | null;
   /** The name and email that are being written. */
   words: Typed | null;
   note: string | null;
@@ -76,15 +107,17 @@ export const canWork = (parts: readonly Part[]): boolean =>
   !parts.some(({ state, word }) => state === "wrong" && word);
 
 /** The first step that isn't done or left out, with what it asks. Null when none is left. */
-export function nextStep(setup: Setup): { name: string; asks: string; answers: Answer[] } | null {
+export function nextStep(setup: Setup): { name: string; asks: string; answers: Answer[]; pick: number } | null {
   const step = STEPS.find((one) => partOf(setup, one)?.state !== "right" && !setup.skipped.includes(one.name));
   if (!step) return null;
-  const { name, asks, answers } = step;
+  const { name, asks, answers, suggests } = step;
+  const { own, memory, pick } = setup;
   const part = partOf(setup, step);
   // MoonVane's word is `setup`, also where it is there and doesn't run.
-  if (!part || part.word || name === "MoonVane") return { name, asks, answers: answers(setup.own) };
+  if (!part || part.word || name === "MoonVane")
+    return { name, asks, answers: answers(own, memory), pick: pick ?? suggests?.(memory) ?? 0 };
   // Nothing here mends it, such as a tool that isn't there.
-  return { name, asks: part.says, answers: part.state === "out" ? [LOOK, SKIP] : [LOOK] };
+  return { name, asks: part.says, answers: part.state === "out" ? [LOOK, SKIP] : [LOOK], pick: pick ?? 0 };
 }
 
 /** The words for a name and email as one writes them, `Name <email>`. Null for anything else. */
@@ -93,8 +126,12 @@ export function commitsWords(text: string): string[] | null {
   return name && email ? ["commits-as", name.trim(), email] : null;
 }
 
-function answersOf(setup: Setup, answers: readonly Answer[], at: number, columns: number): Line[] {
-  const { pick, words } = setup;
+function answersOf(
+  { words }: Setup,
+  { answers, pick }: { answers: readonly Answer[]; pick: number },
+  at: number,
+  columns: number,
+): Line[] {
   const before = span(" ".repeat(at - 2));
   const lines = answers.map(({ label, hint }, i): Line => {
     const on = i === pick;
@@ -126,7 +163,7 @@ function stepLines(setup: Setup, columns: number): Line[] {
         at === 22
           ? [[...head, first || bold("")], ...more.map((line): Line => [span(" ".repeat(at)), line])]
           : [head, ...[first || bold(""), ...more].map((line): Line => [span(" ".repeat(at)), line])];
-      return [...asks, [], ...answersOf(setup, next.answers, at, columns), []];
+      return [...asks, [], ...answersOf(setup, next, at, columns), []];
     }
     if (part?.state === "right") return [row(span(MARK.right, "done"), part.says)];
     if (setup.skipped.includes(name)) return [row(soft(MARK.out), "Skipped, you can add it later")];

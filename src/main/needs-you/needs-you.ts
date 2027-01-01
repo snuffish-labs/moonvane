@@ -208,16 +208,18 @@ export class NeedsYou {
    * `rules`: Settings' Undo window, Screens to review and Order. The outbox (docs/design/README.md, "Needs you") lets
    * Undo take an answer back; main holds it, not the window, so quitting or closing can't lose it. Read at each
    * change, so a new setting applies to the next answer, or at once after `recount`.
+   * `history`: null where nobody looks at what was asked earlier.
    */
   constructor(
     private events: NeedsYouEvents,
     private sendAnswer: (sessionId: string, msg: QueueReplyMsg) => boolean,
     private rules: () => QueueRules,
-    private history: NeedsYouHistory,
+    private history: NeedsYouHistory | null,
   ) {}
 
   /** Reads `needs-you-history.json` once at launch; throws naming the file when it isn't a list of asks. */
   async loadHistory(now = Date.now()): Promise<readonly PastAsk[]> {
+    if (!this.history) return this.earlierAsks;
     const data = await readJsonFile(this.history.file);
     if (data === undefined) return this.earlierAsks;
     const read = Array.isArray(data) ? data.map(pastAskOf) : null;
@@ -520,6 +522,7 @@ export class NeedsYou {
   }
 
   private recordEarlier(item: Waiting, how: Closing): void {
+    if (!this.history) return;
     const meta = this.history.sessionMeta(item.sessionId);
     const now = Date.now();
     const command = commandOf(item.card);
@@ -549,10 +552,12 @@ export class NeedsYou {
   }
 
   private saveHistory(): Promise<void> {
+    const { history } = this;
+    if (!history) return this.saveQueue;
     const data = this.earlierAsks.map(({ command: _, ...ask }) => ask);
     const run = this.saveQueue
-      .then(() => writeJsonAtomic(this.history.file, data))
-      .catch((err: unknown) => this.history.onError(err));
+      .then(() => writeJsonAtomic(history.file, data))
+      .catch((err: unknown) => history.onError(err));
     this.saveQueue = run;
     return run;
   }

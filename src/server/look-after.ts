@@ -4,16 +4,21 @@
 import { existsSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import type { Account, ServerAccounts, ServerStatus } from "@moonvane/core/server-control";
-import { asRoot, asService, ownerHere, PROGRAM, SERVICE_HOME, SERVICE_USER, selfAsRoot } from "./install.js";
+import type { Account, ServerAccounts, ServerStatus, SignIn } from "@moonvane/core/server-control";
+import { PHONE_PORT } from "../main/phone/phone-link.js";
+import { carryTo, Tailscale } from "../main/phone/tailscale.js";
+import { asRoot, asService, ownerHere, PROGRAM, SERVICE_HOME, SERVICE_USER, selfAsRoot, staysRoot } from "./install.js";
 import { fromGitHub, type Get, newestPackage, versionHere, withPackage } from "./update.js";
-import { askServer, count, NotRunning } from "./words.js";
+import { askPhones, askServer, count, NotRunning, pairText } from "./words.js";
 
 const THIS = "moonvane --remote-control";
 /** Room for a few repositories with what their builds make. */
 const ROOM_GB = 5;
 /** How long the service gets to start on a slow server. */
 const STARTS_MS = 15_000;
+/** How often an update looks at the sessions it waits for. */
+const LOOKS_MS = 3_000;
+const MINUTE_MS = 60_000;
 
 /**
  * One line of `check`. A part that is wrong stops sessions from working; one that is left out may be meant so. `word`: what
@@ -37,12 +42,12 @@ function serverPart(): Part {
   return { name: "This server", state: "right", says: `systemd, git and ${free} GB free` };
 }
 
-const SIGN_INS = {
+/** What each is called, and the tool that signs in to it. */
+const SIGN_INS: Record<SignIn, { name: string; tool: string }> = {
   claude: { name: "Claude", tool: "claude" },
   github: { name: "GitHub", tool: "gh" },
   azure: { name: "Azure DevOps", tool: "az" },
-} as const;
-type SignIn = keyof typeof SIGN_INS;
+};
 
 function accountPart(which: SignIn, account: Account): Part {
   const { name, tool } = SIGN_INS[which];
@@ -64,6 +69,23 @@ function commitsPart(account: Account): Part {
   return { name, state: "wrong", says: "git doesn't know who makes them", word };
 }
 
+/** It works on those it comes with. */
+function limitsPart({ limits, limitsChosen }: ServerStatus): Part {
+  const many = limits.atOnce === null ? "Any number" : `${limits.atOnce}`;
+  const without = limits.hours === null ? "as long as it takes" : count(limits.hours, "hour");
+  const says = `${many} at the same time, ${without} without you`;
+  return {
+    ...{ name: "Limits", word: "limits at-once <how many>" },
+    ...(limitsChosen ? { state: "right", says } : { state: "out", says: `Not chosen, so ${says}` }),
+  };
+}
+
+/** A server works without one. */
+function phonePart(phones: number): Part {
+  const says = phones === 0 ? "None is paired" : `${count(phones, "is", "are")} paired`;
+  return { name: "Your iPhone", state: phones > 0 ? "right" : "out", says, word: "pair" };
+}
+
 export const MARK = { right: "✓", wrong: "✗", out: "–" };
 
 export function partsText(parts: readonly Part[]): string {
@@ -82,13 +104,15 @@ export const accountParts = ({ claude, github, azure, commits }: ServerAccounts)
 /** Every part of the server, and whether all that sessions need is right. */
 export async function partsOf(socket: string): Promise<Part[]> {
   const server = serverPart();
-  const running = await askServer({ word: "accounts" }, socket).catch((err: Error) => err);
-  if (running instanceof Error || !running.accounts) {
-    const says = running instanceof Error ? running.message : "It gave no answer.";
-    return [server, { name: "MoonVane", state: "wrong", says }];
-  }
+  const running = await Promise.all([
+    askServer({ word: "accounts" }, socket),
+    askPhones({ word: "phones" }, socket),
+  ]).catch((err: Error) => err);
+  if (running instanceof Error) return [server, { name: "MoonVane", state: "wrong", says: running.message }];
+  const [{ accounts, status }, { phones }] = running;
+  if (!accounts) return [server, { name: "MoonVane", state: "wrong", says: "It gave no answer." }];
   const runs: Part = { name: "MoonVane", state: "right", says: "Runs, and starts with the server" };
-  return [server, runs, ...accountParts(running.accounts)];
+  return [server, runs, ...accountParts(accounts), limitsPart(status), phonePart(phones.length)];
 }
 
 /** Prints how each part is. Exits with 1 when something is wrong, for a script. */
@@ -142,23 +166,49 @@ async function runs(socket: string): Promise<void> {
   }
 }
 
+/** Resolves once no session works. Nothing new begins meanwhile, and for a moment after. */
+export async function haveFinished(socket: string, looksMs = LOOKS_MS): Promise<void> {
+  for (let isSaid = false; ; await wait(looksMs)) {
+    const { status } = await askServer({ word: "hold" }, socket);
+    refusesCut(status, false);
+    const works = status.sessions.filter(({ state }) => state === "working").length;
+    if (works === 0) return;
+    if (!isSaid)
+      process.stdout.write(
+        `${count(works, "session works", "sessions work")}. The update waits until that is done, and nothing new begins.\n` +
+          `⌃C leaves the server as it is. \`${THIS} update --now\` stops Claude for it instead.\n`,
+      );
+    isSaid = true;
+  }
+}
+
+/** Waits for the sessions that work, for as long as that takes. */
+async function finishes(socket: string): Promise<void> {
+  // A host that doesn't run has none, and may need just this release.
+  if (!(await statusNow(socket))) return;
+  // The password was asked for before, and nobody may be there to type it again.
+  const stays = setInterval(staysRoot, MINUTE_MS);
+  await haveFinished(socket).finally(() => clearInterval(stays));
+}
+
 /**
- * Puts the newest release in this one's place. The service starts again for that, so the sessions that work are stopped
- * first and go on after.
+ * Puts the newest release in this one's place. The service starts again for that, so the sessions that work finish
+ * first. With `--now` they are stopped, and go on after.
  */
-export async function update(socket: string, get: Get = fromGitHub): Promise<void> {
+export async function update(now: string | undefined, socket: string, get: Get = fromGitHub): Promise<void> {
+  if (now !== undefined && now !== "--now") throw new Error(`\`update\` takes --now, not ${now}.`);
   const [mine, newest] = [versionHere(), await newestPackage(get)];
   if (newest.version === mine) {
     process.stdout.write(`${mine} is the newest.\n`);
     return;
   }
-  const now = await statusNow(socket);
-  if (now) refusesCut(now, false);
-  // Before the sessions stop: they would else stand still for as long as the password takes.
+  const before = await statusNow(socket);
+  if (before) refusesCut(before, false);
+  // Before anything waits or stops for it: nobody may be there to type the password later.
   asRoot("true");
   process.stdout.write(`Getting ${newest.version}. This server has ${mine}.\n`);
-  await withPackage(newest, get, async (folder) => {
-    // A host that doesn't run has no session to stop, and may need just this release.
+  const isTime = async () => (now ? undefined : finishes(socket));
+  await withPackage(newest, get, isTime, async (folder) => {
     const status = await statusNow(socket);
     if (status) refusesCut(status, false);
     const pauses = status !== null && !status.paused;
@@ -200,6 +250,31 @@ export async function signIn(which: string, socket: string): Promise<void> {
   if (which === "github") asService("gh", "auth", "setup-git");
   if (which === "azure") asService("git", "config", "--global", "credential.https://dev.azure.com.helper", AZURE_TOKEN);
   await check(socket);
+}
+
+/** Gives the server an address that your phone reaches, when it has none yet, and shows a code that lets one phone in. */
+export async function pair(
+  socket: string,
+  tailscale: Pick<Tailscale, "state" | "looks"> = new Tailscale(),
+): Promise<void> {
+  // Before anything is asked of Tailscale: a server that doesn't run can't let a phone in.
+  await askServer({ word: "phones" }, socket);
+  const now = await tailscale.state();
+  if (now.state === "missing")
+    throw new Error(
+      "Your iPhone comes over Tailscale, which isn't on this server. Install it from https://tailscale.com/download/linux.",
+    );
+  if (now.state === "stopped")
+    throw new Error("Tailscale isn't signed in on this server. `sudo tailscale up` does that.");
+  const goes = await tailscale.looks(now.host, PHONE_PORT);
+  if (goes.state === "failed") throw new Error(goes.why);
+  if (goes.state === "free") {
+    process.stdout.write(
+      `Root has Tailscale bring your own devices, and nobody else, to MoonVane at https://${now.host}.\n`,
+    );
+    asRoot("tailscale", ...carryTo(PHONE_PORT));
+  }
+  process.stdout.write(`${await pairText(socket, process.stdout.isTTY === true)}\n`);
 }
 
 /** Has the sessions' commits say `name` and `email`. */

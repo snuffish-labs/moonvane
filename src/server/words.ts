@@ -4,7 +4,18 @@ import { once } from "node:events";
 import { connect, type Socket } from "node:net";
 import { hostname } from "node:os";
 import { text } from "node:stream/consumers";
-import type { ServerAnswer, ServerAsk, ServerSession, ServerStatus } from "@moonvane/core/server-control";
+import {
+  type PhonesAsk,
+  type ServerAnswer,
+  type ServerAsk,
+  type ServerLimits,
+  type ServerPhones,
+  type ServerSession,
+  type ServerStatus,
+  SIGN_INS,
+} from "@moonvane/core/server-control";
+import { renderUnicodeCompact } from "uqr";
+import { HELD_SAYS, LIMIT_SAYS } from "../shared/server-limits.js";
 
 /** Where systemd opens the command's socket. */
 export const COMMAND_SOCKET = "/run/moonvane/command";
@@ -52,7 +63,9 @@ export function statusText({ since, paused, sessions }: ServerStatus, now: numbe
   const rows = sessions.map((session) => [
     `${SESSION_MARK[session.state]} ${session.id}`,
     session.name,
-    `${SAYS[session.state]}${session.stops ? ", stops after its turn" : ""}`,
+    session.held
+      ? HELD_SAYS[session.held].toLowerCase()
+      : `${SAYS[session.state]}${session.stops ? ", stops after its turn" : ""}`,
     lasted(now - session.since),
     onlyHereWords(session) ?? "",
   ]);
@@ -155,19 +168,127 @@ async function remove(repository: string, sure: boolean, socket: string): Promis
   );
 }
 
+async function clone(address: string, socket: string): Promise<string> {
+  const { cloned } = await askServer({ word: "clone", address }, socket);
+  return `${cloned} is on the server. \`moonvane --remote-control start ${cloned} <task>\` starts a session in it.`;
+}
+
+async function signOut(named: string, socket: string): Promise<string> {
+  const account = SIGN_INS.find((one) => one === named);
+  if (!account) throw new Error(`It signs out of ${SIGN_INS.join(", ")}, not of ${named}.`);
+  await askServer({ word: "sign-out", account }, socket);
+  return `The server is signed out of ${account}.`;
+}
+
+export type ServerPhone = ServerPhones["phones"][number];
+
+/** Enough of its id to tell it from your others, and to type. */
+export const numberOf = ({ id }: ServerPhone) => id.slice(0, 4);
+
+function phonesText({ way, phones }: ServerPhones, now: number): string {
+  const rows = phones.map((phone) => [
+    numberOf(phone),
+    phone.name,
+    `here ${lasted(now - phone.seenAt)} ago`,
+    `paired ${lasted(now - phone.pairedAt)} ago`,
+  ]);
+  if (rows.length === 0) return "No phone is paired. `moonvane --remote-control pair` lets one in.";
+  const comes = "host" in way ? `They reach it at https://${way.host}.` : `They can't reach it now. ${way.why}`;
+  return [...table(rows), comes].join("\n");
+}
+
+export async function askPhones(ask: PhonesAsk, socket: string): Promise<ServerPhones> {
+  const { phones } = await askServer(ask, socket);
+  if (!phones) throw new Error("The server's MoonVane doesn't say which phones it has.");
+  return phones;
+}
+
+async function unpair(named: string, socket: string): Promise<string> {
+  const { phones } = await askPhones({ word: "phones" }, socket);
+  const byNumber = phones.filter((phone) => numberOf(phone) === named);
+  const [only, other] = byNumber.length > 0 ? byNumber : phones.filter(({ name }) => name === named);
+  if (!only) throw new Error(`No phone is called "${named}". \`moonvane --remote-control phones\` lists them.`);
+  if (other) throw new Error(`More than one phone is called "${named}". Give its number instead.`);
+  await askPhones({ word: "unpair", phone: only.id }, socket);
+  return `"${only.name}" can't reach the server any more.`;
+}
+
+/** What pairs a phone, for a terminal. `colors`: it can show a code to scan, which has to be dark on light for a camera. */
+export async function pairText(socket: string, colors: boolean): Promise<string> {
+  const { way, code } = await askPhones({ word: "pair" }, socket);
+  if ("why" in way) throw new Error(way.why);
+  if (!code) throw new Error("The server's MoonVane gave no code.");
+  const scan = renderUnicodeCompact(`https://${way.host}/#${code.code}`, { border: 2 })
+    .split("\n")
+    .map((line) => `\x1b[38;5;231;48;5;16m${line}\x1b[0m`);
+  return [
+    ...(colors
+      ? [...scan, "", "Scan it with the iPhone's camera, or open this page there:"]
+      : ["Open this page on the iPhone:"]),
+    `https://${way.host}`,
+    `It asks for a code: ${code.code}. That works once, for two minutes.`,
+    "Tailscale has to run on the iPhone too, signed in with the same account as here.",
+  ].join("\n");
+}
+
+/** What `limits` calls each. */
+const LIMITS: Record<string, keyof ServerLimits> = { "at-once": "atOnce", hours: "hours", plan: "plan" };
+
+/** What you typed for the limit `name`: null for none. */
+function limitOf(name: string, limit: keyof ServerLimits, to: string): number | null {
+  const none = { atOnce: "none", hours: "always", plan: null }[limit];
+  if (to === none) return null;
+  const number = /^[1-9]\d{0,5}%?$/.test(to) ? Number.parseInt(to, 10) : Number.POSITIVE_INFINITY;
+  if (number <= (limit === "plan" ? 100 : 999_999)) return number;
+  throw new Error(`${name} takes ${none === null ? "a percentage" : `a number or ${none}`}, not "${to}".`);
+}
+
+/** The limits in `at-once 3 hours 8`. */
+function limitsOf(words: readonly string[]): Partial<ServerLimits> {
+  const limits: Partial<ServerLimits> = {};
+  for (let i = 0; i < words.length; i += 2) {
+    const [name = "", to = ""] = words.slice(i);
+    const limit = Object.hasOwn(LIMITS, name) ? LIMITS[name] : undefined;
+    if (!limit) throw new Error(`It limits ${Object.keys(LIMITS).join(", ")}, not ${name}.`);
+    const number = limitOf(name, limit, to);
+    if (limit !== "plan") limits[limit] = number;
+    else if (number !== null) limits.plan = number;
+  }
+  return limits;
+}
+
+/** Each of `limits` in a sentence. */
+const limitsText = ({ atOnce, hours, plan }: Partial<ServerLimits>): string =>
+  [
+    ...(atOnce === undefined ? [] : [LIMIT_SAYS.atOnce(atOnce)]),
+    ...(hours === undefined ? [] : [LIMIT_SAYS.hours(hours)]),
+    ...(plan === undefined ? [] : [LIMIT_SAYS.plan(plan)]),
+  ].join("\n");
+
+async function limit(words: readonly string[], socket: string): Promise<string> {
+  const limits = limitsOf(words);
+  const { status } = await askServer({ word: "limits", limits }, socket);
+  return limitsText(words.length > 0 ? limits : status.limits);
+}
+
+/** The words that take one thing. */
+const OF_ONE: Record<string, (named: string, socket: string) => Promise<string>> = {
+  ...{ stop, clone, unpair },
+  "sign-out": signOut,
+  delete: (named, socket) => remove(named, false, socket),
+};
+
 /** What the word `words[0]` prints. Null when there is no such word, or it takes something else. */
 export async function wordText(words: readonly string[], socket: string): Promise<string | null> {
-  const [word, named, ...more] = words;
-  if (word === "stop" && named !== undefined && more.length === 0) return stop(named, socket);
+  const [word = "", named, ...more] = words;
+  const ofOne = Object.hasOwn(OF_ONE, word) && OF_ONE[word];
+  if (ofOne && named !== undefined && more.length === 0) return ofOne(named, socket);
+  if (word === "limits") return limit(words.slice(1), socket);
   // Its words may come in one or in several, as you would type them.
   if (word === "start" && named !== undefined && more.length > 0) return start(named, more.join(" "), socket);
-  if (word === "clone" && named !== undefined && more.length === 0) {
-    const { cloned } = await askServer({ word, address: named }, socket);
-    return `${cloned} is on the server. \`moonvane --remote-control start ${cloned} <task>\` starts a session in it.`;
-  }
-  if (word === "delete" && named !== undefined && (more.length === 0 || more.join(" ") === "--yes"))
-    return remove(named, more.length > 0, socket);
+  if (word === "delete" && named !== undefined && more.join(" ") === "--yes") return remove(named, true, socket);
   if (named !== undefined) return null;
+  if (word === "phones") return phonesText(await askPhones({ word }, socket), Date.now());
   if (word === "status") return statusText((await askServer({ word }, socket)).status, Date.now());
   if (word === "pause") {
     await askServer({ word }, socket);

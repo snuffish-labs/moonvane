@@ -2952,13 +2952,14 @@ SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one pull request.
 - ✓ **SV7.** Repositories on the server, a worktree for each session, and which work isn't pushed
   ([#2863](https://github.com/snuffish-labs/moonvane/issues/2863)).
 
-- **SV8.** Settings › Server
+- ✓ **SV8.** Settings › Server
   ([#2864](https://github.com/snuffish-labs/moonvane/issues/2864)).
 
-- **SV9.** Review and Bring home from the server, by git over SSH
+- **SV9.** Review (2922, [decision 2922](../decisions/2922-the-server-reads-its-own-changes.md)) and Bring home from the server
   ([#2865](https://github.com/snuffish-labs/moonvane/issues/2865)).
 
-- **SV10.** Your iPhone reaches the server with the Mac closed, and hears when the server needs you
+- **SV10.** Your iPhone reaches the server with the Mac closed (2923,
+  [decision 2923](../decisions/2923-a-server-serves-its-own-phone-page.md)), and hears when the server needs you
   ([#2866](https://github.com/snuffish-labs/moonvane/issues/2866)).
 
 - **SV11.** Limits, updates and the guide page, after a night on a real server
@@ -3060,6 +3061,9 @@ Snuffish on 2026-12-16. Each item is one PR.
 ## Ideas
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.
+
+- **Your server updates by itself**, after SV11: at an hour you pick, once its sessions are done. Root would have to run it,
+  with nobody to see what came of it.
 
 - **A shorter prompt for surfaces**, after FM8 and FM11: MoonVane adds 6 to 11 % to a request, read from the cache
   after a session's first, and the surfaces eval is at its floor, so not yet.

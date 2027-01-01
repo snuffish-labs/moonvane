@@ -28,6 +28,21 @@ export function groupRuns(runs: readonly PipelineRun[]): RunGroups {
   };
 }
 
+/** How long ago a pipeline passed last for it to stand folded, in days. */
+export const OLD_DAYS = 30;
+
+/** What passed last, apart by whether it ended over `OLD_DAYS` ago. */
+export function partOld(passed: readonly PipelineRun[], now: number): { recent: PipelineRun[]; old: PipelineRun[] } {
+  const isOld = (run: PipelineRun) => now - Date.parse(ended(run)) > OLD_DAYS * 24 * 60 * 60_000;
+  return { recent: passed.filter((r) => !isOld(r)), old: passed.filter(isOld) };
+}
+
+/** The names once each, and how many more there are after three. */
+export function someOf(names: readonly string[]): string {
+  const each = [...new Set(names)];
+  return each.length > 3 ? `${each.slice(0, 3).join(", ")} and ${each.length - 3} more` : listed(each);
+}
+
 const listed = (names: readonly string[]) =>
   names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 

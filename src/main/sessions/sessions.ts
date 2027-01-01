@@ -24,6 +24,7 @@ import {
   type SaidBy,
 } from "@moonvane/core/protocol";
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
+import type { HeldBack } from "@moonvane/core/server-control";
 import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { ChatAsk, PassedOn } from "../../shared/cards.js";
 import type { OwnReview } from "../../shared/findings.js";
@@ -33,12 +34,13 @@ import { startedAt } from "../../shared/limits.js";
 import type { Place } from "../../shared/place.js";
 import { pullTrustKey, repositoryOfTrust } from "../../shared/pull-trust.js";
 import { calledAfter, type Schedule } from "../../shared/schedule.js";
-import type { SentComment } from "../../shared/sent-comments.js";
+import { afterReview, type SentComment, settling, withAnswers } from "../../shared/sent-comments.js";
 import { givenName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { readPicture } from "../coordinator/pictures.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 import { hasSkill } from "../pulls/review-skills.js";
+import type { SessionMerge } from "../pulls/session-merges.js";
 import { disallowAdoTools } from "./ado-tools.js";
 import { ownFindings } from "./own-findings.js";
 import { checkoutOf, onDisk, repositoryIn, whereIs } from "./repository.js";
@@ -287,7 +289,7 @@ export type SessionInfo = {
   done?: true;
   /** When the user made that mark: what they say after it opens the session again (CT7). */
   doneAt?: number;
-  /** MoonVane made that mark because Claude said the work is finished (decision 0063), and when: Claude's next work takes it off. */
+  /** MoonVane made that mark because Claude said the work is finished (decision 0063) or its pull request was merged, and when: Claude's next work takes it off. */
   doneByClaude?: number;
   /**
    * It was done before, and is so again after one more thing it was told (CT2), without Claude saying so once more. Not
@@ -389,13 +391,16 @@ export type SessionInfo = {
   switched?: Switched;
   /** Where its work is on its way out from its coordinator's Landing; absent for nowhere. */
   wayOut?: WayOut;
+  /** The pull request of its branch was merged, as `SessionMerges` keeps it; absent while it wasn't, and for a review. */
+  merged?: SessionMerge;
   /** What it is told first, while it is queued. */
   brief?: string;
   /**
    * It is on your own server (decision 2905), by its name; `lostAt` since when MoonVane can't reach that. Absent for one
    * on this computer. `cwd` is then a folder there. `repository`: the one the server gave it a worktree of.
+   * `held`: why it hasn't begun on what it was started for.
    */
-  server?: { name: string; repository?: string; lostAt?: number };
+  server?: { name: string; repository?: string; held?: HeldBack; lostAt?: number };
   /** A command runs in one of its terminals, or an app's server that MoonVane started in it: both end with the session. */
   runsBeside?: true;
 };
@@ -490,6 +495,10 @@ export type SessionEvents = {
   worktreeOf?(cwd: string): WorktreeOf | null;
   /** Whether no session can work in `cwd` any more. */
   isGone?(cwd: string): boolean;
+  /** How the pull request of the session's branch was merged; undefined for one that wasn't. */
+  mergeOf?(link: string): SessionMerge | undefined;
+  /** It is marked done for that, or no longer to be: it has work again, or you said how it is. */
+  mergeCounted?(link: string): void;
   /** What is left of the worktree of a session whose folder is gone; null when it can't be made again. */
   lostFrom?(info: SessionInfo): Promise<LostTree | null>;
   /**
@@ -920,8 +929,10 @@ export class Sessions {
       const sameName = (named.get(name) ?? 0) + 1;
       named.set(name, sameName);
       const from = this.startedFrom(e.info);
+      const merged = this.events.mergeOf?.(e.info.link);
       return {
         ...e.info,
+        ...(merged && { merged }),
         ...(from && { childOf: from.info.id }),
         ...(this.isHeldByFolder(e) && { finished: true }),
         ...(sameName > 1 && { sameName }),
@@ -935,9 +946,19 @@ export class Sessions {
     return link === undefined ? undefined : this.entryOf(link);
   }
 
-  private isHeldByFolder({ claimed, again, settled, turning, info }: Entry): boolean {
+  /** Whether a merge of its pull request is still to mark it done. Nothing was reported, so what Claude asks is a question. */
+  private isMerged(entry: Entry): boolean {
+    return !entry.info.asked && this.events.mergeOf?.(entry.info.link)?.marks === true;
+  }
+
+  private isHeldByFolder(entry: Entry): boolean {
+    const { claimed, again, settled, turning, info } = entry;
     if (again.opening !== null || again.background || turning || !settled || info.done || info.asked) return false;
-    return (claimed || isFinished(again)) && info.state === "running" && (info.workLeft?.files ?? 0) > 0;
+    return (
+      (claimed || isFinished(again) || this.isMerged(entry)) &&
+      info.state === "running" &&
+      (info.workLeft?.files ?? 0) > 0
+    );
   }
 
   /** Sends a control message to a running session's host; false when the session is absent or not running. */
@@ -1663,51 +1684,30 @@ export class Sessions {
     this.changed();
   }
 
-  /**
-   * You sent a review of it: the comments you asked for changes with take the place of those you have settled, and of
-   * those you reply to. None once you approve, which settles them all; they stay, so that the next review's have other
-   * numbers than an answer that is still on its way.
-   */
+  /** You sent a review of it, with these comments when you asked for changes. */
   commentsSent(id: string, sent: SentComment[]): void {
     const entry = this.entry(id);
     const { comments = [], ...info } = entry.info;
-    const isOver = (c: SentComment) => c.settled || sent.some((s) => s.replyTo === c.n);
-    const open =
-      sent.length > 0
-        ? [...comments.filter((c) => !isOver(c)), ...sent]
-        : comments.map((c) => ({ ...c, settled: true as const }));
+    const open = afterReview(comments, sent);
     entry.info = { ...info, ...(open.length > 0 && { comments: open }) };
     this.changed();
   }
 
   /** Keeps Claude's answers to those comments, and answers what Claude is told. */
-  answerComments(id: string, { answers }: AnswersCall): { text: string } | { error: string } {
+  answerComments(id: string, call: AnswersCall): { text: string } | { error: string } {
     const entry = this.entry(id);
-    const { comments = [] } = entry.info;
-    const given = new Map(answers.map(({ comment, ...answer }) => [comment, answer]));
-    const unknown = [...given.keys()].filter((n) => !comments.some((c) => c.n === n));
-    if (unknown.length > 0) {
-      const there = comments.length > 0 ? `they are ${comments.map((c) => c.n).join(", ")}` : "there are none";
-      return { error: `The review has no comment ${unknown.join(", ")}: ${there}. Nothing was kept.` };
-    }
-    const now = comments.map((c) => {
-      const answer = given.get(c.n);
-      return answer ? { ...c, answer } : c;
-    });
-    entry.info = { ...entry.info, comments: now };
+    const answered = withAnswers(entry.info.comments ?? [], call);
+    if ("error" in answered) return answered;
+    entry.info = { ...entry.info, comments: answered.comments };
     this.changed();
-    const left = now.filter((c) => !c.answer && !c.settled).map((c) => c.n);
-    return {
-      text: `The user sees them in Review.${left.length > 0 ? ` Still without an answer: ${left.join(", ")}.` : ""}`,
-    };
+    return { text: answered.text };
   }
 
-  /** You are done with comment `n`, whatever Claude answered. */
   settleComment(id: string, n: number): void {
     const entry = this.entry(id);
     const { comments } = entry.info;
     if (!comments) return;
-    entry.info = { ...entry.info, comments: comments.map((c) => (c.n === n ? { ...c, settled: true } : c)) };
+    entry.info = { ...entry.info, comments: settling(comments, n) };
     this.changed();
   }
 
@@ -1764,6 +1764,7 @@ export class Sessions {
     const entry = this.entry(id);
     if (entry.info.state === "queued") throw new Error("It hasn't started. Archive it to take it out of the queue.");
     const { push: _seen, ...info } = notDone(entry.info);
+    this.events.mergeCounted?.(entry.info.link);
     entry.claimed = false;
     entry.again = { ...notAgain(), background: entry.again.background };
     entry.info = { ...info, ...marked(done), ...(done ? { doneAt: Date.now() } : {}) };
@@ -1856,7 +1857,7 @@ export class Sessions {
   }
 
   /**
-   * Marks done each session whose work Claude said is finished, once its turn is over, nothing in it `waits` for you and
+   * Marks done each session whose work Claude said is finished, or whose pull request was merged, once its turn is over, nothing in it `waits` for you and
    * its folder has nothing left to commit or push (`isPutAway`). The others keep Claude's word until Claude has work
    * again. A session a coordinator started keeps it also then: it is done again once that is over in the same way, and it
    * asks nothing in its chat (CT2). One that asks you something with its report isn't done before you answer.
@@ -1870,10 +1871,11 @@ export class Sessions {
       if (this.isHeldByFolder(entry) !== held) changed = true;
       const { id, state, done, asked } = entry.info;
       const again = isFinished(entry.again) && !asked;
+      const merged = this.isMerged(entry);
       // Only a question given with a report is surely one.
       const claimed = entry.claimed && !asked?.answers;
       if (
-        !(claimed || again) ||
+        !(claimed || again || merged) ||
         entry.again.opening !== null ||
         entry.turning ||
         state !== "running" ||
@@ -1884,8 +1886,9 @@ export class Sessions {
       )
         continue;
       const { doneAgain: _, ...info } = entry.info;
-      const said = entry.claimed;
+      const said = entry.claimed || merged;
       entry.claimed = false;
+      this.events.mergeCounted?.(entry.info.link);
       entry.again = { ...entry.again, wasDone: false };
       if (done) continue;
       entry.info = { ...info, done: true, doneByClaude: Date.now(), ...(said ? {} : { doneAgain: true }) };
@@ -1911,6 +1914,7 @@ export class Sessions {
 
   /** Claude has work again, so what it said of the work before no longer holds. */
   private onWork(entry: Entry): void {
+    this.events.mergeCounted?.(entry.info.link);
     if (entry.info.startedBy !== undefined && (entry.claimed || entry.info.doneByClaude !== undefined))
       entry.again = { ...entry.again, wasDone: true };
     entry.claimed = false;
@@ -2074,6 +2078,11 @@ export class Sessions {
     if (!entry || JSON.stringify(entry.info.wayOut) === JSON.stringify(out)) return;
     const { wayOut: _, ...info } = entry.info;
     entry.info = out ? { ...info, wayOut: out } : info;
+    this.changed();
+  }
+
+  /** What `mergeOf` says changed. */
+  noteMerges(): void {
     this.changed();
   }
 

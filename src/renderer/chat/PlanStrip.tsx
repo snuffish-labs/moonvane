@@ -3,7 +3,7 @@
 // plan's phase, where it is in the plan (HO2b, board I-Plan); and Open PR while its pushed branch has no pull request
 // (board OP-strip), or how that one is doing (board OP-status). Of a session a coordinator started it says instead where
 // its work is on its way out from Landing (plan OP5, boards CO-out, CO-out-pushed, CO-out-opened and
-// CO-out-failed).
+// CO-out-failed). Once the pull request was merged it says that, with Archive (board OP-merged).
 
 import type { UsageInfo } from "@moonvane/core/protocol";
 import { numberOfKey } from "@moonvane/pulls/protocol";
@@ -17,6 +17,7 @@ import { Button } from "../../ui/components/Button.js";
 import { PlanIcon } from "../../ui/components/PlanIcon.js";
 import { PullIcon } from "../../ui/components/SessionRow.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { useKeys } from "../bound-keys.js";
 import { ErrorBoundary } from "../ErrorBoundary.js";
 import { lazyView } from "../lazy-view.js";
 import type { Standing } from "../pulls/next.js";
@@ -28,6 +29,9 @@ const ContextDetails = lazyView(async () => (await import("./ContextDetails.js")
 const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
 
 type OpenedPull = { key: string; number: string; draft: boolean } & Standing;
+
+/** `ago`: how long ago MoonVane saw that it was merged, "4 min ago". */
+export type MergedPull = { number: string; target: string; ago: string };
 
 /** Where the work of a coordinator's session is, with its branch and how many commits of it no remote has. */
 export type OnItsWay = { out: WayOut; branch: string; commits: number };
@@ -62,6 +66,9 @@ export function PlanStrip(props: {
   /** What is left to do on its coordinator's Landing. */
   onItsWay: OnItsWay | null;
   onLanding: () => void;
+  /** The merged pull request of the session's branch. */
+  merged: MergedPull | null;
+  onArchive: () => void;
 }) {
   return (
     <section
@@ -78,6 +85,7 @@ export function PlanStrip(props: {
       {props.onItsWay && (
         <OutFromLanding {...props.onItsWay} inPlan={props.plan !== null} onLanding={props.onLanding} />
       )}
+      {props.merged && <Merged pull={props.merged} inPlan={props.plan !== null} onArchive={props.onArchive} />}
       {props.context && <ContextMeter {...props} context={props.context} />}
     </section>
   );
@@ -236,6 +244,29 @@ function Opened({ pull, inPlan, onGo }: { pull: OpenedPull; inPlan: boolean; onG
       )}
       <Button variant="secondary" onClick={() => onGo(pull.key)}>
         Go to PR
+      </Button>
+    </div>
+  );
+}
+
+/** That the pull request was merged, and Archive. In a plan it is without where it went, as the others are. */
+function Merged(props: { pull: MergedPull; inPlan: boolean; onArchive: () => void }) {
+  const { number, target, ago } = props.pull;
+  const chips = useKeys();
+  return (
+    <div className="kd-strip-pull">
+      <PullIcon />
+      <b>{number}</b>
+      <span className="kd-strip-pull-pill" data-state="done">
+        Merged
+      </span>
+      {!props.inPlan && (
+        <span className="kd-strip-pull-words kd-strip-pull-more" title={`into ${target} ${ago}`}>
+          into <b>{target}</b> {ago}
+        </span>
+      )}
+      <Button variant="secondary" kbd={chips("session.archive")} onClick={props.onArchive}>
+        Archive
       </Button>
     </div>
   );

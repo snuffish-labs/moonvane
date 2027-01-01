@@ -3,7 +3,16 @@
 
 import type { Duplex } from "node:stream";
 import { type HostMsg, hostMsgOf } from "../protocol.js";
-import { askOf, type ServerAsk, type ServerSession, type SessionState } from "./server-control.js";
+import {
+  askOf,
+  type Deletes,
+  type ServerAbout,
+  type ServerAsk,
+  type ServerSession,
+  type SessionState,
+  SIGN_INS,
+} from "./server-control.js";
+import { HELD_BACK, limitsIn, type ServerLimits } from "./server-limits.js";
 
 /**
  * Which messages the two know. A host can outlive the build it came from, so raise this when a build can no longer read
@@ -17,16 +26,24 @@ export type Standing = { id: string; said: HostMsg[] };
 /** A repository on the server, by its name there. `place`: the id of where it is pushed, as a session's place has. */
 export type ServerRepository = { name: string; place: string };
 
-/** `name`: what the server calls itself. `repositories` is absent from one that is too old to start a session for you. */
+/**
+ * `name`: what the server calls itself. `since`: when its host started. `repositories` is absent from one that is too old
+ * to start a session for you, `since` from one that can't be asked about itself, `reviews` from one that can't be asked
+ * what its sessions changed, and `limits` from one that has none.
+ */
 export type ServerNews = {
   name: string;
+  since?: number;
   paused: boolean;
   sessions: ServerSession[];
   repositories?: ServerRepository[];
+  reviews?: true;
+  limits?: ServerLimits;
 };
 
 /** `started`: the session that a start gave, null for any other word. The news that has it came before. */
-export type AskedOf = { started: string | null } | { error: string };
+export type Asked = { started: string | null; about?: ServerAbout; deletes?: Deletes; review?: unknown };
+export type AskedOf = Asked | { error: string };
 
 /** What the two say about the host itself. */
 export type HostWord =
@@ -75,13 +92,16 @@ const STATES: readonly SessionState[] = ["needs-you", "working", "done", "idle",
 
 /** What a server says of one of its sessions, checked for what this side uses. */
 function isServerSession(value: unknown): value is ServerSession {
-  const { id, name, folder, repository, place, state, since } = recordOf(value);
+  const { id, name, folder, repository, place, state, since, onlyHere, held } = recordOf(value);
+  const { commits, files } = recordOf(onlyHere);
   const { id: placeId, name: placeName } = recordOf(place);
   return (
     [id, name, folder, placeId, placeName].every((one) => typeof one === "string") &&
     (repository === null || typeof repository === "string") &&
     STATES.some((one) => one === state) &&
-    typeof since === "number"
+    typeof since === "number" &&
+    (held === undefined || HELD_BACK.some((one) => one === held)) &&
+    (onlyHere === null || (typeof commits === "number" && typeof files === "number"))
   );
 }
 
@@ -90,18 +110,55 @@ function isServerRepository(value: unknown): value is ServerRepository {
   return typeof name === "string" && typeof place === "string";
 }
 
-function newsOf({ name, paused, sessions, repositories }: Record<string, unknown>): ServerNews | null {
+/** All of them; null from a server that has none. */
+function allLimitsIn(value: unknown): ServerLimits | null {
+  const { atOnce, hours, plan } = limitsIn(value) ?? {};
+  return atOnce === undefined || hours === undefined || plan === undefined ? null : { atOnce, hours, plan };
+}
+
+function newsOf(news: Record<string, unknown>): ServerNews | null {
+  const { name, since, paused, sessions, repositories, reviews } = news;
   if (typeof name !== "string" || typeof paused !== "boolean" || !Array.isArray(sessions)) return null;
   if (!sessions.every(isServerSession)) return null;
   if (repositories === undefined) return { name, paused, sessions };
+  const limits = allLimitsIn(news.limits);
+  const newer = {
+    ...(typeof since === "number" && { since }),
+    ...(reviews === true && { reviews: true as const }),
+    ...(limits && { limits }),
+  };
   if (!Array.isArray(repositories) || !repositories.every(isServerRepository)) return null;
-  return { name, paused, sessions, repositories };
+  return { name, ...newer, paused, sessions, repositories };
+}
+
+const ACCOUNT_STATES = ["in", "out", "missing", "failed"];
+
+function isAbout(value: unknown): value is ServerAbout {
+  const { accounts, version, restarts } = recordOf(value);
+  const { mine, newest, why } = recordOf(version);
+  return (
+    [...SIGN_INS, "commits"].every((one) => ACCOUNT_STATES.includes(String(recordOf(recordOf(accounts)[one]).state))) &&
+    typeof mine === "string" &&
+    typeof (newest ?? why) === "string" &&
+    typeof restarts === "number"
+  );
+}
+
+function isDeletes(value: unknown): value is Deletes {
+  const { repository, left, done } = recordOf(value);
+  return typeof repository === "string" && Array.isArray(left) && typeof done === "boolean";
 }
 
 function askedOf(value: unknown): AskedOf | null {
-  const { started, error } = recordOf(value);
+  const { started, about, deletes, review, error } = recordOf(value);
   if (typeof error === "string") return { error };
-  return started === null || typeof started === "string" ? { started } : null;
+  if (started !== null && typeof started !== "string") return null;
+  return {
+    started,
+    ...(isAbout(about) && { about }),
+    ...(isDeletes(deletes) && { deletes }),
+    ...(review !== undefined && { review }),
+  };
 }
 
 function askWordOf({ type, nth, ask, answer }: Record<string, unknown>): HostWord | null {

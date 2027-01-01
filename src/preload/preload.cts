@@ -473,6 +473,7 @@ const bridge: MoonVaneBridge = {
     target: (pull) => ipcRenderer.invoke("pulls:target", pullKey(pull)),
     bringIn: (pull) => ipcRenderer.invoke("pulls:bring-in", pullKey(pull)),
     setWaiting: (pull, on) => ipcRenderer.invoke("pulls:waiting", { ...pullKey(pull), on }),
+    markReady: (pull) => ipcRenderer.invoke("pulls:ready", pullKey(pull)),
     merge: (pull, ask) => ipcRenderer.invoke("pulls:merge", { ...pullKey(pull), ...ask }),
     suggest: (pull) => ipcRenderer.invoke("pulls:suggest", pullKey(pull)),
     onComments: (fn, onError) => subscribe("pulls:comments-changed", "pulls:comments", fn, onError),
@@ -701,6 +702,8 @@ const bridge: MoonVaneBridge = {
     ownServer: {
       onChange: (fn) => subscribe("own-server:changed", "own-server:get", fn),
       tryNow: () => ipcRenderer.invoke("own-server:try"),
+      ask: (ask) => ipcRenderer.invoke("own-server:ask", ask),
+      view: (size, word) => ipcRenderer.invoke("own-server:view", { size, word }),
       start: (cwd, task, mode, model) => ipcRenderer.invoke("own-server:start", { cwd, task, mode, model }),
     },
     phone: {

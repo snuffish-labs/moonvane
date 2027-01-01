@@ -162,7 +162,7 @@ describe("back and forward", () => {
     window.go({ view: "devops", tab: "sprint" });
     window.act(({ change }) => change.devops((was) => ({ ...was, open: [item] })));
     window.act(({ change }) => change.devops((was) => ({ ...was, open: [item, other] })));
-    window.go({ view: "devops", tab: "pipelines", open: [], pipelines: { picked: "r9", open: true } });
+    window.go({ view: "devops", tab: "pipelines", open: [], pipelines: { picked: "r9", open: true, oldShown: false } });
     expect(window.all("back")).toEqual(["item 9012 > 9013", "item 9012", "sprint", "a Landing", "a"]);
     expect(window.all("forward").at(-1)).toBe("run r9");
   });
@@ -281,7 +281,7 @@ describe("what is gone", () => {
 
 describe("a pipeline run", () => {
   const run = { organization: "shop", project: "web", id: 9 };
-  const at = { picked: runKey(run), open: true };
+  const at = { picked: runKey(run), open: true, oldShown: false };
   const inRuns = { view: "devops", tab: "pipelines", open: [] } as const;
 
   it("stays under the work item opened over it", () => {

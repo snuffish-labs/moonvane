@@ -2,21 +2,24 @@
 // ends are joined to the host's socket the way the server's own `line` word does it.
 import { type ChildProcessWithoutNullStreams, execFileSync, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { PassThrough } from "node:stream";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Duplex, PassThrough, Transform } from "node:stream";
 import type { HostMsg } from "@moonvane/core/protocol";
 import { expect, it, vi } from "vitest";
 import { ServerSessions } from "../../../src/main/server/server-sessions.js";
 import { bridge } from "../../../src/server/line.js";
+import { reviewsIn } from "../../../src/server/reviews.js";
 import { onGitHub } from "../../../src/shared/place.js";
-import { ends, server } from "../../server/host.js";
+import { accounts, ends, LATE, server, stateFolder } from "../../server/host.js";
 
-function ssh() {
+function ssh(says: () => Duplex = () => new PassThrough()) {
   let cuts = (): void => undefined;
   let refuses: string | null = null;
   const dials: number[] = [];
   const dial = (to: string) => () => {
     dials.push(Date.now());
-    const [stdin, stdout, stderr] = [new PassThrough(), new PassThrough(), new PassThrough()];
+    const [stdin, stdout, stderr] = [new PassThrough(), says(), new PassThrough()];
     const child = Object.assign(new EventEmitter(), {
       ...{ stdin, stdout, stderr },
       // What it had said already is still read, as with a real one.
@@ -38,8 +41,8 @@ function ssh() {
   return { dial, dials, cut: () => cuts(), refuse: (why: string | null) => (refuses = why) };
 }
 
-function follow(command: string, cutMs = 5_000) {
-  const line = ssh();
+function follow(command: string, cutMs = 5_000, says?: () => Duplex) {
+  const line = ssh(says);
   const heard: [string, HostMsg][] = [];
   const gone: [string, boolean][] = [];
   const ready: [string, string | null][] = [];
@@ -83,7 +86,7 @@ function repository(folder: string, name: string, remote?: string) {
 }
 
 const API = onGitHub("acme", "api");
-const soon = (check: () => void) => vi.waitFor(check, { timeout: 4_000 });
+const soon = (check: () => void | Promise<void>) => vi.waitFor(check, { timeout: 4_000 });
 const APPROVAL = { id: "a", kind: "approval" as const, tool: "Bash", detail: "npm test", rule: null };
 
 it("lists the server's sessions, hears them and answers them", async () => {
@@ -91,7 +94,16 @@ it("lists the server's sessions, hears them and answers them", async () => {
   const run = await at.starts("1", "Fix the cart");
   run.say({ type: "card", card: APPROVAL });
   const { sessions, heard } = follow(at.command);
-  const state = { address: "sam@north.example.com", name: "north", paused: false, lost: null, repositories: null };
+  const state = {
+    address: "sam@north.example.com",
+    name: "north",
+    paused: false,
+    lost: null,
+    repositories: null,
+    since: null,
+    limits: null,
+    sessions: [],
+  };
   expect(sessions.state).toEqual({ ...state, reached: false });
   await soon(() => expect(sessions.list()).toHaveLength(1));
   expect(sessions.state?.reached).toBe(true);
@@ -119,6 +131,16 @@ it("hears of a session that the server's command starts, and of its end", async 
   expect(sessions.stop("server-s1")).toBe(true);
   await soon(() => expect(gone).toEqual([["server-s1", false]]));
   await soon(() => expect(sessions.list()).toEqual([]));
+});
+
+it("says why a session that it started does nothing yet", async () => {
+  const at = server();
+  repository(at.folder, "acme/api");
+  const { sessions } = follow(at.command);
+  await at.says("limits", "at-once", "1");
+  await at.says("start", "acme/api", "Add order export");
+  await at.says("start", "acme/api", "Fix the cart");
+  await soon(() => expect(sessions.list().map(({ server }) => server?.held)).toEqual([undefined, "others"]));
 });
 
 it("starts a session in the server's clone of the repository you are in, which it lists by then", async () => {
@@ -159,6 +181,133 @@ it("says why the server starts none, and looks for a repository that it got sinc
   // SSH itself may take a moment to end.
   await expect(start()).rejects.toThrow("The line to it is cut.");
   await soon(() => expect(start()).rejects.toThrow("MoonVane can't reach"));
+});
+
+it("has the server do what Settings asks, and say how it is", async () => {
+  const at = server();
+  repository(at.folder, "acme/api", "https://github.com/acme/api.git");
+  await at.starts("1", "Fix the cart");
+  const { sessions } = follow(at.command);
+  await expect(sessions.asks({ word: "about" })).rejects.toThrow("MoonVane can't reach north now.");
+  await soon(() => expect(sessions.state?.since).toBeGreaterThan(Date.now() - 60_000));
+  await soon(() =>
+    expect(sessions.state?.sessions).toMatchObject([{ id: "server-1", state: "idle", onlyHere: { files: 0 } }]),
+  );
+  const version = { mine: "0.41.0", newest: "0.42.0" };
+  expect(await sessions.asks({ word: "about" })).toEqual({ started: null, about: { accounts, version, restarts: 0 } });
+  await sessions.asks({ word: "sign-out", account: "claude" });
+  const { about } = await sessions.asks({ word: "about" });
+  expect(about?.accounts).toEqual({ ...accounts, claude: { state: "out" } });
+  await sessions.asks({ word: "limits", limits: { hours: null } });
+  expect(sessions.state?.limits).toEqual({ atOnce: 3, hours: null, plan: 80 });
+  await sessions.asks({ word: "pause" });
+  // The news of it came before the answer.
+  expect(sessions.state?.paused).toBe(true);
+  const left = { repository: "acme/api", left: [], done: false };
+  expect(await sessions.asks({ word: "delete", repository: "acme/api", sure: false })).toMatchObject({ deletes: left });
+  await sessions.asks({ word: "delete", repository: "acme/api", sure: true });
+  expect(sessions.state?.repositories).toEqual([]);
+});
+
+it("reads what a session changed in its folder there, and changes it back", async () => {
+  const at = server();
+  repository(at.folder, "acme/api");
+  const inRepo = (file: string, text: string) => writeFileSync(join(at.repo, file), text);
+  inRepo("cart.ts", "one\n");
+  const run = await at.starts("1", "Fix the cart");
+  const { sessions } = follow(at.command);
+  const { reviews } = sessions;
+  await soon(() => expect(sessions.list()).toHaveLength(1));
+  await expect(reviews.diff("server-1", "session")).resolves.toEqual([]);
+
+  run.say({ type: "turn" });
+  inRepo("cart.ts", "one\ntwo\n");
+  inRepo("new.ts", "three\n");
+  await soon(async () => expect(await reviews.newer("server-1")).toBe(2));
+  const [cart, added] = await reviews.diff("server-1", "session");
+  expect([cart, added]).toMatchObject([
+    { path: "cart.ts", added: 1, removed: 0 },
+    { path: "new.ts", status: "added" },
+  ]);
+  expect(await reviews.newer("server-1")).toBe(0);
+  const [blob] = await reviews.blobs("server-1", ["cart.ts"]);
+  expect(await reviews.lines("server-1", blob ?? "")).toEqual(["one", "two"]);
+
+  const hunk = cart?.hunks[0];
+  if (!hunk) throw new Error("Nothing changed.");
+  await reviews.revert("server-1", "cart.ts", hunk);
+  expect(readFileSync(join(at.repo, "cart.ts"), "utf8")).toBe("one\n");
+  await reviews.reviewed("server-1");
+  expect(await reviews.diff("server-1", "review")).toMatchObject([{ path: "cart.ts", removed: 1 }]);
+  await expect(reviews.diff("server-9", "session")).rejects.toThrow("MoonVane can't reach");
+});
+
+it("goes on from where each session's reviews start once the server starts again", async () => {
+  const folder = stateFolder();
+  const left = (id: string, ...args: string[]) => ({ type: "spawn", id, cwd: join(folder, id), args, trusted: "{}" });
+  const sessions = [left("s1"), left("s2", LATE)];
+  for (const { cwd } of sessions) execFileSync("git", ["init", "-q", cwd]);
+  const before = await reviewsIn(folder);
+  for (const { id, cwd } of sessions) before.heard(id, { folder: cwd, msg: undefined });
+  const file = join(folder, "review-points.json");
+  await soon(() => expect(Object.keys(JSON.parse(readFileSync(file, "utf8")))).toHaveLength(2));
+  for (const { cwd } of sessions) writeFileSync(join(cwd, "cart.ts"), "one\n");
+
+  const at = server({ sessions, paused: null }, folder);
+  const { reviews } = follow(at.command).sessions;
+  await soon(() => expect(at.runs).toHaveLength(2));
+  const added = [{ path: "cart.ts", status: "added" }];
+  await soon(async () => expect(await reviews.diff("server-s1", "session")).toMatchObject(added));
+  // This keeps the points again, and the other session has said nothing yet.
+  await reviews.reviewed("server-s1");
+  at.runs[1]?.say({ type: "ready" });
+  await soon(async () => expect(await reviews.diff("server-s2", "session")).toMatchObject(added));
+});
+
+it("has reviews start over when the server can't read where they start, and its sessions all the same", async () => {
+  const folder = stateFolder();
+  writeFileSync(join(folder, "review-points.json"), "[");
+  const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+  const at = server(undefined, folder);
+  await at.starts("1", "Fix the cart");
+  const { sessions } = follow(at.command);
+  await soon(() => expect(sessions.list()).toHaveLength(1));
+  await expect(sessions.reviews.diff("server-1", "session")).resolves.toEqual([]);
+  expect(said).toHaveBeenCalledWith(expect.stringContaining("can't read where reviews start from"));
+  said.mockRestore();
+});
+
+it("asks an older server for no changes, which would take that for a broken line", async () => {
+  const at = server();
+  await at.starts("1", "Fix the cart");
+  // What one says that can't be asked for them yet: all but that it can.
+  const older = () =>
+    new Transform({ transform: (text, _, done) => done(null, `${text}`.replace(',"reviews":true', "")) });
+  const { sessions, line } = follow(at.command, 5_000, older);
+  await soon(() => expect(sessions.list()).toHaveLength(1));
+  await expect(sessions.reviews.diff("server-1", "session")).rejects.toThrow("is too old for that");
+  expect(line.dials).toHaveLength(1);
+});
+
+it("keeps the comments of your review, and Claude's answers to them, also over a cut", async () => {
+  const at = server();
+  const run = await at.starts("1", "Fix the cart");
+  const { sessions, heard, line } = follow(at.command);
+  await soon(() => expect(sessions.list()).toHaveLength(1));
+  const comment = { n: 1, path: "cart.ts", line: 2, removed: false, text: "Why two?" };
+  sessions.commentsSent("server-1", [comment]);
+  expect(sessions.list()[0]?.comments).toEqual([comment]);
+  const before = heard.length;
+  line.cut();
+  await soon(() => expect(heard.length).toBeGreaterThan(before));
+  // The host has somebody to hear it by now, not only one it has greeted.
+  await soon(() => expect(sessions.placeOf("server-1")).not.toBeNull());
+  const answer = { state: "fixed", text: "One is enough.", changed: [] };
+  run.say({ type: "app", ask: "a", call: { tool: "answer_comments", answers: [{ comment: 1, ...answer }] } } as never);
+  await soon(() => expect(run.told).toContainEqual(expect.objectContaining({ type: "app-answered", ask: "a" })));
+  expect(sessions.list()[0]?.comments).toEqual([{ ...comment, answer }]);
+  sessions.settleComment("server-1", 1);
+  expect(sessions.list()[0]?.comments).toEqual([{ ...comment, answer, settled: true }]);
 });
 
 it("says where a session works only once the server has, since its id may be another's after a cut", async () => {
@@ -277,6 +426,8 @@ it("knows a session by its server and folder over a quit, and forgets it only on
   const key = sessions.keyOf("server-1") ?? "";
   expect(key).toBe(`server sam@north.example.com 1 ${at.repo}`);
   expect(sessions.keyOf("1")).toBeUndefined();
+  // Your review's drafts and the files you viewed are kept by its link.
+  expect(sessions.list()[0]?.link).toBe(key);
   const other = "server sam@north.example.com 2 /gone";
   expect([key, other, "a link"].map((k) => sessions.mayHave(k))).toEqual([true, false, false]);
   // Another server, which has said what it has.

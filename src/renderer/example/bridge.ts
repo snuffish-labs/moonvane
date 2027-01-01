@@ -1109,7 +1109,7 @@ export function installBridge(data: BridgeData): void {
           fn(data.ownServer ?? null);
           return () => undefined;
         },
-        ...{ tryNow: refused, start: refused },
+        ...{ tryNow: refused, ask: refused, view: async () => "shell-0", start: refused },
       },
       phone: {
         onChange: off,
@@ -1310,6 +1310,7 @@ export function installBridge(data: BridgeData): void {
       bringIn: refused,
       merge: refused,
       setWaiting: refused,
+      markReady: refused,
       suggest: async () => data.suggestions ?? [],
       onComments: (fn) => {
         fn(data.comments ?? []);

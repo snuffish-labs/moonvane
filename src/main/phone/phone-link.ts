@@ -21,6 +21,8 @@ type Deps = {
   /** The folder of the built pages. */
   webDist: string;
   port: number;
+  /** The port, where something else has it open for MoonVane. */
+  listens?: Parameters<PhoneDoor["open"]>[0];
   /** What a phone shows and may do. */
   page: Pick<ConstructorParameters<typeof PhoneDoor>[1], "shown" | "sends" | "onOpen" | "pushKey">;
   onChange: (state: PhoneState) => void;
@@ -143,7 +145,7 @@ export class PhoneLink {
         onError: (err) => onError("answering a phone", err),
       });
       try {
-        await door.open(port);
+        await door.open(this.deps.listens ?? port);
       } catch (err) {
         // An address left from before a crash would now go to whatever has the port.
         if (now.state === "running") await this.takeBack(now.host);

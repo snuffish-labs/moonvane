@@ -3,6 +3,7 @@
 import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
+import { totalmem } from "node:os";
 import { promisify } from "node:util";
 import { partsOf } from "../look-after.js";
 import { askServer } from "../words.js";
@@ -36,8 +37,8 @@ export async function setUpHere(
   terminal: Terminal = { input: process.stdin, output: process.stdout },
 ): Promise<boolean> {
   let setup: Setup = {
-    ...{ started: false, parts: null, own: await ownGit() },
-    ...{ skipped: [], pick: 0, words: null, note: null },
+    ...{ started: false, parts: null, own: await ownGit(), memory: Math.round(totalmem() / 1e9) },
+    ...{ skipped: [], pick: null, words: null, note: null },
   };
   const over = new AbortController();
   const draw = () => {
@@ -62,7 +63,7 @@ export async function setUpHere(
   let asks = { name: "", since: 0 };
 
   async function looks(): Promise<void> {
-    becomes({ parts: null, words: null, pick: 0 });
+    becomes({ parts: null, words: null, pick: null });
     const parts = await partsOf(socket);
     if (!setup.started && canWork(parts)) {
       done = true;
@@ -78,7 +79,8 @@ export async function setUpHere(
 
   async function runs(words: string[]): Promise<void> {
     becomes({ parts: null, words: null });
-    if (await at.lends(inTerminal, words)) at.opens();
+    // The code of `pair` stands there to be scanned.
+    if ((await at.lends(inTerminal, words)) && words[0] !== "pair") at.opens();
     else await at.returns();
     await looks();
   }
@@ -94,12 +96,12 @@ export async function setUpHere(
   const answering = async (): Promise<void> => {
     if (Date.now() - asks.since < READS_MS) return;
     const next = nextStep(setup);
-    const answer = next?.answers[setup.pick];
+    const answer = next?.answers[next.pick];
     if (!next || !answer) return;
     if (answer.does === "run") return runs(answer.words);
     if (answer.does === "look") return looks();
     if (answer.does === "write") return becomes({ words: { before: "", after: "" } });
-    becomes({ skipped: [...setup.skipped, next.name], pick: 0 });
+    becomes({ skipped: [...setup.skipped, next.name], pick: null });
     leavesWhenDone();
   };
 
@@ -109,8 +111,8 @@ export async function setUpHere(
     if (!setup.parts) return;
     if (isEnter(key)) return answering();
     const by = { up: -1, k: -1, down: 1, j: 1 }[key.name ?? ""] ?? 0;
-    const last = (nextStep(setup)?.answers.length ?? 1) - 1;
-    becomes({ pick: Math.max(0, Math.min(setup.pick + by, last)) });
+    const { answers, pick } = nextStep(setup) ?? { answers: [], pick: 0 };
+    becomes({ pick: Math.max(0, Math.min(pick + by, answers.length - 1)) });
   };
 
   const pressed = async (key: Key, pasted: boolean): Promise<void> => {

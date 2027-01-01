@@ -108,8 +108,8 @@ export class PhoneDoor {
     },
   ) {}
 
-  /** Starts to listen, on this computer only, and resolves with the port. */
-  open(port: number): Promise<number> {
+  /** Starts to listen, on this computer only or on a socket that is open already, and resolves with the port. */
+  open(at: number | { fd: number }): Promise<number> {
     const server = createServer((req, res) => {
       this.take(req, res).catch((err: unknown) => {
         this.deps.onError(err);
@@ -120,7 +120,7 @@ export class PhoneDoor {
     this.server = server;
     return new Promise((resolve, reject) => {
       server.once("error", reject);
-      server.listen(port, "127.0.0.1", () => {
+      server.listen(typeof at === "number" ? { port: at, host: "127.0.0.1" } : at, () => {
         server.off("error", reject);
         server.on("error", this.deps.onError);
         this.beat = setInterval(() => this.tell(true), BEAT_MS);

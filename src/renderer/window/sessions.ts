@@ -1,5 +1,6 @@
 import type { Inbox, NewComment, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
-import type { CutBy, RunningTask } from "@moonvane/core/protocol";
+import type { CutBy } from "@moonvane/core/protocol";
+import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { Pull } from "../../main/cloud/cloud-pull.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { PlanView } from "../../main/plans/plans.js";
@@ -8,6 +9,7 @@ import { asksYou, cloudEnded, cloudSaid, pushedSince, pushWords } from "../../sh
 import { cloudHost } from "../../shared/cloud-host.js";
 import { parentsOf } from "../../shared/parents.js";
 import { onGitHub as gitHubPlace, placeOfPull, repositoryIn, repositoryInCloud } from "../../shared/place.js";
+import { HELD_SAYS } from "../../shared/server-limits.js";
 import { nameOf } from "../../shared/session-name.js";
 import { commandsIn, subagentWords, tasksWords } from "../../shared/still-runs.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
@@ -237,15 +239,24 @@ function idleWords(info: Pick<SessionInfo, "startedBy" | "coordinator">, cut: Cu
   return drafted ? `${words} · draft` : words;
 }
 
-/** What works in a session after its turn: its subagents, else the commands it goes on after; null for nothing. */
-function worksOn(agents: number, commands: readonly RunningTask[]): SessionStatus | null {
-  if (agents > 0) return { ring: "working", status: subagentWords(agents) };
-  return commands.length > 0 ? { ring: "working", status: tasksWords(commands) } : null;
+/**
+ * What holds a session back that its server hasn't let begin, or what works in one after its turn: its subagents, else
+ * the commands it goes on after. Null for nothing.
+ */
+function worksOn({ server, background }: Pick<SessionInfo, "server" | "background">, agents: number) {
+  if (server?.held) return { ring: "idle" as const, status: HELD_SAYS[server.held] };
+  if (agents > 0) return { ring: "working" as const, status: subagentWords(agents) };
+  const commands = commandsIn(background);
+  return commands.length > 0 ? { ring: "working" as const, status: tasksWords(commands) } : null;
 }
 
+/** What a done session's row says: how its branch's pull request ended, where it was merged. */
+const doneWords = ({ merged }: Pick<SessionInfo, "merged">) =>
+  merged ? `Merged · ${numberOfKey(merged.pull)}` : "Done";
+
 /**
- * A session's row from main's view of its process and, once it runs, its own state. A session marked done says Done
- * where it would say Idle: a card, a screen, a turn, or a subagent or command that runs on after one still
+ * A session's row from main's view of its process and, once it runs, its own state. A session marked done says Done,
+ * or Merged, where it would say Idle: a card, a screen, a turn, or a subagent or command that runs on after one still
  * shows, since each is something going on in it. A push you haven't opened waits for you, whatever the session does. A review whose pull request ended is only here for drafts.
  * A coordinator's session that asks in its chat waits for you, where another's question is only in Needs you.
  */
@@ -258,6 +269,7 @@ export function rowStatus(
     | "push"
     | "readingPush"
     | "ended"
+    | "merged"
     | "own"
     | "unpushed"
     | "asked"
@@ -281,9 +293,9 @@ export function rowStatus(
   if (over) return over;
   if (info.readingPush) return { ring: "working", status: "Working" };
   if (asksYou(info)) return { ring: "waiting", status: ASKED_YOU };
-  const works = worksOn(agents, commandsIn(info.background));
+  const works = worksOn(info, agents);
   if (works) return works;
-  if (info.done) return { ring: "done", status: "Done" };
+  if (info.done) return { ring: "done", status: doneWords(info) };
   const server = info.background?.some((t) => t.server) ? " · server runs" : "";
   return { ring: "idle", status: `${idleWords(info, cut, drafted)}${server}` };
 }
@@ -564,7 +576,7 @@ export function oneRowEach(entries: readonly SessionEntry[]): WorkspaceEntry[] {
 export const PLAN_PAUSED = "Plan paused";
 
 /** Whether a session with this `status` does nothing, and waits for nothing of its own. */
-export const isAtRest = (status: string): boolean => /^Idle( · server runs)?$/.test(status) || status === "Done";
+export const isAtRest = (status: string): boolean => /^(Idle( · server runs)?|Done|Merged · [!#]\d+)$/.test(status);
 
 /** Whether `plan` waits for you to go on with its next phase, while the session of its last one does nothing. */
 const isPaused = (plan: PlanView, status: string): boolean => plan.waits === true && isAtRest(status);

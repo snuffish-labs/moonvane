@@ -16,7 +16,7 @@ describe("how the Tour notices a feature", () => {
     expect(features.filter((f) => !isNoticed(f)).map((f) => f.id)).toEqual([
       ...["two-sides", "tests-after-the-last-edit", "marks-itself-done", "work-left", "changed-since-you-looked"],
       ...["back-after-a-quit", "cloud-on-azure-devops", "iphone-app", "the-list-on-the-phone", "answer-on-the-phone"],
-      ...["write-from-the-phone", "phone-notifications", "empty-states"],
+      ...["write-from-the-phone", "phone-notifications", "your-server-on-your-iphone", "empty-states"],
       ...["dock-menu", "answer-panel", "moonvane-in-a-terminal"],
     ]);
   });

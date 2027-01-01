@@ -5,7 +5,7 @@
 import { accessSync, chmodSync, constants, existsSync, fstatSync, readFileSync, statSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
 import { dirname } from "node:path";
-import { type HostMsg, type MainMsg, type PoolHostMsg, poolMainMsgOf, type SignIn } from "../protocol.js";
+import { followMsgOf, type HostMsg, type MainMsg, type PoolHostMsg, poolMainMsgOf, type SignIn } from "../protocol.js";
 import {
   type AskedOf,
   type HostLine,
@@ -44,6 +44,8 @@ export type HostSessions = {
   stop: (id: string) => void;
   /** Starts one under an id of its own, which it gives back. */
   start: (session: Omit<Kept, "type" | "id">) => string;
+  /** A MoonVane is there that hears them. */
+  isHeard: () => boolean;
   /** Says how they are to the MoonVane that is there, if one is. */
   news: (news: ServerNews) => void;
 };
@@ -54,6 +56,10 @@ export type HostControl = {
   heard: (id: string, msg?: HostMsg) => void;
   /** A MoonVane hears from now on. */
   comes: () => void;
+  /** It is gone, and what it follows with it: the next one says anew what that is. */
+  goes: () => void;
+  /** MoonVane follows session `id`'s last turn, or no longer. */
+  followed: (id: string, on: boolean) => void;
   asked: (ask: ServerAsk) => Promise<AskedOf>;
 };
 
@@ -193,6 +199,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
       if (!line) left.push({ id, said: [] });
       return id;
     },
+    isHeard: () => line !== null,
     news: (news) => line?.({ to: "host", word: { type: "server", ...news } }),
   });
 
@@ -267,6 +274,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     say({ to: "host", word: { type: "left" } });
     line = null;
     mainClock.leaves();
+    control?.goes();
     keepsWhatHolds();
     waitsForNext();
   };
@@ -363,6 +371,8 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
       goes();
     };
     const tell = hostLines(app, (said) => {
+      const follows = control && said.to === "session" ? followMsgOf(said.msg) : null;
+      if (control && follows && said.to === "session") return control.followed(said.id, follows.on);
       if (said.to !== "host") return hear(said);
       went ||= said.word.type === "leave";
       hearsWord(said.word, tell);

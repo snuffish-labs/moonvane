@@ -7,24 +7,45 @@ import { basename } from "node:path";
 import { createInterface } from "node:readline";
 import { MAX_ANSWER } from "../cards/cards.js";
 import { isObject } from "../json-file.js";
-import { type HostMsg, type LatestTurn, PERMISSION_MODES, type PermissionMode, type RateLimit } from "../protocol.js";
+import {
+  type HostMsg,
+  type LatestTurn,
+  type MainMsg,
+  PERMISSION_MODES,
+  type PermissionMode,
+  type RateLimit,
+} from "../protocol.js";
 import type { AskedOf, ServerRepository } from "./host-line.js";
 import type { Kept, KeptSessions } from "./kept-sessions.js";
+import { type HeldBack, LIMITS, limitsIn, planFullUntil, type ServerLimits } from "./server-limits.js";
 import { answerTo, type Given, givenOf, tooLong, type Waits, waitsOf } from "./server-look.js";
 import type { HostControl, HostSessions } from "./session-server.js";
 
+export { type HeldBack, LIMITS, type ServerLimits } from "./server-limits.js";
 export type { Given, Waits } from "./server-look.js";
 
 export type ServerAsk =
-  | { word: "status" | "pause" | "resume" | "accounts" }
+  | { word: "status" | "accounts" }
+  | { word: "pause" | "resume" | "about" }
+  /** An update waits for the sessions that work, so nothing new begins for a moment. It asks again until they are done. */
+  | { word: "hold" }
+  | { word: "sign-out"; account: SignIn }
+  | PhonesAsk
+  /** What Review asks of a session's folder, as it is asked of one on the computer MoonVane runs on. */
+  | { word: "review"; session: string; call: string; given: unknown[] }
   /** What the view shows, with more of the session it has open. */
   | { word: "look"; session: string | null }
   | { word: "answer"; session: string; asked: string; given: Given }
   | { word: "stop"; session: string }
+  /** Changes those it has. */
+  | { word: "limits"; limits: Partial<ServerLimits> }
   | { word: "clone"; address: string }
   /** Until it is `sure` it only says what would be lost. */
   | { word: "delete"; repository: string; sure: boolean }
   | ({ word: "start"; repository: string; task: string } & StartPicks);
+
+/** `pair` gives a code for one more phone. */
+export type PhonesAsk = { word: "phones" | "pair" } | { word: "unpair"; phone: string };
 
 /** What a session starts with, where that isn't as Claude Code's settings on the server say. */
 export type StartPicks = { mode?: PermissionMode | null; model?: string | null };
@@ -51,14 +72,25 @@ export type ServerSession = {
   stops: boolean;
   /** Null where git couldn't be read. */
   onlyHere: OnlyHere | null;
+  /** Why it hasn't begun on what it was started for; absent once it has. */
+  held?: HeldBack;
 };
 
-export type ServerStatus = { since: number; paused: boolean; sessions: ServerSession[] };
+export type ServerStatus = {
+  since: number;
+  paused: boolean;
+  limits: ServerLimits;
+  /** You chose them, or kept them as they are. */
+  limitsChosen: boolean;
+  sessions: ServerSession[];
+};
 
 /** A sign-in on the server; `missing` where the tool isn't there, and `failed` where it couldn't say. */
 export type Account =
   { state: "in"; as: string | null } | { state: "out" | "missing" } | { state: "failed"; why: string };
 /** `commits`: who git says made a commit. */
+export const SIGN_INS = ["claude", "github", "azure"] as const;
+export type SignIn = (typeof SIGN_INS)[number];
 export type ServerAccounts = Record<"claude" | "github" | "azure" | "commits", Account>;
 
 export type ServerLook = {
@@ -72,16 +104,51 @@ export type ServerLook = {
 
 /** `started`: the session that a start gave. `accounts`: only when asked for, since looking takes seconds. */
 export type ServerAnswer =
-  | {
-      status: ServerStatus;
-      started?: string;
-      /** The name the clone has here. */
-      cloned?: string;
-      deletes?: Deletes;
-      accounts?: ServerAccounts;
-      look?: ServerLook;
-    }
-  | { error: string };
+  ({ status: ServerStatus; accounts?: ServerAccounts; look?: ServerLook } & Did) | { error: string };
+
+/** What came of an ask, beside how the server is after it. */
+type Did = {
+  started?: string;
+  /** The name the clone has here. */
+  cloned?: string;
+  deletes?: Deletes;
+  about?: ServerAbout;
+  phones?: ServerPhones;
+};
+
+/** The phones that may reach the server. Times are in ms since the epoch. */
+export type ServerPhones = {
+  /** The name their address has, or why they can't reach it. */
+  way: { host: string } | { why: string };
+  /** What pairs one more now. */
+  code: { code: string; until: number } | null;
+  phones: { id: string; name: string; pairedAt: number; seenAt: number }[];
+  /** A MoonVane is connected from your computer. */
+  app: boolean;
+};
+
+/** What a phone's page is made from, and does. */
+export type PhoneSide = {
+  /** As for `reviews`. */
+  heard: (id: string, its: { folder: string; msg: HostMsg | undefined } | null) => void;
+  /** How all of them are. */
+  are: (status: ServerStatus) => void;
+  asks: (ask: PhonesAsk) => Promise<ServerPhones>;
+};
+/** What that needs of the sessions. */
+export type ForPhones = {
+  tell: (id: string, msg: MainMsg) => void;
+  /** You may be at a computer that shows the same. */
+  isShown: () => boolean;
+  /** You have the page open on one. */
+  seen: () => void;
+};
+
+/** What `mine` runs, and the newest there is, or why that isn't known. */
+export type ServerVersion = { mine: string; newest: string } | { mine: string; why: string };
+
+/** What takes seconds to find out of the server. `restarts`: how often systemd had to start it again. */
+export type ServerAbout = { accounts: ServerAccounts; version: ServerVersion; restarts: number };
 
 /** A repository to take off the server. `left`: what only the server has of it, or had once it is `done`. */
 export type Deletes = { repository: string; left: string[]; done: boolean };
@@ -91,10 +158,17 @@ const NEW_SESSION = "New session";
 const HOLDS_MS = 2_000;
 /** How old a session's name and git may be in the view, which looks every other second. */
 const SOON_MS = 10_000;
+/** How often it looks whether you have been away for too long, and whether the plan has room again. */
+const MINUTE_MS = 60_000;
 /** What changes within this time is told to MoonVane at once. */
 const TELLS_MS = 100;
+/** An update that waits asks again well within this time. */
+const UPDATE_ASKS_MS = 10_000;
 /** What a session that was working hears when you resume. */
 const GO_ON = "I paused you, and you can go on now. Look first at what the step you were in has done.";
+
+/** The words that say it all. */
+const BARE = ["status", "pause", "resume", "accounts", "about", "hold", "phones", "pair"] as const;
 
 export function askOf(value: unknown): ServerAsk | null {
   const { word, session, asked, given } = isObject(value) ? value : {};
@@ -103,11 +177,30 @@ export function askOf(value: unknown): ServerAsk | null {
     const answer = givenOf(given);
     return answer && { word, session, asked, given: answer };
   }
-  if (word === "status" || word === "pause" || word === "resume" || word === "accounts") return { word };
-  if (word === "start") return startOf(value as Record<string, unknown>);
-  if (word === "clone" || word === "delete") return repositoryAskOf(value as Record<string, unknown>);
+  const bare = BARE.find((one) => one === word);
+  if (bare) return { word: bare };
+  const parsed = typeof word === "string" && Object.hasOwn(ASKS, word) ? ASKS[word] : undefined;
+  if (parsed) return parsed(value as Record<string, unknown>);
   return word === "stop" && typeof session === "string" ? { word, session } : null;
 }
+
+function reviewAskOf({ session, call, given }: Record<string, unknown>): ServerAsk | null {
+  if (typeof session !== "string" || typeof call !== "string" || !Array.isArray(given)) return null;
+  return { word: "review", session, call, given };
+}
+
+function signOutOf({ account }: Record<string, unknown>): ServerAsk | null {
+  const known = SIGN_INS.find((one) => one === account);
+  return known ? { word: "sign-out", account: known } : null;
+}
+
+function limitsAskOf({ limits }: Record<string, unknown>): ServerAsk | null {
+  const known = limitsIn(limits);
+  return known && { word: "limits", limits: known };
+}
+
+const unpairOf = ({ phone }: Record<string, unknown>): ServerAsk | null =>
+  typeof phone === "string" ? { word: "unpair", phone } : null;
 
 function repositoryAskOf({ word, address, repository, sure }: Record<string, unknown>): ServerAsk | null {
   if (word === "clone") return typeof address === "string" ? { word, address } : null;
@@ -120,6 +213,17 @@ function startOf({ repository, task, mode = null, model = null }: Record<string,
   if (known !== mode || (model !== null && typeof model !== "string")) return null;
   return { word: "start", repository, task, mode: known, model };
 }
+
+/** The words that need more looking at. */
+const ASKS: Record<string, (value: Record<string, unknown>) => ServerAsk | null> = {
+  review: reviewAskOf,
+  "sign-out": signOutOf,
+  start: startOf,
+  unpair: unpairOf,
+  limits: limitsAskOf,
+  clone: repositoryAskOf,
+  delete: repositoryAskOf,
+};
 
 /** How a session is doing, by what it said that still holds. */
 export function stateOf(said: readonly HostMsg[]): SessionState {
@@ -149,11 +253,19 @@ export type ControlOpts = {
   placeFor: (repository: string, task: string) => Promise<{ cwd: string; repository: string }>;
   placeOf: (folder: string) => ServerSession["place"];
   accounts: () => Promise<ServerAccounts>;
+  about: () => Promise<ServerAbout>;
+  signOut: (account: SignIn) => Promise<void>;
   repositories: () => ServerRepository[];
   /** Puts the repository at `address` on the server, and gives its name there. */
   clone: (address: string) => Promise<string>;
   /** `working`: the folders of the sessions that run. */
   remove: (ask: { repository: string; sure: boolean }, working: string[]) => Promise<Deletes>;
+  /** What changed in the folders of the sessions. `heard` gets each session as it says something, and null once it ended. */
+  reviews: {
+    heard: (id: string, its: { folder: string; msg: HostMsg | undefined } | null) => void;
+    asks: (id: string, call: string, given: unknown[]) => Promise<unknown>;
+  };
+  phones: (sessions: ForPhones) => PhoneSide;
   /** What Claude Code calls a conversation; null while it has no name. */
   titleOf: (conversation: string, folder: string) => Promise<string | null>;
 };
@@ -163,12 +275,21 @@ export class ServerControl implements HostControl {
   private readonly states = new Map<string, { state: SessionState; since: number }>();
   /** Those that were told in this run what they are to do. */
   private readonly told = new Set<string>();
+  /** Those of them that haven't begun to work on it yet. */
+  private readonly begins = new Set<string>();
+  /** When you, a MoonVane or a phone of yours was here last. */
+  private seenAt = Date.now();
   /** Those that were told to end, which can take a moment. */
   private readonly ending = new Set<string>();
   /** The start or delete before: each waits for it, so git never does two at once in a clone. */
   private lastTurn: Promise<unknown> = Promise.resolve();
   private holds: ReturnType<typeof setInterval> | undefined;
-  private limits: RateLimit[] = [];
+  /** Until an update that waits has to ask again. */
+  private updates: ReturnType<typeof setTimeout> | undefined;
+  private readings: RateLimit[] = [];
+  private readonly phones: PhoneSide;
+  /** Those that the server's own phones have open, and those that MoonVane follows for its phones. */
+  private readonly follows = { phones: new Set<string>(), line: new Set<string>() };
   /** The sessions that a view has open, which tell their last turn meanwhile. */
   private readonly open = new Map<string, { latest: LatestTurn | null; closes?: ReturnType<typeof setTimeout> }>();
   /** What each was called last: a conversation that just began has no name yet, and `start` gave it one. */
@@ -185,21 +306,40 @@ export class ServerControl implements HostControl {
     private readonly sessions: HostSessions,
     private readonly opts: ControlOpts,
   ) {
-    if (opts.kept.paused) this.pause();
+    this.phones = opts.phones({
+      tell: (id, msg) => (msg.type === "follow" ? this.followed(id, msg.on, "phones") : this.sessions.tell(id, msg)),
+      isShown: () => this.sessions.isHeard(),
+      seen: () => this.seen(),
+    });
+    // All at once: what is kept of one, such as where its reviews start, is dropped once it isn't among those heard of.
+    for (const { id, cwd } of opts.kept.all())
+      for (const side of [opts.reviews, this.phones]) side.heard(id, { folder: cwd, msg: undefined });
+    if (opts.kept.paused) this.pause(opts.kept.away);
+    setInterval(() => this.eachMinute(), MINUTE_MS).unref();
   }
 
   comes(): void {
+    this.seen();
     this.lastNews = "";
     this.tellSoon();
+  }
+
+  goes(): void {
+    this.seen();
+    for (const id of [...this.follows.line]) this.followed(id, false);
   }
 
   /** Does what MoonVane asks. It has the news of it before the answer. */
   async asked(ask: ServerAsk): Promise<AskedOf> {
     try {
+      // It is asked every few seconds, and changes nothing that the news has.
+      if (ask.word === "review")
+        return { started: null, review: await this.opts.reviews.asks(ask.session, ask.call, ask.given) };
       const said = await this.answer(ask);
       if ("error" in said) return said;
       await this.tellNow();
-      return { started: said.started ?? null };
+      const { started = null, about, deletes } = said;
+      return { started, ...(about && { about }), ...(deletes && { deletes }) };
     } catch (err) {
       return { error: (err as Error).message };
     }
@@ -216,14 +356,24 @@ export class ServerControl implements HostControl {
     this.telling = this.telling
       .then(async () => {
         const from = Date.now();
-        const { paused, sessions } = await this.status(SOON_MS);
+        const status = await this.status(SOON_MS);
+        const { paused, sessions } = status;
+        this.phones.are(status);
         // Its name and what git says may be older than what the session just did, which can be its last for hours.
         if (sessions.some(({ id }) => (this.read.get(id)?.at ?? from) < from))
           this.tellsLater ??= setTimeout(() => {
             this.tellsLater = undefined;
             this.tellSoon();
           }, SOON_MS).unref();
-        const news = { name: hostname(), paused, sessions, repositories: this.opts.repositories() };
+        const news = {
+          name: hostname(),
+          since: this.started,
+          paused,
+          sessions,
+          limits: status.limits,
+          repositories: this.opts.repositories(),
+          reviews: true as const,
+        };
         const text = JSON.stringify(news);
         if (text !== this.lastNews) this.sessions.news(news);
         this.lastNews = text;
@@ -236,23 +386,39 @@ export class ServerControl implements HostControl {
 
   heard(id: string, msg?: HostMsg): void {
     this.tellSoon();
-    if (msg?.type === "rate-limits") this.limits = msg.rateLimits;
+    // The last is the one it heard now. Its others can be older than what another session heard since.
+    const now = msg?.type === "rate-limits" ? msg.rateLimits.at(-1) : undefined;
+    if (now) this.readings = [...this.readings.filter(({ window }) => window !== now.window), now];
     const open = this.open.get(id);
     if (msg?.type === "latest" && open) open.latest = msg.turn;
     // Started again, its new process doesn't know that it is looked at.
-    if (msg?.type === "ready" && open) this.sessions.tell(id, { type: "follow", on: true });
+    if (msg?.type === "ready" && open) this.follow(id);
     const session = this.sessions.all().find((one) => one.id === id);
+    const folder = session && this.keptAs(id)?.cwd;
+    const its = folder === undefined ? null : { folder, msg };
+    for (const side of [this.opts.reviews, this.phones]) side.heard(id, its);
     if (!session) {
-      this.states.delete(id);
-      this.told.delete(id);
-      this.ending.delete(id);
-      this.read.delete(id);
-      this.names.delete(id);
+      this.forgets(id);
       return;
     }
-    this.tellFirst(id, session.said);
-    const state = stateOf(session.said);
-    if (this.states.get(id)?.state !== state) this.states.set(id, { state, since: Date.now() });
+    this.stands(id, stateOf(session.said), msg);
+    // One that you wrote to before it began has a conversation that doesn't hold its task yet.
+    const talks = session.said.some((one) => one.type === "session" && one.id !== null);
+    if (talks && this.told.has(id)) this.opts.kept.begun(id);
+  }
+
+  private forgets(id: string): void {
+    for (const its of [this.states, this.told, this.ending, this.begins, this.read, this.names]) its.delete(id);
+    for (const ids of Object.values(this.follows)) ids.delete(id);
+    this.tellNext();
+  }
+
+  /** Session `id` is in `state` now that it said `msg`. */
+  private stands(id: string, state: SessionState, msg: HostMsg | undefined): void {
+    if (state !== "idle") this.begins.delete(id);
+    const isNew = this.states.get(id)?.state !== state;
+    if (isNew) this.states.set(id, { state, since: Date.now() });
+    if (isNew || (msg && ["ready", "rate-limits"].includes(msg.type))) this.tellNext();
     if (state !== "working" && this.keptAs(id)?.stops) this.end(id);
   }
 
@@ -267,30 +433,72 @@ export class ServerControl implements HostControl {
   }
 
   async answer(ask: ServerAsk): Promise<ServerAnswer> {
-    if (ask.word === "stop") {
-      if (!this.sessions.all().some(({ id }) => id === ask.session)) return { error: "That session isn't running." };
-      // Said twice, it doesn't wait: what runs beside its turns may never end.
-      if (this.keptAs(ask.session)?.stops) this.end(ask.session);
-      this.opts.kept.stopsAfter(ask.session);
-      this.heard(ask.session);
-    }
-    if (ask.word === "start") {
-      const started = await this.inTurn(() => this.start(ask));
-      return { status: await this.status(), started };
-    }
-    if (ask.word === "clone" || ask.word === "delete") {
-      const did =
-        ask.word === "clone" ? { cloned: await this.opts.clone(ask.address) } : { deletes: await this.remove(ask) };
-      this.tellSoon();
-      return { status: await this.status(), ...did };
-    }
+    this.seen();
     if (ask.word === "look") return this.look(ask.session);
-    if (ask.word === "answer") this.give(ask.session, ask.asked, ask.given);
+    if (ask.word === "review") return { error: "MoonVane's window shows what changed." };
     if (ask.word === "accounts") return { accounts: await this.opts.accounts(), status: await this.status() };
-    if (ask.word === "pause") this.pause();
-    if (ask.word === "resume") this.resume();
+    const did = await this.does(ask);
     this.tellSoon();
-    return { status: await this.status() };
+    return { status: await this.status(), ...did };
+  }
+
+  private async does(ask: Exclude<ServerAsk, { word: "look" | "review" }>): Promise<Did> {
+    switch (ask.word) {
+      case "stop":
+        this.stopAfter(ask.session);
+        return {};
+      case "start":
+        return { started: await this.inTurn(() => this.start(ask)) };
+      case "clone":
+        return { cloned: await this.opts.clone(ask.address) };
+      case "delete":
+        return { deletes: await this.remove(ask) };
+      case "about":
+        return { about: await this.opts.about() };
+      case "phones":
+      case "pair":
+      case "unpair":
+        return { phones: await this.phones.asks(ask) };
+      case "sign-out":
+        await this.opts.signOut(ask.account);
+        return {};
+      case "answer":
+        this.give(ask.session, ask.asked, ask.given);
+        return {};
+      case "pause":
+        this.pause();
+        return {};
+      case "resume":
+        this.resume();
+        return {};
+      case "hold":
+        this.hold();
+        return {};
+      case "limits":
+        this.opts.kept.limit(ask.limits);
+        this.tellNext();
+        return {};
+      default:
+        return {};
+    }
+  }
+
+  /** One that is stopped while it waits says nothing, so what it holds goes on once it no longer asks. */
+  private hold(): void {
+    clearTimeout(this.updates);
+    this.updates = setTimeout(() => {
+      this.updates = undefined;
+      this.tellNext();
+      this.tellSoon();
+    }, UPDATE_ASKS_MS).unref();
+  }
+
+  private stopAfter(id: string): void {
+    if (!this.sessions.all().some((one) => one.id === id)) throw new Error("That session isn't running.");
+    // Said twice, it doesn't wait: what runs beside its turns may never end.
+    if (this.keptAs(id)?.stops) this.end(id);
+    this.opts.kept.stopsAfter(id);
+    this.heard(id);
   }
 
   /** Deletes a repository when no start is making a worktree of it, and none begins meanwhile. */
@@ -315,7 +523,7 @@ export class ServerControl implements HostControl {
     const latest = id === null ? null : this.opens(id);
     const said = this.sessions.all().find((one) => one.id === id)?.said ?? [];
     const look = {
-      limits: this.limits,
+      limits: this.readings,
       latest,
       waits: waitsOf(said),
       repositories: this.opts.repositories().map(({ name }) => name),
@@ -331,10 +539,22 @@ export class ServerControl implements HostControl {
     this.open.set(id, open);
     open.closes = setTimeout(() => {
       this.open.delete(id);
-      this.sessions.tell(id, { type: "follow", on: false });
+      this.follow(id);
     }, SOON_MS).unref();
-    if (!before) this.sessions.tell(id, { type: "follow", on: true });
+    if (!before) this.follow(id);
     return open.latest;
+  }
+
+  followed(id: string, on: boolean, by: "phones" | "line" = "line"): void {
+    if (on) this.follows[by].add(id);
+    else this.follows[by].delete(id);
+    this.follow(id);
+  }
+
+  /** A session tells its last turn while anyone shows it: one that stops must not end it for the others. */
+  private follow(id: string): void {
+    const { phones, line } = this.follows;
+    this.sessions.tell(id, { type: "follow", on: this.open.has(id) || phones.has(id) || line.has(id) });
   }
 
   /** Answers what session `id` waits with, when that is still what you saw. */
@@ -358,7 +578,7 @@ export class ServerControl implements HostControl {
     // Paused while git made the folder.
     refuses();
     // In one word: it may look like a flag.
-    const args = [`--title=${task.trim().split("\n")[0]}`, "--worktree-of", place.repository];
+    const args = [`--title=${task.trim().split("\n")[0]}`, "--worktree-of", place.repository, "--trust-once"];
     if (mode) args.push("--permission-mode", mode);
     if (model) args.push(`--model=${model}`);
     return this.sessions.start({ cwd: place.cwd, args, trusted: "{}", first: task });
@@ -369,24 +589,71 @@ export class ServerControl implements HostControl {
     const first = this.keptAs(id)?.first;
     if (first === undefined || this.opts.kept.paused || this.told.has(id) || !said.some(({ type }) => type === "ready"))
       return;
+    // You wrote to it while it waited, so it works already, and a limit holds only what hasn't begun.
+    if (stateOf(said) !== "working" && this.holdsNew() !== null) return;
     this.told.add(id);
+    this.begins.add(id);
     this.sessions.tell(id, { type: "write", id: "first", text: first });
   }
 
-  /** Claude stops in each session that works. Paused twice, those of the first time still go on later. */
-  private pause(): void {
-    this.stopWorking();
-    clearInterval(this.holds);
-    this.holds = setInterval(() => this.stopWorking(), HOLDS_MS).unref();
+  /** Has those that wait for it begin, in the order they were started, as far as your limits let them. */
+  private tellNext(): void {
+    for (const { id } of this.opts.kept.all().filter((one) => this.waitsToBegin(one))) {
+      const session = this.sessions.all().find((one) => one.id === id);
+      if (session) this.tellFirst(id, session.said);
+    }
   }
 
-  private stopWorking(): void {
+  private waitsToBegin({ id, first }: Kept): boolean {
+    return first !== undefined && !this.told.has(id);
+  }
+
+  private get limits(): ServerLimits {
+    return { ...LIMITS, ...this.opts.kept.limits };
+  }
+
+  /** What holds back a session that hasn't begun; null for nothing. */
+  private holdsNew(): HeldBack | null {
+    if (this.updates) return "update";
+    const { atOnce, plan } = this.limits;
+    // One that waits for your answer does nothing meanwhile, and a night of waiting must not hold up the others.
+    const working = this.sessions.all().filter(({ id, said }) => this.begins.has(id) || stateOf(said) === "working");
+    if (atOnce !== null && working.length >= atOnce) return "others";
+    return planFullUntil(this.readings, plan, Date.now()) === null ? null : "plan";
+  }
+
+  /** You look at the server, so what it paused for want of that goes on. */
+  private seen(): void {
+    this.seenAt = Date.now();
+    if (this.opts.kept.away) this.resume();
+  }
+
+  private eachMinute(): void {
+    // The plan's limit may be over, which nothing says while no session works.
+    this.tellNext();
+    if (this.sessions.isHeard()) this.seenAt = Date.now();
+    const { hours } = this.limits;
+    if (hours === null || this.opts.kept.paused || Date.now() - this.seenAt < hours * 60 * MINUTE_MS) return;
+    const works = this.sessions.all().some(({ said }) => stateOf(said) === "working");
+    if (!works && !this.opts.kept.all().some((one) => this.waitsToBegin(one))) return;
+    process.stderr.write(`moonvane: nobody has looked for ${hours} h, so the sessions are paused until someone does\n`);
+    this.pause(true);
+  }
+
+  /** Claude stops in each session that works. Paused twice, those of the first time still go on later. */
+  private pause(away = false): void {
+    this.stopWorking(away);
+    clearInterval(this.holds);
+    this.holds = setInterval(() => this.stopWorking(this.opts.kept.away), HOLDS_MS).unref();
+  }
+
+  private stopWorking(away: boolean): void {
     // One that waits for you does nothing until you answer, and a stop would take its question away.
     const working = this.sessions.all().filter(({ said }) => stateOf(said) === "working");
     const ids = working.map(({ id }) => id);
     const { paused } = this.opts.kept;
     const stopped = new Set([...(paused ?? []), ...ids]);
-    if (stopped.size !== paused?.length) this.opts.kept.pause([...stopped]);
+    if (stopped.size !== paused?.length) this.opts.kept.pause([...stopped], away);
     for (const id of ids) this.sessions.tell(id, { type: "stop-turn", beside: true });
   }
 
@@ -394,11 +661,13 @@ export class ServerControl implements HostControl {
     clearInterval(this.holds);
     const stopped = this.opts.kept.paused ?? [];
     this.opts.kept.pause(null);
-    for (const { id, said } of this.sessions.all()) {
-      const knowsTask = this.keptAs(id)?.first === undefined || this.told.has(id);
-      if (!knowsTask) this.tellFirst(id, said);
-      else if (stopped.includes(id)) this.sessions.tell(id, { type: "write", id: `resume-${Date.now()}`, text: GO_ON });
+    for (const { id } of this.sessions.all()) {
+      const kept = this.keptAs(id);
+      if (!stopped.includes(id) || (kept && this.waitsToBegin(kept))) continue;
+      this.begins.add(id);
+      this.sessions.tell(id, { type: "write", id: `resume-${Date.now()}`, text: GO_ON });
     }
+    this.tellNext();
   }
 
   /** `soon`: how many ms old what takes git may be. */
@@ -408,6 +677,8 @@ export class ServerControl implements HostControl {
     return {
       since: this.started,
       paused: this.opts.kept.paused !== null,
+      limits: this.limits,
+      limitsChosen: this.opts.kept.limits.atOnce !== undefined,
       sessions: await Promise.all(kept.map((spawn) => this.row(spawn, soon))),
     };
   }
@@ -449,6 +720,7 @@ export class ServerControl implements HostControl {
     const name = title ?? flagIn(args, "--title") ?? before ?? NEW_SESSION;
     this.names.set(id, name);
     const said = this.sessions.all().find((one) => one.id === id)?.said ?? [];
+    const held = !this.opts.kept.paused && this.waitsToBegin(kept) ? this.holdsNew() : null;
     const why = said.flatMap((msg) => (msg.type === "failed" ? [msg.error] : []))[0] ?? null;
     return {
       id,
@@ -456,11 +728,13 @@ export class ServerControl implements HostControl {
       folder: cwd,
       place,
       repository: flagIn(args, "--worktree-of")?.split("/").slice(-2).join("/") ?? null,
-      state,
+      // Told what to do, it works, also before it says so: an update would else start the service again under it.
+      state: this.begins.has(id) ? "working" : state,
       why,
       since,
       stops: this.keptAs(id)?.stops === true && !this.ending.has(id),
       onlyHere,
+      ...(held && { held }),
     };
   }
 }

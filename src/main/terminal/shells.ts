@@ -16,6 +16,8 @@ export type ShellMsg =
 export interface ShellStart {
   id: string;
   shell: string;
+  /** What `shell` is given when it is another program than the user's shell, such as `ssh`. */
+  args?: readonly string[];
   cwd: string;
   size: TerminalSize;
 }
@@ -92,12 +94,14 @@ export class Shells {
 
   constructor(private readonly say: (msg: ShellMsg) => void) {}
 
-  start({ id, shell, cwd, size }: ShellStart): void {
+  start({ id, shell, args, cwd, size }: ShellStart): void {
+    const { COLORTERM, ...env } = shellEnv(process.env, process.platform);
     let pty: IPty;
     try {
-      pty = spawn(shell, process.platform === "darwin" ? ["-l"] : [], {
+      pty = spawn(shell, [...(args ?? (process.platform === "darwin" ? ["-l"] : []))], {
         ...{ name: "xterm-256color", cwd, cols: size.cols, rows: size.rows },
-        env: shellEnv(process.env, process.platform),
+        // A server's view draws in the 256 colours then, which the window gives the theme's own (`serverTheme`).
+        env: args ? env : { ...env, COLORTERM },
       });
     } catch (err) {
       this.say({ type: "ended", id, why: `${shell} couldn't start. ${(err as Error).message}` });
@@ -122,7 +126,8 @@ export class Shells {
       clearTimeout(its.looking);
       this.send(id, its);
       this.open.delete(id);
-      const failed = !its.isEnding && !its.isUsed && (exitCode !== 0 || signal);
+      // A shell you used ends with the code of its last command, which says nothing of the shell.
+      const failed = !its.isEnding && (args || !its.isUsed) && (exitCode !== 0 || signal);
       this.say({ type: "ended", id, why: failed ? `${shell} ended with exit code ${exitCode}.` : null });
       isGone();
     });

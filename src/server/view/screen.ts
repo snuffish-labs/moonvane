@@ -2,6 +2,7 @@
 // chosen beside it, and in a narrow terminal one of the two at a time.
 
 import type { ServerSession } from "@moonvane/core/server-control";
+import { HELD_SAYS } from "../../shared/server-limits.js";
 import { MARK } from "../look-after.js";
 import { count, lasted, onlyHereWords, SESSION_MARK } from "../words.js";
 import { type Choice, choicesOf, questionNow } from "./choices.js";
@@ -10,6 +11,7 @@ import {
   type Data,
   ITEMS,
   type Item,
+  isHere,
   type Model,
   NARROW,
   openedOf,
@@ -79,14 +81,24 @@ function updateShort({ versions }: Data): Span {
 }
 
 /** The short word beside an item of the menu. */
-const SHORT: Record<Item, (data: Data) => Span> = {
+const SHORT: Record<Item, (data: Data, now: number) => Span> = {
   Sessions: sessionsShort,
+  Devices: ({ devices }, now) => {
+    if (!devices) return soft("");
+    const here = devices.phones.filter((phone) => isHere(phone, now)).length + (devices.app ? 1 : 0);
+    return soft(here > 0 ? `${here} connected` : "none connected");
+  },
   Accounts: ({ parts }) => {
     const claude = parts?.find(({ name }) => name === "Claude");
     if (!claude) return soft("");
     return claude.state === "right" ? soft("signed in") : span("signed out", "waiting");
   },
   Repositories: ({ look }) => soft(look ? `${look.repositories.length}` : ""),
+  Settings: ({ status }) => {
+    if (!status) return soft("");
+    const { atOnce } = status.limits;
+    return soft(atOnce === null ? "no limit" : `${atOnce} at a time`);
+  },
   Logs: ({ restarts, status }) => {
     if (restarts > 0) return soft(`restarted ${restarts}×`);
     return soft(status ? "nothing wrong" : "");
@@ -99,17 +111,18 @@ const SHORT: Record<Item, (data: Data) => Span> = {
   "Stop or remove": () => soft(""),
 };
 
-function menu({ data, state }: Model, width: number): Line[] {
+function menu({ data, state, now }: Model, width: number): Line[] {
   return ITEMS.map((item) => {
     const on = item === state.item;
     const name = `${on ? "›" : " "} ${item.padEnd(16)}`;
-    const line = [span(" "), on ? bold(name) : span(name), SHORT[item](data)];
+    const line = [span(" "), on ? bold(name) : span(name), SHORT[item](data, now)];
     return on ? filled(line, width, state.inside ? "bar" : "chosen") : filled(line, width);
   });
 }
 
 /** Since when a session is as it is: how long, and for what is over the time of day. */
-function age({ state, since, stops }: ServerSession, now: number): string {
+function age({ state, since, stops, held }: ServerSession, now: number): string {
+  if (held) return "waits";
   if (stops) return "stops soon";
   const minutes = Math.floor((now - since) / 60_000);
   if (minutes < 1) return "now";
@@ -170,7 +183,8 @@ function saidLast(model: Model, session: ServerSession, width: number): Line[] {
   const asked = waits?.kind === "chat" ? waits.question.trim() : null;
   const words = latest?.words.findLast(({ from, text }) => from === "claude" && text.trim() !== asked)?.text.trim();
   const wrong = session.why ?? latest?.failed;
-  return [...(words ? texts(words, width) : []), ...(wrong ? texts(wrong, width, "error") : [])];
+  const held = session.held ? texts(`${HELD_SAYS[session.held]}.`, width, "soft") : [];
+  return [...held, ...(words ? texts(words, width) : []), ...(wrong ? texts(wrong, width, "error") : [])];
 }
 
 /** The chosen session, in at most `height` lines: what it asks stands whole before what Claude said last. */
@@ -212,10 +226,24 @@ function sessionsPane(model: Model, width: number, height: number): Line[] {
 /** Where on a row stands what it says: after the mark and the name. */
 const ROW_SAYS_AT = 23;
 
-function rowLine({ name, says, mark }: Row, on: boolean, width: number): Line {
+/** Where a setting's value stands. */
+const settingAt = (width: number) => (width < 60 ? 30 : 36);
+
+function settingLine({ name, says, turns }: Row, on: boolean, width: number): Line {
+  const named = span(`  ${name}`.padEnd(settingAt(width)));
+  if (!turns) return filled([named, span(says)], width, on ? "chosen" : undefined);
+  const [less, more] = [turns.less === null ? soft("‹") : span("‹"), turns.more === null ? soft("›") : span("›")];
+  const line = [named, less, span(`  ${says.padEnd(9)}`), more];
+  return filled(line, width, on ? "chosen" : undefined);
+}
+
+/** `isMarked`: others beside it have a mark, and the names stand under each other. */
+function rowLine(row: Row, on: boolean, width: number, isMarked: boolean): Line {
+  const { name, says, mark, turns } = row;
+  if (turns !== undefined) return settingLine(row, on, width);
   const line = [
     span(" "),
-    ...(mark ? [span(`${MARK[mark]} `, PART[mark])] : []),
+    ...(mark ? [span(`${MARK[mark]} `, PART[mark])] : isMarked ? [span("  ")] : []),
     span(name.padEnd(18)),
     soft(`  ${says}`),
   ];
@@ -223,14 +251,21 @@ function rowLine({ name, says, mark }: Row, on: boolean, width: number): Line {
 }
 
 const LOOKING: Line[] = [[soft(" Looking…")]];
+const reaches = ({ devices }: Data, width: number): Line[] => {
+  if (!devices) return LOOKING;
+  const { way, phones } = devices;
+  return "why" in way && phones.length > 0 ? texts(`Your phones can't reach it now. ${way.why}`, width, "error") : [];
+};
 const untilParts = ({ parts }: Data) => (parts ? [] : LOOKING);
 
 /** The lines over an item's rows. */
 const LEAD: Record<Exclude<Item, "Sessions">, (data: Data, width: number) => Line[]> = {
+  Devices: reaches,
   Accounts: untilParts,
   Check: untilParts,
   Repositories: ({ look }, width) =>
     look?.repositories.length === 0 ? texts("No repositories yet.", width, "soft") : [],
+  Settings: () => [],
   Logs: ({ logs }, width) =>
     logs.length === 0
       ? texts("Reading them may ask for your password.", width, "soft")
@@ -246,12 +281,23 @@ const LEAD: Record<Exclude<Item, "Sessions">, (data: Data, width: number) => Lin
 function pane(model: Model, width: number, height: number): Line[] {
   const { data, state } = model;
   if (state.item === "Sessions") return sessionsPane(model, width, height);
-  const rows = rowsOf(state.item, data);
-  const says = state.inside ? (rows[state.row]?.says ?? "") : "";
+  const rows = rowsOf(state.item, data, model.now);
+  const chosen = state.inside ? rows[state.row] : undefined;
+  const says = chosen?.says ?? "";
+  const saysAt = chosen?.turns === undefined ? ROW_SAYS_AT : settingAt(width);
   const lines = [
-    ...rows.map((row, i) => rowLine(row, state.inside && i === state.row, width)),
+    ...rows.flatMap((row, i) => [
+      ...(row.under && i > 0 ? [NOTHING] : []),
+      ...(row.under ? [[soft(` ${row.under}`)]] : []),
+      rowLine(
+        row,
+        state.inside && i === state.row,
+        width,
+        rows.some(({ mark }) => mark),
+      ),
+    ]),
     // The chosen one's words whole, where its row cuts them.
-    ...(widthOf(says) > width - ROW_SAYS_AT ? [NOTHING, ...texts(says, width, "soft")] : []),
+    ...(widthOf(says) > width - saysAt ? [NOTHING, ...texts(says, width, "soft")] : []),
   ];
   const over = LEAD[state.item](data, width);
   return [...over.slice(Math.max(0, over.length + lines.length - height)), ...lines].slice(0, height);
@@ -300,8 +346,8 @@ function digits(n: number): Span[] {
 
 const LAST = [...key(":", "command"), ...key("q", "leave")];
 
-function menuKeys({ state, data }: Model, narrow: boolean, answers: Span[]): Line {
-  const has = state.item === "Sessions" ? sessionsOf(data).length > 0 : rowsOf(state.item, data).length > 0;
+function menuKeys({ state, data, now }: Model, narrow: boolean, answers: Span[]): Line {
+  const has = state.item === "Sessions" ? sessionsOf(data).length > 0 : rowsOf(state.item, data, now).length > 0;
   if (narrow) return [...key("jk", "choose"), ...(has ? key("↵", "open") : []), ...LAST];
   const pause = data.status ? key("p", data.status.paused ? "go on" : "pause all") : [];
   return [...key("j k", "choose"), ...(has ? key("↵", "go in") : []), ...answers, ...pause, ...LAST];
@@ -315,7 +361,8 @@ function keys(model: Model, narrow: boolean): Line {
   const ofSessions = item === "Sessions";
   const answers = ofSessions ? digits(choicesOf(model).length) : [];
   if (!inside) return menuKeys(model, narrow, answers);
-  const does = rowsOf(item, model.data)[row]?.word ? key("↵", "do it") : [];
+  const { word, first = "do it", turns } = rowsOf(item, model.data, model.now)[row] ?? {};
+  const does = turns?.less || turns?.more ? key("h l", "change") : word ? key("↵", first) : [];
   if (narrow) return [...answers, ...does, ...key("esc", "back"), ...key(":", "command")];
   const stop = ofSessions ? key("s", "stop") : [];
   return [...key("j k", "choose"), ...answers, ...stop, ...does, ...key("esc", "back to the menu"), ...LAST];

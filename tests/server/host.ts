@@ -5,7 +5,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostMsg } from "@moonvane/core/protocol";
-import type { ServerAccounts } from "@moonvane/core/server-control";
+import type { ControlOpts, ServerAccounts } from "@moonvane/core/server-control";
 import { afterEach, expect, vi } from "vitest";
 import { KeptSessions } from "../../packages/core/src/runtime/kept-sessions.js";
 import type { SessionRunOpts } from "../../packages/core/src/runtime/pool.js";
@@ -15,6 +15,7 @@ import { whereIs } from "../../src/main/sessions/repository.js";
 import { workLeftIn } from "../../src/main/sessions/work-left.js";
 import { cloneInto, deleteFrom } from "../../src/server/clones.js";
 import { placedIn, placeFor, placesIn } from "../../src/server/repositories.js";
+import { reviewsIn } from "../../src/server/reviews.js";
 import { wordText } from "../../src/server/words.js";
 
 export const ends: (() => void)[] = [];
@@ -31,9 +32,21 @@ export const accounts: ServerAccounts = {
 
 export type Run = { opts: SessionRunOpts; told: unknown[]; say: (msg: HostMsg) => void; stops: () => void };
 
+/** An argument of a session that says nothing until the test has it do so. */
+export const LATE = "--late";
+
+/** Where a server keeps what is its own. */
+export const stateFolder = () => mkdtempSync(join(tmpdir(), "moonvane-server-"));
+
+/** For a server that has none. */
+const noPhones: ControlOpts["phones"] = () => ({
+  heard: () => undefined,
+  are: () => undefined,
+  asks: async () => ({ way: { why: "Tailscale isn't installed on this server." }, code: null, phones: [], app: false }),
+});
+
 /** A server with a repository on it. `starts` starts a session there as MoonVane does. `before`: how it was left. */
-export function server(before?: object) {
-  const folder = mkdtempSync(join(tmpdir(), "moonvane-server-"));
+export function server(before?: object, folder = stateFolder(), phones = noPhones) {
   const repo = join(folder, "repo");
   execFileSync("git", ["init", "-q", repo]);
   if (before) writeFileSync(join(folder, "sessions.json"), JSON.stringify(before));
@@ -42,6 +55,8 @@ export function server(before?: object) {
   // As for a service whose home is its state folder.
   const places = placesIn(folder, folder);
   const runs: Run[] = [];
+  const signedOut: Partial<ServerAccounts> = {};
+  const reviews = reviewsIn(folder);
   const end = serveSessions({
     socket: line,
     pageOrigin: "app://kladler",
@@ -51,7 +66,7 @@ export function server(before?: object) {
       runs.push(run);
       opts.host.on("message", ({ data }) => run.told.push(data));
       opts.onStopReady?.(() => run.stops());
-      run.say({ type: "ready" });
+      if (!opts.argv.includes(LATE)) run.say({ type: "ready" });
     },
     stays: {
       sessions: kept,
@@ -62,11 +77,24 @@ export function server(before?: object) {
           onlyHere: workLeftIn,
           placeOf: (folder) => whereIs(folder).repository,
           placeFor: (repository, task) => placeFor(repository, task, places),
-          accounts: async () => accounts,
+          accounts: async () => ({ ...accounts, ...signedOut }),
+          about: async () => ({
+            accounts: { ...accounts, ...signedOut },
+            version: { mine: "0.41.0", newest: "0.42.0" },
+            restarts: 0,
+          }),
+          signOut: async (account) => {
+            signedOut[account] = { state: "out" };
+          },
           repositories: () => placedIn(places.folder),
           clone: (address) => cloneInto(places.folder, address),
           remove: (ask, working) => deleteFrom(places.folder, ask, working),
           titleOf: async () => null,
+          reviews: {
+            heard: (id, its) => void reviews.then((all) => all.heard(id, its)),
+            asks: async (id, call, given) => (await reviews).asks(id, call, given),
+          },
+          phones,
         });
         ends.push(
           serveControl(
@@ -92,5 +120,5 @@ export function server(before?: object) {
     return runs[Number(id) - 1] as Run;
   };
   const says = (...words: string[]) => wordText(words, command);
-  return { folder, repo, command, runs, kept, starts, says };
+  return { folder, repo, line, command, runs, kept, starts, says };
 }

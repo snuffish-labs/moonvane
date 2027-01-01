@@ -223,6 +223,17 @@ and `src/server/look-after.ts` has the words for that. The host's Node may be ru
 that Linux keeps a session's command out of the host's memory, and the host refuses to run where nothing does
 ([decision 2889](decisions/2889-the-setup-makes-a-user-and-a-node-nobody-can-look-into.md)).
 
+**A server's limits.** `ServerControl` holds back what a session was started for (`first` in `sessions.json`) until the limits
+let it begin (`packages/core/src/runtime/server-limits.ts`, [decision 2926](decisions/2926-a-servers-limits-hold-back-new-sessions.md)).
+It looks when a session's state changes, when Claude says how much of the plan is used, and each minute. In the same minute it
+pauses the sessions once nobody has looked for too long. `away` in `sessions.json` says that the pause is its own, so the next
+look ends it: a MoonVane that connects, an ask on the command's socket, or a phone that opens the page.
+
+**An update of the server.** `update` (`src/server/look-after.ts`) gets the package first, and then waits until no session works.
+Meanwhile it asks the host every 3 seconds to `hold` what hasn't begun. Each ask holds for 10 seconds, so a wait that is
+stopped leaves nothing held. Root then puts the package in place and starts the service again
+([decision 2927](decisions/2927-an-update-waits-for-the-sessions.md)).
+
 **The server's sessions here.** `ServerSessions` (`src/main/server/server-sessions.ts`) runs the system's `ssh` to the
 `serverAddress` setting and talks to the host there as to the one here (`HostProcess`). It keeps a list of its own beside
 `Sessions`, which never has them: what main does with a session's folder, record or process would act on this computer
@@ -240,6 +251,35 @@ it told, so the window has the row when it opens it. `folders:read` names the fo
 server isn't known to have it, `looksFor` asks once more, since you may have cloned it since. An ask that the line is cut under
 fails with that it may have been done, and is never sent again. `SPEAKS` stays as it is: an older host sends no
 repositories, so the row says that its MoonVane is older.
+
+**Review of a server's session.** The server reads its own folders ([decision 2922](decisions/2922-the-server-reads-its-own-changes.md)).
+`reviewsIn` (`src/server/reviews.ts`) runs the `Reviews` and `ReviewPoints` of [Review](#review) in the host, with its
+`review-points.json` in the service's state folder. `ServerSessions.reviews` (`src/main/server/server-reviews.ts`) asks them over
+the line, as one word of the command (`review` in `server-control.ts`) that names the call, and checks what comes back.
+`serveSessions` sends each `review:` channel to the one or the other by the session's id. Your comments are kept here, by the
+server, id and folder, until MoonVane quits, and Claude's answers to them are taken in here too (`src/shared/sent-comments.ts`).
+
+**The server's page for your phones.** `phonesHere` (`src/server/phone.ts`) runs the parts of [Phone](#phone) in the
+host: the same `PhoneDoor`, `NeedsYou` and lists, fed by what its sessions say (`PhoneSide` in `server-control.ts`).
+systemd has the port open from the start and hands it on as a third socket, so a session can't take the port and get
+what a phone sends. Only root has Tailscale carry the address there, for `pair`, and the host reads whether it does
+([decision 2923](decisions/2923-a-server-serves-its-own-phone-page.md)). `phones.json`, `phone-push.json` and
+`phone-messages.json` are in the service's state folder. With a MoonVane on the line, a phone is told of something
+once it has waited for a minute. A session tells its last turn while a phone or the server's view has it open, and
+`ServerControl.follow` keeps the one from ending it for the other.
+
+**Settings › Your server.** The page has what the host tells anyway: its sessions, its repositories and since when it runs. For
+the rest it asks (`own-server:ask`, `PageAsk` in `server-sessions.ts`), and main lets only those asks through. Who the server
+is signed in as, its newest version and how often systemd started it again take it seconds (`src/server/about.ts`), so they are
+asked when the page opens. A host that doesn't say since when it runs is too old for that, and is asked nothing: it would take
+an ask that it can't read for a broken line.
+
+**The server's own view.** The same page shows what `moonvane --remote-control` shows in a terminal on the server
+([decision 2920](decisions/2920-settings-shows-the-servers-own-view.md)). It is one more of `Terminals`, under `SERVER_VIEW`
+in a session's place, and runs `ssh -t` to the server's address (`viewOf` in `server-sessions.ts`). The page names a word
+that Settings has a button for (`own-server:view`, `VIEW_WORDS`), and main makes the command. There is one at a time: a button
+ends the one before, but never one that updates the server. The view draws in ten of the 256 colours over SSH, and
+`serverTheme` in `src/renderer/terminal/screen.ts` gives those numbers the theme's own, so it follows light and dark.
 
 A server has one MoonVane at a time, so the host tells the one it lets go that another came (`taken` in `host-line.ts`). That
 one doesn't come back by itself, or the two would take the server from each other for ever; it does when you go to its window
@@ -1026,6 +1066,10 @@ isn't. Each time `WorkLeft` has read the folders,
 to commit or push, so a push you make later still marks it. For a session a coordinator started, commits that aren't pushed
 don't count, nor for one that goes on in its worktree ([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)). The mark carries its time as `doneByClaude`, and the next
 `work` takes it off ([decision 0063](decisions/0063-a-session-marks-itself-done.md)).
+A merged pull request counts as that word too ([decision 2928](decisions/2928-a-merged-pull-request-marks-its-session-done.md)). After each read of a host
+`SessionMerges` (`src/main/pulls/session-merges.ts`) looks which of your open pull requests come from the sessions' branches,
+keeps them in `session-merges.json`, and asks the host how one ended once the list no longer has it. `Sessions.list` has the
+merge as `merged`, for the row and the strip.
 A session a coordinator started keeps through that work, and across launches, that it was done (`wasDone`,
 `src/main/sessions/done-again.ts`), and `markFinished` marks it done again, with `doneAgain`, when a turn has ended by
 itself, nothing runs beside it and it asks nothing in its chat. A turn that failed or that you stopped (the host posts
@@ -2369,6 +2413,10 @@ After a Post, a Push or a change of the tag the class asks for a sync, so the in
 **Merging.** `merge.ts` completes your own pull request ([decision 0061](decisions/0061-merge-from-the-list.md)). It
 reads the pull request first and sends nothing when the branch has a commit the window didn't show. It sends the merge
 once, then looks for up to ten seconds until Azure DevOps says how it went. The class asks for a sync afterwards.
+
+**Marking a draft ready.** `post.ts` marks your own draft ready for review on either host
+([decision 2915](decisions/2915-a-draft-is-marked-ready-from-the-list.md)), only as you press Mark ready in its dialog. Without
+an answer it reads the pull request again and says what it finds, and the class asks for a sync afterwards.
 
 **Opening a pull request.** `open-pull.ts` opens a draft for a coordinator's session, only as you press Push in this order
 ([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)), and for a cloud session, only as you press Open pull request. It first looks whether one is open from that branch into

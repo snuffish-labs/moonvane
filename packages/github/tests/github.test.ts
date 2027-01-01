@@ -961,6 +961,7 @@ describe("a pull request in the list", () => {
         () => gitHub.push(key, "a".repeat(40)),
         () => gitHub.reply(key, reply),
         () => gitHub.setWaiting(key, true),
+        () => gitHub.markReady(key),
         () => gitHub.merge(key, { head: "a".repeat(40), way: "squash", deleteBranch: false }),
         () => gitHub.suggest(key),
         () => gitHub.seen(key),

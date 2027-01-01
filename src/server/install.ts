@@ -1,11 +1,14 @@
-// What a server gets from the setup: the service's user, the program, and the service with its two sockets. It runs as
+// What a server gets from the setup: the service's user, the program, and the service with its sockets. It runs as
 // root, which `asRoot` sees to.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { isObject } from "@moonvane/core/json-file";
+import { PHONE_PORT } from "../main/phone/phone-link.js";
+import { Tailscale, type TailscaleState } from "../main/phone/tailscale.js";
 
 /** Runs the sessions. It has no admin rights, and isn't who you sign in as (decision 2871). */
 export const SERVICE_USER = "moonvane";
@@ -20,13 +23,15 @@ const SERVICE_UNIT = "/etc/systemd/system/moonvane.service";
 /** Groups whose members can become root, so a session's commands could too. */
 const ADMINS = ["root", "sudo", "wheel", "admin", "docker", "lxd", "incus-admin", "libvirt", "disk"];
 
-// The host takes the sockets in this order (`serviceOf`).
+// The host takes the sockets in this order (`serviceOf`). The last is the phones': systemd has the port from the start and
+// for good, so a session can't take it and get what a phone sends.
 const socketUnit = (owner: string) => `[Unit]
 Description=The way to MoonVane's sessions
 
 [Socket]
 ListenStream=/run/moonvane/line
 ListenStream=/run/moonvane/command
+ListenStream=127.0.0.1:${PHONE_PORT}
 SocketUser=${owner}
 SocketMode=0600
 RemoveOnStop=yes
@@ -104,6 +109,28 @@ function ownerBefore(): string | null {
   return /^SocketUser=(.+)$/m.exec(readFileSync(SOCKET_UNIT, "utf8"))?.[1] ?? null;
 }
 
+/** Whether the phones' port is open for the server that is set up here already. */
+const hasPhonesPort = (): boolean =>
+  existsSync(SOCKET_UNIT) &&
+  readFileSync(SOCKET_UNIT, "utf8").includes(`127.0.0.1:${PHONE_PORT}`) &&
+  spawnSync("systemctl", ["is-active", "--quiet", "moonvane.socket"]).status === 0;
+
+/** Throws when something has `port` on this computer. */
+export const checkPort = (port: number): Promise<void> =>
+  new Promise((resolve, reject) => {
+    const tries = createServer();
+    tries.once("error", (err: NodeJS.ErrnoException) =>
+      reject(
+        err.code === "EADDRINUSE"
+          ? new Error(
+              `Something uses 127.0.0.1:${port}, which the server needs for your phone. Stop it, and do this again. It can be MoonVane itself, with Settings › Phone on.`,
+            )
+          : err,
+      ),
+    );
+    tries.listen(port, "127.0.0.1", () => tries.close(() => resolve()));
+  });
+
 /** Puts the package at `from` in its place at once, so that a stop halfway leaves the one before. */
 function putProgram(from: string): void {
   const [next, before] = [`${PROGRAM}.next`, `${PROGRAM}.before`];
@@ -119,10 +146,12 @@ function putProgram(from: string): void {
  * Sets the server up for `who`, who signs in to it, or does so again with this package. It stays the server of whoever
  * it was set up for, also when root does it again.
  */
-export function install(who: string): void {
+export async function install(who: string): Promise<void> {
   const owner = ownerBefore() ?? who;
   if (owner === SERVICE_USER) throw new Error(`Sign in as another user than ${SERVICE_USER}, which runs the sessions.`);
   const from = packageRoot();
+  // Before anything changes: systemd opens all the sockets or none, so the sessions couldn't start either.
+  if (!hasPhonesPort()) await checkPort(PHONE_PORT);
   if (spawnSync("id", [SERVICE_USER], { stdio: "ignore" }).status !== 0)
     run(
       "useradd",
@@ -143,10 +172,25 @@ export function install(who: string): void {
 }
 
 /** Takes the program and the service away. What the sessions made stays, in the service's home. */
-export function uninstall(): void {
+export async function uninstall(): Promise<void> {
+  await takePhonesAddress(new Tailscale());
   if (existsSync(SERVICE_UNIT)) run("systemctl", "disable", "--quiet", "--now", "moonvane.service", "moonvane.socket");
   for (const path of [SOCKET_UNIT, SERVICE_UNIT, LINK, PROGRAM]) rmSync(path, { recursive: true, force: true });
   run("systemctl", "daemon-reload");
+}
+
+/** Before the port is free: whoever has that next would get what the phones send. */
+export async function takePhonesAddress(tailscale: {
+  state: () => Promise<TailscaleState>;
+  stop: (host: string, port: number) => Promise<void>;
+}): Promise<void> {
+  const now = await tailscale.state();
+  // It keeps what it carries, and goes on with that once it runs again.
+  if (now.state === "stopped")
+    throw new Error(
+      "Tailscale doesn't run, so it can't say whether it still brings your phone here. Nothing is removed yet. Start it with `sudo tailscale up`, or remove it, and do this again.",
+    );
+  if (now.state === "running") await tailscale.stop(now.host, PHONE_PORT);
 }
 
 const isRoot = () => process.getuid?.() === 0;
@@ -165,6 +209,9 @@ function inTerminal(command: readonly string[]): void {
 }
 
 export const asRoot = (...command: string[]) => inTerminal(isRoot() ? command : ["sudo", ...command]);
+
+/** Has `sudo` go on without the password for a while longer, where it may. */
+export const staysRoot = (): void => void (isRoot() || spawnSync("sudo", ["-n", "-v"], { stdio: "ignore" }));
 
 /** Runs this command again as root, with `words`. */
 export const selfAsRoot = (...words: string[]) =>
