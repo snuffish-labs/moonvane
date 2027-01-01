@@ -142,3 +142,20 @@ it("triggers a manual pipeline run with branch ref and template parameters", asy
     },
   });
 });
+
+it("handles 204 timelines, missing build metadata, refs/ branches and fallback run urls", async () => {
+  const { get: emptyGet } = fakeAzure((call) => {
+    if (call.path.includes("/timeline")) return new Response(null, { status: 204 });
+    return {};
+  });
+  await expect(rerunBuild(KEY, "Bearer tok", emptyGet)).rejects.toThrow("didn't say which pipeline or branch");
+
+  const { calls, get: refGet } = fakeAzure(() => ({ id: 55 }));
+  const started = await triggerPipeline(
+    { organization: "shop", project: "Payments", pipelineId: 3, branch: "refs/tags/v1" },
+    "Bearer tok",
+    refGet,
+  );
+  expect(started).toEqual({ id: 55, url: "https://dev.azure.com/shop/Payments/_build/results?buildId=55" });
+  expect(calls[0]?.body).toEqual({ resources: { repositories: { self: { refName: "refs/tags/v1" } } } });
+});
