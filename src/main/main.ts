@@ -189,6 +189,7 @@ import { servePipelines } from "./pulls/pipelines.js";
 import { pullChecks } from "./pulls/pull-checks.js";
 import { hasSkill, SkillReviews } from "./pulls/review-skills.js";
 import { foundTwice } from "./pulls/same-problem.js";
+import { SessionMerges } from "./pulls/session-merges.js";
 import { LOOK_EVERY_MS, Scheduler } from "./schedule/schedules.js";
 import { serveSchedules } from "./schedule/serve-schedules.js";
 import { trustAskOf, trustedIn } from "./schedule/trust.js";
@@ -1003,6 +1004,7 @@ function sessionsFor(host: string, extra: string[]) {
           doneChecks.turnEnded(id);
           looked.turnEnded(id);
           forecasts.turnEnded(id);
+          void merges.turnEnded(id);
         }
       },
       badMessage(id, data) {
@@ -1020,6 +1022,8 @@ function sessionsFor(host: string, extra: string[]) {
       },
       worktreeOf: (cwd) => worktreeOf(worktreesDir(), cwd),
       isGone: (cwd) => worktrees.isGone(cwd),
+      mergeOf: (link) => merges.of(link),
+      mergeCounted: (link) => merges.counted(link),
       lostFrom: ({ id, cwd }) =>
         worktrees.lostFrom(cwd, { checkout: sessions?.checkoutOf(id), folders: workedIn }).catch((err: unknown) => {
           log.error(`looking for the branch of ${cwd}, which is gone`, err);
@@ -2461,6 +2465,7 @@ const gitHub = new GitHub({
   onChange: (state, added) => {
     if (state.state === "on" && state.error) log.warn(`github: ${state.error}`);
     tellReviews();
+    void merges.look("github");
     tellLandings("github", (state.state === "on" && state.read?.at) || null);
     const { discussions, builds } = waitsOnGitHub(state);
     entries.onDiscussions(discussions, added, "gitHub");
@@ -2522,6 +2527,15 @@ const follows = new Follows({
   onChange: (offers) => win?.webContents.send(FOLLOWS_CHANGED, offers),
   log,
 });
+/** Which sessions had the pull request of their branch merged (issue 2656). */
+const merges = new SessionMerges({
+  file: join(app.getPath("userData"), "session-merges.json"),
+  sessions: () => sessions?.list() ?? [],
+  branchOf: (s) => sessionBranch(s, sessions?.claudeSession(s.id) ?? null, PROJECTS_ROOT),
+  pulls: branchPulls,
+  onChange: () => sessions?.noteMerges(),
+  log,
+});
 /**
  * Tells the review sessions what a read of either host brought: pushes, first reads and pull requests that ended. A new
  * first read may also have what a review skill found.
@@ -2546,6 +2560,7 @@ function tellLandings(host: LandingHost, at: string | null): void {
 }
 devOps.onChange((inbox, added) => {
   void follows.look(inbox);
+  void merges.look("azure");
   tellLandings("azure", inbox.state === "synced" && !inbox.kept ? inbox.at : null);
   tellReviews();
   win?.webContents.send(PULLS_CHANGED, inbox);

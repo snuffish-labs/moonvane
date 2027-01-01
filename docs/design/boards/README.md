@@ -199,6 +199,10 @@ draft whose build failed. Both are drawn over the build on 2026-12-27, in Mocha 
 Snuffish picked for [#2106](https://github.com/snuffish-labs/moonvane/issues/2106). The count beside Pull requests in
 the sidebar is 1 in the app, as the example's inbox has that pull request.
 
+`OP-merged` is the same session once that pull request was merged, marked done by itself. It is drawn over the build on
+2027-01-01, in both themes, after direction *2A · Row and strip, done by itself* that Snuffish picked for
+[#2656](https://github.com/snuffish-labs/moonvane/issues/2656).
+
 `CT-state-plan-done` is `CT-state-phase` with the card of a finished plan drawn over it by hand
 ([#1416](https://github.com/snuffish-labs/moonvane/issues/1416)).
 

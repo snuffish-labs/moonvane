@@ -67,7 +67,9 @@ When a session you started has pushed its branch, the strip over its chat has **
 sheet, change them if you want, and press **Open pull request** (⌘↵). It opens a draft on GitHub under your name. A repository
 that allows no drafts says so, and **Open ready for review** opens it as a pull request that asks for a review. The strip then has
 its number, its build and **Go to PR**. When it is ready for review,
-[mark it ready in Pull requests](review-a-teammates-pr.md#mark-your-draft-ready). The sessions of a coordinator have theirs opened
+[mark it ready in Pull requests](review-a-teammates-pr.md#mark-your-draft-ready). Once it is merged, the strip and the session's row
+say **Merged** after the next sync. The session is marked done when nothing in it is left to commit or push, and **Archive** (⌘⌫)
+puts it away. The sessions of a coordinator have theirs opened
 [from Landing](work-with-a-coordinator.md#push-the-work-and-open-its-pull-requests).
 
 ## What isn't there

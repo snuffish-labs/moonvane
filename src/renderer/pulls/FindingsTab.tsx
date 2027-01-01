@@ -11,7 +11,7 @@ import { DraftActs } from "../../ui/components/Comment.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { actOf } from "../bound-keys.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
-import { ageOf } from "../clock.js";
+import { agoOf } from "../clock.js";
 import { HelpMark } from "../help/HelpMark.js";
 import { FIELDS } from "../keys.js";
 import { SeverityTag } from "../parts/SeverityTag.js";
@@ -118,13 +118,6 @@ export function FindingsTab(props: {
       )}
     </section>
   );
-}
-
-/** "just now", "12 min ago", "3h ago". */
-function agoOf(ms: number): string {
-  const minutes = Math.floor(ms / 60_000);
-  if (minutes < 1) return "just now";
-  return minutes < 60 ? `${minutes} min ago` : `${ageOf(ms)} ago`;
 }
 
 const ANSWERED = { added: "You added it to your review.", discarded: "You discarded it." } as const;

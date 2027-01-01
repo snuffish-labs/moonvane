@@ -20,7 +20,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { ageOf, clockTime } from "./clock.js";
+import { ageOf, agoOf, clockTime } from "./clock.js";
 import { errorText } from "./error-text.js";
 import { Findable } from "./find/Findable.js";
 import { lazyView } from "./lazy-view.js";
@@ -2387,6 +2387,10 @@ function itsPull({ pull, next }: WayOut, commits: number, inbox: Inbox) {
   return text ? { ...opened, last: { text, state: null } } : opened;
 }
 
+/** The merged pull request as the strip has it; null for none. */
+const mergedAs = (merged: SessionInfo["merged"], now: number) =>
+  merged ? { number: numberOfKey(merged.pull), target: merged.target, ago: agoOf(Math.max(0, now - merged.at)) } : null;
+
 /**
  * What the strip over the shown session's chat says of its branch: that of a coordinator's session goes out from
  * Landing, and any other has Open PR.
@@ -2397,8 +2401,9 @@ function stripPull(
   inbox: Inbox,
   own: ReturnType<typeof useSessionPull>,
   go: Go,
+  now: number,
 ) {
-  const { wayOut: out, branch, workLeft, cwd, startedBy } = shown?.info ?? {};
+  const { wayOut: out, branch, workLeft, cwd, startedBy, merged } = shown?.info ?? {};
   // One that goes on in the worktree of another wasn't started by the coordinator itself.
   const by = startedBy ?? sessions.find((s) => s.info.cwd === cwd && s.info.startedBy !== undefined)?.info.startedBy;
   const commits = workLeft?.commits ?? 0;
@@ -2408,9 +2413,11 @@ function stripPull(
   const isLeft =
     out !== undefined &&
     (untracked !== undefined || (out.next !== null && (itsOpen === null || out.failed !== undefined)));
+  const opened = isLeft ? null : out ? itsOpen : openedAs(own.opened, inbox);
   return {
-    ...{ pull: own.target, onOpenPull: own.openSheet },
-    opened: isLeft ? null : out ? itsOpen : openedAs(own.opened, inbox),
+    ...{ pull: own.target, onOpenPull: own.openSheet, opened },
+    // What came after the merge, such as commits for a new one, is what is next.
+    merged: mergedAs([isLeft, opened, own.target].some(Boolean) ? undefined : merged, now),
     onItsWay: isLeft ? { out, branch: branch?.name ?? "Its branch", commits } : null,
     onLanding: () => by !== undefined && go({ view: "session", id: by, page: { tab: "Landing" } }),
   };
@@ -3800,7 +3807,8 @@ function App({ views }: { views: SessionViews }) {
           onPane={planSide.toggle}
           covered={Boolean(shown?.covered)}
           pausedCompact={compactCardOf(cards, shown?.info.id) !== null}
-          {...stripPull(shown, sessions, inbox, sessionPull, go)}
+          {...stripPull(shown, sessions, inbox, sessionPull, go, now)}
+          onArchive={onArchive}
           live={isLive(shown)}
           {...contextActions(views, shown, setNotice)}
           onGoToPull={(key) => (sessionPull.opened ? showPull(sessionPull.opened) : openPullOf(key, null))}

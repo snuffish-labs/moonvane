@@ -363,6 +363,14 @@ const orderPull = (over: Partial<InboxPull>): BridgeData => {
   return { ...orderEmail, inbox: inboxOf([opened]), sessionPull: { open: { key, draft } } };
 };
 
+const { sessionPull: _, ...withoutPull } = orderEmail;
+/** How that one was merged. */
+const orderMerged = {
+  pull: { organization: "contoso", repositoryId: "shop-web", id: 482 },
+  target: "main",
+  at: now - 4 * 60_000,
+};
+
 /** Scrolls up from the end, where a session opens, to the log's top, which these boards draw. */
 const scrollUp = (p: Page) => p.locator(".kd-chat:visible").evaluate((log) => log.scrollTo(0, 0));
 
@@ -1533,6 +1541,19 @@ writesBesideMochaBoards([
           },
         ],
       },
+    },
+  },
+]);
+
+writesBesideBoards([
+  {
+    board: "OP-merged",
+    keys: ["Meta+1"],
+    // The time goes on while the boards before this one are drawn.
+    open: (p) => p.getByText(/^into main \d+ min ago$/).waitFor(),
+    data: {
+      ...withoutPull,
+      sessions: orderEmail.sessions?.map((s) => (s.id === "1" ? { ...s, done: true, merged: orderMerged } : s)),
     },
   },
 ]);
