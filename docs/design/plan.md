@@ -3158,6 +3158,28 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
   from the latest `main` in place of the folder's HEAD, run a plan's phases in a worktree, and one press that switches
   your folder to an archived session's branch.
 
+- **The Library's pictures over the whole width**, LB's direction H, not picked ([#2773](https://github.com/snuffish-labs/moonvane/issues/2773)): Pictures takes
+  the view's whole width, where the switch that was picked keeps the panel at the right in both.
+
+- **One list in three sizes for the Library**, LB's direction I, not picked ([#2773](https://github.com/snuffish-labs/moonvane/issues/2773)): a single list shown
+  in three sizes, in place of the switch between List and Pictures.
+
+- **Templates managed in Settings**, LB's directions B and F, not picked ([#2773](https://github.com/snuffish-labs/moonvane/issues/2773)): a section in Settings
+  manages the templates and there is no Library view; the stage's tab and New session are where one is picked.
+
+- **Another key for the Library**, set aside when ⇧⌘Y was picked ([#2778](https://github.com/snuffish-labs/moonvane/issues/2778)): the Library takes ⇧⌘T and the
+  terminal moves to ⌃\`, or the Library has no key of its own.
+
+- **A template made in fixed steps**, LB11's directions W2 and Y, not picked ([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)): five steps in the
+  Library, each filled in by Claude for you to correct, with the picture beside them and the source behind a switch.
+
+- **A workbench and a session as two ways to work on a template draft**, LB11's direction Q, not picked as the whole
+  way ([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)): the draft on the Drafts shelf is what they share, and you leave one for the other, where
+  the picked direction shows one talk in two layouts.
+
+- **Every template finished in a workbench**, LB11's direction R, not picked ([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)): a session gets to a
+  draft by talking, and each template is tried, named and saved in the workbench.
+
 - **Mix the answers to a question:** where Claude asks you to choose, tick the answers you like and ask for new ones that
   combine them, in place of picking one. From Snuffish on 2026-12-31, who works that way with drawn directions.
 
