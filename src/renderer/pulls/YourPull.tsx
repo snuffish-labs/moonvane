@@ -513,6 +513,15 @@ export function YourPull(props: {
     tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   };
 
+  const focusView = () => {
+    const el = root.current;
+    if (!el) return;
+    const target = el.matches("[data-view-focus]")
+      ? el
+      : ([...el.querySelectorAll<HTMLElement>("[data-view-focus]")].find((t) => !t.closest("[hidden], [inert]")) ?? el);
+    target.focus({ preventScroll: true });
+  };
+
   const card = (t: PullThread) => (
     <Card
       key={t.id}
@@ -531,12 +540,19 @@ export function YourPull(props: {
       onOpenFile={openMarkdownFile}
       ringOf={actions.ringOf}
       writing={writing?.thread === t.id ? writing : null}
-      onCancel={() => setWriting(null)}
+      onCancel={() => {
+        setWriting(null);
+        focusView();
+      }}
       onReply={async (text, resolve) => {
         await actions.reply(pull, { thread: t.id, text, resolve, ...(isTalk(t) && { onWhole: true }) });
         // You may be writing in another thread by now.
+        const keep =
+          document.activeElement === document.body ||
+          document.activeElement?.closest(`#kd-yours-thread-${t.id} .kd-review-box`) !== null;
         setWriting((w) => (w?.thread === t.id ? null : w));
         setReplied((n) => n + 1);
+        if (keep) focusView();
       }}
     />
   );
@@ -588,7 +604,7 @@ export function YourPull(props: {
                 Push the fixes, reply to the rest, then tell the reviewers it is their turn.
               </p>
             )}
-            <PushFixes pull={pull} actions={actions} busy={busy} />
+            <PushFixes pull={pull} actions={actions} busy={busy} onFocusBack={focusView} />
             <ReviewersTurn turn={turn} kbd={chips("ownPull.askAgain")} />
           </aside>
         }
@@ -1150,8 +1166,8 @@ type Pushing = { state: "reading" } | { state: "ready"; fix: FixState | null } |
  * The fix branch against the host (YP4): the commits the fix sessions made, and Push, which sends them only when
  * pressed and never forced. When the PR's branch moved since, Push waits and Bring them in merges the new commits.
  */
-function PushFixes(props: { pull: InboxPull; actions: YoursActions; busy: boolean }) {
-  const { pull, actions, busy } = props;
+function PushFixes(props: { pull: InboxPull; actions: YoursActions; busy: boolean; onFocusBack: () => void }) {
+  const { pull, actions, busy, onFocusBack } = props;
   const [at, setAt] = useState<Pushing>({ state: "reading" });
   const [error, setError] = useState<string | null>(null);
   // Bumped after Push or Bring them in, so the branch is read again.
@@ -1178,6 +1194,8 @@ function PushFixes(props: { pull: InboxPull; actions: YoursActions; busy: boolea
 
   const late = useLate();
   const run = (act: (pull: Ref) => Promise<void>) => {
+    // The button unmounts while the push runs, which would drop the focus to the page.
+    onFocusBack();
     setAt({ state: "working" });
     setError(null);
     act({ organization, repositoryId, id }).then(
