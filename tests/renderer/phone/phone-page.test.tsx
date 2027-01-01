@@ -310,6 +310,36 @@ it("asks a card's questions one at a time, and sends them together", async () =>
   expect(posted).toEqual([["/api/answer", { session: "1", card: "c1", answer: { answers } }]]);
 });
 
+it("lets you mix two options on a single-choice phone question card", async () => {
+  const options = [
+    { label: "Compact", description: "One row per item" },
+    { label: "Detailed", description: "Show preview text" },
+  ];
+  const questions = [{ question: "Which layout?", header: "", multiSelect: false, options }];
+  await open("Refund table", { card: { ...CARD, ask: { kind: "question", questions } }, session });
+  await press("Mix answers");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Ask for a mix" }).disabled).toBe(true);
+  await press("CompactOne row per item");
+  await press("DetailedShow preview text");
+  type("What to take from each", "Compact density with preview");
+  await press("Ask for a mix (2)");
+  expect(posted).toEqual([
+    [
+      "/api/answer",
+      {
+        session: "1",
+        card: "c1",
+        answer: {
+          answers: {
+            "Which layout?":
+              "Mix these options and propose new choices that combine them: Compact + Detailed. Notes: Compact density with preview",
+          },
+        },
+      },
+    ],
+  ]);
+});
+
 it("picks one of a surface's choices and marks the recommended one without preselecting it", async () => {
   const choices = [
     { id: "a", title: "Compact" },

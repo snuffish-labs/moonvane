@@ -1,6 +1,7 @@
 import { PREVIEW_SANDBOX, previewDoc } from "@moonvane/core/protocol";
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
-import { isKey } from "../../renderer/bound-keys.js";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { isKey, useKeys } from "../../renderer/bound-keys.js";
+import { canMixQuestion, formatMixAnswer } from "../../shared/mix-answer.js";
 import { layerOpen } from "../sheet-open.js";
 import { Button } from "./Button.js";
 import { type Band, BandHead } from "./Card.js";
@@ -29,7 +30,7 @@ interface QuestionCardProps {
   onAnswer: (labels: string[]) => void;
   /**
    * Needs you's keys, from anywhere in the window: 1–9 pick an option (each shows its number), a key of the key map the
-   * recommended one, ⌘↵ answers. Off in the chat, where the message box takes the keys.
+   * recommended one or Mix answers, ⌘↵ answers. Off in the chat, where the message box takes the keys.
    */
   keys?: boolean;
   band?: Band | undefined;
@@ -46,15 +47,17 @@ const typing = (target: EventTarget | null) =>
     ? !/^(radio|checkbox)$/.test(target.type)
     : target.isContentEditable || /^(TEXTAREA|SELECT)$/.test(target.tagName));
 
-/** What a key does to the card in Needs you: pick an option (alone for the recommended one), answer, or nothing. */
+/** What a key does to the card in Needs you: pick an option (alone for the recommended one), toggle mix, answer, or nothing. */
 function keyAction(
   e: globalThis.KeyboardEvent,
   options: Option[],
   answer: string[],
+  canMix: boolean,
   mac: boolean | undefined,
-): { label: string; alone: boolean } | "answer" | null {
+): { label: string; alone: boolean } | "answer" | "mix" | null {
   const mod = e.metaKey || e.ctrlKey;
   if (e.key === "Enter" && mod) return answer.length > 0 ? "answer" : null;
+  if (canMix && isKey(e, "question.mix", mac)) return "mix";
   if (isKey(e, "question.recommended", mac)) {
     const best = recommended(options);
     return best ? { label: best.label, alone: true } : null;
@@ -85,6 +88,143 @@ function Instead({ closes }: { closes: number | undefined }) {
   );
 }
 
+/** The answer to send for the current picks, or empty when nothing valid is picked yet. */
+function answerOf(mixing: boolean, chosen: string[], own: string): string[] {
+  if (mixing) return chosen.length >= 2 ? [formatMixAnswer(chosen, own)] : [];
+  return own.trim() ? [own.trim()] : chosen;
+}
+
+/** The primary button's label for normal vs mix mode. */
+function submitLabel(mixing: boolean, count: number): string {
+  if (!mixing) return "Answer";
+  return count >= 2 ? `Ask for a mix (${count})` : "Ask for a mix";
+}
+
+type Latest = {
+  options: Option[];
+  many: boolean;
+  canMix: boolean;
+  onAnswer: (labels: string[]) => void;
+  answer: string[];
+  toggleMix: () => void;
+  setChosen: (update: (was: string[]) => string[]) => void;
+};
+
+function handleWindowKey(
+  e: globalThis.KeyboardEvent,
+  box: HTMLFieldSetElement | null,
+  current: Latest,
+  mac: boolean | undefined,
+) {
+  if (e.repeat || e.defaultPrevented || typing(e.target) || layerOpen()) return;
+  const act = keyAction(e, current.options, current.answer, current.canMix, mac);
+  const inside = e.target instanceof Node && box?.contains(e.target);
+  if (!act || (act === "answer" && inside)) return;
+  e.preventDefault();
+  if (act === "answer") current.onAnswer(current.answer);
+  else if (act === "mix") current.toggleMix();
+  else current.setChosen((was) => picked(was, act.label, act.alone || !current.many));
+}
+
+function QuestionHead(props: { band: Band | undefined; session: string; mixButton: ReactNode }) {
+  const { band, session, mixButton } = props;
+  if (band) {
+    return (
+      <BandHead
+        ring="waiting"
+        label={whoAsks(band)}
+        meta={session}
+        more={band.more}
+        help={band.help}
+        action={mixButton}
+      />
+    );
+  }
+  return (
+    <>
+      <legend className="kd-question-head">
+        <StatusRing state="waiting" size={14} />
+        Question · {session}
+      </legend>
+      {mixButton}
+    </>
+  );
+}
+
+function OptionRow(props: {
+  option: Option;
+  index: number;
+  name: string;
+  many: boolean;
+  checked: boolean;
+  keys: boolean;
+  onToggle: () => void;
+}) {
+  const { option: o, index, name, many, checked, keys, onToggle } = props;
+  return (
+    <label className="kd-option">
+      <input type={many ? "checkbox" : "radio"} name={name} checked={checked} onChange={onToggle} />
+      <span className="kd-option-label">{o.label}</span>
+      {o.description && <span className="kd-option-desc">{o.description}</span>}
+      {o.preview && (
+        <iframe
+          className="kd-option-preview"
+          title={`Preview: ${o.label}`}
+          sandbox={PREVIEW_SANDBOX}
+          srcDoc={previewDoc(o.preview)}
+          tabIndex={-1}
+        />
+      )}
+      {keys && index < 9 && <Kbd keys={String(index + 1)} />}
+    </label>
+  );
+}
+
+function MixToggle(props: { canMix: boolean; mixing: boolean; keys: boolean; kbd: string; onToggle: () => void }) {
+  if (!props.canMix) return null;
+  return (
+    <Button
+      variant="quiet"
+      className="kd-question-mix"
+      aria-pressed={props.mixing}
+      {...(props.keys ? { kbd: props.kbd } : {})}
+      onClick={props.onToggle}
+    >
+      {props.mixing ? "Mixing answers" : "Mix answers"}
+    </Button>
+  );
+}
+
+function OwnInput(props: {
+  other: boolean | undefined;
+  mixing: boolean;
+  band: boolean;
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+}) {
+  if (!props.other) return null;
+  const placeholder = props.mixing
+    ? "What to take from each (optional)…"
+    : props.band
+      ? "Other…"
+      : "Or type your own answer";
+  return (
+    <input
+      className="kd-option-other"
+      aria-label={props.mixing ? "What to take from each" : "Other answer"}
+      placeholder={placeholder}
+      value={props.value}
+      onChange={(e) => props.onChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.metaKey) props.onSubmit();
+      }}
+    />
+  );
+}
+
+const isMacDefault = () => typeof navigator !== "undefined" && (navigator.userAgent?.includes("Macintosh") ?? false);
+
 /** An AskUserQuestion or approval. Nothing is preselected, so Answer waits for a choice. */
 export function QuestionCard({
   session,
@@ -101,25 +241,27 @@ export function QuestionCard({
 }: QuestionCardProps) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [own, setOwn] = useState("");
+  const [mixing, setMixing] = useState(false);
   const name = useId();
   const box = useRef<HTMLFieldSetElement>(null);
+  const isMacOs = mac ?? isMacDefault();
+  const chips = useKeys(isMacOs);
+  const canMix = canMixQuestion(multiSelect, options.length);
+  const many = Boolean(multiSelect || mixing);
+
+  const toggleMix = () => {
+    setMixing((was) => {
+      if (was) setChosen((picks) => picks.slice(0, 1));
+      return !was;
+    });
+  };
+
   // The window's keys read the latest picks without listening again on each one.
-  const latest = useRef({ options, multiSelect, onAnswer, answer: [] as string[] });
+  const latest = useRef<Latest>({ options, many, canMix, onAnswer, answer: [], toggleMix, setChosen });
 
   useEffect(() => {
     if (!keys || answered !== undefined) return;
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      // A text field takes digits as text, a sheet over the card has keys of its own, and inside the card the card's own
-      // ⌘↵ answers.
-      if (e.repeat || e.defaultPrevented || typing(e.target) || layerOpen()) return;
-      const { options: opts, multiSelect: many, onAnswer: send, answer: now } = latest.current;
-      const act = keyAction(e, opts, now, mac);
-      const inside = e.target instanceof Node && box.current?.contains(e.target);
-      if (!act || (act === "answer" && inside)) return;
-      e.preventDefault();
-      if (act === "answer") send(now);
-      else setChosen((was) => picked(was, act.label, act.alone || !many));
-    };
+    const onKey = (e: globalThis.KeyboardEvent) => handleWindowKey(e, box.current, latest.current, mac);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [keys, answered, mac]);
@@ -132,9 +274,9 @@ export function QuestionCard({
     );
   }
 
-  const toggle = (label: string) => setChosen((now) => picked(now, label, !multiSelect));
-  const answer = own.trim() ? [own.trim()] : chosen;
-  latest.current = { options, multiSelect, onAnswer, answer };
+  const toggle = (label: string) => setChosen((now) => picked(now, label, !many));
+  const answer = answerOf(mixing, chosen, own);
+  latest.current = { options, many, canMix, onAnswer, answer, toggleMix, setChosen };
   const submit = () => {
     if (answer.length > 0) onAnswer(answer);
   };
@@ -145,17 +287,11 @@ export function QuestionCard({
     }
   };
 
-  const ownWords = other && (
-    <input
-      className="kd-option-other"
-      aria-label="Other answer"
-      placeholder={band ? "Other…" : "Or type your own answer"}
-      value={own}
-      onChange={(e) => setOwn(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" && !e.metaKey) submit();
-      }}
-    />
+  const mixButton = (
+    <MixToggle canMix={canMix} mixing={mixing} keys={keys} kbd={chips("question.mix")} onToggle={toggleMix} />
+  );
+  const ownWords = (
+    <OwnInput other={other} mixing={mixing} band={Boolean(band)} value={own} onChange={setOwn} onSubmit={submit} />
   );
 
   return (
@@ -165,39 +301,22 @@ export function QuestionCard({
       onKeyDown={onKeyDown}
       {...(band ? { "aria-labelledby": `${name}-question` } : {})}
     >
-      {band ? (
-        <BandHead ring="waiting" label={whoAsks(band)} meta={session} more={band.more} help={band.help} />
-      ) : (
-        <legend className="kd-question-head">
-          <StatusRing state="waiting" size={14} />
-          Question · {session}
-        </legend>
-      )}
+      <QuestionHead band={band} session={session} mixButton={mixButton} />
       <p id={`${name}-question`} className="kd-question-text">
         {question}
       </p>
       <div className="kd-question-options">
         {options.map((o, i) => (
-          <label key={o.label} className="kd-option">
-            <input
-              type={multiSelect ? "checkbox" : "radio"}
-              name={name}
-              checked={chosen.includes(o.label)}
-              onChange={() => toggle(o.label)}
-            />
-            <span className="kd-option-label">{o.label}</span>
-            {o.description && <span className="kd-option-desc">{o.description}</span>}
-            {o.preview && (
-              <iframe
-                className="kd-option-preview"
-                title={`Preview: ${o.label}`}
-                sandbox={PREVIEW_SANDBOX}
-                srcDoc={previewDoc(o.preview)}
-                tabIndex={-1}
-              />
-            )}
-            {keys && i < 9 && <Kbd keys={String(i + 1)} />}
-          </label>
+          <OptionRow
+            key={o.label}
+            option={o}
+            index={i}
+            name={name}
+            many={many}
+            checked={chosen.includes(o.label)}
+            keys={keys}
+            onToggle={() => toggle(o.label)}
+          />
         ))}
         {band && ownWords}
       </div>
@@ -210,17 +329,8 @@ export function QuestionCard({
           </>
         }
       >
-        <Button
-          variant="primary"
-          kbd={
-            (mac ?? (typeof navigator !== "undefined" && (navigator.userAgent?.includes("Macintosh") ?? false)))
-              ? "⌘↵"
-              : "Ctrl↵"
-          }
-          disabled={answer.length === 0}
-          onClick={submit}
-        >
-          Answer
+        <Button variant="primary" kbd={isMacOs ? "⌘↵" : "Ctrl↵"} disabled={answer.length === 0} onClick={submit}>
+          {submitLabel(mixing, chosen.length)}
         </Button>
       </CardActions>
     </fieldset>

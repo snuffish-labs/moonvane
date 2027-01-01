@@ -128,6 +128,34 @@ export const NEEDS_YOU: FeatureGroup = {
       },
     },
     {
+      id: "mix-answers",
+      name: "Mix the answers to a question",
+      does: "Tick two or more options on a single-choice question and ask Claude to propose new choices that combine them.",
+      wayIn: "Mix answers in the question card's header, in Needs you, in the chat or on a phone.",
+      keys: "{question.mix}",
+      shortcuts: ["Needs you: Mix two or more options on a question"],
+      place: "needs-you",
+      demonstration: {
+        steps: [
+          {
+            says: "A question asks you to pick one option, and Mix answers stands in its header.",
+            does: [{ press: "{window.needsYou}" }],
+            shows: "Mix answers",
+          },
+          {
+            says: "{question.mix} switches the options to checkboxes so you can pick several.",
+            does: [{ press: "{question.mix}" }],
+            shows: "Ask for a mix",
+          },
+          {
+            says: "Pick the ones you like with 1–9, then ⌘↵ asks Claude for new combined options.",
+            does: [{ press: "1 2" }],
+            shows: "Ask for a mix (2)",
+          },
+        ],
+      },
+    },
+    {
       id: "what-an-entry-is-about",
       name: "What an entry is about",
       does: "What led a session to its question, the item a mention is on, or the lines a comment is on, beside the open entry.",

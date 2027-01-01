@@ -164,11 +164,11 @@ Where Claude asks you to choose on a question card, tick the answers you like an
 instead of picking one (matching [decision 2907](../decisions/2907-a-pick-can-be-a-mix.md)). Promoted from Ideas by
 Snuffish on 2027-01-01; tracking issue [#2992](https://github.com/snuffish-labs/moonvane/issues/2992).
 
-- **MX1.** Draw three directions on Needs you's question card (`C-queue`), pick, and record the board.
+- ✓ **MX1.** Draw three directions on Needs you's question card (`C-queue`), pick, and record the board.
 
-- **MX2.** Multi-pick mix UI and prompt formatting in `QuestionCard`, Needs you, session chat and phone.
+- ✓ **MX2.** Multi-pick mix UI and prompt formatting in `QuestionCard`, Needs you, session chat and phone.
 
-- **MX3.** Tour row, guide update and visual board comparison.
+- ✓ **MX3.** Tour row, guide update and visual board comparison.
 
 ## CD · Show what a command does on approval cards
 

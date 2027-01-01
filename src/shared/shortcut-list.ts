@@ -290,6 +290,7 @@ const needsYou: Row[] = [
   fixed("go", "↵", "Leave out the picture you are on, in a coordinator's proposal", ["queue"]),
   fixed("together", "1–9", "Pick a question's option", ["queue"]),
   change("question.recommended", "Pick the recommended option", ["queue"]),
+  change("question.mix", "Mix two or more options on a question", ["queue"]),
   change("queue.undo", "Undo the last answer while it waits to send", ["queue"]),
   change("queue.notNow", "Not now, to a mention", ["queue"]),
   change("queue.filters", "Go to the filters", ["queue"]),

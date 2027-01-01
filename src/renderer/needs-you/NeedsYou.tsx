@@ -436,6 +436,9 @@ function answerHints({ card }: Waiting, mac: boolean, chips: Chips): KeyHint[] {
     ...(card.questions.some((q) => recommended(q.options))
       ? [[[chips("question.recommended")], "pick recommended"] satisfies KeyHint]
       : []),
+    ...(card.questions.some((q) => !q.multiSelect && q.options.length >= 2)
+      ? [[[chips("question.mix")], "mix"] satisfies KeyHint]
+      : []),
     [main, "answer"],
   ];
 }
