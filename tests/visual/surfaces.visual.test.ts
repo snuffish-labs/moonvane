@@ -62,7 +62,12 @@ const draws = async (its: Page | Promise<Page>) => {
 // Once in CI the page stood still from one test on, and nothing said whether the browser did too (#2897).
 afterEach(async ({ task }) => {
   if (task.result?.state !== "fail") return;
-  console.error(`draws frames: this page ${await draws(page)}, a new one ${await draws(browser.newPage())}`);
+  const opened = browser.newPage();
+  try {
+    console.error(`draws frames: this page ${await draws(page)}, a new one ${await draws(opened)}`);
+  } finally {
+    void opened.then((p) => p.close()).catch(() => undefined);
+  }
 });
 
 describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
