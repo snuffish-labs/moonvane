@@ -33,7 +33,6 @@ import { closesWithWords, isCommand } from "../chat/waiting.js";
 import { errorText } from "../error-text.js";
 import { FindInPage } from "../find/FindInPage.js";
 import { Finding } from "../find/unfold.js";
-import { HelpedChat } from "../help/ChatMark.js";
 import { lazyView } from "../lazy-view.js";
 import { type PanelRange, shareOfParent, useHeight, usePanelSize, useWidth } from "../panel-size.js";
 import { questionOf } from "../review/question.js";
@@ -627,161 +626,159 @@ export function SessionView({
   return (
     <SourceReviewContext.Provider value={sourceReview}>
       <SurfaceWorkersContext.Provider value={subagents}>
-        <HelpedChat.Provider value={visible}>
-          <div
-            ref={viewRef}
-            className="kd-session-view"
-            data-has-stage={hasStageContent || undefined}
-            style={{ "--kd-stage-width": `${stageSize.value}%` } as React.CSSProperties}
-          >
-            <div ref={containerRef} className="kd-session-split" data-beside={beside} inert={covered}>
-              <Finding.Provider value={finding}>
-                <div className="kd-session-chat" hidden={maximized} data-under-agents={agents.open || undefined}>
-                  {hasStageContent && stageHidden && (
-                    <div className="kd-stage-hidden">
-                      <Button
-                        variant="quiet"
-                        onClick={() => {
-                          setStageHidden(false);
-                          agents.close();
-                        }}
-                      >
-                        Show stage
-                      </Button>
-                    </div>
-                  )}
-                  <SurfaceLinksContext.Provider value={surfaceLinks}>
-                    {chat({
-                      inlineSurfaces: (
-                        <InlineSurfaceList
-                          store={client.surfaces}
-                          inert={showStarting}
-                          onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
-                          onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
-                          hostActions={hostActions}
-                        />
-                      ),
-                      messages: snap.messages,
-                      busy: snap.state.busy,
-                      working,
-                      waitingSurfaces: surfacesWaitedFor(client),
-                      live: writable,
-                      loaded: snap.state.threadId !== "",
-                      visible,
-                      stopped: snap.state.stopped,
-                      starting: overBox,
-                      covered,
-                      draft,
-                      setDraft,
-                      send: sendMessage,
-                      sendBeside: (text, answered = false) => sendChat(text, [], answered),
-                      stop: () => client.send({ type: "interrupt" }),
-                      rewind:
-                        live && !snap.state.busy
-                          ? (m, files) => {
-                              client.send({ type: "rewind", messageId: m.id, ...(files && { files }) });
-                              // The coordinator's words would go out as the user's, and a click or reply on a surface is
-                              // DSL the user never wrote, so there is nothing to edit.
-                              if (saidBy(m) || parseSurfaceChatMessage(extractText(m))) return;
-                              // A stored message has only a placeholder for each image.
-                              const words = m.parts.filter((p) => p.type !== "text" || p.content !== "[image]");
-                              setDraft(extractText({ ...m, parts: words }));
-                              attachments.restore(imagesOf(m));
-                            }
-                          : undefined,
-                      ...rewindsOf(sessionId, there),
-                      ...takingOut(client, live, snap.state.busy),
-                      errors: [attachError, snap.state.error].filter((e) => e !== null),
-                      commands: withBtw(snap.state.commands, aside.slot),
-                      aside: aside.slot,
-                      history,
-                      queued: snap.queue.map((q) => ({ id: q.id, text: q.text, held: q.held })),
-                      sendQueuedNow: snap.state.started ? (id) => client.sendQueuedNow(id) : null,
-                      deleteQueued: (id) => {
-                        const text = snap.queue.find((q) => q.id === id)?.text;
-                        client.deleteQueued(id);
-                        if (text !== undefined) void bridge().plan.unqueued(sessionId, text);
-                      },
-                      attachments: attachments.attachments,
-                      attach: (files) => {
-                        setAttachError(null);
-                        void attachments.attach(files);
-                      },
-                      removeAttachment: (id) => {
-                        setAttachError(null);
-                        attachments.remove(id);
-                      },
-                      replaceAttachment: (id, file) => {
-                        setAttachError(null);
-                        void attachments.replace(id, file);
-                      },
-                      focusSignal,
-                      cards: snap.state.cards,
-                      answer: (id, answer) => {
-                        if ("start" in answer) startProposal(id, answer);
-                        else client.send({ type: "answer", id, answer });
-                      },
-                      subagents: { ...subagents, ...agents.slot, noteSent: snap.state.noteSent },
-                      checklist: snap.state.checklist,
-                    })}
-                  </SurfaceLinksContext.Provider>
-                </div>
-
-                {beside && (
-                  <Divider
-                    {...stageSize}
-                    className="kd-session-splitter"
-                    what={agents.what}
-                    dir="row"
-                    side="after"
-                    step={5}
-                    unit={shareOfParent}
-                  />
+        <div
+          ref={viewRef}
+          className="kd-session-view"
+          data-has-stage={hasStageContent || undefined}
+          style={{ "--kd-stage-width": `${stageSize.value}%` } as React.CSSProperties}
+        >
+          <div ref={containerRef} className="kd-session-split" data-beside={beside} inert={covered}>
+            <Finding.Provider value={finding}>
+              <div className="kd-session-chat" hidden={maximized} data-under-agents={agents.open || undefined}>
+                {hasStageContent && stageHidden && (
+                  <div className="kd-stage-hidden">
+                    <Button
+                      variant="quiet"
+                      onClick={() => {
+                        setStageHidden(false);
+                        agents.close();
+                      }}
+                    >
+                      Show stage
+                    </Button>
+                  </div>
                 )}
-                {stageInPage && (
-                  <div
-                    ref={stagePaneRef}
-                    {...(showStage ? { className: "kd-session-stage-pane" } : { hidden: true })}
-                    tabIndex={-1}
-                    data-maximized={maximized || undefined}
-                    inert={stage !== undefined && showStarting}
-                  >
-                    {stage ? (
-                      stage(
-                        <StageTools
-                          maximized={maximized}
-                          onMaximize={toggleMaximized}
-                          onClose={() => setStageHidden(true)}
-                        />,
-                      )
-                    ) : (
-                      <SurfaceStage
+                <SurfaceLinksContext.Provider value={surfaceLinks}>
+                  {chat({
+                    inlineSurfaces: (
+                      <InlineSurfaceList
                         store={client.surfaces}
-                        sessionId={sessionId}
-                        cwd={cwd}
-                        onReopen={onReopenSurface}
+                        inert={showStarting}
                         onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
                         onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
                         hostActions={hostActions}
+                      />
+                    ),
+                    messages: snap.messages,
+                    busy: snap.state.busy,
+                    working,
+                    waitingSurfaces: surfacesWaitedFor(client),
+                    live: writable,
+                    loaded: snap.state.threadId !== "",
+                    visible,
+                    stopped: snap.state.stopped,
+                    starting: overBox,
+                    covered,
+                    draft,
+                    setDraft,
+                    send: sendMessage,
+                    sendBeside: (text, answered = false) => sendChat(text, [], answered),
+                    stop: () => client.send({ type: "interrupt" }),
+                    rewind:
+                      live && !snap.state.busy
+                        ? (m, files) => {
+                            client.send({ type: "rewind", messageId: m.id, ...(files && { files }) });
+                            // The coordinator's words would go out as the user's, and a click or reply on a surface is
+                            // DSL the user never wrote, so there is nothing to edit.
+                            if (saidBy(m) || parseSurfaceChatMessage(extractText(m))) return;
+                            // A stored message has only a placeholder for each image.
+                            const words = m.parts.filter((p) => p.type !== "text" || p.content !== "[image]");
+                            setDraft(extractText({ ...m, parts: words }));
+                            attachments.restore(imagesOf(m));
+                          }
+                        : undefined,
+                    ...rewindsOf(sessionId, there),
+                    ...takingOut(client, live, snap.state.busy),
+                    errors: [attachError, snap.state.error].filter((e) => e !== null),
+                    commands: withBtw(snap.state.commands, aside.slot),
+                    aside: aside.slot,
+                    history,
+                    queued: snap.queue.map((q) => ({ id: q.id, text: q.text, held: q.held })),
+                    sendQueuedNow: snap.state.started ? (id) => client.sendQueuedNow(id) : null,
+                    deleteQueued: (id) => {
+                      const text = snap.queue.find((q) => q.id === id)?.text;
+                      client.deleteQueued(id);
+                      if (text !== undefined) void bridge().plan.unqueued(sessionId, text);
+                    },
+                    attachments: attachments.attachments,
+                    attach: (files) => {
+                      setAttachError(null);
+                      void attachments.attach(files);
+                    },
+                    removeAttachment: (id) => {
+                      setAttachError(null);
+                      attachments.remove(id);
+                    },
+                    replaceAttachment: (id, file) => {
+                      setAttachError(null);
+                      void attachments.replace(id, file);
+                    },
+                    focusSignal,
+                    cards: snap.state.cards,
+                    answer: (id, answer) => {
+                      if ("start" in answer) startProposal(id, answer);
+                      else client.send({ type: "answer", id, answer });
+                    },
+                    subagents: { ...subagents, ...agents.slot, noteSent: snap.state.noteSent },
+                    checklist: snap.state.checklist,
+                  })}
+                </SurfaceLinksContext.Provider>
+              </div>
+
+              {beside && (
+                <Divider
+                  {...stageSize}
+                  className="kd-session-splitter"
+                  what={agents.what}
+                  dir="row"
+                  side="after"
+                  step={5}
+                  unit={shareOfParent}
+                />
+              )}
+              {stageInPage && (
+                <div
+                  ref={stagePaneRef}
+                  {...(showStage ? { className: "kd-session-stage-pane" } : { hidden: true })}
+                  tabIndex={-1}
+                  data-maximized={maximized || undefined}
+                  inert={stage !== undefined && showStarting}
+                >
+                  {stage ? (
+                    stage(
+                      <StageTools
                         maximized={maximized}
                         onMaximize={toggleMaximized}
                         onClose={() => setStageHidden(true)}
-                        away={!showStage}
-                        inert={showStarting}
-                        views={stageViews}
-                      />
-                    )}
-                  </div>
-                )}
-                {agents.place}
-              </Finding.Provider>
-              <FindInPage pane={containerRef} open={finding} onOpen={setFinding} />
-            </div>
-            {terminals.place}
-
-            {overView && <div className="kd-session-starting">{overView}</div>}
+                      />,
+                    )
+                  ) : (
+                    <SurfaceStage
+                      store={client.surfaces}
+                      sessionId={sessionId}
+                      cwd={cwd}
+                      onReopen={onReopenSurface}
+                      onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
+                      onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+                      hostActions={hostActions}
+                      maximized={maximized}
+                      onMaximize={toggleMaximized}
+                      onClose={() => setStageHidden(true)}
+                      away={!showStage}
+                      inert={showStarting}
+                      views={stageViews}
+                    />
+                  )}
+                </div>
+              )}
+              {agents.place}
+            </Finding.Provider>
+            <FindInPage pane={containerRef} open={finding} onOpen={setFinding} />
           </div>
-        </HelpedChat.Provider>
+          {terminals.place}
+
+          {overView && <div className="kd-session-starting">{overView}</div>}
+        </div>
       </SurfaceWorkersContext.Provider>
     </SourceReviewContext.Provider>
   );
