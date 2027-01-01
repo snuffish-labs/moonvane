@@ -885,13 +885,13 @@ The shared shortcut bar at the foot of keyboard-driven views (`src/ui/components
 - A `--rule` `--line` rule on top, inset `--space-1` `--space-4`, in mono `--text-xs` `--fg-2`.
 - Context-aware hints sit at the left in a single-line row (`--space-4` apart), each showing its `<Kbd>` chip(s) and short label (`--space-2` apart); hints that do not fit clip whole rather than wrapping.
 - `[?] all keys` sits right-aligned at the end of the bar.
-- In a view with [help](#help) `[⇧F1] help` stands before it as a button in the same text, in `--accent` with its chip while help is on.
+- In a view with [help](#help) `[⇧F1] help` stands before it as a button in the same text, in `--accent` with its chip while help is on. A session's chat has no keys footer: there the button ends the status bar, and help's own hints take the place of the bar's words (board `HL-chat`).
 
 ### Help
 
-What ⇧F1 puts on a view (boards `HL-on` and `HL-more`, `src/renderer/help/`).
+What ⇧F1 puts on a view (boards `HL-on`, `HL-more` and `HL-chat`, `src/renderer/help/`).
 
-- **The mark** is a round ? of `--icon`, last in its part's heading and `--space-2` from it: 1px `--line-control`, `--fg-3`, `--text-xs`. The open one is `--fg` on `--pick-surface` with an `--accent` edge.
+- **The mark** is a round ? of `--icon`, last in its part's heading and `--space-2` from it, or before the key of the message box, which has no heading: 1px `--line-control`, `--fg-3`, `--text-xs`. The open one is `--fg` on `--pick-surface` with an `--accent` edge.
 - **The box** hangs `--space-2` under the open mark, `--help` wide: `--surface-raised`, 1px `--line-pop`, `--radius-2`, `--space-4` inside. The part's name in weight 600 `--fg` over the text in `--text-base` `--fg-2`, with keys as chips. Under a `--line` rule stand Read more and Guide ↗ in `--accent`, each with its chip. It opens on the side of the mark with more room, appears without motion, and scrolls inside when a section is longer than that room.
 
 ### Menu

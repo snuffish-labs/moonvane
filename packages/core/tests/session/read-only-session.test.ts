@@ -57,11 +57,12 @@ type Heard = {
 // One file per test: a CLI that is still stopping when the next test begins would write into that test's.
 let tests = 0;
 const heardIn = () => join(dir, `heard-${tests}`);
+// Without what comes after the last line's end: a long line can be read while only its start is written.
 const heard = (): Heard[] =>
   existsSync(heardIn())
     ? readFileSync(heardIn(), "utf8")
-        .trim()
         .split("\n")
+        .slice(0, -1)
         .map((l) => JSON.parse(l) as Heard)
     : [];
 

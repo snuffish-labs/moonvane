@@ -1,6 +1,6 @@
 # 0030. Multiplex sessions in one shared utilityProcess
 
-- **Status:** Accepted
+- **Status:** Accepted; its `utilityProcess` superseded by [2706](2706-the-session-host-is-a-process-of-its-own.md)
 - **Date:** 2026-12-18
 - **Supersedes:** the "one session per Electron `utilityProcess`" clause of [0002. Klådler orchestrates every session](0002-kladler-orchestrates.md)
 

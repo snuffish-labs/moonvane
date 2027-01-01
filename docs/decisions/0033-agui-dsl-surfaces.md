@@ -1,7 +1,7 @@
 # 0033. Replace Visual Companion with native AG-UI + DSL surfaces
 
-**Status:** Accepted
-**Date:** 2026-12-19
+- **Status:** Accepted
+- **Date:** 2026-12-19
 
 ## Context
 

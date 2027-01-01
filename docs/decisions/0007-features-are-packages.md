@@ -1,6 +1,8 @@
 # 0007. Features are packages in this repository, not runtime plugins
 
-- **Status:** Accepted
+- **Status:** Accepted; its timing for the app-area contract superseded by [0027](0027-azure-devops-class-and-core-helpers.md),
+  per-session process clause superseded by [0030](0030-shared-session-host.md), point 1 for view code superseded by
+  [1873](1873-views-stay-behind-boundaries.md)
 - **Date:** 2026-12-15
 - **Superseded in part by:** [0030](0030-shared-session-host.md) (per-session `utilityProcess` clause),
   [1873](1873-views-stay-behind-boundaries.md) (point 1, for view code)

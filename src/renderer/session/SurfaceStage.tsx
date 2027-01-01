@@ -20,6 +20,8 @@ import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { StatusPill } from "../../ui/components/StatusPill.js";
 import { useKeys } from "../bound-keys.js";
 import { Folded } from "../find/unfold.js";
+import { ChatMark } from "../help/ChatMark.js";
+import type { HelpPart } from "../help/parts.js";
 import { usePanelSize } from "../panel-size.js";
 import { onTabKeyDown } from "../parts/tab-keys.js";
 import { useNote } from "../review/menus.js";
@@ -58,6 +60,8 @@ export interface StageView {
   onShow: () => void;
   /** Another tab was picked. */
   onOther: () => void;
+  /** What help says of it. */
+  help: HelpPart;
   /** It has a Close of its own, so Hide stage isn't beside it. */
   closes?: true;
   /** Its tab comes after the surfaces', and starts with this. */
@@ -358,6 +362,7 @@ function ActiveStageSurface({
           <StageTools maximized={maximized} onMaximize={onMaximize} onClose={onClose} />
         </>
       }
+      help={<ChatMark part="chat.surface" />}
       after={
         <div className="kd-stage-reuse">
           {onReopen && (
@@ -688,6 +693,7 @@ export function SurfaceStage({
       >
         {viewShown && (
           <>
+            <ChatMark part={viewShown.help} />
             <span ref={setViewHead} className="kd-stage-view-head" />
             <ViewTools closes={viewShown.closes} {...{ maximized, onMaximize, onClose }} />
           </>

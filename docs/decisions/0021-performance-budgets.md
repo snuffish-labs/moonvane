@@ -1,6 +1,6 @@
 # 0021. Performance budgets fail the build; trends only report
 
-- **Status:** Accepted
+- **Status:** Accepted; its total JS budget superseded by [2176](2176-total-js-only-reports.md)
 - **Date:** 2026-12-16
 
 ## Context

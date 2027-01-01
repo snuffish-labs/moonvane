@@ -28,6 +28,7 @@ import { layerOpen, sheetOpen } from "../../ui/sheet-open.js";
 import { boundKeys, type Chips, isKey, isMenuKey, useKeys, wayOf } from "../bound-keys.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
+import { ChatHelpKeys, HelpInBar } from "../help/HelpInBar.js";
 import { useHelp } from "../help/helping.js";
 import { modKey, pressed, WAY_KEYS, windowKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
@@ -644,6 +645,7 @@ function sessionsIn(rows: readonly WorkspaceEntry[], route: Route) {
     ordinary,
     reviewable: ordinary && !coordinator && !server,
     messageReady,
+    chat: ordinary && !queued && overOf(route) === null && route.session.page.tab === "Conversation",
   };
 }
 
@@ -844,6 +846,8 @@ function ModeChip({ chip, vim }: { chip: string; vim: VimSettings }) {
 function StatusWords(p: {
   /** Shared with the open review in zen mode, whose keys take the words' place, but for a notice or the messages. */
   foot: "one" | undefined;
+  /** A session's chat shows, which has no foot of its own to say how to get help. */
+  chat: boolean;
   shown: SessionEntry | undefined;
   count: number;
   /** The inbox's or the open review's words, said instead while Pull requests or a review session shows. */
@@ -857,16 +861,34 @@ function StatusWords(p: {
   onMessages: () => void;
 }) {
   if (p.foot && p.notice === null && !p.listing) return null;
-  return (
+  const words = (
     <>
-      {p.listing && <MessagesList messages={p.messages} />}
       {p.notice === null && p.shown && <StatusRing state={p.shown.ring} size={12} />}
       <button type="button" className="kd-window-status" title="Earlier messages" onClick={p.onMessages}>
         {p.notice ?? p.pulls ?? statusWords(p.shown, p.count)}
       </button>
       {p.hint}
+    </>
+  );
+  const end = (
+    <>
       {p.sessionMenu}
       <CursorPlace />
+    </>
+  );
+  return (
+    <>
+      {p.listing && <MessagesList messages={p.messages} />}
+      {p.chat ? (
+        <HelpInBar words={words} says={p.notice !== null}>
+          {end}
+        </HelpInBar>
+      ) : (
+        <>
+          {words}
+          {end}
+        </>
+      )}
     </>
   );
 }
@@ -1367,6 +1389,7 @@ export function Window(props: WindowProps) {
     children,
   } = props;
   const main = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLElement>(null);
   const keys = useRef({ lastG: { at: 0 }, typed: { at: 0, field: null as HTMLElement | null } });
   const mode = useKeyMode();
   const [command, openCommand, closeCommand] = useCommandLine(vim.vimKeys, mac);
@@ -1397,10 +1420,8 @@ export function Window(props: WindowProps) {
     (to: Over) => session !== null && go({ view: "session", id: session, over: to }),
     [session, go],
   );
-  const { sessions, all, shown, pull, coordinator, queued, server, ordinary, reviewable, messageReady } = sessionsIn(
-    rows,
-    route,
-  );
+  const { sessions, all, shown, pull, coordinator, queued, server, ordinary, reviewable, messageReady, chat } =
+    sessionsIn(rows, route);
   const sidebar = useSidebar(props.onNotice, inItsPlace(view));
   const onSidebar = sidebar.toggle;
   const words = useRailWords(sidebar.rail, sessions);
@@ -1683,8 +1704,9 @@ export function Window(props: WindowProps) {
           />
         </Suspense>
       )}
-      <footer className="kd-window-footer">
+      <footer ref={bar} className="kd-window-footer">
         <ModeChip chip={chip} vim={vim} />
+        <ChatHelpKeys chat={chat} bar={bar} />
         {command ? (
           <CommandLine
             commands={lineCommands(acts, chips)}
@@ -1695,6 +1717,7 @@ export function Window(props: WindowProps) {
         ) : (
           <StatusWords
             foot={oneFoot}
+            chat={chat}
             shown={shown}
             count={all.length}
             pulls={viewWordsOf(props, shown, all)}

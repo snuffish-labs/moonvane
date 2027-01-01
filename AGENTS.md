@@ -17,8 +17,9 @@ unfinished. Search each for what your change touches (`grep -n`), and read that 
   them before any change to how something looks.
 - **Which process owns what:** *The processes* in [`docs/architecture.md`](docs/architecture.md), and each file or
   channel you change, by name.
-- **Why it is the way it is:** the titles in [`docs/decisions/`](docs/decisions/README.md), and the records your change
-  touches. Don't undo a decision without a new record.
+- **Why it is the way it is:** the titles of the records in `docs/decisions/`
+  ([how to list them](docs/decisions/README.md#finding-a-record)), and the records your change touches. Don't undo a
+  decision without a new record.
 
 ## Commands
 
@@ -90,7 +91,7 @@ unfinished. Search each for what your change touches (`grep -n`), and read that 
 | A token, a component or how something looks | `DESIGN.md` |
 | How to run, build or install MoonVane | `README.md` |
 | CI, the life cycle of a change, a check | `docs/development.md` |
-| A choice someone could reasonably question | A new record in `docs/decisions/`, and a row in its `README.md` |
+| A choice someone could reasonably question | A new record in `docs/decisions/`, and the Status of a record it changes |
 | A plan step, finished | Tick it in `docs/design/plan.md` |
 | A word for a new thing | `docs/glossary.md` |
 | A new page | Its kind and place from `docs/README.md`, and a line there; a guide or reference page also its group in `scripts/docs-site/pages.ts` |
@@ -178,8 +179,9 @@ Lanes run side by side, so every PR is built to merge into a `main` that moved w
 - **Add, don't rewrite, in shared pages.** Change only the item your step is about; don't rewrap, reorder or
   reformat the rest of a shared page.
 - **A decision record takes its pull request's number** ([decision 1529](docs/decisions/1529-records-take-the-pull-requests-number.md)),
-  so open the draft first. No other pull request can have it. The decisions index merges by union, so two new rows
-  both stay; drop a row that ends up there twice.
+  so open the draft first. No other pull request can have it. Add only the record's own file: no page lists
+  the records, since GitHub would have two pull requests that each add a row conflict
+  ([decision 2912](docs/decisions/2912-a-record-is-listed-nowhere-else.md)).
 - **Merge `main` in only when the PR conflicts with it or fails in the merge queue**, and run `npm run check` again. The
   queue tests every PR on top of the latest `main`, and each push runs the whole CI again.
 - **Lanes own folders.** Plan lanes so two never edit the same source files, as

@@ -92,6 +92,7 @@ function view(
       accounts={<p>The Azure DevOps sign-in</p>}
       servers={null}
       library={noLibrary}
+      onLibrary={vi.fn()}
       optOut={optOut}
       phone={noPhone}
       server={null}
@@ -128,6 +129,7 @@ function Edited() {
       accounts={null}
       servers={null}
       library={noLibrary}
+      onLibrary={vi.fn()}
       optOut={noOptOut}
       phone={noPhone}
       server={null}
@@ -187,6 +189,7 @@ describe("Settings", () => {
         accounts={null}
         servers={null}
         library={noLibrary}
+        onLibrary={vi.fn()}
         optOut={noOptOut}
         phone={noPhone}
         server={null}
@@ -931,6 +934,7 @@ describe("Settings", () => {
         accounts={null}
         servers={null}
         library={noLibrary}
+        onLibrary={vi.fn()}
         optOut={noOptOut}
         phone={noPhone}
         server={null}
@@ -1217,6 +1221,7 @@ describe("CS5 keyboard, search, select, and project guards", () => {
           accounts: null,
           servers: null,
           library: noLibrary,
+          onLibrary: vi.fn(),
           optOut: noOptOut,
           phone: noPhone,
           server: null,

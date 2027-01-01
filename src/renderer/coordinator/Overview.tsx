@@ -8,6 +8,7 @@ import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { PlanRings } from "../chat/PlanRings.js";
+import { ChatMark } from "../help/ChatMark.js";
 import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
 import { usePlans } from "../session/use-plans.js";
 import { menuLabel } from "../session-menu/SessionMenu.js";
@@ -49,7 +50,10 @@ export function CoordinatorOverview({ views, id, tools, onOpen }: CoordinatorOve
           <div className="kd-surf-top">
             <header>
               <div className="kd-coordinator-overview-head">
-                <h2 className="kd-surf-title">Overview</h2>
+                <h2 className="kd-surf-title">
+                  Overview
+                  <ChatMark part="chat.sessions" />
+                </h2>
                 <div className="kd-surf-header-tools">{tools}</div>
               </div>
               <p className="kd-surf-meta">Built by MoonVane from each session's row, so it costs no tokens</p>

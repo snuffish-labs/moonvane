@@ -3889,6 +3889,41 @@ it("opens Settings at Surfaces, where the rules are, from the Library's Rules in
   );
 });
 
+it("shows the Library from the stage's Templates tab, from Settings › Surfaces and from New session", async () => {
+  const settings: SettingsSnapshot = {
+    ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, always: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
+    ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
+    libraryFolder: "",
+  };
+  const onChange = (fn: (now: SettingsSnapshot) => void) => {
+    fn(settings);
+    return () => undefined;
+  };
+  const w = await open({ sessions: two, templates: libraryShelves(Date.now()) }, { settings: { onChange } });
+  const library = () => screen.queryByRole("region", { name: "Library" });
+  const click = async (name: RegExp) => {
+    const button = await screen.findByRole("button", { name });
+    await act(async () => void fireEvent.click(button));
+    await waitFor(() => expect(library()).not.toBeNull());
+  };
+  await openSurface(w, "a", "pick");
+  fireEvent.click(await screen.findByRole("tab", { name: "Templates" }));
+  expect(library()).toBeNull();
+  await click(/^Whole Library/);
+
+  await act(async () => void fireEvent.click(await screen.findByRole("button", { name: /^Rules in Settings/ })));
+  await waitFor(() => expect(library()).toBeNull());
+  await click(/^Open the Library/);
+  expect(screen.queryByRole("region", { name: "Surfaces" })).toBeNull();
+
+  // The buttons that say Whole and All show every shelf and no search, wherever you left the Library.
+  fireEvent.change(screen.getByRole("searchbox", { name: /^Search names/ }), { target: { value: "refund" } });
+  await press("n", { ctrlKey: true });
+  await waitFor(() => expect(library()).toBeNull());
+  await click(/^All 5 in the Library/);
+  expect(screen.getByRole<HTMLInputElement>("searchbox", { name: /^Search names/ }).value).toBe("");
+});
+
 it("restores focus inside Work when ⇧⌘D or the sidebar opens it with a page already open", async () => {
   await open({ sessions: two, work: withTask }, { items: { read: vi.fn(async () => TASK) } });
   // Go to Work and open the work item's page.

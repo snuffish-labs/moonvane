@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { type Card, EMPTY_USAGE } from "@moonvane/core/protocol";
-import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import type { Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
@@ -42,7 +41,6 @@ import {
 } from "../../src/renderer/example/plans-data.js";
 import { pull } from "../../src/renderer/example/pull-review-data.js";
 import { SLASH_COMMANDS } from "../../src/renderer/example/slash-commands.js";
-import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { FilesSince } from "../../src/shared/rewind-files.js";
 import { agentsHello } from "./agents-board.js";
@@ -69,46 +67,12 @@ import {
   whereMenu,
 } from "./compare-data.js";
 import { brokenLabels } from "./labels.js";
+import { receipts } from "./receipts.js";
 import { sideBySide } from "./side-by-side.js";
 import { windowReady } from "./window-ready.js";
 
 /** A session's chat, and the stage, plan and panes around it, beside their boards, part of `npm run compare`. */
 builtWindow(4475);
-
-/** The CT boards' panel, drawn from the parts a surface has: what a receipt was, and is. */
-const receiptsSurface =
-  parseAndValidateSurface(`surface "receipt" title="Receipt, before and after" slot=stage wait=true {
-  recommend "after" confidence=high why="The lines add up to what the card was charged." cost="Two lines each give up one öre."
-  options layout=columns {
-    option "before" title="Before" {
-      text "Ethiopia, 250 g: 79.98"
-      text "Total: 279.92"
-    }
-    option "after" title="After" {
-      text "Ethiopia, 250 g: 79.97"
-      text "Total: 279.90"
-    }
-  }
-}`).surface;
-if (!receiptsSurface) throw new Error("The CT boards' surface doesn't parse");
-
-const receipts = {
-  type: "chunk",
-  chunk: {
-    type: "CUSTOM",
-    name: SURFACE_EVENTS.OPEN,
-    timestamp: now,
-    value: {
-      id: "receipt",
-      rev: 1,
-      surface: receiptsSurface,
-      summary: extractSurfaceSummary(receiptsSurface),
-      data: {},
-      asker: { kind: "main" },
-      openedAt: now,
-    },
-  },
-};
 
 /** The context before the first message: what Claude Code loads, and a little it adds. */
 function emptyContext() {
@@ -126,8 +90,8 @@ const cartSessions: SessionInfo[] = [
 ].map((s, i) => ({ ...s, id: String(i + 1), state: "running", startedAt: now - HOUR }));
 
 /** The session alone, with nothing waiting beside it. */
-const cartWide = (hello: object): BridgeData => ({
-  ...{ past, sessions: cartSessions, waiting: [], inbox: { state: "signed-out" }, diffs: [], said: { "1": [hello] } },
+const cartWide = (...hello: object[]): BridgeData => ({
+  ...{ past, sessions: cartSessions, waiting: [], inbox: { state: "signed-out" }, diffs: [], said: { "1": hello } },
 });
 
 /** What changed since the newest message of the cart's session, one of them also by you. */
@@ -622,6 +586,20 @@ const BOARDS: Board[] = [
     keys: ["Meta+1"],
     open: (p) => p.getByRole("button", { name: "Put back" }).waitFor(),
     data: cartWide(removedHello(now)),
+  },
+  {
+    board: "HL-chat",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("region", { name: "Surface stage" }).getByText("279.92").first().waitFor();
+      await scrollUp(p);
+      await p.keyboard.press("Shift+F1");
+      await p.getByRole("note", { name: "What Claude did" }).waitFor();
+      await p.keyboard.press("Tab");
+      await p.keyboard.press("Tab");
+      await p.getByRole("note", { name: "Write to Claude" }).waitFor();
+    },
+    data: cartWide(cartHello(now, false), receipts),
   },
   {
     board: "CT-open",

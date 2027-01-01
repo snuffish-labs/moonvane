@@ -1,6 +1,7 @@
 # 0093. A coordinator can work in several repositories, and what belongs to one stays apart from the other's
 
-**Status:** Accepted · **Date:** 2026-12-24
+- **Status:** Accepted
+- **Date:** 2026-12-24
 
 ## Context
 

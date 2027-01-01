@@ -15,6 +15,7 @@ export function SettingsPage(props: {
   at: SettingsAt;
   onAt: (change: (was: SettingsAt) => SettingsAt) => void;
   onBack: () => void;
+  onLibrary: () => void;
   mac: boolean;
   /** Opens a session, such as one on your server that needs you. */
   onShow: (session: string) => void;

@@ -295,6 +295,7 @@ export function useAside(its: {
     ? {
         id: "on the side",
         name: "On the side",
+        help: "chat.aside",
         front,
         onShow: show,
         onOther: behind,

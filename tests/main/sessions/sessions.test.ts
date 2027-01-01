@@ -2141,6 +2141,83 @@ describe("starting from a handoff", () => {
     expect(next.last().posted).toEqual([]);
   });
 
+  it("starts a session that makes a template draft, tells its host so at each start, and finds it by the draft", async () => {
+    const draft = "5d0c6a1e-9b7f-4c3a-8e2d-1f4b6a7c8d9e";
+    const asked = "Which weeks did orders run late?";
+    const { sessions, forked, last, starts } = setup();
+    expect(await sessions.making(draft)).toBeNull();
+    const started = sessions.startMaking("/work/a", draft, { asked });
+    // Asked for twice at once, it is one session.
+    const twice = sessions.startMaking("/work/a", draft, { asked });
+    // Saved before its process is ready, with what it makes.
+    expect(sessions.open()).toMatchObject([{ title: "New template", firstMessage: asked, makes: draft }]);
+    last().ready();
+    expect([await started, await twice]).toEqual(["1", "1"]);
+    expect(forked).toHaveLength(1);
+    expect(starts).toMatchObject([{ resume: null, makes: draft }]);
+    expect(sessions.list()).toMatchObject([{ title: "New template", makes: draft }]);
+    expect(last().posted).toEqual([{ msg: { type: "write", id: "first", text: asked } }]);
+    expect(await sessions.making(draft)).toBe("1");
+    expect(await sessions.making(draft.replace("5d", "6e"))).toBeNull();
+
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    next.last().ready();
+    expect(next.starts).toMatchObject([{ makes: draft }]);
+    await next.sessions.stop("1");
+    const again = next.sessions.making(draft);
+    await new Promise((r) => setImmediate(r));
+    next.last().ready();
+    expect(await again).toBe("1");
+    expect(next.starts).toHaveLength(2);
+
+    // Its talk had a Claude Code session: that goes on, and nothing is said again.
+    const later = setup();
+    const claude = "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+    const resumed = later.sessions.startMaking("/work/a", draft, { resume: claude });
+    later.last().ready();
+    await resumed;
+    expect(later.starts).toMatchObject([{ resume: claude, makes: draft }]);
+    expect(later.last().posted).toEqual([]);
+    // Any other session makes none.
+    const other = later.sessions.start("/work/a", null);
+    later.last().ready();
+    await other;
+    expect(later.starts[1]).not.toHaveProperty("makes");
+    expect(later.sessions.list()[1]).not.toHaveProperty("makes");
+  });
+
+  it("is a session like any other once its template draft was saved or deleted, and its host is told", async () => {
+    const draft = "5d0c6a1e-9b7f-4c3a-8e2d-1f4b6a7c8d9e";
+    const { sessions, last, starts } = setup();
+    const started = sessions.startMaking("/work/a", draft, { asked: "Which weeks did orders run late?" });
+    last().ready();
+    await started;
+    last().posted.length = 0;
+    sessions.draftGone(draft.replace("5d", "6e"));
+    expect(last().posted).toEqual([]);
+    sessions.draftGone(draft);
+    expect(last().posted).toEqual([{ msg: { type: "template-draft-gone" } }]);
+    expect(sessions.list()[0]).not.toHaveProperty("makes");
+    expect(sessions.open()[0]).not.toHaveProperty("makes");
+    expect(await sessions.making(draft)).toBeNull();
+    const again = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await again;
+    expect(starts[1]).not.toHaveProperty("makes");
+
+    // Gone while its session still starts: the host was told that it makes one, and hears this once it is ready.
+    const early = setup();
+    const starting = early.sessions.startMaking("/work/a", draft, { resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    await new Promise((r) => setImmediate(r));
+    early.sessions.draftGone(draft);
+    expect(early.last().posted).toEqual([]);
+    early.last().ready();
+    await starting;
+    expect(early.last().posted).toEqual([{ msg: { type: "template-draft-gone" } }]);
+  });
+
   const noCard = () => false;
   it("starts one on a schedule with its message, and goes on as one after a relaunch", async () => {
     const { sessions, last, starts } = setup();

@@ -104,10 +104,11 @@ function coordinator(args: string[] = []) {
     data: { type: "tab" },
     ports: [{ postMessage: (text) => void shown.push(text), on, start: () => undefined }],
   });
+  // Without what comes after the last line's end: a long line can be read while only its start is written.
   const heard = () =>
     readFileSync(file, "utf8")
       .split("\n")
-      .filter(Boolean)
+      .slice(0, -1)
       .map((l) => JSON.parse(l) as Heard);
   const send = (msg: object) => fromWindow({ data: JSON.stringify(msg) });
   return {

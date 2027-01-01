@@ -32,6 +32,7 @@ async function home(state: ServerState | null = NORTH, folder: SessionFolder | P
     ...{ pickFolder: async () => null, readFolder: async () => folder, readFiles: async () => [] },
     ...{ onStart, onSchedule: async () => null, onOpenCloud: none, openPlans: async () => [], onRunPlan: none },
     ...{ onNewPlan: () => undefined, onReview: none, onContinue: none, onResume: () => undefined },
+    onLibrary: () => undefined,
   };
   const held = (now: ServerState | null) => (
     <Held {...props} server={now ? { state: now, onStart: there } : undefined} />

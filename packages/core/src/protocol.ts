@@ -251,6 +251,16 @@ export type HostMsg =
   | { type: "work-done" }
   /** A coordinator's session called report. It marks nothing: the coordinator hears of it in its next wake. */
   | ({ type: "report" } & Report)
+  /**
+   * A session that makes a template drew its draft: the surface's source as it is now, which holds the data it shows,
+   * for main to keep in the template draft, and its id, which the session's next start names as the draft's.
+   */
+  | { type: "template-draft"; surface: string; dsl: string }
+  /**
+   * The same session named the data its draft can be tried with: `shown` names the data the draft shows, which its
+   * source holds, and `others` are whole sets beside that.
+   */
+  | { type: "template-examples"; shown: string; others: TemplateExample[] }
   /** What Claude asks at the end of the chat, whenever that changes; null once it no longer waits for an answer. */
   | { type: "asked"; asked: ChatQuestion | null }
   /** The blocking DSL surfaces waiting for the user's reply, the whole set (on connect), then one at a time. */
@@ -459,6 +469,16 @@ export type ChatQuestion = { question: string; at: number; answers?: string[]; s
 /** The feeds main reads: the Azure DevOps account and its synced pull requests live there. */
 export type MainFeed = "azdo.prChecks";
 
+/** A set of example data a template's draft can be tried with, under the name the user picks it by. */
+export type TemplateExample = { name: string; data: Record<string, unknown> };
+/**
+ * The most a template draft keeps: sets of data to try it with beside the one it shows, characters in a set's name,
+ * and characters of its source, and of those sets as JSON. Each on its own, so that no set Claude was told is kept
+ * stops a later drawing from being kept. The session host refuses more where Claude gives it, and main where it is
+ * written.
+ */
+export const TEMPLATE_DRAFT_MOST = { others: 2, name: 80, size: 1_000_000 } as const;
+
 /** A blocking DSL surface waiting for the user's reply, projected into Needs you. */
 export type WaitingSurface = {
   id: string;
@@ -503,6 +523,7 @@ export type MainMsg =
   | AlwaysMsg
   | PhaseDoneReplyMsg
   | CodeDrawingsMsg
+  | TemplateDraftGoneMsg
   | StopTurnMsg
   | FoldersMsg
   | StartsWithMsg
@@ -552,6 +573,8 @@ export type FoldersMsg = { type: "folders"; folders: string[] };
 export type StartsWithMsg = { type: "starts-with"; mode?: PermissionMode; model?: string };
 /** Whether the user has drawings with code on, which counts at once for a session that runs. */
 export type CodeDrawingsMsg = { type: "code-drawings"; on: boolean };
+/** The template draft a session makes was saved or deleted: nothing it draws is kept in one any more. */
+export type TemplateDraftGoneMsg = { type: "template-draft-gone" };
 /**
  * Takes back what an earlier `SayMsg` with this `id` said. While that waits for the running turn it goes no further, and
  * nothing is said; once Claude has it, MoonVane says `instead`. The host decides which, so nothing comes in between.
@@ -1085,6 +1108,20 @@ function doingOf(call: unknown): HostMsg | null {
   return { type: "doing", call: { name, ...(isText(description) && { description }) } };
 }
 
+/** A surface's `$data`: an object, whatever it holds. */
+const dataOf = (data: unknown): Record<string, unknown> | null =>
+  typeof data === "object" && data !== null && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
+
+function templateExamplesOf({ shown, others }: Record<string, unknown>): HostMsg | null {
+  if (!isText(shown) || !Array.isArray(others)) return null;
+  const sets = others.map((set: unknown): TemplateExample | null => {
+    const { name, data } = dataOf(set) ?? {};
+    const its = dataOf(data);
+    return isText(name) && its ? { name, data: its } : null;
+  });
+  return sets.every((set) => set !== null) ? { type: "template-examples", shown, others: sets } : null;
+}
+
 type SimpleHostType = "ready" | "turn" | "idle" | "interrupted" | "work" | "work-done" | "app-stop";
 const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
   "ready",
@@ -1168,6 +1205,11 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["coordinate", coordinateOf],
   ["app", appCallOf],
   ["report", reportMsgOf],
+  [
+    "template-draft",
+    ({ surface, dsl }) => (isText(surface) && isText(dsl) ? { type: "template-draft", surface, dsl } : null),
+  ],
+  ["template-examples", templateExamplesOf],
 ]);
 
 /** A message from the session host, checked where it enters; null for anything else. */
