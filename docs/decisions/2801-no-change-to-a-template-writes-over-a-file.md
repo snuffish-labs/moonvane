@@ -1,6 +1,7 @@
 # 2801. No change to a template writes over a file
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [2932](2932-a-change-to-a-template-is-a-draft-that-knows-it.md) (saving a draft
+  writes over the template it changes, with the old content in the trash)
 - **Date:** 2026-12-31
 
 ## Context

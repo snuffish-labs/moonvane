@@ -81,8 +81,10 @@ export type Shelves = {
 export type TemplateDraft = {
   /** What main names it by. */
   id: string;
-  /** What you first said you wanted, in your words. */
+  /** What you first said you wanted, in your words; empty for a change to a template that no talk began on yet. */
   asked: string;
+  /** The template it changes, and is saved in place of; null for a draft of a new one. */
+  of: TemplateRef | null;
   /** The title of the surface drawn so far; null with nothing drawn, or with a drawing that can't be read. */
   title: string | null;
   /** Whether anything is drawn yet. */
