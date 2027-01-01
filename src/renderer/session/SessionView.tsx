@@ -241,18 +241,91 @@ type Surfaces = {
 };
 
 /** Whether a view that you pick the tab of stands before the surfaces. `covered`: another view does, and goes first. */
-function useTabBefore(covered: boolean, { session, waiting, stage }: Surfaces) {
-  const [shown, setShown] = useState(false);
+function useTabBefore(
+  covered: boolean,
+  { session, waiting, stage }: Surfaces,
+  owned?: readonly [boolean, (shown: boolean) => void],
+) {
+  const local = useState(false);
+  const [shown, setShown] = owned ?? local;
   const front = shown && !covered;
-  const behind = useCallback(() => setShown(false), []);
+  const behind = useCallback(() => setShown(false), [setShown]);
   useGivesWay(front, waiting, stage, behind);
   // Another view that came forward stays there when it steps back: the surfaces come next, and not this one.
   useEffect(() => {
     if (covered) setShown(false);
-  }, [covered]);
+  }, [covered, setShown]);
   // A key or a link that goes to a surface shows that surface.
-  useEffect(() => onSurfaceCommand(session, ({ kind }) => TO_A_SURFACE.includes(kind) && setShown(false)), [session]);
+  useEffect(
+    () => onSurfaceCommand(session, ({ kind }) => TO_A_SURFACE.includes(kind) && setShown(false)),
+    [session, setShown],
+  );
   return { front, onShow: () => setShown(true), onOther: behind };
+}
+
+/** Local slash command that opens the stage's Templates tab even before any surface exists (plan LB14). */
+export const TEMPLATES_COMMAND = {
+  name: "templates",
+  description: "Open this session's Templates tab on the stage. Add a word to filter.",
+  argumentHint: "[filter]",
+};
+
+/** Filter text after `/templates`, empty when none was given; null for any other message. */
+export function templatesOf(text: string): string | null {
+  const said = /^\s*\/templates(?:\s+([\s\S]*))?$/.exec(text);
+  return said && (said[1] ?? "").trim();
+}
+
+/** Tracks whether the Templates tab was opened on the stage, and handles `/templates` and stage commands. */
+function useTemplatesOpen(
+  which: { templates: unknown; cwd: string | undefined; own: unknown },
+  host: {
+    agents: () => void;
+    apps: ReturnType<typeof useApps>;
+    aside: ReturnType<typeof useAside>;
+    setStageHidden: (hidden: boolean) => void;
+  },
+) {
+  const offered = which.templates !== undefined && which.cwd !== undefined && which.own === undefined;
+  const [shown, setShown] = useState(false);
+  const [filterRequest, setFilterRequest] = useState<{ text: string; seq: number } | undefined>(undefined);
+  const open = useCallback(
+    (filter?: string) => {
+      if (!offered) return;
+      host.agents();
+      host.apps.own.behind();
+      host.apps.otherTab.behind();
+      host.aside.view?.onOther();
+      setShown(true);
+      host.setStageHidden(false);
+      if (filter !== undefined) {
+        setFilterRequest((prev) => ({ text: filter, seq: (prev?.seq ?? 0) + 1 }));
+      }
+    },
+    [offered, host.agents, host.apps.own.behind, host.apps.otherTab.behind, host.aside.view, host.setStageHidden],
+  );
+  const onCommand = (cmd: SurfaceCommand, showStage: boolean): boolean => {
+    if (cmd.kind !== "toggle-templates" && cmd.kind !== "show-templates") return false;
+    if (!offered) return true;
+    const inFront = shown && !host.apps.own.front && !host.apps.otherTab.front && !host.aside.front;
+    if (cmd.kind === "toggle-templates" && inFront && showStage) setShown(false);
+    else open(cmd.filter);
+    return true;
+  };
+  const takeCommand = useCallback(
+    (text: string): boolean => {
+      const filter = offered ? templatesOf(text) : null;
+      if (filter === null) return false;
+      open(filter);
+      return true;
+    },
+    [offered, open],
+  );
+  const close = useCallback(
+    (hasOtherStage: boolean) => (hasOtherStage ? host.setStageHidden(true) : setShown(false)),
+    [host.setStageHidden],
+  );
+  return { offered, open: offered && shown, shown, setShown, filterRequest, onCommand, takeCommand, close };
 }
 
 /**
@@ -269,18 +342,21 @@ function useTemplatesTab(
     startNew: ((message: string) => Promise<void>) | undefined;
     onEdit: ComponentProps<typeof StageTemplates>["onEdit"];
     onLibrary: (() => void) | undefined;
+    shown: readonly [boolean, (shown: boolean) => void];
+    filterRequest: { text: string; seq: number } | undefined;
   },
 ): StageView[] {
   const at = useTabBefore(
     beside.some((view) => view.front),
     its,
+    its.shown,
   );
-  const { templates, cwd, startNew, onEdit, onLibrary } = its;
+  const { templates, cwd, startNew, onEdit, onLibrary, filterRequest } = its;
   if (!templates || cwd === undefined) return beside;
   const send = its.live ? (message: string) => its.send(message, [], false) : undefined;
   const draw = () => (
     <Suspense>
-      <StageTemplates {...{ templates, cwd, send, startNew, onEdit, onLibrary }} onUsed={at.onOther} />
+      <StageTemplates {...{ templates, cwd, send, startNew, onEdit, onLibrary, filterRequest }} onUsed={at.onOther} />
     </Suspense>
   );
   const tab: StageView = {
@@ -290,9 +366,16 @@ function useTemplatesTab(
   return [...beside, tab];
 }
 
-/** The session's commands, with the one that asks on the side where that can be done. */
-const withBtw = (commands: SessionClientState["commands"], offered: AsideSlot | undefined) =>
-  offered ? [...commands.filter((c) => c.name !== BTW.name), BTW] : commands;
+/** The session's commands, with the local ones the window answers itself where they apply. */
+function withLocalCommands(
+  commands: SessionClientState["commands"],
+  offered: { aside: AsideSlot | undefined; templates: boolean },
+) {
+  let out = commands;
+  if (offered.aside) out = [...out.filter((c) => c.name !== BTW.name), BTW];
+  if (offered.templates) out = [...out.filter((c) => c.name !== TEMPLATES_COMMAND.name), TEMPLATES_COMMAND];
+  return out;
+}
 
 /** What fills the stage's pane: a view of the session's own, a template's draft, or the surfaces alone. */
 function inStage(
@@ -354,16 +437,24 @@ function stageOf(
   /** What draws the stage for itself, and so has something to show without a surface. */
   own: unknown,
   snap: SurfaceStoreSnapshot,
-  is: { hidden: boolean; maximized: boolean; agents: boolean; app: boolean; aside: boolean },
+  is: { hidden: boolean; maximized: boolean; agents: boolean; app: boolean; aside: boolean; templates: boolean },
 ) {
-  const hasStageContent = own !== undefined || hasSurfaces(snap) || is.app || is.aside;
+  const hasOtherStage = own !== undefined || hasSurfaces(snap) || is.app || is.aside;
+  const hasStageContent = hasOtherStage || is.templates;
   const showStage = hasStageContent && !is.hidden && !is.agents;
   // Under the subagents it stays, unseen, with what is half written on it. A drawing with code would start over if its
   // frame left the page, so a hidden stage that has one stays too.
   const stageInPage = (hasStageContent && !is.hidden) || [...snap.stage, ...snap.pinned].some(holdsCode);
   // Over the chat, which stays mounted: a half-written message is still there on Restore.
   const maximized = showStage && is.maximized;
-  return { hasStageContent, showStage, stageInPage, maximized, beside: is.agents || (showStage && !maximized) };
+  return {
+    hasOtherStage,
+    hasStageContent,
+    showStage,
+    stageInPage,
+    maximized,
+    beside: is.agents || (showStage && !maximized),
+  };
 }
 
 /** The surfaces Claude itself waits for: one left open after its turn has nothing that waits. */
@@ -517,9 +608,15 @@ export function SessionView({
   const onTerminalCommand = useEffectEvent(terminals.onCommand);
   const [finding, setFinding] = useState(false);
 
-  const { hasStageContent, showStage, stageInPage, maximized, beside } = stageOf(stage ?? making, surfaceSnap, {
+  const own = stage ?? making;
+  const templatesState = useTemplatesOpen(
+    { templates, cwd, own },
+    { agents: agents.close, apps, aside, setStageHidden },
+  );
+
+  const { hasOtherStage, hasStageContent, showStage, stageInPage, maximized, beside } = stageOf(own, surfaceSnap, {
     ...{ hidden: stageHidden, maximized: stageMaximized, agents: agents.open },
-    ...{ app: apps.open, aside: aside.beside },
+    ...{ app: apps.open, aside: aside.beside, templates: templatesState.open },
   });
   const restoreMaximized = useCallback(() => setStageMaximized(false), []);
   const toggleMaximized = useCallback(
@@ -536,12 +633,13 @@ export function SessionView({
   useShowsNew(surfaceSnap, setStageHidden);
 
   const onAsideCommand = useEffectEvent(aside.onCommand);
+  const onTemplatesCommand = useEffectEvent((cmd: SurfaceCommand) => templatesState.onCommand(cmd, showStage));
   useEffect(
     () =>
       onSessionCommand(sessionId, (cmd) => {
         if (onTerminalCommand(cmd)) return;
         const said = agents.giveBack(cmd);
-        if (onAsideCommand(said)) return;
+        if (onTemplatesCommand(said) || onAsideCommand(said)) return;
         if (onAppsCommand(said, showStage && !aside.front)) return;
         handleSessionSurfaceCommand(said, client, setStageHidden, toggleMaximized);
       }),
@@ -605,6 +703,10 @@ export function SessionView({
   const sendMessage = useCallback(
     (text: string, answered = false) => {
       setAttachError(null);
+      if (templatesState.takeCommand(text)) {
+        setDraft("");
+        return;
+      }
       const command = bashCommand(text);
       if (command !== null && attachments.attachments.length === 0) {
         if (command) {
@@ -620,7 +722,7 @@ export function SessionView({
       );
       setDraft("");
     },
-    [attachments, client, sendChat],
+    [attachments, client, sendChat, templatesState.takeCommand],
   );
 
   const hostActions = useMemo(
@@ -677,6 +779,8 @@ export function SessionView({
   const itsSurfaces: Surfaces = { session: sessionId, waiting: surfaceSnap.waiting, stage: stagePaneRef };
   const stageViews = useTemplatesTab(besideSurfaces, {
     ...{ templates, cwd, live, send: sendChat, startNew: onReopenSurface, onEdit, onLibrary, ...itsSurfaces },
+    shown: [templatesState.shown, templatesState.setShown],
+    filterRequest: templatesState.filterRequest,
   });
   const draftTab = useDraftTab(besideSurfaces, surfaceSnap, itsSurfaces);
 
@@ -691,7 +795,7 @@ export function SessionView({
       hostActions={hostActions}
       maximized={maximized}
       onMaximize={toggleMaximized}
-      onClose={() => setStageHidden(true)}
+      onClose={() => templatesState.close(hasOtherStage)}
       away={!showStage}
       inert={showStarting}
       views={view ? [view, ...stageViews] : stageViews}
@@ -766,7 +870,10 @@ export function SessionView({
                     ...rewindsOf(sessionId, there),
                     ...takingOut(client, live, snap.state.busy),
                     errors: [attachError, snap.state.error].filter((e) => e !== null),
-                    commands: withBtw(snap.state.commands, aside.slot),
+                    commands: withLocalCommands(snap.state.commands, {
+                      aside: aside.slot,
+                      templates: templatesState.offered,
+                    }),
                     aside: aside.slot,
                     history,
                     queued: snap.queue.map((q) => ({ id: q.id, text: q.text, held: q.held })),

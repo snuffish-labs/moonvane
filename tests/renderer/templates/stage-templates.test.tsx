@@ -9,7 +9,7 @@ import { rightClick } from "../../helpers/right-click.js";
 import { renderInApp } from "../../helpers/surface-host.js";
 import "../../helpers/setup-ui-sdk.js";
 import { ChatColumn } from "../../../src/renderer/chat/ChatColumn.js";
-import { SessionView } from "../../../src/renderer/session/SessionView.js";
+import { SessionView, templatesOf } from "../../../src/renderer/session/SessionView.js";
 import { SessionClient, type SessionSocket } from "../../../src/renderer/session/session-client.js";
 import { SURFACE_EVENTS } from "../../../src/renderer/session/surface-store.js";
 import { dispatchSurfaceCommand } from "../../../src/renderer/surface/surface-commands.js";
@@ -584,5 +584,87 @@ describe("a session's stage", () => {
     expect(said?.text).toContain("Start a surface from my template “Late orders by week”.");
     // The stage is back on its surfaces, where what Claude opens from the template comes.
     await waitFor(() => expect(tabs().map(([, front]) => front)).toEqual(["false", "true", "false"]));
+  });
+
+  it("opens Templates before any surface exists via /templates, filters, toggles off, and closes on Hide", async () => {
+    expect(templatesOf("/templates")).toBe("");
+    expect(templatesOf("  /templates   late orders ")).toBe("late orders");
+    expect(templatesOf("/template")).toBeNull();
+    expect(templatesOf("use /templates")).toBeNull();
+
+    const sent: string[] = [];
+    const socket: SessionSocket = {
+      ...{ readyState: 1, send: (text) => sent.push(text), close: () => undefined },
+      ...{ onopen: null, onmessage: null, onclose: null, onerror: null },
+    };
+    const client = new SessionClient(() => socket);
+    client.open();
+    socket.onopen?.();
+    client.handleInbound({
+      ...{ type: "hello", threadId: "t1", auth: "subscription", busy: false, stopped: false, cards: [], messages: [] },
+    });
+    const templates = bridge();
+    render(
+      <SessionView
+        sessionId="s2"
+        client={client}
+        visible
+        cwd={SHOP}
+        templates={templates}
+        onReview={() => undefined}
+        starting={() => null}
+        chat={(props) => (
+          <ChatColumn
+            empty={{ cwd: SHOP, read: () => new Promise(() => {}), onReview: vi.fn(), onContinue: vi.fn() }}
+            {...props}
+            onReview={() => undefined}
+            handoff={undefined}
+            onOpenHandoff={() => undefined}
+            askPhase={async () => ""}
+            watchPhases={() => () => undefined}
+            follow={{ watch: () => () => undefined, link: vi.fn(), move: vi.fn(), answer: vi.fn() }}
+            watchWaits={() => () => undefined}
+            onWriteHandoff={() => undefined}
+            onReviewPlan={() => undefined}
+            onAsked={() => undefined}
+            onItsOwn={false}
+            onStop={() => undefined}
+          />
+        )}
+      />,
+    );
+
+    // No stage yet.
+    expect(screen.queryByRole("tabpanel", { name: "Templates" })).toBeNull();
+
+    // Typing `/templates late` opens the Templates tab directly and pre-fills Filter without sending to Claude.
+    const box = screen.getByRole("textbox", { name: "Message Claude" });
+    fireEvent.change(box, { target: { value: "/templates late" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await card("Late orders by week");
+    expect(sent).toEqual([]);
+    expect((screen.getByRole("searchbox", { name: "Filter templates" }) as HTMLInputElement).value).toBe("late");
+    expect(names()).toEqual(["Late orders by week"]);
+
+    // Toggling Templates off closes the stage cleanly (no orphan Show stage button).
+    act(() => dispatchSurfaceCommand({ kind: "toggle-templates" }, "s2"));
+    expect(screen.queryByRole("tabpanel", { name: "Templates" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show stage" })).toBeNull();
+
+    // Reopening via toggle-templates, then clicking Hide stage closes it back to full-width chat too.
+    act(() => dispatchSurfaceCommand({ kind: "toggle-templates" }, "s2"));
+    await card("Late orders by week");
+    fireEvent.click(screen.getByRole("button", { name: "Hide stage" }));
+    expect(screen.queryByRole("tabpanel", { name: "Templates" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show stage" })).toBeNull();
+
+    // Opening with `/templates` clears the filter and Use here sends to Claude and closes the empty stage.
+    fireEvent.change(box, { target: { value: "/templates" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await card("How an order ships");
+    expect((screen.getByRole("searchbox", { name: "Filter templates" }) as HTMLInputElement).value).toBe("");
+    fireEvent.keyDown(await card("Late orders by week"), { key: "Enter" });
+    await waitFor(() => expect(templates.used).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("tabpanel", { name: "Templates" })).toBeNull());
   });
 });

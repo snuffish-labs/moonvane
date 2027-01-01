@@ -251,6 +251,7 @@ describe("the status bar's earlier messages", () => {
       step: vi.fn(),
       review: vi.fn(),
       app: vi.fn(),
+      templates: vi.fn(),
       shell: vi.fn(),
       shortcuts: vi.fn(),
       feedback: vi.fn(),

@@ -55,7 +55,7 @@ the old one stays in Drafts.
 
 ## Use a template in a session
 
-1. Open the **Templates** tab on the stage. It shows the project's templates and your own, each as it looks.
+1. Open the **Templates** tab on the stage, or type `/templates` in the message box (add a word to filter), press ⇧⌘G, or run **Open Templates on the stage** from ⌘K even before the session has any surface. It shows the project's templates and your own, each as it looks.
 2. Go to a card with the arrows or a click. **Filter** narrows them by name and by when to use them.
 3. Press **Use here** (↵). Claude gets asked for that surface, with what this session is about in place of the
    example's content.

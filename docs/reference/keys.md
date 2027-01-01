@@ -191,6 +191,7 @@ more than one press.
 | ⌘D | Mark the session done, or not done | `session.done` |
 | ⇧⌘A | Show the subagents | `session.subagents` |
 | ⇧⌘L | Show the running app beside the chat, or put it away | `session.app` |
+| ⇧⌘G | Show the Templates tab on the stage, or put it away | `session.templates` |
 | ⇧⌘T | Open the terminal under the conversation or go to it, or fold it from inside | `session.shell` |
 | ⇧⌘M | Show the MCP servers | `session.mcp` |
 | ⇧⌘H | Hand off to a new session | `session.handoff` |

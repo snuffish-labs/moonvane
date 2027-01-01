@@ -478,7 +478,11 @@ export const ON_THE_STAGE: FeatureGroup = {
       name: "Use a template here",
       does: "Asks Claude for a surface that starts from a template, the project's or your own, with what this session is about.",
       wayIn:
-        "The Templates tab on the stage. ↵ uses the marked one, and right-click uses one in a new session. In the Library, ↵ uses the picked one in a new session and ⌘↵ in the last session.",
+        "The Templates tab on the stage — or /templates, {session.templates}, “Open Templates on the stage” in {window.palette}, or :templates even before the session has a surface. ↵ uses the marked one, and right-click uses one in a new session. In the Library, ↵ uses the picked one in a new session and ⌘↵ in the last session.",
+      keys: "{session.templates}",
+      shortcuts: ["Session: Show the Templates tab on the stage, or put it away"],
+      commands: ["templates"],
+      line: ["templates"],
       place: "session",
       demonstration: {
         from: "templates to use",
