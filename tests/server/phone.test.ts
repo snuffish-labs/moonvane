@@ -169,7 +169,22 @@ it("has a session tell its last turn for as long as a phone or the server's view
   cart.say({ type: "latest", turn: { words: [{ from: "claude", text: "Found it." }] } });
   vi.advanceTimersByTime(1_000);
   await vi.waitFor(() => expect(phone.now()?.session?.latest?.words[0]?.text).toBe("Found it."));
+  // The same with the phone that shows it from MoonVane, over the line.
+  const app = connect(at.line);
+  ends.push(() => app.destroy());
+  const told = (to: string, rest: object) => app.write(`${JSON.stringify({ to, ...rest })}\n`);
+  const before = cart.told.length;
+  told("host", { word: { type: "here" } });
+  told("session", { id: "1", msg: { type: "follow", on: true } });
+  told("session", { id: "1", msg: { type: "follow", on: false } });
+  told("session", { id: "1", msg: { type: "follow", on: true } });
+  await vi.waitFor(() => expect(cart.told.length).toBe(before + 3));
+  expect(cart.told.slice(before)).toEqual(Array(3).fill({ type: "follow", on: true }));
   phone.close();
+  await vi.waitFor(() => expect(cart.told.length).toBe(before + 4));
+  expect(follows()).toEqual({ type: "follow", on: true });
+  // MoonVane goes without a word.
+  app.destroy();
   await vi.waitFor(() => expect(follows()).toEqual({ type: "follow", on: false }));
 });
 

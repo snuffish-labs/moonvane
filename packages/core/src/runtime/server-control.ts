@@ -253,8 +253,8 @@ export class ServerControl implements HostControl {
   private holds: ReturnType<typeof setInterval> | undefined;
   private limits: RateLimit[] = [];
   private readonly phones: PhoneSide;
-  /** Those that phones have open. */
-  private readonly onPhones = new Set<string>();
+  /** Those that the server's own phones have open, and those that MoonVane follows for its phones. */
+  private readonly follows = { phones: new Set<string>(), line: new Set<string>() };
   /** The sessions that a view has open, which tell their last turn meanwhile. */
   private readonly open = new Map<string, { latest: LatestTurn | null; closes?: ReturnType<typeof setTimeout> }>();
   /** What each was called last: a conversation that just began has no name yet, and `start` gave it one. */
@@ -272,7 +272,7 @@ export class ServerControl implements HostControl {
     private readonly opts: ControlOpts,
   ) {
     this.phones = opts.phones({
-      tell: (id, msg) => (msg.type === "follow" ? this.followOnPhones(id, msg.on) : this.sessions.tell(id, msg)),
+      tell: (id, msg) => (msg.type === "follow" ? this.followed(id, msg.on, "phones") : this.sessions.tell(id, msg)),
       isShown: () => this.sessions.isHeard(),
     });
     // All at once: what is kept of one, such as where its reviews start, is dropped once it isn't among those heard of.
@@ -284,6 +284,10 @@ export class ServerControl implements HostControl {
   comes(): void {
     this.lastNews = "";
     this.tellSoon();
+  }
+
+  goes(): void {
+    for (const id of [...this.follows.line]) this.followed(id, false);
   }
 
   /** Does what MoonVane asks. It has the news of it before the answer. */
@@ -357,7 +361,7 @@ export class ServerControl implements HostControl {
       this.ending.delete(id);
       this.read.delete(id);
       this.names.delete(id);
-      this.onPhones.delete(id);
+      for (const ids of Object.values(this.follows)) ids.delete(id);
       return;
     }
     this.tellFirst(id, session.said);
@@ -471,15 +475,16 @@ export class ServerControl implements HostControl {
     return open.latest;
   }
 
-  private followOnPhones(id: string, on: boolean): void {
-    if (on) this.onPhones.add(id);
-    else this.onPhones.delete(id);
+  followed(id: string, on: boolean, by: "phones" | "line" = "line"): void {
+    if (on) this.follows[by].add(id);
+    else this.follows[by].delete(id);
     this.follow(id);
   }
 
-  /** A session tells its last turn while the view or a phone shows it: one that stops must not end it for the other. */
+  /** A session tells its last turn while anyone shows it: one that stops must not end it for the others. */
   private follow(id: string): void {
-    this.sessions.tell(id, { type: "follow", on: this.open.has(id) || this.onPhones.has(id) });
+    const { phones, line } = this.follows;
+    this.sessions.tell(id, { type: "follow", on: this.open.has(id) || phones.has(id) || line.has(id) });
   }
 
   /** Answers what session `id` waits with, when that is still what you saw. */

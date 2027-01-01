@@ -156,7 +156,7 @@ come when
 | Its repositories | `/var/lib/moonvane/repos/<owner>/<name>` |
 | The sessions' worktrees | `/var/lib/moonvane/sessions/worktrees` |
 | The program | `/opt/moonvane`, with a link at `/usr/local/bin/moonvane` |
-| The phones' port, which systemd holds so that no session can take it | `127.0.0.1:47831` |
+| The phones' port, which systemd holds so that no session can take it. Setup stops when something else has it | `127.0.0.1:47831` |
 | The paired phones, as a hash of each one's secret | `/var/lib/moonvane/phones.json` |
 | The service and its sockets | `moonvane.service` and `moonvane.socket` in `/etc/systemd/system` |
 
