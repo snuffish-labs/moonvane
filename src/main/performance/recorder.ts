@@ -19,6 +19,8 @@ export class Recorder {
       inFront: () => boolean;
       /** Hears each line. */
       recorded: (line: RecordLine) => void;
+      /** Hears each raw reading with `seconds !== null`, for live runaway detection. */
+      onReading?: (reading: Reading) => void;
       failed: (err: unknown) => void;
     },
     private readonly everyMs = EVERY_MS,
@@ -42,6 +44,7 @@ export class Recorder {
       const { seconds } = reading;
       // The first has nothing to count from.
       if (seconds !== null) {
+        this.deps.onReading?.(reading);
         const moments = this.moments.splice(0);
         const line = lineOf({ ...reading, seconds }, moments, {
           build: await this.deps.build(),

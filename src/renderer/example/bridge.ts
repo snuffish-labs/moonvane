@@ -1055,6 +1055,12 @@ export function installBridge(data: BridgeData): void {
         if (data.performance) fn(data.performance.hour);
         return () => undefined;
       },
+      warnings: (fn) => {
+        fn([]);
+        return () => undefined;
+      },
+      stopProcess: async () => undefined,
+      onOpen: () => () => undefined,
     },
     history: {
       list: async () => past,
