@@ -360,8 +360,8 @@ export const FINDING: FeatureGroup = {
           { says: "Needs you, with much to click.", does: [{ press: "{window.needsYou}" }], shows: "Your sessions" },
           { says: "{hints} puts letters on everything you can click.", does: [{ press: "{hints}" }], shows: "HINTS" },
           {
-            says: "Type the letters on something to click it. Here they are those on Pull requests.",
-            does: [{ hint: "Pull requests" }],
+            says: "Type the letters on something to click it. Here they are those on Pulls.",
+            does: [{ hint: "Pulls" }],
             shows: "Review Mikael's order history next.",
           },
         ],
