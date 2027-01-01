@@ -102,6 +102,7 @@ it("gives the terminal to a word that needs it, and takes it back", async () => 
   expect(all().split("\x1b[?1049l").at(-1)).toMatch(/^The words of `check`\.Something is wrong\.\n/);
   input.write("x");
   await vi.waitFor(() => expect(all().split("\x1b[?1049h")).toHaveLength(3));
+  expect(all()).toContain("Press any key to go back.\n\x1b[?1049h");
   input.write("q");
   await left;
   expect(input.raw).toBe(false);

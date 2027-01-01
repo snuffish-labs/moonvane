@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ServerSession, SessionState } from "@moonvane/core/server-control";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { refusesCut } from "../../src/server/look-after.js";
+import { claudeForSignIn, refusesCut } from "../../src/server/look-after.js";
 import { leftIn, placedIn } from "../../src/server/repositories.js";
 import { statusOf } from "./view-example.js";
 
@@ -94,4 +94,15 @@ it("finds the repositories beside a folder it may not read, and says that one wh
   expect(placedIn(repos).map(({ name }) => name)).toEqual(["acme/api"]);
   // Root reads every folder.
   if (process.getuid?.() !== 0) expect((await leftIn(repos))[0]).toContain(`${closed}: can't be read`);
+});
+
+it("signs in with the installed Claude binary rather than one inside an unpack folder", () => {
+  const fromHome = "/home/sam/moonvane-server/bin/../node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/claude";
+  expect(claudeForSignIn(folder, { MOONVANE_CLAUDE: fromHome })).toBe(fromHome);
+  expect(claudeForSignIn(folder, {})).toBe("claude");
+
+  const installed = join(folder, `node_modules/@anthropic-ai/claude-agent-sdk-linux-${process.arch}/claude`);
+  mkdirSync(join(installed, ".."), { recursive: true });
+  writeFileSync(installed, "");
+  expect(claudeForSignIn(folder, { MOONVANE_CLAUDE: fromHome })).toBe(installed);
 });
