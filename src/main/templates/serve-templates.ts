@@ -12,8 +12,10 @@ import {
   renameTemplate,
   templatePath,
 } from "@moonvane/core/surface-kit";
-import type { ShelfRef, TemplateRef } from "../../shared/templates.js";
+import type { ProjectShelf, ShelfRef, TemplateRef } from "../../shared/templates.js";
 import { worktreeRepository } from "../coordinator/worktrees.js";
+import { onDisk } from "../sessions/repository.js";
+import { allKeptBy, keptBy } from "./kept-by.js";
 import { followTemplate } from "./template-drafts.js";
 import type { TemplateUses } from "./template-uses.js";
 import { type HeldTrust, keepingTrust, kitOf, listShelves, projectShelf, remembersTrust } from "./templates.js";
@@ -46,8 +48,11 @@ function textOf(value: unknown, what: string): string {
   return value;
 }
 
-/** The folder of a shelf, and the folder its templates are kept by in `untoldTemplates` and the record of uses. */
-type Shelf = { dir: string; keys: string };
+/**
+ * The folder of a shelf, and the folder its templates are kept by in `untoldTemplates` and the record of uses. For a
+ * worktree's shelf that is its repository's.
+ */
+type Shelf = { dir: string; keys: string; inWorktree: boolean };
 
 export function serveTemplates(deps: {
   handle: (channel: string, answer: (...args: unknown[]) => unknown) => void;
@@ -67,7 +72,7 @@ export function serveTemplates(deps: {
   hand: (folders: readonly string[]) => void;
   /** Changes `untoldTemplates` from what it is when the change's turn comes. */
   changeUntold: (change: (now: readonly string[]) => string[]) => Promise<void>;
-  /** When each template was last used, kept by its file's path. */
+  /** When each template was last used, kept by its file's real path. */
   uses: Pick<TemplateUses, "now" | "used" | "moved">;
   /** Moves a file to the system's trash, where the user can get it back. */
   trash: (path: string) => Promise<void>;
@@ -82,7 +87,7 @@ export function serveTemplates(deps: {
   /** The folder a template is in, for a draft that changes it: refused as any other change to it is. */
   dirOf: (at: TemplateRef) => string;
 } {
-  const { handle, library, projects, worktrees, trusted, untold, changeUntold, uses, trash, folder, hand } = deps;
+  const { handle, library, projects, worktrees, trusted, untold, uses, trash, folder, hand } = deps;
   const { changed, failed } = deps;
   const watchers = new Map<string, FSWatcher>();
   /** The worktrees the window asked for, until they are gone: each one's shelf and its repository's, and where git keeps its `HEAD`. */
@@ -128,20 +133,27 @@ export function serveTemplates(deps: {
     }
   };
 
-  /** Where what MoonVane keeps of a template in `checked` is kept by: a worktree's goes by its repository's path. */
-  const keptIn = (checked: string) => kitOf(worktreeRepository(worktrees, checked) ?? checked);
+  const own: Shelf = { dir: library, keys: library, inWorktree: false };
+  /** The shelf of the project in `checked`, a folder main handed out. */
+  const kitIn = (checked: string): Shelf => {
+    const of = worktreeRepository(worktrees, checked);
+    return { dir: kitOf(checked), keys: kitOf(of ?? checked), inWorktree: of !== null };
+  };
+  /** Changes which templates Claude isn't told of: `change` gets and gives their real paths, each once. */
+  const changeUntold = (change: (now: string[]) => string[]) =>
+    deps.changeUntold((now) => allKeptBy(change(allKeptBy(now))));
   /**
    * The folder a template is in, and the one it is kept by. A project's is read only in a folder main handed out and the
    * user trusts.
    */
   const shelfDir = (at: TemplateRef): Shelf => {
-    if (at.shelf === "own") return { dir: library, keys: library };
+    if (at.shelf === "own") return own;
     const checked = folder(at.folder);
     // The kit's tokens and macros lie beside its templates, and a change to a template must not reach them.
     if (KIT_FILES.includes(at.file)) throw new Error(`There is no template \`${at.file}\``);
     if (!remembersTrust(trusted(), checked, worktreeRepository(worktrees, checked)))
       throw new Error(`MoonVane reads the templates of ${checked} only once you trust its project settings for good.`);
-    return { dir: kitOf(checked), keys: keptIn(checked) };
+    return kitIn(checked);
   };
 
   /** The worktree of MoonVane's that `cwd` is in, where the window names one; null for any other folder. */
@@ -150,30 +162,35 @@ export function serveTemplates(deps: {
     // Refused unless main handed it out.
     return tree && { cwd: folder(cwd), ...tree };
   };
+  /** Follows your own shelf, those of `listed` that are read, and the worktrees' that are still there. */
+  const followListed = (listed: readonly ProjectShelf[]) => {
+    for (const dir of trees.keys()) if (!existsSync(dir)) trees.delete(dir);
+    const seen = [...trees.values()];
+    const read = listed.filter((p) => p.trusted).map((p) => kitOf(p.folder));
+    follow(
+      [library, ...read, ...seen.flatMap(({ kits }) => kits)],
+      seen.flatMap(({ git }) => git ?? []),
+    );
+  };
   handle("templates:list", async (cwd) => {
     const worked = await projects();
     const tree = treeOf(cwd);
     // A session's first template can come before Claude Code has kept the session, which makes its folder a project.
-    const folders = tree && !worked.includes(tree.repository) ? [...worked, tree.repository] : worked;
+    // A worktree knows its repository by its real path, and you may have opened and trusted it by a link's.
+    const isRepository = (at: string) => tree !== null && onDisk(at) === tree.repository;
+    const folders = tree && !worked.some(isRepository) ? [...worked, tree.repository] : worked;
     hand(folders);
     const shelves = listShelves(library, folders, trusted(), untold(), uses.now());
-    const theirs = tree && shelves.projects.find((p) => p.folder === tree.repository);
-    if (tree && theirs) {
-      const its = projectShelf(tree.cwd, trusted(), untold(), uses.now(), tree.trustedAs);
-      shelves.worktree = besideRepository(its, theirs, tree);
+    const repositorys = shelves.projects.filter((p) => isRepository(p.folder));
+    const theirs = repositorys.find((p) => p.trusted) ?? repositorys[0];
+    const its = tree && projectShelf(tree.cwd, trusted(), untold(), uses.now(), tree.trustedAs);
+    if (tree && its && theirs) {
       const read = [its, theirs].filter((p) => p.trusted);
       trees.set(tree.cwd, { kits: read.map((p) => kitOf(p.folder)), git: tree.git });
     }
-    for (const dir of trees.keys()) if (!existsSync(dir)) trees.delete(dir);
-    const seen = [...trees.values()];
-    follow(
-      [
-        library,
-        ...shelves.projects.filter((p) => p.trusted).map((p) => kitOf(p.folder)),
-        ...seen.flatMap(({ kits }) => kits),
-      ],
-      seen.flatMap(({ git }) => git ?? []),
-    );
+    followListed(shelves.projects);
+    // Once the folders are followed: git takes a while, and a change meanwhile has to be heard.
+    if (tree && its && theirs) shelves.worktree = await besideRepository(its, theirs, tree);
     return shelves;
   });
   handle("templates:read", (ref) => {
@@ -182,14 +199,10 @@ export function serveTemplates(deps: {
   });
 
   /** Where a template goes: a project's kit needs no trust to be written to, as Save as template needs none. */
-  const shelfFor = (to: ShelfRef): Shelf => {
-    if (to.shelf === "own") return { dir: library, keys: library };
-    const checked = folder(to.folder);
-    return { dir: kitOf(checked), keys: keptIn(checked) };
-  };
+  const shelfFor = (to: ShelfRef): Shelf => (to.shelf === "own" ? own : kitIn(folder(to.folder)));
   /** The folder of a shelf whose templates the Library changes, which a worktree's aren't: it lists none of them. */
-  const inLibrary = ({ dir, keys }: Shelf): string => {
-    if (keys !== dir)
+  const inLibrary = ({ dir, inWorktree }: Shelf): string => {
+    if (inWorktree)
       throw new Error("A template in a worktree can be changed here once its repository's folder has it.");
     return dir;
   };
@@ -197,10 +210,10 @@ export function serveTemplates(deps: {
    * Carries what MoonVane keeps of `file` on a shelf to the one at `now`, or with null drops it: when you last used it,
    * and your choice of what Claude is told.
    */
-  const carry = async ({ dir, keys }: Shelf, file: string, now: string | null) => {
+  const carry = async ({ dir, inWorktree }: Shelf, file: string, now: string | null) => {
     // It is kept for the repository's own file too, and for its other worktrees'.
-    if (keys !== dir) return;
-    const was = join(dir, file);
+    if (inWorktree) return;
+    const was = keptBy(join(dir, file));
     uses.moved(was, now);
     await changeUntold((untold) => untold.flatMap((path) => (path === was ? (now ?? []) : path)));
   };
@@ -273,7 +286,7 @@ export function serveTemplates(deps: {
     "templates:tell",
     change(async ({ dir, keys }, file, told) => {
       if (typeof told !== "boolean") throw new Error("Claude is told of a template, or isn't");
-      const path = join(keys, basename(templatePath(dir, file)));
+      const path = keptBy(join(keys, basename(templatePath(dir, file))));
       await changeUntold((untold) => [...untold.filter((kept) => kept !== path), ...(told ? [] : [path])]);
     }),
   );

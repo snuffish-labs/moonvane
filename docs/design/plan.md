@@ -2879,6 +2879,9 @@ shows them as a list or as pictures, picked on 2026-12-31. The tracking issue is
 - ✓ **LB11.** Make a template with help, from start to end
   ([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)).
 
+- ✓ **LB12.** What a session in a worktree shows: the branch's own templates apart from the repository's
+  ([#2939](https://github.com/snuffish-labs/moonvane/issues/2939)).
+
 ## SU · Sessions under the one that started them
 
 Whatever a session starts stands under it in the sidebar, as a coordinator's sessions do. The look, a thin tree with a step

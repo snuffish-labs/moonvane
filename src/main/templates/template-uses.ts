@@ -4,6 +4,7 @@
 
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isObject } from "@moonvane/core/json-file";
+import { keptBy, usesKeptBy } from "./kept-by.js";
 
 const isUses = (value: unknown): value is Record<string, number> =>
   isObject(value) && Object.values(value).every((ms) => typeof ms === "number");
@@ -24,20 +25,20 @@ export class TemplateUses {
     this.#kept = data;
   }
 
-  /** By each used template's path, when it was last used, in ms. */
+  /** By each used template's real path, when it was last used, in ms. */
   now(): Readonly<Record<string, number>> {
-    return this.#kept;
+    return usesKeptBy(this.#kept);
   }
 
   /** The template at `path` was used now. Throws when the file can't be written. */
   used(path: string): void {
-    this.#keep({ ...this.#kept, [path]: Date.now() });
+    this.#keep({ ...this.now(), [keptBy(path)]: Date.now() });
   }
 
   /** The template at `was` is at `to` now, or with null is gone: its last use goes along, or goes too. */
   moved(was: string, to: string | null): void {
-    const { [was]: at, ...rest } = this.#kept;
-    if (at !== undefined) this.#keep(to === null ? rest : { ...rest, [to]: at });
+    const { [keptBy(was)]: at, ...rest } = this.now();
+    if (at !== undefined) this.#keep(to === null ? rest : { ...rest, [keptBy(to)]: at });
   }
 
   #keep(kept: Record<string, number>): void {

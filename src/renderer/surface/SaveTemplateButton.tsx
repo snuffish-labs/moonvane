@@ -10,6 +10,7 @@ import type { SaveAs, ShelfRef, Shelves, Template } from "../../shared/templates
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { errorText } from "../error-text.js";
+import { othersGet, worktreeIn, worktreeName } from "../templates/shelves.js";
 import { type SurfaceHost, useSurfaceHost } from "./host.js";
 import "./save-template.css";
 
@@ -30,19 +31,37 @@ const plain = (name: string) => name.replace(/\s+/g, " ").trim().toLowerCase();
 
 const folderName = (cwd: string) => cwd.split("/").filter(Boolean).at(-1) ?? cwd;
 
-/** The shelves a template can be kept on, by their names: a project's only where there is one. */
-const shelvesIn = (cwd: string | null): (readonly [Shelf, string])[] => [
-  ...(cwd === null ? [] : [["project", folderName(cwd)] as const]),
-  ["own", "Yours, in every project"],
+/** What the sheet says of a shelf: its name, who `has` a template there, and who else gets to see one saved there. */
+type Target = { name: string; has: string; says: string | null; templates: readonly Template[] };
+
+/** The project's shelf for a session in `cwd`, which lists no templates while its kit isn't read. */
+function projectIn(shelves: Shelves | null, cwd: string): Target {
+  const worktree = worktreeIn(shelves, cwd);
+  if (worktree) {
+    const { branch, templates } = worktree;
+    return { name: worktreeName(worktree), has: branch ?? "This worktree", says: othersGet(worktree, 1), templates };
+  }
+  const name = folderName(cwd);
+  const templates = shelves?.projects.find((p) => p.folder === cwd)?.templates ?? [];
+  return { name, has: name, says: null, templates };
+}
+
+type Targets = { project?: Target; own: Target };
+
+/** The shelves a template can be kept on: a project's only where there is one. */
+function targetsIn(shelves: Shelves | null, cwd: string | null): Targets {
+  const own = { name: "Yours, in every project", has: "Your own shelf", says: null, templates: shelves?.own ?? [] };
+  return cwd === null ? { own } : { project: projectIn(shelves, cwd), own };
+}
+
+/** The template a shelf has by that name. */
+const called = (name: string, { templates }: Target): Template | null =>
+  templates.find((t) => plain(t.name) === plain(name)) ?? null;
+
+const choicesOf = ({ project, own }: Targets): (readonly [Shelf, string])[] => [
+  ...(project ? [["project", project.name] as const] : []),
+  ["own", own.name],
 ];
-
-/** Who has the templates of a shelf, in a sentence. */
-const whose = (shelf: Shelf, cwd: string | null) =>
-  shelf === "own" || cwd === null ? "Your own shelf" : folderName(cwd);
-
-/** The templates a shelf lists; none for a project whose kit isn't read. */
-const onShelf = (shelves: Shelves | null, shelf: Shelf, cwd: string | null): Template[] =>
-  (shelf === "own" ? shelves?.own : shelves?.projects.find((p) => p.folder === cwd)?.templates) ?? [];
 
 /**
  * Saves a template with `save`, in place of `old` when that is given: its file goes to the system's trash first, so the
@@ -99,20 +118,47 @@ function Segments<T extends string>(props: {
   );
 }
 
-/** The shelves, read as the sheet opens; null until then. */
-function useListed(host: SurfaceHost, onError: (why: string) => void): Shelves | null {
+/** A shelf has a template called `name`: whether the save updates that, or keeps both. */
+function Taken(props: { whose: string; name: string; update: boolean; onPick: (to: "update" | "both") => void }) {
+  const { whose, name, update, onPick } = props;
+  const id = useId();
+  return (
+    <div className="kd-sheet-field">
+      <span id={id} className="kd-sheet-label">
+        {whose} has a template called {name}
+      </span>
+      <Segments
+        labelId={id}
+        value={update ? "update" : "both"}
+        choices={[
+          ["update", "Update it"],
+          ["both", "Keep both"],
+        ]}
+        onPick={onPick}
+      />
+      <span className="kd-save-template-hint">
+        {update
+          ? "The one that is there goes to the system's trash, where you can get it back."
+          : "This one's file gets a number. Nothing is written over."}
+      </span>
+    </div>
+  );
+}
+
+/** The shelves for a session in `cwd`, read as the sheet opens; null until then. */
+function useListed(host: SurfaceHost, cwd: string | null, onError: (why: string) => void): Shelves | null {
   const [shelves, setShelves] = useState<Shelves | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a sheet reads them once, whoever hears why it couldn't.
   useEffect(() => {
     let open = true;
-    host.templates.list().then(
+    host.templates.list(cwd ?? undefined).then(
       (listed) => open && setShelves(listed),
       (err: unknown) => open && onError(`Couldn't read your templates: ${errorText(err)}`),
     );
     return () => {
       open = false;
     };
-  }, [host]);
+  }, [host, cwd]);
   return shelves;
 }
 
@@ -137,17 +183,19 @@ function SaveSheet(props: {
   const [name, setName] = useState(before?.name ?? title);
   // Null until you write one: then it is what the template of that name says already, so an update keeps it.
   const [written, setWritten] = useState<string | null>(null);
-  const [shelf, setShelf] = useState<Shelf>(before?.shelf ?? shelvesIn(cwd)[0]?.[0] ?? "own");
+  const [shelf, setShelf] = useState<Shelf>(before?.shelf ?? (cwd === null ? "own" : "project"));
   const [bare, setBare] = useState(true);
   const [picked, setPicked] = useState<"update" | "both" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const shelves = useListed(host, setError);
+  const shelves = useListed(host, cwd, setError);
   const [saving, setSaving] = useState(false);
   const ids = useId();
 
   const source = printSurface(surface, data);
   const hasData = !isDraft && source.startsWith("# $data:");
-  const there = onShelf(shelves, shelf, cwd).find((t) => plain(t.name) === plain(name)) ?? null;
+  const targets = targetsIn(shelves, cwd);
+  const target = targets[shelf] ?? targets.own;
+  const there = called(name, target);
   const when = written ?? there?.when ?? "";
   // The one this surface was saved as is the one to update; another that only shares the name stays unless you say so.
   const sameAsBefore = before !== undefined && before.shelf === shelf && plain(before.name) === plain(name);
@@ -218,7 +266,8 @@ function SaveSheet(props: {
           <span id={`${ids}shelf`} className="kd-sheet-label">
             Keep it in
           </span>
-          <Segments labelId={`${ids}shelf`} value={shelf} choices={shelvesIn(cwd)} onPick={setShelf} />
+          <Segments labelId={`${ids}shelf`} value={shelf} choices={choicesOf(targets)} onPick={setShelf} />
+          {target.says && <span className="kd-save-template-hint">{target.says}</span>}
         </div>
         {hasData && (
           <div className="kd-sheet-field kd-save-template-switch">
@@ -238,27 +287,7 @@ function SaveSheet(props: {
             />
           </div>
         )}
-        {there && (
-          <div className="kd-sheet-field">
-            <span id={`${ids}there`} className="kd-sheet-label">
-              {whose(shelf, cwd)} has a template called {there.name}
-            </span>
-            <Segments
-              labelId={`${ids}there`}
-              value={update ? "update" : "both"}
-              choices={[
-                ["update", "Update it"],
-                ["both", "Keep both"],
-              ]}
-              onPick={setPicked}
-            />
-            <span className="kd-save-template-hint">
-              {update
-                ? "The one that is there goes to the system's trash, where you can get it back."
-                : "This one's file gets a number. Nothing is written over."}
-            </span>
-          </div>
-        )}
+        {there && <Taken whose={target.has} name={there.name} update={update} onPick={setPicked} />}
         {error && (
           <p className="kd-sheet-note kd-sheet-error" role="alert">
             {error}
