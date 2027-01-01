@@ -252,7 +252,12 @@ export class ServerAlertWatcher {
       this.kept.disk = { since: now, notified: false };
     }
     const endedBytes =
-      this.kept.disk?.dismissedFree === undefined ? await this.sources.endedWorktrees(activeFolders).catch(() => 0) : 0;
+      this.kept.disk?.dismissedFree === undefined
+        ? await this.sources.endedWorktrees(activeFolders).catch((err: unknown) => {
+            this.onError("can't measure ended worktrees", err);
+            return 0;
+          })
+        : 0;
     this.lastDisk = { reading, endedBytes };
   }
 

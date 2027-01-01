@@ -125,7 +125,26 @@ while this computer is closed.
 
 You can turn on notifications there, as [*Hear when something needs
 you*](use-it-from-your-iphone.md#hear-when-something-needs-you) says. While MoonVane is connected to the server, the
-phone hears of something only once it has waited for a minute, since you may be answering it here.
+phone hears of a session's question only once it has waited for a minute, since you may be answering it here.
+
+When the server itself needs you, it puts a row of its own on top of **Needs you** and sends a notification at once
+(such as `north needs you`):
+
+- **The disk is nearly full** (below 5 GB free), with how much space is in the worktrees of sessions that have ended.
+- **Claude is signed out**, so your sessions wait until you sign in again.
+- **The server started again by itself** after MoonVane stopped on its own.
+
+![The server's own alert row on top of Needs you on your iPhone](images/server-phone-list.png#gh-dark-mode-only)
+![The server's own alert row on top of Needs you on your iPhone](images/server-phone-list-latte.png#gh-light-mode-only)
+
+Tap the row to see the numbers and where to put it right in MoonVane under Settings › **Your server**. You can only read
+it on the phone; **Put it away** removes the row, and it also goes away by itself once the problem is put right.
+
+![The server alert page on your iPhone with details and Put it away](images/server-phone-card.png#gh-dark-mode-only)
+![The server alert page on your iPhone with details and Put it away](images/server-phone-card-latte.png#gh-light-mode-only)
+
+Under **Settings** in the server's view, **Alerts on your phone** turns **A session needs you** and **The server needs
+you** on or off separately (`h` and `l`). `moonvane --remote-control alerts` does the same from a terminal.
 
 **Devices** in the server's menu lists the phones, and ↵ twice on one shuts it out. `phones` and `unpair` do the same
 from a script.

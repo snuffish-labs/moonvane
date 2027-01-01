@@ -265,10 +265,19 @@ server, id and folder, until MoonVane quits, and Claude's answers to them are ta
 host: the same `PhoneDoor`, `NeedsYou` and lists, fed by what its sessions say (`PhoneSide` in `server-control.ts`).
 systemd has the port open from the start and hands it on as a third socket, so a session can't take the port and get
 what a phone sends. Only root has Tailscale carry the address there, for `pair`, and the host reads whether it does
-([decision 2923](decisions/2923-a-server-serves-its-own-phone-page.md)). `phones.json`, `phone-push.json` and
-`phone-messages.json` are in the service's state folder. With a MoonVane on the line, a phone is told of something
-once it has waited for a minute. A session tells its last turn while a phone or the server's view has it open, and
-`ServerControl.follow` keeps the one from ending it for the other.
+([decision 2923](decisions/2923-a-server-serves-its-own-phone-page.md)). `phones.json`, `phone-push.json`,
+`phone-messages.json` and `phone-alerts.json` are in the service's state folder. `PhoneDoor` adds `X-MoonVane-Server: 1`
+to `401` replies when started with `from: "server"`, so the shared phone page shows server pairing instructions. With a
+MoonVane on the line, a phone is told of a session's card once it has waited for a minute. `ServerAlertWatcher`
+(`src/server/server-alerts.ts`) checks disk space (`statfsSync`, plus `du -sk` on ended worktrees when free space is
+below 5 GB), Claude's sign-in (`claudeAccount` in `src/server/accounts.ts`) and systemd restarts (`restarts` in
+`src/server/look-after.ts`) every 5 minutes via `PhoneSide.tick` from `ServerControl.eachMinute` while phones are
+paired, prepends active `PhoneNotice` rows in `phoneShownOf` (`src/main/phone/phone-list.ts`), notifies at once, and
+puts them away on `/api/dismiss` (`src/main/phone/phone-sends.ts`)
+([decision 2960](decisions/2960-when-a-server-itself-needs-you.md)). `alerts` in `sessions.json` (`ServerAlerts` in
+`packages/core/src/runtime/server-limits.ts`) turns session and server notifications on or off separately. A session
+tells its last turn while a phone or the server's view has it open, and `ServerControl.follow` keeps the one from ending
+it for the other.
 
 **Settings › Your server.** The page has what the host tells anyway: its sessions, its repositories and since when it runs. For
 the rest it asks (`own-server:ask`, `PageAsk` in `server-sessions.ts`), and main lets only those asks through. Who the server

@@ -20,6 +20,7 @@ and git. To set a server up, unpack the file there and run `bin/moonvane --remot
 | `pause` | Stop Claude where it works, and start nothing new |
 | `resume` | Go on after a pause |
 | `limits [at-once 3] [hours 8] [plan 80]` | How much goes on at once, without you, and of your plan |
+| `alerts [sessions on] [server on]` | Which alerts go to your iPhone |
 | `clone <address>` | Put a repository on the server |
 | `delete <repository> [--yes]` | Delete one there, with its worktrees. It says first what is only there |
 | `trusted` | The repositories whose settings load without asking |
@@ -63,7 +64,7 @@ and an item opens over it.
 | j k, ↑ ↓ | Choose in the menu, or in what you opened |
 | ↵, l, → | Open what is chosen, or do what the chosen row says |
 | esc, h, ← | Go back |
-| h l, ← → | Less or more, on a row with a number between ‹ and › |
+| h l, ← → | Less, more, or off and on, on a row between ‹ and › |
 | 1 to 9 | Answer what the session waits for |
 | v | Read all that the session says and asks, when it doesn't fit |
 | p | Pause all, or go on |
@@ -80,11 +81,12 @@ and an item opens over it.
   *Pair an iPhone* shows a code to scan. ↵ on a phone writes `unpair` and its number on the command line, and a second ↵
   takes it off.
 - **Repositories** says which load their settings without asking. ↵ on one writes a `start` in it.
-- **Settings** has the server's [limits](#limits). h and l change the chosen one. Under them it says that an update waits
-  for your word, and where the repositories are.
+- **Settings** has the server's [limits](#limits) and *Alerts on your phone* (*A session needs you* and *The server needs
+  you*, each `on` or `off`). h and l change the chosen one. Under them it says that an update waits for your word, and
+  where the repositories are.
 - **A key you press within half a second after a question comes up doesn't answer it,** since you pressed it for what stood
   there before.
-- `start`, `stop`, `pause`, `resume`, `limits`, `clone`, `sign-out`, `unpair` and `forget` say under the view what came of them. The other
+- `start`, `stop`, `pause`, `resume`, `limits`, `alerts`, `clone`, `sign-out`, `unpair` and `forget` say under the view what came of them. The other
   words take the terminal while they run, since they ask for a password or print more. `update` and `remove --yes` end
   the view.
 
@@ -115,6 +117,8 @@ and an item opens over it.
   one that begins to work is stopped within 2 seconds, also after a restart.
 - **`resume`** tells the sessions that were stopped to go on.
 - **`limits`** says the server's [limits](#limits). With one or more of them and a number each, it changes those.
+- **`alerts`** says which alerts go to your iPhone (`sessions` for a session that needs you, `server` for the server
+  itself, both `on` at first). With `sessions on|off` or `server on|off`, it changes those.
 - **`setup`** makes what is under [*What the setup makes*](#what-the-setup-makes), starts the service and does `check`. It
   asks for your password, through `sudo`. It does nothing while a session works or waits for your answer, since the
   service starts again. The server stays that of the user who set it up first, also when root does it again.
@@ -190,5 +194,5 @@ until you go back to its window, which takes the server back.
 
 The words about sessions and `check` ask the running service over `/run/moonvane/command`. systemd opens that socket for the user
 who signs in to the server. The service's own user can't open it, so what Claude runs in a session can't stop, start or
-resume anything, or pair a phone. A phone you paired can do less than the command: answer once, take that back and
-write to a session. The others need root, which that user can't get ([decision 2871](../decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)).
+resume anything, or pair a phone. A phone you paired can do less than the command: answer once, take that back, write to
+a session and put a server alert away. The others need root, which that user can't get ([decision 2871](../decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)).

@@ -350,7 +350,7 @@ claims.
 | Notifications on the phone | The phone tells you when a card waits and you aren't at the computer. It names the session, never the command. | Turn on, on the card over the phone's list. | | A paired phone. |
 | Keep this computer awake | While a session works or waits for you, so your phone reaches it. | Settings › Phone › Keep this computer awake. | | Answer from your phone on. |
 | Remove a phone | Ends a phone's access at once, such as when you have lost it. | Remove, beside the phone in Settings › Phone. | | A paired phone. |
-| Your server on your iPhone | The server has the phone's page of its own, so you see its sessions, answer them and write to them with this computer closed. The phone also tells you when one needs you. | moonvane --remote-control pair, in a terminal on the server, and scan the code. | | A server of your own, and Tailscale on it and on the phone. |
+| Your server on your iPhone | The server has the phone's page of its own, so you see its sessions, answer them and write to them with this computer closed. The phone also tells you when a session or the server itself needs you (low disk, signed-out Claude or a restart), and Settings in the server's view turns either off. | moonvane --remote-control pair, or Devices › Pair an iPhone in the server's view, and scan the code. | | A server of your own, and Tailscale on it and on the phone. |
 
 ## Settings and the app
 

@@ -217,13 +217,15 @@ export async function phonesHere({
       }
       if (listChanged) changed();
     };
+    const runChecks = (force = false) =>
+      checkAlerts(force).catch(failed("can't check whether the server itself needs you"));
     seen = () => {
       isSeen();
-      if (lastCheckedAt === 0) void checkAlerts(true);
+      if (lastCheckedAt === 0) void runChecks(true);
     };
     changed = () => link.listChanged();
     // With no phone there is nothing to look for. Once one is asked for, it stays open until the host starts again.
-    const opened = phones.list().length > 0 ? link.turn(true).then(() => checkAlerts(true)) : Promise.resolve();
+    const opened = phones.list().length > 0 ? link.turn(true).then(() => runChecks(true)) : Promise.resolve();
 
     return {
       heard(id, its) {
@@ -246,7 +248,7 @@ export async function phonesHere({
         changed();
       },
       tick() {
-        if (phones.list().length > 0) void checkAlerts();
+        if (phones.list().length > 0) void runChecks();
       },
       async asks(ask) {
         await opened;

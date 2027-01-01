@@ -751,3 +751,8 @@ with SV11, and so do those in `SV-view`.
 
 Forget trust in `SV-server`, and `SV-repositories`, which is the server's own view in the terminal, follow *A · On the
 repository's row*, which Snuffish picked on 2027-01-01 ([#2921](https://github.com/snuffish-labs/moonvane/issues/2921)).
+
+`SV-phone-list` and `SV-phone-card` are the server's phone page (393×852) when the server itself needs you: a row for
+the server on top of *Needs you*, and its read-only page with the numbers, where to put it right and *Put it away*. They
+are drawn over the phone page in Mocha and Latte on 2027-01-01 after direction *A · It asks like a session*, which
+Snuffish picked that day for [#2866](https://github.com/snuffish-labs/moonvane/issues/2866).
