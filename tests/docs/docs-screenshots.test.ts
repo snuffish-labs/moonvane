@@ -97,6 +97,7 @@ const PICTURES = [
   ["devops-all-items", "compare/build/all-items"],
   ["template-save", "compare/build/LB-save"],
   ["template-use", "compare/build/LB-stage"],
+  ["template-worktree", "compare/build/LB-stage-worktree"],
   ["template-new-session", "compare/build/LB-home"],
   ["library", "compare/build/LB-library-list"],
   ["library-pictures", "compare/build/LB-library-pictures"],

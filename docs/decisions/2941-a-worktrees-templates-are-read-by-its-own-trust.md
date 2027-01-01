@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2027-01-01
 - **Amends:** [2795. The window lists a project's kit only where trust is remembered](2795-the-window-lists-a-kit-only-where-trust-is-remembered.md)
+- **Amended by:** [2943. A template the branch left alone isn't the branch's own](2943-a-template-the-branch-left-alone-isnt-its-own.md)
 
 ## Context
 

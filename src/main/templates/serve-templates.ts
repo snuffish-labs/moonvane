@@ -12,8 +12,9 @@ import {
   renameTemplate,
   templatePath,
 } from "@moonvane/core/surface-kit";
-import type { ShelfRef, TemplateRef } from "../../shared/templates.js";
+import type { ProjectShelf, ShelfRef, TemplateRef } from "../../shared/templates.js";
 import { worktreeRepository } from "../coordinator/worktrees.js";
+import { onDisk } from "../sessions/repository.js";
 import { followTemplate } from "./template-drafts.js";
 import type { TemplateUses } from "./template-uses.js";
 import { type HeldTrust, keepingTrust, kitOf, listShelves, projectShelf, remembersTrust } from "./templates.js";
@@ -150,30 +151,35 @@ export function serveTemplates(deps: {
     // Refused unless main handed it out.
     return tree && { cwd: folder(cwd), ...tree };
   };
+  /** Follows your own shelf, those of `listed` that are read, and the worktrees' that are still there. */
+  const followListed = (listed: readonly ProjectShelf[]) => {
+    for (const dir of trees.keys()) if (!existsSync(dir)) trees.delete(dir);
+    const seen = [...trees.values()];
+    const read = listed.filter((p) => p.trusted).map((p) => kitOf(p.folder));
+    follow(
+      [library, ...read, ...seen.flatMap(({ kits }) => kits)],
+      seen.flatMap(({ git }) => git ?? []),
+    );
+  };
   handle("templates:list", async (cwd) => {
     const worked = await projects();
     const tree = treeOf(cwd);
     // A session's first template can come before Claude Code has kept the session, which makes its folder a project.
-    const folders = tree && !worked.includes(tree.repository) ? [...worked, tree.repository] : worked;
+    // A worktree knows its repository by its real path, and you may have opened and trusted it by a link's.
+    const isRepository = (at: string) => tree !== null && onDisk(at) === tree.repository;
+    const folders = tree && !worked.some(isRepository) ? [...worked, tree.repository] : worked;
     hand(folders);
     const shelves = listShelves(library, folders, trusted(), untold(), uses.now());
-    const theirs = tree && shelves.projects.find((p) => p.folder === tree.repository);
-    if (tree && theirs) {
-      const its = projectShelf(tree.cwd, trusted(), untold(), uses.now(), tree.trustedAs);
-      shelves.worktree = besideRepository(its, theirs, tree);
+    const repositorys = shelves.projects.filter((p) => isRepository(p.folder));
+    const theirs = repositorys.find((p) => p.trusted) ?? repositorys[0];
+    const its = tree && projectShelf(tree.cwd, trusted(), untold(), uses.now(), tree.trustedAs);
+    if (tree && its && theirs) {
       const read = [its, theirs].filter((p) => p.trusted);
       trees.set(tree.cwd, { kits: read.map((p) => kitOf(p.folder)), git: tree.git });
     }
-    for (const dir of trees.keys()) if (!existsSync(dir)) trees.delete(dir);
-    const seen = [...trees.values()];
-    follow(
-      [
-        library,
-        ...shelves.projects.filter((p) => p.trusted).map((p) => kitOf(p.folder)),
-        ...seen.flatMap(({ kits }) => kits),
-      ],
-      seen.flatMap(({ git }) => git ?? []),
-    );
+    followListed(shelves.projects);
+    // Once the folders are followed: git takes a while, and a change meanwhile has to be heard.
+    if (tree && its && theirs) shelves.worktree = await besideRepository(its, theirs, tree);
     return shelves;
   });
   handle("templates:read", (ref) => {
