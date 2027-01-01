@@ -154,10 +154,7 @@ export class ServerAlertWatcher {
 
   /** Checks all three conditions once, persists any changes, and reports newly opened notices to push. */
   async check(server: string, activeFolders: readonly string[]): Promise<{ changed: boolean; opened: PhoneNotice[] }> {
-    if (this.running !== null) {
-      await this.running;
-      return { changed: false, opened: [] };
-    }
+    while (this.running !== null) await this.running;
     let result: { changed: boolean; opened: PhoneNotice[] } = { changed: false, opened: [] };
     this.running = (async () => {
       result = await this.checkOnce(server, activeFolders);
