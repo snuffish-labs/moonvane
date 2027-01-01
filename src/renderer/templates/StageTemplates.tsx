@@ -4,7 +4,7 @@
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { type KeyboardEvent, useState } from "react";
 import type { TemplatesBridge } from "../../shared/ipc.js";
-import type { Shelves } from "../../shared/templates.js";
+import type { Shelves, WorktreeShelf } from "../../shared/templates.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { useKeys } from "../bound-keys.js";
@@ -77,6 +77,15 @@ function Card(props: {
   );
 }
 
+/** The names of the folders whose templates aren't read, of those a session shows: its worktree's, and its project's. */
+function unreadIn(shelves: Shelves | null, worktree: WorktreeShelf | null, folder: string): string[] {
+  const project = shelves?.projects.find((p) => p.folder === folder);
+  return [
+    ...(worktree?.trusted === false ? [worktree.branch === null ? "this worktree" : worktreeName(worktree)] : []),
+    ...(project?.trusted === false ? [folderName(folder)] : []),
+  ];
+}
+
 /** Whether the Library has anything to show: a template, or why a shelf isn't read. */
 const libraryHasAny = ({ own, ownProblem, projects }: Shelves) =>
   own.length > 0 ||
@@ -115,10 +124,6 @@ export function StageTemplates(props: {
   ].filter((group) => group.cards.length > 0);
   const cards = groups.flatMap((group) => group.cards);
   const at = cards.find((card) => keyOf(card) === pointed) ?? cards[0];
-  const unread = [
-    ...(worktree?.trusted === false ? [worktreeName(worktree)] : []),
-    ...(shelves?.projects.find((p) => p.folder === folder)?.trusted === false ? [folderName(folder ?? cwd)] : []),
-  ];
   // The Library has no worktree's shelf, so it can be empty while there is something here.
   const inLibrary = shelves === null || libraryHasAny(shelves);
 
@@ -169,7 +174,7 @@ export function StageTemplates(props: {
         </p>
       )}
       {!send && <p className="kd-templates-note">This session takes no message now, so nothing can be used here.</p>}
-      {unread.map((name) => (
+      {unreadIn(shelves, worktree, folder ?? cwd).map((name) => (
         <p key={name} className="kd-templates-note">
           The templates of {name} aren't read: MoonVane reads a project's only once you trust its project settings for
           good.

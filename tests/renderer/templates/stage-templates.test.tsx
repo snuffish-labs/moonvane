@@ -183,7 +183,7 @@ const ships = template("how-an-order-ships.kdl", "How an order ships", "The step
 function inTree(given: { here: Template[]; theirs: Template[] } & Partial<WorktreeShelf>): Shelves {
   const { here, theirs, ...more } = given;
   const kit = { trusted: true, macros: [], tokens: [], problems: [] };
-  const tree = { repository: SHOP, checkout: SHOP, branch: "late-orders", shared: [] };
+  const tree = { repository: SHOP, checkout: SHOP, branch: "late-orders", shared: [], behind: [] };
   return {
     own: [template("refund-reasons.kdl", "Refund reasons")],
     ownProblem: null,
@@ -253,6 +253,22 @@ describe("the Templates tab of a session in a worktree", () => {
     expect(templates.read).not.toHaveBeenCalledWith(expect.objectContaining({ folder: SHOP }));
   });
 
+  it("has the repository's version of one that is only behind, and none that the repository deleted", async () => {
+    const map = template("store-map.kdl", "Store map");
+    const behind = [ships.file, map.file];
+    const { templates } = tab({ cwd: TREE, shelves: inTree({ here: [late, ships, map], theirs: [ships], behind }) });
+    await card("Late orders by week");
+    expect(
+      groups()
+        .slice(0, -1)
+        .map((group) => [group.title, group.cards]),
+    ).toEqual([
+      ["Only on late-orders", ["Late orders by week"]],
+      ["shop-web", ["How an order ships"]],
+    ]);
+    await waitFor(() => expect(templates.read).toHaveBeenCalledWith(expect.objectContaining({ folder: SHOP })));
+  });
+
   it("names the worktree when it is on no branch", async () => {
     tab({ cwd: TREE, shelves: inTree({ here: [late, ships], theirs: [ships], shared: [ships.file], branch: null }) });
     await card("Late orders by week");
@@ -285,6 +301,16 @@ describe("the Templates tab of a session in a worktree", () => {
     expect(screen.queryByText(/The templates of shop-web aren't read/)).toBeNull();
     await waitFor(() => expect(templates.read).toHaveBeenCalledWith(expect.objectContaining({ folder: SHOP })));
     expect(templates.read).not.toHaveBeenCalledWith(expect.objectContaining({ folder: TREE }));
+  });
+
+  it("tells the two apart when neither is read and the worktree is on no branch", async () => {
+    const shelves = inTree({ here: [], theirs: [], trusted: false, branch: null });
+    tab({
+      cwd: TREE,
+      shelves: { ...shelves, projects: shelves.projects.map((project) => ({ ...project, trusted: false })) },
+    });
+    expect(await screen.findByText(/The templates of this worktree aren't read/)).toBeTruthy();
+    expect(screen.getByText(/The templates of shop-web aren't read/)).toBeTruthy();
   });
 
   it("goes to the Library only while that has something: the branch's own aren't in it", async () => {

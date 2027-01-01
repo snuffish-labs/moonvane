@@ -58,6 +58,8 @@ export type WorktreeShelf = ProjectShelf & {
   branch: string | null;
   /** The files of the templates that the repository's folder has the same. */
   shared: string[];
+  /** The files the branch left as they were, and that the repository's folder has otherwise now, or deleted. */
+  behind: string[];
 };
 
 export type Shelves = {

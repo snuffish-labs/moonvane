@@ -152,7 +152,7 @@ export function serveTemplates(deps: {
     const theirs = tree && shelves.projects.find((p) => p.folder === tree.repository);
     if (tree && theirs) {
       const its = projectShelf(tree.cwd, trusted(), untold(), uses.now(), tree.trustedAs);
-      shelves.worktree = besideRepository(its, theirs, tree);
+      shelves.worktree = await besideRepository(its, theirs, tree);
       const read = [its, theirs].filter((p) => p.trusted);
       trees.set(tree.cwd, { kits: read.map((p) => kitOf(p.folder)), git: tree.git });
     }

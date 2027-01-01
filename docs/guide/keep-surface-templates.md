@@ -53,7 +53,8 @@ the repository's templates and yours.
   sessions, commit them and merge the branch.
 - **After a merge on GitHub or Azure DevOps** the group stays until you pull in the repository's own folder: MoonVane
   compares the worktree with the files there.
-- **A template that both have in two versions** shows once, as the branch has it.
+- **A template that you changed on the branch** shows once, as the branch has it. One that changed only in the
+  repository since shows as it is there now.
 - **The Library** doesn't list the branch's own. It has them once the repository's folder does.
 
 ## Start a session from a template

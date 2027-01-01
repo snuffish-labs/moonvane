@@ -132,6 +132,32 @@ describe("the shelf of a worktree MoonVane made", () => {
     expect((await its(tree)).shared).toEqual(["late.kdl", "ships.kdl", "slowest.kdl"]);
   });
 
+  it("says which the branch left alone while the repository changed or deleted them: no merge brings those", async () => {
+    put(shop, "refunds.kdl", surface("Refund reasons"));
+    put(shop, "map.kdl", surface("Store map"));
+    commit(shop);
+    const tree = await worktree();
+    put(shop, "slowest.kdl", surface("Slowest pages", "With the code behind them"));
+    put(shop, "ships.kdl", surface("How an order ships", "Sent"));
+    put(shop, "map.kdl", 'surface "map" title="Store map" { nothing }');
+    git(shop, "rm", "-qf", ".moonvane/surfaces/refunds.kdl");
+    commit(shop);
+    // Not committed there yet, and still the branch's own.
+    put(tree, "ships.kdl", surface("How an order ships", "Packed"));
+    put(tree, "late.kdl", surface("Late orders by week"));
+    // The repository's map has a mistake, so the worktree's isn't behind it.
+    expect(await its(tree)).toMatchObject({ shared: [], behind: ["refunds.kdl", "slowest.kdl"] });
+    commit(tree);
+    expect((await its(tree)).behind).toEqual(["refunds.kdl", "slowest.kdl"]);
+  });
+
+  it("has nothing behind on a branch that shares no commit with the repository", async () => {
+    const tree = await worktree();
+    git(tree, "checkout", "-q", "--orphan", "anew");
+    put(shop, "ships.kdl", surface("How an order ships", "Sent"));
+    expect(await its(tree)).toMatchObject({ branch: "anew", shared: ["slowest.kdl"], behind: [] });
+  });
+
   it("counts one that only its own macros mend as the worktree's own, though both files say the same", async () => {
     put(shop, "ships.kdl", '# template: How an order ships\nsurface "s" title="S" { orderCard name="An order" }');
     commit(shop);

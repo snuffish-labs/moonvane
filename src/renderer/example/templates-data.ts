@@ -66,6 +66,7 @@ export function inWorktree(shop: BridgeData): BridgeData {
   const worktree: WorktreeShelf = {
     ...{ ...project, folder: TREE, repository: FOLDER, checkout: FOLDER, branch: "late-orders" },
     shared: rest.map((t) => t.file),
+    behind: [],
   };
   const shelves = { ...templates.shelves, projects: [{ ...project, templates: rest }], worktree };
   const said = JSON.parse(JSON.stringify(shop.said?.[first.id] ?? []).replaceAll(`"${FOLDER}"`, `"${TREE}"`));

@@ -71,7 +71,9 @@ export function shelvesFor(
   const worktree = worktreeIn(shelves, cwd);
   const folder = worktree?.repository ?? cwd;
   const kit = shelves?.projects.find((p) => p.folder === folder);
-  const here = worktree ? on(worktree.folder, worktree.templates) : [];
+  // What is only out of date isn't the branch's: the repository's own stands for it.
+  const current = worktree?.templates.filter((t) => !worktree.behind.includes(t.file)) ?? [];
+  const here = worktree ? on(worktree.folder, current) : [];
   const shared = here.filter(({ template }) => worktree?.shared.includes(template.file));
   const branch = here.filter((one) => !shared.includes(one));
   const files = new Set(here.map(({ template }) => template.file));

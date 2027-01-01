@@ -238,7 +238,7 @@ describe("Save as template", () => {
     /** `templates` in the worktree the sheet saves in, made of the repository shop-web, which has none. */
     const inTree = (templates: Template[], branch: string | null = "late-orders"): Shelves => {
       const kit = { trusted: true, macros: [], tokens: [], problems: [] };
-      const of = { repository: "/code/shop-web", checkout: "/code/shop-web", branch, shared: [] };
+      const of = { repository: "/code/shop-web", checkout: "/code/shop-web", branch, shared: [], behind: [] };
       const worktree: WorktreeShelf = { ...kit, ...of, folder: CWD, templates };
       return { own: [], ownProblem: null, projects: [{ ...kit, folder: of.repository, templates: [] }], worktree };
     };
