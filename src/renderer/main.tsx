@@ -74,6 +74,7 @@ import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
 import type { CloudRow } from "../main/cloud/cloud-sessions.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { OpenPlan, PlanView } from "../main/plans/plans.js";
+import type { ServerState } from "../main/server/server-sessions.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import {
@@ -847,17 +848,19 @@ function PlanSheet(
 
 /** Home, shown whenever no session is and on ⌘N: what each of its buttons starts. */
 function HomeView(
-  props: Pick<HomeProps, "draft" | "lastFolder" | "covered" | "onContinue" | "onResume" | "onNewPlan"> & {
+  props: Pick<HomeProps, "draft" | "lastFolder" | "covered" | "onContinue" | "onResume" | "onLibrary" | "onNewPlan"> & {
     newPlan: NewPlanFrom | null;
     views: SessionViews;
     onStarted: (id: string, message: string, images?: ImageInput[]) => void;
     /** A cloud session was opened on claude.ai: its row is the one to show. */
     onCloud: (id: string) => void;
+    /** A session was started on your own server, with its first message. */
+    onThere: (id: string) => void;
     onReview: (id: string) => void;
     onError: (m: string) => void;
   },
 ) {
-  const { views, onStarted, onCloud, onReview, onError, covered, newPlan, ...home } = props;
+  const { views, onStarted, onCloud, onThere, onReview, onError, covered, newPlan, ...home } = props;
   const recent = useRecentFolders(onError);
   const earlyStart = useMemo<EarlyStarter>(() => {
     const { set, onChange } = bridge().earlyStart;
@@ -868,6 +871,8 @@ function HomeView(
     };
   }, [onError]);
   const defaultModel = useDefaultModel(onError);
+  const [server, setServer] = useState<ServerState | null>(null);
+  useEffect(() => bridge().settings.ownServer.onChange(setServer), []);
   const [offersTemplates, setOffersTemplates] = useState(DEFAULT_SETTINGS.templatesOnNewSession);
   useEffect(() => bridge().settings.onChange((s) => setOffersTemplates(s.templatesOnNewSession)), []);
   const listedPlans = useRef(new Map<string, OpenPlan>());
@@ -914,6 +919,18 @@ function HomeView(
           home.draft.clear();
           onCloud(id);
         }}
+        server={
+          server
+            ? {
+                state: server,
+                onStart: async ({ cwd, mode, model }, task) => {
+                  const id = await bridge().settings.ownServer.start(cwd, task, mode, model);
+                  home.draft.clear();
+                  onThere(id);
+                },
+              }
+            : undefined
+        }
         openPlans={async (cwd) => {
           const list = await bridge().plan.open(cwd);
           for (const p of list) listedPlans.current.set(p.file, p);
@@ -3383,7 +3400,13 @@ function App({ views }: { views: SessionViews }) {
       }
     >
       <Cover is="settings" name="Settings" route={route}>
-        <SettingsPage at={route.settings} onAt={covers.settings} onBack={covers.back} mac={mac} />
+        <SettingsPage
+          at={route.settings}
+          onAt={covers.settings}
+          onBack={covers.back}
+          onLibrary={() => go({ view: "library" })}
+          mac={mac}
+        />
       </Cover>
       <Cover is="tour" name="The Tour" route={route}>
         <TourView
@@ -3593,9 +3616,11 @@ function App({ views }: { views: SessionViews }) {
               views={views}
               onStarted={started}
               onCloud={(id) => go({ view: "cloud", id })}
+              onThere={(id) => started(id, "")}
               onReview={(id) => go(reviewOf(id, "uncommitted"))}
               onContinue={continuePast}
               onResume={() => go({ view: "history" })}
+              onLibrary={() => go({ view: "library", shelf: "all", query: "" })}
               onError={setNotice}
             />
           </ErrorBoundary>

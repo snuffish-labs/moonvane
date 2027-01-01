@@ -278,6 +278,7 @@ const needsYou: Row[] = [
   change("queue.filters", "Go to the filters", ["queue"]),
   change("window.help", "Show help on each part of the view", [
     "queue",
+    "session",
     "history",
     "performance",
     ...DEVOPS,

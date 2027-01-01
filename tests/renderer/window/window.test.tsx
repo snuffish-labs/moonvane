@@ -20,7 +20,6 @@ import type { PlanView } from "../../../src/main/plans/plans.js";
 import type { WouldConflict } from "../../../src/main/sessions/sessions.js";
 import { OPEN_SUBAGENTS } from "../../../src/renderer/chat/open-subagents.js";
 import { ageOf } from "../../../src/renderer/clock.js";
-import { HelpKeys } from "../../../src/renderer/help/HelpKeys.js";
 import { toggleHelp } from "../../../src/renderer/help/helping.js";
 import { FolderDrop } from "../../../src/renderer/home/FolderDrop.js";
 import { TOGGLE_ZEN } from "../../../src/renderer/review/toggle-zen.js";
@@ -411,7 +410,7 @@ describe("the window", () => {
     ]);
     expect(rows[6]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
-    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALIdle · now");
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALIdle · now⇧F1help");
   });
 
   it("opens Settings from the sidebar, which says where you are in it and where Esc goes back to", () => {
@@ -676,13 +675,13 @@ describe("the window", () => {
   it("says in the status bar what the shown session waits on, unless a notice takes its place", () => {
     const waiting: SessionEntry = { ...entry("a", "kladler"), ring: "waiting", status: "Question", age: "11m" };
     win(true, [waiting]);
-    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALWaiting on you · Question · 11m");
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALWaiting on you · Question · 11m⇧F1help");
     cleanup();
     win(true, [{ ...waiting, status: "Asked you", age: "1m" }]);
-    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALAsked you · 1m");
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALAsked you · 1m⇧F1help");
     cleanup();
     win(true, [waiting], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { notice: "Connecting…" });
-    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALConnecting…");
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALConnecting…⇧F1help");
   });
 
   it("names Azure DevOps in the breadcrumb on Pull requests, and says what the inbox holds in the status bar", () => {
@@ -2042,7 +2041,7 @@ describe("hints", () => {
   });
 
   it("leaves the key after Space to the leader while help is on", () => {
-    hintWin(<HelpKeys hints={[]} />, { ...VIM, leaderPause: 400 });
+    hintWin(<p>view</p>, { ...VIM, leaderPause: 400 });
     fireEvent.click(screen.getByRole("button", { name: /help/ }));
     expect(mode()).toBe("HELP");
     press(" ", screen.getByRole("main"));
@@ -2915,7 +2914,7 @@ describe("one sidebar row per plan", () => {
     };
     expect(said(works)).toBe("4 of 8 · Working · now");
     // The bar at the foot is about the session you see, whose list is in its chat.
-    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALWorking · now");
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALWorking · now⇧F1help");
     expect(said({ ...works, status: "Idle" })).toBe("Idle · now");
     expect(said(planRows([works], new Map([["1", plan(3)]]))[0])).toBe("Phase 3/5 · Working · now");
     const pull = { organization: "o", repositoryId: "r", id: 7, title: "Pay", repository: "web", source: "pay" };
@@ -2965,7 +2964,7 @@ describe("one sidebar row per plan", () => {
     const row = screen.getByRole("button", { name: /Checkout rewrite/ });
     expect(row.getAttribute("aria-current")).toBe("true");
     expect(row.querySelector("svg.kd-session-plan")).toBeTruthy();
-    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALPhase 2/5 · Done · now");
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALPhase 2/5 · Done · now⇧F1help");
     fireEvent.keyDown(window, { key: "1", metaKey: true });
     expect(onPick).toHaveBeenCalledWith("3");
     cleanup();

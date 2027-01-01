@@ -12,7 +12,7 @@ export const COMMAND_SOCKET = "/run/moonvane/command";
 export const SESSION_MARK = { "needs-you": "●", working: "◆", done: "✓", idle: "○", ended: "✕" } as const;
 const SAYS = { "needs-you": "needs you", working: "working", done: "done", idle: "idle", ended: "stopped by an error" };
 
-export const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+export const count = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
 /** How long something has been, in its largest unit. */
 export function lasted(ms: number): string {
@@ -141,12 +141,32 @@ async function start(repository: string, task: string, socket: string): Promise<
   return `Session ${session.id} starts on it, in ${session.folder}.`;
 }
 
+async function remove(repository: string, sure: boolean, socket: string): Promise<string> {
+  const { deletes } = await askServer({ word: "delete", repository, sure }, socket);
+  if (!deletes) throw new Error("The server's MoonVane doesn't say what it did.");
+  const { repository: name, left, done } = deletes;
+  const only = [
+    left.length === 0 ? `Nothing of ${name} is only on this server.` : `Only on this server${done ? " it was" : ""}:`,
+    ...left.map((line) => `  ${line}`),
+  ];
+  if (done) return [`${name} is deleted, with its worktrees.`, ...(left.length > 0 ? only : [])].join("\n");
+  throw new Error(
+    [...only, `Nothing is deleted yet. \`moonvane --remote-control delete ${name} --yes\` does it.`].join("\n"),
+  );
+}
+
 /** What the word `words[0]` prints. Null when there is no such word, or it takes something else. */
 export async function wordText(words: readonly string[], socket: string): Promise<string | null> {
   const [word, named, ...more] = words;
   if (word === "stop" && named !== undefined && more.length === 0) return stop(named, socket);
   // Its words may come in one or in several, as you would type them.
   if (word === "start" && named !== undefined && more.length > 0) return start(named, more.join(" "), socket);
+  if (word === "clone" && named !== undefined && more.length === 0) {
+    const { cloned } = await askServer({ word, address: named }, socket);
+    return `${cloned} is on the server. \`moonvane --remote-control start ${cloned} <task>\` starts a session in it.`;
+  }
+  if (word === "delete" && named !== undefined && (more.length === 0 || more.join(" ") === "--yes"))
+    return remove(named, more.length > 0, socket);
   if (named !== undefined) return null;
   if (word === "status") return statusText((await askServer({ word }, socket)).status, Date.now());
   if (word === "pause") {

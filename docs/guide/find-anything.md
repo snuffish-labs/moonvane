@@ -125,7 +125,8 @@ Right-click a surface's tab for **Pin** or **Unpin** and **Copy DSL**.
 
 ## Find a template
 
-**Library** in the sidebar (⇧⌘Y) lists every surface template you kept: those of each project, and your own. Pick a
+**Library** in the sidebar (⇧⌘Y) lists every surface template you kept: those of each project, and your own. **Whole
+Library** on the stage's Templates tab and **All in the Library** under New session's message box go there too. Pick a
 shelf in the row at the top, or step through them with ⇥. **List** has a line for each template, and **Pictures** (V)
 a small picture of what each draws. / goes to the search, which reads the names and what each template is for.
 

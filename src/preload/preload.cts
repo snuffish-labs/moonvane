@@ -533,6 +533,7 @@ const bridge: MoonVaneBridge = {
     write: (id, dsl) => ipcRenderer.invoke("template-drafts:write", id, dsl),
     remove: (id) => ipcRenderer.invoke("template-drafts:delete", id),
     save: (id, cwd, as) => ipcRenderer.invoke("template-drafts:save", id, cwd, as),
+    talk: (id, cwd) => ipcRenderer.invoke("template-drafts:talk", id, cwd),
     onChange(fn) {
       const listener = () => fn();
       ipcRenderer.on("template-drafts:changed", listener);
@@ -699,6 +700,7 @@ const bridge: MoonVaneBridge = {
     ownServer: {
       onChange: (fn) => subscribe("own-server:changed", "own-server:get", fn),
       tryNow: () => ipcRenderer.invoke("own-server:try"),
+      start: (cwd, task, mode, model) => ipcRenderer.invoke("own-server:start", { cwd, task, mode, model }),
     },
     phone: {
       onChange: (fn) => subscribe("phone:changed", "phone:get", fn),

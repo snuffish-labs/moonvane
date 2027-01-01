@@ -2946,10 +2946,10 @@ SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one pull request.
 - ✓ **SV5.** The full-screen view: a live menu, details beside it and a command line
   ([#2861](https://github.com/snuffish-labs/moonvane/issues/2861)).
 
-- **SV6.** Your server in the window, beside your local sessions. Three drawn directions first
+- ✓ **SV6.** Your server in the window, beside your local sessions. Three drawn directions first
   ([#2862](https://github.com/snuffish-labs/moonvane/issues/2862)).
 
-- **SV7.** Repositories on the server, a worktree for each session, and which work isn't pushed
+- ✓ **SV7.** Repositories on the server, a worktree for each session, and which work isn't pushed
   ([#2863](https://github.com/snuffish-labs/moonvane/issues/2863)).
 
 - **SV8.** Settings › Server
@@ -3046,7 +3046,7 @@ Snuffish on 2026-12-16. Each item is one PR.
 
   - ✓ D10b. Published on GitHub Pages from `main`.
 
-  - D10c. Help in the app that links to it: ⇧F1 puts a ? on every part
+  - ✓ D10c. Help in the app that links to it: ⇧F1 puts a ? on every part
     ([#2833](https://github.com/snuffish-labs/moonvane/issues/2833)). Boards `HL-*`.
 
     - ✓ In Needs you.
@@ -3055,7 +3055,7 @@ Snuffish on 2026-12-16. Each item is one PR.
 
     - ✓ In the pull requests, their reviews, your own, and the Review of a session.
 
-    - In the chat of a session, which has no footer to say ⇧F1: where it stands there is to be picked first.
+    - ✓ In the chat of a session, where the status bar says ⇧F1.
 
 ## Ideas
 
@@ -3157,6 +3157,28 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 - **More for sessions in a worktree** ([decision 1601](../decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)): start
   from the latest `main` in place of the folder's HEAD, run a plan's phases in a worktree, and one press that switches
   your folder to an archived session's branch.
+
+- **The Library's pictures over the whole width**, LB's direction H, not picked ([#2773](https://github.com/snuffish-labs/moonvane/issues/2773)): Pictures takes
+  the view's whole width, where the switch that was picked keeps the panel at the right in both.
+
+- **One list in three sizes for the Library**, LB's direction I, not picked ([#2773](https://github.com/snuffish-labs/moonvane/issues/2773)): a single list shown
+  in three sizes, in place of the switch between List and Pictures.
+
+- **Templates managed in Settings**, LB's directions B and F, not picked ([#2773](https://github.com/snuffish-labs/moonvane/issues/2773)): a section in Settings
+  manages the templates and there is no Library view; the stage's tab and New session are where one is picked.
+
+- **Another key for the Library**, set aside when ⇧⌘Y was picked ([#2778](https://github.com/snuffish-labs/moonvane/issues/2778)): the Library takes ⇧⌘T and the
+  terminal moves to ⌃\`, or the Library has no key of its own.
+
+- **A template made in fixed steps**, LB11's directions W2 and Y, not picked ([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)): five steps in the
+  Library, each filled in by Claude for you to correct, with the picture beside them and the source behind a switch.
+
+- **A workbench and a session as two ways to work on a template draft**, LB11's direction Q, not picked as the whole
+  way ([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)): the draft on the Drafts shelf is what they share, and you leave one for the other, where
+  the picked direction shows one talk in two layouts.
+
+- **Every template finished in a workbench**, LB11's direction R, not picked ([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)): a session gets to a
+  draft by talking, and each template is tried, named and saved in the workbench.
 
 - **Mix the answers to a question:** where Claude asks you to choose, tick the answers you like and ask for new ones that
   combine them, in place of picking one. From Snuffish on 2026-12-31, who works that way with drawn directions.

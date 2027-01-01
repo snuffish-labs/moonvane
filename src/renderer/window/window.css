@@ -2069,10 +2069,14 @@ body,
   text-align: center;
 }
 .kd-starting-name {
+  display: flex;
+  align-items: center;
   max-width: 100%;
   margin: var(--space-1) 0 0;
-  overflow: hidden;
   font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
+}
+.kd-starting-name > span {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

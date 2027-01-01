@@ -6,11 +6,20 @@ import { accessSync, chmodSync, constants, existsSync, fstatSync, readFileSync, 
 import { createServer, type Socket } from "node:net";
 import { dirname } from "node:path";
 import { type HostMsg, type MainMsg, type PoolHostMsg, poolMainMsgOf, type SignIn } from "../protocol.js";
-import { type HostLine, type HostWord, hostLines, type ServerNews, SPEAKS, type Standing } from "./host-line.js";
+import {
+  type AskedOf,
+  type HostLine,
+  type HostWord,
+  hostLines,
+  type ServerNews,
+  SPEAKS,
+  type Standing,
+} from "./host-line.js";
 import type { Kept, KeptSessions } from "./kept-sessions.js";
 import { installStopHandlers } from "./lifecycle.js";
 import { MainClock } from "./main-clock.js";
 import { attachPoolPort, type HostPort, type PoolParentPort, type SessionRunOpts, type TabPort } from "./pool.js";
+import type { ServerAsk } from "./server-control.js";
 import { SoFar } from "./so-far.js";
 
 /** MoonVane connects as soon as the socket is there, so one that hasn't by now is gone. */
@@ -39,12 +48,13 @@ export type HostSessions = {
   news: (news: ServerNews) => void;
 };
 
-/** What the server's own command makes of its sessions. */
+/** What the server's own command makes of its sessions, and does for MoonVane too. */
 export type HostControl = {
   /** Session `id` said `msg` or, without one, ended. */
   heard: (id: string, msg?: HostMsg) => void;
   /** A MoonVane hears from now on. */
   comes: () => void;
+  asked: (ask: ServerAsk) => Promise<AskedOf>;
 };
 
 export type SessionServerOpts = {
@@ -273,6 +283,10 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     if (word.type === "leave") leaves();
     // A server's sessions go on: the line closes after this word, and that lets go of them.
     if (word.type === "end" && !stays) end("MoonVane is done with it");
+    if (word.type === "ask")
+      void control
+        ?.asked(word.ask)
+        .then((answer) => app({ to: "host", word: { type: "answer", nth: word.nth, answer } }));
     if (word.type !== "here") return;
     line = app;
     greeted = false;

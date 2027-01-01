@@ -18,6 +18,7 @@ const WORK = "guide/see-your-work-in-azure-devops";
 const PIPELINES = "guide/watch-your-pipelines";
 const TEAMMATES = "guide/review-a-teammates-pr";
 const YOURS = "guide/work-through-comments-on-your-pr";
+const SESSION = "guide/start-a-session";
 const CHANGES = "guide/review-changes";
 
 export const PARTS = {
@@ -380,6 +381,84 @@ export const PARTS = {
     says: "What its branch changed, as it was last pushed. You can only read here: write to the session on claude.ai.",
     page: CHANGES,
     heading: "Review a cloud session",
+  },
+  "chat.turn": {
+    title: "What Claude did",
+    says: "Your message stands at the left with how its turn goes, and what Claude did at the right. Your next message folds this turn to a row.",
+    page: SESSION,
+    heading: "Read what a turn did",
+  },
+  "chat.did": {
+    title: "Look closer",
+    says: "Press a file or a command to see what changed in it or what it printed. All steps, in order has everything the turn did.",
+    page: SESSION,
+    heading: "Read what a turn did",
+  },
+  "chat.checklist": {
+    title: "How far it is",
+    says: "The steps Claude works through: what is done, what it is doing now and what is left.",
+    page: SESSION,
+    heading: "Follow its checklist",
+  },
+  "chat.card": {
+    title: "Claude waits for you",
+    says: "Answer it here, or from Needs you, which has the cards of all your sessions. Claude goes on once you have.",
+    page: SESSION,
+    heading: "Answer what it asks",
+  },
+  "chat.message": {
+    title: "Write to Claude",
+    says: "Type {/} for commands, or start with {!} to run something in the shell. {↑} in the empty box brings back an earlier message.",
+    page: SESSION,
+    heading: "Write to the session",
+  },
+  "chat.surface": {
+    title: "What Claude shows",
+    says: "A surface: something Claude made for you to look at or answer. {session.maximize} gives it the whole session, and Hide stage puts it away.",
+    page: SESSION,
+    heading: "Use what Claude shows",
+  },
+  "chat.app": {
+    title: "Your app",
+    says: "The web app you are building. Click and type in it as in a browser; Claude can use the same page.",
+    page: "guide/watch-your-app-beside-a-session",
+    heading: "Use the page",
+  },
+  "chat.other-app": {
+    title: "An app Claude uses",
+    says: "What Claude reads of it, as it works there. Stop ends Claude's turn.",
+    page: "guide/let-claude-use-another-app",
+    heading: "Stop it",
+  },
+  "chat.templates": {
+    title: "Your templates",
+    says: "The surfaces you kept as templates, the project's and your own. Use one to have Claude fill it in.",
+    page: FIND,
+    heading: "Use a decision or surface again",
+  },
+  "chat.aside": {
+    title: "Questions on the side",
+    says: "Claude answers these from what the session knows, and they stay out of the conversation.",
+    page: SESSION,
+    heading: "Ask something on the side",
+  },
+  "chat.subagents": {
+    title: "Claude's subagents",
+    says: "Each works on a part of the task by itself. Click one to read its steps, or to tell Claude something about it.",
+    page: SESSION,
+    heading: "Follow its subagents",
+  },
+  "chat.sessions": {
+    title: "The coordinator's sessions",
+    says: "Every session it started and how each one does. It asks you when one needs something it can't decide.",
+    page: "guide/work-with-a-coordinator",
+    heading: "Leave it alone",
+  },
+  "chat.starting": {
+    title: "How the start goes",
+    says: "MoonVane goes through these before Claude Code takes a message. When one fails, the reason stands below: fix that, then start it again.",
+    page: SESSION,
+    heading: "When it doesn't start",
   },
 } as const satisfies Record<string, Part>;
 

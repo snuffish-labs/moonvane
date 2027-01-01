@@ -38,9 +38,14 @@ const unread = ({ projects }: Shelves) => projects.filter((p) => !p.trusted).map
 export function SurfacesLibrary({
   templates,
   folder,
+  libraryKey,
+  onLibrary,
   onOpenFolder,
 }: {
   templates: Pick<TemplatesBridge, "list" | "onChange">;
+  /** The key that shows the Library, for its chip. */
+  libraryKey: string;
+  onLibrary: () => void;
   /** Where your own templates are kept, as Settings shows a path. */
   folder: string;
   onOpenFolder: () => void;
@@ -83,6 +88,9 @@ export function SurfacesLibrary({
               <span className="kd-settings-note kd-settings-error">Can't read the shelves: {shelves.error}</span>
             )}
           </div>
+          <Button variant="secondary" kbd={libraryKey} onClick={onLibrary}>
+            Open the Library
+          </Button>
         </div>
         <div className="kd-settings-row">
           <div className="kd-settings-text">

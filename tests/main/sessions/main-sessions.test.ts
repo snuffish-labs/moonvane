@@ -124,6 +124,8 @@ function createHarness(
     stop: vi.fn((id: string) => id === "server-1"),
     keyOf: vi.fn((id: string) => (id === "server-1" ? "server north 1" : undefined)),
     mayHave: vi.fn((key: string) => key === "server north 1"),
+    looksFor: vi.fn(),
+    startIn: vi.fn(async () => "server-s1"),
   };
   const sessions = {
     list: vi.fn((): { cwd: string; [field: string]: unknown }[] => sessionList),
@@ -149,6 +151,9 @@ function createHarness(
     }),
     reopen: vi.fn(async () => "3"),
     continueFrom: vi.fn(async () => "4"),
+    making: vi.fn(async (_draft: string): Promise<string | null> => null),
+    startMaking: vi.fn(async () => "5"),
+    draftGone: vi.fn(),
     setFolders: vi.fn(),
     open: vi.fn(() => [{ resume: OPEN }]),
     checkoutOf: vi.fn(() => "/work/web"),
@@ -965,6 +970,24 @@ describe("serveSessions IPC handlers", () => {
     await expect(h.invoke("folders:files", tempDir("unknown-"))).rejects.toThrow(/isn't a folder you picked/);
   });
 
+  it("starts a session on your server in the folder's own repository, for a folder you picked", async () => {
+    const h = createHarness();
+    execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
+    execFileSync("git", ["-C", h.repoA, "remote", "add", "origin", "git@github.com:acme/shop-web.git"]);
+    const repository = { id: "github.com/acme/shop-web", name: "shop-web" };
+    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ repository });
+    expect(h.server.looksFor).toHaveBeenCalledExactlyOnceWith(repository);
+    const ask = { cwd: h.repoA, task: "Fix the cart total", mode: "plan", model: null };
+    expect(await h.invoke("own-server:start", ask)).toBe("server-s1");
+    expect(h.server.startIn).toHaveBeenCalledExactlyOnceWith(repository, ask.task, { mode: "plan", model: null });
+    expect(() => h.invoke("own-server:start", { ...ask, task: " " })).toThrow("needs a task");
+    expect(() => h.invoke("own-server:start", { ...ask, mode: "any" })).toThrow("A session's mode must be one of");
+    expect(() => h.invoke("own-server:start", { ...ask, cwd: tempDir("unknown-") })).toThrow(
+      /isn't a folder you picked/,
+    );
+    expect(h.server.startIn).toHaveBeenCalledOnce();
+  });
+
   it("opens claude.ai with the task and the folder's own repository, and refuses a folder that can't go", async () => {
     const h = createHarness();
     execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
@@ -1393,6 +1416,7 @@ describe("serveSessions IPC handlers", () => {
     });
     expect(await h.invoke("folders:read", h.repoB)).toEqual({
       ...Object(await h.invoke("session:folder", "1")),
+      repository: null,
       cloud: {
         refused: "A cloud session clones from GitHub or Azure DevOps, and this folder isn't a git repository.",
       },
@@ -1955,8 +1979,9 @@ describe("serveSessions History channels", () => {
     expect(listShelves(h.templates.library, [], {}, [], {}).own).toMatchObject([{ name: "Late orders by week" }]);
     expect(readSurfaceKit(null, h.templates.library, told).prompt).toContain("Late orders by week");
     expect(h.templates.changed).toHaveBeenCalledOnce();
-    // Saved, not deleted: nothing went to the trash.
+    // Saved, not deleted: nothing went to the trash. Its session is told only now that the draft is gone.
     expect(h.templates.drafts.trash).not.toHaveBeenCalled();
+    expect(h.sessions.draftGone).toHaveBeenCalledExactlyOnceWith(id);
 
     const second = String(await h.invoke("template-drafts:start", "How does an order ship?"));
     await h.invoke("template-drafts:write", second, 'surface "s" title="How an order ships" { text "Packed" }');
@@ -1966,6 +1991,73 @@ describe("serveSessions History channels", () => {
     ).toBe(".moonvane/surfaces/how-an-order-ships.kdl");
     expect(existsSync(join(h.repoB, ".moonvane/surfaces/how-an-order-ships.kdl"))).toBe(true);
     expect(await drafts()).toEqual([]);
+  });
+
+  it("starts the session that makes a draft where you picked, keeps what it draws, and goes on with its talk", async () => {
+    const kept: StoredSession[] = [];
+    const h = createHarness({ kept });
+    const asked = "Which weeks did orders run late?";
+    const id = String(await h.invoke("template-drafts:start", asked));
+    await expect(h.invoke("template-drafts:talk", id, h.repoB)).rejects.toThrow(/isn't a folder you picked/);
+    expect(await h.invoke("template-drafts:talk", id, h.repoA)).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, { asked });
+
+    const dsl = 'surface "late" title="Late orders by week" { text $data.note }';
+    const sets = { shown: "Last week", others: [{ name: "A week with no orders", data: { note: "" } }] };
+    const claude = "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+    h.sessions.list.mockReturnValue([
+      { id: "1", cwd: h.repoB },
+      { id: "5", cwd: h.repoA, makes: id },
+    ]);
+    // A session that makes no draft draws a surface like any other.
+    h.api.heardMaking("1", { type: "template-draft", surface: "other", dsl: 'surface "other" { text "Hi" }' });
+    h.api.heardMaking("5", { type: "template-draft", surface: "late", dsl });
+    h.api.heardMaking("5", { type: "template-examples", ...sets });
+    h.api.heardMaking("5", { type: "session", id: claude });
+    await vi.waitFor(() => expect(h.templates.drafts.changed).toHaveBeenCalledTimes(4));
+    expect(await h.invoke("template-drafts:read", id)).toEqual({ dsl, ...sets });
+    expect(await h.invoke("template-drafts:list")).toMatchObject([{ id, title: "Late orders by week" }]);
+
+    // Open, it is that session. Archived, its talk goes on in its own folder, wherever the window is.
+    h.sessions.making.mockResolvedValueOnce("5");
+    expect(await h.invoke("template-drafts:talk", id, h.repoB)).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenCalledOnce();
+    // A talk Claude Code no longer has is said, and starts no session that couldn't go on.
+    await expect(h.invoke("template-drafts:talk", id, h.repoB)).rejects.toThrow(/no longer in Claude Code's history/);
+    expect(h.sessions.startMaking).toHaveBeenCalledOnce();
+    kept.push({ sessionId: claude, cwd: h.repoA, title: "New template", lastModified: 1, gitBranch: null });
+    expect(await h.invoke("template-drafts:talk", id, h.repoB)).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenLastCalledWith(h.repoA, id, { resume: claude });
+    expect(h.worktrees.bringBack).toHaveBeenCalledWith(h.repoA);
+
+    // Deleted while its folder was brought back, the draft gets no session.
+    h.worktrees.bringBack.mockImplementationOnce(async () => {
+      await h.invoke("template-drafts:delete", id);
+      return false;
+    });
+    await expect(h.invoke("template-drafts:talk", id, h.repoB)).rejects.toThrow("There is no such draft");
+    expect(h.sessions.startMaking).toHaveBeenCalledTimes(2);
+  });
+
+  it("reopens the talk of a template draft from History as that draft's session, until the draft is gone", async () => {
+    const kept: StoredSession[] = [];
+    const h = createHarness({ kept });
+    kept.push({ sessionId: OLD, cwd: h.repoA, title: "New template", lastModified: 1, gitBranch: null });
+    const id = String(await h.invoke("template-drafts:start", "Which weeks did orders run late?"));
+    h.sessions.list.mockReturnValue([{ id: "5", cwd: h.repoA, makes: id }]);
+    h.api.heardMaking("5", { type: "session", id: OLD });
+    await vi.waitFor(() => expect(h.templates.drafts.changed).toHaveBeenCalledTimes(2));
+
+    expect(await h.invoke("history:reopen", OLD)).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, { resume: OLD });
+    expect(h.sessions.reopen).not.toHaveBeenCalled();
+
+    // Deleted, its session is told that it makes none, and its talk is a past session like any other.
+    expect(h.sessions.draftGone).not.toHaveBeenCalled();
+    await h.invoke("template-drafts:delete", id);
+    expect(h.sessions.draftGone).toHaveBeenCalledExactlyOnceWith(id);
+    expect(await h.invoke("history:reopen", OLD)).toBe("3");
+    expect(h.sessions.reopen).toHaveBeenCalledExactlyOnceWith(h.repoA, OLD);
   });
 
   it("hands the page the past decisions and screens", async () => {

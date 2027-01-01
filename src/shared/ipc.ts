@@ -145,7 +145,7 @@ import type { ScheduleAsk, Schedules, TrustAsk } from "./schedule.js";
 import type { SentComment } from "./sent-comments.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
-import type { SaveAs, ShelfRef, Shelves, TemplateDraft, TemplateRef } from "./templates.js";
+import type { DraftDrawn, SaveAs, ShelfRef, Shelves, TemplateDraft, TemplateRef } from "./templates.js";
 import type { Terminal, TerminalSize } from "./terminal.js";
 import type { TourMarks } from "./tour-marks.js";
 import type { Group, Target, Workspace } from "./workspaces.js";
@@ -316,8 +316,8 @@ export type TemplateDraftsBridge = {
   list(): Promise<TemplateDraft[]>;
   /** Starts a draft from what you want the template to show, and resolves with its id. Rejects for no words. */
   start(asked: string): Promise<string>;
-  /** The source of the surface drawn so far: empty before the first one. */
-  read(id: string): Promise<string>;
+  /** What is drawn so far, and the data to try it with. */
+  read(id: string): Promise<DraftDrawn>;
   /**
    * Keeps `dsl` as what is drawn in the draft, in place of what was. It needn't be a surface that can be shown: the
    * list then says what is wrong with it.
@@ -331,6 +331,12 @@ export type TemplateDraftsBridge = {
    * removed once the template is written; a save that is refused leaves the draft as it was.
    */
   save(id: string, cwd: string | null, as: SaveAs): Promise<string>;
+  /**
+   * The session in which you and Claude make the draft, by its id: the open one, started again if it stopped, else one
+   * that goes on with the draft's talk in the folder it had. A draft without a talk gets one in `cwd`, a folder main
+   * handed out, which begins with what you asked for. Main keeps what Claude draws there in the draft.
+   */
+  talk(id: string, cwd: string): Promise<string>;
   /** Calls `fn` when a draft was started, written, saved or deleted. Returns an unsubscribe. */
   onChange(fn: () => void): () => void;
 };
@@ -599,12 +605,17 @@ export type PhoneBridge = {
   openTailscale(): Promise<void>;
 };
 
-/** Settings › Your server (plan SV6); main answers only the main window's page. */
+/** Your own server (plan SV6), for Settings and Home; main answers only the main window's page. */
 export type OwnServerBridge = {
   /** Calls `fn` with how the server is, null while you have none, now and after each change, until the returned function is called. */
   onChange(fn: (state: ServerState | null) => void): () => void;
   /** Tries to reach it at once, when it waits to. */
   tryNow(): Promise<void>;
+  /**
+   * Starts a session on `task` there, in the server's own clone of the repository `cwd` is in. Resolves with its id, or
+   * rejects with why there is none.
+   */
+  start(cwd: string, task: string, mode: PermissionMode | null, model: string | null): Promise<string>;
 };
 
 /** Settings › Accounts' Claude sign-ins; main answers only the main window's page and never returns the token. */

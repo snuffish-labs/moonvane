@@ -1,6 +1,6 @@
 # 2639. Always can cover every command that starts the same way
 
-- **Status:** Accepted
+- **Status:** Accepted; a path in another worktree amended by [2719](2719-a-review-skills-own-rules-hold.md)
 - **Date:** 2026-12-30
 - **Amends:** [2301](2301-always-covers-one-kind-of-call.md), where what can't be told is only remembered as itself, and
   [2325](2325-always-is-kept-by-repository.md), where only a press on the card adds one

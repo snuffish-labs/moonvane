@@ -63,6 +63,7 @@ function settings(section: "Keyboard" | "Vim", first: KeysFile = {}) {
         accounts={null}
         servers={null}
         library={{ list: async () => ({ own: [], ownProblem: null, projects: [] }), onChange: () => () => {} }}
+        onLibrary={none}
         optOut={{
           repos: async () => [],
           neverRead: none,

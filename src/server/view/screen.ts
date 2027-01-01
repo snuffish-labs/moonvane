@@ -230,9 +230,7 @@ const LEAD: Record<Exclude<Item, "Sessions">, (data: Data, width: number) => Lin
   Accounts: untilParts,
   Check: untilParts,
   Repositories: ({ look }, width) =>
-    look?.repositories.length === 0
-      ? texts("No repositories yet. Clone one to ~/repos/<owner>/<name>.", width, "soft")
-      : [],
+    look?.repositories.length === 0 ? texts("No repositories yet.", width, "soft") : [],
   Logs: ({ logs }, width) =>
     logs.length === 0
       ? texts("Reading them may ask for your password.", width, "soft")

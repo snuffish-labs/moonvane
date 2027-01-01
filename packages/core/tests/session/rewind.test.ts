@@ -358,6 +358,49 @@ describe("a rewind", () => {
     await s.stop();
   }, 30_000);
 
+  it("takes the draft of a session that makes a template back with the conversation", async () => {
+    const s = session(["--makes-template"]);
+    const drafts = () =>
+      s.posted.flatMap((m) => (m.type === "template-draft" ? [m.dsl.match(/"step":(\d)/)?.[1] ?? null] : []));
+    await s.turn('surface "plan" wait=false { text "Plan" }');
+    await s.turn('patch "plan" { data /step = 1 }');
+    await s.turn('patch "plan" { data /step = 2 }');
+    expect(drafts()).toEqual([null, "1", "2"]);
+
+    s.rewind('patch "plan" { data /step = 2 }');
+    await s.started(2);
+    expect(drafts()).toEqual([null, "1", "2", "1"]);
+
+    // Cut to before the draft was drawn, the next surface Claude opens is the draft, whatever its id.
+    s.rewind('surface "plan" wait=false { text "Plan" }');
+    await s.started(3);
+    await s.turn('surface "weeks" wait=false { text "Weeks" }');
+    expect(s.posted.filter((m) => m.type === "template-draft").at(-1)).toMatchObject({
+      dsl: expect.stringContaining('surface "weeks"'),
+    });
+    expect(drafts()).toHaveLength(5);
+    await s.stop();
+  }, 30_000);
+
+  it("goes on with the draft main names when a session that makes a template starts again", async () => {
+    const s = session(["--makes-template"]);
+    await s.turn('surface "plan" wait=false { text "Plan" }');
+    await s.turn('surface "fields" wait=false { text "Fields" }');
+    await s.stop();
+
+    const resumed = session(["--makes-template", "--draft-surface=plan", "--resume", String(s.ids().at(-1))]);
+    await resumed.started(2);
+    await resumed.wait(() => expect(Object.keys(resumed.surfaces())).toEqual(["plan", "fields"]));
+    const drafts = () => resumed.posted.flatMap((m) => (m.type === "template-draft" ? [m.surface] : []));
+    // Without main's word the first surface Claude opens would be the draft.
+    await resumed.turn('surface "more" wait=false { text "More" }');
+    await resumed.turn('patch "fields" { data /n = 1 }');
+    expect(drafts()).toEqual([]);
+    await resumed.turn('patch "plan" { data /step = 1 }');
+    expect(drafts()).toEqual(["plan"]);
+    await resumed.stop();
+  }, 30_000);
+
   it("goes on in the mode Claude Code is in, not the one the session started with", async () => {
     const s = session(["--permission-mode", "plan"]);
     for (const text of ["one", "approve", "three"]) await s.turn(text);

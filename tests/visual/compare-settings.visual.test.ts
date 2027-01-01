@@ -76,7 +76,7 @@ const SCROLLED: Record<string, { name: string; passed: number; hovered: string }
 
 /** A server that MoonVane reaches, for SV-server. */
 const NORTH: ServerState = {
-  ...{ address: "sam@north.example.com", name: "north", reached: true, paused: false, lost: null },
+  ...{ address: "sam@north.example.com", name: "north", reached: true, paused: false, lost: null, repositories: [] },
 };
 const northStub = `window.moonvane.settings.ownServer.onChange = (fn) => { fn(${JSON.stringify(NORTH)}); return () => {}; }`;
 

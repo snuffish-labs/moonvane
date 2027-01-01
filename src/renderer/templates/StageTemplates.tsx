@@ -6,6 +6,7 @@ import { type KeyboardEvent, useState } from "react";
 import type { TemplatesBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
+import { useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { sendTemplate } from "../parts/use-template.js";
 import { folderName } from "../window/sessions.js";
@@ -83,10 +84,13 @@ export function StageTemplates(props: {
   send: ((message: string) => void) | undefined;
   /** Starts a session in the same folder with this first message. */
   startNew: ((message: string) => Promise<void>) | undefined;
+  /** Shows the Library, where every template is and can be changed. */
+  onLibrary: (() => void) | undefined;
   /** One was used here, so what Claude opens from it is what to look at. */
   onUsed: () => void;
 }) {
-  const { templates, cwd, send, startNew, onUsed } = props;
+  const { templates, cwd, send, startNew, onLibrary, onUsed } = props;
+  const chips = useKeys();
   const { shelves, error } = useShelves(templates);
   const [filter, setFilter] = useState("");
   const [pointed, setPointed] = useState<string | null>(null);
@@ -136,6 +140,11 @@ export function StageTemplates(props: {
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
+        {onLibrary && (
+          <Button variant="secondary" kbd={chips("window.library")} onClick={onLibrary}>
+            Whole Library
+          </Button>
+        )}
       </div>
       {(error ?? failed) && (
         <p className="kd-templates-note kd-sheet-error" role="alert">

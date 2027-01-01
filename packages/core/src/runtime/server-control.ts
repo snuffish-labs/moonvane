@@ -7,7 +7,8 @@ import { basename } from "node:path";
 import { createInterface } from "node:readline";
 import { MAX_ANSWER } from "../cards/cards.js";
 import { isObject } from "../json-file.js";
-import type { HostMsg, LatestTurn, RateLimit } from "../protocol.js";
+import { type HostMsg, type LatestTurn, PERMISSION_MODES, type PermissionMode, type RateLimit } from "../protocol.js";
+import type { AskedOf, ServerRepository } from "./host-line.js";
 import type { Kept, KeptSessions } from "./kept-sessions.js";
 import { answerTo, type Given, givenOf, tooLong, type Waits, waitsOf } from "./server-look.js";
 import type { HostControl, HostSessions } from "./session-server.js";
@@ -20,7 +21,13 @@ export type ServerAsk =
   | { word: "look"; session: string | null }
   | { word: "answer"; session: string; asked: string; given: Given }
   | { word: "stop"; session: string }
-  | { word: "start"; repository: string; task: string };
+  | { word: "clone"; address: string }
+  /** Until it is `sure` it only says what would be lost. */
+  | { word: "delete"; repository: string; sure: boolean }
+  | ({ word: "start"; repository: string; task: string } & StartPicks);
+
+/** What a session starts with, where that isn't as Claude Code's settings on the server say. */
+export type StartPicks = { mode?: PermissionMode | null; model?: string | null };
 
 export type SessionState = "needs-you" | "working" | "done" | "idle" | "ended";
 
@@ -65,7 +72,19 @@ export type ServerLook = {
 
 /** `started`: the session that a start gave. `accounts`: only when asked for, since looking takes seconds. */
 export type ServerAnswer =
-  { status: ServerStatus; started?: string; accounts?: ServerAccounts; look?: ServerLook } | { error: string };
+  | {
+      status: ServerStatus;
+      started?: string;
+      /** The name the clone has here. */
+      cloned?: string;
+      deletes?: Deletes;
+      accounts?: ServerAccounts;
+      look?: ServerLook;
+    }
+  | { error: string };
+
+/** A repository to take off the server. `left`: what only the server has of it, or had once it is `done`. */
+export type Deletes = { repository: string; left: string[]; done: boolean };
 
 const NEW_SESSION = "New session";
 /** How often a paused server looks for a session that works again, such as on what waited for its turn. */
@@ -78,15 +97,28 @@ const TELLS_MS = 100;
 const GO_ON = "I paused you, and you can go on now. Look first at what the step you were in has done.";
 
 export function askOf(value: unknown): ServerAsk | null {
-  const { word, session, repository, task, asked, given } = isObject(value) ? value : {};
+  const { word, session, asked, given } = isObject(value) ? value : {};
   if (word === "look" && (session === null || typeof session === "string")) return { word, session };
   if (word === "answer" && typeof session === "string" && typeof asked === "string") {
     const answer = givenOf(given);
     return answer && { word, session, asked, given: answer };
   }
   if (word === "status" || word === "pause" || word === "resume" || word === "accounts") return { word };
-  if (word === "start" && typeof repository === "string" && typeof task === "string") return { word, repository, task };
+  if (word === "start") return startOf(value as Record<string, unknown>);
+  if (word === "clone" || word === "delete") return repositoryAskOf(value as Record<string, unknown>);
   return word === "stop" && typeof session === "string" ? { word, session } : null;
+}
+
+function repositoryAskOf({ word, address, repository, sure }: Record<string, unknown>): ServerAsk | null {
+  if (word === "clone") return typeof address === "string" ? { word, address } : null;
+  return typeof repository === "string" && typeof sure === "boolean" ? { word: "delete", repository, sure } : null;
+}
+
+function startOf({ repository, task, mode = null, model = null }: Record<string, unknown>): ServerAsk | null {
+  if (typeof repository !== "string" || typeof task !== "string") return null;
+  const known = PERMISSION_MODES.find((one) => one === mode) ?? null;
+  if (known !== mode || (model !== null && typeof model !== "string")) return null;
+  return { word: "start", repository, task, mode: known, model };
 }
 
 /** How a session is doing, by what it said that still holds. */
@@ -117,7 +149,11 @@ export type ControlOpts = {
   placeFor: (repository: string, task: string) => Promise<{ cwd: string; repository: string }>;
   placeOf: (folder: string) => ServerSession["place"];
   accounts: () => Promise<ServerAccounts>;
-  repositories: () => string[];
+  repositories: () => ServerRepository[];
+  /** Puts the repository at `address` on the server, and gives its name there. */
+  clone: (address: string) => Promise<string>;
+  /** `working`: the folders of the sessions that run. */
+  remove: (ask: { repository: string; sure: boolean }, working: string[]) => Promise<Deletes>;
   /** What Claude Code calls a conversation; null while it has no name. */
   titleOf: (conversation: string, folder: string) => Promise<string | null>;
 };
@@ -129,12 +165,14 @@ export class ServerControl implements HostControl {
   private readonly told = new Set<string>();
   /** Those that were told to end, which can take a moment. */
   private readonly ending = new Set<string>();
-  /** The start before: each waits for it, so git never runs twice at once in a clone. */
-  private lastStart: Promise<unknown> = Promise.resolve();
+  /** The start or delete before: each waits for it, so git never does two at once in a clone. */
+  private lastTurn: Promise<unknown> = Promise.resolve();
   private holds: ReturnType<typeof setInterval> | undefined;
   private limits: RateLimit[] = [];
   /** The sessions that a view has open, which tell their last turn meanwhile. */
   private readonly open = new Map<string, { latest: LatestTurn | null; closes?: ReturnType<typeof setTimeout> }>();
+  /** What each was called last: a conversation that just began has no name yet, and `start` gave it one. */
+  private readonly names = new Map<string, string>();
   private readonly read = new Map<string, { at: number; slow: ReturnType<ServerControl["slowOf"]> }>();
 
   private tells: ReturnType<typeof setTimeout> | undefined;
@@ -155,29 +193,45 @@ export class ServerControl implements HostControl {
     this.tellSoon();
   }
 
-  /** Tells the MoonVane that is there how all is, if that is news. */
+  /** Does what MoonVane asks. It has the news of it before the answer. */
+  async asked(ask: ServerAsk): Promise<AskedOf> {
+    try {
+      const said = await this.answer(ask);
+      if ("error" in said) return said;
+      await this.tellNow();
+      return { started: said.started ?? null };
+    } catch (err) {
+      return { error: (err as Error).message };
+    }
+  }
+
   private tellSoon(): void {
-    this.tells ??= setTimeout(() => {
-      this.tells = undefined;
-      this.telling = this.telling
-        .then(async () => {
-          const from = Date.now();
-          const { paused, sessions } = await this.status(SOON_MS);
-          // Its name and what git says may be older than what the session just did, which can be its last for hours.
-          if (sessions.some(({ id }) => (this.read.get(id)?.at ?? from) < from))
-            this.tellsLater ??= setTimeout(() => {
-              this.tellsLater = undefined;
-              this.tellSoon();
-            }, SOON_MS).unref();
-          const news = { name: hostname(), paused, sessions };
-          const text = JSON.stringify(news);
-          if (text !== this.lastNews) this.sessions.news(news);
-          this.lastNews = text;
-        })
-        .catch((err: Error) => {
-          process.stderr.write(`moonvane: can't tell MoonVane how the sessions are: ${err.message}\n`);
-        });
-    }, TELLS_MS).unref();
+    this.tells ??= setTimeout(() => void this.tellNow(), TELLS_MS).unref();
+  }
+
+  /** Tells the MoonVane that is there how all is, if that is news. */
+  private tellNow(): Promise<void> {
+    clearTimeout(this.tells);
+    this.tells = undefined;
+    this.telling = this.telling
+      .then(async () => {
+        const from = Date.now();
+        const { paused, sessions } = await this.status(SOON_MS);
+        // Its name and what git says may be older than what the session just did, which can be its last for hours.
+        if (sessions.some(({ id }) => (this.read.get(id)?.at ?? from) < from))
+          this.tellsLater ??= setTimeout(() => {
+            this.tellsLater = undefined;
+            this.tellSoon();
+          }, SOON_MS).unref();
+        const news = { name: hostname(), paused, sessions, repositories: this.opts.repositories() };
+        const text = JSON.stringify(news);
+        if (text !== this.lastNews) this.sessions.news(news);
+        this.lastNews = text;
+      })
+      .catch((err: Error) => {
+        process.stderr.write(`moonvane: can't tell MoonVane how the sessions are: ${err.message}\n`);
+      });
+    return this.telling;
   }
 
   heard(id: string, msg?: HostMsg): void {
@@ -193,6 +247,7 @@ export class ServerControl implements HostControl {
       this.told.delete(id);
       this.ending.delete(id);
       this.read.delete(id);
+      this.names.delete(id);
       return;
     }
     this.tellFirst(id, session.said);
@@ -220,10 +275,14 @@ export class ServerControl implements HostControl {
       this.heard(ask.session);
     }
     if (ask.word === "start") {
-      const start = this.lastStart.then(() => this.start(ask.repository, ask.task));
-      this.lastStart = start.catch(() => undefined);
-      const started = await start;
+      const started = await this.inTurn(() => this.start(ask));
       return { status: await this.status(), started };
+    }
+    if (ask.word === "clone" || ask.word === "delete") {
+      const did =
+        ask.word === "clone" ? { cloned: await this.opts.clone(ask.address) } : { deletes: await this.remove(ask) };
+      this.tellSoon();
+      return { status: await this.status(), ...did };
     }
     if (ask.word === "look") return this.look(ask.session);
     if (ask.word === "answer") this.give(ask.session, ask.asked, ask.given);
@@ -234,10 +293,33 @@ export class ServerControl implements HostControl {
     return { status: await this.status() };
   }
 
+  /** Deletes a repository when no start is making a worktree of it, and none begins meanwhile. */
+  private remove(ask: Extract<ServerAsk, { word: "delete" }>): Promise<Deletes> {
+    return this.inTurn(() => {
+      const running = new Set(this.sessions.all().map(({ id }) => id));
+      const working = this.opts.kept.all().filter(({ id }) => running.has(id));
+      return this.opts.remove(
+        ask,
+        working.map(({ cwd }) => cwd),
+      );
+    });
+  }
+
+  private inTurn<T>(does: () => Promise<T>): Promise<T> {
+    const turn = this.lastTurn.then(does);
+    this.lastTurn = turn.catch(() => undefined);
+    return turn;
+  }
+
   private async look(id: string | null): Promise<ServerAnswer> {
     const latest = id === null ? null : this.opens(id);
     const said = this.sessions.all().find((one) => one.id === id)?.said ?? [];
-    const look = { limits: this.limits, latest, waits: waitsOf(said), repositories: this.opts.repositories() };
+    const look = {
+      limits: this.limits,
+      latest,
+      waits: waitsOf(said),
+      repositories: this.opts.repositories().map(({ name }) => name),
+    };
     return { status: await this.status(SOON_MS), look };
   }
 
@@ -266,7 +348,7 @@ export class ServerControl implements HostControl {
     this.sessions.tell(id, answer);
   }
 
-  private async start(repository: string, task: string): Promise<string> {
+  private async start({ repository, task, mode, model }: Extract<ServerAsk, { word: "start" }>): Promise<string> {
     const refuses = () => {
       if (this.opts.kept.paused) throw new Error("The server is paused, so nothing new starts. Resume it first.");
     };
@@ -277,6 +359,8 @@ export class ServerControl implements HostControl {
     refuses();
     // In one word: it may look like a flag.
     const args = [`--title=${task.trim().split("\n")[0]}`, "--worktree-of", place.repository];
+    if (mode) args.push("--permission-mode", mode);
+    if (model) args.push(`--model=${model}`);
     return this.sessions.start({ cwd: place.cwd, args, trusted: "{}", first: task });
   }
 
@@ -356,12 +440,14 @@ export class ServerControl implements HostControl {
 
   private async row(kept: Kept, soon: number): Promise<ServerSession> {
     const { id, cwd, args } = kept;
-    const before = this.read.get(id);
-    const slow = before && Date.now() - before.at < soon ? before.slow : this.slowOf(kept);
-    if (slow !== before?.slow) this.read.set(id, { at: Date.now(), slow });
+    const last = this.read.get(id);
+    const slow = last && Date.now() - last.at < soon ? last.slow : this.slowOf(kept);
+    if (slow !== last?.slow) this.read.set(id, { at: Date.now(), slow });
     const [title, onlyHere, place] = await slow;
     const { state, since } = this.states.get(id) ?? { state: "idle" as const, since: this.started };
-    const name = title ?? flagIn(args, "--title") ?? NEW_SESSION;
+    const before = flagIn(args, "--resume") === null ? undefined : this.names.get(id);
+    const name = title ?? flagIn(args, "--title") ?? before ?? NEW_SESSION;
+    this.names.set(id, name);
     const said = this.sessions.all().find((one) => one.id === id)?.said ?? [];
     const why = said.flatMap((msg) => (msg.type === "failed" ? [msg.error] : []))[0] ?? null;
     return {

@@ -20,7 +20,13 @@ import {
   SESSION_ID,
   searchHistory,
 } from "@moonvane/core/history";
-import { PERMISSION_MODES, type PermissionMode, type SignIn, type StoredSession } from "@moonvane/core/protocol";
+import {
+  type HostMsg,
+  PERMISSION_MODES,
+  type PermissionMode,
+  type SignIn,
+  type StoredSession,
+} from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { KIT_DIR, saveTemplate } from "@moonvane/core/surface-kit";
 import { isIssue } from "@moonvane/github/protocol";
@@ -73,6 +79,7 @@ import type { SkillReviews } from "../pulls/review-skills.js";
 import type { ServerSessions } from "../server/server-sessions.js";
 import { readProjectModelSettings } from "../settings/claude-settings.js";
 import { serveTemplateDrafts } from "../templates/serve-template-drafts.js";
+import { draftOfTalk, draftPath } from "../templates/template-drafts.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers, disallowAdoTools } from "./ado-tools.js";
 import type { EarlyStarts } from "./early-start.js";
@@ -88,9 +95,10 @@ import {
   placeOfPast,
   repositoryIn,
   repositoryOf,
+  whereIs,
 } from "./repository.js";
 import type { AskedScope, Reviews } from "./review.js";
-import { NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
+import { inGit, NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
 import { hasWork, type SessionItem, type Sessions } from "./sessions.js";
 import { setupChecks } from "./setup-checks.js";
 import { unsentOf, type WaitingMessages } from "./waiting-messages.js";
@@ -168,6 +176,7 @@ const FOLDERS_RECENT = "folders:recent";
 const FOLDERS_DROPPED = "folders:dropped";
 const FOLDERS_READ = "folders:read";
 const FOLDERS_FILES = "folders:files";
+const OWN_SERVER_START = "own-server:start";
 const CLOUD_OPEN = "cloud:open";
 const CLOUD_LIST = "cloud:list";
 const CLOUD_SHOW = "cloud:show";
@@ -443,7 +452,7 @@ export interface MainSessionsDeps<
   makeChannel: () => { port1: Port; port2: Port };
   sessions: Sessions;
   /** The sessions on your own server, which the window lists beside those here. */
-  server: Pick<ServerSessions, "list" | "connectTab" | "stop" | "keyOf" | "mayHave">;
+  server: Pick<ServerSessions, "list" | "connectTab" | "stop" | "keyOf" | "mayHave" | "looksFor" | "startIn">;
   coordinators: Pick<
     Coordinators,
     "addFolder" | "of" | "start" | "atWork" | "takeBack" | "rules" | "addRule" | "removeRule"
@@ -633,6 +642,7 @@ export function serveSessions<
     latest: string,
     deps: { hasCard: (session: string) => boolean; onFailed: (session: string, err: unknown) => void },
   ) => Promise<number>;
+  heardMaking: (id: string, msg: HostMsg) => void;
 } {
   const {
     ipcMain,
@@ -1080,14 +1090,22 @@ export function serveSessions<
   handle(FOLDERS_READ, async (cwd) => {
     const folder = knownFolders.check(cwd, home);
     const [found, worktree, cloud] = await Promise.all([readAt(folder), worktreeFor(folder), readCloudStart(folder)]);
-    const read = { ...found, worktree };
+    const repository = inGit(folder) ? whereIs(folder).repository : null;
+    if (repository) server.looksFor(repository);
+    const read = { ...found, worktree, cloud, repository };
     const coordinator = coordinators.of(folder);
-    if (!coordinator) return { ...read, cloud };
+    if (!coordinator) return read;
     const its = itsFolders(coordinator).find((one) => repositoryIn(one) === repositoryIn(folder));
     const running = worksOf(sessions.list(), coordinator.id).filter(
       (s) => s.state === "starting" || s.state === "running",
     ).length;
-    return { ...read, cloud, coordinator: { folder: its ?? coordinator.cwd, running, ...coordinator.coordinator } };
+    return { ...read, coordinator: { folder: its ?? coordinator.cwd, running, ...coordinator.coordinator } };
+  });
+  handle(OWN_SERVER_START, (arg) => {
+    const { cwd, task, mode, model } = recordOf(arg);
+    if (typeof task !== "string" || task.trim() === "") throw new Error("A session on your server needs a task");
+    const { repository } = whereIs(knownFolders.check(cwd, home));
+    return server.startIn(repository, task, { mode: modeOf(mode), model: modelOf(model) });
   });
   handle(CLOUD_OPEN, async (arg) => {
     const { cwd, task } = recordOf(arg);
@@ -1405,7 +1423,11 @@ export function serveSessions<
     const past = await pastSession(id);
     const review = reviewedIn(past.cwd);
     if (review) return reopenReview(review.key, past.sessionId);
-    return sessions.reopen(await folderAgain(past.cwd), past.sessionId);
+    const folder = await folderAgain(past.cwd);
+    // The talk of a template draft goes on as that draft's session, which keeps what Claude draws in it.
+    const makes = draftOfTalk(templates.drafts.dir, past.sessionId);
+    if (makes !== null) return sessions.startMaking(folder, makes, { resume: past.sessionId });
+    return sessions.reopen(folder, past.sessionId);
   });
   handle(HISTORY_CONTINUE, async (id) => {
     const past = await pastSession(id);
@@ -1434,8 +1456,44 @@ export function serveSessions<
     if (typeof dsl !== "string") throw new Error("A surface's source must be a string");
     return saveAsTemplate(cwd, dsl, as === undefined ? null : saveAsOf(as));
   });
-  // Name and save always gives a name and a shelf: a draft is never saved by its surface's title alone.
-  serveTemplateDrafts({ handle, ...templates.drafts, save: (cwd, dsl, as) => saveAsTemplate(cwd, dsl, saveAsOf(as)) });
+  const templateDrafts = serveTemplateDrafts({
+    handle,
+    ...templates.drafts,
+    // Name and save always gives a name and a shelf: a draft is never saved by its surface's title alone.
+    save: (cwd, dsl, as) => saveAsTemplate(cwd, dsl, saveAsOf(as)),
+    talk: async (id, asked, talk, cwd) => {
+      const open = await sessions.making(id);
+      if (open !== null) return open;
+      // Its own folder again, as History reopens a session in its: only a talk that begins needs one handed out.
+      const folder = talk ? await folderAgain(talk.cwd) : knownFolders.check(cwd, home);
+      // Said here when Claude Code no longer has the talk, not by a session that can't start.
+      const from = talk?.session ? { resume: (await pastSession(talk.session)).sessionId } : { asked };
+      // Saved or deleted meanwhile, it gets no session. Looked at and started in one go, so its end finds the session.
+      draftPath(templates.drafts.dir, id);
+      return sessions.startMaking(folder, id, from);
+    },
+    gone: (id) => sessions.draftGone(id),
+  });
+  /**
+   * Keeps in a template draft what the session that makes it says of it: what Claude drew, the data to try it with, and
+   * which Claude Code session its talk is in. Any other session's messages are not about a draft.
+   */
+  const heardMaking = (id: string, msg: HostMsg): void => {
+    if (msg.type !== "template-draft" && msg.type !== "template-examples" && msg.type !== "session") return;
+    const session = sessions.list().find((s) => s.id === id);
+    if (session?.makes === undefined) return;
+    const part =
+      msg.type === "template-draft"
+        ? { dsl: msg.dsl }
+        : msg.type === "template-examples"
+          ? { shown: msg.shown, others: msg.others }
+          : { talk: { cwd: session.cwd, session: msg.id } };
+    templateDrafts.keep(session.makes, part).catch((err: unknown) => {
+      // Too large, or its file was changed or removed by hand: the draft stays as it was.
+      const why = err instanceof Error ? err.message : String(err);
+      log.warn(`couldn't keep what session ${id} drew in its template draft: ${why}`);
+    });
+  };
 
   // --- Review ---
   handle(REVIEW_DIFF, (sessionId, scope) => {
@@ -1571,6 +1629,7 @@ export function serveSessions<
         )
       ).map((s) => ({ title: s.title, folder: basename(s.cwd) })),
     currentSetupChecks,
+    heardMaking,
     /** What the page asks to schedule, with its folders checked and its mode named, as they are for a session. */
     checkSchedule: async (ask) => {
       await worktrees.bringBack(ask.folder);

@@ -6,6 +6,8 @@ import "../../helpers/setup-ui-sdk.js";
 import type { SessionFolder } from "../../../src/main/sessions/session-folder.js";
 import { Home, type HomeProps, useHomeDraft } from "../../../src/renderer/home/Home.js";
 import type { PickedTemplate } from "../../../src/renderer/parts/use-template.js";
+import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
+import { keyText } from "../../../src/shared/key-map.js";
 import type { Shelves, Template, TemplateRef } from "../../../src/shared/templates.js";
 
 afterEach(cleanup);
@@ -34,6 +36,10 @@ const shelves = (used = true): Shelves => ({
         template("late-orders-by-week.kdl", "Late orders by week", used ? 300 : null, "Late orders a day as bars."),
         template("how-an-order-ships.kdl", "How an order ships", used ? 200 : null),
       ],
+    },
+    {
+      ...{ folder: "/work/shop-api", trusted: true, macros: [], tokens: [], problems: [] },
+      templates: [template("failed-webhooks.kdl", "Failed webhooks", used ? 500 : null)],
     },
   ],
 });
@@ -83,12 +89,13 @@ async function home(changes: Changes = {}) {
     onReview: vi.fn(async () => undefined),
     onContinue: vi.fn(async () => undefined),
     onResume: vi.fn(),
+    onLibrary: vi.fn(),
     templates,
     ...more,
   };
   render(fromLibrary ? <FromLibrary {...props} use={fromLibrary} /> : <Held {...props} />);
   await act(async () => undefined);
-  return { onStart, onOpenCloud, templates };
+  return { onStart, onOpenCloud, templates, onLibrary: props.onLibrary };
 }
 
 const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message Claude" });
@@ -104,13 +111,21 @@ describe("New session's templates", () => {
   it("shows the three used last where the starters stand, of the folder's project and your own", async () => {
     await home();
     const names = within(await tiles())
-      .getAllByRole("button")
+      .getAllByRole("button", { pressed: false })
       .map((b) => b.querySelector("strong")?.textContent);
     expect(names).toEqual(["Refund reasons", "Late orders by week", "How an order ships"]);
     expect((await tile(/^Refund reasons/)).textContent).toBe("Refund reasonsWhy orders were refunded.");
     expect(starter()).toBeNull();
     // Each is the surface itself, small.
     expect(await within(await tiles()).findByText("Late on Wednesday")).toBeTruthy();
+  });
+
+  it("counts every template the Library lists, another project's too, on a button that shows them all", async () => {
+    const { onLibrary } = await home({ mac: true });
+    const all = within(await tiles()).getByRole("button", { name: /^All 6 in the Library/ });
+    expect(all.querySelector("kbd")?.textContent).toBe(keyText(DEFAULT_KEYS["window.library"], true));
+    fireEvent.click(all);
+    expect(onLibrary).toHaveBeenCalledOnce();
   });
 
   it("keeps the starters until a template has been used, and while Settings has New session offer none", async () => {

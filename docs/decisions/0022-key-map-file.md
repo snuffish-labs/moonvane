@@ -1,6 +1,6 @@
 # 0022. The Vim keys are rebound in a keys.json in the profile, checked against every key that is already held
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by [1997](1997-any-shortcut-can-change.md), which replaces its point 3
 - **Date:** 2026-12-16
 
 ## Context

@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { BandHead } from "../../ui/components/Card.js";
+import { ChatMark } from "../help/ChatMark.js";
 import { useWaited } from "./WaitingBand.js";
 
 export interface AskedQuestion {
@@ -30,7 +31,7 @@ export function AskedBand({ asked: { name, question, answers, at }, disabled, fa
   const [answered, setAnswered] = useState(false);
   return (
     <section className="kd-band kd-asked-you" aria-label={`${name} asks you`}>
-      <BandHead ring="waiting" label={`${name} asks you`} meta={time} more={0} />
+      <BandHead ring="waiting" label={`${name} asks you`} meta={time} more={0} help={<ChatMark part="chat.card" />} />
       <h3 className="kd-band-title">{question}</h3>
       <div className="kd-asked-you-answers">
         {answers.map((answer) => (

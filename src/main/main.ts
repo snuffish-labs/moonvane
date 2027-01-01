@@ -229,6 +229,7 @@ import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
 import { serveTemplates } from "./templates/serve-templates.js";
+import { draftArgs } from "./templates/template-drafts.js";
 import { TemplateUses } from "./templates/template-uses.js";
 import { templateArgs } from "./templates/templates.js";
 import { serveTerminal } from "./terminal/serve-terminal.js";
@@ -929,6 +930,7 @@ function sessionsFor(host: string, extra: string[]) {
       [
         ...sessionArgs(extra, start, worktreeRepository(worktreesDir(), cwd), worktreeOf(worktreesDir(), cwd) !== null),
         ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
+        ...draftArgs(templateDraftsDir(), start.makes),
         ...templateArgs(
           libraryDir(),
           settingsStore.current,
@@ -976,6 +978,7 @@ function sessionsFor(host: string, extra: string[]) {
       message(id, msg) {
         needsYou.onHostMessage(id, msg);
         fromHost(all, id, msg);
+        heardMaking(id, msg);
         if (msg.type === "coordinate")
           void coordinators.answer(id, msg.ask, msg.call, needsYou.proposalIn(id)).then(countDecided);
         if (msg.type === "app") {
@@ -1584,6 +1587,8 @@ const yourPulls = (): InboxPull[] | null => yourPullsOf(devOps.state());
 const worktreesDir = () => join(app.getPath("userData"), "worktrees");
 /** Your own surface templates, which every session is told of (plan LB2). */
 const libraryDir = () => join(app.getPath("userData"), "library");
+// In the profile and in no project's folder, so a template that isn't done is never committed by accident.
+const templateDraftsDir = () => join(app.getPath("userData"), "template-drafts");
 const worktrees = new Worktrees(worktreesDir());
 
 let sessions: Sessions | null = null;
@@ -2335,6 +2340,8 @@ const devOpsSignIn = () => signInFile(join(app.getPath("userData"), "devops.json
 
 let pushSetupChecks = (): void => undefined;
 let invalidateModelLabel = (): void => undefined;
+/** What a session that makes a template says of its draft: the sessions' IPC keeps it, once that is served. */
+let heardMaking = (_id: string, _msg: HostMsg): void => undefined;
 
 /** What you pressed Always for, by repository. */
 const always = new Always({
@@ -2923,8 +2930,7 @@ app.whenReady().then(async () => {
         library: libraryDir(),
         changed: () => win?.webContents.send(TEMPLATES_CHANGED),
         drafts: {
-          // In the profile and in no project's folder, so a template that isn't done is never committed by accident.
-          dir: join(app.getPath("userData"), "template-drafts"),
+          dir: templateDraftsDir(),
           trash: (path) => shell.trashItem(path),
           changed: () => win?.webContents.send(TEMPLATE_DRAFTS_CHANGED),
         },
@@ -3002,6 +3008,7 @@ app.whenReady().then(async () => {
       if (win && !win.isDestroyed()) win.webContents.send(SETUP_CHECKS_CHANGED, sessionsApi.currentSetupChecks());
     };
     invalidateModelLabel = () => sessionsApi.invalidateModelLabel();
+    heardMaking = sessionsApi.heardMaking;
     const schedules = new Scheduler({
       file: join(app.getPath("userData"), "schedules.json"),
       crypt: safeStorage,

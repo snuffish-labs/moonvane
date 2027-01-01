@@ -8,6 +8,7 @@ import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
 import { isKey, useKeys } from "../bound-keys.js";
+import { ChatMark } from "../help/ChatMark.js";
 import { isMac, modKey, typing } from "../keys.js";
 import type { SubagentSlot } from "../session/types.js";
 import { uncoverChat } from "../window/maximize.js";
@@ -151,7 +152,10 @@ function AgentLog(props: {
   return (
     <section className="kd-agent" aria-label={agentTitle(agent)}>
       <header>
-        <h2 className="kd-agent-title">{taskOf(agent)}</h2>
+        <h2 className="kd-agent-title">
+          {taskOf(agent)}
+          <ChatMark part="chat.subagents" />
+        </h2>
         <p className="kd-agent-meta">{agentStats(agent, now)}</p>
       </header>
       <div
@@ -329,7 +333,10 @@ function Pane(props: {
       ) : (
         <>
           <div className="kd-agents-head">
-            <h2 className="kd-agents-title">Subagents</h2>
+            <h2 className="kd-agents-title">
+              Subagents
+              <ChatMark part="chat.subagents" />
+            </h2>
             <span className="kd-agent-meta">{countOf(list, waits)}</span>
             <span className="kd-agents-gap" />
             {onStopAll && (

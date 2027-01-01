@@ -237,7 +237,8 @@ const OWN_SERVER_WORDS =
   "your server own remote control ssh address where it is connect connection disconnect set up moonvane --remote-control";
 
 /** What a search finds Surfaces' Library by, since its rows aren't Settings rows. */
-const LIBRARY_WORDS = "library surface templates macros tokens your own templates are kept in open the folder";
+const LIBRARY_WORDS =
+  "library surface templates macros tokens open the library your own templates are kept in open the folder";
 
 /** What a search finds Keyboard's list by, besides the shortcuts in it. */
 const KEY_MAP_WORDS = "your key map remap rebind change keys shortcuts keys.json open reset all to defaults";
@@ -306,6 +307,8 @@ type Props = {
   servers: ReactNode;
   /** The shelves of templates, which Settings › Surfaces counts. */
   library: ComponentProps<typeof SurfacesLibrary>["templates"];
+  /** Shows the Library, where those templates are. */
+  onLibrary: () => void;
   /** Changes the key of a shortcut, and tells main while a row waits for one. */
   keyBridge: KeyChanges["bridge"];
   /** Settings › Your server, which asks main itself. */
@@ -379,6 +382,7 @@ export function SettingsView({
   servers,
   server,
   library,
+  onLibrary,
   keyBridge,
   phone,
   optOut,
@@ -529,6 +533,8 @@ export function SettingsView({
         <SurfacesLibrary
           templates={library}
           folder={settings.libraryFolder}
+          libraryKey={chips("window.library")}
+          onLibrary={onLibrary}
           onOpenFolder={() => reportError(onAction("openLibraryFolder"))}
         />
       </WhenNear>

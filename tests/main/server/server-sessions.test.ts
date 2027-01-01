@@ -7,6 +7,7 @@ import type { HostMsg } from "@moonvane/core/protocol";
 import { expect, it, vi } from "vitest";
 import { ServerSessions } from "../../../src/main/server/server-sessions.js";
 import { bridge } from "../../../src/server/line.js";
+import { onGitHub } from "../../../src/shared/place.js";
 import { ends, server } from "../../server/host.js";
 
 function ssh() {
@@ -59,14 +60,29 @@ function follow(command: string, cutMs = 5_000) {
   return { sessions, heard, gone, ready, line };
 }
 
-/** Puts a repository among those the server keeps in `folder`. */
-function repository(folder: string, name: string) {
+/** Puts a repository among those the server keeps in `folder`, with `remote` for a remote. */
+function repository(folder: string, name: string, remote?: string) {
   const git = (...args: string[]) => execFileSync("git", args, { cwd: folder });
   git("init", "-q", `repos/${name}`);
   const sam = ["-c", "user.name=Sam", "-c", "user.email=sam@example.com"];
   git("-C", `repos/${name}`, ...sam, "commit", "-qm", "One", "--allow-empty");
+  if (remote === undefined) return;
+  git("clone", "-q", "--bare", `repos/${name}`, "there.git");
+  // GitHub, as git gets there in this test.
+  git("-C", `repos/${name}`, "config", `url.${folder}/there.git.insteadOf`, remote);
+  git("-C", `repos/${name}`, "remote", "add", "origin", remote);
+  git("-C", `repos/${name}`, "fetch", "-q");
+  git(
+    "-C",
+    `repos/${name}`,
+    "branch",
+    "-q",
+    "-u",
+    `origin/${execFileSync("git", ["-C", `${folder}/repos/${name}`, "branch", "--show-current"], { encoding: "utf8" }).trim()}`,
+  );
 }
 
+const API = onGitHub("acme", "api");
 const soon = (check: () => void) => vi.waitFor(check, { timeout: 4_000 });
 const APPROVAL = { id: "a", kind: "approval" as const, tool: "Bash", detail: "npm test", rule: null };
 
@@ -75,7 +91,7 @@ it("lists the server's sessions, hears them and answers them", async () => {
   const run = await at.starts("1", "Fix the cart");
   run.say({ type: "card", card: APPROVAL });
   const { sessions, heard } = follow(at.command);
-  const state = { address: "sam@north.example.com", name: "north", paused: false, lost: null };
+  const state = { address: "sam@north.example.com", name: "north", paused: false, lost: null, repositories: null };
   expect(sessions.state).toEqual({ ...state, reached: false });
   await soon(() => expect(sessions.list()).toHaveLength(1));
   expect(sessions.state?.reached).toBe(true);
@@ -103,6 +119,46 @@ it("hears of a session that the server's command starts, and of its end", async 
   expect(sessions.stop("server-s1")).toBe(true);
   await soon(() => expect(gone).toEqual([["server-s1", false]]));
   await soon(() => expect(sessions.list()).toEqual([]));
+});
+
+it("starts a session in the server's clone of the repository you are in, which it lists by then", async () => {
+  const at = server();
+  repository(at.folder, "acme/api", "https://github.com/acme/api.git");
+  const { sessions, heard } = follow(at.command);
+  await soon(() => expect(sessions.state?.repositories).toEqual([{ name: "acme/api", place: API.id }]));
+  const id = await sessions.startIn(API, "Add order export", { mode: "plan", model: "opus" });
+  expect(id).toBe("server-s1");
+  expect(sessions.list()).toMatchObject([{ id, title: "Add order export", server: { repository: "acme/api" } }]);
+  await soon(() => expect(heard).toContainEqual([id, { type: "ready" }]));
+  const [kept] = at.kept.all();
+  expect(kept?.first).toBe("Add order export");
+  expect(kept?.args.join(" ")).toContain("--permission-mode plan --model=opus");
+  // Claude Code has no name yet for a conversation that just began.
+  at.runs[0]?.say({ type: "session", id: "c1" });
+  await at.says("pause");
+  await soon(() => expect(sessions.state?.paused).toBe(true));
+  expect(sessions.list()[0]?.title).toBe("Add order export");
+});
+
+it("says why the server starts none, and looks for a repository that it got since", async () => {
+  const at = server();
+  const { sessions, line } = follow(at.command);
+  await soon(() => expect(sessions.state?.repositories).toEqual([]));
+  const start = () => sessions.startIn(API, "Add order export", {});
+  await expect(start()).rejects.toThrow(/ doesn't have acme\/api\. Clone it there first\.$/);
+  repository(at.folder, "acme/api", "https://github.com/acme/api.git");
+  sessions.looksFor(API);
+  await soon(() => expect(sessions.state?.repositories).toHaveLength(1));
+  await at.says("pause");
+  await expect(start()).rejects.toThrow("The server is paused, so nothing new starts. Resume it first.");
+  await at.says("resume");
+  const cut = expect(start()).rejects.toThrow("The line to it was cut before it answered, so it may have done it.");
+  line.refuse("no route");
+  line.cut();
+  await cut;
+  // SSH itself may take a moment to end.
+  await expect(start()).rejects.toThrow("The line to it is cut.");
+  await soon(() => expect(start()).rejects.toThrow("MoonVane can't reach"));
 });
 
 it("says where a session works only once the server has, since its id may be another's after a cut", async () => {
