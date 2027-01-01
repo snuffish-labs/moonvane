@@ -19,6 +19,19 @@ describe("Approval", () => {
     expect(onAnswer).toHaveBeenCalledWith({ decision: "allow" });
   });
 
+  it("shows Claude's description above the command when present, and omits it when absent", () => {
+    const { container, rerender } = render(<Approval card={bash} onAnswer={vi.fn()} />);
+    expect(container.querySelector(".kd-card-why")).toBeNull();
+    rerender(<Approval card={{ ...bash, description: "Run the unit tests" }} onAnswer={vi.fn()} />);
+    const why = container.querySelector(".kd-card-why");
+    const cmd = container.querySelector(".kd-card-detail");
+    expect(why?.textContent).toBe("Run the unit tests");
+    expect(cmd?.textContent).toBe("npm test");
+    expect(why && cmd ? Boolean(why.compareDocumentPosition(cmd) & Node.DOCUMENT_POSITION_FOLLOWING) : false).toBe(
+      true,
+    );
+  });
+
   it("shows the change an edit asks for in place of its path, and a long one whole once you ask (E)", () => {
     const line = (n: number) => ({ kind: "add" as const, text: `line ${n}`, n });
     const change = {

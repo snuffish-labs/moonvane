@@ -38,8 +38,8 @@ export type Given =
 
 const SIGN = { same: "  ", add: "+ ", del: "- " };
 
-function linesOf({ detail, change }: ApprovalCard): string[] {
-  if (!change) return detail.split("\n");
+function linesOf({ detail, description, change }: ApprovalCard): string[] {
+  if (!change) return [...(description ? [description] : []), ...detail.split("\n")];
   const { path, endings } = change;
   // Else a change of nothing but those would show as none.
   const ends = endings ? [`Every line will end with ${endings}`] : [];

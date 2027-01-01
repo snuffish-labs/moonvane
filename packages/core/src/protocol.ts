@@ -24,6 +24,8 @@ export type ApprovalCard = {
   tool: string;
   /** Command, path or short input summary shown in the black box. */
   detail: string;
+  /** Plain-language summary Claude gave for a shell command; absent when none or identical to `detail`. */
+  description?: string;
   /** What it would change, for a tool that edits a file; absent for any other. */
   change?: ApprovalChange;
   /** The app of the computer's that Claude wants to open, on the card of that alone. */

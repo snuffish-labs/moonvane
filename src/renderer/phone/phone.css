@@ -194,6 +194,12 @@ body {
 .kp .kp-ask p {
   line-height: var(--leading-sm);
 }
+.kp-why {
+  margin: 0;
+  color: var(--fg);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+  overflow-wrap: anywhere;
+}
 .kp-ask-buttons {
   display: flex;
   gap: var(--space-3);

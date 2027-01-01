@@ -90,7 +90,15 @@ export function CardPage({ shown, onBack, onSession, onSaid, ...heard }: Props) 
     );
   if (card.ask.kind === "approval") {
     const said = session?.latest?.words.findLast((w) => w.from === "claude")?.text;
-    return <Approval {...parts} detail={card.ask.detail} change={card.ask.change} said={said} />;
+    return (
+      <Approval
+        {...parts}
+        detail={card.ask.detail}
+        description={card.ask.description}
+        change={card.ask.change}
+        said={said}
+      />
+    );
   }
   if (card.ask.kind === "question") return <Questions {...parts} questions={card.ask.questions} />;
   if (card.ask.kind === "pick")
@@ -109,12 +117,18 @@ type Parts = {
 function Approval({
   card,
   detail,
+  description,
   change,
   said,
   busy,
   answer,
   frame,
-}: Parts & { detail: string; change: ApprovalChange | undefined; said: string | undefined }) {
+}: Parts & {
+  detail: string;
+  description: string | undefined;
+  change: ApprovalChange | undefined;
+  said: string | undefined;
+}) {
   const [all, setAll] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const body = (
@@ -122,7 +136,10 @@ function Approval({
       {change ? (
         <Change change={change} all={all} onAll={() => setAll(true)} />
       ) : (
-        <pre className="kp-cmd">{detail}</pre>
+        <>
+          {description && <p className="kp-why">{description}</p>}
+          <pre className="kp-cmd">{detail}</pre>
+        </>
       )}
       {said !== undefined && (
         <>

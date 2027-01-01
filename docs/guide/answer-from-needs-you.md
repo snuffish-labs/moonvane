@@ -30,7 +30,7 @@ places, and **Show them** brings them back.
    item a mention is on, or the lines your reviewers commented on.
 2. For a question, pick an option with 1–9, or ⇧R for the one Claude recommends. No option is picked for you. You
    can also type your own answer, or press **Mix answers** (M) to tick two or more options and ask Claude for new choices that combine them.
-3. For an approval, read the command or the change it asks for. A long change shows its first lines; press E for the rest.
+3. For an approval, read the command (with Claude's plain-language description above it when given) or the change it asks for. A long change shows its first lines; press E for the rest.
 4. Press ⌘↵ to answer, or use the buttons under the card, which stay in sight however long it is: allow, send your pick, trust and load, or hand off a session whose context is full.
 5. For a coordinator's proposal, read each brief, change them with **Edit a brief** (E), press × on a
    picture a session shouldn't get, and start the sessions with ⌘↵.

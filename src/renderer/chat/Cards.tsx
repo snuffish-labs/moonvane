@@ -70,12 +70,27 @@ export function Question(props: {
 const isWhole = ({ rule, exact }: ApprovalCard) => exact && rule && (rule.includes("\n") || rule.length > 200);
 
 /** What an approval asks to do: a file's change, or the command, path or input whole. */
-function Asked({ card: { change, detail }, keys, mac }: { card: ApprovalCard; keys: boolean; mac: boolean }) {
+function Asked({
+  card: { change, description, detail },
+  keys,
+  mac,
+}: {
+  card: ApprovalCard;
+  keys: boolean;
+  mac: boolean;
+}) {
   const [all, setAll] = useState(false);
   const chips = useKeys(mac);
   const showAll = useCallback(() => setAll(true), []);
   useShortcut(keys && change !== undefined && isLong(change) && !all, "briefs.edit", showAll, mac);
-  if (!change) return <pre className="kd-card-detail">{detail}</pre>;
+  if (!change) {
+    return (
+      <>
+        {description && <p className="kd-card-why">{description}</p>}
+        <pre className="kd-card-detail">{detail}</pre>
+      </>
+    );
+  }
   return <Change change={change} all={all} onAll={showAll} {...(keys ? { kbd: chips("briefs.edit") } : {})} />;
 }
 
