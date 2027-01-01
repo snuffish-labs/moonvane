@@ -1,0 +1,129 @@
+# Keep a surface as a template
+
+A template is a surface you saved to start from again, such as the chart that showed last week's late orders. Claude
+hears of your templates as a session starts, and you can start from one yourself. To make the first one, you need a
+session with a surface on the stage.
+
+## Save a surface
+
+1. Press **Save as template** under the surface, on the stage or in History's preview.
+2. Give it a name. It starts as the surface's title.
+3. Under **When to use it**, write a line on what it shows and what it is for. Claude reads that line to know when the
+   template fits.
+4. Under **Keep it in**, pick a shelf: the project's, which goes along with the repository when you commit it, or
+   **Yours, in every project**.
+5. For a surface with data, leave **Leave out its data** on to keep the layout alone: the template then asks for the
+   content when it is used. Turn it off to keep this case's numbers as an example.
+6. Press **Save** (↵). A line beside the button says where the template went.
+
+![A surface with late orders as bars, and over it the sheet Save as template with a name, when to use it and a shelf](images/template-save.png#gh-dark-mode-only)
+![A surface with late orders as bars, and over it the sheet Save as template with a name, when to use it and a shelf](images/template-save-latte.png#gh-light-mode-only)
+
+When the shelf has a template of that name, the sheet says so:
+
+- **Update it** puts the new one in its place. The one before goes to the system's trash, where you can get it back.
+- **Keep both** saves a second one, and its file gets a number. Nothing is written over.
+
+From a session in a worktree MoonVane made, the template is saved in the worktree. The window lists it once you commit
+it and merge it into the repository's folder. Pick **Yours, in every project** to have it at hand right away.
+
+## Use a template in a session
+
+1. Open the **Templates** tab on the stage. It shows the project's templates and your own, each as it looks. In a
+   worktree MoonVane made, it shows only your own.
+2. Go to a card with the arrows or a click. **Filter** narrows them by name and by when to use them.
+3. Press **Use here** (↵). Claude gets asked for that surface, with what this session is about in place of the
+   example's content.
+
+![The stage's Templates tab, with a project's templates and your own as cards, and Use here on the marked one](images/template-use.png#gh-dark-mode-only)
+![The stage's Templates tab, with a project's templates and your own as cards, and Use here on the marked one](images/template-use-latte.png#gh-light-mode-only)
+
+**Use in a new session**, under **More** and in a card's right-click menu, starts a session in the same folder with it.
+
+## Start a session from a template
+
+Once you have used a template, the three you used last stand under New session's message box.
+
+1. Pick one. It goes on the message box as a chip, and × takes it off.
+2. Write what this case is about, such as "For week 52". You can also send the template alone.
+3. Press Send.
+
+![New session with the template Late orders by week on the message box, and three templates under it](images/template-new-session.png#gh-dark-mode-only)
+![New session with the template Late orders by week on the message box, and three templates under it](images/template-new-session-latte.png#gh-light-mode-only)
+
+A cloud session and a plan can't start from a template.
+
+## Find one in the Library
+
+**Library** in the sidebar (⇧⌘Y) has every template you kept, under its shelf: each project's, and **Yours**.
+
+- **Pick a shelf** in the row at the top, or step through them with ⇥.
+- **List or Pictures** (V) shows a line for each template, or a small picture of what each draws.
+- **Search** (/) reads the names and what each template is for. Esc empties it.
+
+![The Library as a list, with the picked template whole in the panel at the right](images/library.png#gh-dark-mode-only)
+![The Library as a list, with the picked template whole in the panel at the right](images/library-latte.png#gh-light-mode-only)
+
+The panel at the right shows the picked template whole. L goes from the list into it, and H back.
+
+- **Use in a new session** (↵) goes to New session with the template on the message box.
+- **Use in**, with the name of the session you were in last (⌘↵), asks that session for the template's surface.
+
+![The Library as pictures, each template drawn with its example data](images/library-pictures.png#gh-dark-mode-only)
+![The Library as pictures, each template drawn with its example data](images/library-pictures-latte.png#gh-light-mode-only)
+
+A template whose file has a mistake stays listed with a warning. The panel says what is wrong and on which line, and no
+surface can start from it until it is mended. A drawing with code doesn't run while you look through the Library.
+
+## Rename, copy, move or delete one
+
+Pick it in the Library, then use the panel's buttons or right-click it:
+
+- **Rename** (F2, or the right-click menu) changes its name and its file's.
+- **Duplicate** makes a copy on the same shelf.
+- **Move to** puts it on another shelf: from a project to yours, or from yours to a project that
+  MoonVane reads the templates of.
+- **Delete** (⌘⌫) moves its file to the system's trash. To have it again, put the file back from there.
+- **Claude is told of it in new sessions** is a switch. It counts while
+  [Settings](change-settings.md#choose-what-claude-knows-of-your-templates) has **Those switched on**, as it does from
+  the start. Turned off, the template is there for you alone.
+
+## Look up a project's macros and tokens
+
+A project's templates, macros and tokens together are its surface kit, in `.moonvane/surfaces/`. A macro is a piece of a
+surface that Claude can use by its name, and a token is a value with a name, such as a colour. While a kit has any, the
+Library has the tabs **Macros** and **Tokens**. They list what there is, and a picked macro shows what it takes and what
+it draws.
+
+You change both as text, in the kit's `macros.kdl` and `tokens.kdl`. [DSL surfaces](../reference/dsl-surfaces.md#macros)
+says how a macro is written.
+
+## Choose what Claude is told
+
+Settings › Surfaces says which templates a new session hears of and how many, whether Claude offers to save a surface
+it draws again, and whether templates stand under New session's message box.
+[Change settings](change-settings.md#choose-what-claude-knows-of-your-templates) goes through them.
+
+## When a project's templates don't show
+
+MoonVane reads a project's templates only in a folder whose settings you trusted for good. Anywhere else the Templates
+tab and the Library say that they aren't read, and Settings names the project as not counted. Your own templates need
+no trust: they are your files.
+
+To have a project's read:
+
+1. Start a session in the project's own folder, not in a worktree. It asks whether to load the folder's settings, and
+   `.moonvane/surfaces` is among the files it names.
+2. Tick **Remember for this folder**, and press **Trust and load** (⌘↵).
+
+What to expect of that trust:
+
+- **The first template you save keeps it.** In a project's own folder that you had MoonVane remember, the template shows
+  at once ([decision 2933](../decisions/2933-trust-holds-over-the-first-template-moonvane-saves.md)).
+- **A folder that never asked has no trust to keep.** With no `CLAUDE.md`, hooks or other settings of its own, its
+  first template is what makes the next session ask.
+- **A first template that git brings asks.** When a pull or a merge brings it, your own from a worktree too, the next
+  session asks again, and the template shows once you had MoonVane remember that. One more template beside those you
+  trusted asks nothing.
+
+[Trusting a folder](start-a-session.md#trusting-a-folder) says what else the card covers.
