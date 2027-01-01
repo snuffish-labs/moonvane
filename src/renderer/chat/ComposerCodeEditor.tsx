@@ -5,6 +5,7 @@ import type { TextEditorAdapter } from "@ui-sdk/react/trigger-menu";
 import { TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import type { ComposerProps } from "./Composer.js";
 import {
   createCodeBlockView,
   createComposerAdapter,
@@ -16,24 +17,17 @@ import {
 } from "./composer-editor.js";
 
 export interface ComposerCodeEditorProps {
-  value: string;
+  composer: ComposerProps;
   shell: boolean;
-  disabled: boolean;
-  placeholder: string;
-  focusSignal: number;
-  initialCaret?: number | undefined;
-  autoFocus?: boolean | undefined;
+  handoff: { caret: number; focused: boolean };
   boxRef: RefObject<HTMLElement | null>;
-  isMenuOpen: () => boolean;
+  menuOpen: RefObject<boolean>;
   onAdapter: (adapter: TextEditorAdapter | undefined) => void;
-  onChange: (value: string) => void;
   onBeforeCaret: (before: string) => void;
   onSend: () => boolean;
   onAside: () => boolean;
-  onEscape: () => boolean;
-  onRecallUp: () => boolean;
-  onRecallDown: () => boolean;
-  onAttachFiles: (files: FileList | null | undefined) => boolean;
+  recall: { stepUp: () => boolean; stepDown: () => boolean; forget: () => void };
+  onAttach: (files: FileList | null | undefined) => boolean;
   onMenuModEnter: () => void;
 }
 
@@ -52,45 +46,48 @@ function posForTextOffset(doc: EditorView["state"]["doc"], offset: number): numb
 }
 
 export default function ComposerCodeEditor(props: ComposerCodeEditorProps) {
+  const { value, disabled, placeholder = "Message Claude", focusSignal } = props.composer;
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
-  const shown = useRef(props.value);
+  const shown = useRef(value);
   const now = useRef(props);
   now.current = props;
 
   useLayoutEffect(() => {
     const mount = host.current;
     if (!mount) return;
-    shown.current = now.current.value;
+    shown.current = now.current.composer.value;
 
-    const state = createComposerState(now.current.value, {
+    const state = createComposerState(now.current.composer.value, {
       isShell: () => now.current.shell,
-      isMenuOpen: () => now.current.isMenuOpen(),
+      isMenuOpen: () => now.current.menuOpen.current,
       onSend: () => now.current.onSend(),
       onAside: () => now.current.onAside(),
-      onEscape: () => now.current.onEscape(),
-      onRecallUp: () => now.current.onRecallUp(),
-      onRecallDown: () => now.current.onRecallDown(),
+      onEscape: () => now.current.composer.onEscape(),
+      onRecallUp: () => now.current.recall.stepUp(),
+      onRecallDown: () => now.current.recall.stepDown(),
     });
 
     let adapterHandle: ReturnType<typeof createComposerAdapter> | null = null;
     const view = new EditorView(mount, {
       state,
-      editable: () => !now.current.disabled,
+      editable: () => !now.current.composer.disabled,
       attributes: () => ({
         class: "kd-composer-box kd-composer-rich",
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": "Message Claude",
         "data-view-focus": "",
-        ...(now.current.value === "" ? { "data-placeholder": now.current.placeholder } : {}),
+        ...(now.current.composer.value === ""
+          ? { "data-placeholder": now.current.composer.placeholder ?? "Message Claude" }
+          : {}),
       }),
       nodeViews: {
         codeBlock: (node, v, getPos) => createCodeBlockView(node, v, getPos),
       },
       handleKeyDown(_v, e) {
         if (e.isComposing) return false;
-        if (now.current.isMenuOpen() && e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        if (now.current.menuOpen.current && e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
           e.preventDefault();
           now.current.onMenuModEnter();
           return true;
@@ -104,7 +101,7 @@ export default function ComposerCodeEditor(props: ComposerCodeEditorProps) {
       },
       handlePaste(v, e) {
         const text = e.clipboardData?.getData("text/plain") ?? "";
-        if (now.current.onAttachFiles(e.clipboardData?.files) && !text) {
+        if (now.current.onAttach(e.clipboardData?.files) && !text) {
           e.preventDefault();
           return true;
         }
@@ -130,7 +127,8 @@ export default function ComposerCodeEditor(props: ComposerCodeEditorProps) {
         if (tr.docChanged) {
           const serialized = serializeComposerDoc(next.doc);
           shown.current = serialized;
-          now.current.onChange(serialized);
+          now.current.recall.forget();
+          now.current.composer.onChange(serialized);
         }
         now.current.onBeforeCaret(textBeforeCaretInComposer(next) ?? "");
         adapterHandle?.changed(tr);
@@ -142,11 +140,9 @@ export default function ComposerCodeEditor(props: ComposerCodeEditorProps) {
     now.current.boxRef.current = view.dom;
     now.current.onAdapter(adapterHandle.editor);
 
-    if (now.current.initialCaret !== undefined) {
-      const targetPos = posForTextOffset(view.state.doc, now.current.initialCaret);
-      view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(targetPos))));
-    }
-    if (now.current.autoFocus) {
+    const targetPos = posForTextOffset(view.state.doc, now.current.handoff.caret);
+    view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(targetPos))));
+    if (now.current.handoff.focused) {
       view.focus();
     }
     now.current.onBeforeCaret(textBeforeCaretInComposer(view.state) ?? "");
@@ -162,39 +158,39 @@ export default function ComposerCodeEditor(props: ComposerCodeEditorProps) {
   // Sync external value changes (clear on send, history recall, starters, rewind).
   useEffect(() => {
     const view = viewRef.current;
-    if (!view || props.value === shown.current) return;
-    shown.current = props.value;
-    const doc = parseComposerDoc(props.value, props.shell);
+    if (!view || value === shown.current) return;
+    shown.current = value;
+    const doc = parseComposerDoc(value, props.shell);
     const tr = view.state.tr.replaceWith(0, view.state.doc.content.size, doc.content);
     tr.setSelection(TextSelection.atEnd(tr.doc));
     view.dispatch(tr);
-  }, [props.value, props.shell]);
+  }, [value, props.shell]);
 
   // Keep attributes (placeholder, disabled) in sync without calling setProps on every keystroke.
-  const isEmpty = props.value === "";
+  const isEmpty = value === "";
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
     view.setProps({
-      editable: () => !props.disabled,
+      editable: () => !disabled,
       attributes: () => ({
         class: "kd-composer-box kd-composer-rich",
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": "Message Claude",
         "data-view-focus": "",
-        ...(isEmpty ? { "data-placeholder": props.placeholder } : {}),
+        ...(isEmpty ? { "data-placeholder": placeholder } : {}),
       }),
     });
-  }, [props.disabled, props.placeholder, isEmpty]);
+  }, [disabled, placeholder, isEmpty]);
 
   // Focus with caret at the end when focusSignal increments (⌘L).
   useEffect(() => {
     const view = viewRef.current;
-    if (!view || props.focusSignal === 0) return;
+    if (!view || focusSignal === 0) return;
     view.focus();
     view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)));
-  }, [props.focusSignal]);
+  }, [focusSignal]);
 
   return <div ref={host} className="kd-composer-rich-host" />;
 }

@@ -504,6 +504,9 @@ export function createComposerState(text: string, handlers: ComposerKeyHandlers)
           if (handlers.isMenuOpen()) return false;
           if (state.selection.$from.parent.type === codeBlock) return insertNewlineInCode(state, dispatch);
           if (startCodeBlock(handlers.isShell)(state, dispatch)) return true;
+          if (insideOpenFence(state.doc.textBetween(0, state.selection.$from.pos, "\n"))) {
+            return splitBlock(state, dispatch);
+          }
           if (handlers.onSend()) return true;
           return Boolean(view);
         },

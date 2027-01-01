@@ -7,7 +7,7 @@ import { rightClick } from "../../helpers/right-click.js";
 import "../../helpers/setup-ui-sdk.js";
 import { Composer, matchCommands } from "../../../src/renderer/chat/Composer.js";
 import { parseComposerDoc, serializeComposerDoc } from "../../../src/renderer/chat/composer-editor.js";
-import { hasCodeSnippet, insideOpenFence, splitInlineCode } from "../../../src/renderer/chat/fences.js";
+import { insideOpenFence, splitInlineCode } from "../../../src/renderer/chat/fences.js";
 import { namedFiles } from "../../../src/renderer/chat/file-names.js";
 import { attachmentProblem, useAttachments } from "../../../src/renderer/chat/images.js";
 import type { ReadFiles } from "../../../src/renderer/chat/use-file-names.js";
@@ -432,9 +432,6 @@ describe("inline and fenced code snippets in the message box", () => {
     expect(splitInlineCode("unclosed `span\nnext line`")).toEqual([
       { kind: "text", text: "unclosed `span\nnext line`" },
     ]);
-    expect(hasCodeSnippet("plain text")).toBe(false);
-    expect(hasCodeSnippet("see `foo`")).toBe(true);
-    expect(hasCodeSnippet("```ts\nconst x = 1;\n```")).toBe(true);
   });
 
   it("round-trips plain text, inline code, and fenced code blocks through the composer document", () => {
@@ -464,6 +461,15 @@ describe("inline and fenced code snippets in the message box", () => {
     expect(container.querySelector(".kd-composer-code")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
     expect(sent).toHaveBeenLastCalledWith("Check `useRecall` in Composer.tsx:");
+  });
+
+  it("inserts a newline instead of sending when Enter is pressed inside an unclosed ``` fence", async () => {
+    const { container } = render(<Box start={"```\nls /re"} focus={1} />);
+    await waitFor(() => expect(container.querySelector(".kd-composer-rich")).toBeTruthy());
+    const rich = container.querySelector(".kd-composer-rich") as HTMLElement;
+    fireEvent.keyDown(rich, { key: "Enter" });
+    expect(sent).not.toHaveBeenCalled();
+    expect([...rich.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["```", "ls /re", ""]);
   });
 
   it("keeps shell mode plain even when the command contains backticks", async () => {

@@ -7,15 +7,10 @@ export function UserText({ text }: { text: string }) {
     <>
       {splitFences(text).map((s, i) => {
         if (s.kind === "text") {
-          const parts = splitInlineCode(s.text);
-          if (parts.length === 1 && parts[0]?.kind === "text") {
-            // biome-ignore lint/suspicious/noArrayIndexKey: a sent message's segments never change or reorder.
-            return <span key={i}>{s.text}</span>;
-          }
           return (
             // biome-ignore lint/suspicious/noArrayIndexKey: a sent message's segments never change or reorder.
             <span key={i}>
-              {parts.map((part, j) =>
+              {splitInlineCode(s.text).map((part, j) =>
                 part.kind === "code" ? (
                   // biome-ignore lint/suspicious/noArrayIndexKey: inline segments of a sent message never reorder.
                   <code key={j} className="kd-inline-code">
