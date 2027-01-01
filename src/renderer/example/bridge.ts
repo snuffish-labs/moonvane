@@ -81,7 +81,7 @@ import type { FilesSince } from "../../shared/rewind-files.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Schedule, Schedules, TrustAsk } from "../../shared/schedule.js";
 import type { Settings } from "../../shared/settings.js";
-import type { ShelfRef, Shelves, Template, TemplateRef } from "../../shared/templates.js";
+import type { ProjectShelf, ShelfRef, Shelves, Template, TemplateRef } from "../../shared/templates.js";
 import type { Terminal } from "../../shared/terminal.js";
 import type { TourMarks } from "../../shared/tour-marks.js";
 import type { Group, Workspace } from "../../shared/workspaces.js";
@@ -541,17 +541,21 @@ export function installBridge(data: BridgeData): void {
       for (const { file } of list) sources[keyOf(at, file)] = given?.sources[file] ?? "";
     };
     keep({ shelf: "own" }, shelves.own);
-    for (const p of shelves.projects) keep({ shelf: "project", folder: p.folder }, p.templates);
+    const kits = () => [...shelves.projects, ...(shelves.worktree ? [shelves.worktree] : [])];
+    for (const p of kits()) keep({ shelf: "project", folder: p.folder }, p.templates);
     const listOf = (at: ShelfRef): Template[] => {
-      const list = at.shelf === "own" ? shelves.own : shelves.projects.find((p) => p.folder === at.folder)?.templates;
+      const list = at.shelf === "own" ? shelves.own : kits().find((p) => p.folder === at.folder)?.templates;
       if (!list) throw new Error("MoonVane didn't hand out that folder");
       return list;
     };
     const put = (at: ShelfRef, list: Template[]) => {
-      const projects = shelves.projects.map((p) =>
-        at.shelf === "project" && p.folder === at.folder ? { ...p, templates: list } : p,
-      );
-      shelves = at.shelf === "own" ? { ...shelves, own: list } : { ...shelves, projects };
+      const changed = <K extends ProjectShelf>(p: K): K =>
+        at.shelf === "project" && p.folder === at.folder ? { ...p, templates: list } : p;
+      const { worktree } = shelves;
+      shelves =
+        at.shelf === "own"
+          ? { ...shelves, own: list }
+          : { ...shelves, projects: shelves.projects.map(changed), ...(worktree && { worktree: changed(worktree) }) };
     };
     const find = (at: TemplateRef): Template => {
       const found = listOf(at).find((t) => t.file === at.file);
@@ -593,7 +597,10 @@ export function installBridge(data: BridgeData): void {
         listOf(at).map((t) => (t === find(at) ? { ...t, ...to } : t)),
       );
     return {
-      list: async () => shelves,
+      list: async (cwd) => {
+        const { worktree, ...rest } = shelves;
+        return worktree && worktree.folder === cwd ? shelves : rest;
+      },
       read: async (at) => sources[keyOf(at, find(at).file)] ?? "",
       rename: change((at, name) => {
         const was = find(at);

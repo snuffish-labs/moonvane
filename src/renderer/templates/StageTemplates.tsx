@@ -4,13 +4,14 @@
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { type KeyboardEvent, useState } from "react";
 import type { TemplatesBridge } from "../../shared/ipc.js";
+import type { Shelves } from "../../shared/templates.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { sendTemplate } from "../parts/use-template.js";
 import { folderName } from "../window/sessions.js";
-import { type Shelved, shelvesFor, useShelves } from "./shelves.js";
+import { othersGet, type Shelved, shelvesFor, useShelves, worktreeName } from "./shelves.js";
 import { TemplatePicture } from "./TemplatePicture.js";
 import "./templates.css";
 
@@ -76,6 +77,12 @@ function Card(props: {
   );
 }
 
+/** Whether the Library has anything to show: a template, or why a shelf isn't read. */
+const libraryHasAny = ({ own, ownProblem, projects }: Shelves) =>
+  own.length > 0 ||
+  ownProblem !== null ||
+  projects.some((p) => p.templates.length > 0 || !p.trusted || p.problems.length > 0);
+
 export function StageTemplates(props: {
   templates: Pick<TemplatesBridge, "list" | "read" | "used" | "onChange">;
   /** The session's folder, whose project's templates are listed with your own. */
@@ -91,19 +98,29 @@ export function StageTemplates(props: {
 }) {
   const { templates, cwd, send, startNew, onLibrary, onUsed } = props;
   const chips = useKeys();
-  const { shelves, error } = useShelves(templates);
+  const { shelves, error } = useShelves(templates, cwd);
   const [filter, setFilter] = useState("");
   const [pointed, setPointed] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const { project, own } = shelvesFor(shelves, cwd);
+  const { worktree, branch, folder, project, own } = shelvesFor(shelves, cwd);
   const matches = ({ template }: Shelved) => plain(`${template.name} ${template.when ?? ""}`).includes(plain(filter));
   const groups = [
-    { title: folderName(cwd), cards: project.filter(matches) },
-    { title: "Yours, in every project", cards: own.filter(matches) },
+    {
+      title: `Only ${worktree?.branch ? `on ${worktree.branch}` : "in this worktree"}`,
+      says: worktree && othersGet(worktree, branch.length),
+      cards: branch.filter(matches),
+    },
+    { title: folderName(folder ?? cwd), says: null, cards: project.filter(matches) },
+    { title: "Yours, in every project", says: null, cards: own.filter(matches) },
   ].filter((group) => group.cards.length > 0);
   const cards = groups.flatMap((group) => group.cards);
   const at = cards.find((card) => keyOf(card) === pointed) ?? cards[0];
-  const unread = shelves?.projects.find((p) => p.folder === cwd)?.trusted === false;
+  const unread = [
+    ...(worktree?.trusted === false ? [worktreeName(worktree)] : []),
+    ...(shelves?.projects.find((p) => p.folder === folder)?.trusted === false ? [folderName(folder ?? cwd)] : []),
+  ];
+  // The Library has no worktree's shelf, so it can be empty while there is something here.
+  const inLibrary = shelves === null || libraryHasAny(shelves);
 
   const use = (shelved: Shelved, to: (message: string) => void | Promise<void>, here: boolean) => {
     setFailed(null);
@@ -140,7 +157,7 @@ export function StageTemplates(props: {
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
-        {onLibrary && (
+        {onLibrary && inLibrary && (
           <Button variant="secondary" kbd={chips("window.library")} onClick={onLibrary}>
             Whole Library
           </Button>
@@ -152,12 +169,12 @@ export function StageTemplates(props: {
         </p>
       )}
       {!send && <p className="kd-templates-note">This session takes no message now, so nothing can be used here.</p>}
-      {unread && (
-        <p className="kd-templates-note">
-          The templates of {folderName(cwd)} aren't read: MoonVane reads a project's only once you trust its project
-          settings for good.
+      {unread.map((name) => (
+        <p key={name} className="kd-templates-note">
+          The templates of {name} aren't read: MoonVane reads a project's only once you trust its project settings for
+          good.
         </p>
-      )}
+      ))}
       {shelves && cards.length === 0 && (
         <p className="kd-templates-note">
           {filter.trim() === ""
@@ -170,6 +187,7 @@ export function StageTemplates(props: {
         {groups.map((group) => (
           <section key={group.title} aria-label={group.title}>
             <h3 className="kd-templates-caps">{group.title}</h3>
+            {group.says && <p className="kd-templates-note">{group.says}</p>}
             <div className="kd-templates-grid">
               {group.cards.map((card) => (
                 <Card

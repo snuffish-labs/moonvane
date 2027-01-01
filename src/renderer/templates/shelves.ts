@@ -2,14 +2,18 @@
 
 import { useEffect, useState } from "react";
 import type { TemplatesBridge } from "../../shared/ipc.js";
-import type { Shelves, Template, TemplateRef } from "../../shared/templates.js";
+import type { Shelves, Template, TemplateRef, WorktreeShelf } from "../../shared/templates.js";
 import { errorText } from "../error-text.js";
+import { folderName, repositoryAt } from "../window/sessions.js";
 
 /** A template with where it is, so it can be read and used. */
 export type Shelved = { template: Template; at: TemplateRef };
 
-/** The shelves, null until they are read, and why they couldn't be. */
-export function useShelves(templates: Pick<TemplatesBridge, "list" | "onChange">): {
+/** The shelves for a session in `cwd`, null until they are read, and why they couldn't be. */
+export function useShelves(
+  templates: Pick<TemplatesBridge, "list" | "onChange">,
+  cwd: string | null,
+): {
   shelves: Shelves | null;
   error: string | null;
 } {
@@ -18,7 +22,7 @@ export function useShelves(templates: Pick<TemplatesBridge, "list" | "onChange">
   useEffect(() => {
     let shown = true;
     const list = () =>
-      templates.list().then(
+      templates.list(cwd ?? undefined).then(
         (listed) => {
           if (!shown) return;
           setShelves(listed);
@@ -32,20 +36,54 @@ export function useShelves(templates: Pick<TemplatesBridge, "list" | "onChange">
       shown = false;
       off();
     };
-  }, [templates]);
+  }, [templates, cwd]);
   return { shelves, error };
+}
+
+const plain = (name: string) => name.replace(/\s+/g, " ").trim().toLowerCase();
+
+/** The shelf of the worktree MoonVane made that `cwd` is; null for any other folder. */
+export const worktreeIn = (shelves: Shelves | null, cwd: string | null): WorktreeShelf | null =>
+  shelves?.worktree?.folder === cwd ? (shelves?.worktree ?? null) : null;
+
+/** The worktree as its session's row names it: `shop-web @ late-orders`, or the repository alone on no branch. */
+export const worktreeName = ({ checkout, branch }: WorktreeShelf) => repositoryAt(checkout, branch ?? undefined);
+
+/** Who else has the `count` templates that only the worktree has, and when. */
+export function othersGet({ checkout, branch }: WorktreeShelf, count: number): string {
+  const [them, they] = count === 1 ? ["it", "it is"] : ["them", "they are"];
+  return `Other ${folderName(checkout)} sessions get ${them} once ${branch === null ? they : `${branch} is`} merged.`;
 }
 
 /**
  * The templates a session in `cwd` can start from: its project's, then your own. One with an error is left out. With no
- * folder yet, as on New session, they are your own.
+ * folder yet, as on New session, they are your own. In a worktree MoonVane made the project's are its repository's, and
+ * `branch` has those only the worktree has. One that both have in two versions is the worktree's, and comes once.
  */
-export function shelvesFor(shelves: Shelves | null, cwd: string | null): { project: Shelved[]; own: Shelved[] } {
-  const fine = (t: Template) => t.problem === null;
-  const kit = shelves?.projects.find((p) => p.folder === cwd);
-  const at = (folder: string, file: string): TemplateRef => ({ shelf: "project", folder, file });
-  return {
-    project: kit ? kit.templates.filter(fine).map((template) => ({ template, at: at(kit.folder, template.file) })) : [],
-    own: (shelves?.own ?? []).filter(fine).map((template) => ({ template, at: { shelf: "own", file: template.file } })),
-  };
+export function shelvesFor(
+  shelves: Shelves | null,
+  cwd: string | null,
+): { worktree: WorktreeShelf | null; branch: Shelved[]; folder: string | null; project: Shelved[]; own: Shelved[] } {
+  const on = (folder: string, templates: readonly Template[]): Shelved[] =>
+    templates
+      .filter((t) => t.problem === null)
+      .map((template) => ({ template, at: { shelf: "project", folder, file: template.file } }));
+  const worktree = worktreeIn(shelves, cwd);
+  const folder = worktree?.repository ?? cwd;
+  const kit = shelves?.projects.find((p) => p.folder === folder);
+  const here = worktree ? on(worktree.folder, worktree.templates) : [];
+  const shared = here.filter(({ template }) => worktree?.shared.includes(template.file));
+  const branch = here.filter((one) => !shared.includes(one));
+  const files = new Set(here.map(({ template }) => template.file));
+  const names = new Set(branch.map(({ template }) => plain(template.name)));
+  // Those the worktree lacks: one it has under another file name, by the same name, is the worktree's.
+  const theirs = (kit ? on(kit.folder, kit.templates) : []).filter(
+    ({ template }) => !files.has(template.file) && !names.has(plain(template.name)),
+  );
+  // What both have the same is read where the session works, which Claude can do too.
+  const project = [...shared, ...theirs];
+  const own = (shelves?.own ?? [])
+    .filter((t) => t.problem === null)
+    .map((template): Shelved => ({ template, at: { shelf: "own", file: template.file } }));
+  return { worktree, branch, folder, project, own };
 }

@@ -34,10 +34,10 @@ export function HomeTemplates(props: {
   mac: boolean;
   children: ReactNode;
 }) {
-  const { shelves, error } = useShelves(props.templates);
+  const { shelves, error } = useShelves(props.templates, props.folder);
   const chips = useKeys(props.mac);
-  const { project, own } = shelvesFor(shelves, props.folder);
-  const last = [...project, ...own]
+  const { branch, project, own } = shelvesFor(shelves, props.folder);
+  const last = [...branch, ...project, ...own]
     .filter(({ template }) => template.used !== null)
     .sort((a, b) => (b.template.used ?? 0) - (a.template.used ?? 0))
     .slice(0, SHOWN);

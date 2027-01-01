@@ -2,7 +2,7 @@
 // LB-home show them. Made of the surfaces the stage's demonstrations open.
 
 import { printSurface } from "@moonvane/dsl";
-import type { Template } from "../../shared/templates.js";
+import type { Template, WorktreeShelf } from "../../shared/templates.js";
 import type { BridgeData } from "./bridge.js";
 import { FOLDER } from "./demo-data.js";
 import { flow, header, late, QUESTIONS, slow, surface } from "./stage-data.js";
@@ -52,3 +52,32 @@ export const shopTemplates = (): NonNullable<BridgeData["templates"]> => ({
   },
   sources: Object.fromEntries([...PROJECT, ...OWN].map((kept) => [kept.file, source(kept)])),
 });
+
+/** The worktree MoonVane made of the shop for the branch `late-orders` (boards LB-stage-worktree and LB-save-worktree). */
+const TREE = "/Users/me/Library/Application Support/MoonVane/worktrees/shop-web-1a2b3c4d/late-orders";
+
+/** `shop`, whose first session works in that worktree. It saved Late orders by week there, which the shop doesn't have yet. */
+export function inWorktree(shop: BridgeData): BridgeData {
+  const templates = shopTemplates();
+  const [late, ...rest] = PROJECT.map(listed);
+  const project = templates.shelves.projects[0];
+  const first = shop.sessions?.[0];
+  if (!late || !project || !first) throw new Error("The shop has no session or no templates");
+  const worktree: WorktreeShelf = {
+    ...{ ...project, folder: TREE, repository: FOLDER, checkout: FOLDER, branch: "late-orders" },
+    shared: rest.map((t) => t.file),
+  };
+  const shelves = { ...templates.shelves, projects: [{ ...project, templates: rest }], worktree };
+  const said = JSON.parse(JSON.stringify(shop.said?.[first.id] ?? []).replaceAll(`"${FOLDER}"`, `"${TREE}"`));
+  const its = {
+    cwd: TREE,
+    worktreeOf: { checkout: FOLDER, folder: FOLDER },
+    branch: { name: "late-orders", pushed: false },
+  };
+  return {
+    ...shop,
+    sessions: [{ ...first, ...its }, ...(shop.sessions ?? []).slice(1)],
+    said: { ...shop.said, [first.id]: said },
+    templates: { ...templates, shelves },
+  };
+}

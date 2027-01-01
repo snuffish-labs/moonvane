@@ -2,7 +2,7 @@
 
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { fingerprintsBeforeKit, holdsFor, trustFingerprint, worktreeFingerprint } from "@moonvane/core/folder-settings";
+import { fingerprintsBeforeKit, holdsFor, trustedAlready, trustFingerprint } from "@moonvane/core/folder-settings";
 import { worktreesOf } from "@moonvane/core/protocol";
 import { KIT_DIR, kitFiles, listKit, listOwn } from "@moonvane/core/surface-kit";
 import type { Settings } from "../../shared/settings.js";
@@ -46,15 +46,17 @@ export function templateArgs(
 
 /**
  * Whether the project settings of `folder`, as they are now, are ones the user had MoonVane remember, for the folder or
- * for it and its worktrees: what a new session there would start with and not ask. Stricter than a session, which also
- * goes by a yes on its own card, a plan's or a pull request's.
+ * for it and its worktrees: what a new session there would start with and not ask. `worktreeOf` is the repository whose
+ * worktree MoonVane made the folder as, which its trust is remembered for; null for any other folder. Stricter than a
+ * session, which also goes by a yes on its own card, a plan's or a pull request's.
  */
-export function remembersTrust(trusted: Readonly<Record<string, string>>, folder: string): boolean {
-  const real = realpathSync(folder);
-  return (
-    holdsFor(trusted[folder], trustFingerprint(folder)) ||
-    holdsFor(trusted[worktreesOf(real)], worktreeFingerprint(real, real))
-  );
+export function remembersTrust(
+  trusted: Readonly<Record<string, string>>,
+  folder: string,
+  worktreeOf: string | null = null,
+): boolean {
+  const whose = { worktreeOf, trustFor: null, trustedBefore: null };
+  return trustedAlready(folder, whose, new Map(Object.entries(trusted)), new Map(), trustFingerprint(folder)) !== null;
 }
 
 /** What `trustedFolders` had at `key` when a folder's first template was saved, and what it is to have since. */
@@ -104,21 +106,26 @@ const kept =
     used: uses[join(dir, t.file)] ?? null,
   });
 
-/** A project's shelf for the window. Nothing of a kit is read in a folder the user hasn't trusted. */
-function projectShelf(
+/**
+ * A project's shelf for the window. Nothing of a kit is read in a folder the user hasn't trusted. A worktree MoonVane
+ * made of `worktreeOf` goes by the trust in that, and by what is kept of its templates there, as `templateArgs` does.
+ */
+export function projectShelf(
   folder: string,
   trusted: Readonly<Record<string, string>>,
   untold: readonly string[],
   uses: Readonly<Record<string, number>>,
+  worktreeOf: string | null = null,
 ): ProjectShelf {
   const none = { folder, templates: [], macros: [], tokens: [], problems: [] };
   try {
     const { names, error } = kitFiles(folder);
     // Without a kit there is nothing to read, and so nothing to trust.
     if (names.length === 0 && error === null) return { ...none, trusted: true };
-    if (!remembersTrust(trusted, folder)) return { ...none, trusted: false };
+    if (!remembersTrust(trusted, folder, worktreeOf)) return { ...none, trusted: false };
     const kit = listKit(folder);
-    return { ...kit, folder, trusted: true, templates: kit.templates.map(kept(kitOf(folder), untold, uses)) };
+    const keptIn = kitOf(worktreeOf ?? folder);
+    return { ...kit, folder, trusted: true, templates: kit.templates.map(kept(keptIn, untold, uses)) };
   } catch (err) {
     return { ...none, trusted: false, problems: [err instanceof Error ? err.message : String(err)] };
   }

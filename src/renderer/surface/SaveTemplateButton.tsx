@@ -9,6 +9,7 @@ import { type FormEvent, useEffect, useId, useState } from "react";
 import type { SaveAs, Shelves, Template } from "../../shared/templates.js";
 import { Button } from "../../ui/components/Button.js";
 import { errorText } from "../error-text.js";
+import { othersGet, worktreeIn, worktreeName } from "../templates/shelves.js";
 import { type SurfaceHost, useSurfaceHost } from "./host.js";
 import "./save-template.css";
 
@@ -27,9 +28,22 @@ const plain = (name: string) => name.replace(/\s+/g, " ").trim().toLowerCase();
 
 const folderName = (cwd: string) => cwd.split("/").filter(Boolean).at(-1) ?? cwd;
 
-/** The templates a shelf lists; none for a project whose kit isn't read. */
-const onShelf = (shelves: Shelves | null, shelf: Shelf, cwd: string): Template[] =>
-  (shelf === "own" ? shelves?.own : shelves?.projects.find((p) => p.folder === cwd)?.templates) ?? [];
+/** What the sheet says of the shelf a save goes to: its name, who `has` a template there, and who else gets to see it. */
+type Target = { name: string; has: string; says: string | null; templates: readonly Template[] };
+
+/** The two shelves for a session in `cwd`; a project's lists no templates while its kit isn't read. */
+function targetsIn(shelves: Shelves | null, cwd: string): Record<Shelf, Target> {
+  const own = { name: "Yours, in every project", has: "Your own shelf", says: null, templates: shelves?.own ?? [] };
+  const worktree = worktreeIn(shelves, cwd);
+  if (worktree) {
+    const { branch, templates } = worktree;
+    const has = branch ?? "This worktree";
+    return { own, project: { name: worktreeName(worktree), has, says: othersGet(worktree, 1), templates } };
+  }
+  const name = folderName(cwd);
+  const templates = shelves?.projects.find((p) => p.folder === cwd)?.templates ?? [];
+  return { own, project: { name, has: name, says: null, templates } };
+}
 
 /**
  * Saves `dsl` as a template, in place of `old` when that is given: its file goes to the system's trash first, so the
@@ -105,18 +119,20 @@ function SaveSheet(props: {
   const ids = useId();
   useEffect(() => {
     let open = true;
-    host.templates.list().then(
+    host.templates.list(cwd).then(
       (listed) => open && setShelves(listed),
       (err: unknown) => open && setError(`Couldn't read your templates: ${errorText(err)}`),
     );
     return () => {
       open = false;
     };
-  }, [host]);
+  }, [host, cwd]);
 
   const source = printSurface(surface, data);
   const hasData = source.startsWith("# $data:");
-  const there = onShelf(shelves, shelf, cwd).find((t) => plain(t.name) === plain(name)) ?? null;
+  const targets = targetsIn(shelves, cwd);
+  const target = targets[shelf];
+  const there = target.templates.find((t) => plain(t.name) === plain(name)) ?? null;
   const when = written ?? there?.when ?? "";
   // The one this surface was saved as is the one to update; another that only shares the name stays unless you say so.
   const sameAsBefore = before !== undefined && before.shelf === shelf && plain(before.name) === plain(name);
@@ -190,11 +206,12 @@ function SaveSheet(props: {
             labelId={`${ids}shelf`}
             value={shelf}
             choices={[
-              ["project", folderName(cwd)],
-              ["own", "Yours, in every project"],
+              ["project", targets.project.name],
+              ["own", targets.own.name],
             ]}
             onPick={setShelf}
           />
+          {target.says && <span className="kd-save-template-hint">{target.says}</span>}
         </div>
         {hasData && (
           <div className="kd-sheet-field kd-save-template-switch">
@@ -217,7 +234,7 @@ function SaveSheet(props: {
         {there && (
           <div className="kd-sheet-field">
             <span id={`${ids}there`} className="kd-sheet-label">
-              {shelf === "own" ? "Your own shelf" : folderName(cwd)} has a template called {there.name}
+              {target.has} has a template called {there.name}
             </span>
             <Segments
               labelId={`${ids}there`}

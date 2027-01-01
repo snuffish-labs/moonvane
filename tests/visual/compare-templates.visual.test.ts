@@ -4,7 +4,7 @@ import { type Board, builtWindow, writesBesideBoards } from "./compare-boards.js
 // The example's stage data comes with what a start tells its window, and a test file has none.
 vi.stubGlobal("window", {});
 const { flow, late, onStage } = await import("../../src/renderer/example/stage-data.js");
-const { shopTemplates } = await import("../../src/renderer/example/templates-data.js");
+const { inWorktree, shopTemplates } = await import("../../src/renderer/example/templates-data.js");
 
 /** Surface templates beside their boards (plan LB), part of `npm run compare`. */
 builtWindow(4534);
@@ -46,6 +46,36 @@ const BOARDS: Board[] = [
       await onTheStage(p);
       await p.getByRole("tab", { name: "Templates" }).click();
       await p.locator(".kd-template-picture-page .kd-chart, .kd-template-picture-page svg").first().waitFor();
+    },
+  },
+  {
+    board: "LB-save-worktree",
+    keys: [],
+    data: inWorktree(answered),
+    open: async (p) => {
+      // The example refuses every save, and this one is done: the sheet is open again, for the same name.
+      await p.addInitScript(() => {
+        const { moonvane } = window as unknown as { moonvane: { saveTemplate: () => Promise<string> } };
+        moonvane.saveTemplate = async () => ".moonvane/surfaces/late-orders-by-week.kdl";
+      });
+      await p.reload();
+      await onTheStage(p);
+      const sheet = () => p.getByRole("button", { name: "Save as template" }).click();
+      await sheet();
+      await p.getByRole("textbox", { name: "Name" }).fill("Late orders by week");
+      await p.keyboard.press("Enter");
+      await p.locator(".kd-save-template").waitFor({ state: "detached" });
+      await sheet();
+    },
+  },
+  {
+    board: "LB-stage-worktree",
+    keys: [],
+    data: inWorktree(answered),
+    open: async (p) => {
+      await onTheStage(p);
+      await p.getByRole("tab", { name: "Templates" }).click();
+      await p.locator(".kd-template-picture-page svg, .kd-template-picture-page p").first().waitFor();
     },
   },
   {
