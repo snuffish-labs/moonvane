@@ -3889,6 +3889,30 @@ it("opens Settings at Surfaces, where the rules are, from the Library's Rules in
   );
 });
 
+it("goes to New session with the Library's picked template on the message box, in its project's folder", async () => {
+  await open({ sessions: two, templates: libraryShelves(Date.now()) });
+  await press("y", { ctrlKey: true, shiftKey: true });
+  await waitFor(() => expect(document.activeElement?.textContent).toContain("Late orders by week"));
+  await press("Enter");
+  await waitFor(() =>
+    expect(document.querySelector(".kd-template-chip")?.textContent).toBe("Late orders by weektemplate×"),
+  );
+  expect(document.querySelector(".kd-home-folder")?.getAttribute("title")).toBe("/Users/me/Projects/shop-web");
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message Claude" }));
+});
+
+it("asks the session you were in last for the Library's picked template, and shows that session", async () => {
+  const w = await open({ sessions: two, templates: libraryShelves(Date.now()) });
+  await press("y", { ctrlKey: true, shiftKey: true });
+  await waitFor(() => expect(document.activeElement?.textContent).toContain("Late orders by week"));
+  await press("Enter", { ctrlKey: true });
+  await waitFor(() => expect(w.heard.filter(([, m]) => m.type === "send")).toHaveLength(1));
+  const [to, sent] = w.heard.find(([, m]) => m.type === "send") ?? [];
+  expect(to).toBe("a");
+  expect(String(sent?.text)).toMatch(/^Start a surface from my template “Late orders by week”\./);
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Library" })).toBeNull());
+});
+
 it("restores focus inside Work when ⇧⌘D or the sidebar opens it with a page already open", async () => {
   await open({ sessions: two, work: withTask }, { items: { read: vi.fn(async () => TASK) } });
   // Go to Work and open the work item's page.

@@ -176,9 +176,11 @@ export type HomeProps = {
   onStart: (at: StartIn, first: FirstMessage, where: Where) => Promise<void>;
   /**
    * The templates a session can start from (`moonvane.templates`), offered under the message box in the starters' place;
-   * left out while Settings › Surfaces has New session offer none.
+   * left out while Settings › Surfaces has New session offer none and the draft has none picked.
    */
   templates?: StartTemplates | undefined;
+  /** False while New session offers no templates under the message box, though one picked in the Library is used. */
+  templateTiles?: boolean;
   /** Starts Claude Code before you send (`moonvane.earlyStart`). */
   earlyStart: EarlyStarter;
   /** Has the session start on a schedule (`moonvane.schedules.add()`), or resolves with what to ask first; a rejection is shown as `onStart`'s is. */
@@ -516,7 +518,7 @@ export function Home(props: HomeProps) {
       },
       (err: unknown) => setError(errorText(err)),
     );
-  const start = useStartTemplate(props.templates, draft, folder);
+  const start = useStartTemplate(props.templates, draft, folder, props.templateTiles ?? true);
   // A `!` with no command after it runs nothing, as in a session; with an image, file or template it is a message.
   const command =
     images.attachments.length === 0 && files.files.length === 0 && !start.template ? bashCommand(draft.message) : null;

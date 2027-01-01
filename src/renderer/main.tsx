@@ -888,7 +888,8 @@ function HomeView(
         readFiles={bridge().filesAt}
         busy={busy}
         earlyStart={earlyStart}
-        templates={offersTemplates ? bridge().templates : undefined}
+        templates={offersTemplates || home.draft.template ? bridge().templates : undefined}
+        templateTiles={offersTemplates}
         onStart={async (at, { text, images }, where) => {
           const from = home.draft.from;
           const item =
@@ -1164,7 +1165,7 @@ function useLastSession(session: string | null, views: SessionViews, go: Go) {
     folder: its ?? info.worktreeOf?.folder ?? info.cwd,
     // The palette knows a folder's repository only from a session that ran there, as this one did.
     project: its ?? info.cwd,
-    running: opens ? { name: nameOf(info), open } : undefined,
+    running: opens ? { name: nameOf(info), cwd: info.cwd, open } : undefined,
   };
 }
 
@@ -3502,6 +3503,14 @@ function App({ views }: { views: SessionViews }) {
           at={route.library}
           onAt={change.library}
           onSettings={() => openSettings("Surfaces")}
+          use={{
+            inNew: (template) => {
+              openHome(template.shelf === "project" ? template.folder : undefined);
+              // After it: going to New session forgets what was picked for a message never written.
+              homeDraft.setTemplate(template);
+            },
+            last: last.running,
+          }}
         />
         <PerformancePage
           shown={behind.view === "performance"}

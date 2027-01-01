@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import type { SessionFolder } from "../../../src/main/sessions/session-folder.js";
@@ -42,8 +43,10 @@ function Held(props: Omit<HomeProps, "draft">) {
   return <Home {...props} draft={useHomeDraft()} />;
 }
 
-async function home(changes: Partial<Omit<HomeProps, "draft">> & { used?: boolean } = {}) {
-  const { used, ...more } = changes;
+type Changes = Partial<Omit<HomeProps, "draft">> & { used?: boolean; Held?: typeof Held };
+
+async function home(changes: Changes = {}) {
+  const { used, Held: As = Held, ...more } = changes;
   const templates = {
     list: vi.fn(async () => shelves(used)),
     read: vi.fn(async (at: TemplateRef) => SOURCES[at.file] ?? 'surface "s" { text "Hi" }'),
@@ -70,7 +73,7 @@ async function home(changes: Partial<Omit<HomeProps, "draft">> & { used?: boolea
     templates,
     ...more,
   };
-  render(<Held {...props} />);
+  render(<As {...props} />);
   await act(async () => undefined);
   return { onStart, onOpenCloud, templates };
 }
@@ -130,6 +133,24 @@ describe("New session's templates", () => {
     expect(templates.used).toHaveBeenCalledExactlyOnceWith({
       ...{ shelf: "project", folder: SHOP, file: "late-orders-by-week.kdl" },
     });
+  });
+
+  it("starts from the one picked in the Library, also while Settings has New session offer none", async () => {
+    const own = { shelf: "own", file: "refund-reasons.kdl", name: "Refund reasons" } as const;
+    function Picked(props: Omit<HomeProps, "draft">) {
+      const draft = useHomeDraft();
+      // As the Library does when it is used in a new session.
+      useEffect(() => draft.setTemplate(own), [draft.setTemplate]);
+      return <Home {...props} draft={draft} templateTiles={false} />;
+    }
+    const { onStart, templates } = await home({ Held: Picked });
+    expect(document.querySelector(".kd-template-chip")?.textContent).toBe("Refund reasonstemplate×");
+    expect(screen.queryByRole("region", { name: "Start from a template" })).toBeNull();
+    expect(starter()).not.toBeNull();
+    expect(templates.list).not.toHaveBeenCalled();
+    await send();
+    expect(text(onStart)).toContain("Start a surface from my template “Refund reasons”.");
+    expect(templates.used).toHaveBeenCalledExactlyOnceWith({ shelf: "own", file: "refund-reasons.kdl" });
   });
 
   it("starts the session also when the use can't be kept, and says that on its own", async () => {

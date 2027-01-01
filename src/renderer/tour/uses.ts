@@ -184,7 +184,11 @@ export const USES: Record<string, readonly Use[]> = {
   "show-or-hide-the-stage": [...click("Hide stage · Show stage")],
   "save-as-template": [...press("↵", { at: ".kd-save-template" }), ...click("Save · Update", ".kd-save-template")],
   library: [...press("{window.library}"), ...click("Library", SIDEBAR)],
-  "use-a-template": [...press("↵", { at: ".kd-templates" }), ...click("Use here · Use in a new session")],
+  "use-a-template": [
+    ...press("↵", { at: ".kd-templates" }),
+    ...press("↵ · ⌘↵", { at: ".kd-library-main [data-view-focus]" }),
+    ...click("Use here · Use in a new session · Use in “…"),
+  ],
   "copy-the-reply": [...click("Copy DSL")],
   "maximize-the-stage": [
     ...press("{session.maximize}", { in: SESSION }),

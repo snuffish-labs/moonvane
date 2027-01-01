@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type BridgeData, installBridge } from "../../../src/renderer/example/bridge.js";
 import { FOLDER } from "../../../src/renderer/example/demo-data.js";
@@ -36,15 +36,18 @@ function bridgeWith(change: (kept: Kept) => Kept = (kept) => kept): TemplatesBri
 }
 
 const onSettings = vi.fn();
+const inNew = vi.fn();
+type Last = ComponentProps<typeof LibraryView>["use"]["last"];
 
 /** The Library, kept where you go in it, as the window does. */
-function Library({ templates, from = LIBRARY_START }: { templates: TemplatesBridge; from?: LibraryAt }) {
+function Library(props: { templates: TemplatesBridge; from?: LibraryAt; last?: Last }) {
+  const { templates, from = LIBRARY_START, last } = props;
   const [at, setAt] = useState(from);
-  return <LibraryView templates={templates} mac={false} now={NOW} at={at} onAt={setAt} onSettings={onSettings} />;
+  return <LibraryView {...{ templates, at, onSettings }} mac={false} now={NOW} onAt={setAt} use={{ inNew, last }} />;
 }
 
-async function open(templates = bridgeWith(), codeDrawings = true) {
-  renderInApp(<Library templates={templates} />, { settings: withCodeDrawings(codeDrawings) });
+async function open(templates = bridgeWith(), codeDrawings = true, last?: Last) {
+  renderInApp(<Library templates={templates} last={last} />, { settings: withCodeDrawings(codeDrawings) });
   await screen.findByRole("region", { name: "Library" });
   await waitFor(() => expect(screen.queryByText("Reading your templates…")).toBeNull());
   return templates;
@@ -218,7 +221,7 @@ describe("the Library", () => {
     await open();
     act(() => row("Slowest pages").focus());
     key("L");
-    expect(document.activeElement).toBe(within(panel()).getByRole("button", { name: "Duplicate" }));
+    expect(document.activeElement).toBe(within(panel()).getByRole("button", { name: /^Use in a new session/ }));
     expect(within(panel()).getByRole("heading", { name: "Slowest pages" })).toBeTruthy();
     key("H");
     expect(document.activeElement).toBe(row("Slowest pages"));
@@ -226,6 +229,83 @@ describe("the Library", () => {
     key("ArrowLeft");
     expect(document.activeElement).toBe(row("Slowest pages"));
     expect(document.querySelector(".kd-library-foot")?.textContent).toContain("to the panel, back");
+  });
+
+  it("goes to New session with the picked template on ↵, from its button and from its menu", async () => {
+    await open();
+    const ships = { shelf: "project", folder: FOLDER, file: "how-an-order-ships.kdl", name: "How an order ships" };
+    act(() => row("How an order ships").focus());
+    key("Enter");
+    expect(inNew.mock.calls).toEqual([[ships]]);
+    const use = within(panel()).getByRole("button", { name: /^Use in a new session/ });
+    expect(use.textContent).toBe("Use in a new session↵");
+    fireEvent.click(use);
+    const menu = await rightClick(row("Open questions"), /Open questions/);
+    expect(menu.rows[0]).toBe("Use in a new session↵");
+    menu.pick(/Use in a new session/);
+    expect(inNew.mock.calls.map(([t]) => t.name)).toEqual([
+      "How an order ships",
+      "How an order ships",
+      "Open questions",
+    ]);
+    expect(inNew.mock.lastCall).toEqual([{ shelf: "own", file: "open-questions.kdl", name: "Open questions" }]);
+    // No session ran last, so there is none to use it in.
+    expect(screen.queryByRole("button", { name: /^Use in “/ })).toBeNull();
+    expect(document.querySelector(".kd-library-foot")?.textContent).toContain("use in a new session");
+    expect(document.querySelector(".kd-library-foot")?.textContent).not.toContain("use in the last session");
+  });
+
+  it("asks the session shown last for the picked template's surface on Ctrl+↵, and counts that as a use", async () => {
+    const sent = vi.fn(async (_message: string) => undefined);
+    const templates = bridgeWith();
+    const used = vi.spyOn(templates, "used");
+    await open(templates, true, { name: "Refund emails", cwd: FOLDER, open: sent });
+    act(() => row("How an order ships").focus());
+    key("Mod+Enter");
+    await waitFor(() =>
+      expect(used).toHaveBeenCalledWith({ ...{ shelf: "project", folder: FOLDER }, file: "how-an-order-ships.kdl" }),
+    );
+    // That session works in the template's folder, so it reads the file itself.
+    expect(sent.mock.calls[0]?.[0]).toMatch(
+      /^Start a surface from my template “How an order ships”\.\nIts source is the file `\.moonvane\/surfaces\/how-an-order-ships\.kdl` in this folder: read it\./,
+    );
+    const use = within(panel()).getByRole("button", { name: /^Use in “Refund emails”/ });
+    expect(use.textContent).toBe("Use in “Refund emails”Ctrl↵");
+    act(() => row("Open questions").focus());
+    fireEvent.click(within(panel()).getByRole("button", { name: /^Use in “Refund emails”/ }));
+    // One of your own goes in the message, which every session can take.
+    await waitFor(() => expect(sent.mock.calls[1]?.[0]).toContain("Its source is below."));
+    expect(document.querySelector(".kd-library-foot")?.textContent).toContain("use in the last session");
+    const menu = await rightClick(row("Slowest pages"), /Slowest pages/);
+    expect(menu.rows.slice(0, 2)).toEqual(["Use in a new session↵", "Use in “Refund emails”Ctrl↵"]);
+  });
+
+  it("says why a template couldn't be used, and uses none whose file has a mistake", async () => {
+    const refused = async () => Promise.reject(new Error("The session ended"));
+    const broken = one("returns.kdl", "Returns by reason", {
+      problem: { message: "Unknown primitive", line: 3, col: 3 },
+    });
+    await open(
+      bridgeWith(
+        withProject(
+          { templates: [one("ships.kdl", "How an order ships"), broken] },
+          { "ships.kdl": 'surface "s" title="Ships" { text "Hi" }' },
+        ),
+      ),
+      true,
+      { name: "Refund emails", cwd: "/Users/me/Projects/shop-api", open: refused },
+    );
+    act(() => row("How an order ships").focus());
+    key("Mod+Enter");
+    expect(await screen.findByText("Couldn't use “How an order ships”: The session ended")).toBeTruthy();
+    act(() => row("Returns by reason").focus());
+    const use = within(panel()).getByRole<HTMLButtonElement>("button", { name: /^Use in a new session/ });
+    expect(use.disabled).toBe(true);
+    expect(within(panel()).queryByRole("button", { name: /^Use in “/ })).toBeNull();
+    inNew.mockClear();
+    key("Enter");
+    key("Mod+Enter");
+    expect(inNew).not.toHaveBeenCalled();
   });
 
   it("renames the picked template with F2, in a sheet", async () => {
@@ -306,7 +386,10 @@ describe("the Library", () => {
     localStorage.setItem("moonvane.library.view", mode);
     await open();
     const menu = await rightClick(row("Open questions"), /Open questions/);
-    expect(menu.rows).toEqual(["RenameF2", "Duplicate", "Move to shop-web", "Don't tell Claude of it", "DeleteCtrl⌫"]);
+    expect(menu.rows).toEqual([
+      ...["Use in a new session↵", "RenameF2", "Duplicate", "Move to shop-web"],
+      ...["Don't tell Claude of it", "DeleteCtrl⌫"],
+    ]);
     menu.pick(/Move to shop-web/);
     await waitFor(() => expect(screen.getByRole("heading", { name: "shop-web, 4" })).toBeTruthy());
     const again = await rightClick(row("Open questions"), /Open questions/);
