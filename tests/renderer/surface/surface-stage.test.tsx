@@ -1187,6 +1187,69 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     expect(onReply).toHaveBeenCalledOnce();
   });
 
+  it("answers 1–9 and ⌘↵ on the shown stage surface when focus rests on main, but not from a sibling or quiet pane", () => {
+    const store = new SurfaceStore();
+    const item = makeItem(`surface "pick" title="Pick one" slot=stage wait=true {
+      options {
+        option "a" title="Alpha"
+        option "b" title="Beta" recommended=true
+      }
+    }`);
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: item, timestamp: 1 });
+    const onReply = vi.fn();
+    render(
+      <div>
+        <button type="button">Sidebar row</button>
+        <main tabIndex={-1}>
+          <textarea aria-label="Message" />
+          <SurfaceStage store={store} sessionId="s1" onReply={onReply} onAction={() => undefined} />
+        </main>
+      </div>,
+    );
+    const main = screen.getByRole("main");
+    // Sibling controls and text inputs do not trigger the surface's keys.
+    fireEvent.keyDown(screen.getByRole("button", { name: "Sidebar row" }), { key: "1" });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "1" });
+    expect(screen.getByRole("radio", { name: /Alpha/ })).toHaveProperty("checked", false);
+
+    // Focus resting on <main> (as after ⌘1) lets 1–9 pick options and ⌘↵ send the reply.
+    main.focus();
+    fireEvent.keyDown(main, { key: "1" });
+    expect(screen.getByRole("radio", { name: /Alpha/ })).toHaveProperty("checked", true);
+    fireEvent.keyDown(main, { key: "Enter", metaKey: true });
+    expect(onReply).toHaveBeenCalledOnce();
+    expect(onReply.mock.calls[0]?.[1].pick).toEqual(["a"]);
+  });
+
+  it("ignores ancestor 1–9 and ⌘↵ while the stage is quiet or covered by another tab", () => {
+    const store = new SurfaceStore();
+    const item = makeItem(`surface "pick" title="Pick one" slot=stage wait=true {
+      options {
+        option "a" title="Alpha"
+      }
+    }`);
+    store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: item, timestamp: 1 });
+    const onReply = vi.fn();
+    const { rerender } = render(
+      <main tabIndex={-1} data-quiet="">
+        <SurfaceStage store={store} sessionId="s1" onReply={onReply} onAction={() => undefined} />
+      </main>,
+    );
+    const main = screen.getByRole("main");
+    fireEvent.keyDown(main, { key: "1" });
+    fireEvent.keyDown(main, { key: "Enter", metaKey: true });
+    expect(onReply).not.toHaveBeenCalled();
+
+    rerender(
+      <main tabIndex={-1}>
+        <SurfaceStage store={store} sessionId="s1" away onReply={onReply} onAction={() => undefined} />
+      </main>,
+    );
+    fireEvent.keyDown(main, { key: "1" });
+    fireEvent.keyDown(main, { key: "Enter", metaKey: true });
+    expect(onReply).not.toHaveBeenCalled();
+  });
+
   it("saves the shown surface as a template from its sheet, in the session's folder", async () => {
     const store = new SurfaceStore();
     const item = makeItem(`surface "checks" wait=false { text "Hi" }`);
