@@ -140,6 +140,7 @@ const WINDOW: Partial<Record<ShortcutId, string>> = {
   "session.archive": "archive",
   "session.handoff": "hand off",
   "session.terminal": "terminal",
+  "session.templates": "templates",
 };
 /** Those the application menu has, but for a key it can't. */
 const MENU: Partial<Record<ShortcutId, string>> = {
@@ -191,6 +192,7 @@ beforeEach(() => {
   offSurface = onSurfaceCommand("a", ({ kind }) => {
     if (kind === "toggle-app") heard.push("app");
     if (kind === "toggle-terminal") heard.push("shell");
+    if (kind === "toggle-templates") heard.push("templates");
   });
   // jsdom lays nothing out, and a hint goes only on what is in sight.
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 40, 20));

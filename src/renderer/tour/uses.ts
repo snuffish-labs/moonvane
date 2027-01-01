@@ -412,7 +412,10 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "bring-home": [...click("Bring home")],
   "open-a-pull-request": [...click("Open a pull request")],
-  "pull-request-list": [...press("{window.pulls} · {leader} {space.pulls}"), ...click("Pull requests", SIDEBAR)],
+  "pull-request-list": [
+    ...press("{window.pulls} · {leader} {space.pulls}"),
+    ...click("Pulls · Pull requests", SIDEBAR),
+  ],
   "claudes-first-read": [inside(".kd-list-row:has(.kd-pull-read)"), inside(".kd-pull-read")],
   "pull-request-beside-the-list": [...press("L · H", { in: PULLS }), inside(`${PULLS} [data-nav-list]`)],
   "pull-request-to-its-work-item": [inside("button.kd-linked"), inside("a[data-here]"), inside(".kd-pull-linked")],

@@ -7,6 +7,8 @@ export type SurfaceCommand =
   | { kind: "show-stage" }
   | { kind: "toggle-app" }
   | { kind: "show-app" }
+  | { kind: "toggle-templates"; filter?: string }
+  | { kind: "show-templates"; filter?: string }
   | { kind: "toggle-terminal" }
   | { kind: "show-terminal" }
   | { kind: "maximize-stage" }
@@ -28,7 +30,14 @@ export type SurfaceCommandDetail = {
 const drawn = new Set<string>();
 let early: { command: SurfaceCommand; sessionId: string } | null = null;
 
-const OPENS: readonly SurfaceCommand["kind"][] = ["toggle-app", "show-app", "toggle-terminal", "show-terminal"];
+const OPENS: readonly SurfaceCommand["kind"][] = [
+  "toggle-app",
+  "show-app",
+  "toggle-templates",
+  "show-templates",
+  "toggle-terminal",
+  "show-terminal",
+];
 
 /** Dispatches a surface command to the active session view / active stage surface. */
 export function dispatchSurfaceCommand(command: SurfaceCommand, sessionId?: string | null): void {

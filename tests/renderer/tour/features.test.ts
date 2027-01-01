@@ -40,6 +40,7 @@ function paletteCommands(): string[] {
       step: act,
       review: act,
       app: act,
+      templates: act,
       shell: act,
       shortcuts: act,
       feedback: act,

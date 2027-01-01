@@ -112,7 +112,7 @@ describe("the menus of commands in the gallery", () => {
     await box.pressSequentially("ls /re");
     await expect.poll(() => menu.count()).toBe(0);
     await box.press("Enter");
-    expect(await box.inputValue()).toBe("```\nls /re\n");
+    expect(await box.locator("p").allTextContents()).toEqual(["```", "ls /re", ""]);
     await box.fill("");
   });
 
