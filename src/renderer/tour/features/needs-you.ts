@@ -63,7 +63,7 @@ export const NEEDS_YOU: FeatureGroup = {
       id: "help-on-each-part",
       name: "Help on each part",
       does: "Puts a ? on every part of the view. Each says what the part does, and opens its section of the guide.",
-      wayIn: "“help” at the foot of a view.",
+      wayIn: "“help” at the foot of a view, or in the status bar in a chat.",
       keys: "{window.help} · ⇥ next part · ↵ read more · G opens the guide",
       shortcuts: ["Needs you: Show help on each part of the view"],
       place: "needs-you",

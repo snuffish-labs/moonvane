@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { isAside, layerOpen } from "../../ui/sheet-open.js";
+import { asking } from "../asking.js";
 import { typing } from "../keys.js";
 import { leaderWaits } from "../leader-waits.js";
 
@@ -51,17 +52,24 @@ export function toggleHelp(): void {
   }
 }
 
-/** Whether an element shows: one in a rail that is folded away, or in a view that has stepped aside, doesn't. */
-const isShown = (el: Element) => !isAside(el) && (el.checkVisibility?.() ?? true);
+/** Whether an element shows: one in a rail that is folded away, in a view that has stepped aside, or in one that a start covers, doesn't. */
+export const isShown = (el: Element) => !isAside(el) && !el.closest("[inert]") && (el.checkVisibility?.() ?? true);
 
 /** The marks in sight, in the order they stand. */
 const marks = () => [...document.querySelectorAll<HTMLElement>(".kd-help-mark")].filter(isShown);
 
 /** Calls `act` once an element that stays in the page no longer shows; returns how to stop watching it. */
 export function whenHidden(el: Element, act: () => void): () => void {
-  const sized = new ResizeObserver(() => isShown(el) || act());
+  const look = () => isShown(el) || act();
+  const sized = new ResizeObserver(look);
   sized.observe(el);
-  return () => sized.disconnect();
+  // What a start covers keeps its size.
+  const covered = new MutationObserver(look);
+  covered.observe(document.body, { subtree: true, attributeFilter: ["inert"] });
+  return () => {
+    sized.disconnect();
+    covered.disconnect();
+  };
 }
 
 /** Opens a mark's box, and gives the mark the focus so that what is around it scrolls into sight. */
@@ -121,6 +129,7 @@ export function toggleMore(): void {
   set({ ...help, more: !help.more });
 }
 
-/** Whether a press can be one of help's own keys: not in a text field, under a sheet or after Space. */
+/** Whether a press can be one of help's own keys: not in a text field, under a sheet, after Space or a question's own. */
 export const forHelp = (e: KeyboardEvent): boolean =>
-  !(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || layerOpen() || leaderWaits());
+  !(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || layerOpen() || leaderWaits()) &&
+  !(asking.length > 0 && (e.key === "Enter" || e.key === "Escape"));

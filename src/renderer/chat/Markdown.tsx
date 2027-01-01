@@ -28,6 +28,7 @@ import { letGo } from "../code/code-field.js";
 import { grammarOfFence, useColouredText } from "../code/highlight.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
+import { ChatMark } from "../help/ChatMark.js";
 import { useWholeFile, wholeFileProps } from "../review/whole-file.js";
 import { WrittenLink, WrittenNumber } from "../written.js";
 import { fileRefsExtension } from "./file-links.js";
@@ -509,7 +510,8 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
 });
 
 /** A finished turn's title: the short first paragraph of its last reply (`openingResult`). */
-export const ResultLine = memo(function ResultLine({ source }: { source: string }) {
+export const ResultLine = memo(function ResultLine(props: { source: string; newest: boolean }) {
+  const { source, newest } = props;
   const options = useReplyOptions(useContext(FileLinkContext) !== undefined);
   const doc = parseMarkdown(source, options);
   return (
@@ -519,6 +521,7 @@ export const ResultLine = memo(function ResultLine({ source }: { source: string 
           <Markdown {...options} components={resultComponents}>
             {{ ...doc, children: doc.children.slice(0, 1) }}
           </Markdown>
+          {newest && <ChatMark part="chat.turn" />}
         </h4>
       </LinkErrors>
     </div>

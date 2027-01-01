@@ -3046,7 +3046,7 @@ Snuffish on 2026-12-16. Each item is one PR.
 
   - ✓ D10b. Published on GitHub Pages from `main`.
 
-  - D10c. Help in the app that links to it: ⇧F1 puts a ? on every part
+  - ✓ D10c. Help in the app that links to it: ⇧F1 puts a ? on every part
     ([#2833](https://github.com/snuffish-labs/moonvane/issues/2833)). Boards `HL-*`.
 
     - ✓ In Needs you.
@@ -3055,7 +3055,7 @@ Snuffish on 2026-12-16. Each item is one PR.
 
     - ✓ In the pull requests, their reviews, your own, and the Review of a session.
 
-    - In the chat of a session, which has no footer to say ⇧F1: where it stands there is to be picked first.
+    - ✓ In the chat of a session, where the status bar says ⇧F1.
 
 ## Ideas
 

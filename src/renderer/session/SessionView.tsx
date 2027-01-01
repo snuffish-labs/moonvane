@@ -169,7 +169,15 @@ function appOnStage(
       <AppPane session={session} busy={busy} onAsk={ask} head={head} />
     </Suspense>
   );
-  return { id: "the app", name: "App", front: front && !covered, onShow: show, onOther: behind, draw };
+  return {
+    id: "the app",
+    name: "App",
+    help: "chat.app",
+    front: front && !covered,
+    onShow: show,
+    onOther: behind,
+    draw,
+  };
 }
 
 /** The tab of another app that Claude uses, as the stage draws it; null while it uses none. */
@@ -186,7 +194,15 @@ function otherOnStage(
     </Suspense>
   );
   const { front, show, behind } = tab;
-  return { id: "the other app", name: shown.app.name, front: front && !covered, onShow: show, onOther: behind, draw };
+  return {
+    id: "the other app",
+    name: shown.app.name,
+    help: "chat.other-app",
+    front: front && !covered,
+    onShow: show,
+    onOther: behind,
+    draw,
+  };
 }
 
 const TO_A_SURFACE: readonly SurfaceCommand["kind"][] = ["next-surface", "show-surface", "pin", "unpin"];
@@ -232,7 +248,7 @@ function useTemplatesTab(
     </Suspense>
   );
   const tab: StageView = {
-    ...{ id: "the templates", name: "Templates", front, draw },
+    ...{ id: "the templates", name: "Templates", help: "chat.templates", front, draw },
     last: { icon: <Bookmark className="kd-surf-icon" aria-hidden="true" /> },
     onShow: () => setShown(true),
     onOther: behind,

@@ -76,6 +76,8 @@ export type SurfaceRendererProps = {
   meta?: ReactNode;
   /** The stage's own buttons, last in the header. */
   tools?: ReactNode;
+  /** Stands last in its title. */
+  help?: ReactNode;
   /** Stands at the surface's end, inside it, so a header that stays in view stays over it too. */
   after?: ReactNode;
 };
@@ -405,6 +407,7 @@ export function SurfaceRenderer({
   drafts,
   meta,
   tools,
+  help,
   after,
 }: SurfaceRendererProps) {
   const deferredDsl = useDeferredValue(dsl);
@@ -571,6 +574,7 @@ export function SurfaceRenderer({
         asks={<QuestionCount ctx={ctx} />}
         meta={meta}
         tools={tools}
+        help={help}
       />
       <RevisionBanner
         viewingPrevious={viewingPrevious}
